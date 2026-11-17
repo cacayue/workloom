@@ -18,7 +18,7 @@
 | 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
 | 05 | [项目管理](05-project-management.md) | GitHub、Backlog.md、Workloom 分别拥有哪些数据 |
 | 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
-| 07 | [知识与记忆](07-knowledge-memory.md) | 如何用业务对象、双链、属性和标签支持 Agent 持续维护 |
+| 07 | [知识与记忆](07-knowledge-memory.md) | 知识能力组合、资料生命周期与旧内容停止召回 |
 | 08 | [参考采纳索引](08-references.md) | 各参考项目用于哪里，哪些能力不引入 |
 
 UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbench/README.md)维护。
@@ -36,6 +36,9 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbe
 | [图 03 · 架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
 
 可编辑源、PNG 和重建方法见[图示目录](diagrams/README.md)。
+
+知识专题另提供[图 04–06：知识架构、维护流程与生命周期](diagrams/knowledge.html)。
+正文保存即用，历史只显式追溯；旧片段与摘要停止默认召回。
 
 ## 系统边界与架构堆叠
 

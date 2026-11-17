@@ -21,6 +21,8 @@ subtitle: 文档 00–08 · 图 01–03 · 目标设计
 | 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
 | 08 | [参考采纳索引](../08-references.md) |
 
+[图 04–06 · 知识架构、资料维护与生命周期](knowledge.html)
+
 [图 01 · 研发流程](delivery-flow.svg) · [图 02 · 协作泳道](collaboration-swimlane.svg) · [图 03 · 架构堆叠](stack.html)
 
 ## B 图 01 · 默认执行，研发按需

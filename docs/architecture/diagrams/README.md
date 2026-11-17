@@ -2,13 +2,26 @@
 
 [打开三图总览](index.html) · [返回目标架构](../README.md)
 
-三张图描述目标设计，不表示产品已经实现。
+所有图描述目标设计，不表示产品已经实现。
 
 | 图示 | 解决的问题 | 可编辑源 | 查看与导出 |
 | --- | --- | --- | --- |
 | 图 01 · 研发流程图 | 普通入口与可选开发流程如何分开 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
 | 图 02 · 协作泳道图 | 谁维护正文，谁保存文件，谁更新索引 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
 | 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
+
+知识专题另提供[图 04–06 阅读页](knowledge.html)。
+
+| 图示 | 内容 | 源文件 | 预览 |
+| --- | --- | --- | --- |
+| 图 04 | 知识与记忆系统架构 | [Mermaid](knowledge-architecture.mmd) | [SVG](knowledge-architecture.svg) · [PNG](knowledge-architecture.png) |
+| 图 05 | 项目资料维护流程 | [Mermaid](knowledge-maintenance.mmd) | [SVG](knowledge-maintenance.svg) · [PNG](knowledge-maintenance.png) |
+| 图 06 | 当前正文生命周期 | [Mermaid](knowledge-lifecycle.mmd) | [SVG](knowledge-lifecycle.svg) · [PNG](knowledge-lifecycle.png) |
+
+三图含义由[知识专题](../07-knowledge-memory.md)维护。
+生命周期图表达操作过程，不引入文档审批状态。
+图 04–06 使用下述 Mermaid 命令，替换对应源文件与输出前缀即可。
+知识阅读页使用下述 HTML 命令，将 index.md/index.html 替换为 knowledge.md/knowledge.html。
 
 总览页面源文件为 [index.md](index.md)。
 流程含义由[运行核心与可选流程](../02-runtime-and-providers.md)维护。

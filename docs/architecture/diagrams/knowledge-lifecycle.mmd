@@ -1,0 +1,24 @@
+stateDiagram-v2
+    direction TB
+    state "未保存编辑" as Draft
+    state "当前维护正文" as Current
+    state "已退出当前资料树" as Retired
+    state "删除操作待确认" as Confirm
+    [*] --> Draft: 出现独立主题或编辑已有主题
+    Draft --> Current: 保存且无未解决冲突
+    Current --> Draft: 业务变化或发现错误
+    Current --> Current: 改名或移动；修复明确引用
+    Current --> Confirm: 过时 / 重复 / 合并后不再需要
+    Confirm --> Current: 取消删除
+    Confirm --> Retired: 整合独有内容；确认清单；删除并修复引用
+    Retired --> Draft: 有恢复需求；取回可用历史并核对现行规则
+    note right of Current
+      索引是派生视图
+      落后或重建不改变正文身份
+      历史由 Git 保存
+    end note
+    note right of Retired
+      不进入默认当前检索
+      已提交内容可按 Git 历史追溯
+      未提交内容删除前另行保全
+    end note
