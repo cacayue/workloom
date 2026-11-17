@@ -1,5 +1,5 @@
 ---
-title: Workloom 目标流程 · 路由、执行与验收
+title: Workloom 目标流程 · 默认执行，研发按需
 config:
   theme: base
   themeVariables:
@@ -11,34 +11,26 @@ config:
   flowchart:
     curve: linear
     nodeSpacing: 25
-    rankSpacing: 40
+    rankSpacing: 25
+    wrappingWidth: 300
 ---
 flowchart TB
-  Start([任务请求]) --> Route{选择适用路由}
-  Route -->|直接验证| Verify[限定验证范围]
-  Route -->|LIGHT 小修复| Light[确认问题<br/>约定验收]
-  Route -->|STANDARD| Plan[PM / UI / Contract<br/>Plan / Review]
-  Verify --> Gate
-  Light --> Gate
-  Plan --> Gate
-  Gate{确认有效？<br/>授权足够？}
-  Gate -->|否| Wait[等待确认<br/>等待授权<br/>拒绝则不执行]
-  Wait -->|获得有效授权| Gate
-  Gate -->|是| Run[绑定执行环境<br/>保存能力快照<br/>保存 Run 意图]
-  Run --> Execute[Provider 执行<br/>获准动作]
-  Execute --> Result{执行结果}
-  Result -->|失败 / 停止| Recover[保存成果<br/>保存检查点]
-  Recover -->|明确恢复且授权有效| Gate
-  Result -->|副作用结果未知| Reconcile[先对账<br/>不盲目重做]
-  Reconcile -->|结果可确定| Result
-  Result -->|正常返回| Evidence[记录版本<br/>保存实际结果<br/>关联验收证据]
-  Evidence --> Accept{审查者验收}
-  Accept -->|不通过 / 证据不足| Gap[记录缺口<br/>保存待办]
-  Gap -->|获准继续| Route
-  Accept -->|通过| Done([交付验收完成])
-  Done -.->|若请求发布| Release[单独检查<br/>发布授权]
-  Evidence -.->|获准的新增材料| Memory[增量知识维护<br/>候选与正式<br/>分别维护]
-  classDef hold fill:#fff7ed,stroke:#c2410c,color:#7c2d12;
+  Start([项目对话]) --> Choice{启动研发工作台？}
+  Choice -->|否：默认| Direct[直接执行任务<br/>修复 / 验证 / 调查<br/>按需推荐 Skill]
+  Choice -->|是：显式选择| Mode{开发模式}
+  Mode -->|轻量后端| Backend[PM → Plan → Dev]
+  Mode -->|轻量 UI| UI[PM → UI → Plan → Dev]
+  Mode -->|标准开发| Standard[沿用现有按需阶段<br/>PM / UI / Contract / Plan<br/>Review / Develop / Accept]
+  Backend --> Dev[Dev 完成条件<br/>实施 / 测试 / 必要审查<br/>失败修复 / 文档同步]
+  UI --> Dev
+  Dev --> Check{满足完成条件？}
+  Check -->|否：原阶段修复| Dev
+  Check -->|是| Result[保存实际结果与来源]
+  Standard -->|按合同完成| Result
+  Direct --> Result
+  Result --> Done([交付结果<br/>不自动发布或关闭 Issue])
+  Result -.->|有知识变化且在授权内| Docs[更新现有正文<br/>刷新链接与检索索引]
+  classDef optional fill:#f5f3ff,stroke:#8b5cf6,color:#312e81;
   classDef success fill:#ecfdf5,stroke:#15803d,color:#14532d;
-  class Wait,Recover,Reconcile,Gap,Release hold;
-  class Done success;
+  class Mode,Backend,UI,Standard,Dev,Check optional;
+  class Done,Docs success;

@@ -1,5 +1,5 @@
 ---
-title: Workloom 目标协作 · 从评论到版本验收
+title: Workloom 目标协作 · 正文唯一，索引派生
 config:
   theme: base
   themeVariables:
@@ -13,63 +13,49 @@ block-beta
   columns 4
   block:Human
     columns 1
-    H0["人<br/>需求方 / 审查者"]
-    H1["01 发起评论<br/>定位设计节点"]
-    space
-    H2["04 批准规则<br/>绑定规则版本"]
-    space:2
-    H3["07 确认设计<br/>绑定设计版本"]
-    space:4
-    H4["14 审查指定版本<br/>通过 / 退回"]
+    H0["用户"]
+    H1["01 提出明确目标<br/>沿用项目授权"]
+    space:6
+    H2["09 查看差异与结果<br/>按需审查"]
   end
   block:Host
     columns 1
-    W0["Workloom Host<br/>协调 / 校验 / 留痕"]
-    W1["02 保存评论<br/>绑定任务与锚点"]
-    space:5
-    W2["08 校验版本与授权<br/>不满足则阻断"]
+    W0["Workloom Host"]
+    W1["02 定位工作区<br/>检查实际权限"]
     space:2
-    W3["13 保存成果与审计<br/>关联决定与证据"]
-    W4["15 保存验收结论<br/>按权限处置评论"]
+    W2["05 重读基线并保存<br/>冲突不覆盖"]
+    space
+    W3["07 增量更新索引<br/>生成反向导航"]
+    space:2
   end
   block:Agents
     columns 1
-    A0["Agent<br/>提议 / 实施 / 检查"]
+    A0["Agent"]
     space
-    A1["03 业务 Agent<br/>提交规则建议"]
-    space
-    A2["05 设计 Agent<br/>按规则修改设计"]
-    space:2
-    A3["09 开发 Agent<br/>引用批准版本实施"]
-    A4["11 验证 Agent<br/>执行获准检查"]
+    A1["03 读取当前正文<br/>查找相关引用"]
+    A2["04 更新原文<br/>不创建版本副本"]
     space:3
+    A3["08 检查内容与链接<br/>按仓库规则提交"]
+    space
   end
-  block:Tools
+  block:Files
     columns 1
-    T0["工具与成果<br/>文档 / 代码 / 证据"]
+    F0["文件与派生存储"]
     space:4
-    T1["06 设计文档<br/>保存新 Revision"]
-    space
-    T2["10 独立 worktree<br/>保存代码候选"]
-    space
-    T3["12 检查结果<br/>绑定代码版本"]
+    F1["06 Markdown 当前态<br/>Git 保存提交历史"]
+    F2["SQLite 链接与全文<br/>可重建；不存第二正文"]
     space:2
   end
   H1 --> W1
   W1 --> A1
-  A1 --> H2
-  H2 --> A2
-  A2 --> T1
-  T1 --> H3
-  H3 --> W2
-  W2 --> A3
-  A3 --> T2
-  T2 --> A4
-  A4 --> T3
-  T3 --> W3
-  W3 --> H4
-  H4 --> W4
+  A1 --> A2
+  A2 --> W2
+  W2 --> F1
+  F1 --> W3
+  W3 --> F2
+  F2 --> A3
+  A3 --> H2
   style Human fill:#eff6ff,stroke:#60a5fa
   style Host fill:#fff7ed,stroke:#fb923c
   style Agents fill:#f5f3ff,stroke:#a78bfa
-  style Tools fill:#f0fdf4,stroke:#4ade80
+  style Files fill:#f0fdf4,stroke:#4ade80

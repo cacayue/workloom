@@ -6,12 +6,12 @@
 
 | 图示 | 解决的问题 | 可编辑源 | 查看与导出 |
 | --- | --- | --- | --- |
-| 图 01 · 研发流程图 | 路由、授权、执行、恢复与验收如何衔接 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
-| 图 02 · 协作泳道图 | 谁确认规则、谁执行、谁记录、谁验收 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
+| 图 01 · 研发流程图 | 普通入口与可选开发流程如何分开 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
+| 图 02 · 协作泳道图 | 谁维护正文，谁保存文件，谁更新索引 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
 | 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
 
 总览页面源文件为 [index.md](index.md)。
-流程含义由[原生研发核心](../02-runtime-and-providers.md)维护。
+流程含义由[运行核心与可选流程](../02-runtime-and-providers.md)维护。
 泳道含义由[协作专题](../04-collaboration.md)维护。
 堆叠图的层次职责由[架构总览](../README.md)维护。
 
@@ -20,7 +20,7 @@
 - 流程图的菱形表示条件分支。
 - 流程图的虚线表示有条件的后续动作。
 - 泳道的四列表示责任边界，编号表示交接顺序。
-- 泳道展示正常交接；流程图补充失败、停止与未知结果的处理。
+- 泳道展示普通文档维护，不是强制阶段；运行异常规则由专题 02 维护。
 - 堆叠图表示逻辑分层，不表示五组微服务或每条 API 调用。
 
 泳道使用 Mermaid `block-beta` 固定列布局。
@@ -67,7 +67,10 @@ python3 .agents/skills/visual-answer/runtime/stack/scripts/build.py \
   --fonts .agents/skills/visual-answer/runtime/stack/assets/fonts
 ```
 
-3. 使用已准备的 Chrome 导出页面。
+3. 使用已准备的 Chrome 导出整页预览。
+
+整页截图保留标题、图例与完整图标。
+本机裁剪截图曾遗漏 SVG 图标，不用该结果替代完整导出。
 4. 检查浅色和深色预览中的文字、图标与边界。
 5. 同步总览的图示说明。
 

@@ -8,7 +8,7 @@
 
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
-| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 执行所有权、Provider、持续对话、文档与终端呈现 | 不让 Thread 取代全部任务模型 |
+| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
 | [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
 | [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖、作用域和生命周期 | 不在核心内嵌第二套完整运行循环 |
 | [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现 | 不因此增加 Rust 后端 |
@@ -54,10 +54,26 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) | 执行观察、摘要与分层读取 |
 | [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | Team、Owner、版本、可见性和资产配装，不采用 Proxy |
 
-五类记忆的优劣与路线由[知识专题](07-knowledge-memory.md)维护。
+文档与记忆取舍由[知识专题](07-knowledge-memory.md)维护。
 用户提供的记忆研究记录也在该专题引用。
-Hindsight、memsearch、adrkit 与 Matt Pocock skills 仅为补充阅读。
+Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选，不是必装依赖。
 未复核研究记录的全部论文，不据此承诺性能改善。
+
+## 文档维护与可组合 Skill
+
+| 参考 | 采用方式与边界 |
+| --- | --- |
+| [Matt skills](../../Reference/catalog/agent-skills/matt-skills/README.md) | 单一事实源、按需读取、职责分离；不强制复杂规格 |
+| [Addy skills](../../Reference/catalog/agent-skills/addy-agent-skills/README.md) | 原因、取舍与漂移检查；不直接套用全部 ADR 生命周期 |
+| [Superpowers](../../Reference/catalog/agent-skills/superpowers/README.md) | 设计到执行的交接；不默认启动批准链 |
+| [rd-harness](../../.agents/skills/rd-harness-auto/SKILL.md) | 标准工作台复用；轻量方法与其重型合同隔离 |
+| [Obsidian 反向链接](https://obsidian.md/help/plugins/backlinks) | 正向引用派生反向导航；名称提及仅为建议 |
+| [Obsidian 内部链接](https://obsidian.md/help/links) | Markdown 互操作与改名更新，不强制 Wikilink |
+| [memsearch](../../Reference/catalog/memory-knowledge/memsearch/README.md) | Markdown 维护源、派生检索与逐层展开；后续候选 |
+| [SQLite FTS5](https://www.sqlite.org/fts5.html) | 复用本地全文能力；中文短词需要验证 |
+
+具体方法依据：[writing-for-agents](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md)、[domain-modeling](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md)、[documentation-and-adrs](https://github.com/addyosmani/agent-skills/blob/main/skills/documentation-and-adrs/SKILL.md)、[brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md)。
+这些是本次研究来源，不是产品运行时锁定版本。
 
 ## 使用证据的边界
 
