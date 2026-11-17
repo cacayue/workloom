@@ -1,0 +1,66 @@
+# 参考采纳索引
+
+本页记录参考用途，不把参考项目整体变成产品依赖。
+目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
+原项目身份、恢复与许可入口见 [Reference 总索引](../../Reference/README.md)。
+
+## 运行、前端与工作台
+
+| 参考 | 采纳范围 | 不引入的内容 |
+| --- | --- | --- |
+| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 执行所有权、Provider、持续对话、文档与终端呈现 | 不让 Thread 取代全部任务模型 |
+| [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
+| [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖、作用域和生命周期 | 不在核心内嵌第二套完整运行循环 |
+| [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现 | 不因此增加 Rust 后端 |
+| 豆包 | 专业能力发现与工作台入口 | 仅作产品交互参考 |
+| [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的能力协商 | 不替代任务协调或 MCP |
+
+T3 关键依据：
+[执行边界](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/overview.md)、
+[ProviderAdapter](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/provider-core/src/server/ProviderAdapter.ts)、
+[Provider 接入](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md)。
+UI 的直接来源与接受版本见[工作台专题](workbench-and-tools.md)。
+
+## 设计、浏览器与协作
+
+| 参考 | 采纳范围 |
+| --- | --- |
+| [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
+| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
+| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 首选 Core、Vue SDK 与协作绑定验证对象 |
+| [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 完整编辑器替代；公开 Web SDK 只读，不混淆同名项目 |
+| [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
+| [Lightpanda browser](../../Reference/catalog/browser-computer/browser/README.md) | 机器读取，不承担视觉验收 |
+| [CUA](../../Reference/catalog/browser-computer/cua/README.md) | 桌面与视觉操作补充 |
+| [Jev Ultrafast](../../Reference/catalog/browser-computer/jev-ultrafast/README.md) | 编号动作、批量观测；后续参考 Browser Use 主项目 |
+| [Yjs 参考组](../../Reference/Yjs/README.md) | CRDT、编辑器绑定、浏览器持久化与 AFFiNE 工作区参考 |
+
+协议依据：[ACP](https://agentclientprotocol.com/protocol/overview)、[Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket)、[Awareness](https://docs.yjs.dev/api/about-awareness)。
+版本约束见[技术栈](technology-stack.md)，没有将本地 Yjs 14 RC 混作 yjs 13。
+
+## 项目、图谱与记忆
+
+| 参考 | 采用方式 |
+| --- | --- |
+| [gh](https://cli.github.com/manual/gh_issue) | GitHub Issue/PR 适配与结构化读取 |
+| [Backlog.md](../../Reference/catalog/protocols-tools/Backlog.md/README.md) | 本地迭代与实施台账候选 |
+| [Archify](../../Reference/catalog/protocols-tools/archify/README.md) | 计划、依赖与架构的交互呈现 |
+| [Plane](../../Reference/catalog/protocols-tools/plane/README.md) | 项目、Cycle、Module、View 参考，不增加另一主库 |
+| [Graphify](../../Reference/catalog/protocols-tools/graphify/README.md) | 代码关系与影响范围；保留来源和推导依据 |
+| [groma.md](../../Reference/catalog/protocols-tools/groma.md/README.md) | 只读参考 C4 和 Markdown 架构表达 |
+| [Magpie](../../Reference/catalog/protocols-tools/magpie/README.md) | 只参考记忆入口、作用域和生命周期，不采纳模型网关 |
+| [mem0](../../Reference/catalog/memory-knowledge/mem0/README.md) | ADD-only 抽取、去重、多信号检索候选 |
+| [llmwiki](../../Reference/catalog/memory-knowledge/llmwiki/README.md) | 原始材料、知识页、引用与独有注释数据分离 |
+| [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) | 执行观察、摘要与分层读取 |
+| [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | Team、Owner、版本、可见性和资产配装，不采用 Proxy |
+
+五类记忆的优劣与路线由[知识专题](knowledge-memory.md)维护。
+用户提供的记忆研究记录也在该专题引用。
+Hindsight、memsearch、adrkit 与 Matt Pocock skills 仅为补充阅读。
+未复核研究记录的全部论文，不据此承诺性能改善。
+
+## 使用证据的边界
+
+原文调查不是安装、兼容性或性能验收。
+第三方源码保持只读，源码引入前检查目标版本与传递依赖许可。
+已接受的产品设计、目标架构和实际运行结果分别记录。

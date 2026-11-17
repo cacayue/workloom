@@ -1,0 +1,22 @@
+{
+  "browser": {
+    "source": "bundled generic pictogram",
+    "file": "browser.svg"
+  },
+  "server": {
+    "source": "bundled generic pictogram",
+    "file": "server.svg"
+  },
+  "device": {
+    "source": "bundled generic pictogram",
+    "file": "device.svg"
+  },
+  "user": {
+    "source": "bundled generic pictogram",
+    "file": "user.svg"
+  },
+  "internet": {
+    "source": "bundled generic pictogram",
+    "file": "internet.svg"
+  }
+}

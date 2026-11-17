@@ -1,0 +1,11 @@
+# Workloom 目标架构文档落地
+
+当前状态与待决项：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
+
+- [架构总览](../../architecture/README.md)
+- [边界决策](../../decisions/0001-native-workbench-boundaries.md)
+- [计划](plan.md)
+- [验证记录](verification.md)
+
+原对话中的架构与记忆讨论已按专题提炼。
+本目录只保存任务材料，不维护第二份架构正文。
