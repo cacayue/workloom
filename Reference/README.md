@@ -1,6 +1,6 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 46 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 51 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
 更新日期：2026-11-17。
 
@@ -14,7 +14,20 @@
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 6 | 设计工具、设计系统与前端审美约束 |
 | 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 9 | 协议标准、架构可视化与项目协作工具 |
+| Yjs 协作编辑 | [`Yjs/`](Yjs/) | 5 | 协作数据、编辑器绑定、持久化与应用参考 |
 | 独立参考项目 | [`./`](./) | 1 | 保留原路径的独立项目 |
+
+## Yjs 协作编辑（5）
+
+目录导读：[Yjs README](Yjs/README.md)。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [yjs](Yjs/yjs/) | 提供共享数据类型与并发合并的 CRDT 框架 | [yjs/yjs](https://github.com/yjs/yjs) | [参考说明](catalog/Yjs/yjs/README.md) | — |
+| [y-prosemirror](Yjs/y-prosemirror/) | 连接 ProseMirror 与 Yjs 的协作编辑器绑定 | [yjs/y-prosemirror](https://github.com/yjs/y-prosemirror) | [参考说明](catalog/Yjs/y-prosemirror/README.md) | — |
+| [y-indexeddb](Yjs/y-indexeddb/) | 将 Yjs 数据持久化到浏览器 IndexedDB | [yjs/y-indexeddb](https://github.com/yjs/y-indexeddb) | [参考说明](catalog/Yjs/y-indexeddb/README.md) | — |
+| [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
+| [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
 ## Agent 运行时与客户端（7）
 
@@ -110,11 +123,6 @@
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
 | [openpencil](openpencil/) | 支持多 Agent 协作的 AI 原生矢量设计工具 | [ZSeven-W/openpencil](https://github.com/ZSeven-W/openpencil) | [参考说明](catalog/standalone/openpencil/README.md) | [AGENTS.md](openpencil/AGENTS.md) |
-
-## 待完成登记
-
-[Yjs 协作编辑参考](Yjs/README.md)包含四个可读源码项目和一个未恢复的 AFFiNE 仓库。
-该目录尚未纳入上述项目计数与 catalog；待 AFFiNE 恢复后完成登记。
 
 ## 阅读与恢复
 
