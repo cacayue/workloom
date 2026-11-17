@@ -1,0 +1,37 @@
+# 本地第三方源码；保留阅读入口与维护工具
+/Reference/*
+!/Reference/README.md
+!/Reference/check-index.py
+!/Reference/test_check_index.py
+!/Reference/catalog/
+!/Reference/SourceDOC/
+
+# 本地工程原始快照；保留精选参考库
+/SourceProject/*
+!/SourceProject/README.md
+!/SourceProject/AGENTS.md
+!/SourceProject/SOURCES.md
+!/SourceProject/MIGRATION.md
+!/SourceProject/handbook/
+!/SourceProject/workflows/
+!/SourceProject/skills/
+!/SourceProject/tooling/
+!/SourceProject/examples/
+
+# 安装依赖、缓存与本机私有资料
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+/.local/
+/.aws/
+
+# 已盘点的技能评估运行副本；保留正式技能源和测试
+/.agents/skills/rd-harness-workspace/
+/.agents/skills/github-issue-first-delivery-workspace/
+/.agents/skills/rd-harness-auto/page-ui-workspace/
+
+# 环境秘密；可提交无秘密示例
+.env
+.env.*
+!.env.example

@@ -1,0 +1,128 @@
+# Reference 索引
+
+本地参考项目按领域分组收录，共 46 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+
+更新日期：2026-11-17。
+
+## 分组一览
+
+| 分组 | 目录 | 项目数 | 范围 |
+| --- | --- | --- | --- |
+| Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 7 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 10 | 给 Agent 装备工程流程、角色与技能的规则集 |
+| 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 8 | 跨会话记忆、笔记与个人知识库 |
+| 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
+| 设计与前端体验 | [`design-frontend/`](design-frontend/) | 6 | 设计工具、设计系统与前端审美约束 |
+| 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 9 | 协议标准、架构可视化与项目协作工具 |
+| 独立参考项目 | [`./`](./) | 1 | 保留原路径的独立项目 |
+
+## Agent 运行时与客户端（7）
+
+运行、编排、接入编码 Agent 的宿主程序与客户端。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [caveman](agent-runtimes/caveman/) | 让编码 Agent 少说少读、节省 token 的提效工具 | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | [参考说明](catalog/agent-runtimes/caveman/README.md) | [AGENTS.md](agent-runtimes/caveman/AGENTS.md) |
+| [codeg](agent-runtimes/codeg/) | 多 Agent 编码工作台，在一个界面运行并协作多个 Agent | [spacering-net/codeg](https://github.com/spacering-net/codeg) | [参考说明](catalog/agent-runtimes/codeg/README.md) | [AGENTS.md](agent-runtimes/codeg/AGENTS.md) |
+| [codex](agent-runtimes/codex/) | OpenAI Codex 官方仓库，含 CLI 与 IDE 集成 | [openai/codex](https://github.com/openai/codex) | [参考说明](catalog/agent-runtimes/codex/README.md) | — |
+| [deepseek-harness](agent-runtimes/deepseek-harness/) | DeepSeek 开源 Agent 框架 dsh，一切皆插件 | [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) | [参考说明](catalog/agent-runtimes/deepseek-harness/README.md) | [AGENTS.md](agent-runtimes/deepseek-harness/AGENTS.md) |
+| [opencode](agent-runtimes/opencode/) | 开源的终端编码 Agent | [anomalyco/opencode](https://github.com/anomalyco/opencode) | [参考说明](catalog/agent-runtimes/opencode/README.md) | [AGENTS.md](agent-runtimes/opencode/AGENTS.md) |
+| [pi](agent-runtimes/pi/) | 极简可扩展的 Agent harness，用扩展与技能定制 | [earendil-works/pi](https://github.com/earendil-works/pi) | [参考说明](catalog/agent-runtimes/pi/README.md) | [AGENTS.md](agent-runtimes/pi/AGENTS.md) |
+| [t3code](agent-runtimes/t3code/) | 在本机运行编码 Agent 的统一界面，可跨设备审批 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | [参考说明](catalog/agent-runtimes/t3code/README.md) | [AGENTS.md](agent-runtimes/t3code/AGENTS.md) |
+
+## 编码技能与方法论（10）
+
+给 Agent 装备工程流程、角色与技能的规则集。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [addy-agent-skills](agent-skills/addy-agent-skills/) | AI 编程代理的生产级工程技能集，覆盖定义到交付全流程 | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | [参考说明](catalog/agent-skills/addy-agent-skills/README.md) | [AGENTS.md](agent-skills/addy-agent-skills/AGENTS.md) |
+| [andrej-karpathy-skills](agent-skills/andrej-karpathy-skills/) | 受 Karpathy 启发的 CLAUDE.md，规避 LLM 编码陷阱 | [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | [参考说明](catalog/agent-skills/andrej-karpathy-skills/README.md) | — |
+| [claude -skills](agent-skills/claude%20-skills/) | Anthropic 官方 Agent Skills 集合与示例 | [anthropics/skills](https://github.com/anthropics/skills) | [参考说明](catalog/agent-skills/claude%20-skills/README.md) | — |
+| [ECC](agent-skills/ECC/) | 面向多种 Agent 的技能、本能、记忆与安全一体化工程系统 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | [参考说明](catalog/agent-skills/ECC/README.md) | [AGENTS.md](agent-skills/ECC/AGENTS.md) |
+| [gstack](agent-skills/gstack/) | 把编码 Agent 变成虚拟工程团队的角色化工作流 | [garrytan/gstack](https://github.com/garrytan/gstack) | [参考说明](catalog/agent-skills/gstack/README.md) | [AGENTS.md](agent-skills/gstack/AGENTS.md) |
+| [matt-skills](agent-skills/matt-skills/) | Matt Pocock 的日常工程技能集，拒绝 vibe coding | [mattpocock/skills](https://github.com/mattpocock/skills) | [参考说明](catalog/agent-skills/matt-skills/README.md) | [AGENTS.md](agent-skills/matt-skills/AGENTS.md) |
+| [pm-skills](agent-skills/pm-skills/) | 面向产品经理的 72 个技能与 42 条链式工作流 | [phuryn/pm-skills](https://github.com/phuryn/pm-skills) | [参考说明](catalog/agent-skills/pm-skills/README.md) | [AGENTS.md](agent-skills/pm-skills/AGENTS.md) |
+| [ponytail](agent-skills/ponytail/) | 让 Agent 少写代码、一行解决问题的技能 | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | [参考说明](catalog/agent-skills/ponytail/README.md) | [AGENTS.md](agent-skills/ponytail/AGENTS.md) |
+| [superpowers](agent-skills/superpowers/) | 基于可组合技能的完整 Agent 软件开发方法论 | [obra/superpowers](https://github.com/obra/superpowers) | [参考说明](catalog/agent-skills/superpowers/README.md) | [AGENTS.md](agent-skills/superpowers/AGENTS.md) |
+| [vercel-agent-skills](agent-skills/vercel-agent-skills/) | Vercel 官方 Agent Skills 集合 | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | [参考说明](catalog/agent-skills/vercel-agent-skills/README.md) | [AGENTS.md](agent-skills/vercel-agent-skills/AGENTS.md) |
+
+## 记忆与知识管理（8）
+
+跨会话记忆、笔记与个人知识库。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [claude-mem](memory-knowledge/claude-mem/) | 为编码 Agent 提供跨会话持久记忆 | [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | [参考说明](catalog/memory-knowledge/claude-mem/README.md) | [AGENTS.md](memory-knowledge/claude-mem/AGENTS.md) |
+| [cross-agent-memory](memory-knowledge/cross-agent-memory/) | 让不同编码 Agent 共享同一份可验证的项目记忆 | [VladimirGutuev/cross-agent-memory](https://github.com/VladimirGutuev/cross-agent-memory) | [参考说明](catalog/memory-knowledge/cross-agent-memory/README.md) | — |
+| [llmwiki](memory-knowledge/llmwiki/) | 由 AI 自主维护的个人维基与第二大脑 | [lucasastorian/llmwiki](https://github.com/lucasastorian/llmwiki) | [参考说明](catalog/memory-knowledge/llmwiki/README.md) | — |
+| [mem0](memory-knowledge/mem0/) | 为个性化 AI 提供记忆层，兼顾检索的 token 效率 | [mem0ai/mem0](https://github.com/mem0ai/mem0) | [参考说明](catalog/memory-knowledge/mem0/README.md) | [AGENTS.md](memory-knowledge/mem0/AGENTS.md) |
+| [memos](memory-knowledge/memos/) | 开源可自托管的轻量笔记应用，按时间线记录想法 | [usememos/memos](https://github.com/usememos/memos) | [参考说明](catalog/memory-knowledge/memos/README.md) | [AGENTS.md](memory-knowledge/memos/AGENTS.md) |
+| [memsearch](memory-knowledge/memsearch/) | 面向编码 Agent 的跨平台语义记忆 | [zilliztech/memsearch](https://github.com/zilliztech/memsearch) | [参考说明](catalog/memory-knowledge/memsearch/README.md) | — |
+| [obsidian-releases](memory-knowledge/obsidian-releases/) | Obsidian 公开发布与社区插件、主题目录，不含源码 | [obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases) | [参考说明](catalog/memory-knowledge/obsidian-releases/README.md) | — |
+| [TencentDB-Agent-Memory](memory-knowledge/TencentDB-Agent-Memory/) | 腾讯云 Agent 记忆服务，多 Agent 共享 Memory Server | [TencentCloud/TencentDB-Agent-Memory](https://github.com/TencentCloud/TencentDB-Agent-Memory) | [参考说明](catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | — |
+
+## 浏览器与计算机操作（5）
+
+让 Agent 操作浏览器、桌面与图形界面。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [browser](browser-computer/browser/) | Lightpanda，用 Zig 从零为 AI Agent 打造的无头浏览器 | [lightpanda-io/browser](https://github.com/lightpanda-io/browser) | [参考说明](catalog/browser-computer/browser/README.md) | [AGENTS.md](browser-computer/browser/AGENTS.md) |
+| [browser-use](browser-computer/browser-use/) | 开源浏览器 Agent，让模型在真实浏览器中写代码完成任务 | [browser-use/browser-use](https://github.com/browser-use/browser-use) | [参考说明](catalog/browser-computer/browser-use/README.md) | [AGENTS.md](browser-computer/browser-use/AGENTS.md) |
+| [cua](browser-computer/cua/) | 为 Agent 提供完整桌面与计算机操作能力的工具集 | [trycua/cua](https://github.com/trycua/cua) | [参考说明](catalog/browser-computer/cua/README.md) | [AGENTS.md](browser-computer/cua/AGENTS.md) |
+| [ego-lite](browser-computer/ego-lite/) | 让人与 Agent 共用、互不抢控制权的浏览器 | [citrolabs/ego-lite](https://github.com/citrolabs/ego-lite) | [参考说明](catalog/browser-computer/ego-lite/README.md) | [AGENTS.md](browser-computer/ego-lite/AGENTS.md) |
+| [jev-ultrafast](browser-computer/jev-ultrafast/) | Browser Use × TypeSafe 的极速网页操作实验，已并入主项目 | [browser-use/jev-ultrafast](https://github.com/browser-use/jev-ultrafast) | [参考说明](catalog/browser-computer/jev-ultrafast/README.md) | [AGENTS.md](browser-computer/jev-ultrafast/AGENTS.md) |
+
+## 设计与前端体验（6）
+
+设计工具、设计系统与前端审美约束。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [impeccable](design-frontend/impeccable/) | 给编码 Agent 的设计词汇与审美审查工具，拦截 AI 味 | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | [参考说明](catalog/design-frontend/impeccable/README.md) | [AGENTS.md](design-frontend/impeccable/AGENTS.md) |
+| [json-render](design-frontend/json-render/) | 生成式 UI 框架，用预定义组件安全渲染提示生成的界面 | [vercel-labs/json-render](https://github.com/vercel-labs/json-render) | [参考说明](catalog/design-frontend/json-render/README.md) | [AGENTS.md](design-frontend/json-render/AGENTS.md) |
+| [open-design](design-frontend/open-design/) | 协作式 AI 设计 Agent 工作台，按设计系统产出原型 | [nexu-io/open-design](https://github.com/nexu-io/open-design) | [参考说明](catalog/design-frontend/open-design/README.md) | [AGENTS.md](design-frontend/open-design/AGENTS.md) |
+| [open-pencil](design-frontend/open-pencil/) | 开源设计编辑器，支持 .fig/.pen 与可编程 SDK | [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil) | [参考说明](catalog/design-frontend/open-pencil/README.md) | [AGENTS.md](design-frontend/open-pencil/AGENTS.md) |
+| [penpot](design-frontend/penpot/) | 开源设计平台，支持自托管与 SVG/CSS 等开放标准 | [penpot/penpot](https://github.com/penpot/penpot) | [参考说明](catalog/design-frontend/penpot/README.md) | [AGENTS.md](design-frontend/penpot/AGENTS.md) |
+| [taste-skill](design-frontend/taste-skill/) | 提升前端设计品味、避免模板感的设计技能 | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | [参考说明](catalog/design-frontend/taste-skill/README.md) | — |
+
+## 协议、架构与工程工具（9）
+
+协议标准、架构可视化与项目协作工具。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [adrkit](protocols-tools/adrkit/) | 面向人和 Agent 的架构决策记录工具，可在 CI 中校验 | [mbeacom/adrkit](https://github.com/mbeacom/adrkit) | [参考说明](catalog/protocols-tools/adrkit/README.md) | [AGENTS.md](protocols-tools/adrkit/AGENTS.md) |
+| [agent-client-protocol](protocols-tools/agent-client-protocol/) | 编辑器与编码 Agent 之间的通信协议标准（ACP） | [agentclientprotocol/agent-client-protocol](https://github.com/agentclientprotocol/agent-client-protocol) | [参考说明](catalog/protocols-tools/agent-client-protocol/README.md) | [AGENTS.md](protocols-tools/agent-client-protocol/AGENTS.md) |
+| [archify](protocols-tools/archify/) | 把想法变成可交互可视化的架构与规划工具 | [tt-a1i/archify](https://github.com/tt-a1i/archify) | [参考说明](catalog/protocols-tools/archify/README.md) | [AGENTS.md](protocols-tools/archify/AGENTS.md) |
+| [Backlog.md](protocols-tools/Backlog.md/) | 在任意文件夹生成自包含项目看板，供 Agent 管理任务 | [MrLesk/Backlog.md](https://github.com/MrLesk/Backlog.md) | [参考说明](catalog/protocols-tools/Backlog.md/README.md) | [AGENTS.md](protocols-tools/Backlog.md/AGENTS.md) |
+| [easy-data-x-ai](protocols-tools/easy-data-x-ai/) | 面向 AI 爱好者的 Data 与 AI 基础知识入门教程 | [datawhalechina/easy-data-x-ai](https://github.com/datawhalechina/easy-data-x-ai) | [参考说明](catalog/protocols-tools/easy-data-x-ai/README.md) | — |
+| [graphify](protocols-tools/graphify/) | 把代码、文档等映射为可查询知识图谱的 Agent 技能 | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | [参考说明](catalog/protocols-tools/graphify/README.md) | [AGENTS.md](protocols-tools/graphify/AGENTS.md) |
+| [groma.md](protocols-tools/groma.md/) | 把仓库扫描成可维护的 C4 架构地图，以 Markdown 存入 Git | [MrLesk/groma.md](https://github.com/MrLesk/groma.md) | [参考说明](catalog/protocols-tools/groma.md/README.md) | [AGENTS.md](protocols-tools/groma.md/AGENTS.md) |
+| [magpie](protocols-tools/magpie/) | 菜单栏工具，为所有 Agent 统一模型网关与账号切换 | [yetone/magpie](https://github.com/yetone/magpie) | [参考说明](catalog/protocols-tools/magpie/README.md) | [AGENTS.md](protocols-tools/magpie/AGENTS.md) |
+| [plane](protocols-tools/plane/) | 开源项目管理工具，跟踪 issue、周期与路线图 | [makeplane/plane](https://github.com/makeplane/plane) | [参考说明](catalog/protocols-tools/plane/README.md) | [AGENTS.md](protocols-tools/plane/AGENTS.md) |
+
+## 独立参考项目（1）
+
+保留原路径。openpencil 与 open-pencil 是不同上游项目。
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [openpencil](openpencil/) | 支持多 Agent 协作的 AI 原生矢量设计工具 | [ZSeven-W/openpencil](https://github.com/ZSeven-W/openpencil) | [参考说明](catalog/standalone/openpencil/README.md) | [AGENTS.md](openpencil/AGENTS.md) |
+
+## 阅读与恢复
+
+项目说明与上游 README 快照保存在 `catalog/`，随主仓库交付。
+项目目录和规则列指向本地源码，未恢复时可以不存在。
+恢复命令、参考提交、许可和限制见各项目说明。
+外部源码保持原路径，不修改、不删除。
+
+## 维护方式
+
+- 归属：一个项目只属于一个领域目录；新增项目先决定领域，再放入对应目录。
+- 描述：按项目 README 提炼一句话、≤50 字，说明「它是什么 / 解决什么问题」，不写安装步骤与营销语。
+- 同步：新增、移动、删除或重命名项目后，更新分组表、明细表与项目总数。
+- 校验：运行 `python3 Reference/check-index.py`。默认严格检查本地源码。无源码时运行 `python3 Reference/check-index.py --catalog`。两种模式均校验索引与 catalog；退出码 0 表示所选检查通过。
+- GitHub 列取自各仓库 `remote.origin.url`；目录名与上游仓库名不一定一致，以该列为准。
+- 索引仅反映本地目录，不代表上游版本、安装状态或可运行性。
