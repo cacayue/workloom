@@ -1,9 +1,9 @@
-# 局域网、多 Agent、评论与审计
+# 04 局域网、多 Agent、评论与审计
 
 目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
 [返回总览](README.md)。
 
-共享的领域对象见[原生研发核心](runtime-and-providers.md)。
+共享的领域对象见[原生研发核心](02-runtime-and-providers.md)。
 本专题维护多人连接、写入所有权、评论和长期印记。
 
 ## 三类数据使用三种机制
@@ -128,7 +128,7 @@ UI/UX 画布侧边显示批注列表，点击后定位节点。
 
 ### 协作责任泳道
 
-![目标协作泳道：人确认规则与设计，Host 校验授权，Agent 实施和验证，工具保存版本与证据](diagrams/collaboration-swimlane.png)
+![图 02 · 目标协作泳道：人确认规则与设计，Host 校验授权，Agent 实施和验证，工具保存版本与证据](diagrams/collaboration-swimlane.png)
 
 [放大 SVG](diagrams/collaboration-swimlane.svg) · [Mermaid 源](diagrams/collaboration-swimlane.mmd) · [三图总览](diagrams/index.html)
 
@@ -140,7 +140,7 @@ UI/UX 画布侧边显示批注列表，点击后定位节点。
 开发 Agent 引用批准版本；验证 Agent 的证据绑定代码候选。
 Host 保存关联记录；有权审查者决定验收与评论处置。
 授权不足时阻断执行；验收退回时保留缺口。
-异常恢复回路见[研发流程图](runtime-and-providers.md#研发流程图)。
+异常恢复回路见[图 01 · 研发流程图](02-runtime-and-providers.md#研发流程图)。
 此图是顺序交接示例；并行写入仍遵守前述所有权规则。
 
 Agent 可标记“已处理，待复核”。关闭审查由具备权限的主体决定。

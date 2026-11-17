@@ -1,4 +1,4 @@
-# 原生研发核心与 Agent Provider
+# 02 原生研发核心与 Agent Provider
 
 目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
 [返回总览](README.md)。
@@ -20,7 +20,7 @@ Environment | 执行机器及其路径、凭据和进程
 项目树、最近、待处理只是相同 Thread 的不同查询。
 任务完成度来自交付单元与验收条件，不来自对话数量。
 WorkItem 保存外部引用、批准快照和交付关系。
-外部业务状态按[项目管理](project-management.md)的来源读取。
+外部业务状态按[项目管理](05-project-management.md)的来源读取。
 Workloom 的执行阶段不覆盖 GitHub Issue 状态。
 
 ## rd-harness 原生化
@@ -45,7 +45,7 @@ Release 仍需单独授权。
 
 ### 研发流程图
 
-![目标研发流程：三种路由汇入授权检查，执行结果进入恢复、对账或验收](diagrams/delivery-flow.png)
+![图 01 · 目标研发流程：三种路由汇入授权检查，执行结果进入恢复、对账或验收](diagrams/delivery-flow.png)
 
 [放大 SVG](diagrams/delivery-flow.svg) · [Mermaid 源](diagrams/delivery-flow.mmd) · [三图总览](diagrams/index.html)
 
@@ -97,7 +97,7 @@ Workloom 的任务、审查和消息服务保存协作事实。
 
 客户端提交命令，Host 校验主体、资源、版本与授权。
 Host 持久保存执行意图，执行器回传真实结果。
-业务状态与副作用的事务边界见[协作与审计](collaboration.md)。
+业务状态与副作用的事务边界见[协作与审计](04-collaboration.md)。
 
 | 对象 | 必须区分的状态或含义 |
 | --- | --- |

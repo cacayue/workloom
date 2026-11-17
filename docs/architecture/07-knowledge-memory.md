@@ -1,4 +1,4 @@
-# 知识维护与跨 Agent 记忆
+# 07 知识维护与跨 Agent 记忆
 
 目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
 [返回总览](README.md)。

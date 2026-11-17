@@ -1,4 +1,4 @@
-# 工作台、插件与工具呈现
+# 03 工作台、插件与工具呈现
 
 目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
 [返回总览](README.md)。
@@ -89,7 +89,7 @@ Vue SDK 在 React 页面内独立挂载和卸载。
 采用 Penpot 时，必须绑定设计资源并协调写入目标。
 增加 Yjs 不能替代这项目标管理。
 
-编辑器与 Yjs 的包组合见[技术栈](technology-stack.md)。
+编辑器与 Yjs 的包组合见[技术栈](01-technology-stack.md)。
 首版同一文档只允许一个写入者；并行探索使用独立草稿。
 保存失败时保留草稿，未保存成果不能成为已确认 Revision。
 目标丢失时要求重新绑定，不跟随最后活动标签。

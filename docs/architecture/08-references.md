@@ -1,4 +1,4 @@
-# 参考采纳索引
+# 08 参考采纳索引
 
 本页记录参考用途，不把参考项目整体变成产品依赖。
 目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
@@ -19,7 +19,7 @@ T3 关键依据：
 [执行边界](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/overview.md)、
 [ProviderAdapter](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/provider-core/src/server/ProviderAdapter.ts)、
 [Provider 接入](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md)。
-UI 的直接来源与接受版本见[工作台专题](workbench-and-tools.md)。
+UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)。
 
 ## 设计、浏览器与协作
 
@@ -36,7 +36,7 @@ UI 的直接来源与接受版本见[工作台专题](workbench-and-tools.md)。
 | [Yjs 参考组](../../Reference/Yjs/README.md) | CRDT、编辑器绑定、浏览器持久化与 AFFiNE 工作区参考 |
 
 协议依据：[ACP](https://agentclientprotocol.com/protocol/overview)、[Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket)、[Awareness](https://docs.yjs.dev/api/about-awareness)。
-版本约束见[技术栈](technology-stack.md)，没有将本地 Yjs 14 RC 混作 yjs 13。
+版本约束见[技术栈](01-technology-stack.md)，没有将本地 Yjs 14 RC 混作 yjs 13。
 
 ## 项目、图谱与记忆
 
@@ -54,7 +54,7 @@ UI 的直接来源与接受版本见[工作台专题](workbench-and-tools.md)。
 | [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) | 执行观察、摘要与分层读取 |
 | [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | Team、Owner、版本、可见性和资产配装，不采用 Proxy |
 
-五类记忆的优劣与路线由[知识专题](knowledge-memory.md)维护。
+五类记忆的优劣与路线由[知识专题](07-knowledge-memory.md)维护。
 用户提供的记忆研究记录也在该专题引用。
 Hindsight、memsearch、adrkit 与 Matt Pocock skills 仅为补充阅读。
 未复核研究记录的全部论文，不据此承诺性能改善。

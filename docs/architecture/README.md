@@ -1,4 +1,4 @@
-# Workloom 目标架构
+# 00 Workloom 目标架构
 
 **前后端分离，一个 Host 承担原生研发协调，专业工作台按需装配能力。**
 个人版先完成跨工作台研发路径，局域网版共享对象，多 Agent 隔离执行。
@@ -10,16 +10,16 @@
 
 ## 先读总览，再读所需专题
 
-| 专题 | 回答的问题 |
-| --- | --- |
-| [技术栈与构建边界](technology-stack.md) | 前后端如何独立构建，使用哪些候选组件，版本如何约束 |
-| [原生研发核心与 Provider](runtime-and-providers.md) | rd-harness 如何转化，任务与执行器如何分工，失败如何恢复 |
-| [工作台、插件与工具](workbench-and-tools.md) | 双布局如何共享对话，设计、文档、终端与浏览器如何接入 |
-| [协作、评论与审计](collaboration.md) | 局域网、多 Agent、Yjs、批准和沟通如何留下可追溯记录 |
-| [项目管理](project-management.md) | GitHub、Backlog.md、Workloom 分别拥有哪些数据 |
-| [代码图谱](code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
-| [知识与记忆](knowledge-memory.md) | 如何维护已有知识，比较五类参考，并逐步增强检索 |
-| [参考采纳索引](references.md) | 各参考项目用于哪里，哪些能力不引入 |
+| 编号 | 专题 | 回答的问题 |
+| --- | --- | --- |
+| 01 | [技术栈与构建边界](01-technology-stack.md) | 前后端如何独立构建，使用哪些候选组件，版本如何约束 |
+| 02 | [原生研发核心与 Provider](02-runtime-and-providers.md) | rd-harness 如何转化，任务与执行器如何分工，失败如何恢复 |
+| 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计、文档、终端与浏览器如何接入 |
+| 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、批准和沟通如何留下可追溯记录 |
+| 05 | [项目管理](05-project-management.md) | GitHub、Backlog.md、Workloom 分别拥有哪些数据 |
+| 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
+| 07 | [知识与记忆](07-knowledge-memory.md) | 如何维护已有知识，比较五类参考，并逐步增强检索 |
+| 08 | [参考采纳索引](08-references.md) | 各参考项目用于哪里，哪些能力不引入 |
 
 UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbench/README.md)维护。
 架构不复制尺寸和 tokens，也不修改已接受的设计原件。
@@ -30,15 +30,15 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbe
 
 | 图示 | 阅读重点 | 所属正文 |
 | --- | --- | --- |
-| [研发流程图](diagrams/delivery-flow.svg) | 三种路由、授权、失败恢复与验收 | [原生研发核心](runtime-and-providers.md) |
-| [协作泳道图](diagrams/collaboration-swimlane.svg) | 人、Host、Agent、工具之间的版本化交接 | [协作与审计](collaboration.md) |
-| [架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
+| [图 01 · 研发流程图](diagrams/delivery-flow.svg) | 三种路由、授权、失败恢复与验收 | [原生研发核心](02-runtime-and-providers.md) |
+| [图 02 · 协作泳道图](diagrams/collaboration-swimlane.svg) | 人、Host、Agent、工具之间的版本化交接 | [协作与审计](04-collaboration.md) |
+| [图 03 · 架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
 
 可编辑源、PNG 和重建方法见[图示目录](diagrams/README.md)。
 
 ## 系统边界与架构堆叠
 
-![Workloom 目标架构：双布局前端、Host 接入、原生核心、能力端口与持久化](diagrams/stack.png)
+![图 03 · Workloom 目标架构：双布局前端、Host 接入、原生核心、能力端口与持久化](diagrams/stack.png)
 
 [交互式架构图](diagrams/stack.html) · [深色预览](diagrams/stack-dark.png) · [可编辑源及导出方法](diagrams/README.md)
 
@@ -96,7 +96,7 @@ Workloom 调用 Agent Provider，不代理正常模型流量。
 | 局域网 | 多浏览器连接单 Host，加入成员权限与共享编辑 | 双账号并发、撤权和备份恢复通过 |
 | 多 Agent / 多执行机 | 独立 Actor、Run、预算、工作目录与消息 | 旧租约拒写、交接可追溯、共享资源不冲突 |
 
-详细运行条件见[协作与审计](collaboration.md)。
+详细运行条件见[协作与审计](04-collaboration.md)。
 PostgreSQL 只在写并发、可用性或多 Host 需求出现后评估。
 
 ## 实施前仍需解决的事项

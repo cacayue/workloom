@@ -6,13 +6,13 @@
 
 | 图示 | 解决的问题 | 可编辑源 | 查看与导出 |
 | --- | --- | --- | --- |
-| 研发流程图 | 路由、授权、执行、恢复与验收如何衔接 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
-| 协作泳道图 | 谁确认规则、谁执行、谁记录、谁验收 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
-| 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
+| 图 01 · 研发流程图 | 路由、授权、执行、恢复与验收如何衔接 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
+| 图 02 · 协作泳道图 | 谁确认规则、谁执行、谁记录、谁验收 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
+| 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
 
 总览页面源文件为 [index.md](index.md)。
-流程含义由[原生研发核心](../runtime-and-providers.md)维护。
-泳道含义由[协作专题](../collaboration.md)维护。
+流程含义由[原生研发核心](../02-runtime-and-providers.md)维护。
+泳道含义由[协作专题](../04-collaboration.md)维护。
 堆叠图的层次职责由[架构总览](../README.md)维护。
 
 ## 阅读约定
