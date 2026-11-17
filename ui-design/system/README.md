@@ -10,4 +10,4 @@
 
 ## 当前设计约定
 
-- [Workloom](workloom.md)：双布局工作台的视觉与组件约定。
+- [Workloom](DESIGN.md)：双布局工作台的视觉与组件约定。

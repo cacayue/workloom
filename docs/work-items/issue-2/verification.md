@@ -3,24 +3,33 @@
 所属任务：[Issue #2](https://github.com/cacayue/workloom/issues/2)。
 候选入口：[双布局工作台](../../../ui-design/features/workbench/README.md)。
 
-## 已完成检查
+## 本轮范围
+
+从 T3 固定参考提交提炼共享 DESIGN.md。
+先定向修改当前原件。再从当前图层导出 JSX，修复保存后的布局残留。
+没有重放初版创作脚本。
+本轮检查与初版记录分别保留在 Git 历史。
+
+## 检查
 
 | 检查 | 结果 | 证据 |
 | --- | --- | --- |
-| 原件保存与重新打开 | 完成 | OpenPencil save_file → close_file → open_file |
-| 画板结构 | 六个 1440 × 900 页面与一个 1440 × 560 组件画板 | 重新打开后的 get_page_tree |
-| 字体可用性 | faithful=true；无替换问题 | get_font_status，保存前与重开后 |
+| 原件保存 | 完成 | save_file 成功，原件与七张导出均已更新 |
+| 保存后读回 | 完成 | 将保存文件复制到忽略目录，原生打开验证副本并重新导出七张预览 |
+| 画板结构 | 六个 1440 × 900 页面与一个 1440 × 560 组件画板 | roundtrip-readback-tree.json |
+| 字体可用性 | faithful=true；无替换问题 | final-readback-get_font_status.json |
 | 共享颜色 | 15 个 COLOR 变量，重开后保留 | list_variables |
-| 共享组件 | 3 个主组件，Agent 标识使用实例 | get_components |
+| 共享组件 | 3 个主组件；删除回复区重复 Agent 品牌行 | get_components |
 | 字号与对比度 | 指定两项规则 0 errors、0 warnings | lint: color-contrast、min-text-size |
-| 父级边界 | 825 个节点中未发现父级溢出 | analyze_overlaps: parent-overflow |
-| 实际预览 | 已查看七张最终导出图 | previews/*.png |
-| 原件重开后的视觉 | 已导出并检查 UI/UX 页面 | artifacts/issue-2/reopened-design.png |
+| 父级边界 | 806 个节点中未发现父级溢出 | analyze_overlaps: parent-overflow |
+| 读回后的视觉 | 七张最终预览均已检查 | previews/*.png 均来自保存后读回文件 |
+| 布局持久化 | 对应图层尺寸无超过 1px 的变化 | roundtrip-dimensions.json |
 | HTML 展示 | 四个面板；生成器 0 warnings | previews/index.html |
 | 宿主展示 | 两个主布局在 728px 预览中完整；无控制台消息 | artifacts/issue-2/review-inline.html |
 
 这些检查只适用于当前静态设计，不代表全部 lint 规则通过。
-本轮修正了缺字、字号、字体替换、契约确认状态和记忆页标题。
+本轮收敛了标题、控件、中性配色、卡片和消息层级。
+修正了共享标识边界、记忆文字对比度和画布标题对齐。
 页面示例来自同一迭代的不同阶段，不作为真实运行快照。
 
 ## 工具与恢复
@@ -28,7 +37,15 @@
 使用已安装的 OpenPencil MCP 0.16.0。
 通过原生 stdio bridge 自动发现连接。未安装依赖，未读取或输出凭据。
 当前 CLI 名称 openpencil 不在 PATH；pencil 属于其他产品，未用作替代工具。
-实际服务使用 new_document、save_file 和 open_file 名称。
+实际服务使用 save_file 和 open_file 名称。
+初次文字修改出现 CanvasKit 内存越界，用户重启后恢复。
+修改、保存和导出随后成功。文件关闭后重开再次出现同类错误。
+用户再次重启后，读取成功，但导出暴露旧布局残留。
+从当前图层提取完整 JSX，重新物化图层并保存。
+打开磁盘文件的验证副本，重新导出七张预览。
+读回后的尺寸、字体、变量、组件、对比度与边界检查通过。
+原件保持活动。验证副本仅位于忽略的 artifacts/issue-2。
+渲染器内存故障未在本任务修复；避免再次关闭全部文档。
 实际 JSX 环境接受单个表达式。创作脚本使用 IIFE，并按实际接口处理字体和变量。
 创作脚本仅作为 artifacts/issue-2 中的执行记录；.fig 是唯一可编辑原件。
 后续原件维护通过目标文档和图层 ID 定向修改。

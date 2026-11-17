@@ -1,14 +1,16 @@
 ---
 template: doc
-theme: paper
+theme: shadcn
 title: Workloom · 双布局工作台
-subtitle: OpenPencil 可编辑设计稿 · Issue 2 · 等待设计评审
+subtitle: T3 规则提炼后的 OpenPencil 设计 · Issue 2 · 等待评审
 cols: 1
 ---
 
 ## A 通用工作台：对话推进，右侧查看成果
 
-业务设计使用三栏结构。未决范围解决前，契约确认保持禁用。
+T3 当前参考快照没有产品级 DESIGN.md。规则分布在 web-ui.md、主题 tokens 与控件源码。
+
+Workloom 继承安静的中性外壳和紧凑控件。业务决定集中到输入附近，右侧保留可检查的契约。
 
 ![业务设计与契约](/home/cacayue/Workspaces/MyAgent/ui-design/features/workbench/previews/02-business.png)
 
@@ -18,9 +20,9 @@ cols: 1
 
 ![UIUX 画布与对话](/home/cacayue/Workspaces/MyAgent/ui-design/features/workbench/previews/04-design.png)
 
-## C 从专业入口进入，同一个任务持续推进
+## C 专业入口更轻，任务组织不变
 
-工作台提供默认能力。项目计划区分接口开发与等待设计的页面任务。
+减少大标题与卡片边框。保留四个专业工作台、项目树，以及接口和页面各自的依赖。
 
 ![工作台入口](/home/cacayue/Workspaces/MyAgent/ui-design/features/workbench/previews/01-workbenches.png)
 
@@ -36,7 +38,7 @@ cols: 1
 
 ![共享组件与状态](/home/cacayue/Workspaces/MyAgent/ui-design/features/workbench/previews/07-components.png)
 
-[打开可编辑原件](../source/workloom.fig) · [阅读交互说明](../interaction.md) · [设计入口](../README.md)
+[共享 DESIGN.md](../../../system/DESIGN.md) · [打开可编辑原件](../source/workloom.fig) · [阅读交互说明](../interaction.md) · [设计入口](../README.md)
 
 画面数据均为示例。各画板展示不同阶段，不代表真实执行结果。
 产品代码、插件联动、键盘和窄屏交互尚未实现或验证。
