@@ -1,0 +1,1233 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>软件工程生命周期 Agent 工作台 · 架构方案 v0.1</title><meta name="description" content="参考 T3 Code 与 DSH 的自研工作台架构：领域图、生命周期流程图、泳道图与实施切片。"><style>
+:root{--ink:#16263b;--muted:#596b80;--line:#dce4ed;--blue:#245cd6;--bg:#f5f7fb;--green:#14766c}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 -apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}button{font:inherit;cursor:pointer;border:1px solid #c9d5e2;background:white;color:var(--ink);border-radius:7px;padding:5px 12px}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #80a7ff;outline-offset:2px}.sidebar{position:fixed;inset:0 auto 0 0;width:255px;background:#fff;border-right:1px solid var(--line);padding:28px 18px;overflow-y:auto}.brand{font-size:13px;color:var(--blue);letter-spacing:.1em;font-weight:750}.sidebar h2{font-size:21px;margin:7px 0 22px;line-height:1.5}.sidebar nav a{display:block;color:#53657b;font-size:13px;line-height:1.5;padding:8px 10px;border-radius:5px;margin:2px 0}.sidebar nav a:hover{background:#edf3ff;color:var(--blue);text-decoration:none}.side-note{margin-top:20px;padding:14px;background:#f4f7fc;border-radius:8px;font-size:12px;color:var(--muted)}main{margin-left:255px;padding:38px 40px 80px;max-width:1760px}.hero{background:#14283f;color:#fff;border-radius:16px;padding:35px 38px;margin-bottom:24px}.hero .eyebrow{font-size:12px;color:#b8d0ff;letter-spacing:.15em;font-weight:700}.hero h1{font-size:clamp(26px,3vw,40px);line-height:1.35;letter-spacing:-.02em;margin:12px 0 17px}.hero p{font-size:17px;color:#d3e1f1;max-width:1000px;margin:10px 0}.badges{display:flex;gap:10px;flex-wrap:wrap;margin-top:25px}.badge{border:1px solid #405671;padding:5px 10px;border-radius:4px;font-size:12px;color:#dce8f6}.positioning{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:10px;padding:18px 23px;margin-bottom:24px}.positioning strong{color:var(--blue)}.layer-strip{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:14px}.layer-strip b{background:#edf2fb;border-radius:5px;padding:5px 10px;font-weight:550}.diagrams{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:30px;scroll-margin-top:20px}.tabs{display:flex;gap:0;background:#f1f5fb;border-bottom:1px solid var(--line);padding:8px 12px 0;overflow-x:auto}.tabs button{white-space:nowrap;background:none;border:none;border-bottom:3px solid transparent;border-radius:0;padding:10px 18px;color:#63758b;font-weight:600}.tabs button[aria-selected="true"]{background:#fff;color:var(--blue);border-bottom-color:var(--blue)}.figure-heading{padding:22px 24px 10px;display:flex;justify-content:space-between;align-items:start;gap:15px}.figure-heading h3{margin:0;font-size:21px}.figure-heading p{margin:4px 0;color:var(--muted);font-size:14px}.fig-number{font-size:36px;font-weight:750;color:#cfdaeb;line-height:1.2}.toolbar{padding:8px 24px 15px;display:flex;gap:8px;align-items:center}.zoom-label{font-size:13px;color:var(--muted);margin-left:8px}.diagram-viewport{border-top:1px solid #eef2f6;border-bottom:1px solid #eef2f6;overflow:auto;max-height:76vh;background:#fff;padding:4px;overscroll-behavior:contain}.diagram-viewport svg{width:100%;height:auto;display:block;max-width:none}.diagram-viewport:fullscreen{max-height:none;background:white;padding:20px}.figure-panel details{padding:14px 24px 20px;color:var(--muted);font-size:14px}.figure-panel summary{cursor:pointer}.source-toolbar{display:flex;align-items:center;gap:15px;margin-top:12px}.source-toolbar button{font-size:13px}.mermaid-source{max-height:350px;overflow:auto}.document{background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px 36px;max-width:100%}.document h1{font-size:29px;line-height:1.4}.document h2{font-size:25px;line-height:1.5;border-top:1px solid var(--line);margin:44px 0 19px;padding-top:24px;scroll-margin-top:15px}.document h3{font-size:19px;margin:26px 0 13px}.document p{margin:12px 0;max-width:1150px}.document blockquote{margin:18px 0;padding:9px 20px;background:#f1f6fd;border-left:4px solid #6b94d9;color:#314b6b}.document ul,.document ol{padding-left:24px}.document li{margin:8px 0}.table-scroll{overflow:auto;margin:20px 0;border:1px solid var(--line);border-radius:7px}.document table{width:100%;border-collapse:collapse;font-size:14px;min-width:680px}.document th,.document td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.document th{background:#f1f5fb;color:#294464;font-weight:700}.document tr:last-child td{border-bottom:0}.document td:first-child{font-weight:550}.document code{font-family:"Noto Sans Mono CJK SC",Consolas,monospace;font-size:.88em;background:#eff3f8;border-radius:4px;padding:2px 5px;overflow-wrap:anywhere}.document pre,.mermaid-source{background:#12253a;color:#e2ebf7;border-radius:8px;padding:19px;overflow:auto;font:13px/1.7 "Noto Sans Mono CJK SC",Consolas,monospace}.document pre code{background:none;color:inherit;white-space:pre;padding:0;overflow-wrap:normal}.diagram-jump{padding:11px 15px;border:1px solid #bcd0f4;background:#f6f9ff;border-radius:7px}.footer{font-size:12px;color:var(--muted);padding-top:25px} [hidden]{display:none!important}
+@media(max-width:1000px){.sidebar{width:210px;padding:22px 12px}.sidebar nav a{font-size:12px}main{margin-left:210px;padding:22px}.document{padding:20px}.hero{padding:25px}}@media(max-width:720px){.sidebar{position:static;width:auto;border-right:0;border-bottom:1px solid var(--line);padding:18px 20px}.sidebar h2{margin:5px 0}.sidebar nav,.side-note{display:none}main{margin-left:0;padding:15px}.hero h1{font-size:28px}.document{padding:16px}.document h2{font-size:22px}.figure-heading{padding:18px 15px}.toolbar{padding:8px 15px 13px;flex-wrap:wrap}.tabs button{padding:10px 12px;font-size:14px}.diagram-viewport{max-height:65vh}.hero p{font-size:15px}}
+@media print{body{background:white}.sidebar,.toolbar,.tabs,.figure-panel details{display:none}main{margin:0;padding:0}.hero{color:#14263b;background:#fff;border:1px solid var(--line)}.hero p,.hero .eyebrow,.badge{color:#39546e}.figure-panel[hidden]{display:block!important}.diagram-viewport{max-height:none;overflow:visible}.figure-panel{break-before:page}.document{border:none;padding:0}.table-scroll{overflow:visible}.document table{min-width:0;font-size:10pt}a{color:inherit}.hero{break-after:page}}
+</style></head><body>
+<aside class="sidebar"><div class="brand">ENGINEERING WORKBENCH</div><h2>软件工程生命周期<br>架构方案</h2><nav aria-label="章节"><a href="#overview">方案总览</a><a href="#diagrams">三张设计图</a><a href="#chapter-1">0. 方案地位与边界</a><a href="#chapter-2">1. 总体架构决定</a><a href="#chapter-3">2. 领域设计图与职责</a><a href="#chapter-4">3. 生命周期流程图</a><a href="#chapter-5">4. 泳道图：明确人的责任与 Agent 的责任</a><a href="#chapter-6">5. 技术架构与部署</a><a href="#chapter-7">6. 命令执行、恢复与一致性</a><a href="#chapter-8">7. Agent、Skill、工具和呈现插件</a><a href="#chapter-9">8. 原始资料、记忆与文档</a><a href="#chapter-10">9. 设计版本与评论闭环</a><a href="#chapter-11">10. 项目管理与低干扰界面</a><a href="#chapter-12">11. 实施切片与验收</a><a href="#chapter-13">12. 代码组织建议</a><a href="#chapter-14">13. 待验证项，而不是已批准事实</a><a href="#chapter-15">14. 来源与读取快照</a></nav><div class="side-note">v0.1 · 待评审<br>2026-11-17<br><br>目标架构，不是本机现状审计。资料权威与既有 rd-harness 流程保持不变。</div></aside>
+<main><header class="hero" id="overview"><div class="eyebrow">ARCHITECTURE PROPOSAL / 2026.11.17</div><h1>以工作项与成果为中心，<br>贯通软件工程完整生命周期。</h1><p>参考 T3 Code 的可靠执行边界与 DSH 的插件模型。人负责选择和批准，工作台协调状态与证据，Codex / Pi / DSH 作为可替换执行器。</p><div class="badges"><span class="badge">自研，不是 T3 集成版</span><span class="badge">复用 rd-harness</span><span class="badge">原始资料可追溯</span><span class="badge">单机优先 / 模块化单体</span></div></header>
+<section class="positioning"><strong>架构主线</strong>　不以聊天线程组织项目；以同一工作项串起决策、设计、实现、验收、发布与记忆。<div class="layer-strip"><b>人机工作台</b> → <b>确定性应用协调</b> → <b>领域与门禁</b> → <b>插件 / 执行器 / 工具</b> → <b>权威资料与运行事实</b></div></section>
+<section class="diagrams" id="diagrams"><div class="tabs" role="tablist" aria-label="设计图"><button role="tab" id="tab-0" aria-selected="true">01 领域设计图</button><button role="tab" id="tab-1" aria-selected="false" tabindex="-1">02 生命周期流程图</button><button role="tab" id="tab-2" aria-selected="false" tabindex="-1">03 泳道图</button></div><section class="figure-panel" data-panel="0"  aria-labelledby="tab-0">
+ <div class="figure-heading"><div><h3>领域边界与核心对象</h3><p>八个逻辑领域，复用现有流程与权威资料；不是八个微服务。</p></div><span class="fig-number">01</span></div>
+ <div class="toolbar"><button data-zoom="out" aria-label="缩小">−</button><button data-zoom="in" aria-label="放大">＋</button><button data-fit>适应宽度</button><button data-full>全屏查看</button><span class="zoom-label">100%</span></div>
+ <div class="diagram-viewport" tabindex="0" aria-label="图示，可滚动查看"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1190" role="img" aria-labelledby="fig0-title fig0-desc"><title id="fig0-title">领域设计图：同一工作项贯穿全生命周期</title><desc id="fig0-desc">五个业务领域与三个支撑领域，复用 rd-harness，箭头表示领域间合同或事实交接；不是微服务部署图。</desc>
+<defs><marker id="fig0-arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#52657A"/></marker><marker id="fig0-blueArrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#245CD6"/></marker></defs>
+<rect width="1600" height="1190" fill="white"/>
+<text x="60" y="55" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#245CD6" text-anchor="start">GOS / ENGINEERING WORKBENCH    ·    01 / DOMAIN</text>
+<text x="60" y="106" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="37" font-weight="750" fill="#14263D" text-anchor="start">领域设计图｜围绕工作项，而不是聊天窗口</text>
+<text x="60" y="145" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">每个领域拥有自己的规则与事实；通过标识、合同和事件关联，不共享任意可写状态。</text>
+<text x="60" y="188" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#245CD6" text-anchor="start">业务领域 / CORE CONTEXTS</text>
+<rect x="60" y="210" width="360" height="190" rx="14" fill="#F8FAFF" stroke="#BDCCDF" stroke-width="1.5"/>
+<rect x="60" y="210" width="6" height="190" rx="0" fill="#245CD6" stroke="#245CD6" stroke-width="0"/>
+<text x="84" y="250" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">项目与交付</text>
+<text x="84" y="282" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#245CD6" text-anchor="start">Project · WorkItem · Milestone</text>
+<text x="84" y="319" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">目标 / 优先级 / 依赖</text>
+<text x="84" y="349" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">GitHub 任务映射</text>
+<text x="84" y="379" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">下一步 / 阻塞 / 交付结果</text>
+<rect x="460" y="210" width="420" height="190" rx="14" fill="#F8FAFF" stroke="#BDCCDF" stroke-width="1.5"/>
+<rect x="460" y="210" width="6" height="190" rx="0" fill="#245CD6" stroke="#245CD6" stroke-width="0"/>
+<text x="484" y="250" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">讨论与决策</text>
+<text x="484" y="282" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#245CD6" text-anchor="start">Question · Option · Decision</text>
+<text x="484" y="319" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">问题依赖 / 方案比较</text>
+<text x="484" y="349" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">确认条件 / 术语 / 来源</text>
+<text x="484" y="379" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">业务决定不等于执行授权</text>
+<rect x="920" y="210" width="620" height="190" rx="14" fill="#F8FAFF" stroke="#BDCCDF" stroke-width="1.5"/>
+<rect x="920" y="210" width="6" height="190" rx="0" fill="#245CD6" stroke="#245CD6" stroke-width="0"/>
+<text x="944" y="250" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">设计与成果审查</text>
+<text x="944" y="282" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#245CD6" text-anchor="start">Artifact · Revision · Feedback · Approval</text>
+<text x="944" y="319" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">设计方案 / 源文件 / 版本 / 节点评论</text>
+<text x="944" y="349" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">审批绑定明确版本；新版本重新评估影响</text>
+<text x="944" y="379" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">设计与文档的展示，不改变原有权威位置</text>
+<rect x="60" y="510" width="820" height="205" rx="14" fill="#F8FAFF" stroke="#BDCCDF" stroke-width="1.5"/>
+<rect x="60" y="510" width="6" height="205" rx="0" fill="#245CD6" stroke="#245CD6" stroke-width="0"/>
+<text x="84" y="550" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">研发流程与门禁</text>
+<text x="84" y="582" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#245CD6" text-anchor="start">rd-harness · Contract · Plan · StageResult</text>
+<text x="84" y="619" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">映射既有 UI → Contract → Plan → Review → Develop → Accept</text>
+<text x="84" y="649" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">复用现有 Gate、设计引用和证据清单，不新建第二套状态机</text>
+<text x="84" y="679" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">按变更路由；已完成事实复用，只重验受影响部分</text>
+<rect x="920" y="510" width="620" height="205" rx="14" fill="#F8FAFF" stroke="#BDCCDF" stroke-width="1.5"/>
+<rect x="920" y="510" width="6" height="205" rx="0" fill="#245CD6" stroke="#245CD6" stroke-width="0"/>
+<text x="944" y="550" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">质量、发布与运行反馈</text>
+<text x="944" y="582" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#245CD6" text-anchor="start">Verification · Acceptance · Release · Incident</text>
+<text x="944" y="619" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">验收条件与证据一一对应</text>
+<text x="944" y="649" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">验收通过、合并、发布、运行验证分别记录</text>
+<text x="944" y="679" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">运行异常形成新的工作项，不篡改旧验收记录</text>
+<path d="M240,400 L240,510" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="252" y="448" width="103" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="260" y="465" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">目标与范围</text>
+<path d="M660,400 L660,510" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="672" y="448" width="137" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="680" y="465" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">确认的业务约束</text>
+<path d="M1115,400 L1115,455 L825,455 L825,510" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="877" y="429" width="137" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="885" y="446" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">批准的设计版本</text>
+<path d="M1390,400 L1390,510" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="1402" y="448" width="86" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="1410" y="465" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">验收基线</text>
+<path d="M880,605 L920,605" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<text x="60" y="782" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#14766C" text-anchor="start">支撑领域 / SUPPORTING CONTEXTS</text>
+<rect x="60" y="810" width="460" height="230" rx="14" fill="#F4FAF8" stroke="#B9D5CD" stroke-width="1.5"/>
+<rect x="60" y="810" width="6" height="230" rx="0" fill="#14766C" stroke="#14766C" stroke-width="0"/>
+<text x="84" y="850" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">方法与插件</text>
+<text x="84" y="882" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14766C" text-anchor="start">SkillProfile · PluginManifest</text>
+<text x="84" y="919" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">方法注入 / 依赖与版本锁定</text>
+<text x="84" y="949" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">能力发现 / 健康检查 / 释放</text>
+<text x="84" y="979" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">DSH / Cordis 的插件组织方式</text>
+<text x="84" y="1009" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">不拥有人工批准权</text>
+<rect x="560" y="810" width="460" height="230" rx="14" fill="#F4FAF8" stroke="#B9D5CD" stroke-width="1.5"/>
+<rect x="560" y="810" width="6" height="230" rx="0" fill="#14766C" stroke="#14766C" stroke-width="0"/>
+<text x="584" y="850" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">Agent 执行</text>
+<text x="584" y="882" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14766C" text-anchor="start">Run · Attempt · ContextSnapshot</text>
+<text x="584" y="919" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">Codex / Pi / DSH 并列适配</text>
+<text x="584" y="949" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">运行、取消、恢复与工具占用</text>
+<text x="584" y="979" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">T3 的持久命令与执行边界</text>
+<text x="584" y="1009" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">原生协议差异显式暴露</text>
+<rect x="1060" y="810" width="480" height="230" rx="14" fill="#F4FAF8" stroke="#B9D5CD" stroke-width="1.5"/>
+<rect x="1060" y="810" width="6" height="230" rx="0" fill="#14766C" stroke="#14766C" stroke-width="0"/>
+<text x="1084" y="850" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" fill="#14263D" text-anchor="start">记忆与文档</text>
+<text x="1084" y="882" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14766C" text-anchor="start">SourceRecord · KnowledgeCandidate</text>
+<text x="1084" y="919" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">原始材料 / 交接 / 知识候选</text>
+<text x="1084" y="949" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">有效规范引用 / 去重 / 过期提示</text>
+<text x="1084" y="979" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">按来源与版本构建上下文</text>
+<text x="1084" y="1009" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">索引可重建，不覆盖原始材料</text>
+<path d="M275,810 L275,715" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="287" y="740" width="137" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="295" y="757" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">提供方法与能力</text>
+<path d="M790,715 L790,810" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="802" y="740" width="120" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="810" y="757" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">派发有界任务</text>
+<path d="M1300,715 L1300,810" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)"/>
+<rect x="1312" y="740" width="137" height="27" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="1320" y="757" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="500" fill="#52657A" text-anchor="start">证据与运行反馈</text>
+<path d="M1020,930 L1060,930" fill="none" stroke="#52657A" stroke-width="2.1" stroke-linejoin="round" marker-end="url(#fig0-arrow)" stroke-dasharray="7 6"/>
+<rect x="60" y="1080" width="1480" height="66" rx="10" fill="#EEF3FA" stroke="#EEF3FA" stroke-width="0"/>
+<text x="85" y="1121" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="600" fill="#14263D" text-anchor="start">共享关联：WorkItem ID · SourceRef · Revision/Hash · Run ID  |  有效知识按需回注；所有写入仍经过授权边界</text>
+<text x="60" y="1170" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" fill="#52657A" text-anchor="start">提案 v0.1 · 2026-11-17  /  各框是逻辑领域，不要求独立服务或独立数据库。</text>
+</svg></div>
+ <details><summary>查看可编辑 Mermaid 源码</summary><div class="source-toolbar"><button data-copy>复制源码</button><span class="copy-state" aria-live="polite"></span></div><pre class="mermaid-source"><code>flowchart TB
+  subgraph Core[&quot;业务领域：限界上下文，不是微服务&quot;]
+    P[&quot;项目与交付&lt;br/&gt;Project · WorkItem · Milestone&quot;]
+    D[&quot;讨论与决策&lt;br/&gt;Question · Option · Decision&quot;]
+    A[&quot;设计与成果审查&lt;br/&gt;Artifact · Revision · Feedback · Approval&quot;]
+    W[&quot;研发流程与门禁&lt;br/&gt;复用 rd-harness · Contract · Plan · StageResult&quot;]
+    Q[&quot;质量、发布与反馈&lt;br/&gt;Verification · Acceptance · Release · Incident&quot;]
+    P --&gt;|目标与范围| W
+    D --&gt;|已确认的业务约束| W
+    A --&gt;|批准的成果版本| W
+    A --&gt;|设计验收基线| Q
+    W --&gt;|阶段结果与证据| Q
+  end
+  subgraph Support[&quot;支撑领域&quot;]
+    S[&quot;方法与插件&lt;br/&gt;SkillProfile · PluginManifest&quot;]
+    R[&quot;Agent 执行&lt;br/&gt;Run · Attempt · ContextSnapshot&quot;]
+    M[&quot;记忆与文档&lt;br/&gt;SourceRecord · KnowledgeCandidate&quot;]
+    S --&gt;|能力与方法| W
+    W --&gt;|有界任务| R
+    R --&gt;|原始事件与结果| M
+    Q --&gt;|证据与反馈| M
+    M -.-&gt;|有效知识按需注入| R
+  end
+</code></pre></details></section><section class="figure-panel" data-panel="1" hidden aria-labelledby="tab-1">
+ <div class="figure-heading"><div><h3>完整生命周期与返回路径</h3><p>包括业务确认、设计批准、证据门禁与发布授权；失败只回到相关阶段。</p></div><span class="fig-number">02</span></div>
+ <div class="toolbar"><button data-zoom="out" aria-label="缩小">−</button><button data-zoom="in" aria-label="放大">＋</button><button data-fit>适应宽度</button><button data-full>全屏查看</button><span class="zoom-label">100%</span></div>
+ <div class="diagram-viewport" tabindex="0" aria-label="图示，可滚动查看"><svg
+ viewBox="0.00 0.00 1141.90 2349.40" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="fig1-graph0" class="graph" transform="scale(1 1) rotate(0) translate(25.2 2324.2)">
+<title>G</title>
+<polygon fill="white" stroke="transparent" points="-25.2,25.2 -25.2,-2324.2 1116.7,-2324.2 1116.7,25.2 -25.2,25.2"/>
+<text text-anchor="middle" x="545.75" y="-2272.6" font-family="Noto Sans CJK SC" font-size="28.00" fill="#14263d">生命周期流程图｜原有 rd&#45;harness 的可视化执行</text>
+<text text-anchor="middle" x="545.75" y="-2241.6" font-family="Noto Sans CJK SC" font-size="28.00" fill="#14263d">同一工作项贯穿全程；按变化选择路线，失败回到相关阶段，不整轮重跑</text>
+<!-- intake -->
+<g id="fig1-node1" class="node">
+<title>intake</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M641,-2229C641,-2229 356,-2229 356,-2229 350,-2229 344,-2223 344,-2217 344,-2217 344,-2175 344,-2175 344,-2169 350,-2163 356,-2163 356,-2163 641,-2163 641,-2163 647,-2163 653,-2169 653,-2175 653,-2175 653,-2217 653,-2217 653,-2223 647,-2229 641,-2229"/>
+<text text-anchor="middle" x="498.5" y="-2201.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">关联目标与工作项</text>
+<text text-anchor="middle" x="498.5" y="-2180.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">读取 Issue、现有规则与历史证据</text>
+</g>
+<!-- context -->
+<g id="fig1-node2" class="node">
+<title>context</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M682,-2122C682,-2122 315,-2122 315,-2122 309,-2122 303,-2116 303,-2110 303,-2110 303,-2068 303,-2068 303,-2062 309,-2056 315,-2056 315,-2056 682,-2056 682,-2056 688,-2056 694,-2062 694,-2068 694,-2068 694,-2110 694,-2110 694,-2116 688,-2122 682,-2122"/>
+<text text-anchor="middle" x="498.5" y="-2094.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">准备本次上下文</text>
+<text text-anchor="middle" x="498.5" y="-2073.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">锁定 Skill / 插件 / 资料版本；检查所需能力</text>
+</g>
+<!-- intake&#45;&gt;context -->
+<g id="fig1-edge1" class="edge">
+<title>intake&#45;&gt;context</title>
+<path fill="none" stroke="#52657a" d="M498.5,-2162.93C498.5,-2152.64 498.5,-2141.12 498.5,-2130.32"/>
+<polygon fill="#52657a" stroke="#52657a" points="501.3,-2130.24 498.5,-2122.24 495.7,-2130.24 501.3,-2130.24"/>
+</g>
+<!-- discuss -->
+<g id="fig1-node3" class="node">
+<title>discuss</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M687,-2015C687,-2015 310,-2015 310,-2015 304,-2015 298,-2009 298,-2003 298,-2003 298,-1961 298,-1961 298,-1955 304,-1949 310,-1949 310,-1949 687,-1949 687,-1949 693,-1949 699,-1955 699,-1961 699,-1961 699,-2003 699,-2003 699,-2009 693,-2015 687,-2015"/>
+<text text-anchor="middle" x="498.5" y="-1987.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">PM 讨论与图形化决策</text>
+<text text-anchor="middle" x="498.5" y="-1966.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">grill&#45;with&#45;docs 为主；按需加入 gstack 评审</text>
+</g>
+<!-- context&#45;&gt;discuss -->
+<g id="fig1-edge2" class="edge">
+<title>context&#45;&gt;discuss</title>
+<path fill="none" stroke="#52657a" d="M498.5,-2055.93C498.5,-2045.64 498.5,-2034.12 498.5,-2023.32"/>
+<polygon fill="#52657a" stroke="#52657a" points="501.3,-2023.24 498.5,-2015.24 495.7,-2023.24 501.3,-2023.24"/>
+</g>
+<!-- scope -->
+<g id="fig1-node4" class="node">
+<title>scope</title>
+<path fill="#fff3e2" stroke="#c79246" d="M487.35,-1887.57C487.35,-1887.57 348.65,-1832.43 348.65,-1832.43 343.08,-1830.22 343.08,-1825.78 348.65,-1823.57 348.65,-1823.57 487.35,-1768.43 487.35,-1768.43 492.92,-1766.22 504.08,-1766.22 509.65,-1768.43 509.65,-1768.43 648.35,-1823.57 648.35,-1823.57 653.92,-1825.78 653.92,-1830.22 648.35,-1832.43 648.35,-1832.43 509.65,-1887.57 509.65,-1887.57 504.08,-1889.78 492.92,-1889.78 487.35,-1887.57"/>
+<text text-anchor="middle" x="498.5" y="-1833.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">范围与业务决定</text>
+<text text-anchor="middle" x="498.5" y="-1813.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">已确认？</text>
+</g>
+<!-- discuss&#45;&gt;scope -->
+<g id="fig1-edge3" class="edge">
+<title>discuss&#45;&gt;scope</title>
+<path fill="none" stroke="#52657a" d="M498.5,-1948.76C498.5,-1934.61 498.5,-1917.38 498.5,-1900.46"/>
+<polygon fill="#52657a" stroke="#52657a" points="501.3,-1900.19 498.5,-1892.19 495.7,-1900.19 501.3,-1900.19"/>
+</g>
+<!-- scope&#45;&gt;discuss -->
+<g id="fig1-edge4" class="edge">
+<title>scope&#45;&gt;discuss</title>
+<path fill="none" stroke="#52657a" d="M513.66,-1886.19C517.47,-1900.57 520.5,-1912 520.5,-1912 520.5,-1912 520.5,-1929 520.5,-1929 520.5,-1929 518.3,-1934.21 515.29,-1941.32"/>
+<polygon fill="#52657a" stroke="#52657a" points="512.6,-1940.5 512.06,-1948.96 517.75,-1942.68 512.6,-1940.5"/>
+<text text-anchor="middle" x="557" y="-1917" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">补证 / 修改</text>
+</g>
+<!-- route -->
+<g id="fig1-node5" class="node">
+<title>route</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M487.82,-1701.53C487.82,-1701.53 384.18,-1648.47 384.18,-1648.47 378.84,-1645.73 378.84,-1640.27 384.18,-1637.53 384.18,-1637.53 487.82,-1584.47 487.82,-1584.47 493.16,-1581.73 503.84,-1581.73 509.18,-1584.47 509.18,-1584.47 612.82,-1637.53 612.82,-1637.53 618.16,-1640.27 618.16,-1645.73 612.82,-1648.47 612.82,-1648.47 509.18,-1701.53 509.18,-1701.53 503.84,-1704.27 493.16,-1704.27 487.82,-1701.53"/>
+<text text-anchor="middle" x="498.5" y="-1648.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">涉及视觉 /</text>
+<text text-anchor="middle" x="498.5" y="-1628.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">交互变化？</text>
+</g>
+<!-- scope&#45;&gt;route -->
+<g id="fig1-edge5" class="edge">
+<title>scope&#45;&gt;route</title>
+<path fill="none" stroke="#52657a" d="M498.5,-1763.77C498.5,-1748.19 498.5,-1731.41 498.5,-1715.48"/>
+<polygon fill="#52657a" stroke="#52657a" points="501.3,-1715.24 498.5,-1707.24 495.7,-1715.24 501.3,-1715.24"/>
+<text text-anchor="middle" x="514" y="-1732" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">确认</text>
+</g>
+<!-- design -->
+<g id="fig1-node6" class="node">
+<title>design</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M1041.5,-1676C1041.5,-1676 715.5,-1676 715.5,-1676 709.5,-1676 703.5,-1670 703.5,-1664 703.5,-1664 703.5,-1622 703.5,-1622 703.5,-1616 709.5,-1610 715.5,-1610 715.5,-1610 1041.5,-1610 1041.5,-1610 1047.5,-1610 1053.5,-1616 1053.5,-1622 1053.5,-1622 1053.5,-1664 1053.5,-1664 1053.5,-1670 1047.5,-1676 1041.5,-1676"/>
+<text text-anchor="middle" x="878.5" y="-1648.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">既有 UI / Page UI 路线</text>
+<text text-anchor="middle" x="878.5" y="-1627.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">候选方案 → 源文件版本 → 预览 / 评论</text>
+</g>
+<!-- route&#45;&gt;design -->
+<g id="fig1-edge6" class="edge">
+<title>route&#45;&gt;design</title>
+<path fill="none" stroke="#52657a" d="M623.72,-1643C646.64,-1643 671,-1643 695.21,-1643"/>
+<polygon fill="#52657a" stroke="#52657a" points="695.41,-1645.8 703.41,-1643 695.41,-1640.2 695.41,-1645.8"/>
+<text text-anchor="middle" x="663.5" y="-1651" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">是</text>
+</g>
+<!-- plan -->
+<g id="fig1-node8" class="node">
+<title>plan</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M724.5,-1337C724.5,-1337 338.5,-1337 338.5,-1337 332.5,-1337 326.5,-1331 326.5,-1325 326.5,-1325 326.5,-1283 326.5,-1283 326.5,-1277 332.5,-1271 338.5,-1271 338.5,-1271 724.5,-1271 724.5,-1271 730.5,-1271 736.5,-1277 736.5,-1283 736.5,-1283 736.5,-1325 736.5,-1325 736.5,-1331 730.5,-1337 724.5,-1337"/>
+<text text-anchor="middle" x="531.5" y="-1309.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">Contract → Plan → Review</text>
+<text text-anchor="middle" x="531.5" y="-1288.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">确认接口、影响、计划、验证方式与授权范围</text>
+</g>
+<!-- route&#45;&gt;plan -->
+<g id="fig1-edge7" class="edge">
+<title>route&#45;&gt;plan</title>
+<path fill="none" stroke="#52657a" d="M503.39,-1581.33C509.31,-1507.91 518.5,-1394 518.5,-1394 518.5,-1394 522.17,-1368.89 525.61,-1345.35"/>
+<polygon fill="#52657a" stroke="#52657a" points="528.42,-1345.45 526.81,-1337.13 522.88,-1344.64 528.42,-1345.45"/>
+<text text-anchor="middle" x="601.5" y="-1454.5" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">否；直接按现有规则进入</text>
+</g>
+<!-- dg -->
+<g id="fig1-node7" class="node">
+<title>dg</title>
+<path fill="#fff3e2" stroke="#c79246" d="M868.23,-1517.88C868.23,-1517.88 715.77,-1462.12 715.77,-1462.12 710.13,-1460.06 710.13,-1455.94 715.77,-1453.88 715.77,-1453.88 868.23,-1398.12 868.23,-1398.12 873.87,-1396.06 885.13,-1396.06 890.77,-1398.12 890.77,-1398.12 1043.23,-1453.88 1043.23,-1453.88 1048.87,-1455.94 1048.87,-1460.06 1043.23,-1462.12 1043.23,-1462.12 890.77,-1517.88 890.77,-1517.88 885.13,-1519.94 873.87,-1519.94 868.23,-1517.88"/>
+<text text-anchor="middle" x="879.5" y="-1463.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">既有 Design Gate</text>
+<text text-anchor="middle" x="879.5" y="-1443.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">指定版本批准？</text>
+</g>
+<!-- design&#45;&gt;dg -->
+<g id="fig1-edge8" class="edge">
+<title>design&#45;&gt;dg</title>
+<path fill="none" stroke="#52657a" d="M878.68,-1609.7C878.8,-1587.66 878.96,-1557.59 879.11,-1530.11"/>
+<polygon fill="#52657a" stroke="#52657a" points="881.91,-1530.07 879.16,-1522.05 876.31,-1530.04 881.91,-1530.07"/>
+</g>
+<!-- dg&#45;&gt;design -->
+<g id="fig1-edge9" class="edge">
+<title>dg&#45;&gt;design</title>
+<path fill="none" stroke="#52657a" d="M899.68,-1514.82C905.1,-1529.84 909.5,-1542 909.5,-1542 909.5,-1542 909.5,-1559 909.5,-1559 909.5,-1559 901.39,-1580.71 893.47,-1601.92"/>
+<polygon fill="#52657a" stroke="#52657a" points="890.75,-1601.2 890.57,-1609.67 896,-1603.16 890.75,-1601.2"/>
+<text text-anchor="middle" x="968.5" y="-1547" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">评论 / 新候选版本</text>
+</g>
+<!-- dg&#45;&gt;plan -->
+<g id="fig1-edge10" class="edge">
+<title>dg&#45;&gt;plan</title>
+<path fill="none" stroke="#52657a" d="M800.97,-1422.7C744.76,-1398.15 669.29,-1365.18 612.52,-1340.39"/>
+<polygon fill="#52657a" stroke="#52657a" points="613.44,-1337.73 604.99,-1337.1 611.2,-1342.87 613.44,-1337.73"/>
+<text text-anchor="middle" x="700" y="-1362" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">批准</text>
+</g>
+<!-- dev -->
+<g id="fig1-node9" class="node">
+<title>dev</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M730.5,-1214C730.5,-1214 332.5,-1214 332.5,-1214 326.5,-1214 320.5,-1208 320.5,-1202 320.5,-1202 320.5,-1160 320.5,-1160 320.5,-1154 326.5,-1148 332.5,-1148 332.5,-1148 730.5,-1148 730.5,-1148 736.5,-1148 742.5,-1154 742.5,-1160 742.5,-1160 742.5,-1202 742.5,-1202 742.5,-1208 736.5,-1214 730.5,-1214"/>
+<text text-anchor="middle" x="531.5" y="-1186.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">Develop</text>
+<text text-anchor="middle" x="531.5" y="-1165.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">选定 Codex / Pi / DSH；在授权 Worktree 实施</text>
+</g>
+<!-- plan&#45;&gt;dev -->
+<g id="fig1-edge11" class="edge">
+<title>plan&#45;&gt;dev</title>
+<path fill="none" stroke="#52657a" d="M531.5,-1270.89C531.5,-1255.99 531.5,-1238.11 531.5,-1222.31"/>
+<polygon fill="#52657a" stroke="#52657a" points="534.3,-1222.26 531.5,-1214.26 528.7,-1222.26 534.3,-1222.26"/>
+</g>
+<!-- verify -->
+<g id="fig1-node10" class="node">
+<title>verify</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M715,-1107C715,-1107 348,-1107 348,-1107 342,-1107 336,-1101 336,-1095 336,-1095 336,-1032 336,-1032 336,-1026 342,-1020 348,-1020 348,-1020 715,-1020 715,-1020 721,-1020 727,-1026 727,-1032 727,-1032 727,-1095 727,-1095 727,-1101 721,-1107 715,-1107"/>
+<text text-anchor="middle" x="531.5" y="-1079.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">Accept 中的验证</text>
+<text text-anchor="middle" x="531.5" y="-1058.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">复用 fixture / runner / Browser Harness</text>
+<text text-anchor="middle" x="531.5" y="-1037.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">结果与验收条件、代码版本和设计版本关联</text>
+</g>
+<!-- dev&#45;&gt;verify -->
+<g id="fig1-edge12" class="edge">
+<title>dev&#45;&gt;verify</title>
+<path fill="none" stroke="#52657a" d="M531.5,-1147.83C531.5,-1137.83 531.5,-1126.54 531.5,-1115.59"/>
+<polygon fill="#52657a" stroke="#52657a" points="534.3,-1115.3 531.5,-1107.3 528.7,-1115.3 534.3,-1115.3"/>
+</g>
+<!-- evidence -->
+<g id="fig1-node11" class="node">
+<title>evidence</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M520.55,-974.1C520.55,-974.1 399.45,-919.9 399.45,-919.9 393.98,-917.45 393.98,-912.55 399.45,-910.1 399.45,-910.1 520.55,-855.9 520.55,-855.9 526.02,-853.45 536.98,-853.45 542.45,-855.9 542.45,-855.9 663.55,-910.1 663.55,-910.1 669.02,-912.55 669.02,-917.45 663.55,-919.9 663.55,-919.9 542.45,-974.1 542.45,-974.1 536.98,-976.55 526.02,-976.55 520.55,-974.1"/>
+<text text-anchor="middle" x="531.5" y="-920.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">必要证据</text>
+<text text-anchor="middle" x="531.5" y="-900.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">充分且通过？</text>
+</g>
+<!-- verify&#45;&gt;evidence -->
+<g id="fig1-edge13" class="edge">
+<title>verify&#45;&gt;evidence</title>
+<path fill="none" stroke="#52657a" d="M531.5,-1019.73C531.5,-1009.54 531.5,-998.39 531.5,-987.29"/>
+<polygon fill="#52657a" stroke="#52657a" points="534.3,-987.24 531.5,-979.24 528.7,-987.24 534.3,-987.24"/>
+</g>
+<!-- human -->
+<g id="fig1-node12" class="node">
+<title>human</title>
+<path fill="#fff3e2" stroke="#c79246" d="M521.2,-787.84C521.2,-787.84 434.8,-736.16 434.8,-736.16 429.65,-733.08 429.65,-726.92 434.8,-723.84 434.8,-723.84 521.2,-672.16 521.2,-672.16 526.35,-669.08 536.65,-669.08 541.8,-672.16 541.8,-672.16 628.2,-723.84 628.2,-723.84 633.35,-726.92 633.35,-733.08 628.2,-736.16 628.2,-736.16 541.8,-787.84 541.8,-787.84 536.65,-790.92 526.35,-790.92 521.2,-787.84"/>
+<text text-anchor="middle" x="531.5" y="-735.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">人工验收</text>
+<text text-anchor="middle" x="531.5" y="-715.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">通过？</text>
+</g>
+<!-- evidence&#45;&gt;human -->
+<g id="fig1-edge14" class="edge">
+<title>evidence&#45;&gt;human</title>
+<path fill="none" stroke="#52657a" d="M531.5,-850.77C531.5,-835.19 531.5,-818.41 531.5,-802.48"/>
+<polygon fill="#52657a" stroke="#52657a" points="534.3,-802.24 531.5,-794.24 528.7,-802.24 534.3,-802.24"/>
+<text text-anchor="middle" x="547" y="-819" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">通过</text>
+</g>
+<!-- locate -->
+<g id="fig1-node18" class="node">
+<title>locate</title>
+<path fill="#fff8ee" stroke="#d0af80" d="M1050.5,-948C1050.5,-948 814.5,-948 814.5,-948 808.5,-948 802.5,-942 802.5,-936 802.5,-936 802.5,-894 802.5,-894 802.5,-888 808.5,-882 814.5,-882 814.5,-882 1050.5,-882 1050.5,-882 1056.5,-882 1062.5,-888 1062.5,-894 1062.5,-894 1062.5,-936 1062.5,-936 1062.5,-942 1056.5,-948 1050.5,-948"/>
+<text text-anchor="middle" x="932.5" y="-920.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">定位受影响阶段</text>
+<text text-anchor="middle" x="932.5" y="-899.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">复用未失效事实与已有数据</text>
+</g>
+<!-- evidence&#45;&gt;locate -->
+<g id="fig1-edge15" class="edge">
+<title>evidence&#45;&gt;locate</title>
+<path fill="none" stroke="#52657a" d="M674.57,-915C713.42,-915 755.41,-915 794,-915"/>
+<polygon fill="#52657a" stroke="#52657a" points="794.18,-917.8 802.18,-915 794.18,-912.2 794.18,-917.8"/>
+<text text-anchor="middle" x="738.5" y="-923" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">不充分 / 失败</text>
+</g>
+<!-- releasegate -->
+<g id="fig1-node13" class="node">
+<title>releasegate</title>
+<path fill="#fff3e2" stroke="#c79246" d="M521.2,-602.84C521.2,-602.84 434.8,-551.16 434.8,-551.16 429.65,-548.08 429.65,-541.92 434.8,-538.84 434.8,-538.84 521.2,-487.16 521.2,-487.16 526.35,-484.08 536.65,-484.08 541.8,-487.16 541.8,-487.16 628.2,-538.84 628.2,-538.84 633.35,-541.92 633.35,-548.08 628.2,-551.16 628.2,-551.16 541.8,-602.84 541.8,-602.84 536.65,-605.92 526.35,-605.92 521.2,-602.84"/>
+<text text-anchor="middle" x="531.5" y="-550.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">批准发布</text>
+<text text-anchor="middle" x="531.5" y="-530.6" font-family="Noto Sans CJK SC" font-size="18.00" fill="#14263d">该版本？</text>
+</g>
+<!-- human&#45;&gt;releasegate -->
+<g id="fig1-edge18" class="edge">
+<title>human&#45;&gt;releasegate</title>
+<path fill="none" stroke="#52657a" d="M531.5,-665.77C531.5,-650.19 531.5,-633.41 531.5,-617.48"/>
+<polygon fill="#52657a" stroke="#52657a" points="534.3,-617.24 531.5,-609.24 528.7,-617.24 534.3,-617.24"/>
+<text text-anchor="middle" x="547" y="-634" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">通过</text>
+</g>
+<!-- human&#45;&gt;locate -->
+<g id="fig1-edge19" class="edge">
+<title>human&#45;&gt;locate</title>
+<path fill="none" stroke="#52657a" d="M591.25,-758.27C661.37,-790.27 777.81,-843.41 854.86,-878.57"/>
+<polygon fill="#52657a" stroke="#52657a" points="853.75,-881.14 862.19,-881.91 856.08,-876.05 853.75,-881.14"/>
+<text text-anchor="middle" x="759" y="-819" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">退回</text>
+</g>
+<!-- release -->
+<g id="fig1-node14" class="node">
+<title>release</title>
+<path fill="#f8faff" stroke="#bdccdf" d="M596,-424C596,-424 251,-424 251,-424 245,-424 239,-418 239,-412 239,-412 239,-370 239,-370 239,-364 245,-358 251,-358 251,-358 596,-358 596,-358 602,-358 608,-364 608,-370 608,-370 608,-412 608,-412 608,-418 602,-424 596,-424"/>
+<text text-anchor="middle" x="423.5" y="-396.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">执行现有发布流程</text>
+<text text-anchor="middle" x="423.5" y="-375.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">部署 → 健康检查 → 回读结果 / 回退记录</text>
+</g>
+<!-- releasegate&#45;&gt;release -->
+<g id="fig1-edge20" class="edge">
+<title>releasegate&#45;&gt;release</title>
+<path fill="none" stroke="#52657a" d="M499.97,-499.63C484.47,-477.8 465.95,-451.75 451.02,-430.74"/>
+<polygon fill="#52657a" stroke="#52657a" points="453.23,-429 446.31,-424.1 448.66,-432.25 453.23,-429"/>
+<text text-anchor="middle" x="487" y="-449" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">批准</text>
+</g>
+<!-- waiting -->
+<g id="fig1-node17" class="node">
+<title>waiting</title>
+<path fill="#fff8ee" stroke="#d0af80" d="M802.5,-424C802.5,-424 660.5,-424 660.5,-424 654.5,-424 648.5,-418 648.5,-412 648.5,-412 648.5,-370 648.5,-370 648.5,-364 654.5,-358 660.5,-358 660.5,-358 802.5,-358 802.5,-358 808.5,-358 814.5,-364 814.5,-370 814.5,-370 814.5,-412 814.5,-412 814.5,-418 808.5,-424 802.5,-424"/>
+<text text-anchor="middle" x="731.5" y="-396.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">待发布</text>
+<text text-anchor="middle" x="731.5" y="-375.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">保留已验收事实</text>
+</g>
+<!-- releasegate&#45;&gt;waiting -->
+<g id="fig1-edge21" class="edge">
+<title>releasegate&#45;&gt;waiting</title>
+<path fill="none" stroke="#52657a" d="M567.47,-502.17C591.04,-474.77 617.5,-444 617.5,-444 617.5,-444 633.74,-436.59 653.95,-427.37"/>
+<polygon fill="#52657a" stroke="#52657a" points="655.13,-429.91 661.25,-424.04 652.81,-424.82 655.13,-429.91"/>
+<text text-anchor="middle" x="640.5" y="-449" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">未批准</text>
+</g>
+<!-- done -->
+<g id="fig1-node15" class="node">
+<title>done</title>
+<path fill="#eff8f3" stroke="#97beac" d="M612,-317C612,-317 235,-317 235,-317 229,-317 223,-311 223,-305 223,-305 223,-263 223,-263 223,-257 229,-251 235,-251 235,-251 612,-251 612,-251 618,-251 624,-257 624,-263 624,-263 624,-305 624,-305 624,-311 618,-317 612,-317"/>
+<text text-anchor="middle" x="423.5" y="-289.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">交付结果与项目进度对账</text>
+<text text-anchor="middle" x="423.5" y="-268.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">GitHub 视图同步；合并不直接等于验收完成</text>
+</g>
+<!-- release&#45;&gt;done -->
+<g id="fig1-edge23" class="edge">
+<title>release&#45;&gt;done</title>
+<path fill="none" stroke="#52657a" d="M423.5,-357.93C423.5,-347.64 423.5,-336.12 423.5,-325.32"/>
+<polygon fill="#52657a" stroke="#52657a" points="426.3,-325.24 423.5,-317.24 420.7,-325.24 426.3,-325.24"/>
+</g>
+<!-- operation -->
+<g id="fig1-node16" class="node">
+<title>operation</title>
+<path fill="#eff8f3" stroke="#97beac" d="M532,-210C532,-210 315,-210 315,-210 309,-210 303,-204 303,-198 303,-198 303,-156 303,-156 303,-150 309,-144 315,-144 315,-144 532,-144 532,-144 538,-144 544,-150 544,-156 544,-156 544,-198 544,-198 544,-204 538,-210 532,-210"/>
+<text text-anchor="middle" x="423.5" y="-182.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">运行反馈 / 缺陷 / 改进</text>
+<text text-anchor="middle" x="423.5" y="-161.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">形成新工作项与知识候选</text>
+</g>
+<!-- done&#45;&gt;operation -->
+<g id="fig1-edge24" class="edge">
+<title>done&#45;&gt;operation</title>
+<path fill="none" stroke="#52657a" d="M423.5,-250.93C423.5,-240.64 423.5,-229.12 423.5,-218.32"/>
+<polygon fill="#52657a" stroke="#52657a" points="426.3,-218.24 423.5,-210.24 420.7,-218.24 426.3,-218.24"/>
+</g>
+<!-- memory -->
+<g id="fig1-node19" class="node">
+<title>memory</title>
+<path fill="#f4faf8" stroke="#b9d5cd" d="M439,-87C439,-87 12,-87 12,-87 6,-87 0,-81 0,-75 0,-75 0,-12 0,-12 0,-6 6,0 12,0 12,0 439,0 439,0 445,0 451,-6 451,-12 451,-12 451,-75 451,-75 451,-81 445,-87 439,-87"/>
+<text text-anchor="middle" x="225.5" y="-59.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">全程横切：原始材料与项目记忆</text>
+<text text-anchor="middle" x="225.5" y="-38.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">增量采集 → 交接 / 候选 → 校验 / 审核 → 有效知识</text>
+<text text-anchor="middle" x="225.5" y="-17.8" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">自动归档建议不等于自动删除或覆盖规范</text>
+</g>
+<!-- operation&#45;&gt;memory -->
+<g id="fig1-edge26" class="edge">
+<title>operation&#45;&gt;memory</title>
+<path fill="none" stroke="#52657a" stroke-dasharray="5,2" d="M375.32,-144C349.56,-126.89 317.51,-105.61 289.67,-87.12"/>
+</g>
+<!-- newitem -->
+<g id="fig1-node20" class="node">
+<title>newitem</title>
+<path fill="#eff8f3" stroke="#97beac" d="M739.5,-76.5C739.5,-76.5 503.5,-76.5 503.5,-76.5 497.5,-76.5 491.5,-70.5 491.5,-64.5 491.5,-64.5 491.5,-22.5 491.5,-22.5 491.5,-16.5 497.5,-10.5 503.5,-10.5 503.5,-10.5 739.5,-10.5 739.5,-10.5 745.5,-10.5 751.5,-16.5 751.5,-22.5 751.5,-22.5 751.5,-64.5 751.5,-64.5 751.5,-70.5 745.5,-76.5 739.5,-76.5"/>
+<text text-anchor="middle" x="621.5" y="-49.3" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">关联新工作项</text>
+<text text-anchor="middle" x="621.5" y="-28.3" font-family="Noto Sans CJK SC" font-size="19.00" fill="#14263d">返回入口，保留旧交付记录</text>
+</g>
+<!-- operation&#45;&gt;newitem -->
+<g id="fig1-edge25" class="edge">
+<title>operation&#45;&gt;newitem</title>
+<path fill="none" stroke="#52657a" stroke-dasharray="5,2" d="M471.68,-144C500.19,-125.07 536.41,-101.01 566.09,-81.3"/>
+<polygon fill="#52657a" stroke="#52657a" points="567.99,-83.4 573.1,-76.64 564.89,-78.74 567.99,-83.4"/>
+<text text-anchor="middle" x="566.5" y="-112" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">新需求 / 缺陷</text>
+</g>
+<!-- waiting&#45;&gt;releasegate -->
+<g id="fig1-edge22" class="edge">
+<title>waiting&#45;&gt;releasegate</title>
+<path fill="none" stroke="#52657a" stroke-dasharray="5,2" d="M702.68,-424.08C686.49,-442.09 669.5,-461 669.5,-461 669.5,-461 628.35,-485.75 590.99,-508.22"/>
+<polygon fill="#52657a" stroke="#52657a" points="589.48,-505.86 584.07,-512.38 592.36,-510.66 589.48,-505.86"/>
+<text text-anchor="middle" x="721.5" y="-449" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">获准后继续</text>
+</g>
+<!-- locate&#45;&gt;design -->
+<g id="fig1-edge17" class="edge">
+<title>locate&#45;&gt;design</title>
+<path fill="none" stroke="#52657a" stroke-dasharray="5,2" d="M942.04,-948.11C973.88,-1055.28 1074.5,-1394 1074.5,-1394 1074.5,-1394 1074.5,-1522 1074.5,-1522 1074.5,-1522 1037.5,-1559 1037.5,-1559 1037.5,-1559 990.14,-1583.72 947.11,-1606.18"/>
+<polygon fill="#52657a" stroke="#52657a" points="945.77,-1603.73 939.97,-1609.91 948.36,-1608.69 945.77,-1603.73"/>
+<text text-anchor="middle" x="1061" y="-1239" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">视觉问题</text>
+</g>
+<!-- locate&#45;&gt;dev -->
+<g id="fig1-edge16" class="edge">
+<title>locate&#45;&gt;dev</title>
+<path fill="none" stroke="#52657a" d="M882.63,-948.09C846.32,-971.45 803.5,-999 803.5,-999 803.5,-999 747.5,-1107 747.5,-1107 747.5,-1107 689.83,-1126.49 634.09,-1145.33"/>
+<polygon fill="#52657a" stroke="#52657a" points="632.92,-1142.77 626.24,-1147.98 634.72,-1148.07 632.92,-1142.77"/>
+<text text-anchor="middle" x="822" y="-1060" font-family="Noto Sans CJK SC" font-size="15.00" fill="#52657a">代码问题</text>
+</g>
+</g>
+</svg>
+</div>
+ <details><summary>查看可编辑 Mermaid 源码</summary><div class="source-toolbar"><button data-copy>复制源码</button><span class="copy-state" aria-live="polite"></span></div><pre class="mermaid-source"><code>flowchart TD
+  I[&quot;关联目标与工作项&quot;] --&gt; C[&quot;读取资料；锁定 Skill、插件、上下文版本&quot;]
+  C --&gt; P[&quot;PM 讨论：grill-with-docs；按需 gstack 评审&quot;]
+  P --&gt; G{&quot;范围与业务决定已确认？&quot;}
+  G --&gt;|补证或修改| P
+  G --&gt;|确认| U{&quot;涉及视觉或交互变化？&quot;}
+  U --&gt;|是| D[&quot;既有 UI / Page UI 路线：候选、版本、评论&quot;]
+  D --&gt; DG{&quot;既有 Design Gate：指定版本批准？&quot;}
+  DG --&gt;|否| D
+  U --&gt;|否| CP[&quot;Contract → Plan → Review；确认授权范围&quot;]
+  DG --&gt;|是| CP
+  CP --&gt; DEV[&quot;Develop：选择 Codex / Pi / DSH&quot;]
+  DEV --&gt; V[&quot;Accept 中验证：复用 fixture、runner、浏览器&quot;]
+  V --&gt; E{&quot;必要证据充分且通过？&quot;}
+  E --&gt;|否| FIX[&quot;定位受影响阶段；保留已完成事实&quot;]
+  FIX --&gt;|代码问题| DEV
+  FIX -.-&gt;|视觉问题| D
+  E --&gt;|是| HA{&quot;人工验收通过？&quot;}
+  HA --&gt;|否| FIX
+  HA --&gt;|是| RG{&quot;该版本获准发布？&quot;}
+  RG --&gt;|否| WAIT[&quot;保留验收事实；待发布&quot;]
+  WAIT -.-&gt; RG
+  RG --&gt;|是| REL[&quot;执行既有发布流程；回读运行结果&quot;]
+  REL --&gt; DONE[&quot;项目进度与 GitHub 对账&quot;]
+  DONE --&gt; OPS[&quot;运行反馈与新问题&quot;]
+  OPS -.-&gt;|新工作项| I
+  MEM[&quot;全程：原始材料采集 → 知识候选 → 校验 / 审核 → 有效知识&quot;]
+  OPS -.-&gt; MEM
+</code></pre></details></section><section class="figure-panel" data-panel="2" hidden aria-labelledby="tab-2">
+ <div class="figure-heading"><div><h3>人员、系统、Agent 与工具协作</h3><p>横向区分责任、纵向表示推进。真实反馈与批准始终保持可追溯。</p></div><span class="fig-number">03</span></div>
+ <div class="toolbar"><button data-zoom="out" aria-label="缩小">−</button><button data-zoom="in" aria-label="放大">＋</button><button data-fit>适应宽度</button><button data-full>全屏查看</button><span class="zoom-label">100%</span></div>
+ <div class="diagram-viewport" tabindex="0" aria-label="图示，可滚动查看"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1840 1595" role="img" aria-labelledby="fig2-title fig2-desc"><title id="fig2-title">泳道图：从业务讨论到验收与记忆</title><desc id="fig2-desc">横向是责任主体，纵向是工作推进顺序。反馈与批准在人工泳道，工作台协调，Agent 执行，工具返回事实，资料域记录来源。</desc>
+<defs><marker id="fig2-arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#52657A"/></marker><marker id="fig2-blueArrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L8,4 L0,8 Z" fill="#245CD6"/></marker></defs>
+<rect width="1840" height="1595" fill="white"/>
+<text x="60" y="55" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" fill="#245CD6" text-anchor="start">GOS / ENGINEERING WORKBENCH    ·    03 / SWIMLANES</text>
+<text x="60" y="106" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="37" font-weight="750" fill="#14263D" text-anchor="start">泳道图｜人做选择，工作台管状态，Agent 执行</text>
+<text x="60" y="145" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="400" fill="#52657A" text-anchor="start">横向区分责任，纵向按工作推进；箭头代表交接。每一行不是新增的 rd-harness Stage。</text>
+<rect x="160" y="185" width="285" height="1345" rx="12" fill="#FCFDFE" stroke="#C9D5E2" stroke-width="1"/>
+<rect x="160" y="185" width="285" height="66" rx="12" fill="#FFF2DE" stroke="#C9D5E2" stroke-width="1"/>
+<text x="302.5" y="227" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" fill="#14263D" text-anchor="middle">人 / 负责人</text>
+<rect x="470" y="185" width="310" height="1345" rx="12" fill="#FCFDFE" stroke="#C9D5E2" stroke-width="1"/>
+<rect x="470" y="185" width="310" height="66" rx="12" fill="#EAF0FC" stroke="#C9D5E2" stroke-width="1"/>
+<text x="625.0" y="227" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" fill="#14263D" text-anchor="middle">工作台 + rd-harness</text>
+<rect x="805" y="185" width="300" height="1345" rx="12" fill="#FCFDFE" stroke="#C9D5E2" stroke-width="1"/>
+<rect x="805" y="185" width="300" height="66" rx="12" fill="#EAF0FC" stroke="#C9D5E2" stroke-width="1"/>
+<text x="955.0" y="227" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" fill="#14263D" text-anchor="middle">Agent 执行器</text>
+<rect x="1130" y="185" width="300" height="1345" rx="12" fill="#FCFDFE" stroke="#C9D5E2" stroke-width="1"/>
+<rect x="1130" y="185" width="300" height="66" rx="12" fill="#EAF0FC" stroke="#C9D5E2" stroke-width="1"/>
+<text x="1280.0" y="227" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" fill="#14263D" text-anchor="middle">设计 / 代码 / 测试</text>
+<rect x="1455" y="185" width="325" height="1345" rx="12" fill="#FCFDFE" stroke="#C9D5E2" stroke-width="1"/>
+<rect x="1455" y="185" width="325" height="66" rx="12" fill="#EAF6F2" stroke="#C9D5E2" stroke-width="1"/>
+<text x="1617.5" y="227" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" fill="#14263D" text-anchor="middle">资料 / 记忆 / GitHub</text>
+<text x="52" y="307" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">01</text>
+<text x="52" y="338" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">需求登记</text>
+<rect x="173" y="280" width="259" height="88" rx="10" fill="#FFF9EF" stroke="#D0DAE6" stroke-width="1"/>
+<text x="302.5" y="332" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">提出目标与限制</text>
+<rect x="483" y="280" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="315" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">关联已有工作项</text>
+<text x="625.0" y="345" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">明确范围与来源</text>
+<rect x="1468" y="280" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="315" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">回读 Issue / 规则</text>
+<text x="1617.5" y="345" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">不另建任务权威</text>
+<path d="M432,324 L483,324" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M767,324 L1468,324" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<text x="52" y="457" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">02</text>
+<text x="52" y="488" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">澄清 / 决策</text>
+<path d="M45,402 L1790,402" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="173" y="430" width="259" height="88" rx="10" fill="#FFF9EF" stroke="#D0DAE6" stroke-width="1"/>
+<text x="302.5" y="482" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">选择 / 补充 / 暂缓</text>
+<rect x="483" y="430" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="465" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">展示决策卡</text>
+<text x="625.0" y="495" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">保存明确回答</text>
+<rect x="818" y="430" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="465" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">注入方法与上下文</text>
+<text x="955.0" y="495" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">调查事实 / 提出选项</text>
+<rect x="1468" y="430" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="465" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">检索有效知识</text>
+<text x="1617.5" y="495" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">保留来源与版本</text>
+<path d="M1468,474 L1092,474" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M818,474 L767,474" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M483,474 L432,474" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<text x="52" y="607" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">03</text>
+<text x="52" y="638" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">设计候选</text>
+<path d="M45,552 L1790,552" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="483" y="580" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="632" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">应用已确认约束</text>
+<rect x="818" y="580" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="632" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">生成或修改设计</text>
+<rect x="1143" y="580" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1280.0" y="615" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">OpenPencil 源文件</text>
+<text x="1280.0" y="645" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">候选方案与版本</text>
+<rect x="1468" y="580" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="615" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">源文件引用 / 预览</text>
+<text x="1617.5" y="645" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">关联运行记录</text>
+<path d="M767,624 L818,624" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1092,624 L1143,624" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1417,624 L1468,624" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<text x="52" y="757" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">04</text>
+<text x="52" y="788" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">评论 / 批准</text>
+<path d="M45,702 L1790,702" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="173" y="730" width="259" height="88" rx="10" fill="#FFF9EF" stroke="#D0DAE6" stroke-width="1"/>
+<text x="302.5" y="765" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">评论；满意后批准</text>
+<text x="302.5" y="795" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">具体成果版本</text>
+<rect x="483" y="730" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="765" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">定位评论 / 检查版本</text>
+<text x="625.0" y="795" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">批准形成设计基线</text>
+<rect x="818" y="730" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="765" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">按反馈修订</text>
+<text x="955.0" y="795" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">不覆盖批准版本</text>
+<rect x="1143" y="730" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1280.0" y="782" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">新候选 / 差异预览</text>
+<path d="M432,774 L483,774" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M767,774 L818,774" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1092,774 L1143,774" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1280,818 L1280,846 L625,846 L625,818" fill="none" stroke="#52657A" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#fig2-arrow)" stroke-dasharray="7 6"/>
+<rect x="842" y="825" width="194" height="26" rx="4" fill="white" stroke="white" stroke-width="0"/>
+<text x="850" y="841" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="500" fill="#52657A" text-anchor="start">继续审查；批准前可重复</text>
+<text x="52" y="907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">05</text>
+<text x="52" y="938" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">计划 / 实施</text>
+<path d="M45,852 L1790,852" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="483" y="880" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="915" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">Contract / Plan / Review</text>
+<text x="625.0" y="945" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">验证执行授权范围</text>
+<rect x="818" y="880" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="915" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">选一个执行器运行</text>
+<text x="955.0" y="945" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">Codex / Pi / DSH</text>
+<rect x="1143" y="880" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1280.0" y="915" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">Worktree / 修改 / CI</text>
+<text x="1280.0" y="945" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">保存实际结果</text>
+<rect x="1468" y="880" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="915" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">原始事件增量记录</text>
+<text x="1617.5" y="945" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">不是只保留摘要</text>
+<path d="M767,924 L818,924" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1092,924 L1143,924" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1417,924 L1468,924" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<text x="52" y="1057" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">06</text>
+<text x="52" y="1088" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">验证 / 验收</text>
+<path d="M45,1002 L1790,1002" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="173" y="1030" width="259" height="88" rx="10" fill="#FFF9EF" stroke="#D0DAE6" stroke-width="1"/>
+<text x="302.5" y="1082" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">验收；不通过则退回</text>
+<rect x="483" y="1030" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="1065" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">检查 StageResult</text>
+<text x="625.0" y="1095" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">展示条件与证据</text>
+<rect x="818" y="1030" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="1082" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">汇总证据与失败点</text>
+<rect x="1143" y="1030" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1280.0" y="1065" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">fixture / runner / 浏览器</text>
+<text x="1280.0" y="1095" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">复用已有运行事实</text>
+<rect x="1468" y="1030" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="1065" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">证据、环境与版本</text>
+<text x="1617.5" y="1095" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">保持可追溯</text>
+<path d="M1143,1074 L1092,1074" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M818,1074 L767,1074" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M483,1074 L432,1074" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1417,1074 L1468,1074" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<text x="52" y="1207" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">07</text>
+<text x="52" y="1238" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">发布 / 对账</text>
+<path d="M45,1152 L1790,1152" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="173" y="1180" width="259" height="88" rx="10" fill="#FFF9EF" stroke="#D0DAE6" stroke-width="1"/>
+<text x="302.5" y="1232" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">独立授权发布版本</text>
+<rect x="483" y="1180" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="1232" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">执行既有发布 Gate</text>
+<rect x="818" y="1180" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="1232" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">执行获准任务</text>
+<rect x="1143" y="1180" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1280.0" y="1215" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">部署与运行读回</text>
+<text x="1280.0" y="1245" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">异常时按计划回退</text>
+<rect x="1468" y="1180" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="1215" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">对账交付状态</text>
+<text x="1617.5" y="1245" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">回写 GitHub 视图</text>
+<path d="M432,1224 L483,1224" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M767,1224 L818,1224" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1092,1224 L1143,1224" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M1417,1224 L1468,1224" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<text x="52" y="1357" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#245CD6" text-anchor="start">08</text>
+<text x="52" y="1388" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="600" fill="#14263D" text-anchor="start">记忆 / 改进</text>
+<path d="M45,1302 L1790,1302" fill="none" stroke="#C9D5E2" stroke-width="1" stroke-linejoin="round"/>
+<rect x="173" y="1330" width="259" height="88" rx="10" fill="#FFF9EF" stroke="#D0DAE6" stroke-width="1"/>
+<text x="302.5" y="1382" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">审核重要规则变更</text>
+<rect x="483" y="1330" width="284" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="625.0" y="1365" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">知识与 Skill 差异审查</text>
+<text x="625.0" y="1395" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">批准后才可晋升</text>
+<rect x="818" y="1330" width="274" height="88" rx="10" fill="#F4F7FE" stroke="#D0DAE6" stroke-width="1"/>
+<text x="955.0" y="1365" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">提炼经验 / 提议修改</text>
+<text x="955.0" y="1395" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">回放案例验证</text>
+<rect x="1468" y="1330" width="299" height="88" rx="10" fill="#F0F8F4" stroke="#D0DAE6" stroke-width="1"/>
+<text x="1617.5" y="1365" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18.7" font-weight="600" fill="#14263D" text-anchor="middle">原始材料与反馈</text>
+<text x="1617.5" y="1395" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" fill="#52657A" text-anchor="middle">候选知识 / 有效引用</text>
+<path d="M1468,1374 L1092,1374" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M818,1374 L767,1374" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<path d="M483,1374 L432,1374" fill="none" stroke="#52657A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#fig2-arrow)"/>
+<rect x="45" y="1510" width="1745" height="54" rx="10" fill="#EDF3FA" stroke="#EDF3FA" stroke-width="0"/>
+<text x="65" y="1545" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="600" fill="#14263D" text-anchor="start">共同关联：同一 WorkItem ID + 版本 + Run ID + SourceRef  ｜  不确定结果先对账；工具完成 ≠ 人工验收通过 ≠ 已发布</text>
+<text x="48" y="1585" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" fill="#52657A" text-anchor="start">提案 v0.1 · 2026-11-17  /  重要规范变更经审核后进入既有权威文档；运行反馈进入下一轮工作项。</text>
+</svg></div>
+ <details><summary>查看可编辑 Mermaid 源码</summary><div class="source-toolbar"><button data-copy>复制源码</button><span class="copy-state" aria-live="polite"></span></div><pre class="mermaid-source"><code>flowchart LR
+  subgraph Human[&quot;人 / 负责人&quot;]
+    direction TB
+    H1[&quot;提出目标&quot;]
+    H2[&quot;选择与补充&quot;]
+    H3[&quot;评论；批准具体版本&quot;]
+    H4[&quot;人工验收&quot;]
+    H5[&quot;授权发布&quot;]
+    H6[&quot;审核重要知识变更&quot;]
+  end
+  subgraph Workbench[&quot;工作台 / rd-harness&quot;]
+    direction TB
+    W1[&quot;关联工作项&quot;]
+    W2[&quot;决策卡与回答&quot;]
+    W3[&quot;成果审查与版本校验&quot;]
+    W4[&quot;合同 / 计划 / Gate&quot;]
+    W5[&quot;证据审查&quot;]
+    W6[&quot;发布与知识治理&quot;]
+  end
+  subgraph Agent[&quot;Codex / Pi / DSH&quot;]
+    direction TB
+    A1[&quot;注入方法；澄清问题&quot;]
+    A2[&quot;设计与修订&quot;]
+    A3[&quot;实现与调试&quot;]
+    A4[&quot;汇总证据&quot;]
+    A5[&quot;归纳候选；评估 Skill 改进&quot;]
+  end
+  subgraph Tools[&quot;设计 / 代码 / 测试工具&quot;]
+    direction TB
+    T1[&quot;OpenPencil 源文件与版本&quot;]
+    T2[&quot;Worktree / CI&quot;]
+    T3[&quot;fixture / runner / Browser Harness&quot;]
+    T4[&quot;发布与健康检查&quot;]
+  end
+  subgraph Records[&quot;资料 / 记忆 / GitHub&quot;]
+    direction TB
+    M1[&quot;有效资料与上下文&quot;]
+    M2[&quot;原始事件与来源&quot;]
+    M3[&quot;项目进度对账&quot;]
+    M4[&quot;知识候选与正式文档引用&quot;]
+  end
+  H1 --&gt; W1 --&gt; M1 --&gt; A1 --&gt; W2 --&gt; H2
+  H2 --&gt; W3 --&gt; A2 --&gt; T1 --&gt; W3
+  W3 --&gt; H3 --&gt; W4 --&gt; A3 --&gt; T2
+  T2 --&gt; T3 --&gt; A4 --&gt; W5 --&gt; H4
+  H4 --&gt; H5 --&gt; W6 --&gt; T4 --&gt; M3
+  A3 -.-&gt; M2
+  T3 -.-&gt; M2
+  M2 --&gt; A5 --&gt; H6 --&gt; M4
+  M4 -.-&gt; M1
+</code></pre></details></section></section>
+<article class="document"><h1 id="chapter-0">软件工程生命周期 Agent 工作台：目标架构方案</h1>
+<p><strong>版本：v0.1 / 待评审　日期：2026-11-17</strong></p>
+<blockquote>
+<p>自研工作台，而不是 T3 Code 集成版。以 rd-harness 为既有工程流程，以 T3 Code 的持久执行边界为参考，以 DSH 的插件与事件模型为参考。工作项、成果版本、证据和人的决定是主线，聊天只是交互渠道之一。</p>
+</blockquote>
+<h2 id="chapter-1">0. 方案地位与边界</h2>
+<p>本文是根据本轮需求提出的目标架构，不是现有仓库的源码审计报告，也不是已经实施完成的功能说明。已重新读取 T3 Code 与 DeepSeek Harness 的上游架构资料，来源见文末。参考索引只表示本地收录了项目，不证明当前安装版本、上游版本或功能可用性。[S1][S2][S9]</p>
+<p>沿用既有约束：单机优先；Codex、Pi、DSH 可替换；不另建 rd-harness 阶段状态机；不迁走产品仓的 <code>.gos/rd</code>；不重建 fixture、runner 或 Browser Harness；管理仓、产品仓、GitHub/GitLab 的资料权威按现有约定保留。实施前应回读实际 Stage Result、Capability Contract、UI Candidate/Approval 与设计引用，完成字段映射，而不是按本文字段重命名全仓。</p>
+<p>本文把“发布与运行反馈”纳入产品覆盖范围，但不声称它们已经是仓库中的 rd-harness Stage。没有对应流程时，先接现有交付或运维入口，再评审是否需要扩展。</p>
+<h2 id="chapter-2">1. 总体架构决定</h2>
+<p><strong>推荐：本地优先的模块化单体 + 确定性流程协调 + 可替换执行器 + 受控插件宿主。</strong></p>
+<p>首版是一套应用、一个本地 Host、一个 SQLite 元数据库和受控文件存储。逻辑领域并不意味着八个微服务，不需要先引入消息中间件、向量数据库、微前端平台或多机调度。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>参考</th>
+  <th>已核实的上游机制</th>
+  <th>本方案采用</th>
+  <th>明确不照搬</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>T3 Code</td>
+  <td>工作区、Provider 进程、Git 和终端归环境服务端；客户端通过 RPC 操作；Provider 差异放在适配器后</td>
+  <td>服务端拥有执行；前端不决定完成状态；统一运行控制接口</td>
+  <td>不以 Thread 作为业务任务的唯一身份，不复制完整远程/移动产品</td>
+</tr>
+<tr>
+  <td>T3 Code</td>
+  <td>命令回执、事件、持久投影和 Outbox 同事务提交；外部操作由 Worker 后执行</td>
+  <td>命令持久化、幂等回执、Outbox、结果回读</td>
+  <td>不把命令已接收当成完成；不将短期运行事件日志当长期知识库</td>
+</tr>
+<tr>
+  <td>DSH</td>
+  <td>Cordis 插件贡献服务、类型化事件和可释放副作用；Profile/Bundle 组合</td>
+  <td>依赖声明、作用域、生命周期释放、能力注册与版本化组合</td>
+  <td>不允许普通插件随意替换权限、审批或任务权威</td>
+</tr>
+<tr>
+  <td>DSH</td>
+  <td>持久 Session 事件与实时 Agent 事件分离；Skills、Memory、Tools 有扩展接点</td>
+  <td>分离重放记录和流式显示；记忆以原生适配方式进入执行器</td>
+  <td>不假设每个 Token 都已持久化；不要求所有 Agent 接受同一内部扩展协议</td>
+</tr>
+</tbody>
+</table></div>
+<p>依据：T3 Architecture、DSH Architecture、DSH Extension Cookbook。[S1][S2][S3]</p>
+<h3>1.1 五个逻辑层</h3>
+<p><strong>人机工作台 → 应用协调层 → 领域与门禁 → 插件与执行端口 → 权威资料与运行记录。</strong></p>
+<ul>
+<li><strong>人机工作台</strong>：项目总览、讨论决策、设计审查、实施、验收、发布、知识视图。中央展示成果，右侧放相关约束，聊天和日志按需展开。</li>
+<li><strong>应用协调层</strong>：接收结构化命令，校验版本与权限，记录意图，调度持久任务，恢复中断，生成前端投影。</li>
+<li><strong>领域与门禁</strong>：明确谁能决定什么，哪个成果被批准，哪条验收条件由什么证据支持。阶段来源是现有 rd-harness。</li>
+<li><strong>插件与执行端口</strong>：方法、Agent、设计、测试、GitHub/GitLab、记忆检索、呈现组件分别适配。CLI、MCP、RPC、SDK 不强求统一为一个协议。</li>
+<li><strong>资料层</strong>：Git 文档和代码维持原位；SQLite 保存运行及关联元数据；原生会话、截图、录屏和版本快照保存在受控文件区；搜索索引可重建。</li>
+</ul>
+<p>运行控制是普通程序，不再增加一个永远常驻、反复把任务转述给其他 Agent 的“总控大模型”。只在明确需要判断、分析或提炼时调用 Agent。</p>
+<h2 id="chapter-3">2. 领域设计图与职责</h2>
+<p class="diagram-jump"><a href="#diagrams" data-open-tab="0">查看图 1：点击切换到上方图示</a></p>
+<p>图中箭头表示合同或事实的交接，不代表任意跨模块改数据库。五个业务领域负责交付，三个支撑领域负责方法、执行和资料。每个领域内部维护自己的规则；跨领域通过 ID、命令、事件和只读接口关联。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>领域</th>
+  <th>核心对象</th>
+  <th>拥有的规则</th>
+  <th>不拥有的权限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>项目与交付</td>
+  <td>Project、Milestone、WorkItem、Dependency、ExternalRef</td>
+  <td>目标、优先级、里程碑、任务依赖、阻塞、下一步、外部任务映射</td>
+  <td>不能因 Agent 结束就认定业务完成</td>
+</tr>
+<tr>
+  <td>讨论与决策</td>
+  <td>Discussion、Question、Option、Decision、Term</td>
+  <td>问题依赖、选项、事实依据、确认条件、业务语义</td>
+  <td>业务选项确认不等于允许修改代码或发布</td>
+</tr>
+<tr>
+  <td>设计与成果审查</td>
+  <td>Artifact、Variant、Revision、ReviewThread、Feedback、Approval</td>
+  <td>成果身份、候选方案、版本、评论锚点、批准基线</td>
+  <td>不覆盖原生设计或正式文档的权威位置</td>
+</tr>
+<tr>
+  <td>研发流程与门禁</td>
+  <td>WorkflowRef、ExecutionContract、StageResult、GateEvaluation</td>
+  <td>映射现有 rd-harness；合同与批准范围；阶段恢复与失效检查</td>
+  <td>不另建平行 Stage，也不擅自弱化验收条件</td>
+</tr>
+<tr>
+  <td>质量、发布与反馈</td>
+  <td>Criterion、VerificationRun、EvidenceRef、Acceptance、Release、Incident</td>
+  <td>条件—证据关系；验收、发布、运行结果分别成立</td>
+  <td>CI 绿、合并、验收和发布不能互相替代</td>
+</tr>
+<tr>
+  <td>方法与插件</td>
+  <td>SkillProfile、PluginManifest、Capability、VersionLock、Evaluation</td>
+  <td>技能依赖、注入时机、工具合同、兼容性、版本与改进候选</td>
+  <td>Skill 的文字不能授予操作系统权限</td>
+</tr>
+<tr>
+  <td>Agent 执行</td>
+  <td>SessionRef、Run、Attempt、ContextSnapshot、ResourceUse</td>
+  <td>进程与原生会话映射、启动/取消/恢复、资源占用、预算与结果</td>
+  <td>不代替业务域决定任务完成，也不跨 Provider 伪造恢复能力</td>
+</tr>
+<tr>
+  <td>记忆与文档</td>
+  <td>SourceRecord、Handoff、KnowledgeCandidate、KnowledgeRef、Supersession</td>
+  <td>原始材料、来源、去重、候选晋升、有效性与索引</td>
+  <td>摘要不能覆盖原始记录；资料旧不等于应删除</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2.1 统一关联骨架</h3>
+<p>一个 WorkItem 关联多个讨论、多个成果、多个 Stage Result 和多个 Run。一个 Artifact 有多个 Variant；一个 Variant 有多个 Revision。一次 Run 可以产出多个成果，但一个成果版本不能只有一句无法定位的“Agent 已生成”。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>关联对象</th>
+  <th>最少记录什么</th>
+  <th>目的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>WorkItemRef</td>
+  <td>内部稳定 ID、GitHub/GitLab 原生 ID、仓库/项目绑定</td>
+  <td>换 Agent、换线程、Issue 展示编号变化仍能追踪</td>
+</tr>
+<tr>
+  <td>SourceRef</td>
+  <td>来源系统、原生 ID、路径/URI、版本或内容哈希、时间、读取权限</td>
+  <td>每个决定、记忆和证据能回到出处</td>
+</tr>
+<tr>
+  <td>ArtifactRevision</td>
+  <td>artifactId、variantId、revisionId、parentRevision、内容哈希、sourceRef</td>
+  <td>明确评论和批准的是哪个版本</td>
+</tr>
+<tr>
+  <td>Approval</td>
+  <td>类型、目标版本、授权范围、批准人、时间、相关合同版本</td>
+  <td>将业务确认、设计批准、执行许可与发布授权区分</td>
+</tr>
+<tr>
+  <td>Run/Attempt</td>
+  <td>workItemId、stageRef、provider/sessionId、attemptId、contextSnapshotId、状态</td>
+  <td>中断恢复不依赖浏览器页内状态</td>
+</tr>
+<tr>
+  <td>ContextSnapshot</td>
+  <td>生效规范引用、Skill/插件版本、已确认决定、检索材料、注入结果</td>
+  <td>知道这次 Agent 实际依据了什么</td>
+</tr>
+<tr>
+  <td>EvidenceRef</td>
+  <td>对应验收条件、运行/环境、代码版本、设计版本、文件引用、结果</td>
+  <td>旧证据不能静默证明新代码正确</td>
+</tr>
+</tbody>
+</table></div>
+<p>这些是逻辑字段建议。对既有 <code>.gos</code>、Issue、uiRef 或证据清单能提供的信息，保存引用或映射即可，不重复复制正文。</p>
+<h3>2.2 必须独立的状态</h3>
+<p><strong>工作项进度、阶段状态、Agent 运行状态、成果审查状态、外部同步状态必须分开。</strong></p>
+<p>例如，同一个工作项可以是“开发中”，当前 Agent 为“等待用户回答”，设计版本为“已批准”，GitHub 同步为“待重试”。把它们合并成一个 <code>status</code> 会丢失事实。</p>
+<p>阻塞作为原因和下一步的附属状态，不抹掉当前阶段。运行失败保留原 Attempt；重试新建 Attempt 并关联旧记录。历史 FAIL/BLOCKED 不改成 PASS。</p>
+<h2 id="chapter-4">3. 生命周期流程图</h2>
+<p class="diagram-jump"><a href="#diagrams" data-open-tab="1">查看图 2：点击切换到上方图示</a></p>
+<h3>3.1 需求与业务讨论</h3>
+<p>从已有 Issue 或明确工作项开始，按范围读取有效规则与相关代码事实。使用一个主方法配置，例如 <code>grill-with-docs</code>，在适用时加入 gstack 的产品或工程评审视角；不是把所有技能全文一次性塞进提示词。</p>
+<p>问题、选项、依据、影响、推荐和人类回答从一开始就结构化。界面显示当前可决定的问题；图、表和文字读取同一份对象。选择结果绑定问题版本；“暂缓”“不知道”“要求补证”都是合法结果，不能被当成默认同意。</p>
+<h3>3.2 按现有路线进入 UI 或直接进入合同</h3>
+<p>视觉/交互改变进入现有 UI / Page UI 路线；只修复偏离已批准设计的实现，复用批准基线和既有 implementation-only 路由。接口、权限和业务语义问题进入 Contract。小缺陷不能被强制拉过完整产品探索。</p>
+<p>设计变化生成新的候选版本。评论绑定具体节点或截图区域与版本；找不到旧锚点时显式标为需要重新定位。批准属于指定版本，后续版本不自动继承全部批准。</p>
+<h3>3.3 实施与验收</h3>
+<p>沿现有 Contract → Plan → Review → Develop → Accept 主线读取合同与授权。冻结本次上下文与能力版本，再调用一个明确的执行器。需要子 Agent 时，交接有边界的任务，而不是默认多层套娃调度。</p>
+<p>Accept 复用现有 fixture、runner、Browser Harness、测试选择和证据清单。失败时定位受影响阶段；已经验证、依赖没有改变的事实直接复用。代码、设计、环境或业务规则变化时，依据依赖关系决定复验范围，不机械重跑全部前驱链。</p>
+<h3>3.4 发布、运行与复盘</h3>
+<p>人工验收通过不代表自动发布。获准后调用现有发布入口，记录版本、目标环境、部署结果、健康检查与回退信息。运行异常生成新的工作项并关联当时的发布版本。</p>
+<p>GitHub 看板根据交付事实同步，不把提交数或对话数当进度。已验收但未获准发布可以保持“待发布”；其验收事实不应因没有发布而消失。</p>
+<p>原始材料采集、交接、记忆候选提炼贯穿全程，而不是只在最后执行一次总结。</p>
+<h2 id="chapter-5">4. 泳道图：明确人的责任与 Agent 的责任</h2>
+<p class="diagram-jump"><a href="#diagrams" data-open-tab="2">查看图 3：点击切换到上方图示</a></p>
+<p>五条泳道分别是人、工作台与 rd-harness、Agent 执行器、实际工具、资料与项目系统。横向是交接，纵向是推进。</p>
+<p><strong>人</strong>负责业务选择、范围确认、重要设计批准、最终验收与发布授权。<strong>工作台</strong>负责保存事实、检查合同、呈现待办、准备能力和协调恢复。<strong>Agent</strong>负责调查、建议、生成、修改、测试协助与经验提案。<strong>工具</strong>返回源文件、代码和真实运行结果。<strong>资料层</strong>提供原始来源、有效知识和外部项目映射。</p>
+<p>不能让 Agent 自动替人确认“刚刚那条评论已经完全解决”；允许它标记“已处理，待复核”。也不能让用户在预览中选择一个方案时，顺带隐式批准代码写入和发布。</p>
+<h2 id="chapter-6">5. 技术架构与部署</h2>
+<h3>5.1 首版建议栈</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>层</th>
+  <th>建议</th>
+  <th>理由与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>工作台前端</td>
+  <td>TypeScript + React + Vite + TanStack Router；统一基础组件与设计 Token</td>
+  <td>贴近 T3 的当前前端组合，但不复制整个依赖树；不要求重写既有 Vue 业务系统</td>
+</tr>
+<tr>
+  <td>本地 Host</td>
+  <td>Node + TypeScript 的模块化单体</td>
+  <td>执行、状态、凭据、工作区和原生进程归 Host</td>
+</tr>
+<tr>
+  <td>插件宿主</td>
+  <td>Cordis 风格的服务/事件/作用域接口；优先验证复用 Cordis，并封装在 PluginHost 后</td>
+  <td>与 DSH 的插件模型对齐；不把 dsh 内部包散落到业务域</td>
+</tr>
+<tr>
+  <td>合同</td>
+  <td>版本化 JSON Schema / TypeScript DTO</td>
+  <td>校验输入、结果、事件和插件能力；持久旧记录需兼容读取</td>
+</tr>
+<tr>
+  <td>通信</td>
+  <td>HTTP 命令 + 可重连事件流，或固定版本的类型化 RPC</td>
+  <td>浏览器认证不等于每个命令都有权限；订阅按工作项收窄</td>
+</tr>
+<tr>
+  <td>存储</td>
+  <td>SQLite + 受控文件存储 + Git 引用</td>
+  <td>元数据、Outbox 和回执事务化；大文件不塞数据库，不默认提交原始会话</td>
+</tr>
+<tr>
+  <td>设计</td>
+  <td>首版源文件调用、预览与评论桥接；嵌入编辑器作为后续增强</td>
+  <td>OpenPencil SDK 为 Vue，React 页面不能当作同框架组件直接装入</td>
+</tr>
+<tr>
+  <td>检索</td>
+  <td>先做来源索引与全文检索；确有漏检需求再加向量适配器</td>
+  <td>先解决知识权威与有效性，不先堆记忆数据库</td>
+</tr>
+<tr>
+  <td>桌面</td>
+  <td>首版本地 Web；需要系统集成再加壳</td>
+  <td>不先做移动端、多机、SSH 或跨设备调度</td>
+</tr>
+</tbody>
+</table></div>
+<p>T3 当前前端清单中包含 React、TanStack Router、Tailwind、Effect 等依赖。[S4] 本方案不要求同时引入两套顶层生命周期/依赖注入框架；若采用 Cordis 管插件，T3 的 Effect 实现应只作为参考或限制在独立适配器内部。</p>
+<p>OpenPencil 的 SDK 接口来自官方 <code>@open-pencil/vue</code> 文档；具体版本与导出、评论、历史接口需要固定版本测试，不能把路线图当成已实现的稳定能力。[S8]</p>
+<h3>5.2 进程与信任边界</h3>
+<p>可信业务模块可以运行在同一 Host。Codex、Pi、DSH 优先通过独立进程适配；可执行第三方插件、浏览器工具、设计引擎也应有可控制的资源和进程边界。</p>
+<p>插件依赖注入、事件解绑和自动卸载是生命周期管理，不是安全沙箱。尤其 Pi 官方说明它默认继承启动用户的权限；需要 OS/进程级约束来限制文件、网络或凭据访问，而不是相信一段 Skill 声明。[S7]</p>
+<p>首版只服务已授权的本地项目，默认本机监听并有会话认证、来源检查、项目路径约束。网页预览和生成 HTML 放在隔离呈现环境中；交互只通过允许的结构化动作调用后端，不让生成脚本直接拿 Host 权限。</p>
+<h2 id="chapter-7">6. 命令执行、恢复与一致性</h2>
+<h3>6.1 参考 T3 的关键链路</h3>
+<pre><code class="language-text">用户选择 / 阶段动作
+  → Command（幂等键 + 目标版本 + 工作项 + 动作范围）
+  → Host 鉴权、合同与版本校验
+  → 数据库事务：状态更新 + 领域事实 + 命令回执 + Outbox
+  → 返回“命令已接收”
+  → Worker 在事务外执行 Agent / 工具 / 外部 API
+  → 回读结果，记录实际状态与证据
+  → 前端按持久投影更新
+</code></pre>
+<p>T3 当前实现把意图、回执、投影和 Outbox 一起提交，外部 I/O 在提交后执行。[S1] 这是值得直接采用的边界，不等于必须对所有业务对象实现完整事件溯源。</p>
+<p>本方案用业务表维持当前状态，保留审计事件、长期证据与来源。短期流式消息和重连缓存单独保留；T3 的运行事件有清理策略，不能拿它直接承担完整项目历史。[S1]</p>
+<h3>6.2 不承诺“恰好一次”的外部执行</h3>
+<p>Outbox 可以重投，外部操作并不天然幂等。查询和可验证的幂等操作可以重试；下单、支付、创建远端资源、发布等操作必须带业务去重标识或先对账。</p>
+<p>遇到“请求可能执行，但连接断了”时记录 <code>UNKNOWN</code>，先查询实际状态。不能因没有收到响应就直接重做，更不能把 UNKNOWN 标成成功或无事发生。</p>
+<h3>6.3 恢复粒度</h3>
+<p>页面恢复读取工作项快照与事件游标；Agent 恢复根据原生会话能力；工具恢复重新核对文档、工作区、浏览器和 fixture 的实际状态。这三种恢复分开。</p>
+<p>Provider A 到 Provider B 的交接只移交任务合同、已完成事实、成果引用和有效上下文；不能声称完整移植其内部会话状态或未公开推理。原生运行不支持某个能力时，UI 明确显示降级，不能伪造统一能力。</p>
+<p>同一 Worktree 或同一设计文档的写入先用单写者资源锁；已有并发编辑协议时再采用其原生机制。不要把首版升级为跨机分布式锁系统。</p>
+<h2 id="chapter-8">7. Agent、Skill、工具和呈现插件</h2>
+<h3>7.1 插件不是 Skill 的别名</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>插件类型</th>
+  <th>贡献的能力</th>
+  <th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>AgentAdapter</td>
+  <td>原生会话/输入/事件、取消、恢复、能力清单</td>
+  <td>Codex App Server、Pi RPC/SDK、DSH profile/SDK</td>
+</tr>
+<tr>
+  <td>MethodPack</td>
+  <td>方法、依赖、注入时机、结果合同、评估案例</td>
+  <td>grill-with-docs、gstack 的局部评审方法</td>
+</tr>
+<tr>
+  <td>ToolProvider</td>
+  <td>实际读取和修改、健康检查、准备、释放</td>
+  <td>OpenPencil、GitHub、既有测试 runner</td>
+</tr>
+<tr>
+  <td>MemoryProvider</td>
+  <td>来源检索、上下文包、候选提炼、失效提示</td>
+  <td>项目知识与原生会话桥接</td>
+</tr>
+<tr>
+  <td>Renderer</td>
+  <td>已校验的决策、版本、证据的交互视图</td>
+  <td>决策卡、方案比较、图层评论、验收矩阵</td>
+</tr>
+</tbody>
+</table></div>
+<p>DSH 上游给出了 Skills 注入、Memory 的 section/tool、工具执行策略、Session 事件与 UI 扩展的机制映射，可作为实现分层的直接参考。[S3]</p>
+<p>Codex App Server 官方接口支持线程、轮次、事件和审批；Pi 的 RPC 交互支持选择/确认/输入等请求，但并非所有 TUI 组件都能在 RPC 模式使用。适配器须暴露这些真实差异。[S5][S6]</p>
+<h3>7.2 注入流程</h3>
+<p><strong>识别当前工作与阶段 → 选择已有方法配置 → 解析依赖 → 检索上下文 → 校验能力和授权 → 冻结版本 → 原生注入 → 记录实际注入内容与结果。</strong></p>
+<p>安装成功、方法被选中、内容已注入、依赖已加载和行为符合方法是不同检查项。UI 默认给出易懂的方法名称，详情里才显示具体 Skill 文件和版本。</p>
+<p>同一轮只启用必要的方法。项目规范、用户明确限制、方法提示、检索材料的来源与信任级别分别标记。检索出来的原始日志是数据，不得借机成为新的最高级指令。</p>
+<h3>7.3 统一能力接口，而不是统一所有协议</h3>
+<p><code>checkHealth</code> 只检查；<code>prepare</code> 在既有授权内准备进程和目标文档；<code>execute</code> 执行动作；<code>observe</code> 获取结果；<code>dispose</code> 释放资源。接口名字是本方案建议，不是声称上游已提供同名 API。</p>
+<p>端口能连上，不证明正确文档和项目已就绪。准备成功要验证“当前任务需要的能力”而非反复做全局扫描。</p>
+<h3>7.4 Skill 优化</h3>
+<p>Agent 可以提出 Skill、工具配置或阶段呈现的修改候选。先判断失败来自工具、数据、上下文还是方法，再做最小修改。用成功案例、失败案例和保留案例回放比较；批准后发布新版本，任务运行中不自动更换，旧版本可回退。</p>
+<p>模型不能自行放宽审批、删除失败证据、降低测试门槛，再宣布流程更高效。考核同时看成功率、漏掉的约束、人工返工、决策耗时和运行成本。</p>
+<h2 id="chapter-9">8. 原始资料、记忆与文档</h2>
+<h3>8.1 四层资料</h3>
+<p><strong>原始记录 → 任务交接 → 知识候选 → 已确认的项目知识。</strong></p>
+<p>原始来源包括原生 Agent 消息和工具事件、用户决策、设计版本与评论、GitHub/GitLab 讨论、代码/CI、fixture 与录屏。只采集公开接口或原生文件实际提供的数据，不假设可读取模型内部隐藏推理。</p>
+<p>DSH 官方区分可重放的 Session 事实与实时 Agent 事件；未完成持久提交时发生硬退出，瞬态流可能并未保存。采集器应记录游标、缺口和结束状态，不得承诺所有运行均有无损逐 Token 历史。[S2][S10]</p>
+<p>原生格式和规范化事件并存：前者用于精确回读，后者用于跨 Agent 查询。规范化失败时保留原始载荷和解析错误，而不是静默丢弃。</p>
+<h3>8.2 什么自动，什么待审</h3>
+<p>可自动：增量采集、来源索引、任务交接、重复候选合并、链接检查、过期风险提示、生成归档建议。</p>
+<p>需按项目规则审查：修改业务规则、晋升正式 ADR、改变验收条件、推广设计偏好、归档仍被依赖的正式材料，以及删除证据。低风险工作记忆可以自动更新，但必须保留来源和适用范围。</p>
+<p>原始材料受访问控制和保留策略保护。长期记忆指向可访问的来源；原始资料被依法或按策略删除后，记录来源状态，不谎称仍可验证。</p>
+<h3>8.3 文档权威不改造为“全在数据库里”</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>内容</th>
+  <th>权威归属</th>
+  <th>工作台行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>项目任务、优先级、负责人、里程碑</td>
+  <td>现有 GitHub 项目管理约定</td>
+  <td>读取与受控写回；外部冲突展示，不最后写入者无脑覆盖</td>
+</tr>
+<tr>
+  <td>正式业务、工程合同、规则与设计</td>
+  <td>现有管理仓/产品仓约定</td>
+  <td>建索引、显示差异、提交变更提案</td>
+</tr>
+<tr>
+  <td><code>.gos/rd</code>、Stage Result、运行规范</td>
+  <td>产品工程执行面原位</td>
+  <td>提供可视化导航与恢复入口，不搬迁消费者依赖</td>
+</tr>
+<tr>
+  <td>源代码、PR/MR、CI</td>
+  <td>Git 与对应 GitHub/GitLab</td>
+  <td>回读事实、绑定版本与证据</td>
+</tr>
+<tr>
+  <td>会话、审批等待、执行记录</td>
+  <td>工作台 Host / 原生运行时</td>
+  <td>保存运行元数据与原生引用</td>
+</tr>
+<tr>
+  <td>搜索索引、摘要、关系图、进度视图</td>
+  <td>派生数据</td>
+  <td>可以重建，不自行变成正式规范</td>
+</tr>
+</tbody>
+</table></div>
+<p>代码和运行结果回答“现在是什么”；已批准需求和决策回答“应该是什么”。冲突应产生偏差事项，不能简单以代码覆盖规范，也不能忽略真实代码。</p>
+<h2 id="chapter-10">9. 设计版本与评论闭环</h2>
+<p><strong>方案</strong>和<strong>版本</strong>分别管理：A/B 是设计方向，A-v1/A-v2 是同一方向的修改。图形化工作台展示源文件、预览、交互、变化与评论，而不只是把聊天输出截图。</p>
+<p>评论至少绑定文档、版本、节点或区域、作者、意图和状态。用户可以仅评论、加入修改批次或直接发送给正在工作的 Agent。实时可见不代表每条评论立即调用模型。</p>
+<p>Agent 读取当前修订基线后生成新候选，保存父版本、使用方法、源文件引用和差异。若用户已修改基线，检测冲突或创建分支；不能覆盖人的编辑。批注处理的默认终态是“待复核”，不是由执行者直接关闭所有意见。</p>
+<p>OpenPencil 作为首选设计能力；Penpot/OpenDesign 的协作体验可以参考，但不同时建设多套设计任务权威。能力不足时可由工作台保存审查快照与评论；应明确这是工作台附加能力，而非声称上游原生支持。</p>
+<p>设计方法与工具操作分开：Impeccable/gstack 等提供审查视角；OpenPencil Skill 和实际 API 负责修改；项目现有组件与 Token 优先。前端代码 Skill 移植到画布必须适配语义和定位，不能只替换命令名。</p>
+<h2 id="chapter-11">10. 项目管理与低干扰界面</h2>
+<p>项目首页只突出需要人决定、正在推进、当前阻塞、最近交付四类内容。阶段工作台是同一工作项的不同视图，不是几个互相复制数据的独立应用。</p>
+<p>讨论默认显示本轮问题和影响；设计默认显示版本与评论；实施默认显示变化和阻塞；验收默认显示条件—证据表。完整会话、运行日志和插件详情按需展开。</p>
+<p>批准和证据核对始终由固定业务组件控制。生成式图表/HTML 可以用于呈现，不直接承载具有执行权的任意脚本。</p>
+<p>持续项目管理包含目标、范围、依赖、负责人、风险、里程碑和发布结果；不把“看板能拖动”当作完整项目管理。用完成的验收条件和交付风险反映真实进度，必要时同时展示开发完成、验收通过、发布完成三个维度。</p>
+<p>GitHub 写回采用独立 Outbox、幂等或去重标识、回读确认。同步失败不能回滚已经发生的真实发布，也不能让用户误以为远端已更新。Webhooks、轮询或显式刷新按部署条件选择；离线时展示同步欠账。</p>
+<h2 id="chapter-12">11. 实施切片与验收</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>切片</th>
+  <th>实施范围</th>
+  <th>成功条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>A：工作项与决策</td>
+  <td>GitHub 只读映射、Codex 适配、决策卡、SkillProfile、原始记录、现有 Gate 映射</td>
+  <td>一次讨论的选择在重启后仍准确；运行所用资料可回读；不重复建立任务</td>
+</tr>
+<tr>
+  <td>B：设计到验收</td>
+  <td>OpenPencil 版本/预览/评论、批准基线、现有 fixture/runner 适配、证据视图</td>
+  <td>批注能定位；新版本不覆盖批准版本；从真实首个未完成阶段继续</td>
+</tr>
+<tr>
+  <td>C：插件与长期改进</td>
+  <td>Pi/DSH 适配、共享记忆桥、Skill 改进候选、文档漂移检查、外部状态对账</td>
+  <td>换执行器无需重配一套工具；有效知识可复用；候选不越权成为规范</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>贯通试点</strong>：会员支付后订单详情与积分、管理端状态核对。业务测试的副作用预算采用既有任务合同；不得通过所谓恢复或回放重复创建订单。</p>
+<p>必须用故障测试验收：重复点击不重复执行；Host 重启后审批仍在；运行状态与工具状态分别恢复；未知副作用先对账；旧批准不能批准新版本；插件卸载释放监听和进程；原始记录来源可回读；GitHub 离线有待同步状态；Agent 或页面退出不导致假完成。</p>
+<p>效率指标先记录基线：每次工作手工启动/切换次数、从进入工作项到完成决策的时间、重复执行次数、因上下文缺失返工次数、无证据的完成声明数。不要预先承诺百分比收益。</p>
+<h2 id="chapter-13">12. 代码组织建议</h2>
+<p>这是新工作台内部的模块组织示意，不是要求迁移既有管理仓或产品仓资料。</p>
+<pre><code class="language-text">apps/
+  web/                     # 人机工作台
+  host/                    # 本地服务、持久命令和运行管理
+packages/
+  contracts/               # DTO、Schema、版本化事件与能力接口
+  domain-project/          # 工作项与项目交付
+  domain-decision/         # 问题、选择与决定
+  domain-artifact/         # 成果、版本、评论与审查
+  domain-delivery/         # 既有 rd-harness 的映射与门禁适配
+  domain-quality/          # 验收、发布与运行反馈
+  plugin-host/             # 依赖、生命周期、能力注册
+  agent-adapters/          # Codex、Pi、DSH
+  tool-adapters/           # OpenPencil、测试、GitHub/GitLab
+  memory/                  # 原始记录、来源、上下文和候选知识
+  renderers/               # 决策、图、版本、证据视图
+  persistence/             # SQLite、Outbox、文件引用与索引
+</code></pre>
+<p>首版可以在一个代码包内维持这些目录边界；没有实际独立版本或复用需求前，不必全部发布成 npm 包。</p>
+<h2 id="chapter-14">13. 待验证项，而不是已批准事实</h2>
+<ol>
+<li>当前 rd-harness 的实际 Stage、审批字段、uiRef 与证据清单如何映射；本文未读取本机源码。</li>
+<li>固定版本的 Codex/Pi/DSH 在认证、恢复、取消、用户提问、工具注入方面的支持矩阵。</li>
+<li>当前 OpenPencil 模式对评论、版本、导出和实时变更的可调用能力；UI 有按钮不等于已有稳定外部 API。</li>
+<li>当前 GitHub/GitLab 的字段权威与同步规则、凭据权限和发布入口。</li>
+<li>原始资料的保留周期、敏感数据脱敏与访问范围；不能默认把所有会话推送到 Git。</li>
+</ol>
+<h2 id="chapter-15">14. 来源与读取快照</h2>
+<p>以下来源支持“参考了什么”，不代表本方案所有对象和领域都是上游原生功能。领域划分、字段、路由和首版部署是本方案的设计建议。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>编号</th>
+  <th>来源</th>
+  <th>支持点 / 快照</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>S1</td>
+  <td><a href="https://github.com/pingdotgg/t3code/blob/main/docs/internals/overview.md">T3 Code：Architecture</a></td>
+  <td>服务端执行、Provider 适配、事务意图与 Outbox、短期事件保留；读取文件 blob SHA：<code>f24e3625d92f8ddeb2a51e8749f8f0a1b84b53dc</code></td>
+</tr>
+<tr>
+  <td>S2</td>
+  <td><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.zh.md">DSH：Architecture</a></td>
+  <td>Cordis、Profile/Bundle、持久会话与实时 Agent 事件；上游文本较长，本次不记录未完整返回的文件 SHA</td>
+</tr>
+<tr>
+  <td>S3</td>
+  <td><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cookbook/extension-cookbook.md">DSH：Extension Cookbook</a></td>
+  <td>Skills/Memory/Tools/UI 扩展点；读取文件 blob SHA：<code>2e737467ba393c1c911ea592ea7698aa2f7b4049</code></td>
+</tr>
+<tr>
+  <td>S4</td>
+  <td><a href="https://github.com/pingdotgg/t3code/blob/main/apps/web/package.json">T3 Code：Web package.json</a></td>
+  <td>当前前端依赖；读取文件 blob SHA：<code>88a3fcaf354a8396b44fdc0bc65ba1a2037259fb</code></td>
+</tr>
+<tr>
+  <td>S5</td>
+  <td><a href="https://developers.openai.com/blog/codex-as-a-platform">OpenAI：Codex as a platform</a></td>
+  <td>App Server 的线程、轮次、事件与审批</td>
+</tr>
+<tr>
+  <td>S6</td>
+  <td><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-extension-ui.md">Pi：RPC Extension UI</a></td>
+  <td>RPC 选择/确认/输入与 TUI 能力限制</td>
+</tr>
+<tr>
+  <td>S7</td>
+  <td><a href="https://github.com/earendil-works/pi">Pi：README</a></td>
+  <td>原生 RPC/SDK 与默认权限边界</td>
+</tr>
+<tr>
+  <td>S8</td>
+  <td><a href="https://openpencil.dev/programmable/sdk/">OpenPencil：Vue SDK</a></td>
+  <td>Vue SDK 及嵌入编辑器的边界</td>
+</tr>
+<tr>
+  <td>S9</td>
+  <td>用户提供的《Reference 索引》，更新日期 2026-11-17</td>
+  <td>45 个项目的领域目录；索引不代表安装状态或可运行性</td>
+</tr>
+<tr>
+  <td>S10</td>
+  <td><a href="https://deepseek-harness.github.io/deepseek-harness/en/reference/agent-lifecycle.html">DSH：Agent Turn And Step Lifecycle</a></td>
+  <td>持久 Session 记录与瞬态流的区别</td>
+</tr>
+<tr>
+  <td>S11</td>
+  <td><a href="https://deepseek-harness.github.io/deepseek-harness/en/develop/framework/">DSH：Plugins and lifecycle</a></td>
+  <td>依赖加载、失效卸载、资源清理</td>
+</tr>
+</tbody>
+</table></div>
+<p>所有上游来源读取日期为 2026-11-17。记录的 SHA 是文件 blob SHA，不是整个仓库的 commit SHA；实际实施应另行锁定仓库提交和依赖版本。</p>
+</article><footer class="footer">本页面包含内嵌 SVG 与可编辑 Mermaid 源码，无需联网加载图示；不包含任何用户凭据或对外写入动作。</footer></main><script>
+const panels=[...document.querySelectorAll('.figure-panel')]; const tabs=[...document.querySelectorAll('[role="tab"]')];
+function setTab(i){panels.forEach((p,n)=>p.hidden=n!==i);tabs.forEach((b,n)=>{b.setAttribute('aria-selected',n===i);b.tabIndex=n===i?0:-1;});}
+tabs.forEach((b,i)=>{b.onclick=()=>setTab(i);b.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const n=(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;setTab(n);tabs[n].focus();}};});
+document.querySelectorAll('[data-open-tab]').forEach(a=>a.onclick=()=>setTab(Number(a.dataset.openTab)));
+panels.forEach(panel=>{let zoom=1; const svg=panel.querySelector('svg'); const port=panel.querySelector('.diagram-viewport'); const label=panel.querySelector('.zoom-label');
+ const update=()=>{svg.style.width=(zoom*100)+'%';label.textContent=Math.round(zoom*100)+'%';};
+ panel.querySelector('[data-zoom="in"]').onclick=()=>{zoom=Math.min(4,zoom+.25);update()}; panel.querySelector('[data-zoom="out"]').onclick=()=>{zoom=Math.max(.5,zoom-.25);update()}; panel.querySelector('[data-fit]').onclick=()=>{zoom=1;update();port.scrollLeft=0};
+ panel.querySelector('[data-full]').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(port.requestFullscreen)await port.requestFullscreen();else label.textContent='当前浏览器不支持全屏';}catch(e){label.textContent='请使用浏览器缩放查看';}};
+ panel.querySelector('[data-copy]').onclick=async()=>{const text=panel.querySelector('.mermaid-source code').textContent;const state=panel.querySelector('.copy-state');try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(text);else{const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(!ok)throw Error('copy');}state.textContent='已复制 Mermaid 源码';}catch(e){state.textContent='请选中下方源码手动复制';}};
+});
+</script></body></html>
