@@ -1,0 +1,57 @@
+{
+  "skill_name": "architecture::ddd-context-mapper",
+  "evals": [
+    {
+      "id": 1,
+      "name": "split-ecommerce-monolith",
+      "prompt": "We have a .NET monolith with orders, payments, fulfillment, and customer support, and the same words mean different things in different teams. Help me identify candidate bounded contexts and sketch a first-pass context map.",
+      "expected_output": "Should propose candidate bounded contexts, key upstream and downstream relationships, and open questions rather than jumping straight to microservices.",
+      "files": [],
+      "expectations": [
+        "The answer names candidate bounded contexts with a short responsibility for each.",
+        "The answer shows at least one upstream or downstream relationship between contexts.",
+        "The answer calls out overloaded terms or a glossary of ambiguous language.",
+        "The answer keeps uncertain boundaries labeled as hypotheses or open questions."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "clarify-store-tenant-language",
+      "prompt": "Our team keeps mixing the terms tenant, store, outlet, and franchise in code and docs. Map the likely contexts and point out where the language is overloaded.",
+      "expected_output": "Should surface a glossary, ambiguity list, and boundary hypotheses tied to terminology and ownership.",
+      "files": [],
+      "expectations": [
+        "The answer identifies at least one likely bounded context for each major term cluster.",
+        "The answer highlights ambiguous terms or overlaps in ownership.",
+        "The answer proposes a glossary or terminology cleanup step.",
+        "The answer avoids claiming the final context map is settled."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "map-event-driven-domains",
+      "prompt": "Given business flows for catalog publish, inventory sync, order placement, and returns, derive a context map before we design services.",
+      "expected_output": "Should organize flows into cohesive domains, show integration edges, and keep uncertain areas explicitly marked as hypotheses.",
+      "files": [],
+      "expectations": [
+        "The answer groups the flows into coherent domain areas.",
+        "The answer shows integration edges, event flow, or dependencies between contexts.",
+        "The answer distinguishes ownership boundaries from shared capabilities.",
+        "The answer marks uncertain areas as assumptions or hypotheses."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "shared-language-boundary-review",
+      "prompt": "Customer, membership, loyalty, and support all use the same member wording in our product notes and database tables. Map the bounded contexts and identify where the language should split.",
+      "expected_output": "Should separate the major language clusters, point out ambiguous ownership, and show how the map supports a later DDD design review.",
+      "files": [],
+      "expectations": [
+        "The answer identifies multiple language clusters or concept groups.",
+        "The answer explains where ownership or responsibility changes between contexts.",
+        "The answer calls out terminology that should be renamed or split.",
+        "The answer includes a note about uncertainty or a follow-up workshop."
+      ]
+    }
+  ]
+}

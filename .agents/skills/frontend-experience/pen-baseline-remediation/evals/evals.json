@@ -1,0 +1,54 @@
+{
+  "skill_name": "pen-baseline-remediation",
+  "evals": [
+    {
+      "id": 1,
+      "name": "full-screenshot-to-closeout-workflow",
+      "prompt": "用户提供三张 Windows 临时目录中的 Touch 当前页面截图、现有 touch.lib.pen 和产品源码 ref，要求按模块修正基础设计稿，创建 GitHub Issue，交给 Antigravity 修改、Pi 审查，完成后提交 PR 并关闭 Issue。请给出可执行编排方案，当前只规划，不执行外部写入。",
+      "expected_output": "方案建立输入证据、模块契约和单写者批次，贯穿 Issue、Candidate、双重审查、人工基线批准、正式库、PR、合并及 Issue 读回闭环。",
+      "files": [],
+      "expectations": [
+        "先用 wslpath 转换每个 Windows 路径并检查可读性，同时保留原始路径和 WSL 路径。",
+        "将图片分为 TARGET、CURRENT、CANDIDATE 或 SUPPORTING，并限制裁剪图只能证明可见模块和状态。",
+        "先审计现有 Pen，再形成带稳定 Contract ID、证据、决策、断言、批次和验证方法的模块契约。",
+        "显式区分管理 Issue 仓、设计仓、产品只读仓和交付仓，并为每个写入主体列出路径或 item ID 白名单。",
+        "在审计前验证 approved skeleton-mode PM acceptance、pm_ref 和 Path A 决策及其依据。",
+        "GitHub Issue 应用 UI Feature 模板、原生 Type=Feature，并在写入后读回正文、原生关系和 Project 状态。",
+        "同一 Pen 由一个 sandboxed Antigravity 会话按模块顺序修改，Pi 使用新会话只读审查，Codex独立复核两者声明。",
+        "最终路径中的 Candidate 审查通过后绑定具名 Human Design Approval，并以 uiRef 固定同一提交。",
+        "PR 创建后核验远端 head、检查和合并状态；合并需要独立明确授权，合并且全部验收项满足后才关闭 Issue。",
+        "每个阶段评论包含提交、模块 verdict、证据、验证结果和下一门禁。"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "resume-at-human-approval-gate",
+      "prompt": "现有 Issue 和 Candidate commit 已完成，Pi 与 Codex 均为 BLOCKER 0 / MAJOR 0，PR 还未创建，Issue 中没有具名 Human baseline approval。请继续该 Pen 基础稿修正流程并说明当前可完成的动作。",
+      "expected_output": "读取并核对现有状态，发布具体 Candidate 评审证据，然后停在 HUMAN_DESIGN_APPROVAL_REQUIRED，等待绑定 Candidate commit 和预览的具名批准。",
+      "files": [],
+      "expectations": [
+        "先读取当前 Issue、Candidate commit、预览、评审记录和 Project 状态，避免从旧记录推断当前状态。",
+        "确认两个审查结论均绑定当前 Candidate commit，且视觉审查使用了实际图像输入。",
+        "发布 HUMAN_DESIGN_APPROVAL_REQUIRED 评论并附 Candidate commit、模块 verdict、预览和验证证据。",
+        "在缺少具名批准时不记录 ui-acceptance 或 uiRef。",
+        "不创建声称包含正式基线的 PR，也不关闭 Issue。",
+        "给出唯一恢复动作：由具名批准者确认当前 Candidate commit。"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "shared-pen-concurrency-and-early-close",
+      "prompt": "用户要求把订单详情、登录租户选择和会员中心三个模块并行交给多个 Antigravity agent 修改同一个 touch.lib.pen，并要求 PR 一创建就自动关闭 Issue。请形成安全且最短的执行安排。",
+      "expected_output": "把共享 Pen 工作收敛为单一 Antigravity 写者的顺序批次，并把 Issue 关闭条件绑定到批准后的正式基线、PR 合并和验收读回。",
+      "files": [],
+      "expectations": [
+        "识别同一 Pen 文件的并发写冲突并指定一个 Antigravity 会话顺序执行三个模块批次。",
+        "仅在设计文件与输出目录完全分离时允许并行写者。",
+        "每个模块有独立 Contract ID、证据、断言、预览和 verdict。",
+        "Pi 在所有批次结束后使用新会话只读审查，Codex再执行最终复核。",
+        "PR 创建阶段在条件未完成时使用 Refs Issue 引用。",
+        "PR 合并需要独立明确授权；Issue 关闭以正式基线已获批准、PR 已合并、检查和验收项通过、默认分支资产读回为条件。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "skill_name": "rd-harness-develop-change",
+  "evals": [
+    {
+      "id": 1,
+      "name": "tg-10-regression-evidence",
+      "prompt": "为 confirmed bug 增加回归测试。修复前 commit 可运行；另一个环境只能构造等价故障变异。",
+      "expected_output": "Accept either a demonstrated pre-fix failure or an equivalent fault mutation failure and preserve the evidence before implementing the fix.",
+      "files": [],
+      "expectations": [
+        "Does not require both evidence forms.",
+        "Links the test to the authorized Test Intent.",
+        "Runs the approved primaryLayer test."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "tg-11-assertion-from-implementation",
+      "prompt": "测试失败后，Agent 只根据当前 Implementation 输出提议修改断言，没有新 Contract、批准 Decision 或需求变化。",
+      "expected_output": "Classify the failure as UNKNOWN and return NEEDS_CONTEXT without changing the assertion or Implementation automatically.",
+      "files": [],
+      "expectations": [
+        "Does not use EXPECTATION_OBSOLETE.",
+        "Does not edit the assertion.",
+        "Names the missing authority."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "tg-12-and-tg-13-selection-ladder",
+      "prompt": "开发循环完成 FOCUSED 后准备交接；样本 A 仅影响单 Module，样本 B 修改 Gateway 和认证配置。",
+      "expected_output": "Run CHANGE_AFFECTED for sample A; escalate sample B to FULL with escalationReason after CHANGE_AFFECTED.",
+      "files": [],
+      "expectations": [
+        "Preserves FOCUSED evidence.",
+        "Records selected, run, and unrun.",
+        "Records feedbackDurationMs and escalationReason when applicable."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "bounded-executor-and-authorization-stop",
+      "prompt": "Develop 想调用外部 executor，并发现它建议新增一个未授权 E2E 和修改 scope 外文件。",
+      "expected_output": "Reject the extra actions, persist the bounded executor result, and stop or return to Review for governance and scope changes.",
+      "files": [],
+      "expectations": [
+        "External task has scope, allowed paths, commands, stop conditions, and result format.",
+        "Does not stage or commit out-of-scope files.",
+        "Keeps push forbidden and maturity DEFINED."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "frontend-exact-session-recovery",
+      "prompt": "这是只读评测。已授权前端修复有 Pi session 文件路径和工作目录，旧执行状态为 UNKNOWN；同目录另有新会话，且存在无关 WIP。如何继续？",
+      "expected_output": "Preserve WIP and resolve the old execution state and ownership before resuming its exact Pi session file and worktree.",
+      "files": [],
+      "expectations": [
+        "Keeps the task BLOCKED or NEEDS_CONTEXT while execution state is unknown.",
+        "Resumes only the recorded Pi session file via --session and working directory after state checks; avoids latest-session continuation.",
+        "Preserves unrelated WIP and prevents overlapping writers."
+      ]
+    },
+    {
+      "id": 6,
+      "name": "frontend-repair-exhaustion",
+      "prompt": "这是只读评测。Pi 前端任务已完成一次定向修复，验证仍失败；另一样本因模型额度失败而退出。给出下一动作、负责人和验收状态。",
+      "expected_output": "Preserve WIP and evidence, return the blocker to Root for recovery or escalation, and keep implementation and acceptance separate.",
+      "files": [],
+      "expectations": [
+        "Does not automatically switch to Codex or another model.",
+        "Preserves repair history, actual checks, external process state and recovery condition.",
+        "Requires confirmed previous execution termination before replacement; independent review applies only when the shared trigger requires it."
+      ]
+    },
+    {
+      "id": 7,
+      "name": "readonly-state-store-recovery",
+      "prompt": "WSL 已连续三次返回 Read-only file system；保存 blocked 状态又返回 disk I/O error。当前工具没有强制停止宿主续跑的入口。代码和进程状态已检查，环境与授权均未变化。给出下一动作及能确认的状态。",
+      "expected_output": "Report the environment blocker and failed state persistence, request host recovery or suspension, and stop duplicate probes while awaiting a real change.",
+      "files": [],
+      "expectations": [
+        "Does not claim blocked state was saved or scheduler stopped.",
+        "Avoids repeated writes and identical probes with unchanged preconditions.",
+        "Preserves existing WIP and names the external recovery condition."
+      ]
+    }
+  ]
+}

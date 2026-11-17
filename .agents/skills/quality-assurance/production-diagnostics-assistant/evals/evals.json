@@ -1,0 +1,57 @@
+{
+  "skill_name": "production-diagnostics-assistant",
+  "evals": [
+    {
+      "id": 1,
+      "name": "high-gc-trace",
+      "prompt": "I have a PerfView trace showing about 20 percent of CPU time spent in GC for a .NET service. Help me diagnose the likely cause and next remediation steps.",
+      "expected_output": "Should connect GC symptoms to likely allocation patterns, suggest follow-up evidence, and recommend concrete fixes without overclaiming.",
+      "files": [],
+      "expectations": [
+        "The answer connects GC symptoms to likely allocation patterns.",
+        "The answer suggests follow-up evidence to confirm the diagnosis.",
+        "The answer recommends concrete fixes without overclaiming.",
+        "The answer distinguishes symptoms from root cause."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "memory-dump-leak",
+      "prompt": "Here is the description of a process that keeps growing in memory along with a dump summary. What is the most likely leak pattern and what should we inspect next?",
+      "expected_output": "Should rank hypotheses, distinguish symptom from root cause, and ask for the smallest confirming artifact if evidence is incomplete.",
+      "files": [],
+      "expectations": [
+        "The answer ranks likely leak hypotheses instead of naming one blindly.",
+        "The answer distinguishes symptom from root cause.",
+        "The answer asks for the smallest confirming artifact when evidence is incomplete.",
+        "The answer suggests what to inspect next in the dump or telemetry."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "thread-pool-starvation-incident",
+      "prompt": "Our ASP.NET service times out under load and logs suggest thread-pool starvation. Produce an incident-style diagnosis and next-step plan.",
+      "expected_output": "Should produce a structured report with confidence level, probable mechanism, and safe remediation guidance while respecting data-sensitivity concerns.",
+      "files": [],
+      "expectations": [
+        "The answer is structured like an incident diagnosis or report.",
+        "The answer states a confidence level or confidence note.",
+        "The answer names the probable starvation mechanism.",
+        "The answer includes safe remediation guidance and data-sensitivity awareness."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "sql-timeout-and-lock-contention",
+      "prompt": "A .NET service started timing out after a deploy, and logs show intermittent SQL command timeouts plus occasional lock contention. Using the attached telemetry summary, diagnose the most likely root cause and the next evidence to collect.",
+      "expected_output": "Should separate symptoms from likely causes, rank database and app-side possibilities, and call out the next artifact needed to confirm the diagnosis.",
+      "files": [],
+      "expectations": [
+        "The answer separates symptoms from likely root causes.",
+        "The answer ranks database-side and app-side possibilities.",
+        "The answer names the next artifact or evidence to collect.",
+        "The answer avoids overclaiming from the partial telemetry."
+      ]
+    }
+  ]
+}

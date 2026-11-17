@@ -1,0 +1,4 @@
+interface:
+  display_name: "Goal Progress Review"
+  short_description: "Evidence-based goal progress and gap audit"
+  default_prompt: "Use $review-goal-progress to audit whether the current epic, story, or plan is actually complete from fresh evidence."

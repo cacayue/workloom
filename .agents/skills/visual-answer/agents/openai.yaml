@@ -1,0 +1,4 @@
+interface:
+  display_name: "Visual Answer"
+  short_description: "Portable visual explanations with semantic and editable diagrams"
+  default_prompt: "Use $visual-answer to explain this with the right diagram and a verified HTML page."

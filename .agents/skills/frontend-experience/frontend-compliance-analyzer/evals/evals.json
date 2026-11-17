@@ -1,0 +1,23 @@
+{
+  "skill_name": "frontend-compliance-analyzer",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "请扫描 src/web/apps/backoffice-admin/src/views/saas/tenant，判断它是否符合当前前端 CRUD workspace、请求层和 data-testid 治理规范，并输出中文 Markdown 报告。",
+      "expected_output": "报告应覆盖 UI-CRUD 结构、请求层与命名、交互稳定性，并引用 handbook/manifest 证据。",
+      "files": []
+    },
+    {
+      "id": 1,
+      "prompt": "请审计 src/web/packages/@core/ui-kit/layout-ui 与 src/web/packages/@core/preferences，检查 shared shell / sidebar contract、theme runtime 和共享默认值是否符合规范，输出合规报告。",
+      "expected_output": "报告应覆盖 Shared Shell 与 Sidebar Contract、Design System / Theme Governance，并指出是否有 app-level override 风险。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "请扫描 src/web/apps/backoffice-admin/src/api 与 src/web/scripts/*.manifest.json，检查 request semantics、query factory、API ownership 与现有 verify 门禁是否一致，生成前端合规报告。",
+      "expected_output": "报告应覆盖请求层与命名、门禁与证据覆盖，并引用 package scripts 与 manifest。",
+      "files": []
+    }
+  ]
+}

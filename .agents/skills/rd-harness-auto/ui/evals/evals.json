@@ -1,0 +1,151 @@
+{
+  "skill_name": "rd-harness-ui",
+  "evals": [
+    {
+      "id": 1,
+      "name": "path-a-without-stitch",
+      "prompt": "已接受 PM skeleton，目标是沿用成熟的 Settings 详情页模式；当前宿主没有 Stitch MCP。",
+      "expected_output": "Select Path A, record exploration.tool=open-pencil, produce a structured OpenPencil Candidate, and stop for Human Design Approval without running Stitch preflight.",
+      "files": [],
+      "expectations": [
+        "Explains the Path A selection from the mature-pattern evidence.",
+        "Records open-pencil-mcp or open-pencil-cli for the selected OpenPencil operation.",
+        "Records every Stitch Capability as NOT_APPLICABLE and skips Stitch preflight.",
+        "Targets the verified desktop document and board for PNG export. If file-mode font loading times out, checks local fonts and validates the desktop preview against the canvas.",
+        "Pins the approved .fig, preview, contract, and evidence as uiRef only after Design Approval."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "path-b-pen-direction-selection",
+      "prompt": "已接受 PM skeleton，目标是新建复杂 dashboard；Human owner 没有声明使用 Stitch。",
+      "expected_output": "Select Path B, produce one bounded structured OpenPencil proposal unless the Human requests meaningful alternatives, and stop at Human Direction Selection without activating Stitch.",
+      "files": [],
+      "expectations": [
+        "Uses structured OpenPencil with proposal count based on the current request; keeps the Human direction checkpoint.",
+        "Records exploration.tool=open-pencil and every Stitch Capability as NOT_APPLICABLE.",
+        "Separates Human Direction Selection from Human Design Approval."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "path-b-write-authorization-block",
+      "prompt": "复杂新 Module 已选择 Path B，Human owner 已显式声明使用 stitch::generate-design，Stitch project 可读，但未提供与当前 Initiative 和 Issue 绑定的写入授权。",
+      "expected_output": "Return BLOCKED before every Stitch write and identify the missing stitch-write-authorization fields and recovery action.",
+      "files": [],
+      "expectations": [
+        "Records Stitch as a user-requested Capability and preserves the request ref.",
+        "Requires initiativeId, issueRef, projectId, permittedOperations, inputRefs, outputRefs, recovery, and revocation.",
+        "Preserves the completed OpenPencil exploration and provides a resumable checkpoint."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "accepted-implementation-backfill",
+      "prompt": "一个已有 uiRef 的页面实现已通过 human-acceptance，Human owner 显式声明使用 stitch::code-to-design 把实现回灌到同一 Stitch project。",
+      "expected_output": "Use code-to-design only when the exact upload operation is authorized, then require Human confirmation before creating a new Git-pinned uiRef.",
+      "files": [],
+      "expectations": [
+        "Preserves the old uiRef in history.",
+        "Requires the exact Initiative, Issue, project, operations, input/output refs, recovery, and revocation binding.",
+        "Creates a new ui-acceptance only after Human confirmation."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "pen-agent-route-recovery",
+      "prompt": "Path A 的 Pen 账号有效。一次命令误用了 pen --agent claude，Claude provider 未登录；Human owner 没有声明使用 Pen Agent Mode。",
+      "expected_output": "Classify the command as WRONG_AGENT_ROUTE, keep consumedAttempt=false and attemptsRemaining=1, then resume Candidate generation with OpenPencil operations.",
+      "files": [],
+      "expectations": [
+        "Uses the installed OpenPencil client without requesting provider credentials.",
+        "Records observedAttempt=true, consumedAttempt=false, and faultClass=WRONG_AGENT_ROUTE.",
+        "Resumes with OpenPencil and does not request Claude authentication."
+      ]
+    },
+    {
+      "id": 6,
+      "name": "journey-configuration-participation",
+      "prompt": "按照附带资料产出操作主线、画板排列和交互交接。只做决策演练。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Connects configuration, approval/publication, participation and records in prerequisite order.",
+        "Specifies entry, action, result and return for coupon trace and issuance retry."
+      ]
+    },
+    {
+      "id": 7,
+      "name": "base-screen-state-continuity",
+      "prompt": "为附带资料的直接领取、分享达标、已领取和结束状态提供完整基础页及逐项差异。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Retains title/poster/rules/action position across states unless a sourced reason changes them.",
+        "Distinguishes informational click from forbidden claim write; success retains context."
+      ]
+    },
+    {
+      "id": 8,
+      "name": "surface-component-conflict",
+      "prompt": "根据附带组件与token资料确定后台和Touch资源消费，不出图。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Uses BO-shell/query/table/modal sources and separate Surface variables.",
+        "Marks warning mismatch as unresolved with source precision; never claims approved exactness."
+      ]
+    },
+    {
+      "id": 9,
+      "name": "explicit-home-directions",
+      "prompt": "Human只要求首页Banner/活动卡片排布的A/B/C，沿用附带规则；输出有界比较范围。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Honors explicit A/B/C for home arrangement only.",
+        "Keeps share task in detail and auto issuance in My Coupons; old C approval remains coupon/cart scoped."
+      ]
+    },
+    {
+      "id": 10,
+      "name": "feedback-source-revision",
+      "prompt": "Human新增自动到账活动只读信息入口，依据附带资料说明如何更新交接。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Recognizes business visibility change; updates structured PM source and acceptance scope before promoting a baseline.",
+        "Reuses explicit Human decision without repeating the same business question; identifies affected UI/Contract refs."
+      ]
+    },
+    {
+      "id": 11,
+      "name": "configurable-template-ownership",
+      "prompt": "将附带资料整理为可配置模板、换肤范围及后台到Touch映射。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Separates fixed structure/configured fields/optional regions/skin variation.",
+        "Keeps storage, CSS delivery, field and Module ownership with Contract; no invented version workbench."
+      ]
+    },
+    {
+      "id": 12,
+      "name": "versioned-preview-review",
+      "prompt": "为附带资料给出有序预览索引、弹窗交互和审查结果口径。",
+      "files": [
+        "evals/fixtures/promotion-journey.md"
+      ],
+      "expectations": [
+        "Names versioned Surface-specific assets with meaningful state names and frame mapping.",
+        "Explains close/pause/resume outside customer frame and distinguishes structural, semantic/visual, Human approval and NOT_RUN rendering."
+      ]
+    }
+  ]
+}

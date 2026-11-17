@@ -1,0 +1,14 @@
+stateDiagram-v2
+  state "草稿" as Draft
+  state "待支付" as Pending
+  state "已支付" as Paid
+  state "已取消" as Cancelled
+  state "已完成" as Completed
+  [*] --> Draft
+  Draft --> Pending: 提交
+  Pending --> Paid: 支付成功
+  Pending --> Pending: 支付失败 / 重试
+  Pending --> Cancelled: 用户取消
+  Paid --> Completed: 履约成功
+  Completed --> [*]
+  Cancelled --> [*]

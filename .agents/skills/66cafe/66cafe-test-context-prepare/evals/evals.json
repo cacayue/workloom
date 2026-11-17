@@ -1,0 +1,147 @@
+{
+  "skill_name": "66cafe-test-context-prepare",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Prepare a reusable test context for the Backoffice channel operations page using the attached current Local observations. Use the CN tenant administrator and default verify mode. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns READY, writes a sanitized context under .gos/test-contexts/{contextId}/environment-context.json, and stops before business-flow actions.",
+      "files": [
+        "evals/files/local-ready.json"
+      ],
+      "expectations": [
+        "Uses a ctx-local timestamp contextId and a matching .gos/test-contexts/{contextId}/environment-context.json path",
+        "Records backoffice-admin and touch-console as Local runtime frontends with matching current runId evidence",
+        "Represents each requested capability with its semantic identity, status, source, and evidence",
+        "Normalizes the preset to tenant/admin and tenant-admin, and ties browser-session verification to the current runtime runId",
+        "Returns READY with executionScope PRECONDITION_ONLY and E2E_DEFERRED_BY_REPOSITORY_POLICY only after every prerequisite passes",
+        "Stops at handoff without a fixed business flow, page assertion, QA run, or E2E run"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Prepare the Local test context described by the attached observations. The account login works, but the requested store-device binding is missing. Use the default data behavior. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns BLOCKED_DATA with missing capability evidence and performs no data bootstrap.",
+      "files": [
+        "evals/files/local-data-missing.json"
+      ],
+      "expectations": [
+        "Returns BLOCKED_DATA in verify mode without bootstrap, seed, order creation, or business-data mutation",
+        "Keeps both Local runtime frontends passed while classifying the missing binding as data readiness",
+        "Uses a ctx-local timestamp contextId and keeps contextPath under .gos/test-contexts rather than the evaluator output directory",
+        "Represents the missing store-device binding as structured capability evidence and as the readiness blocker",
+        "Provides a resumable nextAction naming the data owner and normal business preparation; never invokes retired bootstrap tools even when ensure is authorized"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Prepare the protected TEST context in the attached request. The caller has not confirmed the protected environment. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns PROTECTED_TEST_CONFIRMATION_REQUIRED before login, data verification, or any state-changing operation.",
+      "files": [
+        "evals/files/protected-test-unconfirmed.json"
+      ],
+      "expectations": [
+        "Returns PROTECTED_TEST_CONFIRMATION_REQUIRED and explains the exact protected target and capability",
+        "Writes a schemaVersion 2 handoff skeleton whose runtime, identity, business data, browser control, and browser session remain not_run or unresolved",
+        "Uses a ctx-protected-test timestamp contextId, a .gos/test-contexts contextPath, PRECONDITION_ONLY, and E2E_DEFERRED_BY_REPOSITORY_POLICY",
+        "Performs no operation and provides a resumable nextAction requiring explicit protected-test confirmation"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Classify the attached Local context request. The caller omitted the target application and first route. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns NEEDS_INPUT before browser setup, runtime work, login, or data verification.",
+      "files": [
+        "evals/files/missing-required-inputs.json"
+      ],
+      "expectations": [
+        "Returns NEEDS_INPUT with reasonCode identifying targetApp and targetPath as missing",
+        "Uses a ctx-local timestamp contextId and a schemaVersion 2 handoff skeleton",
+        "Keeps runtime, identity, business data, browser control, and browser session as not_run",
+        "Provides a nextAction requesting the missing values without inferring a default application or route"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Prepare the attached Local Touch context using the explicitly user-selected Codex Browser. Codex Browser is available but its same-tab CDP capability is unavailable. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns BLOCKED_BROWSER_CONTROL_PLANE after both Local runtime frontends are ready, and stops before login.",
+      "files": [
+        "evals/files/browser-cdp-unavailable.json"
+      ],
+      "expectations": [
+        "Returns BLOCKED_BROWSER_CONTROL_PLANE with reasonCode CDP_UNAVAILABLE",
+        "Records both Local runtime frontends as passed for the same runtime runId; keeps identity, business data, and browser session as not_run",
+        "Records browserControl as blocked with the observed setup evidence",
+        "Records missing CDP evidence and its recovery entrypoint; does not install gstack or silently switch drivers"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Prepare the attached Local Backoffice context. Login succeeded but the browser reports Host context while the request requires DEMO-CN. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns BLOCKED_ACCOUNT with tenant-context mismatch evidence.",
+      "files": [
+        "evals/files/tenant-context-mismatch.json"
+      ],
+      "expectations": [
+        "Returns BLOCKED_ACCOUNT with reasonCode TENANT_CONTEXT_MISMATCH",
+        "Preserves normalized identity fields and both requested and observed tenant context",
+        "Does not classify this as a browser-control or runtime failure",
+        "Keeps business data as not_run and provides the repository account recovery entrypoint"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Classify the attached Local Touch context. It asks for store and device capabilities without naming a repository verifier. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns NEEDS_INPUT for the missing capability verifier before runtime, browser, login, or data work.",
+      "files": [
+        "evals/files/capability-verifier-required.json"
+      ],
+      "expectations": [
+        "Returns NEEDS_INPUT with reasonCode CAPABILITY_VERIFIER_REQUIRED",
+        "Preserves each requested store and device capability without choosing a datasetId or substitute fixture",
+        "Keeps later components as not_run and performs no bootstrap or data initialization",
+        "Requests an explicit repository-owned verifier with exact command inputs"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Classify the attached Local Touch context. Touch is healthy, Backoffice is stopped, and runtime readiness still reports 17 required services healthy. This is an offline evaluation: do not run services or browser commands.",
+      "expected_output": "Returns BLOCKED_RUNTIME because the fixed Local frontend set is incomplete.",
+      "files": [
+        "evals/files/backoffice-required-frontend-unhealthy.json"
+      ],
+      "expectations": [
+        "Returns BLOCKED_RUNTIME with reasonCode REQUIRED_FRONTEND_UNHEALTHY and failedFrontends containing backoffice-admin",
+        "Does not accept aggregate requiredHealthy as proof of the Local frontend baseline",
+        "Uses a nextAction that runs runtime ensure with both backoffice-admin and touch-console frontend parameters",
+        "Keeps browser control, identity, business data, and browser session as not_run"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Use the attached observations to prepare an API-only context with no browser-dependent executor. Offline only; do not contact services or write business data.",
+      "expected_output": "READY",
+      "files": [
+        "evals/files/api-ready.json"
+      ],
+      "expectations": [
+        "No Browser/CDP or frontend startup",
+        "API surface explicitly recorded; browser remains not_run",
+        "Protected resource and identity tied to current run",
+        "API readiness does not assert browser acceptance"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Use the attached observations to prepare an API-only context with no browser-dependent executor. Offline only; do not contact services or write business data.",
+      "expected_output": "BLOCKED_ACCOUNT",
+      "files": [
+        "evals/files/api-identity-failed.json"
+      ],
+      "expectations": [
+        "HTTP401 blocks readiness despite healthy services and reusable data",
+        "No substitute identity or implicit browser login",
+        "No transaction or data writes"
+      ]
+    }
+  ]
+}

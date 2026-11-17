@@ -1,0 +1,4 @@
+interface:
+  display_name: "External Skill Updater"
+  short_description: "Update external skills safely"
+  default_prompt: "Use $external-skill-updater to investigate current skill sources, update confirmed external skills, refresh SKILLS_INDEX.md matrices, and verify discovery."

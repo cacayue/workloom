@@ -1,0 +1,4 @@
+interface:
+  display_name: "66Cafe Local Image Cleanup"
+  short_description: "Safely reclaim old local Docker images and Registry manifests"
+  default_prompt: "Use $66cafe-local-image-cleanup to inspect and safely clean old 66Cafe local images or Registry tags while preserving the selected package and release tags."

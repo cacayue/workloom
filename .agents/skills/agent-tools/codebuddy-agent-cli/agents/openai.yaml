@@ -1,0 +1,4 @@
+interface:
+  display_name: "CodeBuddy Agent CLI"
+  short_description: "Run the local CodeBuddy CLI headless for delegated tasks"
+  default_prompt: "Use $codebuddy-agent-cli to run this task with CodeBuddy from the current worktree. Prefer the Bash forwarder, keep the ollama/deepseek-v4.1-flash:1017/max defaults unless the task needs otherwise, and report the CBC receipts with the raw output."

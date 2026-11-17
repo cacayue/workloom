@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pi Agent"
+  short_description: "Run bounded Pi coding tasks with allowed-path write boundaries and ResultEnvelope routing"
+  default_prompt: "Use $pi-agent for one bounded coding seam with explicit -AllowedPath boundaries and a focused verification command, then route the returned ResultEnvelope through primary verification, one continuation, a user question, or a stop."

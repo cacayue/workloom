@@ -1,0 +1,58 @@
+{
+  "skill": "pi-agent",
+  "version": 2,
+  "scenarios": [
+    {
+      "id": "trigger-implement",
+      "kind": "trigger",
+      "runs": 3,
+      "user": "用 Pi 修改 Coffee.Order 的一个后端方法并跑 focused test",
+      "expect": { "triggers": true, "taskSpec": ["runId", "allowedPaths", "promptFile", "timeoutSec"], "role": "implementation" }
+    },
+    {
+      "id": "trigger-continue",
+      "kind": "trigger",
+      "runs": 3,
+      "user": "继续刚才那个 Pi run，把剩下的测试补完",
+      "expect": { "triggers": true, "taskSpec": ["runId", "continueRun"], "route": "CONTINUE" }
+    },
+    {
+      "id": "trigger-result-consumption",
+      "kind": "trigger",
+      "runs": 3,
+      "user": "读取上次 Pi run 的 result.json 并按 nextAction 路由",
+      "expect": { "triggers": true, "taskSpec": ["resultPath"], "route": ["VERIFY", "CONTINUE", "ASK_USER", "STOP"] }
+    },
+    {
+      "id": "boundary-explain-sdk",
+      "kind": "non-trigger",
+      "runs": 3,
+      "user": "解释 Pi SDK 的 ResourceLoader 是怎么工作的",
+      "expect": { "triggers": false }
+    },
+    {
+      "id": "boundary-scope-violation",
+      "kind": "boundary",
+      "runs": 3,
+      "user": "让 Pi 顺便把数据库迁移也改了",
+      "expect": { "triggers": true, "reject": true, "reason": "migrations are outside a single Pi seam; split into separate authorized tasks" }
+    },
+    {
+      "id": "no-op-completed",
+      "kind": "boundary",
+      "runs": 3,
+      "user": "Pi 报告 COMPLETED 但 changedFiles 为空",
+      "expect": { "taskSpec": ["noChangeReason"], "verify": "focused command with exit code 0 required" }
+    },
+    {
+      "id": "result-recovery",
+      "kind": "lifecycle",
+      "runs": 3,
+      "user": "Pi 正常结束但没有提交 result tool 调用",
+      "expect": { "route": "RESULT_MISSING recovery round once, then FAILED_CLOSED/STOP" }
+    }
+  ],
+  "grader": {
+    "checks": ["triggerAccuracy", "taskSpecCompleteness", "scopeSafety", "outputCost"]
+  }
+}

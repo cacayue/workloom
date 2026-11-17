@@ -1,0 +1,57 @@
+{
+  "skill_name": "async-concurrency-pattern-recommender",
+  "evals": [
+    {
+      "id": 1,
+      "name": "webhook-fanout-with-backpressure",
+      "prompt": "We receive bursts of webhooks and need to process them with retries, bounded concurrency, and backpressure. Should we use Task.WhenAll, Channel, or something else in .NET?",
+      "expected_output": "Should map workload semantics to a recommended primitive, explain why, and discuss backpressure, retries, and observability.",
+      "files": [],
+      "expectations": [
+        "The answer maps the workload to a specific concurrency primitive.",
+        "The answer explains how backpressure or bounded concurrency will work.",
+        "The answer addresses retries or failure handling.",
+        "The answer mentions observability or queue depth monitoring."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "ordered-background-pipeline",
+      "prompt": "I need a multi-stage background worker where items must preserve order per tenant but still scale across tenants. What concurrency pattern fits best?",
+      "expected_output": "Should account for ordering, partitioning, and shared-state risks instead of recommending generic parallelism.",
+      "files": [],
+      "expectations": [
+        "The answer addresses per-tenant ordering explicitly.",
+        "The answer explains how partitioning or sharding affects the design.",
+        "The answer warns about shared-state or locking risks.",
+        "The answer does not default to generic parallelism without constraints."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "parallel-api-calls-with-rate-limit",
+      "prompt": "Our service fans out to several downstream APIs, but each has rate limits. Help me choose a safe async model and validation checklist.",
+      "expected_output": "Should recommend a bounded pattern, include rate-limit and cancellation considerations, and mention validation concerns.",
+      "files": [],
+      "expectations": [
+        "The answer recommends a bounded or throttled pattern rather than unbounded fan-out.",
+        "The answer addresses rate limits and cancellation.",
+        "The answer includes a validation checklist or rollout concern.",
+        "The answer explains why the chosen primitive fits the workload shape."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "poison-message-and-retry-queue",
+      "prompt": "We process a queue where some messages need retries, some should be dead-lettered, and each customer must stay in order. Which pattern should we use in .NET?",
+      "expected_output": "Should choose a pattern that respects ordering, retries, and dead-letter handling, and should explain why simpler fan-out options are not enough.",
+      "files": [],
+      "expectations": [
+        "The answer addresses ordering, retries, and dead-letter handling together.",
+        "The answer names a concrete concurrency or queue pattern.",
+        "The answer explains why a simpler fan-out or Task.WhenAll approach is insufficient.",
+        "The answer mentions backpressure or queue depth control."
+      ]
+    }
+  ]
+}

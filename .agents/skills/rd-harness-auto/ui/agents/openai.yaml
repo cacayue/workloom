@@ -1,0 +1,6 @@
+interface:
+  display_name: "RD Harness UI"
+  short_description: "Build a Pen-first Path A or Path B UI baseline"
+  default_prompt: "Use $rd-harness-ui to select Path A or Path B, produce the baseline with structured Pen, and activate Stitch only when the Human owner explicitly requests it."
+policy:
+  allow_implicit_invocation: true

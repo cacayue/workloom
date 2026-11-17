@@ -1,0 +1,18 @@
+sequenceDiagram
+  autonumber
+  actor C as 顾客
+  participant O as 订单服务
+  participant P as 支付网关
+  C->>O: 提交订单
+  O->>P: 请求支付
+  alt 支付成功
+    P-->>O: 确认收款
+    par 通知顾客
+      O-->>C: 订单已支付
+    and 记录履约
+      O->>O: 创建履约任务
+    end
+  else 支付失败
+    P-->>O: 拒绝或超时
+    O-->>C: 保留订单并提示重试
+  end

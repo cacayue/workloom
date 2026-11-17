@@ -1,0 +1,12 @@
+{
+  "elements": [
+    { "type": "text", "id": "title", "x": 80, "y": 30, "text": "Visual Answer · 请求流转", "fontSize": 30, "fontFamily": 5 },
+    { "type": "rectangle", "id": "client", "x": 80, "y": 140, "width": 210, "height": 110, "roundness": {"type": 3}, "backgroundColor": "#e7f5ff", "fillStyle": "solid", "label": { "text": "请求入口", "fontFamily": 2, "fontSize": 24 } },
+    { "type": "rectangle", "id": "service", "x": 410, "y": 140, "width": 210, "height": 110, "roundness": {"type": 3}, "backgroundColor": "#fff3bf", "fillStyle": "solid", "label": { "text": "业务处理", "fontFamily": 2, "fontSize": 24 } },
+    { "type": "ellipse", "id": "store", "x": 740, "y": 140, "width": 210, "height": 110, "backgroundColor": "#d3f9d8", "fillStyle": "solid", "label": { "text": "数据存储", "fontFamily": 2, "fontSize": 24 } },
+    { "type": "arrow", "id": "request-arrow", "x": 300, "y": 195, "points": [[0, 0], [100, 0]], "start": {"id": "client"}, "end": {"id": "service"}, "endArrowhead": "arrow" },
+    { "type": "arrow", "id": "persist-arrow", "x": 630, "y": 195, "points": [[0, 0], [100, 0]], "start": {"id": "service"}, "end": {"id": "store"}, "endArrowhead": "arrow" },
+    { "type": "text", "id": "note", "x": 80, "y": 330, "text": "可以移动节点、修改文字；箭头保持绑定。", "fontFamily": 2, "fontSize": 20 }
+  ],
+  "appState": { "viewBackgroundColor": "#ffffff" }
+}

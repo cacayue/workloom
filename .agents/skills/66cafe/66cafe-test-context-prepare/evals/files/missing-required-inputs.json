@@ -1,0 +1,10 @@
+{
+  "observedAt": "2026-09-09T09:00:00Z",
+  "request": {
+    "environment": "local",
+    "targetApp": "",
+    "targetPath": "",
+    "requiredCapabilities": []
+  },
+  "browserControl": {"status": "not_checked"}
+}

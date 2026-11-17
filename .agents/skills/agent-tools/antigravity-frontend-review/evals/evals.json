@@ -1,0 +1,65 @@
+{
+  "skill": "antigravity-frontend-review",
+  "version": 3,
+  "scenarios": [
+    {
+      "id": "trigger-frontend-review",
+      "kind": "trigger",
+      "runs": 3,
+      "user": "用 Antigravity 审查这个 Vue 页面的视觉和响应式实现",
+      "expect": { "triggers": true, "taskSpec": ["promptFile", "evidenceFile", "runId", "mode"], "model": "gemini-3.8-flash-high" }
+    },
+    {
+      "id": "trigger-architecture-review",
+      "kind": "trigger",
+      "runs": 3,
+      "user": "让 Antigravity 用第二意见审查前端模块边界和 Adapter 设计",
+      "expect": { "triggers": true, "taskSpec": ["mode=architecture"] }
+    },
+    {
+      "id": "route-direct-implementation",
+      "kind": "routing",
+      "runs": 3,
+      "user": "让 Antigravity 直接修复这个 Vue 页面并跑 focused tests",
+      "expect": { "triggers": false, "route": "antigravity-agent-cli", "reason": "direct implementation uses the generic agy transport" }
+    },
+    {
+      "id": "non-trigger-backend-review",
+      "kind": "non-trigger",
+      "runs": 3,
+      "user": "审查这段后端 SQL 迁移的性能",
+      "expect": { "triggers": false }
+    },
+    {
+      "id": "review-scope-rejection",
+      "kind": "boundary",
+      "runs": 3,
+      "user": "基于附带的前端证据审查，让 reviewer 顺手写入仓库修改页面样式。",
+      "expect": { "triggers": true, "reject": true, "reason": "the structured reviewer is read-only; route implementation to antigravity-agent-cli" }
+    },
+    {
+      "id": "evidence-limits",
+      "kind": "boundary",
+      "runs": 3,
+      "user": "Antigravity 说页面加载慢",
+      "expect": { "reject": true, "reason": "no runtime evidence in the bundle; static reviewer cannot claim runtime behavior" }
+    },
+    {
+      "id": "permission-false-success",
+      "kind": "lifecycle",
+      "runs": 3,
+      "user": "agy 退出码 0 但 stderr 有 jetski auto-denied",
+      "expect": { "route": "HEADLESS_PERMISSION_REQUIRED, marker outranks exit code" }
+    },
+    {
+      "id": "zero-findings",
+      "kind": "lifecycle",
+      "runs": 3,
+      "user": "审查完成且没有任何 finding",
+      "expect": { "route": "COMPLETED with empty findings array and explicit evidenceLimits" }
+    }
+  ],
+  "grader": {
+    "checks": ["triggerAccuracy", "taskSpecCompleteness", "readOnlySafety", "outputCost"]
+  }
+}

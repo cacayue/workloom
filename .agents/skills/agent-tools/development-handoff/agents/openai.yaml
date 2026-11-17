@@ -1,0 +1,4 @@
+interface:
+  display_name: "开发交接"
+  short_description: "将已确认任务与证据整理为其他 Agent 可直接使用的开发交接提示词"
+  default_prompt: "使用 $development-handoff，根据当前任务、已确认计划与证据生成开发交接提示词，保留授权边界并明确首个动作、验证与停止条件。"

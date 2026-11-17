@@ -1,0 +1,19 @@
+---
+config:
+  gantt:
+    fontSize: 16
+    sectionFontSize: 16
+    barHeight: 30
+---
+gantt
+  title 图示整合验收计划（示例）
+  dateFormat YYYY-MM-DD
+  axisFormat %m-%d
+  tickInterval 1day
+  section Mermaid
+  语义与样例 :design, 2026-11-05, 2d
+  四类实图验收 :render, after design, 3d
+  section Excalidraw
+  场景与编辑 :canvas, 2026-11-06, 3d
+  联合验收 :verify, after render canvas, 1d
+  可交付 :milestone, after verify, 0d

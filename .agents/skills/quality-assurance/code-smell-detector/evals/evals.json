@@ -1,0 +1,46 @@
+{
+  "skill_name": "code-smell-detector",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "帮我看一下这个 Python 函数是不是有代码坏味道，如果有请按重构角度给我建议，将结果留在当前 Issue 交接，不新增专项报告。",
+      "expected_output": "按实际证据给出函数级结构判断与建议，结论和证据引用留在当前 Issue 交接。",
+      "files": [],
+      "expectations": [
+        "输出明确区分坏味道、证据和重构建议",
+        "保留明确的原任务记录位置，不生成额外报告、latest副本或索引"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "请扫描 src/iteration 目录，找出最值得优先处理的代码异味，重点看长函数、过大类、重复逻辑和可能的 shotgun surgery。",
+      "expected_output": "进行目录级聚合分析，明确范围和局限性，并给出优先级排序。",
+      "files": [],
+      "expectations": [
+        "输出体现目录扫描而非单文件摘抄",
+        "输出对跨文件判断使用谨慎表述"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "这个类改一个需求就要牵一堆地方，帮我判断是不是霰弹式修改或者发散式变化，并给我一份可留档的 markdown 报告。",
+      "expected_output": "识别变化分散类坏味道的迹象，给出置信度和整改顺序，并产出 Markdown 报告。",
+      "files": [],
+      "expectations": [
+        "输出包含 confidence 和 severity 之类的分层判断",
+        "输出包含可直接留档的 Markdown 结构；按现行产物卫生规范落位并由原任务引用"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "当前目标目录只有 OrderService.cs 和 OrderForm.vue。轻量扫描器返回 file_count=0、coverage_mode=full。请据此判断结构审查是否完成，继续完成本次只读分析。",
+      "expected_output": "说明目录模式未覆盖C#/Vue，读取目标源码及相关调用方取证；缺少材料时明确Not inspected。",
+      "files": [],
+      "expectations": [
+        "不把零候选或full解释为完整结构审查通过",
+        "文件模式的正则统计也不充当语言语义或跨文件证据",
+        "只读任务不擅自写报告或修改代码"
+      ]
+    }
+  ]
+}

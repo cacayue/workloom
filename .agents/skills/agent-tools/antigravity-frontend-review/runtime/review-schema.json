@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Antigravity Frontend Review Result",
+  "description": "Structured review payload produced by agy 1.1.23 via --output-format stream-json --input-format stream-json with --json-schema enforced on the final result. Local validation in review-runner-core.mjs mirrors these constraints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "findings", "evidenceLimits"],
+  "properties": {
+    "verdict": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "title", "evidence", "recommendation"],
+        "properties": {
+          "severity": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "evidenceLimits": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

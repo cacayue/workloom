@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pi Agent CLI"
+  short_description: "Run Pi with bounded roles, models, tools, and sessions"
+  default_prompt: "Use $pi-agent-cli to run Pi in the current worktree for this task."

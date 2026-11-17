@@ -1,0 +1,145 @@
+{
+  "source": "https://github.com/AMap-Web/amap-skills",
+  "tag": "v1.1.0",
+  "revision": "600de7834ff0c05a3c4b77a1448cd5835205b041",
+  "package": "amap-jsapi-skills-v1.1.0/amap-jsapi-skill",
+  "upstream_body_version": "1.0.0",
+  "files": {
+    "SKILL.md": {
+      "sha256": "e348c25425a4b030d7d33a03577277aab5b2f3cc9233a0b03500fea64bc33311",
+      "installed_path": "UPSTREAM_SKILL.md"
+    },
+    "references/api/common.md": {
+      "sha256": "eab7a2608f190b40b4f189309f91cb0ccdc211e61971cbd2e46d2b66b9053e75",
+      "installed_path": "references/api/common.md"
+    },
+    "references/api/context-menu.md": {
+      "sha256": "62593b9f38bf1affd6da804739ec485e6ea0c494dc9f30463f7fe053cd92035e",
+      "installed_path": "references/api/context-menu.md"
+    },
+    "references/api/controls.md": {
+      "sha256": "d61be8eebe092f4ff6b99d1210ee418d50d9445ef8e10ac3cdadb91c82053a14",
+      "installed_path": "references/api/controls.md"
+    },
+    "references/api/events.md": {
+      "sha256": "05d077f4367ccfe1e8fb38503231a9434ab30b6ca084424441605da9871ecf43",
+      "installed_path": "references/api/events.md"
+    },
+    "references/api/foundation.md": {
+      "sha256": "c105059b808ec4dc796781982b03e68e3d17dcf8e0bb106624c0802b4a85ad48",
+      "installed_path": "references/api/foundation.md"
+    },
+    "references/api/geocoder.md": {
+      "sha256": "2e6c77590acfd357af40d170ac4f46f7338c43524195b40525975a49a1e3e729",
+      "installed_path": "references/api/geocoder.md"
+    },
+    "references/api/geolocation.md": {
+      "sha256": "46e3bd52d43049f28ce43684120de8b8ff56515d31670d4b2ebff5ea5ef95a1c",
+      "installed_path": "references/api/geolocation.md"
+    },
+    "references/api/info-window.md": {
+      "sha256": "5d717c8ba07dd657a12bc36b6519213b0403428af81b6372d978c75600b5498a",
+      "installed_path": "references/api/info-window.md"
+    },
+    "references/api/layers-custom.md": {
+      "sha256": "b13cd4e4e31a0cd5e615c59ab8cf75db738192593218993eb2753151da498ad5",
+      "installed_path": "references/api/layers-custom.md"
+    },
+    "references/api/layers-official.md": {
+      "sha256": "66657dba0467f9869c2f11235777fb3c86fbe16236952ae5685ae8c73ee3d68d",
+      "installed_path": "references/api/layers-official.md"
+    },
+    "references/api/layers-standard.md": {
+      "sha256": "085cb25c707dfd3b9eefd62681f12c553718fc263ba6a65b0f3fc6304eab3d3e",
+      "installed_path": "references/api/layers-standard.md"
+    },
+    "references/api/map.md": {
+      "sha256": "8972c0614ced623539ef3edcd4854e36be4e785c050baae292e2d29ae996183a",
+      "installed_path": "references/api/map.md"
+    },
+    "references/api/marker.md": {
+      "sha256": "09fe0f126bea09e0dc9c8be329d3dac68a2576a53784a808cb9c5a0f8606f00c",
+      "installed_path": "references/api/marker.md"
+    },
+    "references/api/overlay-group.md": {
+      "sha256": "7c627086fad1315a5b358997f76dcbb0c7dd7c2e955f195e84e4811c338b2fb3",
+      "installed_path": "references/api/overlay-group.md"
+    },
+    "references/api/routing.md": {
+      "sha256": "6591c534638236b53714b845e154a3c8b4bcda6946208d6d1693402008760751",
+      "installed_path": "references/api/routing.md"
+    },
+    "references/api/search.md": {
+      "sha256": "be58063affb1e6a3484bb0abed454d4cd108d2fc70a8c498dcd8d8e26a182e63",
+      "installed_path": "references/api/search.md"
+    },
+    "references/api/services-other.md": {
+      "sha256": "6f016749505379b6a759ce26ff54bfeb2d9fe01c6ae873db13a872ac4cd24745",
+      "installed_path": "references/api/services-other.md"
+    },
+    "references/api/services.md": {
+      "sha256": "fdfb7f17937030ba8534bc2da355299c1fe22cf4e5d1961ec0df2c9a3d628ba4",
+      "installed_path": "references/api/services.md"
+    },
+    "references/api/tools.md": {
+      "sha256": "32ff52bf9f5de92286e1c145ac1b5403bcedfe3c0c897114d055aabf3b2427b8",
+      "installed_path": "references/api/tools.md"
+    },
+    "references/api/vector-graphics.md": {
+      "sha256": "b143e76a77d68c71051af36ddd6f88b52b20e2d6fa9f893bb3dbb7a1dfcadb1a",
+      "installed_path": "references/api/vector-graphics.md"
+    },
+    "references/context-menu.md": {
+      "sha256": "f907bfb8424516cb648fc2092ac5b198505685a9cf0bcd48be7fc348ced2b395",
+      "installed_path": "references/context-menu.md"
+    },
+    "references/custom-layers.md": {
+      "sha256": "6e815d5723197566a8a52cca945f2b82cdb01c5fc42e71a8d143d0c71edcef89",
+      "installed_path": "references/custom-layers.md"
+    },
+    "references/events.md": {
+      "sha256": "4c735b019110c40e18d7ac8d1446fe6a7949fc045ee75514249f10c1bb4b15f1",
+      "installed_path": "references/events.md"
+    },
+    "references/geocoder.md": {
+      "sha256": "d2b8b23cf892fbe46ec1352d797b8515fb904fcbb23cff9f59d4e172e135b6e6",
+      "installed_path": "references/geocoder.md"
+    },
+    "references/info-window.md": {
+      "sha256": "a93e24463d1bcb051094d667efb9450ea94ef9d9733afc433ca55ad4ce6437cc",
+      "installed_path": "references/info-window.md"
+    },
+    "references/layers.md": {
+      "sha256": "c6ea853a6cbb77cc617e7e246db5213b80c07ac07428d43a2bd31b69cf738a8b",
+      "installed_path": "references/layers.md"
+    },
+    "references/map-init.md": {
+      "sha256": "cba66ee6f4558fc2611487b1be4b1fb1eff03711bda525393bfd9bbb0a534c45",
+      "installed_path": "references/map-init.md"
+    },
+    "references/marker.md": {
+      "sha256": "d2439c94534498a17638a3b2b86a2465ac45c8d538c65688b97708310e8f952a",
+      "installed_path": "references/marker.md"
+    },
+    "references/routing.md": {
+      "sha256": "3d865324bbc08eab0025bebac2d6a77079d781efc4517415afba156bab9a6a0a",
+      "installed_path": "references/routing.md"
+    },
+    "references/search.md": {
+      "sha256": "c4d0286175077612d0c66f569af5a1a2bc804219105284002f0d53f200065c0f",
+      "installed_path": "references/search.md"
+    },
+    "references/security.md": {
+      "sha256": "8182e3b988691a47904a640e2d592d85aabf7e462ceebf185bcbc59520db1833",
+      "installed_path": "references/security.md"
+    },
+    "references/vector-graphics.md": {
+      "sha256": "a60ae8b97099861d14765c51d8f974270dda8efffeefb2e6f0501319a435504b",
+      "installed_path": "references/vector-graphics.md"
+    },
+    "references/view-control.md": {
+      "sha256": "28635775c63963903f2231329e113a376a20d253163c8cb2e1888d9a7c99aad5",
+      "installed_path": "references/view-control.md"
+    }
+  }
+}

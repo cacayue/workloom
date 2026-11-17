@@ -1,0 +1,6 @@
+interface:
+  display_name: "RD Harness Plan Change"
+  short_description: "Plan apply-ready Changes and their test selections"
+  default_prompt: "Use $rd-harness-plan-change to create an AIDLC Workflow Plan, Units, and Test Change Set."
+policy:
+  allow_implicit_invocation: true

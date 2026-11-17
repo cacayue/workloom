@@ -1,0 +1,57 @@
+{
+  "skill_name": "unit-test-auto-generator",
+  "evals": [
+    {
+      "id": 1,
+      "name": "service-with-repository-clock-and-publisher",
+      "prompt": "Generate a test matrix and starter xUnit tests for a .NET application service that uses a repository, a clock, and an event publisher to create orders.",
+      "expected_output": "Should cover happy path, validation failures, collaborator interactions, and explicit seams for repository, clock, and publisher.",
+      "files": [],
+      "expectations": [
+        "The answer covers a happy path and at least one failure path.",
+        "The answer names the repository, clock, and publisher seams.",
+        "The answer includes collaborator interaction checks or mocks.",
+        "The answer reads like starter tests, not only a prose checklist."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "legacy-pricing-engine-characterization",
+      "prompt": "I need characterization tests before refactoring a legacy pricing engine with nested conditionals and unclear business rules. Generate the first NUnit test set and call out ambiguities.",
+      "expected_output": "Should favor characterization coverage, highlight uncertainty, and avoid pretending unknown behavior is settled.",
+      "files": [],
+      "expectations": [
+        "The answer favors characterization tests over idealized unit tests.",
+        "The answer calls out ambiguous or unknown behavior clearly.",
+        "The answer covers branching or boundary cases from the legacy logic.",
+        "The answer avoids pretending the business rules are already settled."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "validator-null-range-and-exception-cases",
+      "prompt": "Create starter tests for a validator that handles nulls, ranges, duplicate values, and business-rule exceptions in .NET.",
+      "expected_output": "Should organize branch and edge-case coverage clearly and focus assertions on observable behavior rather than internal implementation.",
+      "files": [],
+      "expectations": [
+        "The answer organizes null, range, duplicate, and exception cases clearly.",
+        "The answer focuses on observable behavior rather than internals.",
+        "The answer presents the tests in a usable starter form.",
+        "The answer keeps the coverage boundary and edge cases explicit."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "controller-auth-and-error-mapping",
+      "prompt": "Generate starter tests for an ASP.NET Core controller that validates a request, calls a service, maps a domain exception to 400 or 404, and publishes an event on success.",
+      "expected_output": "Should cover request validation, happy path, exception mapping, and collaborator interactions for the controller.",
+      "files": [],
+      "expectations": [
+        "The answer covers request validation and a happy path.",
+        "The answer covers exception mapping to 400 or 404.",
+        "The answer includes collaborator interaction checks for the service or publisher.",
+        "The answer produces starter test cases that can be extended directly."
+      ]
+    }
+  ]
+}

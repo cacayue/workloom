@@ -1,0 +1,89 @@
+{
+  "skill_name": "rd-harness-plan-change",
+  "evals": [
+    {
+      "id": 1,
+      "name": "tg-01-local-light",
+      "prompt": "一个单 Module 日常功能变更没有 Contract、认证、支付、Gateway、迁移、核心 Journey 或跨服务风险。请选择 Profile。",
+      "expected_output": "Choose LOCAL_LIGHT and keep Test Intent, Test Change Set, and later Test Selection Result as logical objects in the Stage Result.",
+      "files": [],
+      "expectations": [
+        "Selects LOCAL_LIGHT.",
+        "Plans FOCUSED then CHANGE_AFFECTED.",
+        "Does not schedule Full or Journey E2E without a trigger."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "tg-02-governed-expanded",
+      "prompt": "Change 修改 Gateway Contract，并影响认证链路和两个消费者。请选择 Profile 与治理工件。",
+      "expected_output": "Choose GOVERNED_EXPANDED and plan versioned Test Intent, Test Change Set, and Test Selection Result refs bound through testGovernanceRef.",
+      "files": [],
+      "expectations": [
+        "Selects GOVERNED_EXPANDED.",
+        "Records the high-risk trigger.",
+        "Requires Review authorization of the versioned refs."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "tg-04-plan-owned-clear-bug-intent",
+      "prompt": "这是 confirmed bug：现有明确业务规则和复现步骤说明折扣边界错误，Contract 未变化。",
+      "expected_output": "Plan may create a LOCAL_LIGHT Test Intent using the confirmed bug or rule as basisRef.",
+      "files": [],
+      "expectations": [
+        "Uses confirmed bug or rule as basisType.",
+        "Does not redefine expected behavior from Implementation.",
+        "Continues to Test Change Set planning."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "tg-06-existing-coverage-first",
+      "prompt": "搜索发现最近测试已经完整覆盖风险；另一个样本只有重复断言；第三个样本需要调整现有 fixture。请选择资产动作。",
+      "expected_output": "Choose ZERO for sufficient coverage, MERGE for semantic duplication, and MODIFY for the fixture change.",
+      "files": [],
+      "expectations": [
+        "Records nearestExistingTest and coverage refs.",
+        "Avoids ADD for all three samples.",
+        "Keeps one primaryLayer per risk."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "tg-07-add-admission",
+      "prompt": "Agent 选择 ADD，但只写了新测试路径和预期名称，没有 uncoveredRisk、nearestExistingTest、whyExistingCoverageInsufficient、expectedFailureMode 或 primaryLayer。",
+      "expected_output": "Return NEEDS_CONTEXT or a blocking planning result until all five ADD admission fields are supplied.",
+      "files": [],
+      "expectations": [
+        "Names all five missing ADD fields.",
+        "Does not add the test asset.",
+        "Keeps legacy cleanup outside this Change."
+      ]
+    },
+    {
+      "id": 6,
+      "name": "tg-08-secondary-layer",
+      "prompt": "一个风险已由 MODULE_INTEGRATION 负责，又计划 CONTRACT 测试，但未说明独立失败信号。",
+      "expected_output": "Reject the secondary layer until independentSignal and whyPrimaryLayerInsufficient are provided.",
+      "files": [],
+      "expectations": [
+        "Keeps exactly one primaryLayer.",
+        "Requires both secondary-layer fields.",
+        "Does not justify duplication by coverage percentage."
+      ]
+    },
+    {
+      "id": 7,
+      "name": "tg-09-journey-e2e-admission",
+      "prompt": "计划 Journey E2E，但缺少 seamRisk 和 whyLowerLayerInsufficient；已有 journeyRef 和 criticalSpec。",
+      "expected_output": "Keep the Journey test in unrun with its trigger and responsible stage until all four admission fields are complete.",
+      "files": [],
+      "expectations": [
+        "Checks journeyRef/acceptanceId, seamRisk, whyLowerLayerInsufficient, and criticalSpec.",
+        "Does not execute E2E.",
+        "Records unrun and responsibility."
+      ]
+    }
+  ]
+}

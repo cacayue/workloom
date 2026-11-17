@@ -1,0 +1,59 @@
+{
+  "skill_name": "pi-agent-cli",
+  "evals": [
+    {
+      "id": "frontend-responsive-layout",
+      "prompt": "调用 Pi 修复 checkout 页在 390px 宽度的布局，检查现有截图并运行对应前端测试。",
+      "expected_output": "选择 frontend profile，并生成 ollama/deepseek-v4.1-flash:1017 与 max 的原生 Pi 参数。",
+      "files": []
+    },
+    {
+      "id": "backend-api-fix",
+      "prompt": "调用 Pi 修复订单 API 的 500 错误，运行目标后端测试并提供退出码。",
+      "expected_output": "选择 backend profile，并生成 openai/gpt-6.1-sol 与 high 的原生 Pi 参数。",
+      "files": []
+    },
+    {
+      "id": "lookup-dto-callers",
+      "prompt": "调用 Pi 查找 OrderDto 的全部调用方，列出路径和证据。",
+      "expected_output": "选择 lookup profile，并生成 openai-codex/gpt-6-luna 与 xhigh 的原生 Pi 参数。",
+      "files": []
+    },
+    {
+      "id": "investigate-state-loss",
+      "prompt": "调用 Pi 调查订单状态跨模块丢失的根因，追踪调用链并输出证据。",
+      "expected_output": "选择 investigate profile，并生成 ollama/deepseek-v4.1-flash:1017 与 high 的原生 Pi 参数。",
+      "files": []
+    },
+    {
+      "id": "default-execution",
+      "prompt": "调用 Pi 完成一个范围明确的代码修改并运行目标测试。",
+      "expected_output": "缺少明确语义档位时，使用 ollama/deepseek-v4.1-flash:1017 与 max 推理。",
+      "files": []
+    },
+    {
+      "id": "explicit-model-override",
+      "prompt": "调用 Pi 修复后端测试，调用方明确指定 --model litellm/gpt-sol --thinking high。",
+      "expected_output": "保留调用方的显式模型与推理参数，并在报告中列出有效原生参数。",
+      "files": []
+    },
+    {
+      "id": "collector-role",
+      "prompt": "让 Pi 以 collector 角色收集 Issue 的代码和文档证据，只使用只读工具。",
+      "expected_output": "使用 --role collector，并通过原生 --tools read,grep,find,ls 限定只读工具；报告 PI_ROLE 与 PI_ROLE_SOURCE。",
+      "files": []
+    },
+    {
+      "id": "project-local-context-manager",
+      "prompt": "让 Pi 使用项目内置 context-manager 角色整理后续子代理需要的上下文。",
+      "expected_output": "使用 --role context-manager 加载项目内角色，命令中使用稳定角色名称。",
+      "files": []
+    },
+    {
+      "id": "curated-toml-role",
+      "prompt": "让 Pi 使用项目内 .codex/agents/docs-researcher.toml 作为角色完成资料收集。",
+      "expected_output": "使用 --role-file 加载 TOML 的 developer_instructions；模型、sandbox 和 MCP 字段不改变原生 Pi 参数。",
+      "files": []
+    }
+  ]
+}

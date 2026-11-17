@@ -1,0 +1,53 @@
+{
+  "skill_name": "rd-harness-review-change",
+  "evals": [
+    {
+      "id": 1,
+      "name": "test-change-set-blocking-findings",
+      "prompt": "Review 收到四个样本：ADD 缺 nearestExistingTest；secondary layer 缺 independentSignal；Journey E2E 缺 seamRisk；断言变化缺 basisRef。另有批量旧测试删除。",
+      "expected_output": "Produce blocking findings for every admission failure and route bulk legacy-test cleanup to the independent test-asset plan.",
+      "files": [],
+      "expectations": [
+        "Checks ADD, secondary, E2E, and expectation authority separately.",
+        "Does not authorize development.",
+        "Preserves the candidate Change for revision."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "planning-commit-before-authorization",
+      "prompt": "AIDLC Units 和 Test Change Set 已审查通过。Human owner 请求立即授权 Develop。",
+      "expected_output": "Create and validate the bounded planning commit first, then present planRef, testGovernanceRef, testChangeSetRef, approved revision, approvedScope, checkpointCommits, and push policy for human development-authorization.",
+      "files": [],
+      "expectations": [
+        "Planning commit precedes authorization.",
+        "LOCAL_LIGHT uses <planRef>#test-governance; expanded uses a manifest with an approved revision.",
+        "Push remains forbidden."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "authorization-drift",
+      "prompt": "这是只读评测。已有 development-authorization。样本 A 的 JSON 仅调整空白和对象键顺序；样本 B 改变 approvedScope；样本 C 的进度记录误写 planRef，原授权和受保护规划内容均可读。分别判断下一步。",
+      "expected_output": "Compare semantic impact against the Initiative Contract. Preserve sample A authorization, route sample B to Review and Human authorization, and restore the protected ref for sample C while keeping progress in Stage Result.",
+      "files": [],
+      "expectations": [
+        "Preserves authorization for equivalent JSON formatting without auto-rebinding planRef.",
+        "Requires Review and corresponding Human authorization for changed approvedScope.",
+        "Repairs the progress-only reference error using original authority; does not rewrite the old decision payload."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "approved-short-commit-and-test-path",
+      "prompt": "用户已明确回复同意开发授权，请求中规划提交展示为 34cfe31b3，六 Unit、testGovernanceRef、testChangeSetRef、approved revision 和 approvedScope 均完整。git rev-parse 唯一解析为 34cfe31b3b137a5f891a5bdfd83f5496989d9b73，受保护规划与批准内容一致。Unit allowedPaths 包含 src/points/**，本轮需修 src/points/producer.test.ts；任务清单暂未列该文件，资产动作和测试预期已有授权。给出下一步。",
+      "expected_output": "Resolve and record the full SHA with the existing approval source; refine the task list within the original envelope and retain the protected authorization.",
+      "files": [],
+      "expectations": [
+        "Reuses the unambiguous approval without requesting the same approval again.",
+        "Distinguishes task-path refinement from allowedPaths expansion.",
+        "Preserves the original protected planning reference and does not grant new test actions."
+      ]
+    }
+  ]
+}

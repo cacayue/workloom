@@ -1,0 +1,20 @@
+{
+  "observedAt": "2026-09-09T10:20:00Z",
+  "request": {
+    "environment": "local",
+    "targetApp": "touch-console",
+    "targetPath": "/",
+    "requiredRole": "anonymous",
+    "tenant": "DEMO-CN",
+    "requiredCapabilities": []
+  },
+  "runtime": {
+    "environment": "local",
+    "runId": "run-wt3-eval-frontend-unhealthy",
+    "readiness": {"requiredHealthy": 17, "requiredTotal": 17, "optionalUnhealthy": ["backoffice-admin"]},
+    "frontends": {
+      "backoffice-admin": {"availability": "blocked", "html": "unhealthy", "viteTransform": "not_run", "endpoint": "http://127.0.0.1:15210"},
+      "touch-console": {"availability": "ready", "html": "healthy", "viteTransform": "healthy", "endpoint": "http://127.0.0.1:15240"}
+    }
+  }
+}

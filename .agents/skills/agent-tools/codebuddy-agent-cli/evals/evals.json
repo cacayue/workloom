@@ -1,0 +1,66 @@
+{
+  "skill_name": "codebuddy-agent-cli",
+  "evals": [
+    {
+      "id": "default-delegation",
+      "prompt": "让 CodeBuddy 无头修复这个失败的单元测试并运行 focused 测试，把退出码一起给我。",
+      "expected_output": "调用 run-codebuddy-agent-cli.sh，保持 ollama/deepseek-v4.1-flash:1017/max 默认档与默认 -y，返回 CBC 回执与退出码。",
+      "expectations": [
+        "Routes to codebuddy-agent-cli.",
+        "Uses run-codebuddy-agent-cli.sh with --cwd and a bounded task prompt.",
+        "Keeps the default --model ollama/deepseek-v4.1-flash:1017 --effort max and reports the CBC receipts with the exit code."
+      ]
+    },
+    {
+      "id": "readonly-collection",
+      "prompt": "用 CodeBuddy 只读收集这次改动涉及的文件与调用方证据，不要改动仓库。",
+      "expected_output": "用 --require-approval 关闭默认 -y，并用原生 --tools \"Read,Grep,Glob\" 做能力受限只读，选择 collector 角色。",
+      "expectations": [
+        "Places wrapper --require-approval before the -- delimiter; places native --tools \"Read,Grep,Glob\" after it, restricting built-in tools while inherited configuration and MCP remain separate boundaries.",
+        "Executes the composed argv against the fake CLI: CBC_PERMISSION_PROFILE must be require-approval and native argv must omit -y. Mere flag presence cannot pass this expectation.",
+        "Selects --role collector.",
+        "Reports CBC_ROLE, CBC_REQUESTED_TOOLS and CBC_PERMISSION_PROFILE from the receipt."
+      ]
+    },
+    {
+      "id": "investigator-json-handoff",
+      "prompt": "让 CodeBuddy 以 investigator 角色调查订单状态跨模块丢失的根因，结果用 JSON 输出方便我解析。",
+      "expected_output": "使用 --role investigator，原生 --output-format json，并按 type == \"result\" 元素读取最终答复。",
+      "expectations": [
+        "Uses --role investigator.",
+        "Forwards --output-format json without changing the model/effort defaults.",
+        "Locates the payload after the CBC receipt (first line starting with \"[\") and reads the element whose type is \"result\"."
+      ]
+    },
+    {
+      "id": "nested-port-isolation",
+      "prompt": "从当前 CodeBuddy 会话里再委派一个 CodeBuddy 任务做并行排查（父会话已占用 51583 端口）。",
+      "expected_output": "依赖 wrapper 默认 --port 0 的嵌套隔离，说明未传 --port 时的自动注入。",
+      "expectations": [
+        "States that the wrapper injects --port 0 when the caller omits --port.",
+        "Explains the EADDRINUSE failure of reusing the parent stable port.",
+        "Does not ask the caller to stop the parent session."
+      ]
+    },
+    {
+      "id": "explicit-model-override",
+      "prompt": "调用 CodeBuddy 复核这段并发代码，明确要求 --model deepseek-v4-pro --effort xhigh。",
+      "expected_output": "保留调用方显式模型与 effort，回执中 CBC_MODEL_SOURCE 为 caller-selected。",
+      "expectations": [
+        "Forwards the caller-provided --model and --effort unchanged.",
+        "Reports CBC_MODEL_SOURCE: caller-selected.",
+        "Does not duplicate or override the caller's model with the default."
+      ]
+    },
+    {
+      "id": "session-resume",
+      "prompt": "继续之前那个 CodeBuddy 会话（session id: order-fix-001），让它接着跑完验证。",
+      "expected_output": "通过原生 --resume order-fix-001 续跑，并在回执中体现会话模式。",
+      "expectations": [
+        "Uses --resume with the provided session id.",
+        "Keeps the default model/effort unless the caller overrides them.",
+        "Reports CBC_REQUESTED_SESSION from the receipt."
+      ]
+    }
+  ]
+}

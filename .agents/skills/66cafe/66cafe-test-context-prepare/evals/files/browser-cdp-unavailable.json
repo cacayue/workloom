@@ -1,0 +1,26 @@
+{
+  "observedAt": "2026-09-09T09:05:00Z",
+  "request": {
+    "environment": "local",
+    "targetApp": "touch-console",
+    "targetPath": "/",
+    "requiredRole": "anonymous",
+    "tenant": "DEMO-CN",
+    "requiredCapabilities": []
+  },
+  "runtime": {
+    "environment": "local",
+    "runId": "run-wt3-eval-browser-setup",
+    "frontends": {
+      "backoffice-admin": {"availability": "ready", "html": "healthy", "viteTransform": "healthy"},
+      "touch-console": {"availability": "ready", "html": "healthy", "viteTransform": "healthy"}
+    }
+  },
+  "browserControl": {
+    "status": "blocked",
+    "driver": "codex-browser-cdp",
+    "browserAvailable": true,
+    "cdpAvailable": false,
+    "reasonCode": "CDP_UNAVAILABLE"
+  }
+}

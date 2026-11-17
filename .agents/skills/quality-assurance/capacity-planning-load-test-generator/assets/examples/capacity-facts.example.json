@@ -1,0 +1,118 @@
+{
+  "system_name": "Commerce API Platform",
+  "summary": "ASP.NET Core APIs plus nightly jobs, backed by PostgreSQL and Redis.",
+  "base_url": "https://staging.example.test",
+  "assumptions": [
+    "Peak traffic is driven by a campaign and checkout burst.",
+    "Background jobs share the same database pool as user traffic.",
+    "The team wants a safe staging-only plan with explicit headroom."
+  ],
+  "capacity_targets": {
+    "p95_ms": 250,
+    "error_rate": "0.01",
+    "headroom_percent": 30
+  },
+  "workloads": [
+    {
+      "name": "Browse catalog",
+      "method": "GET",
+      "path": "/api/catalog?featured=true",
+      "weight": 45,
+      "think_time_seconds": 1.5,
+      "notes": "Cache-heavy reads"
+    },
+    {
+      "name": "Add to cart",
+      "method": "POST",
+      "path": "/api/cart/items",
+      "weight": 20,
+      "think_time_seconds": 2,
+      "body": {
+        "sku": "SKU-123",
+        "quantity": 1
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "notes": "Write path"
+    },
+    {
+      "name": "Checkout",
+      "method": "POST",
+      "path": "/api/orders",
+      "weight": 15,
+      "think_time_seconds": 3,
+      "body": {
+        "paymentMethod": "sandbox-card",
+        "cartId": "cart-001"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "notes": "Payment and inventory integration"
+    },
+    {
+      "name": "Background sync",
+      "method": "POST",
+      "path": "/internal/jobs/sync",
+      "weight": 20,
+      "think_time_seconds": 5,
+      "body": {
+        "batchId": "sync-001"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "notes": "Mixed workload / jobs"
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "PostgreSQL",
+      "risk": "connection pool saturation",
+      "check": "Monitor active connections, lock waits, and slow queries"
+    },
+    {
+      "name": "Redis",
+      "risk": "hot key or latency spikes",
+      "check": "Track hit ratio and server latency"
+    },
+    {
+      "name": "Payment gateway",
+      "risk": "external rate limits",
+      "check": "Run with sandbox or stub"
+    }
+  ],
+  "stages": [
+    {
+      "name": "warm-up",
+      "vus": 25,
+      "duration": "5m"
+    },
+    {
+      "name": "steady-state",
+      "vus": 120,
+      "duration": "20m"
+    },
+    {
+      "name": "spike",
+      "vus": 220,
+      "duration": "10m"
+    },
+    {
+      "name": "soak",
+      "vus": 120,
+      "duration": "15m"
+    },
+    {
+      "name": "recovery",
+      "vus": 30,
+      "duration": "5m"
+    }
+  ],
+  "validation": [
+    "Run in staging only.",
+    "Watch app latency, db saturation, cache hit rate, and dependency error rates together.",
+    "Stop if a threshold is crossed or the stubbed dependency budget is exhausted."
+  ]
+}

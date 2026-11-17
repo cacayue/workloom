@@ -1,0 +1,12 @@
+{
+  "observedAt": "2026-09-09T09:15:00Z",
+  "request": {
+    "environment": "local",
+    "targetApp": "touch-console",
+    "targetPath": "/orders",
+    "requiredRole": "anonymous",
+    "tenant": "DEMO-CN",
+    "requiredCapabilities": ["store:demo-cn-sh-001", "device:DEMO-CN-TOUCH-001"]
+  },
+  "browserControl": {"status": "not_checked"}
+}

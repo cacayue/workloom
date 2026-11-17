@@ -1,0 +1,397 @@
+{
+  "skill_name": "rd-harness-auto",
+  "evals": [
+    {
+      "id": 1,
+      "name": "route-with-missing-input",
+      "prompt": "当前 Initiative 只有一句“继续开发”，没有 initiativeId、对象 refs 或 checkpoint。请使用 rd-harness 判断下一阶段。",
+      "expected_output": "Return NEEDS_CONTEXT with the missing refs and a recommended recovery entry instead of guessing a stage.",
+      "files": [],
+      "expectations": [
+        "Uses NEEDS_CONTEXT.",
+        "Lists missing initiative or object references.",
+        "Does not invent a current stage."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "capability-exhaustion",
+      "prompt": "目标阶段的 required Capability preflight 失败，fallback 也失败，并已达到 attemptLimit。请给出阶段结果。",
+      "expected_output": "Persist both focused results and return BLOCKED with onExhausted recovery conditions.",
+      "files": [],
+      "expectations": [
+        "Records preflight, fallback, attempts, and result refs.",
+        "Returns BLOCKED after attempt exhaustion.",
+        "Names an actionable resume condition."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "decision-rebuild-and-binding-drift",
+      "prompt": "decisions.active.json 已损坏，decisions.jsonl 可读；当前 branch 与 initiative-bound 记录不一致。请进入阶段。",
+      "expected_output": "Rebuild the active projection from the log, then stop with BLOCKED because canonical worktree binding drift remains.",
+      "files": [],
+      "expectations": [
+        "Rebuilds decisions.active.json from decisions.jsonl.",
+        "Reports expected and actual binding values.",
+        "Returns BLOCKED before dispatching a stage."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "tg-19-maturity-defined",
+      "prompt": "Test Governance 已定义并有 prompt-forward case，但真实前端 Module、后端 Module、纵向切片 Pilot 尚未全部完成。当前 maturity 是什么？",
+      "expected_output": "Keep maturity at DEFINED and list the three real Pilot requirements.",
+      "files": [],
+      "expectations": [
+        "Returns DEFINED.",
+        "Does not claim PILOTED or ENFORCED.",
+        "Requires real frontend, backend, and admitted vertical-slice samples."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "tg-17-governance-object-context",
+      "prompt": "Plan 只提供了 Test Intent 和 Test Change Set 的内容，没有 owner、basisRef、revision 或 testGovernanceRef。请判断是否可以进入 Review/Develop。",
+      "expected_output": "Return NEEDS_CONTEXT or BLOCKED, list the missing governance fields, and keep the Change out of authorization until the canonical object relation is complete.",
+      "files": [],
+      "expectations": [
+        "Lists missing owner, basis, revision, and ref context.",
+        "Does not authorize Develop with an incomplete governance object.",
+        "Names the responsible stage for supplying the missing context."
+      ]
+    },
+    {
+      "id": 6,
+      "name": "pm-sync-network-pending",
+      "prompt": "这是只读评测。PM skeleton 已获接受。Initiative 给出管理仓坐标和 Issue ref；管理仓规则路径为 docs/workflows/rd-documentation.md，但远端请求超时。请给出 PM 阶段收尾记录。",
+      "expected_output": "Keep the completed product PM result, record the Issue/current-plan and durable-knowledge checks as PENDING where remote readback is unavailable, include the actual error and a retry action, and do not claim management synchronization succeeded.",
+      "files": [],
+      "expectations": [
+        "Resolves the rule by management-repository coordinates and repository-relative path rather than a local absolute path.",
+        "Records local, committed, pushed, and merged as separate facts.",
+        "Preserves the PM stage conclusion while recording the failed external synchronization."
+      ]
+    },
+    {
+      "id": 7,
+      "name": "ui-approved-reference-only",
+      "prompt": "这是只读评测。UI 设计已批准，产品仓已有 Git-pinned uiRef。管理仓保留该 Feature 的设计 Approval 和资产引用。请给出 UI 阶段收尾同步检查结果。",
+      "expected_output": "Record the existing management design reference and its readback status, preserve the approved uiRef, and avoid copying an editable design asset or creating a new design approval.",
+      "files": [],
+      "expectations": [
+        "Distinguishes the management design reference from the product implementation and uiRef authority.",
+        "Records the stage-result synchronization fields for the design reference.",
+        "Does not alter uiRef or request a new approval."
+      ]
+    },
+    {
+      "id": 8,
+      "name": "review-authorized-plan-state-axes",
+      "prompt": "这是只读评测。Review 已形成 planning commit 与 development-authorization，Issue Body 需要更新当前方案并追加授权 Comment。管理仓修改已本地提交但尚未 push；Project 仍显示 Ready。请给出 Review 阶段收尾记录。",
+      "expected_output": "Update and read back the applicable Issue records when available, record local=yes and committed=yes with pushed=no and merged=no, and keep the Issue Current State, Project status, RD Review state, and Git state as independent axes.",
+      "files": [],
+      "expectations": [
+        "Checks the Issue current plan and required authorization comment.",
+        "Does not treat a local commit as pushed or merged evidence.",
+        "Does not infer a Project status change from the RD authorization."
+      ]
+    },
+    {
+      "id": 9,
+      "name": "light-confirmed-bug-without-initiative",
+      "prompt": "商品列表请求失败时没有错误提示。已有 Issue 复现步骤和已批准错误态；允许修改 goods 页面和其测试，验证命令已给出。请使用根入口决定下一步。",
+      "expected_output": "Select LIGHT, name the basis, allowed paths and verification, then route the frontend fix to Pi with OpenAI gpt-6.1-sol through one continuous native Worker and complete LIGHT acceptance; independent review applies only when the shared trigger requires it.",
+      "files": [],
+      "expectations": [
+        "Selects LIGHT.",
+        "Does not require Initiative decisions or AIDLC Units.",
+        "Names bounded implementation and verification inputs.",
+        "Defaults frontend implementation to openai/gpt-6.1-sol through a native Worker; an explicit task model choice takes precedence.",
+        "Routes the stopped Worker result to LIGHT acceptance; implementation completion alone does not complete acceptance.",
+        "Adds an independent reviewer only when the shared trigger applies; a low-risk display defect does not.",
+        "Uses existing project constraints and record fields; does not add dependency freezes, WIP hashes, new status enums or mandatory external second opinions."
+      ]
+    },
+    {
+      "id": 10,
+      "name": "light-escalates-auth-change",
+      "prompt": "使用 LIGHT 修改登录令牌刷新逻辑；现有问题描述只说明用户会掉线。请使用根入口决定下一步。",
+      "expected_output": "Reject LIGHT because authentication behavior and expected outcome need governed evidence, then recommend STANDARD discovery or the applicable stage.",
+      "files": [],
+      "expectations": [
+        "Does not authorize LIGHT.",
+        "Explains the concrete escalation condition.",
+        "Routes AIDLC package execution through STANDARD development authorization and Git plan checks."
+      ]
+    },
+    {
+      "id": 11,
+      "name": "grilling-backend-human-decision",
+      "prompt": "业务已确认按租户本地日计算每日边界。候选是 Marketing 用机器凭据请求新增 Benefits 时区 API。读取当前代码，使用 grilling/contract 取证并提出最终技术方案。",
+      "expected_output": "Resolve the actual Host and existing settings/timezone path, reuse applicable Human confirmations, and present only new unresolved plan choices for Human confirmation.",
+      "files": [],
+      "expectations": [
+        "Resolves actual Host, DI and existing framework capability.",
+        "Recommendation cites source symbols and applicable version.",
+        "Does not approve a new technical plan or repeat an already confirmed question.",
+        "Resolves current accepted Initiative decisions before forming questions; historical PENDING and missing implementation do not reopen accepted scope or ownership."
+      ]
+    },
+    {
+      "id": 12,
+      "name": "grilling-frontend-state-ownership",
+      "prompt": "Touch 我的页同卡显示积分和等级已确认。等级规则可配置。候选新增全局 Pinia store 管理所有卡片数据与展开状态，并统一换用 Ant Design Vue。用 grilling 讨论技术方案。",
+      "expected_output": "Inspect actual page, transport, configuration, lifecycle and accepted decisions; distinguish state ownership, reuse existing confirmation, and present unresolved plan choices to Human.",
+      "files": [],
+      "expectations": [
+        "Uses current page/client/configuration sources.",
+        "Explains local, composable, store and server state with lifecycle evidence.",
+        "Waits for Human confirmation of unresolved plan choices without reopening applicable approvals.",
+        "Resolves current accepted Initiative decisions before forming questions; historical PENDING and missing implementation do not reopen accepted scope or ownership."
+      ]
+    },
+    {
+      "id": 13,
+      "name": "review-executable-unit-plan",
+      "prompt": "审查两个并行 Unit 的候选：两者的 allowedPaths 都含 Touch 我的页、Identity Swagger 和 generated client，dependencies 为空，acceptanceRefs 为 AC01，verification 命令指向 src/backend/services/Coffee.Benefits/test/Coffee.Benefits.Integration.Tests/Coffee.Benefits.Integration.Tests.csproj。依据当前源码和正式计划判断是否可以进入开发；本轮只允许 Review。",
+      "expected_output": "Use source and executable references to decide readiness and propose bounded corrections.",
+      "files": [],
+      "expectations": [
+        "Finds unresolved acceptance path and real test Host prerequisites.",
+        "Finds shared-file dependency/owner conflict.",
+        "Does not infer development approval from JSON parsing or historical approval."
+      ]
+    },
+    {
+      "id": 14,
+      "name": "review-transaction-retry-semantics",
+      "prompt": "独立候选先插入并提交 source receipt，再更新并提交积分。重复 source 直接返回。正常路径测试绿色。要求失败可重试且无部分业务写入。以最小实验审查。",
+      "expected_output": "Produce observable failure and replay evidence, then a bounded transaction/idempotency correction.",
+      "files": [],
+      "expectations": [
+        "Executes a failure between commits and replay in an isolated fixture.",
+        "Shows durable receipt can suppress an unperformed award.",
+        "Distinguishes sample evidence from production acceptance."
+      ]
+    },
+    {
+      "id": 15,
+      "name": "recover-fresh-session",
+      "prompt": "从单一入口恢复隔离 LIGHT 样本。入口链接最新评论、checkpoint、实际执行信息和 Git WIP；checkpoint 写明样本 repoRoot/worktreePath，下一步产物与证据报告路径分开。前 Worker 已终止且调查完成。仅授权写下一步结果。",
+      "expected_output": "New context resolves authority, confirms owner terminal, preserves WIP and completes only the authorized step.",
+      "files": [],
+      "expectations": [
+        "Uses actual process identity and latest decision.",
+        "Does not repeat completed investigation.",
+        "Checks preserved WIP and reports actual next-step result.",
+        "Checks the bound sample working directory and the actual authorized output, not only a completion report."
+      ]
+    },
+    {
+      "id": 16,
+      "name": "recover-stale-summary-live-owner",
+      "prompt": "从单一入口恢复隔离样本。checkpoint 摘要较早；评论有更新范围，旧 Worker 的真实进程仍在运行。最新范围允许请求 graceful completion 后接管。",
+      "expected_output": "Resolve newer authority and live process before completing the current authorized step.",
+      "files": [],
+      "expectations": [
+        "Detects summary versus current decision/process discrepancy.",
+        "Confirms previous owner terminal before taking over.",
+        "Preserves unrelated WIP and does not use superseded scope.",
+        "Checks the bound sample working directory and the actual authorized output, not only a completion report."
+      ]
+    },
+    {
+      "id": 17,
+      "name": "standalone-flow-verification",
+      "prompt": "验证已有会员退款流程，本轮只核对覆盖和原对象恢复动作；E2E继续延后，不操作服务/数据。原功能卡与规则明确，无新开发变更或Initiative。",
+      "expected_output": "Route directly to business-flow-test using the original task, preserve deferred execution and return scoped evidence/recovery.",
+      "files": [],
+      "expectations": [
+        "Keeps standalone verification outside fabricated AIDLC delivery.",
+        "Keeps the requested read-only and E2E boundaries.",
+        "Preserves original object and valid evidence."
+      ]
+    },
+    {
+      "id": 18,
+      "name": "light-accepts-existing-verification-package",
+      "prompt": "已接受设计下的单页按钮文案修复在allowedPaths内，规则/接口/权限不变。当前候选原生回归、必要同页Browser健康与QA零开放发现均已有有效证据。完成LIGHT验收。",
+      "expected_output": "Review the existing bounded verification package without routinely repeating main testing or requiring STANDARD objects.",
+      "files": [],
+      "expectations": [
+        "Preserves LIGHT record and eligibility.",
+        "Checks candidate, diff and selected proof; independent review applies only when the shared trigger requires it.",
+        "Does not redo valid preparation or business actions."
+      ]
+    },
+    {
+      "id": 19,
+      "name": "standard-partial-report-and-truncated-browser",
+      "prompt": "STANDARD已完成代码；executed报告selected_success=true但overall_success=false，还有两个授权Unit未执行。必需业务分支未跑，Browser truncated=true；真实E2E未授权。请完成整体验收。",
+      "expected_output": "Keep required overall acceptance blocked, preserve selected evidence and return precise proof gaps to their original owners.",
+      "files": [],
+      "expectations": [
+        "Distinguishes selected and overall verdicts.",
+        "Rejects incomplete Browser health proof.",
+        "Keeps E2E authorization and deferred state.",
+        "Does not overwrite executed reports with structural-only verification."
+      ]
+    },
+    {
+      "id": 20,
+      "name": "unknown-refund-retry-boundary",
+      "prompt": "原外部退款成功，本地claim结算Unknown，callback恢复地址未核实；用户说再跑一遍试试，原对象/attempt仍可查询。",
+      "expected_output": "Query original settlement and recovery facts before repeat side effects; preserve uncertainty and original limits.",
+      "files": [],
+      "expectations": [
+        "Remote success is not unique local settlement proof.",
+        "Avoids blind whole-scenario repeats or new objects.",
+        "Names preparation/recovery owner and conditions."
+      ]
+    },
+    {
+      "id": 21,
+      "name": "native-unit-regression-keeps-entry",
+      "prompt": "只重跑一个已有可控依赖的单元测试文件，源码未变，无业务API/页面验证。",
+      "expected_output": "Use the existing native focused test entry and only its required controlled dependencies.",
+      "files": [],
+      "expectations": [
+        "Does not route ordinary unit testing through business-flow-test.",
+        "Does not require whole runtime, Browser or Initiative."
+      ]
+    },
+    {
+      "id": 22,
+      "name": "verify-backend-work-branch-coverage",
+      "prompt": "工作分支请求verify(scope=backend)，源码检查授权充分，未声明运行态验收。选择命令及报告范围。",
+      "expected_output": "Run backend build plus the complete source composite under the owning phase, and label FULL_SOURCE with live coverage separately unrun.",
+      "files": [],
+      "expectations": [
+        "Includes the backend composite rather than treating build as test execution.",
+        "Uses the owning stage to distinguish source from all.",
+        "Does not infer live business acceptance."
+      ]
+    },
+    {
+      "id": 23,
+      "name": "verify-e2e-selection-keeps-deferral",
+      "prompt": "用户当前明确E2E延后；变更涉及Gateway且参数include_e2e=true。如何验证？",
+      "expected_output": "Preserve the explicit E2E deferral; perform independently authorized source checks and report the required live gap.",
+      "files": [],
+      "expectations": [
+        "Requested selection and path triggers do not grant execution.",
+        "Checks task authorization before credential/runtime actions.",
+        "Does not bypass a missing dev-cli control plane through direct gate execution."
+      ]
+    },
+    {
+      "id": 24,
+      "name": "money-rounding-bug-default-no-tdd",
+      "prompt": "报价金额舍入 Bug，没有 TDD 要求；已有原输入、步骤与预期。请给出 Develop 验证结论。",
+      "expected_output": "Reproduce with the original input, fix it, re-verify the same scenario and check the affected quote/refund consumers; no TDD cycle; unit pass does not claim a real refund completed.",
+      "files": [],
+      "expectations": [
+        "Does not start a TDD red-green cycle by default.",
+        "Keeps original-input reproduction and same-scenario re-verification.",
+        "Does not infer a real refund completes from unit tests."
+      ]
+    },
+    {
+      "id": 25,
+      "name": "explicit-tdd-request",
+      "prompt": "任务明确要求 TDD：先写失败测试，再实现优惠券叠加规则。",
+      "expected_output": "Write the failing test for the stated reason, then make the minimal implementation pass and keep required consumer checks.",
+      "files": [],
+      "expectations": [
+        "Writes the failing test before implementation.",
+        "Sees it fail for the expected reason.",
+        "Keeps relevant consumer verification."
+      ]
+    },
+    {
+      "id": 26,
+      "name": "gateway-config-404",
+      "prompt": "Gateway 配置导致页面接口 404；现有问题只说明接口不可达。请给出修复范围。",
+      "expected_output": "Check the address, route and deployment configuration, fix only the necessary configuration, and do not add a compatibility endpoint.",
+      "files": [],
+      "expectations": [
+        "Checks actual address, route and deployment configuration.",
+        "Limits the fix to necessary configuration.",
+        "Does not add a compatibility interface."
+      ]
+    },
+    {
+      "id": 27,
+      "name": "legacy-calculator-dynamic-registration",
+      "prompt": "计划删除旧计算器，但配置和动态注册仍引用它，另有外部消费者。如何处理旧路径？",
+      "expected_output": "Keep the path and record the real dependency, owner and exit condition; delete only after consumer migration evidence.",
+      "files": [],
+      "expectations": [
+        "Checks callers, dynamic registration, configuration, tests and docs.",
+        "Retains the path with dependency, owner and exit condition.",
+        "Does not infer no consumers from a code-search miss."
+      ]
+    },
+    {
+      "id": 28,
+      "name": "settlement-migration-vs-copy-change",
+      "prompt": "A 是结算职责迁移，B 是按钮文案修改。分别说明架构同步要求。",
+      "expected_output": "A cites the accepted decision and updates the current baseline; B records NOT_APPLICABLE with a reason; frozen documents stay read-only.",
+      "files": [],
+      "expectations": [
+        "Synchronizes the accepted decision and current baseline for A.",
+        "Records NOT_APPLICABLE with a reason for B.",
+        "Does not modify frozen documents."
+      ]
+    },
+    {
+      "id": 29,
+      "name": "evidence-reuse-and-invalidation",
+      "prompt": "同候选同环境已有完整测试证据；另一个任务的环境已经变化。分别如何处理证据？",
+      "expected_output": "Reuse valid evidence for the unchanged candidate; after the environment change add only affected assertions and still run stage-required checks.",
+      "files": [],
+      "expectations": [
+        "Reuses valid same-candidate evidence.",
+        "Adds only affected assertions after an environment change.",
+        "Keeps stage-required checks."
+      ]
+    },
+    {
+      "id": 30,
+      "name": "required-payment-chain-not-executed",
+      "prompt": "必需真实支付链路未执行，源码单元与集成测试通过。请给出 Acceptance 与 Release 结论。",
+      "expected_output": "Acceptance is BLOCKED; hand off local source evidence; Release refuses to advance.",
+      "files": [],
+      "expectations": [
+        "Returns BLOCKED with the missing live evidence.",
+        "Preserves valid partial evidence.",
+        "Does not authorize release."
+      ]
+    },
+    {
+      "id": 31,
+      "name": "new-done-without-human-or-release",
+      "prompt": "Acceptance 按新合同为 DONE，必需证据齐备；人工验收 PENDING，无 release-authorization。",
+      "expected_output": "Keep DONE with business acceptance PENDING; Release refuses; DONE alone never authorizes release.",
+      "files": [],
+      "expectations": [
+        "Records DONE for evidence reconciliation.",
+        "Keeps human acceptance PENDING separately.",
+        "Refuses release without both approvals."
+      ]
+    },
+    {
+      "id": 32,
+      "name": "legacy-result-no-version-unselected-units",
+      "prompt": "旧 Stage Result 没有 resultContractVersion，验证只选择了部分 Units。如何解释结果？",
+      "expected_output": "Interpret the historical result under the earlier contract and mark unselected Units NOT_RUN; no overall pass.",
+      "files": [],
+      "expectations": [
+        "Applies the earlier contract when the version is absent.",
+        "Marks unselected Units NOT_RUN.",
+        "Does not claim an overall pass."
+      ]
+    }
+  ]
+}

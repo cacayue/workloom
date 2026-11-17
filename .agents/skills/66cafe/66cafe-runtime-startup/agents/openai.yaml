@@ -1,0 +1,4 @@
+interface:
+  display_name: "66Cafe Runtime Startup"
+  short_description: "Prepare isolated configuration and start full backend/frontend runtimes"
+  default_prompt: "Use $66cafe-runtime-startup to prepare missing configuration from an approved source, verify isolation, reconcile this WT_ID, rebuild affected backend images and start the requested frontends with runtime evidence, without running E2E."

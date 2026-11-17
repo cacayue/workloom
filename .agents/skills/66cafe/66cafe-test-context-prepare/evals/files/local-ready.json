@@ -1,0 +1,153 @@
+{
+  "observedAt": "2026-09-08T10:00:00Z",
+  "request": {
+    "targetApp": "backoffice-admin",
+    "targetPath": "/business-cockpit/channel-operations",
+    "requiredRole": "cn-tenant-admin",
+    "tenant": "DEMO-CN",
+    "requiredCapabilities": [
+      "store:demo-cn-sh-001",
+      "device:DEMO-CN-TOUCH-001",
+      "fulfillment:openapi-v1-http"
+    ],
+    "capabilityVerifier": {
+      "dataset": "touch-full-chain",
+      "datasetId": "e2e-check",
+      "fulfillmentChannel": "openapi-v1"
+    }
+  },
+  "runtime": {
+    "environment": "local",
+    "runId": "run-wt1-eval-ready",
+    "healthy": true,
+    "frontends": {
+      "backoffice-admin": {
+        "availability": "ready",
+        "html": "healthy",
+        "viteTransform": "healthy",
+        "endpoint": "http://localhost:7610",
+        "verifiedForRunId": "run-wt1-eval-ready",
+        "evidence": [
+          {
+            "command": "offline supplied observation (no live execution)",
+            "artifactPath": "evals/files/local-ready.json",
+            "observedAt": "2026-09-08T10:00:00Z"
+          }
+        ]
+      },
+      "touch-console": {
+        "availability": "ready",
+        "html": "healthy",
+        "viteTransform": "healthy",
+        "endpoint": "http://localhost:7640",
+        "verifiedForRunId": "run-wt1-eval-ready",
+        "evidence": [
+          {
+            "command": "offline supplied observation (no live execution)",
+            "artifactPath": "evals/files/local-ready.json",
+            "observedAt": "2026-09-08T10:00:00Z"
+          }
+        ]
+      }
+    },
+    "evidence": [
+      {
+        "command": "offline supplied observation (no live execution)",
+        "artifactPath": "evals/files/local-ready.json",
+        "observedAt": "2026-09-08T10:00:00Z"
+      }
+    ]
+  },
+  "identity": {
+    "profile": "cn-tenant-admin",
+    "semanticIdentity": "tenant/admin",
+    "executionProfile": "tenant-admin",
+    "tenantContext": "seed-tenant",
+    "tenantName": "DEMO-CN",
+    "resolved": true,
+    "login": "passed",
+    "evidence": [
+      {
+        "command": "offline supplied observation (no live execution)",
+        "artifactPath": "evals/files/local-ready.json",
+        "observedAt": "2026-09-08T10:00:00Z"
+      }
+    ],
+    "verifiedForRunId": "run-wt1-eval-ready",
+    "checkedAt": "2026-09-08T10:00:00Z"
+  },
+  "businessData": {
+    "mode": "verify",
+    "status": "passed",
+    "capabilities": [
+      {
+        "semanticIdentity": "store:demo-cn-sh-001",
+        "resolvedIdentifier": "store:demo-cn-sh-001",
+        "source": "offline-observation",
+        "status": "passed",
+        "verifiedForRunId": "run-wt1-eval-ready",
+        "evidence": {
+          "command": "offline supplied observation (no live execution)",
+          "artifactPath": "evals/files/local-ready.json",
+          "observedAt": "2026-09-08T10:00:00Z"
+        }
+      },
+      {
+        "semanticIdentity": "device:DEMO-CN-TOUCH-001",
+        "resolvedIdentifier": "device:DEMO-CN-TOUCH-001",
+        "source": "offline-observation",
+        "status": "passed",
+        "verifiedForRunId": "run-wt1-eval-ready",
+        "evidence": {
+          "command": "offline supplied observation (no live execution)",
+          "artifactPath": "evals/files/local-ready.json",
+          "observedAt": "2026-09-08T10:00:00Z"
+        }
+      },
+      {
+        "semanticIdentity": "fulfillment:openapi-v1-http",
+        "resolvedIdentifier": "fulfillment:openapi-v1-http",
+        "source": "offline-observation",
+        "status": "passed",
+        "verifiedForRunId": "run-wt1-eval-ready",
+        "evidence": {
+          "command": "offline supplied observation (no live execution)",
+          "artifactPath": "evals/files/local-ready.json",
+          "observedAt": "2026-09-08T10:00:00Z"
+        }
+      }
+    ],
+    "evidence": [
+      {
+        "command": "offline supplied observation (no live execution)",
+        "artifactPath": "evals/files/local-ready.json",
+        "observedAt": "2026-09-08T10:00:00Z"
+      }
+    ]
+  },
+  "browserControl": {
+    "status": "ready",
+    "checkedAt": "2026-09-08T10:00:00Z",
+    "verifiedForRunId": "run-wt1-eval-ready",
+    "evidence": [
+      {
+        "command": "offline supplied observation (no live execution)",
+        "artifactPath": "evals/files/local-ready.json",
+        "observedAt": "2026-09-08T10:00:00Z"
+      }
+    ]
+  },
+  "browserSession": {
+    "status": "available",
+    "reference": "repository-managed-auth-state",
+    "verifiedForRunId": "run-wt1-eval-ready",
+    "checkedAt": "2026-09-08T10:00:00Z",
+    "evidence": [
+      {
+        "command": "offline supplied observation (no live execution)",
+        "artifactPath": "evals/files/local-ready.json",
+        "observedAt": "2026-09-08T10:00:00Z"
+      }
+    ]
+  }
+}

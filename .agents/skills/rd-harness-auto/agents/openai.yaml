@@ -1,0 +1,6 @@
+interface:
+  display_name: "RD Harness Auto"
+  short_description: "Route business verification or LIGHT/STANDARD delivery"
+  default_prompt: "Use $rd-harness-auto to choose a delivery mode and its next action."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,44 @@
+{
+  "system_name": "Retail ERP Monolith",
+  "summary": "Legacy .NET Framework app serving order entry, inventory, shipping, and finance from a shared SQL Server database.",
+  "assumptions": [
+    "The UI, services, and batch jobs still write to the same database.",
+    "Orders and inventory are the highest-churn flows.",
+    "The team wants a reversible migration path instead of a big-bang rewrite."
+  ],
+  "contexts": [
+    {
+      "name": "Order Capture",
+      "confidence": "high",
+      "why": "Clear customer-facing boundary with many read-only consumers and a focused write path.",
+      "seam": "API facade in front of the order write path.",
+      "acl": "Translate legacy status codes into a canonical order lifecycle.",
+      "risk": "Shared customer and pricing tables could still leak coupling."
+    },
+    {
+      "name": "Shipping",
+      "confidence": "medium",
+      "why": "Integration-heavy but less coupled to the UI than the order write path.",
+      "seam": "Integration adapter plus queue-backed event flow.",
+      "acl": "Normalize carrier, label, and tracking events.",
+      "risk": "Upstream order-state changes may still need temporary bridging."
+    },
+    {
+      "name": "Inventory",
+      "confidence": "medium",
+      "why": "Can start with a read model and reservation service before deeper extraction.",
+      "seam": "Reservation API backed by a read-through cache.",
+      "acl": "Map legacy stock codes to availability states.",
+      "risk": "Shared database triggers and batch jobs can surprise the cutover."
+    }
+  ],
+  "validation": [
+    "Characterization tests around legacy order and inventory flows.",
+    "Shadow reads before cutover.",
+    "Rollback by routing traffic back to the legacy endpoint."
+  ],
+  "open_questions": [
+    "Which flow has the smallest write surface?",
+    "Which integration can tolerate delayed consistency?"
+  ]
+}

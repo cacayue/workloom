@@ -1,0 +1,44 @@
+{
+  "skill_name": "architecture::legacy-system-migration-planner",
+  "evals": [
+    {
+      "id": 1,
+      "name": "simple-ecommerce-monolith",
+      "prompt": "Using the attached structured facts about a legacy retail ERP monolith with order entry, inventory, and finance, create a safe phased migration roadmap to microservices.",
+      "expected_output": "Should identify bounded contexts, recommend an incremental extraction order, and describe seams or ACL needs in markdown.",
+      "files": ["assets/examples/migration-facts.example.json"],
+      "expectations": [
+        "The roadmap names at least two bounded contexts or extraction candidates.",
+        "The roadmap includes reversible phases with rollback or validation notes.",
+        "The roadmap calls out at least one anticorruption layer or coexistence seam.",
+        "The roadmap makes assumptions or missing facts explicit."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "no-tests-legacy-system",
+      "prompt": "The attached legacy system facts show almost no tests, tight coupling, and a shared database. How should we approach migration without a big-bang rewrite?",
+      "expected_output": "Should treat missing tests and observability as blockers, recommend characterization coverage, and favor reversible phases.",
+      "files": ["assets/examples/migration-facts.example.json"],
+      "expectations": [
+        "The answer treats missing tests or observability as migration blockers.",
+        "The answer recommends characterization coverage or another validation gate.",
+        "The answer favors incremental, reversible phases over a rewrite.",
+        "The answer avoids claiming that a full rewrite is the default best choice."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "webforms-to-services-roadmap",
+      "prompt": "We have a WebForms-era backoffice tied directly to a big database and shared stored procedures. Using the attached facts, create a Strangler Fig roadmap with realistic first extraction candidates.",
+      "expected_output": "Should propose a phased roadmap, seam strategy, and avoid defaulting to a full rewrite.",
+      "files": ["assets/examples/migration-facts.example.json"],
+      "expectations": [
+        "The roadmap explains why the first extraction candidate is low risk or high learning value.",
+        "The roadmap includes an explicit seam or integration boundary.",
+        "The roadmap contains a rollback path for each phase or for the first cutover.",
+        "The roadmap does not center the plan on a big-bang rewrite."
+      ]
+    }
+  ]
+}

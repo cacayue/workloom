@@ -1,0 +1,4 @@
+interface:
+  display_name: "Antigravity Agent CLI"
+  short_description: "Run arbitrary Antigravity CLI tasks from WSL Bash or PowerShell"
+  default_prompt: "Use $antigravity-agent-cli to run this task with Antigravity from the current worktree. Prefer the Bash forwarder in WSL, retain --dangerously-skip-permissions by default, and pass through requested agy model, effort, session, sandbox, or execution options."

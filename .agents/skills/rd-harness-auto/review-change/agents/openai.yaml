@@ -1,0 +1,6 @@
+interface:
+  display_name: "RD Harness Review Change"
+  short_description: "Review a Change and prepare exact development authorization"
+  default_prompt: "Use $rd-harness-review-change to review this Change and prepare its authorization package."
+policy:
+  allow_implicit_invocation: true

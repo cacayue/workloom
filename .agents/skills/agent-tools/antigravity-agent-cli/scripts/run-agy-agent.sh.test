@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+assert_equal() {
+  local actual="$1"
+  local expected="$2"
+  [[ "$actual" == "$expected" ]] || {
+    printf "Expected '%s'; received '%s'.\n" "$expected" "$actual" >&2
+    exit 1
+  }
+}
+
+assert_contains() {
+  local actual="$1"
+  local expected="$2"
+  [[ "$actual" == *"$expected"* ]] || {
+    printf "Expected output to include '%s'.\n" "$expected" >&2
+    exit 1
+  }
+}
+
+bridge="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/run-agy-agent.sh"
+temp_root="$(mktemp -d "${TMPDIR:-/tmp}/agy-agent-cli.XXXXXX")"
+target_root="$temp_root/target"
+stub="$temp_root/agy"
+args_path="$temp_root/agy-args.txt"
+cwd_path="$temp_root/agy-cwd.txt"
+
+cleanup() {
+  rm -rf -- "$temp_root"
+}
+trap cleanup EXIT
+
+mkdir -p -- "$target_root"
+cat >"$stub" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$AGY_ARGS_PATH"
+printf '%s\n' "$PWD" > "$AGY_CWD_PATH"
+printf 'AGY_STUB_OUTPUT\n'
+exit "${AGY_STUB_EXIT:-0}"
+EOF
+chmod +x -- "$stub"
+export AGY_ARGS_PATH="$args_path"
+export AGY_CWD_PATH="$cwd_path"
+export AGY_STUB_EXIT=0
+
+help_output="$($bridge --help)"
+assert_contains "$help_output" "--require-approval"
+
+output="$($bridge --cwd "$target_root" --agy-command "$stub" --prompt "implement focused fix" --model gemini-3.8-flash-high --effort high --mode accept-edits --sandbox)"
+assert_contains "$output" "AGY_EXIT_CODE: 0"
+assert_equal "$(cat -- "$args_path")" "$(printf '%s\n' --dangerously-skip-permissions --prompt 'implement focused fix' --model gemini-3.8-flash-high --effort high --mode accept-edits --sandbox)"
+assert_equal "$(cat -- "$cwd_path")" "$target_root"
+
+"$bridge" --cwd "$target_root" --agy-command "$stub" --prompt inspect --add-dir ../shared >/dev/null
+assert_equal "$(cat -- "$args_path")" "$(printf '%s\n' --dangerously-skip-permissions --prompt inspect --add-dir ../shared)"
+
+"$bridge" --cwd "$target_root" --agy-command "$stub" --require-approval --prompt inspect >/dev/null
+assert_equal "$(cat -- "$args_path")" "$(printf '%s\n' --prompt inspect)"
+
+"$bridge" --cwd "$target_root" --agy-command "$stub" -- --continue --prompt-interactive continue >/dev/null
+assert_equal "$(cat -- "$args_path")" "$(printf '%s\n' --dangerously-skip-permissions --continue --prompt-interactive continue)"
+
+"$bridge" --cwd "$target_root" --agy-command "$stub" -- --help >/dev/null
+assert_equal "$(cat -- "$args_path")" "$(printf '%s\n' --dangerously-skip-permissions --help)"
+
+set +e
+invalid_output="$($bridge --cwd "$temp_root/missing" --agy-command "$stub" --prompt inspect 2>&1)"
+invalid_exit=$?
+set -e
+assert_equal "$invalid_exit" "2"
+assert_contains "$invalid_output" "Cwd does not exist"
+
+printf 'PASS: antigravity agent CLI Bash wrapper\n'

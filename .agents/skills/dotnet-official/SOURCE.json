@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/dotnet/skills",
+  "revision": "2877c712edc20643b72f64e2983b168e6661d607",
+  "plugins": [
+    "dotnet",
+    "dotnet-data",
+    "dotnet-aspnetcore",
+    "dotnet-blazor",
+    "dotnet-test",
+    "dotnet-test-migration",
+    "dotnet-upgrade"
+  ],
+  "installation": "project-local skills; plugin manifests retained as source, not registered",
+  "issue": "https://github.com/66cafe/66cafe_development/issues/512",
+  "localAdaptations": {
+    "date": "2026-11-13",
+    "authorization": "https://github.com/66cafe/66cafe_development/issues/512#issuecomment-6840501636",
+    "formatting": "Remove trailing spaces/tabs; normalize CRLF to LF in dotnet/global.json. GitHub alert marker remains unchanged after trimming. Non-whitespace content and parsed JSON are unchanged.",
+    "files": [
+      "README.md",
+      "plugins/dotnet/global.json",
+      "plugins/dotnet-test/skills/generate-testability-wrappers/SKILL.md"
+    ]
+  }
+}
