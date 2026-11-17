@@ -35,12 +35,15 @@ Agent 提议任务拆解与路由，满足条件后继续推进。
 
 | 入口 | 内容 |
 | --- | --- |
-| [工作区规则](Agents.md) | 输出约定、资料边界与维护规则 |
+| [项目文档](docs/README.md) | 正式知识与任务材料导航 |
+| [UI 设计](ui-design/README.md) | 当前设计原件、预览和交互 |
+| [Agent 能力](.agents/README.md) | 技能、接入与维护边界 |
+| [工作区规则](AGENTS.md) | 输出约定、资料边界与维护规则 |
 | [参考项目索引](Reference/README.md) | Agent、设计、记忆和工程工具的分类索引 |
 | [参考项目说明](Reference/catalog/) | 可随仓库保存的项目摘要 |
 | [软件工程参考库](SourceProject/README.md) | 提炼的流程、规范、工具与案例 |
 
-`Design/` 用于设计资料。`.agents/skills/` 是当前工作区的活动技能库。
+`Design/` 保留只读设计参考；当前产品设计使用 `ui-design/`。`.agents/skills/` 是当前工作区的活动技能库。
 仓库包含活动技能库、设计参考文档与精选工程参考库。
 这些资料和技能不等同于已发布的产品能力。
 
@@ -67,3 +70,9 @@ python3 Reference/check-index.py --catalog
 
 第三方资料保留其原有许可与来源约束。
 本项目尚未选定统一开源许可证。
+
+## 开始开发
+
+所有开发先绑定 [GitHub Issue](https://github.com/cacayue/workloom/issues)。Issue 管理目标、授权、当前进度和验收；每次 commit 后评论回写并回读。
+
+阅读 [开发流程](docs/handbook/workflows/issue-driven-development.md)、[目录职责](docs/handbook/repository-layout.md) 和 [文档生命周期](docs/handbook/standards/document-lifecycle.md)。目录按真实内容建立，当前不预设产品源码布局。

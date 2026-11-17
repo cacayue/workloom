@@ -99,7 +99,7 @@ class IndexTests(unittest.TestCase):
 
 class IgnoreTests(unittest.TestCase):
     def test_selected_sources_and_private_artifacts(self):
-        visible = ['Agents.md', '.gitignore', 'Reference/README.md', 'Reference/check-index.py',
+        visible = ['AGENTS.md', '.gitignore', 'Reference/README.md', 'Reference/check-index.py',
                    'Reference/test_check_index.py', 'Reference/catalog/agents/demo/README.md',
                    'Reference/catalog/agents/demo/upstream-LICENSE', 'SourceProject/README.md',
                    'SourceProject/AGENTS.md', 'SourceProject/SOURCES.md', 'SourceProject/MIGRATION.md',
