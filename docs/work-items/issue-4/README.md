@@ -5,6 +5,7 @@
 - [架构总览](../../architecture/README.md)
 - [流程、泳道与堆叠图](../../architecture/diagrams/README.md)
 - [边界决策](../../decisions/0002-optional-flow-and-document-source.md)
+- [知识库修订](../../decisions/0003-agent-knowledge-without-approval.md)
 - [计划](plan.md)
 - [验证记录](verification.md)
 

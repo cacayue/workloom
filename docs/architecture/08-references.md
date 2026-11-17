@@ -50,7 +50,7 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | [groma.md](../../Reference/catalog/protocols-tools/groma.md/README.md) | 只读参考 C4 和 Markdown 架构表达 |
 | [Magpie](../../Reference/catalog/protocols-tools/magpie/README.md) | 只参考记忆入口、作用域和生命周期，不采纳模型网关 |
 | [mem0](../../Reference/catalog/memory-knowledge/mem0/README.md) | ADD-only 抽取、去重、多信号检索候选 |
-| [llmwiki](../../Reference/catalog/memory-knowledge/llmwiki/README.md) | 原始材料、知识页、引用与独有注释数据分离 |
+| [llmwiki](../../Reference/catalog/memory-knowledge/llmwiki/README.md) | 来源引用、增量提炼、确定性 lint；更新现有正文，不另建 Wiki |
 | [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) | 执行观察、摘要与分层读取 |
 | [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | Team、Owner、版本、可见性和资产配装，不采用 Proxy |
 
@@ -65,9 +65,13 @@ Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选�
 | --- | --- |
 | [Matt skills](../../Reference/catalog/agent-skills/matt-skills/README.md) | 单一事实源、按需读取、职责分离；不强制复杂规格 |
 | [Addy skills](../../Reference/catalog/agent-skills/addy-agent-skills/README.md) | 原因、取舍与漂移检查；不直接套用全部 ADR 生命周期 |
-| [Superpowers](../../Reference/catalog/agent-skills/superpowers/README.md) | 设计到执行的交接；不默认启动批准链 |
+| [Superpowers](../../Reference/catalog/agent-skills/superpowers/README.md) | 设计到执行的交接；不引入知识审批流程 |
 | [rd-harness](../../.agents/skills/rd-harness-auto/SKILL.md) | 标准工作台复用；轻量方法与其重型合同隔离 |
 | [Obsidian 反向链接](https://obsidian.md/help/plugins/backlinks) | 正向引用派生反向导航；名称提及仅为建议 |
+| [Obsidian 属性](https://obsidian.md/help/properties) | 按需结构化类型、别名与适用范围，不要求全库迁移 |
+| [Obsidian 标签](https://obsidian.md/help/tags) | 横向主题聚合，不代替正式对象关系 |
+| [Obsidian Bases](https://obsidian.md/help/bases) | 文件与属性生成主题视图，不复制正文或建设通用查询引擎 |
+| [Obsidian 数据存储](https://obsidian.md/help/data-storage) | 文件正文与可重建元数据缓存分离，不要求使用 IndexedDB |
 | [Obsidian 内部链接](https://obsidian.md/help/links) | Markdown 互操作与改名更新，不强制 Wikilink |
 | [memsearch](../../Reference/catalog/memory-knowledge/memsearch/README.md) | Markdown 维护源、派生检索与逐层展开；后续候选 |
 | [SQLite FTS5](https://www.sqlite.org/fts5.html) | 复用本地全文能力；中文短词需要验证 |

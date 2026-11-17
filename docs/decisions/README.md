@@ -4,7 +4,8 @@
 
 ## 当前记录
 
-- [ADR 0002：可选研发流程与项目文档维护源](0002-optional-flow-and-document-source.md)：当前修订。
+- [ADR 0003：面向 Agent 的项目知识库，不引入审批流程](0003-agent-knowledge-without-approval.md)：修订 ADR 0002 的 D7。
+- [ADR 0002：可选研发流程与项目文档维护源](0002-optional-flow-and-document-source.md)：运行边界；D7 以 ADR 0003 为准。
 - [ADR 0001：原生研发工作台的系统边界](0001-native-workbench-boundaries.md)：D1、D4、D5 继续有效；其余条款见 ADR 0002。
 
 ## 维护边界

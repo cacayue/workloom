@@ -18,7 +18,7 @@ subtitle: 文档 00–08 · 图 01–03 · 目标设计
 | 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
 | 05 | [项目管理与本地迭代](../05-project-management.md) |
 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
-| 07 | [项目文档、双向索引与记忆](../07-knowledge-memory.md) |
+| 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
 | 08 | [参考采纳索引](../08-references.md) |
 
 [图 01 · 研发流程](delivery-flow.svg) · [图 02 · 协作泳道](collaboration-swimlane.svg) · [图 03 · 架构堆叠](stack.html)
@@ -39,7 +39,8 @@ Bug 修复和独立验证不进入开发流程。
 
 Markdown 保存当前正文，Git 保存提交历史。
 反向链接由正向引用派生，不维护第二份关系清单。
-示例不是强制流程；有真实分歧时才请求决定。
+知识维护不引入审批流程；删除文档仅做操作确认。
+缓存自动更新、随时重建；属性与标签提供主题筛选。
 
 [放大 SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) · [Mermaid 源](collaboration-swimlane.mmd) · [协作正文](../04-collaboration.md)
 

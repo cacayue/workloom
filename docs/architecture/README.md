@@ -6,7 +6,7 @@
 本文是总览，专题是各模块的唯一架构正文。
 本目录描述目标设计，不代表产品已经实现或技术组合已经联调。
 当前状态、待决项与验收见 [Issue #4](https://github.com/cacayue/workloom/issues/4)。
-重要取舍见 [当前边界修订 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)。
+重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)与[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)。
 
 ## 先读总览，再读所需专题
 
@@ -15,10 +15,10 @@
 | 01 | [技术栈与构建边界](01-technology-stack.md) | 前后端如何独立构建，使用哪些候选组件，版本如何约束 |
 | 02 | [运行核心与可选研发流程](02-runtime-and-providers.md) | 默认执行与工作台如何分开，轻量流程如何结束，失败如何恢复 |
 | 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计、文档、终端与浏览器如何接入 |
-| 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、批准和沟通如何留下可追溯记录 |
+| 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
 | 05 | [项目管理](05-project-management.md) | GitHub、Backlog.md、Workloom 分别拥有哪些数据 |
 | 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
-| 07 | [知识与记忆](07-knowledge-memory.md) | 如何维护当前正文、双向链接和记忆，如何逐步增强检索 |
+| 07 | [知识与记忆](07-knowledge-memory.md) | 如何用业务对象、双链、属性和标签支持 Agent 持续维护 |
 | 08 | [参考采纳索引](08-references.md) | 各参考项目用于哪里，哪些能力不引入 |
 
 UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbench/README.md)维护。
@@ -85,7 +85,8 @@ Workloom 调用 Agent Provider，不代理正常模型流量。
 - Graphify 是代码图谱方向；groma.md 只作阅读参考。
 - Magpie 只参考记忆，不引入模型网关或 Proxy。
 - 个人记忆默认私有，不自动转为团队共享。
-- Markdown 当前正文唯一；Git 保存历史，双向索引可重建。
+- Markdown 当前正文唯一；Git 保存历史，双链、属性和标签索引可重建。
+- 知识库不设计审批流程；文档删除仅做操作确认，缓存自动清理重建。
 - Yjs 用于设计及后续协作，不与 Markdown 建立两份可写真相。
 
 ## 质量优先级与部署演进
