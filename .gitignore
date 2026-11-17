@@ -35,3 +35,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# 运行证据默认本地保留；只提交维护入口
+/artifacts/*
+!/artifacts/README.md
+!/artifacts/AGENTS.md

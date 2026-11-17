@@ -42,7 +42,11 @@ When generating **implementation plans, task breakdowns, README documentation, o
 
 | 目录 | 用途 |
 | --- | --- |
-| `AGENTS.md` | 本文件：输出与写作协议。 |
+| `AGENTS.md` | 本文件：Issue、执行、交付与写作规则。 |
+| `docs/` | 产品知识、架构、决定、手册和任务材料。 |
+| `ui-design/` | 当前产品设计。 |
+| `.agents/` | 研发技能、策略、工具接入与经验。 |
+| `artifacts/` | 运行证据；默认忽略，按范围审查保留。 |
 | `Design/` | 设计讨论与导出的研究文档（只读参考资料）。 |
 | `Reference/` | 本地参考项目，按领域分组存放。入口见 [`Reference/README.md`](Reference/README.md)。 |
 | `SourceProject/` | 软件工程参考库。入口见 [`SourceProject/README.md`](SourceProject/README.md)。 |

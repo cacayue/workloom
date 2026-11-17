@@ -99,7 +99,7 @@ class IndexTests(unittest.TestCase):
 
 class IgnoreTests(unittest.TestCase):
     def test_selected_sources_and_private_artifacts(self):
-        visible = ['AGENTS.md', '.gitignore', 'Reference/README.md', 'Reference/check-index.py',
+        visible = ['artifacts/README.md', 'artifacts/AGENTS.md', 'AGENTS.md', '.gitignore', 'Reference/README.md', 'Reference/check-index.py',
                    'Reference/test_check_index.py', 'Reference/catalog/agents/demo/README.md',
                    'Reference/catalog/agents/demo/upstream-LICENSE', 'SourceProject/README.md',
                    'SourceProject/AGENTS.md', 'SourceProject/SOURCES.md', 'SourceProject/MIGRATION.md',
@@ -107,7 +107,7 @@ class IgnoreTests(unittest.TestCase):
                    'SourceProject/skills/example.source.md', 'SourceProject/tooling/repo/scripts/skills/validate-skills.test.cjs',
                    'SourceProject/examples/README.md', '.agents/skills/rd-harness-auto/SKILL.md',
                    '.agents/skills/gstack/test/fixture.ts', '.env.example']
-        ignored = ['Reference/agent-runtimes/demo/README.md', 'Reference/openpencil/README.md',
+        ignored = ['artifacts/issue-1/run/log.json', 'Reference/agent-runtimes/demo/README.md', 'Reference/openpencil/README.md',
                    'Reference/new-large-clone/README.md', 'SourceProject/.config/testing.json',
                    'SourceProject/.gos/run.json', 'SourceProject/docs2/README.md',
                    'SourceProject/.agents/skills/SKILL.md', '.local/report.json', '.aws/credentials',

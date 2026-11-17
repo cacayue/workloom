@@ -1,9 +1,13 @@
 # Workloom 文档
 
-现行知识按主题维护，任务进度以 [Issues](https://github.com/cacayue/workloom/issues) 为准。
+现行知识按主题维护；当前进度与授权以 [Issues](https://github.com/cacayue/workloom/issues) 为准。
 
-- [开发手册](handbook/README.md)：目录、流程和文档规则。
-- [任务 #1](work-items/issue-1/README.md)：本次结构治理材料。
-- 产品、架构、ADR、RFC 和经验的预留分类见 [目录职责](handbook/repository-layout.md)；首份真实正文出现时建立目录。
+- [产品规则](product/README.md)：目标、业务规则与使用说明。
+- [架构说明](architecture/README.md)：结构、接口和数据流。
+- [ADR](decisions/README.md)：重要决定、原因和替代关系。
+- [RFC](rfcs/README.md)：跨模块待评审提案。
+- [经验](lessons/README.md)：可复用的产品与工程经验。
+- [开发手册](handbook/README.md)：目录、流程和规范。
+- [任务材料](work-items/README.md)：讨论、计划、评审与验证。
 
-参考资料仍从根 Reference、SourceProject 和 Design 进入，不自动成为现行规范。
+分类入口已建立；具体正文随真实任务加入。参考材料仍从根 Reference、SourceProject 和 Design 进入，不自动成为现行规范。

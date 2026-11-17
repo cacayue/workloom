@@ -38,6 +38,7 @@ Agent 提议任务拆解与路由，满足条件后继续推进。
 | [项目文档](docs/README.md) | 正式知识与任务材料导航 |
 | [UI 设计](ui-design/README.md) | 当前设计原件、预览和交互 |
 | [Agent 能力](.agents/README.md) | 技能、接入与维护边界 |
+| [执行证据](artifacts/README.md) | 运行证据与安全保留规则 |
 | [工作区规则](AGENTS.md) | 输出约定、资料边界与维护规则 |
 | [参考项目索引](Reference/README.md) | Agent、设计、记忆和工程工具的分类索引 |
 | [参考项目说明](Reference/catalog/) | 可随仓库保存的项目摘要 |
