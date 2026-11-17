@@ -4,6 +4,9 @@
 !/Reference/check-index.py
 !/Reference/test_check_index.py
 !/Reference/catalog/
+!/Reference/Yjs/
+/Reference/Yjs/*
+!/Reference/Yjs/README.md
 !/Reference/SourceDOC/
 
 # 本地工程原始快照；保留精选参考库

@@ -111,6 +111,11 @@
 | --- | --- | --- | --- | --- |
 | [openpencil](openpencil/) | 支持多 Agent 协作的 AI 原生矢量设计工具 | [ZSeven-W/openpencil](https://github.com/ZSeven-W/openpencil) | [参考说明](catalog/standalone/openpencil/README.md) | [AGENTS.md](openpencil/AGENTS.md) |
 
+## 待完成登记
+
+[Yjs 协作编辑参考](Yjs/README.md)包含四个可读源码项目和一个未恢复的 AFFiNE 仓库。
+该目录尚未纳入上述项目计数与 catalog；待 AFFiNE 恢复后完成登记。
+
 ## 阅读与恢复
 
 项目说明与上游 README 快照保存在 `catalog/`，随主仓库交付。
