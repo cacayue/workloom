@@ -1,16 +1,60 @@
-# 架构堆叠图
+# 架构图示
 
-本目录对应[目标架构总览](../README.md)。图中 PROPOSED 表示目标设计。
+[打开三图总览](index.html) · [返回目标架构](../README.md)
 
-- `stack-draft.html`：可编辑源，维护层、节点和标签。
-- `icons/`：构建所需的通用图标与来源清单。
-- [stack.html](stack.html)：内嵌图标与字体的离线页面。
-- [stack.png](stack.png)、[stack-dark.png](stack-dark.png)：从页面导出的预览。
+三张图描述目标设计，不表示产品已经实现。
 
-图是逻辑分层，不表达每条 API 调用或独立进程。
-三种数据的写入职责由[协作专题](../collaboration.md)解释。
+| 图示 | 解决的问题 | 可编辑源 | 查看与导出 |
+| --- | --- | --- | --- |
+| 研发流程图 | 路由、授权、执行、恢复与验收如何衔接 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
+| 协作泳道图 | 谁确认规则、谁执行、谁记录、谁验收 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
+| 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
 
-## 更新方法
+总览页面源文件为 [index.md](index.md)。
+流程含义由[原生研发核心](../runtime-and-providers.md)维护。
+泳道含义由[协作专题](../collaboration.md)维护。
+堆叠图的层次职责由[架构总览](../README.md)维护。
+
+## 阅读约定
+
+- 流程图的菱形表示条件分支。
+- 流程图的虚线表示有条件的后续动作。
+- 泳道的四列表示责任边界，编号表示交接顺序。
+- 泳道展示正常交接；流程图补充失败、停止与未知结果的处理。
+- 堆叠图表示逻辑分层，不表示五组微服务或每条 API 调用。
+
+泳道使用 Mermaid `block-beta` 固定列布局。
+此布局避免自动排列把参与者和交接顺序打乱。
+语法依据见 [Mermaid Block 文档](https://mermaid.js.org/syntax/block.html)。
+导出已在 Mermaid CLI 12.2.0 / Mermaid 11.17.2 下检查。
+不支持该语法的 Markdown 阅读器可直接打开 SVG 或 PNG。
+
+## 更新流程图与泳道图
+
+1. 修改对应 `.mmd` 原生源。
+2. 将 `VISUAL_ANSWER_ROOT` 指向已准备的 visual-answer Skill。
+3. 在仓库根目录运行导出命令。
+
+```bash
+node "$VISUAL_ANSWER_ROOT/runtime/diagrams/render.mjs" mermaid \
+  docs/architecture/diagrams/delivery-flow.mmd \
+  docs/architecture/diagrams/delivery-flow \
+  --browser /usr/bin/google-chrome --overwrite
+
+node "$VISUAL_ANSWER_ROOT/runtime/diagrams/render.mjs" mermaid \
+  docs/architecture/diagrams/collaboration-swimlane.mmd \
+  docs/architecture/diagrams/collaboration-swimlane \
+  --browser /usr/bin/google-chrome --overwrite
+```
+
+4. 检查标签、箭头、责任边界和异常分支。
+5. 同步所属正文和总览页面。
+6. 将机器路径渲染报告留在本地证据目录。
+
+`--overwrite` 只用于重新生成本人维护的派生文件。
+渲染报告成功不等于视觉检查通过。
+
+## 更新架构堆叠图
 
 1. 修改 `stack-draft.html`。
 2. 在仓库根目录构建页面。
@@ -28,8 +72,25 @@ python3 .agents/skills/visual-answer/runtime/stack/scripts/build.py \
 5. 同步总览的图示说明。
 
 导出复用 visual-answer 的 Stack 模式。
-没有可用浏览器时保留页面，标注预览未验证，不自动安装依赖。
-
 图标是通用符号，不是品牌标识。
 模板许可见 [STACK-LICENSE](STACK-LICENSE)。
 字体许可见 [Geist](OFL-Geist.txt) 与 [JetBrains Mono](OFL-JetBrainsMono.txt)。
+
+## 更新三图总览
+
+1. 修改 `index.md`。
+2. 使用 visual-answer 的 HTML CLI 构建页面。
+
+```bash
+AM_NO_UPDATE_CHECK=1 AM_HOME="$PWD/.local/issue-4/am-state" \
+node .agents/skills/visual-answer/runtime/html/scripts/am.mjs render \
+  docs/architecture/diagrams/index.md --no-open \
+  -o docs/architecture/diagrams/index.html
+```
+
+3. 保留图示完整比例，不裁掉流程节点。
+4. 检查本地图片与链接。
+5. 使用宿主预览检查实际呈现。
+
+输出保持本地，不自动打开浏览器或安装依赖。
+迁移宿主时重新确认浏览器路径与渲染依赖。

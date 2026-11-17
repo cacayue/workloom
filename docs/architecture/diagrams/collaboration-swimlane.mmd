@@ -1,0 +1,75 @@
+---
+title: Workloom 目标协作 · 从评论到版本验收
+config:
+  theme: base
+  themeVariables:
+    primaryColor: '#ffffff'
+    primaryBorderColor: '#64748b'
+    primaryTextColor: '#172033'
+    lineColor: '#64748b'
+    fontSize: 18px
+---
+block-beta
+  columns 4
+  block:Human
+    columns 1
+    H0["人<br/>需求方 / 审查者"]
+    H1["01 发起评论<br/>定位设计节点"]
+    space
+    H2["04 批准规则<br/>绑定规则版本"]
+    space:2
+    H3["07 确认设计<br/>绑定设计版本"]
+    space:4
+    H4["14 审查指定版本<br/>通过 / 退回"]
+  end
+  block:Host
+    columns 1
+    W0["Workloom Host<br/>协调 / 校验 / 留痕"]
+    W1["02 保存评论<br/>绑定任务与锚点"]
+    space:5
+    W2["08 校验版本与授权<br/>不满足则阻断"]
+    space:2
+    W3["13 保存成果与审计<br/>关联决定与证据"]
+    W4["15 保存验收结论<br/>按权限处置评论"]
+  end
+  block:Agents
+    columns 1
+    A0["Agent<br/>提议 / 实施 / 检查"]
+    space
+    A1["03 业务 Agent<br/>提交规则建议"]
+    space
+    A2["05 设计 Agent<br/>按规则修改设计"]
+    space:2
+    A3["09 开发 Agent<br/>引用批准版本实施"]
+    A4["11 验证 Agent<br/>执行获准检查"]
+    space:3
+  end
+  block:Tools
+    columns 1
+    T0["工具与成果<br/>文档 / 代码 / 证据"]
+    space:4
+    T1["06 设计文档<br/>保存新 Revision"]
+    space
+    T2["10 独立 worktree<br/>保存代码候选"]
+    space
+    T3["12 检查结果<br/>绑定代码版本"]
+    space:2
+  end
+  H1 --> W1
+  W1 --> A1
+  A1 --> H2
+  H2 --> A2
+  A2 --> T1
+  T1 --> H3
+  H3 --> W2
+  W2 --> A3
+  A3 --> T2
+  T2 --> A4
+  A4 --> T3
+  T3 --> W3
+  W3 --> H4
+  H4 --> W4
+  style Human fill:#eff6ff,stroke:#60a5fa
+  style Host fill:#fff7ed,stroke:#fb923c
+  style Agents fill:#f5f3ff,stroke:#a78bfa
+  style Tools fill:#f0fdf4,stroke:#4ade80

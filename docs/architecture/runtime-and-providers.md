@@ -43,6 +43,23 @@ rd-harness 的价值不只是 Skill 文本。它已经区分路由、合同、�
 STANDARD 保留 PM、UI、Contract、Plan、Review、Develop、Accept 的按需路由。
 Release 仍需单独授权。
 
+### 研发流程图
+
+![目标研发流程：三种路由汇入授权检查，执行结果进入恢复、对账或验收](diagrams/delivery-flow.png)
+
+[放大 SVG](diagrams/delivery-flow.svg) · [Mermaid 源](diagrams/delivery-flow.mmd) · [三图总览](diagrams/index.html)
+
+Agent 提议路由，Host 校验适用条件。
+直接验证不授予修复权限；STANDARD 各阶段按需进入。
+图中的确认只检查当前范围要求的确认，不增加全流程前置条件。
+汇合处展示执行前检查；准备阶段的工具动作仍须逐项校验权限。
+正常返回表示执行有确定结果，不表示检查通过或任务已验收。
+失败或停止后保存成果与检查点，恢复前重新校验授权。
+副作用结果未知时先对账；未查明时保持未知，不盲目重做。
+验收不通过时记录缺口，获准后再进入路由。
+验收通过不自动发布，也不自动关闭 GitHub Issue。
+虚线表示有条件的后续动作，不是必经阶段。
+
 ## 三层分工
 
 **Skill** 提供分析方法、提示模板与检查清单。

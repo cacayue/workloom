@@ -24,6 +24,18 @@
 UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbench/README.md)维护。
 架构不复制尺寸和 tokens，也不修改已接受的设计原件。
 
+## 用三张图阅读架构
+
+[打开图示总览](diagrams/index.html)。三张图都描述目标设计。
+
+| 图示 | 阅读重点 | 所属正文 |
+| --- | --- | --- |
+| [研发流程图](diagrams/delivery-flow.svg) | 三种路由、授权、失败恢复与验收 | [原生研发核心](runtime-and-providers.md) |
+| [协作泳道图](diagrams/collaboration-swimlane.svg) | 人、Host、Agent、工具之间的版本化交接 | [协作与审计](collaboration.md) |
+| [架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
+
+可编辑源、PNG 和重建方法见[图示目录](diagrams/README.md)。
+
 ## 系统边界与架构堆叠
 
 ![Workloom 目标架构：双布局前端、Host 接入、原生核心、能力端口与持久化](diagrams/stack.png)
