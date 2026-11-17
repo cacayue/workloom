@@ -1,6 +1,6 @@
 # 任务材料
 
-按 Issue 编号建立 issue-N。当前任务：[目录治理 #1](issue-1/README.md)。README 只导航；proposal.md 保存当前讨论；plan.md 保存实施与验证步骤；review.md、verification.md 按需要建立。
+按 Issue 编号建立 issue-N。任务入口：[目录治理 #1](issue-1/README.md)、[工作台 UI #2](issue-2/README.md)。README 只导航；proposal.md 保存当前讨论；plan.md 保存实施与验证步骤；review.md、verification.md 按需要建立。
 
 ## 维护边界
 
