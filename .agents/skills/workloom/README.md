@@ -10,6 +10,6 @@
 
 修弹窗焦点并验证走前端；只补回归用例走测试。产物缺静态资源走构建；正确产物未在目标环境生效走部署。刷新后重复启动 Run，先看客户端是否重发，再检查 Host 是否重复派发。跨层变更沿同一契约检查两端。
 
-开发写入先绑定[本仓 Issue](../../../docs/handbook/workflows/issue-driven-development.md)。按目标包核对版本与脚本；缺少产品入口时记录缺项，不猜 API 或安装依赖。查资料不改变执行权限。纯 Git、Issue 管理和发布操作按[交付任务路由](../../AGENTS.md#交付任务路由)执行。
+开发写入先绑定[本仓 Issue](../../../docs/handbook/workflows/issue-driven-development.md)。按目标包核对版本与脚本；缺少产品入口时记录缺项，不猜 API 或安装依赖。查资料不改变执行权限。纯 Git、Issue 管理和发布操作按[交付操作](../delivery-operations/README.md)执行。
 
 [离线规范](resources/standards/README.md)与[版本及来源](resources/sources.md)由各入口共享。

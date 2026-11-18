@@ -1,6 +1,0 @@
-interface:
-  display_name: "RD Harness PM"
-  short_description: "Build PM skeletons and materialized product facts"
-  default_prompt: "Use $rd-harness-pm to create or materialize the product facts for this initiative."
-policy:
-  allow_implicit_invocation: true

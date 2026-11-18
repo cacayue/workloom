@@ -10,7 +10,7 @@ Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
 
 Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
-Read [Project Adapter](../PROJECT_ADAPTER.md) before starting. It defines the OpenSpec Change and RD Initiative sources that replace this skill's default issue-tracker lookup.
+Read [Project Adapter](../PROJECT_ADAPTER.md) before starting. Use the current Issue and its accepted scope as the review contract.
 
 ## Process
 
@@ -24,13 +24,7 @@ Before going further, confirm the fixed point resolves (`git rev-parse <fixed-po
 
 ### 2. Identify the spec source
 
-Look for the originating specification, in this order:
-
-1. The OpenSpec Change identified by `planRef`, including its proposal, specs, and tasks.
-2. The RD Initiative stage result identified by the provided Initiative ID and stage.
-3. A path the user passed as an argument.
-4. A repository source-of-truth document matching the change identifier or branch.
-5. If no source can be resolved, ask the user for its `planRef`, Initiative ID, or specification path. The **Spec** sub-agent reports `NEEDS_CONTEXT` until one is available.
+Read the active Issue and the accepted specification or plan it links. When the user supplies a source explicitly, compare it with the Issue scope. If the specification cannot be resolved, report `NEEDS_CONTEXT` for the Spec axis and continue the Standards review.
 
 ### 3. Identify the standards sources
 

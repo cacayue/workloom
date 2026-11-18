@@ -1,4 +1,0 @@
-interface:
-  display_name: "Business Flow Test"
-  short_description: "Verify business flows before acceptance"
-  default_prompt: "Use $business-flow-test to verify this existing business flow and record scoped evidence."

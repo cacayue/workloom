@@ -25,4 +25,4 @@ description: 盘点、复用或按授权创建 Git worktree。用于确认任务
 
 记录 Issue、路径、分支、HEAD、基线、未提交差量及归属。按需附 PR 状态。盘点结论不授予清理权限；实际清理转到 [clean-branches-and-worktrees](../clean-branches-and-worktrees/SKILL.md)。
 
-参考：[Superpowers 的创建前检查](https://github.com/obra/superpowers/blob/22f0b463e7a5e579904dd6211a520321035526f7/skills/using-git-worktrees/SKILL.md) · [gstack 的盘点字段](../../gstack/bin/gstack-worktree-audit)。盘点步骤不调用该脚本。
+参考：[Superpowers 的创建前检查](https://github.com/obra/superpowers/blob/22f0b463e7a5e579904dd6211a520321035526f7/skills/using-git-worktrees/SKILL.md)。

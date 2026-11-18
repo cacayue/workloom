@@ -5,11 +5,11 @@ description: Grill the user relentlessly about a plan, decision, or idea. Use wh
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
-When the discussion belongs to an RD Initiative, read [Project Adapter](../PROJECT_ADAPTER.md) and the current Initiative decisions before opening the frontier. Resolve applicable confirmation from the decision log/active view; a draft document status is not the current authorization.
+Read [Project Adapter](../PROJECT_ADAPTER.md) and check the active Issue and applicable decisions before opening the frontier. A draft document status is not the current authorization.
 
 Before opening the frontier, classify every item as `CODE_FACT`, `ENGINEERING_CHOICE`, or `BUSINESS_OR_ARCHITECTURE_DECISION`:
 
-- `CODE_FACT`: inspect the repository or assigned source. Capture the file, symbol or heading, real call chain, command, and observed result. Delegate a bounded read-only Scout investigation with a fresh context window for independent paths.
+- `CODE_FACT`: inspect the repository or assigned source. Capture the file, symbol or heading, real call chain, command, and observed result. Use a bounded read-only investigation; delegate only when the current request and host permit it.
 - `ENGINEERING_CHOICE`: investigate existing project patterns and propose the smallest suitable implementation. Present the reusable implementation, project norm/version, alternatives, recommendation, impact, and observable verification for Human confirmation.
 - `BUSINESS_OR_ARCHITECTURE_DECISION`: show the evidence, alternatives, impact, and decision owner. Ask the Human owner and wait for the controlled decision before dependent work.
 

@@ -1,4 +1,0 @@
-interface:
-  display_name: "66Cafe OpenApiV1 Callback Transition"
-  short_description: "Mock orders and prepare explicitly requested FRPC tunnels"
-  default_prompt: "Use $66cafe-openapi-v1-mock-transition to update the specified order status over the current HTTP route, verify callback processing and fulfillment state, and deliver a report with manual test steps. For explicit FRPC preparation requests, use the dedicated tunnel workflow without mutating orders."

@@ -5,18 +5,7 @@ description: Build and sharpen a project's domain model. Use when discussing cod
 
 # Domain Modeling
 
-Actively build and sharpen the project's domain model as you design. This is the *active* discipline: challenging terms, inventing edge-case scenarios, and recording the glossary and decisions when they crystallise. Read [Project Adapter](../PROJECT_ADAPTER.md) before execution; it identifies the Handbook glossary, Decisions corpus, Initiative facts, and Change artifacts used by this project.
-
-## Project sources
-
-| Subject | Canonical source |
-| --- | --- |
-| Domain terminology | `docs2/product/glossary.md` |
-| Long-lived architecture decision | `.agents/notes/decisions/` |
-| Initiative-specific decision | `.gos/rd/initiatives/<initiative-id>/decisions.jsonl` |
-| Change specification and tasks | `.gos/rd/aidlc-docs/manifest.json` |
-
-Read the adapter and the relevant source before changing a term or recording a decision. Preserve the existing format and route documents through the Handbook rules.
+Actively build and sharpen the project's domain model as you design. This is the *active* discipline: challenging terms, inventing edge-case scenarios, and recording the glossary and decisions when they crystallise. Read [Project Adapter](../PROJECT_ADAPTER.md) before execution; it maps terminology, decisions, and the current Issue to their owning documents.
 
 ## During the session
 
@@ -38,7 +27,7 @@ When the user states how something works, check whether the code agrees. If you 
 
 ### Update the Handbook glossary inline
 
-When a term is resolved, update `docs2/product/glossary.md` right there. Don't batch these up: capture them as they happen. Use the integration rules in [CONTEXT-FORMAT.md](./CONTEXT-FORMAT.md).
+When a term is resolved, use [CONTEXT-FORMAT.md](./CONTEXT-FORMAT.md) to update its owning document within the current write authorization.
 
 The Handbook glossary contains canonical language, not implementation notes, a scratch pad, or decision rationale.
 
@@ -50,4 +39,4 @@ Only offer to create an ADR when all three are true:
 2. **Surprising without context**: a future reader will wonder "why did they do it this way?"
 3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
 
-If all three are present, select the adapter's Initiative record or the Decisions corpus according to the decision's scope. Use [ADR-FORMAT.md](./ADR-FORMAT.md) for project placement and format.
+If all three are present, choose the active Issue or architecture decision record according to scope. Use [ADR-FORMAT.md](./ADR-FORMAT.md) for project placement and format.

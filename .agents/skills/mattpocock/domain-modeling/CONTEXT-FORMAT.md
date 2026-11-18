@@ -1,6 +1,6 @@
 # Handbook Glossary Integration
 
-Read [Project Adapter](../PROJECT_ADAPTER.md) and `docs2/doc-map.yml` before changing terminology. The canonical glossary is `docs2/product/glossary.md`.
+Read [Project Adapter](../PROJECT_ADAPTER.md) to locate the document that owns the term. Preserve the existing structure and update only the accepted meaning.
 
 ## Update rules
 
@@ -10,6 +10,4 @@ Read [Project Adapter](../PROJECT_ADAPTER.md) and `docs2/doc-map.yml` before cha
 - Record implementation detail and decision rationale in their appropriate sources instead of the glossary.
 - When a term has separate meanings across bounded business contexts, describe the context in its definition or usage column.
 
-## Initiative context
-
-For an RD Initiative, capture its temporary terminology and unresolved ambiguity in that Initiative's stage artifacts. Promote stable, project-wide language to the Handbook glossary after the term is explicitly resolved.
+Keep temporary terms and unresolved meanings in the active Issue or discussion document.

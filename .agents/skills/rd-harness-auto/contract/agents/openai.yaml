@@ -1,6 +1,0 @@
-interface:
-  display_name: "RD Harness Contract"
-  short_description: "Define Delivery Slice contracts and governed Test Intents"
-  default_prompt: "Use $rd-harness-contract to define the Contract Batch and Test Intents for this Delivery Slice."
-policy:
-  allow_implicit_invocation: true

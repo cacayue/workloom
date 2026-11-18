@@ -1,34 +1,13 @@
 ---
 name: skills-index-updater
-description: Update `.agents/skills/CATALOG.md` by scanning repo-local `.agents/skills/**/SKILL.md`, then refreshing the skills table with deduplicated skill names.
+description: Keep the Workloom skill catalog and source index consistent with the project skill files.
 ---
 
-# Skills Index Updater
+# Update the Workloom skill indexes
 
-Update the skills table in `.agents/skills/CATALOG.md` to include repo-local callable skills from `.agents/skills/**/SKILL.md`.
+1. Enumerate project `SKILL.md` files in the current Git candidate under `.agents/skills/`. Include explicitly selected new files. Exclude retired files, ignored local state, dependencies, and test or evaluation copies.
+2. Read `name` and `description` from frontmatter. Update [CATALOG](../CATALOG.md) by purpose. Give each skill name one row. If a name has multiple intentional entry points, list and explain each one in that row.
+3. Update [SKILLS_INDEX](../SKILLS_INDEX.md) for affected task routes and source records. Keep pinned sources and licenses for retained work. Move historical sources to the reference index or cite their Git revision; do not list them as active.
+4. Resolve each local link from its Markdown file. Check that every catalog entry exists and every intended project skill is covered. Host loading and behavior are separate checks; use a fresh session when testing discovery.
 
-## Workflow
-
-1. **List skill files**
-   - `.agents/skills`: all `**/SKILL.md` files that correspond to callable repo-local skills
-
-2. **Extract information for each skill**
-   - **Skill**: use frontmatter `name:`
-   - **Purpose**: use frontmatter `description:`
-   - **Output**: use `Unspecified` unless the skill explicitly documents a stable output
-   - **Deduplication**: merge rows by frontmatter `name:`; when one skill has multiple valid paths, list all paths in the same row instead of creating duplicate rows
-
-3. **Update table in `.agents/skills/CATALOG.md`**
-   - Columns: `Skill | Purpose | Output | Path`
-   - `Path` must be a Markdown link to the skill file
-   - Order: sort by `Skill` name
-
-4. **Preservation rules**
-   - Do not remove existing skills unless the file is missing
-   - Keep ASCII-only edits unless source text uses non-ASCII
-   - Preserve the existing thematic sections in the index
-   - Generated host aliases (for example gstack flat distribution paths) should share a row with the same underlying skill name rather than becoming a second skill entry
-
-## Usage
-
-When asked to refresh skills index, add missing skills, or sync paths, invoke this skill.
+Workloom does not generate a local allowlist for these indexes.

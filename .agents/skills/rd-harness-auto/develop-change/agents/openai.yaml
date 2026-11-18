@@ -1,6 +1,0 @@
-interface:
-  display_name: "RD Harness Develop Change"
-  short_description: "Implement and complete verification before acceptance"
-  default_prompt: "Use $rd-harness-develop-change to implement this authorized Change and record its evidence."
-policy:
-  allow_implicit_invocation: true

@@ -1,6 +1,0 @@
-interface:
-  display_name: "RD Harness Accept Change"
-  short_description: "Review completed verification and prepare acceptance"
-  default_prompt: "Use $rd-harness-accept-change to reconcile this Change and its completed verification package; use an independent review only when the shared trigger applies."
-policy:
-  allow_implicit_invocation: true

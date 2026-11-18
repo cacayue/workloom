@@ -8,3 +8,4 @@
 - 写实施计划、任务拆解、README 或系统提示词：读 [技术写作](handbook/standards/engineering-and-writing.md#技术写作)。
 
 进入有独立规则的子目录时，继续读取该目录的 `AGENTS.md`。
+架构变更同步检查 [Workloom 技能](../.agents/skills/workloom/README.md) 的引用。

@@ -29,7 +29,7 @@ Skill 定义专业方法，工作台提供对应界面。
 
 - 默认装配一组能力，减少手工启动和连接步骤。
 - 通过插件替换工具，不绑定单一项目管理后端。
-- 在标准工作台复用 rd-harness 方法，不让普通任务继承完整流程。
+- 标准工作台按需借鉴 [RD Harness 方法](SourceProject/skills/rd-harness-auto.source.md)，不加载旧仓工作流。
 - 将 Codex、Pi 作为候选执行器，具体接入方式仍需验证。
 
 ## 阅读入口
@@ -46,7 +46,7 @@ Skill 定义专业方法，工作台提供对应界面。
 | [参考项目说明](Reference/catalog/) | 可随仓库保存的项目摘要 |
 | [软件工程参考库](SourceProject/README.md) | 提炼的流程、规范、工具与案例 |
 
-`Design/` 保留只读设计参考；当前产品设计使用 `ui-design/`。`.agents/skills/` 是当前工作区的活动技能库。
+`Design/` 保留只读设计参考；当前产品设计使用 `ui-design/`。[活动技能库](.agents/skills/README.md) 提供 Workloom 开发、交付和通用方法入口。
 仓库包含活动技能库、设计参考文档与精选工程参考库。
 这些资料和技能不等同于已发布的产品能力。
 

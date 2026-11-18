@@ -28,4 +28,16 @@
 - [原 allowlist JSON](original/local-skill-allowlist.json)
 
 以上 allowlist 只反映来源版本，不控制本项目宿主。
+
+## Workloom 活动库退役记录
+
+Workloom 在 [Issue #19](https://github.com/cacayue/workloom/issues/19) 将旧仓执行链和低频套件移出活动技能库。RD Harness 按上表的阅读副本查阅；标准工作台可以借鉴其阶段与交付方法，不执行该副本或旧仓命令。
+
+需要查阅退役技能的原文件、许可或本地适配时，从 Workloom 基线 `17520bb655f2099fde11498772e4e4a73b4a1ad3` 读取。例如：
+
+```bash
+git show 17520bb:.agents/skills/openspec/openspec-explore/SKILL.md
+```
+
+按需重新采用时，先核对实际消费者、维护来源和运行条件。不要恢复整套旧仓规则。
 需要启用参考技能时，另走当前宿主的技能维护流程。

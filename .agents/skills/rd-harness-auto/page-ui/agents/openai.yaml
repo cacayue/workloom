@@ -1,4 +1,0 @@
-interface:
-  display_name: "RD Harness Page UI"
-  short_description: "Diagnose and repair existing page UI from screenshots"
-  default_prompt: "Use $rd-harness-page-ui to diagnose a screenshot-based page UI problem, choose a Pen preview or direct fix, and verify it in the browser or through human review."

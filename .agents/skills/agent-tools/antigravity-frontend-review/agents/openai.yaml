@@ -1,4 +1,0 @@
-interface:
-  display_name: "Antigravity Frontend Review"
-  short_description: "Structured read-only Vue/Vben review via Antigravity with sanitized evidence"
-  default_prompt: "Use $antigravity-frontend-review with gemini-3.8-flash-high to run an isolated, read-only evidence review of the target Vue/Vben scope, then route ResultEnvelope findings through primary verification."

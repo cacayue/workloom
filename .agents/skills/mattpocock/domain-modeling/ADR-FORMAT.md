@@ -1,13 +1,6 @@
 # Decision Record Integration
 
-Read [Project Adapter](../PROJECT_ADAPTER.md) before recording a decision. This project stores long-lived architecture decisions in `.agents/notes/decisions/` and Initiative-scoped decisions in `.gos/rd/initiatives/<initiative-id>/decisions.jsonl`.
-
-## Placement
-
-- Use the Initiative record when the decision governs a current RD stage, its scope, evidence, or recovery path.
-- Use `.agents/notes/decisions/` when the decision is long-lived, project-wide, and needs durable human-readable context.
-- Follow `.agents/notes/README.md` for topic placement, approval references and precise amendments; retain historical decisions in `docs/02-decisions/`.
-- Route documentation changes through `docs2/AGENTS.md` and the Handbook map before editing.
+Read [Project Adapter](../PROJECT_ADAPTER.md) before recording a decision. Use the current Issue for task-local choices, and the architecture decision directory only for durable decisions that meet the criteria below. Follow the document rules and preserve prior decision identity and approvals.
 
 ## Record shape
 

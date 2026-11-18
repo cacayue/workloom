@@ -31,12 +31,12 @@ description: Assess structural code smells for refactoring, maintainability inve
 3. 需要 Fowler 风格知识映射时，读取 `references/smells.md`。
 4. 先收集证据，再命名坏味道；不要先贴标签。
 5. 输出对话摘要。
-6. 默认将结论和证据引用写入原 Issue、Plan 或交接。用户要求专项报告时，沿 [产物卫生规范](../../../../docs2/handbook/standards/repository-artifact-hygiene.md) 使用 `test-reports/code-quality/<run-id>/`，并由原任务引用；不为一次扫描另建 latest 副本或索引。纯只读分析输出对话即可，仓库写入继续遵守 Issue-first。
+6. 默认将结论和证据引用写入原 Issue、Plan 或交接。需保存独立证据时，按 [目录职责](../../../../docs/handbook/repository-layout.md) 归档，由原 Issue 引用。纯只读分析输出对话即可，仓库写入继续遵守 Issue-first。
 
 ## 目录扫描规则
 
 - 仅扫描任务相关目录。脚本递归枚举，默认最多收集 30 个候选文件；实际范围以输出文件清单为准。
-- 目录模式仅纳入 `.js .ts .tsx .jsx .py .java .kt .go .rs .json .yml .yaml`；`.cs`、`.vue` 未纳入。ABP/Vue 目标直接核查源码、调用方和已有测试，报告脚本未覆盖的范围；无此证据时保持 `Not inspected`。
+- 目录模式仅纳入 `.js .ts .tsx .jsx .py .java .kt .go .rs .json .yml .yaml`；`.cs`、`.vue` 未纳入。未支持的类型直接核查源码、调用方和测试；未检查则保留 `Not inspected`。
 - 脚本只统计行数和正则匹配形状，不提供语言语义或跨文件分析。显式传入 `.cs`、`.vue` 文件得到的统计也不能证明语义覆盖。
 - 脚本跳过 `node_modules/`、`.git/`、`dist/`、`build/`、`coverage/`。选择输入时另行排除锁文件、二进制和生成产物，不能假定脚本已完成这些过滤。
 - `coverage_mode: full` 仅表示脚本候选扩展名在数量限制内的枚举结果；不包含被排除的文件，也不证明目录完整审查。达到限制时保留 `sampled`，另列人工核查和未检查范围。

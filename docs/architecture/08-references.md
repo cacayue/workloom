@@ -69,7 +69,7 @@ Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选�
 | [Matt skills](../../Reference/catalog/agent-skills/matt-skills/README.md) | 单一事实源、按需读取、职责分离；不强制复杂规格 |
 | [Addy skills](../../Reference/catalog/agent-skills/addy-agent-skills/README.md) | 原因、取舍与漂移检查；不直接套用全部 ADR 生命周期 |
 | [Superpowers](../../Reference/catalog/agent-skills/superpowers/README.md) | 设计到执行的交接；不引入知识审批流程 |
-| [rd-harness](../../.agents/skills/rd-harness-auto/SKILL.md) | 标准工作台复用；轻量方法与其重型合同隔离 |
+| [RD Harness 阅读副本](../../SourceProject/skills/rd-harness-auto.source.md) | 标准工作台的方法参考；不加载旧仓执行入口，轻量方法与其重型合同隔离 |
 | [Obsidian 反向链接](https://obsidian.md/help/plugins/backlinks) | 正向引用派生反向导航；名称提及仅为建议 |
 | [Obsidian 属性](https://obsidian.md/help/properties) | 按需结构化类型、别名与适用范围，不要求全库迁移 |
 | [Obsidian 标签](https://obsidian.md/help/tags) | 横向主题聚合，不代替正式对象关系 |

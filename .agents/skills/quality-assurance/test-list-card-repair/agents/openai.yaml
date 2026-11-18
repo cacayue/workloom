@@ -1,4 +1,0 @@
-interface:
-  display_name: "Test List Card Repair"
-  short_description: "修复 docs2/testing/cards 任务卡"
-  default_prompt: "Use $test-list-card-repair to repair docs2/testing/cards cards against current code, real API evidence, and Agent Task Card standards."

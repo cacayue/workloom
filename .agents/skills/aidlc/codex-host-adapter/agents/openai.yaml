@@ -1,6 +1,0 @@
-interface:
-  display_name: "AIDLC Codex Host Adapter"
-  short_description: "Run AIDLC through repository Codex host contracts"
-  default_prompt: "Use $aidlc-codex-host-adapter for one authorized AIDLC Initiative."
-policy:
-  allow_implicit_invocation: false

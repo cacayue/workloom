@@ -85,27 +85,14 @@ CONSTITUTION / AGENTS
   -> reports and prior summaries
 ```
 
-For this repo, start with these locations when relevant:
+For Workloom, start from the active Issue and its acceptance criteria. Then follow the
+[repository layout](../../../../docs/handbook/repository-layout.md) to the governing
+product or architecture document, the applicable decision, the task materials,
+and the actual implementation and evidence. Historical specifications stay in their
+source scope. When an implementation or a check does not exist, record that gap.
 
-- `docs2/doc-map.yml`
-- `docs2/corpus/`
-- `docs2/references/specifications/`
-- `docs2/references/openspec-history.md`
-- `docs2/plans/2026-11-07-directory-retirement/` (old-path lookup)
-- `.gos/rd/aidlc-docs/manifest.json` (active and archived AIDLC refs)
-- `docs2/testing/cards/`
-- `PROGRESS.md`
-- `.gos/` and run-scoped evidence under `.gos/runs/`
-- `src/backend/`, `src/web/`, and test projects touched by the target
-
-Use commands that produce reproducible evidence:
-
-```powershell
-git status --short
-git log --oneline --decorate -n 30
-git diff --stat
-rg "<goal|story|change|domain keyword>" docs2 src .gos PROGRESS.md
-```
+Use `git status --short`, `git log` and `git diff` to pin the candidate. Inspect
+only the paths and checks that can answer the acceptance question.
 
 When the task involves code edits later, run the repo-required impact and validation tools for that edit phase. For review-only work, record the symbols and paths inspected.
 
