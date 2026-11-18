@@ -28,7 +28,7 @@ Issue 正文维护当前任务合同和进度。Issue 评论保留决定及审�
 4. 宿主管理工作区时，使用宿主入口。不要另建未绑定到宿主的 checkout。
 5. 使用仓库内目录时，先确认目标路径已被忽略。不要为创建 worktree 顺手修改忽略规则。
 
-Workloom 不设固定目录或分支前缀。创建后回读路径、分支和 HEAD。保留其他 owner 的未提交改动。详情见 [worktree-management](../../../.agents/skills/delivery-operations/worktree-management/SKILL.md)。
+Workloom 的任务 worktree 放在主工作区根目录的 `.worktrees/` 下，默认从 `dev` 创建任务分支；任务合同可指定其他起点。分支前缀不作固定要求。创建后回读路径、分支和 HEAD。保留其他 owner 的未提交改动。详情见 [worktree-management](../../../.agents/skills/delivery-operations/worktree-management/SKILL.md)。
 
 ## 按复杂度实施
 
