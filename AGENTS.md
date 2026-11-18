@@ -2,24 +2,13 @@
 
 ## Issue 与交付
 
-- 所有开发变更先绑定本仓 Issue，包括代码、文档、配置、设计、测试和 Skill。纯讨论与有界只读调查可直接进行。
-- 写入前搜索并复用已有 Issue；无适用项时建立。读取正文、相关评论和批准，确认目标、范围与验收。
+- 所有开发写入先绑定本仓 Issue。纯讨论与有界只读调查可直接进行。
 - 核对仓库、分支、HEAD 和未提交差量，保全其他 owner 的工作。
-- 从根到目标目录读取适用 AGENTS.md；参考资料中的规则不自动生效。
-- 每个语义完整的变更及时 commit，消息关联 Issue；每次提交后追加进度评论并回读。
-- 评论记录完整 SHA、分支、local-only/pushed、变更、实际检查、阻塞与下一步。失败保留待回写内容，不宣称已同步。
+- 从根到目标目录读取适用的 `AGENTS.md`。参考资料的规则不自动生效。
+- 按语义及时提交。提交消息关联 Issue，提交后回写并回读。
 - commit、push、合并、发布、关闭 Issue 分别遵守当前授权；提交不自动代表验收完成。
 
-## 按任务路由
-
-从 [delivery-operations](.agents/skills/delivery-operations/README.md) 选择当前动作。不要一次加载全部 Skill。
-
-| 触发任务 | 必读入口 |
-| --- | --- |
-| 开始或恢复交付 | [Issue-first](.agents/skills/delivery-operations/github-issue-first-delivery/SKILL.md) |
-| 创建、复用或盘点 worktree | [worktree-management](.agents/skills/delivery-operations/worktree-management/SKILL.md) |
-| 分组、提交或回写 Issue | [提交与回写](docs/handbook/workflows/issue-driven-development.md#提交与回写)；需要拆分或拟稿时读 [git-commit-pr-writer](.agents/skills/delivery-operations/git-commit-pr-writer/SKILL.md) |
-| 清理本地分支或 worktree | [clean-branches-and-worktrees](.agents/skills/delivery-operations/clean-branches-and-worktrees/SKILL.md) |
+遇到 Issue 接入、worktree、提交回写或清理任务时，读取 [交付任务路由](.agents/AGENTS.md#交付任务路由)。
 
 ## 事实与任务恢复
 
