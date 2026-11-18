@@ -1,6 +1,6 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 54 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 72 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
 更新日期：2026-11-18。
 
@@ -9,7 +9,7 @@
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
 | Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 7 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 13 | 给 Agent 装备工程流程、角色与技能的规则集 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 31 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 8 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 6 | 设计工具、设计系统与前端审美约束 |
@@ -43,9 +43,9 @@
 | [pi](agent-runtimes/pi/) | 极简可扩展的 Agent harness，用扩展与技能定制 | [earendil-works/pi](https://github.com/earendil-works/pi) | [参考说明](catalog/agent-runtimes/pi/README.md) | [AGENTS.md](agent-runtimes/pi/AGENTS.md) |
 | [t3code](agent-runtimes/t3code/) | 在本机运行编码 Agent 的统一界面，可跨设备审批 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | [参考说明](catalog/agent-runtimes/t3code/README.md) | [AGENTS.md](agent-runtimes/t3code/AGENTS.md) |
 
-## 编码技能与方法论（13）
+## 编码技能与方法论（31）
 
-给 Agent 装备工程流程、角色与技能的规则集。
+Agent 技能及其按需查阅的上游工程资料。
 
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
@@ -62,6 +62,24 @@
 | [ponytail](agent-skills/ponytail/) | 让 Agent 少写代码、一行解决问题的技能 | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | [参考说明](catalog/agent-skills/ponytail/README.md) | [AGENTS.md](agent-skills/ponytail/AGENTS.md) |
 | [superpowers](agent-skills/superpowers/) | 基于可组合技能的完整 Agent 软件开发方法论 | [obra/superpowers](https://github.com/obra/superpowers) | [参考说明](catalog/agent-skills/superpowers/README.md) | [AGENTS.md](agent-skills/superpowers/AGENTS.md) |
 | [vercel-agent-skills](agent-skills/vercel-agent-skills/) | Vercel 官方 Agent Skills 集合 | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | [参考说明](catalog/agent-skills/vercel-agent-skills/README.md) | [AGENTS.md](agent-skills/vercel-agent-skills/AGENTS.md) |
+| [vite-plus](agent-skills/vite-plus/) | Vite Plus 构建与测试命令 | [voidzero-dev/vite-plus](https://github.com/voidzero-dev/vite-plus) | [参考说明](catalog/agent-skills/vite-plus/README.md) | [AGENTS.md](agent-skills/vite-plus/AGENTS.md) |
+| [tanstack-router](agent-skills/tanstack-router/) | 类型安全路由与 React Router 技能 | [TanStack/router](https://github.com/TanStack/router) | [参考说明](catalog/agent-skills/tanstack-router/README.md) | [AGENTS.md](agent-skills/tanstack-router/AGENTS.md) |
+| [tailwindcss](agent-skills/tailwindcss/) | Tailwind 样式与主题变量 | [tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss) | [参考说明](catalog/agent-skills/tailwindcss/README.md) | — |
+| [base-ui](agent-skills/base-ui/) | 无样式可访问 React 控件 | [mui/base-ui](https://github.com/mui/base-ui) | [参考说明](catalog/agent-skills/base-ui/README.md) | [AGENTS.md](agent-skills/base-ui/AGENTS.md) |
+| [shadcn-ui](agent-skills/shadcn-ui/) | 项目本地控件与 shadcn 技能 | [shadcn-ui/ui](https://github.com/shadcn-ui/ui) | [参考说明](catalog/agent-skills/shadcn-ui/README.md) | — |
+| [cva](agent-skills/cva/) | 类型化样式变体 | [joe-bell/cva](https://github.com/joe-bell/cva) | [参考说明](catalog/agent-skills/cva/README.md) | [AGENTS.md](agent-skills/cva/AGENTS.md) |
+| [tailwind-merge](agent-skills/tailwind-merge/) | Tailwind 类名冲突合并 | [dcastil/tailwind-merge](https://github.com/dcastil/tailwind-merge) | [参考说明](catalog/agent-skills/tailwind-merge/README.md) | [AGENTS.md](agent-skills/tailwind-merge/AGENTS.md) |
+| [lucide](agent-skills/lucide/) | 图标与 React 组件 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | [参考说明](catalog/agent-skills/lucide/README.md) | — |
+| [zustand](agent-skills/zustand/) | React 外部状态与选择器 | [pmndrs/zustand](https://github.com/pmndrs/zustand) | [参考说明](catalog/agent-skills/zustand/README.md) | — |
+| [effect-smol](agent-skills/effect-smol/) | Effect 4 与 React Atom 绑定 | [Effect-TS/effect-smol](https://github.com/Effect-TS/effect-smol) | [参考说明](catalog/agent-skills/effect-smol/README.md) | [AGENTS.md](agent-skills/effect-smol/AGENTS.md) |
+| [tiptap](agent-skills/tiptap/) | 基于 ProseMirror 的编辑器与扩展 | [ueberdosis/tiptap](https://github.com/ueberdosis/tiptap) | [参考说明](catalog/agent-skills/tiptap/README.md) | [AGENTS.md](agent-skills/tiptap/AGENTS.md) |
+| [prosemirror](agent-skills/prosemirror/) | ProseMirror 官方指南与示例 | [ProseMirror/website](https://github.com/ProseMirror/website) | [参考说明](catalog/agent-skills/prosemirror/README.md) | — |
+| [react-markdown](agent-skills/react-markdown/) | 在 React 中渲染 Markdown | [remarkjs/react-markdown](https://github.com/remarkjs/react-markdown) | [参考说明](catalog/agent-skills/react-markdown/README.md) | — |
+| [remark-gfm](agent-skills/remark-gfm/) | GFM 语法扩展 | [remarkjs/remark-gfm](https://github.com/remarkjs/remark-gfm) | [参考说明](catalog/agent-skills/remark-gfm/README.md) | — |
+| [katex](agent-skills/katex/) | 数学公式排版 | [KaTeX/KaTeX](https://github.com/KaTeX/KaTeX) | [参考说明](catalog/agent-skills/katex/README.md) | — |
+| [playwright-cli](agent-skills/playwright-cli/) | Playwright 浏览器操作技能 | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | [参考说明](catalog/agent-skills/playwright-cli/README.md) | [AGENTS.md](agent-skills/playwright-cli/AGENTS.md) |
+| [react-docs](agent-skills/react-docs/) | React 官方文档与交互范例 | [reactjs/react.dev](https://github.com/reactjs/react.dev) | [参考说明](catalog/agent-skills/react-docs/README.md) | — |
+| [modern-web-guidance-src](agent-skills/modern-web-guidance-src/) | 现代 Web 平台指南的生成与维护来源 | [GoogleChrome/modern-web-guidance-src](https://github.com/GoogleChrome/modern-web-guidance-src) | [参考说明](catalog/agent-skills/modern-web-guidance-src/README.md) | [AGENTS.md](agent-skills/modern-web-guidance-src/AGENTS.md) |
 
 ## 记忆与知识管理（8）
 
