@@ -1,0 +1,10 @@
+{
+  "name": "workloom",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "typecheck": "pnpm -r run typecheck",
+    "build": "pnpm -r run build"
+  }
+}
