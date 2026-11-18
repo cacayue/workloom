@@ -4,22 +4,23 @@ theme: paper
 title: Workloom 架构阅读目录
 subtitle: 文档 00–08 · 图 01–03 · 目标设计
 ---
-按编号阅读总览与专题，按图号定位流程、泳道和分层。
+先读本机运行，再读个人版能力。专题编号保持稳定，多人协作最后阅读。
 本页描述目标设计，产品能力尚未实现。
 
-## A 文档 00–08 · 阅读顺序
+## A 从本机运行到多人协作
 
-| 编号 | 文档 |
-| --- | --- |
-| 00 | [架构总览](../README.md) |
-| 01 | [技术栈与构建边界](../01-technology-stack.md) |
-| 02 | [运行核心、可选研发流程与 Provider](../02-runtime-and-providers.md) |
-| 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) |
-| 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
-| 05 | [项目管理与本地迭代](../05-project-management.md) |
-| 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
-| 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
-| 08 | [参考采纳索引](../08-references.md) |
+| 优先级 | 编号 | 文档 |
+| --- | --- | --- |
+| 从这里开始 | 00 | [架构总览](../README.md) |
+| 先跑通本机 | 01 | [技术栈与构建边界](../01-technology-stack.md) |
+| 先跑通本机 | 02 | [运行核心、可选研发流程与 Provider](../02-runtime-and-providers.md) |
+| 先跑通本机 | 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) |
+| 完善个人版 | 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
+| 完善个人版 | 05 | [项目管理与本地迭代](../05-project-management.md) |
+| 按需增强 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
+| 最后做协作 | 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
+
+[参考采纳索引](../08-references.md)按需查阅，不属于实施阶段。
 
 [图 04–06 · 知识架构、资料维护与生命周期](knowledge.html)
 
