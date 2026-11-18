@@ -8,7 +8,7 @@
 
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
-| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
+| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
 | [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
 | [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) | 启动发现与统一生命周期 | 不引入 .NET、DLL 扫描或动态程序集加载 |
 | [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖声明、资源作用域和卸载清理 | 不引入 Cordis 容器、动态重装配或第二套完整运行循环 |
@@ -17,6 +17,8 @@
 | [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的能力协商 | 不替代任务协调或 MCP |
 
 T3 关键依据：
+[启动回合](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/client-runtime/src/state/threadCommands.ts#L308-L313)、
+[订阅 Thread](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/client-runtime/src/state/threads.ts#L1003-L1028)、
 [执行边界](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/overview.md)、
 [ProviderAdapter](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/provider-core/src/server/ProviderAdapter.ts)、
 [Provider 接入](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md)。
