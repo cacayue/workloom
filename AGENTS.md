@@ -14,7 +14,7 @@
 | Issue 接入、worktree、提交回写、Git 清理 | [交付任务路由](.agents/AGENTS.md#交付任务路由) |
 | 恢复任务、核对验收 | [Issue 驱动开发](docs/handbook/workflows/issue-driven-development.md#恢复任务) |
 | 改动实现、重构、写计划或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
-| Workloom 后端实现、审查或排障 | [workloom-dev](.agents/skills/workloom-dev/SKILL.md) |
+| Workloom 开发、测试、打包、部署与排障 | [workloom-dev](.agents/skills/workloom-dev/SKILL.md) |
 | 维护文档、设计或执行证据 | [文档](docs/AGENTS.md) · [UI 设计](ui-design/AGENTS.md) · [执行证据](artifacts/AGENTS.md) |
 | 维护 Skill、工具接入或策略 | [Agent 资产维护](.agents/AGENTS.md#agent-资产维护) |
 | 研究或维护参考资料 | [参考项目](Reference/AGENTS.md) · [工程参考库](SourceProject/AGENTS.md) |

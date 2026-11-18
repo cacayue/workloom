@@ -19,7 +19,7 @@
 | Skill | Purpose | Output | Path |
 | --- | --- | --- | --- |
 | 66cafe-dev | 为 66Cafe 的 C#/.NET/ABP 与 Vue/TypeScript/Ant Design Vue 开发提供知识、项目规范、真实示例和验证入口；按任务接入 CRUD、uni-app、高德地图与微信支付现有能力。用于编写业务代码、列表表单或查找项目开发用法。 | 开发知识、八项能力与验证路径 | [66cafe-dev: source](.agents/skills/66cafe-dev/SKILL.md) |
-| workloom-dev | 指引 Workloom 的 Node.js、TypeScript、Effect Host、HTTP/WebSocket、SQLite 与 Agent 驱动开发。 | 开发路由、版本查证和定向验证入口 | [workloom-dev: source](workloom-dev/SKILL.md) |
+| workloom-dev | 指引 Workloom 前后端开发、测试、打包和部署，按需查阅 UI、Host、数据与 Agent 协议规范。 | 开发路由、版本查证和定向验证入口 | [workloom-dev: source](workloom-dev/SKILL.md) |
 
 ## 1. 架构治理与事实抽取
 
