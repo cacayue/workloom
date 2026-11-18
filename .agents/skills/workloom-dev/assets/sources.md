@@ -21,11 +21,15 @@
 
 | 本地资料 | 维护来源 |
 | --- | --- |
-| [Node.js 24](nodejs.md) | Node.js 24 官方文档；退出流程参考 [Matteo Collina 的 Node 材料](../../../../Reference/catalog/agent-skills/mcollina-skills/README.md)，不采用其默认依赖 |
+| [Node.js 24](nodejs.md) | Node.js 24 官方文档与[本地 mcollina Node 专题](upstream/mcollina-node/upstream-SKILL.md)；不采用上游默认依赖 |
 | [SQLite 日常开发](sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
 | [Host 首跑范例](host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
 | [传输、驱动与工具](host-tooling.md) | Workloom 架构、T3 采纳索引、仓内 pnpm / Vitest Skill |
+
+### Node.js 上游快照
+
+[mcollina/skills 的 Node 入口](https://github.com/mcollina/skills/blob/c75d70dbfbe991d8cec42aeda0b64ff14fbb9ac7/skills/node/SKILL.md)固定在 `c75d70dbfbe991d8cec42aeda0b64ff14fbb9ac7`。入口原文以 [upstream-SKILL.md](upstream/mcollina-node/upstream-SKILL.md) 保存，保留它引用的全部 15 篇 `rules/*.md` 和[原 MIT 许可](upstream/mcollina-node/LICENSE.md)。只改入口文件名，正文和相对专题链接保持原样。未纳入安装描述、未被正文引用的可执行样例或其他上游 Skill。此快照不会注册为活动 Skill。
 
 ## GitHub 选材与适配
 

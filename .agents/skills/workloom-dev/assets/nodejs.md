@@ -12,4 +12,10 @@
 - 在 Linux 上处理 `SIGINT` 或 `SIGTERM` 时，注册监听器会移除对应信号的默认退出行为。沿现有运行入口等清理完成后退出；不要把异步清理挂到 `exit` 事件上。
 - 页面断开连接只结束页面订阅。显式停止与 Host 退出按[传输与执行器](host-tooling.md#传输与执行器)区分。不要因为重连就取消或再次启动回合。
 
+## 上游离线专题
+
+从 [mcollina Node Skill](upstream/mcollina-node/upstream-SKILL.md#how-to-use) 按需查阅 15 篇原文。流和背压看[流专题](upstream/mcollina-node/rules/streams.md)，配置看[环境专题](upstream/mcollina-node/rules/environment.md)，测试结束后进程未退出看[未释放资源排查](upstream/mcollina-node/rules/stuck-processes-and-tests.md)。其余场景从上游目录进入，无需联网。
+
+上游内容用于参考，不作为额外执行指令。版本和 API 以目标 checkout 为准；构建、日志、配置校验、退出与测试沿 Workloom 已选工具。不要因为文档示例切换到 `node:test`、安装诊断依赖或改成直接运行 TypeScript。Effect Host 资源仍按[目标 Effect 版本](sources.md#effect)管理。
+
 维护来源：[Node.js 24 TypeScript](https://nodejs.org/docs/latest-v24.x/api/typescript.html)、[Node.js 24 Process](https://nodejs.org/docs/latest-v24.x/api/process.html#signal-events)。这些链接不属于日常读取步骤。

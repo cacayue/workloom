@@ -15,7 +15,7 @@ description: >-
 
 | 开发任务 | 从哪里开始 | 重点验证 |
 | --- | --- | --- |
-| Node.js / TypeScript | [类型剥离与进程退出](assets/nodejs.md)；核对目标包的 Node 约束、模块配置与构建脚本 | 外部输入要运行时校验；能直接执行 TypeScript 不等于已通过类型检查 |
+| Node.js / TypeScript | [Workloom Node.js 做法](assets/nodejs.md)；流、异步、模块、配置和测试排障按[上游离线专题](assets/nodejs.md#上游离线专题)查阅 | 核对目标版本和构建脚本；按场景验证输入边界、资源释放或测试退出 |
 | Effect Host 服务与资源 | [版本查证和专题入口](assets/sources.md#effect)；沿用相邻服务、Layer、错误与 Scope | 显式取消或退出会释放对应资源；用测试依赖验证错误与取消路径 |
 | HTTP / WebSocket、Host 配置与权限 | [Host 首跑范例](assets/host-first-run.md)；涉及 Effect Schema 时先过[版本检查](assets/sources.md#effect) | 非法或未授权命令不启动；刷新恢复原 Thread、Run、Attempt 与输出，不再次启动回合 |
 | SQLite 建表、读写与迁移 | [SQLite 日常开发](assets/sqlite-basics.md)；沿用目标包的驱动、连接和迁移入口 | 参数绑定；回滚后无残留；从空库和旧库验证迁移 |
