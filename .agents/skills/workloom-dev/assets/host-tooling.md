@@ -10,6 +10,8 @@
 
 先用回放夹具核对事件和错误翻译。重连用例要读回原 Thread、Run、Attempt 和输出，并核对 Provider 只收到一次启动。显式停止用例要核对命令已传到 Provider，且状态反映实际结果。
 
+[Host 首跑范例](host-first-run.md)用一条命令串起配置、权限、持久化和 Codex 回放。
+
 [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md#执行与恢复契约)是项目维护源。[T3 采纳索引](../../../../docs/architecture/08-references.md#运行前端与工作台)用来理解设计出处；日常查资料不打开上游源码或复制 T3 的构建命令。
 
 ## 构建与测试

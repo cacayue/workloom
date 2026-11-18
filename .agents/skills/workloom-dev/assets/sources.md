@@ -22,8 +22,20 @@
 | 本地资料 | 维护来源 |
 | --- | --- |
 | [Node.js 24](nodejs.md) | Node.js 24 官方文档；退出流程参考 [Matteo Collina 的 Node 材料](../../../../Reference/catalog/agent-skills/mcollina-skills/README.md)，不采用其默认依赖 |
+| [SQLite 日常开发](sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
+| [Host 首跑范例](host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
 | [传输、驱动与工具](host-tooling.md) | Workloom 架构、T3 采纳索引、仓内 pnpm / Vitest Skill |
+
+## GitHub 选材与适配
+
+| 固定上游 | 采用的做法 | 保持 Workloom 边界 |
+| --- | --- | --- |
+| [TerminalSkills SQLite](https://github.com/TerminalSkills/skills/blob/42289059901710441bfa8081c08c3a9f36b93f9c/skills/sqlite/SKILL.md) · [Apache-2.0](https://github.com/TerminalSkills/skills/blob/42289059901710441bfa8081c08c3a9f36b93f9c/LICENSE) | 连接设置、约束和参数绑定 | 自建 SQL 练习，不沿用安装命令、`better-sqlite3`、固定 PRAGMA 调参或 FTS 教程 |
+| [Addy Osmani API 设计](https://github.com/addyosmani/agent-skills/blob/39b723ceebf81474d0557c1fecd01eddab585563/skills/api-and-interface-design/SKILL.md) · [MIT](https://github.com/addyosmani/agent-skills/blob/39b723ceebf81474d0557c1fecd01eddab585563/LICENSE) | 边界解码、错误分类、幂等与未知结果 | 不沿用 REST 路由和响应格式；沿用 Workloom 的 HTTP/WebSocket 分工 |
+| [T3 Code 测试 Skill](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/.agents/skills/test-t3-app/SKILL.md)及[适配器测试](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md#tests) · [MIT](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/LICENSE) | 隔离测试状态、录制协议回放与真实运行分开取证 | 不复制 T3 的命令、配对、数据、夹具或实现 |
+
+两份指南为本仓编写。GitHub 链接只用于维护，不随 Skill 安装外部实现。SQLite 校验依据：[外键](https://www.sqlite.org/foreignkeys.html)、[事务](https://www.sqlite.org/lang_transaction.html)、[查询计划](https://www.sqlite.org/eqp.html)、[ALTER TABLE](https://www.sqlite.org/lang_altertable.html)。
 
 ## 更新资料
 

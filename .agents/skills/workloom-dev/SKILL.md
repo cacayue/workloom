@@ -17,9 +17,10 @@ description: >-
 | --- | --- | --- |
 | Node.js / TypeScript | [类型剥离与进程退出](assets/nodejs.md)；核对目标包的 Node 约束、模块配置与构建脚本 | 外部输入要运行时校验；能直接执行 TypeScript 不等于已通过类型检查 |
 | Effect Host 服务与资源 | [版本查证和专题入口](assets/sources.md#effect)；沿用相邻服务、Layer、错误与 Scope | 显式取消或退出会释放对应资源；用测试依赖验证错误与取消路径 |
-| HTTP / WebSocket | [传输与执行器](assets/host-tooling.md#传输与执行器)；涉及 Effect Schema 时先过[版本检查](assets/sources.md#effect) | 非法输入在边界拒绝；刷新恢复原 Thread、Run、Attempt 与输出，不再次启动回合 |
+| HTTP / WebSocket、Host 配置与权限 | [Host 首跑范例](assets/host-first-run.md)；涉及 Effect Schema 时先过[版本检查](assets/sources.md#effect) | 非法或未授权命令不启动；刷新恢复原 Thread、Run、Attempt 与输出，不再次启动回合 |
+| SQLite 建表、读写与迁移 | [SQLite 日常开发](assets/sqlite-basics.md)；沿用目标包的驱动、连接和迁移入口 | 参数绑定；回滚后无残留；从空库和旧库验证迁移 |
 | SQLite / WAL / Outbox | [SQLite、事务和备份](assets/sqlite.md)；跟踪事务、待处理记录和消费方 | 用隔离数据库验证失败回滚、提交后执行，以及恢复时不会对结果未知的外部写入盲目重试 |
-| Codex / Pi 驱动 | [传输与执行器](assets/host-tooling.md#传输与执行器)；沿用实际驱动的原生协议 | 用回放夹具核对事件翻译与 Attempt 关联；验证显式停止、断连与恢复是不同动作 |
+| Codex / Pi 驱动 | [传输与执行器](assets/host-tooling.md#传输与执行器)；需要 Codex 回放用例时读[首跑范例](assets/host-first-run.md#回放与读回) | 核对事件翻译与 Attempt 关联；区分显式停止、断连与恢复 |
 | 工作区、构建与测试 | [构建与测试](assets/host-tooling.md#构建与测试)；从拥有目标包的工作区选择现有脚本 | 跑覆盖变更的定向检查；回放、产品运行和真实 Provider 结果分别报告 |
 
 没有目标产品包、锁文件或可读的同版本证据时，继续可独立完成的架构分析；标出缺失条件，不猜导入路径，不为查资料安装或升级依赖。新增实现以任务授权为准。交付操作仍走[项目交付入口](../delivery-operations/README.md)。

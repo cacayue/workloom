@@ -1,5 +1,7 @@
 # SQLite：WAL、Outbox 与备份
 
+建表、查询、约束和升级先看 [SQLite 日常开发](sqlite-basics.md)。
+
 ## WAL 与备份
 
 - WAL 允许读写并行，但同一数据库仍只有一个写入者。遇到 `SQLITE_BUSY`，先检查连接归属与事务持有时间，不先增加重试。
