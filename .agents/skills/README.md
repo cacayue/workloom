@@ -2,6 +2,10 @@
 
 Workloom 的 Issue、worktree、提交和清理从 [交付操作](delivery-operations/README.md) 进入。
 
+## Workloom 后端
+
+从 [workloom-dev](workloom-dev/SKILL.md) 选择 Effect Host、HTTP/WebSocket、SQLite、Provider 驱动或构建与测试入口。[来源与适配](workloom-dev/references/sources.md)记录固定上游和版本查证顺序。
+
 ## 66Cafe 专项入口
 
 日常业务开发从 [66cafe-dev](66cafe-dev/SKILL.md) 开始：按需读取后端/前端知识、项目规范和真实示例，或进入 CRUD、uni-app、地图、微信支付原能力。

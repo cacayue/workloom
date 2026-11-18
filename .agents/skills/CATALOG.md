@@ -4,7 +4,7 @@
 
 ## 使用说明
 
-优先从 [开发技能库](README.md) 与 [任务选择表](66cafe-dev/references/task-routing.md) 选择入口；本 Catalog 保留全量技能实体。
+优先从 [开发技能库](README.md) 按项目选择入口；本 Catalog 保留全量技能实体。
 
 - 每次执行必须明确声明 Skill 名称。
 - 本索引用于定位当前仓库内可直接确认的 repo-local skill；若发现实际存在的 `SKILL.md` 尚未入表，应先补齐索引，不要据此推断该 skill 不可用。
@@ -19,6 +19,7 @@
 | Skill | Purpose | Output | Path |
 | --- | --- | --- | --- |
 | 66cafe-dev | 为 66Cafe 的 C#/.NET/ABP 与 Vue/TypeScript/Ant Design Vue 开发提供知识、项目规范、真实示例和验证入口；按任务接入 CRUD、uni-app、高德地图与微信支付现有能力。用于编写业务代码、列表表单或查找项目开发用法。 | 开发知识、八项能力与验证路径 | [66cafe-dev: source](.agents/skills/66cafe-dev/SKILL.md) |
+| workloom-dev | 指引 Workloom 的 Node.js、TypeScript、Effect Host、HTTP/WebSocket、SQLite 与 Agent 驱动开发。 | 开发路由、版本查证和定向验证入口 | [workloom-dev: source](workloom-dev/SKILL.md) |
 
 ## 1. 架构治理与事实抽取
 

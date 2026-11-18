@@ -9,7 +9,7 @@
 
 ## 跨来源语义导航
 
-首选入口与同类能力分工由 [统一技能库](README.md) 的 [任务选择表](66cafe-dev/references/task-routing.md) 维护；本节用于跨来源检索，不要求一次加载所有 refs。
+项目首选入口由[统一技能库](README.md)维护；本节用于跨来源检索，不要求一次加载所有 refs。
 
 本节按任务意图组织 ref，允许同一 ref 出现在多个入口；每个技能的唯一实体路径与来源仍以本文件后面的 ref 矩阵和来源矩阵为准。
 
@@ -33,6 +33,10 @@
 ---
 
 ## 外部来源与更新入口
+
+### Workloom 后端开发
+
+[#18](https://github.com/cacayue/workloom/issues/18)：[workloom-dev](workloom-dev/SKILL.md) 是项目自有入口。[来源与适配](workloom-dev/references/sources.md)链接固定上游、许可和采用范围；参考原件不进入活动技能库。
 
 ### 官方后端技能（2026-11-13）
 
@@ -471,6 +475,7 @@
 | `vuejs-ai::vue-best-practices` | `.agents/skills/vuejs-ai/vue-best-practices/SKILL.md` |
 | `vuejs-ai::vue-router-best-practices` | `.agents/skills/vuejs-ai/vue-router-best-practices/SKILL.md` |
 | `vuejs-ai::vue-testing-best-practices` | `.agents/skills/vuejs-ai/vue-testing-best-practices/SKILL.md` |
+| `workloom-dev` | `.agents/skills/workloom-dev/SKILL.md` |
 
 ### 全局安装快照
 
