@@ -21,6 +21,7 @@
 
 - [核心链路导读](startup-to-codex-turn-completion.md)：启动 → 对话 → 接收 Codex 流 → 收尾的代码位置与阅读顺序。
   含实体模型、事务边界、`run=waiting` 语义、易错点清单。
+- [服务从进程入口到 RPC 就绪](process-entry-to-rpc-readiness.md) 详解启动入口、配置优先级、核心函数的入参与返回值、恢复与命令放行。
 
 ## 恢复本地源码
 
