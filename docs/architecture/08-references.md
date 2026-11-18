@@ -39,7 +39,32 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | [Yjs 参考组](../../Reference/Yjs/README.md) | CRDT、编辑器绑定、浏览器持久化与 AFFiNE 工作区参考 |
 
 协议依据：[ACP](https://agentclientprotocol.com/protocol/overview)、[Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket)、[Awareness](https://docs.yjs.dev/api/about-awareness)。
-版本约束见[技术栈](01-technology-stack.md)，没有将本地 Yjs 14 RC 混作 yjs 13。
+版本约束见下表与[技术栈](01-technology-stack.md)，没有将本地 Yjs 14 RC 混作 yjs 13。
+
+### 协作编辑本地包版本快照（2026-11-17）
+
+| 本地包 | 版本/依赖 | 结论 |
+|---|---|---|
+| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | beta 包，需固定同一 OpenPencil 发布组合 |
+| `Reference/Yjs/yjs` | `@y/y 14.0.0-rc.30` | 非上述 yjs 13 包，不得混用 |
+| `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
+| `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
+
+上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。
+
+### 浏览器与设计编辑器选型调研备注
+
+- **浏览器观测参考**：Jev 的编号元素与批量观测方法值得借鉴；该项目当前已进入 Browser Use ultrafast，但不把实验中的速度指标当作通用可靠性依据。
+
+| 设计参考 | 用途 | 目标选择 |
+|---|---|---|
+| Stitch | 多方案画布、选区对话、设计探索 | 参考交互，不假定可嵌入闭源实现 |
+| OpenDesign | 设计系统、模板、对话生成和预览 | 参考工作方式；不复用第二套会话系统 |
+| open-pencil/open-pencil | 编辑器、Core、Vue SDK、collab | 首选嵌入验证对象 |
+| ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 保留源码替代路线；公开 Web SDK 是只读查看器 |
+| Penpot | 自托管设计资产与团队协作 | 团队设计优先时接完整平台，不拆内部画布 |
+
+补充限制：[Penpot MCP](https://help.penpot.app/mcp/) 当前跟随焦点页面且仅支持单个活动 MCP 标签。若采用 Penpot，必须显式绑定设计资源并协调写入目标，增加 Yjs 不能替代此目标管理。
 
 ## 项目、图谱与记忆
 
@@ -57,10 +82,28 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | [claude-mem](../../Reference/catalog/memory-knowledge/claude-mem/README.md) | 执行观察、摘要与分层读取 |
 | [TencentDB-Agent-Memory](../../Reference/catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | Team、Owner、版本、可见性和资产配装，不采用 Proxy |
 
-文档与记忆取舍由[知识专题](07-knowledge-memory.md)维护。
-用户提供的记忆研究记录也在该专题引用。
+文档与记忆取舍由[知识专题](07-knowledge-memory.md)与下表共同维护。
+用户提供的[记忆研究记录](../../Reference/SourceDOC/ChatGPT-Agent记忆研究项目%20恒一-20261117-1439.md)保留来源身份。
 Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选，不是必装依赖。
 未复核研究记录的全部论文，不据此承诺性能改善。
+
+### 知识与记忆参考取舍详情
+
+| 参考 | 采用内容 | 代价与不采用内容 |
+| --- | --- | --- |
+| Matt skills | 单一事实源、上下文指针、按需创建、及时删减 | 不把复杂规格生成作为所有任务前置 |
+| Addy documentation-and-adrs | 原因、取舍、已有约定与漂移检查 | 其旧 ADR 保留策略不是普通文档副本策略；提交顺序不证明语义正确 |
+| Superpowers | 设计与执行交接，明确完成条件 | 不引入知识审批与固定计划链 |
+| rd-harness | 标准工作台的阶段与受控交付 | 轻量入口不继承跨仓政策锁定和全部合同 |
+| Obsidian | 双链、属性、标签、就地预览与文件派生视图 | 不要求安装，不强制 Wikilink、块数据库或全局图谱 |
+| llmwiki | 来源引用、增量提炼、引用查询与确定性 lint | 更新已有项目正文，不复制第二套 Wiki；独有注释单独保全 |
+| memsearch | Markdown 为源、派生索引、逐层检索 | 后续候选；Milvus 和嵌入增加运行成本 |
+| Magpie | 记忆入口、作用域和来源 | 不引入模型网关或 Proxy |
+| mem0 | 去重与检索实现候选 | 后续与全文基线比较，不管理正式文档或批准 |
+| claude-mem | 执行观察、摘要到详情的渐进读取 | 优先消费已有 Run，不重复部署采集器 |
+| TencentDB-Agent-Memory | 团队可见性和资产配装经验 | 团队需求形成后再评估，不提前部署完整平台 |
+
+本方案采用原始记录、正式知识和派生视图分离，不沿用上述研究记录中的全部治理与数据库建议。
 
 ## 文档维护与可组合 Skill
 

@@ -49,25 +49,24 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 
 ## 首版统一使用 TypeScript
 
-首版自有 Host 首选 Node.js 24 系列、TypeScript 和 Effect。
-前后端共享命令、事件和能力描述的 Schema，避免分别维护两套协议定义。
-优先验证单 Host 上的 Agent 执行、取消、断线重连和 Linux 部署。
-T3 是运行架构参考，不是 Workloom 产品的运行依赖。
-当前使用 T3 围绕 Issue 开发，不改变 Workloom 自有 Host 的目标边界。
+首版自有 Host 采用 Node.js 24 系列、TypeScript 与 Effect，前后端共享命令、事件和能力描述的 Schema，确保协议定义单一。实施时优先验证单 Host 上的 Agent 执行、取消、断线重连和 Linux 部署。
 
-首版不引入 Rust 后端。只有部署明确要求不依赖 Node.js，或实测发现原生接口、资源占用或吞吐存在无法在现有栈内合理解决的限制，才重议。
-如果问题只涉及单个组件，先评估局部替换，不重写整个 Host。
+**约束与边界（Non-Goals）**：
+- T3 是运行架构参考而非运行时依赖；当前围绕 Issue 使用 T3 开发，不改变 Workloom 自有 Host 的目标边界。
+- 首版不引入 Rust 后端；仅当部署明确要求脱离 Node.js，或实测证实原生接口、资源占用与吞吐在现有栈内无法局部解决时才重议。
+- 遇到单组件性能或兼容问题时优先评估局部替换，不重写整个 Host。
 
 ## 前后端分离不等于安装复杂
 
-个人版由启动器运行一个 Host，并提供构建后的前端。
-开发时前端独立热更新。部署时前端可独立托管，也可由 Host 提供。
-浏览器不持有 Provider 密钥，不直接访问工作目录或执行 Shell。
-页面按 Thread 读取快照，并按游标订阅后续变化。关闭页面不会向 Provider 发送停止请求。
+个人版由启动器运行单个 Host 并提供构建后的前端。开发期前端独立热更新，部署时既可独立托管也可由 Host 直接提供静态资源。页面按 Thread 读取状态快照并按游标订阅后续增量事件（遵循 [INV-01](README.md#全局架构公理architectural-invariants)）。
+
+**约束与边界（Non-Goals）**：
+- 浏览器不持有 Provider 密钥，不直接访问工作目录或执行 Shell。
+- 关闭或刷新页面不向 Provider 发送停止请求。
 
 ## 目标代码边界
 
-以下路径是实现时的边界建议，不是已存在的产品源码。
+以下路径是实现时的目录边界建议，并非已存在的产品源码：
 
 ```text
 apps/
@@ -81,24 +80,10 @@ packages/
   integrations/ | 设计、浏览器、项目管理、文档索引与记忆
 ```
 
-运行核心不依赖 rd-core 才能创建 Thread 或 Run。
-文档索引服务横向服务普通模式与工作台，复用成熟解析器。
-SQLite 索引与独有评论、私人记忆采用不同的清理与备份边界。
+运行核心独立负责 Thread 与 Run 调度，不依赖 `rd-core`（遵循 [INV-02](README.md#全局架构公理architectural-invariants)）。文档索引服务横向服务普通模式与工作台并复用成熟解析器；SQLite 派生索引与独有评论、私人记忆采用独立的清理与备份边界（遵循 [INV-03](README.md#全局架构公理architectural-invariants)）。
 
-## 协作编辑版本约束
+## 协作编辑选型与边界
 
-| 本地包 | 版本/依赖 | 结论 |
-|---|---|---|
-| @open-pencil/collab | 0.17.0-beta.4；yjs ^13.6.32 | beta 包，需固定同一 OpenPencil 发布组合 |
-| Reference/Yjs/yjs | @y/y 14.0.0-rc.30 | 不是上述 yjs 13 包 |
-| Reference/Yjs/y-prosemirror | @y/prosemirror 2.0.0-15；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
-| y-indexeddb | 9.0.12；peer yjs ^13.0.0 | 只负责浏览器本地持久化 |
+协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**，实施时先锁定同一发布组合，再依次验证编辑、保存、恢复与多人协作。单人 Markdown 编辑与双向索引独立运行，不以实时协作为前置条件。
 
-协作试点推荐 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**。
-该组合不是单人 Markdown 编辑和双向索引的前置条件。
-上游仍建议多数用户采用该稳定组合。
-AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。
-
-版本表是 2026-11-17 本地参考快照，不是兼容测试结果。
-实施时先锁定同一发布组合，再验证编辑、保存、恢复和协作。
-参考身份见[采纳索引](08-references.md)。
+本地参考包版本对比快照及 AFFiNE 参考边界见[参考采纳索引](08-references.md#协作编辑本地包版本快照2026-11-17)。
