@@ -56,6 +56,6 @@ COMMIT;
 
 关闭并重开升级后的库。读回 `user_version = 2`；旧任务仍在，且 `priority = 0`。用空库顺序执行 v1、v2，核对最终结构一致。让升级中途失败，再确认版本和表结构一并回滚。别在真实库上练习。
 
-生产事务和在线备份另见 [WAL、Outbox 与备份](sqlite.md)。核对 SQL 行为时查 SQLite 官方[事务](standards/sqlite-3.54.1/lang_transaction.html)、[外键](standards/sqlite-3.54.1/foreignkeys.html)和[表结构变更](standards/sqlite-3.54.1/lang_altertable.html)。
+生产事务和在线备份另见 [WAL、Outbox 与备份](sqlite.md)。核对 SQL 行为时查 SQLite 官方[事务](../../resources/standards/sqlite-3.54.1/lang_transaction.html)、[外键](../../resources/standards/sqlite-3.54.1/foreignkeys.html)和[表结构变更](../../resources/standards/sqlite-3.54.1/lang_altertable.html)。
 
-做全文或中文搜索，先查 [FTS5](standards/sqlite-3.54.1/fts5.html) 的分词和外部内容表。索引是可重建的派生数据；用目标 SQLite 构建和实际语料核对命中及索引更新。
+做全文或中文搜索，先查 [FTS5](../../resources/standards/sqlite-3.54.1/fts5.html) 的分词和外部内容表。索引是可重建的派生数据；用目标 SQLite 构建和实际语料核对命中及索引更新。

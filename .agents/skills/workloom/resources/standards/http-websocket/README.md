@@ -1,6 +1,6 @@
 # HTTP 与 WebSocket：原始标准节选
 
-Workloom 的应用规则仍以[技术栈](../../../../../../docs/architecture/01-technology-stack.md)和[首跑范例](../../host-first-run.md)为准。以下正文来自 IETF RFC Editor，保留原文、编号及版权声明；只选取与 Workloom 现有方向有关的段落。
+Workloom 的应用规则仍以[技术栈](../../../../../../docs/architecture/01-technology-stack.md)和[首跑范例](../../../workloom-host/references/host-first-run.md)为准。以下正文来自 IETF RFC Editor，保留原文、编号及版权声明；只选取与 Workloom 现有方向有关的段落。
 
 | 任务 | 离线阅读 |
 | --- | --- |

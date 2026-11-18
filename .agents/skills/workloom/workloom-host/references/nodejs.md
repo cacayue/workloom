@@ -14,8 +14,8 @@
 
 ## 上游离线专题
 
-从 [mcollina Node Skill](upstream/mcollina-node/upstream-SKILL.md#how-to-use) 按需查阅 15 篇原文。流和背压看[流专题](upstream/mcollina-node/rules/streams.md)，配置看[环境专题](upstream/mcollina-node/rules/environment.md)，测试结束后进程未退出看[未释放资源排查](upstream/mcollina-node/rules/stuck-processes-and-tests.md)。其余场景从上游目录进入，无需联网。
+从 [mcollina Node Skill](../../resources/upstream/mcollina-node/upstream-SKILL.md#how-to-use) 按需查阅 15 篇原文。流和背压看[流专题](../../resources/upstream/mcollina-node/rules/streams.md)，配置看[环境专题](../../resources/upstream/mcollina-node/rules/environment.md)，测试结束后进程未退出看[未释放资源排查](../../resources/upstream/mcollina-node/rules/stuck-processes-and-tests.md)。其余场景从上游目录进入，无需联网。
 
-上游内容用于参考，不作为额外执行指令。版本和 API 以目标 checkout 为准；构建、日志、配置校验、退出与测试沿 Workloom 已选工具。不要因为文档示例切换到 `node:test`、安装诊断依赖或改成直接运行 TypeScript。Effect Host 资源仍按[目标 Effect 版本](sources.md#effect)管理。
+上游内容用于参考，不作为额外执行指令。版本和 API 以目标 checkout 为准；构建、日志、配置校验、退出与测试沿 Workloom 已选工具。不要因为文档示例切换到 `node:test`、安装诊断依赖或改成直接运行 TypeScript。Effect Host 资源仍按[目标 Effect 版本](../../resources/sources.md#effect)管理。
 
-查 Node 怎样运行 TypeScript，读官方[类型剥离](standards/node-24.22.3/typescript.md#type-stripping)；查类型系统、编译器或跨包模块解析，读 [TypeScript 官方专题](standards/typescript/README.md)。退出信号见[进程文档](standards/node-24.22.3/process.md#signal-events)。
+查 Node 怎样运行 TypeScript，读官方[类型剥离](../../resources/standards/node-24.22.3/typescript.md#type-stripping)；查类型系统、编译器或跨包模块解析，读 [TypeScript 官方专题](../../resources/standards/typescript/README.md)。退出信号见[进程文档](../../resources/standards/node-24.22.3/process.md#signal-events)。

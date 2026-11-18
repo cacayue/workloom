@@ -5,7 +5,7 @@
 ## 启动和接收命令
 
 1. **启动检查。** 在提供服务前解码有效配置：数据库路径、允许的项目目录和已选择的执行器。必要配置无效时不报告就绪；诊断说明缺项，不输出凭据值。Provider 凭据沿其受控配置读取，不传给浏览器。
-2. **协议检查。** 共享版本化 Schema 覆盖命令、回执、事件和快照。对客户端请求与 Provider 输出做运行时解码。HTTP 处理文件，WebSocket 区分发送命令和订阅；订阅不得调用启动操作。Effect API 先过[版本检查](sources.md#effect)。
+2. **协议检查。** 共享版本化 Schema 覆盖命令、回执、事件和快照。对客户端请求与 Provider 输出做运行时解码。HTTP 处理文件，WebSocket 区分发送命令和订阅；订阅不得调用启动操作。Effect API 先过[版本检查](../../resources/sources.md#effect)。
 3. **校验对象与权限。** Host 在有副作用前核对调用方、项目、Thread、实际工作目录和动作范围。非法数据、拒绝、冲突和内部错误映射到各传输已有的错误契约；保留机器可识别的分类，不返回堆栈或密钥。
 
 ## 保存意图，再派发
@@ -31,4 +31,4 @@
 
 用可控事件同步测试，不用固定等待时长掩盖竞态。分别记录 SQL/契约检查、协议回放、浏览器读回和真实 Codex 结果。[#5](https://github.com/cacayue/workloom/issues/5) 的真实 Codex 验收在产品路径可用后单独执行；本范例不启动 T3、Workloom 或真实 Provider。
 
-项目边界见[运行契约](../../../../docs/architecture/02-runtime-and-providers.md#执行与恢复契约)和[事务约束](../../../../docs/architecture/04-collaboration.md#三类数据使用三种机制)。上游选材见[资料索引](sources.md#github-选材与适配)。
+项目边界见[运行契约](../../../../../docs/architecture/02-runtime-and-providers.md#执行与恢复契约)和[事务约束](../../../../../docs/architecture/04-collaboration.md#三类数据使用三种机制)。上游选材见[资料索引](../../resources/sources.md#github-选材与适配)。

@@ -19,7 +19,11 @@
 | Skill | Purpose | Output | Path |
 | --- | --- | --- | --- |
 | 66cafe-dev | 为 66Cafe 的 C#/.NET/ABP 与 Vue/TypeScript/Ant Design Vue 开发提供知识、项目规范、真实示例和验证入口；按任务接入 CRUD、uni-app、高德地图与微信支付现有能力。用于编写业务代码、列表表单或查找项目开发用法。 | 开发知识、八项能力与验证路径 | [66cafe-dev: source](.agents/skills/66cafe-dev/SKILL.md) |
-| workloom-dev | 指引 Workloom 前后端开发、测试、打包和部署，按需查阅 UI、Host、数据与 Agent 协议规范。 | 开发路由、版本查证和定向验证入口 | [workloom-dev: source](workloom-dev/SKILL.md) |
+| workloom-frontend | Workloom 客户端界面、路由、状态与内容编辑的实现、审查和排障。 | 项目技能 | [入口](workloom/workloom-frontend/SKILL.md) |
+| workloom-host | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | 项目技能 | [入口](workloom/workloom-host/SKILL.md) |
+| workloom-test | 为 Workloom 交付测试用例、协议回放、浏览器验证和独立验收证据。 | 项目技能 | [入口](workloom/workloom-test/SKILL.md) |
+| workloom-build | 构建 Workloom Web 与 Host，排查工作区、打包和产物启动问题。 | 项目技能 | [入口](workloom/workloom-build/SKILL.md) |
+| workloom-deploy | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | 项目技能 | [入口](workloom/workloom-deploy/SKILL.md) |
 
 ## 1. 架构治理与事实抽取
 

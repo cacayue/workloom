@@ -14,4 +14,4 @@
 
 用隔离数据库覆盖回滚、提交后消费和恢复三个场景：回滚不留下业务状态或待处理记录；提交后任务可消费；恢复不会把未知结果当成失败并直接重做。驱动与迁移方式以实施任务为准。
 
-查行为边界：[SQLite WAL](standards/sqlite-3.54.1/wal.html)、[SQLite 在线备份](standards/sqlite-3.54.1/backup.html)、[Workloom 事务约定](../../../../docs/architecture/04-collaboration.md#三类数据使用三种机制)。
+查行为边界：[SQLite WAL](../../resources/standards/sqlite-3.54.1/wal.html)、[SQLite 在线备份](../../resources/standards/sqlite-3.54.1/backup.html)、[Workloom 事务约定](../../../../../docs/architecture/04-collaboration.md#三类数据使用三种机制)。

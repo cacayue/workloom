@@ -36,7 +36,7 @@
 
 ### Workloom 开发
 
-[#18](https://github.com/cacayue/workloom/issues/18)：[workloom-dev](workloom-dev/SKILL.md) 是项目自有开发入口，覆盖前后端、测试、打包与部署。[上游规范资料包](workloom-dev/assets/standards/README.md)按后端职责索引独立的 TypeScript、Node.js、Effect、SQLite、传输、Provider、工具与协作资料；[离线资料索引](workloom-dev/assets/sources.md)还包括社区专题。加载 Skill 时不联网同步。
+[#18](https://github.com/cacayue/workloom/issues/18)：[Workloom 技能目录](workloom/README.md) 是项目自有开发入口，覆盖前后端、测试、打包与部署。[上游规范资料包](workloom/resources/standards/README.md)按后端职责索引独立的 TypeScript、Node.js、Effect、SQLite、传输、Provider、工具与协作资料；[离线资料索引](workloom/resources/sources.md)还包括社区专题。加载 Skill 时不联网同步。
 
 ### 官方后端技能（2026-11-13）
 
@@ -475,7 +475,11 @@
 | `vuejs-ai::vue-best-practices` | `.agents/skills/vuejs-ai/vue-best-practices/SKILL.md` |
 | `vuejs-ai::vue-router-best-practices` | `.agents/skills/vuejs-ai/vue-router-best-practices/SKILL.md` |
 | `vuejs-ai::vue-testing-best-practices` | `.agents/skills/vuejs-ai/vue-testing-best-practices/SKILL.md` |
-| `workloom-dev` | `.agents/skills/workloom-dev/SKILL.md` |
+| `workloom-frontend` | `.agents/skills/workloom/workloom-frontend/SKILL.md` |
+| `workloom-host` | `.agents/skills/workloom/workloom-host/SKILL.md` |
+| `workloom-test` | `.agents/skills/workloom/workloom-test/SKILL.md` |
+| `workloom-build` | `.agents/skills/workloom/workloom-build/SKILL.md` |
+| `workloom-deploy` | `.agents/skills/workloom/workloom-deploy/SKILL.md` |
 
 ### 全局安装快照
 

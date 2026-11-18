@@ -25,11 +25,11 @@
 
 | 本地资料 | 维护来源 |
 | --- | --- |
-| [Node.js 24](nodejs.md) | Node.js 24 官方文档与[本地 mcollina Node 专题](upstream/mcollina-node/upstream-SKILL.md)；不采用上游默认依赖 |
-| [SQLite 日常开发](sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
-| [SQLite 与 Outbox](sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
-| [Host 首跑范例](host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
-| [传输、驱动与工具](host-tooling.md) | Workloom 架构、T3 采纳索引、仓内 pnpm / Vitest Skill |
+| [Node.js 24](../workloom-host/references/nodejs.md) | Node.js 24 官方文档与[本地 mcollina Node 专题](upstream/mcollina-node/upstream-SKILL.md)；不采用上游默认依赖 |
+| [SQLite 日常开发](../workloom-host/references/sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
+| [SQLite 与 Outbox](../workloom-host/references/sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
+| [Host 首跑范例](../workloom-host/references/host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
+| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | Workloom 架构、T3 采纳索引、仓内 pnpm / Vitest Skill |
 
 ### Node.js 上游快照
 
