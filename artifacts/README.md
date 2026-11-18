@@ -4,6 +4,5 @@
 
 ## 维护边界
 
-运行输出默认被 Git 忽略。只有脱敏、必要且大小可接受的证据经审查后才精确 git add -f 指定文件；大文件使用获授权的受控外部存储。禁止批量强制添加。远端交接需确认可恢复，私有地址与秘密不得外泄。
-
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+证据暂存、脱敏、外部存储和交接按 [执行证据维护规则](AGENTS.md) 执行。
+文档状态按 [文档生命周期](../docs/handbook/standards/document-lifecycle.md) 管理。

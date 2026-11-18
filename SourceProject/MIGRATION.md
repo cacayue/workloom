@@ -62,6 +62,7 @@
 ## 本机恢复与证据
 
 原入口备份和执行记录保存在 `.local/migration-20261117/`。
+原 `SourceProject/AGENTS.md` 的字节备份为仓库根相对路径 `.local/migration-20261117/SourceProject.AGENTS.before.md`。
 该目录被忽略，包含来源状态、处置记录、扫描清单和入口修改前副本。
 恢复入口文件前先对比当前改动，避免覆盖后续工作。
 原第三方源码和工程快照没有删除或整体移动。
