@@ -87,17 +87,20 @@ Release 不是上述流程的自动后继，发布仍遵循实际授权。
 标准工作台保留既有阶段能力，不依赖旧工程路径运行。
 本次仅确定架构边界，不修改现有活动 Skill。
 
-## Agent 接入不需要模型网关
+## Agent 接入采用 T3 Code 的多驱动路线
 
-Agent Provider 包括 Codex、Pi、DSH 和 ACP Agent，负责执行回合与原生会话。
-Model Provider 是执行器调用的模型 API，不负责任务验收。
-模型配置沿用执行器的接入方式，Workloom 不增加模型网关或 Proxy。
-Magpie 仅作记忆参考。
+Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通过 Agent Provider 接口启动回合、接收事件和请求停止。每个驱动将这些操作映射到执行器支持的接口。ACP 是一种接入协议，不是执行器，也不是所有驱动的必经层。
 
-首版接通 Codex 与 Pi，再以一个 ACP Agent 验证通用接入。
-DSH 后续通过 SDK 或协议适配，不嵌入另一套宿主运行循环。
-[ACP](https://agentclientprotocol.com/protocol/overview) 负责 Client 与 Agent 通信；MCP 负责 Agent 与工具通信。
-二者均不替代 Workloom 的运行所有权和实际协作记录。
+| 接入顺序 | 驱动与职责 |
+| --- | --- |
+| 首版：Codex | 通过 Codex 原生 `app-server` 接口管理会话和回合。 |
+| 首版：Pi | 以 `pi --mode rpc` 启动 Pi，通过 RPC 发送指令并接收事件。 |
+| 通用接入验证 | 选择一个支持 ACP 的 Agent。Host 作为 ACP Client，通过通用驱动验证会话、回合和能力协商。 |
+| 后续：DSH | 通过 SDK 或协议适配，不嵌入另一套宿主运行循环。 |
+
+执行器维护原生会话，沿用自身的模型配置和凭据调用 Model Provider（模型 API）。Workloom 不增加模型网关或模型 API Proxy。Magpie 仅作记忆参考。
+
+[ACP](https://agentclientprotocol.com/protocol/overview) 用于 Client 与 Agent 通信；MCP 用于向 Agent 提供工具。Workloom 将 Run / Attempt 与原生会话标识关联，记录实际发生的委派、审批和结果。执行器报告回合结束，不代表任务通过验收。
 
 ## 能力协商
 
@@ -138,5 +141,7 @@ Host 保存执行意图，执行器返回真实结果。
 6. 停止并重连 Run，核对恢复与未知结果处理。
 7. 从已有 Issue 开启 Thread，确认未创建重复 WorkItem。
 8. 完成已关联 Issue 的 Run，确认未自动验收、发布或关闭 Issue。
+9. 分别通过 Codex 和 Pi 原生驱动执行一个回合，核对原生会话与 Attempt 的关联。
+10. 通过通用 ACP 驱动运行一个 Agent，核对界面动作与协商能力一致。
 
 上述场景是产品实施要求，不是本次文档检查结果。
