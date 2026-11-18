@@ -36,7 +36,7 @@
 
 ### Workloom 后端开发
 
-[#18](https://github.com/cacayue/workloom/issues/18)：[workloom-dev](workloom-dev/SKILL.md) 是项目自有入口。[来源与适配](workloom-dev/references/sources.md)链接固定上游、许可和采用范围；参考原件不进入活动技能库。
+[#18](https://github.com/cacayue/workloom/issues/18)：[workloom-dev](workloom-dev/SKILL.md) 是项目自有入口。[离线资料索引](workloom-dev/assets/sources.md)记录随附的选定快照、许可和版本条件。上游整仓留在参考区，加载 Skill 时不联网同步。
 
 ### 官方后端技能（2026-11-13）
 
