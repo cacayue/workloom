@@ -49,7 +49,11 @@
         "foreignkeys.html": "sqlite-doc-3540100/foreignkeys.html",
         "lang_altertable.html": "sqlite-doc-3540100/lang_altertable.html",
         "lang_transaction.html": "sqlite-doc-3540100/lang_transaction.html",
-        "wal.html": "sqlite-doc-3540100/wal.html"
+        "wal.html": "sqlite-doc-3540100/wal.html",
+        "fts5.html": "sqlite-doc-3540100/fts5.html",
+        "images/fts5_formula1.png": "sqlite-doc-3540100/images/fts5_formula1.png",
+        "images/fts5_formula2.png": "sqlite-doc-3540100/images/fts5_formula2.png",
+        "images/fts5_formula3.png": "sqlite-doc-3540100/images/fts5_formula3.png"
       }
     },
     "t3code": {
@@ -69,6 +73,202 @@
         "internals/overview.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/overview.md",
         "orchestration-v2/entity-ids-and-correlation.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/orchestration-v2/entity-ids-and-correlation.md",
         "orchestration-v2/testing-strategy.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/orchestration-v2/testing-strategy.md"
+      }
+    },
+    "typescript": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/microsoft/TypeScript-Website",
+      "revision": "24166845f5de5562abd8618817377130ba46d3f0",
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "file": "LICENSE",
+        "code_file": "LICENSE-CODE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/LICENSE",
+        "LICENSE-CODE": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/LICENSE-CODE",
+        "handbook/basics.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Basics.md",
+        "handbook/everyday-types.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Everyday%20Types.md",
+        "handbook/narrowing.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Narrowing.md",
+        "handbook/functions.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/More%20on%20Functions.md",
+        "handbook/object-types.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Object%20Types.md",
+        "handbook/modules.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Modules.md",
+        "handbook/type-declarations.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Declarations.md",
+        "handbook/generics.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Generics.md",
+        "handbook/keyof.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Keyof%20Type%20Operator.md",
+        "handbook/typeof.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Typeof%20Type%20Operator.md",
+        "handbook/indexed-access-types.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Indexed%20Access%20Types.md",
+        "handbook/conditional-types.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Conditional%20Types.md",
+        "handbook/mapped-types.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Mapped%20Types.md",
+        "handbook/template-literal-types.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/handbook-v2/Type%20Manipulation/Template%20Literal%20Types.md",
+        "handbook/modules-theory.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/modules-reference/Theory.md",
+        "handbook/compiler-options.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/modules-reference/guides/Choosing%20Compiler%20Options.md",
+        "tsconfig/strict.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/strict.md",
+        "tsconfig/strictNullChecks.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/strictNullChecks.md",
+        "tsconfig/useUnknownInCatchVariables.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/useUnknownInCatchVariables.md",
+        "tsconfig/exactOptionalPropertyTypes.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/exactOptionalPropertyTypes.md",
+        "tsconfig/noUncheckedIndexedAccess.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/noUncheckedIndexedAccess.md",
+        "tsconfig/module.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/module.md",
+        "tsconfig/moduleResolution.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/moduleResolution.md",
+        "tsconfig/verbatimModuleSyntax.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/verbatimModuleSyntax.md",
+        "tsconfig/isolatedModules.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/isolatedModules.md",
+        "tsconfig/erasableSyntaxOnly.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/erasableSyntaxOnly.md",
+        "tsconfig/noEmit.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/noEmit.md",
+        "tsconfig/target.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/target.md",
+        "handbook/diagrams/theory.md-1.svg": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/modules-reference/diagrams/theory.md-1.svg",
+        "handbook/diagrams/theory.md-3.svg": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/modules-reference/diagrams/theory.md-3.svg",
+        "handbook/diagrams/theory.md-2.svg": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/modules-reference/diagrams/theory.md-2.svg",
+        "handbook/diagrams/declaration-files.svg": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/documentation/copy/en/modules-reference/diagrams/declaration-files.svg",
+        "tsconfig/lib.md": "https://github.com/microsoft/TypeScript-Website/blob/24166845f5de5562abd8618817377130ba46d3f0/packages/tsconfig-reference/copy/en/options/lib.md"
+      }
+    },
+    "codex-app-server": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/openai/codex",
+      "revision": "3b3b4f8fb3f6403e72c2d0533ed0d2f309c59717",
+      "license": {
+        "spdx": "Apache-2.0",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/openai/codex/blob/3b3b4f8fb3f6403e72c2d0533ed0d2f309c59717/LICENSE",
+        "NOTICE": "https://github.com/openai/codex/blob/3b3b4f8fb3f6403e72c2d0533ed0d2f309c59717/NOTICE",
+        "app-server.md": "https://github.com/openai/codex/blob/3b3b4f8fb3f6403e72c2d0533ed0d2f309c59717/codex-rs/app-server/README.md"
+      },
+      "version": "rust-v0.150.0"
+    },
+    "pi-rpc": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/earendil-works/pi",
+      "revision": "1f6f319bb28992a40b99c147fffb23b65a23129d",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/LICENSE",
+        "rpc.md": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/packages/coding-agent/docs/rpc.md",
+        "rpc-commands.md": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/packages/coding-agent/docs/rpc-commands.md",
+        "json.md": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/packages/coding-agent/docs/json.md",
+        "rpc-extension-ui.md": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/packages/coding-agent/docs/rpc-extension-ui.md",
+        "message-types.md": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/packages/coding-agent/docs/message-types.md",
+        "session-format.md": "https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/packages/coding-agent/docs/session-format.md"
+      },
+      "version": "@earendil-works/pi-coding-agent 1.5.2"
+    },
+    "acp-v1": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/agentclientprotocol/agent-client-protocol",
+      "revision": "4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c",
+      "license": {
+        "spdx": "Apache-2.0",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/LICENSE",
+        "overview.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/overview.mdx",
+        "initialization.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/initialization.mdx",
+        "transports.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/transports.mdx",
+        "session-setup.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/session-setup.mdx",
+        "prompt-turn.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/prompt-turn.mdx",
+        "cancellation.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/cancellation.mdx",
+        "tool-calls.md": "https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/docs/protocol/v1/tool-calls.mdx"
+      },
+      "version": "v1 stable"
+    },
+    "mcp-2025-11-25": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/modelcontextprotocol/modelcontextprotocol",
+      "revision": "38c84e9f93ad191d9eb26d92b945d17bd0efcaf3",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/38c84e9f93ad191d9eb26d92b945d17bd0efcaf3/LICENSE",
+        "lifecycle.md": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/38c84e9f93ad191d9eb26d92b945d17bd0efcaf3/docs/specification/2025-11-25/basic/lifecycle.mdx",
+        "transports.md": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/38c84e9f93ad191d9eb26d92b945d17bd0efcaf3/docs/specification/2025-11-25/basic/transports.mdx",
+        "tools.md": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/38c84e9f93ad191d9eb26d92b945d17bd0efcaf3/docs/specification/2025-11-25/server/tools.mdx"
+      },
+      "version": "2025-11-25"
+    },
+    "node-pty": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/microsoft/node-pty",
+      "revision": "1def5774632305246fe21f0f69e23a664d6c5910",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/microsoft/node-pty/blob/1def5774632305246fe21f0f69e23a664d6c5910/LICENSE",
+        "upstream-readme.md": "https://github.com/microsoft/node-pty/blob/1def5774632305246fe21f0f69e23a664d6c5910/README.md"
+      },
+      "version": "v1.1.0"
+    },
+    "yjs-v13": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/yjs/yjs",
+      "revision": "1ce38f75f786e4bc0b2cc9703afbc6eea8fe7859",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/yjs/yjs/blob/1ce38f75f786e4bc0b2cc9703afbc6eea8fe7859/LICENSE",
+        "upstream-readme.md": "https://github.com/yjs/yjs/blob/1ce38f75f786e4bc0b2cc9703afbc6eea8fe7859/README.md"
+      },
+      "version": "v13.6.32"
+    },
+    "y-websocket-v3": {
+      "kind": "upstream-official",
+      "repository": "https://github.com/yjs/y-websocket",
+      "revision": "76619c39b64efa53627bb10561b721bec97e2a18",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/yjs/y-websocket/blob/76619c39b64efa53627bb10561b721bec97e2a18/LICENSE",
+        "upstream-readme.md": "https://github.com/yjs/y-websocket/blob/76619c39b64efa53627bb10561b721bec97e2a18/README.md"
+      },
+      "version": "v3.0.0"
+    },
+    "http-websocket": {
+      "kind": "standards-excerpts",
+      "license": {
+        "type": "IETF Trust Legal Provisions and copyright notice retained in each extract",
+        "file": "rfc9110-selected.txt"
+      },
+      "files": {
+        "rfc9110-selected.txt": "https://www.rfc-editor.org/rfc/rfc9110.txt",
+        "rfc6455-selected.txt": "https://www.rfc-editor.org/rfc/rfc6455.txt"
+      },
+      "sections": {
+        "rfc9110": [
+          "8.8",
+          "9.2.2",
+          "13.1.1",
+          "13.1.2",
+          "14.2",
+          "15.3.7",
+          "15.4.5",
+          "15.5.2",
+          "15.5.4",
+          "15.5.10",
+          "15.5.13"
+        ],
+        "rfc6455": [
+          "4.2",
+          "5.2",
+          "5.4",
+          "5.5",
+          "7.1",
+          "7.2",
+          "7.4",
+          "10.1",
+          "10.2"
+        ]
       }
     }
   }

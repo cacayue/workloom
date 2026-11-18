@@ -4,7 +4,7 @@
 
 ## 上游规范
 
-[上游规范资料包](standards/README.md)随 Skill 分发 Node.js、Effect、SQLite 官方文档和 T3 Code 工程参考。各组的来源、版本和许可见 [SOURCE.json](standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
+[上游规范资料包](standards/README.md)按后端职责汇总 TypeScript、Node.js、Effect、传输标准、SQLite、Agent 协议及工具与协作资料。各组来源、版本和许可见 [SOURCE.json](standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
 
 ## Effect
 

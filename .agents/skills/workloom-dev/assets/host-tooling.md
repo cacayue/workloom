@@ -10,6 +10,8 @@
 
 先用回放夹具核对事件和错误翻译。重连用例要读回原 Thread、Run、Attempt 和输出，并核对 Provider 只收到一次启动。显式停止用例要核对命令已传到 Provider，且状态反映实际结果。
 
+[HTTP / WebSocket RFC](standards/http-websocket/README.md)用于核对传输语义。原生驱动查 [Codex app-server](standards/codex-app-server/app-server.md)或 [Pi RPC](standards/pi-rpc/rpc.md)。通用 Agent 接入查 [ACP 初始化](standards/acp-v1/initialization.md)与[回合](standards/acp-v1/prompt-turn.md)；工具接入另查 [MCP 生命周期](standards/mcp-2025-11-25/lifecycle.md)、[传输](standards/mcp-2025-11-25/transports.md)和[工具](standards/mcp-2025-11-25/tools.md)。
+
 [Host 首跑范例](host-first-run.md)用一条命令串起配置、权限、持久化和 Codex 回放。
 
 [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md#执行与恢复契约)是项目维护源。比较设计时查[本地 T3 工程资料](standards/README.md)，设计取舍见 [T3 采纳索引](../../../../docs/architecture/08-references.md#运行前端与工作台)。不复制 T3 的构建命令。
