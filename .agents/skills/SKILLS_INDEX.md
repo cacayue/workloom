@@ -14,6 +14,7 @@
 | 领域建模、代码审查、诊断 | [架构、质量与验证](CATALOG.md#架构质量与验证) | Matt Pocock 方法使用 [Workloom 项目适配](mattpocock/PROJECT_ADAPTER.md)；不要照搬上游目录合同。 |
 | 查询当前进展或证据缺口 | [目标进度审查](spec-governance/review-goal-progress/SKILL.md) | 从当前 Issue、实际代码与验证取证；计划、报告不能代替验收。 |
 | 维护或更新 Skill | [索引维护](skills-index-updater/SKILL.md)、[外部技能更新](external-skill-updater/SKILL.md) | 先核对 [Agent 资产规则](../AGENTS.md)；不修改宿主全局安装。 |
+| 分析参考项目源码流程并落档 | [参考项目源码流程与落档](architecture/reference-flow-walkthrough/SKILL.md) | 先读 [参考项目规则](../../Reference/AGENTS.md) 与目标 catalog 条目；核对参考提交后再引行号。 |
 | 普通工程方法 | [通用工程方法](CATALOG.md#通用工程方法) | 按具体问题选择；不批量加载，也不启用上游宿主的 hooks 或策略。 |
 
 ## 来源与版本
