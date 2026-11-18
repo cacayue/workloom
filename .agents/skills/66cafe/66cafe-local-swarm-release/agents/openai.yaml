@@ -1,4 +1,0 @@
-interface:
-  display_name: "66Cafe Local Swarm Release"
-  short_description: "Operate the current 66Cafe test Swarm release lifecycle"
-  default_prompt: "Use $66cafe-local-swarm-release to inspect the current test Swarm release readiness and report the manifest, database gate, and inspection URLs."
