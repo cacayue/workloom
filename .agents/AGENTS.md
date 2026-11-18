@@ -1,27 +1,17 @@
 # Agent 资产维护规则
 
-继承 [根指令](../AGENTS.md)。
+继承 [根 AGENTS](../AGENTS.md)。
 
-## 交付任务路由
+修改前读取目标、引用方和适用配置；提交前核对正文、链接和受影响的调用方，并分别验证声明、宿主加载与实际调用。复用现有技能与工具，禁止预建无消费者的策略或服务，禁止提交安装依赖与运行缓存。
 
-交付路由适用于整个 Workloom。按当前任务读取对应入口，无需加载全组 Skill。[Issue 驱动开发流程](../docs/handbook/workflows/issue-driven-development.md) 是规则正文。
+交付流程（Issue 接入、worktree、提交回写、分支清理）由 [Issue 驱动开发](../docs/handbook/workflows/issue-driven-development.md) 与 [交付操作技能](skills/delivery-operations/README.md) 维护。
 
-| 当前任务 | 读取入口 | 行动条件 |
+| 资产域 | 入口 | 核心约束 |
 | --- | --- | --- |
-| 接入或恢复交付 | [Issue-first](skills/delivery-operations/github-issue-first-delivery/SKILL.md) | 搜索并优先复用已有 Issue。写入前回读正文、相关评论和批准。确认目标、范围和验收。 |
-| 创建、复用或盘点 worktree | [worktree-management](skills/delivery-operations/worktree-management/SKILL.md) | 只读盘点不建 Issue 或 worktree。优先复用已分配的 worktree。新建前确认授权、基线和路径。 |
-| 分组、提交或回写 Issue | [提交与回写](../docs/handbook/workflows/issue-driven-development.md#提交与回写)；拆分或拟稿时读 [git-commit-pr-writer](skills/delivery-operations/git-commit-pr-writer/SKILL.md) | 核对暂存差量。执行适用检查。按手册格式回写完整 SHA、分支、同步状态和证据。回读评论；失败时保留待回写内容。 |
-| 清理本地分支或 worktree | [clean-branches-and-worktrees](skills/delivery-operations/clean-branches-and-worktrees/SKILL.md) | 核对授权对象。只清 worktree 时不删分支。清理后回读状态。 |
+| 活动技能 (`skills/`) | [技能维护规则](skills/AGENTS.md) · [技能库](skills/README.md) | 不改变宿主加载路径；外部技能自带规则不覆盖根规则 |
+| MCP 接入 (`mcp/`) | [目录说明](mcp/README.md) | 只保存无密钥模板，不复制宿主私有配置；核对权限与加载路径后再验证调用 |
+| 机器策略 (`policies/`) | [目录说明](policies/README.md) | 只维护有实际执行器的策略，注明消费者、入口与验证命令；文件存在不等于生效 |
+| 研发工具服务 (`servers/`) | [目录说明](servers/README.md) | 只维护自研工具服务（第三方留 `Reference/`，产品服务留产品源码）；常驻服务须明确负责人、生命周期与恢复方式 |
+| Agent 工具经验 (`notes/`) | [目录说明](notes/README.md) | 只沉淀可复用的工具/宿主经验，记录适用版本、修订失效条目并保留原证据 |
 
-## Agent 资产维护
-
-修改前读取目标、引用方和适用配置。提交前核对正文、链接和受影响的调用方。分别验证声明、宿主加载和实际调用。
-复用现有技能与工具。不预建无消费者的策略或服务。禁止提交安装依赖和运行缓存。
-
-| 当前任务 | 入口 |
-| --- | --- |
-| 修改活动 Skill | [技能库](skills/README.md)。先读目标 `SKILL.md` 和相关测试。不改变宿主加载路径。 |
-| 配置 MCP | [MCP 接入](mcp/AGENTS.md) |
-| 维护机器策略 | [机器策略](policies/AGENTS.md) |
-| 维护研发服务 | [研发工具服务](servers/AGENTS.md) |
-| 沉淀工具经验 | [Agent 工具经验](notes/AGENTS.md) |
+上述 `mcp/`、`policies/`、`servers/`、`notes/` 任一目录产生独立复杂约束时，再按需拆分局部 `AGENTS.md`。

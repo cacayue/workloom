@@ -6,4 +6,4 @@
 
 目前只建立维护入口，未启用任何新策略。禁止创建无人读取的配置，禁止把策略文件存在视为生效证据。
 
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。

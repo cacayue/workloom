@@ -6,4 +6,4 @@
 
 区分已证实原因与推断。日志只链接脱敏证据。经验升级为强制要求时更新所属规范，不在经验中隐式增加授权或门禁。
 
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。

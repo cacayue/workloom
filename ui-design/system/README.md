@@ -6,7 +6,7 @@
 
 共享规则变更关联 Issue，列出受影响功能；同步原件、预览和消费方。没有实现时明确标记设计约定，不声称组件已存在。
 
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
 
 ## 当前设计约定
 

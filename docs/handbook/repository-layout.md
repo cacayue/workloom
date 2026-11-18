@@ -20,10 +20,10 @@
 | .agents/mcp/ | 无密钥接入模板、工具清单和说明 |
 | .agents/servers/ | 自维护的研发工具服务源码 |
 | artifacts/issue-N/run/ | 执行日志、截图、测试结果；按敏感性和体积选择 Git 或受控外部存储 |
-| Design/ | 本地只读设计研究资料；现行设计维护在 ui-design/ |
+| Design/（可选） | 若本地存在，作只读设计研究资料；现行设计维护在 ui-design/ |
 | [Reference/](../../Reference/AGENTS.md) | 按领域登记第三方项目；只维护索引、catalog 和校验工具 |
 | [SourceProject/](../../SourceProject/AGENTS.md) | 工程参考库；原项目指令不自动启用 |
 
 源码、组件、tokens 和测试由未来选定的产品技术栈决定，源码维护实现真值。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
 
-[根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。文档、UI、Agent 资产、证据和参考子域只补局部规则。新子域有独立约束时，再增加 `AGENTS.md`。子目录不得复制父级规则。
+[根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。文档、UI、Agent 资产、证据和参考子域只补局部规则。仅当子域（含未来产品源码目录 `apps/`、`packages/`）存在独立强约束且有真实资产时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。

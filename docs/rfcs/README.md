@@ -6,4 +6,4 @@
 
 批准后按内容提炼到产品、架构或 ADR；原 RFC 保留移交索引与历史提交引用。未接受的提案不得作为实现依据。
 
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。

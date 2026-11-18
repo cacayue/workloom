@@ -6,4 +6,4 @@
 
 不复制宿主私有配置。接入先核对权限与真实加载路径，再验证调用；不得根据目录存在宣称已连接。当前未配置新服务。
 
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。

@@ -6,4 +6,4 @@
 
 当前未新增服务实现。禁止把第三方源码复制到本目录；新增常驻服务须明确 owner 和生命周期，避免影响用户会话。
 
-遵循 [父级指令](../AGENTS.md)、[局部指令](AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
+遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。
