@@ -25,6 +25,7 @@
 # 安装依赖、缓存与本机私有资料
 /.worktrees/
 node_modules/
+dist/
 .venv/
 __pycache__/
 *.pyc
