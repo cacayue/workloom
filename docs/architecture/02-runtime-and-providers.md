@@ -7,7 +7,8 @@
 
 普通对话直接使用 Agent Provider。知识提供相关 Skill 推荐，不自动创建研发阶段。
 Bug 修复、独立验证、解释和调查留在普通模式。
-用户明确选择研发工作台后，才选择轻量或标准开发流程。
+研发工作台插件启用后，用户仍须显式选择轻量或标准开发流程。
+插件未启用时，普通对话不受影响。装配与启停见[工作台专题](03-workbench-and-tools.md)。
 切换布局、查看文档或打开工具不等于启动流程。
 
 默认不添加阶段合同、设计批准或验收表单。
@@ -19,10 +20,10 @@ Bug 修复、独立验证、解释和调查留在普通模式。
 
 ```text
 Workspace / Project | 身份、仓库与项目范围
-  Thread | 独立对话；可直接关联 Issue，或按需关联 WorkItem
+  Thread | 独立对话；可直接关联外部工作项，或按需关联本地 WorkItem
     Run / Attempt | Provider、原生会话、实际执行与恢复
   WorkItem | 按需记录独立工作或实施拆分；不复制已有 Issue 的合同
-  DevelopmentFlow | 按显式选择启动；可围绕 Issue 或 WorkItem 组织阶段
+  DevelopmentFlow | 按显式选择启动；可围绕外部工作项或本地 WorkItem 组织阶段
 Environment / Checkout | 执行机器、路径与工作副本
 DocumentRef | 仓库、checkout、路径；历史引用另带 commit
 Artifact / EvidenceRef | 设计成果、运行产物与检查结果
@@ -31,9 +32,9 @@ ReviewThread / Decision | 按需保存评论和实际决定
 
 项目树、最近和待处理是同一组对象的不同视图。
 普通 Thread 不要求绑定 Issue 或创建 WorkItem。项目规则要求绑定 Issue 时，按项目规则执行。
-已有 GitHub Issue 时，Thread 可以直接关联该 Issue，不要求另建同义 WorkItem。
-一个 Issue 可以关联多个 Thread。重试或新开 Thread 不创建新的 Issue。
-目标、验收条件和关闭状态以 Issue 为准，来源见[项目管理](05-project-management.md)。
+Thread 可以直接关联带来源的外部工作项，例如 GitHub Issue，不要求另建同义 WorkItem。
+一个外部工作项可以关联多个 Thread。重试或新开 Thread 不创建新的外部工作项。
+外部系统维护目标、验收条件和关闭状态。引用、切换与回写边界见[项目管理](05-project-management.md)。
 worktree 是可选执行环境；并行写代码时按所有权隔离。
 Markdown 当前正文和 Git 历史不再包装成文档 Revision 系统。
 设计协作快照与运行证据仍按其资源类型保留。
@@ -115,7 +116,7 @@ Host 保存执行意图，执行器返回真实结果。
 | 对象 | 必须保留的含义 |
 | --- | --- |
 | Run / Attempt | 记录受理、执行、等待授权、停止、失败与结果未知；区分 Provider 回合结束和必要后处理结束 |
-| Issue | 记录交付目标、验收条件和关闭状态；Run 结束不自动验收或关闭 Issue |
+| 外部工作项 | 原来源管理交付目标、验收和关闭状态；Run 结束不自动验收或关闭工作项 |
 | WorkItem / DevelopmentFlow | 按需记录本地工作或阶段的完成条件；不替代关联 Issue 的验收条件 |
 | 权限与决定 | 只记录实际需要的主体、范围和撤销状态，不由文档版本推导权限 |
 | DocumentRef | 当前工作区文件或准确历史 commit/path；未提交内容不冒充 HEAD |

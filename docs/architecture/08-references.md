@@ -10,7 +10,8 @@
 | --- | --- | --- |
 | [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
 | [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
-| [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖、作用域和生命周期 | 不在核心内嵌第二套完整运行循环 |
+| [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) | 启动发现与统一生命周期 | 不引入 .NET、DLL 扫描或动态程序集加载 |
+| [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖声明、资源作用域和卸载清理 | 不引入 Cordis 容器、动态重装配或第二套完整运行循环 |
 | [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现 | 不因此增加 Rust 后端 |
 | 豆包 | 专业能力发现与工作台入口 | 仅作产品交互参考 |
 | [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的能力协商 | 不替代任务协调或 MCP |
@@ -43,7 +44,7 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | 参考 | 采用方式 |
 | --- | --- |
 | [gh](https://cli.github.com/manual/gh_issue) | GitHub Issue/PR 适配与结构化读取 |
-| [Backlog.md](../../Reference/catalog/protocols-tools/Backlog.md/README.md) | 本地迭代与实施台账候选 |
+| [Backlog.md](../../Reference/catalog/protocols-tools/Backlog.md/README.md) | 可选本地迭代与实施台账候选；不作为首版前置条件 |
 | [Archify](../../Reference/catalog/protocols-tools/archify/README.md) | 计划、依赖与架构的交互呈现 |
 | [Plane](../../Reference/catalog/protocols-tools/plane/README.md) | 项目、Cycle、Module、View 参考，不增加另一主库 |
 | [Graphify](../../Reference/catalog/protocols-tools/graphify/README.md) | 代码关系与影响范围；保留来源和推导依据 |

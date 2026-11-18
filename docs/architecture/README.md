@@ -6,7 +6,8 @@
 本文是总览，专题是各模块的唯一架构正文。
 本目录描述目标设计，不代表产品已经实现或技术组合已经联调。
 当前状态、待决项与验收见 [Issue #4](https://github.com/cacayue/workloom/issues/4)。
-重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)与[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)。
+插件装配见 [ADR 0004](../decisions/0004-optional-plugin-composition.md)。
+其他重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)与[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)。
 
 ## 先读总览，再读所需专题
 
@@ -16,7 +17,7 @@
 | 02 | [运行核心与可选研发流程](02-runtime-and-providers.md) | 默认执行与工作台如何分开，轻量流程如何结束，失败如何恢复 |
 | 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计、文档、终端与浏览器如何接入 |
 | 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
-| 05 | [项目管理](05-project-management.md) | GitHub、Backlog.md、Workloom 分别拥有哪些数据 |
+| 05 | [项目管理](05-project-management.md) | 项目如何选择工作项来源，计划与运行数据由谁维护 |
 | 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
 | 07 | [知识与记忆](07-knowledge-memory.md) | 知识能力组合、资料生命周期与旧内容停止召回 |
 | 08 | [参考采纳索引](08-references.md) | 各参考项目用于哪里，哪些能力不引入 |
@@ -56,7 +57,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbe
 | 能力端口 | Agent Provider、编辑器、浏览器、项目与检索集成 | 可替换实现，不替换核心权限和审计 |
 | 持久化 | Markdown、Git、运行记录与派生索引 | 评论、原始证据和私人记忆不是缓存 |
 
-外部系统包括模型服务、GitHub、项目仓库与受控执行机器。
+外部系统包括模型服务、所配置的工作项来源、项目仓库与受控执行机器。
 Workloom 调用 Agent Provider，不代理正常模型流量。
 执行器按照自己的配置调用模型服务。
 
@@ -70,7 +71,7 @@ Workloom 调用 Agent Provider，不代理正常模型流量。
 6. 有知识变化时更新相关正文。
 7. 程序刷新链接与搜索索引。
 
-只有用户选择研发工作台后，才创建开发流程。
+研发工作台插件启用后，只有用户显式选择流程才创建开发流程。
 轻量后端使用 PM → Plan → Dev。轻量 UI 使用 PM → UI → Plan → Dev。
 标准流程沿用现有按需阶段。具体完成条件见专题 02。
 
@@ -84,7 +85,8 @@ Workloom 调用 Agent Provider，不代理正常模型流量。
 - 一个任务可关联多条对话；普通对话不强迫建任务，worktree 按需绑定。
 - 工作台切换保留对话；新 Skill 从下一回合生效。
 - Agent 运行结束、任务完成、人工验收和发布分别记录。
-- GitHub 是 Issue 主来源；本地计划不复制其合同。
+- UI/UX 工作台、研发工作台与项目管理按需装配；启停在 Host 重启后生效。
+- GitHub 是 Workloom 本仓的 Issue 来源和首版集成；其他项目可以选别的来源或不配置。
 - Graphify 是代码图谱方向；groma.md 只作阅读参考。
 - Magpie 只参考记忆，不引入模型网关或 Proxy。
 - 个人记忆默认私有，不自动转为团队共享。
@@ -112,7 +114,7 @@ PostgreSQL 只在写并发、可用性或多 Host 需求出现后评估。
 
 具体包组合需要锁定并联调。
 编辑器关闭页面后的生命周期需要验证。
-Backlog.md 首版范围需要确认。
+首版不要求接入 Backlog.md；有本地计划需求时再评估。
 Markdown 无损编辑、中文检索、反链与并行写入需要试点。
 语义检索仅在全文基线出现缺口后评估 memsearch 或 mem0。
 这些事项的当前进度和负责人留在 Issue，不在架构正文维护第二套状态。

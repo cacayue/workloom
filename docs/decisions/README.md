@@ -3,6 +3,7 @@
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
 ## 当前记录
+- [ADR 0004：可选插件在 Host 启动时装配](0004-optional-plugin-composition.md)：细化工作台选择与运行边界，限定 GitHub 来源的适用范围。
 
 - [ADR 0003：面向 Agent 的项目知识库，不引入审批流程](0003-agent-knowledge-without-approval.md)：修订 ADR 0002 的 D7。
 - [ADR 0002：可选研发流程与项目文档维护源](0002-optional-flow-and-document-source.md)：运行边界；D7 以 ADR 0003 为准。
