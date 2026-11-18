@@ -1,0 +1,75 @@
+{
+  "issue": "https://github.com/cacayue/workloom/issues/18",
+  "scope": "Read-only offline reference. Not an installed plugin, Workloom policy, or a dependency lock.",
+  "sources": {
+    "effect-4.1.3": {
+      "kind": "upstream-official",
+      "version": "effect@4.1.3",
+      "repository": "https://github.com/Effect-TS/effect",
+      "revision": "7865dbbb7b6a91691921dbb4febedf3ab94a348b",
+      "archive": "https://registry.npmjs.org/effect/-/effect-4.1.3.tgz",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "package/LICENSE",
+        "package-guide.md": "package/AGENTS.md"
+      }
+    },
+    "node-24.22.3": {
+      "kind": "upstream-official",
+      "version": "v24.22.3",
+      "repository": "https://github.com/nodejs/node",
+      "revision": "e63cab040c09d43ceef8cb35508c40044614e906",
+      "license": {
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/nodejs/node/blob/e63cab040c09d43ceef8cb35508c40044614e906/LICENSE",
+        "child_process.md": "https://github.com/nodejs/node/blob/e63cab040c09d43ceef8cb35508c40044614e906/doc/api/child_process.md",
+        "esm.md": "https://github.com/nodejs/node/blob/e63cab040c09d43ceef8cb35508c40044614e906/doc/api/esm.md",
+        "process.md": "https://github.com/nodejs/node/blob/e63cab040c09d43ceef8cb35508c40044614e906/doc/api/process.md",
+        "stream.md": "https://github.com/nodejs/node/blob/e63cab040c09d43ceef8cb35508c40044614e906/doc/api/stream.md",
+        "typescript.md": "https://github.com/nodejs/node/blob/e63cab040c09d43ceef8cb35508c40044614e906/doc/api/typescript.md"
+      }
+    },
+    "sqlite-3.54.1": {
+      "kind": "upstream-official",
+      "version": "3.54.1",
+      "publication": "https://sqlite.org/download.html",
+      "archive": "https://sqlite.org/2026/sqlite-doc-3540100.zip",
+      "license": {
+        "type": "Public domain dedication",
+        "file": "copyright.html"
+      },
+      "files": {
+        "backup.html": "sqlite-doc-3540100/backup.html",
+        "copyright.html": "sqlite-doc-3540100/copyright.html",
+        "foreignkeys.html": "sqlite-doc-3540100/foreignkeys.html",
+        "lang_altertable.html": "sqlite-doc-3540100/lang_altertable.html",
+        "lang_transaction.html": "sqlite-doc-3540100/lang_transaction.html",
+        "wal.html": "sqlite-doc-3540100/wal.html"
+      }
+    },
+    "t3code": {
+      "kind": "engineering-reference",
+      "repository": "https://github.com/pingdotgg/t3code",
+      "revision": "90a098bb4b5f22bb9178f1e4d129a0e09bedccbb",
+      "license": {
+        "spdx": "MIT",
+        "file": "LICENSE"
+      },
+      "files": {
+        "LICENSE": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/LICENSE",
+        "internals/adding-a-provider.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md",
+        "internals/connection-runtime.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/connection-runtime.md",
+        "internals/effect-services.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/effect-services.md",
+        "internals/environment-auth.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/environment-auth.md",
+        "internals/overview.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/overview.md",
+        "orchestration-v2/entity-ids-and-correlation.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/orchestration-v2/entity-ids-and-correlation.md",
+        "orchestration-v2/testing-strategy.md": "https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/orchestration-v2/testing-strategy.md"
+      }
+    }
+  }
+}

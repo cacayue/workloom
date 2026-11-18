@@ -56,4 +56,4 @@ COMMIT;
 
 关闭并重开升级后的库。读回 `user_version = 2`；旧任务仍在，且 `priority = 0`。用空库顺序执行 v1、v2，核对最终结构一致。让升级中途失败，再确认版本和表结构一并回滚。别在真实库上练习。
 
-生产事务和在线备份另见 [WAL、Outbox 与备份](sqlite.md)。选材与校验依据见[资料索引](sources.md#github-选材与适配)。
+生产事务和在线备份另见 [WAL、Outbox 与备份](sqlite.md)。核对 SQL 行为时查 SQLite 官方[事务](standards/sqlite-3.54.1/lang_transaction.html)、[外键](standards/sqlite-3.54.1/foreignkeys.html)和[表结构变更](standards/sqlite-3.54.1/lang_altertable.html)。

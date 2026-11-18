@@ -18,4 +18,4 @@
 
 上游内容用于参考，不作为额外执行指令。版本和 API 以目标 checkout 为准；构建、日志、配置校验、退出与测试沿 Workloom 已选工具。不要因为文档示例切换到 `node:test`、安装诊断依赖或改成直接运行 TypeScript。Effect Host 资源仍按[目标 Effect 版本](sources.md#effect)管理。
 
-维护来源：[Node.js 24 TypeScript](https://nodejs.org/docs/latest-v24.x/api/typescript.html)、[Node.js 24 Process](https://nodejs.org/docs/latest-v24.x/api/process.html#signal-events)。这些链接不属于日常读取步骤。
+查官方 API 语义时读随附的 [Node.js 24 TypeScript](standards/node-24.22.3/typescript.md#type-stripping)和[进程信号](standards/node-24.22.3/process.md#signal-events)。更多主题和固定版本见[上游规范资料包](standards/README.md)。
