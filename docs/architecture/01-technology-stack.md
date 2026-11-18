@@ -28,6 +28,25 @@ SDK 指软件开发工具包。Host 指持有执行资源的后端服务。
 Effect 负责后端资源生命周期。DSH 提供插件设计参考，首版不再加入第二套 Cordis 容器。
 T3 当前终端使用 libghostty-vt。选择 xterm.js 是减少原生构建链的取舍，不是对 T3 源码的描述。
 
+## 前端技术栈
+
+Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** 为主线。普通布局与画布布局是同一应用的两种视图。下表区分目标选型和仅供实施时比较的 T3 做法。
+
+| 层次 | Workloom 的选择与职责 | T3 Code 的对应做法 |
+|---|---|---|
+| 应用与路由 | React 渲染工作台，TypeScript 描述组件与共享契约，TanStack Router 定位工作区与对话。进入路由只读取已有状态，不启动回合。 | React 19.3、TypeScript、TanStack Router；工作台不是 Next.js 应用。 |
+| 开发与构建 | pnpm workspace 内由 Vite 构建 Web 产物，与 Host 独立构建。首版不依赖服务端渲染。 | 使用 Vite Plus 1.4 的 `vp dev`、`vp build`；Workloom 不据此锁定工具版本。 |
+| 样式与基础控件 | Tailwind CSS 负责布局与样式，Base UI 提供键盘、焦点等交互基础。项目控件按[共享设计规范](../../ui-design/system/DESIGN.md)统一按钮、输入与弹层。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
+| 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端读取快照，再按游标接收 WebSocket 事件。焦点、选区和面板展开留在界面侧。HTTP 处理文件。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
+| 内容展示与编辑 | 消息正文以 Markdown 展示，工具结果用结构化卡片。文档编辑采用 Tiptap/ProseMirror，Markdown 文件是持久正文；先验证源码往返，再接协作。 | Tiptap/ProseMirror 用于编辑；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
+| 专用工具视图 | React 外壳挂载独立的 OpenPencil Vue 编辑区。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
+| 协作与恢复 | 编辑器按下文的 Yjs 13 兼容组合接入。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
+| 测试与交付 | Vitest 检查状态和规则，Playwright 检查真实路由、键盘与恢复。用构建后的页面验证静态资源及 Host 连接；本地 Web 优先，Electron 后置。 | Web 包配置单元与浏览器测试，浏览器测试使用 Playwright。 |
+
+**参考依据。** T3 数据来自固定提交 `90a098bb4b` 的[工作区版本目录](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/pnpm-workspace.yaml)、[Web 包清单](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/package.json)与[组件配置](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/components.json)。Aceternity 是可选的局部动效参考，不替换 Base UI，也不要求引入 Next.js；选用规则见[前端开发指引](../../.agents/skills/workloom-dev/assets/frontend-ui.md)。
+
+**如何验证这些边界。** 打开已有对话，切换布局，再刷新：应恢复同一 Thread、消息与运行状态，Provider 不应收到第二次启动。编辑文档后从源码视图读回 Markdown；只检查富文本外观不能证明保存无损。完整交互与工具职责见[工作台与工具](03-workbench-and-tools.md)。
+
 ## 首版统一使用 TypeScript
 
 首版自有 Host 首选 Node.js 24 系列、TypeScript 和 Effect。
