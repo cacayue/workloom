@@ -1,4 +1,8 @@
-# 66Cafe 开发技能库
+# 本地技能库
+
+Workloom 的 Issue、worktree、提交和清理从 [交付操作](delivery-operations/README.md) 进入。
+
+## 66Cafe 专项入口
 
 日常业务开发从 [66cafe-dev](66cafe-dev/SKILL.md) 开始：按需读取后端/前端知识、项目规范和真实示例，或进入 CRUD、uni-app、地图、微信支付原能力。
 

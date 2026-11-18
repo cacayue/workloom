@@ -14,7 +14,7 @@ Perform a conservative git hygiene pass after work has already been merged. Pref
 - Confirm the main working tree is clean before cleanup begins.
 - Delete only local branches that are already merged into the target branch, usually `dev` or `main`.
 - Remove only clean worktrees that are explicitly in scope.
-- Prune stale git worktree references after filesystem cleanup.
+- Prune stale git worktree references only when metadata cleanup is in scope.
 - Leave unmerged branches, remote branches, and ambiguous worktrees untouched unless the user explicitly asks for riskier cleanup.
 - Finish with verification commands that prove the remaining branch and worktree state.
 
@@ -36,7 +36,8 @@ Default to `safe-closeout` only when the request clearly includes both branch cl
 - Never delete a branch that is not listed by `git branch --merged <target-branch>`.
 - Never use `git branch -D` unless the user explicitly asks to force-delete.
 - Never delete remote branches by default.
-- Never remove a worktree with local modifications.
+- Never remove a worktree with local modifications, untracked files, or ignored files that must be kept.
+- Leave active, locked, or host-managed worktrees to their owners.
 - Never remove a worktree when you cannot prove which branch it belongs to.
 - Never assume the cleanup target branch. Inspect the current branch and merged base first.
 - If the repository is dirty and the dirt is unrelated to cleanup, stop and report it before deleting anything.
@@ -61,11 +62,11 @@ git branch --merged dev --list 'wt/*'
 git branch --no-merged dev --list 'wt/*'
 ```
 
-If worktree metadata might be stale, inspect:
+If worktree metadata cleanup is in scope, preview all candidates:
 
-```powershell
+```bash
 git worktree list --porcelain
-Get-ChildItem -Force .git\worktrees
+git worktree prune --dry-run --verbose
 ```
 
 ### 2. Decide what is safe to delete
@@ -73,7 +74,7 @@ Get-ChildItem -Force .git\worktrees
 Apply these filters:
 
 - Local branch is safe to delete only if it is already merged into the target branch.
-- Worktree is safe to remove only if its own `git status --short --branch` is clean.
+- Worktree removal requires a clean target. Run `git -C <worktree-path> status --short --branch --ignored` to identify ignored files before removal. Preserve local configuration and evidence.
 - Stale worktree metadata is safe to prune only after the live worktree list and filesystem state are checked.
 
 When cleaning temporary execution branches, prefer patterns such as:
@@ -97,7 +98,7 @@ Then verify the worktree is gone from:
 
 ### 4. Delete merged local branches
 
-Delete only branches proven merged:
+Skip this step in `worktree-only` mode. Delete only authorized branches proven merged:
 
 ```powershell
 git branch -d <branch-name>
@@ -107,7 +108,7 @@ For bulk cleanup, delete in small batches and keep command output visible. Prefe
 
 ### 5. Prune stale worktree metadata
 
-After removing obsolete worktrees, run:
+Skip this step unless metadata cleanup is authorized. Run it only when the dry run lists no candidates outside the authorized scope:
 
 ```powershell
 git worktree prune --verbose
@@ -123,12 +124,6 @@ Always finish with:
 git status --short --branch
 git branch --list 'wt/*'
 git worktree list --porcelain
-```
-
-If relevant, also inspect:
-
-```powershell
-Get-ChildItem -Force .git\worktrees
 ```
 
 ## Output Contract
@@ -161,6 +156,7 @@ Use:
 
 ```powershell
 git worktree list --porcelain
+git worktree prune --dry-run --verbose
 git worktree prune --verbose
 ```
 
@@ -174,7 +170,7 @@ Use this order:
 2. Verify the specific worktree is clean.
 3. Remove the worktree.
 4. Delete the merged local branch.
-5. Run `git worktree prune --verbose`.
+5. Prune stale metadata only when authorized and after a dry run.
 6. Re-check status, branches, and worktree list.
 
 ## Refusal Conditions

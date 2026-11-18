@@ -10,6 +10,16 @@
 
 所有开发写入均适用，包括文档、设计、配置和 Skill。纯讨论或只读调查可直接进行。Issue 无法读取或写入时，保留已完成工件和错误，停止依赖任务合同的写入；恢复后回读再继续。
 
+## 选择 worktree
+
+1. 优先复用任务已分配的 worktree。核对路径、分支、HEAD、归属和未提交差量。
+2. 仅在任务需要隔离且获得授权时创建 worktree。创建前回读 Issue。
+3. 从任务合同确认目标仓库、起点和目录。缺少必要信息时暂停创建。
+4. 宿主管理工作区时，使用宿主入口。不要另建未绑定到宿主的 checkout。
+5. 使用仓库内目录时，先确认目标路径已被忽略。不要为创建 worktree 顺手修改忽略规则。
+
+Workloom 不设固定目录或分支前缀。创建后回读路径、分支和 HEAD。保留其他 owner 的未提交改动。详情见 [worktree-management](../../../.agents/skills/delivery-operations/worktree-management/SKILL.md)。
+
 ## 按复杂度实施
 
 有界修复使用 Issue 和简短验证记录。复杂任务使用 docs/work-items/issue-N，维护 proposal.md、plan.md，按实际需要补 review.md、verification.md。
@@ -20,7 +30,7 @@
 
 ## 提交与回写
 
-完成可解释、可检查的语义变更即 commit。只暂存本次文件，消息使用 `type(scope): summary (#N)`。每次 commit 后立即追加评论，并回读确认正文和 SHA。
+完成可解释、可检查的语义变更即 commit。同一意图的实现、直接依赖和必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。消息使用 `type(scope): summary (#N)`。每次 commit 后立即追加评论，并回读确认正文和 SHA。
 
 ```markdown
 ### 进度：本次完成内容

@@ -10,6 +10,17 @@
 - 评论记录完整 SHA、分支、local-only/pushed、变更、实际检查、阻塞与下一步。失败保留待回写内容，不宣称已同步。
 - commit、push、合并、发布、关闭 Issue 分别遵守当前授权；提交不自动代表验收完成。
 
+## 按任务路由
+
+从 [delivery-operations](.agents/skills/delivery-operations/README.md) 选择当前动作。不要一次加载全部 Skill。
+
+| 触发任务 | 必读入口 |
+| --- | --- |
+| 开始或恢复交付 | [Issue-first](.agents/skills/delivery-operations/github-issue-first-delivery/SKILL.md) |
+| 创建、复用或盘点 worktree | [worktree-management](.agents/skills/delivery-operations/worktree-management/SKILL.md) |
+| 分组、提交或回写 Issue | [提交与回写](docs/handbook/workflows/issue-driven-development.md#提交与回写)；需要拆分或拟稿时读 [git-commit-pr-writer](.agents/skills/delivery-operations/git-commit-pr-writer/SKILL.md) |
+| 清理本地分支或 worktree | [clean-branches-and-worktrees](.agents/skills/delivery-operations/clean-branches-and-worktrees/SKILL.md) |
+
 ## 事实与任务恢复
 
 Issue 正文维护当前任务合同和进度，评论保留决定及审计。按 Issue → 最新相关评论 → commit → 计划 → 适用决定和设计恢复任务。

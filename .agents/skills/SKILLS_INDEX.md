@@ -23,7 +23,7 @@
 | 质量、测试与诊断 | 代码质量、单测、E2E、性能回归、生产诊断和验证闭环 | `code-smell-detector`, `plankton-code-quality`, `unit-test-auto-generator`, `business-flow-test`, `verify`, `test-list-card-repair`, `e2e-worktree-playwright`, `opsx-strict-worktree-e2e`, `performance-aware-coding-assistant`, `performance-regression-detector`, `production-diagnostics-assistant`, `capacity-planning-load-test-generator`, `async-concurrency-pattern-recommender`, `playwright-skill`, `gitnexus/*` |
 | 安全与合规 | 安全审查、威胁建模、依赖风险和应用层合规检查 | `ecc::security-review`, `ecc::security-scan`, `gstack-cso`, `architecture::abp-compliance-analyzer`, `frontend-compliance-analyzer`, `architecture::arch-review-abp`, `architecture::arch-review-doc`, `architecture::arch-review-vben` |
 | 前端与体验交付 | 页面设计、视觉治理、Vue/Vben、CRUD、响应式和可访问性 | `amap-jsapi-skill`, `uniapp-multiplatform`, `frontend-design`, `frontend-design-guidance`, `pen-baseline-remediation`, `rd-harness-page-ui`, `open-pencil`, `frontend-compliance-analyzer`, `web-design-guidelines`, `ui-ux-pro-max`, `tailwindcss`, `vueuse-functions`, `antigravity-agent-cli`, `antigravity-frontend-review`, `stitch-design/*`, `antfu-ecosystem/*`, `vuejs-ai/*`, `vben/*`, `crud/*` |
-| 运行态与发布 | worktree、交付编排、容器、部署、发布、健康检查和业务运行态验证 | `clean-branches-and-worktrees`, `common-stage-orchestrator`, `git-commit-pr-writer`, `ecc::deployment-patterns`, `ecc::docker-patterns`, `66cafe-openapi-v1-mock-transition`, `66cafe/*`, `gstack-ship`, `gstack-land-and-deploy`, `gstack-canary`, `gstack-health`, `gstack-qa` |
+| 运行态与发布 | worktree、交付编排、容器、部署、发布、健康检查和业务运行态验证 | `worktree-management`, `clean-branches-and-worktrees`, `common-stage-orchestrator`, `git-commit-pr-writer`, `ecc::deployment-patterns`, `ecc::docker-patterns`, `66cafe-openapi-v1-mock-transition`, `66cafe/*`, `gstack-ship`, `gstack-land-and-deploy`, `gstack-canary`, `gstack-health`, `gstack-qa` |
 | 数据与集成 | 数据库迁移、分析存储、内容缓存、文档处理和结构化数据转换 | `ecc::database-migrations`, `ecc::postgres-patterns`, `ecc::clickhouse-io`, `ecc::content-hash-cache-pattern`, `ecc::nutrient-document-processing`, `ecc::regex-vs-llm-structured-text`, `ecc::videodb` |
 | 语言与构建工具 | TypeScript、Python、C++、包管理、构建与前端工具链 | `ecc::coding-standards`, `ecc::cpp-coding-standards`, `ecc::cpp-testing`, `ecc::python-patterns`, `ecc::python-testing`, `tsdown`, `turborepo`, `antfu-ecosystem/*`, `vuejs-ai/*`, `antfu::pnpm`, `antfu::vite`, `antfu::vitest`, `antfu::vue` |
 | 内容、沟通与研究 | 长文、内部沟通、投资材料、市场研究、演示文稿与文档处理 | `ecc::article-writing`, `ecc::content-engine`, `internal-comms`, `ecc::market-research`, `ecc::investor-materials`, `ecc::investor-outreach`, `pptx`, `slidev`, `ecc::frontend-slides`, `humanizer-zh`, `visa-doc-translate` |
@@ -203,6 +203,8 @@
 | `clean-branches-and-worktrees` | `.agents/skills/delivery-operations/clean-branches-and-worktrees/SKILL.md` |
 | `common-stage-orchestrator` | `.agents/skills/delivery-operations/common-stage-orchestrator/SKILL.md` |
 | `git-commit-pr-writer` | `.agents/skills/delivery-operations/git-commit-pr-writer/SKILL.md` |
+| `github-issue-first-delivery` | `.agents/skills/delivery-operations/github-issue-first-delivery/SKILL.md` |
+| `worktree-management` | `.agents/skills/delivery-operations/worktree-management/SKILL.md` |
 | `opsx-strict-worktree-e2e` | `.agents/skills/delivery-operations/opsx-strict-worktree-e2e/SKILL.md` |
 | `ecc::agent-harness-construction` | `.agents/skills/ecc/agent-harness-construction/SKILL.md` |
 | `ecc::agentic-engineering` | `.agents/skills/ecc/agentic-engineering/SKILL.md` |
@@ -261,7 +263,6 @@
 | `ui-ux-pro-max` | `.agents/skills/frontend-experience/ui-ux-pro-max/SKILL.md` |
 | `vueuse-functions` | `.agents/skills/frontend-experience/vueuse-functions/SKILL.md` |
 | `web-design-guidelines` | `.agents/skills/frontend-experience/web-design-guidelines/SKILL.md` |
-| `github-issue-first-delivery` | `.agents/skills/github-issue-first-delivery/SKILL.md` |
 | `gitnexus-cli` | `.agents/skills/gitnexus/gitnexus-cli/SKILL.md` |
 | `gitnexus-debugging` | `.agents/skills/gitnexus/gitnexus-debugging/SKILL.md` |
 | `gitnexus-exploring` | `.agents/skills/gitnexus/gitnexus-exploring/SKILL.md` |

@@ -11,6 +11,24 @@ description: >-
 
 # GitHub Issue-first Delivery
 
+## Workloom route
+
+For Workloom, read the root and applicable `AGENTS.md` files. Follow the
+[Workloom Issue-driven development guide](../../../../docs/handbook/workflows/issue-driven-development.md)
+for intake, worktree selection, commit and Issue readback.
+
+Use the Workloom repository as the Issue repository. Search open Issues
+before creating one. Read the selected Issue body and relevant comments before
+starting delivery. Record the goal, scope, non-goals, acceptance criteria,
+current state and next action. Use native relationships and Project fields
+only when applicable. Do not require a separate management repository, a
+Project, or the 66Cafe verification handoff. Apply the guide's read-only exception.
+
+## Separate management-repository route
+
+Use the remaining sections only when the target project's instructions
+require a separate management-repository workflow.
+
 Use the management Issue as the durable contract that lets a later Agent or
 Human recover the work without reconstructing it from a worktree. Keep product
 code, detailed plans, tests, commits, runtime evidence, and MR evidence in the
