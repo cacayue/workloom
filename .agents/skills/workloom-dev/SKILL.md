@@ -1,29 +1,38 @@
 ---
 name: workloom-dev
 description: >-
-  指引 Workloom 后端规范查阅、实现、审查与排障。按 TypeScript 类型与编译器、
-  Node.js/Effect、HTTP/WebSocket、SQLite/FTS5、Agent 协议、Host 工具、
-  协作同步及构建验证选择本地资料。
-  不用于纯 Git、Issue 管理、发布或其他项目的技术栈。
+  用于 Workloom 后端实现、Bug 修复、审查和规范查阅。按变更定位 TypeScript、
+  Node.js/Effect Host、HTTP/WebSocket、SQLite/Outbox/FTS5、Codex/Pi/ACP/MCP、
+  Host 工具、协作或构建测试，确定要读的规范、要保留的行为和要做的验证。
+  纯 Git、Issue 管理、发布和其他项目走各自入口。
 ---
 
 # Workloom 后端开发
 
-## 如何查阅
+## 1. 先确定改什么
 
-查 **Workloom 的规则**，先读[技术栈与构建边界](../../../docs/architecture/01-technology-stack.md)和[运行契约](../../../docs/architecture/02-runtime-and-providers.md#执行与恢复契约)。查 **语言、API 或协议原文**，从下表选主题。比如，查类型收窄和 `tsconfig` 读 TypeScript；查 Node 如何运行 `.ts`、处理模块和释放进程资源读 Node.js。
+1. **只查规范**：直接选下表的专题，注明参考资料的版本和适用边界。**要实现或修复**：先绑定 [Issue](../../../docs/handbook/workflows/issue-driven-development.md#接入任务)，明确要改变与必须保留的行为。修复先找能重现问题的最小场景；审查先定位受影响调用方和缺少的验证。
+2. 从[技术栈](../../../docs/architecture/01-technology-stack.md)和[运行契约](../../../docs/architecture/02-runtime-and-providers.md#执行与恢复契约)确认责任边界。沿请求入口找到实际拥有规则的服务、直接调用方和测试；从目标包的清单、锁文件及脚本确认实际版本和验证入口。
+3. 缺目标包、脚本或同版本证据时，先完成可独立进行的契约分析和验证设计，写明缺项。只有任务授权新建入口时才补入口。未确认 API 签名时不猜导入路径，也不为查资料安装或升级依赖。
 
-冻结来源、许可和详细章节见[离线规范目录](assets/standards/README.md)与 [SOURCE.json](assets/standards/SOURCE.json)。参考版本不等于项目依赖；查阅不触发下载、同步或安装。涉及实现、审查或排障时，再核对当前 Issue、目标 checkout 的清单和锁文件、源码及相邻测试。
+## 2. 按变更选读，再守住对应行为
 
-| 后端职责 | 本地入口 | 重点核对 |
+先选直接拥有改动的一行；只有变更跨边界时才追加相邻主题。项目正文决定 Workloom 的行为，目标 checkout 决定实际 API 和脚本；[离线规范目录](assets/standards/README.md)和 [SOURCE.json](assets/standards/SOURCE.json)用于查官方资料、固定来源和许可。
+
+| 改动落点 | 先读什么、从哪里着手 | 最小验证 |
 | --- | --- | --- |
-| **语言与编译器**：TypeScript | [官方 Handbook 与 TSConfig](assets/standards/typescript/README.md) | 类型收窄、泛型、严格检查、模块解析；类型断言不替代运行时解码 |
-| **运行时与服务**：Node.js、Effect | [Node.js 运行与排障](assets/nodejs.md) · [Effect 版本查证与专题](assets/sources.md#effect) | ESM、流、子进程；Schema、Layer、Scope、错误与取消 |
-| **应用传输与访问**：HTTP、WebSocket | [RFC 原文节选](assets/standards/http-websocket/README.md) · [Host 首跑范例](assets/host-first-run.md) | 协议语义与动作授权分开；刷新按快照和游标读回，不再启动 Run |
-| **持久数据与搜索**：SQLite、WAL、Outbox、FTS5、Markdown | [读写与迁移](assets/sqlite-basics.md) · [事务与备份](assets/sqlite.md) · [FTS5 手册](assets/standards/sqlite-3.54.1/fts5.html) · [正文与索引](../../../docs/architecture/07-knowledge-memory.md) | 参数绑定、回滚和提交后派发；未知外部结果先对账；索引可重建，中文检索用实际语料验证 |
-| **Agent 与工具协议**：Codex、Pi、ACP、MCP | [传输与执行器](assets/host-tooling.md#传输与执行器) · [首跑回放范例](assets/host-first-run.md#回放与读回) | 核对协议版本和原生事件与 Attempt 的关联；区分停止、断连与恢复 |
-| **Host 工具能力**：终端、浏览器、Git | [node-pty](assets/standards/node-pty/upstream-readme.md) · [Playwright/CDP](../playwright-skill/core/browser-apis.md) · [Git worktree](../delivery-operations/worktree-management/SKILL.md) | 核对执行资源的所有者、授权与释放；不以换工作副本绕过边界 |
-| **协作同步**：Yjs 13、y-websocket | [Yjs 13](assets/standards/yjs-v13/upstream-readme.md) · [y-websocket 3](assets/standards/y-websocket-v3/upstream-readme.md) · [协作约束](../../../docs/architecture/04-collaboration.md) | 检查版本组合、房间授权和正文归属；同步状态不代表身份或权限 |
-| **工作区、构建与验证**：pnpm、Vitest、Playwright | [构建与测试](assets/host-tooling.md#构建与测试) · [Playwright 测试](../playwright-skill/SKILL.md) | 从目标包选择脚本；分别报告类型检查、规则测试、回放和真实运行 |
+| **语言与编译器**：类型、公共接口、TSConfig | 查[官方 TypeScript 专题](assets/standards/typescript/README.md)和目标 `tsconfig`。区分类型收窄、运行时解码和 Node 执行 `.ts`；外部数据先解码。 | 跑目标包类型检查，核对直接消费者。改边界时加非法输入用例，不用类型断言代替校验。 |
+| **运行时与服务**：Node.js、Effect | 模块、流、进程读 [Node.js](assets/nodejs.md)；服务、Schema、Layer、Scope 先过 [Effect 版本核对](assets/sources.md#effect)。把资源放回拥有它的服务；用同版本本地证据确认 API。 | 按改动测启动失败、取消或退出；确认关联进程、订阅或连接确实释放。 |
+| **应用传输与访问**：HTTP、WebSocket | 从共享契约追到命令、查询或订阅处理器。用 [RFC 节选](assets/standards/http-websocket/README.md)查传输语义，用[首跑范例](assets/host-first-run.md)查解码、授权和重连。动作授权在副作用前完成。 | 非法或未授权命令不创建 Run、不派发。重连恢复既有状态，不启动第二次 Run。 |
+| **持久数据与搜索**：SQLite、WAL、Outbox、FTS5、Markdown | 按目标驱动读[日常 SQLite](assets/sqlite-basics.md)和[事务与备份](assets/sqlite.md)。先定位事务边界，再改写入或迁移。搜索另读 [FTS5](assets/standards/sqlite-3.54.1/fts5.html)和[正文与索引边界](../../../docs/architecture/07-knowledge-memory.md)。 | 用隔离的空库和旧库验证迁移及失败回滚。副作用只在提交后派发，未知结果先对账。改搜索时验证索引重建及中文命中。 |
+| **Agent 与工具协议**：Codex、Pi、ACP、MCP | 从[传输与执行器](assets/host-tooling.md#传输与执行器)选对应原生协议。协议由适配器翻译；核对原生会话与 Attempt 的关联及实际能力。 | 用[协议回放范例](assets/host-first-run.md#回放与读回)检查映射、错误与终态。区分页面断连、发出停止和确认停止。 |
+| **Host 工具能力**：终端、浏览器、Git | 按动作查 [node-pty](assets/standards/node-pty/upstream-readme.md)、[Playwright/CDP](../playwright-skill/core/browser-apis.md)或 [Git worktree](../delivery-operations/worktree-management/SKILL.md)。先确认资源所有者、项目范围和实际授权。 | 检查越权请求无副作用；正常路径结束后，只有归该操作所有的资源被释放。 |
+| **协作同步**：Yjs、y-websocket | 先读[协作约束](../../../docs/architecture/04-collaboration.md)，再按目标版本查 [Yjs 13](assets/standards/yjs-v13/upstream-readme.md)和 [y-websocket 3](assets/standards/y-websocket-v3/upstream-readme.md)。明确房间权限和正文的唯一维护源。 | 在已授权且隔离的场景验证同步、断线重连和撤权；同步或在线状态不能替代身份与权限证明。 |
+| **工作区、构建与测试**：pnpm、Vitest、Playwright | 用[构建与测试](assets/host-tooling.md#构建与测试)定位实际工作区和脚本；涉及页面读回时选 [Playwright 测试](../playwright-skill/SKILL.md)。 | 从受影响包跑定向检查。分别记录类型检查、规则测试、协议回放、浏览器和真实 Provider 结果。 |
 
-没有目标产品包、锁文件或可读的同版本证据时，继续可独立完成的架构分析；标出缺失条件，不猜导入路径，不为查资料安装或升级依赖。新增实现以任务授权为准。交付操作仍走[项目交付入口](../delivery-operations/README.md)。
+## 3. 验证用户能看到的结果
+
+- 以正常路径和一个相关失败或恢复路径证明行为。接口变更沿契约检查发送、处理、订阅或其他直接消费者；不补与改动无关的测试矩阵。
+- 报告实际运行的入口、观察到的结果和未验证的层。回放通过不等于真实 Provider 或浏览器通过。[交付操作](../delivery-operations/README.md)和[验证与交接](../../../docs/handbook/workflows/issue-driven-development.md#验证与交接)按项目流程执行。
+
+**例：刷新后重复启动回合。** 先走「应用传输」确认订阅没有调用启动命令；若是同一命令被重送，再走「持久数据」检查是否返回原回执。用[首跑范例](assets/host-first-run.md#回放与读回)在快照与重新订阅之间加入事件，核对恢复原 Thread、Run、Attempt 和输出，且 Provider 只收到一次启动。

@@ -4,7 +4,7 @@ Workloom 的 Issue、worktree、提交和清理从 [交付操作](delivery-opera
 
 ## Workloom 后端
 
-从 [workloom-dev](workloom-dev/SKILL.md) 选择 Effect Host、HTTP/WebSocket、SQLite、Provider 驱动或构建与测试入口。[离线资料索引](workloom-dev/assets/sources.md)汇总随附资料、固定上游和版本检查。
+从 [workloom-dev](workloom-dev/SKILL.md) 开始：确认改动与版本，再按职责查规范、保留行为并选择最小验证。[离线资料索引](workloom-dev/assets/sources.md)汇总随附资料、固定上游和版本检查。
 
 ## 66Cafe 专项入口
 
