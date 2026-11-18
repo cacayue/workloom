@@ -1,9 +1,0 @@
-skill,category,purpose,precondition,verification,canonicalSource,status,priority
-crud-dual-template-governor,CRUD入口,新建/规范化列表、树页；消费原crud:preflight与原任务合同,原CRUD规范、preflight、governed/short-task语义,路由到正确archetype，执行原Required checks,.agents/skills/crud/crud-dual-template-governor/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-crud-archetype-selector,CRUD内部路由,根据既有判定选择list/tree；作为CRUD链内节点,先由governor接入；不重做lane决策,list/tree路由与原preflight一致,.agents/skills/crud/crud-archetype-selector/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-crud-page-remediation,CRUD整改,消费页面合同并实施整改,原page-ui CRUD profile及真实消费者,原场景、模板一致性与所需证据,.agents/skills/crud/crud-page-remediation/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-crud-tenant-scaffold,CRUD列表实现,list archetype标准页；名称tenant代表当前模板角色,实际目标路径、list标准页、路由和授权,列表查询、分页、表单及状态合同,.agents/skills/crud/crud-tenant-scaffold/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-crud-category-scaffold,CRUD树实现,tree archetype标准页；名称category代表当前模板角色,实际目标路径、tree标准页、路由和授权,树上下文、查询与编辑合同,.agents/skills/crud/crud-category-scaffold/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-uniapp-multiplatform,uni-app开发,目标平台、页面/配置生成源、构建、登录与跨端适配,目标工程与平台版本；原业务/登录决定,配置、编译、工具运行、真机分端记录,.agents/skills/uniapp-multiplatform/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-amap-jsapi-skill,地图开发,JSAPI初始化、门店标记、搜索、定位与地理服务,实际SDK场景、Key安全边界、目标前端,真实目标交互；不默认启动或调用外部服务,.agents/skills/amap-jsapi-skill/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
-wechatpay-payment-integration,微信支付开发,按官方知识检索接入/协议/答疑与排障资料,目标平台、商户适用范围、当前后端合同与原操作授权,文档检索与编码验证；真实交易与凭据按原授权,.agents/skills/wechatpay-payment-integration/SKILL.md,REGISTERED_SOURCE_REVIEWED；宿主与运行另验,首批
