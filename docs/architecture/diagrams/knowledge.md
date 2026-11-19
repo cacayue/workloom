@@ -6,13 +6,17 @@ subtitle: 图 04–06 · 目标设计，尚未实现
 ---
 当前正文唯一，保存后立即可用。Git 保存提交历史，不另建文档版本库。
 旧片段和旧摘要退出默认召回；历史只在明确追溯时读取。
-规则与实现的并列偏差、中文索引预处理尚未绘入原图。
+
+Host 先用 FTS5 与 AST 筛选，再向 Agent 提供相关来源。
+本地确定性处理不调用模型；Agent 分析另计 Token。
+
+画像匹配经验与并列偏差尚未绘入原图。
 具体边界见[知识正文](../07-knowledge-memory.md#决策漂移与来源联动)与[图示待更新项](README.md#待更新项)。
 
 ## A 唯一正文与阅读入口
 
 [知识与记忆专题](../07-knowledge-memory.md)维护完整架构、资料分类、维护规则与验收。
-[架构总览](../README.md) · [图 01–03](index.html) · [验证记录](../../work-items/issue-4/verification.md)
+[架构总览](../README.md) · [图 01–03](index.html) · [本轮验证](../../work-items/issue-23/verification.md) · [原图验证](../../work-items/issue-4/verification.md)
 
 Agent 组合搜索、原文、引用、代码关系与运行读取能力，不新增知识调度器。
 当前内容使用选定 checkout，包括已保存的未提交修改。
