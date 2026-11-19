@@ -53,7 +53,7 @@ Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，�
 
 [参考采纳索引](08-references.md)按需查阅，不属于实施阶段。
 
-UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbench/README.md)维护。
+UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维护。
 架构不复制尺寸和 tokens，也不修改已接受的设计原件。
 流程选择、文档反链、决策卡片、验收聚合、Bootstrap 与偏差视图均属于目标要求，尚未回写或验证 UI 原件。
 

@@ -7,8 +7,7 @@
 
 当前 UI 合同是 [Issue #2 接受的设计](https://github.com/cacayue/workloom/issues/2#issuecomment-6947519737)。
 接受提交为 `22de57f60f8c624c01d1b9bf2799e5962be67de1`。
-具体交互以 [interaction.md](../../ui-design/features/workbench/interaction.md) 为准。
-尺寸、颜色和组件规则以 [DESIGN.md](../../ui-design/system/DESIGN.md) 为准。
+工作台的布局、组件与界面交互见[设计规范](../../ui-design/DESIGN.md)，可在[工作台原型](../../ui-design/workloom.html)中对照查看。
 
 通用布局包含导航、持续对话与右侧工具面板；启用 UI/UX 工作台插件后，可切换至导航、上方画布/预览区与下方完整对话的专用布局。两种布局共用 `ThreadStore`（遵循 [INV-01](README.md#全局架构公理architectural-invariants)），确保切换工作台时原对话保留、新 Skill 从下一回合生效、已有运行保留原上下文；独立探索则另建对话并关联原任务。
 

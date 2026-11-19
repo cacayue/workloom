@@ -1,6 +1,6 @@
 # Workloom 前端开发
 
-先读[技术栈](../../../../../docs/architecture/01-technology-stack.md)、[UI 维护规则](../../../../../ui-design/AGENTS.md)和[共享设计规范](../../../../../ui-design/system/DESIGN.md)。设计批准以任务 Issue 为准；目标架构不代表已有组件或已安装依赖。
+先读[技术栈](../../../../../docs/architecture/01-technology-stack.md)、[UI 维护规则](../../../../../ui-design/AGENTS.md)和[共享设计规范](../../../../../ui-design/DESIGN.md)。设计批准以任务 Issue 为准；目标架构不代表已有组件或已安装依赖。
 
 ## 先复用项目实现
 
