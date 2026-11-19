@@ -1396,7 +1396,7 @@
               { action: 'Read', target: 'docs/arch/01-technology-stack.md', meta: '10:12', surface: 'docs' },
               { action: 'Edited', target: 'packages/kb-index/src/fts5.ts', diff: '+42 -6', surface: 'diff', file: 'RefundService.cs' }
             ],
-            text: '已完成 trigram 分词与 frontmatter aliases 联合索引，正在补齐中文短词回归单测。'
+            text: '已接入轻量 JS 中文分词与 frontmatter aliases 联合索引，正在补齐中文短词回归单测。'
           }
         ]
       }
@@ -1715,9 +1715,9 @@
         outlinks: ['wl-workbench'],
         backlinks: [],
         relations: [{ label: '落地 FTS5 中文短词检索 (codex)', threadId: 'wl-fts' }],
-        source: `---\ndomain: Workloom.Core\ntype: arch\naliases: [技术栈, FTS5, SQLite]\n---\n# 技术栈与本地运行时选型\n\n- 本地知识索引采用 SQLite FTS5 trigram 分词，支持中文短词与 aliases 联合检索。\n- 多分支并行开发通过 git worktree 物理隔离，工作台交互规范见 [[wl-workbench]]。`,
+        source: `---\ndomain: Workloom.Core\ntype: arch\naliases: [技术栈, FTS5, SQLite]\n---\n# 技术栈与本地运行时选型\n\n- 本地知识索引采用轻量 JS 中文分词预处理，再以 SQLite FTS5 索引正文与 aliases；用“退款”验证短词召回。\n- 多分支并行开发通过 git worktree 物理隔离，工作台交互规范见 [[wl-workbench]]。`,
         diff: [
-          { type: 'ctx', text: '  - 本地知识索引采用 SQLite FTS5 trigram 分词。' },
+          { type: 'ctx', text: '  - 本地知识索引采用 JS 中文分词预处理与 SQLite FTS5。' },
           { type: 'add', text: '+ - 多分支并行开发通过 git worktree 物理隔离，按项目独立记忆最近 Worktree。' }
         ]
       },
@@ -2678,7 +2678,7 @@
               }).join('')}
             </div>
             <div class="pt-2 border-t border-h px-1 space-y-0.5">
-              <div class="text-[10.5px] txt-muted">当前权限</div>
+              <div class="text-[10.5px] txt-muted">本回合权限</div>
               <div class="font-mono-code text-[11px] ${c.access === 'Full access' ? 'txt-amber' : c.access === 'Ask on write' ? 'txt-primary' : 'txt-secondary'}">${c.access}</div>
             </div>
           </div>
@@ -2698,7 +2698,8 @@
                 class="px-2 py-0.5 rounded silky ${c.access === acc ? 'active-surface txt-primary font-medium' : 'txt-muted hover:txt-primary'}"
               >${acc}</button>`).join('')}
           </div>
-        </div>`;
+        </div>
+        <p class="px-3 pb-2 bg-surface txt-secondary text-[11px]">仍受项目与执行器限制；删除文档、对外发布仍须确认。</p>`;
     }
 
     function setModelPopoverTab(tabKey, mode) {
