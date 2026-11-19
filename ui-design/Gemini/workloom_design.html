@@ -1,0 +1,3124 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workloom — Agent-First Engineering Workbench</title>
+  <!-- Tailwind CSS & Lucide Icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+    /* ============================================================
+       DESIGN TOKENS: ORCA MATTE DARK / T3 CODE EDITORIAL LIGHT
+       ============================================================ */
+    :root, [data-theme="dark"] {
+      --bg-canvas: #0F1012;
+      --bg-surface: #141517;
+      --bg-subtle: #1A1B1E;
+      --bg-hover: #212226;
+      --bg-active: rgba(255, 255, 255, 0.075);
+
+      --border-hairline: #26272B;
+      --border-strong: #36383E;
+      --tree-guide: rgba(255, 255, 255, 0.09);
+
+      --text-primary: #ECECEF;
+      --text-secondary: #90929A;
+      --text-muted: #5F6169;
+
+      /* Low-saturation mineral accents + crisp blue strictly for inspector/focus */
+      --accent-sage: #10B981;
+      --accent-sage-soft: rgba(16, 185, 129, 0.12);
+      --accent-amber: #F59E0B;
+      --accent-amber-soft: rgba(245, 158, 11, 0.12);
+      --accent-blue: #3B82F6;
+      --accent-blue-soft: rgba(59, 130, 246, 0.12);
+      --accent-danger: #EF4444;
+      --accent-danger-soft: rgba(239, 68, 68, 0.12);
+
+      /* High-contrast monochrome primary buttons */
+      --ink-bg: #ECECEF;
+      --ink-fg: #0F1012;
+      --ink-hover: #FFFFFF;
+
+      --kbd-bg: rgba(255, 255, 255, 0.05);
+      --dot-grid: rgba(255, 255, 255, 0.045);
+    }
+
+    [data-theme="light"] {
+      --bg-canvas: #FAFAFA;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F4F4F5;
+      --bg-hover: #EAEAEF;
+      --bg-active: rgba(9, 9, 11, 0.06);
+
+      --border-hairline: #E4E4E7;
+      --border-strong: #D4D4D8;
+      --tree-guide: rgba(9, 9, 11, 0.10);
+
+      --text-primary: #09090B;
+      --text-secondary: #52525B;
+      --text-muted: #A1A1AA;
+
+      --accent-sage: #059669;
+      --accent-sage-soft: rgba(5, 150, 105, 0.10);
+      --accent-amber: #D97706;
+      --accent-amber-soft: rgba(217, 119, 6, 0.10);
+      --accent-blue: #3B82F6;
+      --accent-blue-soft: rgba(59, 130, 246, 0.10);
+      --accent-danger: #DC2626;
+      --accent-danger-soft: rgba(220, 38, 38, 0.10);
+
+      --ink-bg: #09090B;
+      --ink-fg: #FFFFFF;
+      --ink-hover: #27272A;
+
+      --kbd-bg: rgba(9, 9, 11, 0.045);
+      --dot-grid: rgba(9, 9, 11, 0.055);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Surface & Text Helpers */
+    .bg-canvas { background-color: var(--bg-canvas); }
+    .bg-surface { background-color: var(--bg-surface); }
+    .bg-subtle { background-color: var(--bg-subtle); }
+    .hover-surface:hover { background-color: var(--bg-hover); }
+    .active-surface { background-color: var(--bg-active); }
+
+    .border-h { border-color: var(--border-hairline); }
+    .border-s { border-color: var(--border-strong); }
+    .tree-guide { border-left: 1px solid var(--tree-guide); }
+
+    .txt-primary { color: var(--text-primary); }
+    .txt-secondary { color: var(--text-secondary); }
+    .txt-muted { color: var(--text-muted); }
+
+    .txt-sage { color: var(--accent-sage); }
+    .bg-sage-soft { background-color: var(--accent-sage-soft); }
+    .txt-amber { color: var(--accent-amber); }
+    .bg-amber-soft { background-color: var(--accent-amber-soft); }
+    .txt-blue { color: var(--accent-blue); }
+    .bg-blue-soft { background-color: var(--accent-blue-soft); }
+    .txt-danger { color: var(--accent-danger); }
+    .bg-danger-soft { background-color: var(--accent-danger-soft); }
+
+    /* Monochrome Primary & Ghost Controls */
+    .btn-ink {
+      background-color: var(--ink-bg);
+      color: var(--ink-fg);
+      transition: background-color 120ms ease, transform 80ms ease;
+    }
+    .btn-ink:hover { background-color: var(--ink-hover); }
+    .btn-ink:active { transform: scale(0.98); }
+
+    .btn-ghost {
+      color: var(--text-secondary);
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .btn-ghost:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: -1px;
+    }
+
+    .kbd-cap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 19px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background-color: var(--kbd-bg);
+      border: 1px solid var(--border-hairline);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    /* Multi-Tab Bar */
+    .wb-tab {
+      position: relative;
+      height: 100%;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 11px;
+      border-right: 1px solid var(--border-hairline);
+      font-size: 12px;
+      color: var(--text-secondary);
+      background-color: var(--bg-surface);
+      cursor: pointer;
+      white-space: nowrap;
+      max-width: 220px;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .wb-tab:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .wb-tab.is-active {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .wb-tab.is-active::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: -1px;
+      height: 1px;
+      background-color: var(--bg-canvas);
+    }
+
+    .tab-underline {
+      position: relative;
+      color: var(--text-secondary);
+      transition: color 120ms ease;
+    }
+    .tab-underline:hover { color: var(--text-primary); }
+    .tab-underline.is-active {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .tab-underline.is-active::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: -1px;
+      height: 1.5px;
+      background-color: var(--text-primary);
+    }
+
+    .composer-shell {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      transition: border-color 120ms ease;
+    }
+    .composer-shell:focus-within { border-color: var(--accent-blue); }
+
+    /* DOM Inspector Canvas & Crisp Blue Bounding Boxes */
+    .preview-canvas-bg {
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .inspect-target {
+      position: relative;
+      cursor: crosshair;
+      transition: outline-color 100ms ease, background-color 100ms ease;
+    }
+    .inspect-target:hover {
+      outline: 1.5px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
+    .inspect-target .inspect-tag {
+      position: absolute;
+      top: -19px;
+      left: 0;
+      padding: 1px 6px;
+      border-radius: 3px;
+      background-color: var(--accent-blue);
+      color: #FFFFFF;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10px;
+      line-height: 14px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 100ms ease;
+      z-index: 15;
+    }
+    .inspect-target:hover .inspect-tag,
+    .inspect-selected .inspect-tag {
+      opacity: 1;
+    }
+    .inspect-selected {
+      outline: 1.5px solid var(--accent-blue) !important;
+      outline-offset: 2px;
+      background-color: var(--accent-blue-soft);
+    }
+
+    /* Highlight Flash on Cross-Column Jump */
+    @keyframes cardFocusFlash {
+      0% { border-color: var(--accent-amber); }
+      65% { border-color: var(--accent-amber); }
+      100% { border-color: var(--border-hairline); }
+    }
+    .card-flash { animation: cardFocusFlash 1.2s ease-out; }
+
+    .md-link {
+      color: var(--text-primary);
+      text-decoration: underline;
+      text-decoration-color: var(--border-strong);
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .md-link:hover { text-decoration-color: var(--text-primary); }
+
+    @keyframes quietPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .dot-pulse { animation: quietPulse 2s ease-in-out infinite; }
+    .silky { transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ============================================================
+       MAIN WORKBENCH ROW (LEFT SIDEBAR + RIGHT WORKBENCH COLUMN)
+       ============================================================ -->
+  <div class="flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- ==========================================================
+         LEFT SIDEBAR (248px, COLLAPSIBLE VIA ⌘B)
+         ========================================================== -->
+    <aside id="global-sidebar" class="w-[248px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
+      <!-- Brand Header + Quick New Chat (+) -->
+      <div class="h-10 shrink-0 px-3 flex items-center justify-between border-b border-h">
+        <div class="flex items-center gap-2">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" class="shrink-0">
+            <rect x="1.5" y="1.5" width="13" height="13" rx="3" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.2"/>
+            <path d="M4.3 5.5L6.3 10.5L8 7L9.7 10.5L11.7 5.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="12.5" cy="3.5" r="1.4" fill="var(--accent-sage)"/>
+          </svg>
+          <span class="font-semibold text-[13px] tracking-tight txt-primary">Workloom</span>
+        </div>
+        <button onclick="createNewGeneralChatTab()" title="新建普通对话" class="w-6 h-6 rounded flex items-center justify-center btn-ghost">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Search + Two Navigation Groups (5 Core Entries) -->
+      <div class="p-2.5 space-y-3 shrink-0 border-b border-h">
+        <!-- Search Input -->
+        <div class="relative flex items-center">
+          <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-2.5 pointer-events-none"></i>
+          <input id="sidebar-search" oninput="onSidebarSearch(this.value)" type="text" placeholder="Search" class="w-full h-[27px] pl-8 pr-9 rounded-md bg-canvas border border-h text-[12px] txt-primary placeholder:txt-muted silky" />
+          <span class="kbd-cap absolute right-1.5">⌘K</span>
+        </div>
+
+        <!-- Group 1: 执行工作台 (3 Direct Workbench Entries) -->
+        <div class="space-y-0.5">
+          <div class="px-2 pb-1 text-[10.5px] font-medium txt-muted tracking-wide">执行工作台</div>
+          <button id="nav-chat" onclick="openEntry('chat')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
+            <span class="flex items-center gap-2">
+              <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+              <span>普通对话</span>
+            </span>
+          </button>
+          <button id="nav-dev" onclick="openEntry('dev')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md active-surface txt-primary font-medium text-[12.5px] silky">
+            <span class="flex items-center gap-2">
+              <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+              <span>研发流程</span>
+            </span>
+            <span class="font-mono-code text-[10px] txt-muted">wt-1</span>
+          </button>
+          <button id="nav-uiux" onclick="openEntry('uiux')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
+            <span class="flex items-center gap-2">
+              <i data-lucide="layout-template" class="w-3.5 h-3.5"></i>
+              <span>UI/UX</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Group 2: 全局资产 (2 Global Asset Entries) -->
+        <div class="space-y-0.5 pt-1 border-t border-h">
+          <div class="px-2 pt-1.5 pb-1 text-[10.5px] font-medium txt-muted tracking-wide">全局资产</div>
+          <button id="nav-pm" onclick="openEntry('pm')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
+            <span class="flex items-center gap-2">
+              <i data-lucide="inbox" class="w-3.5 h-3.5"></i>
+              <span>项目与待办</span>
+            </span>
+            <span id="sidebar-needs-badge" class="font-mono-code text-[10.5px] px-1.5 py-0.2 rounded bg-amber-soft txt-amber">2</span>
+          </button>
+          <button id="nav-kb" onclick="openEntry('kb')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
+            <span class="flex items-center gap-2">
+              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+              <span>领域知识库</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Projects Tree (66Cafe, workloom) -->
+      <div class="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3 min-h-0">
+        <div>
+          <div class="px-1.5 mb-1.5 flex items-center justify-between">
+            <span class="text-[11px] font-medium txt-muted">Projects</span>
+            <span class="font-mono-code text-[10.5px] txt-muted">Local</span>
+          </div>
+
+          <!-- Project: 66Cafe -->
+          <div class="space-y-1">
+            <div class="flex items-center gap-1.5 px-1.5 py-1 text-[12px] font-medium txt-secondary">
+              <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted"></i>
+              <span>66Cafe</span>
+            </div>
+
+            <div class="rounded-md border border-h bg-canvas/70 p-1.5 space-y-0.5">
+              <div class="flex items-center justify-between px-1.5 py-0.5">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span>
+                  <span class="font-mono-code text-[11px] txt-primary truncate">fix/partial-refund</span>
+                </span>
+                <span class="font-mono-code text-[10px] txt-muted">wt-1</span>
+              </div>
+
+              <!-- Dynamic Threads (Dev & UI/UX) -->
+              <div id="sidebar-threads-list" class="space-y-0.5 pt-0.5"></div>
+            </div>
+          </div>
+
+          <!-- Project: workloom -->
+          <div class="mt-2.5 space-y-0.5">
+            <div class="flex items-center gap-1.5 px-1.5 py-1 text-[12px] font-medium txt-secondary">
+              <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted"></i>
+              <span>workloom</span>
+            </div>
+            <button onclick="showToast('workloom / dev — 无活跃线程')" class="w-full flex items-center justify-between px-3 py-1 rounded btn-ghost text-left">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <i data-lucide="git-branch" class="w-3 h-3 txt-muted shrink-0"></i>
+                <span class="font-mono-code text-[11px] truncate">dev</span>
+              </span>
+              <span class="font-mono-code text-[10px] txt-muted">2h</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Collapsible Settled Archive (T3 Code Style) -->
+      <div class="shrink-0 border-t border-h bg-surface">
+        <button onclick="toggleSettledArchive()" class="w-full px-3 py-2 flex items-center justify-between text-[12px] btn-ghost">
+          <span class="txt-secondary">Settled</span>
+          <span class="flex items-center gap-1 font-mono-code text-[11px] txt-muted">
+            <span id="settled-count">14</span>
+            <i id="settled-chevron" data-lucide="chevron-right" class="w-3 h-3"></i>
+          </span>
+        </button>
+        <div id="settled-list" class="hidden px-2 pb-2 space-y-0.5 text-[11.5px] border-t border-h pt-1.5">
+          <button onclick="showToast('已归档线程：退款金额与可退余额核心校验')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="txt-sage font-mono-code text-[10px]">✓</span>
+              <span class="truncate">退款金额与可退余额核心校验</span>
+            </span>
+            <span class="font-mono-code text-[10px] txt-muted shrink-0">2d</span>
+          </button>
+          <button onclick="showToast('已归档线程：本地订单队列持久化')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="txt-sage font-mono-code text-[10px]">✓</span>
+              <span class="truncate">本地订单队列持久化</span>
+            </span>
+            <span class="font-mono-code text-[10px] txt-muted shrink-0">3d</span>
+          </button>
+          <button onclick="showToast('已归档线程：会员积分扣减联动')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="txt-sage font-mono-code text-[10px]">✓</span>
+              <span class="truncate">会员积分扣减联动</span>
+            </span>
+            <span class="font-mono-code text-[10px] txt-muted shrink-0">5d</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==========================================================
+         RIGHT WORKBENCH COLUMN (TOP BAR + ACTIVE VIEW + TERMINAL)
+         ========================================================== -->
+    <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-canvas">
+
+      <!-- TOP BAR (40px, 1px hairline border) -->
+      <header class="h-10 shrink-0 bg-surface border-b border-h flex items-center justify-between min-w-0 z-20">
+        <!-- Left: Sidebar Collapse + Tab History Back/Forward -->
+        <div class="flex items-center h-full px-2 gap-0.5 border-r border-h shrink-0">
+          <button onclick="toggleSidebar()" title="折叠侧边栏 (⌘B)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+            <i data-lucide="panel-left" class="w-[15px] h-[15px]"></i>
+          </button>
+          <button id="btn-hist-back" onclick="navigateHistory(-1)" title="后退" class="w-6 h-7 rounded flex items-center justify-center btn-ghost disabled:opacity-30" disabled>
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btn-hist-fwd" onclick="navigateHistory(1)" title="前进" class="w-6 h-7 rounded flex items-center justify-center btn-ghost disabled:opacity-30" disabled>
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Center: Orca-Style Multi-Tab Bar -->
+        <div id="multi-tab-bar" class="flex-1 flex items-center h-full overflow-x-auto min-w-0"></div>
+
+        <!-- Right: T3-Style Layout Controls -->
+        <div class="flex items-center h-full px-2 gap-0.5 border-l border-h shrink-0">
+          <button id="btn-term-toggle" onclick="toggleBottomTerminal()" title="底部终端 (⌘J)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+            <i data-lucide="panel-bottom" class="w-[15px] h-[15px]"></i>
+          </button>
+          <button id="btn-surface-toggle" onclick="toggleRightPanelContext()" title="右侧面板 (⌘\)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+            <i data-lucide="panel-right" class="w-[15px] h-[15px]"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- ACTIVE TAB CONTENT AREA -->
+      <div class="flex-1 flex min-h-0 overflow-hidden relative">
+
+        <!-- ======================================================
+             VIEW 1: 普通对话 (GENERAL CHAT — UNBOUND TO PROJECT)
+             ====================================================== -->
+        <section id="view-chat" class="hidden flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
+          <!-- Minimal Header -->
+          <div class="h-9 shrink-0 px-6 border-b border-h flex items-center justify-between text-[12px]">
+            <div class="flex items-center gap-2">
+              <span class="txt-secondary">无绑定项目</span>
+              <span class="txt-muted">·</span>
+              <span class="txt-primary font-medium">通用会话</span>
+            </div>
+            <span id="chat-model-badge" class="font-mono-code text-[11px] txt-muted">Codex</span>
+          </div>
+
+          <!-- Chat Stream / Empty Starter State -->
+          <div id="chat-scroll" class="flex-1 overflow-y-auto px-6 py-6">
+            <div id="chat-stream-content" class="max-w-[700px] mx-auto space-y-5"></div>
+          </div>
+
+          <!-- Bottom Composer -->
+          <div class="shrink-0 px-6 pb-4 pt-1 bg-canvas">
+            <div class="max-w-[700px] mx-auto">
+              <div class="composer-shell rounded-lg p-2.5">
+                <textarea id="chat-composer-input" rows="2" oninput="saveCurrentDraft(this.value)" placeholder="随便聊聊技术选型、方案推演或起草文案..." class="w-full bg-transparent text-[13px] txt-primary placeholder:txt-muted focus:outline-none resize-none px-1 leading-relaxed"></textarea>
+                <div class="flex items-center justify-between pt-1.5 px-0.5">
+                  <div class="flex items-center gap-1.5">
+                    <select id="chat-model-select" onchange="setGeneralChatModel(this.value)" class="h-6 px-2 rounded bg-subtle border border-h font-mono-code text-[11px] txt-secondary hover:txt-primary cursor-pointer focus:outline-none">
+                      <option value="Codex">Codex</option>
+                      <option value="Pi">Pi</option>
+                      <option value="Claude">Claude</option>
+                    </select>
+                  </div>
+                  <button onclick="sendGeneralChatMessage()" title="发送 (Enter)" class="w-7 h-7 rounded-full btn-ink flex items-center justify-center shrink-0">
+                    <i data-lucide="arrow-up" class="w-3.5 h-3.5" stroke-width="2.2"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VIEW 2: 研发流程 (DEV FLOW + RIGHT SURFACE)
+             ====================================================== -->
+        <section id="view-dev" class="hidden flex-1 min-h-0 overflow-hidden">
+          <!-- Center Column -->
+          <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-canvas">
+            <!-- Slim Sub-Header: Stage Indicator + Branch + Provider -->
+            <div class="h-9 shrink-0 px-6 border-b border-h flex items-center justify-between gap-3 text-[11.5px]">
+              <div class="flex items-center gap-1.5 font-mono-code txt-muted overflow-x-auto">
+                <span>PM</span><span>·</span>
+                <span>UI</span><span>·</span>
+                <span>Plan</span><span>·</span>
+                <span class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-primary font-medium">[Dev]</span><span>·</span>
+                <span id="dev-stage-accept" class="txt-muted">验收</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 font-mono-code text-[11px]">
+                <span class="txt-secondary">fix/partial-refund</span>
+                <span id="dev-provider-pill" class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-primary">Codex</span>
+              </div>
+            </div>
+
+            <!-- Dev Thread Stream -->
+            <div id="dev-scroll" class="flex-1 overflow-y-auto px-6 py-5">
+              <div id="dev-stream-content" class="max-w-[740px] mx-auto space-y-5"></div>
+            </div>
+
+            <!-- Dev Composer -->
+            <div class="shrink-0 px-6 pb-3.5 pt-1 bg-canvas">
+              <div class="max-w-[740px] mx-auto">
+                <div class="composer-shell rounded-lg p-2.5">
+                  <div id="dev-pills-bar" class="hidden items-center gap-1.5 flex-wrap pb-2 mb-1.5 border-b border-h font-mono-code text-[11px]"></div>
+                  <textarea id="dev-composer-input" rows="2" oninput="saveCurrentDraft(this.value)" placeholder="输入指令，支持 @ 文件引用与 [[ 文档双链" class="w-full bg-transparent text-[13px] txt-primary placeholder:txt-muted focus:outline-none resize-none px-1 leading-relaxed"></textarea>
+                  <div class="flex items-center justify-between pt-1.5 px-0.5">
+                    <div class="flex items-center gap-2 text-[11.5px]">
+                      <button onclick="addDevPill('[[docs/product/refund.md]]')" title="插入文档引用" class="h-6 px-2 rounded bg-subtle border border-h font-mono-code text-[11px] txt-secondary hover:txt-primary silky">[[ docs</button>
+                      <button onclick="addDevPill('@src/order/RefundService.cs')" title="插入文件引用" class="h-6 px-2 rounded bg-subtle border border-h font-mono-code text-[11px] txt-secondary hover:txt-primary silky">@ files</button>
+                      <span class="flex items-center gap-1 txt-amber font-mono-code text-[11px]">
+                        <i data-lucide="shield" class="w-3 h-3"></i>
+                        <span>Full access</span>
+                      </span>
+                    </div>
+                    <button onclick="sendDevMessage()" title="发送 (Enter)" class="w-7 h-7 rounded-full btn-ink flex items-center justify-center shrink-0">
+                      <i data-lucide="arrow-up" class="w-3.5 h-3.5" stroke-width="2.2"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Surface Panel (400px, collapsible via ⌘\) -->
+          <aside id="dev-right-surface" class="w-[400px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0">
+            <div class="h-9 shrink-0 px-2.5 border-b border-h flex items-center justify-between gap-2">
+              <div id="surface-header-left" class="flex items-center gap-1 min-w-0 text-[12px]"></div>
+              <button onclick="toggleRightPanelContext()" title="关闭右侧面板 (⌘\)" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div id="surface-body" class="flex-1 overflow-y-auto min-h-0 bg-canvas"></div>
+          </aside>
+        </section>
+
+        <!-- ======================================================
+             VIEW 3: UI/UX (PRESET TOP 58% PREVIEW / BOTTOM 42% CHAT)
+             ====================================================== -->
+        <section id="view-uiux" class="hidden flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
+          <!-- Top 58%: HTML Live Preview + DOM Inspector -->
+          <div class="flex flex-col border-b border-h min-h-0 overflow-hidden" style="height: 58%;">
+            <!-- Preview Toolbar -->
+            <div class="h-9 shrink-0 px-4 border-b border-h bg-surface flex items-center justify-between gap-3 text-[12px]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="font-medium txt-primary truncate">退款审核弹窗</span>
+                <span class="font-mono-code text-[11px] txt-muted hidden sm:inline">refund-modal.html</span>
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-blue-soft txt-blue font-mono-code text-[10.5px]">
+                  <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-blue);"></span>
+                  <span>DOM Inspector</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center border border-h rounded p-0.5 bg-canvas font-mono-code text-[10.5px]">
+                  <button id="uiux-vp-desktop" onclick="setUiuxViewport('desktop')" class="px-2 py-0.5 rounded active-surface txt-primary silky">Desktop</button>
+                  <button id="uiux-vp-mobile" onclick="setUiuxViewport('mobile')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">Mobile</button>
+                </div>
+                <button onclick="saveUiuxSnapshot()" class="h-[25px] px-2.5 rounded border border-h hover-surface text-[11.5px] txt-primary flex items-center gap-1.5 silky">
+                  <i data-lucide="camera" class="w-3 h-3 txt-secondary"></i>
+                  <span>保存快照</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive Live HTML Canvas -->
+            <div id="uiux-canvas-stage" class="flex-1 preview-canvas-bg flex items-center justify-center p-5 overflow-auto"></div>
+          </div>
+
+          <!-- Bottom 42%: Thread Chat & @Node Feedback Composer -->
+          <div class="flex-1 flex flex-col min-h-0 overflow-hidden bg-canvas">
+            <div id="uiux-scroll" class="flex-1 overflow-y-auto px-6 py-4">
+              <div id="uiux-stream-content" class="max-w-[740px] mx-auto space-y-4"></div>
+            </div>
+            <div class="shrink-0 px-6 pb-3 pt-1 bg-canvas">
+              <div class="max-w-[740px] mx-auto">
+                <div class="composer-shell rounded-lg p-2.5">
+                  <div id="uiux-node-pill-bar" class="hidden items-center gap-1.5 flex-wrap pb-2 mb-1.5 border-b border-h font-mono-code text-[11px]"></div>
+                  <textarea id="uiux-composer-input" rows="2" oninput="saveCurrentDraft(this.value)" placeholder="点选上方元素后输入调整意见，回车立即更新预览..." class="w-full bg-transparent text-[13px] txt-primary placeholder:txt-muted focus:outline-none resize-none px-1 leading-relaxed"></textarea>
+                  <div class="flex items-center justify-between pt-1 px-0.5">
+                    <div class="flex items-center gap-2 font-mono-code text-[11px] txt-muted">
+                      <span>Codex · UI Sandbox</span>
+                    </div>
+                    <button onclick="sendUiuxFeedback()" title="发送修改意见 (Enter)" class="w-7 h-7 rounded-full btn-ink flex items-center justify-center shrink-0">
+                      <i data-lucide="arrow-up" class="w-3.5 h-3.5" stroke-width="2.2"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ======================================================
+             VIEW 4: 项目与待办 (MASTER-ACTION LEFT/RIGHT SPLIT)
+             ====================================================== -->
+        <section id="view-pm" class="hidden flex-1 min-h-0 overflow-hidden">
+          <!-- Left Column (~60% flex-1): 目标清单 -->
+          <div class="flex-1 overflow-y-auto px-6 py-5 min-w-0 bg-canvas">
+            <div class="max-w-[820px] space-y-4">
+              <div class="flex items-center justify-between gap-3 pb-3 border-b border-h">
+                <div class="flex items-baseline gap-3">
+                  <h1 class="text-[14.5px] font-semibold tracking-tight txt-primary">目标清单</h1>
+                  <span id="goals-summary-text" class="font-mono-code text-[11.5px] txt-secondary">4 / 8 已验收</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button id="btn-reopen-needs" onclick="togglePmNeedsColumn()" class="hidden h-[26px] px-2.5 rounded border border-h hover-surface text-[12px] txt-secondary hover:txt-primary flex items-center gap-1.5 silky">
+                    <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
+                    <span>待我处理</span>
+                  </button>
+                  <button onclick="toggleAddGoalInput()" class="h-[26px] px-2.5 rounded border border-h hover-surface text-[12px] txt-primary flex items-center gap-1 silky">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                    <span>新建目标</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Inline Add Goal Form -->
+              <div id="add-goal-row" class="hidden items-center gap-2 py-2 px-3 rounded-md bg-surface border border-s">
+                <input id="new-goal-title" type="text" placeholder="输入大目标名称（如：门店日结报表自动核对）" class="flex-1 bg-transparent text-[12.5px] txt-primary placeholder:txt-muted focus:outline-none" onkeydown="if(event.key==='Enter') submitNewGoal()" />
+                <input id="new-goal-domain" type="text" value="Coffee.Order" class="w-[116px] bg-canvas border border-h rounded px-2 py-1 font-mono-code text-[11px] txt-secondary focus:outline-none" />
+                <button onclick="submitNewGoal()" class="h-[25px] px-3 rounded btn-ink text-[12px] font-medium">创建</button>
+                <button onclick="toggleAddGoalInput()" class="h-[25px] px-2 rounded btn-ghost text-[12px]">取消</button>
+              </div>
+
+              <!-- Strictly 2-Level Goals List -->
+              <div id="goals-list" class="divide-y divide-[var(--border-hairline)]"></div>
+            </div>
+          </div>
+
+          <!-- Right Column (400px fixed, 1px border-l): 待我处理 -->
+          <aside id="pm-needs-column" class="w-[400px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0">
+            <div class="h-11 shrink-0 px-4 border-b border-h flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-semibold txt-primary">待我处理</span>
+                <span id="needs-dot-header" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
+              </div>
+              <div class="flex items-center gap-0.5 text-[11.5px]">
+                <button id="filter-all" onclick="setNeedsFilter('all')" class="px-2 py-0.5 rounded active-surface txt-primary font-medium silky">全部 <span id="cnt-needs-all" class="font-mono-code text-[10.5px] txt-secondary">2</span></button>
+                <button id="filter-decision" onclick="setNeedsFilter('decision')" class="px-2 py-0.5 rounded btn-ghost silky">待决策 <span id="cnt-needs-decision" class="font-mono-code text-[10.5px] txt-amber">1</span></button>
+                <button id="filter-review" onclick="setNeedsFilter('review')" class="px-2 py-0.5 rounded btn-ghost silky">待验收 <span id="cnt-needs-review" class="font-mono-code text-[10.5px] txt-sage">1</span></button>
+              </div>
+            </div>
+            <div id="needs-you-list" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-canvas/40"></div>
+          </aside>
+        </section>
+
+        <!-- ======================================================
+             VIEW 5: 领域知识库 (3-LEVEL DDD TREE + READER + LINKS)
+             ====================================================== -->
+        <section id="view-kb" class="hidden flex-1 min-h-0 overflow-hidden">
+          <!-- Left Column (240px): DDD Tree / File Directory -->
+          <div class="w-[240px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
+            <div class="p-2.5 space-y-2 border-b border-h shrink-0">
+              <div class="flex items-center p-0.5 rounded bg-canvas border border-h text-[11.5px]">
+                <button id="kb-scope-project" onclick="setKbScope('project')" class="flex-1 py-1 rounded active-surface txt-primary font-medium silky">项目知识 (Git)</button>
+                <button id="kb-scope-global" onclick="setKbScope('global')" class="flex-1 py-1 rounded txt-secondary hover:txt-primary silky">全局经验库</button>
+              </div>
+
+              <div class="relative flex items-center">
+                <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-2.5 pointer-events-none"></i>
+                <input id="kb-search-input" oninput="onKbSearch(this.value)" type="text" placeholder="FTS5 检索..." class="w-full h-[27px] pl-8 pr-2 rounded bg-canvas border border-h text-[12px] txt-primary placeholder:txt-muted silky" />
+              </div>
+
+              <div id="kb-mode-row" class="flex items-center justify-between px-0.5 text-[11.5px]">
+                <div class="flex items-center gap-3">
+                  <button id="kb-mode-ddd" onclick="setKbTreeMode('ddd')" class="pb-1 tab-underline is-active">领域树</button>
+                  <button id="kb-mode-files" onclick="setKbTreeMode('files')" class="pb-1 tab-underline">文件目录</button>
+                </div>
+                <span class="font-mono-code text-[10.5px] txt-muted">FTS5</span>
+              </div>
+            </div>
+
+            <div id="kb-tree-container" class="flex-1 overflow-y-auto px-2 py-2 space-y-1 text-[12.5px]"></div>
+          </div>
+
+          <!-- Center Column (flex-1): Domain Overview / Document Reader -->
+          <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas overflow-hidden">
+            <div id="kb-center-header" class="shrink-0 h-11 px-6 border-b border-h flex items-center justify-between gap-3"></div>
+            <div id="kb-center-body" class="flex-1 overflow-y-auto px-8 py-6"></div>
+          </div>
+
+          <!-- Right Column (230px): Outgoing Links, Backlinks, Linked Threads -->
+          <div class="w-[230px] shrink-0 bg-surface border-l border-h overflow-y-auto p-4 space-y-5">
+            <div>
+              <div class="text-[11px] font-medium txt-muted uppercase tracking-wide mb-2 flex items-center justify-between">
+                <span>出链</span>
+                <span id="kb-out-count" class="font-mono-code">0</span>
+              </div>
+              <div id="kb-outlinks-list" class="space-y-0.5"></div>
+            </div>
+
+            <div class="pt-4 border-t border-h">
+              <div class="text-[11px] font-medium txt-muted uppercase tracking-wide mb-2 flex items-center justify-between">
+                <span>反链</span>
+                <span id="kb-back-count" class="font-mono-code">0</span>
+              </div>
+              <div id="kb-backlinks-list" class="space-y-0.5"></div>
+            </div>
+
+            <div class="pt-4 border-t border-h">
+              <div class="text-[11px] font-medium txt-muted uppercase tracking-wide mb-2">关联对话与任务</div>
+              <div id="kb-relations-list" class="space-y-1.5"></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ========================================================
+           COLLAPSIBLE BOTTOM TERMINAL DRAWER (⌘J)
+           ======================================================== -->
+      <div id="bottom-terminal-drawer" class="hidden h-[192px] shrink-0 border-t border-h bg-surface flex flex-col">
+        <div class="h-8 shrink-0 px-3 border-b border-h flex items-center justify-between text-[11.5px]">
+          <div class="flex items-center gap-2 font-mono-code">
+            <i data-lucide="terminal" class="w-3.5 h-3.5 txt-secondary"></i>
+            <span class="txt-primary">66Cafe / fix/partial-refund</span>
+            <span class="txt-muted">·</span>
+            <span class="txt-sage">zsh</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="clearTerminalOutput()" class="px-1.5 py-0.5 rounded btn-ghost font-mono-code text-[10.5px]">Clear</button>
+            <button onclick="toggleBottomTerminal()" title="关闭终端 (⌘J)" class="w-6 h-6 rounded flex items-center justify-center btn-ghost">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div id="bottom-terminal-log" class="flex-1 overflow-y-auto px-3.5 py-2 font-mono-code text-[11.5px] space-y-1 leading-5 bg-canvas">
+          <div class="txt-muted">$ git status -sb</div>
+          <div class="txt-secondary">## fix/partial-refund...origin/fix/partial-refund</div>
+          <div class="txt-amber"> M docs/product/refund.md</div>
+          <div class="txt-amber"> M src/order/RefundService.cs</div>
+          <div class="txt-muted pt-1">$ pnpm --filter @66cafe/order test</div>
+          <div class="txt-sage">✓ RefundServiceTests.cs (8 passed)</div>
+          <div class="txt-sage">✓ LedgerReconcileTests.cs (6 passed)</div>
+          <div class="txt-secondary">Tests: 14 passed, 14 total · 1.38s</div>
+        </div>
+        <div class="h-8 shrink-0 px-3.5 border-t border-h bg-surface flex items-center gap-2 font-mono-code text-[11.5px]">
+          <span class="txt-sage">$</span>
+          <input id="bottom-terminal-input" type="text" placeholder="git status / pnpm test / clear / help" class="flex-1 bg-transparent txt-primary placeholder:txt-muted focus:outline-none" onkeydown="if(event.key==='Enter') runTerminalCommand(this)" />
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============================================================
+       BOTTOM TELEMETRY STATUS BAR (26px, ORCA STYLE)
+       ============================================================ -->
+  <footer class="h-[26px] shrink-0 bg-surface border-t border-h px-3 flex items-center justify-between font-mono-code text-[11px] txt-secondary z-30">
+    <!-- Left Telemetry -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="flex items-center gap-1.5 txt-primary shrink-0">
+        <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-sage);"></span>
+        <span>Local Host</span>
+      </span>
+      <span class="txt-muted">·</span>
+      <span class="truncate">66Cafe / fix/partial-refund</span>
+      <span class="txt-muted hidden sm:inline">·</span>
+      <span class="hidden sm:inline txt-muted">FTS5 Synced</span>
+    </div>
+
+    <!-- Right Telemetry + Theme Toggle + Settings -->
+    <div class="flex items-center gap-3 shrink-0">
+      <div class="hidden md:flex items-center gap-2.5">
+        <span class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full dot-pulse" style="background: var(--accent-sage);"></span>
+          <span id="telemetry-codex">Codex · 1 running · 42%</span>
+        </span>
+        <span class="txt-muted">·</span>
+        <span class="txt-muted">Pi · idle</span>
+      </div>
+
+      <div class="flex items-center gap-1 border-l border-h pl-2">
+        <button onclick="toggleTheme()" title="切换暗色 / 浅色主题" class="w-5 h-5 rounded flex items-center justify-center btn-ghost">
+          <i id="theme-icon" data-lucide="sun" class="w-3 h-3"></i>
+        </button>
+        <button onclick="showToast('Workloom Local Host · Codex + Pi')" title="设置" class="w-5 h-5 rounded flex items-center justify-center btn-ghost">
+          <i data-lucide="settings" class="w-3 h-3"></i>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Quiet Toast -->
+  <div id="toast" class="fixed bottom-9 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-md bg-surface border border-s text-[12px] txt-primary opacity-0 pointer-events-none silky z-50"></div>
+
+  <script>
+    /* ============================================================
+       APPLICATION STATE & DATA STORE
+       ============================================================ */
+    const state = {
+      theme: 'dark',
+      sidebarOpen: true,
+      sidebarSearch: '',
+      settledOpen: false,
+      bottomTerminalOpen: false,
+
+      // Multi-Tab Bar (Initial 4 Tabs) & History Stack
+      tabs: [
+        { id: 'tab-dev-refund', type: 'dev', threadId: 'refund', title: '研发 · 部分退款与幂等校验' },
+        { id: 'tab-uiux-modal', type: 'uiux', threadId: 'modal-proto', title: 'UI/UX · 退款审核弹窗' },
+        { id: 'tab-pm', type: 'pm', title: '项目与待办' },
+        { id: 'tab-chat-1', type: 'chat', chatId: 'chat-1', title: '普通对话' }
+      ],
+      activeTabId: 'tab-dev-refund',
+      history: ['tab-dev-refund'],
+      historyIndex: 0,
+      drafts: {}, // Draft text preserved per tab ID
+
+      // Synchronized Business Decision & Acceptance State
+      decisionResolved: false,
+      decisionChoice: 'A',
+      reviewApproved: false,
+      ruleReverted: false,
+      ruleDiffExpanded: false,
+      runningAgents: 1,
+
+      // Dev Flow Right Surface State
+      rightSurfaceOpen: true,
+      rightSurface: 'launcher', // 'launcher' | 'uiux' | 'diff' | 'docs' | 'terminal' | 'worker'
+      diffFile: 'refund.md',
+      surfaceDocMode: 'preview',
+      timelineExpanded: true,
+
+      // UI/UX Sandbox State
+      uiuxViewport: 'desktop', // 'desktop' | 'mobile'
+      selectedDomNode: { name: '退款金额输入框', tag: '<input#refund-amount>', elId: 'dom-amount' },
+      uiPreview: {
+        amountValue: '45.00',
+        amountHint: '可退余额 ¥128.00',
+        amountHintVerified: false,
+        idemTitle: '复合幂等键保护已启用',
+        idemSub: 'key: ord_0842:item_2 · 超时标记 Unknown',
+        ledgerSyncOn: true,
+        ledgerSyncLabel: '退款成功后自动写入财务台账',
+        submitLabel: '确认部分退款'
+      },
+
+      // PM View State
+      pmNeedsOpen: true,
+      needsFilter: 'all',
+
+      // Knowledge Base State
+      kbScope: 'project', // 'project' | 'global'
+      kbTreeMode: 'ddd',  // 'ddd' | 'files'
+      kbSelectionType: 'domain', // 'domain' | 'doc'
+      kbDomainId: 'Coffee.Order',
+      kbDocId: 'refund',
+      kbDocMode: 'preview', // 'preview' | 'source' | 'diff'
+      kbSearch: '',
+      folderExpanded: { 'docs/product': true, 'docs/arch': true, 'docs/ui': true, 'docs/ops': true }
+    };
+
+    /* General Chat Sessions (Unbound to Project) */
+    const generalChats = {
+      'chat-1': {
+        id: 'chat-1',
+        model: 'Codex',
+        messages: []
+      }
+    };
+
+    const starterPrompts = [
+      '对比 SQLite WAL 与 PostgreSQL 并发写入',
+      '起草 ToB 客户接口变更通知',
+      '梳理部分退款状态机边界'
+    ];
+
+    /* Project Threads (Dev & UI/UX under 66Cafe / fix/partial-refund) */
+    const threadsData = {
+      refund: {
+        id: 'refund',
+        mode: 'dev',
+        title: '部分退款与幂等校验',
+        provider: 'codex',
+        time: 'now',
+        status: 'decision', // 'decision' | 'review' | 'running' | 'done' | 'idle'
+        pills: [],
+        messages: [
+          {
+            role: 'user',
+            time: '09:54',
+            text: '实现部分退款与幂等校验，同步更新业务规则文档与财务台账冲正单测。遇到结构分歧停下来让我决策。'
+          },
+          {
+            role: 'agent',
+            worked: '48s',
+            steps: [
+              { action: 'Read', target: 'docs/product/refund.md', meta: '09:54', surface: 'docs' },
+              { action: 'Edited', target: 'docs/product/refund.md', diff: '+3 -1', surface: 'diff', file: 'refund.md' },
+              { action: 'Edited', target: 'src/order/RefundService.cs', diff: '+14 -2', surface: 'diff', file: 'RefundService.cs' }
+            ],
+            text: '已完成 Coffee.Order 退款链路梳理。落库前需确认复合幂等键结构分歧，并核对同步更新的退款规则与单测证据。',
+            showDecision: true,
+            showEvidence: true
+          }
+        ]
+      },
+      'modal-proto': {
+        id: 'modal-proto',
+        mode: 'uiux',
+        title: '退款审核弹窗原型',
+        provider: 'codex',
+        time: '6m',
+        status: 'idle',
+        messages: [
+          {
+            role: 'agent',
+            worked: '19s',
+            text: '已按退款审核弹窗规范生成可交互预览。点击上方任意界面元素即可将 DOM 节点上下文注入输入框，输入修改意见后会实时刷新预览。'
+          }
+        ]
+      },
+      reconcile: {
+        id: 'reconcile',
+        mode: 'dev',
+        title: '财务对账单测',
+        provider: 'pi',
+        time: '12m',
+        status: 'review',
+        pills: [],
+        messages: [
+          {
+            role: 'user',
+            time: '10:02',
+            text: '补齐部分退款冲正分录单测与 Playwright 截图验证，完成后挂载验收证据。'
+          },
+          {
+            role: 'agent',
+            worked: '34s',
+            steps: [
+              { action: 'Read', target: 'docs/arch/ledger-contract.md', meta: '10:02', surface: 'docs' },
+              { action: 'Ran', target: 'pnpm --filter @66cafe/order test', meta: '14/14 passed', surface: 'terminal' }
+            ],
+            text: '财务台账冲正分录 14 条单测全部通过，已挂载 2 张 Playwright 截图及规则变更 Diff，请验收。',
+            showDecision: false,
+            showEvidence: true
+          }
+        ]
+      }
+    };
+
+    /* 2-Level Goals (大目标 → 推进项) */
+    const goalsData = [
+      {
+        id: 'g-refund',
+        title: '部分退款与财务对账',
+        domain: 'Coffee.Order',
+        expanded: true,
+        items: [
+          { id: 't-1', title: '退款金额与可退余额核心校验', status: 'done', source: 'Local MD' },
+          { id: 't-2', title: '部分退款与幂等键改造', status: 'decision', source: 'codex · 运行中', linkCard: 'decision', threadId: 'refund' },
+          { id: 't-3', title: '财务对账单测与台账契约同步', status: 'review', source: 'pi · 已完工', linkCard: 'review', threadId: 'reconcile' },
+          { id: 't-4', title: '补齐部分退款的财务对账 CSV 导出字段', status: 'todo', source: 'Local MD' }
+        ]
+      },
+      {
+        id: 'g-pos',
+        title: 'POS 断网重连幂等拦截',
+        domain: 'Coffee.Device',
+        expanded: true,
+        items: [
+          { id: 't-5', title: '本地订单队列持久化', status: 'done', source: 'GH #410' },
+          { id: 't-6', title: '门店 POS 断网重连后重复推送订单的幂等拦截', status: 'todo', source: 'GH #412' }
+        ]
+      },
+      {
+        id: 'g-member',
+        title: '会员积分与退款扣减联动',
+        domain: 'Coffee.Membership',
+        expanded: false,
+        items: [
+          { id: 't-7', title: '退款触发积分回退事件监听', status: 'done', source: 'Local MD' },
+          { id: 't-8', title: '会员端退款明细展示', status: 'done', source: 'Local MD' }
+        ]
+      }
+    ];
+
+    /* 3-Level DDD Knowledge Base */
+    const dddDomains = {
+      'Coffee.Order': {
+        id: 'Coffee.Order',
+        name: '订单与结算',
+        code: 'Coffee.Order',
+        expanded: true,
+        summary: '负责全渠道订单状态流转、多次部分退款幂等校验以及与财务台账的异步结算冲正。',
+        aggregates: ['Order', 'RefundRecord'],
+        upstream: ['Coffee.Product'],
+        downstream: ['Coffee.Device', '财务台账'],
+        categories: [
+          { key: 'rule', name: '业务规则', expanded: true, docIds: ['refund', 'order-lifecycle'] },
+          { key: 'contract', name: '接口合约', expanded: true, docIds: ['ledger-contract'] },
+          { key: 'ui', name: '交互规范', expanded: true, docIds: ['refund-modal'] },
+          { key: 'ops', name: '排障经验', expanded: true, docIds: ['reconciliation'] }
+        ],
+        relations: [
+          { label: '部分退款与幂等校验 (codex)', threadId: 'refund' },
+          { label: '财务对账单测 (pi)', threadId: 'reconcile' }
+        ]
+      },
+      'Coffee.Product': {
+        id: 'Coffee.Product',
+        name: '商品与定价',
+        code: 'Coffee.Product',
+        expanded: false,
+        summary: '管理饮品 SPU/SKU、杯型与加料叠加定价及门店菜单增量同步。',
+        aggregates: ['Product', 'PriceRule'],
+        upstream: ['总部商品中心'],
+        downstream: ['Coffee.Order'],
+        categories: [
+          { key: 'rule', name: '业务规则', expanded: true, docIds: ['pricing'] },
+          { key: 'contract', name: '接口合约', expanded: true, docIds: ['menu-sync'] }
+        ],
+        relations: []
+      },
+      'Coffee.Membership': {
+        id: 'Coffee.Membership',
+        name: '会员与权益',
+        code: 'Coffee.Membership',
+        expanded: false,
+        summary: '维护储值余额、积分抵扣规则与部分退款后的权益按比例回退机制。',
+        aggregates: ['MemberAccount', 'PointLedger'],
+        upstream: ['微信会员体系'],
+        downstream: ['Coffee.Order'],
+        categories: [
+          { key: 'rule', name: '业务规则', expanded: true, docIds: ['membership'] }
+        ],
+        relations: []
+      },
+      'Coffee.Device': {
+        id: 'Coffee.Device',
+        name: '设备与履约',
+        code: 'Coffee.Device',
+        expanded: false,
+        summary: '对接门店自动咖啡机制作队列、POS 断网重连幂等及异常人工接管。',
+        aggregates: ['BrewJob', 'DeviceHeartbeat'],
+        upstream: ['Coffee.Order'],
+        downstream: ['门店 Touch 屏'],
+        categories: [
+          { key: 'ops', name: '排障经验', expanded: true, docIds: ['device-queue'] }
+        ],
+        relations: []
+      }
+    };
+
+    const kbDocs = {
+      refund: {
+        id: 'refund',
+        domainId: 'Coffee.Order',
+        categoryName: '业务规则',
+        folder: 'docs/product',
+        filename: 'refund.md',
+        path: 'docs/product/refund.md',
+        title: '部分退款与幂等校验',
+        aliases: ['部分退费', '退款规则', 'idempotency'],
+        dirty: true,
+        outlinks: ['ledger-contract', 'refund-modal'],
+        backlinks: ['order-lifecycle', 'reconciliation', 'membership'],
+        relations: [
+          { label: '部分退款与幂等校验 (codex)', threadId: 'refund' },
+          { label: '财务对账单测 (pi)', threadId: 'reconcile' }
+        ],
+        source: `---\ndomain: Coffee.Order\ntype: rule\naliases: [部分退费, 退款规则, idempotency]\n---\n# 部分退款与幂等校验\n\n1. 订单支付成功后 24 小时内支持退款，须先校验可退余额。\n2. 订单支持多次部分退款，累计金额不超过实付总额。\n3. 每次请求携带 \`order_id:item_id\` 复合幂等键，外部超时统一标记 Unknown 并触发对账。\n4. 退款成功后异步写入 [[ledger-contract]]，前端交互见 [[refund-modal]]。`,
+        diff: [
+          { type: 'ctx', text: '  1. 订单支付成功后 24 小时内支持退款，须先校验可退余额。' },
+          { type: 'del', text: '- 2. 订单仅支持单次全额退款。' },
+          { type: 'add', text: '+ 2. 订单支持多次部分退款，累计金额不超过实付总额。' },
+          { type: 'add', text: '+ 3. 每次请求携带 order_id:item_id 复合幂等键，外部超时统一标记 Unknown 并触发对账。' },
+          { type: 'add', text: '+ 4. 退款成功后异步写入 [[ledger-contract]]，前端交互见 [[refund-modal]]。' }
+        ]
+      },
+      'order-lifecycle': {
+        id: 'order-lifecycle',
+        domainId: 'Coffee.Order',
+        categoryName: '业务规则',
+        folder: 'docs/product',
+        filename: 'order-lifecycle.md',
+        path: 'docs/product/order-lifecycle.md',
+        title: '订单生命周期',
+        aliases: ['订单状态机', '履约状态'],
+        dirty: false,
+        outlinks: ['refund', 'ledger-contract'],
+        backlinks: [],
+        relations: [{ label: '部分退款与幂等校验 (codex)', threadId: 'refund' }],
+        source: `---\ndomain: Coffee.Order\ntype: rule\n---\n# 订单生命周期\n\n- 主状态流转：待支付 → 已支付 → 制作中 → 已完成。\n- 已支付与已完成订单均允许进入 [[refund]] 流程。\n- 终态结算变更同步写入 [[ledger-contract]]。`,
+        diff: []
+      },
+      'ledger-contract': {
+        id: 'ledger-contract',
+        domainId: 'Coffee.Order',
+        categoryName: '接口合约',
+        folder: 'docs/arch',
+        filename: 'ledger-contract.md',
+        path: 'docs/arch/ledger-contract.md',
+        title: '财务台账与对账契约',
+        aliases: ['台账契约', 'ledger'],
+        dirty: false,
+        outlinks: ['reconciliation'],
+        backlinks: ['refund', 'order-lifecycle'],
+        relations: [{ label: '财务对账单测 (pi)', threadId: 'reconcile' }],
+        source: `---\ndomain: Coffee.Order\ntype: contract\n---\n# 财务台账与对账契约\n\n- 写入事件必须携带 \`idempotencyKey\` 与 \`tenantId\`。\n- 退款冲正分录采用负向金额记录，禁止物理删除原支付分录。\n- 每日 02:00 触发 [[reconciliation]] 核对外部渠道批次。`,
+        diff: []
+      },
+      'refund-modal': {
+        id: 'refund-modal',
+        domainId: 'Coffee.Order',
+        categoryName: '交互规范',
+        folder: 'docs/ui',
+        filename: 'refund-modal.md',
+        path: 'docs/ui/refund-modal.md',
+        title: '退款审核弹窗规范',
+        aliases: ['退款弹窗', 'UI规范'],
+        dirty: false,
+        outlinks: ['refund'],
+        backlinks: ['refund'],
+        relations: [{ label: '退款审核弹窗原型 (codex)', threadId: 'modal-proto' }],
+        source: `---\ndomain: Coffee.Order\ntype: ui\n---\n# 退款审核弹窗规范\n\n- 输入金额超过可退余额时即时拦截，禁用提交按钮。\n- 提交后进入锁定态，配合 [[refund]] 复合幂等键防止重复点击。`,
+        diff: []
+      },
+      reconciliation: {
+        id: 'reconciliation',
+        domainId: 'Coffee.Order',
+        categoryName: '排障经验',
+        folder: 'docs/ops',
+        filename: 'reconciliation.md',
+        path: 'docs/ops/reconciliation.md',
+        title: '外部超时对账排障',
+        aliases: ['对账排障', '超时'],
+        dirty: false,
+        outlinks: ['refund'],
+        backlinks: ['ledger-contract'],
+        relations: [{ label: '财务对账单测 (pi)', threadId: 'reconcile' }],
+        source: `---\ndomain: Coffee.Order\ntype: ops\n---\n# 外部超时对账排障\n\n- 第三方支付网关返回 504 时保留 Unknown 状态，禁止静默重试。\n- 排查时核对 [[refund]] 中的复合幂等键与渠道流水号。`,
+        diff: []
+      },
+      pricing: {
+        id: 'pricing',
+        domainId: 'Coffee.Product',
+        categoryName: '业务规则',
+        folder: 'docs/product',
+        filename: 'pricing.md',
+        path: 'docs/product/pricing.md',
+        title: 'SPU/SKU 与加料定价规则',
+        aliases: ['定价', 'SKU'],
+        dirty: false,
+        outlinks: ['menu-sync'],
+        backlinks: [],
+        relations: [],
+        source: `---\ndomain: Coffee.Product\ntype: rule\n---\n# SPU/SKU 与加料定价规则\n\n- 最终售价 = 杯型基价 + 加料叠加价，下单时固化为订单快照。\n- 门店调价通过 [[menu-sync]] 下发至 POS。`,
+        diff: []
+      },
+      'menu-sync': {
+        id: 'menu-sync',
+        domainId: 'Coffee.Product',
+        categoryName: '接口合约',
+        folder: 'docs/arch',
+        filename: 'menu-sync.md',
+        path: 'docs/arch/menu-sync.md',
+        title: '门店菜单同步接口',
+        aliases: ['菜单同步'],
+        dirty: false,
+        outlinks: [],
+        backlinks: ['pricing'],
+        relations: [],
+        source: `---\ndomain: Coffee.Product\ntype: contract\n---\n# 门店菜单同步接口\n\n- 采用增量版本号拉取，支持门店断网恢复后的幂等重放。`,
+        diff: []
+      },
+      membership: {
+        id: 'membership',
+        domainId: 'Coffee.Membership',
+        categoryName: '业务规则',
+        folder: 'docs/product',
+        filename: 'membership.md',
+        path: 'docs/product/membership.md',
+        title: '储值卡与积分抵扣规则',
+        aliases: ['储值卡', '积分'],
+        dirty: false,
+        outlinks: ['refund'],
+        backlinks: [],
+        relations: [],
+        source: `---\ndomain: Coffee.Membership\ntype: rule\n---\n# 储值卡与积分抵扣规则\n\n- 部分退款时按实付比例回退积分与储值余额，联动规则见 [[refund]]。`,
+        diff: []
+      },
+      'device-queue': {
+        id: 'device-queue',
+        domainId: 'Coffee.Device',
+        categoryName: '排障经验',
+        folder: 'docs/ops',
+        filename: 'device-queue.md',
+        path: 'docs/ops/device-queue.md',
+        title: '咖啡机制作队列与异常重试',
+        aliases: ['制作队列', 'POS重连'],
+        dirty: false,
+        outlinks: [],
+        backlinks: [],
+        relations: [],
+        source: `---\ndomain: Coffee.Device\ntype: ops\n---\n# 咖啡机制作队列与异常重试\n\n- 硬件离线超过 30 秒自动暂停派单，并在 Touch 屏提示人工接管。`,
+        diff: []
+      }
+    };
+
+    const globalDocs = {
+      'g-idempotency': {
+        id: 'g-idempotency',
+        categoryName: '工程实践',
+        path: '~/.workloom/knowledge/payment-idempotency.md',
+        title: '支付幂等与对账通用模式',
+        aliases: ['幂等模式', 'ToB支付'],
+        source: `# 支付幂等与对账通用模式\n\n- 优先使用业务复合唯一键（如 \`order_id:item_id\`）加数据库唯一索引。\n- 外部网关超时一律落库为 \`Unknown\`，交由异步对账任务闭环，禁止盲目重发扣款/退款。`
+      },
+      'g-tenant': {
+        id: 'g-tenant',
+        categoryName: '检查清单',
+        path: '~/.workloom/knowledge/tob-tenant-isolation.md',
+        title: 'ToB 多租户数据隔离检查清单',
+        aliases: ['多租户', '权限隔离'],
+        source: `# ToB 多租户数据隔离检查清单\n\n- 所有核心表查询与写入必须显式携带 \`tenantId\`。\n- 导出 CSV 与异步队列任务须二次校验操作者所属租户。`
+      },
+      'g-playwright': {
+        id: 'g-playwright',
+        categoryName: '验收规范',
+        path: '~/.workloom/knowledge/playwright-baseline.md',
+        title: 'Playwright 验收基线模板',
+        aliases: ['E2E', '截图验收'],
+        source: `# Playwright 验收基线模板\n\n- 核心交易弹窗至少覆盖：边界值拦截、并发双击防重、提交后状态刷新 3 个用例。\n- 验收证据须附带关键状态截图与接口断言日志。`
+      }
+    };
+
+    /* ============================================================
+       TAB, HISTORY & DRAFT PRESERVATION
+       ============================================================ */
+    function getActiveTab() {
+      return state.tabs.find(t => t.id === state.activeTabId) || state.tabs[0];
+    }
+
+    function saveCurrentDraft(val) {
+      const tab = getActiveTab();
+      if (tab) state.drafts[tab.id] = val;
+    }
+
+    function activateTab(tabId, pushHistory = true) {
+      const tab = state.tabs.find(t => t.id === tabId);
+      if (!tab) return;
+
+      state.activeTabId = tabId;
+      if (pushHistory && state.history[state.historyIndex] !== tabId) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+        state.history.push(tabId);
+        state.historyIndex = state.history.length - 1;
+      }
+
+      if (tab.type === 'kb') {
+        state.kbScope = 'project';
+        if (tab.selectionType === 'doc' && tab.docId) {
+          state.kbSelectionType = 'doc';
+          state.kbDocId = tab.docId;
+          if (kbDocs[tab.docId]) state.kbDomainId = kbDocs[tab.docId].domainId;
+          if (tab.docMode) state.kbDocMode = tab.docMode;
+        } else {
+          state.kbSelectionType = 'domain';
+          state.kbDomainId = tab.domainId || 'Coffee.Order';
+        }
+      }
+
+      renderAll();
+    }
+
+    function navigateHistory(delta) {
+      const nextIdx = state.historyIndex + delta;
+      if (nextIdx < 0 || nextIdx >= state.history.length) return;
+      const targetId = state.history[nextIdx];
+      if (!state.tabs.some(t => t.id === targetId)) return;
+      state.historyIndex = nextIdx;
+      activateTab(targetId, false);
+    }
+
+    function closeTab(tabId, e) {
+      if (e) e.stopPropagation();
+      if (state.tabs.length <= 1) {
+        showToast('至少保留一个工作台标签');
+        return;
+      }
+      const idx = state.tabs.findIndex(t => t.id === tabId);
+      if (idx === -1) return;
+      state.tabs.splice(idx, 1);
+      if (state.activeTabId === tabId) {
+        const fallback = state.tabs[Math.max(0, idx - 1)] || state.tabs[0];
+        activateTab(fallback.id, true);
+      } else {
+        renderTabs();
+        lucide.createIcons();
+      }
+    }
+
+    /* 5 Sidebar Entries -> Open/Activate Corresponding Preset Tab */
+    function openEntry(entry) {
+      if (entry === 'chat') {
+        const existing = state.tabs.find(t => t.type === 'chat');
+        if (existing) activateTab(existing.id);
+        else createNewGeneralChatTab();
+      } else if (entry === 'dev') {
+        const existing = state.tabs.find(t => t.type === 'dev');
+        if (existing) activateTab(existing.id);
+        else openThreadTab('refund');
+      } else if (entry === 'uiux') {
+        const existing = state.tabs.find(t => t.type === 'uiux');
+        if (existing) activateTab(existing.id);
+        else openThreadTab('modal-proto');
+      } else if (entry === 'pm') {
+        const existing = state.tabs.find(t => t.type === 'pm');
+        if (existing) activateTab(existing.id);
+        else {
+          state.tabs.push({ id: 'tab-pm', type: 'pm', title: '项目与待办' });
+          activateTab('tab-pm');
+        }
+      } else if (entry === 'kb') {
+        const existing = state.tabs.find(t => t.type === 'kb');
+        if (existing) activateTab(existing.id);
+        else {
+          state.tabs.push({ id: 'tab-kb', type: 'kb', selectionType: 'domain', domainId: 'Coffee.Order', title: '领域知识库' });
+          activateTab('tab-kb');
+        }
+      }
+    }
+
+    function createNewGeneralChatTab() {
+      const n = Object.keys(generalChats).length + 1;
+      const chatId = 'chat-' + n;
+      generalChats[chatId] = { id: chatId, model: 'Codex', messages: [] };
+      const tabId = 'tab-' + chatId;
+      state.tabs.push({ id: tabId, type: 'chat', chatId, title: n === 1 ? '普通对话' : `普通对话 #${n}` });
+      activateTab(tabId);
+      setTimeout(() => document.getElementById('chat-composer-input')?.focus(), 30);
+    }
+
+    function openThreadTab(threadId, openSurface = null) {
+      const th = threadsData[threadId];
+      if (!th) return;
+      const prefix = th.mode === 'uiux' ? 'tab-uiux-' : 'tab-dev-';
+      const tabId = prefix + threadId;
+      if (!state.tabs.some(t => t.id === tabId)) {
+        state.tabs.push({
+          id: tabId,
+          type: th.mode === 'uiux' ? 'uiux' : 'dev',
+          threadId,
+          title: `${th.mode === 'uiux' ? 'UI/UX' : '研发'} · ${th.title}`
+        });
+      }
+      if (openSurface && th.mode === 'dev') {
+        state.rightSurfaceOpen = true;
+        state.rightSurface = openSurface;
+      }
+      activateTab(tabId);
+    }
+
+    function openKbDocTab(docId, mode = 'preview') {
+      const doc = kbDocs[docId];
+      if (!doc) return;
+      const tabId = 'tab-kb-' + docId;
+      const existing = state.tabs.find(t => t.id === tabId);
+      if (existing) {
+        existing.docMode = mode;
+        activateTab(tabId);
+        return;
+      }
+      state.tabs.push({
+        id: tabId,
+        type: 'kb',
+        selectionType: 'doc',
+        domainId: doc.domainId,
+        docId,
+        docMode: mode,
+        title: `知识 · ${doc.filename}`
+      });
+      activateTab(tabId);
+    }
+
+    function createDevThreadFromContext(title, pill) {
+      const id = 'th-' + Date.now().toString().slice(-4);
+      threadsData[id] = {
+        id,
+        mode: 'dev',
+        title,
+        provider: 'codex',
+        time: 'now',
+        status: 'running',
+        pills: pill ? [pill] : [],
+        messages: [
+          {
+            role: 'agent',
+            worked: '4s',
+            steps: [{ action: 'Context', target: pill || '66Cafe / fix/partial-refund', meta: 'loaded', surface: 'docs' }],
+            text: `已加载「${title}」上下文，请输入具体需求或直接开始实现。`,
+            showDecision: false,
+            showEvidence: false
+          }
+        ]
+      };
+      openThreadTab(id);
+      setTimeout(() => document.getElementById('dev-composer-input')?.focus(), 40);
+    }
+
+    /* ============================================================
+       RENDER: TOP BAR, SIDEBAR, TELEMETRY, ROUTER
+       ============================================================ */
+    function renderTabs() {
+      const bar = document.getElementById('multi-tab-bar');
+      const html = state.tabs.map(t => {
+        const active = t.id === state.activeTabId;
+        let iconHtml = '';
+        if (t.type === 'chat') {
+          iconHtml = `<i data-lucide="message-square" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
+        } else if (t.type === 'dev') {
+          const th = threadsData[t.threadId];
+          const dotColor = !th ? 'var(--text-muted)'
+            : th.status === 'decision' ? 'var(--accent-amber)'
+            : (th.status === 'review' || th.status === 'running') ? 'var(--accent-sage)'
+            : 'var(--text-muted)';
+          const pulse = th && th.status === 'running' ? 'dot-pulse' : '';
+          iconHtml = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${pulse}" style="background:${dotColor};"></span>`;
+        } else if (t.type === 'uiux') {
+          iconHtml = `<i data-lucide="layout-template" class="w-3.5 h-3.5 txt-blue shrink-0"></i>`;
+        } else if (t.type === 'pm') {
+          iconHtml = `<i data-lucide="inbox" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
+        } else {
+          iconHtml = `<i data-lucide="book-open" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
+        }
+
+        return `
+          <div onclick="activateTab('${t.id}')" class="wb-tab ${active ? 'is-active' : ''}">
+            ${iconHtml}
+            <span class="truncate">${escapeHtml(t.title)}</span>
+            <button onclick="closeTab('${t.id}', event)" class="w-4 h-4 rounded flex items-center justify-center txt-muted hover:txt-primary hover-surface ml-0.5 shrink-0">
+              <i data-lucide="x" class="w-3 h-3"></i>
+            </button>
+          </div>`;
+      }).join('');
+
+      bar.innerHTML = html + `
+        <button onclick="createNewGeneralChatTab()" title="新建普通对话标签" class="h-full px-2.5 flex items-center justify-center txt-muted hover:txt-primary hover-surface silky shrink-0">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        </button>`;
+
+      document.getElementById('btn-hist-back').disabled = state.historyIndex <= 0;
+      document.getElementById('btn-hist-fwd').disabled = state.historyIndex >= state.history.length - 1;
+
+      const activeTab = getActiveTab();
+      document.getElementById('btn-term-toggle').className = state.bottomTerminalOpen
+        ? 'w-7 h-7 rounded flex items-center justify-center active-surface txt-primary silky'
+        : 'w-7 h-7 rounded flex items-center justify-center btn-ghost silky';
+
+      const rightActive = (activeTab.type === 'dev' && state.rightSurfaceOpen) || (activeTab.type === 'pm' && state.pmNeedsOpen);
+      document.getElementById('btn-surface-toggle').className = rightActive
+        ? 'w-7 h-7 rounded flex items-center justify-center active-surface txt-primary silky'
+        : 'w-7 h-7 rounded flex items-center justify-center btn-ghost silky';
+    }
+
+    function renderSidebar() {
+      const activeTab = getActiveTab();
+      const pendingCount = (state.decisionResolved ? 0 : 1) + (state.reviewApproved ? 0 : 1);
+
+      const badge = document.getElementById('sidebar-needs-badge');
+      badge.textContent = pendingCount;
+      badge.classList.toggle('hidden', pendingCount === 0);
+
+      // Highlight Active Sidebar Entry
+      const map = { chat: 'nav-chat', dev: 'nav-dev', uiux: 'nav-uiux', pm: 'nav-pm', kb: 'nav-kb' };
+      Object.entries(map).forEach(([type, id]) => {
+        const el = document.getElementById(id);
+        el.className = activeTab.type === type
+          ? 'w-full flex items-center justify-between px-2 py-1.5 rounded-md active-surface txt-primary font-medium text-[12.5px] silky'
+          : 'w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky';
+      });
+
+      // Render 66Cafe Threads with subtle Dev / UI·UX icons
+      const q = state.sidebarSearch.toLowerCase();
+      const list = Object.values(threadsData).filter(th => !q || th.title.toLowerCase().includes(q) || th.provider.toLowerCase().includes(q));
+      const container = document.getElementById('sidebar-threads-list');
+
+      container.innerHTML = list.map(th => {
+        const isCurrent = (activeTab.type === 'dev' || activeTab.type === 'uiux') && activeTab.threadId === th.id;
+        const modeIcon = th.mode === 'uiux'
+          ? `<i data-lucide="layout-template" class="w-3 h-3 txt-muted shrink-0"></i>`
+          : `<i data-lucide="code-2" class="w-3 h-3 txt-muted shrink-0"></i>`;
+
+        let statusDot = '';
+        if (th.status === 'decision') {
+          statusDot = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span>`;
+        } else if (th.status === 'review' || th.status === 'running') {
+          statusDot = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${th.status === 'running' ? 'dot-pulse' : ''}" style="background: var(--accent-sage);"></span>`;
+        }
+
+        return `
+          <button onclick="openThreadTab('${th.id}')" class="w-full flex items-center justify-between gap-1.5 px-1.5 py-1 rounded text-left silky ${isCurrent ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+            <span class="flex items-center gap-1.5 min-w-0">
+              ${modeIcon}
+              ${statusDot}
+              <span class="text-[12px] truncate">${escapeHtml(th.title)}</span>
+            </span>
+            <span class="font-mono-code text-[10px] txt-muted shrink-0">${th.provider} · ${th.time}</span>
+          </button>`;
+      }).join('') || `<div class="px-2 py-1.5 text-[11px] txt-muted">无匹配线程</div>`;
+
+      document.getElementById('telemetry-codex').textContent = `Codex · ${state.runningAgents} running · 42%`;
+    }
+
+    function renderAll() {
+      const activeTab = getActiveTab();
+      renderTabs();
+      renderSidebar();
+
+      const views = {
+        chat: document.getElementById('view-chat'),
+        dev: document.getElementById('view-dev'),
+        uiux: document.getElementById('view-uiux'),
+        pm: document.getElementById('view-pm'),
+        kb: document.getElementById('view-kb')
+      };
+
+      Object.entries(views).forEach(([type, el]) => {
+        const show = activeTab.type === type;
+        el.classList.toggle('hidden', !show);
+        el.classList.toggle('flex', show);
+      });
+
+      if (activeTab.type === 'chat') renderGeneralChatView(activeTab);
+      if (activeTab.type === 'dev') renderDevView(activeTab);
+      if (activeTab.type === 'uiux') renderUiuxView(activeTab);
+      if (activeTab.type === 'pm') renderPmView();
+      if (activeTab.type === 'kb') { renderKbTree(); renderKbCenterAndRight(); }
+
+      lucide.createIcons();
+    }
+
+    /* ============================================================
+       VIEW 1: 普通对话 (GENERAL CHAT)
+       ============================================================ */
+    function renderGeneralChatView(tab) {
+      const chat = generalChats[tab.chatId] || generalChats['chat-1'];
+      document.getElementById('chat-model-badge').textContent = chat.model;
+      document.getElementById('chat-model-select').value = chat.model;
+      document.getElementById('chat-composer-input').value = state.drafts[tab.id] || '';
+
+      const streamEl = document.getElementById('chat-stream-content');
+      if (!chat.messages.length) {
+        streamEl.innerHTML = `
+          <div class="pt-14 pb-6 text-center space-y-5">
+            <div class="space-y-1.5">
+              <h1 class="text-[20px] font-semibold tracking-tight txt-primary">有什么想直接聊聊的？</h1>
+              <p class="text-[12.5px] txt-secondary">当前未绑定任何代码仓库或 Worktree，适合技术调研、方案推演与文案起草。</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+              ${starterPrompts.map(p => `
+                <button onclick="useStarterPrompt('${escapeAttr(p)}')" class="px-3 py-1.5 rounded-md bg-surface border border-h hover:border-s hover-surface text-[12px] txt-primary silky">
+                  ${escapeHtml(p)}
+                </button>`).join('')}
+            </div>
+          </div>`;
+        return;
+      }
+
+      streamEl.innerHTML = chat.messages.map(m => {
+        if (m.role === 'user') {
+          return `
+            <div class="space-y-1">
+              <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
+              <p class="text-[13.5px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
+            </div>`;
+        }
+        return `
+          <div class="space-y-2 pb-3 border-b border-h">
+            <div class="font-mono-code text-[11px] txt-muted">${escapeHtml(m.model)} · ${m.time}</div>
+            <div class="text-[13.5px] txt-primary leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function setGeneralChatModel(model) {
+      const tab = getActiveTab();
+      if (tab.type !== 'chat') return;
+      const chat = generalChats[tab.chatId];
+      if (chat) chat.model = model;
+      document.getElementById('chat-model-badge').textContent = model;
+    }
+
+    function useStarterPrompt(text) {
+      const input = document.getElementById('chat-composer-input');
+      input.value = text;
+      saveCurrentDraft(text);
+      sendGeneralChatMessage();
+    }
+
+    function sendGeneralChatMessage() {
+      const tab = getActiveTab();
+      if (tab.type !== 'chat') return;
+      const chat = generalChats[tab.chatId];
+      const input = document.getElementById('chat-composer-input');
+      const text = input.value.trim();
+      if (!text || !chat) return;
+
+      chat.messages.push({ role: 'user', time: 'Now', text });
+      input.value = '';
+      state.drafts[tab.id] = '';
+      renderGeneralChatView(tab);
+
+      const scroller = document.getElementById('chat-scroll');
+      scroller.scrollTop = scroller.scrollHeight;
+
+      setTimeout(() => {
+        let reply = '已收到。结合 1–3 人 ToB 工程实践，建议先收敛核心状态边界与幂等键约束，再决定是否拆出独立服务。需要我进一步列出详细对比表吗？';
+        if (text.includes('SQLite')) {
+          reply = 'SQLite WAL vs PostgreSQL 并发写入核心差异：\n1. SQLite WAL 支持多读单写（单节点本机延迟 <1ms，零运维），非常适合本地单 Host 控制面与 FTS5 检索。\n2. PostgreSQL 支持行级锁与真正的多连接并发写入，适合多租户 ToB 生产库。\n3. 结论：控制面状态与本地索引优先用 SQLite WAL，核心业务交易账本上 PostgreSQL。';
+        } else if (text.includes('通知')) {
+          reply = '【接口变更通知草案】\n尊敬的合作伙伴：\n66Cafe 退款接口将于下周三 02:00 升级支持多次部分退款。请求头新增 Idempotency-Key（推荐格式 order_id:item_id），原全额退款调用保持向后兼容。如遇网关超时请勿盲目重试，调用对账查询接口确认终态。';
+        } else if (text.includes('状态机')) {
+          reply = '部分退款状态机关键边界：\n• 可退前置态：已支付 / 已完成，且可退余额 > 0\n• 提交中（Pending）：锁住当前 item 并发操作\n• 未知态（Unknown）：外部支付网关 504 超时必须落库该态，交由对账任务闭环\n• 已退（Refunded）：累加已退金额并触发财务冲正分录';
+        }
+        chat.messages.push({ role: 'assistant', model: chat.model, time: 'Now', text: reply });
+        renderGeneralChatView(tab);
+        scroller.scrollTop = scroller.scrollHeight;
+      }, 320);
+    }
+
+    /* ============================================================
+       VIEW 2: 研发流程 (DEV FLOW + UNIFIED RIGHT SURFACE)
+       ============================================================ */
+    function renderDevView(tab) {
+      const th = threadsData[tab.threadId] || threadsData.refund;
+      document.getElementById('dev-provider-pill').textContent = th.provider.toUpperCase();
+      document.getElementById('dev-composer-input').value = state.drafts[tab.id] || '';
+
+      const stageAccept = document.getElementById('dev-stage-accept');
+      stageAccept.className = state.reviewApproved ? 'txt-sage font-medium' : 'txt-muted';
+      stageAccept.textContent = state.reviewApproved ? '✓ 验收' : '验收';
+
+      // Right Surface Visibility
+      const surfacePanel = document.getElementById('dev-right-surface');
+      surfacePanel.classList.toggle('hidden', !state.rightSurfaceOpen);
+      if (state.rightSurfaceOpen) renderRightSurface();
+
+      // Messages Stream (Orca Style)
+      const streamEl = document.getElementById('dev-stream-content');
+      streamEl.innerHTML = th.messages.map(m => {
+        if (m.role === 'user') {
+          const pills = m.pills && m.pills.length
+            ? `<div class="flex items-center gap-1.5 flex-wrap mb-1 font-mono-code text-[11px]">${m.pills.map(p => `<span class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary">${escapeHtml(p)}</span>`).join('')}</div>`
+            : '';
+          return `
+            <div class="space-y-1">
+              <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
+              ${pills}
+              <p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
+            </div>`;
+        }
+
+        const stepsHtml = m.steps && m.steps.length ? `
+          <div class="space-y-1">
+            <button onclick="toggleTimeline()" class="flex items-center gap-1 font-mono-code text-[11.5px] txt-muted hover:txt-secondary silky">
+              <span>Worked for ${m.worked}</span>
+              <i data-lucide="${state.timelineExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3"></i>
+            </button>
+            <div class="${state.timelineExpanded ? '' : 'hidden'} space-y-1 pl-0.5 font-mono-code text-[11.5px] txt-secondary">
+              ${m.steps.map(s => `
+                <button onclick="openSurfaceFromStep('${s.surface}', '${s.file || ''}')" class="w-full flex items-center justify-between py-0.5 hover:txt-primary silky text-left">
+                  <span class="flex items-center gap-2 min-w-0">
+                    <span class="txt-muted">${s.action}</span>
+                    <span class="txt-primary truncate">${escapeHtml(s.target)}</span>
+                  </span>
+                  ${s.diff
+                    ? `<span class="shrink-0"><span class="txt-sage">${s.diff.split(' ')[0]}</span> <span class="txt-danger ml-1">${s.diff.split(' ')[1]}</span></span>`
+                    : `<span class="txt-muted shrink-0">${escapeHtml(s.meta || '')}</span>`}
+                </button>`).join('')}
+            </div>
+          </div>` : '';
+
+        return `
+          <div class="space-y-3">
+            ${stepsHtml}
+            <p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
+            ${m.showDecision ? buildDevDecisionCard() : ''}
+            ${m.showEvidence ? buildDevEvidenceCard() : ''}
+          </div>`;
+      }).join('');
+
+      renderDevPills(th);
+    }
+
+    function buildDevDecisionCard() {
+      if (state.decisionResolved) {
+        return `
+          <div class="flex items-center justify-between px-3 py-2 rounded-md border border-h bg-subtle font-mono-code text-[11.5px]">
+            <span class="flex items-center gap-2 txt-secondary">
+              <span class="txt-sage">✓</span>
+              <span>已采用方案 ${state.decisionChoice}（${state.decisionChoice === 'A' ? 'order_id:item_id 复合键' : '独立 refund_request_id'}）</span>
+            </span>
+            <span class="txt-muted">Audit · 10:08</span>
+          </div>`;
+      }
+      return `
+        <div class="rounded-md border border-h bg-surface p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-[12.5px] font-medium txt-primary">
+              <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
+              <span>部分退款幂等键设计分歧</span>
+            </span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px]">待决策</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px]">
+            <button onclick="selectDecisionOption('A')" class="text-left px-2.5 py-2 rounded border ${state.decisionChoice === 'A' ? 'border-s bg-subtle' : 'border-h bg-canvas'} silky space-y-0.5">
+              <div class="flex items-center justify-between">
+                <span class="font-medium txt-primary">方案 A: order_id:item_id</span>
+                <span class="font-mono-code text-[10px] txt-sage">推荐</span>
+              </div>
+              <div class="txt-secondary text-[11.5px]">联合唯一约束防并发重扣，与财务台账口径一致。</div>
+            </button>
+            <button onclick="selectDecisionOption('B')" class="text-left px-2.5 py-2 rounded border ${state.decisionChoice === 'B' ? 'border-s bg-subtle' : 'border-h bg-canvas'} silky space-y-0.5">
+              <div class="font-medium txt-primary">方案 B: refund_request_id</div>
+              <div class="txt-secondary text-[11.5px]">前端生成 UUID，表结构改动小，重试需反查归属。</div>
+            </button>
+          </div>
+          <div class="flex items-center justify-between pt-1.5 border-t border-h">
+            <button onclick="openSurfaceFromStep('diff', 'RefundService.cs')" class="font-mono-code text-[11px] txt-muted hover:txt-primary silky">查看 RefundService.cs Diff</button>
+            <button onclick="resolveMainDecision(state.decisionChoice)" class="h-[26px] px-3 rounded btn-ink text-[12px] font-medium">采用方案 ${state.decisionChoice}</button>
+          </div>
+        </div>`;
+    }
+
+    function buildDevEvidenceCard() {
+      const ruleBtn = state.ruleReverted
+        ? `<span class="font-mono-code text-[11px] txt-muted">refund.md 已回滚</span>`
+        : `<button onclick="toggleRuleDiffPreview()" class="inline-flex items-center gap-1 font-mono-code text-[11px] px-1.5 py-0.5 rounded bg-amber-soft txt-amber hover:opacity-85 silky">
+             <span>refund.md +3 -1</span>
+             <i data-lucide="chevron-down" class="w-3 h-3"></i>
+           </button>`;
+
+      return `
+        <div class="rounded-md border border-h bg-surface p-3.5 space-y-2.5 text-[12px]">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap font-mono-code text-[11.5px]">
+              <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-sage);"></span>
+              <span class="font-sans font-medium txt-primary">财务对账单测与规则更新</span>
+              <span class="txt-sage">14/14 单测通过</span>
+              <span class="txt-muted">·</span>
+              <button onclick="openRightSurface('uiux')" class="txt-secondary hover:txt-primary silky">Playwright 截图 (2)</button>
+              <span class="txt-muted">·</span>
+              ${ruleBtn}
+            </div>
+          </div>
+
+          <div class="${state.ruleDiffExpanded && !state.ruleReverted ? '' : 'hidden'} rounded bg-canvas border border-h p-2 font-mono-code text-[11px] space-y-0.5 leading-4">
+            <div class="bg-danger-soft txt-danger px-1 rounded-sm">- 2. 订单仅支持单次全额退款。</div>
+            <div class="bg-sage-soft txt-sage px-1 rounded-sm">+ 2. 订单支持多次部分退款，累计不超过实付总额。</div>
+            <div class="bg-sage-soft txt-sage px-1 rounded-sm">+ 3. 携带 order_id:item_id 复合幂等键，超时标记 Unknown。</div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1.5 border-t border-h">
+            <div class="flex items-center gap-1.5">
+              <button onclick="openSurfaceFromStep('diff', 'refund.md')" class="h-[25px] px-2.5 rounded border border-h hover-surface text-[11.5px] txt-secondary hover:txt-primary silky">查看 Diff</button>
+              <button onclick="revertRuleDoc()" ${state.ruleReverted ? 'disabled' : ''} class="h-[25px] px-2 rounded text-[11.5px] ${state.ruleReverted ? 'txt-muted cursor-default' : 'txt-danger hover:bg-danger-soft silky'}">${state.ruleReverted ? '已回滚' : '回滚文档'}</button>
+            </div>
+            <button onclick="approveMainReview()" ${state.reviewApproved ? 'disabled' : ''} class="h-[26px] px-3 rounded text-[12px] font-medium ${state.reviewApproved ? 'border border-h txt-muted cursor-default' : 'btn-ink'}">${state.reviewApproved ? '✓ 已验收' : '验收通过'}</button>
+          </div>
+        </div>`;
+    }
+
+    function toggleTimeline() {
+      state.timelineExpanded = !state.timelineExpanded;
+      const tab = getActiveTab();
+      if (tab.type === 'dev') renderDevView(tab);
+      lucide.createIcons();
+    }
+
+    function renderDevPills(th) {
+      const bar = document.getElementById('dev-pills-bar');
+      if (!th.pills || !th.pills.length) {
+        bar.classList.add('hidden'); bar.classList.remove('flex');
+        return;
+      }
+      bar.classList.remove('hidden'); bar.classList.add('flex');
+      bar.innerHTML = th.pills.map((p, idx) => `
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-subtle border border-h txt-primary">
+          <span>${escapeHtml(p)}</span>
+          <button onclick="removeDevPill(${idx})" class="opacity-70 hover:opacity-100">✕</button>
+        </span>`).join('');
+    }
+
+    function addDevPill(label) {
+      const tab = getActiveTab();
+      if (tab.type !== 'dev') return;
+      const th = threadsData[tab.threadId];
+      if (!th) return;
+      if (!th.pills.includes(label)) th.pills.push(label);
+      renderDevPills(th);
+      document.getElementById('dev-composer-input').focus();
+    }
+
+    function removeDevPill(idx) {
+      const tab = getActiveTab();
+      if (tab.type !== 'dev') return;
+      const th = threadsData[tab.threadId];
+      if (!th) return;
+      th.pills.splice(idx, 1);
+      renderDevPills(th);
+    }
+
+    function sendDevMessage() {
+      const tab = getActiveTab();
+      if (tab.type !== 'dev') return;
+      const th = threadsData[tab.threadId];
+      const input = document.getElementById('dev-composer-input');
+      const text = input.value.trim();
+      if (!text || !th) return;
+
+      const pills = [...th.pills];
+      th.messages.push({ role: 'user', time: 'Now', text, pills });
+      th.pills = [];
+      input.value = '';
+      state.drafts[tab.id] = '';
+      renderDevView(tab);
+      lucide.createIcons();
+
+      const scroller = document.getElementById('dev-scroll');
+      scroller.scrollTop = scroller.scrollHeight;
+
+      setTimeout(() => {
+        th.messages.push({
+          role: 'agent',
+          worked: '12s',
+          steps: [
+            { action: 'Edited', target: 'src/order/RefundService.cs', diff: '+6 -1', surface: 'diff', file: 'RefundService.cs' },
+            { action: 'Ran', target: 'pnpm --filter @66cafe/order test', meta: '14/14 passed', surface: 'terminal' }
+          ],
+          text: '已按指示完成调整并回归全部单测，可在右侧 Diff 面板审查最新行级变更。'
+        });
+        renderDevView(tab);
+        lucide.createIcons();
+        scroller.scrollTop = scroller.scrollHeight;
+      }, 360);
+    }
+
+    /* Dev Flow Unified Right Surface */
+    function openRightSurface(name) {
+      state.rightSurfaceOpen = true;
+      state.rightSurface = name;
+      renderAll();
+    }
+
+    function openSurfaceFromStep(surface, file) {
+      if (file) state.diffFile = file;
+      openRightSurface(surface);
+    }
+
+    function toggleRightPanelContext() {
+      const tab = getActiveTab();
+      if (tab.type === 'dev') {
+        state.rightSurfaceOpen = !state.rightSurfaceOpen;
+        renderAll();
+      } else if (tab.type === 'pm') {
+        togglePmNeedsColumn();
+      } else {
+        showToast('当前视图无需右侧辅助面板');
+      }
+    }
+
+    function renderRightSurface() {
+      const headerLeft = document.getElementById('surface-header-left');
+      const body = document.getElementById('surface-body');
+
+      if (state.rightSurface === 'launcher') {
+        headerLeft.innerHTML = `<span class="font-medium txt-secondary px-1">Surface</span>`;
+        body.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center px-8">
+            <div class="w-full max-w-[240px] space-y-3">
+              <div class="text-center text-[12.5px] font-medium txt-primary">Open a surface</div>
+              <div class="space-y-1 text-[12.5px]">
+                <button onclick="openRightSurface('uiux')" class="w-full flex items-center justify-between px-2.5 py-2 rounded btn-ghost">
+                  <span class="flex items-center gap-2.5 txt-primary"><i data-lucide="layout-template" class="w-3.5 h-3.5 txt-secondary"></i> UI/UX 预览</span>
+                  <span class="kbd-cap">B</span>
+                </button>
+                <button onclick="openRightSurface('diff')" class="w-full flex items-center justify-between px-2.5 py-2 rounded btn-ghost">
+                  <span class="flex items-center gap-2.5 txt-primary"><i data-lucide="file-diff" class="w-3.5 h-3.5 txt-secondary"></i> Diff 审查</span>
+                  <span class="kbd-cap">D</span>
+                </button>
+                <button onclick="openRightSurface('docs')" class="w-full flex items-center justify-between px-2.5 py-2 rounded btn-ghost">
+                  <span class="flex items-center gap-2.5 txt-primary"><i data-lucide="book-open" class="w-3.5 h-3.5 txt-secondary"></i> 关联知识</span>
+                  <span class="kbd-cap">K</span>
+                </button>
+                <button onclick="openRightSurface('terminal')" class="w-full flex items-center justify-between px-2.5 py-2 rounded btn-ghost">
+                  <span class="flex items-center gap-2.5 txt-primary"><i data-lucide="terminal" class="w-3.5 h-3.5 txt-secondary"></i> 终端</span>
+                  <span class="kbd-cap">T</span>
+                </button>
+                <button onclick="openRightSurface('worker')" class="w-full flex items-center justify-between px-2.5 py-2 rounded btn-ghost">
+                  <span class="flex items-center gap-2.5 txt-primary"><i data-lucide="columns-2" class="w-3.5 h-3.5 txt-secondary"></i> 子 Agent 分屏</span>
+                  <span class="kbd-cap">S</span>
+                </button>
+              </div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const titles = { uiux: 'UI/UX 预览', diff: 'Diff 审查', docs: '关联知识', terminal: '终端', worker: '子 Agent 分屏' };
+      headerLeft.innerHTML = `
+        <button onclick="openRightSurface('launcher')" class="px-1.5 py-0.5 rounded btn-ghost flex items-center gap-1 text-[11.5px]">
+          <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          <span>Surface</span>
+        </button>
+        <span class="txt-muted">/</span>
+        <span class="font-medium txt-primary truncate">${titles[state.rightSurface]}</span>`;
+
+      if (state.rightSurface === 'uiux') {
+        body.innerHTML = `
+          <div class="p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono-code text-[11.5px] txt-secondary">refund-modal.html</span>
+              <button onclick="openThreadTab('modal-proto')" class="h-[24px] px-2 rounded border border-h hover-surface text-[11px] txt-primary silky">↗ 在 UI/UX 标签打开</button>
+            </div>
+            <div class="rounded-lg border border-h bg-surface p-3.5 space-y-2.5 text-[12px]">
+              <div class="flex items-center justify-between pb-2 border-b border-h">
+                <span class="font-medium txt-primary">退款审核弹窗</span>
+                <span class="font-mono-code text-[10.5px] txt-muted">#66-20261119-0842</span>
+              </div>
+              <div class="font-mono-code text-[11.5px] txt-secondary">退款金额：¥${state.uiPreview.amountValue} (${state.uiPreview.amountHint})</div>
+              <div class="font-mono-code text-[11px] txt-amber">${state.uiPreview.idemTitle}</div>
+              <div class="pt-1 flex justify-end">
+                <span class="px-2.5 py-1 rounded btn-ink text-[11px] font-medium">${state.uiPreview.submitLabel}</span>
+              </div>
+            </div>
+          </div>`;
+      } else if (state.rightSurface === 'diff') {
+        const isRefund = state.diffFile === 'refund.md';
+        body.innerHTML = `
+          <div class="p-3.5 space-y-3 font-mono-code text-[11.5px]">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-h">
+              <div class="flex items-center gap-1">
+                <button onclick="setDiffFile('refund.md')" class="px-2 py-0.5 rounded ${isRefund ? 'active-surface txt-primary' : 'btn-ghost'}">refund.md</button>
+                <button onclick="setDiffFile('RefundService.cs')" class="px-2 py-0.5 rounded ${!isRefund ? 'active-surface txt-primary' : 'btn-ghost'}">RefundService.cs</button>
+              </div>
+              <button onclick="revertRuleDoc()" class="px-2 py-0.5 rounded text-[11px] txt-danger hover:bg-danger-soft silky font-sans">回滚</button>
+            </div>
+            ${isRefund ? renderDiffHtml(kbDocs.refund) : `
+              <div class="space-y-0.5 leading-5">
+                <div class="txt-muted pb-1">@@ -64,4 +64,9 @@ src/order/RefundService.cs</div>
+                <div class="txt-secondary px-1.5">  var order = await _repo.FindByIdAsync(id);</div>
+                <div class="bg-danger-soft txt-danger px-1.5 rounded-sm">- return await _gateway.RefundFullAsync(order.Id);</div>
+                <div class="bg-sage-soft txt-sage px-1.5 rounded-sm">+ var key = $"{order.Id}:{input.ItemId}";</div>
+                <div class="bg-sage-soft txt-sage px-1.5 rounded-sm">+ var existing = await _refundRepo.FindByKeyAsync(key);</div>
+                <div class="bg-sage-soft txt-sage px-1.5 rounded-sm">+ if (existing is not null) return existing;</div>
+                <div class="bg-sage-soft txt-sage px-1.5 rounded-sm">+ return await _refundRepo.InsertPartialAsync(order, key);</div>
+              </div>`}
+          </div>`;
+      } else if (state.rightSurface === 'docs') {
+        const doc = kbDocs.refund;
+        body.innerHTML = `
+          <div class="p-4 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono-code text-[11.5px] txt-primary truncate">${doc.path}</span>
+              <button onclick="openKbDocTab('refund', state.surfaceDocMode)" class="shrink-0 h-[24px] px-2 rounded border border-h bg-surface hover-surface text-[11px] txt-primary silky">↗ 知识库打开</button>
+            </div>
+            <div class="flex items-center gap-4 text-[12px] border-b border-h">
+              <button onclick="setSurfaceDocMode('preview')" class="pb-1.5 tab-underline ${state.surfaceDocMode === 'preview' ? 'is-active' : ''}">预览</button>
+              <button onclick="setSurfaceDocMode('source')" class="pb-1.5 tab-underline ${state.surfaceDocMode === 'source' ? 'is-active' : ''}">源码</button>
+            </div>
+            <div class="text-[12.5px] space-y-2">
+              ${state.surfaceDocMode === 'preview' ? renderMarkdownHtml(doc) : `<pre class="font-mono-code text-[11px] txt-secondary whitespace-pre-wrap leading-relaxed">${escapeHtml(doc.source)}</pre>`}
+            </div>
+          </div>`;
+      } else if (state.rightSurface === 'terminal') {
+        body.innerHTML = `
+          <div class="p-3.5 font-mono-code text-[11.5px] space-y-1 leading-5">
+            <div class="txt-muted pb-2 border-b border-h flex items-center justify-between">
+              <span>66Cafe / fix/partial-refund</span>
+              <span class="txt-sage">active</span>
+            </div>
+            <div class="pt-1 txt-muted">$ pnpm --filter @66cafe/order test</div>
+            <div class="txt-sage">✓ RefundServiceTests.cs (8 passed)</div>
+            <div class="txt-sage">✓ LedgerReconcileTests.cs (6 passed)</div>
+            <div class="txt-secondary pt-1">Tests: 14 passed (14) · 1.38s</div>
+          </div>`;
+      } else if (state.rightSurface === 'worker') {
+        const w = threadsData.reconcile;
+        body.innerHTML = `
+          <div class="p-4 space-y-3.5">
+            <div class="flex items-center justify-between pb-2.5 border-b border-h">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span>
+                <span class="font-medium text-[12.5px] txt-primary truncate">${w.title}</span>
+              </div>
+              <span class="font-mono-code text-[11px] txt-muted">pi · ${state.reviewApproved ? '已验收' : '待验收'}</span>
+            </div>
+            <div class="rounded border border-h bg-subtle px-3 py-2 font-mono-code text-[11px] txt-secondary">
+              Worker · 部分退款冲正分录回归验证
+            </div>
+            <div class="space-y-1 font-mono-code text-[11.5px] txt-secondary">
+              <div class="txt-muted">Worked for 34s</div>
+              <div>Read <span class="txt-primary">docs/arch/ledger-contract.md</span></div>
+              <div class="flex items-center justify-between">
+                <span>Ran <span class="txt-primary">order test</span></span>
+                <span class="txt-sage">14/14 passed</span>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-h flex items-center justify-between">
+              <button onclick="openThreadTab('reconcile')" class="text-[12px] txt-secondary hover:txt-primary silky">打开完整线程 →</button>
+              <button onclick="approveMainReview()" ${state.reviewApproved ? 'disabled' : ''} class="h-[25px] px-2.5 rounded text-[11.5px] font-medium ${state.reviewApproved ? 'border border-h txt-muted cursor-default' : 'btn-ink'}">${state.reviewApproved ? '✓ 已验收' : '验收通过'}</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    function setDiffFile(file) {
+      state.diffFile = file;
+      renderRightSurface();
+      lucide.createIcons();
+    }
+
+    function setSurfaceDocMode(mode) {
+      state.surfaceDocMode = mode;
+      renderRightSurface();
+      lucide.createIcons();
+    }
+
+    /* ============================================================
+       VIEW 3: UI/UX SANDBOX (TOP 58% PREVIEW / BOTTOM 42% CHAT)
+       ============================================================ */
+    function renderUiuxView(tab) {
+      const th = threadsData[tab.threadId] || threadsData['modal-proto'];
+      document.getElementById('uiux-composer-input').value = state.drafts[tab.id] || '';
+
+      document.getElementById('uiux-vp-desktop').className = state.uiuxViewport === 'desktop'
+        ? 'px-2 py-0.5 rounded active-surface txt-primary silky'
+        : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
+      document.getElementById('uiux-vp-mobile').className = state.uiuxViewport === 'mobile'
+        ? 'px-2 py-0.5 rounded active-surface txt-primary silky'
+        : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
+
+      // Render Interactive 66Cafe Refund Modal Preview
+      const selId = state.selectedDomNode ? state.selectedDomNode.elId : '';
+      const frameW = state.uiuxViewport === 'mobile' ? '320px' : '480px';
+      const p = state.uiPreview;
+
+      document.getElementById('uiux-canvas-stage').innerHTML = `
+        <div class="max-w-full rounded-lg bg-surface border border-s p-4 space-y-3.5 silky" style="width:${frameW};">
+          <div class="flex items-center justify-between pb-2.5 border-b border-h">
+            <div>
+              <div class="text-[13.5px] font-semibold txt-primary">66Cafe 退款审核弹窗</div>
+              <div class="font-mono-code text-[11px] txt-muted">订单 #66-20261119-0842 · 实付 ¥128.00</div>
+            </div>
+            <span class="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-amber-soft txt-amber">待复核</span>
+          </div>
+
+          <!-- Inspectable 1: 退款金额输入框 -->
+          <div onclick="selectDomNode('退款金额输入框', '<input#refund-amount>', 'dom-amount')" class="inspect-target ${selId === 'dom-amount' ? 'inspect-selected' : ''} rounded p-2 -mx-2">
+            <span class="inspect-tag">&lt;input#refund-amount&gt;</span>
+            <div class="flex items-center justify-between text-[11.5px] mb-1">
+              <span class="txt-secondary">本次退款金额 (CNY)</span>
+              <span class="font-mono-code text-[10.5px] ${p.amountHintVerified ? 'txt-sage' : 'txt-muted'}">${escapeHtml(p.amountHint)}</span>
+            </div>
+            <div class="h-8 px-2.5 rounded bg-canvas border border-s flex items-center justify-between font-mono-code text-[12.5px] txt-primary">
+              <span>${escapeHtml(p.amountValue)}</span>
+              <span class="text-[10.5px] txt-muted">按实付比例</span>
+            </div>
+          </div>
+
+          <!-- Inspectable 2: 幂等校验提示 -->
+          <div onclick="selectDomNode('幂等校验提示', '<div#idempotency-hint>', 'dom-idempotency')" class="inspect-target ${selId === 'dom-idempotency' ? 'inspect-selected' : ''} rounded p-2 -mx-2">
+            <span class="inspect-tag">&lt;div#idempotency-hint&gt;</span>
+            <div class="rounded border border-h bg-canvas px-2.5 py-2 flex items-start gap-2 text-[11.5px]">
+              <span class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style="background: var(--accent-amber);"></span>
+              <div class="min-w-0">
+                <div class="txt-primary font-medium">${escapeHtml(p.idemTitle)}</div>
+                <div class="font-mono-code text-[10.5px] txt-muted truncate">${escapeHtml(p.idemSub)}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inspectable 3: 财务台账同步开关 -->
+          <div onclick="selectDomNode('财务台账同步开关', '<label#ledger-sync-toggle>', 'dom-ledger-toggle')" class="inspect-target ${selId === 'dom-ledger-toggle' ? 'inspect-selected' : ''} rounded p-2 -mx-2">
+            <span class="inspect-tag">&lt;label#ledger-sync-toggle&gt;</span>
+            <div class="flex items-center justify-between gap-3 text-[12px]">
+              <span class="txt-secondary">${escapeHtml(p.ledgerSyncLabel)}</span>
+              <button onclick="togglePreviewLedgerSwitch(event)" class="w-8 h-4 rounded-full p-0.5 transition-colors flex items-center ${p.ledgerSyncOn ? 'justify-end' : 'justify-start'}" style="background:${p.ledgerSyncOn ? 'var(--accent-sage)' : 'var(--border-strong)'};">
+                <span class="w-3 h-3 rounded-full bg-white block"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Inspectable 4: 确认退款按钮 -->
+          <div onclick="selectDomNode('确认退款按钮', '<button#confirm-refund>', 'dom-submit')" class="inspect-target ${selId === 'dom-submit' ? 'inspect-selected' : ''} rounded p-2 -mx-2 pt-2.5 border-t border-h flex items-center justify-end gap-2">
+            <span class="inspect-tag">&lt;button#confirm-refund&gt;</span>
+            <span class="px-2.5 py-1 rounded border border-h text-[11.5px] txt-secondary">取消</span>
+            <span class="px-3 py-1 rounded btn-ink text-[11.5px] font-medium">${escapeHtml(p.submitLabel)}</span>
+          </div>
+        </div>`;
+
+      // Render @Node Pill Bar
+      const pillBar = document.getElementById('uiux-node-pill-bar');
+      if (state.selectedDomNode) {
+        pillBar.classList.remove('hidden');
+        pillBar.classList.add('flex');
+        pillBar.innerHTML = `
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-blue-soft txt-blue">
+            <span>@Node: ${escapeHtml(state.selectedDomNode.name)}</span>
+            <span class="opacity-75">${escapeHtml(state.selectedDomNode.tag)}</span>
+            <button onclick="clearSelectedDomNode()" class="ml-0.5 opacity-75 hover:opacity-100">✕</button>
+          </span>`;
+      } else {
+        pillBar.classList.add('hidden');
+        pillBar.classList.remove('flex');
+      }
+
+      // Render Bottom UI/UX Chat Stream
+      document.getElementById('uiux-stream-content').innerHTML = th.messages.map(m => {
+        if (m.role === 'user') {
+          const pill = m.node ? `<span class="inline-block px-1.5 py-0.5 rounded bg-blue-soft txt-blue font-mono-code text-[10.5px] mr-1.5">@Node: ${escapeHtml(m.node)}</span>` : '';
+          return `
+            <div class="space-y-1">
+              <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
+              <p class="text-[13px] txt-primary leading-relaxed">${pill}${escapeHtml(m.text)}</p>
+            </div>`;
+        }
+        return `
+          <div class="space-y-1">
+            <div class="font-mono-code text-[11px] txt-muted">Codex · Worked for ${m.worked}</div>
+            <p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
+          </div>`;
+      }).join('');
+    }
+
+    function setUiuxViewport(vp) {
+      state.uiuxViewport = vp;
+      const tab = getActiveTab();
+      if (tab.type === 'uiux') renderUiuxView(tab);
+      lucide.createIcons();
+    }
+
+    function saveUiuxSnapshot() {
+      showToast('已保存快照 Revision #r4 · refund-modal.html');
+    }
+
+    function selectDomNode(name, tag, elId) {
+      state.selectedDomNode = { name, tag, elId };
+      const tab = getActiveTab();
+      if (tab.type === 'uiux') renderUiuxView(tab);
+      lucide.createIcons();
+      document.getElementById('uiux-composer-input')?.focus();
+    }
+
+    function clearSelectedDomNode() {
+      state.selectedDomNode = null;
+      const tab = getActiveTab();
+      if (tab.type === 'uiux') renderUiuxView(tab);
+    }
+
+    function togglePreviewLedgerSwitch(e) {
+      e.stopPropagation();
+      state.uiPreview.ledgerSyncOn = !state.uiPreview.ledgerSyncOn;
+      const tab = getActiveTab();
+      if (tab.type === 'uiux') renderUiuxView(tab);
+      lucide.createIcons();
+    }
+
+    function sendUiuxFeedback() {
+      const tab = getActiveTab();
+      if (tab.type !== 'uiux') return;
+      const th = threadsData[tab.threadId] || threadsData['modal-proto'];
+      const input = document.getElementById('uiux-composer-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const node = state.selectedDomNode;
+      th.messages.push({ role: 'user', time: 'Now', node: node ? node.name : null, text });
+      input.value = '';
+      state.drafts[tab.id] = '';
+      renderUiuxView(tab);
+
+      const scroller = document.getElementById('uiux-scroll');
+      scroller.scrollTop = scroller.scrollHeight;
+
+      setTimeout(() => {
+        if (node) {
+          if (node.elId === 'dom-submit') {
+            state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
+          } else if (node.elId === 'dom-amount') {
+            state.uiPreview.amountHint = '可退余额 ¥128.00 · 实时校验通过';
+            state.uiPreview.amountHintVerified = true;
+          } else if (node.elId === 'dom-idempotency') {
+            state.uiPreview.idemTitle = '复合幂等键保护已启用（防双击提交）';
+          } else if (node.elId === 'dom-ledger-toggle') {
+            state.uiPreview.ledgerSyncOn = !state.uiPreview.ledgerSyncOn;
+            state.uiPreview.ledgerSyncLabel = state.uiPreview.ledgerSyncOn ? '退款成功后自动写入财务台账（强制开启）' : '已切换为手动触发财务台账同步';
+          }
+          th.messages.push({
+            role: 'agent',
+            worked: '6s',
+            text: `已更新 ${node.name}（${node.tag}），上方 HTML 实时预览已刷新。`
+          });
+        } else {
+          state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
+          th.messages.push({
+            role: 'agent',
+            worked: '8s',
+            text: '已应用样式微调并刷新上方实时预览。'
+          });
+        }
+        renderUiuxView(tab);
+        lucide.createIcons();
+        scroller.scrollTop = scroller.scrollHeight;
+      }, 320);
+    }
+
+    /* ============================================================
+       VIEW 4: 项目与待办 (MASTER-ACTION LEFT/RIGHT SPLIT)
+       ============================================================ */
+    function togglePmNeedsColumn() {
+      state.pmNeedsOpen = !state.pmNeedsOpen;
+      renderPmView();
+      renderTabs();
+      lucide.createIcons();
+    }
+
+    function setNeedsFilter(f) {
+      state.needsFilter = f;
+      ['all', 'decision', 'review'].forEach(k => {
+        document.getElementById('filter-' + k).className = k === f
+          ? 'px-2 py-0.5 rounded active-surface txt-primary font-medium silky'
+          : 'px-2 py-0.5 rounded btn-ghost silky';
+      });
+      renderPmView();
+      lucide.createIcons();
+    }
+
+    function renderPmView() {
+      const needsCol = document.getElementById('pm-needs-column');
+      const reopenBtn = document.getElementById('btn-reopen-needs');
+      needsCol.classList.toggle('hidden', !state.pmNeedsOpen);
+      reopenBtn.classList.toggle('hidden', state.pmNeedsOpen);
+
+      const decPending = state.decisionResolved ? 0 : 1;
+      const revPending = state.reviewApproved ? 0 : 1;
+      const totalPending = decPending + revPending;
+
+      document.getElementById('cnt-needs-all').textContent = totalPending;
+      document.getElementById('cnt-needs-decision').textContent = decPending;
+      document.getElementById('cnt-needs-review').textContent = revPending;
+      document.getElementById('needs-dot-header').style.background = totalPending === 0 ? 'var(--accent-sage)' : 'var(--accent-amber)';
+
+      // Left Column: 2-Level Goals
+      let totalItems = 0, doneItems = 0;
+      goalsData.forEach(g => {
+        totalItems += g.items.length;
+        doneItems += g.items.filter(i => i.status === 'done').length;
+      });
+      document.getElementById('goals-summary-text').textContent = `${doneItems} / ${totalItems} 已验收`;
+
+      document.getElementById('goals-list').innerHTML = goalsData.map(g => {
+        const done = g.items.filter(i => i.status === 'done').length;
+        const total = g.items.length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const allDone = total > 0 && done === total;
+
+        const itemsHtml = g.expanded ? `
+          <div class="pb-3 pl-5 space-y-0.5">
+            ${g.items.map(item => renderGoalItemRow(g.id, item)).join('')}
+          </div>` : '';
+
+        return `
+          <div>
+            <div onclick="toggleGoalExpand('${g.id}')" class="py-3 px-2 -mx-2 rounded-md hover-surface flex items-center justify-between gap-4 cursor-pointer silky">
+              <div class="flex items-center gap-2 min-w-0">
+                <i data-lucide="${g.expanded ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
+                <span class="text-[13.5px] font-medium txt-primary truncate">${escapeHtml(g.title)}</span>
+                <span class="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary shrink-0">${escapeHtml(g.domain)}</span>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <div class="w-20 h-1 rounded-full bg-subtle border border-h overflow-hidden hidden sm:block">
+                  <div class="h-full rounded-full silky" style="width:${pct}%; background-color:${allDone ? 'var(--accent-sage)' : 'var(--text-secondary)'};"></div>
+                </div>
+                <span class="font-mono-code text-[11.5px] ${allDone ? 'txt-sage' : 'txt-secondary'} w-7 text-right">${done}/${total}</span>
+              </div>
+            </div>
+            ${itemsHtml}
+          </div>`;
+      }).join('');
+
+      // Right Column: 待我处理
+      const needsEl = document.getElementById('needs-you-list');
+      let cardsHtml = '';
+      const showDec = !state.decisionResolved && (state.needsFilter === 'all' || state.needsFilter === 'decision');
+      const showRev = !state.reviewApproved && (state.needsFilter === 'all' || state.needsFilter === 'review');
+
+      if (showDec) {
+        cardsHtml += `
+          <div id="pm-card-decision" class="rounded-md border border-h bg-surface p-3.5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span>
+                  <span class="font-medium text-[13px] txt-primary truncate">部分退款幂等键设计分歧</span>
+                </div>
+                <div class="font-mono-code text-[11px] txt-muted">部分退款与幂等校验 · codex</div>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px] shrink-0">待决策</span>
+            </div>
+
+            <div class="space-y-1.5 text-[12px]">
+              <button onclick="selectDecisionOption('A')" class="w-full text-left px-2.5 py-2 rounded border ${state.decisionChoice === 'A' ? 'border-s bg-subtle' : 'border-h bg-canvas'} silky space-y-0.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-medium txt-primary">方案 A: order_id:item_id</span>
+                  <span class="font-mono-code text-[10px] txt-sage">推荐</span>
+                </div>
+                <div class="txt-secondary text-[11.5px]">联合唯一约束天然防并发重扣，与财务台账一致。</div>
+              </button>
+              <button onclick="selectDecisionOption('B')" class="w-full text-left px-2.5 py-2 rounded border ${state.decisionChoice === 'B' ? 'border-s bg-subtle' : 'border-h bg-canvas'} silky space-y-0.5">
+                <div class="font-medium txt-primary">方案 B: refund_request_id</div>
+                <div class="txt-secondary text-[11.5px]">前端生成 UUID，表结构改动小，重试需反查归属。</div>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between pt-1.5 border-t border-h">
+              <button onclick="openThreadTab('refund')" class="text-[12px] txt-secondary hover:txt-primary silky">进入对话 →</button>
+              <button onclick="resolveMainDecision(state.decisionChoice)" class="h-[27px] px-3 rounded btn-ink text-[12px] font-medium">采用方案 ${state.decisionChoice}</button>
+            </div>
+          </div>`;
+      }
+
+      if (showRev) {
+        const pillHtml = state.ruleReverted
+          ? `<span class="font-mono-code text-[11px] txt-muted">refund.md 已回滚</span>`
+          : `<button onclick="toggleRuleDiffPreview()" class="inline-flex items-center gap-1 font-mono-code text-[11px] px-1.5 py-0.5 rounded bg-amber-soft txt-amber hover:opacity-85 silky">
+               <span>refund.md +3 -1</span>
+               <i data-lucide="chevron-down" class="w-3 h-3"></i>
+             </button>`;
+
+        cardsHtml += `
+          <div id="pm-card-review" class="rounded-md border border-h bg-surface p-3.5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span>
+                  <span class="font-medium text-[13px] txt-primary truncate">财务对账单测与规则更新</span>
+                </div>
+                <div class="font-mono-code text-[11px] txt-muted">财务对账单测 · pi</div>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-sage-soft txt-sage font-mono-code text-[10.5px] shrink-0">待验收</span>
+            </div>
+
+            <div class="space-y-2 text-[11.5px] font-mono-code">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="txt-sage">✓ 14/14 单测通过</span>
+                <span class="txt-muted">·</span>
+                <button onclick="openThreadTab('modal-proto')" class="txt-secondary hover:txt-primary silky">Playwright 截图 (2)</button>
+              </div>
+              <div>${pillHtml}</div>
+              <div class="${state.ruleDiffExpanded && !state.ruleReverted ? '' : 'hidden'} rounded bg-canvas border border-h p-2 text-[11px] space-y-0.5 leading-4">
+                <div class="bg-danger-soft txt-danger px-1 rounded-sm">- 2. 订单仅支持单次全额退款。</div>
+                <div class="bg-sage-soft txt-sage px-1 rounded-sm">+ 2. 订单支持多次部分退款，累计不超过实付总额。</div>
+                <div class="bg-sage-soft txt-sage px-1 rounded-sm">+ 3. 携带 order_id:item_id 复合幂等键。</div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-h">
+              <div class="flex items-center gap-1.5">
+                <button onclick="openThreadTab('refund', 'diff')" class="h-[26px] px-2 rounded border border-h hover-surface text-[11.5px] txt-secondary hover:txt-primary silky">查看 Diff</button>
+                <button onclick="revertRuleDoc()" ${state.ruleReverted ? 'disabled' : ''} class="h-[26px] px-2 rounded text-[11.5px] ${state.ruleReverted ? 'txt-muted cursor-default' : 'txt-danger hover:bg-danger-soft silky'}">${state.ruleReverted ? '已回滚' : '回滚文档'}</button>
+              </div>
+              <button onclick="approveMainReview()" class="h-[27px] px-3 rounded btn-ink text-[12px] font-medium">验收通过</button>
+            </div>
+          </div>`;
+      }
+
+      if (!cardsHtml) {
+        cardsHtml = `
+          <div class="h-full flex flex-col items-center justify-center text-center px-6 py-12 space-y-3">
+            <span class="w-2 h-2 rounded-full" style="background: var(--accent-sage);"></span>
+            <div class="text-[12.5px] txt-secondary">${totalPending === 0 ? '当前无阻塞项，Agent 正在后台推进' : '当前筛选下暂无待处理项'}</div>
+            ${totalPending === 0 ? `<button onclick="togglePmNeedsColumn()" class="h-[27px] px-3 rounded border border-h hover-surface text-[12px] txt-primary silky">收起右侧栏</button>` : ''}
+          </div>`;
+      }
+      needsEl.innerHTML = cardsHtml;
+    }
+
+    function renderGoalItemRow(goalId, item) {
+      let badge = '', action = '';
+      if (item.status === 'done') {
+        badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span><span class="font-mono-code text-[11px] txt-sage w-11 shrink-0">已验收</span>`;
+        action = `<span class="font-mono-code text-[11px] txt-muted">${escapeHtml(item.source)}</span>`;
+      } else if (item.status === 'decision') {
+        badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span><span class="font-mono-code text-[11px] txt-amber w-11 shrink-0">待决策</span>`;
+        action = `
+          <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
+          <button onclick="focusPmNeedsCard('decision')" class="h-[24px] px-2.5 rounded border border-s hover-surface text-[11.5px] txt-primary silky">处理决策</button>`;
+      } else if (item.status === 'review') {
+        badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span><span class="font-mono-code text-[11px] txt-sage w-11 shrink-0">待验收</span>`;
+        action = `
+          <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
+          <button onclick="focusPmNeedsCard('review')" class="h-[24px] px-2.5 rounded border border-s hover-surface text-[11.5px] txt-primary silky">去验收</button>`;
+      } else if (item.status === 'running') {
+        badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0 dot-pulse" style="background: var(--accent-sage);"></span><span class="font-mono-code text-[11px] txt-sage w-11 shrink-0">运行中</span>`;
+        action = `
+          <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
+          <button onclick="openThreadTab('${item.threadId || 'refund'}')" class="h-[24px] px-2.5 rounded bg-sage-soft txt-sage text-[11.5px] font-medium hover:opacity-85 silky">查看对话 →</button>`;
+      } else {
+        badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--border-strong);"></span><span class="font-mono-code text-[11px] txt-muted w-11 shrink-0">未开始</span>`;
+        action = `
+          <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
+          <button onclick="dispatchGoalItem('${goalId}', '${item.id}')" class="h-[24px] px-2.5 rounded border border-h hover:border-s hover-surface text-[11.5px] txt-primary silky">派发 Agent</button>`;
+      }
+
+      return `
+        <div class="py-2 px-2 rounded hover-surface flex items-center justify-between gap-3 silky">
+          <div class="flex items-center gap-2 min-w-0">
+            ${badge}
+            <span class="text-[12.5px] ${item.status === 'done' ? 'txt-secondary' : 'txt-primary'} truncate">${escapeHtml(item.title)}</span>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">${action}</div>
+        </div>`;
+    }
+
+    function toggleGoalExpand(goalId) {
+      const g = goalsData.find(x => x.id === goalId);
+      if (g) g.expanded = !g.expanded;
+      renderPmView();
+      lucide.createIcons();
+    }
+
+    function toggleAddGoalInput() {
+      const row = document.getElementById('add-goal-row');
+      const willShow = row.classList.contains('hidden');
+      row.classList.toggle('hidden', !willShow);
+      row.classList.toggle('flex', willShow);
+      if (willShow) document.getElementById('new-goal-title').focus();
+    }
+
+    function submitNewGoal() {
+      const titleEl = document.getElementById('new-goal-title');
+      const domEl = document.getElementById('new-goal-domain');
+      const title = titleEl.value.trim();
+      if (!title) return;
+      goalsData.unshift({
+        id: 'g-' + Date.now(),
+        title,
+        domain: domEl.value.trim() || 'Coffee.Order',
+        expanded: true,
+        items: [{ id: 't-' + Date.now(), title: '梳理核心业务规则与边界约束', status: 'todo', source: 'Local MD' }]
+      });
+      titleEl.value = '';
+      toggleAddGoalInput();
+      renderPmView();
+      lucide.createIcons();
+      showToast('已创建目标：' + title);
+    }
+
+    function focusPmNeedsCard(kind) {
+      if (!state.pmNeedsOpen) state.pmNeedsOpen = true;
+      state.needsFilter = 'all';
+      renderPmView();
+      renderTabs();
+      lucide.createIcons();
+      const card = document.getElementById(kind === 'decision' ? 'pm-card-decision' : 'pm-card-review');
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.remove('card-flash');
+        void card.offsetWidth;
+        card.classList.add('card-flash');
+      }
+    }
+
+    function dispatchGoalItem(goalId, itemId) {
+      const g = goalsData.find(x => x.id === goalId);
+      const item = g && g.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      const threadId = 'th-' + itemId;
+      item.status = 'running';
+      item.source = 'codex · 刚刚派发';
+      item.threadId = threadId;
+      state.runningAgents += 1;
+
+      threadsData[threadId] = {
+        id: threadId,
+        mode: 'dev',
+        title: item.title,
+        provider: 'codex',
+        time: 'now',
+        status: 'running',
+        pills: [],
+        messages: [
+          { role: 'user', time: 'Now', text: `执行目标「${g.title}」下的推进项：${item.title}` },
+          {
+            role: 'agent',
+            worked: '6s',
+            steps: [
+              { action: 'Context', target: `${g.domain} · Local MD`, meta: 'loaded', surface: 'docs' },
+              { action: 'Planning', target: 'Analyzing affected files', meta: 'running', surface: 'terminal' }
+            ],
+            text: `已启动工作线程处理「${item.title}」，完成后将自动挂载单测与 Diff 验收证据。`,
+            showDecision: false,
+            showEvidence: false
+          }
+        ]
+      };
+
+      openThreadTab(threadId);
+      showToast(`已派发 Agent：${item.title}`);
+    }
+
+    /* Cross-Tab Synchronized Actions */
+    function selectDecisionOption(choice) {
+      state.decisionChoice = choice;
+      renderAll();
+    }
+
+    function toggleRuleDiffPreview() {
+      state.ruleDiffExpanded = !state.ruleDiffExpanded;
+      renderAll();
+    }
+
+    function resolveMainDecision(choice) {
+      if (state.decisionResolved) return;
+      state.decisionResolved = true;
+      state.decisionChoice = choice;
+      threadsData.refund.status = 'running';
+
+      const g = goalsData.find(x => x.id === 'g-refund');
+      const item = g && g.items.find(i => i.linkCard === 'decision');
+      if (item) {
+        item.status = 'running';
+        item.source = 'codex · 继续执行中';
+      }
+      renderAll();
+      showToast(`已采用方案 ${choice}，Agent 已恢复执行`);
+    }
+
+    function approveMainReview() {
+      if (state.reviewApproved) return;
+      state.reviewApproved = true;
+      threadsData.reconcile.status = 'done';
+
+      const g = goalsData.find(x => x.id === 'g-refund');
+      const item = g && g.items.find(i => i.linkCard === 'review');
+      if (item) {
+        item.status = 'done';
+        item.source = '已验收 · 刚刚';
+      }
+      renderAll();
+      showToast('业务验收已通过，目标进度已同步');
+    }
+
+    function revertRuleDoc() {
+      if (state.ruleReverted) return;
+      state.ruleReverted = true;
+      renderAll();
+      showToast('已回滚 docs/product/refund.md 至 HEAD');
+    }
+
+    /* ============================================================
+       VIEW 5: 领域知识库 (3-LEVEL DDD TREE + READER + LINKS)
+       ============================================================ */
+    function setKbScope(scope) {
+      state.kbScope = scope;
+      document.getElementById('kb-scope-project').className = scope === 'project'
+        ? 'flex-1 py-1 rounded active-surface txt-primary font-medium silky'
+        : 'flex-1 py-1 rounded txt-secondary hover:txt-primary silky';
+      document.getElementById('kb-scope-global').className = scope === 'global'
+        ? 'flex-1 py-1 rounded active-surface txt-primary font-medium silky'
+        : 'flex-1 py-1 rounded txt-secondary hover:txt-primary silky';
+      document.getElementById('kb-mode-row').classList.toggle('hidden', scope === 'global');
+
+      if (scope === 'global') {
+        state.kbSelectionType = 'doc';
+        state.kbDocId = 'g-idempotency';
+      } else {
+        state.kbSelectionType = 'domain';
+        state.kbDomainId = 'Coffee.Order';
+      }
+      renderKbTree();
+      renderKbCenterAndRight();
+      lucide.createIcons();
+    }
+
+    function setKbTreeMode(mode) {
+      state.kbTreeMode = mode;
+      document.getElementById('kb-mode-ddd').classList.toggle('is-active', mode === 'ddd');
+      document.getElementById('kb-mode-files').classList.toggle('is-active', mode === 'files');
+      if (mode === 'files' && state.kbSelectionType === 'domain') {
+        state.kbSelectionType = 'doc';
+        state.kbDocId = 'refund';
+      }
+      renderKbTree();
+      renderKbCenterAndRight();
+      lucide.createIcons();
+    }
+
+    function onKbSearch(val) {
+      state.kbSearch = val.trim().toLowerCase();
+      renderKbTree();
+      lucide.createIcons();
+    }
+
+    function toggleDomainExpand(domainId, e) {
+      if (e) e.stopPropagation();
+      dddDomains[domainId].expanded = !dddDomains[domainId].expanded;
+      renderKbTree();
+      lucide.createIcons();
+    }
+
+    function toggleCategoryExpand(domainId, catKey) {
+      const cat = dddDomains[domainId].categories.find(c => c.key === catKey);
+      if (cat) cat.expanded = !cat.expanded;
+      renderKbTree();
+      lucide.createIcons();
+    }
+
+    function toggleFolderExpand(folder) {
+      state.folderExpanded[folder] = !state.folderExpanded[folder];
+      renderKbTree();
+      lucide.createIcons();
+    }
+
+    function selectKbDomain(domainId) {
+      state.kbScope = 'project';
+      state.kbSelectionType = 'domain';
+      state.kbDomainId = domainId;
+      dddDomains[domainId].expanded = true;
+      const tab = getActiveTab();
+      if (tab.type === 'kb') {
+        tab.selectionType = 'domain';
+        tab.domainId = domainId;
+        tab.title = `知识 · ${dddDomains[domainId].name}`;
+      }
+      renderTabs();
+      renderKbTree();
+      renderKbCenterAndRight();
+      lucide.createIcons();
+    }
+
+    function selectKbDoc(docId, mode = 'preview') {
+      if (globalDocs[docId]) {
+        state.kbScope = 'global';
+        state.kbSelectionType = 'doc';
+        state.kbDocId = docId;
+        state.kbDocMode = 'preview';
+        renderKbTree();
+        renderKbCenterAndRight();
+        lucide.createIcons();
+        return;
+      }
+      const doc = kbDocs[docId];
+      if (!doc) return;
+      state.kbScope = 'project';
+      state.kbSelectionType = 'doc';
+      state.kbDocId = docId;
+      state.kbDocMode = mode;
+      if (dddDomains[doc.domainId]) {
+        dddDomains[doc.domainId].expanded = true;
+        const cat = dddDomains[doc.domainId].categories.find(c => c.docIds.includes(docId));
+        if (cat) cat.expanded = true;
+      }
+      const tab = getActiveTab();
+      if (tab.type === 'kb') {
+        tab.selectionType = 'doc';
+        tab.docId = docId;
+        tab.domainId = doc.domainId;
+        tab.title = `知识 · ${doc.filename}`;
+      }
+      renderTabs();
+      renderKbTree();
+      renderKbCenterAndRight();
+      lucide.createIcons();
+    }
+
+    function setKbDocMode(mode) {
+      state.kbDocMode = mode;
+      renderKbCenterAndRight();
+      lucide.createIcons();
+    }
+
+    function docMatchesSearch(doc) {
+      if (!state.kbSearch) return true;
+      const hay = (doc.title + ' ' + (doc.path || '') + ' ' + (doc.aliases || []).join(' ') + ' ' + doc.source).toLowerCase();
+      return hay.includes(state.kbSearch);
+    }
+
+    function renderKbTree() {
+      const container = document.getElementById('kb-tree-container');
+      let html = '';
+
+      if (state.kbScope === 'global') {
+        Object.values(globalDocs).filter(docMatchesSearch).forEach(d => {
+          const active = state.kbDocId === d.id;
+          html += `
+            <button onclick="selectKbDoc('${d.id}')" class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-left silky ${active ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+              <span class="truncate text-[12px]">${d.title}</span>
+              <span class="font-mono-code text-[10px] txt-muted shrink-0">${d.categoryName}</span>
+            </button>`;
+        });
+        container.innerHTML = html || `<div class="px-3 py-6 text-center text-[12px] txt-muted">无匹配经验</div>`;
+        return;
+      }
+
+      if (state.kbTreeMode === 'ddd') {
+        Object.values(dddDomains).forEach(dom => {
+          const matchedDocs = dom.categories.flatMap(c => c.docIds.map(id => kbDocs[id])).filter(docMatchesSearch);
+          if (state.kbSearch && !matchedDocs.length) return;
+
+          const isDomExp = dom.expanded || !!state.kbSearch;
+          const isDomSel = state.kbSelectionType === 'domain' && state.kbDomainId === dom.id;
+
+          // Level 1: Domain
+          html += `
+            <div class="space-y-0.5">
+              <div onclick="selectKbDomain('${dom.id}')" class="flex items-center gap-1 px-1.5 py-1.5 rounded cursor-pointer silky ${isDomSel ? 'active-surface txt-primary font-semibold' : 'hover-surface txt-primary font-medium'}">
+                <button onclick="toggleDomainExpand('${dom.id}', event)" class="w-4 h-4 rounded flex items-center justify-center txt-muted hover:txt-primary shrink-0">
+                  <i data-lucide="${isDomExp ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5"></i>
+                </button>
+                <span class="truncate text-[12.5px]">${dom.name}</span>
+                <span class="font-mono-code text-[10px] txt-muted ml-auto shrink-0">${dom.code.split('.')[1]}</span>
+              </div>`;
+
+          if (isDomExp) {
+            html += `<div class="ml-[13px] pl-2.5 tree-guide space-y-0.5 py-0.5">`;
+            dom.categories.forEach(cat => {
+              const docs = cat.docIds.map(id => kbDocs[id]).filter(docMatchesSearch);
+              if (!docs.length) return;
+              const isCatExp = cat.expanded || !!state.kbSearch;
+
+              // Level 2: Category
+              html += `
+                <div class="space-y-0.5">
+                  <button onclick="toggleCategoryExpand('${dom.id}', '${cat.key}')" class="w-full flex items-center gap-1.5 px-1.5 py-1 rounded btn-ghost text-left silky">
+                    <i data-lucide="${isCatExp ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3 txt-muted shrink-0"></i>
+                    <span class="flex-1 text-[12px] txt-secondary truncate">${cat.name}</span>
+                    <span class="font-mono-code text-[10px] txt-muted shrink-0">${docs.length}</span>
+                  </button>`;
+
+              if (isCatExp) {
+                // Level 3: Document
+                html += `<div class="ml-[10px] pl-2.5 tree-guide space-y-0.5 py-0.5">`;
+                docs.forEach(d => {
+                  const isDocSel = state.kbSelectionType === 'doc' && state.kbDocId === d.id;
+                  const isDirty = d.dirty && !(d.id === 'refund' && state.ruleReverted);
+                  html += `
+                    <button onclick="selectKbDoc('${d.id}')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left silky ${isDocSel ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+                      <span class="truncate text-[12px]">${d.title}</span>
+                      ${isDirty ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);" title="未提交"></span>` : ''}
+                    </button>`;
+                });
+                html += `</div>`;
+              }
+              html += `</div>`;
+            });
+            html += `</div>`;
+          }
+          html += `</div>`;
+        });
+      } else {
+        ['docs/product', 'docs/arch', 'docs/ui', 'docs/ops'].forEach(folder => {
+          const docs = Object.values(kbDocs).filter(d => d.folder === folder && docMatchesSearch(d));
+          if (!docs.length) return;
+          const isOpen = state.folderExpanded[folder] || !!state.kbSearch;
+          html += `
+            <div class="space-y-0.5">
+              <button onclick="toggleFolderExpand('${folder}')" class="w-full flex items-center gap-1.5 px-1.5 py-1.5 rounded btn-ghost text-left silky">
+                <i data-lucide="${isOpen ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
+                <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
+                <span class="flex-1 font-mono-code text-[11.5px] txt-secondary truncate">${folder}/</span>
+              </button>`;
+          if (isOpen) {
+            html += `<div class="ml-[13px] pl-2.5 tree-guide space-y-0.5 py-0.5">`;
+            docs.forEach(d => {
+              const isDocSel = state.kbSelectionType === 'doc' && state.kbDocId === d.id;
+              const isDirty = d.dirty && !(d.id === 'refund' && state.ruleReverted);
+              html += `
+                <button onclick="selectKbDoc('${d.id}')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left silky ${isDocSel ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+                  <span class="font-mono-code text-[11.5px] truncate">${d.filename}</span>
+                  ${isDirty ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span>` : ''}
+                </button>`;
+            });
+            html += `</div>`;
+          }
+          html += `</div>`;
+        });
+      }
+
+      container.innerHTML = html || `<div class="px-3 py-6 text-center text-[12px] txt-muted">未找到匹配文档</div>`;
+    }
+
+    function renderKbCenterAndRight() {
+      const headerEl = document.getElementById('kb-center-header');
+      const bodyEl = document.getElementById('kb-center-body');
+      const outEl = document.getElementById('kb-outlinks-list');
+      const backEl = document.getElementById('kb-backlinks-list');
+      const relEl = document.getElementById('kb-relations-list');
+
+      if (state.kbScope === 'global') {
+        const doc = globalDocs[state.kbDocId] || globalDocs['g-idempotency'];
+        headerEl.innerHTML = `
+          <div class="flex items-center gap-2 text-[12px] min-w-0">
+            <span class="txt-secondary">全局经验库</span>
+            <span class="txt-muted">/</span>
+            <span class="txt-primary font-medium truncate">${doc.title}</span>
+          </div>
+          <button onclick="createDevThreadFromContext('${doc.title}', '[[${doc.path}]]')" class="h-[26px] px-3 rounded btn-ink text-[12px] font-medium shrink-0">以此文档发起对话</button>`;
+        bodyEl.innerHTML = `<div class="max-w-3xl mx-auto space-y-4"><div class="font-mono-code text-[11px] txt-muted">${doc.path}</div>${renderMarkdownHtml(doc)}</div>`;
+        document.getElementById('kb-out-count').textContent = '0';
+        document.getElementById('kb-back-count').textContent = '0';
+        outEl.innerHTML = `<div class="text-[11.5px] txt-muted px-2">无出链</div>`;
+        backEl.innerHTML = `<div class="text-[11.5px] txt-muted px-2">无反链</div>`;
+        relEl.innerHTML = `<div class="text-[11.5px] txt-muted px-2">跨项目资产</div>`;
+        return;
+      }
+
+      if (state.kbSelectionType === 'domain') {
+        const dom = dddDomains[state.kbDomainId];
+        headerEl.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-medium text-[13px] txt-primary">${dom.name}</span>
+            <span class="font-mono-code text-[11px] px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary">${dom.code}</span>
+          </div>
+          <button onclick="createDevThreadFromContext('${dom.name} 需求变更', '[[${dom.code}]]')" class="h-[26px] px-3 rounded btn-ink text-[12px] font-medium shrink-0">以此领域发起对话</button>`;
+
+        const groupsHtml = dom.categories.map(cat => `
+          <div class="space-y-1">
+            <div class="text-[11.5px] font-medium txt-muted pb-1.5 border-b border-h flex items-center justify-between">
+              <span>${cat.name}</span>
+              <span class="font-mono-code text-[11px]">${cat.docIds.length}</span>
+            </div>
+            <div class="pt-0.5">
+              ${cat.docIds.map(id => {
+                const d = kbDocs[id];
+                const isDirty = d.dirty && !(d.id === 'refund' && state.ruleReverted);
+                return `
+                  <button onclick="selectKbDoc('${d.id}')" class="w-full py-2 px-2 -mx-2 rounded hover-surface flex items-center justify-between gap-4 text-left silky">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="text-[13px] txt-primary truncate">${d.title}</span>
+                      ${isDirty ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span>` : ''}
+                    </div>
+                    <span class="font-mono-code text-[11px] txt-muted shrink-0">${d.path}</span>
+                  </button>`;
+              }).join('')}
+            </div>
+          </div>`).join('');
+
+        bodyEl.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-7">
+            <div class="space-y-2 pb-5 border-b border-h">
+              <div class="flex items-baseline gap-2.5">
+                <h1 class="text-[19px] font-semibold tracking-tight txt-primary">${dom.name}</h1>
+                <span class="font-mono-code text-[12px] txt-muted">${dom.code}</span>
+              </div>
+              <p class="text-[13px] txt-secondary leading-relaxed">${dom.summary}</p>
+              <div class="pt-1 font-mono-code text-[11.5px] txt-secondary">
+                聚合根: <span class="txt-primary">${dom.aggregates.join(', ')}</span> · 上游: ${dom.upstream.join(', ')} · 下游: ${dom.downstream.join(', ')}
+              </div>
+            </div>
+            <div class="space-y-6">${groupsHtml}</div>
+          </div>`;
+
+        document.getElementById('kb-out-count').textContent = dom.downstream.length;
+        outEl.innerHTML = dom.downstream.map(x => `<div class="px-2 py-1 font-mono-code text-[11.5px] txt-secondary">→ ${x}</div>`).join('');
+        document.getElementById('kb-back-count').textContent = dom.upstream.length;
+        backEl.innerHTML = dom.upstream.map(x => `<div class="px-2 py-1 font-mono-code text-[11.5px] txt-secondary">← ${x}</div>`).join('');
+        relEl.innerHTML = dom.relations.length
+          ? dom.relations.map(r => `<button onclick="openThreadTab('${r.threadId}')" class="w-full text-left px-2.5 py-2 rounded border border-h bg-canvas hover-surface text-[12px] txt-primary flex items-center justify-between gap-2 silky"><span class="truncate">${r.label}</span><i data-lucide="arrow-up-right" class="w-3.5 h-3.5 txt-muted shrink-0"></i></button>`).join('')
+          : `<div class="text-[11.5px] txt-muted px-2">暂无关联</div>`;
+        return;
+      }
+
+      const doc = kbDocs[state.kbDocId];
+      const dom = dddDomains[doc.domainId];
+      const isDirty = doc.dirty && !(doc.id === 'refund' && state.ruleReverted);
+
+      headerEl.innerHTML = `
+        <div class="flex items-center gap-1.5 min-w-0 text-[12px]">
+          <button onclick="selectKbDomain('${dom.id}')" class="txt-secondary hover:txt-primary silky shrink-0">${dom.name}</button>
+          <span class="txt-muted">/</span>
+          <span class="txt-secondary shrink-0">${doc.categoryName}</span>
+          <span class="font-mono-code text-[11px] txt-muted ml-1.5 truncate hidden lg:inline">${doc.path}</span>
+          ${isDirty ? `<span class="w-1.5 h-1.5 rounded-full ml-1 shrink-0" style="background: var(--accent-amber);"></span>` : ''}
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="flex items-center gap-3.5 text-[12px] border-r border-h pr-3">
+            <button onclick="setKbDocMode('preview')" class="py-0.5 tab-underline ${state.kbDocMode === 'preview' ? 'is-active' : ''}">预览</button>
+            <button onclick="setKbDocMode('source')" class="py-0.5 tab-underline ${state.kbDocMode === 'source' ? 'is-active' : ''}">源码</button>
+            <button onclick="setKbDocMode('diff')" class="py-0.5 tab-underline ${state.kbDocMode === 'diff' ? 'is-active' : ''}">Diff</button>
+          </div>
+          <button onclick="createDevThreadFromContext('${doc.title}', '[[${doc.path}]]')" class="h-[26px] px-3 rounded btn-ink text-[12px] font-medium">以此文档发起对话</button>
+        </div>`;
+
+      if (state.kbDocMode === 'preview') {
+        bodyEl.innerHTML = `
+          <div class="max-w-3xl mx-auto space-y-4">
+            <div class="font-mono-code text-[11px] txt-muted">${doc.path} · aliases: ${doc.aliases.join(', ')}</div>
+            ${renderMarkdownHtml(doc)}
+          </div>`;
+      } else if (state.kbDocMode === 'source') {
+        bodyEl.innerHTML = `
+          <div class="max-w-3xl mx-auto h-full flex flex-col">
+            <textarea oninput="kbDocs['${doc.id}'].source=this.value" class="w-full flex-1 min-h-[420px] bg-surface border border-h rounded-md p-4 font-mono-code text-[12px] txt-primary leading-relaxed resize-none">${escapeHtml(doc.source)}</textarea>
+          </div>`;
+      } else {
+        bodyEl.innerHTML = `<div class="max-w-3xl mx-auto">${renderDiffHtml(doc)}</div>`;
+      }
+
+      document.getElementById('kb-out-count').textContent = doc.outlinks.length;
+      outEl.innerHTML = doc.outlinks.length
+        ? doc.outlinks.map(id => `<button onclick="selectKbDoc('${id}')" class="w-full text-left px-2 py-1.5 rounded btn-ghost text-[12px] truncate">→ ${kbDocs[id] ? kbDocs[id].title : id}</button>`).join('')
+        : `<div class="text-[11.5px] txt-muted px-2">无出链</div>`;
+
+      document.getElementById('kb-back-count').textContent = doc.backlinks.length;
+      backEl.innerHTML = doc.backlinks.length
+        ? doc.backlinks.map(id => `<button onclick="selectKbDoc('${id}')" class="w-full text-left px-2 py-1.5 rounded btn-ghost text-[12px] truncate">← ${kbDocs[id] ? kbDocs[id].title : id}</button>`).join('')
+        : `<div class="text-[11.5px] txt-muted px-2">无反链</div>`;
+
+      relEl.innerHTML = doc.relations.length
+        ? doc.relations.map(r => `<button onclick="openThreadTab('${r.threadId}')" class="w-full text-left px-2.5 py-2 rounded border border-h bg-canvas hover-surface text-[12px] txt-primary flex items-center justify-between gap-2 silky"><span class="truncate">${r.label}</span><i data-lucide="arrow-up-right" class="w-3.5 h-3.5 txt-muted shrink-0"></i></button>`).join('')
+        : `<div class="text-[11.5px] txt-muted px-2">暂无关联</div>`;
+    }
+
+    function renderMarkdownHtml(doc) {
+      const lines = doc.source.replace(/^---[\s\S]*?---\n?/, '').split('\n');
+      return lines.map(line => {
+        if (!line.trim()) return '';
+        let html = escapeHtml(line)
+          .replace(/\[\[([a-z0-9-]+)\]\]/g, (_, id) => `<span onclick="selectKbDoc('${id}')" class="md-link">${kbDocs[id] ? kbDocs[id].title : id}</span>`)
+          .replace(/`([^`]+)`/g, `<code class="font-mono-code text-[11.5px] px-1 py-0.5 rounded bg-subtle border border-h txt-primary">$1</code>`);
+        if (line.startsWith('# ')) return `<h2 class="text-[17px] font-semibold txt-primary pt-1 pb-2 border-b border-h">${html.slice(2)}</h2>`;
+        if (line.startsWith('- ')) return `<div class="flex gap-2 txt-secondary leading-relaxed"><span class="txt-muted">•</span><span>${html.slice(2)}</span></div>`;
+        return `<p class="txt-secondary leading-relaxed">${html}</p>`;
+      }).join('');
+    }
+
+    function renderDiffHtml(doc) {
+      if ((doc.id === 'refund' && state.ruleReverted) || !doc.diff || !doc.diff.length) {
+        return `<div class="font-mono-code text-[12px] txt-muted py-6">当前文档与 HEAD 一致，无未提交变更。</div>`;
+      }
+      return `<div class="font-mono-code text-[11.5px] space-y-0.5 leading-5">
+        <div class="txt-muted pb-1.5">@@ -1,4 +1,6 @@ ${doc.path}</div>
+        ${doc.diff.map(row => {
+          if (row.type === 'del') return `<div class="bg-danger-soft txt-danger px-2 py-0.5 rounded-sm">${escapeHtml(row.text)}</div>`;
+          if (row.type === 'add') return `<div class="bg-sage-soft txt-sage px-2 py-0.5 rounded-sm">${escapeHtml(row.text)}</div>`;
+          return `<div class="txt-secondary px-2 py-0.5">${escapeHtml(row.text)}</div>`;
+        }).join('')}
+      </div>`;
+    }
+
+    /* ============================================================
+       SHELL CONTROLS: SIDEBAR, SETTLED, TERMINAL, THEME, SHORTCUTS
+       ============================================================ */
+    function toggleSidebar() {
+      state.sidebarOpen = !state.sidebarOpen;
+      document.getElementById('global-sidebar').classList.toggle('hidden', !state.sidebarOpen);
+    }
+
+    function onSidebarSearch(val) {
+      state.sidebarSearch = val.trim();
+      renderSidebar();
+      lucide.createIcons();
+    }
+
+    function toggleSettledArchive() {
+      state.settledOpen = !state.settledOpen;
+      document.getElementById('settled-list').classList.toggle('hidden', !state.settledOpen);
+      document.getElementById('settled-chevron').setAttribute('data-lucide', state.settledOpen ? 'chevron-down' : 'chevron-right');
+      lucide.createIcons();
+    }
+
+    function toggleBottomTerminal() {
+      state.bottomTerminalOpen = !state.bottomTerminalOpen;
+      document.getElementById('bottom-terminal-drawer').classList.toggle('hidden', !state.bottomTerminalOpen);
+      renderTabs();
+      lucide.createIcons();
+      if (state.bottomTerminalOpen) document.getElementById('bottom-terminal-input').focus();
+    }
+
+    function clearTerminalOutput() {
+      document.getElementById('bottom-terminal-log').innerHTML = '';
+    }
+
+    function runTerminalCommand(inputEl) {
+      const cmd = inputEl.value.trim();
+      if (!cmd) return;
+      const log = document.getElementById('bottom-terminal-log');
+      if (cmd === 'clear') {
+        log.innerHTML = '';
+        inputEl.value = '';
+        return;
+      }
+      log.insertAdjacentHTML('beforeend', `<div class="txt-muted pt-1">$ ${escapeHtml(cmd)}</div>`);
+
+      let output = `<div class="txt-secondary">Executed in 66Cafe / fix/partial-refund (exit 0)</div>`;
+      if (cmd === 'help') {
+        output = `<div class="txt-secondary">Available commands: git status, pnpm test, clear, help</div>`;
+      } else if (cmd.includes('test')) {
+        output = `<div class="txt-sage">✓ RefundServiceTests.cs (8 passed)</div><div class="txt-sage">✓ LedgerReconcileTests.cs (6 passed)</div><div class="txt-secondary">Tests: 14 passed, 14 total · 1.29s</div>`;
+      } else if (cmd.includes('status')) {
+        output = `<div class="txt-secondary">## fix/partial-refund</div><div class="txt-amber"> M ${state.ruleReverted ? 'src/order/RefundService.cs' : 'docs/product/refund.md, src/order/RefundService.cs'}</div>`;
+      }
+
+      log.insertAdjacentHTML('beforeend', output);
+      inputEl.value = '';
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      document.getElementById('theme-icon').setAttribute('data-lucide', state.theme === 'dark' ? 'sun' : 'moon');
+      lucide.createIcons();
+      showToast(state.theme === 'dark' ? 'Orca 暗色主题' : 'T3 浅色主题');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add('opacity-0'), 1900);
+    }
+
+    // Global Keyboard Shortcuts
+    document.addEventListener('keydown', (e) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); return; }
+      if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); toggleBottomTerminal(); return; }
+      if (mod && e.key === '\\') { e.preventDefault(); toggleRightPanelContext(); return; }
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const tab = getActiveTab();
+        document.getElementById(tab.type === 'kb' ? 'kb-search-input' : 'sidebar-search').focus();
+        return;
+      }
+
+      const tag = document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          if (document.activeElement.id === 'chat-composer-input') { e.preventDefault(); sendGeneralChatMessage(); }
+          if (document.activeElement.id === 'dev-composer-input') { e.preventDefault(); sendDevMessage(); }
+          if (document.activeElement.id === 'uiux-composer-input') { e.preventDefault(); sendUiuxFeedback(); }
+        }
+        return;
+      }
+
+      // T3 Surface Shortcuts when in Dev Flow Tab
+      const tab = getActiveTab();
+      if (tab.type === 'dev') {
+        const k = e.key.toLowerCase();
+        if (k === 'b') openRightSurface('uiux');
+        if (k === 'd') openRightSurface('diff');
+        if (k === 'k') openRightSurface('docs');
+        if (k === 't') openRightSurface('terminal');
+        if (k === 's') openRightSurface('worker');
+      }
+    });
+
+    // Initial Render
+    renderAll();
+  </script>
+</body>
+</html>
