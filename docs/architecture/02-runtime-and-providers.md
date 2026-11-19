@@ -5,7 +5,7 @@
 
 ## 默认直接执行，工作台按需启用
 
-普通对话直接由 Agent Provider 执行（遵循 [INV-02](README.md#全局架构公理architectural-invariants)）。知识系统按任务提供相关 Skill 推荐；Bug 修复、独立验证、解释和调查均在普通模式完成。研发工作台插件启用后，仍须由用户显式选择轻量或标准开发流程才进入阶段编排；装配与启停见[工作台专题](03-workbench-and-tools.md)。
+普通对话直接由 Agent Provider 执行（遵循 [INV-02](README.md#全局架构公理architectural-invariants)）。知识系统按任务提供相关 Skill 推荐；Bug 修复、独立验证、解释和调查均在普通模式完成。研发工作台插件启用后，由用户在 Thread 阶段边界选择动作才进入相应编排，不要求先选择工作台；装配与启停见[工作台专题](03-workbench-and-tools.md)。
 
 项目已有规则、文件权限、凭据保护和危险动作确认在所有模式下统一生效。执行动作严格匹配当前授权范围，仅当真实缺项影响当前动作时才请求用户决定。
 
@@ -30,12 +30,18 @@ Artifact / EvidenceRef | 设计成果、检查记录与原始材料的引用
 ReviewThread / Decision | 按需保存评论和实际决定
 ```
 
-用户在 Thread 中发送消息后，Host 检查权限并通过 Provider 驱动启动回合；Host 使用 Run / Attempt 记录实际执行，执行器负责维护原生会话。项目树、最近与行动收件箱共享同一组对象，worktree 作为可选执行环境在并行写代码时按所有权隔离。有外部来源时由外部系统维护正式目标、验收条件和关闭状态；无外部来源时使用项目 Markdown 目标与本地台账，引用与回写边界见[项目管理](05-project-management.md)。
+用户在 Thread 中发送消息后，Host 检查权限并通过 Provider 驱动启动回合；Host 使用 Run / Attempt 记录实际执行，执行器负责维护原生会话。项目树、最近与待我处理共享同一组对象，worktree 作为可选执行环境在并行写代码时按所有权隔离。有外部来源时由外部系统维护正式目标、验收条件和关闭状态；无外部来源时使用项目 Markdown 目标与本地台账，引用与回写边界见[项目管理](05-project-management.md)。
 
 **约束与边界（Non-Goals）**：
 - 普通 Thread 不强迫绑定 Issue 或创建本地 WorkItem（若项目规则要求绑定 Issue 则按项目规则执行）；关联 GitHub Issue 等外部工作项时不另建同义 WorkItem。
 - 一个外部工作项可关联多个 Thread，重试或新开 Thread 不创建新的外部工作项。
 - Markdown 当前正文与 Git 历史不包装为文档 Revision 系统（遵循 [INV-03](README.md#全局架构公理architectural-invariants)）；设计协作快照与运行证据仍按各自资源类型保留。
+
+### 项目选择与执行绑定
+
+Composer、项目管理、项目知识共享 activeProject，按项目记忆 lastWorktreeByProject。Host 提供 WorktreeSlot（worktreeId、所属项目、checkout 引用、branch、featureSummary、readonly）；使用时复核存在性、访问权及操作是否需写权。已失效的槽位提示重选，不借用其他项目同名分支。导航选择只是下一次绑定的默认值，不迁移既有 Run。
+
+project = null 可直接对话。中途绑定项目与 Worktree 保留原 Thread 和历史；Host 从下一回合起按绑定组装 adoptedContext（规则来源、Skill 修订、必要检查与缺项），不把新增上下文追记到旧 Attempt。
 
 ## 本次任务采用记录
 
@@ -113,7 +119,7 @@ CandidateRef 保存项目、Environment、checkout、可取得的 Git 基线，�
 ### 结构化决策卡片
 
 研发工作台以卡片替代低密度纯文本追问。卡片引用现有 Thread、Run 与 Decision，不另建审批系统。
-卡片服务“Agent 生产，人类决策”，将需要人处理的真实分歧投影到[行动收件箱 · 待我决策](05-project-management.md#待我决策与待我验收)。Bootstrap 复用同一呈现契约确认接入方案，不因此启动研发阶段。
+卡片服务“Agent 生产，人类决策”，将需要人处理的真实分歧投影到[待我处理 · 待我决策](05-project-management.md#待我决策与待我验收)。Bootstrap 复用同一呈现契约确认接入方案，不因此启动研发阶段。
 
 | 契约 | 必须呈现的内容 |
 | --- | --- |
@@ -134,7 +140,7 @@ Host 仅在所有必要检查有匹配当前候选的通过证据时，允许将
 
 ### 研发流程图
 
-![图 01 · 默认直接执行；显式进入研发工作台后选择轻量后端、轻量 UI 或标准开发](diagrams/delivery-flow.png)
+![图 01 · 默认直接执行；历史流程模板示意，入口以 Thread 阶段动作为准](diagrams/delivery-flow.png)
 
 [放大 SVG](diagrams/delivery-flow.svg) · [Mermaid 源](diagrams/delivery-flow.mmd) · [三图总览](diagrams/index.html)
 
@@ -166,6 +172,10 @@ Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通
 执行器维护原生会话，沿用自身的模型配置和凭据直接调用 Model Provider（模型 API）；Workloom 不增设模型网关或模型 API Proxy（Magpie 仅作记忆参考）。[ACP](https://agentclientprotocol.com/protocol/overview) 负责 Client 与 Agent 通信，MCP 负责向 Agent 提供工具。Workloom 将 Run / Attempt 与原生会话标识关联，完整记录委派、审批与执行结果（遵守 [INV-05](README.md#全局架构公理architectural-invariants)）。
 
 ## 能力协商
+
+Composer 对 Codex、Claude、Pi 展示驱动支持的模型、五档 Reasoning 中可用的档位及 Standard/Fast；不支持的选项不可用，不静默替换。Read only 禁写，Ask on write 在写入前询问，Full access 仅表示本回合授权上限。Host 始终取用户权限、项目范围、本次授权及 Provider 约束的交集；删除文档、对外发布等仍须各自确认。
+
+Usage 按 Attempt 去重汇总 Run 的 Cost 和 Tokens，记录 inputTokens、cachedReadTokens、outputTokens 及缓存是否已计入输入，不重复加总。估算费用注明依据，缺失计量显示未知。Limits 读取 Provider 账户级 rateLimits、窗口与重置时间，不按 Thread 相加。Working 投影运行中与待决策 Thread，和普通列表去重；Settled 是归档投影，归档或关闭标签不停止 Run。
 
 适配器在接入时声明启动、停止、恢复、图片、工具、审批、计划、分叉与回滚能力，界面仅开放当前执行器真实支持的动作，并将权限拒绝精确透传给执行器。切换 Provider 时保留任务与成果引用并创建新的原生会话，通过当前目标、相关文档与实际结果进行上下文交接，不声称迁移模型私有推理。
 
@@ -210,7 +220,7 @@ Host 按动作检查主体、资源、项目规则和 Provider 权限；权限�
 ## 实施验收场景
 
 1. 在普通对话修复 Bug，确认未创建研发阶段。
-2. 进入研发工作台，分别运行两种轻量路径。
+2. 在 Thread 中选择下一步动作，分别运行两种轻量路径。
 3. 在 Dev 制造测试、Lint 或类型检查失败，确认不能标记完成；原阶段修复后以当前候选的 EvidenceRef 通过门禁。
 4. 选择标准流程，核对既有阶段输入与产出。
 5. 拒绝工具权限，核对 Provider 未执行对应动作。

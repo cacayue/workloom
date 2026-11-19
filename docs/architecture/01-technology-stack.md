@@ -10,7 +10,7 @@
 | 主前端 | React + TypeScript + Vite + TanStack Router | 接近 T3；不需要 Next.js 服务端渲染 |
 | UI 组件 | Tailwind + Base UI + Workloom 设计约定 | 统一键盘、焦点与可访问性；不混用多套顶层组件库 |
 | 对话 | 共享 ThreadStore、流式消息、结构化工具卡片 | 普通布局和画布布局使用同一对话实现 |
-| Composer | 轻量 Tiptap/ProseMirror 或受控富文本输入 | 仅承担 `@文件`、`[[文档双链`、`@Node` 选区胶囊等结构化补全 |
+| Composer | 轻量 Tiptap/ProseMirror 或受控富文本输入 | 按范围补全 `$技能`、`/命令`、`@文件`、`[[文档双链`、`@Node` 选区胶囊等结构化补全 |
 | 文档 | Markdown 文件 + react-markdown 预览 + 轻量源码/Diff 编辑器（CodeMirror 6 或 Monaco） | Agent 写源码；人类预览、审查与微调；首版不做 Markdown 富文本往返 |
 | 设计编辑 | HTML + Tailwind 原型、Storybook 组件沙盒、本地实页 | 浏览器原生渲染，DesignLinter 检查目标项目源码 |
 | 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | Effect 仅管理 Host 的可取消资源生命周期 |
@@ -24,6 +24,10 @@
 | 后续多人协作 | Yjs 13 兼容组合 + y-websocket | 单人首版不接入；后续中央认证房间，IndexedDB 仅作本地恢复 |
 | 测试 | Vitest + Provider 回放夹具 + Playwright | 分别验证规则、协议翻译和真实交互 |
 | 构建与交付 | pnpm workspace；本地 Web 优先 | 服务与前端分别构建；后续 Electron 只做安装和系统桥接 |
+
+多标签、前进/后退历史及面板状态属于客户端导航偏好，刷新恢复后按资源 ID 重新订阅，不重发命令。底部抽屉与 Surface 终端共享 Host 的 PTY 标识、cwd 和输入租约；显式新建终端才分配另一会话。
+
+属性写回优先复用项目解析器：JSX/TSX 定位静态属性，Vue SFC 用模板解析器定位节点，再对原文做最小范围补丁。动态表达式、映射歧义或未支持语法只读；不以文本替换猜测源码，具体依赖随项目适配验证。
 
 SDK 指软件开发工具包。Host 指持有执行资源的后端服务。
 

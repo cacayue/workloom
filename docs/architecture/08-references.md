@@ -6,6 +6,8 @@
 
 ## 运行、前端与工作台
 
+当前交互参考 [#25 原型](../../ui-design/workloom.html)与[设计规范](../../ui-design/DESIGN.md)：T3 的 PRs、Usage、Settings 和 Working 抽屉用于比较导航与状态呈现，不据界面推定 Host 已具备托管权限、费用数据或后台能力。
+
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
 | [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
