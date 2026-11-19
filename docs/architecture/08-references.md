@@ -24,6 +24,15 @@ T3 关键依据：
 [Provider 接入](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md)。
 UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)。
 
+### 编辑器职责参考
+
+| 参考依据 | 采纳内容 | Workloom 边界 |
+| --- | --- | --- |
+| T3 固定提交 `90a098bb4b` 的 [ComposerPromptEditorTiptap](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/components/ComposerPromptEditorTiptap.tsx) 与 [ChatMarkdown](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/components/ChatMarkdown.tsx) | Tiptap/ProseMirror 承担对话输入，react-markdown 承担展示；借鉴结构化上下文胶囊 | Workloom 的文件、双链与 Node 补全是目标契约，不把 Composer 变成项目 Markdown 富文本编辑器 |
+| [Orca Monaco editor](https://orca.dev/docs/editing/monaco)（2026-11-19 查阅） | Monaco 源码微调、工作树 Diff 与保存冲突检查 | 只采纳轻量编辑/审查方式；CodeMirror 6 或 Monaco 二选一，不接 LSP、IntelliSense 或插件市场 |
+
+Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 的范围选择，不作为上游永远没有相关能力的断言。首版知识正文始终为 Markdown 源码，预览不写回文件；不实施富文本 Markdown 往返转换链。包版本由实施 Issue 验证后锁定。
+
 ## 设计、浏览器与协作
 
 | 参考 | 采纳范围 |

@@ -1,27 +1,27 @@
-# 行动收件箱架构验证
+# 知识与编辑器架构验证
 
-任务：[Issue #23](https://github.com/cacayue/workloom/issues/23)。基线：`e2d58ac7056a1509b3ec0799811294c110dd0e61`；范围见[计划](plan.md)。前轮记录由 Git 保存。
+任务：[Issue #23](https://github.com/cacayue/workloom/issues/23)。基线：`e593b8939705c1f0cede4d1eeae2a6c9197871f4`；范围见[计划](plan.md)。前轮记录由 Git 保存。
 
-## 内容与一致性检查
+## 内容与来源
 
-- 05 明确本地 Markdown 默认可用、外部合同可选；未取消本仓 GitHub Issue-first。仅借鉴 Backlog.md，不新增安装依赖。
-- 本地台账与 Thread Checklist 分开持有各自内容；文件条目不镜像到另一份可写清单。执行状态由 Host 持有，不宣称 Git 是跨 Host 调度锁。
-- Queue/Blocked/Review 表示行动类别，不替代 Run 状态；批量决策逐项校验，危险动作仍使用原授权契约。
-- 人类验收、台账勾选和外部关闭分离；缺失/失败证据及候选变化不伪装通过。普通对话不强制进入研发流程。
-- 02、03、04、README 统一行动收件箱术语与链接；旧“待我决策与待我验收”锚点保留。M3 包含本地台账、GitHub 可选适配与三态入口。
-- 对照 ADR 0004、目录职责、既有插件 Non-Goals：文件能力默认可用，聚合视图与外部集成按需启用，停用后原记录仍可访问。活动 Skill 与历史 ADR 无需改动。
-- 全部正文仍为目标架构；未新增版本锁定或产品代码。UI 原件未修改，行动收件箱属于待同步目标交互。
+- 01/03 拆分 Composer、源码/Diff、文档预览；Tiptap/ProseMirror 只管对话输入，CodeMirror 6 或 Monaco 二选一。首版不做知识正文富文本往返、LSP、IntelliSense 或插件市场。
+- 07 区分项目 Git 知识与本机/个人仓库全局经验；来源及召回权限隔离，经验支持 Bootstrap，不覆盖项目业务规则。
+- 规则保存即生效，Diff 随任务验收材料展示；没有验收流程不强制建卡，采集失败显式提示。回滚仅逆向修改选定范围，保护后续工作与未提交基线，文件删除仍一次确认。
+- 05 接入同一规则 Diff 契约；README M2 明确三栏和知识层次，M3 消费验收材料，不反向阻断 M2 的保存/召回。
+- 对照 ADR 0003、目录职责及直接引用：未引入审批状态或正文副本库；不改变活动 Skill 与历史 ADR。
+- T3 固定提交的 ComposerPromptEditorTiptap.tsx 与 ChatMarkdown.tsx 已读，确认输入/展示职责；Orca 官方编辑器说明已读。“不做 LSP/IDE”为 Workloom 范围选择，不夸大上游限制。链接见 [08 编辑器参考](../../architecture/08-references.md#编辑器职责参考)。
 
-## 检查方法
+## 文档与呈现检查
 
-执行 `python3 .local/issue-23/check_inbox_docs.py`，检查本地链接/锚点、围栏、目标标签与基线公理/Non-Goals 原文；输出留在 `.local/issue-23/inbox-check-docs.txt`。
-检查通过：17 份文件、328 个本地链接/锚点；117 行公理与 Non-Goals 原文保留，`git diff --check` 通过。
-人工通读 05 与相关改动，核对来源、权限、派发去重、离线与插件关闭行为。
-图示阅读页重新生成，0 STE 警告；新增提示说明原图未反映本地台账及行动收件箱，差异见[待更新项](../../architecture/diagrams/README.md#待更新项)。
+执行 `python3 .local/issue-23/check_knowledge_docs.py`，对比基线检查所有公理与 Non-Goals 原文、目标标签、内部链接/锚点、围栏。输出保存在 `.local/issue-23/knowledge-check-docs.txt`。
+检查通过：17 份文件、334 个本地链接/锚点、117 行公理与 Non-Goals 原文；`git diff --check` 通过。
+人工通读变更段与引用，检查默认路径、任务归属、保存时序、回滚冲突与两层知识范围。
+图示 index/knowledge 阅读页重新生成，均为 0 STE 警告。图形本身未重绘，新增分工与知识流程见[待更新项](../../architecture/diagrams/README.md#待更新项)。
 
-Chrome 1280 × 1100 截图目视检查新增提示与导航，无文字裁切；截图归入 `.local/issue-23/inbox-index.png`。此次仅检查阅读页，不代表原图或产品界面已更新。
+两份阅读页在 Chrome 1280 × 1100 截图中检查新增说明与导航，文字无裁切；截图检查后归入 `.local/issue-23/knowledge-index.png` 与 `knowledge-page.png`。此项不代表原图重绘或产品交互验收。
 
 ## 未运行与后续
 
-未运行产品构建、Markdown 任务解析、派发去重、离线 Provider、批量权限或业务验收测试；正文场景是后续要求，不是运行通过证据。
-实施 owner 按 05 场景验证；UI/图示 owner 在对应任务同步原件和导出物。本轮不推送、合并、发布或关闭 Issue。
+未运行产品构建、Composer 交互、编辑器兼容、规则 Diff 采集/回滚或跨项目召回隔离测试；未安装或锁定新包版本。
+正文保持目标架构，验收场景不是产品通过证据。实施 owner 按 03/07 验证，UI/图示 owner 在相应任务同步原件与导出物。
+本轮仅本地提交并回写 Issue，不推送、合并、发布或关闭 Issue。
