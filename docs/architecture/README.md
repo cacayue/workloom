@@ -15,6 +15,8 @@ Agent 承担分析、生产、验证与资料整理；人类集中处理业务�
 
 Workloom 自身的技术栈不限制交付项目的技术栈。新建项目与存量项目均通过 **项目静态画像 → 经验库匹配 → 一键启动** 接入，沿用原目录、构建命令和项目规则，不强制套用固定代码模板。机制由[Bootstrap 专题](03-workbench-and-tools.md#项目分析与一键启动bootstrap)维护。
 
+项目接入后，项目管理、研发、普通对话和 UI/UX 按任务提供默认方法。参见[四个入口的默认 Skill](03-workbench-and-tools.md#四个入口的默认-skill)、[Debug 与 Test 如何选择](03-workbench-and-tools.md#debug-与-test-如何选择)及[从接入项目到复用经验](03-workbench-and-tools.md#从接入项目到复用经验)。
+
 ### Token 效率是一等架构指标
 
 Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，仅向 Agent 提供相关片段及来源。这里的 **0 Token** 指这段确定性处理不调用模型；Agent 阅读结果、经验匹配和业务推理仍消耗 Token，本地处理也有时间与资源成本。Graphify 的无模型路径见[代码图谱](06-code-intelligence.md#先由-host-筛选再交给-agent)。
