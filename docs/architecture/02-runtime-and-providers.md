@@ -28,7 +28,7 @@ Artifact / EvidenceRef | 设计成果、运行产物与检查结果
 ReviewThread / Decision | 按需保存评论和实际决定
 ```
 
-用户在 Thread 中发送消息后，Host 检查权限并通过 Provider 驱动启动回合；Host 使用 Run / Attempt 记录实际执行，执行器负责维护原生会话。项目树、最近与待处理视图共享同一组对象，worktree 作为可选执行环境在并行写代码时按所有权隔离。外部系统维护目标、验收条件和关闭状态，引用与回写边界见[项目管理](05-project-management.md)。
+用户在 Thread 中发送消息后，Host 检查权限并通过 Provider 驱动启动回合；Host 使用 Run / Attempt 记录实际执行，执行器负责维护原生会话。项目树、最近与行动收件箱共享同一组对象，worktree 作为可选执行环境在并行写代码时按所有权隔离。有外部来源时由外部系统维护正式目标、验收条件和关闭状态；无外部来源时使用项目 Markdown 目标与本地台账，引用与回写边界见[项目管理](05-project-management.md)。
 
 **约束与边界（Non-Goals）**：
 - 普通 Thread 不强迫绑定 Issue 或创建本地 WorkItem（若项目规则要求绑定 Issue 则按项目规则执行）；关联 GitHub Issue 等外部工作项时不另建同义 WorkItem。
@@ -59,7 +59,7 @@ ReviewThread / Decision | 按需保存评论和实际决定
 ### 结构化决策卡片
 
 研发工作台以卡片替代低密度纯文本追问。卡片引用现有 Thread、Run 与 Decision，不另建审批系统。
-卡片服务“Agent 生产，人类决策”，将需要人处理的真实分歧投影到[待我决策入口](05-project-management.md#待我决策与待我验收)。Bootstrap 复用同一呈现契约确认接入方案，不因此启动研发阶段。
+卡片服务“Agent 生产，人类决策”，将需要人处理的真实分歧投影到[行动收件箱 · 待我决策](05-project-management.md#待我决策与待我验收)。Bootstrap 复用同一呈现契约确认接入方案，不因此启动研发阶段。
 
 | 契约 | 必须呈现的内容 |
 | --- | --- |

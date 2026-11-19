@@ -1,31 +1,27 @@
-# UI/UX 默认预览与点选批注验证
+# 行动收件箱架构验证
 
-任务：[Issue #23](https://github.com/cacayue/workloom/issues/23)。输入基线：`3525e6bb29587e9e82f97b372064e0d297dcbdc9`。
-范围见[计划](plan.md)；前轮记录由 Git 保存。
+任务：[Issue #23](https://github.com/cacayue/workloom/issues/23)。基线：`e2d58ac7056a1509b3ec0799811294c110dd0e61`；范围见[计划](plan.md)。前轮记录由 Git 保存。
 
-## 内容检查
+## 内容与一致性检查
 
-- README、01、03、04、08 将 HTML/真实前端预览与 DOM Inspector 作为默认目标；保留共享 ThreadStore 和下方完整对话。
-- 上下文带版本、DOM/可用组件路径、样式和截图；点选进入草稿，不触发业务点击或自动 Run。受限页面显式退为截图批注。
-- 文件/Git 源码为真相，URL 不充当快照；失效或多匹配锚点不漂移。OpenPencil 的 pageId/nodeId 锚点保留。
-- OpenPencil 仅按需安装启用；默认路径不依赖 Vue SDK、collab 或 Yjs。矢量插件保留原有 Non-Goals、单写者和保存失败边界。
-- M4 与验收场景同步；视觉对比可使用基准页面快照，不强制设计稿。未锁定新版本，未宣称产品已实现或已节省固定比例 Token。
-- Orca 交互依据见 [官方 Design Mode](https://orca.dev/docs/browser/design-mode)，2026-11-19 查阅；仅采纳交互，不移植运行时。
-- 检查 02、05–07、目录职责、历史 ADR 与 Workloom Skill 引用；未发现需修改的产品调用方或活动 Skill。UI 原件及图形原生源保持原版本，差异明确列为待同步。
+- 05 明确本地 Markdown 默认可用、外部合同可选；未取消本仓 GitHub Issue-first。仅借鉴 Backlog.md，不新增安装依赖。
+- 本地台账与 Thread Checklist 分开持有各自内容；文件条目不镜像到另一份可写清单。执行状态由 Host 持有，不宣称 Git 是跨 Host 调度锁。
+- Queue/Blocked/Review 表示行动类别，不替代 Run 状态；批量决策逐项校验，危险动作仍使用原授权契约。
+- 人类验收、台账勾选和外部关闭分离；缺失/失败证据及候选变化不伪装通过。普通对话不强制进入研发流程。
+- 02、03、04、README 统一行动收件箱术语与链接；旧“待我决策与待我验收”锚点保留。M3 包含本地台账、GitHub 可选适配与三态入口。
+- 对照 ADR 0004、目录职责、既有插件 Non-Goals：文件能力默认可用，聚合视图与外部集成按需启用，停用后原记录仍可访问。活动 Skill 与历史 ADR 无需改动。
+- 全部正文仍为目标架构；未新增版本锁定或产品代码。UI 原件未修改，行动收件箱属于待同步目标交互。
 
-## 静态与阅读页检查
+## 检查方法
 
-执行 `python3 .local/issue-23/check_dom_docs.py`，对照输入基线检查 INV-01–05、全部既有 Non-Goals（含表格）、目标标签、围栏、本地链接与锚点；输出留在 `.local/issue-23/dom-check-docs.txt`。
-检查通过：17 份文件、326 个本地链接/锚点；117 行公理与既有 Non-Goals 原文保留。
-人工对照五份正文、默认/可选路径与原约束，未发现矛盾。
-`git diff --check` 通过。
+执行 `python3 .local/issue-23/check_inbox_docs.py`，检查本地链接/锚点、围栏、目标标签与基线公理/Non-Goals 原文；输出留在 `.local/issue-23/inbox-check-docs.txt`。
+检查通过：17 份文件、328 个本地链接/锚点；117 行公理与 Non-Goals 原文保留，`git diff --check` 通过。
+人工通读 05 与相关改动，核对来源、权限、派发去重、离线与插件关闭行为。
+图示阅读页重新生成，0 STE 警告；新增提示说明原图未反映本地台账及行动收件箱，差异见[待更新项](../../architecture/diagrams/README.md#待更新项)。
 
-图示 index.html 重新生成，0 STE 警告。Chrome 1280 × 1100 截图实际检查新增默认路径提示、导航及现有图片加载，无文字裁切。
-截图经目视检查归入 `.local/issue-23/dom-index.png`，不作为产品 Inspector 已实现的证据。
-图形未重绘；图 03 的默认依赖差异见[待更新项](../../architecture/diagrams/README.md#待更新项)。
+Chrome 1280 × 1100 截图目视检查新增提示与导航，无文字裁切；截图归入 `.local/issue-23/inbox-index.png`。此次仅检查阅读页，不代表原图或产品界面已更新。
 
 ## 未运行与后续
 
-本轮没有产品实现，未运行产品构建、CSP/消息桥攻击用例、DOM Inspector、Playwright 业务流程或 OpenPencil 格式联调；未实测 Token 节省。
-实施 owner 按 03/04 的场景验证默认路径及可选插件；UI/图示 owner 在对应任务中同步原件与导出物。
-仅本地提交并回写 Issue，不推送、合并、发布或关闭 Issue。
+未运行产品构建、Markdown 任务解析、派发去重、离线 Provider、批量权限或业务验收测试；正文场景是后续要求，不是运行通过证据。
+实施 owner 按 05 场景验证；UI/图示 owner 在对应任务同步原件和导出物。本轮不推送、合并、发布或关闭 Issue。
