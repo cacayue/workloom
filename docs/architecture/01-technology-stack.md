@@ -12,7 +12,7 @@
 | 对话 | 共享 ThreadStore、流式消息、结构化工具卡片 | 普通布局和画布布局使用同一对话实现 |
 | Composer | 轻量 Tiptap/ProseMirror 或受控富文本输入 | 仅承担 `@文件`、`[[文档双链`、`@Node` 选区胶囊等结构化补全 |
 | 文档 | Markdown 文件 + react-markdown 预览 + 轻量源码/Diff 编辑器（CodeMirror 6 或 Monaco） | Agent 写源码；人类预览、审查与微调；首版不做 Markdown 富文本往返 |
-| 设计编辑 | Sandbox HTML / 真实前端预览 + 轻量 DOM Inspector 选区批注 | 复用 Tailwind 与受控 iframe/浏览器，不新增前端框架；OpenPencil 为可选扩展 |
+| 设计编辑 | HTML + Tailwind 原型、Storybook 组件沙盒、本地实页 | 浏览器原生渲染，DesignLinter 检查目标项目源码 |
 | 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | Effect 仅管理 Host 的可取消资源生命周期 |
 | 应用协议 | 版本化 Schema + HTTP + WebSocket | HTTP 处理文件；WebSocket 处理命令、订阅与终端 |
 | 本地数据 | SQLite WAL + 事务 + Outbox | 一个 Host 拥有数据库；副作用在事务提交后执行 |
@@ -42,7 +42,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 | 样式与基础控件 | Tailwind CSS 负责布局与样式，Base UI 提供键盘、焦点等交互基础。项目控件按[共享设计规范](../../ui-design/system/DESIGN.md)统一按钮、输入与弹层。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
 | 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端读取快照，再按游标接收 WebSocket 事件。焦点、选区和面板展开留在界面侧。HTTP 处理文件。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
 | 内容展示与编辑 | Composer 使用轻量 Tiptap/ProseMirror 或受控输入承载结构化补全；消息与文档用 react-markdown 展示。代码/Markdown 源码与 Diff 优先验证 CodeMirror 6，Monaco 为替代候选，二选一，不同时引入；仅用于高亮、审查与微调，不接 LSP、IntelliSense 或插件市场。 | Tiptap/ProseMirror 用于 Composer；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
-| 专用工具视图 | 默认复用 sandbox iframe 或受控浏览器预览，叠加 DOM 点选批注器；OpenPencil Core + Vue SDK 仅按需安装启用，不是 React 外壳的必选依赖。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
+| 专用工具视图 | 三源预览复用隔离 iframe 或受控浏览器，叠加组件感知 Inspector。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
 | 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
 | 测试与交付 | Vitest 检查状态和规则，Playwright 检查真实路由、键盘与恢复。用构建后的页面验证静态资源及 Host 连接；本地 Web 优先，Electron 后置。 | Web 包配置单元与浏览器测试，浏览器测试使用 Playwright。 |
 
@@ -99,9 +99,7 @@ packages/
 
 ## 协作编辑选型与边界
 
-UI/UX 工作台首版默认由 Agent 生成可交互 HTML 或修改项目真实前端，人类在预览中点选 DOM 元素、批注并验收快照。文件/Git 源码为真相，不依赖 Yjs 或 `@open-pencil/collab`。复用已有目标契约中的隔离预览与浏览器能力，不表示当前产品已具备 Inspector。
-
-`open-pencil/open-pencil`（Core + Vue SDK）仅作为按需安装的可选矢量设计插件，用于外部 `.fig`/`.pen` 交接、无限画布探索或像素级手动矢量微调；格式支持须按实际插件版本验证。启用后再验证 React/Vue 挂载，必要时用 iframe 隔离；未启用不加载 Vue SDK。默认预览与可选插件边界见[设计编辑器](03-workbench-and-tools.md#设计编辑器边界)。
+Design 工作台使用目标仓库中的 HTML / JSX / Vue 与项目样式渲染，不加载矢量 SDK，不以 Yjs 维护设计副本。组件目录、项目契约与检查器选型见[设计编辑器边界](03-workbench-and-tools.md#设计编辑器边界)。
 
 文档首版由 Agent 读写 Markdown 源码，人类使用 react-markdown 预览、源码切换、Diff 与反链。Tiptap/ProseMirror 职责限定为 Composer，不承担知识正文的所见即所得编辑或富文本往返保存；首版不建设这条转换链，也不以其无损往返测试作为验收条件。单人/小团队不启用文档实时协作，Yjs 13 组合留至多人阶段按实际编辑器绑定验证。
 

@@ -12,11 +12,11 @@
 | 数据 | 机制 | 约束与边界（Non-Goals） |
 |---|---|---|
 | 项目 Markdown | 文件保存、冲突检测与 Git | 遵循 INV-03，不另建正式正文副本或文档 Revision |
-| 设计草稿、后续协作会话 | Yjs CRDT | 仅解决并发合并；不决定执行权限，文档协作不与文件双写 |
+| 后续多人文档协作会话 | Yjs CRDT | 仅解决并发合并；不决定执行权限，文档协作不与文件双写 |
 | 光标、在线状态、当前选区 | Awareness 临时状态 | 不作为历史审计或身份认证 |
 | 任务状态、评论、决定、执行记录 | 数据库事务 + 审计事件 | 不做逐字协作合并 |
 
-默认 HTML/真实前端预览以文件/Git 源码为真相，预览 DOM 和截图是派生成果，不依赖 Yjs CRDT。上表设计草稿的 Yjs 方案仅用于后续启用的矢量插件协作。
+三源画布均以目标仓库源码为真相，DOM 与截图为派生产物，不由 Yjs 维护。
 
 上表的 Yjs 与 Awareness 属于后续多人协作形态，不是单人首版依赖。届时 [Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket) 负责分发文档更新，认证与房间权限统一接入 Workloom 服务端：按文档划分房间权限，撤权时主动断开连接并阻止离线旧副本重新提交。
 
@@ -53,7 +53,7 @@
 | --- | --- | --- |
 | 并行调查（只读任务） | 共享只读上下文并发检索与分析 | 不创建写入租约，按各自权限过滤可见来源 |
 | 并行代码修改 | 为每个写任务分配独立 worktree，完成后交由指定集成人审查合并 | 隔离代码工作副本；未审查合并前不视为主分支现状 |
-| 同一设计稿并发修改 | 首版强制单写者，并行探索创建独立草稿；仅后续矢量插件协作允许 Yjs 合并；HTML/前端源码沿用文件基线与 Git，批量 Agent 修改仍申请写入租约 | 界面标明当前写者或租约持有人，阻止无租约批量写入 |
+| 同一设计稿并发修改 | 首版强制单写者，并行探索创建独立草稿；HTML/前端源码沿用文件基线与 Git，批量 Agent 修改仍申请写入租约 | 界面标明当前写者或租约持有人，阻止无租约批量写入 |
 | 发布与共享终端操作 | 严格执行单写者与明确授权；结果未知时先对账 | 终端多人可读、单人输入；未知结果禁止自动重试 |
 | 写入租约过期或旧代次提交 | 写入租约绑定所有者与期限；服务端校验租约代次并拒绝过期租约与重连旧 Agent 的写入 | 界面与审计记录拒写事件，当前所有者成果不被覆盖 |
 | 访问共享运行时资源（数据库、端口、浏览器会话） | 由 Host 对共享资源单独做分配、锁定与释放记录 | worktree 仅隔离代码，不代管数据库、端口与浏览器会话 |
@@ -92,7 +92,7 @@ causedBy / correlationId / timestamp / payloadRef
 
 | 对象 | 评论锚点 |
 |---|---|
-| UI 设计 | 默认页面：artifactId / previewUrl + revisionId/commit + DOM selector/组件路径 + 截图辅助；OpenPencil 插件：artifactId + revisionId + pageId + nodeId；截图辅助 |
+| UI 设计 | 三源页面：artifactId / previewUrl + revisionId/commit + DOM selector/组件路径 + 截图辅助 |
 | 项目文档 | repo + checkout/path + 标题或范围 + 引用文本；历史另带 commit |
 | 代码 | repoId + commit + path + diff/行范围 |
 | 执行证据 | evidenceId + executionId/外部执行引用 + CandidateRef + 对应验收条件；实际属于 Run 时另带 runId |

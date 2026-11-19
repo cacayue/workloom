@@ -40,8 +40,8 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 | [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
 | [Orca Design Mode](https://orca.dev/docs/browser/design-mode) | 页面元素点选→DOM/计算样式与局部截图进入对话；仅借鉴交互，不引入另一套运行时 |
 | [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
-| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 可选矢量设计插件参考，用于 `.fig` 导入、无限画布及手动矢量微调；非首版必选嵌入对象 |
-| [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 完整编辑器替代；公开 Web SDK 只读，不混淆同名项目 |
+| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 历史矢量方案对照；不集成节点树 |
+| [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 未采用的完整编辑器；公开 Web SDK 只读，不混淆同名项目 |
 | [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
 | [Lightpanda browser](../../Reference/catalog/browser-computer/browser/README.md) | 机器读取，不承担视觉验收 |
 | [CUA](../../Reference/catalog/browser-computer/cua/README.md) | 桌面与视觉操作补充 |
@@ -55,12 +55,12 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 
 | 本地包 | 版本/依赖 | 结论 |
 |---|---|---|
-| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | beta 包，需固定同一 OpenPencil 发布组合 |
+| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | 历史参考，不作为 Design 工作台依赖 |
 | `Reference/Yjs/yjs` | `@y/y 14.0.0-rc.30` | 非上述 yjs 13 包，不得混用 |
 | `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
 | `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
 
-上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。OpenPencil 可选插件的单人验证与 iframe 隔离见[技术栈](01-technology-stack.md#协作编辑选型与边界)。
+上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；后续选择协作编辑器时，须锁定其兼容的发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。Design 工作台采用[代码即画布](03-workbench-and-tools.md#设计编辑器边界)。
 
 ### 浏览器与设计编辑器选型调研备注
 
@@ -72,9 +72,9 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 |---|---|---|
 | Stitch | 多方案画布、选区对话、设计探索 | 参考交互，不假定可嵌入闭源实现 |
 | OpenDesign | 设计系统、模板、对话生成和预览 | 参考工作方式；不复用第二套会话系统 |
-| open-pencil/open-pencil | 可选矢量编辑器、Core、Vue SDK；collab 后置 | 仅按需安装启用；验证所需格式兼容，不进入默认预览依赖链 |
-| ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 保留源码替代路线；公开 Web SDK 是只读查看器 |
-| Penpot | 自托管设计资产与团队协作 | 团队设计优先时接完整平台，不拆内部画布 |
+| open-pencil/open-pencil | 矢量编辑器、Core、Vue SDK | 仅作对照，不集成 |
+| ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 不作为替代运行时；公开 Web SDK 是只读查看器 |
+| Penpot | 自托管设计资产与团队协作 | 仅作外部参考，不拆内部画布 |
 
 补充限制：[Penpot MCP](https://help.penpot.app/mcp/) 当前跟随焦点页面且仅支持单个活动 MCP 标签。若采用 Penpot，必须显式绑定设计资源并协调写入目标，增加 Yjs 不能替代此目标管理。
 

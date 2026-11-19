@@ -27,12 +27,12 @@
 
 | 来源 | 可采用的原则 | Workloom 的处理 |
 | --- | --- | --- |
-| [T3 AGENTS · Taste](../../Reference/agent-runtimes/t3code/AGENTS.md) | 控件拥有外观；父级拥有布局；状态必须诚实 | 共用控件规则，专业工作台只改变内容与布局 |
-| [web-ui.md](../../Reference/agent-runtimes/t3code/docs/internals/web-ui.md) | 复用 UI primitives；提示块统一组合 | 收敛按钮、导航、输入和决策反馈，避免局部重复造型 |
-| [themePalettes.ts](../../Reference/agent-runtimes/t3code/packages/shared/src/themePalettes.ts) | 中性 chrome、蓝色动作、分角色颜色 | 继承背景、边界、主文字和动作色；加深辅助文字 |
-| [index.css](../../Reference/agent-runtimes/t3code/apps/web/src/index.css) | 紧凑桌面密度、系统字体、轻阴影 | 保持中文阅读尺寸，不照搬 10–11px 辅助字号 |
-| [button.tsx](../../Reference/agent-runtimes/t3code/apps/web/src/components/ui/button.tsx) | 统一尺寸与变体，明确焦点和禁用 | 常规桌面按钮 32px；保留可见焦点与禁用原因 |
-| [ComposerBanner.tsx](../../Reference/agent-runtimes/t3code/apps/web/src/components/chat/ComposerBanner.tsx) | 输入附近承载需要处理的提示 | 当前业务决定靠近输入区；详细证据留在成果区 |
+| [T3 AGENTS · Taste](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/AGENTS.md) | 控件拥有外观；父级拥有布局；状态必须诚实 | 共用控件规则，专业工作台只改变内容与布局 |
+| [web-ui.md](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/web-ui.md) | 复用 UI primitives；提示块统一组合 | 收敛按钮、导航、输入和决策反馈，避免局部重复造型 |
+| [themePalettes.ts](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/packages/shared/src/themePalettes.ts) | 中性 chrome、蓝色动作、分角色颜色 | 继承背景、边界、主文字和动作色；加深辅助文字 |
+| [index.css](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/index.css) | 紧凑桌面密度、系统字体、轻阴影 | 保持中文阅读尺寸，不照搬 10–11px 辅助字号 |
+| [button.tsx](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/components/ui/button.tsx) | 统一尺寸与变体，明确焦点和禁用 | 常规桌面按钮 32px；保留可见焦点与禁用原因 |
+| [ComposerBanner.tsx](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/components/chat/ComposerBanner.tsx) | 输入附近承载需要处理的提示 | 当前业务决定靠近输入区；详细证据留在成果区 |
 
 T3 的 React 编译器、具体组件 API 和开发规则不属于视觉规范。
 参考源码保持只读。表中路径对应上述固定快照。
@@ -60,6 +60,8 @@ T3 的 React 编译器、具体组件 API 和开发规则不属于视觉规范�
 上下文栏下为 44px 画布工具栏、496px 编辑区、8px 分隔条、304px 对话区。
 下方包含消息历史、选区引用和输入框，不是单行指令栏。
 画布与对话分别滚动。分隔条可拖动，切换工作台保留上下文。
+上方使用[三源代码画布](../../docs/architecture/03-workbench-and-tools.md#设计编辑器边界)，下方统一 Composer 接收组件与编号批注；属性条只呈现目标项目契约允许的选项。
+
 上下布局是 UI/UX 的常态，不是可选专注模式。
 
 资源库使用列表与详情，不强制插入无关对话。
