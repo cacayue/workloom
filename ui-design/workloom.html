@@ -442,6 +442,8 @@
         var(--border-hairline) 5.5px
       );
     }
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
   </style>
 </head>
 <body class="h-screen w-screen flex flex-col overflow-hidden select-none">
@@ -452,189 +454,152 @@
   <div class="flex-1 flex min-h-0 overflow-hidden">
 
     <!-- ==========================================================
-         LEFT SIDEBAR (240px, COLLAPSIBLE VIA ⌘B)
+         LEFT NAVIGATION: 44px GLOBAL ICON RAIL + 224px CONTEXT PANEL
          ========================================================== -->
-    <aside id="global-sidebar" class="w-[240px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
-      <!-- Brand Header + Quick New Chat (+) -->
-      <div class="h-10 shrink-0 px-3 flex items-center justify-between border-b border-h">
-        <div class="flex items-center gap-2">
-          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" class="shrink-0">
-            <rect x="1.5" y="1.5" width="13" height="13" rx="3" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.2"/>
-            <path d="M4.3 5.5L6.3 10.5L8 7L9.7 10.5L11.7 5.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="12.5" cy="3.5" r="1.4" fill="var(--accent-sage)"/>
-          </svg>
-          <span class="font-semibold text-[13px] tracking-tight txt-primary">Workloom</span>
+    <aside id="global-sidebar" class="flex shrink-0 min-h-0">
+      <!-- A. 44px Always-Visible Global Icon Rail -->
+      <div id="sidebar-icon-rail" class="w-[44px] shrink-0 bg-canvas border-r border-h flex flex-col items-center justify-between py-2 select-none">
+        <!-- Top: Brand + 4 Primary Space Icons -->
+        <div class="flex flex-col items-center gap-1.5">
+          <button type="button" onclick="activateLastThreadTab()" aria-label="Workloom · 返回对话" title="Workloom · 返回对话" class="w-8 h-8 rounded-md flex items-center justify-center hover-surface silky mb-1">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" class="shrink-0">
+              <rect x="1.5" y="1.5" width="13" height="13" rx="3" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.2"/>
+              <path d="M4.3 5.5L6.3 10.5L8 7L9.7 10.5L11.7 5.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12.5" cy="3.5" r="1.4" fill="var(--accent-sage)"/>
+            </svg>
+          </button>
+
+          <button type="button" id="rail-nav-thread" onclick="activateLastThreadTab()" aria-label="对话与执行" title="对话与执行" class="relative w-8 h-8 rounded-md flex items-center justify-center active-surface txt-primary silky">
+            <i data-lucide="message-square" class="w-[16px] h-[16px]"></i>
+            <span id="rail-running-dot" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full dot-pulse" style="background: var(--accent-sage);"></span>
+          </button>
+
+          <button type="button" id="rail-nav-pm" onclick="openEntry('pm')" aria-label="项目与待办" title="项目与待办" class="relative w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i data-lucide="inbox" class="w-[16px] h-[16px]"></i>
+            <span id="sidebar-needs-badge" class="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-1 rounded-full bg-amber-soft txt-amber font-mono-code text-[9.5px] leading-[14px] text-center font-semibold">2</span>
+          </button>
+
+          <button type="button" id="rail-nav-kb" onclick="openEntry('kb')" aria-label="领域知识库" title="领域知识库" class="w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i data-lucide="book-open" class="w-[16px] h-[16px]"></i>
+          </button>
+
+          <button type="button" id="rail-nav-prs" onclick="openPrsTab()" aria-label="Pull requests" title="Pull requests" class="w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i data-lucide="git-pull-request" class="w-[16px] h-[16px]"></i>
+          </button>
         </div>
-        <button type="button" onclick="createNewGeneralChatTab()" aria-label="新建普通对话" title="新建普通对话" class="w-6 h-6 rounded flex items-center justify-center btn-ghost">
-          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-        </button>
+
+        <!-- Bottom: 3 System Controls (Usage / Theme / Settings) -->
+        <div class="flex flex-col items-center gap-1">
+          <button type="button" id="btn-usage-toggle" onclick="openUsageModal('limits')" aria-label="Usage 与额度" title="Usage · Cost / Tokens / Limits" class="relative w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i data-lucide="bar-chart-2" class="w-[15px] h-[15px]"></i>
+            <span id="sidebar-telemetry-dot" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full dot-pulse" style="background: var(--accent-sage);"></span>
+          </button>
+          <button type="button" onclick="toggleTheme()" aria-label="切换暗色或浅色主题" title="切换暗色 / 浅色主题" class="w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i id="theme-icon" data-lucide="sun" class="w-[15px] h-[15px]"></i>
+          </button>
+          <button type="button" id="btn-settings-toggle" onclick="openSettingsModal('general')" aria-label="设置" title="设置" class="w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i data-lucide="settings" class="w-[15px] h-[15px]"></i>
+          </button>
+        </div>
       </div>
 
-      <!-- Search + Two Navigation Groups (5 Core Entries) -->
-      <nav aria-label="工作台导航" class="p-2.5 space-y-3 shrink-0 border-b border-h">
-        <!-- Search Input -->
-        <div class="relative flex items-center">
-          <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-2.5 pointer-events-none"></i>
-          <input id="sidebar-search" oninput="onSidebarSearch(this.value)" type="text" aria-label="搜索线程与项目" placeholder="Search" class="w-full h-[27px] pl-8 pr-9 rounded-md bg-canvas border border-h text-[12px] txt-primary placeholder:txt-muted silky" />
-          <button type="button" onclick="openCommandPalette()" aria-label="打开命令面板" class="kbd-cap absolute right-1.5 hover:txt-primary">⌘K</button>
-        </div>
-
-        <!-- Group 1: 执行工作台 (3 Direct Workbench Entries) -->
-        <div class="space-y-0.5">
-          <div class="px-2 pb-1 text-[10.5px] font-medium txt-muted tracking-wide">执行工作台</div>
-          <button type="button" id="nav-chat" onclick="openEntry('chat')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
-            <span class="flex items-center gap-2">
-              <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
-              <span>普通对话</span>
-            </span>
-          </button>
-          <button type="button" id="nav-dev" onclick="openEntry('dev')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md active-surface txt-primary font-medium text-[12.5px] silky">
-            <span class="flex items-center gap-2">
-              <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
-              <span>研发流程</span>
-            </span>
-            <span class="font-mono-code text-[10px] txt-muted">wt-1</span>
-          </button>
-          <button type="button" id="nav-uiux" onclick="openEntry('uiux')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
-            <span class="flex items-center gap-2">
-              <i data-lucide="layout-template" class="w-3.5 h-3.5"></i>
-              <span>UI/UX</span>
-            </span>
-          </button>
-        </div>
-
-        <!-- Group 2: 全局资产 (2 Global Asset Entries) -->
-        <div class="space-y-0.5 pt-1 border-t border-h">
-          <div class="px-2 pt-1.5 pb-1 text-[10.5px] font-medium txt-muted tracking-wide">全局资产</div>
-          <button type="button" id="nav-pm" onclick="openEntry('pm')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
-            <span class="flex items-center gap-2">
-              <i data-lucide="inbox" class="w-3.5 h-3.5"></i>
-              <span>项目与待办</span>
-            </span>
-            <span id="sidebar-needs-badge" class="font-mono-code text-[10.5px] px-1.5 py-0.2 rounded bg-amber-soft txt-amber">2</span>
-          </button>
-          <button type="button" id="nav-kb" onclick="openEntry('kb')" class="w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky">
-            <span class="flex items-center gap-2">
-              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
-              <span>领域知识库</span>
-            </span>
-          </button>
-        </div>
-      </nav>
-
-      <!-- Projects Asset Tree: Host → Repo → Worktree → Threads -->
-      <div class="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2.5 min-h-0">
-        <div>
-          <div class="px-1.5 mb-1.5 flex items-center justify-between">
-            <span class="text-[11px] font-medium txt-muted">Projects</span>
-            <span class="flex items-center gap-1 font-mono-code text-[10.5px] txt-muted">
-              <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-sage);"></span>
-              <span>Local Host</span>
-            </span>
+      <!-- B. 224px Collapsible Context Panel (Toggled by ⌘B) -->
+      <div id="sidebar-context-panel" class="w-[224px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
+        <!-- Mode 1: Threads Space (T3 Flat 3-Row Cards + Working + Settled) -->
+        <div id="sidebar-panel-threads" class="flex-1 flex flex-col min-h-0">
+          <!-- Top Action Bar (40px) -->
+          <div class="h-10 shrink-0 px-2.5 border-b border-h flex items-center gap-1">
+            <div class="relative flex-1 min-w-0 flex items-center">
+              <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-1.5 pointer-events-none"></i>
+              <input id="sidebar-search" oninput="onSidebarSearch(this.value)" type="text" aria-label="搜索线程" placeholder="Search" class="w-full h-7 pl-6 pr-1.5 rounded bg-transparent text-[12px] txt-primary placeholder:txt-muted focus:outline-none" />
+            </div>
+            <button type="button" id="btn-sidebar-group" onclick="toggleSidebarGroupMode()" aria-label="切换平铺或按项目分组" title="切换按时间平铺 / 按项目分组" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
+              <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" onclick="showToast('接入本地或远程项目目录')" aria-label="接入项目" title="接入项目" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
+              <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" onclick="onNewThreadClick(event)" aria-label="新建对话" title="New thread (⌘N) · Shift+Click 当前项目新建" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
+              <i data-lucide="square-pen" class="w-3.5 h-3.5"></i>
+            </button>
           </div>
 
-          <!-- Repo: 66Cafe -->
-          <div class="space-y-1">
-            <div class="flex items-center gap-1.5 px-1.5 py-1 text-[12px] font-medium txt-secondary">
-              <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted"></i>
-              <span>66Cafe</span>
-            </div>
+          <!-- Flat 3-Row Thread Cards List (Deduplicated from Working) -->
+          <div id="sidebar-threads-list" class="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0"></div>
 
-            <div class="ml-2 pl-2 tree-guide space-y-1">
-              <div class="flex items-center justify-between px-1.5 py-0.5 rounded bg-canvas/70 border border-h">
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span>
-                  <span class="font-mono-code text-[11px] txt-primary truncate">fix/partial-refund</span>
-                </span>
-                <span class="font-mono-code text-[10px] txt-muted">wt-1</span>
-              </div>
-
-              <!-- Dynamic Threads (Dev & UI/UX) -->
-              <div id="sidebar-threads-list" class="space-y-0.5 pt-0.5"></div>
-            </div>
+          <!-- Bottom Dual Drawers: Working + Settled -->
+          <div id="sidebar-working-section" class="shrink-0 border-t border-h bg-surface">
+            <button type="button" onclick="toggleWorkingSection()" class="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11.5px] btn-ghost">
+              <span class="flex items-center gap-1.5 txt-secondary font-medium">
+                <span>Working</span>
+                <span id="working-count" class="font-mono-code text-[10.5px] txt-muted">1</span>
+              </span>
+              <i id="working-chevron" data-lucide="chevron-right" class="w-3 h-3 txt-muted shrink-0"></i>
+            </button>
+            <div id="working-list" class="hidden px-2 pb-2 space-y-1 text-[11.5px]"></div>
           </div>
 
-          <!-- Repo: workloom -->
-          <div class="mt-2.5 space-y-0.5">
-            <div class="flex items-center gap-1.5 px-1.5 py-1 text-[12px] font-medium txt-secondary">
-              <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted"></i>
-              <span>workloom</span>
-            </div>
-            <div class="ml-2 pl-2 tree-guide">
-              <button type="button" onclick="showToast('workloom / dev — 无活跃线程')" class="w-full flex items-center justify-between px-2 py-1 rounded btn-ghost text-left">
+          <div class="shrink-0 border-t border-h bg-surface">
+            <button type="button" onclick="toggleSettledArchive()" class="w-full px-2.5 py-1.5 flex items-center justify-between text-[11.5px] btn-ghost">
+              <span class="txt-secondary">Settled</span>
+              <span class="flex items-center gap-1 font-mono-code text-[10.5px] txt-muted">
+                <span id="settled-count">14</span>
+                <i id="settled-chevron" data-lucide="chevron-right" class="w-3 h-3"></i>
+              </span>
+            </button>
+            <div id="settled-list" class="hidden px-2 pb-2 space-y-0.5 text-[11.5px] border-t border-h pt-1.5">
+              <button onclick="showToast('已归档线程：退款金额与可退余额核心校验')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
                 <span class="flex items-center gap-1.5 min-w-0">
-                  <i data-lucide="git-branch" class="w-3 h-3 txt-muted shrink-0"></i>
-                  <span class="font-mono-code text-[11px] truncate">dev</span>
+                  <span class="txt-sage font-mono-code text-[10px]">✓</span>
+                  <span class="truncate">退款金额与可退余额核心校验</span>
                 </span>
-                <span class="font-mono-code text-[10px] txt-muted">2h</span>
+                <span class="font-mono-code text-[10px] txt-muted shrink-0">2d</span>
+              </button>
+              <button onclick="showToast('已归档线程：本地订单队列持久化')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span class="txt-sage font-mono-code text-[10px]">✓</span>
+                  <span class="truncate">本地订单队列持久化</span>
+                </span>
+                <span class="font-mono-code text-[10px] txt-muted shrink-0">3d</span>
+              </button>
+              <button onclick="showToast('已归档线程：会员积分扣减联动')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span class="txt-sage font-mono-code text-[10px]">✓</span>
+                  <span class="truncate">会员积分扣减联动</span>
+                </span>
+                <span class="font-mono-code text-[10px] txt-muted shrink-0">5d</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Bottom Working Section + Collapsible Settled Archive + T3 Utility Dock -->
-      <div id="sidebar-working-section" class="shrink-0 border-t border-h bg-surface">
-        <button type="button" onclick="toggleWorkingSection()" class="w-full px-3 py-1.5 flex items-center justify-between text-[11.5px] btn-ghost">
-          <span class="txt-secondary">Working</span>
-          <span class="flex items-center gap-1 font-mono-code text-[11px] txt-muted">
-            <span id="working-count">1</span>
-            <i id="working-chevron" data-lucide="chevron-down" class="w-3 h-3"></i>
-          </span>
-        </button>
-        <div id="working-list" class="px-2 pb-2 space-y-1 text-[11.5px]"></div>
-      </div>
+        <!-- Mode 2: Knowledge Base Directory (Reuses 224px Panel — Zero Double Sidebar) -->
+        <div id="sidebar-panel-kb" class="hidden flex-1 flex-col min-h-0">
+          <div class="p-2.5 space-y-2 border-b border-h shrink-0">
+            <div class="flex items-center p-0.5 rounded bg-canvas border border-h text-[11.5px]">
+              <button id="kb-scope-project" onclick="setKbScope('project')" class="flex-1 py-1 rounded active-surface txt-primary font-medium silky">项目知识</button>
+              <button id="kb-scope-global" onclick="setKbScope('global')" class="flex-1 py-1 rounded txt-secondary hover:txt-primary silky">全局经验库</button>
+            </div>
 
-      <div class="shrink-0 border-t border-h bg-surface">
-        <button onclick="toggleSettledArchive()" class="w-full px-3 py-2 flex items-center justify-between text-[12px] btn-ghost">
-          <span class="txt-secondary">Settled</span>
-          <span class="flex items-center gap-1 font-mono-code text-[11px] txt-muted">
-            <span id="settled-count">14</span>
-            <i id="settled-chevron" data-lucide="chevron-right" class="w-3 h-3"></i>
-          </span>
-        </button>
-        <div id="settled-list" class="hidden px-2 pb-2 space-y-0.5 text-[11.5px] border-t border-h pt-1.5">
-          <button onclick="showToast('已归档线程：退款金额与可退余额核心校验')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
-            <span class="flex items-center gap-1.5 min-w-0">
-              <span class="txt-sage font-mono-code text-[10px]">✓</span>
-              <span class="truncate">退款金额与可退余额核心校验</span>
-            </span>
-            <span class="font-mono-code text-[10px] txt-muted shrink-0">2d</span>
-          </button>
-          <button onclick="showToast('已归档线程：本地订单队列持久化')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
-            <span class="flex items-center gap-1.5 min-w-0">
-              <span class="txt-sage font-mono-code text-[10px]">✓</span>
-              <span class="truncate">本地订单队列持久化</span>
-            </span>
-            <span class="font-mono-code text-[10px] txt-muted shrink-0">3d</span>
-          </button>
-          <button onclick="showToast('已归档线程：会员积分扣减联动')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
-            <span class="flex items-center gap-1.5 min-w-0">
-              <span class="txt-sage font-mono-code text-[10px]">✓</span>
-              <span class="truncate">会员积分扣减联动</span>
-            </span>
-            <span class="font-mono-code text-[10px] txt-muted shrink-0">5d</span>
-          </button>
+            <div class="relative flex items-center">
+              <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-2.5 pointer-events-none"></i>
+              <input id="kb-search-input" oninput="onKbSearch(this.value)" type="text" placeholder="FTS5 检索..." class="w-full h-[27px] pl-8 pr-2 rounded bg-canvas border border-h text-[12px] txt-primary placeholder:txt-muted silky" />
+            </div>
+
+            <div id="kb-mode-row" class="flex items-center justify-between px-0.5 text-[11.5px]">
+              <div class="flex items-center gap-3">
+                <button id="kb-mode-ddd" onclick="setKbTreeMode('ddd')" class="pb-1 tab-underline is-active">领域树</button>
+                <button id="kb-mode-files" onclick="setKbTreeMode('files')" class="pb-1 tab-underline">文件目录</button>
+              </div>
+              <span class="font-mono-code text-[10.5px] txt-muted">FTS5</span>
+            </div>
+          </div>
+
+          <div id="kb-tree-container" class="flex-1 overflow-y-auto px-2 py-2 space-y-1 text-[12.5px]"></div>
+
+          <!-- Minimalist Diagnostic Footer (e.g., 断链 (1)) -->
+          <div id="kb-diagnostics-bar" class="shrink-0 border-t border-h px-2.5 py-1.5 bg-surface"></div>
         </div>
-      </div>
-
-      <!-- Bottom Focused Utility Dock (T3 Code Style: Settings / Pull Requests / Usage + Theme) -->
-      <div class="h-9 shrink-0 px-2.5 border-t border-h bg-surface flex items-center justify-between">
-        <div class="flex items-center gap-1">
-          <button type="button" id="btn-settings-toggle" onclick="openSettingsModal('general')" aria-label="设置" title="设置" class="w-7 h-7 rounded-md flex items-center justify-center btn-ghost">
-            <i data-lucide="settings" class="w-[15px] h-[15px]"></i>
-          </button>
-          <button type="button" id="btn-prs-toggle" onclick="openPrsTab()" aria-label="Pull requests" title="Pull requests" class="w-7 h-7 rounded-md flex items-center justify-center btn-ghost">
-            <i data-lucide="git-pull-request" class="w-[15px] h-[15px]"></i>
-          </button>
-          <button type="button" id="btn-usage-toggle" onclick="openUsageModal('limits')" aria-label="Usage 与额度" title="Usage · Cost / Tokens / Limits" class="relative w-7 h-7 rounded-md flex items-center justify-center btn-ghost">
-            <i data-lucide="bar-chart-2" class="w-[15px] h-[15px]"></i>
-            <span id="sidebar-telemetry-dot" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full dot-pulse" style="background: var(--accent-sage);"></span>
-          </button>
-        </div>
-        <button type="button" onclick="toggleTheme()" aria-label="切换暗色或浅色主题" title="切换暗色 / 浅色主题" class="w-7 h-7 rounded-md flex items-center justify-center btn-ghost">
-          <i id="theme-icon" data-lucide="sun" class="w-[15px] h-[15px]"></i>
-        </button>
       </div>
     </aside>
 
@@ -659,7 +624,7 @@
         </div>
 
         <!-- Center: Orca-Style Multi-Tab Bar -->
-        <div id="multi-tab-bar" role="tablist" aria-label="工作台标签页" class="flex-1 flex items-center h-full overflow-x-auto min-w-0"></div>
+        <div id="multi-tab-bar" role="tablist" aria-label="工作台标签页" class="flex-1 flex items-center h-full overflow-x-auto no-scrollbar min-w-0"></div>
 
         <!-- Right: Workbench Layout Controls ONLY (UI/UX Split, Bottom Terminal ⌘J, Right Surface ⌘\) -->
         <div class="flex items-center h-full px-2 gap-0.5 border-l border-h shrink-0">
@@ -679,166 +644,133 @@
       <main class="flex-1 flex min-h-0 overflow-hidden relative">
 
         <!-- ======================================================
-             VIEW 1: 普通对话 (GENERAL CHAT — UNBOUND TO PROJECT)
+             VIEW 1: UNIFIED THREAD WORKBENCH (对话 + 画布 + SURFACE)
              ====================================================== -->
-        <section id="view-chat" class="hidden flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
-          <!-- Minimal Header -->
-          <div class="h-9 shrink-0 px-6 border-b border-h flex items-center justify-between text-[12px]">
-            <div class="flex items-center gap-2">
-              <span class="txt-secondary">无绑定项目</span>
-              <span class="txt-muted">·</span>
-              <span class="txt-primary font-medium">通用会话</span>
+        <section id="view-thread" class="hidden flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
+          <!-- Slim Context & View Bar (36px, border-b) -->
+          <div class="h-9 shrink-0 px-4 border-b border-h bg-surface flex items-center justify-between gap-3 text-[12px] relative z-20">
+            <!-- Left: Clean Scope Breadcrumb (switching lives in Composer footer) -->
+            <div class="flex items-center gap-1.5 min-w-0 font-mono-code text-[11.5px]">
+              <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
+              <span id="thread-project-label" class="txt-primary font-medium truncate">66Cafe</span>
+              <span id="thread-worktree-wrap" class="flex items-center gap-1.5 min-w-0">
+                <span class="txt-muted">/</span>
+                <span id="thread-worktree-label" class="txt-secondary truncate">fix/partial-refund (wt-1)</span>
+              </span>
             </div>
-            <span id="chat-model-badge" class="font-mono-code text-[11px] txt-muted">Codex · gpt-5.4 · High</span>
-          </div>
 
-          <!-- Chat Stream / Empty Starter State -->
-          <div id="chat-scroll" class="flex-1 overflow-y-auto px-6 py-6">
-            <div id="chat-stream-content" class="max-w-[740px] mx-auto space-y-5"></div>
-          </div>
-
-          <!-- Unified Composer Mount -->
-          <div class="shrink-0 px-6 pb-4 pt-1 bg-canvas">
-            <div id="composer-mount-chat" class="max-w-[740px] mx-auto"></div>
-          </div>
-        </section>
-
-        <!-- ======================================================
-             VIEW 2: 研发流程 (DEV FLOW + RIGHT SURFACE)
-             ====================================================== -->
-        <section id="view-dev" class="hidden flex-1 min-h-0 overflow-hidden">
-          <!-- Center Column -->
-          <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-canvas">
-            <!-- Slim Sub-Header: Stage Indicator + Branch + Provider -->
-            <div class="h-9 shrink-0 px-6 border-b border-h flex items-center justify-between gap-3 text-[11.5px]">
-              <div class="flex items-center gap-1.5 font-mono-code txt-muted overflow-x-auto">
-                <span>PM</span><span>·</span>
-                <span>UI</span><span>·</span>
-                <span>Plan</span><span>·</span>
-                <span class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-primary font-medium">[Dev]</span><span>·</span>
-                <span id="dev-stage-accept" class="txt-muted">验收</span>
-              </div>
-              <div class="flex items-center gap-2 shrink-0 font-mono-code text-[11px]">
-                <span class="txt-secondary">fix/partial-refund</span>
-                <span id="dev-provider-pill" class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-primary">Codex</span>
+            <!-- Right: View Layout Switcher (对话 | 画布) -->
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center border border-h rounded p-0.5 bg-canvas text-[11px]">
+                <button type="button" id="thread-layout-chat" onclick="setThreadViewLayout('chat')" class="px-2.5 py-0.5 rounded active-surface txt-primary font-medium silky">对话</button>
+                <button type="button" id="thread-layout-canvas" onclick="setThreadViewLayout('canvas')" class="px-2.5 py-0.5 rounded txt-muted hover:txt-primary silky">画布</button>
               </div>
             </div>
-
-            <!-- Dev Thread Stream -->
-            <div id="dev-scroll" class="flex-1 overflow-y-auto px-6 py-5">
-              <div id="dev-stream-content" class="max-w-[760px] mx-auto space-y-5"></div>
-            </div>
-
-            <!-- Unified Composer Mount -->
-            <div class="shrink-0 px-6 pb-3.5 pt-1 bg-canvas">
-              <div id="composer-mount-dev" class="max-w-[760px] mx-auto"></div>
-            </div>
           </div>
 
-          <!-- Draggable Surface Resize Handle -->
-          <div id="dev-surface-splitter" class="splitter-v shrink-0" title="拖拽调整右侧面板宽度"></div>
+          <!-- Thread Body: Main Area (Canvas + Chat) + Right Surface -->
+          <div id="thread-body" class="flex-1 flex min-h-0 overflow-hidden">
+            <!-- Main Execution Area (vertical or horizontal split when Canvas is open) -->
+            <div id="thread-main-area" class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-canvas">
+              <!-- Canvas Preview Pane (58% height in vertical split, 58% width in horizontal split) -->
+              <div id="uiux-preview-pane" class="hidden flex-col min-h-0 min-w-0 overflow-hidden border-b border-h" style="height: 58%;">
+                <!-- Decluttered Preview Toolbar (5 Core Engineering Control Groups ONLY) -->
+                <div class="h-9 shrink-0 px-3 border-b border-h bg-surface flex items-center justify-between gap-2 text-[12px] relative z-20">
+                  <!-- Left: 1. 组件库 | 2. 原型/画廊/实页 | 3. Target + #r4 ▾ -->
+                  <div class="flex items-center gap-2 min-w-0">
+                    <button type="button" id="uiux-drawer-toggle" onclick="toggleUiuxDrawer()" class="h-[25px] px-2 rounded border border-h btn-ghost flex items-center gap-1.5 text-[11.5px] shrink-0 silky">
+                      <i data-lucide="blocks" class="w-3.5 h-3.5"></i>
+                      <span>组件库</span>
+                    </button>
+                    <div class="flex items-center border border-h rounded p-0.5 bg-canvas text-[11px] shrink-0">
+                      <button type="button" id="uiux-src-prototype" onclick="setUiuxSourceMode('prototype')" class="px-2 py-0.5 rounded active-surface txt-primary silky">原型</button>
+                      <button type="button" id="uiux-src-storybook" onclick="setUiuxSourceMode('storybook')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">画廊</button>
+                      <button type="button" id="uiux-src-live" onclick="setUiuxSourceMode('live')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">实页</button>
+                    </div>
+                    <div id="uiux-target-meta" class="flex items-center gap-1.5 min-w-0 relative"></div>
+                  </div>
 
-          <!-- Right Surface Panel (400px default, 320px–680px draggable, collapsible via ⌘\) -->
-          <aside id="dev-right-surface" class="w-[400px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0">
-            <div class="h-9 shrink-0 px-2.5 border-b border-h flex items-center justify-between gap-2">
-              <div id="surface-header-left" class="flex items-center gap-1 min-w-0 text-[12px]"></div>
-              <button type="button" onclick="toggleRightPanelContext()" aria-label="关闭右侧面板" title="关闭右侧面板 (⌘\)" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>
-            <div id="surface-body" class="flex-1 overflow-y-auto min-h-0 bg-canvas"></div>
-          </aside>
-        </section>
-
-        <!-- ======================================================
-             VIEW 3: UI/UX (PRESET TOP 58% PREVIEW / BOTTOM 42% CHAT)
-             ====================================================== -->
-        <section id="view-uiux" class="hidden flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
-          <!-- Preview Pane (58% height in vertical split, 58% width in horizontal split) -->
-          <div id="uiux-preview-pane" class="flex flex-col min-h-0 min-w-0 overflow-hidden" style="height: 58%;">
-            <!-- Preview Toolbar (3-Part Layout) -->
-            <div class="h-9 shrink-0 px-3 border-b border-h bg-surface flex items-center justify-between gap-2 text-[12px]">
-              <!-- Left: Drawer Toggle + Source Segmented Control + Target Meta -->
-              <div class="flex items-center gap-2 min-w-0">
-                <button type="button" id="uiux-drawer-toggle" onclick="toggleUiuxDrawer()" class="h-[25px] px-2 rounded border border-h btn-ghost flex items-center gap-1.5 text-[11.5px] shrink-0 silky">
-                  <i data-lucide="blocks" class="w-3.5 h-3.5"></i>
-                  <span>组件库</span>
-                </button>
-                <div class="flex items-center border border-h rounded p-0.5 bg-canvas text-[11px] shrink-0">
-                  <button type="button" id="uiux-src-prototype" onclick="setUiuxSourceMode('prototype')" class="px-2 py-0.5 rounded active-surface txt-primary silky">原型</button>
-                  <button type="button" id="uiux-src-storybook" onclick="setUiuxSourceMode('storybook')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">画廊</button>
-                  <button type="button" id="uiux-src-live" onclick="setUiuxSourceMode('live')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">实页</button>
+                  <!-- Right: 4. Contract & Gate Pills | 5. 转入研发 → -->
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="openKbDocTab('refund-modal')" class="inline-flex items-center gap-1.5 h-[24px] px-2 rounded bg-sage-soft txt-sage font-mono-code text-[10.5px] hover:opacity-85 silky">
+                      <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-sage);"></span>
+                      <span>DESIGN.md</span>
+                    </button>
+                    <button type="button" id="uiux-lint-pill" onclick="handleUiuxLintClick()" class="inline-flex items-center gap-1.5 h-[24px] px-2 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px] hover:opacity-85 silky">
+                      <span id="uiux-lint-dot" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
+                      <span id="uiux-lint-label">Lint 1</span>
+                    </button>
+                    <button type="button" id="uiux-handoff-btn" onclick="handoffUiuxToDev()" class="h-[25px] px-2.5 rounded border border-h txt-muted bg-canvas hover-surface text-[11.5px] font-medium flex items-center gap-1 silky">
+                      <span>转入研发 →</span>
+                    </button>
+                  </div>
                 </div>
-                <div id="uiux-target-meta" class="flex items-center gap-1.5 min-w-0 truncate"></div>
+
+                <!-- Three-Column Body: Left Component Drawer | Middle Canvas | Right Token Inspector -->
+                <div class="flex-1 flex min-h-0 overflow-hidden">
+                  <!-- A. Left Storybook Component Catalog Drawer (200px, collapsible) -->
+                  <aside id="uiux-component-drawer" class="hidden w-[200px] shrink-0 border-r border-h bg-surface flex flex-col min-h-0">
+                    <div class="p-2 border-b border-h shrink-0">
+                      <input
+                        id="uiux-comp-filter"
+                        type="text"
+                        placeholder="筛选组件"
+                        oninput="onUiuxComponentFilter(this.value)"
+                        class="w-full h-7 px-2 rounded bg-canvas border border-h text-[11.5px] txt-primary placeholder:txt-muted focus:border-s"
+                      />
+                    </div>
+                    <div id="uiux-comp-list" class="flex-1 overflow-y-auto p-1.5 space-y-0.5"></div>
+                  </aside>
+
+                  <!-- B. Middle Canvas Stage Wrapper (holds floating top-right controls + scrollable stage) -->
+                  <div class="flex-1 min-w-0 relative flex flex-col min-h-0 overflow-hidden">
+                    <!-- Floating Canvas Top-Right Controls: [ 点选 | 批注 ] + [ Desktop | Mobile ] -->
+                    <div id="uiux-canvas-top-right" class="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+                      <div class="flex items-center border border-h rounded-md p-0.5 bg-surface text-[11px]">
+                        <button type="button" id="uiux-mode-inspect" onclick="setUiuxInteractMode('inspect')" class="px-2 py-0.5 rounded active-surface txt-primary silky">点选</button>
+                        <button type="button" id="uiux-mode-pin" onclick="setUiuxInteractMode('pin')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">批注</button>
+                      </div>
+                      <div class="flex items-center border border-h rounded-md p-0.5 bg-surface font-mono-code text-[10.5px]">
+                        <button type="button" id="uiux-vp-desktop" onclick="setUiuxViewport('desktop')" class="px-2 py-0.5 rounded active-surface txt-primary silky">Desktop</button>
+                        <button type="button" id="uiux-vp-mobile" onclick="setUiuxViewport('mobile')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">Mobile</button>
+                      </div>
+                    </div>
+
+                    <div id="uiux-canvas-stage" class="flex-1 min-w-0 preview-canvas-bg relative overflow-auto"></div>
+                  </div>
+
+                  <!-- C. Right Token-Constrained Property Rail (248px) -->
+                  <aside id="uiux-inspector-rail" class="hidden w-[248px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0"></aside>
+                </div>
               </div>
 
-              <!-- Middle: Contract & Gate Status Pills -->
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="openKbDocTab('refund-modal')" class="inline-flex items-center gap-1.5 h-[24px] px-2 rounded bg-sage-soft txt-sage font-mono-code text-[10.5px] hover:opacity-85 silky">
-                  <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-sage);"></span>
-                  <span>DESIGN.md</span>
-                </button>
-                <button type="button" id="uiux-lint-pill" onclick="handleUiuxLintClick()" class="inline-flex items-center gap-1.5 h-[24px] px-2 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px] hover:opacity-85 silky">
-                  <span id="uiux-lint-dot" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
-                  <span id="uiux-lint-label">Lint 1</span>
-                </button>
-              </div>
+              <!-- Draggable Canvas/Chat Splitter -->
+              <div id="uiux-splitter" class="hidden splitter-h shrink-0" title="拖拽调整画布与对话比例"></div>
 
-              <!-- Right: Interact Mode + Viewport + Snapshot + Handoff -->
-              <div class="flex items-center gap-1.5 shrink-0">
-                <div class="flex items-center border border-h rounded p-0.5 bg-canvas text-[11px]">
-                  <button type="button" id="uiux-mode-inspect" onclick="setUiuxInteractMode('inspect')" class="px-2 py-0.5 rounded active-surface txt-primary silky">点选</button>
-                  <button type="button" id="uiux-mode-pin" onclick="setUiuxInteractMode('pin')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">批注</button>
+              <!-- Unified Thread Chat Stream + Composer -->
+              <div id="thread-chat-pane" class="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden bg-canvas">
+                <div id="thread-scroll" class="flex-1 overflow-y-auto px-6 py-5">
+                  <div id="thread-stream-content" class="max-w-[760px] mx-auto space-y-5"></div>
                 </div>
-                <div class="flex items-center border border-h rounded p-0.5 bg-canvas font-mono-code text-[10.5px]">
-                  <button type="button" id="uiux-vp-desktop" onclick="setUiuxViewport('desktop')" class="px-2 py-0.5 rounded active-surface txt-primary silky">Desktop</button>
-                  <button type="button" id="uiux-vp-mobile" onclick="setUiuxViewport('mobile')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">Mobile</button>
+                <div class="shrink-0 px-6 pb-3.5 pt-1 bg-canvas">
+                  <div id="composer-mount-thread" class="max-w-[760px] mx-auto"></div>
                 </div>
-                <button type="button" onclick="saveUiuxSnapshot()" class="h-[25px] px-2 rounded border border-h hover-surface text-[11.5px] txt-primary flex items-center gap-1 silky">
-                  <i data-lucide="camera" class="w-3 h-3 txt-secondary"></i>
-                  <span class="hidden xl:inline">保存快照</span>
-                </button>
-                <button type="button" id="uiux-handoff-btn" onclick="handoffUiuxToDev()" class="h-[25px] px-2.5 rounded border border-h txt-muted bg-canvas hover-surface text-[11.5px] font-medium flex items-center gap-1 silky">
-                  <span>转入研发 →</span>
-                </button>
               </div>
             </div>
 
-            <!-- Three-Column Body: Left Component Drawer | Middle Canvas | Right Token Inspector -->
-            <div class="flex-1 flex min-h-0 overflow-hidden">
-              <!-- A. Left Storybook Component Catalog Drawer (200px, collapsible) -->
-              <aside id="uiux-component-drawer" class="hidden w-[200px] shrink-0 border-r border-h bg-surface flex flex-col min-h-0">
-                <div class="p-2 border-b border-h shrink-0">
-                  <input
-                    id="uiux-comp-filter"
-                    type="text"
-                    placeholder="筛选组件"
-                    oninput="onUiuxComponentFilter(this.value)"
-                    class="w-full h-7 px-2 rounded bg-canvas border border-h text-[11.5px] txt-primary placeholder:txt-muted focus:border-s"
-                  />
-                </div>
-                <div id="uiux-comp-list" class="flex-1 overflow-y-auto p-1.5 space-y-0.5"></div>
-              </aside>
+            <!-- Draggable Surface Resize Handle -->
+            <div id="thread-surface-splitter" class="splitter-v shrink-0" title="拖拽调整右侧面板宽度"></div>
 
-              <!-- B. Middle Canvas Stage -->
-              <div id="uiux-canvas-stage" class="flex-1 min-w-0 preview-canvas-bg relative overflow-auto"></div>
-
-              <!-- C. Right Token-Constrained Property Rail (248px, prototype + node selected) -->
-              <aside id="uiux-inspector-rail" class="hidden w-[248px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0"></aside>
-            </div>
-          </div>
-
-          <!-- Draggable Splitter -->
-          <div id="uiux-splitter" class="splitter-h shrink-0" title="拖拽调整预览与对话比例"></div>
-
-          <!-- Bottom 42%: Thread Chat & Unified Composer -->
-          <div id="uiux-chat-pane" class="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden bg-canvas">
-            <div id="uiux-scroll" class="flex-1 overflow-y-auto px-6 py-4">
-              <div id="uiux-stream-content" class="max-w-[760px] mx-auto space-y-4"></div>
-            </div>
-            <div class="shrink-0 px-6 pb-3 pt-1 bg-canvas">
-              <div id="composer-mount-uiux" class="max-w-[760px] mx-auto"></div>
-            </div>
+            <!-- Right Surface Panel (400px default, 320px–680px draggable, collapsible via ⌘\) -->
+            <aside id="thread-right-surface" class="w-[400px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0">
+              <div class="h-9 shrink-0 px-2.5 border-b border-h flex items-center justify-between gap-2">
+                <div id="surface-header-left" class="flex items-center gap-1 min-w-0 text-[12px]"></div>
+                <button type="button" onclick="toggleRightPanelContext()" aria-label="关闭右侧面板" title="关闭右侧面板 (⌘\)" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              <div id="surface-body" class="flex-1 overflow-y-auto min-h-0 bg-canvas"></div>
+            </aside>
           </div>
         </section>
 
@@ -897,37 +829,9 @@
         </section>
 
         <!-- ======================================================
-             VIEW 5: 领域知识库 (3-LEVEL DDD TREE + READER + LINKS)
+             VIEW 5: 领域知识库 (READER + LINKS; TREE LIVES IN 224px CONTEXT PANEL)
              ====================================================== -->
         <section id="view-kb" class="hidden flex-1 min-h-0 overflow-hidden">
-          <!-- Left Column (240px): DDD Tree / File Directory -->
-          <div class="w-[240px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
-            <div class="p-2.5 space-y-2 border-b border-h shrink-0">
-              <div class="flex items-center p-0.5 rounded bg-canvas border border-h text-[11.5px]">
-                <button id="kb-scope-project" onclick="setKbScope('project')" class="flex-1 py-1 rounded active-surface txt-primary font-medium silky">项目知识 (Git)</button>
-                <button id="kb-scope-global" onclick="setKbScope('global')" class="flex-1 py-1 rounded txt-secondary hover:txt-primary silky">全局经验库</button>
-              </div>
-
-              <div class="relative flex items-center">
-                <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-2.5 pointer-events-none"></i>
-                <input id="kb-search-input" oninput="onKbSearch(this.value)" type="text" placeholder="FTS5 检索..." class="w-full h-[27px] pl-8 pr-2 rounded bg-canvas border border-h text-[12px] txt-primary placeholder:txt-muted silky" />
-              </div>
-
-              <div id="kb-mode-row" class="flex items-center justify-between px-0.5 text-[11.5px]">
-                <div class="flex items-center gap-3">
-                  <button id="kb-mode-ddd" onclick="setKbTreeMode('ddd')" class="pb-1 tab-underline is-active">领域树</button>
-                  <button id="kb-mode-files" onclick="setKbTreeMode('files')" class="pb-1 tab-underline">文件目录</button>
-                </div>
-                <span class="font-mono-code text-[10.5px] txt-muted">FTS5</span>
-              </div>
-            </div>
-
-            <div id="kb-tree-container" class="flex-1 overflow-y-auto px-2 py-2 space-y-1 text-[12.5px]"></div>
-
-            <!-- Minimalist Diagnostic Footer (e.g., 断链 (1)) -->
-            <div id="kb-diagnostics-bar" class="shrink-0 border-t border-h px-2.5 py-1.5 bg-surface"></div>
-          </div>
-
           <!-- Center Column (flex-1): Domain Overview / Document Reader -->
           <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas overflow-hidden">
             <div id="kb-center-header" class="shrink-0 h-11 px-6 border-b border-h flex items-center justify-between gap-3"></div>
@@ -1082,21 +986,31 @@
       })(),
       sidebarOpen: true,
       sidebarSearch: '',
+      sidebarGroupByProject: false,
       settledOpen: false,
       bottomTerminalOpen: false,
 
-      // Multi-Tab Bar (Initial 4 Tabs) & History Stack
+      // Multi-Tab Bar (Unified Thread Tabs without mode prefixes) & History Stack
       tabs: [
-        { id: 'tab-dev-refund', type: 'dev', threadId: 'refund', title: '研发 · 部分退款与幂等校验' },
-        { id: 'tab-uiux-modal', type: 'uiux', threadId: 'modal-proto', title: 'UI/UX · 退款审核弹窗' },
+        { id: 'tab-thread-refund', type: 'thread', threadId: 'refund', title: '部分退款与幂等校验' },
+        { id: 'tab-thread-modal-proto', type: 'thread', threadId: 'modal-proto', title: '退款审核弹窗' },
         { id: 'tab-pm', type: 'pm', title: '项目与待办' },
-        { id: 'tab-chat-1', type: 'chat', chatId: 'chat-1', title: '普通对话' }
+        { id: 'tab-thread-new-1', type: 'thread', threadId: 'new-1', title: '新对话' }
       ],
-      activeTabId: 'tab-dev-refund',
-      history: ['tab-dev-refund'],
+      activeTabId: 'tab-thread-refund',
+      history: ['tab-thread-refund'],
       historyIndex: 0,
       drafts: {},        // Draft text preserved per tab ID
       attachments: {},   // Attached files & pills preserved per tab ID
+      threadProjectMenuOpen: false,
+      threadWorktreeMenuOpen: false,
+      uiuxRevMenuOpen: false,
+      lastUsedProject: '66Cafe',
+      lastUsedWorktree: 'fix/partial-refund (wt-1)',
+      projectWorktrees: {
+        '66Cafe': ['main (只读)', 'fix/partial-refund (wt-1)'],
+        'workloom': ['main (只读)', 'dev']
+      },
 
       // Unified Composer Model, Reasoning, Speed & Access State (per-tab or default)
       composer: {
@@ -1145,6 +1059,7 @@
       uiuxInteractMode: 'inspect', // 'inspect' | 'pin'
       uiuxViewport: 'desktop',     // 'desktop' | 'mobile'
       uiuxRevision: 4,
+      uiuxRevisionHistory: [4, 3, 2, 1],
       uiuxLintViolations: 1,
       uiuxLintFocus: false,
       uiuxProtoState: 'default',   // 'default' | 'overlimit' | 'submitting'
@@ -1197,7 +1112,7 @@
       folderExpanded: { 'docs/product': true, 'docs/arch': true, 'docs/ui': true, 'docs/ops': true },
 
       // Overlays, Working Section, PRs, Usage & Settings Modal State
-      workingOpen: true,
+      workingOpen: false,
       prsFilter: 'all', // 'all' | 'authored' | 'others'
       prsSearch: '',
       prsSort: 'recent', // 'recent' | 'changes'
@@ -1265,31 +1180,32 @@
       { name: 'refund-modal-spec.png', size: '186 KB' }
     ];
 
-    /* General Chat Sessions (Unbound to Project) */
-    const generalChats = {
-      'chat-1': {
-        id: 'chat-1',
-        model: 'Codex',
-        messages: []
-      }
-    };
-
     const starterPrompts = [
+      '给 66Cafe 加上多次部分退款与弹窗超额拦截',
       '对比 SQLite WAL 与 PostgreSQL 并发写入',
-      '起草 ToB 客户接口变更通知',
       '梳理部分退款状态机边界'
     ];
 
-    /* Project Threads (Dev & UI/UX under 66Cafe / fix/partial-refund) */
+    /* Unified ThreadStore (all conversations share one store; project/worktree/viewLayout are mutable in-place) */
     const threadsData = {
       refund: {
         id: 'refund',
-        mode: 'dev',
         title: '部分退款与幂等校验',
+        project: '66Cafe',
+        worktree: 'fix/partial-refund (wt-1)',
+        viewLayout: 'chat', // 'chat' | 'canvas'
         provider: 'codex',
         time: 'now',
         status: 'decision', // 'decision' | 'review' | 'running' | 'done' | 'idle'
         pills: [],
+        adoptedContext: {
+          rulesCount: 2,
+          skillsCount: 1,
+          checksCount: 2,
+          docs: ['docs/product/refund.md', 'docs/arch/ledger-contract.md'],
+          skills: ['tdd'],
+          checks: ['@shadcn/lint', 'order test']
+        },
         messages: [
           {
             role: 'user',
@@ -1312,18 +1228,29 @@
       },
       'modal-proto': {
         id: 'modal-proto',
-        mode: 'uiux',
-        title: '退款审核弹窗原型',
+        title: '退款审核弹窗',
+        project: '66Cafe',
+        worktree: 'fix/partial-refund (wt-1)',
+        viewLayout: 'canvas',
         provider: 'codex',
         time: '6m',
         status: 'idle',
+        pills: [],
+        adoptedContext: {
+          rulesCount: 2,
+          skillsCount: 1,
+          checksCount: 1,
+          docs: ['docs/ui/refund-modal.md', 'ui-design/DESIGN.md'],
+          skills: ['unslop'],
+          checks: ['@shadcn/lint']
+        },
         messages: [
           {
             role: 'agent',
             worked: '19s',
             steps: [
-              { action: 'Read', target: 'docs/ui/refund-modal.md', meta: 'DESIGN.md' },
-              { action: 'Edited', target: 'RefundModal.tsx', diff: '+86 -12' },
+              { action: 'Read', target: 'docs/ui/refund-modal.md', meta: 'DESIGN.md', surface: 'docs' },
+              { action: 'Edited', target: 'RefundModal.tsx', diff: '+86 -12', surface: 'diff', file: 'RefundService.cs' },
               { action: 'Ran', target: '@shadcn/lint', meta: '1 violation', tone: 'amber' }
             ],
             text: 'RefundModal.tsx #r4 已就绪，检测到 1 项 Token 约束违规。'
@@ -1332,12 +1259,22 @@
       },
       reconcile: {
         id: 'reconcile',
-        mode: 'dev',
         title: '财务对账单测',
+        project: '66Cafe',
+        worktree: 'fix/partial-refund (wt-1)',
+        viewLayout: 'chat',
         provider: 'pi',
         time: '12m',
         status: 'review',
         pills: [],
+        adoptedContext: {
+          rulesCount: 1,
+          skillsCount: 1,
+          checksCount: 2,
+          docs: ['docs/arch/ledger-contract.md'],
+          skills: ['tdd'],
+          checks: ['@shadcn/lint', 'order test']
+        },
         messages: [
           {
             role: 'user',
@@ -1356,6 +1293,19 @@
             showEvidence: true
           }
         ]
+      },
+      'new-1': {
+        id: 'new-1',
+        title: '新对话',
+        project: '66Cafe',
+        worktree: 'fix/partial-refund (wt-1)',
+        viewLayout: 'chat',
+        provider: 'codex',
+        time: 'now',
+        status: 'idle',
+        pills: [],
+        adoptedContext: null,
+        messages: []
       }
     };
 
@@ -1711,21 +1661,9 @@
       }
     }
 
-    /* 5 Sidebar Entries -> Open/Activate Corresponding Preset Tab */
+    /* Sidebar Global Asset Entries -> Open/Activate Corresponding Tab */
     function openEntry(entry) {
-      if (entry === 'chat') {
-        const existing = state.tabs.find(t => t.type === 'chat');
-        if (existing) activateTab(existing.id);
-        else createNewGeneralChatTab();
-      } else if (entry === 'dev') {
-        const existing = state.tabs.find(t => t.type === 'dev');
-        if (existing) activateTab(existing.id);
-        else openThreadTab('refund');
-      } else if (entry === 'uiux') {
-        const existing = state.tabs.find(t => t.type === 'uiux');
-        if (existing) activateTab(existing.id);
-        else openThreadTab('modal-proto');
-      } else if (entry === 'pm') {
+      if (entry === 'pm') {
         const existing = state.tabs.find(t => t.type === 'pm');
         if (existing) activateTab(existing.id);
         else {
@@ -1739,33 +1677,61 @@
           state.tabs.push({ id: 'tab-kb', type: 'kb', selectionType: 'domain', domainId: 'Coffee.Order', title: '领域知识库' });
           activateTab('tab-kb');
         }
+      } else {
+        createNewThreadTab();
       }
+    }
+
+    function createNewThreadTab(project = undefined, worktree = undefined) {
+      const id = 'new-' + Date.now().toString().slice(-4);
+      const resolvedProject = project !== undefined ? project : state.lastUsedProject;
+      let resolvedWorktree = null;
+      if (resolvedProject) {
+        const wts = state.projectWorktrees[resolvedProject] || ['main (只读)'];
+        resolvedWorktree = worktree || (resolvedProject === state.lastUsedProject && wts.includes(state.lastUsedWorktree) ? state.lastUsedWorktree : wts[wts.length - 1]);
+        state.lastUsedProject = resolvedProject;
+        state.lastUsedWorktree = resolvedWorktree;
+      }
+      threadsData[id] = {
+        id,
+        title: '新对话',
+        project: resolvedProject,
+        worktree: resolvedWorktree,
+        viewLayout: 'chat',
+        provider: state.composer.provider.toLowerCase(),
+        time: 'now',
+        status: 'idle',
+        pills: [],
+        adoptedContext: null,
+        messages: []
+      };
+      const tabId = 'tab-thread-' + id;
+      state.tabs.push({ id: tabId, type: 'thread', threadId: id, title: '新对话' });
+      activateTab(tabId);
+      setTimeout(() => document.getElementById('thread-composer-input')?.focus(), 30);
     }
 
     function createNewGeneralChatTab() {
-      const n = Object.keys(generalChats).length + 1;
-      const chatId = 'chat-' + n;
-      generalChats[chatId] = { id: chatId, model: 'Codex', messages: [] };
-      const tabId = 'tab-' + chatId;
-      state.tabs.push({ id: tabId, type: 'chat', chatId, title: n === 1 ? '普通对话' : `普通对话 #${n}` });
-      activateTab(tabId);
-      setTimeout(() => document.getElementById('chat-composer-input')?.focus(), 30);
+      createNewThreadTab();
     }
 
-    function openThreadTab(threadId, openSurface = null) {
+    function openThreadTab(threadId, openSurface = null, forceLayout = null) {
       const th = threadsData[threadId];
       if (!th) return;
-      const prefix = th.mode === 'uiux' ? 'tab-uiux-' : 'tab-dev-';
-      const tabId = prefix + threadId;
+      const tabId = 'tab-thread-' + threadId;
       if (!state.tabs.some(t => t.id === tabId)) {
         state.tabs.push({
           id: tabId,
-          type: th.mode === 'uiux' ? 'uiux' : 'dev',
+          type: 'thread',
           threadId,
-          title: `${th.mode === 'uiux' ? 'UI/UX' : '研发'} · ${th.title}`
+          title: th.title
         });
       }
-      if (openSurface && th.mode === 'dev') {
+      if (forceLayout) {
+        th.viewLayout = forceLayout;
+      }
+      if (openSurface) {
+        th.viewLayout = 'chat';
         state.rightSurfaceOpen = true;
         state.rightSurface = openSurface;
       }
@@ -1798,25 +1764,35 @@
       const id = 'th-' + Date.now().toString().slice(-4);
       threadsData[id] = {
         id,
-        mode: 'dev',
         title,
-        provider: 'codex',
+        project: '66Cafe',
+        worktree: 'fix/partial-refund (wt-1)',
+        viewLayout: 'chat',
+        provider: state.composer.provider.toLowerCase(),
         time: 'now',
         status: 'running',
         pills: pill ? [pill] : [],
+        adoptedContext: {
+          rulesCount: 2,
+          skillsCount: 1,
+          checksCount: 2,
+          docs: ['docs/product/refund.md', 'docs/ui/refund-modal.md'],
+          skills: ['tdd'],
+          checks: ['@shadcn/lint', 'order test']
+        },
         messages: [
           {
             role: 'agent',
             worked: '4s',
             steps: [{ action: 'Context', target: pill || '66Cafe / fix/partial-refund', meta: 'loaded', surface: 'docs' }],
-            text: `已加载「${title}」上下文，请输入具体需求或直接开始实现。`,
+            text: `已加载「${title}」定稿上下文并绑定 wt-1，输入指令或直接开始实现。`,
             showDecision: false,
             showEvidence: false
           }
         ]
       };
       openThreadTab(id);
-      setTimeout(() => document.getElementById('dev-composer-input')?.focus(), 40);
+      setTimeout(() => document.getElementById('thread-composer-input')?.focus(), 40);
     }
 
     /* ============================================================
@@ -1827,18 +1803,15 @@
       const html = state.tabs.map(t => {
         const active = t.id === state.activeTabId;
         let iconHtml = '';
-        if (t.type === 'chat') {
-          iconHtml = `<i data-lucide="message-square" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
-        } else if (t.type === 'dev') {
+        if (t.type === 'thread') {
           const th = threadsData[t.threadId];
-          const dotColor = !th ? 'var(--text-muted)'
-            : th.status === 'decision' ? 'var(--accent-amber)'
-            : (th.status === 'review' || th.status === 'running') ? 'var(--accent-sage)'
-            : 'var(--text-muted)';
-          const pulse = th && th.status === 'running' ? 'dot-pulse' : '';
-          iconHtml = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${pulse}" style="background:${dotColor};"></span>`;
-        } else if (t.type === 'uiux') {
-          iconHtml = `<i data-lucide="layout-template" class="w-3.5 h-3.5 txt-blue shrink-0"></i>`;
+          if (th && (th.status === 'decision' || th.status === 'review' || th.status === 'running')) {
+            const dotColor = th.status === 'decision' ? 'var(--accent-amber)' : 'var(--accent-sage)';
+            const pulse = th.status === 'running' ? 'dot-pulse' : '';
+            iconHtml = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${pulse}" style="background:${dotColor};"></span>`;
+          } else {
+            iconHtml = `<i data-lucide="message-square" class="w-3.5 h-3.5 txt-muted shrink-0"></i>`;
+          }
         } else if (t.type === 'pm') {
           iconHtml = `<i data-lucide="inbox" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
         } else if (t.type === 'prs') {
@@ -1847,18 +1820,20 @@
           iconHtml = `<i data-lucide="book-open" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
         }
 
+        const displayTitle = (t.type === 'thread' && threadsData[t.threadId]) ? threadsData[t.threadId].title : t.title;
+
         return `
           <div role="tab" aria-selected="${active}" tabindex="${active ? '0' : '-1'}" onclick="activateTab('${t.id}')" class="wb-tab ${active ? 'is-active' : ''}">
             ${iconHtml}
-            <span class="truncate">${escapeHtml(t.title)}</span>
-            <button type="button" onclick="closeTab('${t.id}', event)" aria-label="关闭标签 ${escapeAttr(t.title)}" class="w-4 h-4 rounded flex items-center justify-center txt-muted hover:txt-primary hover-surface ml-0.5 shrink-0">
+            <span class="truncate">${escapeHtml(displayTitle)}</span>
+            <button type="button" onclick="closeTab('${t.id}', event)" aria-label="关闭标签 ${escapeAttr(displayTitle)}" class="w-4 h-4 rounded flex items-center justify-center txt-muted hover:txt-primary hover-surface ml-0.5 shrink-0">
               <i data-lucide="x" class="w-3 h-3"></i>
             </button>
           </div>`;
       }).join('');
 
       bar.innerHTML = html + `
-        <button type="button" onclick="createNewGeneralChatTab()" aria-label="新建普通对话标签" title="新建普通对话标签" class="h-full px-2.5 flex items-center justify-center txt-muted hover:txt-primary hover-surface silky shrink-0">
+        <button type="button" onclick="createNewThreadTab()" aria-label="新建对话标签" title="新建对话" class="h-full px-2.5 flex items-center justify-center txt-muted hover:txt-primary hover-surface silky shrink-0">
           <i data-lucide="plus" class="w-3.5 h-3.5"></i>
         </button>`;
 
@@ -1866,25 +1841,75 @@
       document.getElementById('btn-hist-fwd').disabled = state.historyIndex >= state.history.length - 1;
 
       const activeTab = getActiveTab();
+      const activeTh = activeTab && activeTab.type === 'thread' ? threadsData[activeTab.threadId] : null;
+      const isCanvas = !!(activeTh && activeTh.viewLayout === 'canvas');
+
       const splitBtn = document.getElementById('btn-uiux-split');
       if (splitBtn) {
-        const isUiux = activeTab.type === 'uiux';
-        splitBtn.className = isUiux
+        splitBtn.className = isCanvas
           ? 'w-7 h-7 rounded flex items-center justify-center active-surface txt-primary silky'
           : 'w-7 h-7 rounded flex items-center justify-center btn-ghost silky';
-        splitBtn.title = isUiux
+        splitBtn.title = isCanvas
           ? (state.uiuxSplitMode === 'vertical' ? '切换为左右分屏' : '切换为上下分屏')
-          : '打开 UI/UX 上下分屏';
+          : '展开画布分屏';
       }
 
       document.getElementById('btn-term-toggle').className = state.bottomTerminalOpen
         ? 'w-7 h-7 rounded flex items-center justify-center active-surface txt-primary silky'
         : 'w-7 h-7 rounded flex items-center justify-center btn-ghost silky';
 
-      const rightActive = (activeTab.type === 'dev' && state.rightSurfaceOpen) || (activeTab.type === 'pm' && state.pmNeedsOpen);
+      const rightActive = (activeTab.type === 'thread' && !isCanvas && state.rightSurfaceOpen) || (activeTab.type === 'pm' && state.pmNeedsOpen);
       document.getElementById('btn-surface-toggle').className = rightActive
         ? 'w-7 h-7 rounded flex items-center justify-center active-surface txt-primary silky'
         : 'w-7 h-7 rounded flex items-center justify-center btn-ghost silky';
+    }
+
+    function activateLastThreadTab() {
+      const existing = state.tabs.find(t => t.type === 'thread');
+      if (existing) activateTab(existing.id);
+      else openThreadTab('refund');
+    }
+
+    function onNewThreadClick(e) {
+      if (e && e.shiftKey) {
+        createNewThreadTab('66Cafe');
+        showToast('已在 66Cafe 下新建线程');
+      } else {
+        createNewThreadTab(null);
+      }
+    }
+
+    function toggleSidebarGroupMode() {
+      state.sidebarGroupByProject = !state.sidebarGroupByProject;
+      renderSidebar();
+      lucide.createIcons();
+      showToast(state.sidebarGroupByProject ? '线程列表：按项目分组' : '线程列表：按时间平铺');
+    }
+
+    function buildSidebarThreadCard(th, isCurrent) {
+      const hasProj = !!th.project;
+      const badgeText = !hasProj ? '通用' : (th.project === '66Cafe' ? '66' : 'WL');
+      const projLabel = hasProj ? th.project : '通用对话';
+      const branchClean = th.worktree ? th.worktree.replace(/\s*\(.*\)/, '') : '';
+      const rightTag = th.viewLayout === 'canvas' ? 'UI' : th.provider;
+
+      return `
+        <button type="button" onclick="openThreadTab('${th.id}')" class="w-full px-2.5 py-2 rounded-md text-left silky space-y-1 ${isCurrent ? 'active-surface txt-primary' : 'btn-ghost'}">
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="font-mono-code text-[9.5px] px-1 py-0.2 rounded bg-canvas border border-h txt-muted shrink-0">${badgeText}</span>
+              <span class="text-[11px] txt-secondary truncate">${escapeHtml(projLabel)}</span>
+            </span>
+            <span class="font-mono-code text-[10px] txt-muted shrink-0">${escapeHtml(th.time)}</span>
+          </div>
+          <div class="text-[12.5px] ${isCurrent ? 'font-medium txt-primary' : 'txt-primary'} truncate">${escapeHtml(th.title)}</div>
+          <div class="flex items-center justify-between gap-1.5 font-mono-code text-[10px] txt-muted">
+            ${branchClean
+              ? `<span class="flex items-center gap-1 min-w-0 truncate"><i data-lucide="git-branch" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${escapeHtml(branchClean)}</span></span>`
+              : `<span class="truncate">无分支</span>`}
+            <span class="shrink-0">${escapeHtml(rightTag)}</span>
+          </div>
+        </button>`;
     }
 
     function renderSidebar() {
@@ -1892,51 +1917,94 @@
       const pendingCount = (state.decisionResolved ? 0 : 1) + (state.reviewApproved ? 0 : 1);
 
       const badge = document.getElementById('sidebar-needs-badge');
-      badge.textContent = pendingCount;
-      badge.classList.toggle('hidden', pendingCount === 0);
+      if (badge) {
+        badge.textContent = pendingCount;
+        badge.classList.toggle('hidden', pendingCount === 0);
+      }
 
-      // Highlight Active Sidebar Entry
-      const map = { chat: 'nav-chat', dev: 'nav-dev', uiux: 'nav-uiux', pm: 'nav-pm', kb: 'nav-kb' };
-      Object.entries(map).forEach(([type, id]) => {
-        const el = document.getElementById(id);
-        el.className = activeTab.type === type
-          ? 'w-full flex items-center justify-between px-2 py-1.5 rounded-md active-surface txt-primary font-medium text-[12.5px] silky'
-          : 'w-full flex items-center justify-between px-2 py-1.5 rounded-md btn-ghost text-[12.5px] silky';
-      });
-
-      // Render 66Cafe Threads with subtle Dev / UI·UX icons
-      const q = state.sidebarSearch.toLowerCase();
-      const list = Object.values(threadsData).filter(th => !q || th.title.toLowerCase().includes(q) || th.provider.toLowerCase().includes(q));
-      const container = document.getElementById('sidebar-threads-list');
-
-      container.innerHTML = list.map(th => {
-        const isCurrent = (activeTab.type === 'dev' || activeTab.type === 'uiux') && activeTab.threadId === th.id;
-        const modeIcon = th.mode === 'uiux'
-          ? `<i data-lucide="layout-template" class="w-3 h-3 txt-muted shrink-0"></i>`
-          : `<i data-lucide="code-2" class="w-3 h-3 txt-muted shrink-0"></i>`;
-
-        let statusDot = '';
-        if (th.status === 'decision') {
-          statusDot = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span>`;
-        } else if (th.status === 'review' || th.status === 'running') {
-          statusDot = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${th.status === 'running' ? 'dot-pulse' : ''}" style="background: var(--accent-sage);"></span>`;
-        }
-
-        return `
-          <button onclick="openThreadTab('${th.id}')" class="w-full flex items-center justify-between gap-1.5 px-1.5 py-1 rounded text-left silky ${isCurrent ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
-            <span class="flex items-center gap-1.5 min-w-0">
-              ${modeIcon}
-              ${statusDot}
-              <span class="text-[12px] truncate">${escapeHtml(th.title)}</span>
-            </span>
-            <span class="font-mono-code text-[10px] txt-muted shrink-0">${th.provider} · ${th.time}</span>
-          </button>`;
-      }).join('') || `<div class="px-2 py-1.5 text-[11px] txt-muted">无匹配线程</div>`;
-
-      const telBtn = document.getElementById('btn-telemetry-toggle');
-      if (telBtn) telBtn.title = `Codex · ${state.runningAgents} running · 42% · Pi · idle`;
+      const runningDot = document.getElementById('rail-running-dot');
+      if (runningDot) runningDot.classList.toggle('hidden', state.runningAgents <= 0);
       const telDot = document.getElementById('sidebar-telemetry-dot');
       if (telDot) telDot.classList.toggle('hidden', state.runningAgents <= 0);
+
+      // 1. Highlight Active Space Icon in 44px Rail
+      const railMap = {
+        thread: 'rail-nav-thread',
+        pm: 'rail-nav-pm',
+        kb: 'rail-nav-kb',
+        prs: 'rail-nav-prs'
+      };
+      Object.entries(railMap).forEach(([type, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const active = activeTab.type === type;
+        el.className = active
+          ? 'relative w-8 h-8 rounded-md flex items-center justify-center active-surface txt-primary silky'
+          : 'relative w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky';
+      });
+
+      // 2. Switch 224px Context Panel Mode: Threads Space vs KB Directory
+      const isKb = activeTab.type === 'kb';
+      const panelThreads = document.getElementById('sidebar-panel-threads');
+      const panelKb = document.getElementById('sidebar-panel-kb');
+      if (panelThreads) {
+        panelThreads.classList.toggle('hidden', isKb);
+        panelThreads.classList.toggle('flex', !isKb);
+      }
+      if (panelKb) {
+        panelKb.classList.toggle('hidden', !isKb);
+        panelKb.classList.toggle('flex', isKb);
+      }
+
+      // Highlight group filter button
+      const grpBtn = document.getElementById('btn-sidebar-group');
+      if (grpBtn) {
+        grpBtn.className = state.sidebarGroupByProject
+          ? 'w-6 h-6 rounded flex items-center justify-center active-surface txt-primary shrink-0 silky'
+          : 'w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky';
+      }
+
+      // 3. Render Flat 3-Row Thread Cards (Deduplicated from Working)
+      const q = state.sidebarSearch.toLowerCase();
+      const workingIds = new Set(
+        Object.values(threadsData)
+          .filter(th => th.status === 'running' || th.status === 'decision')
+          .map(th => th.id)
+      );
+      const list = Object.values(threadsData).filter(th =>
+        !workingIds.has(th.id) &&
+        (!q || th.title.toLowerCase().includes(q) || (th.project || '通用').toLowerCase().includes(q) || th.provider.toLowerCase().includes(q))
+      );
+
+      const container = document.getElementById('sidebar-threads-list');
+      if (!container) return;
+
+      if (!list.length) {
+        container.innerHTML = `<div class="px-2 py-4 text-center text-[11.5px] txt-muted">无匹配线程</div>`;
+        return;
+      }
+
+      if (!state.sidebarGroupByProject) {
+        container.innerHTML = list.map(th => {
+          const isCurrent = activeTab.type === 'thread' && activeTab.threadId === th.id;
+          return buildSidebarThreadCard(th, isCurrent);
+        }).join('');
+      } else {
+        const groups = {};
+        list.forEach(th => {
+          const key = th.project || '通用对话';
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(th);
+        });
+        container.innerHTML = Object.entries(groups).map(([proj, items]) => `
+          <div class="space-y-1 pb-2">
+            <div class="px-1.5 pt-1 flex items-center justify-between text-[10.5px] font-medium txt-muted">
+              <span class="truncate">${escapeHtml(proj)}</span>
+              <span class="font-mono-code">${items.length}</span>
+            </div>
+            ${items.map(th => buildSidebarThreadCard(th, activeTab.type === 'thread' && activeTab.threadId === th.id)).join('')}
+          </div>`).join('');
+      }
     }
 
     function renderAll() {
@@ -1945,9 +2013,7 @@
       renderSidebar();
 
       const views = {
-        chat: document.getElementById('view-chat'),
-        dev: document.getElementById('view-dev'),
-        uiux: document.getElementById('view-uiux'),
+        thread: document.getElementById('view-thread'),
         pm: document.getElementById('view-pm'),
         kb: document.getElementById('view-kb'),
         prs: document.getElementById('view-prs')
@@ -1960,9 +2026,7 @@
         el.classList.toggle('flex', show);
       });
 
-      if (activeTab.type === 'chat') renderGeneralChatView(activeTab);
-      if (activeTab.type === 'dev') renderDevView(activeTab);
-      if (activeTab.type === 'uiux') renderUiuxView(activeTab);
+      if (activeTab.type === 'thread') renderThreadView(activeTab);
       if (activeTab.type === 'pm') renderPmView();
       if (activeTab.type === 'kb') { renderKbTree(); renderKbCenterAndRight(); }
       if (activeTab.type === 'prs') renderPrsView();
@@ -1985,10 +2049,10 @@
       return state.attachments[tabId];
     }
 
-    function getComposerPlaceholder(mode) {
-      if (mode === 'chat') return '输入问题、方案推演或技术调研… (@ 文件 / $ 技能 / / 命令 / [[ 文档)';
-      if (mode === 'uiux') return '输入视觉或交互调整意见… (@ 文件 / $ 技能 / / 命令 / [[ 文档)';
-      return '输入开发指令… (@ 文件 / $ 技能 / / 命令 / [[ 文档)';
+    function getComposerPlaceholder(th) {
+      if (th && th.viewLayout === 'canvas') return '输入视觉或交互调整意见… (@ 文件 / $ 技能 / / 命令 / [[ 文档)';
+      if (th && th.project) return '输入开发指令或问题… (@ 文件 / $ 技能 / / 命令 / [[ 文档)';
+      return '输入任何问题或需求… ($ 技能 / / 命令；绑定项目后解锁 @ 文件与 [[ 文档)';
     }
 
     function renderUnifiedComposer(mode, tab) {
@@ -1997,14 +2061,15 @@
 
       const draft = state.drafts[tab.id] || '';
       const attachments = getTabAttachments(tab.id);
-      const th = (mode === 'dev' || mode === 'uiux') ? threadsData[tab.threadId] : null;
-      const devPills = (mode === 'dev' && th && th.pills) ? th.pills : [];
-      const domNode = (mode === 'uiux') ? state.selectedDomNode : null;
-      const compPills = (mode === 'uiux') ? state.uiuxComponentPills : [];
-      const pinPills = (mode === 'uiux') ? state.uiuxPins.filter(p => p.status === 'open') : [];
+      const th = threadsData[tab.threadId] || null;
+      const isCanvas = !!(th && th.viewLayout === 'canvas');
+      const devPills = (th && th.pills) ? th.pills : [];
+      const domNode = isCanvas ? state.selectedDomNode : null;
+      const compPills = isCanvas ? state.uiuxComponentPills : [];
+      const pinPills = isCanvas ? state.uiuxPins.filter(p => p.status === 'open') : [];
 
       const hasPills = attachments.length > 0 || devPills.length > 0 || !!domNode || compPills.length > 0 || pinPills.length > 0;
-      const isReady = draft.trim().length > 0 || attachments.length > 0 || (mode === 'uiux' && (compPills.length > 0 || pinPills.length > 0));
+      const isReady = draft.trim().length > 0 || attachments.length > 0 || (isCanvas && (compPills.length > 0 || pinPills.length > 0));
       const c = state.composer;
 
       let pillsHtml = '';
@@ -2055,7 +2120,7 @@
             rows="2"
             oninput="onComposerInput('${mode}', this)"
             onkeydown="onComposerKeydown('${mode}', event)"
-            placeholder="${escapeAttr(getComposerPlaceholder(mode))}"
+            placeholder="${escapeAttr(getComposerPlaceholder(th))}"
             class="composer-textarea w-full bg-transparent text-[13px] txt-primary placeholder:txt-muted resize-none px-1 leading-relaxed"
           >${escapeHtml(draft)}</textarea>
           <div class="flex items-center justify-between pt-1.5 px-0.5 gap-2">
@@ -2112,7 +2177,41 @@
               </button>
             </div>
           </div>
+        </div>
+        <!-- Composer Footer Context Bar (Project / Worktree + Access, Codex & T3 Code Style) -->
+        <div class="flex items-center justify-between gap-2 pt-2 px-1 text-[11.5px] txt-secondary">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="relative">
+              <button type="button" id="thread-project-btn" onclick="toggleThreadProjectMenu(event)" aria-haspopup="menu" aria-expanded="${state.threadProjectMenuOpen ? 'true' : 'false'}" class="h-6 px-1.5 rounded hover-surface flex items-center gap-1.5 txt-secondary hover:txt-primary silky">
+                <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
+                <span class="truncate max-w-[140px]">${escapeHtml((th && th.project) ? th.project : '无项目')}</span>
+                <i data-lucide="chevron-down" class="w-3 h-3 txt-muted shrink-0"></i>
+              </button>
+              <div id="thread-project-menu" role="menu" aria-labelledby="thread-project-btn" class="${state.threadProjectMenuOpen ? '' : 'hidden'} wb-popover absolute left-0 bottom-[28px] w-[196px] p-1 z-40 text-[12px]"></div>
+            </div>
+            ${(th && th.project) ? `
+              <div class="relative">
+                <button type="button" id="thread-worktree-btn" onclick="toggleThreadWorktreeMenu(event)" aria-haspopup="menu" aria-expanded="${state.threadWorktreeMenuOpen ? 'true' : 'false'}" class="h-6 px-1.5 rounded hover-surface flex items-center gap-1.5 font-mono-code text-[11px] txt-secondary hover:txt-primary silky">
+                  <i data-lucide="git-branch" class="w-3 h-3 txt-muted shrink-0"></i>
+                  <span class="truncate max-w-[200px]">${escapeHtml(th.worktree || 'main (只读)')}</span>
+                  <i data-lucide="chevron-down" class="w-3 h-3 txt-muted shrink-0"></i>
+                </button>
+                <div id="thread-worktree-menu" role="menu" aria-labelledby="thread-worktree-btn" class="${state.threadWorktreeMenuOpen ? '' : 'hidden'} wb-popover absolute left-0 bottom-[28px] w-[236px] p-1 z-40 text-[12px]"></div>
+              </div>` : ''}
+          </div>
+          <button type="button" onclick="cycleComposerAccess()" title="切换访问权限" class="h-6 px-1.5 rounded hover-surface flex items-center gap-1 font-mono-code text-[11px] txt-muted hover:txt-primary shrink-0 silky">
+            <i data-lucide="shield" class="w-3 h-3"></i>
+            <span>${escapeHtml(c.access)}</span>
+          </button>
         </div>`;
+    }
+
+    function cycleComposerAccess() {
+      const idx = accessLevels.indexOf(state.composer.access);
+      state.composer.access = accessLevels[(idx + 1) % accessLevels.length];
+      renderUnifiedComposer('thread', getActiveTab());
+      lucide.createIcons();
+      showToast(`权限模式：${state.composer.access}`);
     }
 
     function syncComposerSendButton(mode) {
@@ -2120,16 +2219,15 @@
       const input = document.getElementById(`${mode}-composer-input`);
       const btn = document.getElementById(`btn-send-${mode}`);
       if (!tab || !input || !btn) return;
-      const hasUiuxContext = mode === 'uiux' && (state.uiuxPins.some(p => p.status === 'open') || state.uiuxComponentPills.length > 0);
+      const th = threadsData[tab.threadId];
+      const hasUiuxContext = !!(th && th.viewLayout === 'canvas' && (state.uiuxPins.some(p => p.status === 'open') || state.uiuxComponentPills.length > 0));
       const ready = input.value.trim().length > 0 || getTabAttachments(tab.id).length > 0 || hasUiuxContext;
       btn.classList.toggle('is-ready', ready);
       btn.classList.toggle('is-idle', !ready);
     }
 
     function submitComposer(mode) {
-      if (mode === 'chat') sendGeneralChatMessage();
-      else if (mode === 'dev') sendDevMessage();
-      else if (mode === 'uiux') sendUiuxFeedback();
+      sendThreadMessage();
     }
 
     /* Attachment Popover (📎) */
@@ -2189,8 +2287,8 @@
       const list = getTabAttachments(tabId);
       list.splice(idx, 1);
       const tab = getActiveTab();
-      if (tab && (tab.type === 'chat' || tab.type === 'dev' || tab.type === 'uiux')) {
-        renderUnifiedComposer(tab.type, tab);
+      if (tab && tab.type === 'thread') {
+        renderUnifiedComposer('thread', tab);
         lucide.createIcons();
       }
     }
@@ -2378,24 +2476,18 @@
       state.composer.modelId = m.id;
       state.composer.provider = m.provider;
       const tab = getActiveTab();
-      if (tab.type === 'chat' && generalChats[tab.chatId]) {
-        generalChats[tab.chatId].model = `${m.provider} · ${m.id}`;
-        document.getElementById('chat-model-badge').textContent = `${m.provider} · ${m.id} · ${state.composer.reasoning}`;
-      }
-      if (tab.type === 'dev') {
-        document.getElementById('dev-provider-pill').textContent = `${m.provider} · ${m.id}`;
+      if (tab && tab.type === 'thread' && threadsData[tab.threadId]) {
+        threadsData[tab.threadId].provider = m.provider.toLowerCase();
       }
       renderUnifiedComposer(mode, tab);
       renderModelPopover(mode);
+      renderSidebar();
       lucide.createIcons();
     }
 
     function selectComposerReasoning(level, mode) {
       state.composer.reasoning = level;
       const tab = getActiveTab();
-      if (tab.type === 'chat') {
-        document.getElementById('chat-model-badge').textContent = `${state.composer.provider} · ${state.composer.modelId} · ${level}`;
-      }
       renderUnifiedComposer(mode, tab);
       renderModelPopover(mode);
       lucide.createIcons();
@@ -2625,22 +2717,274 @@
     }
 
     /* ============================================================
-       VIEW 1: 普通对话 (GENERAL CHAT)
+       VIEW 1: UNIFIED THREAD WORKBENCH (对话 + 画布 + SURFACE)
        ============================================================ */
-    function renderGeneralChatView(tab) {
-      const chat = generalChats[tab.chatId] || generalChats['chat-1'];
-      document.getElementById('chat-model-badge').textContent = `${state.composer.provider} · ${state.composer.modelId} · ${state.composer.reasoning}`;
-      renderUnifiedComposer('chat', tab);
+    function closeThreadMenus() {
+      state.threadProjectMenuOpen = false;
+      state.threadWorktreeMenuOpen = false;
+      state.uiuxRevMenuOpen = false;
+      document.getElementById('thread-project-menu')?.classList.add('hidden');
+      document.getElementById('thread-worktree-menu')?.classList.add('hidden');
+      document.getElementById('uiux-rev-menu')?.classList.add('hidden');
+      document.getElementById('thread-project-btn')?.setAttribute('aria-expanded', 'false');
+      document.getElementById('thread-worktree-btn')?.setAttribute('aria-expanded', 'false');
+      document.getElementById('uiux-rev-btn')?.setAttribute('aria-expanded', 'false');
+    }
 
-      const streamEl = document.getElementById('chat-stream-content');
-      if (!chat.messages.length) {
+    function toggleThreadProjectMenu(e) {
+      if (e) e.stopPropagation();
+      const willOpen = !state.threadProjectMenuOpen;
+      closeThreadMenus();
+      if (!willOpen) return;
+      state.threadProjectMenuOpen = true;
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      const menu = document.getElementById('thread-project-menu');
+      const btn = document.getElementById('thread-project-btn');
+      if (!menu || !th) return;
+      const options = [
+        { val: null, label: '未绑定项目', meta: '自由对话' },
+        { val: '66Cafe', label: '66Cafe', meta: 'Local Host' },
+        { val: 'workloom', label: 'workloom', meta: 'Local Host' }
+      ];
+      menu.innerHTML = options.map(opt => {
+        const active = th.project === opt.val;
+        const arg = opt.val === null ? 'null' : `'${opt.val}'`;
+        return `
+          <button type="button" role="menuitem" onclick="setThreadProject(${arg})" class="w-full px-2 py-1.5 rounded flex items-center justify-between gap-2 text-left silky ${active ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+            <span class="truncate">${escapeHtml(opt.label)}</span>
+            <span class="font-mono-code text-[10px] txt-muted shrink-0">${escapeHtml(opt.meta)}</span>
+          </button>`;
+      }).join('');
+      menu.classList.remove('hidden');
+      btn?.setAttribute('aria-expanded', 'true');
+    }
+
+    function setThreadProject(proj) {
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      if (!th) return;
+      th.project = proj;
+      if (proj) {
+        const wts = state.projectWorktrees[proj] || ['main (只读)'];
+        th.worktree = proj === '66Cafe' ? 'fix/partial-refund (wt-1)' : wts[wts.length - 1];
+        state.lastUsedProject = proj;
+        state.lastUsedWorktree = th.worktree;
+        if (!th.adoptedContext) {
+          th.adoptedContext = {
+            rulesCount: 2,
+            skillsCount: 1,
+            checksCount: 2,
+            docs: ['docs/product/refund.md', 'docs/ui/refund-modal.md'],
+            skills: ['tdd'],
+            checks: ['@shadcn/lint', 'order test']
+          };
+        }
+        showToast(`已切换项目 ${proj} · ${th.worktree}`);
+      } else {
+        th.worktree = null;
+        showToast('已切换为无项目自由对话');
+      }
+      closeThreadMenus();
+      renderAll();
+    }
+
+    function toggleThreadWorktreeMenu(e) {
+      if (e) e.stopPropagation();
+      const willOpen = !state.threadWorktreeMenuOpen;
+      closeThreadMenus();
+      if (!willOpen) return;
+      state.threadWorktreeMenuOpen = true;
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      const menu = document.getElementById('thread-worktree-menu');
+      const btn = document.getElementById('thread-worktree-btn');
+      if (!menu || !th || !th.project) return;
+      const wts = state.projectWorktrees[th.project] || ['main (只读)'];
+      menu.innerHTML = wts.map(wt => {
+        const active = th.worktree === wt;
+        return `
+          <button type="button" role="menuitem" onclick="setThreadWorktree('${escapeAttr(wt)}')" class="w-full px-2 py-1.5 rounded flex items-center justify-between gap-2 text-left font-mono-code text-[11px] silky ${active ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+            <span class="truncate">${escapeHtml(wt)}</span>
+            ${active ? '<span class="txt-sage">✓</span>' : ''}
+          </button>`;
+      }).join('') + `
+        <hr class="my-1 border-h" />
+        <button type="button" role="menuitem" onclick="createNewWorktree()" class="w-full px-2 py-1.5 rounded flex items-center gap-1.5 text-left text-[11.5px] txt-primary hover-surface silky">
+          <i data-lucide="plus" class="w-3 h-3 txt-muted"></i>
+          <span>新建 Worktree</span>
+        </button>`;
+      menu.classList.remove('hidden');
+      btn?.setAttribute('aria-expanded', 'true');
+      lucide.createIcons();
+    }
+
+    function setThreadWorktree(wt) {
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      if (!th) return;
+      th.worktree = wt;
+      if (th.project) {
+        state.lastUsedProject = th.project;
+        state.lastUsedWorktree = wt;
+      }
+      closeThreadMenus();
+      renderAll();
+      showToast(`已切换 Worktree：${wt}`);
+    }
+
+    function createNewWorktree() {
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      if (!th || !th.project) return;
+      const list = state.projectWorktrees[th.project] || [];
+      const nextNum = list.length;
+      const wtName = `feat/refund-ui (wt-${nextNum})`;
+      if (!list.includes(wtName)) list.push(wtName);
+      state.projectWorktrees[th.project] = list;
+      th.worktree = wtName;
+      state.lastUsedProject = th.project;
+      state.lastUsedWorktree = wtName;
+      closeThreadMenus();
+      renderAll();
+      showToast(`已新建并切换 Worktree：${wtName}`);
+    }
+
+    function setThreadViewLayout(layout) {
+      const tab = getActiveTab();
+      if (!tab || tab.type !== 'thread') return;
+      const th = threadsData[tab.threadId];
+      if (!th) return;
+      th.viewLayout = layout;
+      if (layout === 'canvas' && !th.project) {
+        th.project = '66Cafe';
+        th.worktree = 'fix/partial-refund (wt-1)';
+      }
+      renderAll();
+    }
+
+    function renderThreadView(tab) {
+      const th = threadsData[tab.threadId] || threadsData.refund;
+      const isCanvas = th.viewLayout === 'canvas';
+
+      // 1. Slim Context & View Bar
+      const projLabel = document.getElementById('thread-project-label');
+      if (projLabel) projLabel.textContent = th.project || '自由对话';
+      const wtWrap = document.getElementById('thread-worktree-wrap');
+      const wtLabel = document.getElementById('thread-worktree-label');
+      if (wtWrap) wtWrap.classList.toggle('hidden', !th.project);
+      if (wtLabel && th.worktree) wtLabel.textContent = th.worktree;
+
+      const chatBtn = document.getElementById('thread-layout-chat');
+      const canvasBtn = document.getElementById('thread-layout-canvas');
+      if (chatBtn) {
+        chatBtn.className = !isCanvas
+          ? 'px-2.5 py-0.5 rounded active-surface txt-primary font-medium silky'
+          : 'px-2.5 py-0.5 rounded txt-muted hover:txt-primary silky';
+      }
+      if (canvasBtn) {
+        canvasBtn.className = isCanvas
+          ? 'px-2.5 py-0.5 rounded active-surface txt-primary font-medium silky'
+          : 'px-2.5 py-0.5 rounded txt-muted hover:txt-primary silky';
+      }
+
+      // 2. Canvas vs Chat Split Layout
+      const mainArea = document.getElementById('thread-main-area');
+      const previewPane = document.getElementById('uiux-preview-pane');
+      const uiuxSplitter = document.getElementById('uiux-splitter');
+      const surfacePanel = document.getElementById('thread-right-surface');
+      const surfaceSplitter = document.getElementById('thread-surface-splitter');
+
+      if (isCanvas) {
+        previewPane.classList.remove('hidden');
+        previewPane.classList.add('flex');
+        uiuxSplitter.classList.remove('hidden');
+        const isVertical = state.uiuxSplitMode === 'vertical';
+        mainArea.classList.toggle('flex-col', isVertical);
+        mainArea.classList.toggle('flex-row', !isVertical);
+        if (isVertical) {
+          previewPane.style.height = `${state.uiuxSplitRatio}%`;
+          previewPane.style.width = '';
+          uiuxSplitter.className = 'splitter-h shrink-0';
+        } else {
+          previewPane.style.width = `${state.uiuxSplitRatio}%`;
+          previewPane.style.height = '';
+          uiuxSplitter.className = 'splitter-v shrink-0 border-l border-h';
+        }
+        surfacePanel.classList.add('hidden');
+        surfaceSplitter.classList.add('hidden');
+        renderCanvasPane();
+      } else {
+        previewPane.classList.add('hidden');
+        previewPane.classList.remove('flex');
+        uiuxSplitter.classList.add('hidden');
+        mainArea.classList.add('flex-col');
+        mainArea.classList.remove('flex-row');
+        const showSurface = state.rightSurfaceOpen;
+        surfacePanel.classList.toggle('hidden', !showSurface);
+        surfaceSplitter.classList.toggle('hidden', !showSurface);
+        surfacePanel.style.width = `${state.rightSurfaceWidth}px`;
+        if (showSurface) renderRightSurface();
+      }
+
+      // 3. Thread Messages Stream
+      renderThreadStream(th);
+
+      // 4. Unified Composer
+      renderUnifiedComposer('thread', tab);
+    }
+
+    function buildAdoptedContextHtml(ctx) {
+      if (!ctx) return '';
+      return `
+        <details class="group rounded-md border border-h bg-surface/60 text-[11.5px]">
+          <summary class="list-none cursor-pointer px-2.5 py-1.5 flex items-center justify-between gap-2 font-mono-code text-[11px] txt-secondary hover:txt-primary silky">
+            <span class="flex items-center gap-1.5 min-w-0 truncate">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span>
+              <span>采用上下文: ${ctx.rulesCount} 规则 · ${ctx.skillsCount} Skill · ${ctx.checksCount} 检查</span>
+            </span>
+            <i data-lucide="chevron-right" class="w-3 h-3 txt-muted shrink-0 transition-transform group-open:rotate-90"></i>
+          </summary>
+          <div class="px-3 pb-2.5 pt-1.5 border-t border-h space-y-1.5 font-mono-code text-[11px]">
+            <div class="flex items-start gap-2">
+              <span class="txt-muted shrink-0 w-10">规则</span>
+              <div class="flex flex-wrap gap-1.5">
+                ${ctx.docs.map(d => `<button type="button" onclick="openSurfaceFromStep('docs')" class="px-1.5 py-0.5 rounded bg-canvas border border-h txt-primary hover:border-s silky">${escapeHtml(d)}</button>`).join('')}
+              </div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="txt-muted shrink-0 w-10">Skill</span>
+              <div class="flex flex-wrap gap-1.5">
+                ${ctx.skills.map(s => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-h txt-secondary">$${escapeHtml(s)}</span>`).join('')}
+              </div>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="txt-muted shrink-0 w-10">检查</span>
+              <div class="flex flex-wrap gap-1.5">
+                ${ctx.checks.map(c => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-h txt-sage">${escapeHtml(c)}</span>`).join('')}
+              </div>
+            </div>
+          </div>
+        </details>`;
+    }
+
+    function renderThreadStream(th) {
+      const streamEl = document.getElementById('thread-stream-content');
+      if (!streamEl) return;
+
+      if (!th.messages.length) {
+        const fallbackProj = state.lastUsedProject || '66Cafe';
+        const headingHtml = th.project
+          ? `<h1 class="text-[20px] font-semibold tracking-tight txt-primary">在 ${escapeHtml(th.project)} 中要做什么？</h1>
+             <button type="button" onclick="setThreadProject(null)" class="text-[12px] txt-muted hover:txt-primary silky">或无项目自由对话</button>`
+          : `<h1 class="text-[20px] font-semibold tracking-tight txt-primary">有什么可以帮忙？</h1>
+             <button type="button" onclick="setThreadProject('${escapeAttr(fallbackProj)}')" class="text-[12px] txt-muted hover:txt-primary silky">绑定到 ${escapeHtml(fallbackProj)}</button>`;
         streamEl.innerHTML = `
           <div class="pt-14 pb-6 text-center space-y-5">
             <div class="space-y-1.5">
-              <h1 class="text-[20px] font-semibold tracking-tight txt-primary">有什么想直接聊聊的？</h1>
-              <p class="text-[12.5px] txt-secondary">未绑定代码仓库或 Worktree，适合技术调研、方案推演与文案起草。</p>
+              ${headingHtml}
             </div>
-            <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
               ${starterPrompts.map(p => `
                 <button type="button" onclick="useStarterPrompt('${escapeAttr(p)}')" class="px-3 py-1.5 rounded-md bg-surface border border-h hover:border-s hover-surface text-[12px] txt-primary silky">
                   ${escapeHtml(p)}
@@ -2650,22 +2994,92 @@
         return;
       }
 
-      streamEl.innerHTML = chat.messages.map(m => {
+      let renderedAdopted = false;
+      streamEl.innerHTML = th.messages.map(m => {
+        if (m.role === 'ast') {
+          const lintCls = m.lintCount === 0 ? 'txt-sage' : 'txt-amber';
+          return `
+            <div class="flex items-center justify-between gap-3 py-1 px-2.5 rounded bg-surface border border-h font-mono-code text-[11px]">
+              <span class="flex items-center gap-1.5 min-w-0 truncate">
+                <span class="txt-muted">AST ·</span>
+                <span class="txt-primary truncate">${escapeHtml(m.text)}</span>
+              </span>
+              <span class="shrink-0 ${lintCls}">Lint ${m.lintCount}</span>
+            </div>`;
+        }
+
         if (m.role === 'user') {
-          const atts = m.attachments && m.attachments.length
-            ? `<div class="flex items-center gap-1.5 flex-wrap mb-1 font-mono-code text-[11px]">${m.attachments.map(a => `<span class="px-1.5 py-0.5 rounded bg-elevated border border-h txt-secondary">📎 ${escapeHtml(a.name)}</span>`).join('')}</div>`
-            : '';
+          const pills = [];
+          if (m.node) {
+            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-soft txt-blue font-mono-code text-[10.5px]">@${escapeHtml(m.node.compTag)} ${escapeHtml(m.node.source)}</span>`);
+          }
+          (m.components || []).forEach(c => {
+            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-elevated border border-h txt-primary font-mono-code text-[10.5px]">@Component: &lt;${escapeHtml(c)}&gt;</span>`);
+          });
+          (m.pins || []).forEach(pin => {
+            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px]">#${pin.id} ${escapeHtml(pin.text)}</span>`);
+          });
+          (m.pills || []).forEach(p => {
+            pills.push(`<span class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary font-mono-code text-[11px]">${escapeHtml(p)}</span>`);
+          });
+          (m.attachments || []).forEach(a => {
+            pills.push(`<span class="px-1.5 py-0.5 rounded bg-elevated border border-h txt-secondary font-mono-code text-[11px]">📎 ${escapeHtml(a.name)}</span>`);
+          });
+          const pillsRow = pills.length ? `<div class="flex items-center gap-1.5 flex-wrap mb-1">${pills.join('')}</div>` : '';
           return `
             <div class="space-y-1">
               <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
-              ${atts}
-              <p class="text-[13.5px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
+              ${pillsRow}
+              ${m.text ? `<p class="text-[13.5px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>` : ''}
             </div>`;
         }
+
+        let adoptedHtml = '';
+        if (!renderedAdopted && th.project && th.adoptedContext) {
+          renderedAdopted = true;
+          adoptedHtml = buildAdoptedContextHtml(th.adoptedContext);
+        }
+
+        const stepsHtml = m.steps && m.steps.length ? `
+          <div class="space-y-1">
+            <button type="button" onclick="toggleTimeline()" class="flex items-center gap-1 font-mono-code text-[11.5px] txt-muted hover:txt-secondary silky">
+              <span>Worked for ${escapeHtml(m.worked || '4s')}</span>
+              <i data-lucide="${state.timelineExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3"></i>
+            </button>
+            <div class="${state.timelineExpanded ? '' : 'hidden'} space-y-1 pl-0.5 font-mono-code text-[11.5px] txt-secondary">
+              ${m.steps.map(s => {
+                const metaCls = s.tone === 'sage' ? 'txt-sage' : (s.tone === 'amber' ? 'txt-amber' : 'txt-muted');
+                const clickAttr = s.surface ? `onclick="openSurfaceFromStep('${s.surface}', '${s.file || ''}')"` : '';
+                return `
+                  <button type="button" ${clickAttr} class="w-full flex items-center justify-between py-0.5 ${s.surface ? 'hover:txt-primary cursor-pointer' : 'cursor-default'} silky text-left">
+                    <span class="flex items-center gap-2 min-w-0">
+                      <span class="txt-muted">${escapeHtml(s.action)}</span>
+                      <span class="txt-primary truncate">${escapeHtml(s.target)}</span>
+                    </span>
+                    ${s.diff
+                      ? `<span class="shrink-0"><span class="txt-sage">${s.diff.split(' ')[0]}</span> <span class="txt-danger ml-1">${s.diff.split(' ')[1]}</span></span>`
+                      : `<span class="shrink-0 ${metaCls}">${escapeHtml(s.meta || '')}</span>`}
+                  </button>`;
+              }).join('')}
+            </div>
+          </div>` : '';
+
+        const actionsHtml = m.nextActions && m.nextActions.length ? `
+          <div class="flex items-center gap-2 flex-wrap pt-1">
+            ${m.nextActions.map(act => `
+              <button type="button" onclick="runNextAction('${act.id}')" class="h-[28px] px-3 rounded-md text-[12px] font-medium silky ${act.primary ? 'btn-ink' : 'border border-h bg-surface hover:border-s hover-surface txt-primary'}">
+                ${escapeHtml(act.label)}
+              </button>`).join('')}
+          </div>` : '';
+
         return `
-          <div class="space-y-2 pb-3 border-b border-h">
-            <div class="font-mono-code text-[11px] txt-muted">${escapeHtml(m.model)} · ${m.time}</div>
-            <div class="text-[13.5px] txt-primary leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>
+          <div class="space-y-2.5">
+            ${adoptedHtml}
+            ${stepsHtml}
+            ${m.text ? `<div class="text-[13.5px] txt-primary leading-relaxed whitespace-pre-line">${escapeHtml(m.text)}</div>` : ''}
+            ${m.showDecision ? buildDevDecisionCard() : ''}
+            ${m.showEvidence ? buildDevEvidenceCard() : ''}
+            ${actionsHtml}
           </div>`;
       }).join('');
     }
@@ -2673,109 +3087,91 @@
     function useStarterPrompt(text) {
       const tab = getActiveTab();
       state.drafts[tab.id] = text;
-      const input = document.getElementById('chat-composer-input');
+      const input = document.getElementById('thread-composer-input');
       if (input) input.value = text;
-      sendGeneralChatMessage();
+      sendThreadMessage();
     }
 
-    function sendGeneralChatMessage() {
+    function runNextAction(actionId) {
       const tab = getActiveTab();
-      if (tab.type !== 'chat') return;
-      const chat = generalChats[tab.chatId];
-      const input = document.getElementById('chat-composer-input');
-      const text = input ? input.value.trim() : '';
-      const atts = [...getTabAttachments(tab.id)];
-      if ((!text && !atts.length) || !chat) return;
+      const th = threadsData[tab.threadId];
+      if (!th) return;
 
-      chat.messages.push({ role: 'user', time: 'Now', text: text || '（已附加文件）', attachments: atts });
-      state.drafts[tab.id] = '';
-      state.attachments[tab.id] = [];
-      renderGeneralChatView(tab);
-      lucide.createIcons();
-
-      const scroller = document.getElementById('chat-scroll');
-      scroller.scrollTop = scroller.scrollHeight;
-
-      setTimeout(() => {
-        let reply = '已收到。结合 1–3 人 ToB 工程实践，建议先收敛核心状态边界与幂等键约束，再决定是否拆出独立服务。需要我进一步列出详细对比表吗？';
-        if (text.includes('SQLite')) {
-          reply = 'SQLite WAL vs PostgreSQL 并发写入核心差异：\n1. SQLite WAL 支持多读单写（单节点本机延迟 <1ms，零运维），非常适合本地单 Host 控制面与 FTS5 检索。\n2. PostgreSQL 支持行级锁与真正的多连接并发写入，适合多租户 ToB 生产库。\n3. 结论：控制面状态与本地索引优先用 SQLite WAL，核心业务交易账本上 PostgreSQL。';
-        } else if (text.includes('通知')) {
-          reply = '【接口变更通知草案】\n尊敬的合作伙伴：\n66Cafe 退款接口将于下周三 02:00 升级支持多次部分退款。请求头新增 Idempotency-Key（推荐格式 order_id:item_id），原全额退款调用保持向后兼容。如遇网关超时请勿盲目重试，调用对账查询接口确认终态。';
-        } else if (text.includes('状态机')) {
-          reply = '部分退款状态机关键边界：\n• 可退前置态：已支付 / 已完成，且可退余额 > 0\n• 提交中（Pending）：锁住当前 item 并发操作\n• 未知态（Unknown）：外部支付网关 504 超时必须落库该态，交由对账任务闭环\n• 已退（Refunded）：累加已退金额并触发财务冲正分录';
+      if (actionId === 'clarify') {
+        if (!th.project) {
+          th.project = '66Cafe';
+          th.worktree = 'fix/partial-refund (wt-1)';
+          th.adoptedContext = {
+            rulesCount: 2,
+            skillsCount: 1,
+            checksCount: 2,
+            docs: ['docs/product/refund.md', 'docs/ui/refund-modal.md'],
+            skills: ['tdd'],
+            checks: ['@shadcn/lint', 'order test']
+          };
         }
-        chat.messages.push({ role: 'assistant', model: `${state.composer.provider} · ${state.composer.modelId}`, time: 'Now', text: reply });
-        renderGeneralChatView(tab);
-        lucide.createIcons();
-        scroller.scrollTop = scroller.scrollHeight;
-      }, 320);
-    }
-
-    /* ============================================================
-       VIEW 2: 研发流程 (DEV FLOW + UNIFIED RIGHT SURFACE)
-       ============================================================ */
-    function renderDevView(tab) {
-      const th = threadsData[tab.threadId] || threadsData.refund;
-      document.getElementById('dev-provider-pill').textContent = `${state.composer.provider} · ${state.composer.modelId}`;
-
-      const stageAccept = document.getElementById('dev-stage-accept');
-      stageAccept.className = state.reviewApproved ? 'txt-sage font-medium' : 'txt-muted';
-      stageAccept.textContent = state.reviewApproved ? '✓ 验收' : '验收';
-
-      // Right Surface Visibility & Width
-      const surfacePanel = document.getElementById('dev-right-surface');
-      const splitter = document.getElementById('dev-surface-splitter');
-      surfacePanel.classList.toggle('hidden', !state.rightSurfaceOpen);
-      if (splitter) splitter.classList.toggle('hidden', !state.rightSurfaceOpen);
-      surfacePanel.style.width = `${state.rightSurfaceWidth}px`;
-      if (state.rightSurfaceOpen) renderRightSurface();
-
-      // Messages Stream (Orca Style)
-      const streamEl = document.getElementById('dev-stream-content');
-      streamEl.innerHTML = th.messages.map(m => {
-        if (m.role === 'user') {
-          const pills = m.pills && m.pills.length
-            ? `<div class="flex items-center gap-1.5 flex-wrap mb-1 font-mono-code text-[11px]">${m.pills.map(p => `<span class="px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary">${escapeHtml(p)}</span>`).join('')}</div>`
-            : '';
-          return `
-            <div class="space-y-1">
-              <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
-              ${pills}
-              <p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
-            </div>`;
+        th.status = 'decision';
+        th.messages.push({
+          role: 'agent',
+          worked: '3s',
+          steps: [{ action: 'Read', target: 'docs/product/refund.md', meta: '2 boundaries', surface: 'docs' }],
+          text: '以下 2 个边界需要确认后再落库：',
+          showDecision: true
+        });
+        renderAll();
+        const scroller = document.getElementById('thread-scroll');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      } else if (actionId === 'prototype') {
+        th.project = '66Cafe';
+        th.worktree = 'fix/partial-refund (wt-1)';
+        th.viewLayout = 'canvas';
+        if (!th.adoptedContext) {
+          th.adoptedContext = {
+            rulesCount: 2,
+            skillsCount: 1,
+            checksCount: 2,
+            docs: ['docs/ui/refund-modal.md', 'ui-design/DESIGN.md'],
+            skills: ['unslop'],
+            checks: ['@shadcn/lint', 'order test']
+          };
         }
-
-        const stepsHtml = m.steps && m.steps.length ? `
-          <div class="space-y-1">
-            <button type="button" onclick="toggleTimeline()" class="flex items-center gap-1 font-mono-code text-[11.5px] txt-muted hover:txt-secondary silky">
-              <span>Worked for ${m.worked}</span>
-              <i data-lucide="${state.timelineExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3"></i>
-            </button>
-            <div class="${state.timelineExpanded ? '' : 'hidden'} space-y-1 pl-0.5 font-mono-code text-[11.5px] txt-secondary">
-              ${m.steps.map(s => `
-                <button type="button" onclick="openSurfaceFromStep('${s.surface}', '${s.file || ''}')" class="w-full flex items-center justify-between py-0.5 hover:txt-primary silky text-left">
-                  <span class="flex items-center gap-2 min-w-0">
-                    <span class="txt-muted">${s.action}</span>
-                    <span class="txt-primary truncate">${escapeHtml(s.target)}</span>
-                  </span>
-                  ${s.diff
-                    ? `<span class="shrink-0"><span class="txt-sage">${s.diff.split(' ')[0]}</span> <span class="txt-danger ml-1">${s.diff.split(' ')[1]}</span></span>`
-                    : `<span class="txt-muted shrink-0">${escapeHtml(s.meta || '')}</span>`}
-                </button>`).join('')}
-            </div>
-          </div>` : '';
-
-        return `
-          <div class="space-y-3">
-            ${stepsHtml}
-            <p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>
-            ${m.showDecision ? buildDevDecisionCard() : ''}
-            ${m.showEvidence ? buildDevEvidenceCard() : ''}
-          </div>`;
-      }).join('');
-
-      renderUnifiedComposer('dev', tab);
+        th.messages.push({
+          role: 'agent',
+          worked: '7s',
+          steps: [
+            { action: 'Read', target: 'docs/ui/refund-modal.md', meta: 'DESIGN.md', surface: 'docs' },
+            { action: 'Edited', target: 'RefundModal.tsx', diff: '+86 -12' },
+            { action: 'Ran', target: '@shadcn/lint', meta: state.uiuxLintViolations ? `${state.uiuxLintViolations} violation` : '0 violations', tone: state.uiuxLintViolations ? 'amber' : 'sage' }
+          ],
+          text: `已原地展开画布并加载 RefundModal.tsx #r${state.uiuxRevision}。`
+        });
+        renderAll();
+        const scroller = document.getElementById('thread-scroll');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      } else if (actionId === 'implement-now') {
+        if (!th.project) {
+          th.project = '66Cafe';
+          th.worktree = 'fix/partial-refund (wt-1)';
+        }
+        th.viewLayout = 'chat';
+        th.status = 'review';
+        th.messages.push({
+          role: 'agent',
+          worked: '18s',
+          steps: [
+            { action: 'Edited', target: 'src/order/RefundService.cs', diff: '+14 -2', surface: 'diff', file: 'RefundService.cs' },
+            { action: 'Edited', target: 'apps/web/RefundModal.tsx', diff: '+22 -4', surface: 'diff', file: 'RefundService.cs' },
+            { action: 'Ran', target: 'pnpm --filter @66cafe/order test', meta: '14/14 passed', tone: 'sage', surface: 'terminal' }
+          ],
+          text: '已完成部分退款与超额拦截实现并回归全部单测，请核对验收证据：',
+          showEvidence: true
+        });
+        renderAll();
+        const scroller = document.getElementById('thread-scroll');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      } else if (actionId === 'handoff-new-thread') {
+        createDevThreadFromContext('退款审核弹窗接入实现', '@RefundModal.tsx · Lint 0');
+      }
     }
 
     function buildDevDecisionCard() {
@@ -2834,10 +3230,13 @@
               <span class="font-sans font-medium txt-primary">财务对账单测与规则更新</span>
               <span class="txt-sage">14/14 单测通过</span>
               <span class="txt-muted">·</span>
+              <span class="txt-sage">Design Lint: 0 violations</span>
+              <span class="txt-muted">·</span>
               <button onclick="openRightSurface('uiux')" class="txt-secondary hover:txt-primary silky">Playwright 截图 (2)</button>
               <span class="txt-muted">·</span>
               ${ruleBtn}
             </div>
+            <span class="font-mono-code text-[10.5px] txt-muted shrink-0">wt-1 @ uncommitted</span>
           </div>
 
           <div class="${state.ruleDiffExpanded && !state.ruleReverted ? '' : 'hidden'} rounded bg-canvas border border-h p-2 font-mono-code text-[11px] space-y-0.5 leading-4">
@@ -2859,58 +3258,157 @@
     function toggleTimeline() {
       state.timelineExpanded = !state.timelineExpanded;
       const tab = getActiveTab();
-      if (tab.type === 'dev') renderDevView(tab);
+      if (tab && tab.type === 'thread') renderThreadView(tab);
       lucide.createIcons();
     }
 
     function removeDevPill(idx) {
       const tab = getActiveTab();
-      if (tab.type !== 'dev') return;
+      if (!tab || tab.type !== 'thread') return;
       const th = threadsData[tab.threadId];
       if (!th) return;
       th.pills.splice(idx, 1);
-      renderUnifiedComposer('dev', tab);
+      renderUnifiedComposer('thread', tab);
       lucide.createIcons();
     }
 
-    function sendDevMessage() {
+    function sendThreadMessage() {
       const tab = getActiveTab();
-      if (tab.type !== 'dev') return;
+      if (!tab || tab.type !== 'thread') return;
       const th = threadsData[tab.threadId];
-      const input = document.getElementById('dev-composer-input');
-      const text = input ? input.value.trim() : '';
-      const atts = getTabAttachments(tab.id).map(a => `📎 ${a.name}`);
-      if ((!text && !atts.length) || !th) return;
+      if (!th) return;
 
-      const pills = [...(th.pills || []), ...atts];
-      th.messages.push({ role: 'user', time: 'Now', text: text || '（已附加文件）', pills });
+      const input = document.getElementById('thread-composer-input');
+      const text = input ? input.value.trim() : '';
+      const isCanvas = th.viewLayout === 'canvas';
+      const node = isCanvas && state.selectedDomNode ? { ...state.selectedDomNode } : null;
+      const components = isCanvas ? [...state.uiuxComponentPills] : [];
+      const openPins = isCanvas ? state.uiuxPins.filter(p => p.status === 'open') : [];
+      const pins = openPins.map(p => ({ ...p }));
+      const atts = [...getTabAttachments(tab.id)];
+      const pills = [...(th.pills || [])];
+
+      if (!text && !atts.length && !components.length && !pins.length && !pills.length) return;
+
+      const wasBlank = th.messages.length === 0;
+      if (wasBlank && th.title === '新对话' && text) {
+        th.title = text.length > 16 ? text.slice(0, 16) + '…' : text;
+        tab.title = th.title;
+      }
+
+      th.messages.push({
+        role: 'user',
+        time: 'Now',
+        node,
+        components,
+        pins,
+        pills,
+        attachments: atts,
+        text: text || (atts.length ? '（已附加文件）' : '')
+      });
+
+      if (input) input.value = '';
       th.pills = [];
       state.drafts[tab.id] = '';
       state.attachments[tab.id] = [];
-      renderDevView(tab);
-      lucide.createIcons();
 
-      const scroller = document.getElementById('dev-scroll');
-      scroller.scrollTop = scroller.scrollHeight;
+      if (isCanvas) {
+        state.uiuxComponentPills = [];
+        openPins.forEach(p => {
+          p.status = 'resolved';
+          p.revision = state.uiuxRevision + 1;
+        });
+        state.uiuxPendingPin = null;
+        state.uiuxActivePinId = null;
+      }
+
+      renderAll();
+      const scroller = document.getElementById('thread-scroll');
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
 
       setTimeout(() => {
-        th.messages.push({
-          role: 'agent',
-          worked: '12s',
-          steps: [
-            { action: 'Edited', target: 'src/order/RefundService.cs', diff: '+6 -1', surface: 'diff', file: 'RefundService.cs' },
-            { action: 'Ran', target: 'pnpm --filter @66cafe/order test', meta: '14/14 passed', surface: 'terminal' }
-          ],
-          text: '已按指示完成调整并回归全部单测，可在右侧 Diff 面板审查最新行级变更。'
-        });
-        renderDevView(tab);
-        lucide.createIcons();
-        scroller.scrollTop = scroller.scrollHeight;
-      }, 360);
+        if (isCanvas) {
+          if (node) {
+            if (node.elId === 'dom-submit') {
+              state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
+            } else if (node.elId === 'dom-amount') {
+              state.uiPreview.inputHelper = 'verified';
+              state.uiPreview.amountHint = '可退余额 ¥128.00 · 已校验';
+              state.uiPreview.amountHintVerified = true;
+            } else if (node.elId === 'dom-idempotency') {
+              state.uiPreview.idemTitle = '复合幂等键保护已启用（防双击提交）';
+            } else if (node.elId === 'dom-ledger-toggle') {
+              state.uiPreview.ledgerSyncOn = !state.uiPreview.ledgerSyncOn;
+            }
+          } else {
+            state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
+          }
+          state.uiuxRevision += 1;
+          if (!state.uiuxRevisionHistory.includes(state.uiuxRevision)) {
+            state.uiuxRevisionHistory.unshift(state.uiuxRevision);
+          }
+          state.uiuxCommittedPreview = { ...state.uiPreview };
+          state.uiuxPropsDirty = false;
+          const lintMeta = state.uiuxLintViolations === 0 ? '0 violations' : `${state.uiuxLintViolations} violation`;
+          const lintTone = state.uiuxLintViolations === 0 ? 'sage' : 'amber';
+          const diffStr = pins.length ? `+${4 + pins.length * 2} -${pins.length + 1}` : '+5 -2';
+          th.messages.push({
+            role: 'agent',
+            worked: '6s',
+            steps: [
+              { action: 'Edited', target: 'RefundModal.tsx', diff: diffStr },
+              { action: 'Ran', target: '@shadcn/lint', meta: lintMeta, tone: lintTone }
+            ],
+            text: pins.length
+              ? `已处理 ${pins.length} 条批注并更新至 Revision #r${state.uiuxRevision}。`
+              : `已更新 RefundModal.tsx 至 Revision #r${state.uiuxRevision}。`
+          });
+        } else if (text.includes('退款') || text.includes('弹窗') || text.includes('66Cafe')) {
+          th.messages.push({
+            role: 'agent',
+            worked: '8s',
+            steps: [
+              { action: 'Read', target: 'docs/product/refund.md', meta: 'Coffee.Order', surface: 'docs' },
+              { action: 'Read', target: 'docs/ui/refund-modal.md', meta: 'DESIGN.md', surface: 'docs' }
+            ],
+            text: '已核对 66Cafe 退款规则与弹窗规范。多次部分退款涉及复合幂等键选型与超额拦截态，下一步可以直接推进：',
+            nextActions: [
+              { id: 'clarify', label: '先澄清 2 个边界', primary: true },
+              { id: 'prototype', label: '先画弹窗原型' },
+              { id: 'implement-now', label: '直接改代码并跑单测' }
+            ]
+          });
+        } else if (text.includes('SQLite')) {
+          th.messages.push({
+            role: 'agent',
+            worked: '4s',
+            steps: [],
+            text: 'SQLite WAL vs PostgreSQL 并发写入核心差异：\n1. SQLite WAL 支持多读单写（本机延迟 <1ms，零运维），适合本地单 Host 控制面与 FTS5 检索。\n2. PostgreSQL 支持行级锁与多连接并发写入，适合多租户 ToB 生产账本。'
+          });
+        } else {
+          th.messages.push({
+            role: 'agent',
+            worked: '12s',
+            steps: th.project ? [
+              { action: 'Edited', target: 'src/order/RefundService.cs', diff: '+6 -1', surface: 'diff', file: 'RefundService.cs' },
+              { action: 'Ran', target: 'pnpm --filter @66cafe/order test', meta: '14/14 passed', tone: 'sage', surface: 'terminal' }
+            ] : [],
+            text: th.project
+              ? '已按指示完成调整并回归全部单测，可在右侧 Diff 面板审查最新行级变更。'
+              : '已收到。需要绑定项目代码或直接展开原型画布时，可随时通过顶部上下文条切换。'
+          });
+        }
+        renderAll();
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      }, 320);
     }
 
-    /* Dev Flow Unified Right Surface */
+    /* Unified Right Surface */
     function openRightSurface(name) {
+      const tab = getActiveTab();
+      if (tab && tab.type === 'thread' && threadsData[tab.threadId]) {
+        threadsData[tab.threadId].viewLayout = 'chat';
+      }
       state.rightSurfaceOpen = true;
       state.rightSurface = name;
       renderAll();
@@ -2923,8 +3421,14 @@
 
     function toggleRightPanelContext() {
       const tab = getActiveTab();
-      if (tab.type === 'dev') {
-        state.rightSurfaceOpen = !state.rightSurfaceOpen;
+      if (tab.type === 'thread') {
+        const th = threadsData[tab.threadId];
+        if (th && th.viewLayout === 'canvas') {
+          th.viewLayout = 'chat';
+          state.rightSurfaceOpen = true;
+        } else {
+          state.rightSurfaceOpen = !state.rightSurfaceOpen;
+        }
         renderAll();
       } else if (tab.type === 'pm') {
         togglePmNeedsColumn();
@@ -3101,23 +3605,38 @@
       { name: 'Badge', variants: 3 }
     ];
 
+    function isActiveThreadCanvas() {
+      const tab = getActiveTab();
+      if (!tab || tab.type !== 'thread') return false;
+      const th = threadsData[tab.threadId];
+      return !!(th && th.viewLayout === 'canvas');
+    }
+
+    function renderUiuxView(tab) {
+      renderThreadView(tab || getActiveTab());
+    }
+
     function toggleUiuxSplitMode() {
       const tab = getActiveTab();
-      if (tab.type !== 'uiux') {
-        openEntry('uiux');
+      if (!tab || tab.type !== 'thread') {
+        openThreadTab('modal-proto', null, 'canvas');
+        return;
+      }
+      const th = threadsData[tab.threadId];
+      if (!th || th.viewLayout !== 'canvas') {
+        setThreadViewLayout('canvas');
         return;
       }
       state.uiuxSplitMode = state.uiuxSplitMode === 'vertical' ? 'horizontal' : 'vertical';
-      renderUiuxView(tab);
+      renderThreadView(tab);
       renderTabs();
       lucide.createIcons();
-      showToast(state.uiuxSplitMode === 'vertical' ? 'UI/UX：上下分屏 (58% / 42%)' : 'UI/UX：左右分屏');
+      showToast(state.uiuxSplitMode === 'vertical' ? '画布：上下分屏 (58% / 42%)' : '画布：左右分屏');
     }
 
     function toggleUiuxDrawer() {
       state.uiuxDrawerOpen = !state.uiuxDrawerOpen;
-      const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(getActiveTab());
       lucide.createIcons();
     }
 
@@ -3156,20 +3675,20 @@
         state.uiuxComponentPills.push(name);
       }
       const tab = getActiveTab();
-      if (tab.type === 'uiux') {
+      if (isActiveThreadCanvas()) {
         renderUiuxDrawerList();
-        renderUnifiedComposer('uiux', tab);
+        renderUnifiedComposer('thread', tab);
         lucide.createIcons();
-        document.getElementById('uiux-composer-input')?.focus();
+        document.getElementById('thread-composer-input')?.focus();
       }
     }
 
     function removeUiuxComponentPill(idx) {
       state.uiuxComponentPills.splice(idx, 1);
       const tab = getActiveTab();
-      if (tab.type === 'uiux') {
+      if (isActiveThreadCanvas()) {
         renderUiuxDrawerList();
-        renderUnifiedComposer('uiux', tab);
+        renderUnifiedComposer('thread', tab);
         lucide.createIcons();
       }
     }
@@ -3180,8 +3699,7 @@
       state.uiuxHighlightComponent = name;
       state.uiuxPendingPin = null;
       state.uiuxActivePinId = null;
-      const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(getActiveTab());
       lucide.createIcons();
       const card = document.getElementById(`sb-card-${name}`);
       if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -3192,8 +3710,7 @@
       state.uiuxPendingPin = null;
       state.uiuxActivePinId = null;
       if (mode !== 'storybook') state.uiuxHighlightComponent = null;
-      const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(getActiveTab());
       lucide.createIcons();
     }
 
@@ -3201,15 +3718,13 @@
       state.uiuxInteractMode = mode;
       state.uiuxPendingPin = null;
       state.uiuxActivePinId = null;
-      const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(getActiveTab());
       lucide.createIcons();
     }
 
     function setUiuxProtoState(protoState) {
       state.uiuxProtoState = protoState;
-      const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(getActiveTab());
       lucide.createIcons();
     }
 
@@ -3219,8 +3734,7 @@
         state.uiuxInteractMode = 'inspect';
         state.uiuxLintFocus = true;
         state.selectedDomNode = { compTag: '<Button>', source: 'RefundModal.tsx:86', elId: 'dom-submit' };
-        const tab = getActiveTab();
-        if (tab.type === 'uiux') renderUiuxView(tab);
+        if (isActiveThreadCanvas()) renderThreadView(getActiveTab());
         lucide.createIcons();
       } else {
         showToast('@shadcn/lint · 0 violations');
@@ -3242,12 +3756,47 @@
           { action: 'Edited', target: 'RefundModal.tsx', diff: '+1 -1' },
           { action: 'Ran', target: '@shadcn/lint', meta: '0 violations', tone: 'sage' }
         ],
-        text: ''
+        text: 'RefundModal.tsx 已通过 @shadcn/lint (0 violations)，可选择下一步实现方式：',
+        nextActions: [
+          { id: 'implement-now', label: '在当前对话直接实现', primary: true },
+          { id: 'handoff-new-thread', label: '携定稿开新线程实现 (wt-1)' }
+        ]
       });
-      if (tab.type === 'uiux') renderUiuxView(tab);
-      lucide.createIcons();
-      const scroller = document.getElementById('uiux-scroll');
+      renderAll();
+      const scroller = document.getElementById('thread-scroll');
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    function toggleUiuxRevMenu(e) {
+      if (e) e.stopPropagation();
+      const willOpen = !state.uiuxRevMenuOpen;
+      closeThreadMenus();
+      if (!willOpen) return;
+      state.uiuxRevMenuOpen = true;
+      const menu = document.getElementById('uiux-rev-menu');
+      const btn = document.getElementById('uiux-rev-btn');
+      if (!menu) return;
+      menu.innerHTML = state.uiuxRevisionHistory.map(r => `
+        <button type="button" role="menuitem" onclick="selectUiuxRevision(${r})" class="w-full px-2 py-1.5 rounded flex items-center justify-between gap-2 text-left font-mono-code text-[11px] silky ${r === state.uiuxRevision ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
+          <span>Revision #r${r}</span>
+          ${r === state.uiuxRevision ? '<span class="txt-sage">当前</span>' : ''}
+        </button>`).join('') + `
+        <hr class="my-1 border-h" />
+        <button type="button" role="menuitem" onclick="saveUiuxSnapshot()" class="w-full px-2 py-1.5 rounded flex items-center gap-1.5 text-left text-[11.5px] txt-primary hover-surface silky">
+          <i data-lucide="camera" class="w-3 h-3 txt-muted"></i>
+          <span>保存当前快照</span>
+        </button>`;
+      menu.classList.remove('hidden');
+      btn?.setAttribute('aria-expanded', 'true');
+      lucide.createIcons();
+    }
+
+    function selectUiuxRevision(rev) {
+      state.uiuxRevision = rev;
+      closeThreadMenus();
+      if (isActiveThreadCanvas()) renderCanvasPane();
+      lucide.createIcons();
+      showToast(`已切换至 Revision #r${rev}`);
     }
 
     function handoffUiuxToDev() {
@@ -3259,27 +3808,7 @@
       createDevThreadFromContext('退款审核弹窗接入实现', '@RefundModal.tsx · Lint 0');
     }
 
-    function renderUiuxView(tab) {
-      const th = threadsData[tab.threadId] || threadsData['modal-proto'];
-
-      // Split orientation
-      const viewEl = document.getElementById('view-uiux');
-      const previewPane = document.getElementById('uiux-preview-pane');
-      const splitter = document.getElementById('uiux-splitter');
-      const isVertical = state.uiuxSplitMode === 'vertical';
-
-      viewEl.classList.toggle('flex-col', isVertical);
-      viewEl.classList.toggle('flex-row', !isVertical);
-      if (isVertical) {
-        previewPane.style.height = `${state.uiuxSplitRatio}%`;
-        previewPane.style.width = '';
-        splitter.className = 'splitter-h shrink-0';
-      } else {
-        previewPane.style.width = `${state.uiuxSplitRatio}%`;
-        previewPane.style.height = '';
-        splitter.className = 'splitter-v shrink-0 border-l border-h';
-      }
-
+    function renderCanvasPane() {
       // Toolbar: Left drawer toggle
       const drawerBtn = document.getElementById('uiux-drawer-toggle');
       if (drawerBtn) {
@@ -3298,13 +3827,17 @@
         }
       });
 
-      // Toolbar: Target meta
+      // Toolbar: Target meta + merged #r4 ▾ snapshot dropdown
       const targetMeta = document.getElementById('uiux-target-meta');
       if (targetMeta) {
         if (state.uiuxSourceMode === 'prototype') {
           targetMeta.innerHTML = `
             <span class="font-mono-code text-[11px] txt-primary truncate">RefundModal.tsx</span>
-            <span class="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary shrink-0">Revision #r${state.uiuxRevision}</span>`;
+            <button type="button" id="uiux-rev-btn" onclick="toggleUiuxRevMenu(event)" aria-haspopup="menu" aria-expanded="${state.uiuxRevMenuOpen ? 'true' : 'false'}" class="inline-flex items-center gap-1 font-mono-code text-[10.5px] h-[23px] px-1.5 rounded bg-subtle border border-h hover:border-s txt-secondary hover:txt-primary shrink-0 silky">
+              <span>#r${state.uiuxRevision}</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 txt-muted"></i>
+            </button>
+            <div id="uiux-rev-menu" role="menu" aria-labelledby="uiux-rev-btn" class="${state.uiuxRevMenuOpen ? '' : 'hidden'} wb-popover absolute right-0 top-[27px] w-[168px] p-1 z-40 text-[12px]"></div>`;
         } else if (state.uiuxSourceMode === 'storybook') {
           targetMeta.innerHTML = `<span class="font-mono-code text-[11px] txt-secondary truncate">Storybook · ${uiuxComponentsCatalog.length} components</span>`;
         } else {
@@ -3334,7 +3867,7 @@
         state.uiuxCommittedPreview = { ...state.uiPreview };
       }
 
-      // Toolbar: Interact mode & Viewport
+      // Canvas Floating Top-Right: Interact mode & Viewport
       ['inspect', 'pin'].forEach(m => {
         const el = document.getElementById(`uiux-mode-${m}`);
         if (el) {
@@ -3343,12 +3876,18 @@
             : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
         }
       });
-      document.getElementById('uiux-vp-desktop').className = state.uiuxViewport === 'desktop'
-        ? 'px-2 py-0.5 rounded active-surface txt-primary silky'
-        : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
-      document.getElementById('uiux-vp-mobile').className = state.uiuxViewport === 'mobile'
-        ? 'px-2 py-0.5 rounded active-surface txt-primary silky'
-        : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
+      const vpDesktop = document.getElementById('uiux-vp-desktop');
+      const vpMobile = document.getElementById('uiux-vp-mobile');
+      if (vpDesktop) {
+        vpDesktop.className = state.uiuxViewport === 'desktop'
+          ? 'px-2 py-0.5 rounded active-surface txt-primary silky'
+          : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
+      }
+      if (vpMobile) {
+        vpMobile.className = state.uiuxViewport === 'mobile'
+          ? 'px-2 py-0.5 rounded active-surface txt-primary silky'
+          : 'px-2 py-0.5 rounded txt-muted hover:txt-primary silky';
+      }
 
       // Left Drawer
       const drawerEl = document.getElementById('uiux-component-drawer');
@@ -3372,12 +3911,6 @@
 
       // Right Token-Constrained Inspector Rail
       renderUiuxInspectorRail();
-
-      // Bottom Chat Stream (Orca-style timeline)
-      renderUiuxStream(th);
-
-      // Unified Composer
-      renderUnifiedComposer('uiux', tab);
     }
 
     function renderUiuxStream(th) {
@@ -3633,7 +4166,7 @@
       state.uiuxPendingPin = { x, y, target };
       state.uiuxActivePinId = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
       setTimeout(() => document.getElementById('uiux-pin-input')?.focus(), 10);
     }
@@ -3667,7 +4200,7 @@
       state.uiuxPinFilter = 'open';
       state.uiuxPendingPin = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -3675,7 +4208,7 @@
       state.uiuxPinFilter = filter;
       state.uiuxActivePinId = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -3686,14 +4219,14 @@
       pin.status = pin.status === 'resolved' ? 'open' : 'resolved';
       if (state.uiuxActivePinId === id) state.uiuxActivePinId = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
     function cancelUiuxPendingPin() {
       state.uiuxPendingPin = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -3702,7 +4235,7 @@
       state.uiuxActivePinId = state.uiuxActivePinId === id ? null : id;
       state.uiuxPendingPin = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -3711,7 +4244,7 @@
       state.uiuxPins = state.uiuxPins.filter(p => p.id !== id);
       if (state.uiuxActivePinId === id) state.uiuxActivePinId = null;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
     function buildUiuxStorybookStage() {
@@ -4110,7 +4643,7 @@
       }
       state.uiuxPropsDirty = getUiuxDirtyCount() > 0;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -4133,7 +4666,7 @@
       }
       state.uiuxPropsDirty = false;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -4151,20 +4684,27 @@
         text: `Updated ${compTag} props in RefundModal.tsx`,
         lintCount: state.uiuxLintViolations
       });
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
-      const scroller = document.getElementById('uiux-scroll');
+      const scroller = document.getElementById('thread-scroll');
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     }
 
     function setUiuxViewport(vp) {
       state.uiuxViewport = vp;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
     function saveUiuxSnapshot() {
+      state.uiuxRevision += 1;
+      if (!state.uiuxRevisionHistory.includes(state.uiuxRevision)) {
+        state.uiuxRevisionHistory.unshift(state.uiuxRevision);
+      }
+      closeThreadMenus();
+      if (isActiveThreadCanvas()) renderCanvasPane();
+      lucide.createIcons();
       showToast(`已保存快照 Revision #r${state.uiuxRevision} · RefundModal.tsx`);
     }
 
@@ -4174,7 +4714,7 @@
       state.selectedDomNode = { compTag, source, elId };
       if (elId !== 'dom-submit') state.uiuxLintFocus = false;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -4182,7 +4722,7 @@
       state.selectedDomNode = null;
       state.uiuxLintFocus = false;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
@@ -4191,92 +4731,12 @@
       state.uiPreview.ledgerSyncOn = !state.uiPreview.ledgerSyncOn;
       state.uiuxPropsDirty = true;
       const tab = getActiveTab();
-      if (tab.type === 'uiux') renderUiuxView(tab);
+      if (isActiveThreadCanvas()) renderThreadView(tab);
       lucide.createIcons();
     }
 
     function sendUiuxFeedback() {
-      const tab = getActiveTab();
-      if (tab.type !== 'uiux') return;
-      const th = threadsData[tab.threadId] || threadsData['modal-proto'];
-      const input = document.getElementById('uiux-composer-input');
-      const text = input ? input.value.trim() : '';
-      const node = state.selectedDomNode ? { ...state.selectedDomNode } : null;
-      const components = [...state.uiuxComponentPills];
-      const openPins = state.uiuxPins.filter(p => p.status === 'open');
-      const pins = openPins.map(p => ({ ...p }));
-      const atts = [...getTabAttachments(tab.id)];
-
-      if (!text && !components.length && !pins.length && !atts.length) return;
-
-      th.messages.push({
-        role: 'user',
-        time: 'Now',
-        node,
-        components,
-        pins,
-        text
-      });
-
-      if (input) input.value = '';
-      state.drafts[tab.id] = '';
-      state.attachments[tab.id] = [];
-      state.uiuxComponentPills = [];
-      openPins.forEach(p => {
-        p.status = 'resolved';
-        p.revision = state.uiuxRevision + 1;
-      });
-      state.uiuxPendingPin = null;
-      state.uiuxActivePinId = null;
-
-      renderUiuxView(tab);
-      lucide.createIcons();
-
-      const scroller = document.getElementById('uiux-scroll');
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-
-      setTimeout(() => {
-        if (node) {
-          if (node.elId === 'dom-submit') {
-            state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
-          } else if (node.elId === 'dom-amount') {
-            state.uiPreview.inputHelper = 'verified';
-            state.uiPreview.amountHint = '可退余额 ¥128.00 · 已校验';
-            state.uiPreview.amountHintVerified = true;
-          } else if (node.elId === 'dom-idempotency') {
-            state.uiPreview.idemTitle = '复合幂等键保护已启用（防双击提交）';
-          } else if (node.elId === 'dom-ledger-toggle') {
-            state.uiPreview.ledgerSyncOn = !state.uiPreview.ledgerSyncOn;
-          }
-        } else if (pins.length) {
-          state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
-        } else {
-          state.uiPreview.submitLabel = `确认退款 ¥${state.uiPreview.amountValue}`;
-        }
-
-        state.uiuxRevision += 1;
-        state.uiuxCommittedPreview = { ...state.uiPreview };
-        state.uiuxPropsDirty = false;
-        const lintMeta = state.uiuxLintViolations === 0 ? '0 violations' : `${state.uiuxLintViolations} violation`;
-        const lintTone = state.uiuxLintViolations === 0 ? 'sage' : 'amber';
-        const diffStr = pins.length ? `+${4 + pins.length * 2} -${pins.length + 1}` : '+5 -2';
-
-        th.messages.push({
-          role: 'agent',
-          worked: '6s',
-          steps: [
-            { action: 'Edited', target: 'RefundModal.tsx', diff: diffStr },
-            { action: 'Ran', target: '@shadcn/lint', meta: lintMeta, tone: lintTone }
-          ],
-          text: pins.length
-            ? `已处理 ${pins.length} 条批注并更新至 Revision #r${state.uiuxRevision}。`
-            : `已更新 RefundModal.tsx 至 Revision #r${state.uiuxRevision}。`
-        });
-
-        renderUiuxView(tab);
-        lucide.createIcons();
-        if (scroller) scroller.scrollTop = scroller.scrollHeight;
-      }, 320);
+      sendThreadMessage();
     }
 
     /* ============================================================
@@ -5054,7 +5514,7 @@
        ============================================================ */
     function toggleSidebar() {
       state.sidebarOpen = !state.sidebarOpen;
-      document.getElementById('global-sidebar').classList.toggle('hidden', !state.sidebarOpen);
+      document.getElementById('sidebar-context-panel')?.classList.toggle('hidden', !state.sidebarOpen);
     }
 
     function onSidebarSearch(val) {
@@ -5148,18 +5608,21 @@
       if (chev) chev.setAttribute('data-lucide', state.workingOpen ? 'chevron-down' : 'chevron-right');
       listEl.classList.toggle('hidden', !state.workingOpen);
 
-      listEl.innerHTML = workingThreads.map(th => `
-        <button type="button" onclick="openThreadTab('${th.id}')" class="w-full px-2 py-1.5 rounded-md border border-h bg-canvas/80 hover-surface text-left space-y-0.5 silky">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="font-mono-code text-[10.5px] txt-secondary truncate">66Cafe</span>
-            <span class="flex items-center gap-1 font-mono-code text-[10px] ${th.status === 'running' ? 'txt-sage' : 'txt-amber'} shrink-0">
-              <span class="w-1.5 h-1.5 rounded-full ${th.status === 'running' ? 'dot-pulse' : ''}" style="background:${th.status === 'running' ? 'var(--accent-sage)' : 'var(--accent-amber)'};"></span>
-              <span>${th.status === 'running' ? 'Working' : '待决策'}</span>
-            </span>
-          </div>
-          <div class="text-[12px] txt-primary truncate">${escapeHtml(th.title)}</div>
-          <div class="font-mono-code text-[10px] txt-muted truncate">fix/partial-refund · ${th.provider}</div>
-        </button>`).join('');
+      listEl.innerHTML = workingThreads.map(th => {
+        const branchClean = th.worktree ? th.worktree.replace(/\s*\(.*\)/, '') : '无分支';
+        return `
+          <button type="button" onclick="openThreadTab('${th.id}')" class="w-full px-2.5 py-2 rounded-md border border-h bg-canvas/80 hover-surface text-left space-y-0.5 silky">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="font-mono-code text-[10.5px] txt-secondary truncate">${escapeHtml(th.project || '通用')}</span>
+              <span class="flex items-center gap-1 font-mono-code text-[10px] ${th.status === 'running' ? 'txt-sage' : 'txt-amber'} shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full ${th.status === 'running' ? 'dot-pulse' : ''}" style="background:${th.status === 'running' ? 'var(--accent-sage)' : 'var(--accent-amber)'};"></span>
+                <span>${th.status === 'running' ? 'Working' : '待决策'}</span>
+              </span>
+            </div>
+            <div class="text-[12px] txt-primary truncate">${escapeHtml(th.title)}</div>
+            <div class="font-mono-code text-[10px] txt-muted truncate">${escapeHtml(branchClean)} · ${escapeHtml(th.provider)}</div>
+          </button>`;
+      }).join('');
     }
 
     /* Pull Requests View (T3 Style) */
@@ -5573,8 +6036,8 @@
       const items = [
         ...Object.values(threadsData).map(th => ({
           label: th.title,
-          meta: `${th.mode === 'uiux' ? 'UI/UX' : '研发'} · ${th.provider}`,
-          icon: th.mode === 'uiux' ? 'layout-template' : 'code-2',
+          meta: `${th.project || '未绑定'} · ${th.provider}`,
+          icon: th.viewLayout === 'canvas' ? 'layout-template' : 'message-square',
           run: () => openThreadTab(th.id)
         })),
         ...Object.values(kbDocs).map(d => ({
@@ -5584,7 +6047,7 @@
           run: () => openKbDocTab(d.id)
         })),
         { label: '打开项目与待办', meta: '全局资产', icon: 'inbox', run: () => openEntry('pm') },
-        { label: '新建普通对话', meta: '执行工作台', icon: 'message-square', run: () => createNewGeneralChatTab() },
+        { label: '新建对话', meta: '线程', icon: 'plus', run: () => createNewThreadTab() },
         { label: '切换暗色 / 浅色主题', meta: '外观', icon: 'sun', run: () => toggleTheme() }
       ];
       return items.filter(it => !q || it.label.toLowerCase().includes(q) || it.meta.toLowerCase().includes(q)).slice(0, 10);
@@ -5646,9 +6109,9 @@
       }
     }
 
-    /* Draggable Splitters (Dev Right Surface + UI/UX Split) */
+    /* Draggable Splitters (Thread Right Surface + Canvas Split) */
     function initSplitters() {
-      const surfaceSplitter = document.getElementById('dev-surface-splitter');
+      const surfaceSplitter = document.getElementById('thread-surface-splitter');
       if (surfaceSplitter) {
         surfaceSplitter.addEventListener('mousedown', (e) => {
           e.preventDefault();
@@ -5656,7 +6119,7 @@
           const onMove = (ev) => {
             const nextW = Math.max(320, Math.min(680, window.innerWidth - ev.clientX));
             state.rightSurfaceWidth = nextW;
-            const panel = document.getElementById('dev-right-surface');
+            const panel = document.getElementById('thread-right-surface');
             if (panel) panel.style.width = `${nextW}px`;
           };
           const onUp = () => {
@@ -5674,7 +6137,7 @@
         uiuxSplitter.addEventListener('mousedown', (e) => {
           e.preventDefault();
           uiuxSplitter.classList.add('is-dragging');
-          const viewEl = document.getElementById('view-uiux');
+          const viewEl = document.getElementById('thread-main-area');
           const previewPane = document.getElementById('uiux-preview-pane');
           const rect = viewEl.getBoundingClientRect();
           const onMove = (ev) => {
@@ -5726,6 +6189,11 @@
       if (state.composer.attachPopoverOpen && attPop && !attPop.contains(e.target) && !e.target.closest('[id^="btn-attach-"]')) {
         closeAttachPopover();
       }
+      if (!e.target.closest('#thread-project-menu') && !e.target.closest('#thread-project-btn')
+        && !e.target.closest('#thread-worktree-menu') && !e.target.closest('#thread-worktree-btn')
+        && !e.target.closest('#uiux-rev-menu') && !e.target.closest('#uiux-rev-btn')) {
+        closeThreadMenus();
+      }
       ['cmd-palette', 'usage-modal', 'settings-modal'].forEach(id => {
         const dlg = document.getElementById(id);
         if (dlg && dlg.open && e.target === dlg) dlg.close();
@@ -5737,12 +6205,13 @@
       const mod = e.metaKey || e.ctrlKey;
 
       if (e.key === 'Escape') {
+        if (state.threadProjectMenuOpen || state.threadWorktreeMenuOpen || state.uiuxRevMenuOpen) { closeThreadMenus(); return; }
         if (state.composer.popoverOpen) { closeModelPopover(); return; }
         if (state.composer.attachPopoverOpen) { closeAttachPopover(); return; }
         if (state.composer.trigger.open) { closeTriggerPopover(); return; }
-        if (getActiveTab().type === 'uiux') {
+        if (isActiveThreadCanvas()) {
           if (state.uiuxPendingPin) { cancelUiuxPendingPin(); return; }
-          if (state.uiuxActivePinId !== null) { state.uiuxActivePinId = null; renderUiuxView(getActiveTab()); lucide.createIcons(); return; }
+          if (state.uiuxActivePinId !== null) { state.uiuxActivePinId = null; renderThreadView(getActiveTab()); lucide.createIcons(); return; }
           if (state.selectedDomNode) { clearSelectedDomNode(); return; }
         }
       }
@@ -5753,15 +6222,14 @@
         const favs = modelCatalog.filter(m => m.fav);
         if (favs[idx]) {
           e.preventDefault();
-          const tab = getActiveTab();
-          const mode = (tab.type === 'chat' || tab.type === 'dev' || tab.type === 'uiux') ? tab.type : 'dev';
-          selectComposerModel(favs[idx].id, mode);
+          selectComposerModel(favs[idx].id, 'thread');
           showToast(`已切换模型：${favs[idx].provider} · ${favs[idx].name}`);
           return;
         }
       }
 
       if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); return; }
+      if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); createNewThreadTab(null); return; }
       if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); toggleBottomTerminal(); return; }
       if (mod && e.key === '\\') { e.preventDefault(); toggleRightPanelContext(); return; }
       if (mod && e.key.toLowerCase() === 'k') {
@@ -5773,9 +6241,9 @@
       const tag = document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-      // T3 Surface Shortcuts when in Dev Flow Tab
+      // T3 Surface Shortcuts when in Thread Chat Layout
       const tab = getActiveTab();
-      if (tab.type === 'dev') {
+      if (tab && tab.type === 'thread' && !isActiveThreadCanvas()) {
         const k = e.key.toLowerCase();
         if (k === 'b') openRightSurface('uiux');
         if (k === 'd') openRightSurface('diff');
