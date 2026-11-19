@@ -137,6 +137,20 @@ Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选�
 具体方法依据：[writing-for-agents](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md)、[domain-modeling](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md)、[documentation-and-adrs](https://github.com/addyosmani/agent-skills/blob/main/skills/documentation-and-adrs/SKILL.md)、[brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md)。
 这些是本次研究来源，不是产品运行时锁定版本。
 
+## 规则、方法与检查工具
+
+本轮补充参考按 2026-11-19 查阅；采用范围如下，参考不自动成为依赖或全局门禁。
+
+| 来源 | 采用方式 | 版本与边界 |
+| --- | --- | --- |
+| 项目已有编译器、Lint、测试与 CI | [项目绑定](03-workbench-and-tools.md#项目绑定配置)引用原入口，检查实际接线、范围和输出 | 以项目清单、锁文件及实际工具为准，不复制命令或假造已通过 |
+| [Matt codebase-design](../../.agents/skills/mattpocock/codebase-design/SKILL.md)、[diagnosing-bugs](../../.agents/skills/mattpocock/diagnosing-bugs/SKILL.md) 与 [retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) | 小接口、定位原因、先核对已有检查，再将机械性问题落实到确定性检查 | 本地已安装资产记录实际修订；retro 为方法参考，不据此自动安装或要求每任务复盘 |
+| [Effect 官方 Skills](https://github.com/Effect-TS/skills)与[本地版本查证指引](../../.agents/skills/workloom/resources/sources.md#effect) | 按目标包查证 API 与资源管理方法 | 仅在实际使用 Effect 的 Host 基础设施范围采用；不因上游变化升级项目依赖 |
+| [ESLint no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports) | 简单 JS/TS 导入边界优先复用现有 ESLint 规则 | 复杂模块分组再评估专用插件；静态导入检查不证明运行时权限或业务正确 |
+| [Playwright Tracing](https://playwright.dev/docs/api/class-tracing) | 组合实际断言报告、trace 与必要截图/录屏 | `context.tracing` 记录浏览器操作与网络，不记录 `expect`；正式测试按 Playwright Test 配置采集，保留检查范围 |
+
+规则落实方式与证据模型由 Workloom 正文定义，不从参考项目导入第二套执行循环。选用方法时记录来源和实际修订，查阅日期不等于产品锁定版本；检查结果按[运行契约](02-runtime-and-providers.md#候选检查与证据契约)关联真实候选。
+
 ## 使用证据的边界
 
 原文调查不是安装、兼容性或性能验收。

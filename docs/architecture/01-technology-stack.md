@@ -89,6 +89,14 @@ packages/
 
 运行核心独立负责 Thread 与 Run 调度，不依赖 `rd-core`（遵循 [INV-02](README.md#全局架构公理architectural-invariants)）。文档索引服务横向服务普通模式与工作台并复用成熟解析器；SQLite 派生索引与独有评论、私人记忆采用独立的清理与备份边界（遵循 [INV-03](README.md#全局架构公理architectural-invariants)）。
 
+### 项目检查协议与实现归属
+
+共享 Schema 表达[项目绑定](03-workbench-and-tools.md#项目绑定配置)、本次采用记录、CandidateRef、检查结果与 EvidenceRef。Host 解析配置并复用现有进程、终端和浏览器执行；报告适配器只转换来源格式，不改变结论或权限。工作台负责动作声明与呈现，`rd-core` 仅计算显式研发流程的完成条件。
+
+优先接通项目已有编译器、Lint、测试与 CI，不统一接入项目的语言或构建工具。Workloom 自身先把“Web 不直接执行 Provider”“运行核心不依赖 rd-core”等边界落实到模块接口和适用的依赖检查；再以状态测试、Provider 回放和真实浏览器场景验证恢复与资源释放。规则引用、检查入口与实际证据分开记录，未建立检查不显示为已落实。
+
+当前脚手架（2026-11-19 核对）位于 `apps/desktop` 与 `apps/server`，workspace 尚未包含 `packages/`。根[脚本](../../package.json)已有 `dev`、`typecheck`、`build`，[Desktop](../../apps/desktop/package.json)另有 `lint`；[Server](../../apps/server/package.json)的 `test` 仍是失败占位脚本，不算测试能力。项目绑定解析器尚未实现，不据本节创建可运行配置或空目录。实施时重新核对路径、脚本与版本，按真实消费者提取共享包，不为目录对齐迁移已有代码。
+
 ## 协作编辑选型与边界
 
 UI/UX 工作台首版默认由 Agent 生成可交互 HTML 或修改项目真实前端，人类在预览中点选 DOM 元素、批注并验收快照。文件/Git 源码为真相，不依赖 Yjs 或 `@open-pencil/collab`。复用已有目标契约中的隔离预览与浏览器能力，不表示当前产品已具备 Inspector。
