@@ -581,6 +581,29 @@
               <button id="kb-scope-global" onclick="setKbScope('global')" class="flex-1 py-1 rounded txt-secondary hover:txt-primary silky">全局经验库</button>
             </div>
 
+            <div id="kb-context-row" class="flex items-center gap-1 text-[11px]">
+              <div class="relative flex-1 min-w-0">
+                <button type="button" id="kb-project-btn" onclick="toggleKbProjectMenu(event)" class="w-full h-[25px] px-1.5 rounded bg-canvas border border-h hover:border-s flex items-center justify-between gap-1 txt-primary silky">
+                  <span class="flex items-center gap-1 min-w-0">
+                    <i data-lucide="folder" class="w-3 h-3 txt-muted shrink-0"></i>
+                    <span id="kb-project-label" class="truncate font-medium">66Cafe</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="w-3 h-3 txt-muted shrink-0"></i>
+                </button>
+                <div id="kb-project-menu" class="hidden wb-popover absolute left-0 top-[29px] w-[160px] p-1 z-40 text-[12px]"></div>
+              </div>
+              <div class="relative flex-1 min-w-0">
+                <button type="button" id="kb-worktree-btn" onclick="toggleKbWorktreeMenu(event)" class="w-full h-[25px] px-1.5 rounded bg-canvas border border-h hover:border-s flex items-center justify-between gap-1 font-mono-code txt-secondary hover:txt-primary silky">
+                  <span class="flex items-center gap-1 min-w-0">
+                    <i data-lucide="git-branch" class="w-3 h-3 txt-muted shrink-0"></i>
+                    <span id="kb-worktree-label" class="truncate">wt-1</span>
+                  </span>
+                  <i data-lucide="chevron-down" class="w-3 h-3 txt-muted shrink-0"></i>
+                </button>
+                <div id="kb-worktree-menu" class="hidden wb-popover absolute right-0 top-[29px] w-[248px] p-1 z-40 text-[12px]"></div>
+              </div>
+            </div>
+
             <div class="relative flex items-center">
               <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-2.5 pointer-events-none"></i>
               <input id="kb-search-input" oninput="onKbSearch(this.value)" type="text" placeholder="FTS5 检索..." class="w-full h-[27px] pl-8 pr-2 rounded bg-canvas border border-h text-[12px] txt-primary placeholder:txt-muted silky" />
@@ -777,16 +800,24 @@
         <!-- ======================================================
              VIEW 4: 项目与待办 (MASTER-ACTION LEFT/RIGHT SPLIT)
              ====================================================== -->
-        <section id="view-pm" class="hidden flex-1 min-h-0 overflow-hidden">
+        <section id="view-pm" class="hidden flex-1 min-h-0 overflow-hidden relative">
           <!-- Left Column (~60% flex-1): 目标清单 -->
           <div class="flex-1 overflow-y-auto px-6 py-5 min-w-0 bg-canvas">
             <div class="max-w-[820px] space-y-4">
               <div class="flex items-center justify-between gap-3 pb-3 border-b border-h">
-                <div class="flex items-baseline gap-3">
-                  <h1 class="text-[14.5px] font-semibold tracking-tight txt-primary">目标清单</h1>
-                  <span id="goals-summary-text" class="font-mono-code text-[11.5px] txt-secondary">4 / 8 已验收</span>
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="relative shrink-0">
+                    <button type="button" id="pm-project-btn" onclick="togglePmProjectMenu(event)" class="h-[26px] px-2 rounded bg-surface border border-h hover:border-s flex items-center gap-1.5 text-[12px] txt-primary font-medium silky">
+                      <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
+                      <span id="pm-project-label">66Cafe</span>
+                      <i data-lucide="chevron-down" class="w-3 h-3 txt-muted shrink-0"></i>
+                    </button>
+                    <div id="pm-project-menu" class="hidden wb-popover absolute left-0 top-[30px] w-[180px] p-1 z-40 text-[12px]"></div>
+                  </div>
+                  <h1 class="text-[14.5px] font-semibold tracking-tight txt-primary shrink-0">目标清单</h1>
+                  <span id="goals-summary-text" class="font-mono-code text-[11.5px] txt-secondary truncate">4 / 8 已验收</span>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 shrink-0">
                   <button id="btn-reopen-needs" onclick="togglePmNeedsColumn()" class="hidden h-[26px] px-2.5 rounded border border-h hover-surface text-[12px] txt-secondary hover:txt-primary flex items-center gap-1.5 silky">
                     <span class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
                     <span>待我处理</span>
@@ -797,6 +828,9 @@
                   </button>
                 </div>
               </div>
+
+              <!-- Active Worktree Slot Bar -->
+              <div id="pm-worktree-bar" class="flex items-center gap-1.5 flex-wrap"></div>
 
               <!-- Inline Add Goal Form -->
               <div id="add-goal-row" class="hidden items-center gap-2 py-2 px-3 rounded-md bg-surface border border-s">
@@ -813,10 +847,16 @@
 
           <!-- Right Column (400px fixed, 1px border-l): 待我处理 -->
           <aside id="pm-needs-column" class="w-[400px] shrink-0 border-l border-h bg-surface flex flex-col min-h-0">
-            <div class="h-11 shrink-0 px-4 border-b border-h flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="text-[13px] font-semibold txt-primary">待我处理</span>
-                <span id="needs-dot-header" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
+            <div class="shrink-0 px-4 py-2 border-b border-h space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-[13px] font-semibold txt-primary">待我处理</span>
+                  <span id="needs-dot-header" class="w-1.5 h-1.5 rounded-full" style="background: var(--accent-amber);"></span>
+                </div>
+                <div class="flex items-center p-0.5 rounded bg-canvas border border-h text-[11px]">
+                  <button id="needs-scope-project" onclick="setPmNeedsScope('project')" class="px-1.5 py-0.5 rounded active-surface txt-primary font-medium silky">当前项目</button>
+                  <button id="needs-scope-all" onclick="setPmNeedsScope('all')" class="px-1.5 py-0.5 rounded txt-muted hover:txt-primary silky">跨项目</button>
+                </div>
               </div>
               <div class="flex items-center gap-0.5 text-[11.5px]">
                 <button id="filter-all" onclick="setNeedsFilter('all')" class="px-2 py-0.5 rounded active-surface txt-primary font-medium silky">全部 <span id="cnt-needs-all" class="font-mono-code text-[10.5px] txt-secondary">2</span></button>
@@ -826,6 +866,9 @@
             </div>
             <div id="needs-you-list" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-canvas/40"></div>
           </aside>
+
+          <!-- Anchored Dispatch Agent Popover -->
+          <div id="pm-dispatch-popover" class="hidden wb-popover fixed w-[336px] p-3 z-50 space-y-2.5 text-[12px]" onclick="event.stopPropagation()"></div>
         </section>
 
         <!-- ======================================================
@@ -1004,12 +1047,25 @@
       attachments: {},   // Attached files & pills preserved per tab ID
       threadProjectMenuOpen: false,
       threadWorktreeMenuOpen: false,
+      threadWorktreeNewFormOpen: false,
       uiuxRevMenuOpen: false,
+      activeProject: '66Cafe',
       lastUsedProject: '66Cafe',
       lastUsedWorktree: 'fix/partial-refund (wt-1)',
+      lastWorktreeByProject: {
+        '66Cafe': 'wt-1',
+        'workloom': 'dev'
+      },
       projectWorktrees: {
-        '66Cafe': ['main (只读)', 'fix/partial-refund (wt-1)'],
-        'workloom': ['main (只读)', 'dev']
+        '66Cafe': [
+          { id: 'main', branch: 'main', summary: '主干基线（只读）', readonly: true },
+          { id: 'wt-1', branch: 'fix/partial-refund', summary: '多次部分退款与财务台账冲正', readonly: false },
+          { id: 'wt-2', branch: 'feat/pos-reconnect', summary: '门店 POS 断网重连幂等拦截', readonly: false }
+        ],
+        'workloom': [
+          { id: 'main', branch: 'main', summary: '主干基线（只读）', readonly: true },
+          { id: 'dev', branch: 'dev', summary: '统一对话工作台与多分支管理', readonly: false }
+        ]
       },
 
       // Unified Composer Model, Reasoning, Speed & Access State (per-tab or default)
@@ -1097,9 +1153,15 @@
       // PM View State
       pmNeedsOpen: true,
       needsFilter: 'all',
+      pmNeedsScope: 'project', // 'project' | 'all'
+      pmWorktreeFilter: 'all', // 'all' | worktreeId
+      pmProjectMenuOpen: false,
+      pmDispatchPopover: null,
 
       // Knowledge Base State
       kbScope: 'project', // 'project' | 'global'
+      kbProjectMenuOpen: false,
+      kbWorktreeMenuOpen: false,
       kbTreeMode: 'ddd',  // 'ddd' | 'files'
       kbSelectionType: 'domain', // 'domain' | 'doc'
       kbDomainId: 'Coffee.Order',
@@ -1306,6 +1368,37 @@
         pills: [],
         adoptedContext: null,
         messages: []
+      },
+      'wl-fts': {
+        id: 'wl-fts',
+        title: '落地 FTS5 中文短词检索',
+        project: 'workloom',
+        worktree: 'dev (dev)',
+        viewLayout: 'chat',
+        provider: 'codex',
+        time: '12m',
+        status: 'running',
+        pills: [],
+        adoptedContext: {
+          rulesCount: 2,
+          skillsCount: 1,
+          checksCount: 1,
+          docs: ['docs/arch/01-technology-stack.md', 'docs/arch/03-workbench-and-tools.md'],
+          skills: ['tdd'],
+          checks: ['sqlite fts5 test']
+        },
+        messages: [
+          { role: 'user', time: '10:12', text: '落地 FTS5 中文短词检索与别名同义词索引。' },
+          {
+            role: 'agent',
+            worked: '24s',
+            steps: [
+              { action: 'Read', target: 'docs/arch/01-technology-stack.md', meta: '10:12', surface: 'docs' },
+              { action: 'Edited', target: 'packages/kb-index/src/fts5.ts', diff: '+42 -6', surface: 'diff', file: 'RefundService.cs' }
+            ],
+            text: '已完成 trigram 分词与 frontmatter aliases 联合索引，正在补齐中文短词回归单测。'
+          }
+        ]
       }
     };
 
@@ -1313,18 +1406,20 @@
     const goalsData = [
       {
         id: 'g-refund',
+        project: '66Cafe',
         title: '部分退款与财务对账',
         domain: 'Coffee.Order',
         expanded: true,
         items: [
           { id: 't-1', title: '退款金额与可退余额核心校验', status: 'done', source: 'Local MD' },
-          { id: 't-2', title: '部分退款与幂等键改造', status: 'decision', source: 'codex · 运行中', linkCard: 'decision', threadId: 'refund' },
-          { id: 't-3', title: '财务对账单测与台账契约同步', status: 'review', source: 'pi · 已完工', linkCard: 'review', threadId: 'reconcile' },
+          { id: 't-2', title: '部分退款与幂等键改造', status: 'decision', source: 'codex · 运行中', linkCard: 'decision', threadId: 'refund', worktreeId: 'wt-1' },
+          { id: 't-3', title: '财务对账单测与台账契约同步', status: 'review', source: 'pi · 已完工', linkCard: 'review', threadId: 'reconcile', worktreeId: 'wt-1' },
           { id: 't-4', title: '补齐部分退款的财务对账 CSV 导出字段', status: 'todo', source: 'Local MD' }
         ]
       },
       {
         id: 'g-pos',
+        project: '66Cafe',
         title: 'POS 断网重连幂等拦截',
         domain: 'Coffee.Device',
         expanded: true,
@@ -1335,12 +1430,35 @@
       },
       {
         id: 'g-member',
+        project: '66Cafe',
         title: '会员积分与退款扣减联动',
         domain: 'Coffee.Membership',
         expanded: false,
         items: [
           { id: 't-7', title: '退款触发积分回退事件监听', status: 'done', source: 'Local MD' },
           { id: 't-8', title: '会员端退款明细展示', status: 'done', source: 'Local MD' }
+        ]
+      },
+      {
+        id: 'g-wl-workbench',
+        project: 'workloom',
+        title: '统一对话工作台与知识索引',
+        domain: 'Workloom.Core',
+        expanded: true,
+        items: [
+          { id: 'wl-1', title: '落地 FTS5 中文短词检索', status: 'running', source: 'codex · 运行中', threadId: 'wl-fts', worktreeId: 'dev' },
+          { id: 'wl-2', title: '补齐多 Worktree 派发与隔离', status: 'todo', source: 'Local MD' }
+        ]
+      },
+      {
+        id: 'g-wl-runtime',
+        project: 'workloom',
+        title: '本地运行时与多分支状态同步',
+        domain: 'Workloom.Runtime',
+        expanded: true,
+        items: [
+          { id: 'wl-3', title: 'Worktree 级联记忆与状态持久化', status: 'done', source: 'Local MD' },
+          { id: 'wl-4', title: '多项目并存下的收件箱聚合视图', status: 'todo', source: 'GH #18' }
         ]
       }
     ];
@@ -1409,6 +1527,23 @@
           { key: 'ops', name: '排障经验', expanded: true, docIds: ['device-queue'] }
         ],
         relations: []
+      },
+      'Workloom.Core': {
+        id: 'Workloom.Core',
+        project: 'workloom',
+        name: '工作台与内核',
+        code: 'Workloom.Core',
+        expanded: true,
+        summary: '定义 Workloom 桌面工作台骨架、统一对话线程模型、FTS5 知识索引与多 Worktree 级联上下文。',
+        aggregates: ['Thread', 'WorktreeSlot'],
+        upstream: ['Local Git'],
+        downstream: ['Workloom.Runtime'],
+        categories: [
+          { key: 'arch', name: '架构文档', expanded: true, docIds: ['wl-tech-stack', 'wl-workbench'] }
+        ],
+        relations: [
+          { label: '落地 FTS5 中文短词检索 (codex)', threadId: 'wl-fts' }
+        ]
       }
     };
 
@@ -1565,6 +1700,43 @@
         relations: [],
         source: `---\ndomain: Coffee.Device\ntype: ops\n---\n# 咖啡机制作队列与异常重试\n\n- 硬件离线超过 30 秒自动暂停派单，并在 Touch 屏提示人工接管。`,
         diff: []
+      },
+      'wl-tech-stack': {
+        id: 'wl-tech-stack',
+        project: 'workloom',
+        domainId: 'Workloom.Core',
+        categoryName: '架构文档',
+        folder: 'docs/arch',
+        filename: '01-technology-stack.md',
+        path: 'docs/arch/01-technology-stack.md',
+        title: '技术栈与本地运行时选型',
+        aliases: ['技术栈', 'FTS5', 'SQLite'],
+        dirty: true,
+        outlinks: ['wl-workbench'],
+        backlinks: [],
+        relations: [{ label: '落地 FTS5 中文短词检索 (codex)', threadId: 'wl-fts' }],
+        source: `---\ndomain: Workloom.Core\ntype: arch\naliases: [技术栈, FTS5, SQLite]\n---\n# 技术栈与本地运行时选型\n\n- 本地知识索引采用 SQLite FTS5 trigram 分词，支持中文短词与 aliases 联合检索。\n- 多分支并行开发通过 git worktree 物理隔离，工作台交互规范见 [[wl-workbench]]。`,
+        diff: [
+          { type: 'ctx', text: '  - 本地知识索引采用 SQLite FTS5 trigram 分词。' },
+          { type: 'add', text: '+ - 多分支并行开发通过 git worktree 物理隔离，按项目独立记忆最近 Worktree。' }
+        ]
+      },
+      'wl-workbench': {
+        id: 'wl-workbench',
+        project: 'workloom',
+        domainId: 'Workloom.Core',
+        categoryName: '架构文档',
+        folder: 'docs/arch',
+        filename: '03-workbench-and-tools.md',
+        path: 'docs/arch/03-workbench-and-tools.md',
+        title: '统一对话工作台与工具面',
+        aliases: ['工作台', 'Composer', 'Worktree'],
+        dirty: false,
+        outlinks: ['wl-tech-stack'],
+        backlinks: ['wl-tech-stack'],
+        relations: [{ label: '落地 FTS5 中文短词检索 (codex)', threadId: 'wl-fts' }],
+        source: `---\ndomain: Workloom.Core\ntype: arch\naliases: [工作台, Composer, Worktree]\n---\n# 统一对话工作台与工具面\n\n- 44px 全局图标轨 + 224px 可折叠上下文面板，所有项目切换共享级联记忆。\n- 底层运行时与索引方案见 [[wl-tech-stack]]。`,
+        diff: []
       }
     };
 
@@ -1682,15 +1854,88 @@
       }
     }
 
+    function getProjectWorktrees(proj) {
+      return state.projectWorktrees[proj] || [];
+    }
+
+    function getWorktreeById(proj, idOrLabel) {
+      const list = getProjectWorktrees(proj);
+      if (!list.length) return null;
+      return list.find(w => w.id === idOrLabel || formatWorktreeLabel(w) === idOrLabel || w.branch === idOrLabel) || null;
+    }
+
+    function formatWorktreeLabel(wt) {
+      if (!wt) return '';
+      if (wt.readonly) return `${wt.branch} (只读)`;
+      return wt.id === wt.branch ? wt.branch : `${wt.branch} (${wt.id})`;
+    }
+
+    function formatWorktreeMenuTitle(wt) {
+      if (!wt) return '';
+      if (wt.readonly) return `${wt.branch} (只读)`;
+      return wt.id === wt.branch ? wt.branch : `${wt.id} · ${wt.branch}`;
+    }
+
+    function getLastWorktree(proj) {
+      const list = getProjectWorktrees(proj);
+      if (!list.length) return null;
+      const savedId = state.lastWorktreeByProject[proj];
+      return getWorktreeById(proj, savedId) || list.find(w => !w.readonly) || list[0];
+    }
+
+    function setActiveProjectContext(proj, wtId = null) {
+      if (!proj) return null;
+      state.activeProject = proj;
+      state.lastUsedProject = proj;
+      const resolvedWt = wtId ? (getWorktreeById(proj, wtId) || getLastWorktree(proj)) : getLastWorktree(proj);
+      if (resolvedWt) {
+        state.lastWorktreeByProject[proj] = resolvedWt.id;
+        state.lastUsedWorktree = formatWorktreeLabel(resolvedWt);
+      }
+      return resolvedWt;
+    }
+
+    function addWorktreeToProject(proj, branch, summary) {
+      const list = state.projectWorktrees[proj] || [];
+      const nonMainCount = list.filter(w => !w.readonly).length;
+      const nextId = `wt-${nonMainCount + 1}`;
+      const cleanBranch = (branch || '').trim() || `feat/task-${nonMainCount + 1}`;
+      const cleanSummary = (summary || '').trim() || '并行开发分支';
+      const newWt = { id: nextId, branch: cleanBranch, summary: cleanSummary, readonly: false };
+      list.push(newWt);
+      state.projectWorktrees[proj] = list;
+      state.lastWorktreeByProject[proj] = newWt.id;
+      state.activeProject = proj;
+      state.lastUsedProject = proj;
+      state.lastUsedWorktree = formatWorktreeLabel(newWt);
+      return newWt;
+    }
+
+    function renderWorktreeMenuItems(proj, activeWtId, handlerName, includeReadonly = true) {
+      const list = getProjectWorktrees(proj).filter(w => includeReadonly || !w.readonly);
+      return list.map(wt => {
+        const active = wt.id === activeWtId;
+        return `
+          <button type="button" role="menuitem" onclick="${handlerName}('${escapeAttr(wt.id)}')" class="w-full px-2 py-1.5 rounded text-left silky space-y-0.5 ${active ? 'active-surface txt-primary' : 'btn-ghost'}">
+            <div class="flex items-center justify-between gap-2 font-mono-code text-[11px] ${active ? 'font-medium txt-primary' : ''}">
+              <span class="truncate">${escapeHtml(formatWorktreeMenuTitle(wt))}</span>
+              ${active ? '<span class="txt-sage shrink-0">✓</span>' : ''}
+            </div>
+            <div class="text-[11px] txt-muted truncate">${escapeHtml(wt.summary || '')}</div>
+          </button>`;
+      }).join('');
+    }
+
     function createNewThreadTab(project = undefined, worktree = undefined) {
       const id = 'new-' + Date.now().toString().slice(-4);
-      const resolvedProject = project !== undefined ? project : state.lastUsedProject;
+      const resolvedProject = project !== undefined ? project : state.activeProject;
       let resolvedWorktree = null;
       if (resolvedProject) {
-        const wts = state.projectWorktrees[resolvedProject] || ['main (只读)'];
-        resolvedWorktree = worktree || (resolvedProject === state.lastUsedProject && wts.includes(state.lastUsedWorktree) ? state.lastUsedWorktree : wts[wts.length - 1]);
-        state.lastUsedProject = resolvedProject;
-        state.lastUsedWorktree = resolvedWorktree;
+        const wtObj = worktree ? (getWorktreeById(resolvedProject, worktree) || getLastWorktree(resolvedProject)) : getLastWorktree(resolvedProject);
+        if (wtObj) {
+          setActiveProjectContext(resolvedProject, wtObj.id);
+          resolvedWorktree = formatWorktreeLabel(wtObj);
+        }
       }
       threadsData[id] = {
         id,
@@ -2722,10 +2967,17 @@
     function closeThreadMenus() {
       state.threadProjectMenuOpen = false;
       state.threadWorktreeMenuOpen = false;
+      state.threadWorktreeNewFormOpen = false;
       state.uiuxRevMenuOpen = false;
+      state.pmProjectMenuOpen = false;
+      state.kbProjectMenuOpen = false;
+      state.kbWorktreeMenuOpen = false;
       document.getElementById('thread-project-menu')?.classList.add('hidden');
       document.getElementById('thread-worktree-menu')?.classList.add('hidden');
       document.getElementById('uiux-rev-menu')?.classList.add('hidden');
+      document.getElementById('pm-project-menu')?.classList.add('hidden');
+      document.getElementById('kb-project-menu')?.classList.add('hidden');
+      document.getElementById('kb-worktree-menu')?.classList.add('hidden');
       document.getElementById('thread-project-btn')?.setAttribute('aria-expanded', 'false');
       document.getElementById('thread-worktree-btn')?.setAttribute('aria-expanded', 'false');
       document.getElementById('uiux-rev-btn')?.setAttribute('aria-expanded', 'false');
@@ -2766,18 +3018,18 @@
       if (!th) return;
       th.project = proj;
       if (proj) {
-        const wts = state.projectWorktrees[proj] || ['main (只读)'];
-        th.worktree = proj === '66Cafe' ? 'fix/partial-refund (wt-1)' : wts[wts.length - 1];
-        state.lastUsedProject = proj;
-        state.lastUsedWorktree = th.worktree;
+        const wtObj = setActiveProjectContext(proj);
+        th.worktree = wtObj ? formatWorktreeLabel(wtObj) : 'main (只读)';
         if (!th.adoptedContext) {
           th.adoptedContext = {
             rulesCount: 2,
             skillsCount: 1,
             checksCount: 2,
-            docs: ['docs/product/refund.md', 'docs/ui/refund-modal.md'],
+            docs: proj === 'workloom'
+              ? ['docs/arch/01-technology-stack.md', 'docs/arch/03-workbench-and-tools.md']
+              : ['docs/product/refund.md', 'docs/ui/refund-modal.md'],
             skills: ['tdd'],
-            checks: ['@shadcn/lint', 'order test']
+            checks: proj === 'workloom' ? ['sqlite fts5 test'] : ['@shadcn/lint', 'order test']
           };
         }
         showToast(`已切换项目 ${proj} · ${th.worktree}`);
@@ -2789,65 +3041,90 @@
       renderAll();
     }
 
+    function renderThreadWorktreeMenuContent() {
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      const menu = document.getElementById('thread-worktree-menu');
+      if (!menu || !th || !th.project) return;
+      const activeWt = getWorktreeById(th.project, th.worktree) || getLastWorktree(th.project);
+      const activeId = activeWt ? activeWt.id : null;
+      const list = getProjectWorktrees(th.project);
+      const nextNum = list.filter(w => !w.readonly).length + 1;
+      const defaultBranch = `feat/task-${nextNum}`;
+      const newFormHtml = state.threadWorktreeNewFormOpen ? `
+        <div class="p-2 mt-1 rounded bg-canvas border border-h space-y-1.5" onclick="event.stopPropagation()">
+          <input id="thread-new-wt-branch" type="text" value="${escapeAttr(defaultBranch)}" placeholder="分支名" class="w-full h-[25px] px-2 rounded bg-surface border border-h font-mono-code text-[11px] txt-primary focus:outline-none" />
+          <input id="thread-new-wt-summary" type="text" value="并行开发分支" placeholder="一句话 Feature 说明" class="w-full h-[25px] px-2 rounded bg-surface border border-h text-[11.5px] txt-primary focus:outline-none" onkeydown="if(event.key==='Enter') submitNewWorktreeFromComposer()" />
+          <div class="flex items-center justify-end gap-1.5 pt-0.5">
+            <button type="button" onclick="toggleComposerNewWorktreeForm(event, false)" class="h-[23px] px-2 rounded btn-ghost text-[11px]">取消</button>
+            <button type="button" onclick="submitNewWorktreeFromComposer()" class="h-[23px] px-2.5 rounded btn-ink text-[11px] font-medium">创建</button>
+          </div>
+        </div>` : `
+        <button type="button" role="menuitem" onclick="toggleComposerNewWorktreeForm(event, true)" class="w-full px-2 py-1.5 rounded flex items-center gap-1.5 text-left text-[11.5px] txt-primary hover-surface silky">
+          <i data-lucide="plus" class="w-3 h-3 txt-muted"></i>
+          <span>新建 Worktree</span>
+        </button>`;
+      menu.innerHTML = renderWorktreeMenuItems(th.project, activeId, 'setThreadWorktree', true) + `
+        <hr class="my-1 border-h" />
+        ${newFormHtml}`;
+      lucide.createIcons();
+    }
+
     function toggleThreadWorktreeMenu(e) {
       if (e) e.stopPropagation();
       const willOpen = !state.threadWorktreeMenuOpen;
       closeThreadMenus();
       if (!willOpen) return;
       state.threadWorktreeMenuOpen = true;
-      const tab = getActiveTab();
-      const th = threadsData[tab.threadId];
       const menu = document.getElementById('thread-worktree-menu');
       const btn = document.getElementById('thread-worktree-btn');
-      if (!menu || !th || !th.project) return;
-      const wts = state.projectWorktrees[th.project] || ['main (只读)'];
-      menu.innerHTML = wts.map(wt => {
-        const active = th.worktree === wt;
-        return `
-          <button type="button" role="menuitem" onclick="setThreadWorktree('${escapeAttr(wt)}')" class="w-full px-2 py-1.5 rounded flex items-center justify-between gap-2 text-left font-mono-code text-[11px] silky ${active ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
-            <span class="truncate">${escapeHtml(wt)}</span>
-            ${active ? '<span class="txt-sage">✓</span>' : ''}
-          </button>`;
-      }).join('') + `
-        <hr class="my-1 border-h" />
-        <button type="button" role="menuitem" onclick="createNewWorktree()" class="w-full px-2 py-1.5 rounded flex items-center gap-1.5 text-left text-[11.5px] txt-primary hover-surface silky">
-          <i data-lucide="plus" class="w-3 h-3 txt-muted"></i>
-          <span>新建 Worktree</span>
-        </button>`;
+      if (!menu) return;
+      renderThreadWorktreeMenuContent();
       menu.classList.remove('hidden');
       btn?.setAttribute('aria-expanded', 'true');
-      lucide.createIcons();
     }
 
-    function setThreadWorktree(wt) {
+    function toggleComposerNewWorktreeForm(e, open) {
+      if (e) e.stopPropagation();
+      state.threadWorktreeNewFormOpen = open;
+      renderThreadWorktreeMenuContent();
+      if (open) setTimeout(() => document.getElementById('thread-new-wt-branch')?.focus(), 20);
+    }
+
+    function setThreadWorktree(wtId) {
       const tab = getActiveTab();
       const th = threadsData[tab.threadId];
-      if (!th) return;
-      th.worktree = wt;
-      if (th.project) {
-        state.lastUsedProject = th.project;
-        state.lastUsedWorktree = wt;
-      }
+      if (!th || !th.project) return;
+      const wtObj = setActiveProjectContext(th.project, wtId);
+      if (!wtObj) return;
+      th.worktree = formatWorktreeLabel(wtObj);
       closeThreadMenus();
       renderAll();
-      showToast(`已切换 Worktree：${wt}`);
+      showToast(`已切换 Worktree：${formatWorktreeMenuTitle(wtObj)}`);
+    }
+
+    function submitNewWorktreeFromComposer() {
+      const tab = getActiveTab();
+      const th = threadsData[tab.threadId];
+      if (!th || !th.project) return;
+      const branch = document.getElementById('thread-new-wt-branch')?.value || '';
+      const summary = document.getElementById('thread-new-wt-summary')?.value || '';
+      const newWt = addWorktreeToProject(th.project, branch, summary);
+      th.worktree = formatWorktreeLabel(newWt);
+      closeThreadMenus();
+      renderAll();
+      showToast(`已新建并切换 Worktree：${formatWorktreeMenuTitle(newWt)}`);
     }
 
     function createNewWorktree() {
       const tab = getActiveTab();
       const th = threadsData[tab.threadId];
       if (!th || !th.project) return;
-      const list = state.projectWorktrees[th.project] || [];
-      const nextNum = list.length;
-      const wtName = `feat/refund-ui (wt-${nextNum})`;
-      if (!list.includes(wtName)) list.push(wtName);
-      state.projectWorktrees[th.project] = list;
-      th.worktree = wtName;
-      state.lastUsedProject = th.project;
-      state.lastUsedWorktree = wtName;
+      const newWt = addWorktreeToProject(th.project, '', '并行开发分支');
+      th.worktree = formatWorktreeLabel(newWt);
       closeThreadMenus();
       renderAll();
-      showToast(`已新建并切换 Worktree：${wtName}`);
+      showToast(`已新建并切换 Worktree：${formatWorktreeMenuTitle(newWt)}`);
     }
 
     function setThreadViewLayout(layout) {
@@ -4760,14 +5037,117 @@
       lucide.createIcons();
     }
 
+    function togglePmProjectMenu(e) {
+      if (e) e.stopPropagation();
+      const willOpen = !state.pmProjectMenuOpen;
+      closeThreadMenus();
+      closeDispatchPopover();
+      if (!willOpen) return;
+      state.pmProjectMenuOpen = true;
+      const menu = document.getElementById('pm-project-menu');
+      if (!menu) return;
+      const projects = Object.keys(state.projectWorktrees);
+      menu.innerHTML = projects.map(proj => {
+        const active = state.activeProject === proj;
+        const lastWt = getLastWorktree(proj);
+        return `
+          <button type="button" onclick="setPmProject('${escapeAttr(proj)}')" class="w-full px-2 py-1.5 rounded text-left silky space-y-0.5 ${active ? 'active-surface txt-primary' : 'btn-ghost'}">
+            <div class="flex items-center justify-between gap-2 text-[12px] ${active ? 'font-medium' : ''}">
+              <span class="truncate">${escapeHtml(proj)}</span>
+              ${active ? '<span class="txt-sage font-mono-code text-[11px]">✓</span>' : ''}
+            </div>
+            <div class="font-mono-code text-[10.5px] txt-muted truncate">${lastWt ? escapeHtml(formatWorktreeMenuTitle(lastWt)) : ''}</div>
+          </button>`;
+      }).join('');
+      menu.classList.remove('hidden');
+    }
+
+    function setPmProject(proj) {
+      setActiveProjectContext(proj);
+      state.pmWorktreeFilter = 'all';
+      closeThreadMenus();
+      closeDispatchPopover();
+      renderAll();
+      showToast(`已切换项目：${proj}`);
+    }
+
+    function setPmWorktreeFilter(wtId) {
+      state.pmWorktreeFilter = state.pmWorktreeFilter === wtId ? 'all' : wtId;
+      if (state.pmWorktreeFilter !== 'all') {
+        setActiveProjectContext(state.activeProject, state.pmWorktreeFilter);
+      }
+      renderPmView();
+      lucide.createIcons();
+    }
+
+    function setPmNeedsScope(scope) {
+      state.pmNeedsScope = scope;
+      renderPmView();
+      lucide.createIcons();
+    }
+
     function renderPmView() {
       const needsCol = document.getElementById('pm-needs-column');
       const reopenBtn = document.getElementById('btn-reopen-needs');
       needsCol.classList.toggle('hidden', !state.pmNeedsOpen);
       reopenBtn.classList.toggle('hidden', state.pmNeedsOpen);
 
-      const decPending = state.decisionResolved ? 0 : 1;
-      const revPending = state.reviewApproved ? 0 : 1;
+      const proj = state.activeProject || '66Cafe';
+      const pmProjLabel = document.getElementById('pm-project-label');
+      if (pmProjLabel) pmProjLabel.textContent = proj;
+
+      const scopeProjBtn = document.getElementById('needs-scope-project');
+      const scopeAllBtn = document.getElementById('needs-scope-all');
+      if (scopeProjBtn && scopeAllBtn) {
+        scopeProjBtn.className = state.pmNeedsScope === 'project'
+          ? 'px-1.5 py-0.5 rounded active-surface txt-primary font-medium silky'
+          : 'px-1.5 py-0.5 rounded txt-muted hover:txt-primary silky';
+        scopeAllBtn.className = state.pmNeedsScope === 'all'
+          ? 'px-1.5 py-0.5 rounded active-surface txt-primary font-medium silky'
+          : 'px-1.5 py-0.5 rounded txt-muted hover:txt-primary silky';
+      }
+
+      const projectGoals = goalsData.filter(g => (g.project || '66Cafe') === proj);
+      const allProjectItems = projectGoals.flatMap(g => g.items);
+
+      // Active Worktree Slot Bar (non-readonly worktrees)
+      const wtBar = document.getElementById('pm-worktree-bar');
+      if (wtBar) {
+        const activeWts = getProjectWorktrees(proj).filter(w => !w.readonly);
+        const isAll = state.pmWorktreeFilter === 'all';
+        const allBtn = `
+          <button type="button" onclick="setPmWorktreeFilter('all')" class="h-[25px] px-2.5 rounded border text-[11.5px] flex items-center gap-1.5 silky ${isAll ? 'border-s active-surface txt-primary font-medium' : 'border-h bg-surface txt-secondary hover:txt-primary'}">
+            <span>全部</span>
+            <span class="font-mono-code text-[10.5px] txt-muted">(${activeWts.length})</span>
+          </button>`;
+        const pills = activeWts.map(wt => {
+          const wtItems = allProjectItems.filter(i => i.worktreeId === wt.id);
+          const hasDecision = wtItems.some(i => i.status === 'decision');
+          const hasRunning = wtItems.some(i => i.status === 'running' || i.status === 'review');
+          const dotColor = hasDecision ? 'var(--accent-amber)' : (hasRunning ? 'var(--accent-sage)' : 'var(--border-strong)');
+          const dotClass = !hasDecision && hasRunning ? 'dot-pulse' : '';
+          const active = state.pmWorktreeFilter === wt.id;
+          return `
+            <button type="button" onclick="setPmWorktreeFilter('${escapeAttr(wt.id)}')" title="${escapeAttr(wt.branch + ' · ' + wt.summary)}" class="h-[25px] max-w-[300px] px-2.5 rounded border text-[11.5px] flex items-center gap-1.5 silky ${active ? 'border-s active-surface txt-primary font-medium' : 'border-h bg-surface txt-secondary hover:txt-primary'}">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}" style="background:${dotColor};"></span>
+              <span class="font-mono-code text-[11px] shrink-0">${escapeHtml(formatWorktreeMenuTitle(wt))}</span>
+              <span class="text-[11px] txt-muted truncate">${escapeHtml(wt.summary)}</span>
+            </button>`;
+        }).join('');
+        wtBar.innerHTML = allBtn + pills;
+      }
+
+      // Filter needs cards by scope & worktree filter
+      const cardMatchesScope = (cardProj, cardWtId) => {
+        if (state.pmNeedsScope === 'project' && cardProj !== proj) return false;
+        if (state.pmWorktreeFilter !== 'all' && cardProj === proj && cardWtId !== state.pmWorktreeFilter) return false;
+        if (state.pmWorktreeFilter !== 'all' && cardProj !== proj) return false;
+        return true;
+      };
+      const decVisibleByScope = !state.decisionResolved && cardMatchesScope('66Cafe', 'wt-1');
+      const revVisibleByScope = !state.reviewApproved && cardMatchesScope('66Cafe', 'wt-1');
+      const decPending = decVisibleByScope ? 1 : 0;
+      const revPending = revVisibleByScope ? 1 : 0;
       const totalPending = decPending + revPending;
 
       document.getElementById('cnt-needs-all').textContent = totalPending;
@@ -4775,15 +5155,22 @@
       document.getElementById('cnt-needs-review').textContent = revPending;
       document.getElementById('needs-dot-header').style.background = totalPending === 0 ? 'var(--accent-sage)' : 'var(--accent-amber)';
 
-      // Left Column: 2-Level Goals
+      // Left Column: 2-Level Goals (filtered by project + optional worktree filter)
       let totalItems = 0, doneItems = 0;
-      goalsData.forEach(g => {
+      projectGoals.forEach(g => {
         totalItems += g.items.length;
         doneItems += g.items.filter(i => i.status === 'done').length;
       });
       document.getElementById('goals-summary-text').textContent = `${doneItems} / ${totalItems} 已验收`;
 
-      document.getElementById('goals-list').innerHTML = goalsData.map(g => {
+      const filteredGoals = projectGoals.map(g => {
+        const items = state.pmWorktreeFilter === 'all'
+          ? g.items
+          : g.items.filter(i => i.worktreeId === state.pmWorktreeFilter);
+        return { ...g, _filteredItems: items };
+      }).filter(g => state.pmWorktreeFilter === 'all' || g._filteredItems.length > 0);
+
+      document.getElementById('goals-list').innerHTML = filteredGoals.length ? filteredGoals.map(g => {
         const done = g.items.filter(i => i.status === 'done').length;
         const total = g.items.length;
         const pct = total ? Math.round((done / total) * 100) : 0;
@@ -4791,7 +5178,7 @@
 
         const itemsHtml = g.expanded ? `
           <div class="pb-3 pl-5 space-y-0.5">
-            ${g.items.map(item => renderGoalItemRow(g.id, item)).join('')}
+            ${g._filteredItems.map(item => renderGoalItemRow(g.id, item, proj)).join('')}
           </div>` : '';
 
         return `
@@ -4811,13 +5198,13 @@
             </div>
             ${itemsHtml}
           </div>`;
-      }).join('');
+      }).join('') : `<div class="py-10 text-center text-[12.5px] txt-muted">当前 Worktree 暂无关联推进项</div>`;
 
       // Right Column: 待我处理
       const needsEl = document.getElementById('needs-you-list');
       let cardsHtml = '';
-      const showDec = !state.decisionResolved && (state.needsFilter === 'all' || state.needsFilter === 'decision');
-      const showRev = !state.reviewApproved && (state.needsFilter === 'all' || state.needsFilter === 'review');
+      const showDec = decVisibleByScope && (state.needsFilter === 'all' || state.needsFilter === 'decision');
+      const showRev = revVisibleByScope && (state.needsFilter === 'all' || state.needsFilter === 'review');
 
       if (showDec) {
         cardsHtml += `
@@ -4828,7 +5215,7 @@
                   <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span>
                   <span class="font-medium text-[13px] txt-primary truncate">部分退款幂等键设计分歧</span>
                 </div>
-                <div class="font-mono-code text-[11px] txt-muted">部分退款与幂等校验 · codex</div>
+                <div class="font-mono-code text-[11px] txt-muted truncate">66Cafe · wt-1 · fix/partial-refund · codex</div>
               </div>
               <span class="px-1.5 py-0.5 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px] shrink-0">待决策</span>
             </div>
@@ -4870,7 +5257,7 @@
                   <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span>
                   <span class="font-medium text-[13px] txt-primary truncate">财务对账单测与规则更新</span>
                 </div>
-                <div class="font-mono-code text-[11px] txt-muted">财务对账单测 · pi</div>
+                <div class="font-mono-code text-[11px] txt-muted truncate">66Cafe · wt-1 · fix/partial-refund · pi</div>
               </div>
               <span class="px-1.5 py-0.5 rounded bg-sage-soft txt-sage font-mono-code text-[10.5px] shrink-0">待验收</span>
             </div>
@@ -4904,37 +5291,45 @@
           <div class="h-full flex flex-col items-center justify-center text-center px-6 py-12 space-y-3">
             <span class="w-2 h-2 rounded-full" style="background: var(--accent-sage);"></span>
             <div class="text-[12.5px] txt-secondary">${totalPending === 0 ? '当前无阻塞项，Agent 正在后台推进' : '当前筛选下暂无待处理项'}</div>
-            ${totalPending === 0 ? `<button onclick="togglePmNeedsColumn()" class="h-[27px] px-3 rounded border border-h hover-surface text-[12px] txt-primary silky">收起右侧栏</button>` : ''}
+            ${totalPending === 0 && state.pmWorktreeFilter === 'all' && state.pmNeedsScope === 'all' ? `<button onclick="togglePmNeedsColumn()" class="h-[27px] px-3 rounded border border-h hover-surface text-[12px] txt-primary silky">收起右侧栏</button>` : ''}
           </div>`;
       }
       needsEl.innerHTML = cardsHtml;
     }
 
-    function renderGoalItemRow(goalId, item) {
+    function renderGoalItemRow(goalId, item, proj = state.activeProject) {
       let badge = '', action = '';
+      const wtObj = item.worktreeId ? getWorktreeById(proj, item.worktreeId) : null;
+      const wtMicroBadge = (wtObj && ['running', 'decision', 'review'].includes(item.status))
+        ? `<span title="${escapeAttr(wtObj.branch + ' · ' + wtObj.summary)}" class="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary shrink-0">${escapeHtml(wtObj.id)}</span>`
+        : '';
+
       if (item.status === 'done') {
         badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span><span class="font-mono-code text-[11px] txt-sage w-11 shrink-0">已验收</span>`;
         action = `<span class="font-mono-code text-[11px] txt-muted">${escapeHtml(item.source)}</span>`;
       } else if (item.status === 'decision') {
         badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-amber);"></span><span class="font-mono-code text-[11px] txt-amber w-11 shrink-0">待决策</span>`;
         action = `
+          ${wtMicroBadge}
           <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
           <button onclick="focusPmNeedsCard('decision')" class="h-[24px] px-2.5 rounded border border-s hover-surface text-[11.5px] txt-primary silky">处理决策</button>`;
       } else if (item.status === 'review') {
         badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--accent-sage);"></span><span class="font-mono-code text-[11px] txt-sage w-11 shrink-0">待验收</span>`;
         action = `
+          ${wtMicroBadge}
           <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
           <button onclick="focusPmNeedsCard('review')" class="h-[24px] px-2.5 rounded border border-s hover-surface text-[11.5px] txt-primary silky">去验收</button>`;
       } else if (item.status === 'running') {
         badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0 dot-pulse" style="background: var(--accent-sage);"></span><span class="font-mono-code text-[11px] txt-sage w-11 shrink-0">运行中</span>`;
         action = `
+          ${wtMicroBadge}
           <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
           <button onclick="openThreadTab('${item.threadId || 'refund'}')" class="h-[24px] px-2.5 rounded bg-sage-soft txt-sage text-[11.5px] font-medium hover:opacity-85 silky">查看对话 →</button>`;
       } else {
         badge = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--border-strong);"></span><span class="font-mono-code text-[11px] txt-muted w-11 shrink-0">未开始</span>`;
         action = `
           <span class="font-mono-code text-[11px] txt-muted hidden md:inline">${escapeHtml(item.source)}</span>
-          <button onclick="dispatchGoalItem('${goalId}', '${item.id}')" class="h-[24px] px-2.5 rounded border border-h hover:border-s hover-surface text-[11.5px] txt-primary silky">派发 Agent</button>`;
+          <button onclick="openDispatchPopover('${goalId}', '${item.id}', event)" class="h-[24px] px-2.5 rounded border border-h hover:border-s hover-surface text-[11.5px] txt-primary silky">派发 Agent</button>`;
       }
 
       return `
@@ -4943,7 +5338,7 @@
             ${badge}
             <span class="text-[12.5px] ${item.status === 'done' ? 'txt-secondary' : 'txt-primary'} truncate">${escapeHtml(item.title)}</span>
           </div>
-          <div class="flex items-center gap-2.5 shrink-0">${action}</div>
+          <div class="flex items-center gap-2 shrink-0">${action}</div>
         </div>`;
     }
 
@@ -4967,10 +5362,12 @@
       const domEl = document.getElementById('new-goal-domain');
       const title = titleEl.value.trim();
       if (!title) return;
+      const proj = state.activeProject || '66Cafe';
       goalsData.unshift({
         id: 'g-' + Date.now(),
+        project: proj,
         title,
-        domain: domEl.value.trim() || 'Coffee.Order',
+        domain: domEl.value.trim() || (proj === 'workloom' ? 'Workloom.Core' : 'Coffee.Order'),
         expanded: true,
         items: [{ id: 't-' + Date.now(), title: '梳理核心业务规则与边界约束', status: 'todo', source: 'Local MD' }]
       });
@@ -4996,32 +5393,168 @@
       }
     }
 
-    function dispatchGoalItem(goalId, itemId) {
+    function suggestBranchFromTitle(title, itemId) {
+      if (/csv/i.test(title)) return 'feat/csv-export';
+      if (/pos|断网|重连/i.test(title)) return 'feat/pos-reconnect-guard';
+      if (/worktree/i.test(title)) return 'feat/worktree-dispatch';
+      if (/收件箱|聚合/i.test(title)) return 'feat/inbox-aggregate';
+      return `feat/${itemId}`;
+    }
+
+    function openDispatchPopover(goalId, itemId, e) {
+      if (e) e.stopPropagation();
+      closeThreadMenus();
       const g = goalsData.find(x => x.id === goalId);
       const item = g && g.items.find(i => i.id === itemId);
       if (!item) return;
+      const proj = g.project || state.activeProject || '66Cafe';
+      const lastWt = getLastWorktree(proj);
+      const nonReadonly = getProjectWorktrees(proj).filter(w => !w.readonly);
+      const defaultReuseId = (lastWt && !lastWt.readonly) ? lastWt.id : (nonReadonly[0]?.id || 'main');
+
+      state.pmDispatchPopover = {
+        goalId,
+        itemId,
+        project: proj,
+        mode: 'new', // 'new' | 'reuse'
+        branch: suggestBranchFromTitle(item.title, item.id),
+        summary: item.title,
+        worktreeId: defaultReuseId
+      };
+
+      const pop = document.getElementById('pm-dispatch-popover');
+      if (!pop) return;
+      renderDispatchPopover();
+      pop.classList.remove('hidden');
+
+      if (e && e.currentTarget) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const popW = 336;
+        const left = Math.max(12, Math.min(rect.right - popW, window.innerWidth - popW - 12));
+        const top = Math.min(rect.bottom + 6, window.innerHeight - 280);
+        pop.style.left = `${left}px`;
+        pop.style.top = `${Math.max(48, top)}px`;
+      }
+      lucide.createIcons();
+    }
+
+    function closeDispatchPopover() {
+      state.pmDispatchPopover = null;
+      document.getElementById('pm-dispatch-popover')?.classList.add('hidden');
+    }
+
+    function setDispatchMode(mode) {
+      if (!state.pmDispatchPopover) return;
+      state.pmDispatchPopover.mode = mode;
+      renderDispatchPopover();
+      lucide.createIcons();
+    }
+
+    function selectDispatchReuseWorktree(wtId) {
+      if (!state.pmDispatchPopover) return;
+      state.pmDispatchPopover.worktreeId = wtId;
+      renderDispatchPopover();
+      lucide.createIcons();
+    }
+
+    function renderDispatchPopover() {
+      const pop = document.getElementById('pm-dispatch-popover');
+      const dp = state.pmDispatchPopover;
+      if (!pop || !dp) return;
+      const isNew = dp.mode === 'new';
+
+      pop.innerHTML = `
+        <div class="flex items-center justify-between pb-1.5 border-b border-h">
+          <span class="font-medium txt-primary">派发 Agent</span>
+          <span class="font-mono-code text-[10.5px] txt-muted">${escapeHtml(dp.project)}</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <button type="button" onclick="setDispatchMode('new')" class="w-full text-left px-2.5 py-2 rounded border ${isNew ? 'border-s bg-subtle' : 'border-h bg-canvas'} silky">
+            <div class="flex items-center justify-between">
+              <span class="font-medium txt-primary text-[12px]">新建独立 Worktree</span>
+              <span class="font-mono-code text-[10px] txt-sage">推荐</span>
+            </div>
+          </button>
+          ${isNew ? `
+            <div class="pl-2 space-y-1.5">
+              <input id="dispatch-branch-input" type="text" value="${escapeAttr(dp.branch)}" oninput="if(state.pmDispatchPopover) state.pmDispatchPopover.branch=this.value" placeholder="分支名（如 feat/csv-export）" class="w-full h-[26px] px-2 rounded bg-canvas border border-h font-mono-code text-[11px] txt-primary focus:outline-none" />
+              <input id="dispatch-summary-input" type="text" value="${escapeAttr(dp.summary)}" oninput="if(state.pmDispatchPopover) state.pmDispatchPopover.summary=this.value" placeholder="一句话 Feature 说明" class="w-full h-[26px] px-2 rounded bg-canvas border border-h text-[11.5px] txt-primary focus:outline-none" />
+            </div>` : ''}
+
+          <button type="button" onclick="setDispatchMode('reuse')" class="w-full text-left px-2.5 py-2 rounded border ${!isNew ? 'border-s bg-subtle' : 'border-h bg-canvas'} silky">
+            <span class="font-medium txt-primary text-[12px]">复用已有 Worktree</span>
+          </button>
+          ${!isNew ? `
+            <div class="pl-2 max-h-[148px] overflow-y-auto space-y-0.5 rounded bg-canvas border border-h p-1">
+              ${renderWorktreeMenuItems(dp.project, dp.worktreeId, 'selectDispatchReuseWorktree', false)}
+            </div>` : ''}
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-h">
+          <button type="button" onclick="closeDispatchPopover()" class="h-[25px] px-2.5 rounded btn-ghost text-[11.5px]">取消</button>
+          <button type="button" onclick="confirmDispatchGoalItem()" class="h-[25px] px-3 rounded btn-ink text-[11.5px] font-medium">确认派发</button>
+        </div>`;
+    }
+
+    function confirmDispatchGoalItem() {
+      const dp = state.pmDispatchPopover;
+      if (!dp) return;
+      let targetWt = null;
+      if (dp.mode === 'new') {
+        targetWt = addWorktreeToProject(dp.project, dp.branch, dp.summary);
+      } else {
+        targetWt = setActiveProjectContext(dp.project, dp.worktreeId);
+      }
+      const { goalId, itemId } = dp;
+      closeDispatchPopover();
+      dispatchGoalItem(goalId, itemId, targetWt);
+    }
+
+    function dispatchGoalItem(goalId, itemId, targetWt = null) {
+      const g = goalsData.find(x => x.id === goalId);
+      const item = g && g.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      const proj = g.project || state.activeProject || '66Cafe';
+      const wtObj = targetWt || getLastWorktree(proj);
+      const wtLabel = wtObj ? formatWorktreeLabel(wtObj) : 'main (只读)';
+      if (wtObj) setActiveProjectContext(proj, wtObj.id);
 
       const threadId = 'th-' + itemId;
       item.status = 'running';
       item.source = 'codex · 刚刚派发';
       item.threadId = threadId;
+      if (wtObj) item.worktreeId = wtObj.id;
       state.runningAgents += 1;
 
       threadsData[threadId] = {
         id: threadId,
-        mode: 'dev',
         title: item.title,
+        project: proj,
+        worktree: wtLabel,
+        viewLayout: 'chat',
         provider: 'codex',
         time: 'now',
         status: 'running',
         pills: [],
+        adoptedContext: {
+          rulesCount: 2,
+          skillsCount: 1,
+          checksCount: 1,
+          docs: proj === 'workloom'
+            ? ['docs/arch/01-technology-stack.md', 'docs/arch/03-workbench-and-tools.md']
+            : ['docs/product/refund.md', 'docs/arch/ledger-contract.md'],
+          skills: ['tdd'],
+          checks: proj === 'workloom' ? ['sqlite fts5 test'] : ['order test']
+        },
         messages: [
           { role: 'user', time: 'Now', text: `执行目标「${g.title}」下的推进项：${item.title}` },
           {
             role: 'agent',
             worked: '6s',
             steps: [
-              { action: 'Context', target: `${g.domain} · Local MD`, meta: 'loaded', surface: 'docs' },
+              { action: 'Context', target: `${g.domain} · ${wtLabel}`, meta: 'loaded', surface: 'docs' },
               { action: 'Planning', target: 'Analyzing affected files', meta: 'running', surface: 'terminal' }
             ],
             text: `已启动工作线程处理「${item.title}」，完成后将自动挂载单测与 Diff 验收证据。`,
@@ -5032,7 +5565,7 @@
       };
 
       openThreadTab(threadId);
-      showToast(`已派发 Agent：${item.title}`);
+      showToast(`已派发 Agent：${item.title} (${wtObj ? wtObj.id : proj})`);
     }
 
     /* Cross-Tab Synchronized Actions */
@@ -5087,6 +5620,88 @@
     /* ============================================================
        VIEW 5: 领域知识库 (3-LEVEL DDD TREE + READER + LINKS)
        ============================================================ */
+    function getKbProjectDomains(proj = state.activeProject) {
+      return Object.values(dddDomains).filter(d => (d.project || '66Cafe') === proj);
+    }
+
+    function getKbProjectDocs(proj = state.activeProject) {
+      return Object.values(kbDocs).filter(d => (d.project || '66Cafe') === proj);
+    }
+
+    function isKbCurrentWorktreeReadonly() {
+      const wt = getLastWorktree(state.activeProject || '66Cafe');
+      return !!(wt && wt.readonly);
+    }
+
+    function syncKbContextBar() {
+      const row = document.getElementById('kb-context-row');
+      if (row) row.classList.toggle('hidden', state.kbScope !== 'project');
+      const proj = state.activeProject || '66Cafe';
+      const wt = getLastWorktree(proj);
+      const projEl = document.getElementById('kb-project-label');
+      const wtEl = document.getElementById('kb-worktree-label');
+      if (projEl) projEl.textContent = proj;
+      if (wtEl) wtEl.textContent = wt ? (wt.readonly ? `${wt.branch} (只读)` : wt.id) : 'main';
+    }
+
+    function toggleKbProjectMenu(e) {
+      if (e) e.stopPropagation();
+      const willOpen = !state.kbProjectMenuOpen;
+      closeThreadMenus();
+      if (!willOpen) return;
+      state.kbProjectMenuOpen = true;
+      const menu = document.getElementById('kb-project-menu');
+      if (!menu) return;
+      menu.innerHTML = Object.keys(state.projectWorktrees).map(proj => {
+        const active = state.activeProject === proj;
+        const lastWt = getLastWorktree(proj);
+        return `
+          <button type="button" onclick="setKbProject('${escapeAttr(proj)}')" class="w-full px-2 py-1.5 rounded text-left silky space-y-0.5 ${active ? 'active-surface txt-primary' : 'btn-ghost'}">
+            <div class="flex items-center justify-between gap-2 text-[12px] ${active ? 'font-medium' : ''}">
+              <span class="truncate">${escapeHtml(proj)}</span>
+              ${active ? '<span class="txt-sage font-mono-code text-[11px]">✓</span>' : ''}
+            </div>
+            <div class="font-mono-code text-[10.5px] txt-muted truncate">${lastWt ? escapeHtml(formatWorktreeMenuTitle(lastWt)) : ''}</div>
+          </button>`;
+      }).join('');
+      menu.classList.remove('hidden');
+    }
+
+    function setKbProject(proj) {
+      setActiveProjectContext(proj);
+      state.kbScope = 'project';
+      const domains = getKbProjectDomains(proj);
+      if (domains.length) {
+        state.kbSelectionType = 'domain';
+        state.kbDomainId = domains[0].id;
+      }
+      closeThreadMenus();
+      renderAll();
+      showToast(`知识库已切换至 ${proj}`);
+    }
+
+    function toggleKbWorktreeMenu(e) {
+      if (e) e.stopPropagation();
+      const willOpen = !state.kbWorktreeMenuOpen;
+      closeThreadMenus();
+      if (!willOpen) return;
+      state.kbWorktreeMenuOpen = true;
+      const menu = document.getElementById('kb-worktree-menu');
+      if (!menu) return;
+      const proj = state.activeProject || '66Cafe';
+      const activeWt = getLastWorktree(proj);
+      menu.innerHTML = renderWorktreeMenuItems(proj, activeWt ? activeWt.id : null, 'setKbWorktree', true);
+      menu.classList.remove('hidden');
+    }
+
+    function setKbWorktree(wtId) {
+      const proj = state.activeProject || '66Cafe';
+      const wtObj = setActiveProjectContext(proj, wtId);
+      closeThreadMenus();
+      renderAll();
+      if (wtObj) showToast(`知识库已切换分支：${formatWorktreeMenuTitle(wtObj)}`);
+    }
+
     function setKbScope(scope) {
       state.kbScope = scope;
       document.getElementById('kb-scope-project').className = scope === 'project'
@@ -5101,8 +5716,9 @@
         state.kbSelectionType = 'doc';
         state.kbDocId = 'g-idempotency';
       } else {
+        const domains = getKbProjectDomains(state.activeProject || '66Cafe');
         state.kbSelectionType = 'domain';
-        state.kbDomainId = 'Coffee.Order';
+        state.kbDomainId = domains[0]?.id || 'Coffee.Order';
       }
       renderKbTree();
       renderKbCenterAndRight();
@@ -5213,6 +5829,7 @@
     }
 
     function renderKbTree() {
+      syncKbContextBar();
       const container = document.getElementById('kb-tree-container');
       let html = '';
 
@@ -5229,9 +5846,14 @@
         return;
       }
 
+      const proj = state.activeProject || '66Cafe';
+      const isReadonlyWt = isKbCurrentWorktreeReadonly();
+      const projectDomains = getKbProjectDomains(proj);
+      const projectDocs = getKbProjectDocs(proj);
+
       if (state.kbTreeMode === 'ddd') {
-        Object.values(dddDomains).forEach(dom => {
-          const matchedDocs = dom.categories.flatMap(c => c.docIds.map(id => kbDocs[id])).filter(docMatchesSearch);
+        projectDomains.forEach(dom => {
+          const matchedDocs = dom.categories.flatMap(c => c.docIds.map(id => kbDocs[id])).filter(Boolean).filter(docMatchesSearch);
           if (state.kbSearch && !matchedDocs.length) return;
 
           const isDomExp = dom.expanded || !!state.kbSearch;
@@ -5251,7 +5873,7 @@
           if (isDomExp) {
             html += `<div class="ml-[13px] pl-2.5 tree-guide space-y-0.5 py-0.5">`;
             dom.categories.forEach(cat => {
-              const docs = cat.docIds.map(id => kbDocs[id]).filter(docMatchesSearch);
+              const docs = cat.docIds.map(id => kbDocs[id]).filter(Boolean).filter(docMatchesSearch);
               if (!docs.length) return;
               const isCatExp = cat.expanded || !!state.kbSearch;
 
@@ -5269,7 +5891,7 @@
                 html += `<div class="ml-[10px] pl-2.5 tree-guide space-y-0.5 py-0.5">`;
                 docs.forEach(d => {
                   const isDocSel = state.kbSelectionType === 'doc' && state.kbDocId === d.id;
-                  const isDirty = d.dirty && !(d.id === 'refund' && state.ruleReverted);
+                  const isDirty = !isReadonlyWt && d.dirty && !(d.id === 'refund' && state.ruleReverted);
                   html += `
                     <button onclick="selectKbDoc('${d.id}')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left silky ${isDocSel ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
                       <span class="truncate text-[12px]">${d.title}</span>
@@ -5286,7 +5908,7 @@
         });
       } else {
         ['docs/product', 'docs/arch', 'docs/ui', 'docs/ops'].forEach(folder => {
-          const docs = Object.values(kbDocs).filter(d => d.folder === folder && docMatchesSearch(d));
+          const docs = projectDocs.filter(d => d.folder === folder && docMatchesSearch(d));
           if (!docs.length) return;
           const isOpen = state.folderExpanded[folder] || !!state.kbSearch;
           html += `
@@ -5300,7 +5922,7 @@
             html += `<div class="ml-[13px] pl-2.5 tree-guide space-y-0.5 py-0.5">`;
             docs.forEach(d => {
               const isDocSel = state.kbSelectionType === 'doc' && state.kbDocId === d.id;
-              const isDirty = d.dirty && !(d.id === 'refund' && state.ruleReverted);
+              const isDirty = !isReadonlyWt && d.dirty && !(d.id === 'refund' && state.ruleReverted);
               html += `
                 <button onclick="selectKbDoc('${d.id}')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-left silky ${isDocSel ? 'active-surface txt-primary font-medium' : 'btn-ghost'}">
                   <span class="font-mono-code text-[11.5px] truncate">${d.filename}</span>
@@ -5373,12 +5995,25 @@
         return;
       }
 
+      const proj = state.activeProject || '66Cafe';
+      const activeWt = getLastWorktree(proj);
+      const isReadonlyWt = !!(activeWt && activeWt.readonly);
+      const wtTagHtml = isReadonlyWt
+        ? `<span class="font-mono-code text-[10.5px] px-1.5 py-0.5 rounded bg-subtle border border-h txt-muted shrink-0">只读 HEAD</span>`
+        : (activeWt ? `<span class="font-mono-code text-[10.5px] txt-muted shrink-0">${escapeHtml(proj)} / ${escapeHtml(activeWt.branch)}</span>` : '');
+
       if (state.kbSelectionType === 'domain') {
-        const dom = dddDomains[state.kbDomainId];
+        const projectDomains = getKbProjectDomains(proj);
+        const dom = (dddDomains[state.kbDomainId] && (dddDomains[state.kbDomainId].project || '66Cafe') === proj)
+          ? dddDomains[state.kbDomainId]
+          : projectDomains[0];
+        if (!dom) return;
+        state.kbDomainId = dom.id;
         headerEl.innerHTML = `
           <div class="flex items-center gap-2 min-w-0">
             <span class="font-medium text-[13px] txt-primary">${dom.name}</span>
             <span class="font-mono-code text-[11px] px-1.5 py-0.5 rounded bg-subtle border border-h txt-secondary">${dom.code}</span>
+            ${wtTagHtml}
           </div>
           <button onclick="createDevThreadFromContext('${dom.name} 需求变更', '[[${dom.code}]]')" class="h-[26px] px-3 rounded btn-ink text-[12px] font-medium shrink-0">以此领域发起对话</button>`;
 
@@ -5391,7 +6026,7 @@
             <div class="pt-0.5">
               ${cat.docIds.map(id => {
                 const d = kbDocs[id];
-                const isDirty = d.dirty && !(d.id === 'refund' && state.ruleReverted);
+                const isDirty = !isReadonlyWt && d.dirty && !(d.id === 'refund' && state.ruleReverted);
                 return `
                   <button onclick="selectKbDoc('${d.id}')" class="w-full py-2 px-2 -mx-2 rounded hover-surface flex items-center justify-between gap-4 text-left silky">
                     <div class="flex items-center gap-2 min-w-0">
@@ -5429,9 +6064,14 @@
         return;
       }
 
-      const doc = kbDocs[state.kbDocId];
+      const projectDocs = getKbProjectDocs(proj);
+      const doc = (kbDocs[state.kbDocId] && (kbDocs[state.kbDocId].project || '66Cafe') === proj)
+        ? kbDocs[state.kbDocId]
+        : projectDocs[0];
+      if (!doc) return;
+      state.kbDocId = doc.id;
       const dom = dddDomains[doc.domainId];
-      const isDirty = doc.dirty && !(doc.id === 'refund' && state.ruleReverted);
+      const isDirty = !isReadonlyWt && doc.dirty && !(doc.id === 'refund' && state.ruleReverted);
 
       headerEl.innerHTML = `
         <div class="flex items-center gap-1.5 min-w-0 text-[12px]">
@@ -5439,6 +6079,7 @@
           <span class="txt-muted">/</span>
           <span class="txt-secondary shrink-0">${doc.categoryName}</span>
           <span class="font-mono-code text-[11px] txt-muted ml-1.5 truncate hidden lg:inline">${doc.path}</span>
+          ${wtTagHtml}
           ${isDirty ? `<span class="w-1.5 h-1.5 rounded-full ml-1 shrink-0" style="background: var(--accent-amber);"></span>` : ''}
         </div>
         <div class="flex items-center gap-3 shrink-0">
@@ -6191,8 +6832,14 @@
       }
       if (!e.target.closest('#thread-project-menu') && !e.target.closest('#thread-project-btn')
         && !e.target.closest('#thread-worktree-menu') && !e.target.closest('#thread-worktree-btn')
-        && !e.target.closest('#uiux-rev-menu') && !e.target.closest('#uiux-rev-btn')) {
+        && !e.target.closest('#uiux-rev-menu') && !e.target.closest('#uiux-rev-btn')
+        && !e.target.closest('#pm-project-menu') && !e.target.closest('#pm-project-btn')
+        && !e.target.closest('#kb-project-menu') && !e.target.closest('#kb-project-btn')
+        && !e.target.closest('#kb-worktree-menu') && !e.target.closest('#kb-worktree-btn')) {
         closeThreadMenus();
+      }
+      if (state.pmDispatchPopover && !e.target.closest('#pm-dispatch-popover')) {
+        closeDispatchPopover();
       }
       ['cmd-palette', 'usage-modal', 'settings-modal'].forEach(id => {
         const dlg = document.getElementById(id);
@@ -6205,7 +6852,8 @@
       const mod = e.metaKey || e.ctrlKey;
 
       if (e.key === 'Escape') {
-        if (state.threadProjectMenuOpen || state.threadWorktreeMenuOpen || state.uiuxRevMenuOpen) { closeThreadMenus(); return; }
+        if (state.pmDispatchPopover) { closeDispatchPopover(); return; }
+        if (state.threadProjectMenuOpen || state.threadWorktreeMenuOpen || state.uiuxRevMenuOpen || state.pmProjectMenuOpen || state.kbProjectMenuOpen || state.kbWorktreeMenuOpen) { closeThreadMenus(); return; }
         if (state.composer.popoverOpen) { closeModelPopover(); return; }
         if (state.composer.attachPopoverOpen) { closeAttachPopover(); return; }
         if (state.composer.trigger.open) { closeTriggerPopover(); return; }
