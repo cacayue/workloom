@@ -1,6 +1,6 @@
 # 01 技术栈与构建边界
 
-目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
+目标架构；尚未实现。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)。
 [返回总览](README.md)。
 
 | 部位 | 首选技术 | 采用理由与边界 |
@@ -10,22 +10,22 @@
 | 对话 | 共享 ThreadStore、流式消息、结构化工具卡片 | 普通布局和画布布局使用同一对话实现 |
 | 文档 | Markdown 文件 + Tiptap/ProseMirror 编辑视图 | 保留源码入口；先验证无损保存，再接实时协作 |
 | 设计编辑 | open-pencil/open-pencil Core + Vue SDK | React 外壳挂载独立 Vue 编辑区域；保留既有编辑能力 |
-| 后端 | Node.js 24 系列 + TypeScript + Effect | 借鉴 T3 的服务、流和可取消资源作用域 |
+| 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | Effect 仅管理 Host 的可取消资源生命周期 |
 | 应用协议 | 版本化 Schema + HTTP + WebSocket | HTTP 处理文件；WebSocket 处理命令、订阅与终端 |
 | 本地数据 | SQLite WAL + 事务 + Outbox | 一个 Host 拥有数据库；副作用在事务提交后执行 |
 | 成果存储 | Markdown + Git；设计与证据使用受控文件 | 文档不另建 Revision；设计快照和证据按资源类型保留 |
-| 文档索引 | SQLite + 全文检索 + Markdown 链接解析 | 正反向导航可重建；中文检索单独验证 |
+| 文档索引 | SQLite FTS5 + 轻量 JS 中文分词 + Markdown 链接解析 | 不新增原生编译依赖；正反向导航可重建，短词效果须验证 |
 | 代码 | Git + worktree + 版本化差异 | 每个并行写任务使用独立 worktree |
 | 终端 | node-pty + xterm.js | 后端拥有 PTY；前端仅显示与发送输入 |
 | 浏览器 | Chromium + Playwright/CDP | 先贯通可见浏览器、接管与截图证据 |
-| 协作 | Yjs 13 兼容组合 + y-websocket | 中央认证房间；IndexedDB 仅作本地恢复 |
+| 后续多人协作 | Yjs 13 兼容组合 + y-websocket | 单人首版不接入；后续中央认证房间，IndexedDB 仅作本地恢复 |
 | 测试 | Vitest + Provider 回放夹具 + Playwright | 分别验证规则、协议翻译和真实交互 |
 | 构建与交付 | pnpm workspace；本地 Web 优先 | 服务与前端分别构建；后续 Electron 只做安装和系统桥接 |
 
 SDK 指软件开发工具包。Host 指持有执行资源的后端服务。
 
 **具体包版本在实施 Issue 中锁定。** 上表是技术方向，不是已经验证的兼容锁文件。
-Effect 负责后端资源生命周期。DSH 提供插件设计参考，首版不再加入第二套 Cordis 容器。
+Effect 仅负责 Host 基础设施资源生命周期。DSH 提供插件设计参考，首版不再加入第二套 Cordis 容器。
 T3 当前终端使用 libghostty-vt。选择 xterm.js 是减少原生构建链的取舍，不是对 T3 源码的描述。
 
 ## 前端技术栈
@@ -40,7 +40,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 | 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端读取快照，再按游标接收 WebSocket 事件。焦点、选区和面板展开留在界面侧。HTTP 处理文件。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
 | 内容展示与编辑 | 消息正文以 Markdown 展示，工具结果用结构化卡片。文档编辑采用 Tiptap/ProseMirror，Markdown 文件是持久正文；先验证源码往返，再接协作。 | Tiptap/ProseMirror 用于编辑；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
 | 专用工具视图 | React 外壳挂载独立的 OpenPencil Vue 编辑区。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
-| 协作与恢复 | 编辑器按下文的 Yjs 13 兼容组合接入。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
+| 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
 | 测试与交付 | Vitest 检查状态和规则，Playwright 检查真实路由、键盘与恢复。用构建后的页面验证静态资源及 Host 连接；本地 Web 优先，Electron 后置。 | Web 包配置单元与浏览器测试，浏览器测试使用 Playwright。 |
 
 **参考依据。** T3 数据来自固定提交 `90a098bb4b` 的[工作区版本目录](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/pnpm-workspace.yaml)、[Web 包清单](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/package.json)与[组件配置](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/components.json)。Aceternity 是可选的局部动效参考，不替换 Base UI，也不要求引入 Next.js；选用规则见[前端开发指引](../../.agents/skills/workloom/workloom-frontend/references/frontend-ui.md)。
@@ -50,6 +50,10 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 ## 首版统一使用 TypeScript
 
 首版自有 Host 采用 Node.js 24 系列、TypeScript 与 Effect，前后端共享命令、事件和能力描述的 Schema，确保协议定义单一。实施时优先验证单 Host 上的 Agent 执行、取消、断线重连和 Linux 部署。
+
+### Effect 仅用于 Host 基础设施
+
+使用范围限定为进程/PTY 生命周期、Provider 流式取消、插件资源作用域与获取/释放的成对清理。业务编排、阶段规则和常规适配器保持直接的 TypeScript 与 `async/await`；资源层在边界接入，不把 Effect 类型传播到业务与前端。Provider 的协议翻译仍用普通 TypeScript，只有进程和流的资源管理使用 Effect。以此控制维护及 AI 生成代码的范式成本，不为风格统一重写简单逻辑。
 
 **约束与边界（Non-Goals）**：
 - T3 是运行架构参考而非运行时依赖；当前围绕 Issue 使用 T3 开发，不改变 Workloom 自有 Host 的目标边界。
@@ -84,6 +88,16 @@ packages/
 
 ## 协作编辑选型与边界
 
-协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**，实施时先锁定同一发布组合，再依次验证编辑、保存、恢复与多人协作。单人 Markdown 编辑与双向索引独立运行，不以实时协作为前置条件。
+UI/UX 工作台首次接入 OpenPencil 仅验证单人本地编辑、选区事件回传与快照导出，不接入 Yjs 实时协作或 `@open-pencil/collab`。React 独立挂载 Vue SDK；若样式或焦点冲突不能局部解决，改用 `iframe` 隔离与受控消息桥，沿用同一文档和命令契约。降级验证与消息边界见[设计编辑器](03-workbench-and-tools.md#设计编辑器边界)。
+
+多人协作试点后置，届时采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向，实施时先锁定同一发布组合，再依次验证编辑、保存、恢复与多人协作。单人 Markdown 编辑与双向索引独立运行，不以实时协作为前置条件。
 
 本地参考包版本对比快照及 AFFiNE 参考边界见[参考采纳索引](08-references.md#协作编辑本地包版本快照2026-11-17)。
+
+## 中文全文索引不新增原生编译依赖
+
+首版优先验证 Node.js 写入 FTS5 前的轻量 JS 中文分词预处理，查询使用相同分词与归一化规则。分词仅作用于派生索引，保留原文段落定位，不改写 Markdown。具体分词实现由真实语料试点选定，不预先锁包版本。
+
+FTS5 内置 `trigram` 可作为子串检索候选，但其全文查询不匹配不足三个 Unicode 字符的词，不能单独承担“退款”等两字词搜索。短词须验证 JS 分词路径；若试点使用 `LIKE` 补查，还须记录扫描成本，不能把它算作索引命中性能。限制依据见 [SQLite FTS5 文档](https://sqlite.org/fts5.html#the_trigram_tokenizer)。
+
+接入前检查实际 SQLite 构建的 FTS5 与候选 tokenizer 可用性。使用[知识专题](07-knowledge-memory.md#交付顺序与验收)的真实语料，覆盖一至两字词、三字以上词、混合中英文、别名及更新重建。首版不引入需要 C/C++ 编译的中文 tokenizer 或独立搜索服务，避免破坏一键启动。

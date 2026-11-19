@@ -4,8 +4,8 @@
 默认对话直接执行，Skill 按需推荐。先跑通单人本地开发，再扩展到多人协作。
 
 本文是总览，专题是各模块的唯一架构正文。
-本目录描述目标设计，不代表产品已经实现或技术组合已经联调。
-当前状态、待决项与验收见 [Issue #4](https://github.com/cacayue/workloom/issues/4)。
+本目录描述目标架构；尚未实现，不代表技术组合已经联调。
+架构基线见已关闭的 [Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮文档优化见 [Issue #23](https://github.com/cacayue/workloom/issues/23)。产品进度与验收由下述实施 Issue 分别维护，已有局部交付不代表完整目标架构已实现。
 插件装配见 [ADR 0004](../decisions/0004-optional-plugin-composition.md)。
 其他重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)与[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)。
 
@@ -29,7 +29,7 @@
 
 UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbench/README.md)维护。
 架构不复制尺寸和 tokens，也不修改已接受的设计原件。
-本轮新增流程选择和文档反链交互属于目标要求，尚未回写 UI 原件。
+流程选择、文档反链、决策卡片、验收聚合、Bootstrap 与偏差视图均属于目标要求，尚未回写或验证 UI 原件。
 
 ## 用三张图阅读架构
 
@@ -42,6 +42,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/features/workbe
 | [图 03 · 架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
 
 可编辑源、PNG 和重建方法见[图示目录](diagrams/README.md)。
+现有图形保留原版本；本轮新增契约与分期尚未绘入，阅读时以正文及[待更新项](diagrams/README.md#待更新项)为准。
 
 知识专题另提供[图 04–06：知识架构、维护流程与生命周期](diagrams/knowledge.html)。
 正文保存即用，历史只显式追溯；旧片段与摘要停止默认召回。
@@ -105,12 +106,33 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 随后保证单人安装简单、工作台连续使用和可替换接入。
 不为尚未出现的多 Host 需求提前建设微服务。
 
-| 阶段 | 目标形态 | 决定升级的证据 |
+### 分阶段交付路线图（M1–M4）
+
+每个里程碑在前序能力上形成可独立验收的增量，不等待下一阶段即可使用。每阶段都用已验收的 Workloom 能力开发下一阶段（Dogfooding），并留下真实任务与证据；不因自用成功自动替代产品验收。这里维护交付范围，不复制 Issue 的实时状态。
+
+| 里程碑 | 交付范围 | 独立验收与 Dogfooding | 本阶段不做 |
+| --- | --- | --- | --- |
+| M1 · 极简内核与一键启动 | 单命令拉起 Host + Web；Codex + Pi 驱动；ThreadStore 刷新恢复；终端与基础文件读写 | 按声明前置条件从干净检出启动；两个驱动均完成真实 Run；刷新恢复同一 Thread 且不重发；终端和文件结果可读回。用普通对话开发 M2 | 插件配置 UI、Yjs、多用户、画布 |
+| M2 · 项目记忆与代码感知 | Markdown 双向链接、FTS5 中文索引、文档三栏面板；Graphify CLI；基础 Skill 按任务加载；Bootstrap 索引与规则入口 | 中文短词、改名反链与重建可核对；定位指定版本源码并提示图谱过期；向导保留原目录与规则。用知识和代码线索开发 M3 | 向量检索、实时协作 |
+| M3 · 研发与项目管理工作台 | ABP/DSH 式插件装配骨架；轻量/标准研发流；结构化决策卡片与 Dev 证据门禁；worktree 隔离；GitHub Issues 读取及授权回写；Thread Checklist | 插件关闭后普通对话可用；必要检查失败阻断 Dev 完成；无重复 Issue，授权回写可读回；并行写任务不共享 checkout。用研发流开发 M4 | 强制 Backlog.md、插件市场、全局研发门禁 |
+| M4 · UX/UI 画布与测试验收 | 双布局切换、OpenPencil 单人挂载；Chromium/Playwright 可见面板与截图/录屏；验收聚合视图与评论锚定 | 切换布局保留 Thread；选区事件、快照导出可读回；聚合 API、浏览器与视觉对比证据；失效评论不漂移。用于后续迭代的设计与验收 | Yjs 房间、多用户、Hub/Runner 拆分 |
+
+M1 的“一键启动”不自动安装系统依赖或代办 Provider 登录；缺项须明确提示。M4 首次接入 UI/UX 工作台不反向成为 M1–M3 的依赖；轻量 UI 流程可引用已有外部设计材料，不要求内置画布。
+
+### 与现有 Issue 的衔接
+
+按 2026-11-19 回读的任务合同映射，不把 Issue 开关状态当作里程碑验收：
+
+| 阶段 | 现有任务 | 合同边界 |
 | --- | --- | --- |
-| 技术试点 | 单 Host、双布局、Codex/Pi、真实编辑器 | 选区修改、保存、切换对话和重连可用 |
-| 个人可用 | 本机 Web、SQLite、原生任务、GitHub、基本知识维护 | 普通任务无阶段门禁；所选轻量迭代可完成 |
-| 局域网 | 多浏览器连接单 Host，加入成员权限与共享编辑 | 双账号并发、撤权和备份恢复通过 |
-| 多 Agent / 多执行机 | 独立 Actor、Run、预算、工作目录与消息 | 旧租约拒写、交接可追溯、共享资源不冲突 |
+| M1 | [#5 本机运行](https://github.com/cacayue/workloom/issues/5)、[#22 脚手架](https://github.com/cacayue/workloom/issues/22) | #5 管理本机运行；#22 仅覆盖启动与 Host/页面连通，不含真实 Provider、持久恢复或工具，不能代表 M1 完成 |
+| M2 | [#6 个人知识](https://github.com/cacayue/workloom/issues/6)、[#8 代码图谱](https://github.com/cacayue/workloom/issues/8) | #6 覆盖中文检索、反链和重建；#8 仍要求明确使用场景，再验收单仓只读 CLI 与源码定位 |
+| M3 | [#7 个人项目](https://github.com/cacayue/workloom/issues/7) | 已有合同覆盖 Issue/Thread 关联；插件、研发门禁和 worktree 的实施范围仍需在实施时补齐 |
+| M4 | [#2 已接受设计](https://github.com/cacayue/workloom/issues/2) | 仅作设计输入，不作为产品实现证据；实现任务待安排 |
+
+路线图未覆盖到现有合同的内容由实施 owner 接入时确认，不自动扩写 Issue 或预建子任务。
+
+单人体验稳定后再开启 **M5 · 局域网多人 + Electron 壳**，验证双账号并发、撤权和备份恢复。Hub/Runner、多 Agent 协调和多执行机扩展另以真实需求驱动，验证独立预算、目录、旧租约拒写及可追溯交接，不提前放进单人启动链路。
 
 详细运行条件见[协作与审计](04-collaboration.md)。
 PostgreSQL 只在写并发、可用性或多 Host 需求出现后评估。

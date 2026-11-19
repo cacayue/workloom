@@ -30,7 +30,7 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | --- | --- |
 | [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
 | [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
-| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 首选 Core、Vue SDK 与协作绑定验证对象 |
+| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 首次接入验证 Core 与 Vue SDK 的单人编辑；协作绑定后置 |
 | [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 完整编辑器替代；公开 Web SDK 只读，不混淆同名项目 |
 | [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
 | [Lightpanda browser](../../Reference/catalog/browser-computer/browser/README.md) | 机器读取，不承担视觉验收 |
@@ -50,7 +50,7 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
 | `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
 
-上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。
+上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。OpenPencil 的单人验证与 iframe 降级见[技术栈](01-technology-stack.md#协作编辑选型与边界)。
 
 ### 浏览器与设计编辑器选型调研备注
 

@@ -1,6 +1,6 @@
 # 04 局域网、多 Agent、评论与审计
 
-目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
+目标架构；尚未实现。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)。
 [返回总览](README.md)。
 
 共享的领域对象见[运行核心](02-runtime-and-providers.md)。
@@ -15,7 +15,7 @@
 | 光标、在线状态、当前选区 | Awareness 临时状态 | 不作为历史审计或身份认证 |
 | 任务状态、评论、决定、执行记录 | 数据库事务 + 审计事件 | 不做逐字协作合并 |
 
-[Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket) 负责分发文档更新，认证与房间权限统一接入 Workloom 服务端：按文档划分房间权限，撤权时主动断开连接并阻止离线旧副本重新提交。
+上表的 Yjs 与 Awareness 属于后续多人协作形态，不是单人首版依赖。届时 [Yjs WebSocket](https://docs.yjs.dev/ecosystem/connection-provider/y-websocket) 负责分发文档更新，认证与房间权限统一接入 Workloom 服务端：按文档划分房间权限，撤权时主动断开连接并阻止离线旧副本重新提交。
 
 有副作用的命令使用 `commandId` 去重；数据库更新校验对象状态，文件补丁校验已读基线。后端事务同步持久化当前状态、审计与 Outbox，由 Worker 在事务提交后执行外部副作用并回写实际结果。
 
@@ -28,6 +28,10 @@
 - **个人版**：单 Host + SQLite + 本地文件 + 本机执行资源，默认绑定回环地址，本地请求同样校验会话与来源。
 - **局域网版**：多浏览器连接同一个 Host，增加成员身份、项目角色、HTTPS、房间权限、通知与服务备份。SQLite 保留在 Host 本地磁盘，由单 Host 串行/并发调度读写。
 - **多执行机**：Hub 保存任务与审计，Runner 保存各自凭据与工作目录；Runner 主动建立认证连接，接收限定项目与动作的执行授权，所有路径必须携带 `Environment` 身份。
+
+**首版（单人本地版）**仅在数据模型与协议契约层为多人/多机扩展保留 `actorId`、`commandId` 与 `Environment` 身份。当前值来自本地会话、单 Host 与本机环境；`commandId` 仍用于实际命令去重，不能用“预留”省略已有执行安全契约。
+
+首版坚决不提前实现多用户鉴权、Yjs 实时同步房间或 Hub/Runner 拆分，不要求配置成员服务或协作服务才能启动。回环绑定、会话与来源校验、工具权限和副作用记录仍适用。M1–M4 均以单人本地使用为验收环境；M5 在单人体验稳定后再开启局域网协作与 Electron 壳，多执行机另按真实需求评估。各阶段见[路线图](README.md#分阶段交付路线图m1m4)。
 
 **约束与边界（Non-Goals）**：
 - 客户端不得直接共享访问 SQLite 数据库文件；少量用户不自动迁移 PostgreSQL。
@@ -120,6 +124,8 @@ UI/UX 画布侧边显示批注列表，点击定位对应节点，同时保持�
 审计事件采用追加保存，敏感内容使用独立引用配合脱敏或删除记录，不把“不可覆盖历史”理解为“秘密永远不能删除”。T3 的当前运行事件日志会裁剪，不直接充当长期决策档案。
 
 ## 实施验收场景
+
+本地版先验证无多人鉴权、Yjs 房间与 Runner 服务也能启动，并保留命令去重和资源权限。下表的双成员、撤权和旧 Agent 租约场景在对应协作能力实施时验收，不作为 M1 冷启动前提；评论与备份按其交付阶段验证。
 
 | 场景 | 必须观察到的结果 |
 | --- | --- |

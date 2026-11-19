@@ -1,6 +1,6 @@
 # 05 项目管理与本地迭代
 
-目标架构；尚未实现。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
+目标架构；尚未实现。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)。
 [返回总览](README.md)。
 
 ## 按项目选择来源，不复制工作项
@@ -33,6 +33,14 @@ Thread 保存带来源的引用（连接标识、来源范围、外部稳定 ID 
 - 切换项目默认来源不重绑历史 Thread；原连接停用后保留引用与证据，不向新来源改写。
 - 离线旧快照不冒充远端现状；回写不镜像聊天流水，写入结果未知时先对账而不盲目重试。
 
+## Thread 内轻量 Checklist
+
+首版仅接入 GitHub Issues、未启用 Backlog.md 时，单个 Thread 可维护轻量实施 Checklist，把大需求拆成当前会话可执行的小步。每项保留稳定标识、动作、进度及相关 Run/EvidenceRef；由 Host 随 Thread 持久化，刷新或重连后恢复同一清单，不重做已执行动作。
+
+Checklist 只记录实施顺序与执行进度，不复制 Issue 的目标、验收条件、负责人或关闭状态，不构成第二份外部任务合同，也不强制创建 WorkItem。全部勾选不等于业务验收或 Issue 关闭；Dev 的必要检查仍按[证据门禁](02-runtime-and-providers.md#dev-完成以必要检查证据为门禁)判断。
+
+同一 Issue 的多个 Thread 各自维护当前执行清单，不宣称汇总为新的项目主库。发现任务范围改变时先核对原 Issue；仅经授权回写必要进度，不自动镜像 Checklist 或创建外部子 Issue。
+
 ## 实施验收
 
 1. 从 GitHub 读取工作项和验收条件。
@@ -43,5 +51,7 @@ Thread 保存带来源的引用（连接标识、来源范围、外部稳定 ID 
 6. 停用原来源并重启 Host，确认历史引用保留且回写不可用。
 7. 切换到拥有同号工作项的新来源，确认旧 Thread 不向新来源回写。
 8. 模拟写入结果未知，确认对账不重复写入。
+9. 不安装 Backlog.md，从 GitHub Issue 开启 Thread、拆分 Checklist 并刷新；确认清单及证据引用恢复，不重复建工作项。
+10. 勾选全部步骤但保留必要检查失败，确认 Dev 未完成、Issue 未关闭；同一 Issue 的另一 Thread 不被自动改写。
 
 这些场景是产品实施要求，不是已通过的运行验证。
