@@ -11,7 +11,7 @@
 | UI 组件 | Tailwind + Base UI + Workloom 设计约定 | 统一键盘、焦点与可访问性；不混用多套顶层组件库 |
 | 对话 | 共享 ThreadStore、流式消息、结构化工具卡片 | 普通布局和画布布局使用同一对话实现 |
 | 文档 | Markdown 源码 + 预览、Diff 与反链 | Agent 读写源码；人类阅读与批注，富文本能力后置 |
-| 设计编辑 | open-pencil/open-pencil Core + Vue SDK | Agent 生成；人类选区、批注与快照验收；React 独立挂载 Vue 区域 |
+| 设计编辑 | Sandbox HTML / 真实前端预览 + 轻量 DOM Inspector 选区批注 | 复用 Tailwind 与受控 iframe/浏览器，不新增前端框架；OpenPencil 为可选扩展 |
 | 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | Effect 仅管理 Host 的可取消资源生命周期 |
 | 应用协议 | 版本化 Schema + HTTP + WebSocket | HTTP 处理文件；WebSocket 处理命令、订阅与终端 |
 | 本地数据 | SQLite WAL + 事务 + Outbox | 一个 Host 拥有数据库；副作用在事务提交后执行 |
@@ -41,7 +41,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 | 样式与基础控件 | Tailwind CSS 负责布局与样式，Base UI 提供键盘、焦点等交互基础。项目控件按[共享设计规范](../../ui-design/system/DESIGN.md)统一按钮、输入与弹层。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
 | 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端读取快照，再按游标接收 WebSocket 事件。焦点、选区和面板展开留在界面侧。HTTP 处理文件。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
 | 内容展示与编辑 | 消息正文以 Markdown 展示，工具结果用结构化卡片。首版由 Agent 读写 Markdown 源码，人类使用预览、Diff 与反链；Tiptap/ProseMirror 为后续可选编辑视图，须先验证无损往返。 | Tiptap/ProseMirror 用于编辑；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
-| 专用工具视图 | React 外壳挂载独立的 OpenPencil Vue 编辑区。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
+| 专用工具视图 | 默认复用 sandbox iframe 或受控浏览器预览，叠加 DOM 点选批注器；OpenPencil Core + Vue SDK 仅按需安装启用，不是 React 外壳的必选依赖。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
 | 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
 | 测试与交付 | Vitest 检查状态和规则，Playwright 检查真实路由、键盘与恢复。用构建后的页面验证静态资源及 Host 连接；本地 Web 优先，Electron 后置。 | Web 包配置单元与浏览器测试，浏览器测试使用 Playwright。 |
 
@@ -90,7 +90,9 @@ packages/
 
 ## 协作编辑选型与边界
 
-UI/UX 工作台首次接入 OpenPencil 聚焦“Agent 生成 + 人类画布选区、批注、快照验收”。保留单人本地编辑能力，验证选区事件回传与快照导出，不接入 Yjs 实时协作或 `@open-pencil/collab`。React 独立挂载 Vue SDK；若样式或焦点冲突不能局部解决，改用 `iframe` 隔离与受控消息桥，沿用同一文档和命令契约。降级验证与消息边界见[设计编辑器](03-workbench-and-tools.md#设计编辑器边界)。
+UI/UX 工作台首版默认由 Agent 生成可交互 HTML 或修改项目真实前端，人类在预览中点选 DOM 元素、批注并验收快照。文件/Git 源码为真相，不依赖 Yjs 或 `@open-pencil/collab`。复用已有目标契约中的隔离预览与浏览器能力，不表示当前产品已具备 Inspector。
+
+`open-pencil/open-pencil`（Core + Vue SDK）仅作为按需安装的可选矢量设计插件，用于外部 `.fig`/`.pen` 交接、无限画布探索或像素级手动矢量微调；格式支持须按实际插件版本验证。启用后再验证 React/Vue 挂载，必要时用 iframe 隔离；未启用不加载 Vue SDK。默认预览与可选插件边界见[设计编辑器](03-workbench-and-tools.md#设计编辑器边界)。
 
 文档首版同样采用 Agent 读写源码、人类预览/Diff/反链的轻量路径；重型富文本和实时协作不作为安装、索引或交付前提。
 

@@ -1,6 +1,6 @@
 # 08 参考采纳索引
 
-本页记录参考用途，不把参考项目整体变成产品依赖。
+目标架构；尚未实现。本页记录参考用途，不把参考项目整体变成产品依赖。
 目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
 原项目身份、恢复与许可入口见 [Reference 总索引](../../Reference/README.md)。
 
@@ -29,8 +29,9 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | 参考 | 采纳范围 |
 | --- | --- |
 | [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
+| [Orca Design Mode](https://orca.dev/docs/browser/design-mode) | 页面元素点选→DOM/计算样式与局部截图进入对话；仅借鉴交互，不引入另一套运行时 |
 | [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
-| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 首次接入验证 Core 与 Vue SDK 的单人编辑；协作绑定后置 |
+| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 可选矢量设计插件参考，用于 `.fig` 导入、无限画布及手动矢量微调；非首版必选嵌入对象 |
 | [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 完整编辑器替代；公开 Web SDK 只读，不混淆同名项目 |
 | [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
 | [Lightpanda browser](../../Reference/catalog/browser-computer/browser/README.md) | 机器读取，不承担视觉验收 |
@@ -50,9 +51,11 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 | `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
 | `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
 
-上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。OpenPencil 的单人验证与 iframe 降级见[技术栈](01-technology-stack.md#协作编辑选型与边界)。
+上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。OpenPencil 可选插件的单人验证与 iframe 隔离见[技术栈](01-technology-stack.md#协作编辑选型与边界)。
 
 ### 浏览器与设计编辑器选型调研备注
+
+[Orca Design Mode 官方说明](https://orca.dev/docs/browser/design-mode)（2026-11-19 查阅）支持点选页面元素，提取局部 DOM、计算样式与截图注入对话；源码位置依赖可用的开发 source map。Workloom 借鉴该交互，默认把附件放入下方输入草稿，由用户补充批注后发送；不承诺任意页面都能解析组件或源码。
 
 - **浏览器观测参考**：Jev 的编号元素与批量观测方法值得借鉴；该项目当前已进入 Browser Use ultrafast，但不把实验中的速度指标当作通用可靠性依据。
 
@@ -60,7 +63,7 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 |---|---|---|
 | Stitch | 多方案画布、选区对话、设计探索 | 参考交互，不假定可嵌入闭源实现 |
 | OpenDesign | 设计系统、模板、对话生成和预览 | 参考工作方式；不复用第二套会话系统 |
-| open-pencil/open-pencil | 编辑器、Core、Vue SDK、collab | 首选嵌入验证对象 |
+| open-pencil/open-pencil | 可选矢量编辑器、Core、Vue SDK；collab 后置 | 仅按需安装启用；验证所需格式兼容，不进入默认预览依赖链 |
 | ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 保留源码替代路线；公开 Web SDK 是只读查看器 |
 | Penpot | 自托管设计资产与团队协作 | 团队设计优先时接完整平台，不拆内部画布 |
 
