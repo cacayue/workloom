@@ -5,6 +5,8 @@
 | 位置 | 职责 |
 | --- | --- |
 | README.md / AGENTS.md | 人的导航 / Agent 执行规则 |
+| apps/ | Workloom 应用入口及产品运行实现 |
+| packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
 | docs/product/ | 产品目标、稳定业务规则、使用说明 |
 | docs/architecture/ | 当前架构、模块、接口与数据流；目标架构明确标注 |
 | docs/decisions/ | 重要技术取舍、理由、后果、批准和替代关系 |
@@ -23,6 +25,6 @@
 | [Reference/](../../Reference/AGENTS.md) | 按领域登记第三方项目；只维护索引、catalog 和校验工具 |
 | [SourceProject/](../../SourceProject/AGENTS.md) | 工程参考库；原项目指令不自动启用 |
 
-源码、组件、tokens 和测试由未来选定的产品技术栈决定，源码维护实现真值。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
+源码是当前实现的事实来源。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
 
-[根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。文档、UI、Agent 资产、证据和参考子域只补局部规则。仅当子域（含未来产品源码目录 `apps/`、`packages/`）存在独立强约束且有真实资产时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。
+[根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。子域已有真实资产且存在独立强约束时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。共享包沿用根规则与工程规范，不因首次落地而单独建档。

@@ -9,8 +9,8 @@
 | 对象 | 所有者 | 记录内容 |
 | --- | --- | --- |
 | Thread | Host | 对话标识、当前项目和 WorktreeSlot 引用，关联多个 Run。项目和槽位均可为空。 |
-| [Project](../../../apps/packages/contracts/src/project.ts) | Host | 稳定 ID、名称、规范化根目录、可空的仓库身份和状态。新建后为 `active`，归档后为 `archived`。 |
-| [WorktreeSlot](../../../apps/packages/contracts/src/worktree-slot.ts) | Host | 稳定 ID、所属项目 ID、checkout 路径及只读属性。 |
+| [Project](../../../packages/contracts/src/project.ts) | Host | 稳定 ID、名称、规范化根目录、可空的仓库身份和状态。新建后为 `active`，归档后为 `archived`。 |
+| [WorktreeSlot](../../../packages/contracts/src/worktree-slot.ts) | Host | 稳定 ID、所属项目 ID、checkout 路径及只读属性。 |
 | `WorktreeSlotView` | Host | 查询时附加 Git 返回的分支、HEAD、`locked` 和 `prunable`。Git 元数据不可解析时，`git` 为 `null`。发送前复核 checkout 和写入权限。 |
 | 命令回执 | Host | 在授权作用域内保存 `commandId`、载荷指纹和 `runId`。 |
 | Run | Host | 一次受理的执行意图。保存 `runId`、`threadId`、受理时间、执行状态与结果。 |
@@ -19,9 +19,9 @@
 
 一个 Project 可登记多个 WorktreeSlot。Thread 同时最多绑定一个 WorktreeSlot，Host 校验槽位归属所选项目。一个 Thread 可以有零个或多个 Run，由 `Run.threadId` 关联。Host 受理发送时通过 Thread 读取并校验当前绑定。历史执行环境需要从派发记录追溯，不能用 Thread 当前绑定推断。
 
-一个 Run 可以有零个或多个 Attempt，由 `Attempt.runId` 关联。准备失败时可以没有 `startedAt` 和 Attempt。首跑每个 Run 最多派发一次。后续同一执行意图下的显式重试可追加 Attempt。用户新发送的消息使用新命令并创建新 Run。[Run 契约](../../../apps/packages/contracts/src/run.ts) · [Attempt 契约](../../../apps/packages/contracts/src/attempt.ts)
+一个 Run 可以有零个或多个 Attempt，由 `Attempt.runId` 关联。准备失败时可以没有 `startedAt` 和 Attempt。首跑每个 Run 最多派发一次。后续同一执行意图下的显式重试可追加 Attempt。用户新发送的消息使用新命令并创建新 Run。[Run 契约](../../../packages/contracts/src/run.ts) · [Attempt 契约](../../../packages/contracts/src/attempt.ts)
 
-Run 与 Attempt 共用 [ErrorInfo](../../../apps/packages/contracts/src/error.ts)。参考 [ABP 的异常处理](https://abp.io/docs/latest/framework/fundamentals/exception-handling)，Host 在边界将已知失败映射为稳定的命名空间错误码，例如 `Runtime:WorktreeUnavailable`，并提供可安全展示的 `message`。客户端按错误码识别失败，原始异常与堆栈由 Host 日志记录。统一转换随 Host 运行入口实施。
+Run 与 Attempt 共用 [ErrorInfo](../../../packages/contracts/src/error.ts)。参考 [ABP 的异常处理](https://abp.io/docs/latest/framework/fundamentals/exception-handling)，Host 在边界将已知失败映射为稳定的命名空间错误码，例如 `Runtime:WorktreeUnavailable`，并提供可安全展示的 `message`。客户端按错误码识别失败，原始异常与堆栈由 Host 日志记录。统一转换随 Host 运行入口实施。
 
 ## 项目、分支与 worktree 准备
 
@@ -46,7 +46,7 @@ T3 将发送、持久化、Provider 启动和 Thread 订阅分开。其 Provider
 
 ## 代码落点建议
 
-沿用现有 `apps/server` 和 `apps/desktop`。共享契约的目标位置为仓库根 `packages/contracts`，当前 `apps/packages/contracts` 下的 Run 草稿可作为输入。共享包导出版本化的命令、回执、快照和事件 Schema。SQLite 行结构和 Codex 原生报文分别由各自的实现持有。[目标代码边界](../../architecture/01-technology-stack.md#目标代码边界)
+沿用现有 `apps/server` 和 `apps/desktop`。共享契约位于仓库根 `packages/contracts`，现有 Run 类型仍是草稿。共享包导出版本化的命令、回执、快照和事件 Schema。SQLite 行结构和 Codex 原生报文分别由各自的实现持有。[目标代码边界](../../architecture/01-technology-stack.md#目标代码边界)
 
 | 位置（建议） | 职责 |
 | --- | --- |

@@ -1,0 +1,18 @@
+{
+  "name": "@workloom/provider-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workloom/contracts": "workspace:*",
+    "effect": "4.1.3"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
