@@ -1,0 +1,59 @@
+// allow-export packages/contracts/src/baseSchemas.ts TrimmedString
+{
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs"
+      ],
+      "project": [
+        "scripts/*.mjs"
+      ]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/main.tsx",
+        "vite.config.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "vite.config.ts"
+      ]
+    },
+    "apps/server": {
+      "entry": [
+        "src/main.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  },
+  "ignoreIssues": {
+    "packages/contracts/src/attempt.ts": [
+      "files"
+    ],
+    "packages/contracts/src/error.ts": [
+      "files"
+    ],
+    "packages/contracts/src/project.ts": [
+      "files"
+    ],
+    "packages/contracts/src/run.ts": [
+      "files"
+    ],
+    "packages/contracts/src/thread.ts": [
+      "files"
+    ],
+    "packages/contracts/src/worktree-slot.ts": [
+      "files"
+    ]
+  }
+}

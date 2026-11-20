@@ -1,4 +1,12 @@
 {
-  "extends": "../contracts/tsconfig.json",
-  "include": ["client.ts", "src/**/*.ts"]
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "noEmit": true
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
 }

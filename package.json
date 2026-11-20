@@ -5,6 +5,14 @@
   "scripts": {
     "dev": "pnpm -r --parallel run dev",
     "typecheck": "pnpm -r run typecheck",
-    "build": "pnpm -r run build"
+    "build": "pnpm -r run build",
+    "check:conventions": "node scripts/check-repo-conventions.mjs",
+    "lint": "oxlint apps packages scripts",
+    "check:knip": "node scripts/check-knip.mjs",
+    "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build"
+  },
+  "devDependencies": {
+    "knip": "catalog:",
+    "oxlint": "catalog:"
   }
 }
