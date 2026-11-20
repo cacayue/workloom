@@ -179,7 +179,7 @@ For CI/CD workflows, pin all external dependencies (GitHub Actions, Docker image
 
 | What you're doing | Guide |
 |---|---|
-| CLI browser interaction | [playwright-cli/SKILL.md](playwright-cli/SKILL.md) |
+| CLI browser interaction | [Playwright CLI 参考](playwright-cli/reference.md) |
 | Core commands (open, click, fill, navigate) | [core-commands.md](playwright-cli/core-commands.md) |
 | Network mocking & interception | [request-mocking.md](playwright-cli/request-mocking.md) |
 | Running custom Playwright code | [running-custom-code.md](playwright-cli/running-custom-code.md) |

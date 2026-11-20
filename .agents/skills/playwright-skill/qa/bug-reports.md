@@ -116,4 +116,4 @@ A `trace.zip` contains every network request and response body, cookies and head
 - [core/trace-analysis.md](../core/trace-analysis.md): read a `trace.zip` from the terminal
 - [core/flaky-tests.md](../core/flaky-tests.md): flake vs race
 - [core/dynamic-test-selection.md](../core/dynamic-test-selection.md): quarantine many known failures at once
-- [playwright-cli/SKILL.md](../playwright-cli/SKILL.md): reproduce a bug interactively
+- [playwright-cli/SKILL.md](../playwright-cli/reference.md): reproduce a bug interactively

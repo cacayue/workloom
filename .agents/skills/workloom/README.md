@@ -14,3 +14,12 @@
 开发写入先绑定[本仓 Issue](../../../docs/handbook/workflows/issue-driven-development.md)。按目标包核对版本与脚本；缺少产品入口时记录缺项，不猜 API 或安装依赖。查资料不改变执行权限。纯 Git、Issue 管理和发布操作按[交付操作](../delivery-operations/README.md)执行。
 
 [离线规范](resources/standards/README.md)与[版本及来源](resources/sources.md)由各入口共享。
+
+| 层 | 解决的问题 | 入口 |
+| --- | --- | --- |
+| L1 底座 | 哪条约定失败？ | `pnpm run check` |
+| L2 真值 | 符号和依赖由谁维护？ | [包职责](../../../packages/AGENTS.md) |
+| L3 Skill 与指引 | 眼前的改动怎么做？ | `pnpm guidance search "场景"` |
+| L4 离线字典 | 此版本具体支持什么？ | [来源与版本](resources/sources.md) |
+
+一次踩坑先用最小反例定位；可复用的修法写成指引卡，能稳定判定的违规再升为自动检查。只有改变职责或长期约束时才更新项目真值。

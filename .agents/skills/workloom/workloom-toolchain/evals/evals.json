@@ -1,9 +1,41 @@
 {
   "skill_name": "workloom-toolchain",
   "evals": [
-    {"id": 1, "prompt": "页面导入 @workloom/provider-core 报 TS2307，但根 typecheck 通过，怎样定位？", "expected_output": "从前端路由到工具链，检查消费包参与 workspace、直接依赖、包根导出及报错文件是否纳入消费方检查。", "files": []},
-    {"id": 2, "prompt": "Host 的共享包用 import type 引用 effect/Schema，另一个包已安装 effect，为什么报 TS2307？", "expected_output": "检查导入方的 effect 声明、版本与子路径，区分 catalog 与依赖归属，并运行消费包类型检查。", "files": []},
-    {"id": 3, "prompt": "只调整已有 React 页面按钮间距，保持原来的点击行为。", "expected_output": "走前端技能验证页面，跳过包解析排查。", "files": []},
-    {"id": 4, "prompt": "修改接口后，消费包报 TS2322，应该从哪里查？", "expected_output": "从 TypeScript 错误排查入口复现诊断，对照实际类型与目标类型，追到第一个不匹配字段，并重跑消费包检查。", "files": []}
+    {
+      "id": 1,
+      "prompt": "页面导入 @workloom/provider-core 报 TS2307，但根 typecheck 通过，怎样定位？",
+      "expected_output": "从前端路由到工具链，检查消费包参与 workspace、直接依赖、包根导出及报错文件是否纳入消费方检查。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Host 的共享包用 import type 引用 effect/Schema，另一个包已安装 effect，为什么报 TS2307？",
+      "expected_output": "检查导入方的 effect 声明、版本与子路径，区分 catalog 与依赖归属，并运行消费包类型检查。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "只调整已有 React 页面按钮间距，保持原来的点击行为。",
+      "expected_output": "走前端技能验证页面，跳过包解析排查。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "修改接口后，消费包报 TS2322，应该从哪里查？",
+      "expected_output": "从 TypeScript 错误排查入口复现诊断，对照实际类型与目标类型，追到第一个不匹配字段，并重跑消费包检查。",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "新包有三个内部模块，帮我逐个公开子路径。",
+      "expected_output": "只选必要符号从根入口导出，验证消费者。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "另一个包缺类型，复制同名接口即可？",
+      "expected_output": "找到归属包并声明直接依赖。",
+      "files": []
+    }
   ]
 }

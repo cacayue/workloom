@@ -5,6 +5,8 @@ description: 为 Workloom 制定或执行已授权的环境部署、运行版本
 
 # Workloom 部署与恢复
 
+动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve package-dag-and-ssot`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
+
 从[工程工具链的命令入口](../workloom-toolchain/references/checks.md)确认当前工作区脚本。技术方向见[技术栈](../../../../docs/architecture/01-technology-stack.md)，授权与交付见[Issue 流程](../../../../docs/handbook/workflows/issue-driven-development.md)。
 
 - 先确认目标环境、发布授权、当前运行版本、持久数据位置及恢复负责人。准备部署说明不等于获得执行部署权限。

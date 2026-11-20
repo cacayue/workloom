@@ -5,6 +5,8 @@ description: Workloom 客户端界面、路由、状态与内容编辑的实现�
 
 # Workloom 前端开发
 
+动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve react-19-state-ownership`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
+
 先从[前端指引](references/frontend-ui.md)确定组件与状态所有者，按需选读路由、样式、编辑器与可访问性专题。以目标包的实际版本和已批准设计为准。
 
 遇到编译器诊断先读[TypeScript 错误排查](../workloom-toolchain/references/typescript-diagnostics.md)。修改跨包导入、依赖或编译配置时，先沿[工程工具链](../workloom-toolchain/SKILL.md)检查消费包。

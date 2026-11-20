@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 开发 Workloom | [Workloom 开发、测试与交付](workloom/README.md) | 跨包导入、依赖和编译覆盖走[工程工具链](workloom/workloom-toolchain/SKILL.md)。前端、Host、测试、构建、部署分别有入口；[离线资料](workloom/resources/sources.md)随 Skill 一起维护。 |
 | 接入 Issue、检查 worktree、准备提交 | [交付操作](delivery-operations/README.md) | [GitHub CLI](agent-tools/gh/SKILL.md)、[交接提示词](agent-tools/development-handoff/SKILL.md)。 |
-| 排查目标工具链 | [pnpm](antfu-ecosystem/pnpm/SKILL.md)、[Vite](antfu-ecosystem/vite/SKILL.md)、[Vitest](antfu-ecosystem/vitest/SKILL.md) | [Tailwind](frontend-experience/tailwindcss/SKILL.md)用于主应用；[Vue](antfu-ecosystem/vue/SKILL.md)限于 OpenPencil 嵌入等实际 Vue 边界。 |
+| 排查目标工具链 | [pnpm](workloom/resources/upstream/antfu/pnpm/upstream-SKILL.md)、[Vite](workloom/resources/upstream/antfu/vite/upstream-SKILL.md)、[Vitest](workloom/resources/upstream/antfu/vitest/upstream-SKILL.md) | [Tailwind](workloom/resources/upstream/tailwindcss/upstream-SKILL.md)用于主应用；[Vue](workloom/resources/upstream/antfu/vue/upstream-SKILL.md)限于 OpenPencil 嵌入等实际 Vue 边界。 |
 | 设计、UI、可访问性 | [OpenPencil](open-pencil/SKILL.md)、[Modern Web Guidance](modern-web-guidance/SKILL.md) | [前端设计](frontend-experience/frontend-design/SKILL.md)用于探索性视觉方向；生产实现以 Workloom 规则为准。 |
 | 浏览器验证、说明图 | [Playwright](playwright-skill/SKILL.md)、[Visual Answer](visual-answer/SKILL.md) | 测试职责和检查边界见 [Workloom 测试](workloom/workloom-test/SKILL.md)。 |
 | 领域建模、代码审查、诊断 | [架构、质量与验证](CATALOG.md#架构质量与验证) | Matt Pocock 方法使用 [Workloom 项目适配](mattpocock/PROJECT_ADAPTER.md)；不要照搬上游目录合同。 |

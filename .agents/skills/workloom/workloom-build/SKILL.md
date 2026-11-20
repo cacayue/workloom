@@ -5,6 +5,8 @@ description: 构建 Workloom Web 与 Host，排查工作区、打包和产物启
 
 # Workloom 构建与打包
 
+动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve typescript-erasable-esm`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
+
 从[工程工具链的命令入口](../workloom-toolchain/references/checks.md)确认当前工作区脚本。技术方向见[技术栈](../../../../docs/architecture/01-technology-stack.md)，授权与交付见[Issue 流程](../../../../docs/handbook/workflows/issue-driven-development.md)。
 
 - 使用现有 pnpm workspace、构建脚本和 CI。只构建本次需要的目标及其依赖；缺少入口时先确认任务是否授权创建。

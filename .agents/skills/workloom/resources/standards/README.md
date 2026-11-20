@@ -11,7 +11,7 @@
 | **Agent 与工具协议** | [Codex app-server](codex-app-server/app-server.md) · [Pi RPC](pi-rpc/rpc.md) · [ACP v1](acp-v1/overview.md) · [MCP 生命周期](mcp-2025-11-25/lifecycle.md) | **已补。** Codex、Pi 查原生协议；ACP 用于 Host 与 Agent，MCP 用于工具接入。协议样例版本不代表 Workloom 协议锁定或所有能力均已选用。 |
 | **Host 工具能力** | [node-pty](node-pty/upstream-readme.md) · [Playwright 浏览器和 CDP](../../../playwright-skill/core/browser-apis.md) · [Git worktree](../../../delivery-operations/worktree-management/SKILL.md) · [工具结果契约](../../../../../docs/architecture/03-workbench-and-tools.md#工具结果契约) | **已补 PTY，复用浏览器与 Git 资料。** 执行资源由 Host 管理；不在这里复制前端 xterm.js 或发布规则。 |
 | **协作同步** | [Yjs 13](yjs-v13/upstream-readme.md) · [y-websocket 3](y-websocket-v3/upstream-readme.md) · [Workloom 协作约束](../../../../../docs/architecture/04-collaboration.md) | **已补独立专题。** 参考与 Yjs 13 对应的资料；不混用 Yjs 14，也不把同步或在线状态当身份认证。 |
-| **工作区、构建与验证** | [pnpm](../../../antfu-ecosystem/pnpm/SKILL.md) · [Vitest](../../../antfu-ecosystem/vitest/SKILL.md) · [Playwright 测试](../../../playwright-skill/SKILL.md) · [T3 协议回放](t3code/orchestration-v2/testing-strategy.md) | **复用已有。** 分开判断类型检查、规则测试、协议回放和真实运行。T3 构建链不代表 Workloom 选型。 |
+| **工作区、构建与验证** | [pnpm](../upstream/antfu/pnpm/upstream-SKILL.md) · [Vitest](../upstream/antfu/vitest/upstream-SKILL.md) · [Playwright 测试](../../../playwright-skill/SKILL.md) · [T3 协议回放](t3code/orchestration-v2/testing-strategy.md) | **复用已有。** 分开判断类型检查、规则测试、协议回放和真实运行。T3 构建链不代表 Workloom 选型。 |
 
 ## T3 Code 工程参考
 
@@ -22,3 +22,5 @@
 - [SOURCE.json](SOURCE.json)记录固定来源、原件映射与每组许可。日常选读本地资料，不下载或注册额外 Skill；未选中的延伸链接只供溯源。[项目用法与社区专题](../sources.md)分开维护。
 - 文档快照适配链接、锚点及排版。TypeScript、ACP 和 MCP 的网站标记转为本地 Markdown。Codex 只收录与会话、回合和审批相关的原文段落。SQLite 保留手册正文及本地图片，去掉站点脚本；RFC 保留所选段落原文及版权声明。
 - 新技术选型、依赖兼容性和产品实现不由快照决定。未入目标后端栈的 Web 框架、ORM、分布式缓存/队列和独立搜索服务，不在本包预建主题。
+
+一级：协议和高变化规范，先核对双方版本再采用。二级：离线 API 字典，仅在需要精确签名或边界时查询；日常纠偏先用 `pnpm guidance search`。

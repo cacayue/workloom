@@ -18,7 +18,7 @@ const [cmd,...args] = process.argv.slice(2)
 if (cmd === 'validate') console.log(cards.size,'cards validated')
 else if (cmd === 'search' && args.length) {
   const words = args.join(' ').toLowerCase().split(/\s+/)
-  const results = [...cards.values()].map(({body,...m})=>({...m,score:words.filter(w=>[m.id,m.domain,m.title,m.triggers].join(' ').toLowerCase().includes(w)).length})).filter(m=>m.score).sort((a,b)=>b.score-a.score)
+  const results = [...cards.values()].map(({body: _body,...m})=>({...m,score:words.filter(w=>[m.id,m.domain,m.title,m.triggers].join(' ').toLowerCase().includes(w)).length})).filter(m=>m.score).sort((a,b)=>b.score-a.score)
   console.log(JSON.stringify(results,null,2))
 } else if (cmd === 'retrieve' && args.length) {
   for (const id of args.join(',').split(',')) {

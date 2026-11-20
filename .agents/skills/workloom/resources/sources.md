@@ -57,3 +57,14 @@
 ## 更新资料
 
 任务明确更新资料时，先选定上游版本或提交，再比对所选材料。验证改动、相对链接和许可；同时提交资产与本索引。上游整仓留在参考区。使用阶段不依赖被 Git 忽略的克隆，也不执行上游脚本。
+
+## 下沉的上游阅读副本
+
+通用工具语法按需查阅；不注册为活动 Skill。antfu/skills 固定来源：`8886fe2d385d3644cbb47e46ae9cb1cf09307d3b`。
+
+- [pnpm](upstream/antfu/pnpm/upstream-SKILL.md)
+- [vite](upstream/antfu/vite/upstream-SKILL.md)
+- [vitest](upstream/antfu/vitest/upstream-SKILL.md)
+- [vue](upstream/antfu/vue/upstream-SKILL.md)
+- [tailwindcss](upstream/tailwindcss/upstream-SKILL.md)
+- [web-design-guidelines](upstream/web-design-guidelines/upstream-SKILL.md)

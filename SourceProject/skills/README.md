@@ -41,3 +41,23 @@ git show 17520bb:.agents/skills/openspec/openspec-explore/SKILL.md
 
 按需重新采用时，先核对实际消费者、维护来源和运行条件。不要恢复整套旧仓规则。
 需要启用参考技能时，另走当前宿主的技能维护流程。
+
+Issue #35：以下技能不再注册。恢复原文、许可与适配时，从 `ff33a84` 读取相应路径，而非恢复整个活动套件。
+
+- `.agents/skills/architecture/aggregate-design-assistant`
+- `.agents/skills/architecture/value-object-entity-converter`
+- `.agents/skills/architecture/legacy-system-migration-planner`
+- `.agents/skills/quality-assurance/async-concurrency-pattern-recommender`
+- `.agents/skills/quality-assurance/performance-aware-coding-assistant`
+- `.agents/skills/quality-assurance/performance-regression-detector`
+- `.agents/skills/quality-assurance/production-diagnostics-assistant`
+- `.agents/skills/quality-assurance/unit-test-auto-generator`
+- `.agents/skills/ecc/frontend-patterns`
+- `.agents/skills/ecc/backend-patterns`
+- `.agents/skills/ecc/database-migrations`
+- `.agents/skills/ecc/api-design`
+- `.agents/skills/ecc/coding-standards`
+- `.agents/skills/ecc/deployment-patterns`
+- `.agents/skills/ecc/docker-patterns`
+- `.agents/skills/ecc/project-guidelines-example`
+- `.agents/skills/ecc/article-writing`
