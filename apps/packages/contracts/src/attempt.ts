@@ -1,0 +1,23 @@
+import type { ErrorInfo } from './error.js'
+import type { RunId } from './run.js'
+
+export type AttemptId = string
+
+interface AttemptBase {
+	readonly id: AttemptId
+	readonly runId: RunId
+	readonly providerId: string
+	/** ISO 8601 timestamp when the Host recorded dispatch intent. */
+	readonly dispatchedAt: string
+	readonly providerSessionId?: string
+	readonly providerTurnId?: string
+}
+
+export type Attempt = AttemptBase & (
+	| { readonly status: 'dispatching' }
+	| { readonly status: 'running'; readonly startedAt: string }
+	| { readonly status: 'succeeded'; readonly startedAt: string; readonly finishedAt: string }
+	| { readonly status: 'failed'; readonly startedAt?: string; readonly finishedAt: string; readonly error: ErrorInfo }
+	| { readonly status: 'cancelled'; readonly startedAt?: string; readonly finishedAt: string }
+	| { readonly status: 'unknown'; readonly startedAt?: string }
+)
