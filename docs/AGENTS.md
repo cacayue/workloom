@@ -6,6 +6,7 @@
 | 目录 / 任务 | 维护入口 | 核心约束 |
 | --- | --- | --- |
 | 产品规则 (`product/`) | [目录说明](product/README.md) | 绑定 Issue 确认范围；区分已批准目标、当前实现与待验证行为；同步设计、计划与测试 |
+| 产品术语 | [产品术语表](product/glossary.md#如何收录) | 在对应 Issue 确认语义后更新条目，链接规则正文，并同步相关界面、契约和文档用词 |
 | 架构说明 (`architecture/`) | [局部规则](architecture/AGENTS.md) | 标明目标架构或现行实现；同步 `diagrams/` 与 [Workloom 技能](../.agents/skills/workloom/README.md) 的引用 |
 | 架构决策 (`decisions/`) | [局部规则](decisions/AGENTS.md) | 保留历史身份；理由或选择变化时新增修订并标注 `amends`/`supersedes` |
 | 跨模块提案 (`rfcs/`) | [目录说明](rfcs/README.md) | 批准后提炼至正式正文并保留移交索引与提交引用；未接受提案不得作为实现依据 |

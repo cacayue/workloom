@@ -1,0 +1,18 @@
+# Workloom 产品术语表
+
+这里统一产品文档、界面和代码中的共享术语。功能实现进度见对应 Issue；Run 和 Attempt 的细分定义仍在 [#5 讨论稿](../work-items/issue-5/proposal.md#模型与所有权)中确认。
+
+| 标准术语 | 定义 | 详细规则 |
+| --- | --- | --- |
+| 项目（Project） | 用户在 Workloom 登记的工作范围，可以关联多个工作树槽位。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
+| 工作树槽位（WorktreeSlot） | 项目下登记的一个可供线程绑定的检出目录。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
+| 线程（Thread） | 可持续进行的一段对话，可以包含多次执行，同一时间最多绑定一个工作树槽位。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |
+| 执行（Run） | Host 在某个线程中受理的一次执行意图。 | [运行模型讨论稿](../work-items/issue-5/proposal.md#模型与所有权) |
+| 派发尝试（Attempt） | Host 为一次 Run 发起的一次具体派发。 | [运行模型讨论稿](../work-items/issue-5/proposal.md#模型与所有权) |
+| 已归档（Settled） | 用户主动收起线程后的侧栏分组，恢复后可沿原线程继续对话。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
+
+## 如何收录
+
+1. 先查现有条目。在对应 Issue 中用具体场景确认新术语的含义和适用范围。例如，显式重试可以在原 Run 下追加 Attempt，受理下一条新消息则创建新 Run。
+2. 语义确认后，在本表新增或更新一行，写明标准名称、一句话定义和详细规则链接。业务规则、运行协议和状态迁移由各自正文维护。
+3. 同步本次变更涉及的界面、契约和文档用词。尚未确认的术语留在 Issue 或讨论稿中。

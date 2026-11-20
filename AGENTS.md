@@ -17,6 +17,7 @@
 | 改动实现、重构、写计划或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
 | 应用源码 | [应用目录](apps/AGENTS.md) |
 | Workloom 开发、测试、打包、部署与排障 | [Workloom 技能目录](.agents/skills/workloom/README.md) |
+| 确认或修改产品术语 | [产品术语表及收录规则](docs/product/glossary.md#如何收录) |
 | 维护文档、设计或执行证据 | [文档](docs/AGENTS.md) · [UI 设计](ui-design/AGENTS.md) · [执行证据](artifacts/AGENTS.md) |
 | 维护 Skill、工具接入或策略 | [Agent 资产维护](.agents/AGENTS.md) · [技能库规则](.agents/skills/AGENTS.md) |
 | 研究或维护参考资料 | [参考项目](Reference/AGENTS.md) · [工程参考库](SourceProject/AGENTS.md) |
