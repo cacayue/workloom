@@ -9,7 +9,8 @@
     "check:conventions": "node scripts/check-repo-conventions.mjs",
     "lint": "oxlint apps packages scripts",
     "check:knip": "node scripts/check-knip.mjs",
-    "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build"
+    "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm guidance validate",
+    "guidance": "node scripts/workloom-guidance.mjs"
   },
   "devDependencies": {
     "knip": "catalog:",
