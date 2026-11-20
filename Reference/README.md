@@ -1,14 +1,14 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 72 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 73 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-11-18。
+更新日期：2026-11-20。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 7 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
+| Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 8 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
 | 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 31 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 8 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
@@ -29,7 +29,7 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时与客户端（7）
+## Agent 运行时与客户端（8）
 
 运行、编排、接入编码 Agent 的宿主程序与客户端。
 
@@ -40,6 +40,7 @@
 | [codex](agent-runtimes/codex/) | OpenAI Codex 官方仓库，含 CLI 与 IDE 集成 | [openai/codex](https://github.com/openai/codex) | [参考说明](catalog/agent-runtimes/codex/README.md) | — |
 | [deepseek-harness](agent-runtimes/deepseek-harness/) | DeepSeek 开源 Agent 框架 dsh，一切皆插件 | [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) | [参考说明](catalog/agent-runtimes/deepseek-harness/README.md) | [AGENTS.md](agent-runtimes/deepseek-harness/AGENTS.md) |
 | [opencode](agent-runtimes/opencode/) | 开源的终端编码 Agent | [anomalyco/opencode](https://github.com/anomalyco/opencode) | [参考说明](catalog/agent-runtimes/opencode/README.md) | [AGENTS.md](agent-runtimes/opencode/AGENTS.md) |
+| [orca](agent-runtimes/orca/) | 支持工作树隔离、结构化聊天和终端会话的编码 Agent 工作台 | [stablyai/orca](https://github.com/stablyai/orca) | [参考说明](catalog/agent-runtimes/orca/README.md) | [AGENTS.md](agent-runtimes/orca/AGENTS.md) |
 | [pi](agent-runtimes/pi/) | 极简可扩展的 Agent harness，用扩展与技能定制 | [earendil-works/pi](https://github.com/earendil-works/pi) | [参考说明](catalog/agent-runtimes/pi/README.md) | [AGENTS.md](agent-runtimes/pi/AGENTS.md) |
 | [t3code](agent-runtimes/t3code/) | 在本机运行编码 Agent 的统一界面，可跨设备审批 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | [参考说明](catalog/agent-runtimes/t3code/README.md) | [AGENTS.md](agent-runtimes/t3code/AGENTS.md) |
 
