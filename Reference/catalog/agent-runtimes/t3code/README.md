@@ -21,6 +21,7 @@
 
 - [核心链路导读](startup-to-codex-turn-completion.md)：启动 → 对话 → 接收 Codex 流 → 收尾的代码位置与阅读顺序。
   含实体模型、事务边界、`run=waiting` 语义、易错点清单。
+- [provider-core 从实例配置到回合事件](provider-core-configuration-to-turn-events.md)覆盖会话主链路、状态刷新、辅助生成、后台续接及 46 个源码模块的职责。
 
 ## 恢复本地源码
 
