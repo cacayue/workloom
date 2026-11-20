@@ -11,8 +11,8 @@
 
 ## 一、范围、保留项与提交切片
 
-- **受影响范围**：根工具链配置、`apps/*` 与 `packages/*` 的 `package.json`/`tsconfig*.json`、`scripts/`、`.github/workflows/ci.yml`、`AGENTS.md`、`packages/AGENTS.md`、`docs/handbook/standards/engineering-and-writing.md`、`.agents/skills/workloom/`、与 `workloom` 重叠的顶层技能收敛（`antfu-ecosystem/*`、`frontend-experience/{tailwindcss,web-design-guidelines}`、`playwright-skill` 子入口）及技能索引（`CATALOG.md`、`SKILLS_INDEX.md`）。
-- **必须保留**：不修改产品业务逻辑代码；不触碰工作树中未跟踪的 `packages/provider-core/src/server/`；不删除 `Reference/` 或 `resources/standards/` 已有资产；`.NET/C#` 与无关 `ecc/` 技能的退役清理留待后续独立 PR 处理，不混入本次范围；不执行 `git push` 或关闭 Issue。
+- **受影响范围**：根工具链配置、`apps/*` 与 `packages/*` 的 `package.json`/`tsconfig*.json`、`scripts/`、`.github/workflows/ci.yml`、`AGENTS.md`、`packages/AGENTS.md`、`docs/handbook/standards/engineering-and-writing.md`、`.agents/skills/workloom/`、与 `workloom` 重叠的顶层技能收敛（`antfu-ecosystem/*`、`frontend-experience/{tailwindcss,web-design-guidelines}`、`playwright-skill` 子入口）、无关 `.NET/C#` 与冲突/示例 `ecc/` 技能退役整理及技能索引（`CATALOG.md`、`SKILLS_INDEX.md`）。
+- **必须保留**：不修改产品业务逻辑代码；不触碰工作树中未跟踪的 `packages/provider-core/src/server/`；不删除 `Reference/` 或 `resources/standards/` 已有资产；不执行 `git push` 或关闭 Issue。
 - **提交切片**：按 Step 1 → Step 4 分 4 次独立语义提交，每次提交前跑完本步验收并在提交后立即回写 Issue #35 评论。
 
 ---
@@ -90,8 +90,10 @@
 | `.agents/skills/antfu-ecosystem/{pnpm,vite,vitest,vue}` | 下沉至 `.agents/skills/workloom/resources/upstream/antfu/`（入口改名为 `upstream-SKILL.md`，取消顶层活动注册），由 `workloom-toolchain` / `workloom-frontend` 按需引用，并登记至 `resources/sources.md`。 |
 | `.agents/skills/frontend-experience/{tailwindcss,web-design-guidelines}` | 高频规则提炼进 `workloom/guidance/`（Tailwind v4 语义变量）与 `frontend-ui.md`，原文下沉至 `.agents/skills/workloom/resources/upstream/` 并取消顶层活动注册。 |
 | `.agents/skills/playwright-skill/`（7 个子 `SKILL.md`） | 仅保留顶层 `playwright-skill/SKILL.md` 一个活动入口；`ci`/`core`/`frontend`/`migration`/`pom`/`qa`/`playwright-cli` 降级为内部参考文档，去掉独立活动注册。 |
+| `.agents/skills/architecture/` & `quality-assurance/`（8 个 `.NET/C#` 技能） | 退役移出活动技能目录（`aggregate-design-assistant`、`value-object-entity-converter`、`legacy-system-migration-planner`、`async-concurrency-pattern-recommender`、`performance-aware-coding-assistant`、`performance-regression-detector`、`production-diagnostics-assistant`、`unit-test-auto-generator`），按 `SourceProject/skills/README.md` 既有退役机制记录。 |
+| `.agents/skills/ecc/`（约 10 个冲突栈/示例技能） | 退役移出活动技能目录（`frontend-patterns`、`backend-patterns`、`database-migrations`、`api-design`、`coding-standards`、`deployment-patterns`、`docker-patterns`、`project-guidelines-example`、`article-writing` 等与 Workloom 栈冲突或示例模板），保留通用方法类技能（如 `security-review`、`agent-harness-construction`、`iterative-retrieval` 等）。 |
 | [.agents/skills/workloom/workloom-toolchain/evals/evals.json](../../../.agents/skills/workloom/workloom-toolchain/evals/evals.json)<br>`workloom-host/evals/evals.json`（新建）<br>`workloom-frontend/evals/evals.json`（新建） | 新增编码态行为诱饵用例（新建 3 模块共享包防暴力 `exports`、跨包类型防复制、Node 24 原生 API 防旧写法、修改公开导出防漏消费方检查）。 |
-| [.agents/skills/CATALOG.md](../../../.agents/skills/CATALOG.md)<br>[.agents/skills/SKILLS_INDEX.md](../../../.agents/skills/SKILLS_INDEX.md) | 同步移除已下沉的 13 个重叠顶层活动条目，更新 `workloom` 与外部 Skill 的边界描述与引用路径。 |
+| [.agents/skills/CATALOG.md](../../../.agents/skills/CATALOG.md)<br>[.agents/skills/SKILLS_INDEX.md](../../../.agents/skills/SKILLS_INDEX.md) | 同步移除已下沉的 13 个重叠顶层活动条目及已退役的 `.NET/C#` 与无关 `ecc/` 条目，更新 `workloom` 与外部 Skill 的边界描述与引用路径。 |
 
 **Step 4 验证**：
 1. 校验所有改动 `SKILL.md` 的 YAML Frontmatter、`evals.json` JSON 格式与全仓相对链接。
