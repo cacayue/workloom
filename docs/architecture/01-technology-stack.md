@@ -52,7 +52,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 
 **参考依据。** T3 数据来自固定提交 `90a098bb4b` 的[工作区版本目录](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/pnpm-workspace.yaml)、[Web 包清单](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/package.json)与[组件配置](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/components.json)。Aceternity 是可选的局部动效参考，不替换 Base UI，也不要求引入 Next.js；选用规则见[前端开发指引](../../.agents/skills/workloom/workloom-frontend/references/frontend-ui.md)。
 
-**如何验证这些边界。** 打开已有对话，切换布局，再刷新：应恢复同一 Thread、消息与运行状态，Provider 不应收到第二次启动。编辑文档后从源码视图读回 Markdown，确认未改动语法仍保留；切换预览不重写源文件。Composer 胶囊发送后仍应定位原来源，不向文档写入编辑器内部结构。完整交互与工具职责见[工作台与工具](03-workbench-and-tools.md)。
+**如何验证这些边界。** 打开已有对话，切换布局，再刷新：应恢复同一 Thread 与运行状态，并从 Provider 原生历史读取消息；不可读时标明缺口。Provider 不应收到第二次启动。编辑文档后从源码视图读回 Markdown，确认未改动语法仍保留；切换预览不重写源文件。Composer 胶囊发送后仍应定位原来源，不向文档写入编辑器内部结构。完整交互与工具职责见[工作台与工具](03-workbench-and-tools.md)。
 
 ## 首版统一使用 TypeScript
 
