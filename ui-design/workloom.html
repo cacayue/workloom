@@ -1779,9 +1779,17 @@
       if (tab) state.drafts[tab.id] = val;
     }
 
-    function activateTab(tabId, pushHistory = true) {
+    function activateTab(tabId, pushHistory = true, prevTab = getActiveTab()) {
       const tab = state.tabs.find(t => t.id === tabId);
       if (!tab) return;
+
+      if (tab.type === 'pm' && prevTab?.type !== 'pm') {
+        state.sidebarPrevOpen = state.sidebarOpen;
+        state.sidebarOpen = false;
+      } else if (tab.type !== 'pm' && prevTab?.type === 'pm' && state.sidebarPrevOpen !== undefined && state.sidebarPrevOpen !== null) {
+        state.sidebarOpen = state.sidebarPrevOpen;
+        state.sidebarPrevOpen = null;
+      }
 
       state.activeTabId = tabId;
       if (pushHistory && state.history[state.historyIndex] !== tabId) {
@@ -1823,10 +1831,11 @@
       }
       const idx = state.tabs.findIndex(t => t.id === tabId);
       if (idx === -1) return;
+      const closingTab = state.tabs[idx];
       state.tabs.splice(idx, 1);
       if (state.activeTabId === tabId) {
         const fallback = state.tabs[Math.max(0, idx - 1)] || state.tabs[0];
-        activateTab(fallback.id, true);
+        activateTab(fallback.id, true, closingTab);
       } else {
         renderTabs();
         lucide.createIcons();
@@ -2159,6 +2168,7 @@
 
     function renderSidebar() {
       const activeTab = getActiveTab();
+      document.getElementById('sidebar-context-panel')?.classList.toggle('hidden', !state.sidebarOpen);
       const pendingCount = (state.decisionResolved ? 0 : 1) + (state.reviewApproved ? 0 : 1);
 
       const badge = document.getElementById('sidebar-needs-badge');
