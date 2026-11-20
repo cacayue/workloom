@@ -18,9 +18,8 @@ Turn traffic and topology facts into a capacity report and starter load bundle t
 
 ## Do Not Use When
 
-- You are only debugging a single endpoint or one query; use `performance-aware-coding-assistant` or `production-diagnostics-assistant` instead.
-- You are comparing code versions or microbenchmarks; use `performance-regression-detector` instead.
-- You need deployment steps rather than load modeling; use `deployment-patterns` instead.
+- You are only debugging a single endpoint, query, or bug; use `mattpocock::diagnosing-bugs` instead.
+- You need deployment steps rather than load modeling; use `workloom-deploy` instead.
 
 ## Inputs
 
@@ -72,6 +71,5 @@ Turn traffic and topology facts into a capacity report and starter load bundle t
 
 ## Follow-ups
 
-- Pair with `performance-regression-detector` for microbenchmark gates.
-- Pair with `production-diagnostics-assistant` if a load test exposes failures.
-- Pair with `database-migrations` when the bottleneck is schema or index pressure.
+- Pair with `mattpocock::diagnosing-bugs` if a load test exposes failures or bottlenecks.
+- Pair with `workloom-host` when the bottleneck involves SQLite schema, indexing, or runtime resources.

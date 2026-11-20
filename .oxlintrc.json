@@ -82,6 +82,7 @@
               {
                 "group": [
                   "node:*",
+                  "node:*/*",
                   "@effect/platform-node",
                   "@effect/platform-node/*",
                   "**/apps/server/**"

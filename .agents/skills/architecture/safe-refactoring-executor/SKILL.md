@@ -53,5 +53,5 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Follow-ups
 
-- Pair with `unit-test-auto-generator` when coverage is missing.
+- Pair with `workloom-test` or `mattpocock::tdd` when coverage is missing.
 - Pair with `architecture::implicit-concept-extractor` to decide what should be extracted.

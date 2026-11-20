@@ -17,8 +17,8 @@ Turn messy business language, code structure, and transaction flows into a revie
 
 ## Do Not Use When
 
-- The primary goal is migration sequencing, seam selection, or Strangler Fig rollout planning; use `architecture::legacy-system-migration-planner` instead.
-- The context boundaries are already agreed and the next question is aggregate shape inside one context; use `architecture::aggregate-design-assistant` instead.
+- The primary goal is step-by-step code refactoring execution; use `architecture::safe-refactoring-executor` instead.
+- The context boundaries are already agreed and the task is refining domain vocabulary or ADRs; use `mattpocock::domain-modeling` instead.
 
 ## Inputs
 
@@ -57,5 +57,5 @@ Turn messy business language, code structure, and transaction flows into a revie
 
 ## Follow-ups
 
-- Pair with `architecture::aggregate-design-assistant` for per-context aggregate design.
-- Pair with `architecture::legacy-system-migration-planner` when the current system is a monolith.
+- Pair with `mattpocock::domain-modeling` to sharpen ubiquitous language and record ADRs.
+- Pair with `architecture::safe-refactoring-executor` for staged boundary extraction.

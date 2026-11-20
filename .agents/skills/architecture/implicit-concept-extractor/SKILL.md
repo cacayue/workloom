@@ -21,7 +21,7 @@ This skill helps turn “the code works, but the model feels muddy” into a con
 
 ## Do Not Use When
 
-- The main question is aggregate boundaries or transaction scope; use `architecture::aggregate-design-assistant`.
+- The main question is high-level domain vocabulary or ADR decisions; use `mattpocock::domain-modeling`.
 - The primary task is applying the refactor automatically; use `architecture::safe-refactoring-executor` after the concept is clear.
 
 ## Inputs
@@ -84,4 +84,4 @@ Use this shape unless the user asks for a different format:
 ## Follow-ups
 
 - Pair with `architecture::safe-refactoring-executor` for staged implementation.
-- Pair with `unit-test-auto-generator` before moving risky logic.
+- Pair with `workloom-test` or `mattpocock::tdd` to add characterization tests before moving risky logic.
