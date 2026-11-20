@@ -13,6 +13,7 @@
 | `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
 | `workloom-frontend` | Workloom 客户端界面、路由、状态与内容编辑的实现、审查和排障。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
+| `workloom-toolchain` | Workloom 共享包、依赖、TSConfig 和模块解析排障。 | [入口](workloom/workloom-toolchain/SKILL.md) |
 | `workloom-test` | 为 Workloom 交付测试用例、协议回放、浏览器验证和独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
 
 ## 交付与 Agent 工具

@@ -15,8 +15,8 @@
 
 | 正在改什么 | 阅读入口与用法 |
 |---|---|
-| React、TypeScript | [react-docs](../../../../../Reference/catalog/agent-skills/react-docs/README.md) 查组件和状态归属；[TypeScript 本地规范](../../resources/standards/typescript/README.md)查类型收窄与编译选项。不要用类型断言代替外部输入校验。 |
-| Vite Plus 构建 | [vite-plus](../../../../../Reference/catalog/agent-skills/vite-plus/README.md) 的 `docs/guide/dev.md` 和 `build.md` 解释 `vp dev/build`。只有目标项目实际采用 Vite Plus 才使用这些入口。 |
+| React、TypeScript | [react-docs](../../../../../Reference/catalog/agent-skills/react-docs/README.md) 查组件和状态归属；[编译与模块解析](../../workloom-toolchain/references/typescript.md)查项目范围与编译选项。不要用类型断言代替外部输入校验。 |
+| Vite 构建 | [Vite 构建与消费方验证](../../workloom-toolchain/references/vite.md) |
 | TanStack Router | [tanstack-router](../../../../../Reference/catalog/agent-skills/tanstack-router/README.md) 的 React Router 技能解释路由树与加载。重开路由读取已有 Thread，不重新发起 Run。 |
 | Tailwind CSS 4、CSS Variables | [tailwindcss](../../../../../Reference/catalog/agent-skills/tailwindcss/README.md) 查主题变量；颜色与焦点使用项目语义变量。用目标浏览器检查实际样式。 |
 | Base UI、shadcn | [base-ui](../../../../../Reference/catalog/agent-skills/base-ui/README.md) 查交互原语，[shadcn-ui](../../../../../Reference/catalog/agent-skills/shadcn-ui/README.md) 查本地组件组织。先修改已有控件，不引入平行组件体系。 |
@@ -24,7 +24,7 @@
 | Zustand、Effect Atom React | [zustand](../../../../../Reference/catalog/agent-skills/zustand/README.md) 查选择器与订阅，[effect-smol](../../../../../Reference/catalog/agent-skills/effect-smol/README.md) 查 `@effect/atom-react` 绑定。T3 两者都有调用，Workloom 不因此引入两个 ThreadStore。 |
 | Tiptap / ProseMirror | [tiptap](../../../../../Reference/catalog/agent-skills/tiptap/README.md) 的集成技能查扩展与编辑器生命周期；[prosemirror](../../../../../Reference/catalog/agent-skills/prosemirror/README.md) 查 schema、transaction、view。用 Markdown 往返检查无损保存。 |
 | Markdown 展示 | [react-markdown](../../../../../Reference/catalog/agent-skills/react-markdown/README.md) 渲染 React 视图，[remark-gfm](../../../../../Reference/catalog/agent-skills/remark-gfm/README.md) 解析扩展语法，[katex](../../../../../Reference/catalog/agent-skills/katex/README.md) 查数学排版选项。按需启用数学解析和渲染；保持不可信内容边界。 |
-| 测试与浏览器 | [vite-plus](../../../../../Reference/catalog/agent-skills/vite-plus/README.md) 的测试指南用于 `vp test`；目标包采用浏览器模式时核对 Playwright provider 配置。[playwright-cli](../../../../../Reference/catalog/agent-skills/playwright-cli/README.md) 是浏览器操作参考，不替代目标项目的测试套件。 |
+| 测试与浏览器 | 按 [Vitest 定向测试](../../workloom-toolchain/references/vitest.md)验证目标包；目标包采用浏览器模式时核对 Playwright provider 配置。[playwright-cli](../../../../../Reference/catalog/agent-skills/playwright-cli/README.md) 是浏览器操作参考，不替代目标项目的测试套件。 |
 
 ## 浏览器行为与兼容性
 

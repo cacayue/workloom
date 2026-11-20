@@ -6,7 +6,7 @@
 
 | 任务 | 首选入口 | 按需补充 |
 | --- | --- | --- |
-| 开发 Workloom | [Workloom 开发、测试与交付](workloom/README.md) | 前端、Host、测试、构建、部署分别有入口；[离线资料](workloom/resources/sources.md)随 Skill 一起维护。 |
+| 开发 Workloom | [Workloom 开发、测试与交付](workloom/README.md) | 跨包导入、依赖和编译覆盖走[工程工具链](workloom/workloom-toolchain/SKILL.md)。前端、Host、测试、构建、部署分别有入口；[离线资料](workloom/resources/sources.md)随 Skill 一起维护。 |
 | 接入 Issue、检查 worktree、准备提交 | [交付操作](delivery-operations/README.md) | [GitHub CLI](agent-tools/gh/SKILL.md)、[交接提示词](agent-tools/development-handoff/SKILL.md)。 |
 | 排查目标工具链 | [pnpm](antfu-ecosystem/pnpm/SKILL.md)、[Vite](antfu-ecosystem/vite/SKILL.md)、[Vitest](antfu-ecosystem/vitest/SKILL.md) | [Tailwind](frontend-experience/tailwindcss/SKILL.md)用于主应用；[Vue](antfu-ecosystem/vue/SKILL.md)限于 OpenPencil 嵌入等实际 Vue 边界。 |
 | 设计、UI、可访问性 | [OpenPencil](open-pencil/SKILL.md)、[Modern Web Guidance](modern-web-guidance/SKILL.md) | [前端设计](frontend-experience/frontend-design/SKILL.md)用于探索性视觉方向；生产实现以 Workloom 规则为准。 |

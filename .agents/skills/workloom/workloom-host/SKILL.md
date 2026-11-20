@@ -9,7 +9,7 @@ description: Workloom Host 服务、协议、存储、执行器与协作服务�
 
 | 改动落点 | 先读什么、从哪里着手 | 最小验证 |
 | --- | --- | --- |
-| **语言与编译器**：类型、公共接口、TSConfig | 查[官方 TypeScript 专题](../resources/standards/typescript/README.md)和目标 `tsconfig`。区分类型收窄、运行时解码和 Node 执行 `.ts`；外部数据先解码。 | 跑目标包类型检查，核对直接消费者。改边界时加非法输入用例，不用类型断言代替校验。 |
+| **语言与编译器**：类型、公共接口、TSConfig | 遇到编译器诊断先读[TypeScript 错误排查](../workloom-toolchain/references/typescript-diagnostics.md)。跨包导入、依赖与 TSConfig 走[工程工具链](../workloom-toolchain/SKILL.md)。区分类型收窄、运行时解码和 Node 执行 `.ts`；外部数据先解码。 | 跑目标包类型检查，核对直接消费者。改边界时加非法输入用例，不用类型断言代替校验。 |
 | **运行时与服务**：Node.js、Effect | 模块、流、进程读 [Node.js](references/nodejs.md)；服务、Schema、Layer、Scope 先过 [Effect 版本核对](../resources/sources.md#effect)。把资源放回拥有它的服务；用同版本本地证据确认 API。 | 按改动测启动失败、取消或退出；确认关联进程、订阅或连接确实释放。 |
 | **应用传输与访问**：HTTP、WebSocket | 从共享契约追到命令、查询或订阅处理器。用 [RFC 节选](../resources/standards/http-websocket/README.md)查传输语义，用[首跑范例](references/host-first-run.md)查解码、授权和重连。动作授权在副作用前完成。 | 非法或未授权命令不创建 Run、不派发。重连恢复既有状态，不启动第二次 Run。 |
 | **持久数据与搜索**：SQLite、WAL、Outbox、FTS5、Markdown | 按目标驱动读[日常 SQLite](references/sqlite-basics.md)和[事务与备份](references/sqlite.md)。先定位事务边界，再改写入或迁移。搜索另读 [FTS5](../resources/standards/sqlite-3.54.1/fts5.html)和[正文与索引边界](../../../../docs/architecture/07-knowledge-memory.md)。 | 用隔离的空库和旧库验证迁移及失败回滚。副作用只在提交后派发，未知结果先对账。改搜索时验证索引重建及中文命中。 |
