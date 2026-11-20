@@ -16,7 +16,7 @@
 | 恢复任务、核对验收 | [Issue 驱动开发 · 恢复任务](docs/handbook/workflows/issue-driven-development.md#恢复任务) |
 | 改动实现、重构、写计划或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
 | 应用源码 | [应用目录](apps/AGENTS.md) |
-| 共享包源码 | [工程规范](docs/handbook/standards/engineering-and-writing.md#工程变更) · [工具链](.agents/skills/workloom/workloom-toolchain/SKILL.md) |
+| 共享包源码 | [共享包职责与依赖方向](packages/AGENTS.md) |
 | Workloom 开发、测试、打包、部署与排障 | [Workloom 技能目录](.agents/skills/workloom/README.md) |
 | 确认或修改产品术语 | [产品术语表及收录规则](docs/product/glossary.md#如何收录) |
 | 维护文档、设计或执行证据 | [文档](docs/AGENTS.md) · [UI 设计](ui-design/AGENTS.md) · [执行证据](artifacts/AGENTS.md) |
