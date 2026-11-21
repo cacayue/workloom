@@ -1,4 +1,5 @@
-import type { ProviderIcon } from "@workloom/provider-core";
+import { ProviderDriverKind, CodexSettings } from "@workloom/contracts";
+import { makeProviderClientRegistry, type ProviderIcon } from "@workloom/provider-core/client";
 
 export const openRouterIcon: ProviderIcon = {
   viewBox: "0 0 1024 730",
@@ -9,3 +10,15 @@ export const openRouterIcon: ProviderIcon = {
     },
   ],
 };
+
+
+
+export const providerClients = makeProviderClientRegistry([
+  {
+    driverKind: ProviderDriverKind.make("codex"),
+    label: "Codex",
+    modelFamilies: ["GPT-", "GPT "],
+    acpRegistryAgentIds: ["codex-acp"],
+    settingsSchema: CodexSettings,
+  },
+]);

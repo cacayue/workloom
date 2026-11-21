@@ -1,5 +1,5 @@
-import type { ProjectId } from './project.js'
-import type { WorktreeId } from './worktree-slot.js'
+import type { ProjectId } from './baseSchemas.ts';
+import type { WorktreeId } from './worktree-slot.ts'
 
 export type ThreadId = string
 

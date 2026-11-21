@@ -17,7 +17,13 @@ for (const dir of dirs) {
   const pkg = manifest(dir)
   const name = dir.split('/')[1]
   if (!members.has(join(process.cwd(),dir))) fail(dir,'C1','把包加入 pnpm-workspace.yaml','workspace-catalog-deps')
-  if (dir.startsWith('packages/') && (pkg.exports?.['.'] !== './src/index.ts' || Object.keys(pkg.exports).some(k=>k!=='.'))) fail(dir,'C2','从 src/index.ts 提供单一根导出','monorepo-package-exports')
+  if (dir.startsWith('packages/')) {
+    const allowedExports = { '.': './src/index.ts' }
+    if (pkg.name === '@workloom/provider-core') allowedExports['./client'] = './src/client.ts'
+    if (pkg.exports?.['.'] !== allowedExports['.'] || Object.entries(pkg.exports ?? {}).some(([key, target]) => !Object.hasOwn(allowedExports, key) || allowedExports[key] !== target)) {
+      fail(dir,'C2','从 src/index.ts 导出根入口，只使用已登记的子路径','monorepo-package-exports')
+    }
+  }
   for (const [dep,version] of Object.entries({...pkg.dependencies,...pkg.devDependencies})) {
     if (['effect','typescript','@types/node','oxlint','knip'].includes(dep)&&version!=='catalog:') fail(dir,'C3',dep+' 改用 catalog:','workspace-catalog-deps')
     if (packages.has(dep) && (!packages.get(dep).startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep).split('/')[1])))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')

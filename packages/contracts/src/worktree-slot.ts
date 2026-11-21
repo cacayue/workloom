@@ -1,4 +1,4 @@
-import type { ProjectId } from './project.js'
+import type { ProjectId } from "./baseSchemas.ts";
 
 export type WorktreeId = string
 

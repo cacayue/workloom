@@ -1,4 +1,4 @@
-export type ProjectId = string
+import type { ProjectId } from "./baseSchemas.ts";
 
 export type ProjectStatus = 'active' | 'archived'
 

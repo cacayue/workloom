@@ -246,6 +246,9 @@ importers:
 
   packages/client-runtime:
     dependencies:
+      '@workloom/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@workloom/provider-core':
         specifier: workspace:*
         version: link:../provider-core
@@ -266,6 +269,9 @@ importers:
 
   packages/provider-core:
     dependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
       '@workloom/contracts':
         specifier: workspace:*
         version: link:../contracts

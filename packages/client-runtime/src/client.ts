@@ -1,11 +1,11 @@
+import type { ProviderDriverKind } from "@workloom/contracts";
 import type {
-  ProviderDriverKind,
   ProviderEnvironmentField,
   ProviderIcon,
   ProviderSettingsSchema,
-} from "@workloom/provider-core";
+} from "@workloom/provider-core/client";
 
-export type { ProviderIcon, ProviderIconGradient } from "@workloom/provider-core";
+export type { ProviderIcon, ProviderIconGradient } from "@workloom/provider-core/client";
 
 export interface ProviderClientDefinition {
   readonly driverKind: ProviderDriverKind;
