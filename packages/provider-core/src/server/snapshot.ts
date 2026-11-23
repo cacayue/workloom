@@ -2,7 +2,7 @@
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 import type { ProviderMaintenanceCapabilities } from "./maintenance.ts";
-import { ServerProvider,ProviderUsageLimitsUpdate,ServerSettingsError } from "@workloom/contracts";
+import type { ServerProvider,ProviderUsageLimitsUpdate,ServerSettingsError } from "@workloom/contracts";
 
 /** authLabel names the plan, for drivers whose usage report carries it. */
 export type ProviderUsageLimitsReport = ProviderUsageLimitsUpdate & {

@@ -1,9 +1,10 @@
-import { UsageProviderKind,UsageTokenTotals,
+import type { UsageProviderKind,UsageTokenTotals,
     ProviderInstanceId,ServerSettings,
-    UsageSource,
+    UsageSource} from "@workloom/contracts";
+import {
     TrimmedNonEmptyString
  } from "@workloom/contracts";
-import * as Effect from "effect/Effect";
+import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export type UsageSpeed = "standard" | "fast" | "ultrafast";

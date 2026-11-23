@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@workloom/contracts";
+import type { ProviderDriverKind } from "@workloom/contracts";
 import type * as Effect from "effect/Effect";
 
 export interface ProviderMaintenanceCapabilities {
