@@ -1,28 +1,39 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
-import * as Schema from "effect/Schema";
+import type { ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
 
-export class ProviderDriverError extends Schema.TaggedError<ProviderDriverError>()(
-  "ProviderDriverError",
-  {
-    driver: ProviderDriverKind,
-    instanceId: ProviderInstanceId,
-    detail: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
-  override get message(): string {
-    return `Provider driver '${this.driver}' failed to create instance '${this.instanceId}': ${this.detail}`;
+export class ProviderDriverError extends Error {
+  readonly driver: ProviderDriverKind;
+  readonly instanceId: ProviderInstanceId;
+  readonly detail: string;
+
+  constructor(input: {
+    readonly driver: ProviderDriverKind;
+    readonly instanceId: ProviderInstanceId;
+    readonly detail: string;
+    readonly cause?: unknown;
+  }) {
+    super(
+      `Provider driver '${input.driver}' failed to create instance '${input.instanceId}': ${input.detail}`,
+      input.cause !== undefined ? { cause: input.cause } : undefined,
+    );
+    this.name = "ProviderDriverError";
+    this.driver = input.driver;
+    this.instanceId = input.instanceId;
+    this.detail = input.detail;
   }
 }
 
-export class ProviderCredentialError extends Schema.TaggedError<ProviderCredentialError>()(
-  "ProviderCredentialError",
-  {
-    operation: Schema.Literals(["get", "set", "remove"]),
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Could not ${this.operation} stored provider credentials.`;
+export class ProviderCredentialError extends Error {
+  readonly operation: "get" | "set" | "remove";
+
+  constructor(input: {
+    readonly operation: "get" | "set" | "remove";
+    readonly cause?: unknown;
+  }) {
+    super(
+      `Could not ${input.operation} stored provider credentials.`,
+      input.cause !== undefined ? { cause: input.cause } : undefined,
+    );
+    this.name = "ProviderCredentialError";
+    this.operation = input.operation;
   }
 }

@@ -3,4 +3,4 @@ export type {
   ProviderIcon,
   ProviderIconGradient,
 } from "./client.ts";
-export { openRouterIcon } from "./providerClients.ts";
+export { openRouterIcon, providerClients } from "./providerClients.ts";

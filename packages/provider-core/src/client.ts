@@ -1,10 +1,6 @@
 import type { ProviderDriverKind } from "@workloom/contracts";
-import type * as Schema from "effect/Schema";
 
 
-export type ProviderSettingsSchema = {
-  readonly fields: Readonly<Record<string, Schema.Top>>;
-} & Schema.Top;
 
 export interface ProviderEnvironmentField {
   readonly name: string;
@@ -40,7 +36,6 @@ export interface ProviderClientDefinition {
   readonly icon?: ProviderIcon;
   /** Model-name family prefixes the provider's own icon already shows, e.g. "Claude ". */
   readonly modelFamilies?: ReadonlyArray<string>;
-  readonly settingsSchema: ProviderSettingsSchema;
   readonly environmentFields?: ReadonlyArray<ProviderEnvironmentField>;
   readonly hasDefaultInstance?: boolean;
   readonly badgeLabel?: string;

@@ -1,4 +1,4 @@
-import type { ProjectId } from "./baseSchemas.ts";
+import type { ProjectId } from "../shared/primitives.ts";
 
 export type ProjectStatus = 'active' | 'archived'
 

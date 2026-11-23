@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "effect": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

@@ -1,5 +1,5 @@
-import type { ErrorInfo } from './error.js'
-import type { ThreadId } from './thread.js'
+import type { ErrorInfo } from '../shared/error.ts';
+import type { ThreadId } from './thread.ts'
 
 export type RunId = string
 

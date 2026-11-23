@@ -1,12 +1,12 @@
-import * as Schema from "effect/Schema";
 
-export const RuntimeMode = Schema.Literals([
+export const RUNTIME_MODES = [
   "approval-required",
   "auto-accept-edits",
   "auto",
   "full-access",
-]);
-export type RuntimeMode = typeof RuntimeMode.Type;
+] as const;
+
+export type RuntimeMode = (typeof RUNTIME_MODES)[number];
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
 
 const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {

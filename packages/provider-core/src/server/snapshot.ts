@@ -2,7 +2,7 @@
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 import type { ProviderMaintenanceCapabilities } from "./maintenance.ts";
-import type { ServerProvider,ProviderUsageLimitsUpdate,ServerSettingsError } from "@workloom/contracts";
+import type { ErrorInfo, ProviderUsageLimitsUpdate, ServerProvider } from "@workloom/contracts";
 
 /** authLabel names the plan, for drivers whose usage report carries it. */
 export type ProviderUsageLimitsReport = ProviderUsageLimitsUpdate & {
@@ -21,7 +21,7 @@ export interface ManagedServerProvider {
   /** True while getSnapshot still returns the placeholder from before the first completed check. */
   readonly isAwaitingFirstCheck?: Effect.Effect<boolean>;
   readonly refresh: Effect.Effect<ServerProvider>;
-  readonly refreshUsage?: Effect.Effect<void, ServerSettingsError>;
+  readonly refreshUsage?: Effect.Effect<void, ErrorInfo>;
   readonly streamChanges: Stream.Stream<ServerProvider>;
   /** Merge windows by ID and set any authLabel; an update with no window leaves the snapshot untouched. */
   readonly applyUsageLimits: (update: ProviderUsageLimitsReport) => Effect.Effect<void>;

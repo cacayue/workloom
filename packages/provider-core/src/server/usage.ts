@@ -1,11 +1,11 @@
-import type { UsageProviderKind,UsageTokenTotals,
-    ProviderInstanceId,ServerSettings,
-    UsageSource} from "@workloom/contracts";
-import {
-    TrimmedNonEmptyString
- } from "@workloom/contracts";
+import type {
+  ProviderInstanceId,
+  ServerSettings,
+  UsageProviderKind,
+  UsageSource,
+  UsageTokenTotals,
+} from "@workloom/contracts";
 import type * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 export type UsageSpeed = "standard" | "fast" | "ultrafast";
 
@@ -49,7 +49,7 @@ export interface TranscriptUsageFormat<State> {
    */
   readonly state?: {
     readonly initial: () => State;
-    readonly schema: Schema.Codec<State, unknown>;
+    readonly decodeState?: (raw: unknown) => State;
   };
   /** Enable cross-file deduplication when session records can appear in multiple files. */
   readonly sharedSessionsAcrossFiles?: true;
@@ -67,7 +67,7 @@ export interface ProviderUsageInstance<Config> {
   readonly instanceId: ProviderInstanceId;
   /** Undefined for invalid stored config; config-independent readers should still read history. */
   readonly config: Config | undefined;
-  readonly environment: NodeJS.ProcessEnv;
+  readonly environment: Readonly<Record<string, string | undefined>>;
   readonly configured: boolean;
 }
 
@@ -85,13 +85,22 @@ export interface ProviderUsageScan {
 }
 
 
-export class UsageReadError extends Schema.TaggedError<UsageReadError>()("UsageReadError", {
-  reason: Schema.Literals(["scanFailed", "invalidWindow"]),
-  detail: TrimmedNonEmptyString,
-  cause: Schema.optional(Schema.Defect()),
-}) {
-  override get message(): string {
-    return `Usage read failed (${this.reason}): ${this.detail}`;
+export class UsageReadError extends Error {
+  readonly reason: "scanFailed" | "invalidWindow";
+  readonly detail: string;
+
+  constructor(input: {
+    readonly reason: "scanFailed" | "invalidWindow";
+    readonly detail: string;
+    readonly cause?: unknown;
+  }) {
+    super(
+      `Usage read failed (${input.reason}): ${input.detail}`,
+      input.cause !== undefined ? { cause: input.cause } : undefined,
+    );
+    this.name = "UsageReadError";
+    this.reason = input.reason;
+    this.detail = input.detail;
   }
 }
 

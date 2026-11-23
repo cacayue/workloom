@@ -9,7 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@workloom/contracts": "workspace:*",
     "@workloom/provider-core": "workspace:*"
   },
   "devDependencies": {

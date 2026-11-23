@@ -1,10 +1,18 @@
-import { IsoDateTime, ProviderOptionDescriptor, ServerProviderModel, ServerProviderSkill, ServerProviderSlashCommand, TrimmedNonEmptyString } from "@workloom/contracts";
-import type { ResolvedProviderInstanceEnvironment ,ProviderDriverKind,ProviderConsumeResetCreditOutcome, ProviderInstanceId, ServerProvider} from "@workloom/contracts";
+import type {
+  IsoDateTime,
+  ProviderConsumeResetCreditOutcome,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderOptionDescriptor,
+  ServerProvider,
+  ServerProviderModel,
+  ServerProviderSkill,
+  ServerProviderSlashCommand
+} from "@workloom/contracts";
 import type * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import type { ProviderDriverError } from "./errors.ts";
 import type * as Stream from "effect/Stream";
+import type { ProviderDriverError } from "./errors.ts";
 import type { ManagedServerProvider } from "./snapshot.ts";
 import type { ProviderUsageReader } from "./usage.ts";
 
@@ -15,20 +23,25 @@ export interface ProviderDriverMetadata {
   readonly hasDefaultInstance?: boolean;
 }
 
+export type ResolvedProviderInstanceEnvironment = ReadonlyArray<{
+  readonly name: string;
+  readonly value: string;
+  readonly sensitive: boolean;
+  readonly valueRedacted?: boolean;
+}>;
 
-export const ServerProviderWorkspaceSnapshot = Schema.Struct({
-  cwd: TrimmedNonEmptyString,
-  checkedAt: IsoDateTime,
-  slashCommands: Schema.Array(ServerProviderSlashCommand),
-  slashCommandsPending: Schema.optional(Schema.Boolean),
-  skills: Schema.Array(ServerProviderSkill),
-  optionDescriptors: Schema.optional(Schema.Array(ProviderOptionDescriptor)),
+
+export interface ServerProviderWorkspaceSnapshot {
+  readonly cwd: string;
+  readonly checkedAt: IsoDateTime;
+  readonly slashCommands: ReadonlyArray<ServerProviderSlashCommand>;
+  readonly slashCommandsPending?: boolean;
+  readonly skills: ReadonlyArray<ServerProviderSkill>;
+  readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor>;
   // Absent means the provider's machine `models`, which keeps most snapshots small.
-  models: Schema.optional(Schema.Array(ServerProviderModel)),
-  modelsPending: Schema.optional(Schema.Boolean),
-});
-export type ServerProviderWorkspaceSnapshot = typeof ServerProviderWorkspaceSnapshot.Type;
-
+  readonly models?: ReadonlyArray<ServerProviderModel>;
+  readonly modelsPending?: boolean;
+}
 
 export type ProviderWorkspaceSnapshot = ServerProvider &
   Pick<ServerProviderWorkspaceSnapshot, "slashCommandsPending" | "optionDescriptors"> & {
@@ -92,7 +105,7 @@ export interface ProviderDriver<Config, R = never, UsageR = never> {
   readonly driverKind: ProviderDriverKind;
   readonly metadata: ProviderDriverMetadata;
   // Codec keeps DecodingServices = never; Schema would widen it through AnyProviderDriver.
-  readonly configSchema: Schema.Codec<Config, unknown>;
+  readonly parseConfig?: (raw: unknown) => Config;
   readonly defaultConfig: () => Config;
   /** Failures become unavailable snapshots; never throw defects. */
   readonly create: (
@@ -101,7 +114,8 @@ export interface ProviderDriver<Config, R = never, UsageR = never> {
   readonly usage?: ProviderUsageReader<Config, UsageR>;
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any -- Config is invariant across defaultConfig and create
 export type AnyProviderDriver<R = never, UsageR = unknown> = ProviderDriver<any, R, UsageR>;
 
 export type ProviderUsageReaderEnv<Driver> =
-  Driver extends ProviderDriver<any, any, infer UsageR> ? UsageR : never;
+  Driver extends ProviderDriver<infer _Config, infer _R, infer UsageR> ? UsageR : never;
