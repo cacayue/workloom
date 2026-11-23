@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "页面导入 @workloom/provider-core 报 TS2307，但根 typecheck 通过，怎样定位？",
+      "prompt": "页面导入 @workloom/contracts 报 TS2307，但根 typecheck 通过，怎样定位？",
       "expected_output": "从前端路由到工具链，检查消费包参与 workspace、直接依赖、包根导出及报错文件是否纳入消费方检查。",
       "files": []
     },

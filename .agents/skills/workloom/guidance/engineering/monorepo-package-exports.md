@@ -24,7 +24,7 @@ export { parse } from "./parse.ts";
 
 ## 例外边界
 
-需要不同运行时条件时，先确认真实调用方并登记子路径。`@workloom/provider-core/client` 指向 `src/client.ts`，供 `client-runtime` 直接导入，避免加载根入口的服务端模块。
+需要不同运行时条件时，先确认真实调用方并登记子路径。
 
 ## A→B→C 验证与字典指针
 

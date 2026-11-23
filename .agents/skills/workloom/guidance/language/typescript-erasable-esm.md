@@ -19,7 +19,7 @@ enforced_by: C6 consistent-type-imports
 示例：
 
 ```ts
-import type { ProviderIcon } from "@workloom/provider-core";
+import type { ProviderDriverKind } from "@workloom/contracts";
 ```
 
 ## 例外边界
