@@ -71,7 +71,6 @@
     },
     {
       "files": [
-        "apps/desktop/src/**",
         "packages/*/src/**"
       ],
       "rules": {
@@ -88,6 +87,55 @@
                   "**/apps/server/**"
                 ],
                 "message": "改用浏览器安全入口；pnpm guidance retrieve package-dag-and-ssot"
+              }
+            ],
+            "paths": [
+              {
+                "name": "rimraf",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node-fetch",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs-extra",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/src/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "node:*",
+                  "node:*/*",
+                  "@effect/platform-node",
+                  "@effect/platform-node/*",
+                  "**/apps/server/**"
+                ],
+                "message": "改用浏览器安全入口；pnpm guidance retrieve package-dag-and-ssot"
+              },
+              {
+                "group": [
+                  "@workloom/provider-core",
+                  "@workloom/provider-core/*"
+                ],
+                "message": "前端禁止导入服务端驱动包 @workloom/provider-core，请改用 @workloom/contracts；pnpm guidance retrieve package-dag-and-ssot"
               }
             ],
             "paths": [
