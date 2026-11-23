@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react';
+import { providerClients } from './features/providers/provider-clients.ts'
 import './App.css'
 
 function App() {
@@ -36,6 +37,13 @@ function App() {
     <main>
       <h1>Workloom</h1>
       <p role="status">{message}</p>
+      <section aria-label="Providers">
+        <ul>
+          {providerClients.definitions.map((client) => (
+            <li key={client.driverKind}>{client.label}</li>
+          ))}
+        </ul>
+      </section>
     </main>
   )
 }

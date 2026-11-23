@@ -1,0 +1,34 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { ServerSettings } from "@workloom/contracts";
+import { ProviderCredentialError, type ProviderHost } from "@workloom/provider-core";
+import { Effect, Stream } from "effect";
+
+export function createProviderHost(initialSettings: ServerSettings): ProviderHost {
+  const baseDir = join(homedir(), ".workloom");
+  const stateDir = join(baseDir, "state");
+
+  return {
+    paths: {
+      cwd: process.cwd(),
+      baseDir,
+      stateDir,
+      providerStatusCacheDir: join(stateDir, "provider-status"),
+      attachmentsDir: join(stateDir, "attachments"),
+    },
+    settings: {
+      get: Effect.succeed(initialSettings),
+      withSnapshot: (use) => Effect.suspend(() => use(initialSettings)),
+      // shortcut: Settings are fixed at startup; replace when reload is introduced.
+      changes: Stream.never,
+      subscribe: Effect.succeed(Stream.never),
+    },
+    shouldRunBackgroundWork: () => Effect.succeed(false),
+    credentials: (_namespace, bindingId) => Effect.succeed({
+      binding: { owner: "workloom", key: bindingId },
+      get: Effect.fail(new ProviderCredentialError({ operation: "get" })),
+      set: () => Effect.fail(new ProviderCredentialError({ operation: "set" })),
+      remove: Effect.fail(new ProviderCredentialError({ operation: "remove" })),
+    }),
+  };
+}

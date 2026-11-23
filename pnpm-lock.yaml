@@ -202,6 +202,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@workloom/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -236,6 +239,9 @@ importers:
       '@workloom/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@workloom/provider-core':
+        specifier: workspace:*
+        version: link:../../packages/provider-core
       effect:
         specifier: 'catalog:'
         version: 4.1.3
@@ -243,16 +249,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-
-  packages/client-runtime:
-    dependencies:
-      '@workloom/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-    devDependencies:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -265,9 +261,6 @@ importers:
 
   packages/provider-core:
     dependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.19.2
       '@workloom/contracts':
         specifier: workspace:*
         version: link:../contracts

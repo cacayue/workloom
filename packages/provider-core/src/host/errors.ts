@@ -37,3 +37,17 @@ export class ProviderCredentialError extends Error {
     this.operation = input.operation;
   }
 }
+
+export class ProviderSessionError extends Error {
+  readonly code: string;
+
+  constructor(input: {
+    readonly code: string;
+    readonly message: string;
+    readonly cause?: unknown;
+  }) {
+    super(input.message, { cause: input.cause });
+    this.name = "ProviderSessionError";
+    this.code = input.code;
+  }
+}

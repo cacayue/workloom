@@ -1,8 +1,7 @@
 
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
-import type { ProviderMaintenanceCapabilities } from "./maintenance.ts";
-import type { ErrorInfo, ProviderUsageLimitsUpdate, ServerProvider } from "@workloom/contracts";
+import type { ErrorInfo, ProviderUsageLimitsUpdate, ServerProvider, ServerProviderWorkspaceSnapshot } from "@workloom/contracts";
 
 /** authLabel names the plan, for drivers whose usage report carries it. */
 export type ProviderUsageLimitsReport = ProviderUsageLimitsUpdate & {
@@ -13,10 +12,6 @@ export type ProviderUsageLimitsReport = ProviderUsageLimitsUpdate & {
 };
 
 export interface ManagedServerProvider {
-  /** Cached; pass { fresh: true } before executing updates. */
-  readonly resolveMaintenance: (options?: {
-    readonly fresh?: boolean;
-  }) => Effect.Effect<ProviderMaintenanceCapabilities>;
   readonly getSnapshot: Effect.Effect<ServerProvider>;
   /** True while getSnapshot still returns the placeholder from before the first completed check. */
   readonly isAwaitingFirstCheck?: Effect.Effect<boolean>;
@@ -26,3 +21,11 @@ export interface ManagedServerProvider {
   /** Merge windows by ID and set any authLabel; an update with no window leaves the snapshot untouched. */
   readonly applyUsageLimits: (update: ProviderUsageLimitsReport) => Effect.Effect<void>;
 }
+
+export type ProviderWorkspaceSnapshot = ServerProvider &
+  Pick<ServerProviderWorkspaceSnapshot, "slashCommandsPending" | "optionDescriptors"> & {
+    /** Set only when the directory's catalog differs from the machine snapshot's. */
+    readonly workspaceModels?: ServerProviderWorkspaceSnapshot["models"];
+    /** The directory's catalog could not be read, so keep the models found before. */
+    readonly workspaceModelsPending?: boolean;
+  };

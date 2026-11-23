@@ -2,7 +2,7 @@ import type { ProviderDriverKind } from "@workloom/contracts";
 
 
 
-export interface ProviderEnvironmentField {
+interface ProviderEnvironmentField {
   readonly name: string;
   readonly label: string;
   readonly description?: string;
@@ -10,7 +10,7 @@ export interface ProviderEnvironmentField {
   readonly sensitive?: boolean;
 }
 
-export interface ProviderIcon {
+interface ProviderIcon {
   readonly viewBox: string;
   readonly fill: { readonly light: string; readonly dark: string };
   readonly paths: ReadonlyArray<{
@@ -21,7 +21,7 @@ export interface ProviderIcon {
   }>;
 }
 
-export interface ProviderIconGradient {
+interface ProviderIconGradient {
   readonly x1: number;
   readonly y1: number;
   readonly x2: number;
@@ -30,7 +30,7 @@ export interface ProviderIconGradient {
 }
 
 
-export interface ProviderClientDefinition {
+interface ProviderClientDefinition {
   readonly driverKind: ProviderDriverKind;
   readonly label: string;
   readonly icon?: ProviderIcon;
@@ -45,13 +45,7 @@ export interface ProviderClientDefinition {
   readonly acpRegistryAgentIds?: ReadonlyArray<string>;
 }
 
-export function defineProviderClient<const Definition extends ProviderClientDefinition>(
-  definition: Definition,
-): Definition {
-  return definition;
-}
-
-export interface ProviderClientRegistry {
+interface ProviderClientRegistry {
   readonly definitions: ReadonlyArray<ProviderClientDefinition>;
   readonly get: (
     driverKind: ProviderDriverKind | undefined,
@@ -59,7 +53,7 @@ export interface ProviderClientRegistry {
 }
 
 
-export function makeProviderClientRegistry(
+function makeProviderClientRegistry(
   definitions: ReadonlyArray<ProviderClientDefinition>,
 ): ProviderClientRegistry {
   const byDriverKind = new Map<ProviderDriverKind, ProviderClientDefinition>();
@@ -74,3 +68,12 @@ export function makeProviderClientRegistry(
     get: (driverKind) => (driverKind === undefined ? undefined : byDriverKind.get(driverKind)),
   };
 }
+
+export const providerClients = makeProviderClientRegistry([
+  {
+    driverKind: "codex",
+    label: "Codex",
+    modelFamilies: ["GPT-", "GPT "],
+    acpRegistryAgentIds: ["codex-acp"],
+  },
+]);
