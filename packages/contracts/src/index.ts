@@ -10,6 +10,7 @@ export * from "./provider/provider-policy.ts";
 export * from "./provider/provider-usage-limits.ts";
 export * from "./provider/server-provider.ts";
 export * from "./provider/usage.ts";
+export * from "./provider/provider-session.ts";
 
 export * from "./runtime/attempt.ts";
 export * from "./runtime/run.ts";
