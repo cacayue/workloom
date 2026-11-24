@@ -20,11 +20,29 @@
     },
     "apps/server": {
       "entry": [
-        "src/main.ts"
+        "src/main.ts",
+        "src/providers/codex/script/generate.ts"
       ],
+      // The Codex generator invokes vite-plus through the vp child process.
+      "ignoreDependencies": ["vite-plus"],
       "project": [
         "src/**/*.ts"
-      ]
+      ],
+      // Slice 2 lands these modules before the Host wires them into src/main.ts.
+      // Delete an entry when its consumer appears.
+      "ignoreIssues": {
+        "src/providers/codex/app-server-client.ts": ["files"],
+        "src/providers/codex/protocol.ts": ["files"],
+        "src/providers/codex/errors.ts": ["files"],
+        "src/providers/codex/_internal/stdio.ts": ["files"],
+        "src/providers/codex/_generated/meta.gen.ts": ["files"],
+        "src/providers/codex/_generated/namespaces.gen.ts": ["files"],
+        "src/providers/codex/_generated/schema.gen.ts": ["files"],
+        "src/providers/codex/codex-adapter.ts": ["files"],
+        "src/providers/codex/codex-driver.ts": ["files"],
+        "src/runtime/session-manager.ts": ["files"],
+        "src/runtime/run-executor.ts": ["files"]
+      }
     },
     "packages/*": {
       "entry": [

@@ -7,6 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "node --watch src/main.ts",
     "start": "node dist/main.js",
+    "generate:codex": "node --use-env-proxy src/providers/codex/script/generate.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "release": "pnpm run typecheck && pnpm run build && pnpm start"
@@ -30,7 +31,9 @@
   "packageManager": "pnpm@12.21.0",
   "type": "module",
   "devDependencies": {
+    "@effect/openapi-generator": "4.1.5",
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "1.7.0"
   }
 }
