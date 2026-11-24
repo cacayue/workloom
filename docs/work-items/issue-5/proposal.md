@@ -44,6 +44,23 @@ Composer 展示项目、worktree、Host 从 checkout 读取的当前分支，以
 
 T3 将发送、持久化、Provider 启动和 Thread 订阅分开。其 Provider 回合完成后，Run 仍可进入 `waiting`。Workloom 借鉴回合结束与 Run 结束的时间边界，等待状态由本次所需动作决定。[T3 回合导读](../../../Reference/catalog/agent-runtimes/t3code/startup-to-codex-turn-completion.md) · [执行与恢复契约](../../architecture/02-runtime-and-providers.md#执行与恢复契约) · [事务与外部副作用](../../architecture/04-collaboration.md)
 
+## 会话管理决策（切片 2）
+
+**租约只控制派发权，不代表拥有原生对话。** 同一 Thread 同时最多有一个 Attempt 持有租约。释放租约保留活动连接，供下一次派发复用；重复释放旧租约不得影响后来持有者。审批与中断只查找该 Thread 上属于目标 Attempt 的活动连接；找不到或归属不符就失败，不新开连接。这项决定不规定第二条用户消息是排队还是拒绝。
+
+**事件按原生回合关联，而非按到达时间归属。** 如果上一个回合的事件迟到，Host 不能仅凭当前租约把它记到新 Attempt 上。连接关闭也不改变既有历史的归属；历史与执行记录的事实源沿用 [ADR 0007](../../decisions/0007-knowledge-and-native-session-ownership.md)。
+
+**模块按职责组织，不按 TypeScript 声明类别拆分。** 本切片保留 `session-manager.ts`：调用方从租约接口了解自己能做什么，管理器在同一模块内维护连接、锁与当前持有者。私有状态不导出。后续如果调用方因依赖实现产生循环，或某项策略能独立变化且不需共享可变状态，再沿该边界拆分；文件行数和消费者数量不是拆分条件。
+
+### 实施验收（待验证）
+
+| 场景 | 可观察结果 |
+| --- | --- |
+| 暂停首次创建连接，发起 Host 正常停机，再放行创建 | 停机完成时没有遗留连接；此前未完成的创建不能在停机返回后交出可用租约。用可控暂停点触发交错，不靠延时碰运气。 |
+| A 占用时 B 尝试获取；A 释放、B 取得后，A 再次释放并请求控制 | 首次获取返回 `SESSION_BUSY`。旧租约不能解除 B 的占用；A 的控制请求失败，B 仍能控制，无额外连接被创建。 |
+| B 接手后才消费 A 的末尾事件 | B 的输出和状态不受影响；有原生回合标识时，能核对事件属于 A。 |
+| 同一 Thread 顺序发起两个真实只读 Codex 回合 | 两个 Run 各有关联的 Attempt，复用同一原生对话，原生回合标识不同；独立客户端能分别读回对应正文。 |
+
 ## 代码落点建议
 
 沿用现有 `apps/server` 和 `apps/desktop`。共享契约位于仓库根 `packages/contracts`，现有 Run 类型仍是草稿。共享包导出版本化的命令、回执、快照和事件 Schema。SQLite 行结构和 Codex 原生报文分别由各自的实现持有。[目标代码边界](../../architecture/01-technology-stack.md#目标代码边界)
