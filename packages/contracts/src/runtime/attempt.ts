@@ -1,4 +1,4 @@
-import type { ProviderSessionId, ProviderTurnId } from '../provider/provider-session.ts';
+import type { ProviderSessionId, ProviderThreadId, ProviderTurnId } from '../provider/provider-session.ts';
 import type { ErrorInfo } from '../shared/error.ts'
 import type { RunId } from './run.ts'
 
@@ -10,6 +10,7 @@ interface AttemptBase {
 	readonly providerId: string
 	/** ISO 8601 timestamp when the Host recorded dispatch intent. */
 	readonly dispatchedAt: string
+	readonly providerThreadId?: ProviderThreadId
 	readonly providerSessionId?: ProviderSessionId
 	readonly providerTurnId?: ProviderTurnId
 }
