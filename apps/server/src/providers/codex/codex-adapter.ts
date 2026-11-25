@@ -69,7 +69,7 @@ export interface CreateCodexAdapterOptions {
   };
 }
 
-const CODEX_CAPABILITIES: ProviderCapabilities = {
+export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: false,

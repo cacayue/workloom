@@ -16,11 +16,12 @@ export class ProviderDriverRegistry {
     this.#host = host;
   }
 
-  register(driver: ProviderDriver<unknown>): void {
+  register<Config>(driver: ProviderDriver<Config>): void {
     if (this.#drivers.has(driver.driverKind)) {
       throw new Error(`Provider driver '${driver.driverKind}' is already registered.`);
     }
-    this.#drivers.set(driver.driverKind, driver);
+    // The registry stores drivers with different config types, and create parses raw config when supported.
+    this.#drivers.set(driver.driverKind, driver as unknown as ProviderDriver<unknown>);
   }
 
   get(driverKind: ProviderDriverKind): ProviderDriver<unknown> | undefined {
@@ -40,8 +41,22 @@ export class ProviderDriverRegistry {
           detail: "Driver is not registered.",
         }));
       }
-      const config = driver.parseConfig ? driver.parseConfig(input.config) : input.config;
-      return driver.create({ ...input, config }, this.#host);
+      const parseConfig = driver.parseConfig;
+      if (parseConfig === undefined) {
+        return driver.create(input, this.#host);
+      }
+      return Effect.try({
+        try: () => parseConfig.call(driver, input.config),
+        catch: (cause) =>
+          new ProviderDriverError({
+            driver: driverKind,
+            instanceId: input.instanceId,
+            detail: cause instanceof Error ? cause.message : String(cause),
+            cause,
+          }),
+      }).pipe(
+        Effect.flatMap((config) => driver.create({ ...input, config }, this.#host)),
+      );
     });
   }
 }
