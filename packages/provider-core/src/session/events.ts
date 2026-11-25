@@ -1,0 +1,32 @@
+import type { IsoDateTime, ProviderSessionId, RuntimeRequest } from "@workloom/contracts";
+import type {
+  ProviderResumeThreadInput, ProviderSessionMessage, ProviderSessionToolCall,
+  ProviderTurnRef, ProviderTurnTerminalOutcome,
+} from "./session-types.ts";
+
+type EventEnvelope = {
+  readonly providerSessionId: ProviderSessionId;
+  readonly at: IsoDateTime;
+};
+
+export type ProviderSessionEvent = EventEnvelope & (
+  | { readonly type: "session.updated"; readonly status: "ready" | "closing" }
+  | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
+  | ({ readonly type: "turn.started" } & ProviderTurnRef)
+  | ({ readonly type: "turn.terminal" } & ProviderTurnRef & ProviderTurnTerminalOutcome)
+  | ({ readonly type: "message.updated"; readonly message: ProviderSessionMessage } & ProviderTurnRef)
+  | ({ readonly type: "tool_call.updated"; readonly toolCall: ProviderSessionToolCall } & ProviderTurnRef)
+  | ({
+      readonly type: "command_output.delta";
+      readonly toolCallId: string;
+      readonly stream: "stdout" | "stderr";
+      readonly delta: string;
+    } & ProviderTurnRef)
+  | ({
+      readonly type: "runtime_request.updated";
+      readonly request: RuntimeRequest;
+    } & (
+      | { readonly scope: "session" }
+      | ({ readonly scope: "turn" } & ProviderTurnRef)
+    ))
+);

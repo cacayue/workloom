@@ -38,9 +38,10 @@
 | Issue 接入、worktree、提交回写、Git 清理 | [Issue 驱动开发](docs/handbook/workflows/issue-driven-development.md) · [交付技能](.agents/skills/delivery-operations/README.md) |
 | 恢复任务、核对验收 | [Issue 驱动开发 · 恢复任务](docs/handbook/workflows/issue-driven-development.md#恢复任务) |
 | 改动实现、重构、写计划或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
+| 应用与共享包源码 | [应用规则](apps/AGENTS.md) · [共享包规则](packages/AGENTS.md) |
 | Workloom 开发、测试、打包、部署与排障 | [Workloom 技能目录](.agents/skills/workloom/README.md) |
 | 维护文档、设计或执行证据 | [文档](docs/AGENTS.md) · [UI 设计](ui-design/AGENTS.md) · [执行证据](artifacts/AGENTS.md) |
 | 维护 Skill、工具接入或策略 | [Agent 资产维护](.agents/AGENTS.md) · [技能库规则](.agents/skills/AGENTS.md) |
 | 研究或维护参考资料 | [参考项目](Reference/AGENTS.md) · [工程参考库](SourceProject/AGENTS.md) |
 
-目录和正文归属查 [目录职责](docs/handbook/repository-layout.md)。按当前任务读取入口，不预载全部规则。产品源码目录（`apps/`、`packages/`）尚未建立；首份真实源码落地时同步建立对应 `AGENTS.md` 并纳入本表。
+目录和正文归属查 [目录职责](docs/handbook/repository-layout.md)。按当前任务读取入口，不预载全部规则。

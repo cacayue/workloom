@@ -1,0 +1,45 @@
+{
+  "ignore": [
+    ".agents/**"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs"
+      ],
+      "project": [
+        "scripts/*.mjs"
+      ]
+    },
+    "apps/server": {
+      "entry": [
+        "src/main.ts",
+        "src/providers/codex/script/generate.ts"
+      ],
+      // The Codex generator invokes vite-plus through the vp child process.
+      "ignoreDependencies": ["vite-plus"],
+      "project": [
+        "src/**/*.ts"
+      ],
+      // Slice 2 lands these modules before the Host wires them into src/main.ts.
+      // Delete an entry when its consumer appears.
+      "ignoreIssues": {
+        "src/providers/codex/protocol.ts": ["exports", "types"],
+        "src/providers/codex/_internal/stdio.ts": ["exports"],
+        "src/providers/codex/_internal/mock-app-server-peer.ts": ["files"],
+        "src/providers/codex/_generated/meta.gen.ts": ["exports"],
+        "src/providers/codex/_generated/namespaces.gen.ts": ["files"],
+        "src/providers/codex/_generated/schema.gen.ts": ["exports", "types"],
+        "src/providers/codex/codex-adapter.ts": ["files"]
+      }
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  }
+}
