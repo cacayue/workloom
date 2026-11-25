@@ -32,6 +32,10 @@
           {
             "name": "fs",
             "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+          },
+          {
+            "name": "node:test",
+            "message": "全仓测试统一使用 Vitest（Effect 代码使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
           }
         ]
       }

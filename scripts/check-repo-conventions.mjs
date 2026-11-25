@@ -29,7 +29,7 @@ for (const dir of dirs) {
     }
   }
   for (const [dep,version] of Object.entries({...pkg.dependencies,...pkg.devDependencies})) {
-    if (['effect','typescript','@types/node','oxlint','knip'].includes(dep)&&version!=='catalog:') fail(dir,'C3',dep+' 改用 catalog:','workspace-catalog-deps')
+    if (['effect','typescript','@types/node','oxlint','knip','vitest','@effect/vitest'].includes(dep)&&version!=='catalog:') fail(dir,'C3',dep+' 改用 catalog:','workspace-catalog-deps')
     if (dir.startsWith('packages/') && dep === '@types/node') fail(dir,'C7','共享包禁止依赖 @types/node，改用标准 TS 类型','package-dag-and-ssot')
     if (dir === 'packages/contracts' && dep === 'effect') fail(dir,'C7','contracts 保持纯 TS 跨端契约，禁止依赖 effect','package-dag-and-ssot')
     if (packages.has(dep) && (!packages.get(dep).startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep).split('/')[1])))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')
@@ -61,10 +61,12 @@ for (const dir of dirs) {
     for (const e of readdirSync(path,{withFileTypes:true})) {
       const p=join(path,e.name)
       if (e.isDirectory()&&!['node_modules','dist'].includes(e.name)&&p!==join(dir,'src')) outside(p)
-      if (e.isFile()&&/\.tsx?$/.test(p)&&p!=='apps/desktop/vite.config.ts') fail(p,'C4','将源码移入 src/','monorepo-package-exports')
+      if (e.isFile()&&/\.tsx?$/.test(p)&&p!=='apps/desktop/vite.config.ts'&&p!==join(dir,'vitest.config.ts')) fail(p,'C4','将源码移入 src/','monorepo-package-exports')
     }
   }
   outside(dir)
   const configs=dir==='apps/desktop'?['tsconfig.app.json','tsconfig.node.json']:['tsconfig.json']
   if (!pkg.scripts?.typecheck||configs.some(f=>!existsSync(join(dir,f))||JSON.parse(read(join(dir,f))).extends!=='../../tsconfig.base.json')) fail(dir,'C6','补齐 typecheck 和根 TS 基线继承','typescript-erasable-esm')
+  const testConfig=dir==='apps/desktop'?'vite.config.ts':'vitest.config.ts'
+  if (!/\bvitest\b/.test(pkg.scripts?.test??'')||!pkg.devDependencies?.vitest||!existsSync(join(dir,testConfig))) fail(dir,'C9','统一使用 Vitest：声明 vitest 依赖、测试脚本与配置','deterministic-tests')
 }

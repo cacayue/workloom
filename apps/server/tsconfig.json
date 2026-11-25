@@ -17,5 +17,8 @@
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "rewriteRelativeImportExtensions": true
-  }
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
 }

@@ -6,6 +6,7 @@
     "dev": "pnpm -r --parallel run dev",
     "typecheck": "pnpm -r run typecheck",
     "build": "pnpm -r run build",
+    "test": "vitest run",
     "check:conventions": "node scripts/check-repo-conventions.mjs",
     "lint": "oxlint apps packages scripts",
     "check:knip": "node scripts/check-knip.mjs",
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "knip": "catalog:",
-    "oxlint": "catalog:"
+    "oxlint": "catalog:",
+    "vitest": "catalog:"
   }
 }
