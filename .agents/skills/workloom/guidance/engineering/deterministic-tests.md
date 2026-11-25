@@ -20,12 +20,14 @@ enforced_by: review
 
 ```ts
 await save(record);
-assert.deepEqual(await load(record.id), record);
+expect(await load(record.id)).toEqual(record);
 ```
 
 ## 例外边界
 
 真实时钟或真实子进程协议另设集成测试（`it.live`），不替换单元测试的确定输入。
+
+测试拆分、夹具和断言见[按行为组织测试与夹具](test-organization-and-testkits.md)。
 
 ## A→B→C 验证与字典指针
 

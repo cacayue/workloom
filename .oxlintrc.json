@@ -44,6 +44,65 @@
   "overrides": [
     {
       "files": [
+        "**/*.test.ts",
+        "**/*.testkit.ts"
+      ],
+      "plugins": [
+        "vitest"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:assert", "node:assert/strict", "assert"],
+                "message": "使用 Vitest 的 expect；pnpm guidance retrieve test-organization-and-testkits"
+              }
+            ],
+            "paths": [
+              {
+                "name": "rimraf",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node-fetch",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs-extra",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "fs",
+                "message": "使用 Node 24 原生 API；pnpm guidance retrieve node-24-modern-apis"
+              },
+              {
+                "name": "node:test",
+                "message": "全仓测试统一使用 Vitest（Effect 代码使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
+              }
+            ]
+          }
+        ],
+        "vitest/max-nested-describe": ["error", { "max": 2 }],
+        "vitest/no-focused-tests": "error",
+        "vitest/no-identical-title": "error",
+        "vitest/expect-expect": [
+          "error",
+          {
+            "additionalTestBlockFunctions": ["it.effect", "it.live"]
+          }
+        ],
+        "vitest/no-standalone-expect": [
+          "warn",
+          {
+            "additionalTestBlockFunctions": ["it.effect", "it.effect.each", "it.live", "it.live.skipIf"]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "apps/desktop/**"
       ],
       "plugins": [
@@ -91,6 +150,10 @@
                   "**/apps/server/**"
                 ],
                 "message": "改用浏览器安全入口；pnpm guidance retrieve package-dag-and-ssot"
+              },
+              {
+                "group": ["node:assert", "node:assert/strict", "assert"],
+                "message": "使用 Vitest 的 expect；pnpm guidance retrieve test-organization-and-testkits"
               }
             ],
             "paths": [
@@ -140,6 +203,10 @@
                   "@workloom/provider-core/*"
                 ],
                 "message": "前端禁止导入服务端驱动包 @workloom/provider-core，请改用 @workloom/contracts；pnpm guidance retrieve package-dag-and-ssot"
+              },
+              {
+                "group": ["node:assert", "node:assert/strict", "assert"],
+                "message": "使用 Vitest 的 expect；pnpm guidance retrieve test-organization-and-testkits"
               }
             ],
             "paths": [
