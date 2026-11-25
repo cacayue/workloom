@@ -1,36 +1,72 @@
-import type { CodexSettings, ErrorInfo, IsoDateTime, ModelSelection, ProviderApprovalDecision, ProviderCapabilities, ProviderDriverKind, ProviderInstanceId, ProviderSessionId, ProviderThreadId, ProviderTurnId, ProviderUserInputAnswers, RuntimeMode, RuntimeRequest, RuntimeRequestId,ThreadId } from "@workloom/contracts";
-import { ChildProcessSpawner } from "effect/process";
-import { isUnknownServerNotification, type CodexServerNotification, type CodexServerRequest, type JsonRpcId } from "./protocol.ts";
-import { ProviderSessionError, type ProviderAdapter, type ProviderEnsureThreadInput, type ProviderInterruptInput, type ProviderOpenSessionInput,type ProviderReadThreadSnapshotInput,type ProviderResumeThreadInput,type ProviderRuntimeRequestResponseInput,type ProviderSessionEvent, type ProviderSessionEventSubscription, type ProviderSessionMessage, type ProviderSessionRuntime, type ProviderSessionToolCall, type ProviderThreadSnapshot, type ProviderTurnInput, type ProviderTurnRef, type ProviderTurnTerminalOutcome } from "@workloom/provider-core";
-import type { CodexAppServerError } from "./errors.ts";
-import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
+import type {
+  CodexSettings,
+  ErrorInfo,
+  IsoDateTime,
+  ModelSelection,
+  ProviderApprovalDecision,
+  ProviderCapabilities,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  ProviderUserInputAnswers,
+  RuntimeMode,
+  RuntimeRequest,
+  RuntimeRequestId,
+} from "@workloom/contracts";
+import {
+  ProviderSessionError,
+  type ProviderAdapter,
+  type ProviderEnsureThreadInput,
+  type ProviderInterruptInput,
+  type ProviderOpenSessionInput,
+  type ProviderReadThreadSnapshotInput,
+  type ProviderResumeThreadInput,
+  type ProviderRuntimeRequestResponseInput,
+  type ProviderSessionEvent,
+  type ProviderSessionEventSubscription,
+  type ProviderSessionMessage,
+  type ProviderSessionRuntime,
+  type ProviderSessionToolCall,
+  type ProviderThreadSnapshot,
+  type ProviderTurnInput,
+  type ProviderTurnRef,
+  type ProviderTurnTerminalOutcome,
+} from "@workloom/provider-core";
 import type * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import { ChildProcessSpawner } from "effect/process";
+import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-
 import { randomUUID } from "node:crypto";
-import { makeCodexAppServerClient, type CodexAppServerClient, type CodexAppServerClientOptions } from "./app-server-client.ts";
 
+import {
+  makeCodexAppServerClient,
+  type CodexAppServerClient,
+  type CodexAppServerClientOptions,
+} from "./app-server-client.ts";
+import type { CodexAppServerError } from "./errors.ts";
+import {
+  isUnknownServerNotification,
+  type ClientRequestResponsesByMethod,
+  type CodexServerNotification,
+  type CodexServerRequest,
+  type JsonRpcId,
+} from "./protocol.ts";
 
 export interface CreateCodexAdapterOptions {
-    readonly instanceId: ProviderInstanceId;
-    readonly driverKind?: ProviderDriverKind;
-    readonly settings: CodexSettings;
-    readonly env?: Readonly<Record<string,string | undefined>>;
-    readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
-    readonly clientInfo? : {
-        readonly name: string;
-        readonly title?: string;
-        readonly version: string;
-    };
-}
-
-interface PendingServerRequest {
-    readonly rpcId: JsonRpcId;
-    readonly method: "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" | "item/tool/requestUserInput";
-    readonly providerThreadId: ProviderThreadId;
-    readonly request: RuntimeRequest & { readonly status: "pending" };
-    readonly turnRef?: ProviderTurnRef;
+  readonly instanceId: ProviderInstanceId;
+  readonly driverKind?: ProviderDriverKind;
+  readonly settings: CodexSettings;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
+  readonly clientInfo?: {
+    readonly name: string;
+    readonly title?: string;
+    readonly version: string;
+  };
 }
 
 const CODEX_CAPABILITIES: ProviderCapabilities = {
@@ -50,15 +86,40 @@ const CODEX_CAPABILITIES: ProviderCapabilities = {
   ],
 };
 
+const MAX_TERMINATED_TURN_IDS = 1024;
+
+interface CodexExecutionPolicy {
+  readonly approvalPolicy: "untrusted" | "on-request" | "never";
+  readonly sandbox: "read-only" | "workspace-write" | "danger-full-access";
+  readonly sandboxPolicy:
+    | { readonly type: "readOnly" }
+    | { readonly type: "workspaceWrite" }
+    | { readonly type: "dangerFullAccess" };
+}
+
+type SupportedServerRequestMethod =
+  | "item/commandExecution/requestApproval"
+  | "item/fileChange/requestApproval"
+  | "item/tool/requestUserInput";
+
+interface PendingServerRequest {
+  readonly rpcId: JsonRpcId;
+  readonly method: SupportedServerRequestMethod;
+  readonly providerThreadId: ProviderThreadId;
+  readonly providerTurnId: ProviderTurnId;
+  readonly request: RuntimeRequest & { readonly status: "pending" };
+  readonly turnRef?: ProviderTurnRef;
+}
+
 function nowIso(): IsoDateTime {
   return new Date().toISOString();
 }
 
 function toProviderSessionError(
   error: CodexAppServerError,
-  fallbackCode = "codex.session_error"
+  fallbackCode = "codex.session_error",
 ): ProviderSessionError {
-  switch (error._tag){
+  switch (error._tag) {
     case "CodexAppServerSpawnError":
       return new ProviderSessionError({
         code: "codex.spawn_failed",
@@ -92,14 +153,7 @@ function toProviderSessionError(
   }
 }
 
-function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): {
-  readonly approvalPolicy: "untrusted" | "on-request" | "never";
-  readonly sandbox: "read-only" | "workspace-write" | "danger-full-access";
-  readonly sandboxPolicy:
-    | { readonly type: "readOnly" }
-    | { readonly type: "workspaceWrite" }
-    | { readonly type: "dangerFullAccess" }
-} {
+function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPolicy {
   switch (mode) {
     case "approval-required":
       return {
@@ -130,7 +184,7 @@ function extractReasoningEffort(selection: ModelSelection): string | undefined {
   return typeof entry?.value === "string" ? entry.value : undefined;
 }
 
-function tokenizLaunchArgs(raw: string): readonly string[] {
+function tokenizeLaunchArgs(raw: string): readonly string[] {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
     return [];
@@ -139,7 +193,8 @@ function tokenizLaunchArgs(raw: string): readonly string[] {
   let current = "";
   let quote: "'" | '"' | undefined;
   let escaping = false;
-  for(const ch of trimmed){
+
+  for (const ch of trimmed) {
     if (escaping) {
       current += ch;
       escaping = false;
@@ -152,7 +207,7 @@ function tokenizLaunchArgs(raw: string): readonly string[] {
     if (quote !== undefined) {
       if (ch === quote) {
         quote = undefined;
-      } else{
+      } else {
         current += ch;
       }
       continue;
@@ -174,15 +229,59 @@ function tokenizLaunchArgs(raw: string): readonly string[] {
   if (current.length > 0) {
     tokens.push(current);
   }
-
   return tokens;
 }
 
+function buildClientOptions(
+  options: CreateCodexAdapterOptions,
+  cwd: string,
+): CodexAppServerClientOptions {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...options.env,
+    ...(options.settings.homePath.length > 0
+      ? { CODEX_HOME: options.settings.homePath }
+      : {}),
+  };
+  const launchArgs = tokenizeLaunchArgs(options.settings.launchArgs);
+
+  return {
+    ...(options.settings.binaryPath.length > 0
+      ? { binaryPath: options.settings.binaryPath }
+      : {}),
+    ...(launchArgs.length > 0 ? { args: launchArgs } : {}),
+    cwd,
+    env,
+    extendEnv: false,
+  };
+}
+
+function initializeSessionClient(
+  client: CodexAppServerClient,
+  clientInfo?: CreateCodexAdapterOptions["clientInfo"],
+): Effect.Effect<void, ProviderSessionError> {
+  return client
+    .request("initialize", {
+      clientInfo: clientInfo ?? {
+        name: "workloom",
+        title: "Workloom",
+        version: "0.1.0",
+      },
+      capabilities: {
+        experimentalApi: true,
+      },
+    })
+    .pipe(
+      Effect.andThen(client.notify("initialized")),
+      Effect.mapError((error) => toProviderSessionError(error)),
+    );
+}
+
 function mapApprovalDecision(
-  descision: ProviderApprovalDecision,
+  decision: ProviderApprovalDecision,
 ): "accept" | "acceptForSession" | "decline" | "cancel" {
-  switch (descision){
-        case "accept":
+  switch (decision) {
+    case "accept":
       return "accept";
     case "acceptForSession":
     case "acceptAlways":
@@ -198,32 +297,29 @@ function mapToolRequestUserInputAnswers(
   answers: ProviderUserInputAnswers,
 ): Record<string, { readonly answers: readonly string[] }> {
   const mapped: Record<string, { readonly answers: readonly string[] }> = {};
-  for( const [questionId, value] of Object.entries(answers)){
+  for (const [questionId, value] of Object.entries(answers)) {
     mapped[questionId] = { answers: [value] };
   }
   return mapped;
 }
 
 function mapTurnErrorToErrorInfo(
-  error: {readonly message: string; readonly codexErrorInfo?: unknown} | null | undefined
+  error: { readonly message: string; readonly codexErrorInfo?: unknown } | null | undefined,
 ): ErrorInfo {
   if (error === null || error === undefined) {
-    return { message: "Codex turn failed."};
+    return { message: "Codex turn failed." };
   }
   const code = typeof error.codexErrorInfo === "string" ? error.codexErrorInfo : undefined;
-
   return {
     message: error.message,
-    ...(code === undefined ? {} : {code})
-  }
+    ...(code === undefined ? {} : { code }),
+  };
 }
 
-function mapCodexTurnTerminalOutcom(
-  turn: {
-    readonly status: "completed" |  "interrupted" | "failed" | "inProgress";
-    readonly error? : { readonly message: string; readonly codexErrorInfo?: unknown } | null;
-  }
-): ProviderTurnTerminalOutcome | null {
+function mapCodexTurnTerminalOutcome(turn: {
+  readonly status: "completed" | "interrupted" | "failed" | "inProgress";
+  readonly error?: { readonly message: string; readonly codexErrorInfo?: unknown } | null;
+}): ProviderTurnTerminalOutcome | null {
   switch (turn.status) {
     case "completed":
       return { status: "completed" };
@@ -239,10 +335,11 @@ function mapCodexTurnTerminalOutcom(
   }
 }
 
-function mapItemToToolCall(item:{ readonly id: string, readonly type: string; readonly [key: string]: unknown },
-  providerTurnId: ProviderTurnId
+function mapItemToToolCall(
+  item: { readonly id: string; readonly type: string; readonly [key: string]: unknown },
+  providerTurnId: ProviderTurnId,
 ): ProviderSessionToolCall | null {
-    if (item.type === "commandExecution") {
+  if (item.type === "commandExecution") {
     const status =
       item.status === "completed"
         ? "completed"
@@ -271,7 +368,6 @@ function mapItemToToolCall(item:{ readonly id: string, readonly type: string; re
     };
   }
   if (item.type === "mcpToolCall") {
-    const tool = typeof item.tool === "string" ? item.tool : "mcpToolCall";
     const status =
       item.status === "completed"
         ? "completed"
@@ -281,742 +377,973 @@ function mapItemToToolCall(item:{ readonly id: string, readonly type: string; re
     return {
       toolCallId: item.id,
       providerTurnId,
-      name: tool,
+      name: typeof item.tool === "string" ? item.tool : "mcpToolCall",
       status,
     };
   }
   return null;
 }
 
-export function createCodexAdapter(options: CreateCodexAdapterOptions): ProviderAdapter {
-  const driverKind: ProviderDriverKind = options.driverKind ?? "codex";
-  const getCapabilities: ProviderAdapter["getCapabilities"] = ()=> Effect.succeed(CODEX_CAPABILITIES);
+function toRuntimeRequestEventScope(
+  turnRef: ProviderTurnRef | undefined,
+): { readonly scope: "session" } | ({ readonly scope: "turn" } & ProviderTurnRef) {
+  return turnRef === undefined
+    ? { scope: "session" }
+    : { scope: "turn", ...turnRef };
+}
 
-  const planSelectionTransition: NonNullable<ProviderAdapter["planSelectionTransition"]> =( input ) => {
-    if (input.current.instanceId === input.requested.instanceId &&
-      input.current.model === input.requested.model &&
-      JSON.stringify(input.current.options ?? []) === JSON.stringify(input.requested.options ?? [])
+function mapServerRequestToRuntimeRequest(
+  serverReq: Exclude<CodexServerRequest, { readonly unknown: true }>,
+  providerSessionId: ProviderSessionId,
+): Omit<PendingServerRequest, "turnRef"> | null {
+  const requestId: RuntimeRequestId = String(serverReq.id);
+
+  switch (serverReq.method) {
+    case "item/commandExecution/requestApproval":
+      return {
+        rpcId: serverReq.id,
+        method: serverReq.method,
+        providerThreadId: serverReq.params.threadId,
+        providerTurnId: serverReq.params.turnId,
+        request: {
+          id: requestId,
+          providerSessionId,
+          providerTurnId: serverReq.params.turnId,
+          status: "pending",
+          kind: "approval",
+          prompt:
+            serverReq.params.command ??
+            serverReq.params.reason ??
+            "Approve command execution?",
+          allowedDecisions: ["accept", "acceptForSession", "decline", "cancel"],
+        },
+      };
+    case "item/fileChange/requestApproval":
+      return {
+        rpcId: serverReq.id,
+        method: serverReq.method,
+        providerThreadId: serverReq.params.threadId,
+        providerTurnId: serverReq.params.turnId,
+        request: {
+          id: requestId,
+          providerSessionId,
+          providerTurnId: serverReq.params.turnId,
+          status: "pending",
+          kind: "approval",
+          prompt:
+            serverReq.params.reason ??
+            (serverReq.params.grantRoot
+              ? `Approve file change under ${serverReq.params.grantRoot}?`
+              : "Approve file changes?"),
+          allowedDecisions: ["accept", "acceptForSession", "decline", "cancel"],
+        },
+      };
+    case "item/tool/requestUserInput":
+      return {
+        rpcId: serverReq.id,
+        method: serverReq.method,
+        providerThreadId: serverReq.params.threadId,
+        providerTurnId: serverReq.params.turnId,
+        request: {
+          id: requestId,
+          providerSessionId,
+          providerTurnId: serverReq.params.turnId,
+          status: "pending",
+          kind: "user_input",
+          questions: serverReq.params.questions.map((question) => ({
+            id: question.id,
+            prompt: question.question,
+          })),
+        },
+      };
+    default:
+      return null;
+  }
+}
+
+function buildRuntimeRequestResponsePayload(
+  entry: PendingServerRequest,
+  input: ProviderRuntimeRequestResponseInput,
+): Record<string, unknown> | ProviderSessionError {
+  if (input.kind === "approval") {
+    if (
+      entry.method !== "item/fileChange/requestApproval" &&
+      entry.method !== "item/commandExecution/requestApproval"
     ) {
-      return Effect.succeed({ kind: "unchanged" })
+      return new ProviderSessionError({
+        code: "codex.request_kind_mismatch",
+        message: `Runtime request '${input.requestId}' expects user_input, not approval`,
+      });
     }
-    return Effect.succeed({ kind: "reopen-session" })
+    return { decision: mapApprovalDecision(input.decision) };
+  }
+
+  if (entry.method !== "item/tool/requestUserInput") {
+    return new ProviderSessionError({
+      code: "codex.request_kind_mismatch",
+      message: `Runtime request '${input.requestId}' expects approval, not user_input`,
+    });
+  }
+  return { answers: mapToolRequestUserInputAnswers(input.answers) };
+}
+
+function mapThreadSnapshot(
+  input: ProviderReadThreadSnapshotInput,
+  thread: ClientRequestResponsesByMethod["thread/read"]["thread"],
+  pendingRequests: readonly (RuntimeRequest & { readonly status: "pending" })[],
+): ProviderThreadSnapshot {
+  const messages: Array<ProviderSessionMessage> = [];
+  const toolCalls: Array<ProviderSessionToolCall> = [];
+
+  for (const turn of thread.turns) {
+    for (const item of turn.items) {
+      if (item.type === "userMessage") {
+        const text = item.content
+          .map((part) => (part.type === "text" ? part.text : ""))
+          .join("");
+        messages.push({
+          messageId: item.id,
+          providerTurnId: turn.id,
+          role: "user",
+          text,
+        });
+        continue;
+      }
+      if (item.type === "agentMessage") {
+        messages.push({
+          messageId: item.id,
+          providerTurnId: turn.id,
+          role: "assistant",
+          text: item.text,
+        });
+        continue;
+      }
+      const toolCall = mapItemToToolCall(item, turn.id);
+      if (toolCall !== null) {
+        toolCalls.push(toolCall);
+      }
+    }
+  }
+
+  const lastTurn = thread.turns.at(-1);
+  let latestTurn: ProviderThreadSnapshot["latestTurn"] = null;
+  if (lastTurn !== undefined) {
+    const outcome = mapCodexTurnTerminalOutcome(lastTurn);
+    latestTurn =
+      outcome === null
+        ? { providerTurnId: lastTurn.id, status: "running" }
+        : { providerTurnId: lastTurn.id, ...outcome };
+  }
+
+  return {
+    threadId: input.threadId,
+    providerThreadId: input.providerThreadId,
+    capturedAt: nowIso(),
+    title: thread.name ?? null,
+    latestTurn,
+    messages,
+    toolCalls,
+    pendingRequests,
+  };
+}
+
+interface SessionEvents {
+  readonly events: Stream.Stream<ProviderSessionEvent, ProviderSessionError>;
+  readonly subscribe: () => Effect.Effect<
+    ProviderSessionEventSubscription,
+    ProviderSessionError,
+    Scope.Scope
+  >;
+  readonly publish: (event: ProviderSessionEvent) => Effect.Effect<void>;
+  readonly close: () => Effect.Effect<void>;
+  readonly fail: (error: ProviderSessionError) => Effect.Effect<void>;
+}
+
+const makeSessionEvents = (
+  providerSessionId: ProviderSessionId,
+): Effect.Effect<SessionEvents> =>
+  Effect.gen(function* () {
+    type EventQueue = Queue.Queue<
+      ProviderSessionEvent,
+      ProviderSessionError | Cause.Done<void>
+    >;
+    const subscribers = new Set<EventQueue>();
+    const defaultEventQueue = yield* Queue.unbounded<
+      ProviderSessionEvent,
+      ProviderSessionError | Cause.Done<void>
+    >();
+    subscribers.add(defaultEventQueue);
+    let state: "open" | "closing" | "failed" = "open";
+    let terminalError: ProviderSessionError | undefined;
+
+    const publish: SessionEvents["publish"] = (event) =>
+      Effect.suspend(() => {
+        if (state !== "open") {
+          return Effect.void;
+        }
+        return Effect.forEach(
+          [...subscribers],
+          (queue) => Queue.offer(queue, event).pipe(Effect.ignore),
+          { discard: true },
+        );
+      });
+
+    const close: SessionEvents["close"] = () =>
+      Effect.suspend(() => {
+        if (state !== "open") {
+          return Effect.void;
+        }
+        state = "closing";
+        const targets = [...subscribers];
+        subscribers.clear();
+        const closingEvent: ProviderSessionEvent = {
+          type: "session.updated",
+          providerSessionId,
+          at: nowIso(),
+          status: "closing",
+        };
+        return Effect.forEach(
+          targets,
+          (queue) =>
+            Queue.offer(queue, closingEvent).pipe(
+              Effect.andThen(Queue.end(queue)),
+              Effect.ignore,
+            ),
+          { discard: true },
+        );
+      });
+
+    const fail: SessionEvents["fail"] = (error) =>
+      Effect.suspend(() => {
+        if (state !== "open") {
+          return Effect.void;
+        }
+        state = "failed";
+        terminalError = error;
+        const targets = [...subscribers];
+        subscribers.clear();
+        return Effect.forEach(
+          targets,
+          (queue) => Queue.fail(queue, error).pipe(Effect.ignore),
+          { discard: true },
+        );
+      });
+
+    const subscribe: SessionEvents["subscribe"] = () =>
+      Effect.acquireRelease(
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<
+            ProviderSessionEvent,
+            ProviderSessionError | Cause.Done<void>
+          >();
+          if (state === "failed" && terminalError !== undefined) {
+            yield* Queue.fail(queue, terminalError).pipe(Effect.ignore);
+            return queue;
+          }
+          if (state !== "open") {
+            yield* Queue.end(queue).pipe(Effect.ignore);
+            return queue;
+          }
+          subscribers.add(queue);
+          return queue;
+        }),
+        (queue) =>
+          Effect.sync(() => {
+            subscribers.delete(queue);
+          }).pipe(Effect.andThen(Queue.end(queue).pipe(Effect.ignore))),
+      ).pipe(
+        Effect.map(
+          (queue): ProviderSessionEventSubscription => ({
+            events: Stream.fromQueue(queue),
+          }),
+        ),
+      );
+
+    return {
+      events: Stream.fromQueue(defaultEventQueue),
+      subscribe,
+      publish,
+      close,
+      fail,
+    };
+  });
+
+interface TurnStartTicket {
+  readonly token: symbol;
+  readonly context: Omit<ProviderTurnRef, "providerTurnId">;
+}
+
+interface TurnRegistry {
+  readonly beginStart: (
+    context: Omit<ProviderTurnRef, "providerTurnId">,
+  ) => Effect.Effect<TurnStartTicket, ProviderSessionError>;
+  readonly completeStart: (
+    ticket: TurnStartTicket,
+    providerTurnId: ProviderTurnId,
+  ) => Effect.Effect<void>;
+  readonly cancelStart: (ticket: TurnStartTicket) => Effect.Effect<void>;
+  readonly resolve: (
+    providerThreadId: ProviderThreadId,
+    providerTurnId: ProviderTurnId,
+  ) => Effect.Effect<ProviderTurnRef | undefined>;
+  readonly finish: (
+    providerThreadId: ProviderThreadId,
+    providerTurnId: ProviderTurnId,
+  ) => Effect.Effect<ProviderTurnRef | undefined>;
+}
+
+const makeTurnRegistry = (): TurnRegistry => {
+  const turnsById = new Map<ProviderTurnId, ProviderTurnRef>();
+  const pendingByThreadId = new Map<ProviderThreadId, TurnStartTicket>();
+  // Bounded memory of finished turnIds prevents late turn/start RPC responses or duplicate terminal notifications from reactivating a turn.
+  const terminatedTurnIds = new Set<ProviderTurnId>();
+
+  const markTerminated = (providerTurnId: ProviderTurnId): void => {
+    if (terminatedTurnIds.has(providerTurnId)) {
+      return;
+    }
+    terminatedTurnIds.add(providerTurnId);
+    if (terminatedTurnIds.size > MAX_TERMINATED_TURN_IDS) {
+      const oldest = terminatedTurnIds.values().next().value;
+      if (oldest !== undefined) {
+        terminatedTurnIds.delete(oldest);
+      }
+    }
   };
 
-  // : Effect.Effect<ProviderSessionRuntime, ProviderSessionError, Scope.Scope>
+  const resolveSync = (
+    providerThreadId: ProviderThreadId,
+    providerTurnId: ProviderTurnId,
+  ): ProviderTurnRef | undefined => {
+    if (terminatedTurnIds.has(providerTurnId)) {
+      return undefined;
+    }
+    const existing = turnsById.get(providerTurnId);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const pending = pendingByThreadId.get(providerThreadId);
+    if (pending === undefined) {
+      return undefined;
+    }
+    const resolved: ProviderTurnRef = {
+      ...pending.context,
+      providerTurnId,
+    };
+    turnsById.set(providerTurnId, resolved);
+    return resolved;
+  };
+
+  const beginStart: TurnRegistry["beginStart"] = (context) =>
+    Effect.suspend(() => {
+      if (pendingByThreadId.has(context.providerThreadId)) {
+        return Effect.fail(
+          new ProviderSessionError({
+            code: "codex.turn_start_conflict",
+            message: `A turn/start request is already in flight for provider thread '${context.providerThreadId}'`,
+          }),
+        );
+      }
+      const ticket: TurnStartTicket = {
+        token: Symbol("turn-start"),
+        context,
+      };
+      pendingByThreadId.set(context.providerThreadId, ticket);
+      return Effect.succeed(ticket);
+    });
+
+  const completeStart: TurnRegistry["completeStart"] = (ticket, providerTurnId) =>
+    Effect.sync(() => {
+      const current = pendingByThreadId.get(ticket.context.providerThreadId);
+      if (current?.token === ticket.token) {
+        pendingByThreadId.delete(ticket.context.providerThreadId);
+      }
+      if (terminatedTurnIds.has(providerTurnId) || turnsById.has(providerTurnId)) {
+        return;
+      }
+      turnsById.set(providerTurnId, {
+        ...ticket.context,
+        providerTurnId,
+      });
+    });
+
+  const cancelStart: TurnRegistry["cancelStart"] = (ticket) =>
+    Effect.sync(() => {
+      const current = pendingByThreadId.get(ticket.context.providerThreadId);
+      if (current?.token === ticket.token) {
+        pendingByThreadId.delete(ticket.context.providerThreadId);
+      }
+    });
+
+  const resolve: TurnRegistry["resolve"] = (providerThreadId, providerTurnId) =>
+    Effect.sync(() => resolveSync(providerThreadId, providerTurnId));
+
+  const finish: TurnRegistry["finish"] = (providerThreadId, providerTurnId) =>
+    Effect.sync(() => {
+      const resolved = resolveSync(providerThreadId, providerTurnId);
+      if (resolved === undefined) {
+        return undefined;
+      }
+      turnsById.delete(providerTurnId);
+      markTerminated(providerTurnId);
+      return resolved;
+    });
+
+  return {
+    beginStart,
+    completeStart,
+    cancelStart,
+    resolve,
+    finish,
+  };
+};
+
+interface RuntimeRequests {
+  readonly handleServerRequest: (serverReq: CodexServerRequest) => Effect.Effect<void>;
+  readonly resolveRemote: (requestId: RuntimeRequestId) => Effect.Effect<void>;
+  readonly respond: (
+    input: ProviderRuntimeRequestResponseInput,
+  ) => Effect.Effect<void, ProviderSessionError>;
+  readonly listForThread: (
+    providerThreadId: ProviderThreadId,
+  ) => Effect.Effect<readonly (RuntimeRequest & { readonly status: "pending" })[]>;
+}
+
+const makeRuntimeRequests = (options: {
+  readonly providerSessionId: ProviderSessionId;
+  readonly client: CodexAppServerClient;
+  readonly turnRegistry: TurnRegistry;
+  readonly events: SessionEvents;
+}): RuntimeRequests => {
+  const pendingRequests = new Map<RuntimeRequestId, PendingServerRequest>();
+  const inFlightResponses = new Set<RuntimeRequestId>();
+
+  const takePending = (requestId: RuntimeRequestId): PendingServerRequest | undefined => {
+    const entry = pendingRequests.get(requestId);
+    if (entry === undefined) {
+      return undefined;
+    }
+    pendingRequests.delete(requestId);
+    return entry;
+  };
+
+  const publishResolved = (entry: PendingServerRequest): Effect.Effect<void> =>
+    options.events.publish({
+      type: "runtime_request.updated",
+      providerSessionId: options.providerSessionId,
+      at: nowIso(),
+      request: {
+        ...entry.request,
+        status: "resolved",
+      },
+      ...toRuntimeRequestEventScope(entry.turnRef),
+    });
+
+  const handleServerRequest: RuntimeRequests["handleServerRequest"] = (serverReq) => {
+    if ("unknown" in serverReq) {
+      return options.client
+        .respondError(serverReq.id, {
+          code: -32601,
+          message: `Method not found: ${serverReq.method}`,
+        })
+        .pipe(Effect.ignore);
+    }
+
+    const mapped = mapServerRequestToRuntimeRequest(serverReq, options.providerSessionId);
+    if (mapped === null) {
+      return options.client
+        .respondError(serverReq.id, {
+          code: -32601,
+          message: `Unsupported server request: ${serverReq.method}`,
+        })
+        .pipe(Effect.ignore);
+    }
+
+    return Effect.gen(function* () {
+      const turnRef = yield* options.turnRegistry.resolve(
+        mapped.providerThreadId,
+        mapped.providerTurnId,
+      );
+      const entry: PendingServerRequest = {
+        ...mapped,
+        ...(turnRef === undefined ? {} : { turnRef }),
+      };
+      pendingRequests.set(entry.request.id, entry);
+      yield* options.events.publish({
+        type: "runtime_request.updated",
+        providerSessionId: options.providerSessionId,
+        at: nowIso(),
+        request: entry.request,
+        ...toRuntimeRequestEventScope(turnRef),
+      });
+    });
+  };
+
+  const resolveRemote: RuntimeRequests["resolveRemote"] = (requestId) =>
+    Effect.suspend(() => {
+      const entry = takePending(requestId);
+      return entry === undefined ? Effect.void : publishResolved(entry);
+    });
+
+  const respond: RuntimeRequests["respond"] = (input) =>
+    Effect.gen(function* () {
+      const entry = pendingRequests.get(input.requestId);
+      if (entry === undefined) {
+        return yield* Effect.fail(
+          new ProviderSessionError({
+            code: "codex.request_not_found",
+            message: `Pending runtime request '${input.requestId}' was not found`,
+          }),
+        );
+      }
+      if (inFlightResponses.has(input.requestId)) {
+        return yield* Effect.fail(
+          new ProviderSessionError({
+            code: "codex.request_already_resolving",
+            message: `Runtime request '${input.requestId}' already has a response in flight`,
+          }),
+        );
+      }
+
+      const payload = buildRuntimeRequestResponsePayload(entry, input);
+      if (payload instanceof ProviderSessionError) {
+        return yield* Effect.fail(payload);
+      }
+
+      inFlightResponses.add(input.requestId);
+      const resolvedEntry = yield* options.client.respond(entry.rpcId, payload).pipe(
+        Effect.mapError((error) => toProviderSessionError(error)),
+        Effect.map(() => takePending(input.requestId)),
+        Effect.ensuring(
+          Effect.sync(() => {
+            inFlightResponses.delete(input.requestId);
+          }),
+        ),
+      );
+
+      if (resolvedEntry !== undefined) {
+        yield* publishResolved(resolvedEntry);
+      }
+    });
+
+  const listForThread: RuntimeRequests["listForThread"] = (providerThreadId) =>
+    Effect.sync(() =>
+      [...pendingRequests.values()]
+        .filter((entry) => entry.providerThreadId === providerThreadId)
+        .map((entry) => entry.request),
+    );
+
+  return {
+    handleServerRequest,
+    resolveRemote,
+    respond,
+    listForThread,
+  };
+};
+
+const makeNotificationHandler = (options: {
+  readonly providerSessionId: ProviderSessionId;
+  readonly turnRegistry: TurnRegistry;
+  readonly runtimeRequests: RuntimeRequests;
+  readonly events: SessionEvents;
+}) => {
+  const agentMessagesByTurnId = new Map<ProviderTurnId, Map<string, string>>();
+
+  const appendAgentMessageDelta = (
+    providerTurnId: ProviderTurnId,
+    itemId: string,
+    delta: string,
+  ): string => {
+    let byItemId = agentMessagesByTurnId.get(providerTurnId);
+    if (byItemId === undefined) {
+      byItemId = new Map<string, string>();
+      agentMessagesByTurnId.set(providerTurnId, byItemId);
+    }
+    const nextText = `${byItemId.get(itemId) ?? ""}${delta}`;
+    byItemId.set(itemId, nextText);
+    return nextText;
+  };
+
+  const setAgentMessageText = (
+    providerTurnId: ProviderTurnId,
+    itemId: string,
+    text: string,
+  ): void => {
+    let byItemId = agentMessagesByTurnId.get(providerTurnId);
+    if (byItemId === undefined) {
+      byItemId = new Map<string, string>();
+      agentMessagesByTurnId.set(providerTurnId, byItemId);
+    }
+    byItemId.set(itemId, text);
+  };
+
+  return (notification: CodexServerNotification): Effect.Effect<void> => {
+    if (isUnknownServerNotification(notification)) {
+      return Effect.void;
+    }
+
+    switch (notification.method) {
+      case "turn/started":
+        return Effect.gen(function* () {
+          const turnRef = yield* options.turnRegistry.resolve(
+            notification.params.threadId,
+            notification.params.turn.id,
+          );
+          if (turnRef === undefined) {
+            return;
+          }
+          yield* options.events.publish({
+            type: "turn.started",
+            providerSessionId: options.providerSessionId,
+            at: nowIso(),
+            ...turnRef,
+          });
+        });
+
+      case "turn/completed": {
+        const outcome = mapCodexTurnTerminalOutcome(notification.params.turn);
+        if (outcome === null) {
+          return Effect.void;
+        }
+        return Effect.gen(function* () {
+          const turnRef = yield* options.turnRegistry.finish(
+            notification.params.threadId,
+            notification.params.turn.id,
+          );
+          if (turnRef === undefined) {
+            return;
+          }
+          agentMessagesByTurnId.delete(turnRef.providerTurnId);
+          yield* options.events.publish({
+            type: "turn.terminal",
+            providerSessionId: options.providerSessionId,
+            at: nowIso(),
+            ...turnRef,
+            ...outcome,
+          });
+        });
+      }
+
+      case "item/agentMessage/delta":
+        return Effect.gen(function* () {
+          const turnRef = yield* options.turnRegistry.resolve(
+            notification.params.threadId,
+            notification.params.turnId,
+          );
+          if (turnRef === undefined) {
+            return;
+          }
+          const nextText = appendAgentMessageDelta(
+            turnRef.providerTurnId,
+            notification.params.itemId,
+            notification.params.delta,
+          );
+          yield* options.events.publish({
+            type: "message.updated",
+            providerSessionId: options.providerSessionId,
+            at: nowIso(),
+            ...turnRef,
+            message: {
+              messageId: notification.params.itemId,
+              providerTurnId: turnRef.providerTurnId,
+              role: "assistant",
+              text: nextText,
+            },
+          });
+        });
+
+      case "item/commandExecution/outputDelta":
+        return Effect.gen(function* () {
+          const turnRef = yield* options.turnRegistry.resolve(
+            notification.params.threadId,
+            notification.params.turnId,
+          );
+          if (turnRef === undefined) {
+            return;
+          }
+          yield* options.events.publish({
+            type: "command_output.delta",
+            providerSessionId: options.providerSessionId,
+            at: nowIso(),
+            ...turnRef,
+            toolCallId: notification.params.itemId,
+            stream: "stdout",
+            delta: notification.params.delta,
+          });
+        });
+
+      case "item/started":
+      case "item/completed":
+        return Effect.gen(function* () {
+          const turnRef = yield* options.turnRegistry.resolve(
+            notification.params.threadId,
+            notification.params.turnId,
+          );
+          if (turnRef === undefined) {
+            return;
+          }
+          const item = notification.params.item;
+          if (item.type === "agentMessage") {
+            setAgentMessageText(turnRef.providerTurnId, item.id, item.text);
+            yield* options.events.publish({
+              type: "message.updated",
+              providerSessionId: options.providerSessionId,
+              at: nowIso(),
+              ...turnRef,
+              message: {
+                messageId: item.id,
+                providerTurnId: turnRef.providerTurnId,
+                role: "assistant",
+                text: item.text,
+              },
+            });
+            return;
+          }
+          const toolCall = mapItemToToolCall(item, turnRef.providerTurnId);
+          if (toolCall === null) {
+            return;
+          }
+          yield* options.events.publish({
+            type: "tool_call.updated",
+            providerSessionId: options.providerSessionId,
+            at: nowIso(),
+            ...turnRef,
+            toolCall,
+          });
+        });
+
+      case "serverRequest/resolved":
+        return options.runtimeRequests.resolveRemote(
+          String(notification.params.requestId),
+        );
+
+      case "error": {
+        if (notification.params.willRetry) {
+          return Effect.void;
+        }
+        return Effect.gen(function* () {
+          const turnRef = yield* options.turnRegistry.finish(
+            notification.params.threadId,
+            notification.params.turnId,
+          );
+          if (turnRef === undefined) {
+            return;
+          }
+          agentMessagesByTurnId.delete(turnRef.providerTurnId);
+          yield* options.events.publish({
+            type: "turn.terminal",
+            providerSessionId: options.providerSessionId,
+            at: nowIso(),
+            ...turnRef,
+            status: "failed",
+            error: mapTurnErrorToErrorInfo(notification.params.error),
+          });
+        });
+      }
+
+      default:
+        return Effect.void;
+    }
+  };
+};
+
+const makeSessionRuntime = (options: {
+  readonly instanceId: ProviderInstanceId;
+  readonly driverKind: ProviderDriverKind;
+  readonly providerSessionId: ProviderSessionId;
+  readonly openInput: ProviderOpenSessionInput;
+  readonly policy: CodexExecutionPolicy;
+  readonly client: CodexAppServerClient;
+}): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
+    const turnRegistry = makeTurnRegistry();
+    const runtimeRequests = makeRuntimeRequests({
+      providerSessionId: options.providerSessionId,
+      client: options.client,
+      turnRegistry,
+      events: sessionEvents,
+    });
+    const handleNotification = makeNotificationHandler({
+      providerSessionId: options.providerSessionId,
+      turnRegistry,
+      runtimeRequests,
+      events: sessionEvents,
+    });
+
+    yield* sessionEvents.publish({
+      type: "session.updated",
+      providerSessionId: options.providerSessionId,
+      at: nowIso(),
+      status: "ready",
+    });
+
+    // Registered after client finalizer so LIFO scope close marks events closing before child termination fires awaitTermination.
+    yield* Effect.addFinalizer(() => sessionEvents.close());
+
+    yield* options.client.notifications.pipe(
+      Stream.runForEach(handleNotification),
+      Effect.forkScoped,
+    );
+
+    yield* options.client.serverRequests.pipe(
+      Stream.runForEach(runtimeRequests.handleServerRequest),
+      Effect.forkScoped,
+    );
+
+    yield* options.client.awaitTermination.pipe(
+      Effect.catch((error) => sessionEvents.fail(toProviderSessionError(error))),
+      Effect.forkScoped,
+    );
+
+    const ensureThread: ProviderSessionRuntime["ensureThread"] = (
+      _input: ProviderEnsureThreadInput,
+    ) =>
+      options.client
+        .request("thread/start", {
+          cwd: options.openInput.policy.cwd,
+          model: options.openInput.selection.model,
+          approvalPolicy: options.policy.approvalPolicy,
+          sandbox: options.policy.sandbox,
+        })
+        .pipe(
+          Effect.map((res): ProviderThreadId => res.thread.id),
+          Effect.mapError((error) => toProviderSessionError(error)),
+        );
+
+    const resumeThread: ProviderSessionRuntime["resumeThread"] = (
+      input: ProviderResumeThreadInput,
+    ) =>
+      options.client
+        .request("thread/resume", {
+          threadId: input.providerThreadId,
+          cwd: options.openInput.policy.cwd,
+          model: options.openInput.selection.model,
+          approvalPolicy: options.policy.approvalPolicy,
+          sandbox: options.policy.sandbox,
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.mapError((error) => toProviderSessionError(error)),
+        );
+
+    const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
+      const effort = extractReasoningEffort(options.openInput.selection);
+      const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
+        threadId: input.threadId,
+        providerThreadId: input.providerThreadId,
+        runId: input.runId,
+        attemptId: input.attemptId,
+      };
+
+      return Effect.acquireUseRelease(
+        turnRegistry.beginStart(pendingTurnContext),
+        (ticket) =>
+          options.client
+            .request("turn/start", {
+              threadId: input.providerThreadId,
+              input: [{ type: "text", text: input.prompt }],
+              model: options.openInput.selection.model,
+              cwd: options.openInput.policy.cwd,
+              approvalPolicy: options.policy.approvalPolicy,
+              sandboxPolicy: options.policy.sandboxPolicy,
+              ...(effort === undefined ? {} : { effort }),
+            })
+            .pipe(
+              Effect.mapError((error) => toProviderSessionError(error)),
+              Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
+              Effect.map((res): ProviderTurnId => res.turn.id),
+            ),
+        (ticket) => turnRegistry.cancelStart(ticket),
+      );
+    };
+
+    const interruptTurn: ProviderSessionRuntime["interruptTurn"] = (
+      input: ProviderInterruptInput,
+    ) =>
+      options.client
+        .request("turn/interrupt", {
+          threadId: input.providerThreadId,
+          turnId: input.providerTurnId,
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.mapError((error) => toProviderSessionError(error)),
+        );
+
+    const readThreadSnapshot: ProviderSessionRuntime["readThreadSnapshot"] = (
+      input: ProviderReadThreadSnapshotInput,
+    ) =>
+      Effect.gen(function* () {
+        const res = yield* options.client
+          .request("thread/read", {
+            threadId: input.providerThreadId,
+            includeTurns: true,
+          })
+          .pipe(Effect.mapError((error) => toProviderSessionError(error)));
+        const pendingRequests = yield* runtimeRequests.listForThread(
+          input.providerThreadId,
+        );
+        return mapThreadSnapshot(input, res.thread, pendingRequests);
+      });
+
+    return {
+      instanceId: options.instanceId,
+      driverKind: options.driverKind,
+      providerSessionId: options.providerSessionId,
+      events: sessionEvents.events,
+      ensureThread,
+      resumeThread,
+      startTurn,
+      interruptTurn,
+      respondToRuntimeRequest: runtimeRequests.respond,
+      readThreadSnapshot,
+      subscribeEvents: sessionEvents.subscribe,
+    } satisfies ProviderSessionRuntime;
+  });
+
+export function createCodexAdapter(options: CreateCodexAdapterOptions): ProviderAdapter {
+  const driverKind: ProviderDriverKind = options.driverKind ?? "codex";
+  const getCapabilities: ProviderAdapter["getCapabilities"] = () =>
+    Effect.succeed(CODEX_CAPABILITIES);
+
+  const planSelectionTransition: NonNullable<ProviderAdapter["planSelectionTransition"]> = (
+    input,
+  ) => {
+    if (
+      input.current.instanceId === input.requested.instanceId &&
+      input.current.model === input.requested.model &&
+      JSON.stringify(input.current.options ?? []) ===
+        JSON.stringify(input.requested.options ?? [])
+    ) {
+      return Effect.succeed({ kind: "unchanged" });
+    }
+    return Effect.succeed({ kind: "reopen-session" });
+  };
+
   const openSession: ProviderAdapter["openSession"] = (
-    openInput: ProviderOpenSessionInput
+    openInput: ProviderOpenSessionInput,
   ) =>
     Effect.gen(function* () {
       const providerSessionId: ProviderSessionId = `codex:${randomUUID()}`;
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
+      const clientOptions = buildClientOptions(options, openInput.policy.cwd);
 
-      const env: Record<string, string | undefined> = {
-        ...process.env,
-        ...options.env,
-        ...(options.settings.homePath.length > 0
-          ? { CODEX_HOME: options.settings.homePath } : {}),
-      };
-
-      const lanchArgs = tokenizLaunchArgs(options.settings.launchArgs);
-      const clientOptions: CodexAppServerClientOptions = {
-        ...(options.settings.binaryPath.length > 0
-          ?  { binaryPath: options.settings.binaryPath }
-          : {}
-        ),
-        ...(lanchArgs.length > 0 ? {args: lanchArgs}: {}),
-        cwd: openInput.policy.cwd,
-        env,
-        extendEnv: false,
-      };
-
-      const client: CodexAppServerClient = yield* makeCodexAppServerClient(clientOptions).pipe(
+      const client = yield* makeCodexAppServerClient(clientOptions).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, options.spawner),
-        Effect.catch((error) => Effect.fail(toProviderSessionError(error))),
+        Effect.mapError((error) => toProviderSessionError(error)),
       );
 
-      yield* client
-        .request("initialize", {
-          clientInfo: options.clientInfo ?? {
-            name: "workloom",
-            title: "Workloom",
-            version: "0.1.0",
-          },
-          capabilities: {
-            experimentalApi: true,
-          },
-        })
-        .pipe(Effect.mapError((error) => toProviderSessionError(error)));
+      yield* initializeSessionClient(client, options.clientInfo);
 
-      yield* client.notify("initialized")
-        .pipe(Effect.mapError((error) => toProviderSessionError(error)));
-
-      const theardsByProviderId = new Map<ProviderThreadId, ThreadId>();
-      const turnsByProviderTurnId = new Map<ProviderTurnId, ProviderTurnRef>();
-      const pendingTurnStartsByProviderThreadId = new Map<
-        ProviderThreadId,
-        Omit<ProviderTurnRef, "providerTurnId">
-      >();
-      const pendingRequests = new Map<RuntimeRequestId, PendingServerRequest>();
-      const agentMessagesByItemId = new Map<string, string>();
-
-      const subscribers = new Set<
-        Queue.Queue<ProviderSessionEvent, ProviderSessionError | Cause.Done<void>>
-      >();
-      const defaultEventQueue = yield* Queue.unbounded<
-        ProviderSessionEvent,
-        ProviderSessionError | Cause.Done<void>
-      >();
-      subscribers.add(defaultEventQueue);
-      let closing = false;
-      let terminalError: ProviderSessionError | undefined;
-
-      const emit = (event: ProviderSessionEvent): Effect.Effect<void> =>
-        Effect.forEach(
-          [...subscribers],
-          (queue) => Queue.offer(queue, event).pipe(Effect.ignore),
-          { discard: true }
-        );
-
-      const closeAllSubscribers = (): Effect.Effect<void> =>
-        Effect.forEach(
-          [...subscribers],
-          (queue) => Queue.end(queue).pipe(Effect.ignore),
-          { discard: true }
-        );
-
-      const failAllSubscribers = (error: ProviderSessionError): Effect.Effect<void> =>
-        Effect.suspend(() => {
-          terminalError = error;
-          return Effect.forEach(
-            [...subscribers],
-            (queue) => Queue.fail(queue, error).pipe(Effect.ignore),
-            { discard: true },
-          );
-        });
-
-      yield* emit({
-        type: "session.updated",
-        providerSessionId,
-        at: nowIso(),
-        status: "ready"
-      });
-
-      yield* Effect.addFinalizer(() =>
-        Effect.suspend(() => {
-          closing = true;
-          return emit({
-            type: "session.updated",
-            providerSessionId,
-            at: nowIso(),
-            status: "closing",
-          }).pipe(Effect.andThen(closeAllSubscribers));
-        }),
-      );
-
-      const resolveTurnRef = (
-        providerThreadId: string,
-        providerTurnId: string,
-      ): ProviderTurnRef | undefined => {
-        const existing = turnsByProviderTurnId.get(providerTurnId);
-        if (existing !== undefined) {
-          return existing;
-        }
-        const pending = pendingTurnStartsByProviderThreadId.get(providerThreadId);
-        if (pending === undefined) {
-          return undefined;
-        }
-        const resolved: ProviderTurnRef = {
-          ...pending,
-          providerTurnId,
-        };
-        turnsByProviderTurnId.set(providerTurnId, resolved);
-        return resolved;
-      };
-
-      const handleNOtification = (notification: CodexServerNotification): Effect.Effect<void> => {
-        if (isUnknownServerNotification(notification)) {
-          return Effect.void;
-        }
-
-        switch (notification.method) {
-          case "turn/started": {
-            const turnRefS = resolveTurnRef(
-              notification.params.threadId,
-              notification.params.turn.id,
-            );
-            if (turnRefS === undefined) {
-              return Effect.void;
-            }
-
-            return emit({
-              type: "turn.started",
-              providerSessionId,
-              at: nowIso(),
-              ...turnRefS,
-            });
-          }
-
-          case "turn/completed": {
-            const turnRefC = resolveTurnRef(
-              notification.params.threadId,
-              notification.params.turn.id
-            );
-            if (turnRefC === undefined) {
-              return Effect.void;
-            }
-            const outcome = mapCodexTurnTerminalOutcom(notification.params.turn);
-            if (outcome === null) {
-              return Effect.void;
-            }
-            turnsByProviderTurnId.delete(notification.params.turn.id);
-            return emit({
-              type: "turn.terminal",
-              providerSessionId,
-              at: nowIso(),
-              ...turnRefC,
-              ...outcome
-            })
-          }
-
-          case "item/agentMessage/delta":{
-            const turnRefi = resolveTurnRef(notification.params.threadId, notification.params.turnId);
-            if (turnRefi === undefined) {
-              return Effect.void;
-            }
-            const prev = agentMessagesByItemId.get(notification.params.itemId) ?? "";
-            const nextText = `${prev}${notification.params.delta}`;
-            agentMessagesByItemId.set(notification.params.itemId, nextText);
-            return emit({
-              type: "message.updated",
-              providerSessionId,
-              at: nowIso(),
-              ...turnRefi,
-              message: {
-                messageId: notification.params.itemId,
-                providerTurnId: turnRefi.providerTurnId,
-                role: "assistant",
-                text: nextText,
-              }
-            })
-          }
-
-          case "item/commandExecution/outputDelta": {
-            const turnRefO = resolveTurnRef(
-              notification.params.threadId,
-              notification.params.turnId,
-            )
-            if (turnRefO === undefined) {
-              return Effect.void;
-            }
-            return emit({
-              type: "command_output.delta",
-              providerSessionId,
-              at: nowIso(),
-              ...turnRefO,
-              toolCallId: notification.params.itemId,
-              stream: "stdout",
-              delta: notification.params.delta
-            })
-          }
-          case "item/started":
-          case "item/completed": {
-            const turnRefSC = resolveTurnRef(
-              notification.params.threadId,
-              notification.params.turnId
-            );
-            if (turnRefSC === undefined) {
-              return Effect.void;
-            }
-            const item = notification.params.item;
-            if (item.type === 'agentMessage') {
-              agentMessagesByItemId.set(item.id, item.text);
-              return emit({
-                type: "message.updated",
-                providerSessionId,
-                at: nowIso(),
-                ...turnRefSC,
-                message: {
-                  messageId: item.id,
-                  providerTurnId: turnRefSC.providerTurnId,
-                  role: "assistant",
-                  text: item.text
-                }
-              })
-            }
-            const toolCall = mapItemToToolCall(item, turnRefSC.providerTurnId);
-            if (toolCall === null) {
-              return Effect.void;
-            }
-            return emit({
-              type: "tool_call.updated",
-              providerSessionId,
-              at: nowIso(),
-              ...turnRefSC,
-              toolCall
-              });
-          }
-          case "serverRequest/resolved": {
-            const requestId = String(notification.params.requestId);
-            const entry = pendingRequests.get(requestId);
-            if (entry === undefined) {
-              return Effect.void;
-            }
-
-            pendingRequests.delete(requestId);
-            const resolvedRequest: RuntimeRequest = {
-              ...entry.request,
-              status: "resolved"
-            };
-
-            return emit({
-              type: "runtime_request.updated",
-              providerSessionId,
-              at: nowIso(),
-              request: resolvedRequest,
-              ...(entry.turnRef === undefined
-                ? {scope : "session" as const}
-                : { scope: "turn" as const, ...entry.turnRef }
-              )
-            });
-          }
-
-          case "error": {
-            if (notification.params.willRetry) {
-              return Effect.void;
-            }
-            const turnRefe = resolveTurnRef(
-              notification.params.threadId,
-              notification.params.turnId
-            );
-
-            if (turnRefe === undefined) {
-              return Effect.void
-            }
-            turnsByProviderTurnId.delete(notification.params.turnId);
-            return emit({
-              type: "turn.terminal",
-              providerSessionId,
-              at: nowIso(),
-              ...turnRefe,
-              status: "failed",
-              error: mapTurnErrorToErrorInfo(notification.params.error)
-            })
-          }
-
-          default:
-            return Effect.void;
-        }
-      };
-
-      const handleServerRequest = (serverReq: CodexServerRequest): Effect.Effect<void> => {
-        if ("unknown" in serverReq) {
-          return client
-            .respondError(serverReq.id, {
-              code: -32601,
-              message: `Method not found: ${serverReq.method}`
-            })
-            .pipe(Effect.ignore)
-        }
-        const requsetId: RuntimeRequestId = String(serverReq.id);
-        const at = nowIso();
-
-        if (serverReq.method === "item/commandExecution/requestApproval") {
-          const turnRef = resolveTurnRef(
-            serverReq.params.threadId,
-            serverReq.params.turnId
-          )
-          const request: RuntimeRequest & { readonly status: "pending" } = {
-            id: requsetId,
-            providerSessionId,
-            providerTurnId: serverReq.params.turnId,
-            status: "pending",
-            kind: "approval",
-            prompt:
-              serverReq.params.command ??
-              serverReq.params.reason ??
-              "Approve command execution?",
-              allowedDecisions: [ "accept", "acceptForSession", "decline", "cancel" ],
-          };
-          pendingRequests.set(requsetId, {
-            rpcId: serverReq.id,
-            method: serverReq.method,
-            providerThreadId: serverReq.params.threadId,
-            request,
-            ...(turnRef === undefined ? {} : {turnRef}),
-          });
-          return emit({
-            type: "runtime_request.updated",
-            providerSessionId,
-            at,
-            request,
-            ...(turnRef === undefined)
-              ? { scope: "session" as const }
-              : { scope: "turn" as const, ...turnRef }
-          });
-        }
-
-        if (serverReq.method === 'item/fileChange/requestApproval') {
-          const turnRef = resolveTurnRef(serverReq.params.threadId, serverReq.params.turnId);
-          const request: RuntimeRequest & { readonly status: "pending" } = {
-            id: requsetId,
-            providerSessionId,
-            providerTurnId: serverReq.params.turnId,
-            status: "pending",
-            kind: "approval",
-            prompt:
-              serverReq.params.reason ??
-              (
-                serverReq.params.grantRoot
-                ? `Approve file change under ${serverReq.params.grantRoot}?`
-                : `Approve file changes?`
-              ),allowedDecisions: ["accept","acceptForSession", "decline", "cancel"],
-          };
-          pendingRequests.set(requsetId, {
-            rpcId: serverReq.id,
-            method: serverReq.method,
-            providerThreadId: serverReq.params.threadId,
-            request,
-            ...(turnRef === undefined ? {} : { turnRef }),
-          });
-
-          return emit({
-            type: "runtime_request.updated",
-            providerSessionId,
-            at,
-            request,
-            ...(turnRef === undefined)
-              ? { scope: "session" as const }
-              : { scope: "turn" as const, ...turnRef }
-          });
-        }
-
-        if (serverReq.method === 'item/tool/requestUserInput') {
-          const turnRef = resolveTurnRef(serverReq.params.threadId, serverReq.params.turnId);
-          const request: RuntimeRequest & { readonly status: "pending" } = {
-            id: requsetId,
-            providerSessionId,
-            providerTurnId: serverReq.params.turnId,
-            status: "pending",
-            kind: "user_input",
-            questions: serverReq.params.questions.map((q) => ({
-              id: q.id,
-              prompt: q.question
-            })),
-          };
-          pendingRequests.set(requsetId, {
-            rpcId: serverReq.id,
-            method: serverReq.method,
-            providerThreadId: serverReq.params.threadId,
-            request,
-            ...(turnRef === undefined ? {} : { turnRef }),
-          });
-
-          return emit({
-            type: "runtime_request.updated",
-            providerSessionId,
-            at,
-            request,
-            ...(turnRef === undefined)
-              ? { scope: "session" as const }
-              : { scope: "turn" as const, ...turnRef }
-          });
-        }
-
-        return client
-          .respondError(serverReq.id, {
-            code: -32601,
-            message: `Unsupported server request: ${serverReq.method}`
-          })
-          .pipe(Effect.ignore);
-      };
-
-      yield* client.notifications.pipe(
-        Stream.runForEach(handleNOtification),
-        Effect.forkScoped
-      );
-
-      yield* client.serverRequests.pipe(
-        Stream.runForEach(handleServerRequest),
-        Effect.forkScoped
-      );
-
-      yield* client.awaitTermination.pipe(
-        Effect.catch((error) => {
-          if (closing) {
-            return Effect.void;
-          }
-          return failAllSubscribers(toProviderSessionError(error));
-        }),
-        Effect.forkScoped,
-      );
-
-      const ensureThread: ProviderSessionRuntime["ensureThread"] = (
-        input: ProviderEnsureThreadInput,
-      ) =>
-        client
-          .request("thread/start", {
-            cwd: openInput.policy.cwd,
-            model: openInput.selection.model,
-            approvalPolicy: policy.approvalPolicy,
-            sandbox: policy.sandbox
-          })
-          .pipe(
-            Effect.map((res) => {
-              const providerThreadId: ProviderThreadId = res.thread.id;
-              theardsByProviderId.set(providerThreadId, input.threadId);
-              return providerThreadId;
-            }),
-            Effect.mapError((error) => toProviderSessionError(error)),
-          );
-      const resumeThread:ProviderSessionRuntime["resumeThread"] = (
-        input: ProviderResumeThreadInput
-      ) =>
-        client.request("thread/resume", {
-          threadId: input.providerThreadId,
-          cwd: openInput.policy.cwd,
-          model: openInput.selection.model,
-          approvalPolicy: policy.approvalPolicy,
-          sandbox: policy.sandbox,
-        })
-        .pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              theardsByProviderId.set(input.providerThreadId, input.threadId);
-            })
-          ),
-          Effect.asVoid,
-          Effect.mapError((error) => toProviderSessionError(error))
-        );
-
-      const startTurn: ProviderSessionRuntime["startTurn"] = (
-        input: ProviderTurnInput
-      ) =>
-          Effect.gen(function* () {
-            theardsByProviderId.set(input.providerThreadId, input.threadId);
-            const effort = extractReasoningEffort(openInput.selection);
-            const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
-              threadId: input.threadId,
-              providerThreadId: input.providerThreadId,
-              runId: input.runId,
-              attemptId: input.attemptId,
-            };
-            pendingTurnStartsByProviderThreadId.set(input.providerThreadId, pendingTurnContext);
-            const response = yield* client
-              .request("turn/start", {
-                threadId: input.providerThreadId,
-                input: [{ type: "text", text: input.prompt }],
-                model: openInput.selection.model,
-                cwd: openInput.policy.cwd,
-                approvalPolicy: policy.approvalPolicy,
-                sandboxPolicy: policy.sandboxPolicy,
-                ...(effort === undefined ? {} : { effort }),
-              })
-              .pipe(
-                Effect.mapError((error) => toProviderSessionError(error)),
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    if (
-                      pendingTurnStartsByProviderThreadId.get(input.providerThreadId) ===
-                      pendingTurnContext
-                    ) {
-                      pendingTurnStartsByProviderThreadId.delete(input.providerThreadId);
-                    }
-                  }),
-                ),
-              );
-            const providerTurnId: ProviderTurnId = response.turn.id;
-            turnsByProviderTurnId.set(providerTurnId, {
-              ...pendingTurnContext,
-              providerTurnId,
-            });
-            return providerTurnId;
-          });
-
-      const interruptTurn: ProviderSessionRuntime["interruptTurn"] = (
-        input: ProviderInterruptInput
-      ) =>
-        client.request("turn/interrupt", {
-          threadId: input.providerThreadId,
-          turnId: input.providerTurnId
-        })
-        .pipe(
-          Effect.asVoid,
-          Effect.mapError((error) => toProviderSessionError(error))
-        );
-
-      const respondToRuntimeRequest: ProviderSessionRuntime["respondToRuntimeRequest"] = (
-        input: ProviderRuntimeRequestResponseInput
-      ) =>
-        Effect.gen(function* () {
-          const entry = pendingRequests.get(input.requestId);
-          if (entry === undefined) {
-            return yield* Effect.fail(
-              new ProviderSessionError({
-                code: "codex.request_not_found",
-                message: `Pending runtime request '${input.requestId}' was not found`
-              }),
-            );
-          }
-          if (input.kind === 'approval') {
-            if (
-              entry.method !== "item/fileChange/requestApproval" &&
-              entry.method !== "item/commandExecution/requestApproval"
-            ) {
-              return yield* Effect.fail(
-                new ProviderSessionError({
-                  code: "codex.request_kind_mismatch",
-                  message: `Runtime request '${input.requestId}' expects user_input, not approval`
-                })
-              );
-            }
-            yield* client
-              .respond(entry.rpcId, {
-                decision: mapApprovalDecision(input.decision)
-              })
-              .pipe(Effect.mapError((error) => toProviderSessionError(error) ))
-          } else {
-            if (entry.method !== "item/tool/requestUserInput") {
-              return yield* Effect.fail(
-                new ProviderSessionError({
-                  code: "codex.request_kind_mismatch",
-                  message: `Runtime request '${input.requestId}' expects approval, not user_input`
-                })
-              )
-            };
-
-            yield* client
-              .respond(entry.rpcId, {
-                answers: mapToolRequestUserInputAnswers(input.answers)
-              })
-              .pipe(Effect.mapError((error) => toProviderSessionError(error)))
-          }
-
-          pendingRequests.delete(input.requestId);
-          yield* emit({
-            type: "runtime_request.updated",
-            providerSessionId,
-            at: nowIso(),
-            request: {
-              ...entry.request,
-              status: "resolved"
-            },
-            ...(entry.turnRef === undefined
-              ? { scope: "session" as const}
-              : { scope: "turn" as const, ...entry.turnRef }
-            )
-          });
-        });
-
-      const readThreadSnapshot: ProviderSessionRuntime["readThreadSnapshot"] = (
-        input: ProviderReadThreadSnapshotInput
-      ) =>
-        client.request("thread/read", {
-          threadId: input.providerThreadId,
-          includeTurns: true,
-        })
-        .pipe(
-          Effect.map((res): ProviderThreadSnapshot => {
-            const messages: Array<ProviderSessionMessage> = [];
-            const toolCalls: Array<ProviderSessionToolCall> = [];
-
-            for(const turn of res.thread.turns){
-              for(const item of turn.items){
-                if (item.type === "userMessage") {
-                  const text = item.content
-                    .map((part) => (part.type === "text" ? part.text : ""))
-                    .join("");
-
-                  messages.push({
-                    messageId: item.id,
-                    providerTurnId: turn.id,
-                    role: "user",
-                    text
-                  });
-                } else if (item.type === "agentMessage"){
-                  messages.push({
-                    messageId: item.id,
-                    providerTurnId: turn.id,
-                    role: "assistant",
-                    text: item.text
-                  });
-                } else {
-                  const toolCall = mapItemToToolCall(item, turn.id);
-                  if (toolCall !== null) {
-                    toolCalls.push(toolCall);
-                  }
-                }
-              }
-            }
-            const lastTurn = res.thread.turns.at(-1);
-            let latestTurn: ProviderThreadSnapshot["latestTurn"] = null;
-            if (lastTurn !== undefined) {
-              const outcome = mapCodexTurnTerminalOutcom(lastTurn);
-              latestTurn = outcome === null
-               ? { providerTurnId: lastTurn.id, status: "running" }
-                : { providerTurnId: lastTurn.id, ...outcome };
-
-            }
-            const threadPendingRequests = [...pendingRequests.values()]
-              .filter((entry) => entry.providerThreadId === input.providerThreadId)
-              .map((entry) => entry.request);
-
-            return {
-              threadId: input.threadId,
-              providerThreadId: input.providerThreadId,
-              capturedAt: nowIso(),
-              title: res.thread.name ?? null,
-              latestTurn,
-              messages,
-              toolCalls,
-              pendingRequests: threadPendingRequests
-            };
-          }),
-          Effect.mapError((error) => toProviderSessionError(error))
-        )
-
-      const subscribeEvents: NonNullable<ProviderSessionRuntime["subscribeEvents"]> = () =>
-          Effect.acquireRelease(
-            Effect.gen(function* () {
-              const queue = yield* Queue.unbounded<
-                ProviderSessionEvent,
-                ProviderSessionError | Cause.Done<void>
-              >();
-              if (terminalError !== undefined) {
-                yield* Queue.fail(queue, terminalError).pipe(Effect.ignore);
-                return queue;
-              }
-              if (closing) {
-                yield* Queue.end(queue).pipe(Effect.ignore);
-                return queue;
-              }
-              subscribers.add(queue);
-              return queue;
-            }),
-            (queue) =>
-              Effect.sync(() => {
-                subscribers.delete(queue);
-              }).pipe(Effect.andThen(Queue.end(queue).pipe(Effect.ignore))),
-          ).pipe(
-          Effect.map(
-            (queue): ProviderSessionEventSubscription => ({
-              events: Stream.fromQueue(queue),
-            }),
-          ),
-        );
-
-      return {
+      return yield* makeSessionRuntime({
         instanceId: options.instanceId,
         driverKind,
         providerSessionId,
-        events: Stream.fromQueue(defaultEventQueue),
-        ensureThread,
-        resumeThread,
-        startTurn,
-        interruptTurn,
-        respondToRuntimeRequest,
-        readThreadSnapshot,
-        subscribeEvents,
-      } satisfies ProviderSessionRuntime
+        openInput,
+        policy,
+        client,
+      });
     });
 
   return {
@@ -1024,6 +1351,6 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     driverKind,
     getCapabilities,
     planSelectionTransition,
-    openSession
-  }
+    openSession,
+  };
 }
