@@ -14,6 +14,15 @@ const hasForbiddenEffectRuntimeImport = source => {
   if (!/['"]effect\/(?:Schema|Context)/.test(source)) return false
   return effectRuntimeImportRe.test(source.replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, ''))
 }
+const testFileRe = /\.test\.ts$/
+const testkitFileRe = /\.testkit\.ts$/
+const importTrivia = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)*`
+const testkitImportRe = new RegExp([
+  String.raw`(?<![\w$.])(?:(?:import|export)\s+[^'";\x60]+?\bfrom|import(?:${importTrivia}\()?|require${importTrivia}\()${importTrivia}(['"\x60])[^'"\x60\r\n]+\.testkit(?:\.ts)?\1`,
+  String.raw`\/\*[\s\S]*?\*\/|\/\/[^\r\n]*`,
+  String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\x60(?:\\[\s\S]|[^\x60\\])*\x60`,
+].join('|'), 'g')
+const testOrganizationGuide = 'test-organization-and-testkits'
 function fail(dir, code, fix, guide) {
   console.error(dir, code, fix, '— pnpm guidance retrieve', guide)
   process.exitCode = 1
@@ -34,29 +43,42 @@ for (const dir of dirs) {
     if (dir === 'packages/contracts' && dep === 'effect') fail(dir,'C7','contracts 保持纯 TS 跨端契约，禁止依赖 effect','package-dag-and-ssot')
     if (packages.has(dep) && (!packages.get(dep).startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep).split('/')[1])))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')
   }
-  if (dir === 'packages/contracts' || dir === 'packages/provider-core') {
-    const srcRoot = join(dir, 'src')
-    for (const e of readdirSync(srcRoot, { withFileTypes: true })) {
-      if (e.isFile() && e.name !== 'index.ts') {
-        fail(join(srcRoot, e.name), 'C8', `${name}/src 根目录除 index.ts 外不得平铺文件，请放入领域子目录`, 'monorepo-package-exports')
-      }
+  const srcRoot = join(dir, 'src')
+  const checkSharedNames = dir === 'packages/contracts' || dir === 'packages/provider-core'
+  function checkSrc(path, inTests = false) {
+    const entries = readdirSync(path, { withFileTypes: true })
+    const files = entries.filter(entry => entry.isFile())
+    if (!inTests && (files.some(file => testkitFileRe.test(file.name)) ||
+        files.filter(file => testFileRe.test(file.name)).length > 2)) {
+      fail(path, 'C10', '将测试与夹具移入 __tests__/', testOrganizationGuide)
     }
-    const checkSrc = path => {
-      for (const e of readdirSync(path, { withFileTypes: true })) {
-        const p = join(path, e.name)
-        if (e.isDirectory()) checkSrc(p)
-        else if (e.isFile() && e.name.endsWith('.ts')) {
-          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.ts$/.test(e.name)) {
-            fail(p, 'C8', `${name}/src 文件名须使用 kebab-case`, 'monorepo-package-exports')
-          }
-          if (dir === 'packages/provider-core' && hasForbiddenEffectRuntimeImport(read(p))) {
-            fail(p, 'C7', 'provider-core 源码禁止运行时导入 effect/Schema 或 effect/Context', 'package-dag-and-ssot')
-          }
+    for (const file of files) {
+      const p = join(path, file.name)
+      if (checkSharedNames && path === srcRoot && file.name !== 'index.ts') {
+        fail(p, 'C8', `${name}/src 根目录除 index.ts 外不得平铺文件，请放入领域子目录`, 'monorepo-package-exports')
+      }
+      if (checkSharedNames && file.name.endsWith('.ts')) {
+        const validName = inTests
+          ? /^[a-z0-9]+(?:-[a-z0-9]+)*(?:(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)?\.test|\.testkit)?\.ts$/
+          : /^[a-z0-9]+(?:-[a-z0-9]+)*\.ts$/
+        if (!validName.test(file.name)) {
+          fail(p, 'C8', `${name}/src 文件名须使用 kebab-case`, 'monorepo-package-exports')
         }
       }
+      if (dir === 'packages/provider-core' && file.name.endsWith('.ts') && hasForbiddenEffectRuntimeImport(read(p))) {
+        fail(p, 'C7', 'provider-core 源码禁止运行时导入 effect/Schema 或 effect/Context', 'package-dag-and-ssot')
+      }
+      if (inTests || testFileRe.test(file.name) || testkitFileRe.test(file.name) || !/\.[cm]?[jt]sx?$/.test(file.name)) continue
+      const source = read(p)
+      if (source.includes('.testkit') && source.matchAll(testkitImportRe).some(match => match[1])) {
+        fail(p, 'C10', '生产源码不得导入 testkit；只在测试或夹具中使用', testOrganizationGuide)
+      }
     }
-    checkSrc(srcRoot)
+    for (const entry of entries) {
+      if (entry.isDirectory()) checkSrc(join(path, entry.name), inTests || entry.name === '__tests__')
+    }
   }
+  if (checkSharedNames || existsSync(srcRoot)) checkSrc(srcRoot)
   function outside(path) {
     for (const e of readdirSync(path,{withFileTypes:true})) {
       const p=join(path,e.name)
