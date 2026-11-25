@@ -45,3 +45,6 @@ __pycache__/
 /artifacts/*
 !/artifacts/README.md
 !/artifacts/AGENTS.md
+
+# Node workspace builds
+dist/
