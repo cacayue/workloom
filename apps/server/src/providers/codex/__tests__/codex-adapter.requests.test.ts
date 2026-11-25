@@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "@effect/vitest";
 import type { ProviderApprovalDecision } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 
 import {
   collectEventsUntil,
@@ -388,6 +389,204 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         });
         const unknownReply = yield* takeOutgoingResponse(harness, "req-unknown-99");
         expect((unknownReply.error as { code: number }).code).toBe(-32601);
+      }),
+  );
+
+  it.effect(
+    "deduplicates resolved events across respondToRuntimeRequest and serverRequest/resolved",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeFakeCodexHarness();
+        const runtime = yield* openReadySession(harness);
+        const { providerThreadId: provThreadId, providerTurnId: provTurnId } = yield* startTestTurn(
+          harness,
+          runtime,
+          {
+            threadId: "thread-req-race",
+            runId: "run-req-race",
+            attemptId: "attempt-req-race",
+            prompt: "race request resolution",
+          },
+        );
+
+        const allRequestEventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+          items.some(
+            (e) =>
+              e.type === "runtime_request.updated" &&
+              e.request.id === "req-fence" &&
+              e.request.status === "pending",
+          ),
+        ).pipe(Effect.forkChild);
+
+        yield* harness.sendJsonl({
+          id: "req-race-1",
+          method: "item/commandExecution/requestApproval",
+          params: {
+            threadId: provThreadId,
+            turnId: provTurnId,
+            itemId: "cmd-race-1",
+            command: "echo 1",
+          },
+        });
+        yield* harness.sendJsonl({
+          id: "req-dup-remote",
+          method: "item/commandExecution/requestApproval",
+          params: {
+            threadId: provThreadId,
+            turnId: provTurnId,
+            itemId: "cmd-dup-remote",
+            command: "echo 2",
+          },
+        });
+
+        // Wait until both pending requests are registered before racing resolutions.
+        assert(runtime.subscribeEvents !== undefined);
+        const sub = yield* runtime.subscribeEvents();
+        yield* harness.sendJsonl({
+          id: "req-sync-check",
+          method: "item/commandExecution/requestApproval",
+          params: {
+            threadId: provThreadId,
+            turnId: provTurnId,
+            itemId: "cmd-sync-check",
+            command: "echo sync",
+          },
+        });
+        yield* withLiveTimeout(
+          collectEventsUntil(sub.events, (items) =>
+            items.some(
+              (e) =>
+                e.type === "runtime_request.updated" && e.request.id === "req-sync-check",
+            ),
+          ),
+          "pending requests registered",
+        );
+
+        // Race local respond with remote serverRequest/resolved for req-race-1.
+        yield* runtime.respondToRuntimeRequest({
+          requestId: "req-race-1",
+          kind: "approval",
+          decision: "accept",
+        });
+        expect(yield* takeOutgoingResponse(harness, "req-race-1")).toStrictEqual({
+          id: "req-race-1",
+          result: { decision: "accept" },
+        });
+        yield* harness.sendJsonl({
+          method: "serverRequest/resolved",
+          params: { threadId: provThreadId, requestId: "req-race-1" },
+        });
+
+        // Duplicate serverRequest/resolved for req-dup-remote; subsequent local respond must fail.
+        yield* harness.sendJsonl({
+          method: "serverRequest/resolved",
+          params: { threadId: provThreadId, requestId: "req-dup-remote" },
+        });
+        yield* harness.sendJsonl({
+          method: "serverRequest/resolved",
+          params: { threadId: provThreadId, requestId: "req-dup-remote" },
+        });
+
+        // Fence request ensures all prior notifications have been processed.
+        yield* harness.sendJsonl({
+          id: "req-fence",
+          method: "item/commandExecution/requestApproval",
+          params: {
+            threadId: provThreadId,
+            turnId: provTurnId,
+            itemId: "cmd-fence",
+            command: "echo fence",
+          },
+        });
+
+        const events = yield* withLiveTimeout(
+          Fiber.join(allRequestEventsFiber),
+          "request resolution race events",
+        );
+
+        const lateErr = yield* Effect.flip(
+          runtime.respondToRuntimeRequest({
+            requestId: "req-dup-remote",
+            kind: "approval",
+            decision: "accept",
+          }),
+        );
+        expect(lateErr.code).toBe("codex.request_not_found");
+
+        const raceResolved = events.filter(
+          (e) =>
+            e.type === "runtime_request.updated" &&
+            e.request.id === "req-race-1" &&
+            e.request.status === "resolved",
+        );
+        const dupRemoteResolved = events.filter(
+          (e) =>
+            e.type === "runtime_request.updated" &&
+            e.request.id === "req-dup-remote" &&
+            e.request.status === "resolved",
+        );
+        expect(raceResolved).toHaveLength(1);
+        expect(dupRemoteResolved).toHaveLength(1);
+      }),
+  );
+
+  it.effect(
+    "preserves pending state and does not emit resolved when transport fails during respond",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeFakeCodexHarness();
+        const runtime = yield* openReadySession(harness);
+        const { providerThreadId: provThreadId, providerTurnId: provTurnId } = yield* startTestTurn(
+          harness,
+          runtime,
+          {
+            threadId: "thread-req-fail",
+            runId: "run-req-fail",
+            attemptId: "attempt-req-fail",
+            prompt: "fail respond",
+          },
+        );
+
+        const pendingFiber = yield* collectEventsUntil(runtime.events, (items) =>
+          items.some(
+            (e) =>
+              e.type === "runtime_request.updated" &&
+              e.request.id === "req-send-fail" &&
+              e.request.status === "pending",
+          ),
+        ).pipe(Effect.forkChild);
+
+        yield* harness.sendJsonl({
+          id: "req-send-fail",
+          method: "item/commandExecution/requestApproval",
+          params: {
+            threadId: provThreadId,
+            turnId: provTurnId,
+            itemId: "cmd-fail",
+            command: "echo fail",
+          },
+        });
+        yield* withLiveTimeout(Fiber.join(pendingFiber), "pending before exit");
+
+        assert(runtime.subscribeEvents !== undefined);
+        const sub = yield* runtime.subscribeEvents();
+        const subFiber = yield* Effect.flip(sub.events.pipe(Stream.runCollect)).pipe(
+          Effect.forkChild,
+        );
+
+        yield* harness.exitWith(19);
+        yield* harness.endInput;
+        const streamErr = yield* withLiveTimeout(Fiber.join(subFiber), "stream failure");
+        expect(streamErr.code).toBe("codex.process_exited");
+
+        const respondErr = yield* Effect.flip(
+          runtime.respondToRuntimeRequest({
+            requestId: "req-send-fail",
+            kind: "approval",
+            decision: "accept",
+          }),
+        );
+        expect(respondErr.code).toBe("codex.process_exited");
       }),
   );
 });
