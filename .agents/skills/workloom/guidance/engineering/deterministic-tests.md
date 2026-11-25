@@ -2,7 +2,7 @@
 id: deterministic-tests
 domain: engineering
 baseline: Workloom / Node 24 / TypeScript 6
-triggers: 测试 异步 时间 flaky
+triggers: 测试 异步 时间 flaky 夹具 TestClock
 enforced_by: review
 ---
 
@@ -10,11 +10,11 @@ enforced_by: review
 
 ## ❌ 禁止
 
-不要用固定睡眠推测异步写入结束。
+不要用固定睡眠推测异步写入结束，也不要把单测专用故障开关写死在共享测试夹具内部。
 
 ## ✅ 现代做法
 
-等待操作完成，在同一资源上读回结果。
+等待操作完成并在同一资源上读回结果；需要故障注入或交错时序时，通过夹具的通道覆写与生命周期控制柄从用例侧驱动，在 `it.effect` 中显式推进 `TestClock` 并为跨 fiber 等待加有限超时保护。
 
 示例：
 
@@ -25,7 +25,7 @@ assert.deepEqual(await load(record.id), record);
 
 ## 例外边界
 
-真实时钟协议另设集成测试，不替换单元测试的确定输入。
+真实时钟或真实子进程协议另设集成测试（`it.live`），不替换单元测试的确定输入。
 
 ## A→B→C 验证与字典指针
 
