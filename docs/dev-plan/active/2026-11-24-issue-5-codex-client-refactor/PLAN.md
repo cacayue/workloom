@@ -28,7 +28,7 @@ Issue: https://github.com/cacayue/workloom/issues/5
 ## 坐标与证据
 
 - 分支 `issue-5-local-runtime`，基线 `4a571b2` 加编写计划时的未提交差量。
-- [切片 2 方案](../../../work-items/issue-5/proposal.md) · [客户端](../../../../apps/server/src/providers/codex/app-server-client.ts) · [回归测试](../../../../apps/server/src/providers/codex/app-server-client.test.ts)。
+- [切片 2 方案](../../../work-items/issue-5/proposal.md) · [客户端](../../../../apps/server/src/providers/codex/app-server-client.ts) · [内存回归](../../../../apps/server/src/providers/codex/__tests__/app-server-client.test.ts) · [真实 stdio 回归](../../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts)。
 - 编写计划时已验证 Server 测试 13/13 通过，类型检查通过。当前 Server 测试入口已切换为 Vitest。执行步骤 1 前重新运行 Server 测试和类型检查，确认这 13 个场景均被发现并通过。
 
 ## 实施步骤
