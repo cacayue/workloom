@@ -43,7 +43,7 @@ Workloom 的任务 worktree 放在主工作区根目录的 `.worktrees/` 下，�
 
 ## 按复杂度实施
 
-有界修复使用 Issue 和简短验证记录。复杂任务使用 docs/work-items/issue-N，维护 proposal.md、plan.md，按实际需要补 review.md、verification.md。
+有界修复使用 Issue 和简短验证记录。复杂任务在 docs/work-items/issue-N 维护 proposal.md，按需补 review.md、verification.md。开发实施计划按[计划目录与格式](../../dev-plan/README.md)落盘，由任务材料引用。
 
 计划记录输入版本、范围、调用方、配置、实施步骤、验证和恢复条件。Issue 正文维护当前状态，仓内计划不建立另一套任务状态。
 

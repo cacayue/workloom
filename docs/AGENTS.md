@@ -12,6 +12,7 @@
 | 跨模块提案 (`rfcs/`) | [目录说明](rfcs/README.md) | 批准后提炼至正式正文并保留移交索引与提交引用；未接受提案不得作为实现依据 |
 | 产品与工程经验 (`lessons/`) | [目录说明](lessons/README.md) | 区分已证实原因与推断，只链接脱敏证据；升级为规范时更新目标文档，不隐式增设门禁 |
 | 开发手册 (`handbook/`) | [目录职责](handbook/repository-layout.md) · [生命周期](handbook/standards/document-lifecycle.md) · [写作规范](handbook/standards/engineering-and-writing.md#技术写作) · [交付流程](handbook/workflows/issue-driven-development.md) | 仅维护已采用规范（研究材料留 `SourceProject/`）；修改时同步检查受影响的 `AGENTS.md` 与 Skill |
+| 开发实施计划 (`dev-plan/`) | [目录与格式](dev-plan/README.md) | 新计划写入日期与 Issue 命名的活动目录，复用原路径修订 |
 | 任务材料 (`work-items/`) | [局部规则](work-items/AGENTS.md) | Issue 为当前状态唯一入口；提炼后按生命周期将 `proposal.md` 收敛为正式正文索引 |
 
 上述合并管理的子域产生复杂独立约束时，再按需拆分局部 `AGENTS.md`。

@@ -22,7 +22,7 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Outputs
 
-- Stepwise refactoring plan with checkpoints
+- For Workloom, save the stepwise plan using the [development plan directory and format](../../../../docs/dev-plan/README.md). Return the repository link to the executor.
 - Test and verification points after each step
 - Manual rollback strategy and stop conditions; the bundled scripts do not auto-revert code for you
 

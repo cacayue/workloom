@@ -94,3 +94,5 @@ T3 将发送、持久化、Provider 启动和 Thread 订阅分开。其 Provider
 | 启动前准备失败 | Run 有明确失败原因，`startedAt` 缺省，Codex 启动次数为零。 |
 
 待议的是同一 Thread 收到第二条新消息时的处理策略，以及结果未知在共享契约中的字段形态。Host 进程中断后的接管与续跑由后续恢复验收覆盖，本轮讨论以页面刷新与命令重发为首跑边界。
+
+切片 2 的传输层重构按 [Codex app-server 客户端执行计划](../../dev-plan/active/2026-11-24-issue-5-codex-client-refactor/PLAN.md)实施。
