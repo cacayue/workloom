@@ -1,0 +1,599 @@
+import { assert, describe, expect, it } from "@effect/vitest";
+import type { RuntimeMode } from "@workloom/contracts";
+import type { ProviderSessionError, ProviderSessionEvent } from "@workloom/provider-core";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
+
+import {
+  collectEventsUntil,
+  makeFakeCodexHarness,
+  makeOpenInput,
+  openReadySession,
+  startTestTurn,
+  takeOutgoingRequest,
+  type RpcHandlerResult,
+} from "./codex-adapter.testkit.ts";
+import { withLiveTimeout } from "./fake-process.testkit.ts";
+
+describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming notifications", () => {
+  const modeCases: ReadonlyArray<{
+    readonly mode: RuntimeMode;
+    readonly approvalPolicy: string;
+    readonly sandbox: string;
+    readonly sandboxPolicyType: string;
+  }> = [
+    {
+      mode: "approval-required",
+      approvalPolicy: "untrusted",
+      sandbox: "read-only",
+      sandboxPolicyType: "readOnly",
+    },
+    {
+      mode: "auto-accept-edits",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
+      sandboxPolicyType: "workspaceWrite",
+    },
+    {
+      mode: "auto",
+      approvalPolicy: "on-request",
+      sandbox: "workspace-write",
+      sandboxPolicyType: "workspaceWrite",
+    },
+    {
+      mode: "full-access",
+      approvalPolicy: "never",
+      sandbox: "danger-full-access",
+      sandboxPolicyType: "dangerFullAccess",
+    },
+  ];
+
+  it.effect.each(modeCases)(
+    "maps runtimeMode=$mode into thread/start, thread/resume, and turn/start",
+    ({ mode, approvalPolicy, sandbox, sandboxPolicyType }) =>
+      Effect.gen(function* () {
+        const harness = yield* makeFakeCodexHarness();
+        const runtime = yield* openReadySession(
+          harness,
+          makeOpenInput({
+            selection: {
+              instanceId: "codex-default",
+              model: "test-model-a",
+              options: [{ id: "reasoningEffort", value: "high" }],
+            },
+            policy: { runtimeMode: mode, cwd: "/repo/app" },
+          }),
+        );
+
+        const provThreadId = yield* runtime.ensureThread({ threadId: "thread-1" });
+        expect(provThreadId).toBe("prov-thread-1");
+        const startThreadReq = yield* takeOutgoingRequest(harness, "thread/start");
+        expect(startThreadReq.params).toStrictEqual({
+          cwd: "/repo/app",
+          model: "test-model-a",
+          approvalPolicy,
+          sandbox,
+        });
+
+        yield* runtime.resumeThread({
+          threadId: "thread-1",
+          providerThreadId: provThreadId,
+        });
+        const resumeReq = yield* takeOutgoingRequest(harness, "thread/resume");
+        expect(resumeReq.params).toStrictEqual({
+          threadId: "prov-thread-1",
+          cwd: "/repo/app",
+          model: "test-model-a",
+          approvalPolicy,
+          sandbox,
+        });
+
+        const provTurnId = yield* runtime.startTurn({
+          threadId: "thread-1",
+          providerThreadId: provThreadId,
+          runId: "run-1",
+          attemptId: "attempt-1",
+          prompt: "hello codex",
+        });
+        expect(provTurnId).toBe("prov-turn-1");
+        const startTurnReq = yield* takeOutgoingRequest(harness, "turn/start");
+        expect(startTurnReq.params).toStrictEqual({
+          threadId: "prov-thread-1",
+          input: [{ type: "text", text: "hello codex" }],
+          model: "test-model-a",
+          cwd: "/repo/app",
+          approvalPolicy,
+          sandboxPolicy: { type: sandboxPolicyType },
+          effort: "high",
+        });
+      }),
+  );
+
+  it.effect("does not drop turn/started when it arrives before turn/start RPC response", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeFakeCodexHarness({
+        handlers: {
+          "turn/start": (_frame, ctx) =>
+            Effect.gen(function* () {
+              // Emit turn/started BEFORE replying to turn/start
+              yield* ctx
+                .sendJsonl({
+                  method: "turn/started",
+                  params: {
+                    threadId: "prov-thread-1",
+                    turn: { id: "prov-turn-early", status: "inProgress", items: [] },
+                  },
+                })
+                .pipe(Effect.ignore);
+              return {
+                kind: "result",
+                value: {
+                  turn: { id: "prov-turn-early", status: "inProgress", items: [] },
+                },
+              } satisfies RpcHandlerResult;
+            }),
+        },
+      });
+
+      const runtime = yield* openReadySession(harness);
+      const provThreadId = yield* runtime.ensureThread({ threadId: "thread-early" });
+      yield* takeOutgoingRequest(harness, "thread/start");
+
+      const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        items.some((e) => e.type === "turn.started"),
+      ).pipe(Effect.forkChild);
+
+      const provTurnId = yield* runtime.startTurn({
+        threadId: "thread-early",
+        providerThreadId: provThreadId,
+        runId: "run-early",
+        attemptId: "attempt-early",
+        prompt: "race test",
+      });
+      yield* takeOutgoingRequest(harness, "turn/start");
+      expect(provTurnId).toBe("prov-turn-early");
+
+      const events = yield* withLiveTimeout(Fiber.join(collectedFiber), "early turn.started");
+      const started = events.find((e) => e.type === "turn.started");
+      assert(started !== undefined && started.type === "turn.started");
+      expect(started.providerTurnId).toBe("prov-turn-early");
+      expect(started.providerThreadId).toBe(provThreadId);
+      expect(started.threadId).toBe("thread-early");
+      expect(started.runId).toBe("run-early");
+      expect(started.attemptId).toBe("attempt-early");
+    }),
+  );
+
+  const startStreamingTurn = () =>
+    Effect.gen(function* () {
+      const harness = yield* makeFakeCodexHarness();
+      const runtime = yield* openReadySession(harness);
+      const { providerThreadId: provThreadId, providerTurnId: provTurnId } = yield* startTestTurn(
+        harness,
+        runtime,
+        {
+          threadId: "thread-stream",
+          runId: "run-stream",
+          attemptId: "attempt-stream",
+          prompt: "stream notifications",
+        },
+      );
+
+      const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        items.some((e) => e.type === "turn.terminal"),
+      ).pipe(Effect.forkChild);
+
+      yield* harness.sendJsonl({
+        method: "turn/started",
+        params: {
+          threadId: provThreadId,
+          turn: { id: provTurnId, status: "inProgress", items: [] },
+        },
+      });
+      return { harness, provThreadId, provTurnId, eventsFiber };
+    });
+
+  it.effect("assembles streamed text deltas and replaces them with the final message", () =>
+    Effect.gen(function* () {
+      const { harness, provThreadId, provTurnId, eventsFiber } = yield* startStreamingTurn();
+
+      yield* harness.sendJsonl({
+        method: "item/agentMessage/delta",
+        params: { threadId: provThreadId, turnId: provTurnId, itemId: "msg-1", delta: "Hello, " },
+      });
+      yield* harness.sendJsonl({
+        method: "item/agentMessage/delta",
+        params: { threadId: provThreadId, turnId: provTurnId, itemId: "msg-1", delta: "world!" },
+      });
+      yield* harness.sendJsonl({
+        method: "item/completed",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          item: { id: "msg-1", type: "agentMessage", text: "Hello, world! Final." },
+        },
+      });
+      yield* harness.sendJsonl({
+        method: "turn/completed",
+        params: {
+          threadId: provThreadId,
+          turn: { id: provTurnId, status: "completed", items: [] },
+        },
+      });
+
+      const events = yield* withLiveTimeout(Fiber.join(eventsFiber), "streamed messages");
+      const messageEvents = events.filter((e) => e.type === "message.updated");
+      expect(messageEvents.map((e) => e.message.text)).toStrictEqual([
+        "Hello, ",
+        "Hello, world!",
+        "Hello, world! Final.",
+      ]);
+      for (const msgEvent of messageEvents) {
+        expect(msgEvent.threadId).toBe("thread-stream");
+        expect(msgEvent.providerThreadId).toBe(provThreadId);
+        expect(msgEvent.runId).toBe("run-stream");
+        expect(msgEvent.attemptId).toBe("attempt-stream");
+        expect(msgEvent.providerTurnId).toBe(provTurnId);
+      }
+    }),
+  );
+
+  it.effect("translates command output and tool lifecycle statuses", () =>
+    Effect.gen(function* () {
+      const { harness, provThreadId, provTurnId, eventsFiber } = yield* startStreamingTurn();
+
+      yield* harness.sendJsonl({
+        method: "item/commandExecution/outputDelta",
+        params: { threadId: provThreadId, turnId: provTurnId, itemId: "cmd-1", delta: "ok\n" },
+      });
+      yield* harness.sendJsonl({
+        method: "item/started",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          item: { id: "cmd-1", type: "commandExecution", command: "ls -la", status: "inProgress" },
+        },
+      });
+      yield* harness.sendJsonl({
+        method: "item/completed",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          item: { id: "cmd-1", type: "commandExecution", command: "ls -la", status: "declined" },
+        },
+      });
+      yield* harness.sendJsonl({
+        method: "item/completed",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          item: { id: "fc-1", type: "fileChange", status: "completed" },
+        },
+      });
+      yield* harness.sendJsonl({
+        method: "item/completed",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          item: { id: "mcp-1", type: "mcpToolCall", tool: "search_docs", status: "failed" },
+        },
+      });
+      yield* harness.sendJsonl({
+        method: "turn/completed",
+        params: {
+          threadId: provThreadId,
+          turn: { id: provTurnId, status: "completed", items: [] },
+        },
+      });
+
+      const events = yield* withLiveTimeout(
+        Fiber.join(eventsFiber),
+        "command output and tool statuses",
+      );
+      const cmdOut = events.find((e) => e.type === "command_output.delta");
+      assert(cmdOut !== undefined && cmdOut.type === "command_output.delta");
+      expect(cmdOut.threadId).toBe("thread-stream");
+      expect(cmdOut.runId).toBe("run-stream");
+      expect(cmdOut.providerTurnId).toBe(provTurnId);
+      expect(cmdOut.toolCallId).toBe("cmd-1");
+      expect(cmdOut.stream).toBe("stdout");
+      expect(cmdOut.delta).toBe("ok\n");
+
+      const toolCalls = events
+        .filter((e) => e.type === "tool_call.updated")
+        .map((e) => ({
+          id: e.toolCall.toolCallId,
+          name: e.toolCall.name,
+          status: e.toolCall.status,
+          runId: e.runId,
+          providerTurnId: e.providerTurnId,
+        }));
+      expect(toolCalls).toStrictEqual([
+        {
+          id: "cmd-1",
+          name: "ls -la",
+          status: "running",
+          runId: "run-stream",
+          providerTurnId: provTurnId,
+        },
+        {
+          id: "cmd-1",
+          name: "ls -la",
+          status: "failed",
+          runId: "run-stream",
+          providerTurnId: provTurnId,
+        },
+        {
+          id: "fc-1",
+          name: "fileChange",
+          status: "completed",
+          runId: "run-stream",
+          providerTurnId: provTurnId,
+        },
+        {
+          id: "mcp-1",
+          name: "search_docs",
+          status: "failed",
+          runId: "run-stream",
+          providerTurnId: provTurnId,
+        },
+      ]);
+    }),
+  );
+
+  it.effect("ignores retryable errors and unknown notifications before completing the turn", () =>
+    Effect.gen(function* () {
+      const { harness, provThreadId, provTurnId, eventsFiber } = yield* startStreamingTurn();
+
+      yield* harness.sendJsonl({
+        method: "error",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          willRetry: true,
+          error: { message: "transient" },
+        },
+      });
+      yield* harness.sendJsonl({
+        method: "custom/unknownNotification",
+        params: { foo: "bar" },
+      });
+      yield* harness.sendJsonl({
+        method: "turn/completed",
+        params: {
+          threadId: provThreadId,
+          turn: { id: provTurnId, status: "completed", items: [] },
+        },
+      });
+
+      const events = yield* withLiveTimeout(
+        Fiber.join(eventsFiber),
+        "completion after ignored notifications",
+      );
+      const terminals = events.filter((e) => e.type === "turn.terminal");
+      expect(terminals.length).toBe(1);
+      expect(terminals[0]?.status).toBe("completed");
+      const turnStart = events.findIndex((event) => event.type === "turn.started");
+      expect(events.slice(turnStart).map((event) => event.type)).toStrictEqual([
+        "turn.started",
+        "turn.terminal",
+      ]);
+    }),
+  );
+
+  const terminalCases: ReadonlyArray<{
+    readonly codexStatus: "completed" | "failed" | "interrupted";
+    readonly expectedStatus: "completed" | "failed" | "interrupted";
+    readonly codexError?: { readonly message: string; readonly codexErrorInfo?: string };
+    readonly expectedError?: { readonly message: string; readonly code?: string };
+  }> = [
+    {
+      codexStatus: "completed",
+      expectedStatus: "completed",
+    },
+    {
+      codexStatus: "failed",
+      expectedStatus: "failed",
+      codexError: { message: "boom", codexErrorInfo: "rate_limited" },
+      expectedError: { message: "boom", code: "rate_limited" },
+    },
+    {
+      codexStatus: "interrupted",
+      expectedStatus: "interrupted",
+    },
+  ];
+
+  it.effect.each(terminalCases)(
+    "maps turn/completed status=$codexStatus to turn.terminal with turn correlation",
+    ({ codexStatus, expectedStatus, codexError, expectedError }) =>
+      Effect.gen(function* () {
+        const harness = yield* makeFakeCodexHarness();
+        const runtime = yield* openReadySession(harness);
+        const { providerThreadId: provThreadId, providerTurnId: provTurnId } = yield* startTestTurn(
+          harness,
+          runtime,
+          {
+            threadId: `thread-${codexStatus}`,
+            runId: `run-${codexStatus}`,
+            attemptId: `attempt-${codexStatus}`,
+            prompt: `terminal ${codexStatus}`,
+          },
+        );
+
+        const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+          items.some((e) => e.type === "turn.terminal"),
+        ).pipe(Effect.forkChild);
+
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: {
+              id: provTurnId,
+              status: codexStatus,
+              items: [],
+              ...(codexError === undefined ? {} : { error: codexError }),
+            },
+          },
+        });
+
+        const events = yield* withLiveTimeout(
+          Fiber.join(eventsFiber),
+          `turn.terminal (${codexStatus})`,
+        );
+        const terminal = events.find((e) => e.type === "turn.terminal");
+        assert(terminal !== undefined && terminal.type === "turn.terminal");
+        expect(terminal.status).toBe(expectedStatus);
+        expect(terminal.threadId).toBe(`thread-${codexStatus}`);
+        expect(terminal.providerThreadId).toBe(provThreadId);
+        expect(terminal.runId).toBe(`run-${codexStatus}`);
+        expect(terminal.attemptId).toBe(`attempt-${codexStatus}`);
+        expect(terminal.providerTurnId).toBe(provTurnId);
+        if (expectedError !== undefined) {
+          expect(terminal.status).toBe("failed");
+          if (terminal.status === "failed") {
+            expect(terminal.error).toStrictEqual(expectedError);
+          }
+        }
+      }),
+  );
+
+  it.effect(
+    "sends turn/interrupt and emits interrupted turn.terminal only when turn/completed arrives",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeFakeCodexHarness();
+        const runtime = yield* openReadySession(harness);
+        const { providerThreadId: provThreadId, providerTurnId: provTurnId } = yield* startTestTurn(
+          harness,
+          runtime,
+          {
+            threadId: "thread-interrupt",
+            runId: "run-interrupt",
+            attemptId: "attempt-interrupt",
+            prompt: "interrupt me",
+          },
+        );
+
+        const received: Array<ProviderSessionEvent> = [];
+        const startedSeen = yield* Deferred.make<void, ProviderSessionError>();
+        const terminalSeen = yield* Deferred.make<void, ProviderSessionError>();
+        const collector = yield* runtime.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.sync(() => {
+              received.push(event);
+            }).pipe(
+              Effect.andThen(
+                event.type === "turn.started"
+                  ? Deferred.succeed(startedSeen, undefined).pipe(Effect.ignore)
+                  : event.type === "turn.terminal"
+                    ? Deferred.succeed(terminalSeen, undefined).pipe(Effect.ignore)
+                    : Effect.void,
+              ),
+            ),
+          ),
+          Effect.catch((error) =>
+            Deferred.fail(startedSeen, error).pipe(
+              Effect.andThen(Deferred.fail(terminalSeen, error)),
+              Effect.ignore,
+            ),
+          ),
+          Effect.forkChild,
+        );
+
+        yield* harness.sendJsonl({
+          method: "turn/started",
+          params: {
+            threadId: provThreadId,
+            turn: { id: provTurnId, status: "inProgress", items: [] },
+          },
+        });
+        yield* withLiveTimeout(Deferred.await(startedSeen), "turn.started before interrupt");
+
+        yield* runtime.interruptTurn({
+          threadId: "thread-interrupt",
+          providerThreadId: provThreadId,
+          runId: "run-interrupt",
+          attemptId: "attempt-interrupt",
+          providerTurnId: provTurnId,
+        });
+        const interruptReq = yield* takeOutgoingRequest(harness, "turn/interrupt");
+        expect(interruptReq.params).toStrictEqual({
+          threadId: provThreadId,
+          turnId: provTurnId,
+        });
+
+        // turn/interrupt RPC success must not synthesize turn.terminal before turn/completed arrives
+        yield* Effect.yieldNow;
+        expect(received.some((e) => e.type === "turn.terminal")).toBe(false);
+
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: provTurnId, status: "interrupted", items: [] },
+          },
+        });
+        yield* withLiveTimeout(Deferred.await(terminalSeen), "interrupted turn.terminal");
+        yield* Fiber.interrupt(collector);
+
+        const terminal = received.find((e) => e.type === "turn.terminal");
+        assert(terminal !== undefined && terminal.type === "turn.terminal");
+        expect(terminal.status).toBe("interrupted");
+        expect(terminal.threadId).toBe("thread-interrupt");
+        expect(terminal.providerThreadId).toBe(provThreadId);
+        expect(terminal.runId).toBe("run-interrupt");
+        expect(terminal.attemptId).toBe("attempt-interrupt");
+        expect(terminal.providerTurnId).toBe(provTurnId);
+      }),
+  );
+
+  it.effect("emits failed turn.terminal on non-retryable error notification", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeFakeCodexHarness();
+      const runtime = yield* openReadySession(harness);
+      const { providerThreadId: provThreadId, providerTurnId: provTurnId } = yield* startTestTurn(
+        harness,
+        runtime,
+        {
+          threadId: "thread-err",
+          runId: "run-err",
+          attemptId: "attempt-err",
+          prompt: "fail via error notif",
+        },
+      );
+
+      const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        items.some((e) => e.type === "turn.terminal"),
+      ).pipe(Effect.forkChild);
+
+      yield* harness.sendJsonl({
+        method: "error",
+        params: {
+          threadId: provThreadId,
+          turnId: provTurnId,
+          willRetry: false,
+          error: { message: "fatal failure", codexErrorInfo: "context_exceeded" },
+        },
+      });
+
+      const events = yield* withLiveTimeout(Fiber.join(eventsFiber), "non-retryable error");
+      const terminal = events.find((e) => e.type === "turn.terminal");
+      assert(terminal !== undefined && terminal.type === "turn.terminal");
+      expect(terminal.status).toBe("failed");
+      expect(terminal.threadId).toBe("thread-err");
+      expect(terminal.providerThreadId).toBe(provThreadId);
+      expect(terminal.runId).toBe("run-err");
+      expect(terminal.attemptId).toBe("attempt-err");
+      expect(terminal.providerTurnId).toBe(provTurnId);
+      if (terminal.status === "failed") {
+        expect(terminal.error).toStrictEqual({
+          message: "fatal failure",
+          code: "context_exceeded",
+        });
+      }
+    }),
+  );
+});
