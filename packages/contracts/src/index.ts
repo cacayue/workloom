@@ -12,8 +12,12 @@ export * from "./provider/server-provider.ts";
 export * from "./provider/usage.ts";
 export * from "./provider/provider-session.ts";
 
-export * from "./runtime/attempt.ts";
+export type * from "./runtime/attempt.ts";
+export type * from "./runtime/first-execution-context.ts";
+export type * from "./runtime/reconciliation.ts";
 export * from "./runtime/run.ts";
+export type * from "./runtime/send-command.ts";
+export type * from "./runtime/thread-read.ts";
 export * from "./runtime/thread.ts";
 
 export type * from "./settings/secret-reference.ts";

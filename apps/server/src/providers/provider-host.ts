@@ -5,8 +5,8 @@ import { ProviderCredentialError, type ProviderHost } from "@workloom/provider-c
 import { Effect, Stream } from "effect";
 
 export function createProviderHost(initialSettings: ServerSettings): ProviderHost {
-  const baseDir = join(homedir(), ".workloom");
-  const stateDir = join(baseDir, "state");
+  const baseDir = process.env.WORKLOOM_HOME ?? join(homedir(), ".workloom");
+  const stateDir = process.env.WORKLOOM_STATE_DIR ?? join(baseDir, "state");
 
   return {
     paths: {

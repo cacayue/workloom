@@ -12,8 +12,8 @@ type EventEnvelope = {
 export type ProviderSessionEvent = EventEnvelope & (
   | { readonly type: "session.updated"; readonly status: "ready" | "closing" }
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
-  | ({ readonly type: "turn.started" } & ProviderTurnRef)
-  | ({ readonly type: "turn.terminal" } & ProviderTurnRef & ProviderTurnTerminalOutcome)
+  | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
+  | ({ readonly type: "turn.terminal"; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
   | ({ readonly type: "message.updated"; readonly message: ProviderSessionMessage } & ProviderTurnRef)
   | ({ readonly type: "tool_call.updated"; readonly toolCall: ProviderSessionToolCall } & ProviderTurnRef)
   | ({

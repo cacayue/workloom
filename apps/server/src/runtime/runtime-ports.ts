@@ -1,0 +1,111 @@
+import type {
+  AcceptSendResult,
+  AttemptDispatch,
+  AttemptId,
+  AttemptNative,
+  AttemptRelease,
+  CommandReceipt,
+  ConfirmReleaseInput,
+  ConfirmReleaseResult,
+  DispatchLoss,
+  ErrorInfo,
+  FirstExecutionContext,
+  IsoDateTime,
+  NativeTerminalObservation,
+  NonNegativeInt,
+  ProviderSessionId,
+  RunId,
+  Attempt,
+  SendCommandInput,
+  ThreadChangesPage,
+  ThreadId,
+  ThreadProviderBinding,
+  ThreadSnapshot,
+  ThreadStatus,
+  ThreadSummary,
+} from "@workloom/contracts";
+
+export interface SendCommandStore {
+  readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
+    readonly receipt: CommandReceipt;
+    readonly payloadFingerprint: string;
+  } | null;
+  /** Recheck the receipt and send block in the same transaction as the acceptance writes. */
+  readonly accept: (input: {
+    readonly command: SendCommandInput;
+    /** SHA-256 of JSON.stringify([command.threadId, command.prompt]). */
+    readonly payloadFingerprint: string;
+    readonly firstContext: FirstExecutionContext;
+    readonly at: IsoDateTime;
+  }) => AcceptSendResult;
+}
+
+export interface ThreadReadStore {
+  /** Order by updatedAt DESC, id DESC within status. */
+  readonly list: (input: {
+    readonly status: ThreadStatus;
+    readonly limit: number;
+    readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
+  }) => readonly ThreadSummary[];
+  readonly snapshot: (threadId: ThreadId) => ThreadSnapshot | null;
+  /** Read after the cursor, or require resync outside [first retained seq - 1, last seq]. */
+  readonly changes: (input: {
+    readonly threadId: ThreadId;
+    readonly afterSeq: NonNegativeInt;
+    readonly limit: number;
+  }) => ThreadChangesPage;
+}
+
+export type DispatchIntent = Attempt & {
+  readonly dispatch: { readonly kind: "possiblyDelivered"; readonly loss: null };
+  readonly native: { readonly kind: "unobserved" };
+  readonly release: null;
+};
+
+export type ExecutionFact =
+  | Exclude<AttemptDispatch, { kind: "possiblyDelivered" }>
+  | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
+  | Exclude<AttemptNative, { kind: "unobserved" }>;
+
+export interface RuntimeExecutionStore {
+  readonly claimNext: (at: IsoDateTime) => {
+    readonly runId: RunId;
+    readonly threadId: ThreadId;
+    readonly prompt: string;
+    readonly firstContext: FirstExecutionContext;
+  } | null;
+  readonly failPreparation: (input: {
+    readonly runId: RunId;
+    readonly at: IsoDateTime;
+    readonly error: ErrorInfo;
+  }) => void;
+  /** Commit binding and intent with the Outbox handoff; false means do not call the Provider. */
+  readonly recordIntent: (input: {
+    readonly threadId: ThreadId;
+    readonly attempt: DispatchIntent;
+    readonly providerSessionId: ProviderSessionId;
+    readonly correlationKey?: string;
+  }) => boolean;
+  readonly recordFact: (input: {
+    readonly runId: RunId;
+    readonly attemptId: AttemptId;
+    readonly at: IsoDateTime;
+    readonly fact: ExecutionFact;
+  }) => void;
+  /** Before accepting or claiming commands, cancel stale Outbox work and mark lost channels. */
+  readonly recoverPreviousProcess: (at: IsoDateTime) => void;
+}
+
+export interface ReconciliationStore {
+  /** Require the same binding and either the stored turn ID or a verified Attempt correlation. */
+  readonly recordObservation: (input: {
+    readonly threadId: ThreadId;
+    readonly attemptId: AttemptId;
+    readonly binding: ThreadProviderBinding;
+    readonly native: NativeTerminalObservation;
+    readonly attribution:
+      | { readonly kind: "storedTurnId" }
+      | { readonly kind: "verifiedCorrelation"; readonly key: string };
+  }) => boolean;
+  readonly confirmRelease: (input: ConfirmReleaseInput & AttemptRelease) => ConfirmReleaseResult;
+}

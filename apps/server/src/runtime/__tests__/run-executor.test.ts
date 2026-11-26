@@ -28,11 +28,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import {
-  makeRunExecutor,
-  RunExecutorError,
-  type RunExecutionStore,
-} from "../run-executor.ts";
+import { makeRunExecutor, RunExecutorError } from "../run-executor.ts";
+import type { RuntimeExecutionStore } from "../runtime-ports.ts";
 
 const TEST_INSTANCE_ID: ProviderInstanceId = "codex";
 const TEST_SELECTION: ModelSelection = {
@@ -61,7 +58,16 @@ interface MemoryStoreState {
   }>;
 }
 
-function makeMemoryStore(): { readonly store: RunExecutionStore; readonly state: MemoryStoreState } {
+function makeMemoryStore(): {
+  readonly store: RuntimeExecutionStore;
+  readonly onSessionEvent: (input: {
+    readonly threadId: ThreadId;
+    readonly runId?: RunId;
+    readonly attemptId?: AttemptId;
+    readonly event: ProviderSessionEvent;
+  }) => Effect.Effect<void>;
+  readonly state: MemoryStoreState;
+} {
   const state: MemoryStoreState = {
     attempts: new Map(),
     runStates: new Map(),
@@ -69,58 +75,87 @@ function makeMemoryStore(): { readonly store: RunExecutionStore; readonly state:
     events: [],
   };
 
-  const store: RunExecutionStore = {
-    recordAttemptDispatching: ({ attempt }) =>
-      Effect.sync(() => {
-        state.attempts.set(attempt.id, attempt);
-      }),
-    bindThreadProvider: ({ threadId, providerThreadId }) =>
-      Effect.sync(() => {
-        state.threadBindings.set(threadId, providerThreadId);
-      }),
-    markAttemptRunning: ({
-      runId,
-      attemptId,
-      providerSessionId,
-      providerThreadId,
-      providerTurnId,
-      startedAt,
-    }) =>
-      Effect.sync(() => {
-        const existing = state.attempts.get(attemptId);
-        if (existing && existing.status === "dispatching") {
-          state.attempts.set(attemptId, {
-            ...existing,
-            providerSessionId,
-            providerThreadId,
-            providerTurnId,
-            status: "running",
-            startedAt,
+  const isTerminalRun = (status: string | undefined) =>
+    status === "succeeded" || status === "failed" || status === "cancelled";
+
+  const store: RuntimeExecutionStore = {
+    claimNext: () => null,
+    failPreparation: ({ runId, error }) => {
+      state.runStates.set(runId, { status: "failed", error });
+    },
+    recordIntent: ({ threadId, attempt }) => {
+      state.threadBindings.set(threadId, attempt.providerThreadId);
+      state.attempts.set(attempt.id, attempt);
+      return true;
+    },
+    recordFact: ({ runId, attemptId, at, fact }) => {
+      const existing = state.attempts.get(attemptId);
+      if (
+        !existing ||
+        existing.runId !== runId ||
+        existing.dispatch.kind !== "possiblyDelivered" ||
+        existing.native.kind === "terminal"
+      ) {
+        return;
+      }
+
+      const existingRun = state.runStates.get(runId);
+      const existingStartedAt =
+        existing.native.kind === "identified" ? existing.native.startedAt : null;
+
+      if (fact.kind === "identified" || fact.kind === "terminal") {
+        const nextNative = {
+          ...fact,
+          startedAt: existingStartedAt ?? fact.startedAt,
+        };
+        state.attempts.set(attemptId, { ...existing, native: nextNative });
+        if (!isTerminalRun(existingRun?.status)) {
+          const nextStatus =
+            fact.kind === "identified"
+              ? "running"
+              : fact.outcome === "completed"
+                ? "succeeded"
+                : fact.outcome === "failed"
+                  ? "failed"
+                  : "cancelled";
+          const startedAt =
+            existingRun?.startedAt ?? nextNative.startedAt ?? (nextStatus === "running" ? at : undefined);
+          state.runStates.set(runId, {
+            status: nextStatus,
+            ...(startedAt !== undefined ? { startedAt } : {}),
+            ...(fact.kind === "terminal" && fact.error !== undefined ? { error: fact.error } : {}),
           });
         }
-        state.runStates.set(runId, { status: "running", startedAt });
-      }),
-    markAttemptTerminal: ({ runId, attemptId, attempt, runStatus, error }) =>
-      Effect.sync(() => {
-        state.attempts.set(attemptId, attempt);
-        const existingRun = state.runStates.get(runId);
+        return;
+      }
+
+      state.attempts.set(attemptId, { ...existing, dispatch: fact });
+      if (!isTerminalRun(existingRun?.status)) {
+        const error: ErrorInfo =
+          fact.kind === "possiblyDelivered"
+            ? { code: fact.loss.reason, message: "Provider 回合结果待核对" }
+            : fact.error;
         state.runStates.set(runId, {
-          status: runStatus,
+          status: "failed",
           ...(existingRun?.startedAt !== undefined ? { startedAt: existingRun.startedAt } : {}),
-          ...(error !== undefined ? { error } : {}),
+          error,
         });
-      }),
-    markRunPrepareFailed: ({ runId, error }) =>
-      Effect.sync(() => {
-        state.runStates.set(runId, { status: "failed", error });
-      }),
-    onSessionEvent: (eventInput) =>
-      Effect.sync(() => {
-        state.events.push(eventInput);
-      }),
+      }
+    },
+    recoverPreviousProcess: () => {},
   };
 
-  return { store, state };
+  const onSessionEvent = (eventInput: {
+    readonly threadId: ThreadId;
+    readonly runId?: RunId;
+    readonly attemptId?: AttemptId;
+    readonly event: ProviderSessionEvent;
+  }) =>
+    Effect.sync(() => {
+      state.events.push(eventInput);
+    });
+
+  return { store, onSessionEvent, state };
 }
 
 interface FakeSessionHarness {
@@ -233,10 +268,11 @@ describe("RunExecutor", () => {
   it.effect("completes a run, releases the lease, and reuses the native session for the next run", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, state } = makeMemoryStore();
+      const { store, onSessionEvent, state } = makeMemoryStore();
       const executor = makeRunExecutor({
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
+        onSessionEvent,
         now: () => "2026-11-26T00:00:00.000Z",
       });
 
@@ -250,7 +286,11 @@ describe("RunExecutor", () => {
       });
 
       expect(first.providerThreadId).toBe(harness.providerThreadId);
-      expect(state.attempts.get("att-1")?.status).toBe("running");
+      expect(state.attempts.get("att-1")?.native).toStrictEqual({
+        kind: "identified",
+        turnId: first.providerTurnId,
+        startedAt: null,
+      });
       expect(state.runStates.get("run-1")?.status).toBe("running");
 
       yield* harness.emit({
@@ -266,7 +306,12 @@ describe("RunExecutor", () => {
       });
 
       const settledFirst = yield* executor.waitForAttempt("att-1");
-      expect(settledFirst.status).toBe("succeeded");
+      expect(settledFirst.native).toMatchObject({
+        kind: "terminal",
+        turnId: first.providerTurnId,
+        outcome: "completed",
+        endedAt: null,
+      });
       expect(state.runStates.get("run-1")?.status).toBe("succeeded");
 
       const boundProviderThreadId = state.threadBindings.get("thread-1");
@@ -346,8 +391,16 @@ describe("RunExecutor", () => {
 
       const settled = yield* executor.waitForAttempt("att-fast");
       expect(dispatched.providerTurnId).toBe("pturn-fast");
-      expect(settled.status).toBe("succeeded");
-      expect(state.attempts.get("att-fast")?.status).toBe("succeeded");
+      expect(settled.native).toMatchObject({
+        kind: "terminal",
+        turnId: "pturn-fast",
+        outcome: "completed",
+      });
+      expect(state.attempts.get("att-fast")?.native).toMatchObject({
+        kind: "terminal",
+        turnId: "pturn-fast",
+        outcome: "completed",
+      });
       expect(state.runStates.get("run-fast")?.status).toBe("succeeded");
 
       yield* executor.closeAll;
@@ -466,8 +519,11 @@ describe("RunExecutor", () => {
       });
 
       yield* Effect.yieldNow;
-      expect(state.attempts.get("att-a")?.status).toBe("succeeded");
-      expect(state.attempts.get("att-b")?.status).toBe("running");
+      expect(state.attempts.get("att-a")?.native).toMatchObject({
+        kind: "terminal",
+        outcome: "completed",
+      });
+      expect(state.attempts.get("att-b")?.native.kind).toBe("identified");
       expect(state.runStates.get("run-b")?.status).toBe("running");
 
       yield* executor.closeAll;
@@ -506,7 +562,11 @@ describe("RunExecutor", () => {
       yield* Deferred.await(startTurnEntered);
       yield* executor.interrupt({ threadId: "thread-1", attemptId: "att-cancel" });
       expect(harness.interrupts).toHaveLength(0);
-      expect(state.attempts.get("att-cancel")?.status).toBe("dispatching");
+      expect(state.attempts.get("att-cancel")?.dispatch).toStrictEqual({
+        kind: "possiblyDelivered",
+        loss: null,
+      });
+      expect(state.attempts.get("att-cancel")?.native).toStrictEqual({ kind: "unobserved" });
 
       yield* Deferred.succeed(startTurnGate, undefined);
       yield* Fiber.join(dispatchFiber);
@@ -514,7 +574,11 @@ describe("RunExecutor", () => {
       expect(harness.interrupts).toStrictEqual([
         { attemptId: "att-cancel", providerTurnId: "pturn-cancel" },
       ]);
-      expect(state.attempts.get("att-cancel")?.status).toBe("running");
+      expect(state.attempts.get("att-cancel")?.native).toStrictEqual({
+        kind: "identified",
+        turnId: "pturn-cancel",
+        startedAt: null,
+      });
 
       yield* harness.emit({
         type: "turn.terminal",
@@ -529,14 +593,18 @@ describe("RunExecutor", () => {
       });
 
       const settled = yield* executor.waitForAttempt("att-cancel");
-      expect(settled.status).toBe("cancelled");
+      expect(settled.native).toMatchObject({
+        kind: "terminal",
+        turnId: "pturn-cancel",
+        outcome: "interrupted",
+      });
       expect(state.runStates.get("run-cancel")?.status).toBe("cancelled");
 
       yield* executor.closeAll;
     }),
   );
 
-  it.effect("marks running attempt as unknown and forwards approval/snapshot on active lease", () =>
+  it.effect("marks running attempt with streamLost and forwards approval/snapshot on active lease", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
       const { store, state } = makeMemoryStore();
@@ -572,9 +640,14 @@ describe("RunExecutor", () => {
       );
 
       const settled = yield* executor.waitForAttempt("att-live");
-      expect(settled.status).toBe("unknown");
+      expect(settled.dispatch).toMatchObject({
+        kind: "possiblyDelivered",
+        loss: { reason: "streamLost" },
+      });
+      expect(settled.native.kind).toBe("identified");
+      expect(settled.release).toBeNull();
       expect(state.runStates.get("run-live")?.status).toBe("failed");
-      expect(state.runStates.get("run-live")?.error?.code).toBe("Runtime:OutcomeUnknown");
+      expect(state.runStates.get("run-live")?.error?.code).toBe("streamLost");
 
       yield* executor.closeAll;
     }),

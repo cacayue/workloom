@@ -1,3 +1,4 @@
+import type { DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
   Attempt,
   AttemptId,
@@ -8,7 +9,7 @@ import type {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
-  Run,
+
   RunId,
   ThreadId,
 } from "@workloom/contracts";
@@ -58,62 +59,6 @@ export class RunExecutorError extends Error {
   }
 }
 
-export type TerminalAttempt = Exclude<
-  Attempt,
-  { readonly status: "dispatching" | "running" }
->;
-
-export type TerminalRunStatus = Exclude<Run["status"], "queued" | "running">;
-
-export interface RunExecutionStore {
-  /** 拿到租约、调用 startTurn 之前写入派发意图。 */
-  readonly recordAttemptDispatching: (input: {
-    readonly attempt: Extract<Attempt, { readonly status: "dispatching" }>;
-  }) => Effect.Effect<void>;
-
-  /** 记录或更新 Thread 与原生对话的绑定，供跨进程恢复与快照读取使用。 */
-  readonly bindThreadProvider: (input: {
-    readonly threadId: ThreadId;
-    readonly instanceId: ProviderInstanceId;
-    readonly providerThreadId: ProviderThreadId;
-  }) => Effect.Effect<void>;
-
-  /** 收到 turn.started 或 startTurn 返回时，单调推进 Attempt 与 Run 为 running。 */
-  readonly markAttemptRunning: (input: {
-    readonly runId: RunId;
-    readonly attemptId: AttemptId;
-    readonly providerSessionId: ProviderSessionId;
-    readonly providerThreadId: ProviderThreadId;
-    readonly providerTurnId: ProviderTurnId;
-    readonly startedAt: IsoDateTime;
-  }) => Effect.Effect<void>;
-
-  /** 终态落盘；对已终态记录保持幂等。 */
-  readonly markAttemptTerminal: (input: {
-    readonly runId: RunId;
-    readonly attemptId: AttemptId;
-    readonly attempt: TerminalAttempt;
-    readonly runStatus: TerminalRunStatus;
-    readonly finishedAt: IsoDateTime;
-    readonly error?: ErrorInfo;
-  }) => Effect.Effect<void>;
-
-  /** 准备阶段确定失败（未拿到租约、未创建 Attempt）时直接标记 Run 失败。 */
-  readonly markRunPrepareFailed: (input: {
-    readonly runId: RunId;
-    readonly finishedAt: IsoDateTime;
-    readonly error: ErrorInfo;
-  }) => Effect.Effect<void>;
-
-  /** 透传已归属的会话事件，供上层 outbox / 实时订阅消费。 */
-  readonly onSessionEvent?: (input: {
-    readonly threadId: ThreadId;
-    readonly runId?: RunId;
-    readonly attemptId?: AttemptId;
-    readonly event: ProviderSessionEvent;
-  }) => Effect.Effect<void>;
-}
-
 export interface DispatchRunInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -136,13 +81,20 @@ export interface RunExecutorOptions {
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter, RunExecutorError>;
-  readonly store: RunExecutionStore;
+  readonly store: RuntimeExecutionStore;
+  readonly onSessionEvent?: (input: {
+    readonly threadId: ThreadId;
+    readonly runId?: RunId;
+    readonly attemptId?: AttemptId;
+    readonly event: ProviderSessionEvent;
+  }) => Effect.Effect<void>;
   readonly createSessionManager?: typeof makeProviderSessionManager;
   readonly now?: () => IsoDateTime;
   readonly makeAttemptId?: () => AttemptId;
 }
 
 export interface RunExecutorShape {
+  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly dispatch: (
     input: DispatchRunInput,
   ) => Effect.Effect<DispatchRunResult, RunExecutorError>;
@@ -171,7 +123,7 @@ interface ActiveAttempt {
   readonly runId: RunId;
   readonly attemptId: AttemptId;
   readonly providerId: ProviderInstanceId;
-  readonly dispatchedAt: IsoDateTime;
+  readonly intent: DispatchIntent;
   readonly providerSessionId: ProviderSessionId;
   readonly providerThreadId: ProviderThreadId;
   readonly lease: AttemptLease;
@@ -240,80 +192,30 @@ function recordCompletedAttempt(state: ExecutorState, attempt: Attempt): void {
   }
 }
 
-function buildAttemptBase(active: ActiveAttempt) {
-  return {
-    id: active.attemptId,
-    runId: active.runId,
-    providerId: active.providerId,
-    dispatchedAt: active.dispatchedAt,
-    providerThreadId: active.providerThreadId,
-    providerSessionId: active.providerSessionId,
-    ...(active.providerTurnId !== undefined
-      ? { providerTurnId: active.providerTurnId }
-      : {}),
-  };
-}
-
-function promoteToRunningLocked(
-  state: ExecutorState,
-  active: ActiveAttempt,
-  providerTurnId: ProviderTurnId,
-  startedAt: IsoDateTime,
-): Effect.Effect<void> {
-  if (active.providerTurnId === undefined) {
-    active.providerTurnId = providerTurnId;
-  }
-  if (active.status !== "dispatching") {
-    return Effect.void;
-  }
-
-  active.status = "running";
-  active.startedAt = startedAt;
-
-  return state.options.store.markAttemptRunning({
-    runId: active.runId,
-    attemptId: active.attemptId,
-    providerSessionId: active.providerSessionId,
-    providerThreadId: active.providerThreadId,
-    providerTurnId: active.providerTurnId,
-    startedAt,
+function promoteToRunningLocked(state: ExecutorState, active: ActiveAttempt, turnId: ProviderTurnId, at: IsoDateTime, startedAt: IsoDateTime | null = null) {
+  return Effect.sync(() => {
+    if (active.status === "terminal" || (active.status === "running" && (active.startedAt || !startedAt || active.providerTurnId !== turnId))) return;
+    state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at,
+      fact: { kind: "identified", turnId, startedAt } });
+    active.status = "running";
+    active.providerTurnId = turnId;
+    if (startedAt) active.startedAt = startedAt;
   });
 }
 
-function settleAttemptLocked(
-  state: ExecutorState,
-  active: ActiveAttempt,
-  input: {
-    readonly attempt: TerminalAttempt;
-    readonly runStatus: TerminalRunStatus;
-    readonly finishedAt: IsoDateTime;
-    readonly error?: ErrorInfo;
-    /** onSessionBroken 回调触发时 session-manager 已持锁移除条目并关闭 Scope，不可再重入 lease.release。 */
-    readonly releaseLease?: boolean;
-  },
-): Effect.Effect<void> {
-  if (active.status === "terminal") {
-    return Effect.void;
-  }
-
-  active.status = "terminal";
-
+function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
   return Effect.gen(function* () {
-    yield* state.options.store.markAttemptTerminal({
-      runId: active.runId,
-      attemptId: active.attemptId,
-      attempt: input.attempt,
-      runStatus: input.runStatus,
-      finishedAt: input.finishedAt,
-      ...(input.error !== undefined ? { error: input.error } : {}),
-    });
-
+    if (active.status === "terminal") return;
+    state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });
+    const native = active.providerTurnId === undefined ? active.intent.native :
+      { kind: "identified" as const, turnId: active.providerTurnId, startedAt: active.startedAt ?? null };
+    const attempt: Attempt = fact.kind === "terminal" ? { ...active.intent, native: fact }
+      : { ...active.intent, native, dispatch: fact };
+    active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
-    recordCompletedAttempt(state, input.attempt);
-    if (input.releaseLease !== false) {
-      yield* active.lease.release;
-    }
-    yield* Deferred.succeed(active.settled, input.attempt);
+    recordCompletedAttempt(state, attempt);
+    if (release) yield* active.lease.release;
+    yield* Deferred.succeed(active.settled, attempt);
   });
 }
 
@@ -350,8 +252,8 @@ function handleSessionEvent(
 ): Effect.Effect<void> {
   const { threadId, event } = input;
   const notifyStore = (extra?: { readonly runId: RunId; readonly attemptId: AttemptId }) =>
-    state.options.store.onSessionEvent
-      ? state.options.store.onSessionEvent({
+    state.options.onSessionEvent
+      ? state.options.onSessionEvent({
           threadId,
           ...(extra !== undefined ? extra : {}),
           event,
@@ -363,7 +265,7 @@ function handleSessionEvent(
   }
 
   const active = state.activeAttempts.get(event.attemptId);
-  if (!active || active.threadId !== threadId || active.runId !== event.runId) {
+  if (!active || active.threadId !== threadId || event.threadId !== threadId || active.providerSessionId !== input.providerSessionId || active.providerThreadId !== event.providerThreadId || active.runId !== event.runId) {
     return notifyStore({ runId: event.runId, attemptId: event.attemptId });
   }
 
@@ -384,59 +286,16 @@ function handleSessionEvent(
         }
 
         if (event.type === "turn.started") {
-          yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at);
+          yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.startedAt ?? null);
           return;
         }
 
         if (event.type === "turn.terminal") {
-          if (active.providerTurnId === undefined) {
-            active.providerTurnId = event.providerTurnId;
-          }
-          const startedAt = active.startedAt ?? event.at;
-          const base = buildAttemptBase(active);
-
-          if (event.status === "completed") {
-            yield* settleAttemptLocked(state, active, {
-              attempt: {
-                ...base,
-                status: "succeeded",
-                startedAt,
-                finishedAt: event.at,
-              },
-              runStatus: "succeeded",
-              finishedAt: event.at,
-            });
-            return;
-          }
-
-          if (event.status === "interrupted" || event.status === "cancelled") {
-            yield* settleAttemptLocked(state, active, {
-              attempt: {
-                ...base,
-                status: "cancelled",
-                startedAt,
-                finishedAt: event.at,
-              },
-              runStatus: "cancelled",
-              finishedAt: event.at,
-            });
-            return;
-          }
-
-          if (event.status === "failed") {
-            yield* settleAttemptLocked(state, active, {
-              attempt: {
-                ...base,
-                status: "failed",
-                ...(active.startedAt !== undefined ? { startedAt: active.startedAt } : {}),
-                finishedAt: event.at,
-                error: event.error,
-              },
-              runStatus: "failed",
-              finishedAt: event.at,
-              error: event.error,
-            });
-          }
+          const observation = { kind: "terminal" as const, turnId: event.providerTurnId,
+            startedAt: active.startedAt ?? event.startedAt ?? null, observedAt: event.at, endedAt: event.endedAt ?? null };
+          yield* settleAttemptLocked(state, active, event.status === "failed"
+            ? { ...observation, outcome: "failed", error: event.error }
+            : { ...observation, outcome: event.status }, event.at);
           return;
         }
 
@@ -478,45 +337,8 @@ function handleSessionBroken(
       }
 
       const finishedAt = state.now();
-      const base = buildAttemptBase(active);
-
-      if (active.status === "dispatching") {
-        const error: ErrorInfo = {
-          code: "Provider:SessionBroken",
-          message: input.cause
-            ? `Provider 会话在回合启动前意外断开：${Cause.pretty(input.cause)}`
-            : "Provider 会话在回合启动前意外断开",
-        };
-        yield* settleAttemptLocked(state, active, {
-          attempt: {
-            ...base,
-            status: "failed",
-            finishedAt,
-            error,
-          },
-          runStatus: "failed",
-          finishedAt,
-          error,
-          releaseLease: false,
-        });
-        return;
-      }
-
-      const error: ErrorInfo = {
-        code: "Runtime:OutcomeUnknown",
-        message: "Provider 会话在回合完成前意外断开，执行结果待对账",
-      };
-      yield* settleAttemptLocked(state, active, {
-        attempt: {
-          ...base,
-          status: "unknown",
-          ...(active.startedAt !== undefined ? { startedAt: active.startedAt } : {}),
-        },
-        runStatus: "failed",
-        finishedAt,
-        error,
-        releaseLease: false,
-      });
+      yield* settleAttemptLocked(state, active, { kind: "possiblyDelivered",
+        loss: { at: finishedAt, reason: active.providerTurnId ? "streamLost" : "ackLost" } }, finishedAt, false);
     }),
   );
 }
@@ -530,11 +352,11 @@ function dispatchRun(
 
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(
       Effect.tapError((error) =>
-        state.options.store.markRunPrepareFailed({
+        Effect.sync(() => state.options.store.failPreparation({
           runId: input.runId,
-          finishedAt: state.now(),
+          at: state.now(),
           error: toErrorInfo(error),
-        }),
+        })),
       ),
     );
 
@@ -555,22 +377,25 @@ function dispatchRun(
         Effect.tapError((error) =>
           error.code === "Runtime:SessionBusy"
             ? Effect.void
-            : state.options.store.markRunPrepareFailed({
+            : Effect.sync(() => state.options.store.failPreparation({
                 runId: input.runId,
-                finishedAt: state.now(),
+                at: state.now(),
                 error: toErrorInfo(error),
-              }),
+              })),
         ),
       );
 
     const dispatchedAt = state.now();
     const settled = yield* Deferred.make<Attempt>();
+    const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
+      dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
+      native: { kind: "unobserved" }, release: null };
     const active: ActiveAttempt = {
       threadId: input.threadId,
       runId: input.runId,
       attemptId,
       providerId: input.selection.instanceId,
-      dispatchedAt,
+      intent,
       providerSessionId: lease.providerSessionId,
       providerThreadId: lease.providerThreadId,
       lease,
@@ -581,23 +406,13 @@ function dispatchRun(
       interruptSent: false,
     };
 
-    const recordIntent = Effect.gen(function* () {
-      yield* state.options.store.bindThreadProvider({
-        threadId: input.threadId,
-        instanceId: input.selection.instanceId,
-        providerThreadId: lease.providerThreadId,
-      });
-      yield* state.options.store.recordAttemptDispatching({
-        attempt: {
-          id: attemptId,
-          runId: input.runId,
-          providerId: input.selection.instanceId,
-          dispatchedAt,
-          providerThreadId: lease.providerThreadId,
-          providerSessionId: lease.providerSessionId,
-          status: "dispatching",
-        },
-      });
+    const recordIntent = Effect.try({
+      try: () => {
+        if (!state.options.store.recordIntent({ threadId: input.threadId, attempt: intent, providerSessionId: lease.providerSessionId })) {
+          throw new Error("Run 未认领或已派发");
+        }
+      },
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed", message: "派发意图未提交", cause }),
     });
 
     yield* recordIntent.pipe(
@@ -644,17 +459,10 @@ function dispatchRun(
           }
           const finishedAt = state.now();
           const errorInfo = toErrorInfo(error);
-          yield* settleAttemptLocked(state, active, {
-            attempt: {
-              ...buildAttemptBase(active),
-              status: "failed",
-              finishedAt,
-              error: errorInfo,
-            },
-            runStatus: "failed",
-            finishedAt,
-            error: errorInfo,
-          });
+          const decision = (error.cause as ProviderSessionError | undefined)?.dispatchDecision;
+          yield* settleAttemptLocked(state, active, decision && !active.providerTurnId
+            ? { kind: decision, at: finishedAt, error: errorInfo }
+            : { kind: "possiblyDelivered", loss: { at: finishedAt, reason: active.providerTurnId ? "streamLost" : "ackLost" } }, finishedAt);
         }),
       );
 
@@ -820,6 +628,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
+    dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     dispatch: (input) => dispatchRun(state, input),
     interrupt: (input) => interruptAttempt(state, input),
     respondToRequest: (input) => respondToRuntimeRequest(state, input),

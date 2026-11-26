@@ -1,3 +1,6 @@
+import { join } from "node:path";
+import { RunExecutorError } from "./runtime/run-executor.ts";
+import { startRuntimeHost } from "./runtime/runtime-host.ts";
 import { createServer } from "node:http";
 import { NodeHttpServer, NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
@@ -28,33 +31,47 @@ const program = Effect.scoped(
       configuredInstances.length > 0 ? configuredInstances : DEFAULT_PROVIDER_INSTANCES;
 
     const instances: ProviderInstance[] = [];
-    for (const [instanceId, instanceConfig] of instanceEntries) {
-      if (providerDrivers.get(instanceConfig.driver) === undefined) {
-        console.warn(
-          `Provider driver '${instanceConfig.driver}' is not registered for instance '${instanceId}'; skipping.`,
-        );
-        continue;
-      }
+    yield* startRuntimeHost({
+      dbPath: join(providerHost.paths.stateDir, "runtime.db"),
+      resolveAdapter: id => {
+        const instance = instances.find(instance => instance.instanceId === id && instance.enabled);
+        return instance ? Effect.succeed(instance.adapter) : Effect.fail(new RunExecutorError({
+          code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
+        }));
+      },
+      // The production send route and its authorization/context resolver are not installed yet.
+      authorizeThreadAccess: () => { throw new Error("Send route unavailable"); },
+      resolveFirstExecutionContext: () => { throw new Error("Send route unavailable"); },
+      initializeProviders: Effect.gen(function* () {
+        for (const [instanceId, instanceConfig] of instanceEntries) {
+          if (providerDrivers.get(instanceConfig.driver) === undefined) {
+            console.warn(
+              `Provider driver '${instanceConfig.driver}' is not registered for instance '${instanceId}'; skipping.`,
+            );
+            continue;
+          }
 
-      const instance = yield* providerDrivers.create(instanceConfig.driver, {
-        instanceId,
-        displayName: instanceConfig.displayName,
-        ...(instanceConfig.accentColor === undefined
-          ? {}
-          : { accentColor: instanceConfig.accentColor }),
-        environment: (instanceConfig.environment ?? []).map((entry) => ({
-          name: entry.name,
-          value: typeof entry.value === "string" ? entry.value : "",
-          sensitive: entry.sensitive,
-          ...(entry.valueRedacted === undefined ? {} : { valueRedacted: entry.valueRedacted }),
-        })),
-        enabled: instanceConfig.enabled ?? true,
-        config: instanceConfig.config,
-      });
+          const instance = yield* providerDrivers.create(instanceConfig.driver, {
+            instanceId,
+            displayName: instanceConfig.displayName,
+            ...(instanceConfig.accentColor === undefined
+              ? {}
+              : { accentColor: instanceConfig.accentColor }),
+            environment: (instanceConfig.environment ?? []).map((entry) => ({
+              name: entry.name,
+              value: typeof entry.value === "string" ? entry.value : "",
+              sensitive: entry.sensitive,
+              ...(entry.valueRedacted === undefined ? {} : { valueRedacted: entry.valueRedacted }),
+            })),
+            enabled: instanceConfig.enabled ?? true,
+            config: instanceConfig.config,
+          });
 
-      yield* instance.snapshot.refresh;
-      instances.push(instance);
-    }
+          yield* instance.snapshot.refresh;
+          instances.push(instance);
+        }
+      }),
+    });
 
     const routes = HttpRouter.addAll([
       HttpRouter.route(

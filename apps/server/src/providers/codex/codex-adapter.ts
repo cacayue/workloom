@@ -141,6 +141,7 @@ function toProviderSessionError(
     case "CodexAppServerRequestError":
       return new ProviderSessionError({
         code: `codex.rpc.${error.code}`,
+        ...(error.method === "turn/start" ? { dispatchDecision: "rejected" as const } : {}),
         message: error.message,
         cause: error,
       });
@@ -740,6 +741,7 @@ const makeTurnRegistry = (): TurnRegistry => {
         return Effect.fail(
           new ProviderSessionError({
             code: "codex.turn_start_conflict",
+            dispatchDecision: "notSent",
             message: `A turn/start request is already in flight for provider thread '${context.providerThreadId}'`,
           }),
         );
@@ -994,6 +996,7 @@ const makeNotificationHandler = (options: {
           }
           yield* options.events.publish({
             type: "turn.started",
+            startedAt: notification.params.turn.startedAt == null ? null : new Date(notification.params.turn.startedAt * 1000).toISOString(),
             providerSessionId: options.providerSessionId,
             at: nowIso(),
             ...turnRef,
@@ -1016,6 +1019,8 @@ const makeNotificationHandler = (options: {
           agentMessagesByTurnId.delete(turnRef.providerTurnId);
           yield* options.events.publish({
             type: "turn.terminal",
+            startedAt: notification.params.turn.startedAt == null ? null : new Date(notification.params.turn.startedAt * 1000).toISOString(),
+            endedAt: notification.params.turn.completedAt == null ? null : new Date(notification.params.turn.completedAt * 1000).toISOString(),
             providerSessionId: options.providerSessionId,
             at: nowIso(),
             ...turnRef,
