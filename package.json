@@ -11,7 +11,9 @@
     "lint": "oxlint apps packages scripts",
     "check:knip": "node scripts/check-knip.mjs",
     "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm guidance validate",
-    "guidance": "node scripts/workloom-guidance.mjs"
+    "guidance": "node scripts/workloom-guidance.mjs",
+    "skills:check": "node scripts/sync-skills.mjs check",
+    "skills:sync": "node scripts/sync-skills.mjs sync"
   },
   "devDependencies": {
     "knip": "catalog:",

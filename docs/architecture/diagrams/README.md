@@ -73,11 +73,11 @@ node "$VISUAL_ANSWER_ROOT/runtime/diagrams/render.mjs" mermaid \
 2. 在仓库根目录构建页面。
 
 ```bash
-python3 .agents/skills/visual-answer/runtime/stack/scripts/build.py \
+python3 .agents/skills/thinking-and-planning/visual-answer/runtime/stack/scripts/build.py \
   docs/architecture/diagrams/stack-draft.html \
   docs/architecture/diagrams/icons \
   docs/architecture/diagrams/stack.html \
-  --fonts .agents/skills/visual-answer/runtime/stack/assets/fonts
+  --fonts .agents/skills/thinking-and-planning/visual-answer/runtime/stack/assets/fonts
 ```
 
 3. 使用已准备的 Chrome 导出整页预览。
@@ -99,7 +99,7 @@ python3 .agents/skills/visual-answer/runtime/stack/scripts/build.py \
 
 ```bash
 AM_NO_UPDATE_CHECK=1 AM_HOME="$PWD/.local/issue-4/am-state" \
-node .agents/skills/visual-answer/runtime/html/scripts/am.mjs render \
+node .agents/skills/thinking-and-planning/visual-answer/runtime/html/scripts/am.mjs render \
   docs/architecture/diagrams/index.md --no-open \
   -o docs/architecture/diagrams/index.html
 ```

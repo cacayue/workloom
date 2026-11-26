@@ -22,4 +22,4 @@
 - 纯逻辑查定向 Vitest 用例。驱动译码查回放测试。产品运行与真实 Provider 接入分别取证。
 - 涉及 Effect 的测试先过[版本检查](../../resources/sources.md#effect)。不因参考资料引入测试包或改动版本。
 
-更细的命令和配置已有本仓 [pnpm](../../../antfu-ecosystem/pnpm/SKILL.md) 与 [Vitest](../../../antfu-ecosystem/vitest/SKILL.md) Skill；按实际版本读取，不复制另一份手册。
+更细的命令和配置已有本仓 [pnpm](../../../architecture-and-engineering/pnpm/SKILL.md) 与 [Vitest](../../../architecture-and-engineering/vitest/SKILL.md) Skill；按实际版本读取，不复制另一份手册。

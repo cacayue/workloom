@@ -28,7 +28,7 @@
 
 ## 浏览器行为与兼容性
 
-优先读本仓的[弹窗](../../../modern-web-guidance/guides/ui-components/dialog.md)、[动画](../../../modern-web-guidance/guides/ui-behaviors/motion.md)和[无障碍错误播报](../../../modern-web-guidance/guides/accessibility/accessible-error-announcement.md)专题。用目标浏览器验证焦点返回、减少动态效果偏好和错误提示。[modern-web-guidance-src](../../../../../Reference/catalog/agent-skills/modern-web-guidance-src/README.md) 只用于核对上游；日常开发无需联网运行安装器。
+优先读本仓的[弹窗](../../../frontend-and-design/modern-web-guidance/guides/ui-components/dialog.md)、[动画](../../../frontend-and-design/modern-web-guidance/guides/ui-behaviors/motion.md)和[无障碍错误播报](../../../frontend-and-design/modern-web-guidance/guides/accessibility/accessible-error-announcement.md)专题。用目标浏览器验证焦点返回、减少动态效果偏好和错误提示。[modern-web-guidance-src](../../../../../Reference/catalog/agent-skills/modern-web-guidance-src/README.md) 只用于核对上游；日常开发无需联网运行安装器。
 
 ## Aceternity：按需取用的视觉参考
 

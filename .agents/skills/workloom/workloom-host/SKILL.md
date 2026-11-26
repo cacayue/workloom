@@ -14,7 +14,7 @@ description: Workloom Host 服务、协议、存储、执行器与协作服务�
 | **应用传输与访问**：HTTP、WebSocket | 从共享契约追到命令、查询或订阅处理器。用 [RFC 节选](../resources/standards/http-websocket/README.md)查传输语义，用[首跑范例](references/host-first-run.md)查解码、授权和重连。动作授权在副作用前完成。 | 非法或未授权命令不创建 Run、不派发。重连恢复既有状态，不启动第二次 Run。 |
 | **持久数据与搜索**：SQLite、WAL、Outbox、FTS5、Markdown | 按目标驱动读[日常 SQLite](references/sqlite-basics.md)和[事务与备份](references/sqlite.md)。先定位事务边界，再改写入或迁移。搜索另读 [FTS5](../resources/standards/sqlite-3.54.1/fts5.html)和[正文与索引边界](../../../../docs/architecture/07-knowledge-memory.md)。 | 用隔离的空库和旧库验证迁移及失败回滚。副作用只在提交后派发，未知结果先对账。改搜索时验证索引重建及中文命中。 |
 | **Agent 与工具协议**：Codex、Pi、ACP、MCP | 从[传输与执行器](references/host-tooling.md#传输与执行器)选对应原生协议。协议由适配器翻译；核对原生会话与 Attempt 的关联及实际能力。 | 用[协议回放范例](references/host-first-run.md#回放与读回)检查映射、错误与终态。区分页面断连、发出停止和确认停止。 |
-| **Host 工具能力**：终端、浏览器、Git | 按动作查 [node-pty](../resources/standards/node-pty/upstream-readme.md)、[Playwright/CDP](../../playwright-skill/core/browser-apis.md)或 [Git worktree](../../delivery-operations/worktree-management/SKILL.md)。先确认资源所有者、项目范围和实际授权。 | 检查越权请求无副作用；正常路径结束后，只有归该操作所有的资源被释放。 |
+| **Host 工具能力**：终端、浏览器、Git | 按动作查 [node-pty](../resources/standards/node-pty/upstream-readme.md)、[Playwright/CDP](../../quality-and-rigor/playwright-skill/core/browser-apis.md)或 [Git worktree](../../delivery-operations/worktree-management/SKILL.md)。先确认资源所有者、项目范围和实际授权。 | 检查越权请求无副作用；正常路径结束后，只有归该操作所有的资源被释放。 |
 | **协作同步**：Yjs、y-websocket | 先读[协作约束](../../../../docs/architecture/04-collaboration.md)，再按目标版本查 [Yjs 13](../resources/standards/yjs-v13/upstream-readme.md)和 [y-websocket 3](../resources/standards/y-websocket-v3/upstream-readme.md)。明确房间权限和正文的唯一维护源。 | 在已授权且隔离的场景验证同步、断线重连和撤权；同步或在线状态不能替代身份与权限证明。 |
 
 

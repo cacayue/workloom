@@ -39,5 +39,17 @@ Workloom 在 [Issue #19](https://github.com/cacayue/workloom/issues/19) 将旧�
 git show 17520bb:.agents/skills/openspec/openspec-explore/SKILL.md
 ```
 
+[Issue #39](https://github.com/cacayue/workloom/issues/39) 从活动库退役 gstack（上游版本 `5dcd76b4eae6bb06f73460d3ab29cef8e33e8537`）及以下 8 个 .NET/C# 专项 Skill。退役前的 Workloom 基线为 `6c589a7`。
+
+- `architecture/`：`aggregate-design-assistant`、`legacy-system-migration-planner`、`value-object-entity-converter`
+- `quality-assurance/`：`async-concurrency-pattern-recommender`、`performance-aware-coding-assistant`、`performance-regression-detector`、`production-diagnostics-assistant`、`unit-test-auto-generator`
+
+```bash
+git show 6c589a7:.agents/skills/gstack/browse/SKILL.md
+git show 6c589a7:.agents/skills/architecture/aggregate-design-assistant/SKILL.md
+```
+
+Issue #39 的七主题重组也使用 `6c589a7` 作为退役与迁移前基线。用 `git ls-tree -r --name-only 6c589a7 -- .agents/skills` 查找旧路径，再用 `git show 6c589a7:<旧路径>` 读取。
+
 按需重新采用时，先核对实际消费者、维护来源和运行条件。不要恢复整套旧仓规则。
 需要启用参考技能时，另走当前宿主的技能维护流程。

@@ -32,9 +32,7 @@ __pycache__/
 /.aws/
 
 # 已盘点的技能评估运行副本；保留正式技能源和测试
-/.agents/skills/rd-harness-workspace/
 /.agents/skills/github-issue-first-delivery-workspace/
-/.agents/skills/rd-harness-auto/page-ui-workspace/
 
 # 环境秘密；可提交无秘密示例
 .env
