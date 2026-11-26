@@ -11,25 +11,30 @@
     "typecheck": "tsc --build"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/jetbrains-mono": "catalog:",
     "@tanstack/react-query": "catalog:",
-    "zod": "catalog:",
+    "@tanstack/react-router": "catalog:",
     "@workloom/contracts": "workspace:*",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "clsx": "catalog:",
     "tailwind-merge": "catalog:",
-    "@fontsource-variable/inter": "catalog:",
-    "@fontsource-variable/jetbrains-mono": "catalog:"
+    "zod": "catalog:",
+    "zustand": "catalog:"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "^8.3.6",
-    "vitest": "catalog:",
-    "tailwindcss": "catalog:",
-    "@tailwindcss/vite": "catalog:"
+    "vitest": "catalog:"
   }
 }
