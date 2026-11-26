@@ -1,3 +1,5 @@
+export type * from "./shared/health.ts";
+export type * from "./provider/provider-protocol.ts";
 export * from "./shared/error.ts";
 export type * from "./shared/primitives.ts";
 

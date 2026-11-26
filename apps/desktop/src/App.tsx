@@ -1,12 +1,12 @@
 import { cn } from "@/lib/cn.ts";
-import type { ServerProvider } from "@workloom/contracts";
-import { useEffect, useState } from "react";
+import type { ProvidersListResponse, ServerProvider } from "@workloom/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getApiErrorMessage } from "./api/error-message.ts";
+import { refreshProviders } from "./api/providers.ts";
+import { queryKeys } from "./api/query-client.ts";
+import { healthQueryOptions, providersQueryOptions } from "./api/query-options.ts";
 import "./App.css";
 import { providerClients } from "./features/providers/provider-clients.ts";
-
-interface ProvidersResponse {
-  readonly providers: ReadonlyArray<ServerProvider>;
-}
 
 const STATUS_LABELS: Record<ServerProvider["status"], string> = {
   ready: "就绪 (ready)",
@@ -27,21 +27,6 @@ function formatCheckedAt(value: string): string {
     return value;
   }
   return `${date.toLocaleString()} (${value})`;
-}
-
-async function fetchProviders(
-  url: string,
-  init?: RequestInit,
-): Promise<ReadonlyArray<ServerProvider>> {
-  const response = await fetch(url, init);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  const payload = (await response.json()) as Partial<ProvidersResponse>;
-  if (!Array.isArray(payload.providers)) {
-    throw new Error("响应格式无效：缺少 providers 数组");
-  }
-  return payload.providers;
 }
 
 function ProviderCard({ provider }: { readonly provider: ServerProvider }) {
@@ -165,74 +150,23 @@ function ProviderCard({ provider }: { readonly provider: ServerProvider }) {
 }
 
 function App() {
-  const [hostStatus, setHostStatus] = useState("正在检查 Host…");
-  const [providers, setProviders] = useState<ReadonlyArray<ServerProvider>>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadInitialState() {
-      const [healthResult, providersResult] = await Promise.allSettled([
-        fetch("/healthz", { signal: controller.signal }).then(async (response) => {
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-          return (await response.json()) as { readonly status?: string };
-        }),
-        fetchProviders("/api/providers", { signal: controller.signal }),
-      ]);
-
-      if (controller.signal.aborted) {
-        return;
-      }
-
-      if (healthResult.status === "fulfilled") {
-        setHostStatus(healthResult.value?.status === "ok" ? "Host 可用" : "Host 不可用");
-      } else {
-        setHostStatus("Host 不可用");
-      }
-
-      if (providersResult.status === "fulfilled") {
-        setProviders(providersResult.value);
-        setErrorMessage(null);
-      } else {
-        const reason = providersResult.reason;
-        setErrorMessage(
-          reason instanceof Error ? `加载 Provider 状态失败：${reason.message}` : "加载 Provider 状态失败",
-        );
-      }
-
-      setIsLoading(false);
-    }
-
-    void loadInitialState();
-
-    return () => controller.abort();
-  }, []);
-
-  async function handleRefresh() {
-    if (isRefreshing) {
-      return;
-    }
-
-    setIsRefreshing(true);
-    setErrorMessage(null);
-    try {
-      const refreshed = await fetchProviders("/api/providers/refresh", {
-        method: "POST",
-      });
-      setProviders(refreshed);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? `重新检测失败：${error.message}` : "重新检测失败",
-      );
-    } finally {
-      setIsRefreshing(false);
-    }
-  }
+  const client = useQueryClient();
+  const health = useQuery(healthQueryOptions());
+  const list = useQuery(providersQueryOptions());
+  const refresh = useMutation({
+    mutationFn: () => refreshProviders(),
+    onSuccess: (data) => client.setQueryData<ProvidersListResponse>(queryKeys.providers, data),
+  });
+  const hostStatus = health.isPending
+    ? "正在检查 Host…"
+    : health.data?.status === "ok"
+      ? "Host 可用"
+      : "Host 不可用";
+  const providers = list.data?.providers ?? [];
+  const isLoading = health.isPending || list.isPending;
+  const isRefreshing = refresh.isPending;
+  const errorMessage = refresh.error ? getApiErrorMessage(refresh.error, "重新检测失败")
+    : !isRefreshing && list.error ? getApiErrorMessage(list.error, "加载 Provider 状态失败") : null;
 
   return (
     <main className="app-shell">
@@ -246,9 +180,7 @@ function App() {
         <button
           type="button"
           className="refresh-button"
-          onClick={() => {
-            void handleRefresh();
-          }}
+          onClick={() => refresh.mutate()}
           disabled={isLoading || isRefreshing}
         >
           {isRefreshing ? "正在重新检测…" : "重新检测"}
