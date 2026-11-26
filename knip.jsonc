@@ -14,6 +14,7 @@
     "apps/desktop": {
       "entry": [
         "src/main.tsx",
+        "src/styles/globals.css",
         "vite.config.ts"
       ],
       "project": [

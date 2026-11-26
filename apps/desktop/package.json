@@ -13,7 +13,11 @@
   "dependencies": {
     "@workloom/contracts": "workspace:*",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "clsx": "catalog:",
+    "tailwind-merge": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/jetbrains-mono": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -22,6 +26,8 @@
     "@vitejs/plugin-react": "^6.1.2",
     "typescript": "catalog:",
     "vite": "^8.3.6",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "tailwindcss": "catalog:",
+    "@tailwindcss/vite": "catalog:"
   }
 }

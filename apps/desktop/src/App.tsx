@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn.ts";
 import type { ServerProvider } from "@workloom/contracts";
 import { useEffect, useState } from "react";
 import "./App.css";
@@ -58,7 +59,7 @@ function ProviderCard({ provider }: { readonly provider: ServerProvider }) {
             实例 ID：<code>{provider.instanceId}</code>
           </p>
         </div>
-        <span className={`status-badge status-badge--${provider.status}`}>
+        <span className={cn("status-badge", `status-badge--${provider.status}`)}>
           {STATUS_LABELS[provider.status]}
         </span>
       </header>

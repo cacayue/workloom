@@ -14,8 +14,7 @@
   --status-disabled-border: rgba(113, 113, 122, 0.3);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="dark"] {
     --surface-card: #1b1c24;
     --status-ready-text: #86efac;
     --status-ready-bg: rgba(34, 197, 94, 0.16);
@@ -29,7 +28,6 @@
     --status-disabled-text: #a1a1aa;
     --status-disabled-bg: rgba(161, 161, 170, 0.14);
     --status-disabled-border: rgba(161, 161, 170, 0.3);
-  }
 }
 
 .app-shell {

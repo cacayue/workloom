@@ -20,16 +20,18 @@
 
 ## 2. 色彩系统（Color Tokens）
 
-支持双主题一键无闪烁切换：默认 **Orca 温润哑光石墨暗色（Dark-first）**，可选 **T3 Code 编辑部纸感浅色（Light）**。
+支持双主题一键无闪烁切换：默认 **Orca 温润哑光石墨暗色（Dark-first）**，可选 **T3 Code 编辑部纸感浅色（Light）**。持久化键为 `localStorage['workloom-theme']`（合法值 `'dark' | 'light'`，缺省或非法值一律回落 `'dark'`，由 `index.html` 首屏内联脚本同步设置 `data-theme` 与 `<meta name="color-scheme">`）。
 
 ### 2.1 中性色（Surface & Border）
 | Token | Orca Dark（默认） | T3 Light | 用途 |
 | --- | --- | --- | --- |
 | `--bg-canvas` | `#121214` | `#F8F8F7` | 最底层应用背景、侧边栏、顶栏、底栏 |
 | `--bg-surface` | `#17171A` | `#FFFFFF` | 主工作区、对话区、右侧 Surface、卡片底色 |
-| `--bg-elevated` | `#1E1E22` | `#F3F3F2` | 输入框、浮层菜单、代码块、折叠区 |
+| `--bg-elevated` / `--bg-subtle` | `#1E1E22` | `#F3F3F2` | 输入框、浮层菜单、代码块、折叠区与次级表面 |
+| `--bg-active` | 白色 7.5% | 石墨色 6% | 选中项背景 |
+| `--tree-guide` | 白色 8.5% | 石墨色 10% | 树形层级引导线 |
 | `--bg-hover` | `#26262B` | `#EAEAE8` | 列表项悬停、次级按钮悬停 |
-| `--border-default` | `#26262B` | `#E6E6E3` | 面板分割线、卡片默认 `1px` 极细边框 |
+| `--border-hairline` | `#26262B` | `#E6E6E3` | 面板分割线、卡片默认 `1px` 极细边框 |
 | `--border-strong` | `#36363D` | `#D4D4D0` | 拖拽分割条、输入框聚焦态边框 |
 
 ### 2.2 文本色与主操作色（Text & Action）
@@ -37,12 +39,15 @@
 | --- | --- | --- | --- |
 | `--text-primary` | `#ECECEF` | `#18181B` | 正文、标题、核心数据 |
 | `--text-secondary` | `#9E9EA8` | `#52525B` | 次要说明、时间戳、辅助标签 |
-| `--text-muted` | `#666670` | `#9CA3AF` | 占位符、禁用态、物理路径前缀 |
-| `--action-primary-bg` | `#ECECEF` | `#18181B` | **高对比单色主按钮**（采纳方案、验收通过、发送 `↑`） |
-| `--action-primary-fg` | `#121214` | `#FFFFFF` | 主按钮文字/图标色 |
+| `--text-muted` | `#666670` | `#82828C` | 占位符、禁用态、物理路径前缀 |
+| `--ink-bg` | `#ECECEF` | `#18181B` | **高对比单色主按钮背景**（采纳方案、验收通过、发送 `↑`；Tailwind 语义色 `bg-ink` 仅用于背景） |
+| `--ink-hover` | `#FFFFFF` | `#27272A` | 主按钮悬停 |
+| `--ink-fg` | `#121214` | `#FFFFFF` | 主按钮文字/图标色（`text-ink-fg`） |
 
 ### 2.3 低饱和矿物状态色（Semantic & Status）
 弃用刺眼的高饱和纯色块，统一使用克制的低饱和矿物色，仅用于状态圆点、文字与极淡背景（`10%–12%`）：
+
+`--accent-{sage,amber,danger,stale,blue}-soft` 分别提供五种状态色的淡背景。
 
 | 语义 | 主色（Accent） | 适用场景 |
 | --- | --- | --- |
@@ -52,12 +57,15 @@
 | **Unknown / Stale（淡兰紫）** | `#8A79C8` (Dark) / `#6D5CAE` (Light) | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
 | **Inspector Focus（克制蓝）** | `#4B83D8` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
 
+### 2.4 辅助与 Tailwind v4 映射 Token
+`apps/desktop/src/styles/tokens.css` 还包含 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`、`border-hairline`/`border-strong`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer: 14px` → `rounded-composer`）。
+
 ---
 
 ## 3. 排版与字体（Typography）
 
-- **无衬线字体（UI 与正文）**：`Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif`
-- **等宽字体（工程数据强制使用）**：`"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace`
+- **无衬线字体（UI 与正文）**：`"Inter Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif`（通过 `@fontsource-variable/inter` 离线打包）
+- **等宽字体（工程数据强制使用）**：`"JetBrains Mono Variable", "Fira Code", ui-monospace, SFMono-Regular, monospace`（通过 `@fontsource-variable/jetbrains-mono` 离线打包）
   - **强制等宽场景**：文件路径、Git 分支/Checkout/Commit、Run ID、Provider 名称、终端输出、代码 Diff、时间戳与统计数字（启用 `tabular-nums`）。
 
 | 层级 | 字号 / 行高 | 字重 | 用途 |
@@ -189,7 +197,7 @@
 
 ## 7. 交互、焦点与快捷键
 
-- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--border-strong)]`（按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
+- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（对齐原型与 `globals.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
 - **高频快捷键**：
   - `Cmd/Ctrl + K`：全局命令面板 / 跳转文档与 Thread。
   - `Cmd/Ctrl + B`：折叠/展开左侧导航栏。
