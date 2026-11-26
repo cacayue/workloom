@@ -1,88 +1,144 @@
-import { spawnSync } from 'node:child_process'
-import { accessSync, constants, cpSync, existsSync, globSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join, resolve } from 'node:path'
 
-const root = resolve(import.meta.dirname, '..')
-const [command, ...args] = process.argv.slice(2)
-const separator = args.indexOf('--')
-const tool = new Map([['crap', 'crapper'], ['dry', 'dryer'], ['mutate', 'mutator']]).get(command)
-const mutation = command === 'mutate'
-const paths = mutation ? args.slice(0, separator) : args
-const test = args.slice(separator + 1)
+const TOOLS = { crap: 'crapper', dry: 'dryer', mutate: 'mutator' }
+const INSTALL_CMD =
+  'python3 -m venv .local/ub-tools/.venv && .local/ub-tools/.venv/bin/pip install git+https://github.com/unclebob/crapper.git git+https://github.com/unclebob/dryer.git git+https://github.com/unclebob/mutator.git'
 
-function run() {
-  if (!tool || !paths.length || paths.some(path => path.startsWith('-')) ||
-      (mutation && (separator !== 1 || !test.length || !test[0]))) {
-    throw Error('Usage: crap <paths...> | dry <paths...> | mutate <file> -- <test-cmd...>')
-  }
-  const executable = join(root, '.local/ub-tools/.venv/bin', tool)
+function findTool(toolName, cwd) {
+  const roots = [cwd]
   try {
-    accessSync(executable, constants.X_OK)
+    const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
+    const mainRoot = resolve(cwd, commonDir, '..')
+    if (mainRoot !== cwd) roots.push(mainRoot)
   } catch {
-    throw Error(`BLOCKED: missing ${relative(root, executable)}. Install with: python3 -m venv .local/ub-tools/.venv && .local/ub-tools/.venv/bin/pip install -r .local/ub-tools/requirements.txt`)
+    // 非 Git 仓库时仅检查当前目录
   }
-  const targets = paths.map(path => resolve(root, path))
-  for (const target of targets) {
-    const info = statSync(target)
-    if (mutation && !info.isFile()) throw Error('mutate requires a single file')
+  for (const root of roots) {
+    const candidate = join(root, '.local', 'ub-tools', '.venv', 'bin', toolName)
+    if (existsSync(candidate)) return candidate
   }
-  const temporary = mkdtempSync(join(tmpdir(), 'workloom-metrics-'))
-  try {
-    if (mutation) {
-      const file = relative(root, targets[0])
-      if (file === '..' || file.startsWith('..' + sep) || isAbsolute(file)) {
-        throw Error('mutate requires a file inside the repository')
-      }
-      copyWorkspace(temporary)
-      const testCommand = test.map(word => "'" + word.replaceAll("'", "'\\''") + "'").join(' ')
-      return invoke(executable, temporary, temporary, ['--no-coverage', '--test-command', testCommand, file])
+  return null
+}
+
+function hasFlag(args, ...flags) {
+  return args.some(arg => flags.some(flag => arg === flag || arg.startsWith(`${flag}=`)))
+}
+
+function hasExistingLcov(cwd) {
+  return existsSync(join(cwd, 'coverage', 'lcov.info')) || existsSync(join(cwd, 'target', 'coverage', 'lcov.info'))
+}
+
+function createSymlinkWorkspace(cwd) {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'workloom-metrics-'))
+  for (const name of readdirSync(cwd)) {
+    if (name === '.metrics' || name === 'target') continue
+    symlinkSync(resolve(cwd, name), join(tempRoot, name))
+  }
+  return tempRoot
+}
+
+function copyWorkspaceArea(srcRoot, destRoot) {
+  mkdirSync(destRoot, { recursive: true })
+  for (const entry of readdirSync(srcRoot, { withFileTypes: true })) {
+    const srcPath = join(srcRoot, entry.name)
+    const destPath = join(destRoot, entry.name)
+    if (entry.name === 'node_modules' || entry.name === 'dist') {
+      symlinkSync(srcPath, destPath)
+    } else if (entry.isDirectory()) {
+      copyWorkspaceArea(srcPath, destPath)
+    } else {
+      cpSync(srcPath, destPath)
     }
-    if (command === 'dry') {
-      const inputs = targets.map((target, index) => {
-        if (!/\.[cm]?jsx?$/.test(target)) return target
-        // dryer recognizes TypeScript suffixes, including for JS-compatible source.
-        const alias = join(temporary, String(index), target.split(sep).at(-1) + (target.endsWith('.jsx') ? '.tsx' : '.ts'))
-        mkdirSync(dirname(alias), { recursive: true })
-        cpSync(target, alias)
-        return alias
-      })
-      return invoke(executable, root, temporary, ['--threshold', '0.8', ...inputs])
-    }
-    return invoke(executable, root, temporary, ['--no-coverage', ...targets])
-  } finally {
-    rmSync(temporary, { recursive: true, force: true })
   }
 }
 
-function copyWorkspace(temporary) {
-  const listing = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-    cwd: root, encoding: 'utf8',
-  })
-  if (listing.error) throw listing.error
-  if (listing.status !== 0) throw Error(listing.stderr)
-  const dependencies = globSync(['node_modules', 'apps/*/node_modules', 'packages/*/node_modules'], {
-    cwd: root,
-  })
-  for (const file of new Set([...listing.stdout.split('\0').filter(Boolean), ...dependencies])) {
-    const source = join(root, file)
-    if (!existsSync(source)) continue
-    const destination = join(temporary, file)
-    mkdirSync(dirname(destination), { recursive: true })
-    cpSync(source, destination, { recursive: dependencies.includes(file), verbatimSymlinks: true })
+function createMutateWorkspace(cwd) {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'workloom-mutate-'))
+  const skip = new Set(['.metrics', 'target', '.worktrees', '.local', 'Reference', 'SourceProject', 'artifacts'])
+  for (const entry of readdirSync(cwd, { withFileTypes: true })) {
+    if (skip.has(entry.name)) continue
+    const srcPath = resolve(cwd, entry.name)
+    const destPath = join(tempRoot, entry.name)
+    if (entry.name === 'apps' || entry.name === 'packages') {
+      copyWorkspaceArea(srcPath, destPath)
+    } else if (entry.isDirectory()) {
+      symlinkSync(srcPath, destPath)
+    } else {
+      cpSync(srcPath, destPath)
+    }
   }
+  return tempRoot
 }
 
-function invoke(executable, cwd, outputRoot, args) {
-  const result = spawnSync(executable, ['--root', outputRoot, ...args], { cwd, stdio: 'inherit' })
-  if (result.error) throw result.error
-  if (result.signal) throw Error(`Metrics interrupted by ${result.signal}`)
-  return result.status
+function buildToolArgs(mode, rawArgs, tempRoot, cwd) {
+  const args = [...rawArgs]
+  if (args[0] === '--') args.shift()
+
+  if (mode === 'crap') {
+    const finalArgs = ['--root', tempRoot]
+    if (!hasFlag(args, '--threshold')) finalArgs.push('--threshold', '10')
+    if (!hasFlag(args, '--no-coverage', '--use-existing-coverage', '--coverage-command')) {
+      finalArgs.push(hasExistingLcov(cwd) ? '--use-existing-coverage' : '--no-coverage')
+    }
+    return [...finalArgs, ...args]
+  }
+
+  if (mode === 'dry') {
+    const finalArgs = ['--root', tempRoot]
+    if (!hasFlag(args, '--threshold')) finalArgs.push('--threshold', '0.8')
+    return [...finalArgs, ...args]
+  }
+
+  const sepIdx = args.indexOf('--')
+  const mutatorArgs = sepIdx === -1 ? args : args.slice(0, sepIdx)
+  const testCmd = sepIdx === -1 ? '' : args.slice(sepIdx + 1).join(' ').trim()
+  const finalArgs = ['--root', tempRoot]
+  if (!hasFlag(mutatorArgs, '--no-coverage', '--use-existing-coverage', '--reuse-coverage', '--coverage-command')) {
+    finalArgs.push(hasExistingLcov(cwd) ? '--use-existing-coverage' : '--no-coverage')
+  }
+  if (testCmd && !hasFlag(mutatorArgs, '--test-command')) {
+    finalArgs.push('--test-command', testCmd)
+  }
+  return [...finalArgs, ...mutatorArgs]
 }
+
+const [mode, ...restArgs] = process.argv.slice(2)
+const toolName = TOOLS[mode]
+if (!toolName) {
+  console.error('用法: node scripts/check-refactor-metrics.mjs <crap|dry|mutate> [参数...]')
+  process.exit(2)
+}
+
+const cwd = process.cwd()
+const toolBin = findTool(toolName, cwd)
+if (!toolBin) {
+  console.error(`BLOCKED: 未找到 ${toolName}（已检查 .local/ub-tools/.venv/bin）。安装命令：`)
+  console.error(INSTALL_CMD)
+  process.exit(1)
+}
+
+const tempRoot = mode === 'mutate' ? createMutateWorkspace(cwd) : createSymlinkWorkspace(cwd)
+const cleanup = () => rmSync(tempRoot, { recursive: true, force: true })
+process.on('SIGINT', () => {
+  cleanup()
+  process.exit(130)
+})
+process.on('SIGTERM', () => {
+  cleanup()
+  process.exit(143)
+})
 
 try {
-  process.exitCode = run()
-} catch (error) {
-  console.error(error.message)
-  process.exitCode = 1
+  const finalArgs = buildToolArgs(mode, restArgs, tempRoot, cwd)
+  const result = spawnSync(toolBin, finalArgs, {
+    cwd: mode === 'mutate' ? tempRoot : cwd,
+    stdio: 'inherit',
+  })
+  if (result.error) throw result.error
+  process.exitCode = result.status ?? 1
+} finally {
+  cleanup()
 }
