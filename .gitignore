@@ -44,3 +44,4 @@ __pycache__/
 /artifacts/*
 !/artifacts/README.md
 !/artifacts/AGENTS.md
+graphify-out/*
