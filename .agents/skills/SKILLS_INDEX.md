@@ -1,23 +1,25 @@
 # Workloom 技能任务与来源索引
 
-先确定任务，再选一个主入口。所有仓内活动入口和触发条件见 [CATALOG](CATALOG.md)。本页不登记全局安装和插件。
+不想记 Skill 名或需要全流程导引时，从 [workloom-guide](workloom-guide/SKILL.md) 按当前任务和授权选路。所有仓内活动入口和触发条件见 [CATALOG](CATALOG.md)。本页不登记全局安装和插件。
 
-## 个人日常精简白名单（28 个核心 Skill）
+## 个人日常精简白名单（总导引 + 核心 Skill）
 
 | 主题 | 首选技能 |
 | --- | --- |
-| 本仓专务与交付底盘 | [github-issue-first-delivery](delivery-operations/github-issue-first-delivery/SKILL.md)、[worktree-management](delivery-operations/worktree-management/SKILL.md)、[workloom-frontend](workloom/workloom-frontend/SKILL.md)、[workloom-host](workloom/workloom-host/SKILL.md)、[workloom-test](workloom/workloom-test/SKILL.md)、[git-commit-pr-writer](delivery-operations/git-commit-pr-writer/SKILL.md) |
-| 破局思考、需求澄清与拆票 | [qiushi::contradiction-analysis](thinking-and-planning/contradiction-analysis/SKILL.md)、[mattpocock::grill-with-docs](thinking-and-planning/grill-with-docs/SKILL.md)、[mattpocock::to-spec](thinking-and-planning/to-spec/SKILL.md)、[mattpocock::to-tickets](thinking-and-planning/to-tickets/SKILL.md) |
+| 自动导引总入口 | [workloom-guide](workloom-guide/SKILL.md) |
+| 本仓专务与交付底盘 | [github-issue-first-delivery](delivery-operations/github-issue-first-delivery/SKILL.md)、[worktree-management](delivery-operations/worktree-management/SKILL.md)、[workloom-frontend](workloom/workloom-frontend/SKILL.md)、[workloom-host](workloom/workloom-host/SKILL.md)、[git-commit-pr-writer](delivery-operations/git-commit-pr-writer/SKILL.md) |
+| 破局思考、领域建模、需求澄清与拆票 | [qiushi::contradiction-analysis](thinking-and-planning/contradiction-analysis/SKILL.md)、[mattpocock::grill-with-docs](thinking-and-planning/grill-with-docs/SKILL.md)（依赖 [grilling](thinking-and-planning/grilling/SKILL.md) 与 [domain-modeling](thinking-and-planning/domain-modeling/SKILL.md)）、[mattpocock::to-spec](thinking-and-planning/to-spec/SKILL.md)、[mattpocock::to-tickets](thinking-and-planning/to-tickets/SKILL.md) |
 | 摸底源码、架构与数据迁移 | [pstack::how](architecture-and-engineering/how/SKILL.md)、[pstack::architect](architecture-and-engineering/architect/SKILL.md)、[mattpocock::codebase-design](architecture-and-engineering/codebase-design/SKILL.md)、[ecc::database-migrations](architecture-and-engineering/database-migrations/SKILL.md) |
-| 编码实现与前端/UI 质感 | [mattpocock::tdd](architecture-and-engineering/tdd/SKILL.md)、[modern-web-guidance](frontend-and-design/modern-web-guidance/SKILL.md)、[open-pencil](frontend-and-design/open-pencil/SKILL.md)、[unslop](frontend-and-design/unslop/SKILL.md) |
-| 排障、测试、审查与安全把关 | [mattpocock::diagnosing-bugs](quality-and-rigor/diagnosing-bugs/SKILL.md)、[playwright-skill](quality-and-rigor/playwright-skill/SKILL.md)、[mattpocock::code-review](quality-and-rigor/code-review/SKILL.md)、[pstack::blast-radius](quality-and-rigor/blast-radius/SKILL.md)、[ecc::security-review](quality-and-rigor/security-review/SKILL.md) |
-| 硬仗总控与跨会话交接 | [pstack::poteto-mode](quality-and-rigor/poteto-mode/SKILL.md)、[development-handoff](delivery-operations/development-handoff/SKILL.md) |
-| 视觉图解、文字去味与防复犯进化 | [visual-answer](thinking-and-planning/visual-answer/SKILL.md)、[humanizer-zh](skill-maintenance/humanizer-zh/SKILL.md)、[pstack::correct](quality-and-rigor/correct/SKILL.md) |
+| 编码实现与前端/UI 质感 | [modern-web-guidance](frontend-and-design/modern-web-guidance/SKILL.md)、[open-pencil](frontend-and-design/open-pencil/SKILL.md)、[unslop](frontend-and-design/unslop/SKILL.md) |
+| 排障、审查与安全把关 | [mattpocock::diagnosing-bugs](quality-and-rigor/diagnosing-bugs/SKILL.md)、[mattpocock::code-review](quality-and-rigor/code-review/SKILL.md)、[pstack::blast-radius](quality-and-rigor/blast-radius/SKILL.md)、[ecc::security-review](quality-and-rigor/security-review/SKILL.md) |
+| 独立测试流（任务合同或用户本轮明确授权写测试后进入） | [workloom-test](workloom/workloom-test/SKILL.md) 总控；按需用 [mattpocock::tdd](architecture-and-engineering/tdd/SKILL.md) 或 [playwright-skill](quality-and-rigor/playwright-skill/SKILL.md) 编写测试。运行已有测试不授予写入权限。 |
+| 硬仗总控与跨会话交接 | [pstack::poteto-mode](quality-and-rigor/poteto-mode/SKILL.md)（仅用户调用 `/poteto-mode`）、[development-handoff](delivery-operations/development-handoff/SKILL.md) |
+| 视觉图解、文字去味与防复犯 | [visual-answer](thinking-and-planning/visual-answer/SKILL.md)、[humanizer-zh](skill-maintenance/humanizer-zh/SKILL.md)、[pstack::correct](quality-and-rigor/correct/SKILL.md)（仅用户调用 `/correct`） |
 
 ### 三条日常黄金连招
 
 - **需求拆票**：先用 `grill-with-docs` 对齐术语与边界，再用 `to-spec` 定规格、`to-tickets` 拆票。
-- **功能交付**：用 `github-issue-first-delivery` 绑定 Issue，按 `tdd` 实现，再用 `workloom-test` 收集验收证据。
+- **功能交付**：用 `github-issue-first-delivery` 绑定 Issue → 按域规范实现 → 运行已有检查并用 `code-review` 核验。
 - **缺陷修复**：用 `diagnosing-bugs` 定位根因，用 `blast-radius` 找受影响的调用方，再用 `code-review` 复核。
 
 ## 按任务选择
@@ -28,7 +30,9 @@
 | 接入 Issue、检查 worktree、准备提交 | [交付操作](delivery-operations/README.md) | [GitHub CLI](delivery-operations/gh/SKILL.md)、[交接提示词](delivery-operations/development-handoff/SKILL.md)。 |
 | 排查目标工具链 | [pnpm](architecture-and-engineering/pnpm/SKILL.md)、[Vite](architecture-and-engineering/vite/SKILL.md)、[Vitest](architecture-and-engineering/vitest/SKILL.md) | [Tailwind](frontend-and-design/tailwindcss/SKILL.md)用于主应用；[Vue](architecture-and-engineering/vue/SKILL.md)限于 OpenPencil 嵌入等实际 Vue 边界。 |
 | 设计、UI、可访问性 | [OpenPencil](frontend-and-design/open-pencil/SKILL.md)、[Modern Web Guidance](frontend-and-design/modern-web-guidance/SKILL.md) | [前端设计](frontend-and-design/frontend-design/SKILL.md)用于探索性视觉方向；生产实现以 Workloom 规则为准。 |
-| 浏览器验证、说明图 | [Playwright](quality-and-rigor/playwright-skill/SKILL.md)、[Visual Answer](thinking-and-planning/visual-answer/SKILL.md) | 测试职责和检查边界见 [Workloom 测试](workloom/workloom-test/SKILL.md)。 |
+| 只运行已有检查或测试 | [4A · 只跑已有验证](workloom-guide/flows/testing-and-verify.md#4a--只跑已有验证默认) | 按需参考 [playwright-skill](quality-and-rigor/playwright-skill/SKILL.md) 运行已有浏览器验证；不得新增、修改或删除测试文件。 |
+| 编写、补全或修改测试 | [4B · 独立测试流](workloom-guide/flows/testing-and-verify.md#4b--完整测试与独立验收流需明确授权) | 任务合同或用户本轮明确授权后，才用 [workloom-test](workloom/workloom-test/SKILL.md) 与 [mattpocock::tdd](architecture-and-engineering/tdd/SKILL.md) 或 [playwright-skill](quality-and-rigor/playwright-skill/SKILL.md) 等专项技能编写测试。 |
+| 说明图 | [Visual Answer](thinking-and-planning/visual-answer/SKILL.md) | 按关系选图，按需要交付可编辑源文件。 |
 | 领域建模、代码审查、诊断 | [架构、质量与验证](CATALOG.md#quality-and-rigor) | Matt Pocock 方法使用 [Workloom 项目适配](thinking-and-planning/mattpocock-adapter.md)；不要照搬上游目录合同。 |
 | 查询当前进展或证据缺口 | [目标进度审查](quality-and-rigor/review-goal-progress/SKILL.md) | 从当前 Issue、实际代码与验证取证；计划、报告不能代替验收。 |
 | 维护或更新 Skill | [索引维护](skill-maintenance/skills-index-updater/SKILL.md)、[外部技能更新](skill-maintenance/external-skill-updater/SKILL.md) | 先核对 [Agent 资产规则](../AGENTS.md)；不修改宿主全局安装。 |

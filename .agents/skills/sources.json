@@ -70,6 +70,14 @@
         "to": "thinking-and-planning/grill-with-docs"
       },
       {
+        "from": "skills/productivity/grilling",
+        "to": "thinking-and-planning/grilling"
+      },
+      {
+        "from": "skills/engineering/domain-modeling",
+        "to": "thinking-and-planning/domain-modeling"
+      },
+      {
         "from": "skills/engineering/to-spec",
         "to": "thinking-and-planning/to-spec"
       },
