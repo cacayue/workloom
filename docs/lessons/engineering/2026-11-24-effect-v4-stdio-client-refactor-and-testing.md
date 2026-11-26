@@ -2,7 +2,7 @@
 
 - 日期：2026-11-24
 - 适用范围：Workloom `apps/server`（Node 24 / TypeScript 6 / Effect 4.1.5 / Vitest 5 / `@effect/vitest`）
-- 关联上下文：Issue #5、[重构计划](../../dev-plan/active/2026-11-24-issue-5-codex-client-refactor/PLAN.md)、[app-server-client.ts](../../../apps/server/src/providers/codex/app-server-client.ts)、[内存回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.test.ts) / [真实 stdio 回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts)
+- 关联上下文：Issue #5、[重构计划](../../dev-plan/archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)、[app-server-client.ts](../../../apps/server/src/providers/codex/app-server-client.ts)、[内存回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.test.ts) / [真实 stdio 回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts)
 
 ## 症状
 
