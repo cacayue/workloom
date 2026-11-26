@@ -28,7 +28,9 @@
 | pnpm、Vite、Vitest、Vue | `antfu/skills` | `8886fe2d385d3644cbb47e46ae9cb1cf09307d3b` |
 | Modern Web Guidance | `GoogleChrome/modern-web-guidance` | [来源记录](modern-web-guidance/SOURCE.json) |
 | OpenPencil | `open-pencil/open-pencil` | `e21a1ad338209774a4ae74b7386154eeaac9b703`；[许可](open-pencil/LICENSE.txt) |
-| Matt Pocock | `mattpocock/skills` | `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa`；[本仓适配](mattpocock/PROJECT_ADAPTER.md) |
+| Matt Pocock | `mattpocock/skills` | `6f7f7831a625f040a8e06a0e7954826b87ce775a`；[本仓适配](mattpocock/PROJECT_ADAPTER.md) |
+| gstack | `garrytan/gstack` | `5dcd76b4eae6bb06f73460d3ab29cef8e33e8537`；[许可](gstack/LICENSE) |
+| pstack | `Reference/agent-skills/pstack` | `0d2dc00df47d7686c94324cfe9c3444710d9f16d`；[许可](pstack/LICENSE) |
 | ECC 选定方法 | `affaan-m/everything-claude-code` | `25278e7d7b6cf6e6a4e7a6c8e10f14ff22f0eb5b`；[本仓适配](ecc/PROJECT_ADAPTER.md) |
 | 求是分析方法 | `HughYau/qiushi-skill` | `5ace7173b2d71fa7848c56a29f74b39d611c6cb3` |
 | Darwin Skill | `alchaincyf/darwin-skill` | `8a8b66258e3c45d6ae4aea39719468c6428fcb0a` |
