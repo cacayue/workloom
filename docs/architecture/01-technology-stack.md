@@ -15,7 +15,7 @@
 | 设计编辑 | HTML + Tailwind 原型、Storybook 组件沙盒、本地实页 | 浏览器原生渲染，DesignLinter 检查目标项目源码 |
 | 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | Effect 仅管理 Host 的可取消资源生命周期 |
 | 应用协议 | 版本化 Schema + HTTP + WebSocket | HTTP 处理文件；WebSocket 处理命令、订阅与终端 |
-| 本地数据 | SQLite WAL + 事务 + Outbox | 一个 Host 拥有数据库；副作用在事务提交后执行 |
+| 本地数据 | SQLite WAL + Drizzle ORM + 事务 + Outbox | 一个 Host 拥有数据库；副作用在事务提交后执行 |
 | 成果存储 | Markdown + Git；设计与证据使用受控文件 | 文档不另建 Revision；设计快照和证据按资源类型保留 |
 | 文档索引 | SQLite FTS5 + 轻量 JS 中文分词 + Markdown 链接解析 | 不新增原生编译依赖；正反向导航可重建，短词效果须验证 |
 | 代码 | Git + worktree + 版本化差异 | 每个并行写任务使用独立 worktree |
@@ -92,6 +92,34 @@ packages/
 ```
 
 运行核心独立负责 Thread 与 Run 调度，不依赖 `rd-core`（遵循 [INV-02](README.md#全局架构公理architectural-invariants)）。文档索引服务横向服务普通模式与工作台并复用成熟解析器；SQLite 派生索引与独有评论、私人记忆采用独立的清理与备份边界（遵循 [INV-03](README.md#全局架构公理architectural-invariants)）。
+
+### Host 数据库与领域仓储
+
+目标架构：业务模块定义调用者需要的存储能力，SQLite 实现契约，Host 启动入口装配。以发送为例，Transport 只引用 Runtime 用例；Runtime 定义命令受理、派发队列、执行写入和快照查询接口，不导入数据库连接、行类型或 ORM。一个 SQLite 适配器可实现多个窄接口，不为每张表建通用仓储。跨端只共享命令、回执、快照和事件，不导出仓储。
+
+#### 目标目录：领域定义接口，Drizzle 负责落库
+
+以下路径相对于当前服务端目录 `apps/server/`。SQLite 是物理数据库，Drizzle ORM 负责表定义和查询，Drizzle Kit 在开发时生成 SQL；生成迁移与 Host 启动时执行迁移是两件事。
+
+```text
+src/runtime/                     发送、执行、快照用例及各自需要的存取接口
+src/persistence/runtime/
+  schema.ts                      Runtime 的表、索引、外键和唯一约束
+  runtime-store.ts               用 Drizzle 实现 Runtime 接口及其事务
+src/persistence/sqlite.ts        打开连接、设置 WAL/外键/锁等待、执行迁移、关闭连接
+src/main.ts                      装配存储实现；初始化成功后才开放服务
+drizzle.config.ts                指定参与生成的领域 schema 和 SQL 输出目录
+drizzle/                         经审查的迁移 SQL 与生成元数据；迁移随 Host 交付
+```
+
+#### Agent 如何接入一个领域
+
+1. **先定事实源和用例。** 说明谁写、谁读、哪些事实必须保留、哪些数据可以重建。接口放在使用它的业务模块；跨领域调用服务，不导入别人的表。共享契约不导出 Drizzle 行类型。
+2. **按业务动作定事务。** Runtime 通过 `SendCommandStore.accept` 受理发送。Host 先核验主体和 Thread 访问权，可先只读查回执（命中则按载荷直接返回原回执或报冲突，跳过 checkout 与执行权限重算）；仅对新命令在事务外解析 checkout、实际模型与有效权限，再进入 `BEGIN IMMEDIATE` 短写事务（配 `busy_timeout`）再次原子判重、判忙，最后一起写回执、含首次执行上下文的 queued Run、Outbox 与轻量状态变更游标事件。稳定用户载荷取 `threadId` 与用户正文/附件，不含默认模型、重算策略与 checkout；用 `runs` 上每 Thread 至多一条活跃 Run（`queued`/`running`）的部分唯一索引守住并发（未来需要移动端排队时仅放宽该索引即可）。提交后才派发，Provider 与文件/Git I/O 均不得进入写事务。读侧拆出轻列表视图与单 Thread 详情快照，均只读、不持有执行器。详见[发送与待核对契约](02-runtime-and-providers.md#发送原生回合与待核对)。
+3. **按领域维护表，按物理库初始化。** 在对应的 `src/persistence/<领域>/` 修改表定义和适配器，生成并审查 SQL；检查约束、索引以及 SQL 是否随打包产物可读。每个物理库只有一条有序迁移链，由 Host 执行；仓储不自行建表或升级。Drizzle `schema.ts` 无法声明的 SQLite 对象（如 FTS5 虚拟表）以经审查的自定义 SQL 迁移纳入同一 `drizzle/` 链。数据库文件位于配置的 Host 状态目录，不放进源码目录。
+4. **按失败后果验证。** 业务判定不依赖数据库；事务用真实临时文件库验证竞争、回滚和重开。未来接入 [Knowledge](07-knowledge-memory.md#三方所有权与-sqlite-存储边界) 时才增加该领域的存储实现：Markdown 正文归工作区，权限过滤先于返回片段和计数；索引刷新失败时屏蔽旧片段，允许获准直读。重建 FTS5 和反链只清空并重写派生表数据、不得在仓储内做运行时 DDL，持久表严禁外键依赖派生表，不得清除批注、决定、Thread 绑定或执行记录；刷新与重建采用分批短事务并在全部完成后落完成状态/版本，避免长写锁阻塞 Runtime 受理。逻辑隔离不要求预先分库，未来规模扩大时可按仓储边界迁成独立派生索引库。
+
+借鉴 [T3 的命令提交](https://github.com/pingdotgg/t3code/blob/2d558c4dad93f59cd03b5c3c9b3372555a503c84/apps/server/src/orchestration-v2/EventSink.ts#L763-L846)是为了让回执、状态与待执行动作共同提交（并沿用 `BEGIN IMMEDIATE` 避免读写升级 `SQLITE_BUSY_SNAPSHOT`），而非照搬它的 Effect SQL 或整套 Event Sourcing。[Orca 的搜索索引](https://github.com/stablyai/orca/blob/69f26c40c9a208cba07e1c3228c7064d8848d371/src/main/ai-vault-search/session-search-database-path.ts)与 Logseq 的分批重建明确单一索引写者、按文件增量与完成后落版本；这类经验适用于可重建数据，不适用于持久业务记录。
 
 ### 项目检查协议与实现归属
 
