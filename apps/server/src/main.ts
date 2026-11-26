@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { RunExecutorError } from "./runtime/run-executor.ts";
-import { startRuntimeHost } from "./runtime/runtime-host.ts";
+import { makeHostStateDbLayer } from "./persistence/host-state-db.ts";
+import { sqliteRuntimeStoresLayer } from "./persistence/runtime/sqlite-runtime-stores.ts";
+import { makeRuntimeHostLayer, RuntimeHost } from "./runtime/runtime-host.ts";
 import { createServer } from "node:http";
 import { NodeHttpServer, NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
@@ -31,8 +33,9 @@ const program = Effect.scoped(
       configuredInstances.length > 0 ? configuredInstances : DEFAULT_PROVIDER_INSTANCES;
 
     const instances: ProviderInstance[] = [];
-    yield* startRuntimeHost({
-      dbPath: join(providerHost.paths.stateDir, "runtime.db"),
+    const stateDbLayer = makeHostStateDbLayer(join(providerHost.paths.stateDir, "host-state.db"));
+    const runtimeStoresLayer = sqliteRuntimeStoresLayer.pipe(Layer.provide(stateDbLayer));
+    const runtimeHostLayer = makeRuntimeHostLayer({
       resolveAdapter: id => {
         const instance = instances.find(instance => instance.instanceId === id && instance.enabled);
         return instance ? Effect.succeed(instance.adapter) : Effect.fail(new RunExecutorError({
@@ -71,7 +74,7 @@ const program = Effect.scoped(
           instances.push(instance);
         }
       }),
-    });
+    }).pipe(Layer.provide(runtimeStoresLayer));
 
     const routes = HttpRouter.addAll([
       HttpRouter.route(
@@ -114,7 +117,10 @@ const program = Effect.scoped(
       ),
     );
 
-    return yield* Layer.launch(host);
+    return yield* Layer.launch(Layer.unwrap(Effect.gen(function* () {
+      yield* RuntimeHost;
+      return host;
+    })).pipe(Layer.provide(runtimeHostLayer)));
   }),
 ).pipe(Effect.provide(NodeServices.layer));
 

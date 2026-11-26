@@ -6,7 +6,7 @@ status: in-progress
 
 # Host 持久化、消息受理与原生回合回读
 
-所属 [Issue #5](https://github.com/cacayue/workloom/issues/5)。本计划切片均由 #5 授权实施（不另建子 Issue）；#5 当前 open。截至 2026-11-26 的实际进度：`01`–`07`、`09`（`attempt.ts` 单一契约）及旧 `run-executor.test.ts` 契约迁移均已落地，后续补入前置切片 `10`（按 [ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md) 完成 SQLite 泛化、`host-state.db` 定名与 Effect Layer 解耦），再推进 `08`（桌面真实回读及对应 HTTP 路由接入）。[#9](https://github.com/cacayue/workloom/issues/9) 与 [#10](https://github.com/cacayue/workloom/issues/10) 于编制时均为 closed / not planned，不作为实施授权或验收证据。
+所属 [Issue #5](https://github.com/cacayue/workloom/issues/5)。本计划切片均由 #5 授权实施（不另建子 Issue）；#5 当前 open。截至 2026-11-26 的实际进度：`01`–`07`、`09`（`attempt.ts` 单一契约）及旧 `run-executor.test.ts` 契约迁移均已落地，切片 `10` 也已按 [ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md) 落地：主库定名为 `host-state.db`，SQLite、Runtime Store 与 Host 通过 Layer 装配。仅剩 `08`（桌面真实回读及对应 HTTP 路由接入）。[#9](https://github.com/cacayue/workloom/issues/9) 与 [#10](https://github.com/cacayue/workloom/issues/10) 于编制时均为 closed / not planned，不作为实施授权或验收证据。
 
 ## 起点与边界
 

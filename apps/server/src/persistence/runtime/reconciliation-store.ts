@@ -2,12 +2,12 @@ import type { Attempt, IsoDateTime } from "@workloom/contracts";
 import { and, eq } from "drizzle-orm";
 import type { ReconciliationStore } from "../../runtime/runtime-ports.ts";
 import { assessAttempt } from "../../runtime/send-eligibility.ts";
-import { type openRuntimeDatabase, withTransaction } from "../sqlite.ts";
+import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { appendThreadEvent } from "./runtime-store.ts";
+import { appendThreadEvent } from "./thread-events.ts";
 import { attempts, runs, threads } from "./schema.ts";
 
-export function createReconciliationStore(db: ReturnType<typeof openRuntimeDatabase>): ReconciliationStore {
+export function createReconciliationStore(db: SqliteDb): ReconciliationStore {
   const find = (threadId: string, attemptId: string) => db.select({ attempt: attempts }).from(attempts)
     .innerJoin(runs, eq(runs.id, attempts.runId)).where(and(eq(attempts.id, attemptId), eq(runs.threadId, threadId))).get()?.attempt;
   const publish = (threadId: string, attempt: Attempt, at: IsoDateTime) => {
@@ -15,7 +15,7 @@ export function createReconciliationStore(db: ReturnType<typeof openRuntimeDatab
     db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
   };
   return {
-    recordObservation: ({ threadId, attemptId, binding, native, attribution }) => withTransaction(db.$client, () => {
+    recordObservation: ({ threadId, attemptId, binding, native, attribution }) => withWriteTx(db.$client, () => {
       const row = find(threadId, attemptId);
       if (!row || row.instanceId !== binding.instanceId || row.providerThreadId !== binding.providerThreadId ||
           row.dispatchKind !== "possiblyDelivered" || row.lostAt === null || row.nativeOutcome !== null) return false;
@@ -30,7 +30,7 @@ export function createReconciliationStore(db: ReturnType<typeof openRuntimeDatab
       publish(threadId, rowToAttempt({ ...row, ...fields }), native.observedAt);
       return true;
     }),
-    confirmRelease: ({ threadId, attemptId, confirmed, at, actorId }) => withTransaction(db.$client, () => {
+    confirmRelease: ({ threadId, attemptId, confirmed, at, actorId }) => withWriteTx(db.$client, () => {
       if (confirmed !== true) throw new Error("Explicit confirmation required");
       const row = find(threadId, attemptId);
       if (!row) return { kind: "notFound" } as const;

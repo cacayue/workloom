@@ -1,28 +1,19 @@
-import { createReconciliationStore } from "../persistence/runtime/reconciliation-store.ts";
+import { RuntimeStores } from "./runtime-ports.ts";
 import { createReconciliationUseCase } from "./reconciliation.ts";
-import { Effect, Queue, type Scope } from "effect";
-import { openRuntimeDatabaseScoped } from "../persistence/sqlite.ts";
-import { createRuntimeExecutionStore } from "../persistence/runtime/execution-store.ts";
-import { createSendCommandStore } from "../persistence/runtime/runtime-store.ts";
-import { createThreadReadStore } from "../persistence/runtime/thread-read-store.ts";
+import { Context, Layer, Effect, Queue, type Scope } from "effect";
 import { makeRunExecutor, type RunExecutorOptions } from "./run-executor.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
 import { createThreadRead } from "./thread-read.ts";
 
 type Options<E, R> = Omit<RunExecutorOptions, "store"> &
   Pick<Parameters<typeof createSendMessageUseCase>[0], "authorizeThreadAccess" | "resolveFirstExecutionContext"> & {
-    dbPath: string;
-    migrationsFolder?: string;
     initializeProviders?: Effect.Effect<void, E, R | Scope.Scope>;
     readHistory?: Parameters<typeof createThreadRead>[1];
   };
 
 export function startRuntimeHost<E = never, R = never>(options: Options<E, R>) {
   return Effect.gen(function* () {
-    const db = yield* openRuntimeDatabaseScoped(options.dbPath, options.migrationsFolder);
-    const store = createRuntimeExecutionStore(db);
-    const commands = createSendCommandStore(db);
-    const readStore = createThreadReadStore(db);
+    const { execution: store, commands, threads: readStore, reconciliation: reconciliationStore } = yield* RuntimeStores;
     const threadRead = createThreadRead(readStore, options.readHistory);
     const now = options.now ?? (() => new Date().toISOString());
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
@@ -36,7 +27,6 @@ export function startRuntimeHost<E = never, R = never>(options: Options<E, R>) {
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
-    const reconciliationStore = createReconciliationStore(db);
     const reconciliation = createReconciliationUseCase({ ...options, now, store: {
       recordObservation: input => { requireOpen(); return reconciliationStore.recordObservation(input); },
       confirmRelease: input => { requireOpen(); return reconciliationStore.confirmRelease(input); },
@@ -64,4 +54,9 @@ export function startRuntimeHost<E = never, R = never>(options: Options<E, R>) {
       return result;
     } };
   });
+}
+
+export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
+export function makeRuntimeHostLayer<E = never, R = never>(options: Options<E, R>) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(options));
 }

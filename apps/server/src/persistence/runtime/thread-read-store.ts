@@ -2,7 +2,7 @@ import type { Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
 import { evaluateThreadSendBlock } from "../../runtime/send-eligibility.ts";
-import type { openRuntimeDatabase } from "../sqlite.ts";
+import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -21,19 +21,7 @@ function toRun(row: typeof runs.$inferSelect): Run {
   }
 }
 
-export function createThreadReadStore(db: ReturnType<typeof openRuntimeDatabase>): ThreadReadStore {
-  function view<T>(read: () => T): T {
-    db.$client.exec("BEGIN DEFERRED");
-    try {
-      const value = read();
-      db.$client.exec("COMMIT");
-      return value;
-    } catch (error) {
-      db.$client.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
+export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   function readAttempts(threadId: string, lostOnly: boolean) {
     return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
       .where(and(eq(runs.threadId, threadId), lostOnly ? isNotNull(attempts.lostAt) : undefined))
@@ -50,10 +38,10 @@ export function createThreadReadStore(db: ReturnType<typeof openRuntimeDatabase>
   }
 
   return {
-    list: ({ status, limit, after }) => limit <= 0 ? [] : view(() => db.select().from(threads)
+    list: ({ status, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => db.select().from(threads)
       .where(and(eq(threads.status, status), after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
       .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all().map(row => summary(row))),
-    snapshot: threadId => view(() => {
+    snapshot: threadId => withReadTx(db.$client, () => {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
       const evidence = readAttempts(threadId, false);
@@ -66,7 +54,7 @@ export function createThreadReadStore(db: ReturnType<typeof openRuntimeDatabase>
           .where(eq(threadEvents.threadId, threadId)).get()!.seq,
       };
     }),
-    changes: ({ threadId, afterSeq, limit }) => view(() => {
+    changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {
       const scope = eq(threadEvents.threadId, threadId);
       const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get()!;
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
