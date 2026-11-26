@@ -1,7 +1,10 @@
 import type { CodexSettings, CustomModelSetting, IsoDateTime, ProviderDriverKind, ProviderInstanceId, ServerProvider, ServerProviderAuth, ServerProviderModel, ServerProviderState, ServerProviderUsageLimits, ServerProviderUsageWindow } from "@workloom/contracts";
 import { defaultProviderContinuationIdentity, ProviderDriverError,type ManagedServerProvider,type ProviderDriver,type ProviderDriverCreateInput,type ProviderHost,type ProviderInstance,type ProviderUsageLimitsReport,type ResolvedProviderInstanceEnvironment } from "@workloom/provider-core";
-import  { type ChildProcessSpawner, ChildProcess } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CODEX_CAPABILITIES, createCodexAdapter, type CreateCodexAdapterOptions } from "./codex-adapter.ts";
+import { makeCodexAppServerClient, type CodexAppServerClient } from "./app-server-client.ts";
+import { buildCodexClientOptions, expandHomePath, initializeCodexClient } from "./_internal/launch.ts";
+import { V2GetAccountResponse, V2ModelListResponse__ReasoningEffortOption } from "./_generated/schema.gen.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -14,6 +17,9 @@ import type * as Scope from "effect/Scope";
 export const CODEX_DRIVER_KIND: ProviderDriverKind = "codex";
 
 const VERSION_PROBE_TIMEOUT = "5 seconds";
+const ACCOUNT_PROBE_TIMEOUT = "10 seconds";
+const MODEL_PROBE_TIMEOUT = "8 seconds";
+const MAX_MODEL_PAGES = 20;
 
 export interface CodexStatusProbeInput {
     readonly instanceId: ProviderInstanceId;
@@ -163,7 +169,7 @@ function resolveRuntimePaths(
 ): NonNullable<ServerProvider["runtimePaths"]> {
     const homePath = 
         settings.homePath.length > 0
-        ? settings.homePath
+        ? expandHomePath(settings.homePath)
         : env.CODEX_HOME && env.CODEX_HOME.length > 0
         ? env.CODEX_HOME
             : process.env.CODEX_HOME && process.env.CODEX_HOME.length > 0
@@ -223,72 +229,232 @@ function readStreamText(
     )
 }
 
+function probeCodexVersion(
+    spawner: CreateCodexDriverOptions["spawner"],
+    binaryPath: string,
+    env: Readonly<Record<string, string | undefined>>,
+    appServerError: string,
+): Effect.Effect<CodexStatusProbeResult> {
+    const command = ChildProcess.make(binaryPath, ["--version"], {
+        env,
+        extendEnv: false,
+        forceKillAfter: "1 second",
+    });
+    const failed = (reason: string): CodexStatusProbeResult => ({
+        installed: false,
+        version: null,
+        status: "error",
+        auth: { status: "unknown" },
+        message: `${appServerError} ${reason}`,
+    });
+
+    return Effect.scoped(Effect.gen(function* () {
+        const handle = yield* spawner.spawn(command);
+        const [stdout, stderr, exitCode] = yield* Effect.all(
+            [readStreamText(handle.stdout), readStreamText(handle.stderr), handle.exitCode],
+            { concurrency: "unbounded" },
+        );
+        const combined = `${stdout}\n${stderr}`.trim();
+        if (exitCode !== 0) {
+            return failed(`'${binaryPath} --version' exited with code ${exitCode}${combined ? `: ${combined}` : "."}`);
+        }
+        return {
+            installed: true,
+            version: parseCodexVersion(combined),
+            status: "error",
+            auth: { status: "unknown" },
+            message: appServerError,
+        } satisfies CodexStatusProbeResult;
+    })).pipe(
+        Effect.timeoutOrElse({
+            duration: VERSION_PROBE_TIMEOUT,
+            orElse: () => Effect.succeed(failed(`Timed out probing '${binaryPath} --version'.`)),
+        }),
+        Effect.catch((error) => Effect.succeed(failed(`'${binaryPath} --version' failed: ${error.message}`))),
+    );
+}
+
+function codexPlanLabel(planType: string): string {
+    switch (planType) {
+        case "free": return "ChatGPT Free Subscription";
+        case "go": return "ChatGPT Go Subscription";
+        case "plus": return "ChatGPT Plus Subscription";
+        case "pro": return "ChatGPT Pro 200 Subscription";
+        case "prolite": return "ChatGPT Pro 100 Subscription";
+        case "promax": return "ChatGPT Pro 500 Subscription";
+        case "self_serve_business_prolite": return "ChatGPT Business Premium Subscription";
+        case "team":
+        case "self_serve_business_usage_based":
+        case "business": return "ChatGPT Business Subscription";
+        case "ent26":
+        case "enterprise_cbp_automation":
+        case "enterprise_cbp_usage_based":
+        case "enterprise": return "ChatGPT Enterprise Subscription";
+        case "edu":
+        case "edu_plus":
+        case "edu_pro": return "ChatGPT Edu Subscription";
+        default: return "ChatGPT Subscription";
+    }
+}
+
+function mapCodexAccount({ account, requiresOpenaiAuth }: V2GetAccountResponse): ServerProviderAuth {
+    if (account == null) {
+        return { status: requiresOpenaiAuth ? "unauthenticated" : "unknown" };
+    }
+    switch (account.type) {
+        case "chatgpt":
+            return {
+                status: "authenticated",
+                type: "chatgpt",
+                ...(account.email ? { email: account.email } : {}),
+                label: codexPlanLabel(account.planType),
+            };
+        case "apiKey":
+            return { status: "authenticated", type: "apiKey", label: "OpenAI API Key" };
+        case "amazonBedrock":
+            return { status: "authenticated", type: "amazonBedrock", label: "Amazon Bedrock" };
+    }
+}
+
+const probeModelSchema = Schema.Struct({
+    model: Schema.String.check(Schema.isMinLength(1)),
+    displayName: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    isDefault: Schema.optionalKey(Schema.Boolean),
+    defaultReasoningEffort: Schema.optionalKey(Schema.String),
+    supportedReasoningEfforts: Schema.optionalKey(Schema.Array(V2ModelListResponse__ReasoningEffortOption)),
+});
+
+const decodeModelPage = Schema.decodeUnknownEffect(Schema.Struct({
+    data: Schema.Array(probeModelSchema),
+    nextCursor: Schema.optionalKey(Schema.NullOr(Schema.String)),
+}));
+const decodeProbeInitialize = Schema.decodeUnknownEffect(Schema.Struct({
+    userAgent: Schema.String,
+    codexHome: Schema.optionalKey(Schema.String),
+}));
+const decodeAccount = Schema.decodeUnknownEffect(V2GetAccountResponse);
+
+function mapCodexModel(model: typeof probeModelSchema.Type): ServerProviderModel {
+    const efforts = model.supportedReasoningEfforts ?? [];
+    const defaultEffort = model.defaultReasoningEffort;
+    return {
+        slug: model.model,
+        name: model.displayName?.trim() || model.model,
+        isCustom: false,
+        ...(model.isDefault ? { isDefault: true } : {}),
+        capabilities: efforts.length === 0 ? null : {
+            optionDescriptors: [{
+                id: "reasoningEffort",
+                label: "Reasoning",
+                type: "select",
+                role: "reasoning",
+                options: efforts.map(({ reasoningEffort, description }) => ({
+                    id: reasoningEffort,
+                    label: reasoningEffort === "xhigh"
+                        ? "Extra High"
+                        : reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1),
+                    description,
+                    ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
+                })),
+                ...(defaultEffort ? { currentValue: defaultEffort } : {}),
+            }],
+        },
+    };
+}
+
+function readCodexModels(client: CodexAppServerClient) {
+    return Effect.gen(function* () {
+        const models: ServerProviderModel[] = [];
+        const seenCursors = new Set<string>();
+        let cursor: string | undefined;
+        // shortcut: caps catalogs at 20 pages; revisit if supported catalogs outgrow this bound.
+        for (let page = 0; page < MAX_MODEL_PAGES; page++) {
+            const response = yield* client.request("model/list", cursor ? { cursor } : {}).pipe(
+                Effect.flatMap(decodeModelPage),
+            );
+            for (const model of response.data) {
+                models.push(mapCodexModel(model));
+            }
+            if (!response.nextCursor) return models;
+            if (seenCursors.has(response.nextCursor)) {
+                return yield* Effect.fail(new Error("Codex model/list repeated a pagination cursor."));
+            }
+            cursor = response.nextCursor;
+            seenCursors.add(cursor);
+        }
+        return yield* Effect.fail(new Error(`Codex model/list exceeded ${MAX_MODEL_PAGES} pages.`));
+    });
+}
+
 function makeDefaultCodexStatusProbe(
-    spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
+    spawner: CreateCodexDriverOptions["spawner"],
+    clientInfo?: CreateCodexDriverOptions["clientInfo"],
 ): (input: CodexStatusProbeInput) => Effect.Effect<CodexStatusProbeResult> {
-    return ({ settings, env }) => {
-        const binaryPath = settings.binaryPath.length > 0 ? settings.binaryPath : "codex";
-        const childEnv: Record<string, string | undefined> = {
-            ...process.env,
-            ...env,
-            ...(settings.homePath.length > 0 ? { CODEX_HOME: settings.homePath } : {} )
-        };
-        const command = ChildProcess.make(binaryPath, ["--version"], {
-            env: childEnv,
-            extendEnv: false,
-            forceKillAfter: "1 second",
-        });
-
-        return Effect.scoped(
-            Effect.gen(function* () {
-                const handle = yield* spawner.spawn(command);
-                const [stdout, stderr, exitCode] = yield* Effect.all(
-                    [readStreamText(handle.stdout), readStreamText(handle.stderr), handle.exitCode],
-                    { concurrency: "unbounded" }
+    return ({ settings, env, host }) => {
+        const clientOptions = buildCodexClientOptions(settings, env, host.paths.cwd);
+        return Effect.scoped(Effect.gen(function* () {
+            const { client, initialize, account } = yield* Effect.gen(function* () {
+                const client = yield* makeCodexAppServerClient(clientOptions).pipe(
+                    Effect.mapError((error) => new Error(
+                        `Failed to start Codex app-server${error.cause instanceof Error ? `: ${error.cause.message}` : "."}`,
+                    )),
                 );
-
-                const combined = `${stdout}\n${stderr}`.trim();
-                if (exitCode !== 0) {
-                    return {
-                        installed: false,
-                        version: null,
-                        status: "error" as const,
-                        auth: { status: "unknown" as const },
-                        message:
-                        combined.length > 0
-                            ? `'${binaryPath} --version' exited with code ${exitCode}: ${combined}`
-                            : `'${binaryPath} --version' exited with code ${exitCode}.`,
-                    } satisfies CodexStatusProbeResult;
-                }
-                const version = parseCodexVersion(combined);
-                return {
-                    installed: true,
-                    version,
-                    status: "ready" as const,
-                    auth: { status: "unknown" as const },
-                } satisfies CodexStatusProbeResult;
-            }),
-        ).pipe(
-            Effect.timeoutOrElse({
-                duration: VERSION_PROBE_TIMEOUT,
-                orElse: () => 
-                    Effect.succeed<CodexStatusProbeResult>({
-                        installed: false,
-                        version: null,
-                        status: "error",
-                        auth: { status: "unknown" },
-                        message: `Timed out probing '${binaryPath} --version'.`,
-                    })
-            }),
-            Effect.catch((error) => 
-                Effect.succeed<CodexStatusProbeResult>({
-                    installed: false,
-                    version: null,
-                    status: "error",
-                    auth: { status: "unknown" },
-                    message: error.message,
+                const initialize = yield* initializeCodexClient(client, clientInfo).pipe(
+                    Effect.flatMap(decodeProbeInitialize),
+                    Effect.mapError((error) => new Error(`initialize: ${error.message}`)),
+                );
+                const account = yield* client.request("account/read", {}).pipe(
+                    Effect.flatMap(decodeAccount),
+                    Effect.mapError((error) => new Error(`account/read: ${error.message}`)),
+                );
+                return { client, initialize, account };
+            }).pipe(
+                Effect.timeoutOrElse({
+                    duration: ACCOUNT_PROBE_TIMEOUT,
+                    orElse: () => Effect.fail(new Error(
+                        `Timed out after ${ACCOUNT_PROBE_TIMEOUT} starting Codex app-server and reading account status.`,
+                    )),
                 }),
-            ),
+            );
+
+            const version = initialize.userAgent.match(/\/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/)?.[1]
+                ?? parseCodexVersion(initialize.userAgent);
+            const auth = mapCodexAccount(account);
+            const base = { installed: true, version, auth } as const;
+
+            if (auth.status === "unauthenticated") {
+                const home = initialize.codexHome || resolveRuntimePaths(settings, env).homePath;
+                return {
+                    ...base,
+                    status: "error",
+                    models: [],
+                    message: `Codex is not authenticated. Run 'codex login' with CODEX_HOME set to "${home}".`,
+                } satisfies CodexStatusProbeResult;
+            }
+
+            return yield* readCodexModels(client).pipe(
+                Effect.timeoutOrElse({
+                    duration: MODEL_PROBE_TIMEOUT,
+                    orElse: () => Effect.fail(new Error(`Timed out after ${MODEL_PROBE_TIMEOUT}.`)),
+                }),
+                Effect.match({
+                    onSuccess: (models): CodexStatusProbeResult => ({ ...base, status: "ready", models }),
+                    onFailure: (error): CodexStatusProbeResult => ({
+                        ...base,
+                        status: "warning",
+                        models: [],
+                        message: `Failed to read the Codex model list (model/list): ${error.message}`,
+                    }),
+                }),
+            );
+        })).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.catch((error) => probeCodexVersion(
+                spawner,
+                clientOptions.binaryPath,
+                clientOptions.env,
+                error.message,
+            )),
         );
     };
 }
@@ -455,6 +621,8 @@ function makeManagedCodexSnapshot(options: {
                         version: result.version,
                         status: result.status,
                         auth:
+                        result.auth.status === "authenticated" && current.auth.status === "authenticated" &&
+                        result.auth.type === current.auth.type &&
                         result.auth.label === undefined && current.auth.label !== undefined
                             ? { ...result.auth, label: current.auth.label }
                             : result.auth,
@@ -507,7 +675,7 @@ export function createCodexDriver(
     options: CreateCodexDriverOptions,
 ): ProviderDriver<CodexSettings> {
     const probeStatus = options.probeStatus ?? 
-    makeDefaultCodexStatusProbe(options.spawner);
+    makeDefaultCodexStatusProbe(options.spawner, options.clientInfo);
 
     return {
         driverKind: CODEX_DRIVER_KIND,

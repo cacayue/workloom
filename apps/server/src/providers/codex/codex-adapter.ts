@@ -42,11 +42,8 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { randomUUID } from "node:crypto";
 
-import {
-  makeCodexAppServerClient,
-  type CodexAppServerClient,
-  type CodexAppServerClientOptions,
-} from "./app-server-client.ts";
+import { makeCodexAppServerClient, type CodexAppServerClient } from "./app-server-client.ts";
+import { buildCodexClientOptions, initializeCodexClient } from "./_internal/launch.ts";
 import type { CodexAppServerError } from "./errors.ts";
 import {
   isUnknownServerNotification,
@@ -183,99 +180,6 @@ function extractReasoningEffort(selection: ModelSelection): string | undefined {
     (option) => option.id === "reasoningEffort" || option.id === "effort",
   );
   return typeof entry?.value === "string" ? entry.value : undefined;
-}
-
-function tokenizeLaunchArgs(raw: string): readonly string[] {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return [];
-  }
-  const tokens: Array<string> = [];
-  let current = "";
-  let quote: "'" | '"' | undefined;
-  let escaping = false;
-
-  for (const ch of trimmed) {
-    if (escaping) {
-      current += ch;
-      escaping = false;
-      continue;
-    }
-    if (ch === "\\" && quote !== "'") {
-      escaping = true;
-      continue;
-    }
-    if (quote !== undefined) {
-      if (ch === quote) {
-        quote = undefined;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = "";
-      }
-      continue;
-    }
-    current += ch;
-  }
-
-  if (current.length > 0) {
-    tokens.push(current);
-  }
-  return tokens;
-}
-
-function buildClientOptions(
-  options: CreateCodexAdapterOptions,
-  cwd: string,
-): CodexAppServerClientOptions {
-  const env: Record<string, string | undefined> = {
-    ...process.env,
-    ...options.env,
-    ...(options.settings.homePath.length > 0
-      ? { CODEX_HOME: options.settings.homePath }
-      : {}),
-  };
-  const launchArgs = tokenizeLaunchArgs(options.settings.launchArgs);
-
-  return {
-    ...(options.settings.binaryPath.length > 0
-      ? { binaryPath: options.settings.binaryPath }
-      : {}),
-    ...(launchArgs.length > 0 ? { args: launchArgs } : {}),
-    cwd,
-    env,
-    extendEnv: false,
-  };
-}
-
-function initializeSessionClient(
-  client: CodexAppServerClient,
-  clientInfo?: CreateCodexAdapterOptions["clientInfo"],
-): Effect.Effect<void, ProviderSessionError> {
-  return client
-    .request("initialize", {
-      clientInfo: clientInfo ?? {
-        name: "workloom",
-        title: "Workloom",
-        version: "0.1.0",
-      },
-      capabilities: {
-        experimentalApi: true,
-      },
-    })
-    .pipe(
-      Effect.andThen(client.notify("initialized")),
-      Effect.mapError((error) => toProviderSessionError(error)),
-    );
 }
 
 function mapApprovalDecision(
@@ -1332,14 +1236,16 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     Effect.gen(function* () {
       const providerSessionId: ProviderSessionId = `codex:${randomUUID()}`;
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
-      const clientOptions = buildClientOptions(options, openInput.policy.cwd);
+      const clientOptions = buildCodexClientOptions(options.settings, options.env, openInput.policy.cwd);
 
       const client = yield* makeCodexAppServerClient(clientOptions).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, options.spawner),
         Effect.mapError((error) => toProviderSessionError(error)),
       );
 
-      yield* initializeSessionClient(client, options.clientInfo);
+      yield* initializeCodexClient(client, options.clientInfo).pipe(
+        Effect.mapError((error) => toProviderSessionError(error)),
+      );
 
       return yield* makeSessionRuntime({
         instanceId: options.instanceId,
