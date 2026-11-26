@@ -3,6 +3,7 @@
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
 ## 当前记录
+- [ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界](0008-host-dual-sqlite-and-layer-boundaries.md)：细化 ADR 0007 的 SQLite 存储边界，明确 `host-state.db` / `knowledge-index.db` 物理双库、Layer 装配、无跨模块 UOW 与 `thread_events` 同步分界。
 - [ADR 0007：分离知识可见性与业务效力，采用原生会话历史](0007-knowledge-and-native-session-ownership.md)：修订 ADR 0003 的无审批边界，细化 ADR 0002 的 D3 恢复来源。
 - [ADR 0006：在同一 Thread 内选择阶段动作](0006-thread-stage-actions.md)：修订 ADR 0002 的 D2；可选流程和执行授权保持不变。
 - [ADR 0005：Design 工作台采用代码即画布、Storybook 与 DesignLinter](0005-code-as-canvas.md)：以项目契约贯通探索、工程设计与交付。
