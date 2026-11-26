@@ -22,7 +22,7 @@ before creating one. Read the selected Issue body and relevant comments before
 starting delivery. Record the goal, scope, non-goals, acceptance criteria,
 current state and next action. Use native relationships and Project fields
 only when applicable. Do not require a separate management repository, a
-Project, or the 66Cafe verification handoff. Apply the guide's read-only exception.
+Project, or the Workloom verification handoff. Apply the guide's read-only exception.
 
 ## Separate management-repository route
 
@@ -44,7 +44,7 @@ state. Never hard-code a worktree name as a workflow rule.
 Read before acting:
 
 1. Root and nearest `AGENTS.md` files.
-2. `docs2/handbook/workflows/github-issue-reference.md`.
+2. [Workloom Issue 驱动开发](../../../../docs/handbook/workflows/issue-driven-development.md).
 3. The management repository's `docs/workflows/issue-metadata.md` and the
    matching Issue template.
 4. The full current Issue body, relevant comments, native relationships, and
