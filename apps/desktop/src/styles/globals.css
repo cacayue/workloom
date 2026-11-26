@@ -15,7 +15,9 @@
   :focus-visible { outline: 1.5px solid var(--text-secondary); outline-offset: 1px; }
 }
 
-.font-mono-code { @apply font-mono tabular-nums; }
+@utility font-mono-code {
+  @apply font-mono tabular-nums;
+}
 
 @keyframes quietPulse {
   0%, 100% { opacity: 1; }

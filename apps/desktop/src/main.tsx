@@ -1,12 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createQueryClient } from "./api/query-client.ts";
+import { createQueryClient } from "@/api/query-client.ts";
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@/styles/globals.css'
-import './index.css'
 import { RouterProvider } from '@tanstack/react-router'
-import { TooltipProvider } from './components/ui/tooltip'
-import { router } from './router'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { router } from '@/router'
 
 const client = createQueryClient();
 

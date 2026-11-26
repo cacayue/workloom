@@ -1,3 +1,6 @@
+import { ProviderDetailSurface } from "@/features/providers/provider-detail-surface";
+import { providersQueryOptions } from "@/api/query-options";
+import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { Layers, Activity, Settings, Sun, Moon, PanelRight, X } from "lucide-react";
@@ -5,11 +8,13 @@ import { useUiStore } from "@/stores/ui-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { Kbd } from "../ui/kbd";
-import { HostOverview, HostStatus } from "./host-overview";
+import { HostStatus } from "./host-overview";
 import { ResizeHandle } from "./resize-handle";
 import { SettingsDialog } from "./settings-dialog";
 
 function RightSurfacePane() {
+  const id = useUiStore(s => s.selectedProviderId);
+  const { data: selected } = useQuery({ ...providersQueryOptions(), select: data => data.providers.some(p => p.instanceId === id) });
   const rightSurfaceOpen = useUiStore((s) => s.rightSurfaceOpen);
   const rightSurfaceWidth = useUiStore((s) => s.rightSurfaceWidth);
   const setRightSurfaceOpen = useUiStore((s) => s.setRightSurfaceOpen);
@@ -21,11 +26,11 @@ function RightSurfacePane() {
   return (
     <aside
       style={{ width: rightSurfaceWidth }}
-      className="relative flex min-h-0 shrink-0 flex-col border-l border-hairline bg-surface"
+      className="max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10 max-w-full md:relative flex min-h-0 shrink-0 flex-col border-l border-hairline bg-surface"
     >
       <ResizeHandle />
       <header className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-3">
-        <h2 className="flex-1 text-xs font-semibold">运行概览</h2>
+        <h2 className="flex-1 text-xs font-semibold">{selected ? "Provider 详情" : "运行概览"}</h2>
         <Kbd>⌘\</Kbd>
         <Tooltip content="关闭面板" side="bottom">
           <Button size="iconSm" aria-label="关闭面板" onClick={() => setRightSurfaceOpen(false)}>
@@ -34,7 +39,7 @@ function RightSurfacePane() {
         </Tooltip>
       </header>
       <div className="overflow-auto p-3">
-        <HostOverview />
+        <ProviderDetailSurface />
       </div>
     </aside>
   );
@@ -122,7 +127,7 @@ export function WorkbenchShell() {
             </Tooltip>
           </div>
         </header>
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
           <div ref={content} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto bg-canvas">
             <Outlet />
           </div>
