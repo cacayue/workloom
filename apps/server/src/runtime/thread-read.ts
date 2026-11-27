@@ -3,7 +3,7 @@ import type { ThreadReadStore } from "./runtime-ports.ts";
 
 export function createThreadRead<T>(
   store: ThreadReadStore,
-  readHistory?: (binding: ThreadProviderBinding) => Promise<T | null>,
+  readHistory?: (binding: ThreadProviderBinding, threadId: ThreadId) => Promise<T | null>,
 ) {
   return {
     list: store.list,
@@ -14,7 +14,7 @@ export function createThreadRead<T>(
       if (!includeHistory) return { ...snapshot, history: null };
       const history = await Promise.all(snapshot.bindings.map(async binding => {
         try {
-          const value = await readHistory?.(binding);
+          const value = await readHistory?.(binding, threadId);
           if (value != null) return { binding, status: "available" as const, value };
           return { binding, status: "unavailable" as const, message: "Native history unavailable" };
         } catch (error) {

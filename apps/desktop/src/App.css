@@ -327,3 +327,7 @@
   background: var(--status-error-bg);
   color: var(--status-error-text);
 }
+
+.conversation { margin-block: 1rem; overflow-wrap: anywhere; }
+.conversation textarea { display: block; width: 100%; min-height: 5rem; box-sizing: border-box; margin-block: .5rem; font: inherit; }
+.conversation pre, .conversation section p { white-space: pre-wrap; }

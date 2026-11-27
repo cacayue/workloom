@@ -13,7 +13,7 @@ type Options<E, R> = Omit<RunExecutorOptions, "store"> &
 
 export function startRuntimeHost<E = never, R = never>(options: Options<E, R>) {
   return Effect.gen(function* () {
-    const { execution: store, commands, threads: readStore, reconciliation: reconciliationStore } = yield* RuntimeStores;
+    const { createThread, execution: store, commands, threads: readStore, reconciliation: reconciliationStore } = yield* RuntimeStores;
     const threadRead = createThreadRead(readStore, options.readHistory);
     const now = options.now ?? (() => new Date().toISOString());
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
@@ -47,7 +47,7 @@ export function startRuntimeHost<E = never, R = never>(options: Options<E, R>) {
       }
     }).pipe(Effect.forever, Effect.forkScoped);
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
-    return { threadRead, reconciliation, async sendMessage(command: Parameters<typeof send>[0]) {
+    return { createThread: (title: string | null) => { requireOpen(); return createThread(title, now()); }, threadRead, reconciliation, async sendMessage(command: Parameters<typeof send>[0]) {
       requireOpen();
       const result = await send(command);
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);

@@ -112,6 +112,7 @@ export interface ReconciliationStore {
 }
 
 export interface RuntimeStores {
+  createThread: (title: string | null, at: IsoDateTime) => ThreadSummary;
   commands: SendCommandStore;
   execution: RuntimeExecutionStore;
   threads: ThreadReadStore;

@@ -1,3 +1,4 @@
+import { Threads } from "./features/thread/Threads.tsx";
 import type { ServerProvider } from "@workloom/contracts";
 import { useEffect, useState } from "react";
 import "./App.css";
@@ -253,6 +254,8 @@ function App() {
           {isRefreshing ? "正在重新检测…" : "重新检测"}
         </button>
       </header>
+
+      <Threads />
 
       <section className="providers-section" aria-label="Providers">
         <div className="section-heading">
