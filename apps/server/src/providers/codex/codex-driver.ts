@@ -579,7 +579,7 @@ function makeManagedCodexSnapshot(options: {
             Deferred.succeed(closedSignal, undefined).pipe(Effect.asVoid),
         );
 
-        const refresh: ManagedServerProvider['refresh'] = Semaphore.withPermit(
+        const refreshSnapshot = Semaphore.withPermit(
             refreshLock,
             Effect.gen(function* () {
                 if (!options.effectiveEnabled) {
@@ -608,8 +608,6 @@ function makeManagedCodexSnapshot(options: {
                     host: options.host,
                 });
 
-                yield* Ref.set(awaitingFirstCheck, false);
-
                 return yield* SubscriptionRef.updateAndGet(snapshotRef, (current) => 
                       buildServerProviderSnapshot({
                         input: options.input,
@@ -630,8 +628,12 @@ function makeManagedCodexSnapshot(options: {
                         ...(result.message === undefined ? {} : { message: result.message }),
                         ...(current.usageLimits === undefined ? {} : { usageLimits: current.usageLimits }),
                     }),
-                )
+                ).pipe(Effect.tap(() => Ref.set(awaitingFirstCheck, false)));
             })
+        );
+        const ensureFirstCheck = yield* Effect.cached(refreshSnapshot);
+        const refresh = Ref.get(awaitingFirstCheck).pipe(
+            Effect.flatMap((pending) => pending ? ensureFirstCheck : refreshSnapshot),
         );
 
         const applyUsageLimits: ManagedServerProvider['applyUsageLimits'] = (update) => {
@@ -655,13 +657,14 @@ function makeManagedCodexSnapshot(options: {
                 instanceId: options.input.instanceId,
             });
             if (shouldProbe) {
-                yield* refresh.pipe(Effect.asVoid, Effect.forkScoped);
+                yield* Effect.forkScoped(ensureFirstCheck);
             }
         }
 
         return {
             getSnapshot: SubscriptionRef.get(snapshotRef),
             isAwaitingFirstCheck: Ref.get(awaitingFirstCheck),
+            ensureFirstCheck,
             refresh,
             streamChanges: SubscriptionRef.changes(snapshotRef).pipe(
                 Stream.interruptWhen(Deferred.await(closedSignal)),
