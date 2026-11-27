@@ -137,17 +137,17 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 每个里程碑在前序能力上形成可独立验收的增量，不等待下一阶段即可使用。每阶段都用已验收的 Workloom 能力开发下一阶段（Dogfooding），并留下真实任务与证据；不因自用成功自动替代产品验收。这里维护交付范围，不复制 Issue 的实时状态。
 
-01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。
+01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题（Orca Dark / T3 Light）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [workloom.html](../../ui-design/workloom.html) 核验，不以临时调试壳替代结单；未上线空间入口保持隐藏，按台阶逐级挂载。
 
 | 体验台阶 | 用户可体验闭环终点 | 消费的架构小节 | 延后边界 |
 | --- | --- | --- | --- |
-| M1.1 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | [01 启动](01-technology-stack.md#前后端分离不等于安装复杂)、[02 恢复](02-runtime-and-providers.md#执行与恢复契约) | 项目绑定、取消留 M1.2 |
-| M1.2 | 绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约) | Pi 与工具留 M1.3 |
-| M1.3 | 用 Pi 完成回合，在工作台读回终端与文件结果 | [02 多驱动](02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
-| M2.1 | 在三栏面板读写文档，以中文检索找回正文并核对反链 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 画像与图谱留 M2.2 |
+| M1.1 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | [01 启动](01-technology-stack.md#前后端分离不等于安装复杂)、[02 恢复](02-runtime-and-providers.md#执行与恢复契约) | 项目绑定、取消与设计稿工作台重构留 M1.2 |
+| M1.2 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer（隐藏未上线空间入口，聚焦对话）；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约)、[DESIGN.md](../../ui-design/DESIGN.md) | Pi、工具时间轴与底部终端留 M1.3；知识库/待办/PR/画布入口暂隐藏 |
+| M1.3 | 用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果 | [02 多驱动](02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
+| M2.1 | 点亮领域知识库入口，在三栏面板读写文档，以中文检索找回正文并核对反链 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 画像与图谱留 M2.2 |
 | M2.2 | 查看带来源的项目画像，从 Graphify 关系定位源码 | [03 Bootstrap](03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[06 图谱接入验收](06-code-intelligence.md#接入验收) | 不引入向量检索 |
-| M3.1 | 启用插件后按需走研发阶段，在目标清单派发、待我处理中验收 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
-| M4.1 | 从设计批注定位修改，以快照和浏览器证据完成人工验收 | [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界)、[03 验收视图](03-workbench-and-tools.md#测试与验收视图) | [04 多人协作](04-collaboration.md#个人--局域网)留在 M5 |
+| M3.1 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
+| M4.1 | 点亮顶部 `[对话 \| 画布]` 分屏与组件抽屉，从设计批注定位修改，以快照和浏览器证据完成人工验收 | [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界)、[03 验收视图](03-workbench-and-tools.md#测试与验收视图) | [04 多人协作](04-collaboration.md#个人--局域网)留在 M5 |
 
 | 里程碑 | 交付范围 | 独立验收与 Dogfooding | 本阶段不做 |
 | --- | --- | --- | --- |
@@ -169,6 +169,7 @@ M1 的“一键启动”不自动安装系统依赖或代办 Provider 登录；�
 | 阶段 | 现有任务 | 合同边界 |
 | --- | --- | --- |
 | M1.1 | [#5 本机运行](https://github.com/cacayue/workloom/issues/5)、[#22 脚手架](https://github.com/cacayue/workloom/issues/22) | #5 仅按首跑三项实机闭环人工结单；[#43 桌面基座](https://github.com/cacayue/workloom/issues/43)提供前端基础；#22 仅覆盖启动与 Host/页面连通，不含真实 Provider、持久恢复或工具，不能代表 M1 完成 |
+| M1.2 | [#54 工作台外壳](https://github.com/cacayue/workloom/issues/54)、[#55 项目/槽位/取消](https://github.com/cacayue/workloom/issues/55)、[#56 统一对话与 Composer](https://github.com/cacayue/workloom/issues/56) | #54（前端工作台外壳）与 #55（后端项目/槽位/取消/标题）可并行；#56 承接端到端对话页重构与实机验收，须在深浅双主题下对照设计稿验收；本阶段隐藏未上线空间入口，聚焦当前对话 |
 | M2 | [#6 个人知识](https://github.com/cacayue/workloom/issues/6)、[#8 代码图谱](https://github.com/cacayue/workloom/issues/8) | #6 覆盖中文检索、反链和重建；#8 仍要求明确使用场景，再验收单仓只读 CLI 与源码定位 |
 | M3 | [#7 个人项目](https://github.com/cacayue/workloom/issues/7) | 已有合同覆盖 Issue/Thread 关联；插件、研发门禁和 worktree 的实施范围仍需在实施时补齐 |
 | M4 | [#2 已接受设计](https://github.com/cacayue/workloom/issues/2) | 仅作设计输入，不作为产品实现证据；实现任务待安排 |
