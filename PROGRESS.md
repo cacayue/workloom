@@ -1,6 +1,6 @@
 ---
 type: dashboard
-milestone: M1.1
+milestone: M1.2
 updated_at: 2026-11-27
 ---
 
@@ -16,14 +16,14 @@ M1.1 已达成闭环，下一步准备展开 M1.2（项目与 Worktree 槽位安
 
 ## 本地现场
 
-分支：`dev` · dev：`9e49fa4d` · 工作树：`MyAgent (dev)`、`t3-bad296b9-e3be2984dd67ebae (detached HEAD)`
+分支：`docs/m1-1-closeout` · dev：`9e49fa4d` · 工作树：`MyAgent (docs/m1-1-closeout)`、`t3-bad296b9-e3be2984dd67ebae (detached HEAD)`
 
 计划：活动 0 · 归档 5
 
 
-## M2: 知识检索与代码图谱
+## M1.2: 项目与 Worktree 安全对话及中断
 
-总进度：0 / 2 已关闭
+总进度：0 / 0 已关闭
 
 ### Step 1 · 基础代码架构（track:foundation）
 
@@ -55,9 +55,9 @@ M1.1 已达成闭环，下一步准备展开 M1.2（项目与 Worktree 槽位安
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 0/0"] --> A["M2 · 0/2"]
-  E["核心体验链路 0/0"] --> A
-  A --> B["M1.2"] --> C["M1.3"] --> D["M2"] --> G["M3"]
+  F["基础代码架构 0/0"] --> S_M1_2
+  E["核心体验链路 0/0"] --> S_M1_2
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 0/0"] --> S_M1_3["M1.3"] --> S_M2["M2"] --> S_M3["M3"]
 ```
 
 开放事项：Governance 2 · state:parked 3
