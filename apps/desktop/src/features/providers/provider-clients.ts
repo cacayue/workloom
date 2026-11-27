@@ -1,48 +1,8 @@
 import type { ProviderDriverKind } from "@workloom/contracts";
 
-
-
-interface ProviderEnvironmentField {
-  readonly name: string;
-  readonly label: string;
-  readonly description?: string;
-  readonly placeholder?: string;
-  readonly sensitive?: boolean;
-}
-
-interface ProviderIcon {
-  readonly viewBox: string;
-  readonly fill: { readonly light: string; readonly dark: string };
-  readonly paths: ReadonlyArray<{
-    readonly d: string;
-    readonly fillRule?: "evenodd" | "nonzero";
-    readonly fill?: { readonly light: string; readonly dark: string };
-    readonly gradient?: ProviderIconGradient;
-  }>;
-}
-
-interface ProviderIconGradient {
-  readonly x1: number;
-  readonly y1: number;
-  readonly x2: number;
-  readonly y2: number;
-  readonly stops: ReadonlyArray<{ readonly offset: number; readonly color: string }>;
-}
-
-
 interface ProviderClientDefinition {
   readonly driverKind: ProviderDriverKind;
   readonly label: string;
-  readonly icon?: ProviderIcon;
-  /** Model-name family prefixes the provider's own icon already shows, e.g. "Claude ". */
-  readonly modelFamilies?: ReadonlyArray<string>;
-  readonly environmentFields?: ReadonlyArray<ProviderEnvironmentField>;
-  readonly hasDefaultInstance?: boolean;
-  readonly badgeLabel?: string;
-  /** `false` lists the provider under Add provider's "Show more" instead of up front. */
-  readonly featured?: boolean;
-  /** ACP Registry entries for this same agent, left out of Add provider's Registry list. */
-  readonly acpRegistryAgentIds?: ReadonlyArray<string>;
 }
 
 interface ProviderClientRegistry {
@@ -51,7 +11,6 @@ interface ProviderClientRegistry {
     driverKind: ProviderDriverKind | undefined,
   ) => ProviderClientDefinition | undefined;
 }
-
 
 function makeProviderClientRegistry(
   definitions: ReadonlyArray<ProviderClientDefinition>,
@@ -73,7 +32,5 @@ export const providerClients = makeProviderClientRegistry([
   {
     driverKind: "codex",
     label: "Codex",
-    modelFamilies: ["GPT-", "GPT "],
-    acpRegistryAgentIds: ["codex-acp"],
   },
 ]);

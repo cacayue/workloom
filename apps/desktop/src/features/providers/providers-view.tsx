@@ -1,9 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProvidersListResponse, ServerProvider } from "@workloom/contracts";
+import { useQuery } from "@tanstack/react-query";
+import type { ServerProvider } from "@workloom/contracts";
 import { RefreshCw } from "lucide-react";
 import { getApiErrorMessage } from "@/api/error-message";
-import { refreshProviders } from "@/features/providers/api/requests";
-import { providersQueryKey, providersQueryOptions } from "@/features/providers/api/queries";
+import { providersQueryOptions, useRefreshProviders } from "@/features/providers/api/queries";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -81,17 +80,8 @@ function ProviderCard({ provider: p }: { readonly provider: ServerProvider }) {
 }
 
 export function ProvidersView() {
-  const client = useQueryClient();
   const list = useQuery(providersQueryOptions());
-  const refresh = useMutation({
-    mutationFn: () => refreshProviders(),
-    onSuccess: (data) => {
-      client.setQueryData<ProvidersListResponse>(providersQueryKey, data);
-      refresh.reset();
-    },
-  });
-
-  const refreshErrorActive = refresh.isError && refresh.failureCount > 0 && (list.dataUpdatedAt <= refresh.submittedAt);
+  const { refresh, refreshErrorActive } = useRefreshProviders(list.dataUpdatedAt);
   const error = refreshErrorActive ? refresh.error : list.error;
 
   return (
