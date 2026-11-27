@@ -1,5 +1,6 @@
 import { readdirSync, existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join, relative, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const read = p => readFileSync(p, 'utf8')
@@ -26,6 +27,31 @@ const testOrganizationGuide = 'test-organization-and-testkits'
 function fail(dir, code, fix, guide) {
   console.error(dir, code, fix, '— pnpm guidance retrieve', guide)
   process.exitCode = 1
+}
+// Use the desktop compiler so TSX, comments and strings follow the same grammar as the app.
+const ts = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('typescript')
+function checkDesktopImports(p, root) {
+  const [layer, feature] = relative(root, p).split(sep)
+  const tree = ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
+  function visit(node) {
+    const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
+      : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined
+    if (spec && ts.isStringLiteralLike(spec)) {
+      const id = spec.text
+      const path = id.startsWith('@/') ? join(root, id.slice(2))
+        : /^\.{1,2}(?:\/|$)/.test(id) ? join(dirname(p), id) : undefined
+      if (path) {
+        const [target, sub] = relative(root, path).split(sep)
+        const workbench = target === 'components' && sub === 'workbench'
+        const forbidden = (layer === 'api' && ['features', 'components', 'stores'].includes(target))
+          || (layer === 'features' && (workbench || (target === 'features' && sub !== feature)))
+          || (layer === 'components' && feature === 'ui' && (workbench || ['features', 'api', 'stores'].includes(target)))
+        if (forbidden) fail(p, 'C11', `移除逆向依赖 ${id}；业务组合放在 components/workbench，由上层传入数据与回调`, 'package-dag-and-ssot')
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
 }
 for (const dir of dirs) {
   const pkg = manifest(dir)
@@ -54,6 +80,7 @@ for (const dir of dirs) {
     }
     for (const file of files) {
       const p = join(path, file.name)
+      if (dir === 'apps/desktop' && /\.tsx?$/.test(file.name)) checkDesktopImports(p, srcRoot)
       if (checkSharedNames && path === srcRoot && file.name !== 'index.ts') {
         fail(p, 'C8', `${name}/src 根目录除 index.ts 外不得平铺文件，请放入领域子目录`, 'monorepo-package-exports')
       }

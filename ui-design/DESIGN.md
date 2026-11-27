@@ -197,6 +197,8 @@
 
 ### 6.5 桌面端组件开发与样式归属
 
+桌面端依赖方向为 `components/workbench → features/* → api/`。不同 feature 互不引用，由工作台组合；`components/ui` 不读取业务数据或工作台状态。`pnpm run check:conventions` 的 C11 强制检查这些边界。
+
 新增界面时，先在[基础组件目录](../apps/desktop/src/components/ui/)查找已有控件。按改动应该影响的范围选择落点。
 
 | 影响范围 | 维护位置 | 示例 |
