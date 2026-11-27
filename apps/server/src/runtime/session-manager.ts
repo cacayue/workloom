@@ -1,10 +1,11 @@
-import type { AttemptId, ProviderSessionId, ProviderThreadId, RunId, ThreadId } from "@workloom/contracts";
+import type { AttemptId, ProviderSessionId, ProviderThreadId, RunId, ThreadId, ThreadProviderBinding } from "@workloom/contracts";
 import {
   ProviderSessionError,
   type ProviderAdapter,
   type ProviderOpenSessionInput,
   type ProviderSessionEvent,
   type ProviderSessionRuntime,
+  type ProviderThreadSnapshot,
 } from "@workloom/provider-core";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -63,6 +64,10 @@ export interface ProviderSessionManagerShape {
     attemptId: AttemptId,
     target?: Pick<CancelTarget, "runId" | "providerSessionId" | "providerThreadId">,
   ) => Effect.Effect<ProviderSessionRuntime, ProviderSessionError>;
+
+  readonly readLiveHistory: (
+    threadId: ThreadId, binding: ThreadProviderBinding,
+  ) => Effect.Effect<ProviderThreadSnapshot | null, ProviderSessionError>;
 
   // 主动回收与 Host 停机。
   readonly closeSession: (
@@ -235,7 +240,9 @@ function prepareEntry(
     }
 
     if (current.runtime.instanceId !== adapter.instanceId) {
-      return yield* fail("INSTANCE_MISMATCH", "不能用另一实例恢复当前原生对话");
+      state.entries.delete(threadId);
+      yield* Scope.close(current.scope, Exit.succeed(undefined));
+      return yield* openEntry(state, input, input.providerThreadId);
     }
     if (input.providerThreadId !== undefined && input.providerThreadId !== current.providerThreadId) {
       return yield* fail("THREAD_MISMATCH", "请求恢复的原生对话与当前连接不一");
@@ -409,6 +416,15 @@ export function makeProviderSessionManager(
     acquireForAttempt: (input) => acquireForAttempt(state, input),
     getActiveForControl: (threadId, attemptId, target) =>
       getActiveForControl(state, threadId, attemptId, target),
+    readLiveHistory: (threadId, binding) => Semaphore.withPermit(
+      lockFor(state, threadId),
+      Effect.suspend(() => {
+        const entry = state.entries.get(threadId);
+        return entry?.runtime.instanceId === binding.instanceId && entry.providerThreadId === binding.providerThreadId
+          ? entry.runtime.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })
+          : Effect.succeed(null);
+      }),
+    ),
     closeSession: (threadId) => closeSession(state, threadId),
     closeAll: closeAll(state),
   };

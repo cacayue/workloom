@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { dispatchLossSchema } from "./attempt.ts";
 
@@ -8,10 +9,11 @@ export const sendCommandBodySchema = z.object({
   commandId: nonBlank,
   // The receipt fingerprints the original prompt, including whitespace.
   prompt: nonBlank,
+  selection: modelSelectionSchema.exactOptional(),
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt"> & { threadId: string }>;
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection"> & { threadId: string }>;
 
 export interface SendCommandInput extends SendCommandPayload {
   /** Authorization scope; the Host must check it before receipt lookup. */

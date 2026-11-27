@@ -1,0 +1,184 @@
+import { Collapsible } from "@base-ui/react/collapsible";
+import { ChevronRight } from "lucide-react";
+import { Fragment, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import type { Attempt, Run, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { getApiErrorMessage } from "@/api/error-message";
+import { StatusDot } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { threads } from "./api";
+
+const runLabels = { queued: "排队中", running: "运行中", succeeded: "已完成", failed: "运行失败", cancelled: "已取消" } as const;
+const nativeLabels = { completed: "已完成", interrupted: "已中断", cancelled: "已取消", failed: "运行失败" } as const;
+const lossLabels = { ackLost: "未收到启动回执", streamLost: "运行连接已中断", hostRestart: "Host 已重启" } as const;
+const dateTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" });
+
+function attemptLabel(attempt: Attempt) {
+  if (attempt.native.kind === "terminal") return nativeLabels[attempt.native.outcome];
+  if (attempt.release) return "已人工解除";
+  if (attempt.dispatch.kind === "notSent") return "未派发";
+  if (attempt.dispatch.kind === "rejected") return "派发被拒绝";
+  if (attempt.dispatch.loss) return lossLabels[attempt.dispatch.loss.reason];
+  if (attempt.cancellation?.delivery === "rejected") return "停止被拒绝";
+  if (attempt.cancellation?.delivery === "unconfirmed") return "停止未确认";
+  return attempt.native.kind === "identified" ? "已启动" : "等待启动回执";
+}
+
+function runElapsed(run: Run) {
+  if (!("finishedAt" in run) || !run.startedAt) return null;
+  const seconds = Math.max(0, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000));
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+function RunRow({ run, attempts, stopping, needsReview }: {
+  run: Run; attempts: readonly Attempt[]; stopping: boolean; needsReview: boolean;
+}) {
+  const label = needsReview ? "待核对" : stopping ? "中断中" : runLabels[run.status];
+  const elapsed = runElapsed(run);
+  const context = run.firstContext;
+  return (
+    <Collapsible.Root>
+      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left font-mono-code text-[11.5px] text-secondary hover:text-primary">
+        <StatusDot tone={needsReview ? "amber" : run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
+        <span>{elapsed ? `Worked for ${elapsed} · ` : ""}{label}</span>
+        <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
+        <p>Run <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{dateTime.format(new Date(run.createdAt))}</time></p>
+        {context && <p>{context.selection.instanceId} · {context.selection.model}
+          {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
+        {context?.checkout && <p>{context.checkout.root}</p>}
+        {run.status === "failed" && !needsReview && <p className="text-danger">{run.error.message}</p>}
+        {attempts.map(attempt => <p key={attempt.id}>
+          Attempt <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt)}
+        </p>)}
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+}
+
+function MessageBody({ text }: { text: string }) {
+  return <div className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
+    [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
+    [&_h1]:text-lg [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5
+    [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5
+    [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-subtle [&_pre]:p-2.5 [&_pre_code]:px-0
+    [&_table]:block [&_table]:overflow-x-auto [&_:is(th,td)]:border [&_:is(th,td)]:border-hairline [&_:is(th,td)]:px-2">
+    <Markdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{text}</Markdown>
+  </div>;
+}
+
+type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { instance: string };
+
+function renderMessage({ messageId, instance, role, text }: DisplayMessage) {
+  return <div key={`${instance}:${messageId}`} className="space-y-1.5">
+    <p className="font-mono-code text-[11px] text-secondary">{role === "user" ? "You" : instance}</p>
+    <MessageBody text={text} />
+  </div>;
+}
+
+export function ConversationStream({ snapshot, projectName, isStopping, pendingMessage }: {
+  snapshot: ThreadSnapshotWithHistory;
+  projectName: string | undefined;
+  isStopping: (run: Run) => boolean;
+  pendingMessage: { runId: string; text: string } | undefined;
+}) {
+  const { thread, runs, attempts, history } = snapshot;
+  const runsByTurn = new Map<string, string>();
+  const attemptsByRun = new Map<string, Attempt[]>();
+  const turnKey = (instance: string, turn: string) => `${instance}\0${turn}`;
+  for (const attempt of attempts) {
+    const group = attemptsByRun.get(attempt.runId);
+    if (group) group.push(attempt);
+    else attemptsByRun.set(attempt.runId, [attempt]);
+    if (attempt.native.kind !== "unobserved") runsByTurn.set(turnKey(attempt.instanceId, attempt.native.turnId), attempt.runId);
+  }
+
+  const messagesByRun = new Map<string, DisplayMessage[]>();
+  const withoutRun: DisplayMessage[] = [];
+  for (const entry of history ?? []) {
+    if (entry.status !== "available") continue;
+    const instance = entry.binding.instanceId;
+    for (const message of entry.value.messages) {
+      const runId = runsByTurn.get(turnKey(instance, message.providerTurnId));
+      const item = { ...message, instance };
+      if (!runId) withoutRun.push(item);
+      else {
+        const group = messagesByRun.get(runId);
+        if (group) group.push(item);
+        else messagesByRun.set(runId, [item]);
+      }
+    }
+  }
+
+  const renderPending = (message: NonNullable<typeof pendingMessage>) =>
+    renderMessage({ instance: "", messageId: message.runId, role: "user", text: message.text });
+  return <>
+    {!pendingMessage && !withoutRun.length && !runs.length && !history?.some(entry => entry.status === "unavailable") && (
+      <h1 className="pt-14 text-center text-xl font-semibold tracking-tight">
+        {projectName ? `在 ${projectName} 中要做什么？` : "有什么可以帮忙？"}
+      </h1>
+    )}
+    {history?.map(entry => entry.status === "unavailable" && (
+      <Banner key={entry.binding.instanceId} tone="amber" role="alert">{entry.binding.instanceId} 的历史暂不可读：{entry.message}</Banner>
+    ))}
+    {withoutRun.map(renderMessage)}
+    {runs.map(run => {
+      const messages = messagesByRun.get(run.id) ?? [];
+      const firstReply = messages.findIndex(message => message.role === "assistant");
+      const split = firstReply < 0 ? messages.length : firstReply;
+      return <Fragment key={run.id}>
+        {messages.slice(0, split).map(renderMessage)}
+        {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && renderPending(pendingMessage)}
+        <RunRow run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
+          needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />
+        {messages.slice(split).map(renderMessage)}
+      </Fragment>;
+    })}
+    {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && renderPending(pendingMessage)}
+  </>;
+}
+
+export function Reconciliation({ id, block, onReleased }: {
+  id: string;
+  block: Extract<NonNullable<ThreadSnapshotWithHistory["thread"]["block"]>, { kind: "needsReconciliation" }>;
+  onReleased: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function release() {
+    setPending(true);
+    setError("");
+    try {
+      await threads.release(id, block.attemptId);
+      setOpen(false);
+      onReleased();
+    } catch (error) {
+      setError(getApiErrorMessage(error, "解除失败"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <aside className="space-y-2 rounded-lg border border-hairline bg-surface p-3" aria-label="派发待核对">
+      <h2 className="flex items-center gap-2 text-[13px] font-semibold"><StatusDot tone="amber" />派发待核对</h2>
+      <p className="text-[12px] text-secondary">{lossLabels[block.loss.reason]}。原回合可能仍在运行；核对前，不能发送新消息。</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono-code text-[11px] text-secondary">Run {block.runId}</p>
+        <Button size="sm" variant="outline" aria-haspopup="dialog" onClick={() => { setError(""); setOpen(true); }}>人工解除…</Button>
+      </div>
+      <Dialog title="确认人工解除" description="解除后可以发送新消息，但不会停止或重试原回合。请先核对原回合，避免重复执行。"
+        open={open} onOpenChange={value => { if (!pending) setOpen(value); }}>
+        {error && <Banner role="alert" tone="danger">{error}</Banner>}
+        <div className="flex justify-end">
+          <Button variant="outline" disabled={pending} onClick={() => void release()}>{pending ? "正在解除…" : "确认解除"}</Button>
+        </div>
+      </Dialog>
+    </aside>
+  );
+}

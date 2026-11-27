@@ -9,6 +9,7 @@ export const RUNTIME_MODES = [
 
 export type RuntimeMode = (typeof RUNTIME_MODES)[number];
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
+export const THREAD_RUNTIME_MODE = "read-only";
 
 const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {
   "read-only": -1,

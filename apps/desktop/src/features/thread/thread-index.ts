@@ -1,13 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
-import { threads } from "./api";
+import { projectsQuery, slotsQuery, threads } from "./api";
 
 export interface ThreadContext {
-  thread: ThreadSummary;
+  projectName: string;
   branch: string | null;
-  providers: string[];
+  providers?: string[];
 }
 
 export function threadTitle(thread?: ThreadSummary) {
@@ -35,7 +35,8 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
 
 export function useThreadIndex(onCreated: (id: string) => void) {
   const client = useQueryClient();
-  const [contexts, setContexts] = useState<Record<string, ThreadContext>>({});
+  const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "bindings" | "runs">>>({});
+  const { data: projects = [] } = useQuery(projectsQuery());
   const list = useQuery({
     queryKey: listKey,
     queryFn: async ({ signal }) => {
@@ -53,26 +54,43 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     },
   });
 
-  const recordSnapshot = useCallback((snapshot: ThreadSnapshotWithHistory) => {
-    const { thread, bindings, runs } = snapshot;
-    const context = runs.findLast(run => run.firstContext)?.firstContext;
-    const providers = bindings.map(binding => binding.instanceId);
-    if (context && !providers.includes(context.selection.instanceId)) providers.push(context.selection.instanceId);
-    setContexts(current => ({ ...current, [thread.id]: { thread, branch: context?.checkout?.branch ?? null, providers } }));
-    if (thread.block || client.getQueryData<ThreadSummary[]>(listKey)?.find(row => row.id === thread.id)?.block) {
-      void client.invalidateQueries({ queryKey: listKey });
-    }
+  const recordThread = useCallback((thread: ThreadSummary) => {
+    client.setQueryData<ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
   }, [client]);
 
+  const recordSnapshot = useCallback((snapshot: ThreadSnapshotWithHistory) => {
+    const { thread, bindings, runs } = snapshot;
+    setSnapshots(current => ({ ...current, [thread.id]: { bindings, runs } }));
+    recordThread(thread);
+  }, [recordThread]);
+
   const rows = list.data ?? [];
+  const projectsById = new Map(projects.map(project => [project.id, project]));
+  const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
+  const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
+  const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
+  const contexts: Record<string, ThreadContext> = {};
+  for (const row of rows) {
+    const snapshot = snapshots[row.id];
+    const firstContext = snapshot?.runs.findLast(({ firstContext }) =>
+      firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
+    const providers = snapshot && [...new Set([
+      ...snapshot.bindings.map(binding => binding.instanceId),
+      ...snapshot.runs.flatMap(run => run.firstContext ? [run.firstContext.selection.instanceId] : []),
+    ])];
+    const slot = row.projectId ? byProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
+    contexts[row.id] = {
+      projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "自由对话",
+      branch: slot?.git?.branch ?? firstContext?.checkout?.branch ?? null,
+      ...(providers && { providers }),
+    };
+  }
   return {
     rows,
-    byId: new Map([
-      ...Object.values(contexts).map(({ thread }) => [thread.id, thread] as const),
-      ...rows.map(row => [row.id, row] as const),
-    ]),
+    byId: new Map(rows.map(row => [row.id, row])),
     contexts,
     recordSnapshot,
+    recordThread,
     loading: list.isPending,
     error: list.error ? getApiErrorMessage(list.error, "读取对话失败") : null,
     create: useCallback(() => mutate(), [mutate]),

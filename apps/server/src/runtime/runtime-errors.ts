@@ -6,6 +6,7 @@ const errors = {
   "WorktreeSlot:AlreadyRegistered": [409, "该槽位目录已登记。"],
   "Runtime:WorktreeUnavailable": [409, "项目或槽位已不可用，请重新选择。"],
   "Runtime:ThreadBindingChanged": [409, "线程的项目或槽位已变更，请核对后重试。"],
+  "Runtime:ModelUnavailable": [409, "所选 Provider、模型或模型选项已不可用，请重新选择。"],
   "Runtime:RunNotCancellable": [409, "当前没有可中断的运行回合。"],
   "Runtime:CancelRejected": [409, "Provider 拒绝了中断请求。"],
   "Runtime:CancelUnconfirmed": [409, "尚不能确认中断请求是否送达。"],

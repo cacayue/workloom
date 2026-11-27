@@ -25,9 +25,9 @@ function ThreadCard({ thread, context, active, open }: {
   open: (id: string) => void;
 }) {
   const title = threadTitle(thread);
-  const project = thread.projectId ?? "自由对话";
-  const branch = context?.branch ?? thread.worktreeId;
-  const providers = context?.providers.join(" · ");
+  const project = context?.projectName ?? "自由对话";
+  const branch = context?.branch;
+  const providers = context?.providers?.join(" · ");
   const status = threadStatus(thread);
   const ProjectIcon = thread.projectId ? Folder : MessageSquare;
 
@@ -53,10 +53,10 @@ function ThreadCard({ thread, context, active, open }: {
       <span className="flex min-w-0 items-center justify-between gap-1.5 font-mono-code text-[11px]/4 text-secondary">
         <span className="flex min-w-0 items-center gap-1" title={branch ?? undefined}>
           {branch && <GitBranch className="shrink-0" aria-hidden="true" />}
-          <span className="truncate">{context?.branch ?? (thread.worktreeId ? `槽位 ${thread.worktreeId}` : thread.projectId ? "分支未知" : "无分支")}</span>
+          <span className="truncate">{branch ?? (thread.worktreeId ? "Worktree 分支未知" : thread.projectId ? "项目目录" : "无分支")}</span>
         </span>
         <span className="max-w-[50%] truncate rounded-sm bg-canvas px-1" title={providers || undefined}>
-          {providers || (context ? "未绑定" : "Provider 未知")}
+          {providers || (context?.providers ? "未绑定" : "Provider 未知")}
         </span>
       </span>
     </Button>
@@ -97,7 +97,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
     const context = index.contexts[row.id];
-    const matches = [threadTitle(row), row.projectId ?? "自由对话", row.worktreeId, context?.branch, ...context?.providers ?? []]
+    const matches = [threadTitle(row), context?.projectName, context?.branch, ...context?.providers ?? []]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.block) working.push(row);
@@ -112,7 +112,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
   const groups = new Map<string, ThreadSummary[]>();
   if (groupByProject) {
     for (const row of regular) {
-      const project = row.projectId ?? "自由对话";
+      const project = row.projectId ?? "";
       const group = groups.get(project);
       if (group) group.push(row);
       else groups.set(project, [row]);
@@ -157,7 +157,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
         {index.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{index.error}</p>}
         {groupByProject ? [...groups].map(([project, rows]) => (
           <section key={project} className="space-y-1 pb-2" aria-label={project}>
-            <h2 className="truncate px-2 text-[11px] font-medium text-secondary">{project}</h2>
+            <h2 className="truncate px-2 text-[11px] font-medium text-secondary">{rows[0] && index.contexts[rows[0].id]?.projectName}</h2>
             {rows.map(card)}
           </section>
         )) : regular.map(card)}

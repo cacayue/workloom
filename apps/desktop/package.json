@@ -14,6 +14,10 @@
     "@base-ui/react": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/jetbrains-mono": "catalog:",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
+    "@orpc/tanstack-query": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@workloom/contracts": "workspace:*",
@@ -22,12 +26,10 @@
     "lucide-react": "catalog:",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
     "tailwind-merge": "catalog:",
-    "zustand": "catalog:",
-    "@orpc/client": "catalog:",
-    "@orpc/tanstack-query": "catalog:",
-    "@orpc/openapi-client": "catalog:",
-    "@orpc/contract": "catalog:"
+    "zustand": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",

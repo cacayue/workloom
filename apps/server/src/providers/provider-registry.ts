@@ -1,9 +1,12 @@
-import type {
-  FirstExecutionContext, ModelSelection, ProviderInstanceConfig, ProviderInstanceId, ThreadId, ThreadProviderBinding,
+import {
+  THREAD_RUNTIME_MODE,
+  type FirstExecutionContext, type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
+  type SendCommandInput, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import type { ProviderInstance } from "@workloom/provider-core";
 import { Context, Effect, Fiber, Layer } from "effect";
 import { RunExecutorError } from "../runtime/run-executor.ts";
+import { RuntimeError } from "../runtime/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
 type Options = {
@@ -43,7 +46,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
       }
     }
 
-    const policy = { cwd, runtimeMode: "read-only", interactionMode: "default" } as const;
+    const policy = { cwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const selectionFor = (instance: ProviderInstance) => Effect.gen(function* () {
       const firstCheck = firstChecks.get(instance.instanceId);
@@ -65,7 +68,24 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveFirstExecutionContext(): Promise<FirstExecutionContext> {
+      async resolveFirstExecutionContext({ selection: requested }: SendCommandInput): Promise<FirstExecutionContext> {
+        if (requested) {
+          const instance = findEnabled(requested.instanceId);
+          const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
+          if (!instance) throw unavailable();
+          const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
+          const model = snapshot.models.find(model => model.slug === requested.model);
+          if (!model || !snapshot.installed || snapshot.status !== "ready") throw unavailable();
+          const seen = new Set<string>();
+          for (const { id, value } of requested.options ?? []) {
+            const descriptor = model.capabilities?.optionDescriptors?.find(option => option.id === id);
+            if (!descriptor || seen.has(id) || !(descriptor.type === "select"
+              ? descriptor.options.some(choice => choice.id === value)
+              : typeof value === "boolean")) throw unavailable();
+            seen.add(id);
+          }
+          return { projectId: null, worktreeId: null, checkout: null, selection: requested, policy };
+        }
         const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
         const instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")
           ?? instances.find(i => i.enabled);
