@@ -4,12 +4,12 @@ issue: 5
 milestone: M1.1
 track: flow
 code_status: merged
-verify_status: pending-e2e
+verify_status: verified
 prs: [44]
 updated_at: 2026-11-27
 created_at: 2026-11-26
 task_type: 架构实施
-status: in-progress
+status: archived
 ---
 
 # Host 持久化、消息受理与原生回合回读

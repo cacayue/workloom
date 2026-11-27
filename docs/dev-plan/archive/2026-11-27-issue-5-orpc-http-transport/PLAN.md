@@ -14,7 +14,7 @@ status: archived
 
 # oRPC HTTP 接口层与跨端协议契约重构
 
-所属 [Issue #5](https://github.com/cacayue/workloom/issues/5)。架构依据：[ADR 0009](../../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) 与 [ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)；与同 Issue 下持久化计划[Host 持久化、消息受理与原生回合回读](../../active/2026-11-26-issue-5-runtime-persistence/PLAN.md)正交衔接，承接并收敛其切片 `08` 暴露的 HTTP 路由与桌面消费层。编制基线：分支 `issue-5-local-runtime`，`HEAD: 05433e6f`。
+所属 [Issue #5](https://github.com/cacayue/workloom/issues/5)。架构依据：[ADR 0009](../../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) 与 [ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)；与同 Issue 下持久化计划[Host 持久化、消息受理与原生回合回读](../2026-11-26-issue-5-runtime-persistence/PLAN.md)正交衔接，承接并收敛其切片 `08` 暴露的 HTTP 路由与桌面消费层。编制基线：分支 `issue-5-local-runtime`，`HEAD: 05433e6f`。
 
 ## 目标、授权与边界
 
