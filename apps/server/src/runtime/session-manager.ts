@@ -14,7 +14,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { isDeepStrictEqual } from "node:util";
 
-export type AcquireInput = ProviderOpenSessionInput & {
+type AcquireInput = ProviderOpenSessionInput & {
   readonly adapter: ProviderAdapter;
   readonly threadId: ThreadId;
   readonly runId: RunId;

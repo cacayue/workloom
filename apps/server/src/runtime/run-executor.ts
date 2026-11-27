@@ -37,7 +37,7 @@ import {
 
 const MAX_COMPLETED_ATTEMPTS = 1024;
 
-export type RunExecutorErrorCode =
+type RunExecutorErrorCode =
   | "Runtime:ProviderNotFound"
   | "Runtime:SessionBusy"
   | "Runtime:AttemptNotActive"
@@ -59,7 +59,7 @@ export class RunExecutorError extends Error {
   }
 }
 
-export interface DispatchRunInput {
+interface DispatchRunInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly prompt: string;
@@ -69,7 +69,7 @@ export interface DispatchRunInput {
   readonly attemptId?: AttemptId;
 }
 
-export interface DispatchRunResult {
+interface DispatchRunResult {
   readonly runId: RunId;
   readonly attemptId: AttemptId;
   readonly providerSessionId: ProviderSessionId;

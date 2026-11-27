@@ -21,7 +21,7 @@ const ACCOUNT_PROBE_TIMEOUT = "10 seconds";
 const MODEL_PROBE_TIMEOUT = "8 seconds";
 const MAX_MODEL_PAGES = 20;
 
-export interface CodexStatusProbeInput {
+interface CodexStatusProbeInput {
     readonly instanceId: ProviderInstanceId;
     readonly settings: CodexSettings;
     readonly env: Readonly<Record<string,string>>;

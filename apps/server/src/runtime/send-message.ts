@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore } from "./runtime-ports.ts";
 
-export function computeSendPayloadFingerprint({ threadId, prompt }: SendCommandPayload): string {
+function computeSendPayloadFingerprint({ threadId, prompt }: SendCommandPayload): string {
   return createHash("sha256").update(JSON.stringify([threadId, prompt])).digest("hex");
 }
 
