@@ -1,6 +1,12 @@
 # Workloom 活动技能目录
 
-按[任务索引](SKILLS_INDEX.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。
+按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。
+
+## root-router
+
+| Skill | 用途 | 入口 |
+| --- | --- | --- |
+| `workloom-guide` | Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks. | [入口](workloom-guide/SKILL.md) |
 
 ## workloom
 
@@ -10,7 +16,8 @@
 | `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
 | `workloom-frontend` | Workloom 客户端界面、路由、状态与内容编辑的实现、审查和排障。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
-| `workloom-test` | 为 Workloom 交付测试用例、协议回放、浏览器验证和独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
+| `workloom-test` | 仅在任务合同或用户明确授权编写、补全或修改测试时，为 Workloom 交付测试用例、协议回放、浏览器验证和独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
+| `workloom-toolchain` | Workloom 前端、Host 与共享包的工程工具链。新增工作区包、跨包导入、调整依赖版本或 TSConfig、排查 TypeScript 错误、编辑器与 CI 检查范围不一致时使用。 | [入口](workloom/workloom-toolchain/SKILL.md) |
 
 ## delivery-operations
 
@@ -20,7 +27,7 @@
 | `development-handoff` | "根据当前 Issue、已确认计划与源码证据，生成或更新交给其他 Agent 的开发执行提示词。用于开发接手、同范围会话恢复和阻塞交接；生成提示词本身不派发实施。" | [入口](delivery-operations/development-handoff/SKILL.md) |
 | `gh` | Patterns for invoking the GitHub CLI (gh) from agents. Covers structured output, pagination, repo targeting, search vs list, gh api fallback. | [入口](delivery-operations/gh/SKILL.md) |
 | `git-commit-pr-writer` | Generates conventional commit messages and PR title/body from git diff or changed files; suggests split commits, testing notes, and risks. | [入口](delivery-operations/git-commit-pr-writer/SKILL.md) |
-| `github-issue-first-delivery` | Establish or recover the GitHub management Issue before a Feature, Bug, or Task creates repository artifacts, delegates implementation, commits, pushes, or opens a PR/MR. Use whenever a user asks to build, change, fix, refactor, plan delivery, create sub-issues, update implementation progress, or close a tracked work item in this repository, even when they do not explicitly say “Issue”. | [入口](delivery-operations/github-issue-first-delivery/SKILL.md) |
+| `github-issue-first-delivery` | Use for authorized GitHub Issue operations and for binding repository changes or delegated implementation to an existing task. Route discussion and proposed task splits to chat. Route requests to run existing builds or tests to the corresponding verification workflow. | [入口](delivery-operations/github-issue-first-delivery/SKILL.md) |
 | `pi-agent-cli` | Run native Pi CLI with optional bounded roles for coding, debugging, analysis, evidence collection, review, and interactive tasks. Use when the user asks Pi to perform or continue work, adopt a named or file-based role, or use native Pi model, tool, session, skill, extension, and project options. | [入口](delivery-operations/pi-agent-cli/SKILL.md) |
 | `safe-file-write` | 用于写入长文档、长代码、多行配置时，防止 write 工具 JSON 参数截断。适用于生成 markdown、Vue SFC、JSON、YAML、计划文档等场景。 | [入口](delivery-operations/safe-file-write/SKILL.md) |
 | `worktree-management` | 盘点、复用或按授权创建 Git worktree。用于确认任务工作区、基线、归属和未提交改动；实际清理使用独立 Skill。 | [入口](delivery-operations/worktree-management/SKILL.md) |
@@ -31,7 +38,9 @@
 | --- | --- | --- |
 | `qiushi::arming-thought` | 求是方法论的入口与总原则。在每次新的顶层会话开始时加载一次，用「实事求是」约束全部判断，并只在明确适用时把任务路由到对应的方法论 skill；被派遣执行单一具体任务的子 agent 直接跳过。 English: Entry point and governing principle of the Qiushi methodology. Load once at the start of a top-level session to enforce "seek truth from facts" and route to a downstream skill only when it clearly helps. Delegated sub-agents on narrow tasks should skip it. | [入口](thinking-and-planning/arming-thought/SKILL.md) |
 | `qiushi::contradiction-analysis` | 矛盾分析法：把复杂问题拆成若干对立面，找出规定其他矛盾的主要矛盾及其主要方面，判定对抗性 / 非对抗性，并据此选择处理方式。当问题头绪多、多个因素互相牵制、优先级不清、根因不明、反复修不好、trade-off 说不清时触发；直接执行类任务或用户已定方案时不触发。 English: Contradiction analysis. Decompose a tangled problem into opposing forces, isolate the principal contradiction and its dominant side, classify it as antagonistic or non-antagonistic, and choose the response accordingly. Trigger on unclear priorities, unknown root causes, recurring failures, or trade-offs that resist explanation; skip for direct execution or when the user has already chosen the solution. | [入口](thinking-and-planning/contradiction-analysis/SKILL.md) |
+| `mattpocock::domain-modeling` | Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR. | [入口](thinking-and-planning/domain-modeling/SKILL.md) |
 | `mattpocock::grill-with-docs` | A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go. | [入口](thinking-and-planning/grill-with-docs/SKILL.md) |
+| `mattpocock::grilling` | Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases. | [入口](thinking-and-planning/grilling/SKILL.md) |
 | `qiushi::investigation-first` | 调查研究：在下判断、做决策、给建议之前，先用第一手材料弄清现状，产出「事实 / 推断 / 未知」三栏调查结论。当上下文不完整、证据薄弱、领域陌生、用户说"先别动手"、或你发现自己在凭印象作答时触发；已充分调查后的执行阶段不要重复触发。 English: Investigate before judging. Gather firsthand facts and produce a fact / inference / unknown ledger before any recommendation. Trigger when context is incomplete, evidence is thin, the domain is unfamiliar, the user says "look first", or you notice yourself answering from impression; skip when investigation is already done and the task is pure execution. | [入口](thinking-and-planning/investigation-first/SKILL.md) |
 | `qiushi::overall-planning` | 统筹兼顾：当多个目标、指标或利益方相互制约、优化一项会伤害另一项时，识别全部辩证关系对，检查片面性，为每对关系定出当前阶段的侧重与底线，评估系统性影响，并设失衡预警。触发信号包括 trade-off、目标冲突、速度 vs 质量、短期 vs 长期、"顾此失彼"；只有单一目标、用户已定取舍、或属硬性二选一时不触发。 English: Overall planning. When several goals, metrics, or stakeholders constrain each other and optimizing one harms another, map every dialectical pair, check for one-sidedness, set the current emphasis and floor for each pair, assess system-wide effects, and define imbalance alarms. Triggers include trade-offs, goal conflicts, speed vs quality, short vs long term; skip for single-goal work, decisions the user already made, or hard either/or constraints. | [入口](thinking-and-planning/overall-planning/SKILL.md) |
 | `mattpocock::research` | Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent. | [入口](thinking-and-planning/research/SKILL.md) |

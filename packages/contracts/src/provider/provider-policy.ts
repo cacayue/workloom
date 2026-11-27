@@ -1,5 +1,6 @@
 
 export const RUNTIME_MODES = [
+  "read-only",
   "approval-required",
   "auto-accept-edits",
   "auto",
@@ -10,6 +11,7 @@ export type RuntimeMode = (typeof RUNTIME_MODES)[number];
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
 
 const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {
+  "read-only": -1,
   "approval-required": 0,
   "auto-accept-edits": 1,
   auto: 2,

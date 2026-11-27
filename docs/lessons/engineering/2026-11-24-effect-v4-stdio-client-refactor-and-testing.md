@@ -40,6 +40,6 @@
 ## 预防与恢复
 
 - **预防（已同步更新指引与参考）**：
-  - 已补充 [Vitest 定向测试参考](https://github.com/cacayue/workloom/blob/c894acf4e6dd3bb11a1dd86e4e0dc70d12b843ab/.agents/skills/workloom/workloom-toolchain/references/vitest.md) 与 [deterministic-tests 指引卡](../../../.agents/skills/workloom/guidance/engineering/deterministic-tests.md)，约定测试夹具按通道覆写/控制柄外露，以及 `it.effect` 虚拟时钟推进与超时防挂死规则。
+  - 已补充 [Vitest 定向测试参考](../../../.agents/skills/workloom/workloom-toolchain/references/vitest.md) 与 [deterministic-tests 指引卡](../../../.agents/skills/workloom/guidance/engineering/deterministic-tests.md)，约定测试夹具按通道覆写/控制柄外露，以及 `it.effect` 虚拟时钟推进与超时防挂死规则。
   - 若后续在 `apps/server` 新增第二家子进程协议客户端（如 Pi / ACP），再按复用情况决定是否抽象共享传输原语或补充框架指引卡。
 - **恢复**：若后续重构破坏 `Scope` finalizer 顺序、尾帧错误优先级或虚拟时钟推进，18 个内存与真实子进程回归测试会在 `pnpm --filter server run test` 中直接报错或超时失败，可按对应模块边界逐段定位。

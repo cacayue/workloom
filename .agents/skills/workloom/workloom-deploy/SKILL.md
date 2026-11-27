@@ -5,8 +5,9 @@ description: 为 Workloom 制定或执行已授权的环境部署、运行版本
 
 # Workloom 部署与恢复
 
-从目标 checkout 的清单、锁文件、脚本和 CI 配置确定命令。没有产品包或执行入口时，记录缺项，不借用参考项目命令。技术方向见[技术栈](../../../../docs/architecture/01-technology-stack.md)，授权与交付见[Issue 流程](../../../../docs/handbook/workflows/issue-driven-development.md)。
+动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve package-dag-and-ssot`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
 
+从[工程工具链的命令入口](../workloom-toolchain/references/checks.md)确认当前工作区脚本。技术方向见[技术栈](../../../../docs/architecture/01-technology-stack.md)，授权与交付见[Issue 流程](../../../../docs/handbook/workflows/issue-driven-development.md)。
 
 - 先确认目标环境、发布授权、当前运行版本、持久数据位置及恢复负责人。准备部署说明不等于获得执行部署权限。
 - 复用已有部署入口与安全凭据通道。数据库迁移前确认备份可恢复，并明确迁移失败与应用回退的兼容条件。

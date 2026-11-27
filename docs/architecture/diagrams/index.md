@@ -4,8 +4,20 @@ theme: paper
 title: Workloom 架构阅读目录
 subtitle: 文档 00–08 · 图 01–03 · 目标设计
 ---
-先读本机运行，再读个人版能力。专题编号保持稳定，多人协作最后阅读。
+面向 Agent 驱动的 ToB 单人/小团队交付。
+Agent 生产，人类做决策、批注与验收。
+先读本地运行与 Git 协作；多人实时服务后置。
 本页描述目标设计，产品能力尚未实现。
+
+画像驱动接入、Token 效率与新分期尚未绘入原图。
+Composer、源码/Diff 与文档预览的职责拆分，以及两层知识和规则 Diff 也待同步。
+图 01 保留旧的工作台入口。新入口是 Thread 内的阶段动作；项目管理改为左侧派发、右侧处理决策与验收。
+代码即画布、Storybook 与 DesignLinter 也待同步，原图不代表首版必选依赖。
+
+项目绑定、本次采用记录、候选与检查证据也尚未绘入。
+工作区与预览候选分开；证据适用性变化不改写历史结果。
+
+请结合[正文路线图](../README.md#分阶段交付路线图m1m4)与[图示待更新项](README.md#待更新项)阅读。
 
 ## A 从本机运行到多人协作
 
@@ -57,7 +69,7 @@ Markdown 保存当前正文，Git 保存提交历史。
 
 [架构 HTML](stack.html) · [深色 PNG](stack-dark.png) · [可编辑源](stack-draft.html) · [架构总览](../README.md)
 
-[源文件与更新方法](README.md) · [验证记录](../../work-items/issue-4/verification.md)
+[源文件与更新方法](README.md) · [本轮验证](../../work-items/issue-23/verification.md) · [原图验证](../../work-items/issue-4/verification.md)
 
 ```html
 <style>

@@ -21,7 +21,7 @@
 
 - [核心链路导读](startup-to-codex-turn-completion.md)：启动 → 对话 → 接收 Codex 流 → 收尾的代码位置与阅读顺序。
   含实体模型、事务边界、`run=waiting` 语义、易错点清单。
-- [provider-core 从实例配置到回合事件](provider-core-configuration-to-turn-events.md)覆盖会话主链路、状态刷新、辅助生成、后台续接及 46 个源码模块的职责。
+- [服务从进程入口到 RPC 就绪](process-entry-to-rpc-readiness.md) 详解启动入口、配置优先级、核心函数的入参与返回值、恢复与命令放行。
 
 ## 恢复本地源码
 
@@ -33,3 +33,4 @@ git -C "Reference/agent-runtimes/t3code" checkout --detach 90a098bb4b5f22bb9178f
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。
 本地修改不由提交号恢复；如需复现改动，另行保全原工作区。
 阅读入口不证明项目已安装、可运行或已被本项目采用。
+- [provider-core 从实例配置到回合事件](provider-core-configuration-to-turn-events.md)覆盖会话主链路、状态刷新、辅助生成、后台续接及 46 个源码模块的职责。

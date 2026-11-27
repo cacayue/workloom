@@ -5,15 +5,17 @@
 | 位置 | 职责 |
 | --- | --- |
 | README.md / AGENTS.md | 人的导航 / Agent 执行规则 |
+| apps/ | Workloom 应用入口及产品运行实现 |
+| packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
 | docs/product/ | 产品目标、稳定业务规则、使用说明 |
 | docs/architecture/ | 当前架构、模块、接口与数据流；目标架构明确标注 |
 | docs/decisions/ | 重要技术取舍、理由、后果、批准和替代关系 |
 | docs/rfcs/ | 跨模块、需独立评审的提案；普通讨论留原任务 |
 | docs/lessons/ | 产品、开发、测试和发布经验 |
 | docs/handbook/ | 已采用的流程和规范 |
-| docs/work-items/issue-N/ | 当前讨论稿、详细计划、评审与验证说明 |
-| ui-design/system/ | 共享视觉约定和设计资产 |
-| ui-design/features/功能名/ | 当前一套设计原件、预览、交互说明 |
+| docs/work-items/issue-N/ | 当前讨论稿、评审与验证说明 |
+| [docs/dev-plan/](../dev-plan/README.md) | 开发与重构实施计划 |
+| ui-design/ | 当前工作台的可交互原型、视觉与交互规范；从 README 进入 |
 | .agents/skills/ | 当前活动技能 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |
 | .agents/policies/ | 有明确消费者的机器策略 |
@@ -24,6 +26,6 @@
 | [Reference/](../../Reference/AGENTS.md) | 按领域登记第三方项目；只维护索引、catalog 和校验工具 |
 | [SourceProject/](../../SourceProject/AGENTS.md) | 工程参考库；原项目指令不自动启用 |
 
-源码、组件、tokens 和测试由未来选定的产品技术栈决定，源码维护实现真值。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
+源码是当前实现的事实来源。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
 
-[根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。文档、UI、Agent 资产、证据和参考子域只补局部规则。仅当子域（含未来产品源码目录 `apps/`、`packages/`）存在独立强约束且有真实资产时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。
+[根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。子域已有真实资产且存在独立强约束时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。共享包沿用根规则与工程规范，不因首次落地而单独建档。

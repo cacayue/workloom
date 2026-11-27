@@ -1,10 +1,19 @@
-# Workloom 后端资料索引
+# Workloom 工程与后端资料索引
 
 日常使用只读本地文件。上游链接供溯源和维护；不从 Skill 入口同步资料。
 
 ## 上游规范
 
 [上游规范资料包](standards/README.md)按后端职责汇总 TypeScript、Node.js、Effect、传输标准、SQLite、Agent 协议及工具与协作资料。各组来源、版本和许可见 [SOURCE.json](standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
+
+## 工程工具链
+
+工程约定以[Workloom 工程规范](../../../../docs/handbook/standards/engineering-and-writing.md#工程变更)为准。按目标包的清单、锁文件和 TSConfig 确认实际配置。工具语义查对应版本的官方文档，日常操作见[工具链专题](../workloom-toolchain/SKILL.md)。下表保留参考项目实例，供比较设计时查阅。
+
+| 场景 | 参考项目实例 | 在 Workloom 如何核对 |
+| --- | --- | --- |
+| 共享包无法按公开路径导入 | T3 Code 的[包入口](https://github.com/pingdotgg/t3code/blob/2d558c4dad/packages/contracts/package.json)和[依赖版本目录](https://github.com/pingdotgg/t3code/blob/2d558c4dad/pnpm-workspace.yaml) | 修改跨包引用后，检查真实消费包的依赖声明与类型检查结果。 |
+| 根检查遗漏目标环境 | Orca 的[按目标执行检查](https://github.com/stablyai/orca/blob/69f26c40c9a/AGENTS.md) | 入口变化时，按实际调用方验证 Node 加载或浏览器构建。 |
 
 ## Effect
 
@@ -29,7 +38,7 @@
 | [SQLite 日常开发](../workloom-host/references/sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](../workloom-host/references/sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
 | [Host 首跑范例](../workloom-host/references/host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
-| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | Workloom 架构、T3 采纳索引、仓内 pnpm / Vitest Skill |
+| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md)与对应协议规范。包管理和测试分别见仓内 [pnpm](../workloom-toolchain/references/pnpm.md) 和 [Vitest](../workloom-toolchain/references/vitest.md) 指引。 |
 
 ### Node.js 上游快照
 
@@ -48,3 +57,14 @@
 ## 更新资料
 
 任务明确更新资料时，先选定上游版本或提交，再比对所选材料。验证改动、相对链接和许可；同时提交资产与本索引。上游整仓留在参考区。使用阶段不依赖被 Git 忽略的克隆，也不执行上游脚本。
+
+## 下沉的上游阅读副本
+
+通用工具语法按需查阅；不注册为活动 Skill。antfu/skills 固定来源：`8886fe2d385d3644cbb47e46ae9cb1cf09307d3b`。
+
+- [pnpm](upstream/antfu/pnpm/upstream-SKILL.md)
+- [vite](upstream/antfu/vite/upstream-SKILL.md)
+- [vitest](upstream/antfu/vitest/upstream-SKILL.md)
+- [vue](upstream/antfu/vue/upstream-SKILL.md)
+- [tailwindcss](upstream/tailwindcss/upstream-SKILL.md)
+- [web-design-guidelines](upstream/web-design-guidelines/upstream-SKILL.md)

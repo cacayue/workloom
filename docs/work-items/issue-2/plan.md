@@ -8,8 +8,8 @@
 - 初版规范基线：`2010041a4b309f2fa00d841ef3e8d18f27fd14d2`。
 - 用户确认：通用三栏与 UI/UX 上下布局同时保留。
 - 草稿来源：本次对话截图与 `two-workspace-layouts.md`。
-- 维护位置：`ui-design/features/workbench/`。
-- 共享设计约定：`ui-design/system/DESIGN.md`。
+- 维护位置：[原工作台目录](https://github.com/cacayue/workloom/tree/22de57f60f8c624c01d1b9bf2799e5962be67de1/ui-design/features/workbench)。
+- 共享设计约定：[当时的设计约定](https://github.com/cacayue/workloom/blob/22de57f60f8c624c01d1b9bf2799e5962be67de1/ui-design/system/DESIGN.md)。
 - 消费方：后续设计评审与前端实现。当前无产品代码。
 
 ## 步骤

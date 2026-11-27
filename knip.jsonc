@@ -11,6 +11,17 @@
         "scripts/*.mjs"
       ]
     },
+    "apps/desktop": {
+      "entry": [
+        "src/main.tsx",
+        "src/styles/globals.css",
+        "vite.config.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "vite.config.ts"
+      ]
+    },
     "apps/server": {
       "entry": [
         "src/main.ts",
@@ -30,7 +41,10 @@
         "src/providers/codex/_generated/meta.gen.ts": ["exports"],
         "src/providers/codex/_generated/namespaces.gen.ts": ["files"],
         "src/providers/codex/_generated/schema.gen.ts": ["exports", "types"],
-        "src/providers/codex/codex-adapter.ts": ["files"]
+        "src/providers/codex/codex-adapter.ts": ["files"],
+        "src/providers/codex/codex-driver.ts": ["files"],
+        "src/runtime/session-manager.ts": ["files"],
+        "src/runtime/run-executor.ts": ["files"]
       }
     },
     "packages/*": {

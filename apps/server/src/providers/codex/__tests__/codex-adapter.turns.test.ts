@@ -596,4 +596,356 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
       }
     }),
   );
+
+  it.effect(
+    "does not reactivate a turn when turn/completed arrives before turn/start RPC response",
+    () =>
+      Effect.gen(function* () {
+        let turnStartCount = 0;
+        const harness = yield* makeFakeCodexHarness({
+          handlers: {
+            "turn/start": (_frame, ctx) =>
+              Effect.gen(function* () {
+                turnStartCount += 1;
+                if (turnStartCount === 1) {
+                  yield* ctx
+                    .sendJsonl({
+                      method: "turn/started",
+                      params: {
+                        threadId: "prov-thread-1",
+                        turn: { id: "prov-turn-early-done", status: "inProgress", items: [] },
+                      },
+                    })
+                    .pipe(Effect.ignore);
+                  yield* ctx
+                    .sendJsonl({
+                      method: "turn/completed",
+                      params: {
+                        threadId: "prov-thread-1",
+                        turn: { id: "prov-turn-early-done", status: "completed", items: [] },
+                      },
+                    })
+                    .pipe(Effect.ignore);
+                  return {
+                    kind: "result",
+                    value: {
+                      turn: { id: "prov-turn-early-done", status: "inProgress", items: [] },
+                    },
+                  } satisfies RpcHandlerResult;
+                }
+                return {
+                  kind: "result",
+                  value: {
+                    turn: { id: "prov-turn-fence", status: "inProgress", items: [] },
+                  },
+                } satisfies RpcHandlerResult;
+              }),
+          },
+        });
+
+        const runtime = yield* openReadySession(harness);
+        const provThreadId = yield* runtime.ensureThread({ threadId: "thread-early-done" });
+        yield* takeOutgoingRequest(harness, "thread/start");
+
+        const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+          items.some(
+            (e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-fence",
+          ),
+        ).pipe(Effect.forkChild);
+
+        const firstTurnId = yield* runtime.startTurn({
+          threadId: "thread-early-done",
+          providerThreadId: provThreadId,
+          runId: "run-early-done",
+          attemptId: "attempt-early-done",
+          prompt: "early completion",
+        });
+        yield* takeOutgoingRequest(harness, "turn/start");
+        expect(firstTurnId).toBe("prov-turn-early-done");
+
+        // Duplicate terminal and late delta after early completion must be ignored even after RPC returns.
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: "prov-turn-early-done", status: "completed", items: [] },
+          },
+        });
+        yield* harness.sendJsonl({
+          method: "item/agentMessage/delta",
+          params: {
+            threadId: provThreadId,
+            turnId: "prov-turn-early-done",
+            itemId: "msg-late",
+            delta: "should be ignored",
+          },
+        });
+
+        const fenceTurnId = yield* runtime.startTurn({
+          threadId: "thread-early-done",
+          providerThreadId: provThreadId,
+          runId: "run-fence",
+          attemptId: "attempt-fence",
+          prompt: "fence turn",
+        });
+        yield* takeOutgoingRequest(harness, "turn/start");
+        expect(fenceTurnId).toBe("prov-turn-fence");
+
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: "prov-turn-fence", status: "completed", items: [] },
+          },
+        });
+
+        const events = yield* withLiveTimeout(Fiber.join(collectedFiber), "early terminal fence");
+        const earlyStarted = events.filter(
+          (e) => e.type === "turn.started" && e.providerTurnId === "prov-turn-early-done",
+        );
+        const earlyTerminals = events.filter(
+          (e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-early-done",
+        );
+        const earlyMessages = events.filter(
+          (e) => e.type === "message.updated" && e.providerTurnId === "prov-turn-early-done",
+        );
+        expect(earlyStarted).toHaveLength(1);
+        expect(earlyTerminals).toHaveLength(1);
+        expect(earlyMessages).toHaveLength(0);
+      }),
+  );
+
+  it.effect(
+    "deduplicates repeated terminal notifications and ignores late turn events",
+    () =>
+      Effect.gen(function* () {
+        let turnIndex = 0;
+        const harness = yield* makeFakeCodexHarness({
+          handlers: {
+            "turn/start": () =>
+              Effect.sync(() => {
+                turnIndex += 1;
+                return {
+                  kind: "result",
+                  value: {
+                    turn: { id: `prov-turn-${turnIndex}`, status: "inProgress", items: [] },
+                  },
+                } satisfies RpcHandlerResult;
+              }),
+          },
+        });
+
+        const runtime = yield* openReadySession(harness);
+        const provThreadId = yield* runtime.ensureThread({ threadId: "thread-dup-term" });
+        yield* takeOutgoingRequest(harness, "thread/start");
+
+        const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+          items.some((e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-3"),
+        ).pipe(Effect.forkChild);
+
+        const turn1 = yield* runtime.startTurn({
+          threadId: "thread-dup-term",
+          providerThreadId: provThreadId,
+          runId: "run-1",
+          attemptId: "attempt-1",
+          prompt: "turn 1",
+        });
+        yield* takeOutgoingRequest(harness, "turn/start");
+
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: turn1, status: "completed", items: [] },
+          },
+        });
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: turn1, status: "completed", items: [] },
+          },
+        });
+        yield* harness.sendJsonl({
+          method: "error",
+          params: {
+            threadId: provThreadId,
+            turnId: turn1,
+            willRetry: false,
+            error: { message: "late error after completion" },
+          },
+        });
+        yield* harness.sendJsonl({
+          method: "item/agentMessage/delta",
+          params: {
+            threadId: provThreadId,
+            turnId: turn1,
+            itemId: "msg-1",
+            delta: "late delta",
+          },
+        });
+
+        const turn2 = yield* runtime.startTurn({
+          threadId: "thread-dup-term",
+          providerThreadId: provThreadId,
+          runId: "run-2",
+          attemptId: "attempt-2",
+          prompt: "turn 2",
+        });
+        yield* takeOutgoingRequest(harness, "turn/start");
+
+        yield* harness.sendJsonl({
+          method: "error",
+          params: {
+            threadId: provThreadId,
+            turnId: turn2,
+            willRetry: false,
+            error: { message: "primary error" },
+          },
+        });
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: turn2, status: "failed", items: [] },
+          },
+        });
+
+        const turn3 = yield* runtime.startTurn({
+          threadId: "thread-dup-term",
+          providerThreadId: provThreadId,
+          runId: "run-3",
+          attemptId: "attempt-3",
+          prompt: "fence",
+        });
+        yield* takeOutgoingRequest(harness, "turn/start");
+
+        yield* harness.sendJsonl({
+          method: "turn/completed",
+          params: {
+            threadId: provThreadId,
+            turn: { id: turn3, status: "completed", items: [] },
+          },
+        });
+
+        const events = yield* withLiveTimeout(
+          Fiber.join(collectedFiber),
+          "deduplicated terminal events",
+        );
+        const turn1Terminals = events.filter(
+          (e): e is Extract<ProviderSessionEvent, { readonly type: "turn.terminal" }> =>
+            e.type === "turn.terminal" && e.providerTurnId === turn1,
+        );
+        const turn2Terminals = events.filter(
+          (e): e is Extract<ProviderSessionEvent, { readonly type: "turn.terminal" }> =>
+            e.type === "turn.terminal" && e.providerTurnId === turn2,
+        );
+        expect(turn1Terminals).toHaveLength(1);
+        expect(turn1Terminals[0]?.status).toBe("completed");
+        expect(turn2Terminals).toHaveLength(1);
+        expect(turn2Terminals[0]?.status).toBe("failed");
+        expect(events.some((e) => e.type === "message.updated" && e.providerTurnId === turn1)).toBe(
+          false,
+        );
+      }),
+  );
+
+  it.effect(
+    "rejects concurrent startTurn on the same providerThreadId without overwriting pending context",
+    () =>
+      Effect.gen(function* () {
+        const releaseFirstStart = yield* Deferred.make<void>();
+        let turnStartCount = 0;
+        const harness = yield* makeFakeCodexHarness({
+          handlers: {
+            "turn/start": () =>
+              Effect.gen(function* () {
+                turnStartCount += 1;
+                if (turnStartCount === 1) {
+                  yield* Deferred.await(releaseFirstStart);
+                  return {
+                    kind: "result",
+                    value: {
+                      turn: { id: "prov-turn-first", status: "inProgress", items: [] },
+                    },
+                  } satisfies RpcHandlerResult;
+                }
+                return {
+                  kind: "result",
+                  value: {
+                    turn: { id: "prov-turn-after", status: "inProgress", items: [] },
+                  },
+                } satisfies RpcHandlerResult;
+              }),
+          },
+        });
+
+        const runtime = yield* openReadySession(harness);
+        const provThreadId = yield* runtime.ensureThread({ threadId: "thread-concurrent" });
+        yield* takeOutgoingRequest(harness, "thread/start");
+
+        const startedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+          items.some((e) => e.type === "turn.started"),
+        ).pipe(Effect.forkChild);
+
+        const firstStartFiber = yield* runtime
+          .startTurn({
+            threadId: "thread-concurrent",
+            providerThreadId: provThreadId,
+            runId: "run-first",
+            attemptId: "attempt-first",
+            prompt: "first",
+          })
+          .pipe(Effect.forkChild);
+
+        yield* takeOutgoingRequest(harness, "turn/start");
+
+        const conflictErr = yield* Effect.flip(
+          runtime.startTurn({
+            threadId: "thread-concurrent",
+            providerThreadId: provThreadId,
+            runId: "run-second",
+            attemptId: "attempt-second",
+            prompt: "second",
+          }),
+        );
+        expect(conflictErr.code).toBe("codex.turn_start_conflict");
+        expect(turnStartCount).toBe(1);
+
+        yield* Deferred.succeed(releaseFirstStart, undefined);
+        const firstTurnId = yield* withLiveTimeout(
+          Fiber.join(firstStartFiber),
+          "first concurrent startTurn",
+        );
+        expect(firstTurnId).toBe("prov-turn-first");
+
+        yield* harness.sendJsonl({
+          method: "turn/started",
+          params: {
+            threadId: provThreadId,
+            turn: { id: "prov-turn-first", status: "inProgress", items: [] },
+          },
+        });
+
+        const startedEvents = yield* withLiveTimeout(
+          Fiber.join(startedFiber),
+          "first turn.started after conflict",
+        );
+        const started = startedEvents.find((e) => e.type === "turn.started");
+        assert(started !== undefined && started.type === "turn.started");
+        expect(started.runId).toBe("run-first");
+        expect(started.attemptId).toBe("attempt-first");
+
+        // Subsequent startTurn on the same thread succeeds once the in-flight start finishes.
+        const nextTurnId = yield* runtime.startTurn({
+          threadId: "thread-concurrent",
+          providerThreadId: provThreadId,
+          runId: "run-after",
+          attemptId: "attempt-after",
+          prompt: "after",
+        });
+        yield* takeOutgoingRequest(harness, "turn/start");
+        expect(nextTurnId).toBe("prov-turn-after");
+      }),
+  );
 });

@@ -1,10 +1,12 @@
 # 08 参考采纳索引
 
-本页记录参考用途，不把参考项目整体变成产品依赖。
+目标架构；尚未实现。本页记录参考用途，不把参考项目整体变成产品依赖。
 目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
 原项目身份、恢复与许可入口见 [Reference 总索引](../../Reference/README.md)。
 
 ## 运行、前端与工作台
+
+当前交互参考 [#25 原型](../../ui-design/workloom.html)与[设计规范](../../ui-design/DESIGN.md)：T3 的 PRs、Usage、Settings 和 Working 抽屉用于比较导航与状态呈现，不据界面推定 Host 已具备托管权限、费用数据或后台能力。
 
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
@@ -24,14 +26,24 @@ T3 关键依据：
 [Provider 接入](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/docs/internals/adding-a-provider.md)。
 UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)。
 
+### 编辑器职责参考
+
+| 参考依据 | 采纳内容 | Workloom 边界 |
+| --- | --- | --- |
+| T3 固定提交 `90a098bb4b` 的 [ComposerPromptEditorTiptap](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/components/ComposerPromptEditorTiptap.tsx) 与 [ChatMarkdown](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/src/components/ChatMarkdown.tsx) | Tiptap/ProseMirror 承担对话输入，react-markdown 承担展示；借鉴结构化上下文胶囊 | Workloom 的文件、双链与 Node 补全是目标契约，不把 Composer 变成项目 Markdown 富文本编辑器 |
+| [Orca Monaco editor](https://orca.dev/docs/editing/monaco)（2026-11-19 查阅） | Monaco 源码微调、工作树 Diff 与保存冲突检查 | 只采纳轻量编辑/审查方式；CodeMirror 6 或 Monaco 二选一，不接 LSP、IntelliSense 或插件市场 |
+
+Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 的范围选择，不作为上游永远没有相关能力的断言。首版知识正文始终为 Markdown 源码，预览不写回文件；不实施富文本 Markdown 往返转换链。包版本由实施 Issue 验证后锁定。
+
 ## 设计、浏览器与协作
 
 | 参考 | 采纳范围 |
 | --- | --- |
 | [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
+| [Orca Design Mode](https://orca.dev/docs/browser/design-mode) | 页面元素点选→DOM/计算样式与局部截图进入对话；仅借鉴交互，不引入另一套运行时 |
 | [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
-| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 首选 Core、Vue SDK 与协作绑定验证对象 |
-| [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 完整编辑器替代；公开 Web SDK 只读，不混淆同名项目 |
+| [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 历史矢量方案对照；不集成节点树 |
+| [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 未采用的完整编辑器；公开 Web SDK 只读，不混淆同名项目 |
 | [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
 | [Lightpanda browser](../../Reference/catalog/browser-computer/browser/README.md) | 机器读取，不承担视觉验收 |
 | [CUA](../../Reference/catalog/browser-computer/cua/README.md) | 桌面与视觉操作补充 |
@@ -45,14 +57,16 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 
 | 本地包 | 版本/依赖 | 结论 |
 |---|---|---|
-| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | beta 包，需固定同一 OpenPencil 发布组合 |
+| `@open-pencil/collab` | `0.17.0-beta.4`；`yjs ^13.6.32` | 历史参考，不作为 Design 工作台依赖 |
 | `Reference/Yjs/yjs` | `@y/y 14.0.0-rc.30` | 非上述 yjs 13 包，不得混用 |
 | `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
 | `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
 
-上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；实施时先锁定同一发布组合，再验证编辑、保存、恢复与协作。协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定**；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。
+上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；后续选择协作编辑器时，须锁定其兼容的发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。Design 工作台采用[代码即画布](03-workbench-and-tools.md#设计编辑器边界)。
 
 ### 浏览器与设计编辑器选型调研备注
+
+[Orca Design Mode 官方说明](https://orca.dev/docs/browser/design-mode)（2026-11-19 查阅）支持点选页面元素，提取局部 DOM、计算样式与截图注入对话；源码位置依赖可用的开发 source map。Workloom 借鉴该交互，默认把附件放入下方输入草稿，由用户补充批注后发送；不承诺任意页面都能解析组件或源码。
 
 - **浏览器观测参考**：Jev 的编号元素与批量观测方法值得借鉴；该项目当前已进入 Browser Use ultrafast，但不把实验中的速度指标当作通用可靠性依据。
 
@@ -60,9 +74,9 @@ UI 的直接来源与接受版本见[工作台专题](03-workbench-and-tools.md)
 |---|---|---|
 | Stitch | 多方案画布、选区对话、设计探索 | 参考交互，不假定可嵌入闭源实现 |
 | OpenDesign | 设计系统、模板、对话生成和预览 | 参考工作方式；不复用第二套会话系统 |
-| open-pencil/open-pencil | 编辑器、Core、Vue SDK、collab | 首选嵌入验证对象 |
-| ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 保留源码替代路线；公开 Web SDK 是只读查看器 |
-| Penpot | 自托管设计资产与团队协作 | 团队设计优先时接完整平台，不拆内部画布 |
+| open-pencil/open-pencil | 矢量编辑器、Core、Vue SDK | 仅作对照，不集成 |
+| ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 不作为替代运行时；公开 Web SDK 是只读查看器 |
+| Penpot | 自托管设计资产与团队协作 | 仅作外部参考，不拆内部画布 |
 
 补充限制：[Penpot MCP](https://help.penpot.app/mcp/) 当前跟随焦点页面且仅支持单个活动 MCP 标签。若采用 Penpot，必须显式绑定设计资源并协调写入目标，增加 Yjs 不能替代此目标管理。
 
@@ -124,6 +138,20 @@ Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选�
 
 具体方法依据：[writing-for-agents](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md)、[domain-modeling](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md)、[documentation-and-adrs](https://github.com/addyosmani/agent-skills/blob/main/skills/documentation-and-adrs/SKILL.md)、[brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md)。
 这些是本次研究来源，不是产品运行时锁定版本。
+
+## 规则、方法与检查工具
+
+本轮补充参考按 2026-11-19 查阅；采用范围如下，参考不自动成为依赖或全局门禁。
+
+| 来源 | 采用方式 | 版本与边界 |
+| --- | --- | --- |
+| 项目已有编译器、Lint、测试与 CI | [项目绑定](03-workbench-and-tools.md#项目绑定配置)引用原入口，检查实际接线、范围和输出 | 以项目清单、锁文件及实际工具为准，不复制命令或假造已通过 |
+| [Matt codebase-design](../../.agents/skills/mattpocock/codebase-design/SKILL.md)、[diagnosing-bugs](../../.agents/skills/mattpocock/diagnosing-bugs/SKILL.md) 与 [retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) | 小接口、定位原因、先核对已有检查，再将机械性问题落实到确定性检查 | 本地已安装资产记录实际修订；retro 为方法参考，不据此自动安装或要求每任务复盘 |
+| [Effect 官方 Skills](https://github.com/Effect-TS/skills)与[本地版本查证指引](../../.agents/skills/workloom/resources/sources.md#effect) | 按目标包查证 API 与资源管理方法 | 仅在实际使用 Effect 的 Host 基础设施范围采用；不因上游变化升级项目依赖 |
+| [ESLint no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports) | 简单 JS/TS 导入边界优先复用现有 ESLint 规则 | 复杂模块分组再评估专用插件；静态导入检查不证明运行时权限或业务正确 |
+| [Playwright Tracing](https://playwright.dev/docs/api/class-tracing) | 组合实际断言报告、trace 与必要截图/录屏 | `context.tracing` 记录浏览器操作与网络，不记录 `expect`；正式测试按 Playwright Test 配置采集，保留检查范围 |
+
+规则落实方式与证据模型由 Workloom 正文定义，不从参考项目导入第二套执行循环。选用方法时记录来源和实际修订，查阅日期不等于产品锁定版本；检查结果按[运行契约](02-runtime-and-providers.md#候选检查与证据契约)关联真实候选。
 
 ## 使用证据的边界
 

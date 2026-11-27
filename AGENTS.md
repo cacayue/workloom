@@ -3,43 +3,25 @@
 ## 全仓约束
 
 - 从根到目标目录读取适用的 `AGENTS.md`。子目录只补局部规则。参考项目规则只在其范围内生效。
-- 所有开发写入先绑定本仓 Issue。纯讨论与有界只读调查可直接进行。
+- 查找外部资料先检索本地 `Reference/`；本地未收录的上游项目先拉取到 `Reference/` 再分析，线上搜索仅用于定位上游地址或获取非仓库实时信息，见[参考项目规则](Reference/AGENTS.md)。
+- 按本轮交付物选择动作。讨论和拆分建议在对话中交付。运行已有构建或测试时报告执行结果。开发写入先绑定覆盖范围的本仓 Issue。建单和实施分别按授权执行，见[任务接入规则](docs/handbook/workflows/issue-driven-development.md#接入任务)。
+- **默认不写测试**：除非当前任务合同或用户本轮明确授权，否则不新增、修改或删除任何测试文件。运行已有测试不授予写测试权限。见[测试编写边界](docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
 - 核对仓库、分支、HEAD 和未提交差量。保全其他人的改动、凭据和私有数据。仅经安全存储或环境变量取得凭据。禁止提交秘密、会话和私有数据。
 - 初始化、提交、推送、合并、发布、清理和关闭 Issue 分别遵守当前授权。提交不代表验收完成。
-
-## 沟通与界面
-
-- Talk to me ELI5 by default and go deeper if I ask.
-- 结论前置，使用主动语态。用用户和仓库中的真实术语，把相关细节放在一起，先交代对象再使用指代。
-- 最终回复让首次看到结果的用户也能理解；不夹带内部推理简写、工具行话或中间思考痕迹。
-- 界面文字只提供必要信息或引导操作。删除装饰性编号、凑数徽章、冗余标题和对界面可见内容的复述。
-
-## 行为与推进
-
-- 先读后改。用户提到具体文件或询问仓库逻辑时，先读实际文件，再回答或修改。
-- 根据上下文判断意图。授权范围内的小改动直接执行；只读、可逆操作和常规决定不反复请示。细节模糊时采用合理、可逆的假设，并在结果中说明。
-- 涉及多文件或架构的较大改动，先列出要改的文件和预计行数，确认后再动手。破坏性、不可逆操作先确认；只有关键输入确实缺失才追问。
-- 持续推进到当前任务完成并验证可用，不用半成品计划代替交付。完成即停，不顺手格式化或重构无关代码，不附加针对假想风险的警告、免责声明或安全清单。
-
-## 代码准则
-
-- 优先复用现有类、方法、数据结构和 API。除非明确要求改变行为，合并或删除代码时保留调用方依赖的契约。
-- 外部数据在进入系统的边界校验一次；内部信任类型、schema 和构造函数保证，不重复校验。仅在操作可能失败且需要显式处理时使用 `try/catch`，不为假想失败添加回退、重试或多余的 `null` / `undefined` 守卫。
-- 单次使用的逻辑直接写在调用处。仅在确实复用或明显改善主干可读性时提取函数或类，不为未来扩展预设 Helper、Utility 或兼容层。
-- 同步计算、解析和校验保持同步，不加无用的 `async` 或结果包装。
-- 不用 `else`，优先早返回或简单三元表达式。优先 `const`，避免用 `let` 跨分支赋值。单次使用的值优先内联，保留对象上下文，不做多余解构。
-- 可读性优先于行数。不缩短变量名，不用密集嵌套的单行表达式。禁用 `any`，能由语言推断类型时不重复标注。
-- 测试直接验证真实实现，尽量不用 Mock。只增加需求、仓库规则或拦截具体回归所需的测试、文件与注释，不用注释复述代码。
 
 ## 按任务读取
 
 | 任务 | 入口 |
 | --- | --- |
+| 不确定选哪个 Skill / 多阶段全流程自动导引 | [技能自动导引](.agents/skills/workloom-guide/SKILL.md) |
 | Issue 接入、worktree、提交回写、Git 清理 | [Issue 驱动开发](docs/handbook/workflows/issue-driven-development.md) · [交付技能](.agents/skills/delivery-operations/README.md) |
 | 恢复任务、核对验收 | [Issue 驱动开发 · 恢复任务](docs/handbook/workflows/issue-driven-development.md#恢复任务) |
-| 改动实现、重构、写计划或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
-| 应用与共享包源码 | [应用规则](apps/AGENTS.md) · [共享包规则](packages/AGENTS.md) |
+| 编写开发或重构实施计划 | [计划目录与格式](docs/dev-plan/README.md)，后续修订更新原计划 |
+| 改动实现、重构或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
+| 应用源码 | [应用目录](apps/AGENTS.md) |
+| 共享包源码 | [共享包职责与依赖方向](packages/AGENTS.md) |
 | Workloom 开发、测试、打包、部署与排障 | [Workloom 技能目录](.agents/skills/workloom/README.md) |
+| 确认或修改产品术语 | [产品术语表及收录规则](docs/product/glossary.md#如何收录) |
 | 维护文档、设计或执行证据 | [文档](docs/AGENTS.md) · [UI 设计](ui-design/AGENTS.md) · [执行证据](artifacts/AGENTS.md) |
 | 维护 Skill、工具接入或策略 | [Agent 资产维护](.agents/AGENTS.md) · [技能库规则](.agents/skills/AGENTS.md) |
 | 研究或维护参考资料 | [参考项目](Reference/AGENTS.md) · [工程参考库](SourceProject/AGENTS.md) |

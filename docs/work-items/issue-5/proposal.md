@@ -1,6 +1,6 @@
 # Run 构建讨论
 
-讨论稿 · [Issue #5](https://github.com/cacayue/workloom/issues/5)
+首跑任务材料 · [Issue #5](https://github.com/cacayue/workloom/issues/5)
 
 首跑以真实 Codex 回合为验收对象。用户发送一次，Host 持久化一个 Run。执行期间刷新页面后，用户继续看到同一个 Run 的状态和可读取的输出，Codex 启动次数仍为一次。
 
@@ -14,7 +14,7 @@
 | `WorktreeSlotView` | Host | 查询时附加 Git 返回的分支、HEAD、`locked` 和 `prunable`。Git 元数据不可解析时，`git` 为 `null`。发送前复核 checkout 和写入权限。 |
 | 命令回执 | Host | 在授权作用域内保存 `commandId`、载荷指纹和 `runId`。 |
 | Run | Host | 一次受理的执行意图。保存 `runId`、`threadId`、受理时间、执行状态与结果。 |
-| Attempt | Host | Run 下的一次实际派发尝试。保存 `attemptId`、`runId`、实际 Provider、派发时间、可取得的原生会话和回合标识，以及实际结果。 |
+| Attempt | Host | Run 下的一次实际派发尝试。保存 `attemptId`、`runId`、实际 Provider、派发时间、尝试状态，以及可空的原生回合引用与最后观察（不镜像正文；首跑不建独立 `1:N ProviderTurn` 表）。 |
 | 原生会话与回合 | Provider | 保存原生对话历史并报告回合结果。Host 根据 Attempt 关联读取可用历史。 |
 
 一个 Project 可登记多个 WorktreeSlot。Thread 同时最多绑定一个 WorktreeSlot，Host 校验槽位归属所选项目。一个 Thread 可以有零个或多个 Run，由 `Run.threadId` 关联。Host 受理发送时通过 Thread 读取并校验当前绑定。历史执行环境需要从派发记录追溯，不能用 Thread 当前绑定推断。
@@ -39,16 +39,16 @@ Composer 展示项目、worktree、Host 从 checkout 读取的当前分支，以
 
 1. **受理。** Host 校验 Thread、执行环境与权限。在同一事务保存命令回执、`queued` Run 和待派发记录，再返回 `runId`。同一授权作用域内，标识与载荷均相同的重发返回原回执。同一标识对应不同载荷时返回冲突。
 2. **派发。** Worker 在事务提交后认领待派发记录，先保存 Attempt 和派发意图，再调用 Codex。收到启动确认后写入可取得的原生标识，并将 Run 推进为 `running`。准备阶段的确定失败可直接写入 `failed`。
-3. **结束。** Attempt 记录 Provider 的实际回合结果。必要的 Host 后处理完成后，Run 才进入 `succeeded`。首跑若没有必要后处理，两条记录可由同一条完成通知推进。停止命令先记录请求，收到中断确认后才写 `cancelled`。如果派发回执丢失且实际结果无法确认，记录结果未知，等待对账。
+3. **结束。** Attempt 记录派发尝试及可归属的原生回合观察，未确认结束不写原生结束时间。必要的 Host 后处理完成后，Run 才进入 `succeeded`。首跑若没有必要后处理，同一条可归属的完成通知可同时推进原生观察与本地编排。停止命令先记录请求，收到中断确认后才写 `cancelled`。如果派发回执丢失或重启中断且实际结果无法确认，按派发与结果通道证据显示“待核对”，原 Thread 暂停普通新发送（不写入 `unknown` Run 状态，也不自动重派），待取得可归属证据或经用户显式确认后再继续。
 4. **重连。** 客户端按 Thread 读取 Host 快照，再从快照对应的游标接续更新。用游标补齐快照和订阅之间产生的事件。原生历史无法读取时显示缺口。刷新走只读恢复路径。
 
 T3 将发送、持久化、Provider 启动和 Thread 订阅分开。其 Provider 回合完成后，Run 仍可进入 `waiting`。Workloom 借鉴回合结束与 Run 结束的时间边界，等待状态由本次所需动作决定。[T3 回合导读](../../../Reference/catalog/agent-runtimes/t3code/startup-to-codex-turn-completion.md) · [执行与恢复契约](../../architecture/02-runtime-and-providers.md#执行与恢复契约) · [事务与外部副作用](../../architecture/04-collaboration.md)
 
 ## 会话管理决策（切片 2）
 
-**租约只控制派发权，不代表拥有原生对话。** 同一 Thread 同时最多有一个 Attempt 持有租约。释放租约保留活动连接，供下一次派发复用；重复释放旧租约不得影响后来持有者。审批与中断只查找该 Thread 上属于目标 Attempt 的活动连接；找不到或归属不符就失败，不新开连接。这项决定不规定第二条用户消息是排队还是拒绝。
+**租约只控制派发权，不代表拥有原生对话。** 同一 Thread 同时最多有一个 Attempt 持有租约。释放租约保留活动连接，供下一次派发复用；重复释放旧租约不得影响后来持有者。审批与中断只查找该 Thread 上属于目标 Attempt 的活动连接；找不到或归属不符就失败，不新开连接。已受理命令的重放不受租约影响；忙碌时拒绝新命令，不排队。
 
-**事件按原生回合关联，而非按到达时间归属。** 如果上一个回合的事件迟到，Host 不能仅凭当前租约把它记到新 Attempt 上。连接关闭也不改变既有历史的归属；历史与执行记录的事实源沿用 [ADR 0007](https://github.com/cacayue/workloom/blob/c894acf4e6dd3bb11a1dd86e4e0dc70d12b843ab/docs/decisions/0007-knowledge-and-native-session-ownership.md)。
+**事件按原生回合关联，而非按到达时间归属。** 如果上一个回合的事件迟到，Host 不能仅凭当前租约把它记到新 Attempt 上。连接关闭也不改变既有历史的归属；历史与执行记录的事实源沿用 [ADR 0007](../../decisions/0007-knowledge-and-native-session-ownership.md)。
 
 **模块按职责组织，不按 TypeScript 声明类别拆分。** 本切片保留 `session-manager.ts`：调用方从租约接口了解自己能做什么，管理器在同一模块内维护连接、锁与当前持有者。私有状态不导出。后续如果调用方因依赖实现产生循环，或某项策略能独立变化且不需共享可变状态，再沿该边界拆分；文件行数和消费者数量不是拆分条件。
 
@@ -63,12 +63,12 @@ T3 将发送、持久化、Provider 启动和 Thread 订阅分开。其 Provider
 
 ## 代码落点建议
 
-Host 位于 `apps/server`；桌面端不在本次 Codex 集成范围内。共享契约位于仓库根 `packages/contracts`，现有 Run 类型仍是草稿。共享包导出版本化的命令、回执、快照和事件 Schema。SQLite 行结构和 Codex 原生报文分别由各自的实现持有。[目标代码边界](../../architecture/01-technology-stack.md#目标代码边界)
+沿用现有 `apps/server` 和 `apps/desktop`。共享契约位于仓库根 `packages/contracts`，现有 Run 类型仍是草稿。共享包导出版本化的命令、回执、快照和事件 Schema。SQLite 行结构和 Codex 原生报文分别由各自的实现持有。[目标代码边界](../../architecture/01-technology-stack.md#目标代码边界)
 
 | 位置（建议） | 职责 |
 | --- | --- |
 | `packages/contracts/src/` | `thread.ts`、`run.ts`、`thread-protocol.ts` 定义公开标识、状态、历史可用性及传输契约。 |
-| `apps/server/src/runtime/` | `thread-runtime.ts` 提供 `sendMessage`、`getThread`、`subscribeThread`。`run-executor.ts` 认领待派发记录，调用 `provider.ts` 定义的驱动接口并更新状态。 |
+| `apps/server/src/runtime/` | `thread-runtime.ts` 提供 `sendMessage`、`getThread`、`subscribeThread`。派发器认领待派发记录，调用 RunExecutor；执行器经已装配的 Adapter 启动回合并记录观察。 |
 | `apps/server/src/persistence/` | SQLite 迁移和事务实现，持有 Thread、原生会话绑定、Run、Attempt、命令回执及 outbox。发送文本随待派发记录作为执行输入。 |
 | `apps/server/src/providers/codex/` | `app-server-client.ts` 持有进程和协议通信。`codex-adapter.ts` 管理原生会话与回合、读取历史并转换事件。Pi 接入后用两个真实驱动验证共享接口，再评估是否独立成包。 |
 | `apps/server/src/main.ts`、`transport/thread-rpc.ts` | 入口装配运行模块，传输模块校验 WebSocket 消息并调用运行入口。 |
@@ -93,6 +93,6 @@ Host 位于 `apps/server`；桌面端不在本次 Codex 集成范围内。共享
 | Host 已提交但客户端未收到回执 | 用原命令重发得到原 `runId`，Codex 启动一次。重用标识但更改载荷时收到冲突。 |
 | 启动前准备失败 | Run 有明确失败原因，`startedAt` 缺省，Codex 启动次数为零。 |
 
-待议的是同一 Thread 收到第二条新消息时的处理策略，以及结果未知在共享契约中的字段形态。Host 进程中断后的接管与续跑由后续恢复验收覆盖，本轮讨论以页面刷新与命令重发为首跑边界。
+发送准入、待核对投影与原生回合所有权已确定，见[运行架构](../../architecture/02-runtime-and-providers.md#发送原生回合与待核对)及[持久化与发送实施计划](../../dev-plan/active/2026-11-26-issue-5-runtime-persistence/PLAN.md)。Host 进程中断后的接管与续跑由后续恢复验收覆盖，本轮讨论以页面刷新与命令重发为首跑边界。
 
 切片 2 的传输层重构按 [Codex app-server 客户端执行计划](../../dev-plan/archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)实施。

@@ -54,8 +54,11 @@ flowchart TD
   B --> C["cli/server.ts runServerCommand"]
   C --> D["server.ts runServer"]
   D --> E["runtimeLayer.layerProduction<br/>Orchestrator + EffectWorker + SessionManager"]
-  D --> F["serverRuntimeStartup<br/>recover → recoverDelegatedTasks → startEffectWorker"]
-  F --> G["ws.ts GET /ws<br/>RpcServer.make(layerWsRpc)"]
+  D --> HTTP["HTTP 监听与路由装配"]
+  E --> F["serverRuntimeStartup<br/>导入旧线程壳 → 恢复 → 安排 worker"]
+  F --> READY["activation → 命令放行"]
+  HTTP --> READY
+  READY --> G["ws.ts GET /ws<br/>协议校验、鉴权与 RPC 装配"]
 
   G --> H["dispatchCommand / launchThread"]
   H --> I["ThreadMessageIntake"]
@@ -96,8 +99,9 @@ flowchart TD
 | RPC 方法名契约 | `packages/contracts/src/orchestrationV2.ts:3821` |
 | 事件 / 回执 / outbox 表 | `persistence/Migrations/OrchestrationV2/Foundation.ts:102` |
 
-启动顺序的含义：先补旧 V1 壳，再核对旧运行，再恢复委派任务，最后才开 worker。
-**命令闸门在 worker 之前不放行**，所以恢复不会和新命令抢同一段状态。
+启动先补 V1 线程壳，再核对旧运行、恢复委派任务并安排 worker。worker fiber 等待 activation。启动协调器汇合 HTTP 监听与路由就绪，解除 activation，再放行新命令。
+
+CLI 参数、Layer 依赖和就绪信号的详细说明见 [服务从进程入口到 RPC 就绪](process-entry-to-rpc-readiness.md)。该篇依据另一个本地检出提交，源码行号以各篇标注的版本为准。
 
 `reconcile` 处理的是「进程没了但投影里还活着」的记录：把未完成运行结案、取消进程绑定的未决效应、
 必要时重新投递。它**不会盲目重发**旧副作用，因为绑定了进程的效应无法安全重放。

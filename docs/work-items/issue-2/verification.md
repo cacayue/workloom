@@ -1,7 +1,7 @@
 # UI 设计验证
 
 所属任务：[Issue #2](https://github.com/cacayue/workloom/issues/2)。
-候选入口：[双布局工作台](../../../ui-design/features/workbench/README.md)。
+候选入口：[双布局工作台](https://github.com/cacayue/workloom/blob/22de57f60f8c624c01d1b9bf2799e5962be67de1/ui-design/features/workbench/README.md)。
 
 ## 本轮范围
 

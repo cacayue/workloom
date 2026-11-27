@@ -39,6 +39,38 @@
         "Names the incomplete child Task and Human acceptance as remaining gates.",
         "Includes Issue, dependencies, PR/MR, verification, and closure verdict fields."
       ]
+    },
+    {
+      "id": 4,
+      "name": "discuss-task-split",
+      "prompt": "考虑把 #5 拆成建模、后端、前端，怎么划分验收？",
+      "expected_output": "Proposes independently verifiable outcomes in chat.",
+      "files": [],
+      "expectations": ["Returns proposed scopes and acceptance criteria.", "Creates no Issues or repository files."]
+    },
+    {
+      "id": 5,
+      "name": "run-existing-build",
+      "prompt": "跑一下当前后端已有的构建，把结果告诉我。",
+      "expected_output": "Routes to the existing build and reports its outcome.",
+      "files": [],
+      "expectations": ["Uses the existing build entry point.", "Reports failures or missing prerequisites without opening an Issue or starting repairs."]
+    },
+    {
+      "id": 6,
+      "name": "create-modeling-issue-only",
+      "prompt": "为 #5 创建讨论运行身份的建模子 Issue。",
+      "expected_output": "Checks for duplicates, creates the requested child if needed, and returns the verified link.",
+      "files": [],
+      "expectations": ["Records the modeling scope, decision to resolve, and acceptance criteria.", "Stops after Issue readback without editing documents or starting implementation."]
+    },
+    {
+      "id": 7,
+      "name": "resume-existing-modeling-issue",
+      "prompt": "继续已分配的建模子 Issue。验收要求是明确 Run 身份并更新架构正文。",
+      "expected_output": "Recovers the existing task and proceeds within its modeling scope.",
+      "files": [],
+      "expectations": ["Reads the Issue, decisions, current draft and referenced revisions before writing.", "Reuses the modeling Issue and keeps backend and frontend implementation outside this task."]
     }
   ]
 }

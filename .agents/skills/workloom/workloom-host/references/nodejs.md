@@ -1,5 +1,11 @@
 # Node.js 24：运行 TypeScript 与退出 Host
 
+| 旧写法 | Node 24 首选 |
+| --- | --- |
+| 裸 fs | node:fs/promises |
+| node-fetch | 内置 fetch |
+| rimraf | fs.rm 的 recursive 选项 |
+
 ## 运行与类型检查
 
 - 先确认目标 Node.js 小版本、`package.json` 的模块配置和项目的构建脚本。`node file.ts` 成功只说明该入口能运行，不代表通过类型检查。

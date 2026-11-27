@@ -1,12 +1,10 @@
 ---
 name: github-issue-first-delivery
 description: >-
-  Establish or recover the GitHub management Issue before a Feature, Bug, or
-  Task creates repository artifacts, delegates implementation, commits, pushes,
-  or opens a PR/MR. Use whenever a user asks to build, change, fix, refactor,
-  plan delivery, create sub-issues, update implementation progress, or close a
-  tracked work item in this repository, even when they do not explicitly say
-  “Issue”.
+  Use for authorized GitHub Issue operations and for binding repository changes
+  or delegated implementation to an existing task. Route discussion and proposed
+  task splits to chat. Route requests to run existing builds or tests to the
+  corresponding verification workflow.
 ---
 
 # GitHub Issue-first Delivery
@@ -16,6 +14,8 @@ description: >-
 For Workloom, read the root and applicable `AGENTS.md` files. Follow the
 [Workloom Issue-driven development guide](../../../../docs/handbook/workflows/issue-driven-development.md)
 for intake, worktree selection, commit and Issue readback.
+
+Apply the guide’s [intake rules](../../../../docs/handbook/workflows/issue-driven-development.md#接入任务) to the requested outcome. Reuse an open Issue that covers the work. If none covers it, obtain authorization to create one. For an Issue-only request, return the verified Issue link to complete the task.
 
 Use the Workloom repository as the Issue repository. Search open Issues
 before creating one. Read the selected Issue body and relevant comments before

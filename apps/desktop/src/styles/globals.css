@@ -1,0 +1,29 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    @apply font-sans;
+  }
+
+  html { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
+  :focus-visible { outline: 1.5px solid var(--text-secondary); outline-offset: 1px; }
+}
+
+@utility font-mono-code {
+  @apply font-mono tabular-nums;
+}
+
+@keyframes quietPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dot-pulse { animation: quietPulse 2s ease-in-out infinite; }
+}
