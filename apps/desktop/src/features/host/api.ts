@@ -1,7 +1,5 @@
-import { queryOptions } from "@tanstack/react-query";
-import { healthContract } from "@workloom/contracts";
-import { requestJson } from "@/api/http-client.ts";
+import { apiQuery } from "@/api/orpc-client.ts";
 
 export function healthQueryOptions() {
-  return queryOptions({ queryKey: ["health"] as const, queryFn: ({ signal }) => requestJson(healthContract, signal) });
+  return apiQuery.health.queryOptions();
 }

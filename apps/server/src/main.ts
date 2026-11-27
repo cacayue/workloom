@@ -1,19 +1,17 @@
-import { createServer } from "node:http";
 import { join } from "node:path";
-import { NodeHttpServer, NodeRuntime, NodeServices } from "@effect/platform-node";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
-import { Effect, Layer } from "effect";
-import { HttpRouter, HttpServerResponse } from "effect/http";
+import { Cause, Effect, Exit, Layer, Runtime } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { makeHostStateDbLayer } from "./persistence/host-state-db.ts";
 import { sqliteRuntimeStoresLayer } from "./persistence/runtime/sqlite-runtime-stores.ts";
 import { createCodexDriver } from "./providers/codex/codex-driver.ts";
 import { ProviderDriverRegistry } from "./providers/driver-registry.ts";
 import { createProviderHost } from "./providers/provider-host.ts";
-import { makeProviderRegistryLayer, ProviderRegistry } from "./providers/provider-registry.ts";
+import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
 import { makeRuntimeHostLayer } from "./runtime/runtime-host.ts";
 import { loadServerSettings } from "./settings/server-settings.ts";
-import { threadRoutes } from "./thread-routes.ts";
+import { HttpTransportLive } from "./transport/http/http-server.ts";
 
 const DEFAULT_PROVIDER_INSTANCES: ReadonlyArray<
   readonly [ProviderInstanceId, ProviderInstanceConfig]
@@ -39,22 +37,7 @@ const program = Effect.scoped(
       if (scope !== "local") throw new Error("非法本地主体");
     }).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
-    const routes = HttpRouter.addAll([
-      ...threadRoutes,
-      HttpRouter.route("GET", "/healthz", Effect.succeed(HttpServerResponse.jsonUnsafe({ status: "ok" }))),
-      HttpRouter.route("GET", "/api/providers", ProviderRegistry.use(registry =>
-        Effect.map(registry.listSnapshots, providers => HttpServerResponse.jsonUnsafe({ providers })),
-      )),
-      HttpRouter.route("POST", "/api/providers/refresh", ProviderRegistry.use(registry =>
-        Effect.map(registry.refreshAll, providers => HttpServerResponse.jsonUnsafe({ providers })),
-      )),
-    ]);
-
-    return yield* Layer.launch(HttpRouter.serve(routes).pipe(
-      Layer.provide(NodeHttpServer.layer(createServer, {
-        host: "127.0.0.1",
-        port: Number(process.env.PORT ?? 3775),
-      })),
+    return yield* Layer.launch(HttpTransportLive.pipe(
       Layer.provide(runtimeHostLayer),
       Layer.provide(providerLayer),
       Layer.provide(stateDbLayer),
@@ -62,4 +45,9 @@ const program = Effect.scoped(
   }),
 ).pipe(Effect.provide(NodeServices.layer));
 
-NodeRuntime.runMain(program);
+NodeRuntime.runMain(program, {
+  teardown: (exit, onExit) => {
+    if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) onExit(0);
+    else Runtime.defaultTeardown(exit, onExit);
+  },
+});

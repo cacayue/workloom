@@ -1,0 +1,41 @@
+import { implement, ORPCError } from "@orpc/server";
+import { healthContract, providersContract, threadsContract } from "@workloom/contracts";
+import { Effect } from "effect";
+import type { ProviderRegistry } from "../../providers/provider-registry.ts";
+import type { RuntimeHost } from "../../runtime/runtime-host.ts";
+import { notFound } from "./error-mapper.ts";
+
+type RequestContext = { signal: AbortSignal };
+
+export function createRouter(host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service) {
+  const providers = implement(providersContract).$context<RequestContext>();
+  const threads = implement(threadsContract).$context<RequestContext>();
+  return {
+    health: implement(healthContract).handler(() => ({ status: "ok" })),
+    providers: {
+      list: providers.list.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.listSnapshots.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
+      refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
+    },
+    threads: {
+      list: threads.list.handler(({ input: { query } }) => host.threadRead.list({ status: query.status ?? "active", limit: Number(query.limit ?? 100) })),
+      create: threads.create.handler(({ input }) => host.createThread(input.body?.title ?? null)),
+      snapshot: threads.snapshot.handler(async ({ input: { params, query }, context }) => {
+        const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal);
+        if (!snapshot) throw notFound();
+        return snapshot;
+      }),
+      changes: threads.changes.handler(({ input: { params, query } }) => host.threadRead.changes({ threadId: params.threadId, afterSeq: Number(query.afterSeq ?? 0), limit: Number(query.limit ?? 100) })),
+      send: threads.send.handler(async ({ input: { params, body } }) => {
+        if (!await host.threadRead.snapshot(params.threadId)) throw notFound();
+        return host.sendMessage({ ...params, ...body, scope: "local" });
+      }),
+      release: threads.release.handler(async ({ input: { params, body } }) => {
+        if (!await host.threadRead.snapshot(params.threadId)) throw notFound();
+        const result = await host.reconciliation.confirmRelease({ ...params, ...body, actorId: "local" });
+        if (result.kind === "notFound") throw new ORPCError("NOT_FOUND", { data: { error: { code: "Attempt:NotFound", message: "Attempt 不存在" } } });
+        if (result.kind === "notPending") throw new ORPCError("CONFLICT", { data: { error: { code: "Attempt:NotPending", message: "Attempt 不处于待核对状态" } } });
+        return result;
+      }),
+    },
+  };
+}

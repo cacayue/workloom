@@ -1,0 +1,63 @@
+import type { ContractRouterClient } from "@orpc/contract";
+import { createORPCClient } from "@orpc/client";
+import { OpenAPILink } from "@orpc/openapi-client/fetch";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import { healthContract, providersContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
+
+export class ApiClientError extends Error {
+  readonly errorInfo: ErrorInfo;
+  readonly status: number | undefined;
+
+  constructor(info: ErrorInfo, status?: number) {
+    super(info.message);
+    this.name = "ApiClientError";
+    this.errorInfo = info;
+    this.status = status;
+  }
+}
+
+function isAbort(error: unknown) {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
+
+const contract = { health: healthContract, providers: providersContract, threads: threadsContract };
+const procedures = new Map<string, (typeof healthContract | typeof providersContract.list | typeof threadsContract[keyof typeof threadsContract])>([
+  [["health"].join("."), healthContract],
+  ...Object.entries(providersContract).map(([key, value]) => [`providers.${key}`, value] as const),
+  ...Object.entries(threadsContract).map(([key, value]) => [`threads.${key}`, value] as const),
+]);
+
+export const api: ContractRouterClient<typeof contract> = createORPCClient(new OpenAPILink(contract, {
+  url: () => window.location.origin,
+  headers: { "X-Workloom-Local": "1" },
+  fetch: async (request, init, _options, path) => {
+    let response: Response;
+    let body: string;
+    try {
+      response = await fetch(request, init);
+      body = await response.text();
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      throw new ApiClientError({ code: "Client:NetworkError", message: error instanceof Error ? error.message : "网络请求失败" });
+    }
+    let data: unknown;
+    try { data = JSON.parse(body); } catch {
+      throw new ApiClientError({
+        code: response.ok ? "Client:InvalidResponse" : "Client:HttpError",
+        message: response.ok ? "响应不是有效的 JSON" : `HTTP ${response.status}`,
+      }, response.status);
+    }
+    if (!response.ok) {
+      const parsed = errorEnvelopeSchema.safeParse(data);
+      throw new ApiClientError(parsed.success ? parsed.data.error : { code: "Client:HttpError", message: `HTTP ${response.status}` }, response.status);
+    }
+    const schema = procedures.get(path.join("."))?.["~orpc"].outputSchema;
+    const parsed = await schema?.["~standard"].validate(data);
+    if (!parsed || parsed.issues) {
+      throw new ApiClientError({ code: "Client:InvalidResponse", message: parsed?.issues?.[0]?.message ?? "缺少响应契约" }, response.status);
+    }
+    return new Response(JSON.stringify(parsed.value), { status: response.status, headers: response.headers });
+  },
+}));
+export const apiQuery = createTanstackQueryUtils(api);

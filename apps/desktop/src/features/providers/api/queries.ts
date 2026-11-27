@@ -1,10 +1,11 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { listProviders, refreshProviders } from "./requests.ts";
+import { apiQuery } from "@/api/orpc-client.ts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { refreshProviders } from "./requests.ts";
 
-const providersQueryKey = ["providers"] as const;
+const providersQueryKey = apiQuery.providers.list.queryKey();
 
 export function providersQueryOptions() {
-  return queryOptions({ queryKey: providersQueryKey, queryFn: ({ signal }) => listProviders(signal) });
+  return apiQuery.providers.list.queryOptions();
 }
 
 export function useRefreshProviders(listDataUpdatedAt: number) {

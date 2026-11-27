@@ -1,10 +1,5 @@
-import { providersContract } from "@workloom/contracts";
-import { requestJson } from "@/api/http-client.ts";
-
-export function listProviders(signal?: AbortSignal) {
-  return requestJson(providersContract.list, signal);
-}
+import { api } from "@/api/orpc-client.ts";
 
 export function refreshProviders(signal?: AbortSignal) {
-  return requestJson(providersContract.refresh, signal);
+  return api.providers.refresh(undefined, { ...(signal && { signal }) });
 }

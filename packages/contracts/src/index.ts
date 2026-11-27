@@ -1,7 +1,7 @@
 export { healthContract, type HealthStatusResponse } from "./shared/health.ts";
 export type { ProvidersListResponse } from "./provider/provider-protocol.ts";
 export { providersContract } from "./provider/providers-contract.ts";
-export * from "./shared/error.ts";
+export { errorEnvelopeSchema, type ErrorInfo, type ErrorEnvelope } from "./shared/error.ts";
 export type { IsoDateTime, NonEmptyString, NonNegativeInt, ProjectId } from "./shared/primitives.ts";
 
 export type { AcpRegistryUrlAuthAction } from "./provider/acp-registry.ts";
