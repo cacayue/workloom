@@ -76,6 +76,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedRuntimeModes: [
+    "read-only",
     "approval-required",
     "auto-accept-edits",
     "auto",
@@ -153,6 +154,8 @@ function toProviderSessionError(
 
 function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPolicy {
   switch (mode) {
+    case "read-only":
+      return { approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } };
     case "approval-required":
       return {
         approvalPolicy: "untrusted",

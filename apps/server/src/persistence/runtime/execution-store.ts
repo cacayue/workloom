@@ -1,12 +1,12 @@
 import type { ErrorInfo, Run, Attempt } from "@workloom/contracts";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { RuntimeExecutionStore } from "../../runtime/runtime-ports.ts";
-import { type openRuntimeDatabase, withTransaction } from "../sqlite.ts";
+import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
-import { appendThreadEvent } from "./runtime-store.ts";
+import { appendThreadEvent } from "./thread-events.ts";
 import { attempts, outboxDispatches as outbox, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
-export function createRuntimeExecutionStore(db: ReturnType<typeof openRuntimeDatabase>): RuntimeExecutionStore {
+export function createRuntimeExecutionStore(db: SqliteDb): RuntimeExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
   function updateRun(row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo) {
@@ -23,7 +23,7 @@ export function createRuntimeExecutionStore(db: ReturnType<typeof openRuntimeDat
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
   return {
-    claimNext: at => withTransaction(db.$client, () => {
+    claimNext: at => withWriteTx(db.$client, () => {
       const next = db.select({ runId: runs.id, threadId: runs.threadId, prompt: outbox.prompt, firstContext: runs.firstContextJson })
         .from(outbox).innerJoin(runs, eq(runs.id, outbox.runId)).where(eq(outbox.status, "pending"))
         .orderBy(outbox.createdAt, outbox.runId).get();
@@ -31,7 +31,7 @@ export function createRuntimeExecutionStore(db: ReturnType<typeof openRuntimeDat
       db.update(outbox).set({ status: "claimed", updatedAt: at }).where(eq(outbox.runId, next.runId)).run();
       return next;
     }),
-    failPreparation: ({ runId, at, error }) => withTransaction(db.$client, () => {
+    failPreparation: ({ runId, at, error }) => withWriteTx(db.$client, () => {
       const run = getRun(runId);
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
         eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
@@ -39,7 +39,7 @@ export function createRuntimeExecutionStore(db: ReturnType<typeof openRuntimeDat
       db.update(outbox).set({ status: "cancelled", updatedAt: at }).where(eq(outbox.runId, runId)).run();
       touch(run.threadId, at);
     }),
-    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withTransaction(db.$client, () => {
+    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db.$client, () => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
       const at = attempt.dispatchedAt;
@@ -55,7 +55,7 @@ export function createRuntimeExecutionStore(db: ReturnType<typeof openRuntimeDat
       touch(threadId, at);
       return true;
     }),
-    recordFact: ({ runId, attemptId, fact, at }) => withTransaction(db.$client, () => {
+    recordFact: ({ runId, attemptId, fact, at }) => withWriteTx(db.$client, () => {
       const row = db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).get();
       if (!row || row.dispatchKind !== "possiblyDelivered" || row.nativeOutcome !== null) return;
       const run = getRun(runId)!;
@@ -79,7 +79,7 @@ export function createRuntimeExecutionStore(db: ReturnType<typeof openRuntimeDat
       if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(run, status, at, error);
       touch(run.threadId, at);
     }),
-    recoverPreviousProcess: at => withTransaction(db.$client, () => {
+    recoverPreviousProcess: at => withWriteTx(db.$client, () => {
       db.update(outbox).set({ status: "cancelled", updatedAt: at })
         .where(inArray(outbox.status, ["pending", "claimed"])).run();
       const affected = new Set<string>();

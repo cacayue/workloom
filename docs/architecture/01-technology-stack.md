@@ -95,7 +95,7 @@ packages/
 
 ### Host 数据库与领域仓储
 
-目标架构：业务模块定义调用者需要的存储能力，SQLite 实现契约，Host 启动入口装配。以发送为例，Transport 只引用 Runtime 用例；Runtime 定义命令受理、派发队列、执行写入和快照查询接口，不导入数据库连接、行类型或 ORM。一个 SQLite 适配器可实现多个窄接口，不为每张表建通用仓储。跨端只共享命令、回执、快照和事件，不导出仓储。
+目标架构：业务模块定义调用者需要的存储能力，SQLite 实现契约，Host 启动入口经 Effect `Layer` 统一装配（`HostStateDb`、领域 `*Stores` 与 `RuntimeHost`）；物理双库边界、故障降级与无跨模块 UOW 约束见 [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)。以发送为例，Transport 只引用 Runtime 用例；Runtime 定义命令受理、派发队列、执行写入和快照查询接口，不导入数据库连接、行类型或 ORM。一个 SQLite 适配器可实现多个窄接口，不为每张表建通用仓储。跨端只共享命令、回执、快照和事件，不导出仓储。
 
 #### 目标目录：领域定义接口，Drizzle 负责落库
 
@@ -116,8 +116,8 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 
 1. **先定事实源和用例。** 说明谁写、谁读、哪些事实必须保留、哪些数据可以重建。接口放在使用它的业务模块；跨领域调用服务，不导入别人的表。共享契约不导出 Drizzle 行类型。
 2. **按业务动作定事务。** Runtime 通过 `SendCommandStore.accept` 受理发送。Host 先核验主体和 Thread 访问权，可先只读查回执（命中则按载荷直接返回原回执或报冲突，跳过 checkout 与执行权限重算）；仅对新命令在事务外解析 checkout、实际模型与有效权限，再进入 `BEGIN IMMEDIATE` 短写事务（配 `busy_timeout`）再次原子判重、判忙，最后一起写回执、含首次执行上下文的 queued Run、Outbox 与轻量状态变更游标事件。稳定用户载荷取 `threadId` 与用户正文/附件，不含默认模型、重算策略与 checkout；用 `runs` 上每 Thread 至多一条活跃 Run（`queued`/`running`）的部分唯一索引守住并发（未来需要移动端排队时仅放宽该索引即可）。提交后才派发，Provider 与文件/Git I/O 均不得进入写事务。读侧拆出轻列表视图与单 Thread 详情快照，均只读、不持有执行器。详见[发送与待核对契约](02-runtime-and-providers.md#发送原生回合与待核对)。
-3. **按领域维护表，按物理库初始化。** 在对应的 `src/persistence/<领域>/` 修改表定义和适配器，生成并审查 SQL；检查约束、索引以及 SQL 是否随打包产物可读。每个物理库只有一条有序迁移链，由 Host 执行；仓储不自行建表或升级。Drizzle `schema.ts` 无法声明的 SQLite 对象（如 FTS5 虚拟表）以经审查的自定义 SQL 迁移纳入同一 `drizzle/` 链。数据库文件位于配置的 Host 状态目录，不放进源码目录。
-4. **按失败后果验证。** 业务判定不依赖数据库；事务用真实临时文件库验证竞争、回滚和重开。未来接入 [Knowledge](07-knowledge-memory.md#三方所有权与-sqlite-存储边界) 时才增加该领域的存储实现：Markdown 正文归工作区，权限过滤先于返回片段和计数；索引刷新失败时屏蔽旧片段，允许获准直读。重建 FTS5 和反链只清空并重写派生表数据、不得在仓储内做运行时 DDL，持久表严禁外键依赖派生表，不得清除批注、决定、Thread 绑定或执行记录；刷新与重建采用分批短事务并在全部完成后落完成状态/版本，避免长写锁阻塞 Runtime 受理。逻辑隔离不要求预先分库，未来规模扩大时可按仓储边界迁成独立派生索引库。
+3. **按领域维护表，按物理库初始化。** 在对应的 `src/persistence/<领域>/` 修改表定义和适配器，生成并审查 SQL；检查约束、索引以及 SQL 是否随打包产物可读。每个物理库只有一条有序迁移链，由 Host 执行；仓储不自行建表或升级。主状态库 `host-state.db` 走 `drizzle/`，派生索引库 `knowledge-index.db` 走平级独立迁移目录（含 FTS5 自定义 SQL 迁移）；数据库文件位于配置的 Host 状态目录，不放进源码目录。
+4. **按失败后果验证。** 业务判定不依赖数据库；事务用真实临时文件库验证竞争、回滚和重开。未来接入 [Knowledge](07-knowledge-memory.md#三方所有权与-sqlite-存储边界) 时以独立派生库 `knowledge-index.db` 与深模块服务落地（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）：Markdown 正文归工作区，权限过滤先于返回片段和计数；索引启动失败或损坏仅降级搜索并后台单次安全自愈，不阻断 Host 与直读，重建不触碰主库持久表与写锁。`thread_events` 仅作可裁剪同步游标流，不替代长期决定或审计表。
 
 借鉴 [T3 的命令提交](https://github.com/pingdotgg/t3code/blob/2d558c4dad93f59cd03b5c3c9b3372555a503c84/apps/server/src/orchestration-v2/EventSink.ts#L763-L846)是为了让回执、状态与待执行动作共同提交（并沿用 `BEGIN IMMEDIATE` 避免读写升级 `SQLITE_BUSY_SNAPSHOT`），而非照搬它的 Effect SQL 或整套 Event Sourcing。[Orca 的搜索索引](https://github.com/stablyai/orca/blob/69f26c40c9a208cba07e1c3228c7064d8848d371/src/main/ai-vault-search/session-search-database-path.ts)与 Logseq 的分批重建明确单一索引写者、按文件增量与完成后落版本；这类经验适用于可重建数据，不适用于持久业务记录。
 

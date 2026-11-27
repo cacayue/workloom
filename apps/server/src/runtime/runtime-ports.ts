@@ -1,3 +1,4 @@
+import { Context } from "effect";
 import type {
   AcceptSendResult,
   AttemptDispatch,
@@ -109,3 +110,13 @@ export interface ReconciliationStore {
   }) => boolean;
   readonly confirmRelease: (input: ConfirmReleaseInput & AttemptRelease) => ConfirmReleaseResult;
 }
+
+export interface RuntimeStores {
+  createThread: (title: string | null, at: IsoDateTime) => ThreadSummary;
+  commands: SendCommandStore;
+  execution: RuntimeExecutionStore;
+  threads: ThreadReadStore;
+  reconciliation: ReconciliationStore;
+}
+
+export const RuntimeStores = Context.Service<RuntimeStores>("RuntimeStores");

@@ -1,7 +1,7 @@
 # 07 面向人和 Agent 的项目知识库与记忆
 
 目标架构；尚未实现。修订日期：2026-11-20。
-架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本次修订：[Issue #26](https://github.com/cacayue/workloom/issues/26) · [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)。
+架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本次修订：[Issue #26](https://github.com/cacayue/workloom/issues/26) · [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md) · [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)。
 [返回总览](README.md)。
 
 本章定义 Workloom 的知识维护、检索、来源追溯与变更呈现边界，聚焦 M1/M2 可落地的最小闭环。两张核心架构图直接内嵌 Mermaid 源码，不再依赖外置 PNG/SVG 文件。
@@ -42,9 +42,9 @@ flowchart TB
         T["Thread / Run：项目绑定、执行记录与轻引用指针"]
         Q["知识服务：搜索、原文读取、关系与 Diff 呈现"]
         X["确定性索引器：解析与增量刷新"]
-        subgraph SQLITE["本地 SQLite"]
-            P[("持久表：决定、批注、Thread 绑定、执行记录")]
-            I[("可重建派生表：FTS5 全文、标题、标签、反链")]
+        subgraph SQLITE["本地 SQLite（物理双库 · ADR 0008）"]
+            P[("主库 host-state.db：决定、批注、Thread 绑定、执行记录")]
+            I[("派生索引库 knowledge-index.db：FTS5 全文、标题、标签、反链")]
         end
         T -->|"持久化"| P
         X -->|"刷新或重建"| I
@@ -79,8 +79,8 @@ flowchart TB
 | Provider（Codex / Claude Code / Pi） | 保存原生 session、消息与工具记录，负责原生续接 | 格式与覆盖度由执行器决定，Host 不复制第二套聊天主库 |
 | Workloom Thread / Run | 管理项目上下文、checkout 绑定、执行记录与 session 轻引用；引用外部任务而不镜像合同 | 不充当聊天正文事实源；显示缓存仅辅助界面，不替代原生历史 |
 | 项目 Git 仓库 | 保存正式领域文档、轻量工作笔记与已提交历史 | 脱离 Workloom 后仍可直接阅读、编辑与用 Git 追溯 |
-| SQLite 持久表 | 保存人类决定、批注、Thread 绑定、Run/Check 执行记录 | **不可丢弃**；重建索引绝不损坏持久表 |
-| SQLite 可重建派生表 | 保存 FTS5 全文切片、标题、属性、出链、反链与定位 | **可随时清空重建**；仅由工作区文件与解析配置确定性生成 |
+| SQLite 主库（`host-state.db`） | 保存人类决定、批注、Thread 绑定、Run/Check 执行记录 | **不可丢弃**；迁移失败阻断启动，重建索引绝不触碰主库（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)） |
+| SQLite 派生索引库（`knowledge-index.db`） | 保存 FTS5 全文切片、标题、属性、出链、反链与定位 | **可随时清空重建**；故障时降级并后台单次自愈，不阻断 Host 对话与直读（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)） |
 
 ## 项目内两级文档落点与现行正文坍缩
 

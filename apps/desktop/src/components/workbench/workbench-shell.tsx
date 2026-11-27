@@ -1,6 +1,6 @@
-import { Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
-import { Layers, Activity, Settings, Sun, Moon, PanelRight } from "lucide-react";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { Activity, MessageSquare, Settings, Sun, Moon, PanelRight } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
@@ -15,8 +15,7 @@ export function WorkbenchShell() {
   const toggleRightSurface = useUiStore((s) => s.toggleRightSurface);
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
-  const navigate = useNavigate();
-  const content = useRef<HTMLDivElement>(null);
+  const pathname = useRouterState({ select: state => state.location.pathname });
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -41,25 +40,17 @@ export function WorkbenchShell() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas text-primary">
       <nav aria-label="工作台" className="flex w-[44px] shrink-0 flex-col items-center gap-2 border-r border-hairline bg-canvas py-2">
-        <Tooltip content="Workloom 首页">
-          <Button size="icon" variant="ink" aria-label="Workloom 首页" onClick={() => void navigate({ to: "/" })}>
-            <Layers />
-          </Button>
-        </Tooltip>
-        <Tooltip content="Provider 状态">
-          <Button
-            size="icon"
-            aria-current="page"
-            className="bg-active"
-            aria-label="Provider 状态"
-            onClick={() => {
-              content.current?.focus();
-              content.current?.scrollTo(0, 0);
-            }}
-          >
-            <Activity />
-          </Button>
-        </Tooltip>
+        {([
+          { to: "/", label: "Provider 状态", Icon: Activity },
+          { to: "/threads", label: "线程对话", Icon: MessageSquare },
+        ] as const).map(({ to, label, Icon }) => (
+          <Tooltip key={to} content={label}>
+            <Link to={to} aria-label={label} activeOptions={{ exact: true, includeSearch: false }}
+              className="grid size-8 place-items-center rounded-sm text-secondary hover:bg-hover aria-[current=page]:border aria-[current=page]:border-strong aria-[current=page]:bg-active">
+              <Icon className="size-4" aria-hidden="true" />
+            </Link>
+          </Tooltip>
+        ))}
         <div className="flex-1" />
         <Tooltip content={themeLabel}>
           <Button size="icon" aria-label={themeLabel} onClick={toggleTheme}>
@@ -80,7 +71,7 @@ export function WorkbenchShell() {
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[40px] shrink-0 items-center justify-between border-b border-hairline bg-canvas px-3">
-          <h1 className="text-sm font-semibold">Provider 状态</h1>
+          <h1 className="text-sm font-semibold">{pathname === "/threads" ? "线程对话" : "Provider 状态"}</h1>
           <div className="flex items-center gap-3">
             <HostStatus />
             <Tooltip content="切换右侧面板" side="bottom" shortcut="⌘\">
@@ -91,7 +82,7 @@ export function WorkbenchShell() {
           </div>
         </header>
         <div className="relative flex min-h-0 flex-1">
-          <div ref={content} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto bg-canvas">
+          <div className="min-w-0 flex-1 overflow-y-auto bg-canvas">
             <Outlet />
           </div>
           <RightSurface />

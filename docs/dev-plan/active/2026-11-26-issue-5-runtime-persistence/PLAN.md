@@ -6,7 +6,7 @@ status: in-progress
 
 # Host 持久化、消息受理与原生回合回读
 
-所属 [Issue #5](https://github.com/cacayue/workloom/issues/5)。全部 9 个垂直切片均由 #5 授权实施（不另建子 Issue）；#5 当前 open。截至 2026-11-26 的实际进度：`01`–`07`、`09`（`attempt.ts` 单一契约）及旧 `run-executor.test.ts` 契约迁移均已落地未提交，`server` `typecheck`/`build` 与全仓 `pnpm test`（65/65）已通过；仅 `08`（桌面真实回读及对应 HTTP 路由接入）未开工。[#9](https://github.com/cacayue/workloom/issues/9) 与 [#10](https://github.com/cacayue/workloom/issues/10) 于编制时均为 closed / not planned，不作为实施授权或验收证据。
+所属 [Issue #5](https://github.com/cacayue/workloom/issues/5)。本计划切片均由 #5 授权实施（不另建子 Issue）；#5 当前 open。截至 2026-11-26 的实际进度：`01`–`07`、`09`（`attempt.ts` 单一契约）及旧 `run-executor.test.ts` 契约迁移均已落地，切片 `10` 也已按 [ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md) 落地：主库定名为 `host-state.db`，SQLite、Runtime Store 与 Host 通过 Layer 装配。仅剩 `08`（桌面真实回读及对应 HTTP 路由接入）。[#9](https://github.com/cacayue/workloom/issues/9) 与 [#10](https://github.com/cacayue/workloom/issues/10) 于编制时均为 closed / not planned，不作为实施授权或验收证据。
 
 ## 起点与边界
 
@@ -28,9 +28,9 @@ status: in-progress
 | `outbox_dispatches` | 状态扩为 `pending / claimed / done / cancelled`（`recordIntent` 同事务置 `done` 表示派发已交接给 Attempt，启动对账作废遗留 `pending`/`claimed`）；仅保留驱动派发所需输入，首次上下文归 `runs`。 |
 | `thread_events` | 改为每 Thread 连续序号 `PK(thread_id, seq)`（非全库 `AUTOINCREMENT`），与状态表同事务写低频生命周期事件，不逐 token 落 delta；裁剪只删连续前缀且至少保留最新一条，合法游标 `[lo - 1, hi]`，越界返回 `resyncRequired: true`。 |
 
-## 按可验收垂直切片实施（9 切片 · 6 波次）
+## 按可验收垂直切片实施（10 切片 · 7 波次）
 
-关键路径为 `01 → 02 → 03 → 05 → 06 → 08`；可并行窗口为 `03 ∥ 04`、`05 ∥ 07` 与 `06 ∥ 09`。“受理一次（03）”“启动一次（05）”“重启后不再启动（06）”分别独立取证。
+关键路径为 `01 → 02 → 03 → 05 → 06 → 10 → 08`；可并行窗口为 `03 ∥ 04`、`05 ∥ 07` 与 `06 ∥ 09`。“受理一次（03）”“启动一次（05）”“重启后不再启动（06）”分别独立取证。
 
 ```mermaid
 flowchart LR
@@ -42,8 +42,9 @@ flowchart LR
   S05 --> S09["09 契约收尾"]
   S03 --> S07["07 核对与解除"]
   S04 --> S07
-  S06 --> S08["08 桌面真实回读"]
-  S07 --> S08
+  S06 --> S10["10 持久化与 Layer 解耦"]
+  S07 --> S10
+  S10 --> S08["08 桌面真实回读"]
 ```
 
 | 切片与波次 | 阻塞依赖 | 交付范围 | 验收与门禁 |
@@ -55,7 +56,8 @@ flowchart LR
 | `05` · 单次原生派发（Wave 4） | `03` | 实现 `RuntimeExecutionStore` 正常派发与结算路径并迁移 `RunExecutor`：认领 Outbox、取租约、在 `recordIntent` 同事务写绑定/Attempt/事件并将 Outbox 置 `done`，提交后调 `startTurn`；区分明确拒绝与确认丢失；高频流式 delta 不逐 token 落库；旧 `Attempt.status` 联合的退休统一由切片 `09` 收口，本切片不改契约文件。 | 〔受控 Adapter＋临时文件库〕丢客户端回执重放仍仅一个 Run、一次 `startTurn`；意图事务失败启动次数为零；注入明确拒绝、启动确认丢失、正常终态、迟到事件均能准确区分且旧 Attempt 事件不结算新 Run。本切片不提前开放缺少启动对账的生产发送入口。 |
 | `06` · 重启后不重派（Wave 5） | `05` | 接入配置的 Host 状态目录与 `main.ts` 装配：开库迁移后先执行 `recoverPreviousProcess` 启动对账（作废遗留 `pending`/`claimed` Outbox、结束无意图孤立 queued Run、独立扫描未终结 Attempt 补记 `hostRestart` 通道丢失），对账成功才开放受理与认领；停机逆序先停入口/认领再关执行资源与连接。 | 〔受控 Adapter＋文件库重开〕分别从遗留 `pending`、`claimed`、已记意图未写通道丢失（模拟崩溃）三个断点重开：新增启动次数均为零，不伪造原生结束时间，无意图不误锁待核对，原命令重放仅返原回执；对账失败不得开放服务。 |
 | `07` · 核对与人工解除（Wave 4） | `03`、`04` | 实现独立写接口 `ReconciliationStore`（`recordObservation` / `confirmRelease`）：仅接受匹配原实例、原生 Thread 与已存 turn ID 或可验证关联键的终态；无可归属证据时支持经鉴权的显式人工确认解除并持久化 `at, actorId`。 | 〔临时文件库〕从已落库待核对事实起跑，不依赖 `05`/`06`；“同一原生 Thread 最新回合”不得自动解锁；人工解除后重开库仍保持已解除，原线程恢复受理、其他线程始终不受阻；后续迟到可归属终态仅补原生事实，不抹除解除记录与既有 `Run.failed`，不触发 Provider。 |
-| `08` · 桌面真实回读（Wave 6） | `06`、`07` | 桌面 Composer 重试沿用命令 ID；忙碌或待核对保留草稿并提供显式确认解除入口；刷新走快照与游标恢复，不重发命令。 | 〔真实桌面＋真实只读 Codex〕跑通发送、运行中刷新与独立回读，保存实际 Run/Attempt/原生回合引用、启动次数与浏览器证据；断连待核对与人工解除单列验证，不以刷新通过或受控 Adapter 替代真实 Codex；缺环境授权时诚实记“未验”。 |
+| `10` · 持久化与 Layer 解耦（Wave 5.5） | `06`、`07` | 按 [ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md) 在 `08` 前完成基础设施解耦（零表变更）：泛化 `sqlite.ts`（`openSqliteDatabaseScoped`、`withWriteTx`/`withReadTx`、补齐 `synchronous = NORMAL` 与 `temp_store = MEMORY`）；定名主库 `host-state.db`；抽离 `HostStateDb`、`RuntimeStores` 与 `RuntimeHost` Effect `Context.Service`/Layer 及 `appendThreadEvent` 内部助手；清零 `runtime-host.ts` 对 `persistence/*` 的导入并收敛装配至 `main.ts`。 | 〔静态依赖＋构建＋已有验证〕`apps/server/src/runtime/` 下零 `persistence/*` 导入；`server` `typecheck`/`build` 与既有 `pnpm test` 通过；组合根停机逆序关库且主库迁移失败阻断启动。 |
+| `08` · 桌面真实回读（Wave 6） | `10` | 桌面 Composer 重试沿用命令 ID；忙碌或待核对保留草稿并提供显式确认解除入口；刷新走快照与游标恢复，不重发命令；HTTP 路由经 `yield* RuntimeHost` 接入。 | 〔真实桌面＋真实只读 Codex〕跑通发送、运行中刷新与独立回读，保存实际 Run/Attempt/原生回合引用、启动次数与浏览器证据；断连待核对与人工解除单列验证，不以刷新通过或受控 Adapter 替代真实 Codex；缺环境授权时诚实记“未验”。 |
 | `09` · 契约收尾（Wave 5） | `05` | 合并 `packages/contracts/src/runtime/attempt.ts` 与 `attempt-evidence.ts` 为单一 `attempt.ts`：一个领域只留一份 `AttemptId` + `Attempt` 定义；`RuntimeAttempt` 更名为 `Attempt`，与 `Run`/`Thread` 口径一致；`AttemptAssessment` 从跨端契约移入 `apps/server/src/runtime/send-eligibility.ts`（唯一消费者），跨端仅保留快照与事件。 | 〔纯类型〕`grep -rn "\bRuntimeAttempt\b" --include=*.ts packages/*/src apps/*/src` 无输出；`attempt-evidence.ts` 不存在；`@workloom/contracts` 不再导出 `AttemptAssessment`；`pnpm --filter @workloom/contracts typecheck`、`check:conventions`、`lint` 通过。旧执行器测试因新契约失败按测试边界原样保留并报告，不在本切片修复。 |
 
 ## Test Selection 与证据
