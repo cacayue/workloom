@@ -2,7 +2,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { createORPCClient } from "@orpc/client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { healthContract, providersContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
+import { healthContract, projectsContract, providersContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
 
 export class ApiClientError extends Error {
   readonly errorInfo: ErrorInfo;
@@ -21,10 +21,13 @@ function isAbort(error: unknown) {
 }
 
 
-const contract = { health: healthContract, providers: providersContract, threads: threadsContract };
-const procedures = new Map<string, (typeof healthContract | typeof providersContract.list | typeof threadsContract[keyof typeof threadsContract])>([
-  [["health"].join("."), healthContract],
+const contract = { health: healthContract, providers: providersContract, projects: projectsContract, threads: threadsContract };
+type Procedure = typeof healthContract | (typeof providersContract)[keyof typeof providersContract]
+  | (typeof projectsContract)[keyof typeof projectsContract] | (typeof threadsContract)[keyof typeof threadsContract];
+const procedures = new Map<string, Procedure>([
+  ["health", healthContract] as const,
   ...Object.entries(providersContract).map(([key, value]) => [`providers.${key}`, value] as const),
+  ...Object.entries(projectsContract).map(([key, value]) => [`projects.${key}`, value] as const),
   ...Object.entries(threadsContract).map(([key, value]) => [`threads.${key}`, value] as const),
 ]);
 

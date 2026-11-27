@@ -25,17 +25,21 @@ export function rowToAttempt(row: Row): Attempt {
       ? { kind: row.dispatchKind, loss: row.lossReason === null ? null : { reason: row.lossReason, at: row.lostAt! } }
       : { kind: row.dispatchKind, at: row.dispatchDecidedAt!, error: errorInfo(row.dispatchErrorMessage!, row.dispatchErrorCode) },
     native: nativeFromRow(row),
+    ...(row.cancelDelivery === null ? {} : {
+      cancellation: { requestedAt: row.cancelRequestedAt!, delivery: row.cancelDelivery },
+    }),
     release: row.releasedAt === null ? null : { at: row.releasedAt, actorId: row.releasedBy! },
   };
 }
 
 export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessionId" | "correlationKey">): Row {
-  const { dispatch, native, release, ...identity } = attempt;
+  const { dispatch, native, release, cancellation, ...identity } = attempt;
   const decision = dispatch.kind === "possiblyDelivered" ? null : dispatch;
   const loss = dispatch.kind === "possiblyDelivered" ? dispatch.loss : null;
   const terminal = native.kind === "terminal" ? native : null;
   return {
-    ...identity, ...binding, dispatchKind: dispatch.kind, dispatchDecidedAt: decision?.at ?? null,
+    ...identity, ...binding, cancelRequestedAt: cancellation?.requestedAt ?? null,
+    cancelDelivery: cancellation?.delivery ?? null, dispatchKind: dispatch.kind, dispatchDecidedAt: decision?.at ?? null,
     dispatchErrorCode: decision?.error.code ?? null, dispatchErrorMessage: decision?.error.message ?? null,
     lostAt: loss?.at ?? null, lossReason: loss?.reason ?? null,
     providerTurnId: native.kind === "unobserved" ? null : native.turnId,

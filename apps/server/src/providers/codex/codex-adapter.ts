@@ -139,6 +139,7 @@ function toProviderSessionError(
     case "CodexAppServerRequestError":
       return new ProviderSessionError({
         code: `codex.rpc.${error.code}`,
+        ...(error.method === "turn/interrupt" ? { interruptRejected: true as const } : {}),
         ...(error.method === "turn/start" ? { dispatchDecision: "rejected" as const } : {}),
         message: error.message,
         cause: error,

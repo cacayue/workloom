@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
-import type { SendCommandStore } from "./runtime-ports.ts";
+import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
 function computeSendPayloadFingerprint({ threadId, prompt }: SendCommandPayload): string {
   return createHash("sha256").update(JSON.stringify([threadId, prompt])).digest("hex");
@@ -15,6 +15,7 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 export function createSendMessageUseCase(deps: {
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   resolveFirstExecutionContext: (command: SendCommandInput) => FirstExecutionContext | Promise<FirstExecutionContext>;
+  prepareWorkspace?: (threadId: ThreadId) => Promise<{ checkedBinding: WorkspaceBinding; checkout: FirstExecutionContext["checkout"] }>;
   store: SendCommandStore;
   now: () => IsoDateTime;
 }) {
@@ -28,13 +29,21 @@ export function createSendMessageUseCase(deps: {
     const existing = replay();
     if (existing) return existing;
     let firstContext: FirstExecutionContext;
+    let checkedBinding: WorkspaceBinding | undefined;
     try {
+      const workspace = await deps.prepareWorkspace?.(command.threadId);
+      checkedBinding = workspace?.checkedBinding;
       firstContext = await deps.resolveFirstExecutionContext(command);
+      const binding = checkedBinding?.binding;
+      if (workspace?.checkout && binding && binding.projectId !== null) {
+        firstContext = { ...firstContext, projectId: binding.projectId, worktreeId: binding.worktreeId, checkout: workspace.checkout,
+          policy: { ...firstContext.policy, cwd: workspace.checkout.root } };
+      }
     } catch (error) {
       const concurrent = replay();
       if (concurrent) return concurrent;
       throw error;
     }
-    return deps.store.accept({ command, payloadFingerprint, firstContext, at: deps.now() });
+    return deps.store.accept({ command, payloadFingerprint, firstContext, ...(checkedBinding && { checkedBinding }), at: deps.now() });
   };
 }

@@ -48,6 +48,10 @@ export const attemptSchema = z.object({
   native: attemptNativeSchema,
   // Manual release clears the send block without changing dispatch or native facts.
   release: attemptReleaseSchema.nullable(),
+  cancellation: z.object({
+    requestedAt: timestamp,
+    delivery: z.enum(["pending", "acknowledged", "rejected", "unconfirmed"]),
+  }).exactOptional(),
 });
 
 /** Why the Host can no longer rely on this dispatch's result channel. */

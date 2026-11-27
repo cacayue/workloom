@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
 
 export function errorEnvelope(error: ORPCError<string, unknown>): ErrorEnvelope {
@@ -9,5 +10,19 @@ export function errorEnvelope(error: ORPCError<string, unknown>): ErrorEnvelope 
 }
 
 export function notFound() {
-  return new ORPCError("NOT_FOUND", { data: { error: { code: "Thread:NotFound", message: "Thread 不存在" } } });
+  return mapRuntimeError(new RuntimeError("Thread:NotFound"));
+}
+
+function mapRuntimeError(error: RuntimeError) {
+  return new ORPCError(error.status === 404 ? "NOT_FOUND" : "CONFLICT", {
+    data: { error: { code: error.code, message: error.message } },
+  });
+}
+
+export async function runtimeResponse<T>(action: () => T | Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    throw error instanceof RuntimeError ? mapRuntimeError(error) : error;
+  }
 }

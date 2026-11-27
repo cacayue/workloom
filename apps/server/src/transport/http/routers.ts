@@ -1,20 +1,29 @@
 import { implement, ORPCError } from "@orpc/server";
-import { healthContract, providersContract, threadsContract } from "@workloom/contracts";
+import { healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
-import { notFound } from "./error-mapper.ts";
+import { notFound, runtimeResponse } from "./error-mapper.ts";
 
 type RequestContext = { signal: AbortSignal };
 
 export function createRouter(host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service) {
   const providers = implement(providersContract).$context<RequestContext>();
+  const projects = implement(projectsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
   return {
     health: implement(healthContract).handler(() => ({ status: "ok" })),
     providers: {
       list: providers.list.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.listSnapshots.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
       refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
+    },
+    projects: {
+      list: projects.list.handler(() => host.projects.list()),
+      register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),
+      listWorktreeSlots: projects.listWorktreeSlots.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.projects.listSlots(params.projectId))),
+      registerWorktreeSlot: projects.registerWorktreeSlot.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     threads: {
       list: threads.list.handler(({ input: { query } }) => host.threadRead.list({ status: query.status ?? "active", limit: Number(query.limit ?? 100) })),
@@ -25,10 +34,14 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         return snapshot;
       }),
       changes: threads.changes.handler(({ input: { params, query } }) => host.threadRead.changes({ threadId: params.threadId, afterSeq: Number(query.afterSeq ?? 0), limit: Number(query.limit ?? 100) })),
-      send: threads.send.handler(async ({ input: { params, body } }) => {
-        if (!await host.threadRead.snapshot(params.threadId)) throw notFound();
-        return host.sendMessage({ ...params, ...body, scope: "local" });
-      }),
+      setBinding: threads.setBinding.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.setBinding(params.threadId, body))),
+      rename: threads.rename.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.rename(params.threadId, body.title))),
+      send: threads.send.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: "local" }))),
+      cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
       release: threads.release.handler(async ({ input: { params, body } }) => {
         if (!await host.threadRead.snapshot(params.threadId)) throw notFound();
         const result = await host.reconciliation.confirmRelease({ ...params, ...body, actorId: "local" });

@@ -13,6 +13,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { isDeepStrictEqual } from "node:util";
+import type { CancelTarget } from "./runtime-ports.ts";
 
 type AcquireInput = ProviderOpenSessionInput & {
   readonly adapter: ProviderAdapter;
@@ -60,6 +61,7 @@ export interface ProviderSessionManagerShape {
   readonly getActiveForControl: (
     threadId: ThreadId,
     attemptId: AttemptId,
+    target?: Pick<CancelTarget, "runId" | "providerSessionId" | "providerThreadId">,
   ) => Effect.Effect<ProviderSessionRuntime, ProviderSessionError>;
 
   // 主动回收与 Host 停机。
@@ -112,24 +114,20 @@ function handlePumpExit(
     lockFor(state, threadId),
     Effect.gen(function*() {
       const current = state.entries.get(threadId);
-      if (current?.runtime !== runtime) {
-        return;
-      }
+      if (current?.runtime !== runtime) return;
 
       const owner = current.owner;
       state.entries.delete(threadId);
       yield* Scope.close(current.scope, Exit.succeed(undefined));
 
-      if (state.options.onSessionBroken) {
-        yield* state.options.onSessionBroken({
-          threadId,
-          providerSessionId: runtime.providerSessionId,
-          owner,
-          cause,
-        });
-      }
+      return { threadId, providerSessionId: runtime.providerSessionId, owner, cause };
     }),
-  ).pipe(Effect.forkDetach, Effect.asVoid);
+  ).pipe(
+    // Settlement takes the Attempt lock and may release a lease under the Thread lock.
+    Effect.flatMap(broken => broken ? state.options.onSessionBroken?.(broken) ?? Effect.void : Effect.void),
+    Effect.forkDetach,
+    Effect.asVoid,
+  );
 }
 
 function startEventPump(
@@ -344,6 +342,7 @@ function getActiveForControl(
   state: ManagerState,
   threadId: ThreadId,
   attemptId: AttemptId,
+  target?: Pick<CancelTarget, "runId" | "providerSessionId" | "providerThreadId">,
 ): Effect.Effect<ProviderSessionRuntime, ProviderSessionError> {
   return Effect.suspend(() => {
     const current = state.entries.get(threadId);
@@ -354,7 +353,9 @@ function getActiveForControl(
       }));
     }
 
-    if (current.owner?.attemptId !== attemptId) {
+    if (current.owner?.attemptId !== attemptId || (target &&
+      (current.owner.runId !== target.runId || current.runtime.providerSessionId !== target.providerSessionId ||
+        current.providerThreadId !== target.providerThreadId))) {
       return Effect.fail(new ProviderSessionError({
         code: "SESSION_OWNER_MISMATCH",
         message: `Thread ${threadId} 当前活动会话不属于 attempt ${attemptId}`,
@@ -406,8 +407,8 @@ export function makeProviderSessionManager(
 
   return {
     acquireForAttempt: (input) => acquireForAttempt(state, input),
-    getActiveForControl: (threadId, attemptId) =>
-      getActiveForControl(state, threadId, attemptId),
+    getActiveForControl: (threadId, attemptId, target) =>
+      getActiveForControl(state, threadId, attemptId, target),
     closeSession: (threadId) => closeSession(state, threadId),
     closeAll: closeAll(state),
   };

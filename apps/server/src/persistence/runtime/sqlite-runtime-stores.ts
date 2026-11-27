@@ -4,6 +4,8 @@ import { withWriteTx } from "../sqlite.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { createReconciliationStore } from "./reconciliation-store.ts";
 import { createRuntimeExecutionStore } from "./execution-store.ts";
+import { createWorkspaceStore } from "./workspace-store.ts";
+import { createCancellationStore } from "./cancellation-store.ts";
 import { createSendCommandStore } from "./runtime-store.ts";
 import { createThreadReadStore } from "./thread-read-store.ts";
 import { Effect, Layer } from "effect";
@@ -19,5 +21,6 @@ export const sqliteRuntimeStoresLayer = Layer.effect(RuntimeStores, Effect.gen(f
     appendThreadEvent(db, row.id, { kind: "threadUpdated", thread }, at);
     return thread;
   }), commands: createSendCommandStore(db), execution: createRuntimeExecutionStore(db),
-    threads: createThreadReadStore(db), reconciliation: createReconciliationStore(db) };
+    threads: createThreadReadStore(db), reconciliation: createReconciliationStore(db),
+    workspace: createWorkspaceStore(db), cancellation: createCancellationStore(db) };
 }));

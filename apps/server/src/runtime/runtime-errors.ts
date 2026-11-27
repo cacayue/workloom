@@ -1,0 +1,23 @@
+const errors = {
+  "Project:NotFound": [404, "项目不存在。"],
+  "Thread:NotFound": [404, "Thread 不存在"],
+  "Run:NotFound": [404, "Run 不存在。"],
+  "Project:AlreadyRegistered": [409, "该项目目录已登记。"],
+  "WorktreeSlot:AlreadyRegistered": [409, "该槽位目录已登记。"],
+  "Runtime:WorktreeUnavailable": [409, "项目或槽位已不可用，请重新选择。"],
+  "Runtime:ThreadBindingChanged": [409, "线程的项目或槽位已变更，请核对后重试。"],
+  "Runtime:RunNotCancellable": [409, "当前没有可中断的运行回合。"],
+  "Runtime:CancelRejected": [409, "Provider 拒绝了中断请求。"],
+  "Runtime:CancelUnconfirmed": [409, "尚不能确认中断请求是否送达。"],
+} as const;
+
+export class RuntimeError extends Error {
+  readonly code: keyof typeof errors;
+  readonly status: 404 | 409;
+
+  constructor(code: keyof typeof errors) {
+    super(errors[code][1]);
+    this.code = code;
+    this.status = errors[code][0];
+  }
+}

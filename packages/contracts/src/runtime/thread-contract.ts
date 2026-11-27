@@ -19,12 +19,12 @@ const errors = {
   NOT_FOUND: { data: errorEnvelopeSchema },
   INTERNAL_SERVER_ERROR: { data: errorEnvelopeSchema },
 };
-const releaseErrors = {
+const conflictErrors = {
   ...errors,
   CONFLICT: { data: errorEnvelopeSchema },
 };
 type ThreadErrors = Record<keyof typeof errors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
-type ReleaseErrors = Record<keyof typeof releaseErrors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
+type ConflictErrors = Record<keyof typeof conflictErrors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
 type ThreadProcedure<I, O, E extends Record<string, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }> = ThreadErrors> =
   ContractProcedure<z.ZodType<I, I>, z.ZodType<O, O>, E, Record<never, never>>;
 
@@ -55,20 +55,43 @@ const releaseInput = z.object({
   body: confirmReleaseBodySchema,
 });
 
+const bindingInput = z.object({ params, body: z.union([
+  z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable() }),
+  z.object({ projectId: z.null(), worktreeId: z.null() }),
+]) });
+const renameInput = z.object({ params, body: z.object({
+  title: z.string().refine(value => {
+    const title = value.trim();
+    return title.length > 0 && [...title].length <= 80;
+  }),
+}) });
+// oRPC's detailed decoder represents an absent HTTP body as undefined.
+const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
+const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
+export type CancelRunResult = z.infer<typeof cancelResult>;
+
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
+
+const conflictProcedure = oc.errors(conflictErrors).route({ inputStructure: "detailed" });
 
 export const threadsContract: {
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
   readonly create: ThreadProcedure<z.infer<typeof createInput>, ThreadSummary>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
-  readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult>;
-  readonly release: ThreadProcedure<z.infer<typeof releaseInput>, ConfirmReleaseSuccess, ReleaseErrors>;
+  readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult, ConflictErrors>;
+  readonly setBinding: ThreadProcedure<z.infer<typeof bindingInput>, ThreadSummary, ConflictErrors>;
+  readonly rename: ThreadProcedure<z.infer<typeof renameInput>, ThreadSummary>;
+  readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
+  readonly release: ThreadProcedure<z.infer<typeof releaseInput>, ConfirmReleaseSuccess, ConflictErrors>;
 } = {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
   create: threadProcedure.route({ method: "POST", path: "/api/threads" }).input(createInput).output(threadSummarySchema),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
-  send: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),
-  release: oc.errors(releaseErrors).route({ inputStructure: "detailed", method: "POST", path: "/api/threads/{threadId}/attempts/{attemptId}/release" }).input(releaseInput).output(confirmReleaseSuccessSchema),
+  send: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),
+  setBinding: conflictProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/binding" }).input(bindingInput).output(threadSummarySchema),
+  rename: threadProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/title" }).input(renameInput).output(threadSummarySchema),
+  cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
+  release: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/attempts/{attemptId}/release" }).input(releaseInput).output(confirmReleaseSuccessSchema),
 };

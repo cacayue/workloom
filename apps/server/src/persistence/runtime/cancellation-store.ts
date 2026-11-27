@@ -1,0 +1,56 @@
+import { and, desc, eq, isNull } from "drizzle-orm";
+import type { CancelTarget, CancellationStore } from "../../runtime/runtime-ports.ts";
+import { RuntimeError } from "../../runtime/runtime-errors.ts";
+import { type SqliteDb, withWriteTx } from "../sqlite.ts";
+import { rowToAttempt } from "./attempt-row.ts";
+import { attempts, runs, threads } from "./schema.ts";
+import { appendThreadEvent } from "./thread-events.ts";
+
+function matches(target: CancelTarget) {
+  return and(eq(attempts.id, target.attemptId), eq(attempts.runId, target.runId),
+    eq(attempts.providerSessionId, target.providerSessionId), eq(attempts.providerThreadId, target.providerThreadId),
+    eq(attempts.providerTurnId, target.providerTurnId));
+}
+
+function publish(db: SqliteDb, threadId: string, row: typeof attempts.$inferSelect, at: string) {
+  appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt: rowToAttempt(row) }, at);
+  db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
+}
+
+export function recoverPendingCancellations(db: SqliteDb, at: string) {
+  const affected = db.update(attempts).set({ cancelDelivery: "unconfirmed" })
+    .where(eq(attempts.cancelDelivery, "pending")).returning().all();
+  for (const row of affected) {
+    const { threadId } = db.select({ threadId: runs.threadId }).from(runs).where(eq(runs.id, row.runId)).get()!;
+    publish(db, threadId, row, at);
+  }
+}
+
+export function createCancellationStore(db: SqliteDb): CancellationStore {
+  const runScope = (threadId: string, runId: string) => and(eq(runs.id, runId), eq(runs.threadId, threadId));
+  return {
+    read: (threadId, runId) => {
+      const row = db.select({ status: runs.status, attemptId: attempts.id, delivery: attempts.cancelDelivery,
+        outcome: attempts.nativeOutcome }).from(runs).leftJoin(attempts, eq(attempts.runId, runs.id))
+        .where(runScope(threadId, runId)).orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
+      if (!row) throw new RuntimeError("Run:NotFound");
+      return row;
+    },
+    request: (target, at) => withWriteTx(db.$client, () => {
+      if (!db.select({ id: runs.id }).from(runs).where(and(runScope(target.threadId, target.runId),
+        eq(runs.status, "running"))).get()) return false;
+      const row = db.update(attempts).set({ cancelRequestedAt: at, cancelDelivery: "pending" })
+        .where(and(matches(target), eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.lostAt),
+          isNull(attempts.nativeOutcome), isNull(attempts.cancelDelivery))).returning().get();
+      if (!row) return false;
+      publish(db, target.threadId, row, at);
+      return true;
+    }),
+    recordDelivery: (target, delivery, at) => withWriteTx(db.$client, () => {
+      if (!db.select({ id: runs.id }).from(runs).where(runScope(target.threadId, target.runId)).get()) return;
+      const row = db.update(attempts).set({ cancelDelivery: delivery })
+        .where(and(matches(target), eq(attempts.cancelDelivery, "pending"))).returning().get();
+      if (row) publish(db, target.threadId, row, at);
+    }),
+  };
+}
