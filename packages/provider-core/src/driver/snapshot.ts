@@ -15,6 +15,8 @@ export interface ManagedServerProvider {
   readonly getSnapshot: Effect.Effect<ServerProvider>;
   /** True while getSnapshot still returns the placeholder from before the first completed check. */
   readonly isAwaitingFirstCheck?: Effect.Effect<boolean>;
+  /** Start or join the one-time startup probe; later explicit refreshes are independent. */
+  readonly ensureFirstCheck?: Effect.Effect<ServerProvider>;
   readonly refresh: Effect.Effect<ServerProvider>;
   readonly refreshUsage?: Effect.Effect<void, ErrorInfo>;
   readonly streamChanges: Stream.Stream<ServerProvider>;

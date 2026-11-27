@@ -1,10 +1,13 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Activity, MessageSquare, Settings, Sun, Moon, PanelRight } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { HostStatus } from "@/features/host/host-status";
+import { healthQueryOptions } from "@/features/host/api";
+import { providersQueryOptions } from "@/features/providers/api/queries";
 import { SettingsDialog } from "./settings-dialog";
 import { RightSurface } from "./right-surface";
 
@@ -16,6 +19,13 @@ export function WorkbenchShell() {
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   const pathname = useRouterState({ select: state => state.location.pathname });
+  const queryClient = useQueryClient();
+  const health = useQuery(healthQueryOptions());
+  const hostOk = health.isSuccess && health.data.status === "ok";
+
+  useEffect(() => {
+    if (hostOk) void queryClient.invalidateQueries({ queryKey: providersQueryOptions().queryKey });
+  }, [hostOk, queryClient]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

@@ -2,7 +2,7 @@ import type {
   FirstExecutionContext, ModelSelection, ProviderInstanceConfig, ProviderInstanceId, ThreadId, ThreadProviderBinding,
 } from "@workloom/contracts";
 import type { ProviderInstance } from "@workloom/provider-core";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Fiber, Layer } from "effect";
 import { RunExecutorError } from "../runtime/run-executor.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
@@ -16,6 +16,7 @@ type Options = {
 function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultModelSelection }: Options) {
   return Effect.gen(function* () {
     const instances: ProviderInstance[] = [];
+    const firstChecks = new Map<ProviderInstanceId, Fiber.Fiber<void>>();
     for (const [instanceId, config] of instanceEntries) {
       if (providerDrivers.get(config.driver) === undefined) {
         console.warn(`Provider driver '${config.driver}' is not registered for instance '${instanceId}'; skipping.`);
@@ -35,13 +36,18 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
         enabled: config.enabled ?? true,
         config: config.config,
       });
-      yield* instance.snapshot.refresh;
       instances.push(instance);
+      if (instance.enabled) {
+        const firstCheck = instance.snapshot.ensureFirstCheck ?? instance.snapshot.refresh;
+        firstChecks.set(instanceId, yield* Effect.forkScoped(firstCheck.pipe(Effect.asVoid)));
+      }
     }
 
     const policy = { cwd, runtimeMode: "read-only", interactionMode: "default" } as const;
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const selectionFor = (instance: ProviderInstance) => Effect.gen(function* () {
+      const firstCheck = firstChecks.get(instance.instanceId);
+      if (firstCheck) yield* Fiber.join(firstCheck);
       const configured = defaultModelSelection?.instanceId === instance.instanceId ? defaultModelSelection : undefined;
       const { models } = yield* instance.snapshot.getSnapshot;
       const model = models.find(m => m.slug === configured?.model)
