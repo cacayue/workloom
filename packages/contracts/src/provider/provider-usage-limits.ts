@@ -1,33 +1,64 @@
-import type { IsoDateTime, NonNegativeInt } from "../shared/primitives.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
-export type ProviderUsageWindowKind = "session" | "weekly" | "monthly" | "other";
+const providerUsageWindowKindSchema = z.enum(["session", "weekly", "monthly", "other"]);
 
-/** Stable per-provider ids let sparse updates merge with full probes. */
-export interface ServerProviderUsageWindow {
-  readonly id: string;
-  readonly kind: ProviderUsageWindowKind;
-  readonly label: string;
-  /** When present, this limit applies only to these provider model IDs. */
-  readonly modelIds?: ReadonlyArray<string>;
-  readonly providerIds?: ReadonlyArray<string>;
-  /** Percentage in [0, 100]. */
-  readonly usedPercent: number;
-  readonly resetsAt?: IsoDateTime;
-  readonly windowDurationMins?: NonNegativeInt;
-}
+// Stable per-provider ids let sparse updates merge with full probes.
+const serverProviderUsageWindowSchema = z.object({
+  id: z.string(),
+  kind: providerUsageWindowKindSchema,
+  label: z.string(),
+  // When present, this limit applies only to these provider model IDs.
+  modelIds: z.array(z.string()).exactOptional(),
+  providerIds: z.array(z.string()).exactOptional(),
+  // Percentage scale, not a fraction.
+  usedPercent: z.number().nonnegative(),
+  resetsAt: z.string().exactOptional(),
+  windowDurationMins: z.number().nonnegative().exactOptional(),
+});
+
+// One kind of banked reset, such as Claude's weekly reset.
+const serverProviderResetCreditOptionSchema = z.object({
+  creditId: z.string(),
+  label: z.string(),
+  description: z.string(),
+  availableCount: z.number().nonnegative(),
+  expiresAt: z.string().exactOptional(),
+});
+
+const serverProviderResetCreditsSchema = z.object({
+  availableCount: z.number().nonnegative(),
+  nextExpiresAt: z.string().exactOptional(),
+  // Pins redemption to the displayed credit, including retries from another client.
+  nextCreditId: z.string().exactOptional(),
+  // Present when resets differ in what they refill; redeem one by its creditId.
+  options: z.array(serverProviderResetCreditOptionSchema).exactOptional(),
+});
+
+// Clear bars for unavailable accounts; retain last good bars after a failed probe.
+export const serverProviderUsageLimitsSchema = z.object({
+  checkedAt: z.string(),
+  windows: z.array(serverProviderUsageWindowSchema),
+  // A $0 monthly spend cap has no percentage, so it cannot be a window.
+  zeroSpendCap: z.boolean().exactOptional(),
+  credentialFingerprint: z.string().exactOptional(),
+  resetCredits: serverProviderResetCreditsSchema.exactOptional(),
+  externalUsage: z.object({ label: z.string(), url: z.string() }).exactOptional(),
+  unavailable: z.object({
+    reason: z.enum(["unsupported", "probeFailed"]),
+    message: z.string().exactOptional(),
+  }).exactOptional(),
+});
+
+export type ProviderUsageWindowKind = z.infer<typeof providerUsageWindowKindSchema>;
+export type ServerProviderUsageWindow = DeepReadonly<z.infer<typeof serverProviderUsageWindowSchema>>;
+export type ServerProviderResetCreditOption = DeepReadonly<z.infer<typeof serverProviderResetCreditOptionSchema>>;
+export type ServerProviderResetCredits = DeepReadonly<z.infer<typeof serverProviderResetCreditsSchema>>;
+export type ServerProviderUsageLimits = DeepReadonly<z.infer<typeof serverProviderUsageLimitsSchema>>;
 
 /** Partial updates merge windows by id; omitted windows remain unchanged. */
 export interface ProviderUsageLimitsUpdate {
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
-}
-
-/** One kind of banked reset, such as Claude's weekly reset. */
-export interface ServerProviderResetCreditOption {
-  readonly creditId: string;
-  readonly label: string;
-  readonly description: string;
-  readonly availableCount: NonNegativeInt;
-  readonly expiresAt?: IsoDateTime;
 }
 
 export type ProviderConsumeResetCreditOutcome =
@@ -35,30 +66,3 @@ export type ProviderConsumeResetCreditOutcome =
   | "nothingToReset"
   | "noCredit"
   | "alreadyRedeemed";
-
-export interface ServerProviderResetCredits {
-  readonly availableCount: NonNegativeInt;
-  readonly nextExpiresAt?: IsoDateTime;
-  /** Pins redemption to the displayed credit, including retries from another client. */
-  readonly nextCreditId?: string;
-  /** Present when resets differ in what they refill; redeem one by its `creditId`. */
-  readonly options?: ReadonlyArray<ServerProviderResetCreditOption>;
-}
-
-/** Clear bars for unavailable accounts; retain last good bars after a failed probe. */
-export interface ServerProviderUsageLimits {
-  readonly checkedAt: IsoDateTime;
-  readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
-  /** A $0 monthly spend cap has no percentage, so it cannot be a window. */
-  readonly zeroSpendCap?: boolean;
-  readonly credentialFingerprint?: string;
-  readonly resetCredits?: ServerProviderResetCredits;
-  readonly externalUsage?: {
-    readonly label: string;
-    readonly url: string;
-  };
-  readonly unavailable?: {
-    readonly reason: "unsupported" | "probeFailed";
-    readonly message?: string;
-  };
-}

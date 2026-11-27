@@ -14,7 +14,7 @@
 | 文档 | Markdown 文件 + react-markdown 预览 + 轻量源码/Diff 编辑器（CodeMirror 6 或 Monaco） | Agent 写源码；人类预览、审查与微调；首版不做 Markdown 富文本往返 |
 | 设计编辑 | HTML + Tailwind 原型、Storybook 组件沙盒、本地实页 | 浏览器原生渲染，DesignLinter 检查目标项目源码 |
 | 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | Effect 仅管理 Host 的可取消资源生命周期 |
-| 应用协议 | 版本化 Schema + HTTP + WebSocket | HTTP 处理文件；WebSocket 处理命令、订阅与终端 |
+| 应用协议 | oRPC HTTP + Zod；原生通道独立 | HTTP 承载跨进程命令与状态；终端保留独立 WebSocket 字节流。见 [ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) |
 | 本地数据 | SQLite WAL + Drizzle ORM + 事务 + Outbox | 一个 Host 拥有数据库；副作用在事务提交后执行 |
 | 成果存储 | Markdown + Git；设计与证据使用受控文件 | 文档不另建 Revision；设计快照和证据按资源类型保留 |
 | 文档索引 | SQLite FTS5 + 轻量 JS 中文分词 + Markdown 链接解析 | 不新增原生编译依赖；正反向导航可重建，短词效果须验证 |
@@ -44,7 +44,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 | 应用与路由 | React 渲染工作台，TypeScript 描述组件与共享契约，TanStack Router 定位工作区与对话。进入路由只读取已有状态，不启动回合。 | React 19.3、TypeScript、TanStack Router；工作台不是 Next.js 应用。 |
 | 开发与构建 | pnpm workspace 内由 Vite 构建 Web 产物，与 Host 独立构建。首版不依赖服务端渲染。 | 使用 Vite Plus 1.4 的 `vp dev`、`vp build`；Workloom 不据此锁定工具版本。 |
 | 样式与基础控件 | Tailwind CSS 负责布局与样式，Base UI 提供键盘、焦点等交互基础。项目控件按[共享设计规范](../../ui-design/DESIGN.md)统一按钮、输入与弹层。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
-| 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端读取快照，再按游标接收 WebSocket 事件。焦点、选区和面板展开留在界面侧。HTTP 处理文件。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
+| 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端通过 HTTP 读取快照，再按游标获取增量。焦点、选区和面板展开留在界面侧。后续按需扩展事件流。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
 | 内容展示与编辑 | Composer 使用轻量 Tiptap/ProseMirror 或受控输入承载结构化补全；消息与文档用 react-markdown 展示。代码/Markdown 源码与 Diff 优先验证 CodeMirror 6，Monaco 为替代候选，二选一，不同时引入；仅用于高亮、审查与微调，不接 LSP、IntelliSense 或插件市场。 | Tiptap/ProseMirror 用于 Composer；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
 | 专用工具视图 | 三源预览复用隔离 iframe 或受控浏览器，叠加组件感知 Inspector。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
 | 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
@@ -56,7 +56,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 
 ## 首版统一使用 TypeScript
 
-首版自有 Host 采用 Node.js 24 系列、TypeScript 与 Effect，前后端共享命令、事件和能力描述的 Schema，确保协议定义单一。实施时优先验证单 Host 上的 Agent 执行、取消、断线重连和 Linux 部署。
+首版自有 Host 采用 Node.js 24 系列与 TypeScript，Effect 仅用于 Host 基础设施。按 [ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)，`packages/contracts` 对真实跨进程线协议使用浏览器安全、无副作用的 `zod` 与 `@orpc/contract` 作为单一事实源；未传输的内部契约保留纯 TS。服务端实现和 UI 元数据不进入共享契约，桌面端不依赖 Effect。实施时优先验证单 Host 上的 Agent 执行、取消、断线重连和 Linux 部署。
 
 ### Effect 仅用于 Host 基础设施
 

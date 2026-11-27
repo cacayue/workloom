@@ -2,7 +2,7 @@
 id: package-dag-and-ssot
 domain: engineering
 baseline: Workloom / Node 24 / TypeScript 6
-triggers: DAG 跨包 类型复制 浏览器 contracts 纯TS effect @types/node kebab-case 共享包
+triggers: DAG 跨包 类型复制 浏览器 contracts 纯TS effect @types/node kebab-case 共享包 oRPC Zod 线协议 依赖白名单
 enforced_by: C5 C7 C8 no-restricted-imports
 ---
 
@@ -10,11 +10,11 @@ enforced_by: C5 C7 C8 no-restricted-imports
 
 ## ❌ 禁止
 
-不要把 Host 实现、`@types/node` 或 `effect` 运行时带入 `packages/contracts` 及跨端共享包；不要在 `contracts/src/` 根目录平铺业务文件或复制上游兼容胶水（如 `SchemaTransformation`、`NodeJS.ProcessEnv`）。
+共享包不得依赖 `@types/node`。不要把 Host 实现、UI 元数据或上游兼容胶水（如 `SchemaTransformation`、`NodeJS.ProcessEnv`）放入 `packages/contracts`，也不要从其源码导入 `node:*`。契约包和桌面端均不得依赖或导入 `effect`（含子路径）；`provider-core` 不得运行时导入 `effect/Schema` 或 `effect/Context`。
 
 ## ✅ 现代做法
 
-在符号归属包导出，从消费包引用原定义。`packages/contracts` 只导出纯 TS 跨端类型（`interface`/`type`/`as const`）并按领域子目录以 `kebab-case` 组织；共享包中进程环境变量统一使用 `Readonly<Record<string, string | undefined>>`；运行时校验、服务端异常与 `Effect` 生命周期留在 `apps/server`。
+在符号归属包导出，从消费包引用原定义。按 [ADR 0009](../../../../../docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)，`packages/contracts` 的运行时依赖仅允许浏览器安全、无副作用的 `zod` 与 `@orpc/contract`，用于定义真实跨进程线协议。未传输的内部契约保留纯 TS。契约按领域子目录和 `kebab-case` 组织，根目录只保留 `index.ts`。共享包中进程环境变量使用 `Readonly<Record<string, string | undefined>>`；Host 本地校验、服务端异常与 Effect 生命周期留在 `apps/server`。
 
 示例：
 

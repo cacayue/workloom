@@ -10,6 +10,11 @@ const members = new Set(JSON.parse(execFileSync('pnpm',['list','-r','--depth','-
 const packages = new Map(dirs.map(d=>[manifest(d).name,d]))
 const forbidden = { contracts: new Set(['*']) }
 const isForbiddenDep = (from, to) => forbidden[from]?.has('*') || forbidden[from]?.has(to)
+const catalogDeps = new Set([
+  'effect', 'typescript', '@types/node', 'oxlint', 'knip', 'vitest', '@effect/vitest', 'zod',
+  '@orpc/contract', '@orpc/server', '@orpc/openapi', '@orpc/client', '@orpc/tanstack-query',
+])
+const contractsRuntimeDeps = new Set(['zod', '@orpc/contract'])
 const effectRuntimeImportRe = /(?:^|[^\w$])(?:(?:import|export)\s+(?!type\b)(?:\*\s+as\s+\w+|\{[^}]*\}|\w+(?:\s*,\s*\{[^}]*\})?)\s+from\s+|import\s+|(?:import|require)\s*\(\s*)['"]effect\/(?:Schema|Context)(?:\/[^'"]*)?['"]/
 const hasForbiddenEffectRuntimeImport = source => {
   if (!/['"]effect\/(?:Schema|Context)/.test(source)) return false
@@ -30,13 +35,25 @@ function fail(dir, code, fix, guide) {
 }
 // Use the desktop compiler so TSX, comments and strings follow the same grammar as the app.
 const ts = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('typescript')
-function checkDesktopImports(p, root) {
+function checkImports(p, root, dir) {
   const [layer, feature] = relative(root, p).split(sep)
   const tree = ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
   function visit(node) {
     const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
       : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined
-    if (spec && ts.isStringLiteralLike(spec)) {
+    const boundarySpec = spec ?? (
+      ts.isExternalModuleReference(node) ? node.expression
+        : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal
+        : ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require' ? node.arguments[0]
+        : undefined
+    )
+    if (boundarySpec && ts.isStringLiteralLike(boundarySpec)) {
+      const id = boundarySpec.text
+      if (id === 'effect' || id.startsWith('effect/') || (dir === 'packages/contracts' && id.startsWith('node:'))) {
+        fail(p, 'C7', `${dir} 源码禁止导入 ${id}`, 'package-dag-and-ssot')
+      }
+    }
+    if (dir === 'apps/desktop' && /\.tsx?$/.test(p) && spec && ts.isStringLiteralLike(spec)) {
       const id = spec.text
       const path = id.startsWith('@/') ? join(root, id.slice(2))
         : /^\.{1,2}(?:\/|$)/.test(id) ? join(dirname(p), id) : undefined
@@ -63,11 +80,18 @@ for (const dir of dirs) {
       fail(dir,'C2','从 src/index.ts 导出根入口，只使用已登记的子路径','monorepo-package-exports')
     }
   }
-  for (const [dep,version] of Object.entries({...pkg.dependencies,...pkg.devDependencies})) {
-    if (['effect','typescript','@types/node','oxlint','knip','vitest','@effect/vitest'].includes(dep)&&version!=='catalog:') fail(dir,'C3',dep+' 改用 catalog:','workspace-catalog-deps')
-    if (dir.startsWith('packages/') && dep === '@types/node') fail(dir,'C7','共享包禁止依赖 @types/node，改用标准 TS 类型','package-dag-and-ssot')
-    if (dir === 'packages/contracts' && dep === 'effect') fail(dir,'C7','contracts 保持纯 TS 跨端契约，禁止依赖 effect','package-dag-and-ssot')
-    if (packages.has(dep) && (!packages.get(dep).startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep).split('/')[1])))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')
+  const guardImports = dir === 'apps/desktop' || dir === 'packages/contracts'
+  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+    for (const [dep, version] of Object.entries(pkg[field] ?? {})) {
+      if (catalogDeps.has(dep) && version !== 'catalog:') fail(dir, 'C3', dep+' 改用 catalog:', 'workspace-catalog-deps')
+      if (dir.startsWith('packages/') && dep === '@types/node') fail(dir, 'C7', '共享包禁止依赖 @types/node，改用标准 TS 类型', 'package-dag-and-ssot')
+      if (dir === 'packages/contracts' && field !== 'devDependencies' && !contractsRuntimeDeps.has(dep)) {
+        fail(dir, 'C7', `contracts 运行时依赖仅允许 zod 与 @orpc/contract；移除 ${dep}`, 'package-dag-and-ssot')
+      } else if (guardImports && dep === 'effect') {
+        fail(dir, 'C7', `${dir} 禁止依赖 effect`, 'package-dag-and-ssot')
+      }
+      if (packages.has(dep) && (!packages.get(dep).startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep).split('/')[1])))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')
+    }
   }
   const srcRoot = join(dir, 'src')
   const checkSharedNames = dir === 'packages/contracts' || dir === 'packages/provider-core'
@@ -80,7 +104,7 @@ for (const dir of dirs) {
     }
     for (const file of files) {
       const p = join(path, file.name)
-      if (dir === 'apps/desktop' && /\.tsx?$/.test(file.name)) checkDesktopImports(p, srcRoot)
+      if (guardImports && /\.[cm]?[jt]sx?$/.test(file.name)) checkImports(p, srcRoot, dir)
       if (checkSharedNames && path === srcRoot && file.name !== 'index.ts') {
         fail(p, 'C8', `${name}/src 根目录除 index.ts 外不得平铺文件，请放入领域子目录`, 'monorepo-package-exports')
       }

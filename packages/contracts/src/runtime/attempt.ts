@@ -1,60 +1,62 @@
-import type { ProviderInstanceId } from "../provider/provider-instance.ts";
-import type { ProviderThreadId, ProviderTurnId } from "../provider/provider-session.ts";
-import type { ErrorInfo } from "../shared/error.ts";
-import type { IsoDateTime } from "../shared/primitives.ts";
-import type { RunId } from "./run.ts";
+import { z } from "zod";
+import { errorInfoSchema } from "../shared/error.ts";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
 export type AttemptId = string;
 
+const timestamp = z.iso.datetime({ offset: true });
+export const dispatchLossSchema = z.object({
+  at: timestamp,
+  reason: z.enum(["ackLost", "streamLost", "hostRestart"]),
+});
+
+const attemptDispatchSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("notSent"), at: timestamp, error: errorInfoSchema }),
+  z.object({ kind: z.literal("rejected"), at: timestamp, error: errorInfoSchema }),
+  z.object({ kind: z.literal("possiblyDelivered"), loss: dispatchLossSchema.nullable() }),
+]);
+
+const nativeTerminalFields = {
+  kind: z.literal("terminal"),
+  turnId: z.string(),
+  startedAt: timestamp.nullable(),
+  observedAt: timestamp,
+  // Actual Provider end time; null when it was not supplied.
+  endedAt: timestamp.nullable(),
+};
+const nativeTerminalObservationSchema = z.discriminatedUnion("outcome", [
+  z.object({ ...nativeTerminalFields, outcome: z.literal("failed"), error: errorInfoSchema.exactOptional() }),
+  z.object({ ...nativeTerminalFields, outcome: z.enum(["completed", "cancelled", "interrupted"]), error: z.never().exactOptional() }),
+]);
+
+const attemptNativeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("unobserved") }),
+  z.object({ kind: z.literal("identified"), turnId: z.string(), startedAt: timestamp.nullable() }),
+  nativeTerminalObservationSchema,
+]);
+
+export const attemptReleaseSchema = z.object({ at: timestamp, actorId: z.string() });
+
+export const attemptSchema = z.object({
+  id: z.string(),
+  runId: z.string(),
+  instanceId: z.string(),
+  providerThreadId: z.string(),
+  // When the Host recorded intent, not when the Provider started.
+  dispatchedAt: timestamp,
+  dispatch: attemptDispatchSchema,
+  native: attemptNativeSchema,
+  // Manual release clears the send block without changing dispatch or native facts.
+  release: attemptReleaseSchema.nullable(),
+});
+
 /** Why the Host can no longer rely on this dispatch's result channel. */
-export interface DispatchLoss {
-  readonly at: IsoDateTime;
-  readonly reason: "ackLost" | "streamLost" | "hostRestart";
-}
-
+export type DispatchLoss = DeepReadonly<z.infer<typeof dispatchLossSchema>>;
 /** What the Host knows about whether startTurn reached the Provider. */
-export type AttemptDispatch =
-  | { readonly kind: "notSent"; readonly at: IsoDateTime; readonly error: ErrorInfo }
-  | { readonly kind: "rejected"; readonly at: IsoDateTime; readonly error: ErrorInfo }
-  | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss | null };
-
-export type NativeTerminalObservation = {
-  readonly kind: "terminal";
-  readonly turnId: ProviderTurnId;
-  readonly startedAt: IsoDateTime | null;
-  readonly observedAt: IsoDateTime;
-  /** Actual Provider end time; null when it was not supplied. */
-  readonly endedAt: IsoDateTime | null;
-} & (
-  | { readonly outcome: "failed"; readonly error?: ErrorInfo }
-  | { readonly outcome: "completed" | "cancelled" | "interrupted"; readonly error?: never }
-);
-
+export type AttemptDispatch = DeepReadonly<z.infer<typeof attemptDispatchSchema>>;
+export type NativeTerminalObservation = DeepReadonly<z.infer<typeof nativeTerminalObservationSchema>>;
 /** Which native turn, if any, this dispatch has been attributed to. */
-export type AttemptNative =
-  | { readonly kind: "unobserved" }
-  | {
-      readonly kind: "identified";
-      readonly turnId: ProviderTurnId;
-      readonly startedAt: IsoDateTime | null;
-    }
-  | NativeTerminalObservation;
-
-export interface AttemptRelease {
-  readonly at: IsoDateTime;
-  readonly actorId: string;
-}
-
+export type AttemptNative = DeepReadonly<z.infer<typeof attemptNativeSchema>>;
+export type AttemptRelease = DeepReadonly<z.infer<typeof attemptReleaseSchema>>;
 /** One Provider dispatch: Host intent, channel outcome, and native turn attribution. */
-export interface Attempt {
-  readonly id: AttemptId;
-  readonly runId: RunId;
-  readonly instanceId: ProviderInstanceId;
-  readonly providerThreadId: ProviderThreadId;
-  /** When the Host recorded intent, not when the Provider started. */
-  readonly dispatchedAt: IsoDateTime;
-  readonly dispatch: AttemptDispatch;
-  readonly native: AttemptNative;
-  /** Manual release clears the send block without changing dispatch or native facts. */
-  readonly release: AttemptRelease | null;
-}
+export type Attempt = DeepReadonly<z.infer<typeof attemptSchema>>;

@@ -1,24 +1,29 @@
-import type { ErrorInfo } from '../shared/error.ts';
-import type { FirstExecutionContext } from './first-execution-context.ts';
-import type { ThreadId } from './thread.ts'
+import { z } from "zod";
+import { errorInfoSchema } from "../shared/error.ts";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { firstExecutionContextSchema } from "./first-execution-context.ts";
 
-export type RunId = string
+export type RunId = string;
 
-interface RunBase {
-	readonly id: RunId;
-	readonly threadId: ThreadId;
-	/** ISO 8601 timestamp. */
-	createdAt: string;
-	/** Absent on Runs recorded before first-execution context was persisted. */
-	readonly firstContext?: FirstExecutionContext;
-}
+const timestamp = z.iso.datetime({ offset: true });
+const runFields = {
+  id: z.string(),
+  threadId: z.string(),
+  createdAt: timestamp,
+  // Absent on Runs recorded before first-execution context was persisted.
+  firstContext: firstExecutionContextSchema.exactOptional(),
+};
 
-export type Run<TResult = unknown> = RunBase & (
-	| { status: 'queued' }
-	| { status: 'running'; startedAt: string }
-	| { status: 'succeeded'; startedAt: string; finishedAt: string; result: TResult }
-	| { status: 'failed'; startedAt?: string; finishedAt: string; error: ErrorInfo }
-	| { status: 'cancelled'; startedAt?: string; finishedAt: string }
-);
+export const runSchema = z.discriminatedUnion("status", [
+  z.object({ ...runFields, status: z.literal("queued") }),
+  z.object({ ...runFields, status: z.literal("running"), startedAt: timestamp }),
+  z.object({ ...runFields, status: z.literal("succeeded"), startedAt: timestamp, finishedAt: timestamp, result: z.unknown() }),
+  z.object({ ...runFields, status: z.literal("failed"), startedAt: timestamp.exactOptional(), finishedAt: timestamp, error: errorInfoSchema }),
+  z.object({ ...runFields, status: z.literal("cancelled"), startedAt: timestamp.exactOptional(), finishedAt: timestamp }),
+]);
 
-export type RunStatus = Run['status'];
+type RunRecord = DeepReadonly<z.infer<typeof runSchema>>;
+type SucceededRun = Extract<RunRecord, { status: "succeeded" }>;
+export type Run<TResult = unknown> = Exclude<RunRecord, SucceededRun>
+  | (Omit<SucceededRun, "result"> & { readonly result: TResult });
+export type RunStatus = Run["status"];

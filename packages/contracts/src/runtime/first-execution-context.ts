@@ -1,27 +1,32 @@
-import type { ModelSelection } from "../provider/model-selection.ts";
-import type { RuntimeMode } from "../provider/provider-policy.ts";
-import type { ProviderInteractionMode } from "../provider/provider-session.ts";
-import type { ProjectId } from "../shared/primitives.ts";
-import type { GitWorktreeState, WorktreeId } from "../workspace/worktree-slot.ts";
+import { z } from "zod";
+import { modelSelectionSchema } from "../provider/model-selection.ts";
+import { RUNTIME_MODES } from "../provider/provider-policy.ts";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
-export type FirstExecutionContext = (
-  | { readonly projectId: null; readonly worktreeId: null; readonly checkout: null }
-  | {
-      readonly projectId: ProjectId;
-      readonly worktreeId: WorktreeId | null;
-      readonly checkout:
-        | (Pick<GitWorktreeState, "branch" | "head"> & {
-            /** Absolute checkout path on the Host. */
-            readonly root: string;
-          })
-        | null;
-    }
-) & {
-  readonly selection: ModelSelection;
-  readonly policy: {
-    readonly cwd: string;
-    readonly runtimeMode: RuntimeMode;
-    readonly interactionMode: ProviderInteractionMode;
-    readonly maxRuntimeMode?: RuntimeMode;
-  };
+const runtimeModeSchema = z.enum(RUNTIME_MODES);
+const contextFields = {
+  selection: modelSelectionSchema,
+  policy: z.object({
+    cwd: z.string(),
+    runtimeMode: runtimeModeSchema,
+    interactionMode: z.enum(["default", "plan"]),
+    maxRuntimeMode: runtimeModeSchema.exactOptional(),
+  }),
 };
+
+export const firstExecutionContextSchema = z.union([
+  z.object({ ...contextFields, projectId: z.null(), worktreeId: z.null(), checkout: z.null() }),
+  z.object({
+    ...contextFields,
+    projectId: z.string(),
+    worktreeId: z.string().nullable(),
+    checkout: z.object({
+      // Absolute checkout path on the Host.
+      root: z.string(),
+      branch: z.string().nullable(),
+      head: z.string().nullable(),
+    }).nullable(),
+  }),
+]);
+
+export type FirstExecutionContext = DeepReadonly<z.infer<typeof firstExecutionContextSchema>>;

@@ -1,10 +1,10 @@
+import { providersContract } from "@workloom/contracts";
 import { requestJson } from "@/api/http-client.ts";
-import { providersListResponseSchema } from "./schema.ts";
 
 export function listProviders(signal?: AbortSignal) {
-  return requestJson("/api/providers", { signal, schema: providersListResponseSchema });
+  return requestJson(providersContract.list, signal);
 }
 
 export function refreshProviders(signal?: AbortSignal) {
-  return requestJson("/api/providers/refresh", { method: "POST", signal, schema: providersListResponseSchema });
+  return requestJson(providersContract.refresh, signal);
 }

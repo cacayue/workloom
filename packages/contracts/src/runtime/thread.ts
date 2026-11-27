@@ -1,19 +1,21 @@
-import type { ProjectId } from "../shared/primitives.ts";
-import type { WorktreeId } from "../workspace/worktree-slot.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
-export type ThreadId = string
+export type ThreadId = string;
 
-export type ThreadStatus = 'active' | 'archived'
+export const threadStatusSchema = z.enum(["active", "archived"]);
+const threadFields = {
+  id: z.string(),
+  title: z.string().nullable(),
+  status: threadStatusSchema,
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+};
 
-export type Thread = (
-	| { readonly projectId: null; readonly worktreeId: null }
-	| { readonly projectId: ProjectId; readonly worktreeId: WorktreeId | null }
-) & {
-	readonly id: ThreadId
-	readonly title: string | null
-	readonly status: ThreadStatus
-	/** ISO 8601 timestamp marking thread creation. */
-	readonly createdAt: string
-	/** ISO 8601 timestamp marking the latest update to the thread. */
-	readonly updatedAt: string
-}
+export const threadSchema = z.union([
+  z.object({ ...threadFields, projectId: z.null(), worktreeId: z.null() }),
+  z.object({ ...threadFields, projectId: z.string(), worktreeId: z.string().nullable() }),
+]);
+
+export type ThreadStatus = z.infer<typeof threadStatusSchema>;
+export type Thread = DeepReadonly<z.infer<typeof threadSchema>>;

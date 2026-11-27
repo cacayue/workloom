@@ -1,59 +1,83 @@
-import { Effect } from "effect";
+import { threadsContract } from "@workloom/contracts";
+import { Effect, type Cause } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RuntimeHost } from "./runtime/runtime-host.ts";
 
 class Invalid extends Error {}
-function field(value: unknown, name: string) {
-  if (typeof value !== "string" || !value.trim()) throw new Invalid(name);
-  return value;
-}
-function route(method: "GET" | "POST", path: `/${string}`, action: "list" | "create" | "snapshot" | "changes" | "send" | "release") {
-  return HttpRouter.route(method, path, Effect.gen(function* () {
+const json = HttpServerResponse.jsonUnsafe;
+const apiError = (status: number, code: string, message: string) => json({ error: { code, message } }, { status });
+
+type Procedure<I> = { readonly "~orpc": {
+  readonly route: { readonly method?: string; readonly path?: `/${string}` };
+  readonly inputSchema?: {
+    safeParse(input: unknown):
+      | { success: true; data: I }
+      | { success: false; error: { issues: readonly { path: readonly PropertyKey[] }[] } };
+  };
+} };
+
+function route<I>(
+  procedure: Procedure<I>,
+  handle: (input: I, host: typeof RuntimeHost.Service) => Effect.Effect<HttpServerResponse.HttpServerResponse, Cause.UnknownError>,
+) {
+  const { route: { method, path }, inputSchema } = procedure["~orpc"];
+  if ((method !== "GET" && method !== "POST") || path === undefined || inputSchema === undefined) {
+    throw new Error("Thread contract requires an HTTP method, path and input schema");
+  }
+  const legacyPath = path.replace(/\{([^{}]+)\}/g, ":$1") as `/${string}`;
+  return HttpRouter.route(method, legacyPath, Effect.gen(function* () {
     const host = yield* RuntimeHost;
     const req = yield* HttpServerRequest.HttpServerRequest;
-    const params = yield* HttpRouter.params;
-    const id = params.threadId ?? "";
-    const json = HttpServerResponse.jsonUnsafe;
     if (method === "POST" && (req.headers["sec-fetch-site"] === "cross-site" ||
         (req.headers.origin && !req.headers["content-type"]?.startsWith("application/json")))) {
-      return json({error:"拒绝跨站写入"}, {status:403});
+      return apiError(403, "Http:ForbiddenCrossSite", "拒绝跨站写入");
     }
+    const params = yield* HttpRouter.params;
     const raw = method === "POST" ? yield* req.text.pipe(Effect.catch(() => Effect.succeed("!"))) : "";
-    return yield* Effect.tryPromise(async () => {
-      const q = new URL(req.url, "http://localhost").searchParams;
-      const num = (key: string, fallback: number, min: number, max = Number.MAX_SAFE_INTEGER) => {
-        const val = q.get(key);
-        if (val === null) return fallback;
-        const n = Number(val);
-        if (!/^\d+$/.test(val) || !Number.isSafeInteger(n) || n < min || n > max) throw new Invalid(key);
-        return n;
-      };
-      const b = raw ? JSON.parse(raw) : {};
-      if (!b || typeof b !== "object" || Array.isArray(b)) throw new Invalid("body");
-      if (action === "create") return json(host.createThread(b.title == null ? null : field(b.title, "title")));
-      if (action === "list") {
-        const status = q.get("status") ?? "active";
-        if (status !== "active" && status !== "archived") throw new Invalid("status");
-        return json(host.threadRead.list({status, limit: num("limit", 100, 1, 500)}));
-      }
-      if (action === "changes") return json(host.threadRead.changes({threadId:id, afterSeq:num("afterSeq",0,0), limit:num("limit",100,1,500)}));
-      if (action === "snapshot" && q.has("includeHistory") && !["true","false"].includes(q.get("includeHistory")!)) throw new Invalid("includeHistory");
-      const snapshot = await host.threadRead.snapshot(id, action === "snapshot" && q.get("includeHistory") === "true");
-      if (!snapshot) return json({error:"Thread 不存在"}, {status:404});
-      if (action === "snapshot") return json(snapshot);
-      if (action === "send") {
-        if (b.scope !== undefined && b.scope !== "local") throw new Invalid("scope");
-        return json(await host.sendMessage({threadId:id, commandId:field(b.commandId,"commandId"), prompt:field(b.prompt,"prompt"), scope:"local"}));
-      }
-      if (b.confirmed !== true || (b.actorId !== undefined && b.actorId !== "local")) throw new Invalid("confirmed / actorId");
-      const result = await host.reconciliation.confirmRelease({threadId:id, attemptId:params.attemptId!, actorId:"local", confirmed:true});
-      return json(result,{status:result.kind === "notFound" ? 404 : result.kind === "notPending" ? 409 : 200});
-    }).pipe(Effect.catch(e => {
-      const cause = e.cause;
-      return Effect.succeed(json({error:cause instanceof Error ? cause.message : "请求失败"}, {status:cause instanceof Invalid || cause instanceof SyntaxError ? 400 : 500}));
-    }));
-  }));
+    const input = yield* Effect.try(() => {
+      const search = new URL(req.url, "http://localhost").searchParams;
+      const query = Object.fromEntries(Array.from(search.keys(), key => [key, search.get(key)]));
+      const result = inputSchema.safeParse({ params, query, body: raw ? JSON.parse(raw) : {} });
+      if (!result.success) throw new Invalid(result.error.issues[0]?.path.at(-1)?.toString() ?? "input");
+      return result.data;
+    });
+    return yield* handle(input, host);
+  }).pipe(Effect.catch(({ cause }) => Effect.succeed(
+    cause instanceof Invalid || cause instanceof SyntaxError
+      ? apiError(400, "Http:InvalidInput", cause.message)
+      : apiError(500, "Server:InternalError", cause instanceof Error ? cause.message : "请求失败"),
+  ))));
 }
-const root = "/api/threads";
-const thread = "/api/threads/:threadId";
-export const threadRoutes = [route("GET",root,"list"),route("POST",root,"create"),route("GET",thread,"snapshot"),route("GET",`${thread}/changes`,"changes"),route("POST",`${thread}/send`,"send"),route("POST",`${thread}/attempts/:attemptId/release`,"release")];
+
+const notFound = () => apiError(404, "Thread:NotFound", "Thread 不存在");
+
+export const threadRoutes = [
+  route(threadsContract.list, ({ query }, host) => Effect.try(() => json(host.threadRead.list({
+    status: query.status ?? "active", limit: Number(query.limit ?? 100),
+  })))),
+  route(threadsContract.create, ({ body }, host) => Effect.try(() => json(host.createThread(body?.title ?? null)))),
+  route(threadsContract.snapshot, ({ params, query }, host) => Effect.suspend(() => {
+    const controller = new AbortController();
+    const pending = host.threadRead.snapshot(params.threadId, query.includeHistory === "true", controller.signal);
+    const read = Effect.tryPromise(() => pending);
+    return read.pipe(
+      // A Node response closed before completion interrupts the route fiber.
+      Effect.onInterrupt(() => Effect.sync(() => controller.abort()).pipe(Effect.andThen(Effect.ignore(read)))),
+      Effect.map(snapshot => snapshot ? json(snapshot) : notFound()),
+    );
+  })),
+  route(threadsContract.changes, ({ params, query }, host) => Effect.try(() => json(host.threadRead.changes({
+    threadId: params.threadId, afterSeq: Number(query.afterSeq ?? 0), limit: Number(query.limit ?? 100),
+  })))),
+  route(threadsContract.send, ({ params, body }, host) => Effect.tryPromise(async () => {
+    if (!await host.threadRead.snapshot(params.threadId)) return notFound();
+    return json(await host.sendMessage({ ...params, ...body, scope: "local" }));
+  })),
+  route(threadsContract.release, ({ params, body }, host) => Effect.tryPromise(async () => {
+    if (!await host.threadRead.snapshot(params.threadId)) return notFound();
+    const result = await host.reconciliation.confirmRelease({ ...params, ...body, actorId: "local" });
+    if (result.kind === "notFound") return apiError(404, "Attempt:NotFound", "Attempt 不存在");
+    if (result.kind === "notPending") return apiError(409, "Attempt:NotPending", "Attempt 不处于待核对状态");
+    return json(result);
+  })),
+];

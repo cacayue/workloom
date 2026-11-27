@@ -1,13 +1,17 @@
-import type { IsoDateTime } from "../shared/primitives.ts";
-import type { AttemptId, DispatchLoss } from "./attempt.ts";
-import type { RunId } from "./run.ts";
-import type { ThreadId } from "./thread.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { dispatchLossSchema } from "./attempt.ts";
+
+const nonBlank = z.string().regex(/\S/);
+export const sendCommandBodySchema = z.object({
+  scope: z.literal("local").exactOptional(),
+  commandId: nonBlank,
+  // The receipt fingerprints the original prompt, including whitespace.
+  prompt: nonBlank,
+});
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export interface SendCommandPayload {
-  readonly threadId: ThreadId;
-  readonly prompt: string;
-}
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt"> & { threadId: string }>;
 
 export interface SendCommandInput extends SendCommandPayload {
   /** Authorization scope; the Host must check it before receipt lookup. */
@@ -15,24 +19,25 @@ export interface SendCommandInput extends SendCommandPayload {
   readonly commandId: string;
 }
 
-export interface CommandReceipt {
-  readonly scope: string;
-  readonly commandId: string;
-  readonly threadId: ThreadId;
-  readonly runId: RunId;
-  readonly acceptedAt: IsoDateTime;
-}
+const commandReceiptSchema = z.object({
+  scope: z.string(),
+  commandId: z.string(),
+  threadId: z.string(),
+  runId: z.string(),
+  acceptedAt: z.iso.datetime({ offset: true }),
+});
 
-export type ThreadSendBlock =
-  | { readonly kind: "threadBusy"; readonly runId: RunId; readonly status: "queued" | "running" }
-  | {
-      readonly kind: "needsReconciliation";
-      readonly runId: RunId;
-      readonly attemptId: AttemptId;
-      readonly loss: DispatchLoss;
-    };
+export const threadSendBlockSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("threadBusy"), runId: z.string(), status: z.enum(["queued", "running"]) }),
+  z.object({ kind: z.literal("needsReconciliation"), runId: z.string(), attemptId: z.string(), loss: dispatchLossSchema }),
+]);
 
-export type AcceptSendResult =
-  | { readonly kind: "accepted"; readonly receipt: CommandReceipt }
-  | { readonly kind: "commandConflict" }
-  | ThreadSendBlock;
+export const acceptSendResultSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema }),
+  z.object({ kind: z.literal("commandConflict") }),
+  threadSendBlockSchema,
+]);
+
+export type CommandReceipt = DeepReadonly<z.infer<typeof commandReceiptSchema>>;
+export type ThreadSendBlock = DeepReadonly<z.infer<typeof threadSendBlockSchema>>;
+export type AcceptSendResult = DeepReadonly<z.infer<typeof acceptSendResultSchema>>;

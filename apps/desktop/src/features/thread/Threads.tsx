@@ -54,7 +54,7 @@ function Conversation({id}:{id:string}) {
     <h3>{snapshot?.thread.title ?? "本地对话"}</h3><code>{id}</code>
     {readError && <p role="alert">{readError}</p>}
     <h4>原生历史</h4>
-    {!snapshot ? <p>正在读取…</p> : !snapshot.history.length ? <p>暂无线程绑定。</p> : snapshot.history.map(h => <section key={h.binding.instanceId}><strong>{h.binding.instanceId}</strong>
+    {!snapshot ? <p>正在读取…</p> : !snapshot.history?.length ? <p>暂无线程绑定。</p> : snapshot.history.map(h => <section key={h.binding.instanceId}><strong>{h.binding.instanceId}</strong>
       {h.status === "unavailable" ? <p>历史不可用：{h.message}</p> : h.value.messages.length ? h.value.messages.map(m => <p key={m.messageId}><b>{m.role === "user" ? "你" : "助手"}</b>　{m.text}</p>) : <p>尚无原生消息。</p>}</section>)}
     {block?.kind === "needsReconciliation" && <aside><h4>派发待核对</h4><p>Run {block.runId} · Attempt {block.attemptId} · {block.loss.reason}</p>
       <Button variant="outline" disabled={busy} onClick={async () => {if (!window.confirm("解除后可再次发送，但不会取消原生回合。确认解除？")) return;

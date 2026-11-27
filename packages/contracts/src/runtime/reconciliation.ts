@@ -1,13 +1,23 @@
-import type { AttemptId, AttemptRelease } from "./attempt.ts";
-import type { ThreadId } from "./thread.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { attemptReleaseSchema } from "./attempt.ts";
 
-export interface ConfirmReleaseInput {
-  readonly threadId: ThreadId;
-  readonly attemptId: AttemptId;
-  readonly confirmed: true;
-}
+export const confirmReleaseBodySchema = z.object({
+  confirmed: z.literal(true),
+  actorId: z.literal("local").exactOptional(),
+});
 
+export const confirmReleaseSuccessSchema = z.object({
+  kind: z.literal("released"),
+  release: attemptReleaseSchema,
+});
+
+export type ConfirmReleaseInput = DeepReadonly<Pick<z.infer<typeof confirmReleaseBodySchema>, "confirmed"> & {
+  threadId: string;
+  attemptId: string;
+}>;
+export type ConfirmReleaseSuccess = DeepReadonly<z.infer<typeof confirmReleaseSuccessSchema>>;
 export type ConfirmReleaseResult =
-  | { readonly kind: "released"; readonly release: AttemptRelease }
+  | ConfirmReleaseSuccess
   | { readonly kind: "notFound" }
   | { readonly kind: "notPending" };
