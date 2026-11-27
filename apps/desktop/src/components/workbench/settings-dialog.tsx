@@ -11,7 +11,7 @@ export function SettingsDialog() {
   return (
     <Dialog
       title="工作台设置"
-      description="切换工作台外观主题并查看本机 Host 诊断信息。"
+      description="外观、本机 Host 与键盘快捷键。"
       open={settingsOpen}
       onOpenChange={setSettingsOpen}
     >
@@ -28,6 +28,8 @@ export function SettingsDialog() {
       <HostOverview />
       <section className="space-y-2 text-xs text-secondary">
         <h3 className="font-semibold">快捷键</h3>
+        <p>切换对话侧栏　<Kbd>⌘B</Kbd> / <Kbd>Ctrl+B</Kbd></p>
+        <p>新建对话　<Kbd>⌘N</Kbd> / <Kbd>Ctrl+N</Kbd></p>
         <p>
           切换右侧面板　<Kbd>⌘\</Kbd> / <Kbd>Ctrl+\</Kbd>
         </p>

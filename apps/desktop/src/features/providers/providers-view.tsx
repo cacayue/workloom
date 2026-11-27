@@ -13,35 +13,27 @@ import {
   PROVIDER_AUTH_STATUS_LABELS,
   PROVIDER_STATUS_LABELS,
 } from "@/features/providers/provider-format";
-import { cn } from "@/lib/cn";
-import { useUiStore } from "@/stores/ui-store";
+
 
 const STATUS_TONES = { ready: "sage", warning: "amber", error: "danger", disabled: "neutral" } as const;
 
-function ProviderCard({ provider: p }: { readonly provider: ServerProvider }) {
-  const selected = useUiStore((s) => s.selectedProviderId === p.instanceId);
-  const select = useUiStore((s) => s.selectProvider);
+function ProviderCard({ provider: p, onSelect }: { readonly provider: ServerProvider; onSelect: (id: string) => void }) {
   const tone = STATUS_TONES[p.status];
   const authSummary = [PROVIDER_AUTH_STATUS_LABELS[p.auth.status], p.auth.label].filter(Boolean).join(" · ");
 
   return (
     <Card
-      className={cn(
-        "relative min-w-0 [overflow-wrap:anywhere] transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-[1.5px] has-[:focus-visible]:outline-secondary has-[:focus-visible]:outline-offset-1",
-        selected && "border-strong bg-active",
-      )}
+      className="relative min-w-0 [overflow-wrap:anywhere] has-[:focus-visible]:outline has-[:focus-visible]:outline-[1.5px] has-[:focus-visible]:outline-secondary has-[:focus-visible]:outline-offset-1"
     >
       <CardHeader className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <CardTitle className="text-sm font-semibold">
-            <button
-              type="button"
-              aria-current={selected ? "true" : undefined}
-              onClick={() => select(p.instanceId)}
-              className="text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
+            <Button
+              onClick={() => onSelect(p.instanceId)}
+              className="h-auto justify-start px-0 text-left text-sm font-semibold text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
             >
               {p.displayName ?? providerClients.get(p.driver)?.label ?? p.instanceId}
-            </button>
+            </Button>
           </CardTitle>
           <p className="font-mono-code text-xs text-secondary">{p.instanceId}</p>
         </div>
@@ -79,13 +71,13 @@ function ProviderCard({ provider: p }: { readonly provider: ServerProvider }) {
   );
 }
 
-export function ProvidersView() {
+export function ProvidersView({ onSelect }: { onSelect: (id: string) => void }) {
   const list = useQuery(providersQueryOptions());
   const { refresh, refreshErrorActive } = useRefreshProviders(list.dataUpdatedAt);
   const error = refreshErrorActive ? refresh.error : list.error;
 
   return (
-    <main className="mx-auto max-w-full space-y-4 p-4">
+    <section aria-label="Provider 实例" className="space-y-3">
       <header className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Provider 实例</h2>
         {list.data ? <span className="font-mono-code text-xs text-secondary">{list.data.providers.length}</span> : null}
@@ -108,9 +100,9 @@ export function ProvidersView() {
       {list.data?.providers.length === 0 ? <p className="text-xs text-secondary">暂无已注册的实例。</p> : null}
       <div className="grid max-w-full grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3">
         {list.data?.providers.map((provider) => (
-          <ProviderCard key={provider.instanceId} provider={provider} />
+          <ProviderCard key={provider.instanceId} provider={provider} onSelect={onSelect} />
         ))}
       </div>
-    </main>
+    </section>
   );
 }
