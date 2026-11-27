@@ -3,6 +3,7 @@
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
 ## 当前记录
+- [ADR 0009：采用 oRPC 与 Zod 作为跨进程协议单一事实源及传输边界](0009-orpc-zod-protocol-contracts-and-boundaries.md)：不推翻 ADR 0008，修订 `packages/contracts` 零第三方运行时依赖约定以允许浏览器安全的 `zod` + `@orpc/contract` 表达真实线协议；明确服务端 `OpenAPIHandler` + `node:http`、桌面端 `OpenAPILink` + `TanStack Query`、Effect 取消作用域与异构通道分流边界。
 - [ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界](0008-host-dual-sqlite-and-layer-boundaries.md)：细化 ADR 0007 的 SQLite 存储边界，明确 `host-state.db` / `knowledge-index.db` 物理双库、Layer 装配、无跨模块 UOW 与 `thread_events` 同步分界。
 - [ADR 0007：分离知识可见性与业务效力，采用原生会话历史](0007-knowledge-and-native-session-ownership.md)：修订 ADR 0003 的无审批边界，细化 ADR 0002 的 D3 恢复来源。
 - [ADR 0006：在同一 Thread 内选择阶段动作](0006-thread-stage-actions.md)：修订 ADR 0002 的 D2；可选流程和执行授权保持不变。
