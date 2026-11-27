@@ -33,3 +33,4 @@ git -C "Reference/agent-runtimes/t3code" checkout --detach 90a098bb4b5f22bb9178f
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。
 本地修改不由提交号恢复；如需复现改动，另行保全原工作区。
 阅读入口不证明项目已安装、可运行或已被本项目采用。
+- [provider-core 从实例配置到回合事件](provider-core-configuration-to-turn-events.md)覆盖会话主链路、状态刷新、辅助生成、后台续接及 46 个源码模块的职责。

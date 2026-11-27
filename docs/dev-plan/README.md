@@ -6,6 +6,9 @@ Workloom 的开发、重构实施计划保存到 `docs/dev-plan/active/YYYY-MM-D
 
 ## 当前计划
 
-- [#5 Codex app-server 客户端重构](active/2026-11-24-issue-5-codex-client-refactor/PLAN.md)
 - [#5 Host 持久化、消息受理与原生回合回读](active/2026-11-26-issue-5-runtime-persistence/PLAN.md)
 - [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界](active/2026-11-26-issue-43-desktop-foundation/PLAN.md)
+
+## 已归档计划
+
+- [#5 Codex app-server 客户端重构](archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)
