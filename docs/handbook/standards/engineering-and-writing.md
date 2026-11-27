@@ -17,7 +17,9 @@
 
 开发 Workloom 时，按主要交付物从 [Workloom 技能目录](../../../.agents/skills/workloom/README.md)选择入口。按改动点选读参考资料，并执行对应的最小验证。跨层改动沿同一契约检查直接调用方和处理方。
 
-按 [验证与交接](../workflows/issue-driven-development.md#验证与交接)报告证据。
+**跨端字段变更**：新增、重命名或删除请求、响应字段，或调整其类型、必填性、默认值、缺省或 `null` 的含义时，修改前先对照服务端实际构造或读取的报文、共享 TypeScript 契约、接收端运行时校验和直接读写该字段的调用方。核对所有复用该报文的接口，再同步修改受影响的位置。HTTP 接口按[新增或变更跨端 HTTP 接口](../workflows/cross-end-http-api.md)执行。
+
+按 [验证与交接](../workflows/issue-driven-development.md#验证与交接)报告证据。涉及跨端字段时，说明类型检查覆盖了哪些位置，以及是否已核对实际接口收发的报文。
 
 ## 测试编写边界
 

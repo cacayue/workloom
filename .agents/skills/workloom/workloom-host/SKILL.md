@@ -5,6 +5,8 @@ description: Workloom Host 服务、协议、存储、执行器与协作服务�
 
 # Workloom Host 开发
 
+新增 HTTP 路由或变更请求、响应报文时，先按[新增或变更跨端 HTTP 接口](../../../../docs/handbook/workflows/cross-end-http-api.md)确定契约、处理器和直接消费者。
+
 动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve node-24-modern-apis,effect-v4-resource-scope`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
 
 从目标包、[技术栈](../../../../docs/architecture/01-technology-stack.md)与[运行契约](../../../../docs/architecture/02-runtime-and-providers.md)确认行为和实际版本，再按职责选读。

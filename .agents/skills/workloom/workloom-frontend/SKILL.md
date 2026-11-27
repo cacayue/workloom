@@ -5,6 +5,8 @@ description: Workloom 客户端界面、路由、状态与内容编辑的实现�
 
 # Workloom 前端开发
 
+新增 API 请求函数、调整响应校验或读取新的服务端字段时，先按[新增或变更跨端 HTTP 接口](../../../../docs/handbook/workflows/cross-end-http-api.md)核对 Host 和共享契约。
+
 动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve react-19-state-ownership`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
 
 先从[前端指引](references/frontend-ui.md)确定组件与状态所有者，按需选读路由、样式、编辑器与可访问性专题。以目标包的实际版本和已批准设计为准。

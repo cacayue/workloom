@@ -195,6 +195,24 @@
 
 ---
 
+### 6.5 桌面端组件开发与样式归属
+
+新增界面时，先在[基础组件目录](../apps/desktop/src/components/ui/)查找已有控件。按改动应该影响的范围选择落点。
+
+| 影响范围 | 维护位置 | 示例 |
+| --- | --- | --- |
+| 单个业务页面 | `features/<领域>/` | 页面决定状态文案、状态到色调的映射，以及提示条与相邻卡片的间距。 |
+| 工作台公共区域 | [工作台组件](../apps/desktop/src/components/workbench/) | 顶栏和详情面板的布局由外壳维护，业务内容由对应功能提供。 |
+| 同类控件的所有实例 | [基础组件](../apps/desktop/src/components/ui/) | 在组件内维护圆角、边框和内边距。有多种外观时，用 CVA 声明 `tone`、`size` 等实际需要的变体与默认值。 |
+| 两套主题中的语义颜色 | [主题变量](../apps/desktop/src/styles/tokens.css) | 先复用已有语义类。新增颜色语义时，对齐第 2 节，补齐深浅主题值与 `@theme inline` 映射。 |
+| 整个应用的基础样式 | [全局样式](../apps/desktop/src/styles/globals.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
+
+固定样式直接写入 `className`，有限的组件变体用 CVA 定义。需要组合条件类或合并调用方传入的 `className` 时，统一使用共享的 [`cn()`](../apps/desktop/src/lib/cn.ts)，由它调用 `clsx` 和 `tailwind-merge`。组件允许调用方覆盖默认样式时，将调用方的 `className` 放在最后，例如 [Button](../apps/desktop/src/components/ui/button.tsx) 使用 `cn(styles({ variant, size }), className)`。
+
+以 [Banner](../apps/desktop/src/components/ui/banner.tsx) 为例，`tone` 决定文字、背景与边框颜色，`role` 决定辅助技术如何感知消息。普通说明沿用默认的 `role="note"`；[Provider 页](../apps/desktop/src/features/providers/providers-view.tsx)在请求失败时显式传入 `tone="danger"` 和 `role="alert"`。新增调用时，由页面提供具体文案与播报语义，由 Banner 维护各色调的样式。
+
+检查改动时，从实际页面触发受影响的状态，在深浅主题下核对文字、背景与边框；涉及交互的控件同时检查键盘操作与焦点，状态提示应有可读文案。
+
 ## 7. 交互、焦点与快捷键
 
 - **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（对齐原型与 `globals.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
