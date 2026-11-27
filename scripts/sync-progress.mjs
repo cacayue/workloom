@@ -42,11 +42,13 @@ let footer
 if (!remote) lines.push('', '> [!warning]', '> GitHub 在线数据不可用，当前仅展示本地 Git 与 dev-plan 视图')
 else {
   const { miles, issues } = remote
-  const mile = miles.filter(m => /^M\d/.test(m.title) && m.open_issues).sort((a,b) => a.title.localeCompare(b.title, 'en', { numeric: true }))[0]
   const open = issues.filter(i => i.state === 'OPEN')
+  const has = (i, name) => i.labels.some(l => l.name === name)
+  const expMiles = miles.filter(m => /^M\d/.test(m.title)).sort((a,b) => a.title.localeCompare(b.title, 'en', { numeric: true }))
+  const activeExp = expMiles.find(m => open.some(i => i.milestone?.title === m.title && !has(i, 'state:parked')))
+  const mile = activeExp ?? expMiles[0]
   const current = i => !!mile && i.milestone?.title === mile.title
   const gov = i => i.milestone?.title === 'Governance'
-  const has = (i, name) => i.labels.some(l => l.name === name)
   const link = i => `[#${i.number}](${i.url}) ${i.title.replace(/[<>]/g, '')}`
   lines.push('', '## ' + (mile?.title ?? '暂无活跃体验里程碑'), '')
   const mermaidTracks = []
@@ -59,7 +61,8 @@ else {
       lines.push(`### ${step}（track:${label}）`, '', `${closedCount} / ${track.length} 已关闭；未关闭：${track.filter(i => i.state === 'OPEN').map(link).join('、') || '无'}`, '')
     }
   }
-  const mileTag = mile ? `${mile.title.split(':')[0]} · ${mile.closed_issues}/${mile.closed_issues + mile.open_issues}` : 'M1.1'
+  const mileCode = mile ? mile.title.split(':')[0] : 'M1.2'
+  const mileTag = mile ? `${mileCode} · ${mile.closed_issues}/${mile.closed_issues + mile.open_issues}` : '待展开'
   const fRatio = mermaidTracks.find(([k]) => k === 'foundation')?.[1] ?? '-'
   const eRatio = mermaidTracks.find(([k]) => k === 'flow')?.[1] ?? '-'
   for (const [state,title,limit] of [['pending-verify','待我验收',8], ['in-progress','进行中',5], ['ready','前沿可开工',5]]) {
@@ -72,6 +75,7 @@ else {
   for (const i of open.filter(current)) if (!i.labels.some(l => l.name.startsWith('state:'))) warnings.push(link(i) + ' 缺少 state:* 标签。')
   footer = {
     summary: `开放事项：Governance ${open.filter(gov).length} · state:parked ${open.filter(i => has(i,'state:parked')).length}`,
+    mileCode,
     mileTag,
     fRatio,
     eRatio,
@@ -79,12 +83,22 @@ else {
   if (issues.length === 100) warnings.push('Issue 列表达到 100 条上限，分轨与焦点统计仅覆盖本次采集。')
 }
 lines.push('', '## 漂移检查', '', ...(warnings.length ? ['> [!warning]', ...warnings.map(w => '> - ' + w)] : ['未发现漂移。']))
-if (remote) lines.push('', '## 体验路线', '', '```mermaid', 'flowchart LR', `  F["基础代码架构 ${footer.fRatio}"] --> A["${footer.mileTag}"]`, `  E["核心体验链路 ${footer.eRatio}"] --> A`, '  A --> B["M1.2"] --> C["M1.3"] --> D["M2"] --> G["M3"]', '```', '', footer.summary)
+if (remote) {
+  const stages = ['M1.1', 'M1.2', 'M1.3', 'M2', 'M3']
+  const nodeId = code => 'S_' + code.replace('.', '_')
+  const chain = stages.map(code => {
+    const label = code === footer.mileCode ? footer.mileTag : (code < footer.mileCode ? `${code} · 已达成` : code)
+    return `${nodeId(code)}["${label}"]`
+  }).join(' --> ')
+  const curId = nodeId(stages.includes(footer.mileCode) ? footer.mileCode : 'M1.2')
+  lines.push('', '## 体验路线', '', '```mermaid', 'flowchart LR', `  F["基础代码架构 ${footer.fRatio}"] --> ${curId}`, `  E["核心体验链路 ${footer.eRatio}"] --> ${curId}`, `  ${chain}`, '```', '', footer.summary)
+}
 const start = '<!-- auto:start -->', end = '<!-- auto:end -->'
 const file = resolve(root,'PROGRESS.md')
 const today = new Date().toISOString().slice(0,10)
-const original = existsSync(file) ? read(file) : `---\ntype: dashboard\nmilestone: M1.1\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${start}\n${end}\n\n[架构路线](docs/architecture/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
+const activeCode = footer?.mileCode ?? 'M1.2'
+const original = existsSync(file) ? read(file) : `---\ntype: dashboard\nmilestone: ${activeCode}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${start}\n${end}\n\n[架构路线](docs/architecture/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
 if ([start,end].some(m => original.split(m).length !== 2) || original.indexOf(start) > original.indexOf(end)) throw new Error('PROGRESS.md 自动区标记异常，保留原文件')
 const bodyNext = original.slice(0,original.indexOf(start)+start.length) + '\n\n' + lines.join('\n') + '\n\n' + original.slice(original.indexOf(end))
-const next = bodyNext === original ? original : bodyNext.replace(/^(updated_at:\s*).+$/m, `$1${today}`)
+const next = bodyNext === original ? original : bodyNext.replace(/^(milestone:\s*).+$/m, `$1${activeCode}`).replace(/^(updated_at:\s*).+$/m, `$1${today}`)
 if (next !== original) writeFileSync(file,next)

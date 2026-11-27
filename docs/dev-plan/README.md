@@ -8,13 +8,12 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 当前计划
 
-- [#5 Host 持久化、消息受理与原生回合回读](active/2026-11-26-issue-5-runtime-persistence/PLAN.md)
-- [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界](active/2026-11-26-issue-43-desktop-foundation/PLAN.md)
+暂无活跃施工计划。
 
 ## 已归档计划
 
+- [#5 Host 持久化、消息受理与原生回合回读](archive/2026-11-26-issue-5-runtime-persistence/PLAN.md)
+- [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界](archive/2026-11-26-issue-43-desktop-foundation/PLAN.md)
 - [#50 进度治理](archive/2026-11-27-issue-50-progress-governance/PLAN.md)
-
 - [#5 oRPC HTTP 接口层与跨端协议契约重构](archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)
-
 - [#5 Codex app-server 客户端重构](archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)

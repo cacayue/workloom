@@ -1,10 +1,10 @@
 # `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界方案
 
-所属任务：[Issue #43](https://github.com/cacayue/workloom/issues/43) · 实施计划：[2026-11-26-issue-43-desktop-foundation/PLAN.md](../../dev-plan/active/2026-11-26-issue-43-desktop-foundation/PLAN.md) · 前置服务对象：[Issue #5](https://github.com/cacayue/workloom/issues/5) 切片 3（普通对话页）
+所属任务：[Issue #43](https://github.com/cacayue/workloom/issues/43) · 实施计划：[2026-11-26-issue-43-desktop-foundation/PLAN.md](../../dev-plan/archive/2026-11-26-issue-43-desktop-foundation/PLAN.md) · 前置服务对象：[Issue #5](https://github.com/cacayue/workloom/issues/5) 切片 3（普通对话页）
 
 ## 背景与现状
 
-当前基线（`issue-5-local-runtime@9accd92`）下，[apps/desktop](../../../apps/desktop/package.json) 仅包含最小 React 19.3 + TypeScript 6.0.3 + Vite 8.3 壳层与单页 Provider 状态诊断面板（[App.tsx](../../../apps/desktop/src/App.tsx)）：
+当前基线（`issue-5-local-runtime@9accd92`）下，[apps/desktop](../../../apps/desktop/package.json) 仅包含最小 React 19.3 + TypeScript 6.0.3 + Vite 8.3 壳层与单页 Provider 状态诊断面板（[App.tsx](https://github.com/cacayue/workloom/blob/9accd92ace395b3179e6d98485054db6fd300958/apps/desktop/src/App.tsx)）：
 
 - 样式仍以 Vite 初始模板 CSS 为主，未接入 [DESIGN.md](../../../ui-design/DESIGN.md) 与交互原型 [workloom.html](../../../ui-design/workloom.html) 定义的双主题 Token 体系与工作台骨架；
 - 未接入路由、查询缓存、统一本地 UI Store 与基础无头交互原语；
@@ -81,5 +81,5 @@
 
 ## 验收与参考
 
-- 详细切片、验证命令与回退条件见 [实施计划](../../dev-plan/active/2026-11-26-issue-43-desktop-foundation/PLAN.md)。
+- 详细切片、验证命令与回退条件见 [实施计划](../../dev-plan/archive/2026-11-26-issue-43-desktop-foundation/PLAN.md)。
 - 架构与规范依据：[01 技术栈与构建边界](../../architecture/01-technology-stack.md)、[DESIGN.md](../../../ui-design/DESIGN.md)、[workloom.html](../../../ui-design/workloom.html)、[ServerProvider 契约](../../../packages/contracts/src/provider/server-provider.ts)。
