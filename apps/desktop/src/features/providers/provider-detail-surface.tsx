@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { providersQueryOptions } from "@/api/query-options";
+import { providersQueryOptions } from "@/features/providers/api/queries";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { HostOverview } from "@/components/workbench/host-overview";

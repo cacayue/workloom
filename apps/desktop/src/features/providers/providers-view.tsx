@@ -2,9 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProvidersListResponse, ServerProvider } from "@workloom/contracts";
 import { RefreshCw } from "lucide-react";
 import { getApiErrorMessage } from "@/api/error-message";
-import { refreshProviders } from "@/api/providers";
-import { queryKeys } from "@/api/query-client";
-import { providersQueryOptions } from "@/api/query-options";
+import { refreshProviders } from "@/features/providers/api/requests";
+import { providersQueryKey, providersQueryOptions } from "@/features/providers/api/queries";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -87,7 +86,7 @@ export function ProvidersView() {
   const refresh = useMutation({
     mutationFn: () => refreshProviders(),
     onSuccess: (data) => {
-      client.setQueryData<ProvidersListResponse>(queryKeys.providers, data);
+      client.setQueryData<ProvidersListResponse>(providersQueryKey, data);
       refresh.reset();
     },
   });

@@ -1,5 +1,5 @@
-import { requestJson } from "./http-client.ts";
-import { providersListResponseSchema } from "./schemas/providers.ts";
+import { requestJson } from "@/api/http-client.ts";
+import { providersListResponseSchema } from "./schema.ts";
 
 export function listProviders(signal?: AbortSignal) {
   return requestJson("/api/providers", { signal, schema: providersListResponseSchema });

@@ -1,5 +1,5 @@
 import { ProviderDetailSurface } from "@/features/providers/provider-detail-surface";
-import { providersQueryOptions } from "@/api/query-options";
+import { providersQueryOptions } from "@/features/providers/api/queries";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { healthQueryOptions, providersQueryOptions } from "@/api/query-options";
+import { healthQueryOptions } from "@/features/host/api";
+import { providersQueryOptions } from "@/features/providers/api/queries";
 import { getApiErrorMessage } from "@/api/error-message";
 import { Badge, StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
