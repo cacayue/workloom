@@ -1,26 +1,25 @@
-import type { ProjectId } from "../shared/primitives.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
-export type WorktreeId = string
+export type WorktreeId = string;
 
-export interface WorktreeSlot {
-	readonly id: WorktreeId
-	readonly projectId: ProjectId
-	/** Absolute path to the checkout on the Host. */
-	readonly checkoutPath: string
-	readonly readonly: boolean
-}
+const worktreeSlotSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  checkoutPath: z.string(),
+  readonly: z.boolean(),
+});
 
-/** Git metadata read by the Host for a registered checkout. */
-export interface GitWorktreeState {
-	/** Null for a detached checkout. */
-	readonly branch: string | null
-	/** Commit ID, or null before the first commit. */
-	readonly head: string | null
-	readonly locked: boolean
-	readonly prunable: boolean
-}
+const gitWorktreeStateSchema = z.object({
+  // Detached HEAD has no branch; an unborn branch has no commit.
+  branch: z.string().nullable(),
+  head: z.string().nullable(),
+  locked: z.boolean(),
+  prunable: z.boolean(),
+});
 
-export interface WorktreeSlotView extends WorktreeSlot {
-	/** Null when the Host cannot resolve Git metadata for the checkout. */
-	readonly git: GitWorktreeState | null
-}
+export const worktreeSlotViewSchema = worktreeSlotSchema.extend({ git: gitWorktreeStateSchema.nullable() });
+
+export type WorktreeSlot = DeepReadonly<z.infer<typeof worktreeSlotSchema>>;
+export type GitWorktreeState = DeepReadonly<z.infer<typeof gitWorktreeStateSchema>>;
+export type WorktreeSlotView = DeepReadonly<z.infer<typeof worktreeSlotViewSchema>>;

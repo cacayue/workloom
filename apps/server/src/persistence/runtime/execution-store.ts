@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { RuntimeExecutionStore } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
+import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { attempts, outboxDispatches as outbox, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -80,6 +81,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): RuntimeExecutionStore
       touch(run.threadId, at);
     }),
     recoverPreviousProcess: at => withWriteTx(db.$client, () => {
+      recoverPendingCancellations(db, at);
       db.update(outbox).set({ status: "cancelled", updatedAt: at })
         .where(inArray(outbox.status, ["pending", "claimed"])).run();
       const affected = new Set<string>();

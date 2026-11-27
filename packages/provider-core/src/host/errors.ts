@@ -41,17 +41,20 @@ export class ProviderCredentialError extends Error {
 export class ProviderSessionError extends Error {
   readonly code: string;
 
+  readonly interruptRejected?: true;
   readonly dispatchDecision?: "notSent" | "rejected";
 
   constructor(input: {
     readonly code: string;
     readonly message: string;
     readonly cause?: unknown;
+    readonly interruptRejected?: true;
     readonly dispatchDecision?: "notSent" | "rejected";
   }) {
     super(input.message, { cause: input.cause });
     this.name = "ProviderSessionError";
     this.code = input.code;
+    if (input.interruptRejected) this.interruptRejected = true;
     if (input.dispatchDecision) this.dispatchDecision = input.dispatchDecision;
   }
 }

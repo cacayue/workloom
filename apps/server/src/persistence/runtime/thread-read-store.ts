@@ -21,32 +21,32 @@ function toRun(row: typeof runs.$inferSelect): Run {
   }
 }
 
+function readAttempts(db: SqliteDb, threadId: string, lostOnly: boolean) {
+  return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
+    .where(and(eq(runs.threadId, threadId), lostOnly ? isNotNull(attempts.lostAt) : undefined))
+    .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
+}
+
+export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, evidence = readAttempts(db, row.id, true)): ThreadSummary {
+  const active = db.select({ id: runs.id, status: runs.status }).from(runs)
+    .where(and(eq(runs.threadId, row.id), inArray(runs.status, ["queued", "running"]))).get();
+  const activeRun = active && (active.status === "queued" || active.status === "running")
+    ? { id: active.id, status: active.status } : null;
+  return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
+    block: evaluateThreadSendBlock({ activeRun, attempts: evidence }) };
+}
+
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
-  function readAttempts(threadId: string, lostOnly: boolean) {
-    return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
-      .where(and(eq(runs.threadId, threadId), lostOnly ? isNotNull(attempts.lostAt) : undefined))
-      .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
-  }
-
-  function summary(row: typeof threads.$inferSelect, evidence = readAttempts(row.id, true)): ThreadSummary {
-    const active = db.select({ id: runs.id, status: runs.status }).from(runs)
-      .where(and(eq(runs.threadId, row.id), inArray(runs.status, ["queued", "running"]))).get();
-    const activeRun = active && (active.status === "queued" || active.status === "running")
-      ? { id: active.id, status: active.status } : null;
-    return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-      block: evaluateThreadSendBlock({ activeRun, attempts: evidence }) };
-  }
-
   return {
     list: ({ status, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => db.select().from(threads)
       .where(and(eq(threads.status, status), after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
-      .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all().map(row => summary(row))),
+      .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all().map(row => threadSummary(db, row))),
     snapshot: threadId => withReadTx(db.$client, () => {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
-      const evidence = readAttempts(threadId, false);
+      const evidence = readAttempts(db, threadId, false);
       return {
-        thread: summary(row, evidence), attempts: evidence,
+        thread: threadSummary(db, row, evidence), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
         runs: db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun),

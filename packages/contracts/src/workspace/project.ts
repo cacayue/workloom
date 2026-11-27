@@ -1,13 +1,14 @@
-import type { ProjectId } from "../shared/primitives.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
-export type ProjectStatus = 'active' | 'archived'
+export const projectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(["active", "archived"]),
+  // Canonical absolute path and Git common directory on the Host.
+  workspaceRoot: z.string(),
+  repositoryIdentity: z.string().nullable(),
+});
 
-export interface Project {
-	readonly id: ProjectId
-	readonly name: string
-	readonly status: ProjectStatus
-	/** Canonical absolute path on the Host. */
-	readonly workspaceRoot: string
-	/** Host-resolved repository identity, when available. */
-	readonly repositoryIdentity: string | null
-}
+export type ProjectStatus = z.infer<typeof projectSchema>["status"];
+export type Project = DeepReadonly<z.infer<typeof projectSchema>>;

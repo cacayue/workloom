@@ -60,13 +60,14 @@ export type * from "./runtime/run.ts";
 export type * from "./runtime/send-command.ts";
 export type * from "./runtime/thread-read.ts";
 export type * from "./runtime/thread.ts";
-export { threadsContract } from "./runtime/thread-contract.ts";
+export { threadsContract, type CancelRunResult } from "./runtime/thread-contract.ts";
 
 export type * from "./settings/secret-reference.ts";
 export type * from "./settings/server-settings.ts";
 
 export * from "./workspace/environment.ts";
 export * from "./workspace/project-settings.ts";
-export * from "./workspace/project.ts";
+export type * from "./workspace/project.ts";
+export { projectsContract } from "./workspace/projects-contract.ts";
 export * from "./workspace/pull-request.ts";
-export * from "./workspace/worktree-slot.ts";
+export type * from "./workspace/worktree-slot.ts";

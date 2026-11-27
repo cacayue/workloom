@@ -2,6 +2,26 @@ import type { FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
+export const projects = sqliteTable("projects", {
+  id: text("id").notNull().primaryKey(),
+  name: text("name").notNull(),
+  workspaceRoot: text("workspace_root").notNull().unique(),
+  repositoryIdentity: text("repository_identity"),
+  status: text("status", { enum: ["active", "archived"] }).notNull(),
+}, () => [
+  check("project_status", sql`status IN ('active', 'archived')`),
+]);
+
+export const worktreeSlots = sqliteTable("worktree_slots", {
+  id: text("id").notNull().primaryKey(),
+  projectId: text("project_id").notNull().references(() => projects.id),
+  checkoutPath: text("checkout_path").notNull(),
+  readonly: integer("readonly", { mode: "boolean" }).notNull(),
+}, (t) => [
+  check("slot_readonly", sql`readonly IN (0, 1)`),
+  uniqueIndex("slot_project_checkout").on(t.projectId, t.checkoutPath),
+]);
+
 export const threads = sqliteTable("threads", {
   id: text("id").notNull().primaryKey(),
   projectId: text("project_id"),
@@ -78,12 +98,15 @@ export const attempts = sqliteTable("attempts", {
   nativeErrorMessage: text("native_error_message"),
   releasedAt: text("released_at"),
   releasedBy: text("released_by"),
+  cancelRequestedAt: text("cancel_requested_at"),
+  cancelDelivery: text("cancel_delivery", { enum: ["pending", "acknowledged", "rejected", "unconfirmed"] }),
 }, (t) => [
   check("attempts_key_present", sql`id IS NOT NULL`),
   index("attempts_run_dispatched").on(t.runId, t.dispatchedAt, t.id),
   check("dispatch_kind_valid", sql`dispatch_kind IN ('possiblyDelivered', 'notSent', 'rejected')`),
   check("loss_reason_valid", sql`loss_reason IN ('ackLost', 'streamLost', 'hostRestart')`),
   check("loss_pair", sql`(loss_reason IS NULL) = (lost_at IS NULL)`),
+  check("cancel_evidence", sql`(cancel_requested_at IS NULL) = (cancel_delivery IS NULL) AND cancel_delivery IN ('pending', 'acknowledged', 'rejected', 'unconfirmed')`),
   check("release_pair", sql`(released_at IS NULL) = (released_by IS NULL)`),
   check("release_after_loss", sql`released_at IS NULL OR lost_at IS NOT NULL`),
   check("dispatch_evidence", sql`(dispatch_kind = 'possiblyDelivered' AND dispatch_decided_at IS NULL AND dispatch_error_code IS NULL AND dispatch_error_message IS NULL) OR (dispatch_kind IN ('notSent', 'rejected') AND dispatch_decided_at IS NOT NULL AND dispatch_error_message IS NOT NULL AND lost_at IS NULL AND provider_turn_id IS NULL)`),

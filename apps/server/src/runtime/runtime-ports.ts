@@ -3,6 +3,13 @@ import type {
   AcceptSendResult,
   AttemptDispatch,
   AttemptId,
+  Project,
+  ProjectId,
+  ProviderThreadId,
+  ProviderTurnId,
+  Run,
+  Thread,
+  WorktreeSlot,
   AttemptNative,
   AttemptRelease,
   CommandReceipt,
@@ -37,6 +44,7 @@ export interface SendCommandStore {
     /** SHA-256 of JSON.stringify([command.threadId, command.prompt]). */
     readonly payloadFingerprint: string;
     readonly firstContext: FirstExecutionContext;
+    readonly checkedBinding?: WorkspaceBinding;
     readonly at: IsoDateTime;
   }) => AcceptSendResult;
 }
@@ -117,6 +125,48 @@ export interface RuntimeStores {
   execution: RuntimeExecutionStore;
   threads: ThreadReadStore;
   reconciliation: ReconciliationStore;
+  workspace: WorkspaceStore;
+  cancellation: CancellationStore;
 }
 
 export const RuntimeStores = Context.Service<RuntimeStores>("RuntimeStores");
+
+export type ThreadBinding = Pick<Thread, "projectId" | "worktreeId">;
+export interface WorkspaceBinding {
+  readonly binding: ThreadBinding;
+  readonly project: Project | null;
+  readonly slot: WorktreeSlot | null;
+}
+
+export interface WorkspaceStore {
+  readonly listProjects: () => Project[];
+  readonly getProject: (id: ProjectId) => Project;
+  readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
+  readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
+  readonly registerSlot: (input: Omit<WorktreeSlot, "id">) => WorktreeSlot;
+  readonly readBinding: (threadId: ThreadId) => WorkspaceBinding;
+  readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
+  readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
+}
+
+export interface CancelTarget {
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+  readonly attemptId: AttemptId;
+  readonly providerSessionId: ProviderSessionId;
+  readonly providerThreadId: ProviderThreadId;
+  readonly providerTurnId: ProviderTurnId;
+}
+
+type CancelDelivery = NonNullable<Attempt["cancellation"]>["delivery"];
+
+export interface CancellationStore {
+  readonly read: (threadId: ThreadId, runId: RunId) => {
+    readonly status: Run["status"];
+    readonly attemptId: AttemptId | null;
+    readonly delivery: CancelDelivery | null;
+    readonly outcome: NativeTerminalObservation["outcome"] | null;
+  };
+  readonly request: (target: CancelTarget, at: IsoDateTime) => boolean;
+  readonly recordDelivery: (target: CancelTarget, delivery: Exclude<CancelDelivery, "pending">, at: IsoDateTime) => void;
+}

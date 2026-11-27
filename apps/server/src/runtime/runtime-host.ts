@@ -1,17 +1,21 @@
-import { RuntimeStores } from "./runtime-ports.ts";
+import type { RunId, ThreadId } from "@workloom/contracts";
+import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeStores, type ThreadBinding } from "./runtime-ports.ts";
 import { createReconciliationUseCase } from "./reconciliation.ts";
 import { Context, Layer, Effect, Queue } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
+import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
 type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["authorizeThreadAccess"];
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
   return Effect.gen(function* () {
-    const { createThread, execution: store, commands, threads: readStore, reconciliation: reconciliationStore } = yield* RuntimeStores;
+    const { createThread, execution: store, commands, threads: readStore, reconciliation: reconciliationStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveFirstExecutionContext, readHistory } = yield* ProviderRegistry;
+    const workspace = createWorkspace(workspaceStore);
     const threadRead = createThreadRead(readStore, readHistory);
     const now = () => new Date().toISOString();
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
@@ -28,7 +32,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
       recordObservation: input => { requireOpen(); return reconciliationStore.recordObservation(input); },
       confirmRelease: input => { requireOpen(); return reconciliationStore.confirmRelease(input); },
     } });
-    const send = createSendMessageUseCase({ now, authorizeThreadAccess, resolveFirstExecutionContext, store: {
+    const send = createSendMessageUseCase({ now, authorizeThreadAccess, resolveFirstExecutionContext, async prepareWorkspace(threadId) {
+      const checkedBinding = workspaceStore.readBinding(threadId);
+      return { checkedBinding, checkout: await workspace.prepare(checkedBinding) };
+    }, store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => { requireOpen(); return commands.accept(input); },
     } });
@@ -37,6 +44,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
       while (accepting) {
         const claim = store.claimNext(now());
         if (!claim) break;
+        const checked = yield* Effect.result(Effect.tryPromise({
+          try: () => workspace.recheck(claim.firstContext),
+          catch: cause => cause,
+        }));
+        if (checked._tag === "Failure") {
+          if (!(checked.failure instanceof RuntimeError)) yield* Effect.logError(checked.failure);
+          const error = new RuntimeError("Runtime:WorktreeUnavailable");
+          store.failPreparation({ runId: claim.runId, at: now(), error: { code: error.code, message: error.message } });
+          continue;
+        }
         const providerThreadId = readStore.snapshot(claim.threadId)?.bindings.find(
           binding => binding.instanceId === claim.firstContext.selection.instanceId,
         )?.providerThreadId;
@@ -44,7 +61,28 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
       }
     }).pipe(Effect.forever, Effect.forkScoped);
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
-    return { createThread: (title: string | null) => { requireOpen(); return createThread(title, now()); }, threadRead, reconciliation, async sendMessage(command: Parameters<typeof send>[0]) {
+    async function authorizeMutation(threadId: ThreadId) {
+      requireOpen();
+      await authorizeThreadAccess("local", threadId);
+      requireOpen();
+    }
+    return {
+      projects: {
+        list: workspace.listProjects, register: workspace.registerProject, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
+      },
+      async setBinding(threadId: ThreadId, binding: ThreadBinding) {
+        await authorizeMutation(threadId);
+        return workspace.setBinding(threadId, binding, now());
+      },
+      async rename(threadId: ThreadId, title: string) {
+        await authorizeMutation(threadId);
+        return workspace.rename(threadId, title, now());
+      },
+      async cancelRun(threadId: ThreadId, runId: RunId) {
+        await authorizeMutation(threadId);
+        return executor.cancelRun(cancellation, threadId, runId);
+      },
+      createThread: (title: string | null) => { requireOpen(); return createThread(title, now()); }, threadRead, reconciliation, async sendMessage(command: Parameters<typeof send>[0]) {
       requireOpen();
       const result = await send(command);
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);

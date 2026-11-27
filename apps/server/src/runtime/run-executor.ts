@@ -1,7 +1,9 @@
-import type { DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
+import { RuntimeError } from "./runtime-errors.ts";
+import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
   Attempt,
   AttemptId,
+  CancelRunResult,
   ErrorInfo,
   IsoDateTime,
   ModelSelection,
@@ -98,6 +100,7 @@ export interface RunExecutorShape {
   readonly dispatch: (
     input: DispatchRunInput,
   ) => Effect.Effect<DispatchRunResult, RunExecutorError>;
+  readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
   readonly interrupt: (input: {
     readonly threadId: ThreadId;
     readonly attemptId: AttemptId;
@@ -129,6 +132,7 @@ interface ActiveAttempt {
   readonly lease: AttemptLease;
   readonly lock: Semaphore.Semaphore;
   readonly settled: Deferred.Deferred<Attempt>;
+  readonly interruptReady: Deferred.Deferred<boolean>;
   providerTurnId?: ProviderTurnId;
   startedAt?: IsoDateTime;
   status: "dispatching" | "running" | "terminal";
@@ -214,6 +218,7 @@ function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: 
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     recordCompletedAttempt(state, attempt);
+    yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
     yield* Deferred.succeed(active.settled, attempt);
   });
@@ -265,7 +270,8 @@ function handleSessionEvent(
   }
 
   const active = state.activeAttempts.get(event.attemptId);
-  if (!active || active.threadId !== threadId || event.threadId !== threadId || active.providerSessionId !== input.providerSessionId || active.providerThreadId !== event.providerThreadId || active.runId !== event.runId) {
+  if (!active || input.owner?.attemptId !== active.attemptId || input.owner.runId !== active.runId ||
+      active.threadId !== threadId || event.threadId !== threadId || active.providerSessionId !== input.providerSessionId || active.providerThreadId !== event.providerThreadId || active.runId !== event.runId) {
     return notifyStore({ runId: event.runId, attemptId: event.attemptId });
   }
 
@@ -287,6 +293,7 @@ function handleSessionEvent(
 
         if (event.type === "turn.started") {
           yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.startedAt ?? null);
+          yield* Deferred.succeed(active.interruptReady, true);
           return;
         }
 
@@ -302,6 +309,7 @@ function handleSessionEvent(
         if (active.status === "dispatching") {
           yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at);
         }
+        yield* Deferred.succeed(active.interruptReady, true);
       }),
     );
   });
@@ -323,6 +331,7 @@ function handleSessionBroken(
   const active = state.activeAttempts.get(input.owner.attemptId);
   if (
     !active ||
+    active.runId !== input.owner.runId ||
     active.threadId !== input.threadId ||
     active.providerSessionId !== input.providerSessionId
   ) {
@@ -401,6 +410,7 @@ function dispatchRun(
       lease,
       lock: Semaphore.makeUnsafe(1),
       settled,
+      interruptReady: yield* Deferred.make<boolean>(),
       status: "dispatching",
       cancelRequested: false,
       interruptSent: false,
@@ -525,7 +535,7 @@ function interruptAttempt(
         }
 
         active.cancelRequested = true;
-        if (active.providerTurnId === undefined) {
+        if (active.providerTurnId === undefined || active.interruptSent) {
           return undefined;
         }
 
@@ -540,6 +550,60 @@ function interruptAttempt(
 
     yield* sendInterruptRpc(state, active, turnIdToInterrupt);
   });
+}
+
+function cancelResult(runId: RunId, state: ReturnType<CancellationStore["read"]>): CancelRunResult | undefined {
+  if (state.status === "cancelled") return { runId, status: "cancelled" };
+  if (state.outcome === null) {
+    if (state.delivery === "rejected") throw new RuntimeError("Runtime:CancelRejected");
+    if (state.delivery === "unconfirmed") throw new RuntimeError("Runtime:CancelUnconfirmed");
+    if (state.status === "running") {
+      if (state.delivery !== null) return { runId, status: "requested" };
+      return;
+    }
+  }
+  throw new RuntimeError("Runtime:RunNotCancellable");
+}
+
+async function cancelRun(state: ExecutorState, store: CancellationStore, threadId: ThreadId, runId: RunId): Promise<CancelRunResult> {
+  const observed = store.read(threadId, runId);
+  const previous = cancelResult(runId, observed);
+  if (previous) return previous;
+  const active = observed.attemptId === null ? undefined : state.activeAttempts.get(observed.attemptId);
+  if (!active || active.runId !== runId || active.threadId !== threadId) {
+    throw new RuntimeError("Runtime:RunNotCancellable");
+  }
+  // Codex can ACK turn/start before the turn is active enough to interrupt.
+  const ready = await Effect.runPromise(Deferred.await(active.interruptReady).pipe(
+    Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.succeed(false) }),
+  ));
+  const target = ready ? await Effect.runPromise(Semaphore.withPermit(active.lock, Effect.gen(function* () {
+    if (active.status !== "running" || active.providerTurnId === undefined || active.interruptSent) return;
+    const target: CancelTarget = {
+      threadId, runId, attemptId: active.attemptId, providerSessionId: active.providerSessionId,
+      providerThreadId: active.providerThreadId, providerTurnId: active.providerTurnId,
+    };
+    const lease = yield* Effect.result(state.sessionManager.getActiveForControl(threadId, active.attemptId, target));
+    if (lease._tag === "Failure" || !store.request(target, state.now())) return;
+    active.interruptSent = true;
+    return target;
+  }))) : undefined;
+  if (target) {
+    const delivery = await Effect.runPromise(
+      state.sessionManager.getActiveForControl(threadId, target.attemptId, target).pipe(
+        Effect.flatMap(runtime => runtime.interruptTurn(target)),
+        Effect.timeout("10 seconds"),
+        Effect.match({
+          onSuccess: () => "acknowledged" as const,
+          onFailure: error => "interruptRejected" in error && error.interruptRejected ? "rejected" as const : "unconfirmed" as const,
+        }),
+      ),
+    );
+    store.recordDelivery(target, delivery, state.now());
+  }
+  const result = cancelResult(runId, store.read(threadId, runId));
+  if (!result) throw new RuntimeError("Runtime:RunNotCancellable");
+  return result;
 }
 
 function respondToRuntimeRequest(
@@ -631,6 +695,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     dispatch: (input) => dispatchRun(state, input),
     interrupt: (input) => interruptAttempt(state, input),
+    cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     respondToRequest: (input) => respondToRuntimeRequest(state, input),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     waitForAttempt: (attemptId) => waitForAttempt(state, attemptId),
