@@ -63,16 +63,20 @@
 | Q8 | L1 原语与 L2 Dock 壳 | 冻结 L1 7 原语 + L2 右侧可折叠/可拖拽 Surface 与 `ResizeHandle`；对话框与画布归属 L3 后续业务切片 |
 | Q9 | 边界运行时校验 | `apps/desktop` 边界接入 `zod` 并与 `@workloom/contracts` 静态类型锁死；统一 `ApiClientError` -> `ErrorInfo` |
 | Q10 | 离线字体与路径别名 | 安装 `@fontsource-variable/inter` 与 `@fontsource-variable/jetbrains-mono` 离线打包，同时启用 `@/*` 路径别名 |
+| Q11 | 功能纵切 | components/workbench 是组合根，单向依赖 features/*；特性不得反向引用工作台或互引。不引入 ABP 分层或 domain/、application/、repository/。HostOverview 聚合 host 与 providers，留在工作台；host 只负责健康查询与状态指示。 |
+| Q12 | Provider 客户端元数据 | provider-clients.ts 仅保留 driverKind 与 label，后续按需补回。 |
+| Q13 | 单向依赖门禁 | scripts/check-repo-conventions.mjs 的 C11 统一解析 @/* 与相对路径后校验允许矩阵，避免 .oxlintrc.json override 覆盖与相对路径绕过。追加原计划切片 5，不另建顶层 ADR。 |
 
 ## 目标模块边界
 
 - **共享契约（纯 TS，零运行时）**：`packages/contracts/src/shared/health.ts`、`packages/contracts/src/provider/provider-protocol.ts`
 - **样式与工具**：`apps/desktop/src/styles/tokens.css`、`apps/desktop/src/styles/globals.css`、`apps/desktop/src/lib/cn.ts`
 - **本地 UI 状态**：`apps/desktop/src/stores/ui-store.ts`（主题、右侧 Surface 开关与宽度）
-- **API 与查询边界**：`apps/desktop/src/api/{http-client,query-client,health,providers}.ts` + `apps/desktop/src/api/schemas/{health,providers}.ts`
+- **共享传输层**：`apps/desktop/src/api/{http-client,error-message,query-client}.ts`，query-client 仅保留工厂。
+- **Host 健康**：`apps/desktop/src/features/host/{api,host-status}.ts(x)`
 - **L1 基础原语**：`apps/desktop/src/components/ui/{button,badge,card,dialog,tooltip,kbd,banner}.tsx`
-- **L2 工作台壳**：`apps/desktop/src/components/workbench/{workbench-shell,resize-handle,settings-dialog}.tsx`
-- **L3 首个消费特性**：`apps/desktop/src/features/providers/{provider-clients,providers-view,provider-detail-surface}.ts(x)`
+- **L2 工作台壳**：`apps/desktop/src/components/workbench/{workbench-shell,right-surface,host-overview,resize-handle,settings-dialog,not-found-view}.tsx`
+- **L3 首个消费特性**：`apps/desktop/src/features/providers/api/{requests,schema,queries}.ts` 与 `apps/desktop/src/features/providers/{provider-clients,provider-format,providers-view,provider-detail-surface}.ts(x)`
 - **应用装配**：`apps/desktop/src/router.tsx`、`apps/desktop/src/main.tsx`
 
 ## 验收与参考

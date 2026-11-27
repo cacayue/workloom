@@ -26,13 +26,14 @@ status: ready
   - [knip.jsonc](../../../../knip.jsonc) 不为 `apps/desktop` 添加孤儿文件或未使用依赖豁免；每个接入的包与 L1 原语必须在同一或紧接的切片中被真实页面消费。
   - 不改动 `apps/server`；不预建 `packages/client-runtime`。
 
-## 垂直切片与依赖关系（4 切片）
+## 垂直切片与依赖关系（5 切片）
 
 ```mermaid
 flowchart LR
   S01["切片 1: 依赖、Token 与离线字体"] --> S03["切片 3: L1 原语与 L2 Dock 壳"]
   S02["切片 2: 契约与 API / Query 层"] --> S03
   S03 --> S04["切片 4: Provider 页迁移与联调验收"]
+  S04 --> S05["切片 5: 功能纵切与 C11 门禁"]
 ```
 
 ### 切片 1：依赖接入、Token 体系与离线字体基座
@@ -80,7 +81,7 @@ flowchart LR
 - **改动对象**：
   - `apps/desktop/src/features/providers/providers-view.tsx`（消费 `useQuery` / `useMutation`、L1 `Card`/`Badge`/`Button`/`Banner`，支持点选卡片切换右侧 Surface 目标）
   - `apps/desktop/src/features/providers/provider-detail-surface.tsx`（在右侧 Surface 展示选中 Provider 的运行时路径、支持模式、Models、SlashCommands、Skills 与诊断消息）
-  - 删除旧模板残留：[apps/desktop/src/App.tsx](../../../../apps/desktop/src/App.tsx)、[apps/desktop/src/App.css](../../../../apps/desktop/src/App.css)、[apps/desktop/src/index.css](../../../../apps/desktop/src/index.css)
+  - 删除旧模板残留：apps/desktop/src/App.tsx、apps/desktop/src/App.css、apps/desktop/src/index.css
 - **验证命令**：
   - `pnpm run check && pnpm test`
   - 启动本机开发服务（`pnpm run dev`）进行真实浏览器验收
@@ -89,6 +90,15 @@ flowchart LR
   - 既有 `pnpm test` 回归全绿；
   - 浏览器验收项全部满足（见下方 Test Selection）。
 - **回退条件**：若 `knip` 报未引用导出或未消费依赖，先排查是否引入了未落地消费者的预建代码并清理，不向 `knip.jsonc` 塞临时豁免。
+
+### 切片 5：桌面端按功能纵切、破除目录循环与 C11 单向依赖门禁
+
+按以下顺序实施，每个检查点连同调用方独立验证、独立回退。桌面端路径相对 `apps/desktop/src/`。
+
+1. **S5.1｜只移归属，不改行为。** 将 `api/health.ts`、`api/schemas/health.ts` 与 `healthQueryOptions` 合并至 `features/host/api.ts`。将 `api/providers.ts` 与 `api/schemas/providers.ts` 分别移至 `features/providers/api/requests.ts` 与同目录的 `schema.ts`；将 `providersQueryOptions` 与 `queryKeys.providers` 移至同目录的 `queries.ts`。更新调用方，删除 `api/query-options.ts` 与空的 `api/schemas/`；`api/query-client.ts` 仅保留 `createQueryClient()`。运行 `pnpm --filter desktop typecheck` 与 `pnpm exec knip`，要求 apps/desktop 与 packages/* 零问题；apps/server 基线遗留 6 条不阻断本票。
+2. **S5.2｜打破目录循环。** 纯 `/healthz` 指示移至 `features/host/host-status.tsx`；跨特性聚合的 HostOverview 留在 `components/workbench/host-overview.tsx`。新增 `components/workbench/right-surface.tsx` 组合右侧概览与详情，保留独立订阅，避免拖拽导致整壳重渲染。空态保留“点选左侧实例查看完整能力。”；选中实例消失时回落概览。`provider-detail-surface.tsx` 只接收 `provider` 与 `onBack` props，不依赖 `useUiStore`、`useQuery` 或 `components/workbench`。运行 `pnpm run lint && pnpm run typecheck && pnpm run build`。
+3. **S5.3｜收口 Provider 特性。** 将 `providers-view.tsx` 的刷新时序判断移入 `features/providers/api/queries.ts` 的 `useRefreshProviders()`；`features/providers/provider-clients.ts` 仅保留 `driverKind` 与 `label`。运行 `pnpm run lint && pnpm run typecheck && pnpm run build`。
+4. **S5.4｜固定方向并同步规范。** 在仓库根的 `scripts/check-repo-conventions.mjs` 增加 C11。共享 `api/**` 不引用 UI、特性或工作台；`components/ui/**` 不引用 API、特性或工作台；`features/X/**` 可消费自身模块、共享 API 和 UI 原语，不得引用工作台或其他特性。统一解析导入目标，分别临时注入 `@/*` 与相对路径的违规导入，确认 C11 拒绝后撤销。同步仓库根的 `docs/handbook/workflows/cross-end-http-api.md`、`ui-design/DESIGN.md` §6.5 和 `.agents/skills/workloom/workloom-frontend/SKILL.md` 的路径与边界。运行 `pnpm run check:conventions && pnpm run lint && pnpm run typecheck && pnpm run build && pnpm guidance validate && pnpm test`，并用 `pnpm exec knip` 确认 apps/desktop 与 packages/* 零问题。
 
 ## Test Selection 与验收证据
 
