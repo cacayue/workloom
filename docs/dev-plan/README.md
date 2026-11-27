@@ -1,15 +1,20 @@
 # 开发实施计划
 
-Workloom 的开发、重构实施计划保存到 `docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`。同一范围继续更新原文件。日期为创建日，主题使用短横线分词。Issue 维护当前任务状态，讨论稿和交接材料引用计划正文。
+PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，合入即归档。普通垂直切片 Story 直接走 GitHub Issue。施工计划保存到 `docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`。同一范围继续更新原文件。日期为创建日，主题使用短横线分词。Issue 维护当前任务状态，讨论稿和交接材料引用计划正文。
 
 沿用参考项目 `docs2/plans/active` 的格式。YAML 头记录 `created_at`、`task_type` 和 `status`，标题下链接所属 Issue。正文给出目标与授权、实现边界、验收与 Test Selection、坐标与证据。人工执行计划追加有序步骤，每步写明改动对象、验证命令、预期结果和必要的回退条件。通过相对链接引用源码、测试和已有设计。
 
+双轨 Frontmatter：`type: dev-plan`；`issue` 为本仓单号，`milestone` 为体验台阶或 Governance，`track` 为 foundation（底座）或 flow（用户链路）。`code_status` 记录实施进度，`verify_status` 独立记录验证层级（如 unit-only、pending-e2e）；`prs` 列关联 PR 编号，`updated_at` 为最后更新日期。合入不代表实机验收。
+
 ## 当前计划
 
-- [#5 oRPC HTTP 接口层与跨端协议契约重构](active/2026-11-27-issue-5-orpc-http-transport/PLAN.md)
 - [#5 Host 持久化、消息受理与原生回合回读](active/2026-11-26-issue-5-runtime-persistence/PLAN.md)
 - [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界](active/2026-11-26-issue-43-desktop-foundation/PLAN.md)
 
 ## 已归档计划
+
+- [#50 进度治理](archive/2026-11-27-issue-50-progress-governance/PLAN.md)
+
+- [#5 oRPC HTTP 接口层与跨端协议契约重构](archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)
 
 - [#5 Codex app-server 客户端重构](archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)

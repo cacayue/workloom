@@ -1,7 +1,15 @@
 ---
+type: dev-plan
+issue: 43
+milestone: M1.1
+track: foundation
+code_status: merged
+verify_status: pending-e2e
+prs: [44]
+updated_at: 2026-11-27
 created_at: 2026-11-26
 task_type: 前端基座接入
-status: ready
+status: in-progress
 ---
 
 # `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界实施计划
