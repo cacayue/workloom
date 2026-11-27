@@ -1,4 +1,4 @@
-import { ApiClientError } from "./http-client.ts";
+import { ApiClientError } from "./orpc-client.ts";
 
 export function getApiErrorMessage(error: unknown, fallback: string) {
   if (!(error instanceof ApiClientError)) return fallback;

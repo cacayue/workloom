@@ -1,37 +1,43 @@
-export interface ProviderOptionChoice {
-  readonly id: string;
-  readonly label: string;
-  readonly description?: string;
-  readonly isDefault?: boolean;
-}
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
 
-interface ProviderOptionDescriptorBase {
-  readonly id: string;
-  readonly label: string;
-  readonly description?: string;
-}
+const optionFields = {
+  id: z.string(),
+  label: z.string(),
+  description: z.string().exactOptional(),
+};
 
-export interface SelectProviderOptionDescriptor extends ProviderOptionDescriptorBase {
-  readonly type: "select";
-  readonly options: ReadonlyArray<ProviderOptionChoice>;
-  readonly currentValue?: string;
-  readonly promptInjectedValues?: ReadonlyArray<string>;
-  /** Marks the reasoning control when its id is an agent's own, such as an ACP `thought_level`. */
-  readonly role?: "reasoning";
-}
+const providerOptionChoiceSchema = z.object({
+  ...optionFields,
+  isDefault: z.boolean().exactOptional(),
+});
 
-export interface BooleanProviderOptionDescriptor extends ProviderOptionDescriptorBase {
-  readonly type: "boolean";
-  readonly currentValue?: boolean;
-}
+export const providerOptionDescriptorSchema = z.discriminatedUnion("type", [
+  z.object({
+    ...optionFields,
+    type: z.literal("select"),
+    options: z.array(providerOptionChoiceSchema),
+    currentValue: z.string().exactOptional(),
+    promptInjectedValues: z.array(z.string()).exactOptional(),
+    // Marks an agent's own reasoning control, such as ACP thought_level.
+    role: z.literal("reasoning").exactOptional(),
+  }),
+  z.object({
+    ...optionFields,
+    type: z.literal("boolean"),
+    currentValue: z.boolean().exactOptional(),
+  }),
+]);
 
-export type ProviderOptionDescriptor =
-  | SelectProviderOptionDescriptor
-  | BooleanProviderOptionDescriptor;
+export const modelCapabilitiesSchema = z.object({
+  optionDescriptors: z.array(providerOptionDescriptorSchema).exactOptional(),
+});
 
-export interface ModelCapabilities {
-  readonly optionDescriptors?: ReadonlyArray<ProviderOptionDescriptor>;
-}
+export type ProviderOptionChoice = DeepReadonly<z.infer<typeof providerOptionChoiceSchema>>;
+export type ProviderOptionDescriptor = DeepReadonly<z.infer<typeof providerOptionDescriptorSchema>>;
+export type SelectProviderOptionDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
+export type BooleanProviderOptionDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
+export type ModelCapabilities = DeepReadonly<z.infer<typeof modelCapabilitiesSchema>>;
 
 export interface CustomModelEntry {
   readonly slug: string;
@@ -41,11 +47,13 @@ export interface CustomModelEntry {
 
 export type CustomModelSetting = string | CustomModelEntry;
 
-export type ProviderOptionSelectionValue = string | boolean;
+const providerOptionSelectionValueSchema = z.union([z.string(), z.boolean()]);
+const providerOptionSelectionSchema = z.object({
+  id: z.string(),
+  value: providerOptionSelectionValueSchema,
+});
+export const providerOptionSelectionsSchema = z.array(providerOptionSelectionSchema);
 
-export interface ProviderOptionSelection {
-  readonly id: string;
-  readonly value: ProviderOptionSelectionValue;
-}
-
-export type ProviderOptionSelections = ReadonlyArray<ProviderOptionSelection>;
+export type ProviderOptionSelectionValue = DeepReadonly<z.infer<typeof providerOptionSelectionValueSchema>>;
+export type ProviderOptionSelection = DeepReadonly<z.infer<typeof providerOptionSelectionSchema>>;
+export type ProviderOptionSelections = DeepReadonly<z.infer<typeof providerOptionSelectionsSchema>>;

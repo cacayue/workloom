@@ -6,9 +6,8 @@ import { ProvidersView } from "@/features/providers/providers-view";
 import { Threads } from "@/features/thread/Threads";
 
 const root = createRootRoute({ component: WorkbenchShell });
-const threadSearch = (search: Record<string, unknown>): { threadId?: string } => ({
-  threadId: typeof search.threadId === "string" ? search.threadId : undefined,
-});
+const threadSearch = (search: Record<string, unknown>): { threadId?: string } =>
+  typeof search.threadId === "string" ? { threadId: search.threadId } : {};
 const home = createRoute({
   path: "/", getParentRoute: () => root, validateSearch: threadSearch,
   beforeLoad: ({ search }) => {

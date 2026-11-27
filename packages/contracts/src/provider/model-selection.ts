@@ -1,8 +1,11 @@
-import type { ProviderOptionSelections } from "./model.ts";
-import type { ProviderInstanceId } from "./provider-instance.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { providerOptionSelectionsSchema } from "./model.ts";
 
-export interface ModelSelection {
-  readonly instanceId: ProviderInstanceId;
-  readonly model: string;
-  readonly options?: ProviderOptionSelections;
-}
+export const modelSelectionSchema = z.object({
+  instanceId: z.string(),
+  model: z.string(),
+  options: providerOptionSelectionsSchema.exactOptional(),
+});
+
+export type ModelSelection = DeepReadonly<z.infer<typeof modelSelectionSchema>>;

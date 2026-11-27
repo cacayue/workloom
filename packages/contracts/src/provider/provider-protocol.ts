@@ -1,5 +1,7 @@
-import type { ServerProvider } from "./server-provider.ts";
+import { z } from "zod";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { serverProviderSchema } from "./server-provider.ts";
 
-export interface ProvidersListResponse {
-  readonly providers: ReadonlyArray<ServerProvider>;
-}
+export const providersListResponseSchema = z.object({ providers: z.array(serverProviderSchema) });
+
+export type ProvidersListResponse = DeepReadonly<z.infer<typeof providersListResponseSchema>>;

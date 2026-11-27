@@ -1,10 +1,5 @@
-import { requestJson } from "@/api/http-client.ts";
-import { providersListResponseSchema } from "./schema.ts";
-
-export function listProviders(signal?: AbortSignal) {
-  return requestJson("/api/providers", { signal, schema: providersListResponseSchema });
-}
+import { api } from "@/api/orpc-client.ts";
 
 export function refreshProviders(signal?: AbortSignal) {
-  return requestJson("/api/providers/refresh", { method: "POST", signal, schema: providersListResponseSchema });
+  return api.providers.refresh(undefined, { ...(signal && { signal }) });
 }
