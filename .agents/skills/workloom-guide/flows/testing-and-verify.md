@@ -39,5 +39,6 @@
 
 实机验收通过并回写 Issue 证据后，将相关计划的 `verify_status` 更新为 `verified` 并归档，运行 `pnpm progress:sync`；获关单授权时关闭对应 Issue 并刷新投影。
 - **进度与验收核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)
+- **UI 对齐设计稿核验**：凡涉及前端交互或布局交付的里程碑与功能单，浏览器验证须在 **Orca Dark** 与 **T3 Light** 双主题下对照 [DESIGN.md](../../../../ui-design/DESIGN.md) 与 [workloom.html](../../../../ui-design/workloom.html) 对应区域核验；不得以临时调试壳替代结单，也不得渲染未上线功能的假入口或假数据。
 - 分别报告四类证据：**源码检查 / 运行验证 / 浏览器验证 / 人工验收**；缺失、失败与豁免保持原状，不以计划或提交代替验收。
 - 涉及多轮复盘或跨会话交接，按需转 [development-handoff](../../delivery-operations/development-handoff/SKILL.md) 或按授权回写 Issue。
