@@ -5,6 +5,8 @@
 | 位置 | 职责 |
 | --- | --- |
 | README.md / AGENTS.md | 人的导航 / Agent 执行规则 |
+| [PROGRESS.md](../../PROGRESS.md) | 派生进度视图，由 `pnpm progress:sync` 生成，不替代 Issue 合同 |
+| [TODOS.md](../../TODOS.md) | 范围外延迟项与小债清单 |
 | apps/ | Workloom 应用入口及产品运行实现 |
 | packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
 | docs/product/ | 产品目标、稳定业务规则、使用说明 |

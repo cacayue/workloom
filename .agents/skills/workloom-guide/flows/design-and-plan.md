@@ -52,6 +52,10 @@
 跨会话的大需求若路线未明，先列出会改变后续方向的未决问题，每次解决一个。默认在对话交付清单，获写入授权后再更新原 `proposal.md`。路线明确后才进入 `to-spec` 或 `to-tickets`，不把猜测写成依赖边。
 
 ### 2.1 垂直切片拆票与依赖边
+
+常规垂直切片优先独立建 Issue，挂体验 Milestone、对应的 `track:foundation` 或 `track:flow` 及 `close_policy`。不把 Story 堆进长期计划；仅宽重构、复杂迁移或跨面治理建短命 `PLAN.md`。
+
+突发扩展按影响分流：A · 阻塞 Bug 获授权即开同里程碑小单；B · 独立基建或重构开 `track:foundation` Task，按授权合完即关；C · 非阻塞延伸项入 [TODOS.md](../../../../TODOS.md)，不扩容老单。建单或调整归属后运行 `pnpm progress:sync`。
 - **主流程**：[mattpocock::to-tickets](../../thinking-and-planning/to-tickets/SKILL.md)（拆为可独立验收的垂直切片，显式声明阻塞依赖）
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；

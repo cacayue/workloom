@@ -42,6 +42,8 @@
 
 ## 3.5 提交、回写与收尾（逐项遵守授权）
 
+**进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/dev-plan/archive/`。范围外小债记入 [TODOS.md](../../../../TODOS.md)，最后运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
+
 - **生成 Commit / PR 文案** → [git-commit-pr-writer](../../delivery-operations/git-commit-pr-writer/SKILL.md)（仅在获提交授权后才暂存本次改动；提交信息遵循 `type(scope): summary (#N)`）
 - **回写 Issue 进度** → [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md)（获授权提交并回写时，追加含完整 SHA、分支、同步状态、验证结果与下一步的评论）
 - **部署核验**（仅明确授权环境部署时）→ [workloom-deploy](../../workloom/workloom-deploy/SKILL.md)

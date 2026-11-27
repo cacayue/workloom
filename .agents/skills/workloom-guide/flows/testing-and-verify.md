@@ -36,6 +36,8 @@
 | **浏览器 E2E / UI 自动化 / 取证** | [playwright-skill](../../quality-and-rigor/playwright-skill/SKILL.md) | 按需下钻：[core](../../quality-and-rigor/playwright-skill/core/SKILL.md)（定位器与断言）、[frontend](../../quality-and-rigor/playwright-skill/frontend/SKILL.md)（组件可定位性/`data-testid`）、[playwright-cli](../../quality-and-rigor/playwright-skill/playwright-cli/SKILL.md)（终端驱动与 trace）、[qa](../../quality-and-rigor/playwright-skill/qa/SKILL.md)（用例设计与缺陷报告） |
 
 ### Step 3：独立验收证据收口
+
+实机验收通过并回写 Issue 证据后，将相关计划的 `verify_status` 更新为 `verified` 并归档，运行 `pnpm progress:sync`；获关单授权时关闭对应 Issue 并刷新投影。
 - **进度与验收核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)
 - 分别报告四类证据：**源码检查 / 运行验证 / 浏览器验证 / 人工验收**；缺失、失败与豁免保持原状，不以计划或提交代替验收。
 - 涉及多轮复盘或跨会话交接，按需转 [development-handoff](../../delivery-operations/development-handoff/SKILL.md) 或按授权回写 Issue。

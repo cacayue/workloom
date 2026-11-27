@@ -137,6 +137,18 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 每个里程碑在前序能力上形成可独立验收的增量，不等待下一阶段即可使用。每阶段都用已验收的 Workloom 能力开发下一阶段（Dogfooding），并留下真实任务与证据；不因自用成功自动替代产品验收。这里维护交付范围，不复制 Issue 的实时状态。
 
+01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。
+
+| 体验台阶 | 用户可体验闭环终点 | 消费的架构小节 | 延后边界 |
+| --- | --- | --- | --- |
+| M1.1 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | [01 启动](01-technology-stack.md#前后端分离不等于安装复杂)、[02 恢复](02-runtime-and-providers.md#执行与恢复契约) | 项目绑定、取消留 M1.2 |
+| M1.2 | 绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约) | Pi 与工具留 M1.3 |
+| M1.3 | 用 Pi 完成回合，在工作台读回终端与文件结果 | [02 多驱动](02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
+| M2.1 | 在三栏面板读写文档，以中文检索找回正文并核对反链 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 画像与图谱留 M2.2 |
+| M2.2 | 查看带来源的项目画像，从 Graphify 关系定位源码 | [03 Bootstrap](03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[06 图谱接入验收](06-code-intelligence.md#接入验收) | 不引入向量检索 |
+| M3.1 | 启用插件后按需走研发阶段，在目标清单派发、待我处理中验收 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
+| M4.1 | 从设计批注定位修改，以快照和浏览器证据完成人工验收 | [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界)、[03 验收视图](03-workbench-and-tools.md#测试与验收视图) | [04 多人协作](04-collaboration.md#个人--局域网)留在 M5 |
+
 | 里程碑 | 交付范围 | 独立验收与 Dogfooding | 本阶段不做 |
 | --- | --- | --- | --- |
 | M1 · 极简内核与一键启动 | 单命令拉起 Host + Web；Codex + Pi 驱动；ThreadStore 刷新恢复；终端与基础文件读写；工具执行事实、候选关联与资源归属 | 按声明前置条件从干净检出启动；两个驱动均完成真实 Run；刷新恢复同一 Thread 且不重发；终端和文件结果可读回；失败、取消、未知结果不冒充通过。用普通对话开发 M2 | 插件配置 UI、Yjs、多用户、画布 |
@@ -152,11 +164,11 @@ M1 的“一键启动”不自动安装系统依赖或代办 Provider 登录；�
 
 ### 与现有 Issue 的衔接
 
-按 2026-11-19 回读的任务合同映射，不把 Issue 开关状态当作里程碑验收：
+按体验台阶关联任务合同，不把 Issue 开关状态当作里程碑验收：
 
 | 阶段 | 现有任务 | 合同边界 |
 | --- | --- | --- |
-| M1 | [#5 本机运行](https://github.com/cacayue/workloom/issues/5)、[#22 脚手架](https://github.com/cacayue/workloom/issues/22) | #5 管理本机运行；#22 仅覆盖启动与 Host/页面连通，不含真实 Provider、持久恢复或工具，不能代表 M1 完成 |
+| M1.1 | [#5 本机运行](https://github.com/cacayue/workloom/issues/5)、[#22 脚手架](https://github.com/cacayue/workloom/issues/22) | #5 仅按首跑三项实机闭环人工结单；[#43 桌面基座](https://github.com/cacayue/workloom/issues/43)提供前端基础；#22 仅覆盖启动与 Host/页面连通，不含真实 Provider、持久恢复或工具，不能代表 M1 完成 |
 | M2 | [#6 个人知识](https://github.com/cacayue/workloom/issues/6)、[#8 代码图谱](https://github.com/cacayue/workloom/issues/8) | #6 覆盖中文检索、反链和重建；#8 仍要求明确使用场景，再验收单仓只读 CLI 与源码定位 |
 | M3 | [#7 个人项目](https://github.com/cacayue/workloom/issues/7) | 已有合同覆盖 Issue/Thread 关联；插件、研发门禁和 worktree 的实施范围仍需在实施时补齐 |
 | M4 | [#2 已接受设计](https://github.com/cacayue/workloom/issues/2) | 仅作设计输入，不作为产品实现证据；实现任务待安排 |

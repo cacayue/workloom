@@ -45,3 +45,6 @@ __pycache__/
 !/artifacts/README.md
 !/artifacts/AGENTS.md
 graphify-out/*
+
+# 本机 Obsidian 工作区与插件缓存不入库
+.obsidian/

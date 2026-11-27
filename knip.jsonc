@@ -1,6 +1,10 @@
 {
   "ignore": [
-    ".agents/**"
+    ".agents/**",
+    "Reference/**",
+    "SourceProject/**",
+    ".worktrees/**",
+    ".local/**"
   ],
   "workspaces": {
     ".": {
