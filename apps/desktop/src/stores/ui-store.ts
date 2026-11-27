@@ -5,8 +5,6 @@ interface UiState {
   theme: Theme;
   setTheme(theme: Theme): void;
   toggleTheme(): void;
-  selectedProviderId: string | null;
-  selectProvider(instanceId: string | null): void;
   rightSurfaceOpen: boolean;
   setRightSurfaceOpen(open: boolean): void;
   toggleRightSurface(): void;
@@ -25,12 +23,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     set({ theme });
   },
   toggleTheme: () => get().setTheme(get().theme === "dark" ? "light" : "dark"),
-  selectedProviderId: null,
-  selectProvider: selectedProviderId => set(selectedProviderId === null ? { selectedProviderId } : { selectedProviderId, rightSurfaceOpen: true }),
-  rightSurfaceOpen:
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? !window.matchMedia("(max-width: 767px)").matches
-      : true,
+  rightSurfaceOpen: false,
   setRightSurfaceOpen: rightSurfaceOpen => set({ rightSurfaceOpen }),
   toggleRightSurface: () => set(state => ({ rightSurfaceOpen: !state.rightSurfaceOpen })),
   rightSurfaceWidth: 400,
