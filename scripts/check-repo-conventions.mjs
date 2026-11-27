@@ -12,7 +12,7 @@ const forbidden = { contracts: new Set(['*']) }
 const isForbiddenDep = (from, to) => forbidden[from]?.has('*') || forbidden[from]?.has(to)
 const catalogDeps = new Set([
   'effect', 'typescript', '@types/node', 'oxlint', 'knip', 'vitest', '@effect/vitest', 'zod',
-  '@orpc/contract', '@orpc/server', '@orpc/openapi', '@orpc/client', '@orpc/tanstack-query',
+  '@orpc/contract', '@orpc/server', '@orpc/openapi', '@orpc/openapi-client', '@orpc/client', '@orpc/tanstack-query',
 ])
 const contractsRuntimeDeps = new Set(['zod', '@orpc/contract'])
 const effectRuntimeImportRe = /(?:^|[^\w$])(?:(?:import|export)\s+(?!type\b)(?:\*\s+as\s+\w+|\{[^}]*\}|\w+(?:\s*,\s*\{[^}]*\})?)\s+from\s+|import\s+|(?:import|require)\s*\(\s*)['"]effect\/(?:Schema|Context)(?:\/[^'"]*)?['"]/
@@ -35,10 +35,15 @@ function fail(dir, code, fix, guide) {
 }
 // Use the desktop compiler so TSX, comments and strings follow the same grammar as the app.
 const ts = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('typescript')
-function checkImports(p, root, dir) {
+function checkImports(p, root, dir, inTests) {
   const [layer, feature] = relative(root, p).split(sep)
   const tree = ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
   function visit(node) {
+    if (dir === 'packages/contracts' && !inTests && p.endsWith('.ts') &&
+        ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        ['transform', 'default', 'readonly', 'optional'].includes(node.expression.name.text)) {
+      fail(p, 'C12', `禁止 .${node.expression.name.text}()；可选键改用 .exactOptional()，移除线协议变换、默认值或运行期冻结`, 'protocol-contract-boundaries')
+    }
     const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
       : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined
     const boundarySpec = spec ?? (
@@ -104,7 +109,7 @@ for (const dir of dirs) {
     }
     for (const file of files) {
       const p = join(path, file.name)
-      if (guardImports && /\.[cm]?[jt]sx?$/.test(file.name)) checkImports(p, srcRoot, dir)
+      if (guardImports && /\.[cm]?[jt]sx?$/.test(file.name)) checkImports(p, srcRoot, dir, inTests)
       if (checkSharedNames && path === srcRoot && file.name !== 'index.ts') {
         fail(p, 'C8', `${name}/src 根目录除 index.ts 外不得平铺文件，请放入领域子目录`, 'monorepo-package-exports')
       }
