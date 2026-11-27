@@ -1,30 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
-import { providersQueryOptions } from "@/features/providers/api/queries";
+import type { ServerProvider } from "@workloom/contracts";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { HostOverview } from "@/components/workbench/host-overview";
 import {
   formatProviderCheckedAt,
   PROVIDER_AUTH_STATUS_LABELS,
   PROVIDER_STATUS_LABELS,
 } from "@/features/providers/provider-format";
-import { useUiStore } from "@/stores/ui-store";
 
-export function ProviderDetailSurface() {
-  const { data } = useQuery(providersQueryOptions());
-  const id = useUiStore((s) => s.selectedProviderId);
-  const select = useUiStore((s) => s.selectProvider);
-  const p = data?.providers.find((item) => item.instanceId === id);
-
-  if (!p) {
-    return (
-      <>
-        <HostOverview />
-        <p className="mt-3 text-xs text-secondary">点选左侧实例查看完整能力。</p>
-      </>
-    );
-  }
-
+export function ProviderDetailSurface({ provider: p, onBack }: { readonly provider: ServerProvider; readonly onBack: () => void }) {
   const fields: ReadonlyArray<readonly [string, string | null | undefined]> = [
     ["实例 ID", p.instanceId],
     ["驱动", p.driver],
@@ -38,7 +21,7 @@ export function ProviderDetailSurface() {
 
   return (
     <div className="space-y-4 text-xs [overflow-wrap:anywhere]">
-      <Button variant="outline" size="sm" onClick={() => select(null)}>
+      <Button variant="outline" size="sm" onClick={onBack}>
         返回概览
       </Button>
       <dl className="space-y-2">

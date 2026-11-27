@@ -1,49 +1,12 @@
-import { ProviderDetailSurface } from "@/features/providers/provider-detail-surface";
-import { providersQueryOptions } from "@/features/providers/api/queries";
-import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { Layers, Activity, Settings, Sun, Moon, PanelRight, X } from "lucide-react";
+import { Layers, Activity, Settings, Sun, Moon, PanelRight } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
-import { Kbd } from "../ui/kbd";
-import { HostStatus } from "./host-overview";
-import { ResizeHandle } from "./resize-handle";
+import { HostStatus } from "@/features/host/host-status";
 import { SettingsDialog } from "./settings-dialog";
-
-function RightSurfacePane() {
-  const id = useUiStore(s => s.selectedProviderId);
-  const { data: selected } = useQuery({ ...providersQueryOptions(), select: data => data.providers.some(p => p.instanceId === id) });
-  const rightSurfaceOpen = useUiStore((s) => s.rightSurfaceOpen);
-  const rightSurfaceWidth = useUiStore((s) => s.rightSurfaceWidth);
-  const setRightSurfaceOpen = useUiStore((s) => s.setRightSurfaceOpen);
-
-  if (!rightSurfaceOpen) {
-    return null;
-  }
-
-  return (
-    <aside
-      style={{ width: rightSurfaceWidth }}
-      className="max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10 max-w-full md:relative flex min-h-0 shrink-0 flex-col border-l border-hairline bg-surface"
-    >
-      <ResizeHandle />
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-3">
-        <h2 className="flex-1 text-xs font-semibold">{selected ? "Provider 详情" : "运行概览"}</h2>
-        <Kbd>⌘\</Kbd>
-        <Tooltip content="关闭面板" side="bottom">
-          <Button size="iconSm" aria-label="关闭面板" onClick={() => setRightSurfaceOpen(false)}>
-            <X />
-          </Button>
-        </Tooltip>
-      </header>
-      <div className="overflow-auto p-3">
-        <ProviderDetailSurface />
-      </div>
-    </aside>
-  );
-}
+import { RightSurface } from "./right-surface";
 
 export function WorkbenchShell() {
   const theme = useUiStore((s) => s.theme);
@@ -131,7 +94,7 @@ export function WorkbenchShell() {
           <div ref={content} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto bg-canvas">
             <Outlet />
           </div>
-          <RightSurfacePane />
+          <RightSurface />
         </div>
       </div>
       <SettingsDialog />
