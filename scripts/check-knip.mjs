@@ -3,8 +3,12 @@ import { spawnSync } from 'node:child_process'
 
 // Knip scopes ignoreIssues to a file, not an individual export.
 const config = readFileSync('knip.jsonc', 'utf8')
-for (const [, comments] of config.matchAll(/((?:^[ \t]*\/\/[^\n]*\n)*)^[ \t]*"ignoreIssues"\s*:/gm))
-  if (!/\/\/ Issue #\d+ \/ Slice [^:]+:/.test(comments)) console.warn('knip.jsonc: ignoreIssues 请注明 // Issue #N / Slice X: 原因与销账条件')
+for (const [, comments] of config.matchAll(/((?:^[ \t]*\/\/[^\n]*\n)*)^[ \t]*"ignoreIssues"\s*:/gm)) {
+  if (!/\/\/ Issue #\d+ \/ Slice [^:]+:/.test(comments)) {
+    console.error('knip.jsonc: ignoreIssues 必须注明 // Issue #N / Slice X: 原因与销账条件')
+    process.exitCode = 1
+  }
+}
 const allowed = new Set([...config.matchAll(/^\/\/ allow-export (\S+ \S+)$/gm)].map(m => m[1]))
 const run = spawnSync('pnpm', ['exec', 'knip', '--reporter', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
 if (run.error) throw run.error
