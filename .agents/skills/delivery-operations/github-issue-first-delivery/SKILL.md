@@ -15,14 +15,14 @@ For Workloom, read the root and applicable `AGENTS.md` files. Follow the
 [Workloom Issue-driven development guide](../../../../docs/handbook/workflows/issue-driven-development.md)
 for intake, worktree selection, commit and handoff.
 
-Apply the guide’s [intake rules](../../../../docs/handbook/workflows/issue-driven-development.md#接入任务) to the requested outcome. When `pnpm flow` reports `DIRECT_FIX`, proceed within authorization without opening an Issue. Otherwise reuse an open Issue that covers the work. If none covers it, obtain authorization to create one. For an Issue-only request, return the verified Issue link to complete the task.
+Apply the guide’s [intake rules](../../../../docs/handbook/workflows/issue-driven-development.md#接入任务) to the requested outcome. When `pnpm flow` reports `DIRECT_FIX`, proceed within authorization without opening an Issue. Otherwise reuse an open Issue that covers the work. If none covers it, obtain authorization to create one. For an Issue-only request, return the Issue link reported by the API or CLI to complete the task.
 
 Use the Workloom repository as the Issue repository. Search open Issues
 before creating one. Read the selected Issue body and relevant comments before
 starting delivery. Record the goal, scope, non-goals, acceptance criteria,
 current state and next action. Use native relationships and Project fields
 only when applicable. Do not require a separate management repository, a
-Project, or the Workloom verification handoff. Comment only at PR handoff, a blocking handoff, or accepted closure. Stop after API success.
+Project, or the Workloom verification handoff. Comment only at PR handoff, a blocking handoff, or accepted closure. For Issue creation, comments, label changes and closure, accept a successful API or CLI response without a second read. Read back only when an error or timeout leaves the outcome uncertain.
 
 ## Separate management-repository route
 

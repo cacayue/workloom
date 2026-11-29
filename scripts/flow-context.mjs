@@ -7,9 +7,10 @@ export function evaluateCommitGuard(branch, files, directPackages) {
   const closeoutOnly = role === 'milestone' && files.length > 0 && files.every(f => f === 'PROGRESS.md' || f.startsWith('docs/dev-plan/'))
   const risky = files.filter(f => /^(packages\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig.base.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/.test(f))
   const track = role === 'protected' ? 'BLOCKED_PROTECTED' : role === 'slice' ? 'PR_WKT_SLICE' : risky.length || directPackages.length > 1 ? 'PR_REQUIRED' : 'DIRECT_FIX'
-  const progress = role === 'slice' && files.includes('PROGRESS.md')
-  const commitAllowed = !progress && !['BLOCKED_PROTECTED','PR_REQUIRED'].includes(track)
-  return {role, track, commitAllowed, closeoutOnly, reasons:commitAllowed ? [] : [progress ? '切片禁止提交 PROGRESS.md' : track,...(progress ? ['PROGRESS.md'] : risky.length ? risky : files).slice(0,10)], actionCmd:commitAllowed ? null : progress ? 'git restore --staged PROGRESS.md' : 'git switch -c feat/issue-<N>-<slug>'}
+  const forbidden = role === 'slice' ? files.filter(f => f === 'PROGRESS.md' || f === 'docs/dev-plan/README.md') : []
+  if (forbidden.length) return {role, track, commitAllowed:false, closeoutOnly, reasons:['切片禁止暂存', ...forbidden], actionCmd:'git restore --staged '+forbidden.join(' ')}
+  const commitAllowed = !['BLOCKED_PROTECTED','PR_REQUIRED'].includes(track)
+  return {role, track, commitAllowed, closeoutOnly, reasons:commitAllowed ? [] : [track,...(risky.length ? risky : files).slice(0,10)], actionCmd:commitAllowed ? null : 'git switch -c feat/issue-<N>-<slug>'}
 }
 
 export function collectFlowContext({cwd=process.cwd(), stagedOnly=false}={}) {
@@ -22,9 +23,12 @@ export function collectFlowContext({cwd=process.cwd(), stagedOnly=false}={}) {
   let topologyChanged = false
   for(let i=0;i<records.length-1;i++) {
     const status = stagedOnly ? records[i] : records[i].slice(0,2)
-    paths.add(stagedOnly ? records[++i] : records[i].slice(3))
-    if (/[RC]/.test(status)) paths.add(records[++i])
-    if (/[ADRC?]/.test(status)) topologyChanged = true
+    const changed = [stagedOnly ? records[++i] : records[i].slice(3)]
+    if (/[RC]/.test(status)) changed.push(records[++i])
+    for (const path of changed) {
+      paths.add(path)
+      if (/[ADRC?]/.test(status) && /^(apps|packages|scripts)\//.test(path)) topologyChanged = true
+    }
   }
   const files = [...paths].sort()
   topologyChanged ||= files.some(f=>/(?:^|\/)package\.json$|\/src\/index\.ts$|^(?:knip\.jsonc|pnpm-workspace\.yaml|scripts\/[^/]+\.mjs)$/.test(f))
@@ -48,11 +52,20 @@ export function collectFlowContext({cwd=process.cwd(), stagedOnly=false}={}) {
 
 export function validateCommitMessage(text) {
   const subject=text.split(/^# -+ >8 -+.*$/m)[0].split(/\r?\n/).find(line=>line.trim() && !line.startsWith('#')) ?? ''
-  return /^(Merge |Revert "|fixup! |squash! |amend! )/.test(subject) || /^(feat|fix|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9._,/ -]+\))?!?: .+ \((#\d+(, #\d+)*|M1\.\d+|#\d+ \| M1\.\d+)\)$/.test(subject)
+  return /^(Merge |Revert "|fixup! |squash! |amend! )/.test(subject) || /^(feat|fix|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9._,/ -]+\))?!?: .+ \((#\d+(, #\d+)*|M\d+(?:\.\d+)?|#\d+ \| M\d+(?:\.\d+)?)\)(?: \(#\d+\))?$/.test(subject)
 }
+export function evaluatePushGuard(stdinText) {
+  const targets = stdinText.trim().split(/\r?\n/).map(line => line.trim().split(/\s+/)[2])
+  const blocked = [...new Set(targets.filter(ref => ref === 'refs/heads/dev' || ref === 'refs/heads/main'))]
+  return {pushAllowed:blocked.length === 0, blocked}
+}
+
 if(import.meta.filename===resolve(process.argv[1]??'')) try {
   const [, ,mode,arg]=process.argv
-  if(mode==='--guard-msg') {
+  if(mode==='--guard-push') {
+    const {pushAllowed,blocked}=evaluatePushGuard(readFileSync(0,'utf8'))
+    if(!pushAllowed){console.error('禁止直推受保护分支 '+blocked.join('、')+'，请走 PR 合入。\npnpm guidance retrieve branch-and-fast-verify');process.exitCode=1}
+  } else if(mode==='--guard-msg') {
     if(!validateCommitMessage(readFileSync(arg,'utf8'))) {console.error('示例：fix(server): 修正启动失败 (#64)\npnpm guidance retrieve branch-and-fast-verify');process.exitCode=1}
   } else {
     const c=collectFlowContext({stagedOnly:mode==='--guard-commit'})
