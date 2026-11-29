@@ -64,6 +64,14 @@ export function buildPrPayload({
     draft,
   }
 }
+export function summarizeChecksStatus(checks) {
+  if (!Array.isArray(checks)) return 'unknown'
+  if (checks.length === 0) return 'none'
+  if (checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c))) return 'failed'
+  if (checks.includes('pending')) return 'pending'
+  if (checks.includes('pass')) return 'passed'
+  return 'skipped-only'
+}
 export function evaluatePrMergeReadiness({
   branch,
   milestone,
@@ -80,20 +88,24 @@ export function evaluatePrMergeReadiness({
   const blockers = []
   if (base !== lockedBase(branch, milestone)) blockers.push('WRONG_BASE_BRANCH')
   if (!expectedHeadSha || headSha !== expectedHeadSha) blockers.push('HEAD_MOVED')
+  const checksStatus = summarizeChecksStatus(checks)
   if (!Array.isArray(checks)) blockers.push('CHECKS_UNKNOWN')
   else {
     if (checks.includes('pending')) blockers.push('CHECKS_PENDING')
-    if (checks.some(c => c !== 'pending' && c !== 'pass')) blockers.push('CHECKS_FAILED')
+    if (checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c)))
+      blockers.push('CHECKS_FAILED')
   }
   if (review === 'CHANGES_REQUESTED' || review === 'REVIEW_REQUIRED') blockers.push(review)
   if (unresolved !== false) blockers.push('UNRESOLVED_THREADS')
   if (mergeable !== 'MERGEABLE') blockers.push(mergeable || 'UNKNOWN_MERGEABILITY')
   if (state !== 'OPEN' || draft) blockers.push('NOT_OPEN_FOR_MERGE')
-  return { ready: !blockers.length, blockers, method: 'merge', expectedHeadSha }
+  return { ready: !blockers.length, checksStatus, blockers, method: 'merge', expectedHeadSha }
 }
 export function normalizeCheckStatus(check) {
   const state = check?.conclusion || check?.state || check?.status || ''
-  if (['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(state)) return 'pass'
+  if (state === 'SUCCESS') return 'pass'
+  if (state === 'SKIPPED') return 'skipped'
+  if (state === 'NEUTRAL') return 'neutral'
   if (['PENDING', 'IN_PROGRESS', 'QUEUED', 'EXPECTED', 'WAITING', 'REQUESTED'].includes(state))
     return 'pending'
   return 'fail'

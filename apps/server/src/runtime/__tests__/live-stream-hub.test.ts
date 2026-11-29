@@ -207,4 +207,116 @@ describe("LiveStreamHub", () => {
     ]);
     hub.closeAll();
   });
+
+  it("caps single tool output tail by 64 KiB UTF-8 bytes without splitting multibyte Chinese or emoji characters", () => {
+    const hub = new LiveStreamHub();
+    const events: ThreadLiveStreamEvent[] = [];
+    hub.subscribe("thread-1", (event) => events.push(event));
+    hub.onAttemptDispatched({ ...OWNER, providerId: "codex", startedAt: AT });
+    events.length = 0;
+
+    // 30,000 Chinese chars = 90,000 UTF-8 bytes (> 65,536 bytes, while UTF-16 length is only 30,000).
+    for (const prefix of ["", "a", "ab", "abc"]) {
+      const toolCallId = `cmd-zh-${prefix.length}`;
+      const payload = prefix + "中".repeat(25_000) + "文".repeat(5_000) + "🚀结尾";
+      hub.onSessionEvent({
+        ...OWNER,
+        pendingRequests: [],
+        event: {
+          type: "command_output.delta",
+          providerSessionId: "sess-1",
+          at: AT,
+          ...OWNER,
+          providerThreadId: "pth-1",
+          providerTurnId: "pt-1",
+          toolCallId,
+          stream: "stdout",
+          delta: payload,
+        },
+      });
+    }
+
+    vi.advanceTimersByTime(50);
+
+    const toolEvents = events.filter(
+      (event): event is Extract<ThreadLiveStreamEvent, { type: "live.tool_call" }> =>
+        event.type === "live.tool_call",
+    );
+    expect(toolEvents).toHaveLength(4);
+
+    for (const toolEvent of toolEvents) {
+      const output = toolEvent.toolCall.detail?.output;
+      assert(output !== undefined);
+      const byteLength = Buffer.byteLength(output, "utf8");
+      expect(byteLength).toBeLessThanOrEqual(65_536);
+      expect(byteLength).toBeGreaterThan(65_536 - 4);
+      expect(output.includes("\uFFFD")).toBe(false);
+      expect(output.endsWith("🚀结尾")).toBe(true);
+      expect(output.startsWith("中")).toBe(true);
+    }
+
+    // Aggregate tool_call.updated output over 64 KiB also enforces the UTF-8 byte cap.
+    events.length = 0;
+    hub.onSessionEvent({
+      ...OWNER,
+      pendingRequests: [],
+      event: {
+        type: "tool_call.updated",
+        providerSessionId: "sess-1",
+        at: AT,
+        ...OWNER,
+        providerThreadId: "pth-1",
+        providerTurnId: "pt-1",
+        toolCall: {
+          toolCallId: "cmd-agg",
+          providerTurnId: "pt-1",
+          name: "cat zh.txt",
+          status: "completed",
+          actionKind: "command",
+          detail: { output: "汉".repeat(30_000) + "尾" },
+        },
+      },
+    });
+    const aggEvent = events.find(
+      (event): event is Extract<ThreadLiveStreamEvent, { type: "live.tool_call" }> =>
+        event.type === "live.tool_call",
+    );
+    assert(aggEvent !== undefined);
+    const aggOutput = aggEvent.toolCall.detail?.output;
+    assert(aggOutput !== undefined);
+    expect(Buffer.byteLength(aggOutput, "utf8")).toBe(65_535);
+    expect(aggOutput.includes("\uFFFD")).toBe(false);
+    expect(aggOutput.endsWith("汉尾")).toBe(true);
+
+    // Preserves #94 timelineOrder projection and flushes queued output before live.terminal.
+    events.length = 0;
+    const timelineOrder = [
+      { kind: "tool_call" as const, refId: "cmd-agg", seq: 1, startedAt: AT, finishedAt: AT },
+    ];
+    hub.updateTimeline(OWNER, timelineOrder);
+    expect(events).toHaveLength(1);
+    assert(events[0]?.type === "live.snapshot");
+    expect(events[0].snapshot?.timelineOrder).toStrictEqual(timelineOrder);
+
+    events.length = 0;
+    hub.onSessionEvent({
+      ...OWNER,
+      pendingRequests: [],
+      event: {
+        type: "command_output.delta",
+        providerSessionId: "sess-1",
+        at: AT,
+        ...OWNER,
+        providerThreadId: "pth-1",
+        providerTurnId: "pt-1",
+        toolCallId: "cmd-flush",
+        stream: "stdout",
+        delta: "最终输出",
+      },
+    });
+    hub.onAttemptSettled(OWNER);
+    expect(events.map((event) => event.type)).toStrictEqual(["live.tool_call", "live.terminal"]);
+
+    hub.closeAll();
+  });
 });

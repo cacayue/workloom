@@ -4,7 +4,6 @@ import { RuntimeError } from "./runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
   RunTimelineEntry, PendingRequest, RespondRuntimeRequestBody,
-  Attempt,
   AttemptId,
   CancelRunResult,
   ErrorInfo,
@@ -39,8 +38,6 @@ import {
   type AttemptOwner,
   type ProviderSessionManagerShape,
 } from "./session-manager.ts";
-
-const MAX_COMPLETED_ATTEMPTS = 1024;
 
 type RunExecutorErrorCode =
   | "Runtime:ProviderNotFound"
@@ -121,9 +118,6 @@ export interface RunExecutorShape {
     readonly threadId: ThreadId;
     readonly attemptId: AttemptId;
   }) => Effect.Effect<ProviderThreadSnapshot, RunExecutorError>;
-  readonly waitForAttempt: (
-    attemptId: AttemptId,
-  ) => Effect.Effect<Attempt, RunExecutorError>;
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
@@ -136,12 +130,10 @@ interface ActiveAttempt {
   readonly runId: RunId;
   readonly attemptId: AttemptId;
   readonly providerId: ProviderInstanceId;
-  readonly intent: DispatchIntent;
   readonly providerSessionId: ProviderSessionId;
   readonly providerThreadId: ProviderThreadId;
   readonly lease: AttemptLease;
   readonly lock: Semaphore.Semaphore;
-  readonly settled: Deferred.Deferred<Attempt>;
   readonly interruptReady: Deferred.Deferred<boolean>;
   providerTurnId?: ProviderTurnId;
   startedAt?: IsoDateTime;
@@ -155,7 +147,6 @@ interface ExecutorState {
   readonly now: () => IsoDateTime;
   readonly makeAttemptId: () => AttemptId;
   readonly activeAttempts: Map<AttemptId, ActiveAttempt>;
-  readonly completedAttempts: Map<AttemptId, Attempt>;
   sessionManager: ProviderSessionManagerShape;
 }
 
@@ -195,17 +186,6 @@ function mapSessionError(
   });
 }
 
-function recordCompletedAttempt(state: ExecutorState, attempt: Attempt): void {
-  state.completedAttempts.set(attempt.id, attempt);
-  if (state.completedAttempts.size <= MAX_COMPLETED_ATTEMPTS) {
-    return;
-  }
-  const oldestKey = state.completedAttempts.keys().next().value;
-  if (oldestKey !== undefined) {
-    state.completedAttempts.delete(oldestKey);
-  }
-}
-
 function promoteToRunningLocked(state: ExecutorState, active: ActiveAttempt, turnId: ProviderTurnId, at: IsoDateTime, startedAt: IsoDateTime | null = null) {
   return Effect.sync(() => {
     if (active.status === "terminal" || (active.status === "running" && (active.startedAt || !startedAt || active.providerTurnId !== turnId))) return;
@@ -232,17 +212,11 @@ function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: 
     for (const e of active.timeline.values()) if (e.kind !== "request" && !e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
     state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });
-    const native = active.providerTurnId === undefined ? active.intent.native :
-      { kind: "identified" as const, turnId: active.providerTurnId, startedAt: active.startedAt ?? null };
-    const attempt: Attempt = fact.kind === "terminal" ? { ...active.intent, native: fact }
-      : { ...active.intent, native, dispatch: fact };
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);
-    recordCompletedAttempt(state, attempt);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
-    yield* Deferred.succeed(active.settled, attempt);
   });
 }
 
@@ -436,7 +410,6 @@ function dispatchRun(
       );
 
     const dispatchedAt = state.now();
-    const settled = yield* Deferred.make<Attempt>();
     const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "unobserved" }, release: null };
@@ -446,12 +419,10 @@ function dispatchRun(
       runId: input.runId,
       attemptId,
       providerId: input.selection.instanceId,
-      intent,
       providerSessionId: lease.providerSessionId,
       providerThreadId: lease.providerThreadId,
       lease,
       lock: Semaphore.makeUnsafe(1),
-      settled,
       interruptReady: yield* Deferred.make<boolean>(),
       status: "dispatching",
       requests: new Map(),
@@ -703,28 +674,6 @@ function readThreadSnapshot(
   });
 }
 
-function waitForAttempt(
-  state: ExecutorState,
-  attemptId: AttemptId,
-): Effect.Effect<Attempt, RunExecutorError> {
-  const active = state.activeAttempts.get(attemptId);
-  if (active) {
-    return Deferred.await(active.settled);
-  }
-
-  const completed = state.completedAttempts.get(attemptId);
-  if (completed) {
-    return Effect.succeed(completed);
-  }
-
-  return Effect.fail(
-    new RunExecutorError({
-      code: "Runtime:AttemptNotActive",
-      message: `未找到 Attempt ${attemptId}`,
-    }),
-  );
-}
-
 export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   const createSessionManager = options.createSessionManager ?? makeProviderSessionManager;
   const state: ExecutorState = {
@@ -732,7 +681,6 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     now: options.now ?? (() => new Date().toISOString()),
     makeAttemptId: options.makeAttemptId ?? (() => randomUUID()),
     activeAttempts: new Map(),
-    completedAttempts: new Map(),
     sessionManager: undefined as unknown as ProviderSessionManagerShape,
   };
 
@@ -782,7 +730,6 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     respondToRequest: (input) => respondToRuntimeRequest(state, input),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
-    waitForAttempt: (attemptId) => waitForAttempt(state, attemptId),
     closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {
       for (const a of state.activeAttempts.values()) if (a.threadId === threadId) a.requests.clear();
     }))),

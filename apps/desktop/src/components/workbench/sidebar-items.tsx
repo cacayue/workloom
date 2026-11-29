@@ -105,7 +105,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           <Button
             size="iconSm"
             aria-label={`丢弃草稿：${title}`}
-            className={cn(rowActionStyle, "top-1.5 right-1.5 size-5 text-muted hover:text-primary")}
+            className={cn(rowActionStyle, "top-1.5 right-1.5 size-6 text-muted hover:text-primary")}
             onClick={onDiscard}
           >
             <X className="size-3" aria-hidden="true" />
@@ -172,7 +172,7 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
       </button>
       <div className={cn(rowActionStyle, "top-1 right-1 flex items-center gap-0.5 rounded-sm bg-hover/90 pl-0.5")}>
         <Tooltip content={pinLabel} side="right">
-          <Button size="iconSm" aria-label={pinLabel} className="size-5 text-muted hover:text-primary" onClick={() => onTogglePin(thread.id)}>
+          <Button size="iconSm" aria-label={pinLabel} className="size-6 text-muted hover:text-primary" onClick={() => onTogglePin(thread.id)}>
             <PinIcon className="size-3" aria-hidden="true" />
           </Button>
         </Tooltip>
@@ -180,9 +180,9 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
           <Tooltip content="收尾会话" side="right">
             <Button
               size="iconSm"
-              aria-label="收尾会话"
+              aria-label={`收尾会话：${title}`}
               disabled={settling}
-              className="size-5 text-muted hover:text-primary"
+              className="size-6 text-muted hover:text-primary"
               onClick={() => onSettle(thread.id)}
             >
               <Check className="size-3" aria-hidden="true" />
@@ -225,9 +225,9 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
       <Tooltip content="取消收尾" side="right">
         <Button
           size="iconSm"
-          aria-label="取消收尾"
+          aria-label={`取消收尾：${title}`}
           disabled={settling}
-          className={cn(rowActionStyle, "top-1.5 right-1 size-5 text-muted hover:text-primary")}
+          className={cn(rowActionStyle, "top-1 right-1 size-6 text-muted hover:text-primary")}
           onClick={onUnsettle}
         >
           <Undo2 className="size-3" aria-hidden="true" />

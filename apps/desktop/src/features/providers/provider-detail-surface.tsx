@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ServerProvider } from "@workloom/contracts";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,8 @@ import {
 } from "@/features/providers/provider-format";
 
 export function ProviderDetailSurface({ provider: p, onBack }: { readonly provider: ServerProvider; readonly onBack: () => void }) {
+  const backButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { backButton.current?.focus(); }, []);
   const fields: ReadonlyArray<readonly [string, string | null | undefined]> = [
     ["实例 ID", p.instanceId],
     ["驱动", p.driver],
@@ -21,7 +24,7 @@ export function ProviderDetailSurface({ provider: p, onBack }: { readonly provid
 
   return (
     <div className="space-y-4 text-xs [overflow-wrap:anywhere]">
-      <Button variant="outline" size="sm" onClick={onBack}>
+      <Button ref={backButton} variant="outline" size="sm" onClick={onBack}>
         返回概览
       </Button>
       <dl className="space-y-2">

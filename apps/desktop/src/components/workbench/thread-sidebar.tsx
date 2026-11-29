@@ -159,6 +159,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
             onValueChange={setSearch}
             onKeyDown={event => {
               if (event.key !== "Escape") return;
+              if (window.matchMedia("(width < 768px)").matches) return;
               event.preventDefault();
               if (search) setSearch("");
               else event.currentTarget.blur();
@@ -173,8 +174,8 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
             render={
               <Button
                 size="iconSm"
-                aria-pressed={onlyRunning || !groupByProject}
-                className="relative aria-pressed:bg-active aria-pressed:text-primary"
+                data-active={onlyRunning || !groupByProject || undefined}
+                className="relative data-active:bg-active data-active:text-primary"
               />
             }
           >
@@ -184,23 +185,23 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
           <Menu.Portal>
             <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-30">
               <Menu.Popup aria-label="筛选与分组" className={menuPopupStyle}>
-                <Menu.Item className={menuItemStyle} onClick={() => setGroupByProject(true)}>
-                  <span>按项目分组</span>
-                  {groupByProject && <Check className="size-3.5 text-primary" aria-label="已选中" />}
-                </Menu.Item>
-                <Menu.Item className={menuItemStyle} onClick={() => setGroupByProject(false)}>
-                  <span>按时间平铺</span>
-                  {!groupByProject && <Check className="size-3.5 text-primary" aria-label="已选中" />}
-                </Menu.Item>
-                <div className="my-1 border-t border-hairline" role="separator" />
-                <Menu.Item className={menuItemStyle} onClick={() => setOnlyRunning(false)}>
-                  <span>全部活跃对话</span>
-                  {!onlyRunning && <Check className="size-3.5 text-primary" aria-label="已选中" />}
-                </Menu.Item>
-                <Menu.Item className={menuItemStyle} onClick={() => setOnlyRunning(true)}>
-                  <span>仅显示运行中</span>
-                  {onlyRunning && <Check className="size-3.5 text-primary" aria-label="已选中" />}
-                </Menu.Item>
+                <Menu.RadioGroup aria-label="分组" value={groupByProject} onValueChange={setGroupByProject}>
+                  <Menu.RadioItem className={menuItemStyle} value={true}>
+                    按项目分组<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                  <Menu.RadioItem className={menuItemStyle} value={false}>
+                    按时间平铺<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                </Menu.RadioGroup>
+                <Menu.Separator className="my-1 border-t border-hairline" />
+                <Menu.RadioGroup aria-label="筛选" value={onlyRunning} onValueChange={setOnlyRunning}>
+                  <Menu.RadioItem className={menuItemStyle} value={false}>
+                    全部活跃对话<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                  <Menu.RadioItem className={menuItemStyle} value={true}>
+                    仅显示运行中<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                </Menu.RadioGroup>
               </Menu.Popup>
             </Menu.Positioner>
           </Menu.Portal>
@@ -268,7 +269,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
                   </Collapsible.Trigger>
                   <Tooltip content={`在 ${groupName} 新建对话`} side="right">
                     <Button size="iconSm" aria-label={`在 ${groupName} 新建对话`} onClick={() => openForProject(projectKey || null)}
-                      className="absolute top-1/2 right-6 size-5 -translate-y-1/2 pointer-events-none opacity-0 transition-opacity group-hover/project:pointer-events-auto group-hover/project:opacity-100 group-focus-within/project:pointer-events-auto group-focus-within/project:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 [&_svg]:size-3">
+                      className="absolute top-1/2 right-6 size-6 -translate-y-1/2 pointer-events-none opacity-0 transition-opacity group-hover/project:pointer-events-auto group-hover/project:opacity-100 group-focus-within/project:pointer-events-auto group-focus-within/project:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 [&_svg]:size-3">
                       <SquarePen aria-hidden="true" />
                     </Button>
                   </Tooltip>

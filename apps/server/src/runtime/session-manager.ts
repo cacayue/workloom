@@ -76,6 +76,7 @@ export interface ProviderSessionManagerShape {
   /** Close only if no Attempt owns the session when the thread lock is held. */
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
+  readonly activeLockCount: () => number;
 }
 
 interface LiveEntry {
@@ -87,20 +88,43 @@ interface LiveEntry {
   owner: AttemptOwner | undefined;
 }
 
+interface ThreadLock {
+  readonly semaphore: Semaphore.Semaphore;
+  users: number;
+}
+
 interface ManagerState {
   readonly entries: Map<ThreadId, LiveEntry>;
-  readonly locks: Map<ThreadId, Semaphore.Semaphore>;
+  readonly locks: Map<ThreadId, ThreadLock>;
   readonly options: ProviderSessionManagerOptions;
   closed: boolean;
 }
 
-function lockFor(state: ManagerState, threadId: ThreadId): Semaphore.Semaphore {
-  let lock = state.locks.get(threadId);
-  if (!lock) {
-    lock = Semaphore.makeUnsafe(1);
-    state.locks.set(threadId, lock);
-  }
-  return lock;
+/** 按 threadId 串行化会话生命周期操作，并按持有者/等待者引用计数安全回收锁条目。 */
+function withThreadLock<A, E, R>(
+  state: ManagerState,
+  threadId: ThreadId,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      let lock = state.locks.get(threadId);
+      if (!lock) {
+        lock = { semaphore: Semaphore.makeUnsafe(1), users: 0 };
+        state.locks.set(threadId, lock);
+      }
+      lock.users += 1;
+      return lock;
+    }),
+    (lock) => Semaphore.withPermit(lock.semaphore, effect),
+    (lock) =>
+      Effect.sync(() => {
+        lock.users -= 1;
+        if (lock.users === 0 && state.locks.get(threadId) === lock) {
+          state.locks.delete(threadId);
+        }
+      }),
+  );
 }
 
 function handlePumpExit(
@@ -117,8 +141,9 @@ function handlePumpExit(
   const cause = Exit.isFailure(exit) ? exit.cause : undefined;
 
   // 脱离当前 Scope 异步拿锁清理，避免与持锁调用 Scope.close 形成死锁。
-  return Semaphore.withPermit(
-    lockFor(state, threadId),
+  return withThreadLock(
+    state,
+    threadId,
     Effect.gen(function*() {
       const current = state.entries.get(threadId);
       if (current?.runtime !== runtime) return;
@@ -306,8 +331,9 @@ function acquireForAttempt(
 ): Effect.Effect<AttemptLease, ProviderSessionError> {
   const { threadId, runId, attemptId } = input;
 
-  return Semaphore.withPermit(
-    lockFor(state, threadId),
+  return withThreadLock(
+    state,
+    threadId,
     Effect.gen(function*() {
       if (state.closed) {
         return yield* Effect.fail(new ProviderSessionError({
@@ -334,8 +360,9 @@ function acquireForAttempt(
         runtime: entry.runtime,
         providerSessionId: entry.runtime.providerSessionId,
         providerThreadId: entry.providerThreadId,
-        release: Semaphore.withPermit(
-          lockFor(state, threadId),
+        release: withThreadLock(
+          state,
+          threadId,
           Effect.sync(() => {
             if (state.entries.get(threadId) === entry && entry.owner === owner) {
               entry.owner = undefined;
@@ -380,22 +407,29 @@ function closeSession(
   threadId: ThreadId,
   idleOnly = false,
 ): Effect.Effect<void, ProviderSessionError> {
-  return Semaphore.withPermit(
-    lockFor(state, threadId),
-    Effect.gen(function*() {
-      const current = state.entries.get(threadId);
-      if (!current || (idleOnly && current.owner)) return;
+  return Effect.suspend(() => {
+    if (!state.entries.has(threadId) && !state.locks.has(threadId)) {
+      return Effect.void;
+    }
 
-      state.entries.delete(threadId);
-      yield* Scope.close(current.scope, Exit.succeed(undefined));
-    }),
-  );
+    return withThreadLock(
+      state,
+      threadId,
+      Effect.gen(function*() {
+        const current = state.entries.get(threadId);
+        if (!current || (idleOnly && current.owner)) return;
+
+        state.entries.delete(threadId);
+        yield* Scope.close(current.scope, Exit.succeed(undefined));
+      }),
+    );
+  });
 }
 
 function closeAll(state: ManagerState): Effect.Effect<void, ProviderSessionError> {
   return Effect.gen(function*() {
     state.closed = true;
-    const threadIds = Array.from(state.entries.keys());
+    const threadIds = Array.from(new Set([...state.entries.keys(), ...state.locks.keys()]));
     yield* Effect.forEach(threadIds, (threadId) => closeSession(state, threadId), {
       concurrency: "unbounded",
       discard: true,
@@ -417,17 +451,31 @@ export function makeProviderSessionManager(
     acquireForAttempt: (input) => acquireForAttempt(state, input),
     getActiveForControl: (threadId, attemptId, target) =>
       getActiveForControl(state, threadId, attemptId, target),
-    readLiveHistory: (threadId, binding) => Semaphore.withPermit(
-      lockFor(state, threadId),
+    readLiveHistory: (threadId, binding) =>
       Effect.suspend(() => {
-        const entry = state.entries.get(threadId);
-        return entry?.runtime.instanceId === binding.instanceId && entry.providerThreadId === binding.providerThreadId
-          ? entry.runtime.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })
-          : Effect.succeed(null);
+        const candidate = state.entries.get(threadId);
+        if (
+          !candidate ||
+          candidate.runtime.instanceId !== binding.instanceId ||
+          candidate.providerThreadId !== binding.providerThreadId
+        ) {
+          return Effect.succeed(null);
+        }
+
+        return withThreadLock(
+          state,
+          threadId,
+          Effect.suspend(() => {
+            const entry = state.entries.get(threadId);
+            return entry?.runtime.instanceId === binding.instanceId && entry.providerThreadId === binding.providerThreadId
+              ? entry.runtime.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })
+              : Effect.succeed(null);
+          }),
+        );
       }),
-    ),
     closeSession: (threadId) => closeSession(state, threadId),
     closeIdleSession: (threadId) => closeSession(state, threadId, true),
     closeAll: closeAll(state),
+    activeLockCount: () => state.locks.size,
   };
 }

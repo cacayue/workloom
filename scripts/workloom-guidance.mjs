@@ -33,7 +33,7 @@ else if (cmd === 'search' && args.length) {
     const output=r.stdout+r.stderr
     process.stdout.write(output)
     if (r.status) process.exitCode=1
-    for (const [pattern,id] of [[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mjs|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']])
+    for (const [pattern,id] of [[/jsx-a11y\(|C14/,'desktop-accessibility'],[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mjs|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']])
       if(pattern.test(output) && !printed.has(id)) {
         printed.add(id)
         if (!output.includes('pnpm guidance retrieve '+id)) console.log('pnpm guidance retrieve '+id)

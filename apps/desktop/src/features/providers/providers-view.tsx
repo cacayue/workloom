@@ -29,6 +29,7 @@ function ProviderCard({ provider: p, onSelect }: { readonly provider: ServerProv
         <div className="min-w-0">
           <CardTitle className="text-sm font-semibold">
             <Button
+              id={`provider-card-${p.instanceId}`}
               onClick={() => onSelect(p.instanceId)}
               className="h-auto justify-start px-0 text-left text-sm font-semibold text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
             >
@@ -79,7 +80,7 @@ export function ProvidersView({ onSelect }: { onSelect: (id: string) => void }) 
   return (
     <section aria-label="Provider 实例" className="space-y-3">
       <header className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">Provider 实例</h2>
+        <h2 id="provider-list-heading" tabIndex={-1} className="text-sm font-semibold">Provider 实例</h2>
         {list.data ? <span className="font-mono-code text-xs text-secondary">{list.data.providers.length}</span> : null}
         <Button
           className="ml-auto"
@@ -96,7 +97,7 @@ export function ProvidersView({ onSelect }: { onSelect: (id: string) => void }) 
           {getApiErrorMessage(error, refreshErrorActive ? "重新检测失败" : "加载 Provider 状态失败")}
         </Banner>
       ) : null}
-      {list.isPending ? <p role="status" className="text-xs text-secondary">正在加载实例…</p> : null}
+      {list.isPending ? <output className="text-xs text-secondary">正在加载实例…</output> : null}
       {list.data?.providers.length === 0 ? <p className="text-xs text-secondary">暂无已注册的实例。</p> : null}
       <div className="grid max-w-full grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3">
         {list.data?.providers.map((provider) => (

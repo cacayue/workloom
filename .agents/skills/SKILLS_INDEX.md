@@ -45,4 +45,4 @@
 
 ## 历史与退役
 
-[软件工程参考库](../../SourceProject/skills/README.md#workloom-活动库退役记录)保留旧流程的阅读入口与恢复基线。旧仓套件、运行器和历史 allowlist 不作为当前 Workloom 指令。外部工具只有在任务需要且宿主可用时才装配。
+[软件工程参考库](../../SourceProject/skills/README.md#workloom-活动库退役记录)保留旧流程与已隔离高风险上游 Skill（[Issue #119](https://github.com/cacayue/workloom/issues/119) 移出默认发现范围的 `darwin-skill`、`arming-thought`）的只读参考副本与恢复基线。旧仓套件、隔离副本、运行器和历史 allowlist 不作为当前 Workloom 指令。外部工具只有在任务需要且宿主可用时才装配。

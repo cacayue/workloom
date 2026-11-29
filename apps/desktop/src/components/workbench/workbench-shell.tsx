@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
@@ -31,14 +31,14 @@ function useProviderSignal() {
   return { tone: "muted", label: "正在读取 Provider 状态" } as const;
 }
 
-function IconRail({ running, returnToConversation }: {
+function IconRail({ running, openDiagnostics, returnToConversation }: {
   running: boolean;
+  openDiagnostics: (button: HTMLButtonElement) => void;
   returnToConversation: () => void;
 }) {
   const diagnostics = useProviderSignal();
   const theme = useUiStore(s => s.theme);
   const toggleTheme = useUiStore(s => s.toggleTheme);
-  const openSurface = useUiStore(s => s.setRightSurfaceOpen);
   const settingsOpen = useUiStore(s => s.settingsOpen);
   const setSettingsOpen = useUiStore(s => s.setSettingsOpen);
   const themeLabel = theme === "dark" ? "切换到 T3 Light" : "切换到 Orca Dark";
@@ -63,7 +63,7 @@ function IconRail({ running, returnToConversation }: {
       </Tooltip>
       <div className="mt-auto flex flex-col gap-1">
         <Tooltip content={`Provider 诊断 · ${diagnostics.label}`}>
-          <Button size="icon" aria-label="Provider 诊断" className="relative" onClick={() => openSurface(true)}>
+          <Button size="icon" aria-label="Provider 诊断" className="relative" onClick={event => openDiagnostics(event.currentTarget)}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
           </Button>
@@ -111,6 +111,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
 const workbenchRoute = getRouteApi("/");
 
 export function WorkbenchShell() {
+  const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const { threadId } = workbenchRoute.useSearch();
   const navigate = workbenchRoute.useNavigate();
   const tabs = useThreadTabs(threadId === undefined ? undefined : `thread:${threadId}`);
@@ -123,7 +124,28 @@ export function WorkbenchShell() {
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const providerList = useQuery(providersQueryOptions());
-  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
+  const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
+  const [narrow, setNarrow] = useState(viewport.matches);
+  const [sidebarOpen, setSidebarOpen] = useState(!viewport.matches);
+  const drawerOpen = narrow && sidebarOpen;
+  useEffect(() => {
+    const update = () => setNarrow(viewport.matches);
+    viewport.addEventListener("change", update);
+    update();
+    return () => viewport.removeEventListener("change", update);
+  }, [viewport]);
+  useLayoutEffect(() => {
+    if (!drawerOpen) return;
+    document.getElementById("thread-sidebar-toggle")?.focus();
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector('[role="menu"], [role="dialog"]') ||
+          !document.getElementById("thread-sidebar")?.contains(event.target as Node)) return;
+      setSidebarOpen(false);
+      requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
+    }
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [drawerOpen]);
   const [providerId, setProviderId] = useState<string | null>(null);
   const focusTarget = useRef<HTMLElement>(null);
   const autoBooted = useRef(false);
@@ -158,12 +180,25 @@ export function WorkbenchShell() {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
   }, []);
+  const railOpener = useRef<HTMLButtonElement | null>(null);
+  const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
+  useLayoutEffect(() => {
+    if (!surfaceOpen) railOpener.current = null;
+  }, [surfaceOpen]);
+  function openDiagnostics(button: HTMLButtonElement) {
+    if (!surfaceOpen) railOpener.current = button;
+    useUiStore.getState().setRightSurfaceOpen(true);
+  }
+  const restoreSurfaceFocus = useCallback(() => {
+    const target = railOpener.current;
+    (target?.isConnected ? target : document.getElementById("right-surface-toggle"))?.focus();
+  }, []);
   const toggleSurface = useCallback(() => {
     if (document.getElementById("right-surface")?.contains(document.activeElement)) {
-      document.getElementById("right-surface-toggle")?.focus();
+      restoreSurfaceFocus();
     }
     toggleRightSurface();
-  }, [toggleRightSurface]);
+  }, [toggleRightSurface, restoreSurfaceFocus]);
 
   const focusActiveComposer = useCallback(() => {
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main textarea')?.focus());
@@ -255,11 +290,12 @@ export function WorkbenchShell() {
   const { projectId } = bindingOf(activeId);
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
   return (
-    <div className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <IconRail running={running} returnToConversation={returnToConversation} />
+    <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+      <a inert={drawerOpen} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">跳至消息输入框</a>
+      <div className="flex" inert={drawerOpen}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
       <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <WorkbenchTopBar projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
+      <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
+        <WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? draftTitle(drafts[activeParsed.value]) : threadTitle(index.byId.get(activeParsed.value))}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} />
         {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
@@ -273,11 +309,11 @@ export function WorkbenchShell() {
                     <Button variant="ink" onClick={openGeneral}>新建对话</Button>
                   </>
                 ) : (
-                  <p role="status" className="text-[13px] text-secondary">正在进入工作台…</p>
+                  <output className="text-[13px] text-secondary">正在进入工作台…</output>
                 )}
               </div>
             )}
-            {activeId && <Conversation key={tabs.handoffKey(activeId)} threadId={activeThreadId}
+            {activeId && <Conversation lifecycleTarget={lifecycleTarget} key={tabs.handoffKey(activeId)} threadId={activeThreadId}
                   draftId={activeParsed?.kind === "draft" ? activeParsed.value : undefined}
                   initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
@@ -285,7 +321,7 @@ export function WorkbenchShell() {
                   onSendAccepted={index.refreshList} onPromoted={index.recordPromotion} onDraftsRemoved={removeDraftTabs}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />}
           </main>
-          <RightSurface providerId={providerId} selectProvider={setProviderId} />
+          <RightSurface restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
         </div>
       </div>
       <SettingsDialog />

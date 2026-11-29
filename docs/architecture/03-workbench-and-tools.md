@@ -68,7 +68,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 
 | 用户意图 | 默认方法与执行边界 | 可观察的结果 |
 | --- | --- | --- |
-| Debug：解释异常原因 | 默认参考 [Matt diagnosing-bugs](../../.agents/skills/mattpocock/diagnosing-bugs/SKILL.md)，也可选用 Addy 的 `debugging-and-error-recovery`。记录实际与预期，复现，缩小范围，用观测验证原因。页面异常按需读浏览器日志、网络记录或 Playwright trace | 给出复现条件、定位依据和仍未知项。已有修复授权时，修复后转入回归验证 |
+| Debug：解释异常原因 | 默认参考 [Matt diagnosing-bugs](../../.agents/skills/quality-and-rigor/diagnosing-bugs/SKILL.md)，也可选用 Addy 的 `debugging-and-error-recovery`。记录实际与预期，复现，缩小范围，用观测验证原因。页面异常按需读浏览器日志、网络记录或 Playwright trace | 给出复现条件、定位依据和仍未知项。已有修复授权时，修复后转入回归验证 |
 | Test：独立验证现有行为 | 从验收条件选择项目已有检查。浏览器场景参考 Anthropic 的 `webapp-testing` 或 gstack 的 `/qa`，只验证时选择仅报告结果的执行方式。业务逻辑用单测，接口或存储边界用集成测试，跨页面操作用浏览器测试。只获验证授权时交回结果 | 绑定候选和实际运行的命令、范围、日志、截图。区分通过、失败和未执行；测试失败可据此发起 Debug |
 | Test：研发中新增或修改行为 | 用 TDD 写出能区分新旧行为的测试，在 Dev 内实现并复测。修复后重跑受影响的检查，保留原失败记录 | 当前候选的必要检查证据支持 Dev 完成。负责人凭产品验收条件和实际证据处理业务验收。见[完成门禁](02-runtime-and-providers.md#dev-完成以必要检查证据为门禁) |
 

@@ -148,7 +148,8 @@ describe("CodexAdapter: session handshake, lifecycle, and error mapping", () => 
       });
       expect(initNotif.id).toBeUndefined();
 
-      const allEventsFiber = yield* runtime.events.pipe(Stream.runCollect, Effect.forkChild);
+      const sub = yield* runtime.subscribeEvents();
+      const allEventsFiber = yield* sub.events.pipe(Stream.runCollect, Effect.forkChild);
 
       yield* Scope.close(sessionScope, Exit.void);
 
@@ -209,32 +210,32 @@ describe("CodexAdapter: session handshake, lifecycle, and error mapping", () => 
     Effect.gen(function* () {
       const harness = yield* makeFakeCodexHarness();
       const runtime = yield* openReadySession(harness);
-      assert(runtime.subscribeEvents !== undefined);
-      const sub = yield* runtime.subscribeEvents();
+      const sub1 = yield* runtime.subscribeEvents();
+      const sub2 = yield* runtime.subscribeEvents();
 
-      const defaultStreamFiber = yield* Effect.flip(
-        collectEventsUntil(runtime.events, () => false),
+      const sub1StreamFiber = yield* Effect.flip(
+        collectEventsUntil(sub1.events, () => false),
       ).pipe(Effect.forkChild);
-      const subStreamFiber = yield* Effect.flip(sub.events.pipe(Stream.runDrain)).pipe(
+      const sub2StreamFiber = yield* Effect.flip(sub2.events.pipe(Stream.runDrain)).pipe(
         Effect.forkChild,
       );
 
       yield* harness.exitWith(17);
       yield* harness.endInput;
 
-      const defaultErr = yield* withLiveTimeout(
-        Fiber.join(defaultStreamFiber),
-        "default events failure",
+      const sub1Err = yield* withLiveTimeout(
+        Fiber.join(sub1StreamFiber),
+        "first subscriber failure",
       );
-      const subErr = yield* withLiveTimeout(
-        Fiber.join(subStreamFiber),
-        "subscriber events failure",
+      const sub2Err = yield* withLiveTimeout(
+        Fiber.join(sub2StreamFiber),
+        "second subscriber failure",
       );
 
-      assert.instanceOf(defaultErr, ProviderSessionError);
-      assert.instanceOf(subErr, ProviderSessionError);
-      expect(defaultErr.code).toBe("codex.process_exited");
-      expect(subErr.code).toBe("codex.process_exited");
+      assert.instanceOf(sub1Err, ProviderSessionError);
+      assert.instanceOf(sub2Err, ProviderSessionError);
+      expect(sub1Err.code).toBe("codex.process_exited");
+      expect(sub2Err.code).toBe("codex.process_exited");
 
       const lateSub = yield* runtime.subscribeEvents();
       const lateErr = yield* withLiveTimeout(

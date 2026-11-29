@@ -5,6 +5,21 @@ type Owner = Pick<ThreadLiveSnapshot, "threadId" | "runId" | "attemptId">;
 type Listener = (event: ThreadLiveStreamEvent) => void;
 type Message = ThreadLiveSnapshot["streamingMessages"][number];
 
+/** 单条工具调用保留的输出尾部上限（64 KiB UTF-8 字节，并非整帧 SSE 大小）。 */
+const MAX_TOOL_OUTPUT_TAIL_BYTES = 64 * 1024;
+
+function truncateUtf8Tail(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  const bytes = Buffer.from(text, "utf8");
+  let start = bytes.length - maxBytes;
+  // 跳过 UTF-8 续字节（10xxxxxx），避免截断在多字节字符中间。
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) {
+    start += 1;
+  }
+  return bytes.subarray(start).toString("utf8");
+}
+
 export class LiveStreamHub {
   private readonly notices = new Map<string, SessionNotice[]>();
   private readonly listeners = new Map<string, Set<Listener>>();
@@ -96,7 +111,7 @@ export class LiveStreamHub {
       const output = event.type === "command_output.delta" ? (streamed ?? "") + event.delta
         : aggregate && (!streamed || aggregate.includes(streamed)) ? aggregate : streamed ?? aggregate;
       const merged = { ...old, ...call, ...((old?.detail || call.detail || output !== undefined) && {
-        detail: { ...old?.detail, ...call.detail, ...(output !== undefined && { output: output.slice(-65536) }) },
+        detail: { ...old?.detail, ...call.detail, ...(output !== undefined && { output: truncateUtf8Tail(output, MAX_TOOL_OUTPUT_TAIL_BYTES) }) },
       }) };
       if (index < 0) calls.push(merged);
       else calls[index] = merged;

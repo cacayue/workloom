@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { Banner } from "@/components/ui/banner";
@@ -41,14 +41,14 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
       setBusy(false);
     }
   }
+  function handleShortcut(event: KeyboardEvent<HTMLButtonElement>) {
+    if (busy || !shortcutQuestion || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+      !/^[1-9]$/.test(event.key)) return;
+    const option = shortcutQuestion.options?.[Number(event.key) - 1];
+    if (option) { event.preventDefault(); choose(shortcutQuestion, option.id); }
+  }
   return <Banner>
-    <fieldset onKeyDown={event => {
-      if (busy || !shortcutQuestion || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
-        !(event.target instanceof HTMLElement) || event.target.closest("input,textarea,select,[contenteditable]") ||
-        !/^[1-9]$/.test(event.key)) return;
-      const option = shortcutQuestion.options?.[Number(event.key) - 1];
-      if (option) { event.preventDefault(); choose(shortcutQuestion, option.id); }
-    }} disabled={busy} className="min-w-0 space-y-2">
+    <fieldset disabled={busy} className="min-w-0 space-y-2">
       <legend className="font-medium">{request.kind === "approval" ? "操作审批" : "需要你回答"}</legend>
       <p>请先处理待确认请求，再发送消息或切换上下文。</p>
       {request.kind === "approval" ? <>
@@ -56,24 +56,25 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
           <Button key={decision} variant="outline" onClick={() => void submit({ kind: "approval", decision })}>{labels[decision]}</Button>)}</div>
       </> : <>
+        <p>请回答全部问题后提交</p>
         {questions.map(q => {
           const draft = drafts.get(q.id) ?? emptyDraft;
           return <fieldset key={q.id} className="min-w-0 space-y-2">
             <legend>{q.header && <span className="block text-xs font-medium text-secondary">{q.header}</span>}{q.prompt}</legend>
-            {q.options?.map((option, index) => <Button key={option.id}
+            {q.options?.map((option, index) => <Button key={option.id} onKeyDown={handleShortcut}
               aria-pressed={draft.selected.includes(option.id)} variant={draft.selected.includes(option.id) ? "ink" : "outline"}
               className="h-auto w-full justify-start whitespace-normal py-2 text-left" onClick={() => choose(q, option.id)}>
               {index < 9 && <span aria-hidden="true">{index + 1}.</span>}
               <span>{option.label}{option.description && <span className="block font-normal">{option.description}</span>}</span>
             </Button>)}
-            {!!q.options?.length && q.allowCustomInput && <Button variant="outline" aria-pressed={draft.custom}
+            {!!q.options?.length && q.allowCustomInput && <Button variant="outline" onKeyDown={handleShortcut} aria-pressed={draft.custom}
               onClick={() => update(q.id, { custom: !draft.custom, ...(!q.multiSelect && { selected: [] }) })}>其他 / 自定义输入</Button>}
-            {(!q.options?.length || draft.custom) && <input aria-label={q.prompt} type={q.isSecret ? "password" : "text"}
+            {(!q.options?.length || draft.custom) && <input required={!draft.selected.length} aria-label={q.prompt} type={q.isSecret ? "password" : "text"}
               className="mt-1 block w-full rounded-sm border border-hairline bg-subtle px-2 py-1"
               value={draft.text} onChange={event => update(q.id, { text: event.target.value })} />}
           </fieldset>;
         })}
-        <Button variant="outline" disabled={!Object.values(answers).every(value => typeof value === "string" ? value.trim() : value.length)}
+        <Button variant="outline" onKeyDown={handleShortcut} disabled={!Object.values(answers).every(value => typeof value === "string" ? value.trim() : value.length)}
           onClick={() => void submit({ kind: "user_input", answers })}>提交回答</Button>
       </>}
       {error && <p role="alert" className="text-danger">{error}</p>}

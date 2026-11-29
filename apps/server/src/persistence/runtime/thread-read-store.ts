@@ -6,18 +6,33 @@ import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runTimelineItems as items, runs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
+function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
+  if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
+  return value;
+}
+
 function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
   const base = { id, threadId, createdAt, firstContext: row.firstContextJson };
   const start = startedAt === null ? {} : { startedAt };
   switch (status) {
     case "queued": return { ...base, status };
-    case "running": return { ...base, status, startedAt: startedAt! };
-    case "succeeded": return { ...base, status, startedAt: startedAt!, finishedAt: finishedAt!, result: row.resultJson === null ? null : JSON.parse(row.resultJson) };
-    case "cancelled": return { ...base, status, ...start, finishedAt: finishedAt! };
-    case "failed": return { ...base, status, ...start, finishedAt: finishedAt!, error: {
-      message: row.errorMessage!, ...(row.errorCode === null ? {} : { code: row.errorCode }),
-    } };
+    case "running": return { ...base, status, startedAt: requireRunField(startedAt, id, status, "started_at") };
+    case "succeeded": return {
+      ...base, status,
+      startedAt: requireRunField(startedAt, id, status, "started_at"),
+      finishedAt: requireRunField(finishedAt, id, status, "finished_at"),
+      result: row.resultJson === null ? null : JSON.parse(row.resultJson),
+    };
+    case "cancelled": return { ...base, status, ...start, finishedAt: requireRunField(finishedAt, id, status, "finished_at") };
+    case "failed": return {
+      ...base, status, ...start,
+      finishedAt: requireRunField(finishedAt, id, status, "finished_at"),
+      error: {
+        message: requireRunField(row.errorMessage, id, status, "error_message"),
+        ...(row.errorCode === null ? {} : { code: row.errorCode }),
+      },
+    };
   }
 }
 
@@ -70,12 +85,12 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
         runs: db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun),
         throughSeq: db.select({ seq: sql<number>`coalesce(max(${threadEvents.seq}), 0)`.mapWith(Number) }).from(threadEvents)
-          .where(eq(threadEvents.threadId, threadId)).get()!.seq,
+          .where(eq(threadEvents.threadId, threadId)).get()?.seq ?? 0,
       };
     }),
     changes: ({ threadId, afterSeq, limit }) => withReadTx(db.$client, () => {
       const scope = eq(threadEvents.threadId, threadId);
-      const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get()!;
+      const { lo, hi } = db.select({ lo: min(threadEvents.seq), hi: max(threadEvents.seq) }).from(threadEvents).where(scope).get() ?? { lo: null, hi: null };
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
       const events = db.select().from(threadEvents).where(and(scope, gt(threadEvents.seq, afterSeq)))
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({

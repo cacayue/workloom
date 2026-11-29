@@ -3,6 +3,7 @@ import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight 
 import { Fragment, memo, type ReactNode, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { normalizeModelSelection, type ServerProvider } from "@workloom/contracts";
 import type { ModelSelection, Attempt, Run, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { StatusDot } from "@/components/ui/badge";
@@ -16,20 +17,32 @@ const nativeLabels = { completed: "已完成", interrupted: "已中断", cancell
 const lossLabels = { ackLost: "未收到启动回执", streamLost: "运行连接已中断", hostRestart: "Host 已重启" } as const;
 const dateTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" });
 
-function selectionChange(before?: ModelSelection, after?: ModelSelection) {
+function recordedModel(providers: readonly ServerProvider[], selection: ModelSelection) {
+  return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
+}
+
+const optionLabels = new Map(Object.entries({ reasoningEffort: "推理强度", serviceTier: "服务档位" }));
+const valueLabels = new Map(Object.entries({ low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高", default: "默认", priority: "优先", true: "开", false: "关" }));
+
+function selectionChange(providers: readonly ServerProvider[], before?: ModelSelection, after?: ModelSelection) {
   if (!before || !after) return "";
-  if (before.instanceId !== after.instanceId) return `Context handoff · ${before.instanceId} → ${after.instanceId}`;
-  if (before.model !== after.model) return `${before.model} → ${after.model}`;
-  const ids = new Set([...(before.options ?? []), ...(after.options ?? [])].map(option => option.id));
+  const model = recordedModel(providers, after);
   const changes: string[] = [];
-  const label = (v: string | boolean | undefined) => typeof v === "string" ? v.charAt(0).toUpperCase() + v.slice(1)
-    : v === undefined ? "默认" : v ? "开" : "关";
+  if (before.instanceId !== after.instanceId) changes.push(`实例：${before.instanceId} → ${after.instanceId}`);
+  if (before.model !== after.model) changes.push(`模型：${recordedModel(providers, before)?.name ?? before.model} → ${model?.name ?? after.model}`);
+  if (changes.length) return changes.join("；");
+  const from = normalizeModelSelection(before, model);
+  const to = normalizeModelSelection(after, model);
+  const ids = new Set([...(before.options ?? []), ...(after.options ?? []), ...(from.options ?? []), ...(to.options ?? [])].map(o => o.id));
   for (const id of ids) {
-    const from = before.options?.find(option => option.id === id)?.value;
-    const to = after.options?.find(option => option.id === id)?.value;
-    if (from !== to) changes.push(`${id === "reasoningEffort" ? "" : id + " · "}${label(from)} → ${label(to)}`);
+    const descriptor = model?.capabilities?.optionDescriptors?.find(d => d.id === id);
+    const value = (s: ModelSelection) => s.options?.find(o => o.id === id)?.value;
+    const label = (v: ReturnType<typeof value>) => v === undefined ? "默认"
+      : valueLabels.get(String(v).toLowerCase()) ?? (descriptor?.type === "select" && descriptor.options.find(o => o.id === v)?.label || String(v));
+    const old = value(descriptor ? from : before), next = value(descriptor ? to : after);
+    if (old !== next && label(old) !== label(next)) changes.push(`${optionLabels.get(id) ?? descriptor?.label ?? id}：${label(old)} → ${label(next)}`);
   }
-  return changes.join(" · ");
+  return changes.join("；");
 }
 
 function attemptLabel(attempt: Attempt) {
@@ -62,7 +75,7 @@ const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
-  return <span className="tabular-nums">已工作 {duration(seconds)} · </span>;
+  return <span className="tabular-nums"> · 已耗时 {duration(seconds)}</span>;
 });
 
 function RunRow({ live, run, attempts, stopping, needsReview }: {
@@ -73,17 +86,19 @@ function RunRow({ live, run, attempts, stopping, needsReview }: {
   const context = run.firstContext;
   return (
     <Collapsible.Root>
-      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left font-mono-code text-[11.5px] text-secondary hover:text-primary">
+      <div className="flex items-center gap-1.5 text-xs text-secondary">
         <StatusDot tone={needsReview ? "amber" : run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
-        <span>{!needsReview && !elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}{elapsed ? `工作 ${elapsed} · ` : ""}{live && !stopping && !needsReview && !elapsed ? phases[live.phase] : label}</span>
-        <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
-      </Collapsible.Trigger>
+        <span>{live && !stopping && !needsReview && !elapsed ? phases[live.phase] : label}{elapsed && ` · 耗时 ${elapsed}`}{!needsReview && !elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}</span>
+        <Collapsible.Trigger className="group min-h-6 min-w-6 ml-1.5 inline-flex items-center gap-0.5 text-muted hover:text-primary">运行详情
+          <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+        </Collapsible.Trigger>
+      </div>
+      {run.status === "failed" && !needsReview && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
       <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
         <p>Run <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{dateTime.format(new Date(run.createdAt))}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
           {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
         {context?.checkout && <p>{context.checkout.root}</p>}
-        {run.status === "failed" && !needsReview && <p className="text-danger">{run.error.message}</p>}
         {attempts.map(attempt => <p key={attempt.id}>
           Attempt <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt)}
         </p>)}
@@ -110,7 +125,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
       {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? "失败" : "已拒绝"}</span>}
     </>;
     return body ? <Collapsible.Root key={call.toolCallId}>
-      <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
+      <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
         {content}
         <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
@@ -123,7 +138,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   return <section aria-label="工具操作" className="space-y-1 text-[13px] text-secondary">
     {calls.length > 3 && calls.every(call => call.status !== "running")
       ? <Collapsible.Root>
-          <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
+          <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
             <span>已结束 {calls.length} 项工具操作{failed > 0 && ` · ${failed} 项未成功`}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
@@ -140,15 +155,15 @@ function MessageBody({ text }: { text: string }) {
     [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5
     [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-subtle [&_pre]:p-2.5 [&_pre_code]:px-0
     [&_table]:block [&_table]:overflow-x-auto [&_:is(th,td)]:border [&_:is(th,td)]:border-hairline [&_:is(th,td)]:px-2">
-    <Markdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{text}</Markdown>
+    <Markdown components={{ h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6" }} skipHtml remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{text}</Markdown>
   </div>;
 }
 
 type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { instance: string };
 
-function renderMessage({ messageId, instance, role, text }: DisplayMessage) {
-  return <div key={`${instance}:${messageId}`} className="space-y-1.5">
-    <p className="font-mono-code text-[11px] text-secondary">{role === "user" ? "You" : instance}</p>
+function renderMessage({ messageId, instance, role, text }: DisplayMessage, modelName?: string) {
+  return <div key={`${instance}:${messageId}`} className={role === "user" ? "ml-auto w-fit max-w-[80%] rounded-xl bg-subtle px-3 py-2" : "space-y-1.5"}>
+    {role === "assistant" && modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
     <MessageBody text={text} />
   </div>;
 }
@@ -198,7 +213,8 @@ export function PendingConversationMessage({ runId, text }: { runId: string; tex
   return renderMessage({ instance: "", messageId: runId, role: "user", text });
 }
 
-export function ConversationStream({ notices, live, snapshot, isStopping, pendingMessage }: {
+export function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage }: {
+  providers: readonly ServerProvider[];
   live: ThreadLiveSnapshot | null;
   notices: readonly SessionNotice[];
   snapshot: ThreadSnapshotWithHistory;
@@ -206,6 +222,7 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
   pendingMessage: { runId: string; text: string } | undefined;
 }) {
   const { thread, runs, attempts, history } = snapshot;
+  const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
   const runsByTurn = new Map<string, string>();
   const attemptsByRun = new Map<string, Attempt[]>();
   const turnKey = (instance: string, turn: string) => `${instance}\0${turn}`;
@@ -262,9 +279,9 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
     {history?.map(entry => entry.status === "unavailable" && (
       <Banner key={entry.binding.instanceId} tone="amber" role="alert">{entry.binding.instanceId} 的历史暂不可读：{entry.message}</Banner>
     ))}
-    {withoutRun.map(renderMessage)}
+    {withoutRun.map(m => renderMessage(m))}
     {runs.map((run, index) => {
-      const change = selectionChange(runs[index - 1]?.firstContext?.selection, run.firstContext?.selection);
+      const change = selectionChange(providers, runs[index - 1]?.firstContext?.selection, run.firstContext?.selection);
       const current = live?.runId === run.id ? live : null;
       const tools = toolsByRun.get(run.id) ?? new Map<string, ThreadToolCall>();
       for (const call of current?.toolCalls ?? []) tools.set(call.toolCallId, call);
@@ -284,16 +301,16 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
       const rows: { id: string; process: boolean; node: ReactNode }[] = [];
       for (const item of reasoningsByRun.get(run.id)?.values() ?? []) rows.push({
         id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>
-          <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
+          <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
             <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? "正在思考" : "思考过程"}</span>
-            <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            {item.text.trim() && <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>}
           </Collapsible.Trigger>
           <Collapsible.Panel className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</Collapsible.Panel>
         </Collapsible.Root>
       });
       for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline calls={[call]} /> });
-      for (const message of messages.slice(split)) rows.push({ id: message.role + "_message:" + message.messageId, process: false, node: renderMessage(message) });
+      for (const message of messages.slice(split)) rows.push({ id: message.role + "_message:" + message.messageId, process: false, node: renderMessage(message, multiple && run.firstContext ? recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model : undefined) });
       rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
       const content: ReactNode[] = [];
       for (let i = 0; i < rows.length;) {
@@ -301,10 +318,11 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
         if (!first.process) { content.push(first.node); continue; }
         const group = [first];
         while (rows[i]?.process) group.push(rows[i++]!);
+        if (group.length === 1) { content.push(<Fragment key={first.id}>{first.node}</Fragment>); continue; }
         const active = !("finishedAt" in run);
         content.push(<Collapsible.Root key={first.id + active} defaultOpen={active}>
-          <Collapsible.Trigger className="group flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
-            共 {group.length} 步过程 <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" />
+          <Collapsible.Trigger className="group min-h-6 min-w-6 flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
+            查看 {group.length} 步过程 <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" />
           </Collapsible.Trigger>
           <Collapsible.Panel className="mt-2 space-y-2 border-l border-hairline pl-3">
             {group.map(row => <Fragment key={row.id}>{row.node}</Fragment>)}
@@ -312,8 +330,8 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
         </Collapsible.Root>);
       }
       return <Fragment key={run.id}>
-        {change && <div className="border-t border-hairline pt-2 text-xs text-secondary">{change}</div>}
-        {messages.slice(0, split).map(renderMessage)}
+        {change && <div className="text-xs text-secondary">{change}</div>}
+        {messages.slice(0, split).map(m => renderMessage(m))}
         {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
           needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />

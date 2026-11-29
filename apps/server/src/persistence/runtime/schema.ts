@@ -59,6 +59,10 @@ export const runs = sqliteTable("runs", {
 }, (t) => [
   check("runs_key_present", sql`id IS NOT NULL`),
   check("run_status", sql`status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')`),
+  check("run_started", sql`(status = 'queued' AND started_at IS NULL) OR (status IN ('running', 'succeeded') AND started_at IS NOT NULL) OR status IN ('failed', 'cancelled')`),
+  check("run_finished", sql`(status IN ('queued', 'running')) = (finished_at IS NULL)`),
+  check("run_result", sql`result_json IS NULL OR status = 'succeeded'`),
+  check("run_error", sql`(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)`),
   index("runs_thread_created").on(t.threadId, t.createdAt, t.id),
   uniqueIndex("runs_active_thread").on(t.threadId).where(sql`status IN ('queued', 'running')`),
 ]);
