@@ -19,19 +19,19 @@
 
   --text-primary: #ECECEF;
   --text-secondary: #9E9EA8;
-  --text-muted: #666670;
+  --text-muted: #9696A1;
 
   /* Low-saturation mineral accents + restrained blue strictly for DOM inspector */
-  --accent-sage: #4E9F76;
-  --accent-sage-soft: rgba(78, 159, 118, 0.12);
+  --accent-sage: #65B68B;
+  --accent-sage-soft: rgba(101, 182, 139, 0.12);
   --accent-amber: #C88A4B;
   --accent-amber-soft: rgba(200, 138, 75, 0.12);
-  --accent-danger: #C85A5A;
-  --accent-danger-soft: rgba(200, 90, 90, 0.12);
-  --accent-stale: #8A79C8;
-  --accent-stale-soft: rgba(138, 121, 200, 0.12);
-  --accent-blue: #4B83D8;
-  --accent-blue-soft: rgba(75, 131, 216, 0.12);
+  --accent-danger: #E18080;
+  --accent-danger-soft: rgba(225, 128, 128, 0.12);
+  --accent-stale: #A493DC;
+  --accent-stale-soft: rgba(164, 147, 220, 0.12);
+  --accent-blue: #79A0EA;
+  --accent-blue-soft: rgba(121, 160, 234, 0.12);
 
   /* High-contrast monochrome primary buttons */
   --ink-bg: #ECECEF;
@@ -66,18 +66,18 @@
 
   --text-primary: #18181B;
   --text-secondary: #52525B;
-  --text-muted: #82828C;
+  --text-muted: #64646E;
 
-  --accent-sage: #2E7D57;
-  --accent-sage-soft: rgba(46, 125, 87, 0.10);
-  --accent-amber: #B4691E;
-  --accent-amber-soft: rgba(180, 105, 30, 0.10);
-  --accent-danger: #B93838;
-  --accent-danger-soft: rgba(185, 56, 56, 0.10);
-  --accent-stale: #6D5CAE;
-  --accent-stale-soft: rgba(109, 92, 174, 0.10);
-  --accent-blue: #3B73CC;
-  --accent-blue-soft: rgba(59, 115, 204, 0.10);
+  --accent-sage: #276A49;
+  --accent-sage-soft: rgba(39, 106, 73, 0.10);
+  --accent-amber: #904E16;
+  --accent-amber-soft: rgba(144, 78, 22, 0.10);
+  --accent-danger: #AC3333;
+  --accent-danger-soft: rgba(172, 51, 51, 0.10);
+  --accent-stale: #6453A0;
+  --accent-stale-soft: rgba(100, 83, 160, 0.10);
+  --accent-blue: #305FA8;
+  --accent-blue-soft: rgba(48, 95, 168, 0.10);
 
   --ink-bg: #18181B;
   --ink-fg: #FFFFFF;
