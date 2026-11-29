@@ -34,7 +34,7 @@
 | **写入超长 Markdown / 代码防参数截断** | [safe-file-write](../../delivery-operations/safe-file-write/SKILL.md) |
 | **去除文档或说明里的 AI 生成腔** | [humanizer-zh](../../skill-maintenance/humanizer-zh/SKILL.md) |
 | **调用本机 Pi CLI 执行角色化任务** | [pi-agent-cli](../../delivery-operations/pi-agent-cli/SKILL.md) |
-| **创建、评测、同步或优化本仓 Skill** | [skill-creator](../../skill-maintenance/skill-creator/SKILL.md) · [darwin-skill](../../skill-maintenance/darwin-skill/SKILL.md) · [external-skill-updater](../../skill-maintenance/external-skill-updater/SKILL.md) · [skills-index-updater](../../skill-maintenance/skills-index-updater/SKILL.md) |
+| **创建、评测、同步或优化本仓 Skill** | [skill-creator](../../skill-maintenance/skill-creator/SKILL.md) · [external-skill-updater](../../skill-maintenance/external-skill-updater/SKILL.md) · [skills-index-updater](../../skill-maintenance/skills-index-updater/SKILL.md) |
 
 ## 旁路 C：按需复盘与沉淀
 
