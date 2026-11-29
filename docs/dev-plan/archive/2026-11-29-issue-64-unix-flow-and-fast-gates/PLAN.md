@@ -3,13 +3,13 @@ type: dev-plan
 issue: 64
 milestone: Governance
 track: foundation
-code_status: implemented
-verify_status: pending
-prs: []
+code_status: merged
+verify_status: verified
+prs: [68]
 created_at: 2026-11-29
 updated_at: 2026-11-29
 task_type: 流程门禁与增量快检工具链
-status: active
+status: archived
 ---
 
 # #64 落地 Unix 流程探针、增量快检与 Git Hooks 门禁工具链

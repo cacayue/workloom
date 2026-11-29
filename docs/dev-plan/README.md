@@ -13,6 +13,8 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#65 重构四层 Agent 指导协议与后台并行 Worktree 协同规范](archive/2026-11-29-issue-65-four-layer-agent-protocol/PLAN.md)
+- [#64 落地 Unix 流程探针、增量快检与 Git Hooks 门禁工具链](archive/2026-11-29-issue-64-unix-flow-and-fast-gates/PLAN.md)
 - [#62 清理 threads.status 并补齐线程收尾（Settled）全链路能力](archive/2026-11-29-issue-62-thread-settle/PLAN.md)
 
 - [#5 Host 持久化、消息受理与原生回合回读](archive/2026-11-26-issue-5-runtime-persistence/PLAN.md)

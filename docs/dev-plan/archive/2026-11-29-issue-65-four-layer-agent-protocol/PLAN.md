@@ -3,13 +3,13 @@ type: dev-plan
 issue: 65
 milestone: Governance
 track: foundation
-code_status: implemented
-verify_status: pending
-prs: []
+code_status: merged
+verify_status: verified
+prs: [67]
 created_at: 2026-11-29
 updated_at: 2026-11-29
 task_type: 流程与协议治理
-status: active
+status: archived
 ---
 
 # #65 重构四层 Agent 指导协议与后台并行 Worktree 协同规范
