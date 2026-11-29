@@ -1,43 +1,5 @@
 {
-  "schemaVersion": 1,
-  "domains": [
-    {
-      "id": "D1",
-      "name": "运行核心与多驱动",
-      "archRef": "docs/architecture/02-runtime-and-providers.md",
-      "packages": ["packages/provider-core", "packages/contracts", "apps/server"]
-    },
-    {
-      "id": "D2",
-      "name": "工作台交互与基础工具",
-      "archRef": "docs/architecture/03-workbench-and-tools.md",
-      "packages": ["apps/desktop", "ui-design"]
-    },
-    {
-      "id": "D3",
-      "name": "项目与环境隔离",
-      "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
-      "packages": ["packages/contracts", "apps/server"]
-    },
-    {
-      "id": "D4",
-      "name": "知识记忆与代码图谱",
-      "archRef": "docs/architecture/07-knowledge-memory.md",
-      "packages": ["docs/architecture"]
-    },
-    {
-      "id": "D5",
-      "name": "项目管理与研发阶段",
-      "archRef": "docs/architecture/05-project-management.md",
-      "packages": ["docs/architecture"]
-    },
-    {
-      "id": "D6",
-      "name": "视觉验收与工程治理",
-      "archRef": "docs/architecture/01-technology-stack.md",
-      "packages": ["scripts", ".agents"]
-    }
-  ],
+  "schemaVersion": 2,
   "milestones": [
     {
       "code": "M1.1",
@@ -46,8 +8,9 @@
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
         "项目绑定、取消与设计稿工作台重构留 M1.2",
-        "插件配置 UI、Yjs、多用户、画布"
-      ]
+        "插件配置面板、多人实时协作与画布"
+      ],
+      "horizonMode": "release"
     },
     {
       "code": "M1.2",
@@ -55,29 +18,42 @@
       "goal": "按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run",
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
-        "Pi、工具时间轴与底部终端留 M1.3",
+        "工具时间线留 M1.3；Pi 与底部终端留 M1.5",
         "知识库/待办/PR/画布入口暂隐藏"
-      ]
+      ],
+      "horizonMode": "release"
     },
     {
       "code": "M1.3",
-      "title": "Pi 驱动与基础工具",
-      "goal": "先清对话底债（思考强度热切、时间线轻量投影、结构化问答），再用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果",
+      "title": "对话核心硬化与实时交互闭环",
+      "goal": "在项目间切换对话，实时查看回复、审批请求和工具执行结果",
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
-        "M1.4 对话体验跃升（Tiptap / 附件 / Steer+Queue）单列下一里程碑，不扩容拖慢 M1.3 收口",
-        "插件装配留 M3；插件配置 UI、Yjs、多用户、画布"
-      ]
+        "输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口",
+        "插件装配留 M3；插件配置面板、多人实时协作与画布"
+      ],
+      "horizonMode": "release"
     },
     {
       "code": "M1.4",
-      "title": "对话体验跃升",
-      "goal": "一步切到轻量 Tiptap 底座与原子胶囊，支持两阶段多媒体附件、运行中默认 Steer 与待发队列管理，以及对话流现场复制与回底导航",
+      "title": "对话输入跃升与流控",
+      "goal": "升级对话输入与附件上传，支持回复过程中补充指令或排队发送，以及长回复复制、折叠与一键回底",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
       "nonGoals": [
-        "安全网回溯（Git Checkpoint / Turn Diff / Revert / Fork / Worktree Handoff）留后续独立专题",
-        "划词引用批注与 Diff 行级评注回流留 M2–M4 合建；不做语音输入、图片涂鸦与视频转码"
-      ]
+        "版本快照回溯、分支分叉与工作区切换留后续独立专题",
+        "划词引用批注与改动行级评注留 M2–M4 合建；不做语音输入、图片涂鸦与视频转码"
+      ],
+      "horizonMode": "release"
+    },
+    {
+      "code": "M1.5",
+      "title": "Pi 多驱动与工作台内建工具",
+      "goal": "用 Pi 完成对话，在工作台查看终端与文件结果",
+      "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
+      "nonGoals": [
+        "插件装配留 M3"
+      ],
+      "horizonMode": "release"
     },
     {
       "code": "M2.1",
@@ -87,7 +63,8 @@
       "nonGoals": [
         "画像与图谱留 M2.2",
         "不做知识文档富文本往返"
-      ]
+      ],
+      "horizonMode": "forward-looking"
     },
     {
       "code": "M2.2",
@@ -97,7 +74,8 @@
       "nonGoals": [
         "不引入向量检索",
         "实时协作与插件装配留待 M3"
-      ]
+      ],
+      "horizonMode": "forward-looking"
     },
     {
       "code": "M3.1",
@@ -106,8 +84,9 @@
       "archRef": "docs/architecture/05-project-management.md#目标清单与待我处理",
       "nonGoals": [
         "画布留 M4",
-        "强制 Backlog.md、插件市场、全局研发门禁"
-      ]
+        "强制外置任务文件、插件市场、全局研发门禁"
+      ],
+      "horizonMode": "forward-looking"
     },
     {
       "code": "M4.1",
@@ -116,335 +95,495 @@
       "archRef": "docs/architecture/03-workbench-and-tools.md#测试与验收视图",
       "nonGoals": [
         "多人协作留在 M5",
-        "Yjs 房间、Awareness、多用户在线权限体系、Hub/Runner 拆分"
-      ]
-    },
-    {
-      "code": "Governance",
-      "title": "工程协议、质量门禁与进度治理",
-      "goal": "维护二维路线图账本、增量快检探针、四层 Agent 协同协议与重构量化质量门禁",
-      "archRef": "docs/handbook/workflows/issue-driven-development.md",
-      "nonGoals": [
-        "不替代产品体验实机验收",
-        "不绑定单一重型项目管理外部后端"
-      ]
+        "多人实时同步房间、在线状态协同、多用户权限体系与分布式运行拆分"
+      ],
+      "horizonMode": "forward-looking"
     }
   ],
   "capabilities": [
     {
       "id": "m1.1-runtime-host",
-      "domain": "D1",
       "milestone": "M1.1",
       "track": "foundation",
-      "title": "Host 双 SQLite 持久化、Outbox 回执与断连待核对对账",
+      "title": "恢复运行现场",
       "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
-      "issues": [5, 22, 36]
+      "issues": [
+        5,
+        22,
+        36
+      ],
+      "lane": "L1",
+      "summary": "刷新后接续已有运行，无需重新发起。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.1-codex-driver",
-      "domain": "D1",
       "milestone": "M1.1",
       "track": "flow",
-      "title": "Codex App-Server 驱动、会话恢复与启动顺序编排",
+      "title": "使用 Codex 对话",
       "archRef": "docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线",
-      "issues": [5, 37, 46, 48]
+      "issues": [
+        5,
+        37,
+        46,
+        48
+      ],
+      "lane": "L1",
+      "summary": "在桌面启动或恢复 Codex 会话。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.1-desktop-base",
-      "domain": "D2",
       "milestone": "M1.1",
       "track": "foundation",
-      "title": "桌面端技术栈基座与 oRPC+Zod 跨端契约客户端",
+      "title": "桌面连接",
       "archRef": "docs/architecture/01-technology-stack.md#前端技术栈",
-      "issues": [35, 43]
+      "issues": [
+        35,
+        43
+      ],
+      "lane": "L2",
+      "summary": "从桌面连接宿主并查看会话。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.2-workbench-shell",
-      "domain": "D2",
       "milestone": "M1.2",
       "track": "foundation",
-      "title": "Orca Dark / T3 Light 双主题外壳、可折叠侧栏与多标签顶栏",
+      "title": "双主题工作台",
       "archRef": "ui-design/DESIGN.md",
-      "issues": [53, 54]
+      "issues": [
+        53,
+        54
+      ],
+      "lane": "L2",
+      "summary": "切换主题、折叠侧栏并管理标签。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.2-workspace-slots",
-      "domain": "D3",
       "milestone": "M1.2",
       "track": "foundation",
-      "title": "Project / WorktreeSlot 登记持久化与失效槽位 409 拦截",
+      "title": "项目隔离",
       "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
-      "issues": [55]
+      "issues": [
+        55
+      ],
+      "lane": "L1",
+      "summary": "在项目内选择有效的隔离工作区。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.2-run-cancel",
-      "domain": "D1",
       "milestone": "M1.2",
       "track": "foundation",
-      "title": "运行中原生 turn/interrupt 取消与线程自动/显式命名",
+      "title": "中止与命名",
       "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
-      "issues": [55]
+      "issues": [
+        55
+      ],
+      "lane": "L1",
+      "summary": "取消进行中的回复，按名称找回线程。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.2-unified-composer",
-      "domain": "D2",
       "milestone": "M1.2",
       "track": "flow",
-      "title": "统一对话流、Unified Composer 端到端联调与首屏 Provider 展示",
+      "title": "统一对话输入",
       "archRef": "docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入",
-      "issues": [56, 61]
+      "issues": [
+        56,
+        61
+      ],
+      "lane": "L2",
+      "summary": "在同一个输入区发起和继续对话。",
+      "maturity": "production-ready"
     },
     {
       "id": "m1.3-thread-settle-launch",
-      "domain": "D1",
       "milestone": "M1.3",
       "track": "flow",
-      "title": "线程 Settled 收尾全链路与原子首发受理",
+      "title": "可靠首发与收尾",
       "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
-      "issues": [62, 63]
+      "issues": [
+        62,
+        63
+      ],
+      "lane": "L1",
+      "summary": "首条消息只受理一次，结束后可继续输入。",
+      "maturity": "beta"
     },
     {
       "id": "m1.3-draft-reuse",
-      "domain": "D2",
       "milestone": "M1.3",
       "track": "flow",
-      "title": "新建对话草稿复用、原位晋升与按项目整理侧边栏",
+      "title": "项目内草稿",
       "archRef": "docs/architecture/03-workbench-and-tools.md#一个-thread两种布局",
-      "issues": [63, 73]
+      "issues": [
+        63,
+        73
+      ],
+      "lane": "L2",
+      "summary": "在项目下找回草稿，发送后原位进入会话。",
+      "maturity": "beta"
     },
     {
       "id": "m1.3-scratch-isolation",
-      "domain": "D3",
       "milestone": "M1.3",
       "track": "foundation",
-      "title": "通用对话 `<stateDir>/scratch` 独立非 Git 目录隔离",
+      "title": "独立临时对话",
       "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
-      "issues": [63]
+      "issues": [
+        63
+      ],
+      "lane": "L1",
+      "summary": "临时对话不会写入项目目录。",
+      "maturity": "beta"
     },
     {
       "id": "m1.3-provider-approval-policy",
-      "domain": "D1",
       "milestone": "M1.3",
       "track": "foundation",
-      "title": "统一权限策略裁决、人机审批回路与可信宿主指令通道",
+      "title": "操作审批",
       "archRef": "docs/architecture/02-runtime-and-providers.md#能力协商",
-      "issues": [76, 77, 78, 79]
+      "issues": [
+        76,
+        77,
+        78,
+        79
+      ],
+      "lane": "L1",
+      "summary": "确认敏感操作后再继续运行。",
+      "maturity": "beta"
     },
     {
       "id": "m1.3-sse-live-stream",
-      "domain": "D1",
       "milestone": "M1.3",
       "track": "foundation",
-      "title": "单向 SSE 实时对话流、思考链路与系统通知",
+      "title": "实时回复",
       "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
-      "issues": [76, 80, 81]
+      "issues": [
+        76,
+        80,
+        81
+      ],
+      "lane": "L1",
+      "summary": "边生成边阅读回复、推理与通知。",
+      "maturity": "beta"
     },
     {
       "id": "m1.3-conversation-baseline",
-      "domain": "D1",
       "milestone": "M1.3",
       "track": "foundation",
-      "title": "P0 对话底债清零（思考强度热切、时间线轻量元数据投影、结构化问答卡片）",
+      "title": "对话中调整推理",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": [92, 93, 94, 95]
+      "issues": [
+        92,
+        93,
+        94,
+        95
+      ],
+      "lane": "L1",
+      "summary": "切换思考强度，在时间线内回答结构化问题。",
+      "maturity": "beta"
     },
     {
-      "id": "m1.3-pi-driver",
-      "domain": "D1",
-      "milestone": "M1.3",
+      "id": "m1.5-pi-driver",
+      "milestone": "M1.5",
       "track": "foundation",
-      "title": "Pi 原生 Provider Driver 接入与真实回合闭环",
+      "title": "使用 Pi 对话",
       "archRef": "docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线",
-      "issues": []
+      "issues": [],
+      "lane": "L1",
+      "summary": "用 Pi 完成真实对话回合。",
+      "maturity": "experimental"
     },
     {
       "id": "m1.3-tool-timeline",
-      "domain": "D2",
       "milestone": "M1.3",
       "track": "flow",
-      "title": "语义化工具调用归一化与单行工具时间线读回",
+      "title": "工具时间线",
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
-      "issues": [82]
+      "issues": [
+        82
+      ],
+      "lane": "L2",
+      "summary": "展开工具记录，查看执行结果。",
+      "maturity": "beta"
     },
     {
-      "id": "m1.3-workbench-tools",
-      "domain": "D2",
-      "milestone": "M1.3",
+      "id": "m1.5-workbench-tools",
+      "milestone": "M1.5",
       "track": "flow",
-      "title": "工作台底部终端与基础文件读写结果入口",
+      "title": "终端与文件结果",
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
-      "issues": []
+      "issues": [],
+      "lane": "L2",
+      "summary": "在工作台内查看终端输出和文件变动。",
+      "maturity": "experimental"
     },
     {
       "id": "m1.4-tiptap-composer",
-      "domain": "D2",
       "milestone": "M1.4",
       "track": "flow",
-      "title": "轻量 Tiptap 输入底座、@文件与 /斜杠原子胶囊及大粘贴转附件",
+      "title": "文件与指令胶囊",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": []
+      "issues": [],
+      "lane": "L2",
+      "summary": "引用文件、插入指令，并将大段粘贴转为附件。",
+      "maturity": "experimental"
     },
     {
       "id": "m1.4-attachments-v1",
-      "domain": "D1",
       "milestone": "M1.4",
       "track": "foundation",
-      "title": "两阶段资产上传通道、attachments[] 引用契约与图片/文本附件透传",
+      "title": "图片与文本附件",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": []
+      "issues": [],
+      "lane": "L1",
+      "summary": "上传图片或文本后随消息发送。",
+      "maturity": "experimental"
     },
     {
       "id": "m1.4-steer-and-queue",
-      "domain": "D1",
       "milestone": "M1.4",
       "track": "flow",
-      "title": "Codex 原生 Steer、运行中默认 Steer 三边界规则与待发 Queue 队列管理",
+      "title": "运行中补充指令",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": []
+      "issues": [],
+      "lane": "L1",
+      "summary": "立即引导当前回合，或将下一条消息排队。",
+      "maturity": "experimental"
     },
     {
       "id": "m1.4-stream-ergonomics",
-      "domain": "D2",
       "milestone": "M1.4",
       "track": "flow",
-      "title": "对话流消息/代码块复制、语法高亮、超长输出折叠与滚动回底锚定",
+      "title": "阅读与复制长回复",
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
-      "issues": []
+      "issues": [],
+      "lane": "L2",
+      "summary": "复制消息或代码，折叠输出并回到最新回复。",
+      "maturity": "experimental"
     },
     {
       "id": "m2.1-doc-panel",
-      "domain": "D2",
       "milestone": "M2.1",
       "track": "flow",
-      "title": "领域知识库三栏面板（目录搜索 · 预览/源码/Diff · 出链/反链）",
+      "title": "知识库面板",
       "archRef": "docs/architecture/03-workbench-and-tools.md#文档编辑与索引面板",
-      "issues": []
+      "issues": [],
+      "lane": "L3",
+      "summary": "并排浏览目录、文档和引用关系。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m2.1-fts5-backlinks",
-      "domain": "D4",
       "milestone": "M2.1",
       "track": "foundation",
-      "title": "Markdown 双向链接、中文 FTS5 索引与零审批重建",
+      "title": "中文检索与反链",
       "archRef": "docs/architecture/07-knowledge-memory.md#索引双链与按需检索",
-      "issues": [6]
+      "issues": [
+        6
+      ],
+      "lane": "L3",
+      "summary": "用中文查找正文并追溯引用。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m2.2-project-bootstrap",
-      "domain": "D3",
       "milestone": "M2.2",
       "track": "flow",
-      "title": "带来源静态项目画像扫描、规则绑定与一键 Bootstrap",
+      "title": "识别并启动项目",
       "archRef": "docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap",
-      "issues": []
+      "issues": [],
+      "lane": "L3",
+      "summary": "查看画像来源并一键启动项目。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m2.2-run-adoption",
-      "domain": "D1",
       "milestone": "M2.2",
       "track": "foundation",
-      "title": "Run 本次任务采用记录与基础 Skill 按任务挂载",
+      "title": "任务采用记录",
       "archRef": "docs/architecture/02-runtime-and-providers.md#本次任务采用记录",
-      "issues": []
+      "issues": [],
+      "lane": "L1",
+      "summary": "查看本次任务采用的技能和规则。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m2.2-graphify-intel",
-      "domain": "D4",
       "milestone": "M2.2",
       "track": "foundation",
-      "title": "Graphify 代码图谱单仓只读 CLI 与源码关系定位",
+      "title": "代码关系导航",
       "archRef": "docs/architecture/06-code-intelligence.md#接入验收",
-      "issues": [8]
+      "issues": [
+        8
+      ],
+      "lane": "L3",
+      "summary": "沿代码关系定位相关源码。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m3.1-plugin-assembly",
-      "domain": "D2",
       "milestone": "M3.1",
       "track": "foundation",
-      "title": "启动时可选工作台插件装配骨架",
+      "title": "按需启用工作台",
       "archRef": "docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配",
-      "issues": []
+      "issues": [],
+      "lane": "L2",
+      "summary": "按项目需要开启额外工具。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m3.1-stage-flow-gates",
-      "domain": "D1",
       "milestone": "M3.1",
       "track": "flow",
-      "title": "Thread 内可选研发阶段动作、结构化决策卡与 Dev 证据门禁",
+      "title": "阶段决策与验收",
       "archRef": "docs/architecture/02-runtime-and-providers.md#研发工作台中的开发流程",
-      "issues": []
+      "issues": [],
+      "lane": "L4",
+      "summary": "在对话内确认阶段决策并核对证据。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m3.1-parallel-worktrees",
-      "domain": "D3",
       "milestone": "M3.1",
       "track": "foundation",
-      "title": "并行写任务独立 Worktree 派发隔离",
+      "title": "并行开发隔离",
       "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
-      "issues": []
+      "issues": [],
+      "lane": "L1",
+      "summary": "同时推进写任务而不覆盖彼此修改。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m3.1-knowledge-matching",
-      "domain": "D4",
       "milestone": "M3.1",
       "track": "flow",
-      "title": "项目知识与全局经验库两层隔离及按画像匹配",
+      "title": "按项目匹配经验",
       "archRef": "docs/architecture/07-knowledge-memory.md#两层知识与存储作用域",
-      "issues": []
+      "issues": [],
+      "lane": "L3",
+      "summary": "在项目中找到相关知识与全局经验。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m3.1-pm-inbox",
-      "domain": "D5",
       "milestone": "M3.1",
       "track": "flow",
-      "title": "本地任务台账、GitHub 可选适配、目标清单与待我处理聚合",
+      "title": "待办聚合",
       "archRef": "docs/architecture/05-project-management.md#目标清单与待我处理",
-      "issues": [7]
+      "issues": [
+        7
+      ],
+      "lane": "L4",
+      "summary": "集中处理需要自己行动的事项。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m4.1-split-canvas",
-      "domain": "D2",
       "milestone": "M4.1",
       "track": "flow",
-      "title": "顶部 [对话 | 画布] 双布局切换与组件上下文注入",
+      "title": "对话与画布切换",
       "archRef": "docs/architecture/03-workbench-and-tools.md#一个-thread两种布局",
-      "issues": []
+      "issues": [],
+      "lane": "L4",
+      "summary": "从选中的组件直接回到对话。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m4.1-code-canvas-verify",
-      "domain": "D6",
       "milestone": "M4.1",
       "track": "flow",
-      "title": "原型/Storybook/实页三源多点批注、DesignLinter 与 Playwright 验收视图",
+      "title": "多来源视觉验收",
       "archRef": "docs/architecture/03-workbench-and-tools.md#测试与验收视图",
-      "issues": []
+      "issues": [],
+      "lane": "L4",
+      "summary": "在原型、组件样例或实页留下批注并核对结果。",
+      "maturity": "forward-looking"
     },
     {
+      "id": "m1.3-thread-navigation",
+      "milestone": "M1.3",
+      "lane": "L2",
+      "track": "flow",
+      "maturity": "beta",
+      "title": "跨项目导航与线程布局",
+      "summary": "从顶栏确认当前位置，在侧栏切换项目并继续对话。",
+      "archRef": "ui-design/DESIGN.md",
+      "issues": [
+        87,
+        88,
+        89,
+        110
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "id": "L1",
+      "name": "Agent 运行与多驱动"
+    },
+    {
+      "id": "L2",
+      "name": "统一对话与工作台"
+    },
+    {
+      "id": "L3",
+      "name": "知识记忆与代码感知"
+    },
+    {
+      "id": "L4",
+      "name": "研发流程与视觉验收"
+    }
+  ],
+  "engineeringHealth": [
+    {
       "id": "gov-progress-roadmap",
-      "domain": "D6",
-      "milestone": "Governance",
-      "track": "foundation",
       "title": "体验里程碑进度投影、一键归档与二维 Roadmap 账本",
       "archRef": "docs/handbook/workflows/issue-driven-development.md",
-      "issues": [50, 70, 72]
+      "issues": [
+        50,
+        70,
+        72
+      ]
     },
     {
       "id": "gov-flow-protocol",
-      "domain": "D6",
-      "milestone": "Governance",
-      "track": "foundation",
       "title": "pnpm flow 轨道探针、增量快检、Git Hooks 与四层 Agent 协议",
       "archRef": "docs/handbook/workflows/issue-driven-development.md",
-      "issues": [64, 65]
+      "issues": [
+        64,
+        65
+      ]
     },
     {
       "id": "gov-quality-guidelines",
-      "domain": "D6",
-      "milestone": "Governance",
-      "track": "foundation",
       "title": "根 AGENTS 推进准则与重构量化质量指标约束",
       "archRef": "docs/handbook/standards/engineering-and-writing.md",
-      "issues": [24, 41]
+      "issues": [
+        24,
+        41
+      ]
+    },
+    {
+      "id": "gov-delivery",
+      "title": "切片交付工具链",
+      "archRef": "docs/handbook/workflows/issue-driven-development.md",
+      "issues": [
+        84
+      ]
+    },
+    {
+      "id": "gov-roadmap",
+      "title": "路线图周期校准",
+      "archRef": "docs/handbook/workflows/issue-driven-development.md",
+      "issues": [
+        114
+      ]
     }
   ]
 }

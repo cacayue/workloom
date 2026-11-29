@@ -142,8 +142,10 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 | 体验台阶 | 用户可体验闭环终点 | 消费的架构小节 | 延后边界 |
 | --- | --- | --- | --- |
 | M1.1 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | [01 启动](01-technology-stack.md#前后端分离不等于安装复杂)、[02 恢复](02-runtime-and-providers.md#执行与恢复契约) | 项目绑定、取消与设计稿工作台重构留 M1.2 |
-| M1.2 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer（隐藏未上线空间入口，聚焦对话）；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约)、[DESIGN.md](../../ui-design/DESIGN.md) | Pi、工具时间轴与底部终端留 M1.3；知识库/待办/PR/画布入口暂隐藏 |
-| M1.3 | 用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果 | [02 多驱动](02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
+| M1.2 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer（隐藏未上线空间入口，聚焦对话）；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约)、[DESIGN.md](../../ui-design/DESIGN.md) | 工具时间轴留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
+| M1.3 | 对话核心硬化与实时交互闭环：可靠首发、实时回复、审批与项目导航 | [执行与恢复](02-runtime-and-providers.md) | 附件与流控留 M1.4 |
+| M1.4 | 对话输入跃升与流控：文件胶囊、两阶段附件、Steer 与 Queue、流内复制与回底 | [对话决策](../decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | 不包含多驱动 |
+| M1.5 | Pi 多驱动与工作台内建工具：用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果 | [02 多驱动](02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
 | M2.1 | 点亮领域知识库入口，在三栏面板读写文档，以中文检索找回正文并核对反链 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 画像与图谱留 M2.2 |
 | M2.2 | 查看带来源的项目画像，从 Graphify 关系定位源码 | [03 Bootstrap](03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[06 图谱接入验收](06-code-intelligence.md#接入验收) | 不引入向量检索 |
 | M3.1 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
