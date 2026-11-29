@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { LaunchThreadBody, LaunchThreadResult, ModelSelection, ThreadBinding, ThreadSummary } from "@workloom/contracts";
+import type { RuntimeMode, LaunchThreadBody, LaunchThreadResult, ModelSelection, ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
@@ -25,6 +25,7 @@ interface ThreadInput {
 }
 
 interface DraftState {
+  lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
   threadInputs: Record<string, ThreadInput>;
   lastWorktreeByProject: Record<string, string | null>;
@@ -35,11 +36,12 @@ export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
     onRehydrateStorage: () => state => {
+      if (state && !state.lastRuntimeMode) state.lastRuntimeMode = "auto";
       // Reload cannot know whether an in-flight request committed. Keep the frozen payload.
       for (const draft of Object.values(state?.drafts ?? {})) {
         if (draft.phase === "promoting") draft.phase = "editing";
@@ -48,6 +50,8 @@ export const useDraftStore = create<DraftState>()(persist(
   },
 ));
 const { getState, setState } = useDraftStore;
+
+export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ lastRuntimeMode });
 
 export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt);
 export function draftTitle(draft: DraftSession | undefined) {
@@ -114,7 +118,7 @@ export function rememberWorktree(projectId: string, worktreeId: string | null) {
   }));
 }
 
-function beginPromotion(id: string, selection?: ModelSelection) {
+function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
   const { drafts } = getState();
   const draft = drafts[id];
   if (!draft || draft.phase !== "editing" || !draftHasUserContent(draft)) return;
@@ -123,6 +127,7 @@ function beginPromotion(id: string, selection?: ModelSelection) {
     threadId: draft.reservedThreadId,
     binding: draft.binding,
     prompt: draft.prompt,
+    policy: { runtimeMode },
     ...(selection && { selection }),
   };
   setState({ drafts: { ...drafts, [id]: { ...draft, pending, phase: "promoting", error: "" } } });
@@ -162,8 +167,8 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
   onPromoted(id, thread);
 }
 
-export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection) {
-  const payload = beginPromotion(id, selection);
+export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
+  const payload = beginPromotion(id, selection, runtimeMode);
   if (!payload) return;
   let result: LaunchThreadResult;
   try {
@@ -172,7 +177,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
     const collision = code === "Thread:AlreadyExists";
     const rejected = collision || code === "Http:InvalidInput" || code === "Http:ForbiddenCrossSite" ||
-      code === "Runtime:ModelUnavailable" || code === "Runtime:WorktreeUnavailable";
+      code === "Runtime:PolicyNotAllowed" || code === "Runtime:ModelUnavailable" || code === "Runtime:WorktreeUnavailable";
     rollbackPromotion(id, payload.commandId, getApiErrorMessage(error, rejected
       ? "首条消息未受理，草稿已保留" : "发送结果未确认，请重试原消息"), rejected, collision);
     return;

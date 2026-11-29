@@ -128,13 +128,13 @@ export function createWorkspace(store: WorkspaceStore) {
       const git = await inspectCheckout(root, project, "read-only");
       return { ...store.registerSlot({ projectId, checkoutPath: root, readonly }), git };
     },
-    async prepare(checked: WorkspaceBinding): Promise<FirstExecutionContext["checkout"]> {
+    async prepare(checked: WorkspaceBinding, mode: RuntimeMode): Promise<FirstExecutionContext["checkout"]> {
       const { binding, project, slot } = checked;
       if (binding.projectId === null) return null;
       if (!project || project.status !== "active" ||
           (binding.worktreeId !== null && slot?.projectId !== project.id)) throw unavailable();
       const root = slot?.checkoutPath ?? project.workspaceRoot;
-      const git = await inspectCheckout(root, project, "read-only");
+      const git = await inspectCheckout(root, project, mode);
       return { root, branch: git?.branch ?? null, head: git?.head ?? null };
     },
     async recheck(context: FirstExecutionContext) {

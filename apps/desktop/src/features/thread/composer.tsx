@@ -5,7 +5,7 @@ import {
   ArrowUp, Check, ChevronDown, ChevronUp, Folder, GitBranch, LoaderCircle, Paperclip, Shield, Square, Terminal,
 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import type { ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
+import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { readyModels, slotLabel, usableSlot } from "./composer-options";
@@ -13,6 +13,14 @@ import { readyModels, slotLabel, usableSlot } from "./composer-options";
 const popupStyle = "max-h-[var(--available-height)] overflow-auto rounded-lg border border-hairline bg-surface text-primary shadow-[var(--popover-shadow)]";
 const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
 const triggerStyle = "h-6 min-w-0 rounded-md px-1.5 font-normal [&_svg]:size-3.5";
+
+const permissionCopy = {
+  "read-only": ["只读", "可以查看工作区，不允许写入。"],
+  "approval-required": ["每次询问", "需要额外权限的操作会先请求确认。"],
+  "auto-accept-edits": ["自动编辑", "允许自动编辑工作区文件。"],
+  auto: ["自动", "允许工作区内写入，越界操作需确认。"],
+  "full-access": ["完全访问", "不限制文件访问，也不会逐项询问。"],
+} as const;
 
 function ContextMenu({ label, trigger, children, disabled, describedBy }: {
   label: string; trigger: ReactNode; children: ReactNode; disabled: boolean; describedBy?: string | undefined;
@@ -131,7 +139,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
 }
 
 export function UnifiedComposer({ thread, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, canSend, contextDisabled, sending, inputLocked, runState, stopping, onCancel, onSubmit, message, worktreeIssue, readOnly, inputRef }: {
+  prompt, onPrompt, canSend, contextDisabled, sending, inputLocked, runState, stopping, onCancel, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, inputRef }: {
   thread: ThreadBinding | undefined;
   projects: readonly Project[];
   project: Project | undefined;
@@ -155,9 +163,13 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   onSubmit: () => void;
   message: string;
   worktreeIssue: string;
-  readOnly: boolean;
+  mode: RuntimeMode;
+  supported: readonly RuntimeMode[];
+  allowed: readonly RuntimeMode[];
+  onMode: (mode: RuntimeMode) => void;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
+  const [policyOpen, setPolicyOpen] = useState(false);
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
   function submit(event: FormEvent) {
@@ -169,6 +181,8 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
     <div className="mx-auto w-full max-w-[760px]">
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
+      {!allowed.includes(mode) && <p role="status" className="mb-2 text-xs text-amber">{chosen?.readonly
+        ? "当前工作树槽位为只读，所选 Provider 不支持只读模式。" : "当前权限不可用，请选择受支持的权限或更换 Provider。"}</p>}
       <form aria-label="统一对话输入框" onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
         <textarea ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending || inputLocked}
@@ -242,9 +256,24 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
             {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">正在读取 Worktree…</p>}
           </ContextMenu>}
         </div>
-        {readOnly && <span className="flex shrink-0 items-center gap-1 px-1.5 font-mono-code">
-          <Shield className="size-3" aria-hidden="true" /> 只读
-        </span>}
+        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
+          <Popover.Trigger disabled={contextDisabled || sending} render={<Button size="xs" className={triggerStyle} />}>
+            <Shield aria-hidden="true" /> 权限 · {permissionCopy[mode][0]} <ChevronDown aria-hidden="true" />
+          </Popover.Trigger>
+          <Popover.Portal><Popover.Positioner side="top" align="end" sideOffset={6} className="z-20">
+            <Popover.Popup className={cn(popupStyle, "w-[min(280px,calc(100vw-24px))] p-2")}>
+              <Popover.Title className="px-2 py-1 text-xs text-secondary">执行权限</Popover.Title>
+              {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">当前工作树槽位为只读</p>}
+              {supported.map(option => <Button key={option} disabled={!allowed.includes(option)}
+                aria-pressed={mode === option} className="h-auto w-full justify-between px-2 py-1.5 text-left aria-pressed:bg-active"
+                onClick={() => { if (!chosen?.readonly) onMode(option); setPolicyOpen(false); }}>
+                <span><span className="block">{permissionCopy[option][0]}</span>
+                  <span className="block text-xs font-normal text-secondary">{permissionCopy[option][1]}</span></span>
+                {mode === option && <Check aria-hidden="true" />}
+              </Button>)}
+            </Popover.Popup>
+          </Popover.Positioner></Popover.Portal>
+        </Popover.Root>
       </div>
     </div>
   );

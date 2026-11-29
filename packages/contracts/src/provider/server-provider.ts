@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { acpRegistryUrlAuthActionSchema } from "./acp-registry.ts";
 import { modelCapabilitiesSchema, providerOptionDescriptorSchema } from "./model.ts";
-import { RUNTIME_MODES } from "./provider-policy.ts";
+import { RUNTIME_POLICY_ENFORCEMENTS, RUNTIME_MODES } from "./provider-policy.ts";
 import { serverProviderUsageLimitsSchema } from "./provider-usage-limits.ts";
 
 const optionalText = z.string().exactOptional();
@@ -59,6 +59,7 @@ export const serverProviderSchema = z.object({
   continuation: z.object({ groupKey: z.string() }).exactOptional(),
   showInteractionModeToggle: optionalFlag,
   reportsContextWindow: optionalFlag,
+  runtimePolicyEnforcement: z.enum(RUNTIME_POLICY_ENFORCEMENTS).exactOptional(),
   supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)).exactOptional(),
   supportsConversationRollback: optionalFlag,
   // Application text generation is separate from running a conversation turn.

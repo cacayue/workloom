@@ -1,3 +1,4 @@
+import type { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
@@ -81,6 +82,7 @@ interface DispatchRunResult {
 }
 
 export interface RunExecutorOptions {
+  readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter, RunExecutorError>;
@@ -223,6 +225,7 @@ function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: 
       : { ...active.intent, native, dispatch: fact };
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
+    state.options.liveHub?.onAttemptSettled(active);
     recordCompletedAttempt(state, attempt);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
@@ -280,6 +283,7 @@ function handleSessionEvent(
       const request = event.request;
       if (request.status === "pending") active.requests.set(request.id, { ...request, status: "pending" });
       else active.requests.delete(request.id);
+      state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [...active.requests.values()] });
     }
   }
   if (!isTurnScopedEvent(event)) {
@@ -308,6 +312,7 @@ function handleSessionEvent(
           return;
         }
 
+        if (event.type !== "runtime_request.updated") state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
         if (event.type === "turn.started") {
           yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.startedAt ?? null);
           yield* Deferred.succeed(active.interruptReady, true);
@@ -448,6 +453,7 @@ function dispatchRun(
     );
 
     state.activeAttempts.set(attemptId, active);
+    state.options.liveHub?.onAttemptDispatched({ threadId: input.threadId, runId: input.runId, attemptId, providerId: active.providerId, startedAt: dispatchedAt });
 
     const startTurnResult = yield* Effect.exit(
       lease.runtime
@@ -723,15 +729,20 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
       const result = await Effect.runPromise(Effect.result(respondToRuntimeRequest(state, {
         threadId, attemptId: active.attemptId, response: { requestId, ...body },
       }).pipe(Effect.timeout("15 seconds"))), signal ? { signal } : undefined);
+      const removeRequest = () => {
+        if (active.requests.get(requestId) !== request) return;
+        active.requests.delete(requestId);
+        state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
+      };
       if (result._tag === "Failure") {
         const failureCode = "code" in result.failure ? result.failure.code : undefined;
         const gone = ["SESSION_NOT_FOUND", "SESSION_OWNER_MISMATCH", "codex.request_not_found"]
           .some(code => failureCode === `Runtime:ControlRejected:${code}`);
         if (!gone) throw new RuntimeError("Runtime:ResponseRejected");
-        if (active.requests.get(requestId) === request) active.requests.delete(requestId);
+        removeRequest();
         throw new RuntimeError("Runtime:RequestNotFound");
       }
-      if (active.requests.get(requestId) === request) active.requests.delete(requestId);
+      removeRequest();
     },
     readLiveHistory: state.sessionManager.readLiveHistory,
     dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),

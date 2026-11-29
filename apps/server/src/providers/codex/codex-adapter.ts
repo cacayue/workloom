@@ -78,7 +78,6 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportedRuntimeModes: [
     "read-only",
     "approval-required",
-    "auto-accept-edits",
     "auto",
     "full-access",
   ],

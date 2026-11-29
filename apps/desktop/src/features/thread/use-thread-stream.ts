@@ -1,0 +1,40 @@
+import { useEffect, useState } from "react";
+import { threadLiveStreamEventSchema, type ThreadLiveSnapshot } from "@workloom/contracts";
+
+export function useThreadStream(id: string | undefined, active: boolean, refresh: () => void) {
+  const [snapshot, set] = useState<ThreadLiveSnapshot | null>(null);
+  useEffect(() => {
+    if (!id || !active || typeof EventSource === "undefined") return;
+    const source = new EventSource(`/api/threads/${encodeURIComponent(id)}/stream`);
+    let opened = false;
+    source.onopen = () => { if (opened) refresh(); opened = true; };
+    source.onerror = () => set(null);
+    const receive = (frame: MessageEvent<string>) => {
+      let data: unknown;
+      try { data = JSON.parse(frame.data); } catch { return; }
+      const parsed = threadLiveStreamEventSchema.safeParse(data);
+      if (!parsed.success) return;
+      const event = parsed.data;
+      if (event.type === "live.snapshot") {
+        if (!event.snapshot || event.snapshot.threadId === id) set(event.snapshot);
+      } else if (event.type !== "live.heartbeat" && event.threadId === id) {
+        if (event.type === "live.terminal") refresh();
+        set(current => {
+          if (!current || current.threadId !== id) return current;
+          if (event.type === "live.request") return { ...current, pendingRequests: event.pendingRequests };
+          if (current.runId !== event.runId || current.attemptId !== event.attemptId) return current;
+          if (event.type === "live.terminal") return null;
+          if (event.type === "live.phase") return { ...current, phase: event.phase, startedAt: event.startedAt };
+          const messages = [...current.streamingMessages];
+          const index = messages.findIndex(m => m.messageId === event.message.messageId);
+          if (index < 0) messages.push(event.message);
+          else messages[index] = event.message;
+          return { ...current, streamingMessages: messages };
+        });
+      }
+    };
+    for (const type of ["live.snapshot", "live.phase", "live.request", "live.message", "live.terminal"]) source.addEventListener(type, receive);
+    return () => { source.close(); set(null); };
+  }, [id, active, refresh]);
+  return active && snapshot?.threadId === id ? snapshot : null;
+}

@@ -4,7 +4,7 @@ import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
 import { confirmReleaseBodySchema, confirmReleaseSuccessSchema, type ConfirmReleaseSuccess } from "./reconciliation.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { acceptSendResultSchema, commandReceiptSchema, sendCommandBodySchema, type AcceptSendResult } from "./send-command.ts";
+import { requestedPolicySchema, acceptSendResultSchema, commandReceiptSchema, sendCommandBodySchema, type AcceptSendResult } from "./send-command.ts";
 import {
   threadChangesPageSchema,
   threadSnapshotWithHistorySchema,
@@ -45,20 +45,21 @@ const threadBindingBodySchema = z.union([
   z.object({ projectId: z.null(), worktreeId: z.null() }),
 ]);
 const nonBlank = z.string().regex(/\S/);
-const launchBody = z.object({
+export const launchThreadBodySchema = z.object({
   commandId: nonBlank,
   threadId: nonBlank,
   binding: threadBindingBodySchema,
   prompt: nonBlank,
+  policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
 });
-const launchInput = z.object({ body: launchBody });
+const launchInput = z.object({ body: launchThreadBodySchema });
 const launchResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema, thread: threadSummarySchema }),
   z.object({ kind: z.literal("commandConflict") }),
 ]);
 export type ThreadBinding = DeepReadonly<z.infer<typeof threadBindingBodySchema>>;
-export type LaunchThreadBody = DeepReadonly<z.infer<typeof launchBody>>;
+export type LaunchThreadBody = DeepReadonly<z.infer<typeof launchThreadBodySchema>>;
 export type LaunchThreadResult = DeepReadonly<z.infer<typeof launchResult>>;
 const snapshotInput = z.object({ params, query: z.object({
   includeHistory: z.enum(["true", "false"]).exactOptional(),

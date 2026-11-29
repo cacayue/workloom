@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { threads } from "./api";
@@ -74,5 +74,5 @@ export function useConversationRead(id: string | undefined, active: boolean, onS
     };
   }, [id, active, onSnapshot, revision]);
 
-  return { snapshot, error, refresh: () => refresh(n => n + 1) };
+  return { snapshot, error, refresh: useCallback(() => refresh(n => n + 1), []) };
 }

@@ -3,11 +3,12 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt], selection);
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt], selection, policy);
 }
 
-export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined): string {
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"]): string {
+  if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");
@@ -22,8 +23,7 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 export function createSendMessageUseCase(deps: {
   hasPendingRequests?: (id: ThreadId) => boolean;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  resolveFirstExecutionContext: (command: SendCommandInput, checkout?: FirstExecutionContext["checkout"]) => FirstExecutionContext | Promise<FirstExecutionContext>;
-  prepareWorkspace?: (threadId: ThreadId) => Promise<{ checkedBinding: WorkspaceBinding; checkout: FirstExecutionContext["checkout"] }>;
+  prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
@@ -41,17 +41,9 @@ export function createSendMessageUseCase(deps: {
     };
     const existing = checkAdmission();
     if (existing) return existing;
-    let firstContext: FirstExecutionContext;
-    let checkedBinding: WorkspaceBinding | undefined;
+    let workspace: Awaited<ReturnType<typeof deps.prepare>>;
     try {
-      const workspace = await deps.prepareWorkspace?.(command.threadId);
-      checkedBinding = workspace?.checkedBinding;
-      firstContext = await deps.resolveFirstExecutionContext(command, workspace?.checkout);
-      const binding = checkedBinding?.binding;
-      if (workspace?.checkout && binding && binding.projectId !== null) {
-        firstContext = { ...firstContext, projectId: binding.projectId, worktreeId: binding.worktreeId, checkout: workspace.checkout,
-          policy: { ...firstContext.policy, cwd: workspace.checkout.root } };
-      }
+      workspace = await deps.prepare(command);
     } catch (error) {
       const concurrent = replay();
       if (concurrent) return concurrent;
@@ -59,6 +51,6 @@ export function createSendMessageUseCase(deps: {
     }
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
-    return deps.store.accept({ command, payloadFingerprint, firstContext, ...(checkedBinding && { checkedBinding }), at: deps.now() });
+    return deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
   };
 }

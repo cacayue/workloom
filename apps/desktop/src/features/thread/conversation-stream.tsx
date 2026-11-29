@@ -1,9 +1,9 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { ChevronRight } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Attempt, Run, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { Attempt, Run, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -33,8 +33,20 @@ function runElapsed(run: Run) {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-function RunRow({ run, attempts, stopping, needsReview }: {
-  run: Run; attempts: readonly Attempt[]; stopping: boolean; needsReview: boolean;
+const phases = { preparing: "准备中", thinking: "思考中", tool: "执行工具中", responding: "回复中", waiting_request: "等待确认" };
+
+function WorkingTime({ start }: { start: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
+  return <>已工作 {seconds >= 60 && `${Math.floor(seconds / 60)} 分 `}{seconds % 60} 秒 · </>;
+}
+
+function RunRow({ live, run, attempts, stopping, needsReview }: {
+  live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; needsReview: boolean;
 }) {
   const label = needsReview ? "待核对" : stopping ? "中断中" : runLabels[run.status];
   const elapsed = runElapsed(run);
@@ -43,7 +55,7 @@ function RunRow({ run, attempts, stopping, needsReview }: {
     <Collapsible.Root>
       <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left font-mono-code text-[11.5px] text-secondary hover:text-primary">
         <StatusDot tone={needsReview ? "amber" : run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
-        <span>{elapsed ? `Worked for ${elapsed} · ` : ""}{label}</span>
+        <span>{!needsReview && !elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}{elapsed ? `Worked for ${elapsed} · ` : ""}{live && !stopping && !needsReview && !elapsed ? phases[live.phase] : label}</span>
         <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
       <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
@@ -125,7 +137,8 @@ export function PendingConversationMessage({ runId, text }: { runId: string; tex
   return renderMessage({ instance: "", messageId: runId, role: "user", text });
 }
 
-export function ConversationStream({ snapshot, isStopping, pendingMessage }: {
+export function ConversationStream({ live, snapshot, isStopping, pendingMessage }: {
+  live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory;
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string } | undefined;
@@ -141,6 +154,7 @@ export function ConversationStream({ snapshot, isStopping, pendingMessage }: {
     if (attempt.native.kind !== "unobserved") runsByTurn.set(turnKey(attempt.instanceId, attempt.native.turnId), attempt.runId);
   }
 
+  for (const message of live?.streamingMessages ?? []) if (live) runsByTurn.set(turnKey(live.providerId, message.providerTurnId), live.runId);
   const messagesByRun = new Map<string, DisplayMessage[]>();
   const withoutRun: DisplayMessage[] = [];
   for (const entry of history ?? []) {
@@ -164,13 +178,21 @@ export function ConversationStream({ snapshot, isStopping, pendingMessage }: {
     ))}
     {withoutRun.map(renderMessage)}
     {runs.map(run => {
-      const messages = messagesByRun.get(run.id) ?? [];
+      const current = live?.runId === run.id ? live : null;
+      const messages = [...(messagesByRun.get(run.id) ?? [])];
+      for (const message of current?.streamingMessages ?? []) {
+        if (!current) continue;
+        const index = messages.findIndex(m => m.instance === current.providerId && m.role === "assistant" && m.messageId === message.messageId);
+        const item = { ...message, instance: current.providerId };
+        if (index < 0) messages.push(item);
+        else messages[index] = item;
+      }
       const firstReply = messages.findIndex(message => message.role === "assistant");
       const split = firstReply < 0 ? messages.length : firstReply;
       return <Fragment key={run.id}>
         {messages.slice(0, split).map(renderMessage)}
         {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
-        <RunRow run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
+        <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
           needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />
         {messages.slice(split).map(renderMessage)}
       </Fragment>;
