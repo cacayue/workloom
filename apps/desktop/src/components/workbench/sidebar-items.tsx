@@ -1,4 +1,5 @@
-import { Check, LoaderCircle, SquarePen, Terminal, Undo2, X } from "lucide-react";
+import { Check, CircleCheck, CircleDashed, Pin, PinOff, SquarePen, Terminal, Undo2, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import type { DraftSession } from "@/features/thread/draft-store";
 import { threadStatus, threadTitle, type ThreadContext } from "@/features/thread/thread-index";
@@ -7,6 +8,7 @@ import { StatusDot } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
+import type { RowKind } from "./sidebar-status";
 
 const relativeTime = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto", style: "narrow" });
 
@@ -18,10 +20,23 @@ function formatTime(value: string) {
   return relativeTime.format(-Math.floor(minutes / 1440), "day");
 }
 
-const rowActionStyle = "absolute opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+const rowActionStyle = "absolute pointer-events-none transition-opacity group-hover:pointer-events-auto group-focus-within:pointer-events-auto [@media(hover:none)]:pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
 
-function ThreadRightStatus({ thread, canSettle }: { thread: ThreadSummary; canSettle: boolean }) {
-  if (thread.block?.kind === "needsReconciliation") {
+function Shimmer({ title }: { title: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => node.style.setProperty("--visible-animation-state", entry.isIntersecting ? "running" : "paused"));
+    observer.observe(node.parentElement ?? node);
+    return () => observer.disconnect();
+  }, []);
+  return <span ref={ref} aria-hidden="true" className="sidebar-shimmer pointer-events-none absolute inset-0 overflow-hidden select-none text-primary"><span className="block truncate">{title}</span></span>;
+}
+
+function ThreadRightStatus({ thread, kind, canSettle }: { thread: ThreadSummary; kind: RowKind; canSettle: boolean }) {
+  if (kind === "unread") return <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-sage group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"><CircleCheck className="size-3" aria-hidden="true" />完成</span>;
+  if (kind === "attention") {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-amber">
         <StatusDot tone="amber" />
@@ -29,11 +44,11 @@ function ThreadRightStatus({ thread, canSettle }: { thread: ThreadSummary; canSe
       </span>
     );
   }
-  if (thread.block?.kind === "threadBusy") {
-    const running = thread.block.status === "running";
+  if (kind === "running" || kind === "queued") {
+    const running = kind === "running";
     return (
       <span className={cn("inline-flex shrink-0 items-center gap-1 text-[11px]", running ? "font-medium text-blue" : "text-secondary")}>
-        <LoaderCircle className="size-3 motion-safe:animate-spin" aria-hidden="true" />
+        <CircleDashed className="size-3 motion-safe:animate-spin" aria-hidden="true" />
         <span>{running ? "运行中" : "排队中"}</span>
       </span>
     );
@@ -101,11 +116,14 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function ThreadRow({ thread, context, active, showProject, settling, open, onSettle }: {
+export function ThreadRow({ thread, kind, context, active, showProject, pinned, onTogglePin, settling, open, onSettle }: {
   thread: ThreadSummary;
+  kind: RowKind;
   context: ThreadContext | undefined;
   active: boolean;
   showProject: boolean;
+  pinned: boolean;
+  onTogglePin: (id: string) => void;
   settling: boolean;
   open: (id: string) => void;
   onSettle: (id: string) => void;
@@ -113,6 +131,8 @@ export function ThreadRow({ thread, context, active, showProject, settling, open
   const title = threadTitle(thread);
   const project = context?.projectName ?? "无项目";
   const branch = context?.branch;
+  const pinLabel = pinned ? "取消钉选" : "钉选对话";
+  const PinIcon = pinned ? PinOff : Pin;
   const provider = thread.latestProvider;
   const status = threadStatus(thread);
   const contextLabel = showProject
@@ -124,19 +144,22 @@ export function ThreadRow({ thread, context, active, showProject, settling, open
       <button
         type="button"
         aria-current={active ? "true" : undefined}
-        aria-label={`${title} · ${status.label} · ${project}${provider ? ` · ${provider}` : ""}`}
+        aria-label={`${title} · ${kind === "unread" ? "完成" : status.label} · ${project}${provider ? ` · ${provider}` : ""}`}
         title={title}
         className="grid w-full grid-cols-[minmax(0,1fr)] gap-0.5 rounded-md px-2 py-1.5 text-left font-normal transition-colors hover:bg-hover aria-[current=true]:bg-active"
         onClick={() => open(thread.id)}
       >
         <span className="flex w-full items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[12.5px]/4.5 font-medium text-primary">
+          {pinned && <Pin className="size-3 shrink-0 text-muted" aria-hidden="true" />}
+          <span className={cn("relative min-w-0 flex-1 truncate text-[12.5px]/4.5 font-medium", !active && (kind === "running" || kind === "queued") ? "text-secondary" : "text-primary")}>
+            {!active && kind === "running" && <Shimmer title={title} />}
             {title}
           </span>
-          <ThreadRightStatus thread={thread} canSettle={!thread.block} />
+          <ThreadRightStatus kind={kind} thread={thread} canSettle={!thread.block} />
         </span>
         <span className="flex w-full min-w-0 items-center justify-between gap-2 text-[11px]/4 text-muted">
-          <span className="min-w-0 truncate font-mono-code text-[10.5px]/4" title={contextLabel}>
+          {pinned && <ProjectBadge projectId={thread.projectId} name={project} compact />}
+          <span className="min-w-0 flex-1 truncate font-mono-code text-[10.5px]/4" title={contextLabel}>
             {contextLabel}
           </span>
           {provider && (
@@ -147,19 +170,26 @@ export function ThreadRow({ thread, context, active, showProject, settling, open
           )}
         </span>
       </button>
-      {!thread.block && (
-        <Tooltip content="收尾会话" side="right">
-          <Button
-            size="iconSm"
-            aria-label="收尾会话"
-            disabled={settling}
-            className={cn(rowActionStyle, "top-1 right-1 size-5 text-muted hover:text-primary")}
-            onClick={() => onSettle(thread.id)}
-          >
-            <Check className="size-3" aria-hidden="true" />
+      <div className={cn(rowActionStyle, "top-1 right-1 flex items-center gap-0.5 rounded-sm bg-hover/90 pl-0.5")}>
+        <Tooltip content={pinLabel} side="right">
+          <Button size="iconSm" aria-label={pinLabel} className="size-5 text-muted hover:text-primary" onClick={() => onTogglePin(thread.id)}>
+            <PinIcon className="size-3" aria-hidden="true" />
           </Button>
         </Tooltip>
-      )}
+        {!thread.block && (
+          <Tooltip content="收尾会话" side="right">
+            <Button
+              size="iconSm"
+              aria-label="收尾会话"
+              disabled={settling}
+              className="size-5 text-muted hover:text-primary"
+              onClick={() => onSettle(thread.id)}
+            >
+              <Check className="size-3" aria-hidden="true" />
+            </Button>
+          </Tooltip>
+        )}
+      </div>
     </div>
   );
 }

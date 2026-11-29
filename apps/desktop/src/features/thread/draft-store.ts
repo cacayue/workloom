@@ -60,7 +60,7 @@ export function draftTitle(draft: DraftSession | undefined) {
 }
 const scopeKey = ({ projectId }: ThreadBinding) => projectId ? "project:" + projectId : "__general__";
 
-export function reusableDraft(draft: DraftSession) {
+function reusableDraft(draft: DraftSession) {
   return draft.phase === "editing" && !draft.pending && !draftHasUserContent(draft);
 }
 
