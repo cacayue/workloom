@@ -76,7 +76,7 @@ D 须保持既有键名：`workloom-theme`、`workloom:draft-sessions:v1`、`wor
 ## 4. 坐标与证据
 
 - 提案与审计基线：[issue-90/proposal.md](../../../work-items/issue-90/proposal.md)
-- 并行基线与架构决策：[#92 PLAN.md](../2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) · [ADR 0009](../../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) · [ADR 0010](../../../decisions/0010-provider-policy-live-stream-and-host-instructions.md) · [ADR 0011](../../../decisions/0011-conversation-timeline-hot-switch-and-attachments.md)
+- 并行基线与架构决策：[#92 PLAN.md](../../archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) · [ADR 0009](../../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) · [ADR 0010](../../../decisions/0010-provider-policy-live-stream-and-host-instructions.md) · [ADR 0011](../../../decisions/0011-conversation-timeline-hot-switch-and-attachments.md)
 - 延后事项账本：[TODOS.md](../../../../TODOS.md)
 
 - [codex-adapter.ts](../../../../apps/server/src/providers/codex/codex-adapter.ts)

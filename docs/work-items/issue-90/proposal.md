@@ -70,11 +70,11 @@
    - [2026-11-23-contracts-pure-ts-and-package-boundaries.md:19-43](../../../docs/lessons/engineering/2026-11-23-contracts-pure-ts-and-package-boundaries.md#L19-L43) 仍宣称 `contracts`“全面零运行时”，未标明已被 [ADR 0009:6](../../../docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md#L6)（受控引入 `zod` + `@orpc/contract`）修订。下一位检索 `docs/lessons/` 的 Agent 极易被旧结论误导。
    - 产品目标设计 [07-knowledge-memory.md:15-25](../../../docs/architecture/07-knowledge-memory.md#L15-L25) 已设计了可见性/效力分离、工作笔记晋升与退役屏蔽，但仍缺**“当底层依赖或契约变更时，如何触发旧经验退出默认召回”**的信号设计。
 3. **`.agents/skills/` 5 类高风险指令冲突（且手改上游 `SKILL.md` 会被 [sync-skills.mjs:149-168](../../../scripts/sync-skills.mjs#L149-L168) 覆盖）**
-   - [darwin-skill/SKILL.md:512-519](../../../.agents/skills/skill-maintenance/darwin-skill/SKILL.md#L512-L519)：只读质量评估也会写 `.last-update-check`，优化模式自动建分支并提交；
+   - [darwin-skill/SKILL.md:512-519](../../../SourceProject/skills/quarantined/darwin-skill/SKILL.md#L512-L519)（#119 已隔离至只读参考副本）：只读质量评估也会写 `.last-update-check`，优化模式自动建分支并提交；
    - [research/SKILL.md:3-12](../../../.agents/skills/thinking-and-planning/research/SKILL.md#L3-L12)：要求后台派发 Agent 并将调研直接写入仓库；
    - [to-spec/SKILL.md:17-19](../../../.agents/skills/thinking-and-planning/to-spec/SKILL.md#L17-L19) / [to-tickets/SKILL.md:58-63](../../../.agents/skills/thinking-and-planning/to-tickets/SKILL.md#L58-L63)：要求直接建单、打标签或写 `.scratch/`；
    - [diagnosing-bugs/SKILL.md:114-125](../../../.agents/skills/quality-and-rigor/diagnosing-bugs/SKILL.md#L114-L125) / [correct/SKILL.md:19-30](../../../.agents/skills/quality-and-rigor/correct/SKILL.md#L19-L30)：未核对写测试授权即要求补/删测试并改规则文件；
-   - [arming-thought/SKILL.md:41-43](../../../.agents/skills/thinking-and-planning/arming-thought/SKILL.md#L41-L43)：错误地将用户指示排在宿主系统与安全约束之前。
+   - [arming-thought/SKILL.md:41-43](../../../SourceProject/skills/quarantined/arming-thought/SKILL.md#L41-L43)（#119 已隔离至只读参考副本）：错误地将用户指示排在宿主系统与安全约束之前。
 
 ---
 

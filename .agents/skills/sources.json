@@ -178,10 +178,6 @@
     "license": "MIT",
     "mappings": [
       {
-        "from": "skills/arming-thought",
-        "to": "thinking-and-planning/arming-thought"
-      },
-      {
         "from": "skills/contradiction-analysis",
         "to": "thinking-and-planning/contradiction-analysis"
       },
@@ -192,18 +188,6 @@
       {
         "from": "skills/overall-planning",
         "to": "thinking-and-planning/overall-planning"
-      }
-    ]
-  },
-  {
-    "id": "darwin-skill",
-    "repo": "https://github.com/alchaincyf/darwin-skill",
-    "ref": "8a8b66258e3c45d6ae4aea39719468c6428fcb0a",
-    "license": "MIT",
-    "mappings": [
-      {
-        "from": ".",
-        "to": "skill-maintenance/darwin-skill"
       }
     ]
   },
