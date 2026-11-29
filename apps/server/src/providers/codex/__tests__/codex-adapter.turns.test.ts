@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 
 import {
+  WIRE_TS_MS,
   collectEventsUntil,
   makeFakeCodexHarness,
   makeOpenInput,
@@ -214,6 +215,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
+          completedAtMs: WIRE_TS_MS,
           item: { id: "msg-1", type: "agentMessage", text: "Hello, world! Final." },
         },
       });
@@ -255,7 +257,15 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "cmd-1", type: "commandExecution", command: "ls -la", status: "inProgress" },
+          startedAtMs: WIRE_TS_MS,
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            command: "ls -la",
+            cwd: "/tmp/workloom-test",
+            commandActions: [],
+            status: "inProgress",
+          },
         },
       });
       yield* harness.sendJsonl({
@@ -263,7 +273,15 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "cmd-1", type: "commandExecution", command: "ls -la", status: "declined" },
+          completedAtMs: WIRE_TS_MS,
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            command: "ls -la",
+            cwd: "/tmp/workloom-test",
+            commandActions: [],
+            status: "declined",
+          },
         },
       });
       yield* harness.sendJsonl({
@@ -271,7 +289,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "fc-1", type: "fileChange", status: "completed" },
+          completedAtMs: WIRE_TS_MS,
+          item: { id: "fc-1", type: "fileChange", changes: [], status: "completed" },
         },
       });
       yield* harness.sendJsonl({
@@ -279,7 +298,15 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "mcp-1", type: "mcpToolCall", tool: "search_docs", status: "failed" },
+          completedAtMs: WIRE_TS_MS,
+          item: {
+            id: "mcp-1",
+            type: "mcpToolCall",
+            server: "docs",
+            tool: "search_docs",
+            arguments: {},
+            status: "failed",
+          },
         },
       });
       yield* harness.sendJsonl({
@@ -398,8 +425,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
     {
       codexStatus: "failed",
       expectedStatus: "failed",
-      codexError: { message: "boom", codexErrorInfo: "rate_limited" },
-      expectedError: { message: "boom", code: "rate_limited" },
+      codexError: { message: "boom", codexErrorInfo: "usageLimitExceeded" },
+      expectedError: { message: "boom", code: "usageLimitExceeded" },
     },
     {
       codexStatus: "interrupted",
@@ -580,7 +607,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
           threadId: provThreadId,
           turnId: provTurnId,
           willRetry: false,
-          error: { message: "fatal failure", codexErrorInfo: "context_exceeded" },
+          error: { message: "fatal failure", codexErrorInfo: "contextWindowExceeded" },
         },
       });
 
@@ -596,7 +623,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
       if (terminal.status === "failed") {
         expect(terminal.error).toStrictEqual({
           message: "fatal failure",
-          code: "context_exceeded",
+          code: "contextWindowExceeded",
         });
       }
     }),

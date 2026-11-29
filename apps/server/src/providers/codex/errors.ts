@@ -4,6 +4,9 @@ import type { JsonRpcError } from "./protocol.ts";
 export const CodexAppServerProtocolOperation = Schema.Literals([
   "encode-wire-message",
   "decode-wire-message",
+  "decode-response-payload",
+  "decode-request-payload",
+  "decode-notification-payload",
   "route-wire-message",
   "read-input-stream",
   "write-output-stream",

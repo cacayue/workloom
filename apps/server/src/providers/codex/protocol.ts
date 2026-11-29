@@ -1,4 +1,9 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { CodexAppServerProtocolError } from "./errors.ts";
 import {
+  CLIENT_REQUEST_RESPONSES,
   SERVER_NOTIFICATION_PARAMS,
   SERVER_REQUEST_PARAMS,
   type ClientNotificationMethod,
@@ -75,11 +80,20 @@ export function isIncomingNotification(value: unknown): value is JsonRpcIncoming
   return isObject(value) && typeof value.method === "string" && !("id" in value);
 }
 
+// Protocol decision: a JSON-RPC response frame must carry exclusively one of `result`
+// (own property, value !== undefined) or a valid `error` object. Frames omitting both
+// (or carrying both) fail this guard and terminate the wire stream via `route-wire-message`
+// rather than resolving a pending request with `undefined`.
 export function isIncomingResponse(value: unknown): value is JsonRpcIncomingResponse {
   if (!isObject(value) || !isJsonRpcId(value.id) || "method" in value) {
     return false;
   }
-  return value.error === undefined || isJsonRpcError(value.error);
+  const hasResult = Object.hasOwn(value, "result") && value.result !== undefined;
+  const hasError = Object.hasOwn(value, "error") && value.error !== undefined;
+  if (hasResult === hasError) {
+    return false;
+  }
+  return !hasError || isJsonRpcError(value.error);
 }
 
 // ============================================================================
@@ -170,4 +184,97 @@ export function toServerNotification(raw: JsonRpcIncomingNotification): CodexSer
     params: raw.params,
     unknown: true,
   };
+}
+
+// ============================================================================
+// 4. 已知方法载荷运行时解码（复用 `_generated/meta.gen.ts` 方法表）
+// ============================================================================
+
+const decodePayloadWithSchema = (
+  schema: Schema.Top,
+  raw: unknown,
+  context: {
+    readonly operation:
+      | "decode-response-payload"
+      | "decode-request-payload"
+      | "decode-notification-payload";
+    readonly method: string;
+    readonly requestId?: string;
+  },
+): Effect.Effect<unknown, CodexAppServerProtocolError> =>
+  Schema.decodeUnknownEffect(schema as Schema.Codec<unknown, unknown>)(raw).pipe(
+    Effect.mapError(
+      (cause) =>
+        new CodexAppServerProtocolError({
+          operation: context.operation,
+          method: context.method,
+          ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
+          cause,
+        }),
+    ),
+  );
+
+export function decodeClientRequestResponse<M extends ClientRequestMethod>(
+  method: M,
+  raw: unknown,
+  requestId?: string,
+): Effect.Effect<ClientRequestResponsesByMethod[M], CodexAppServerProtocolError> {
+  return decodePayloadWithSchema(CLIENT_REQUEST_RESPONSES[method], raw, {
+    operation: "decode-response-payload",
+    method,
+    ...(requestId === undefined ? {} : { requestId }),
+  }) as Effect.Effect<ClientRequestResponsesByMethod[M], CodexAppServerProtocolError>;
+}
+
+export function decodeServerRequest(
+  raw: JsonRpcIncomingRequest,
+): Effect.Effect<CodexServerRequest, CodexAppServerProtocolError> {
+  if (!Object.hasOwn(SERVER_REQUEST_PARAMS, raw.method)) {
+    return Effect.succeed({
+      id: raw.id,
+      method: raw.method,
+      params: raw.params,
+      unknown: true,
+    });
+  }
+  const method = raw.method as ServerRequestMethod;
+  return decodePayloadWithSchema(SERVER_REQUEST_PARAMS[method], raw.params, {
+    operation: "decode-request-payload",
+    method,
+    requestId: String(raw.id),
+  }).pipe(
+    Effect.map(
+      (params) =>
+        ({
+          id: raw.id,
+          method,
+          params,
+        }) as CodexKnownServerRequest,
+    ),
+  );
+}
+
+export function decodeServerNotification(
+  raw: JsonRpcIncomingNotification,
+): Effect.Effect<CodexServerNotification, CodexAppServerProtocolError> {
+  if (!Object.hasOwn(SERVER_NOTIFICATION_PARAMS, raw.method)) {
+    return Effect.succeed({
+      method: raw.method,
+      params: raw.params,
+      unknown: true,
+    });
+  }
+  const method = raw.method as ServerNotificationMethod;
+  return decodePayloadWithSchema(SERVER_NOTIFICATION_PARAMS[method], raw.params, {
+    operation: "decode-notification-payload",
+    method,
+  }).pipe(
+    Effect.map(
+      (params) =>
+        ({
+          method,
+          params,
+        }) as CodexKnownServerNotification,
+    ),
+  );
 }

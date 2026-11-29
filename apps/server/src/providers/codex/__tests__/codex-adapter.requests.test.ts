@@ -5,6 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 
 import {
+  WIRE_TS_MS,
   collectEventsUntil,
   makeFakeCodexHarness,
   openReadySession,
@@ -84,12 +85,14 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
                   turnId: provTurnId,
                   itemId: "cmd-1",
                   command: "rm -rf build",
+                  startedAtMs: WIRE_TS_MS,
                 }
               : {
                   threadId: provThreadId,
                   turnId: provTurnId,
                   itemId: "fc-1",
                   grantRoot: "/workspace",
+                  startedAtMs: WIRE_TS_MS,
                 },
         });
 
@@ -161,6 +164,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           turnId: "unmatched-turn",
           itemId: "fc-1",
           grantRoot: "/workspace",
+          startedAtMs: WIRE_TS_MS,
         },
       });
 
@@ -235,6 +239,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           threadId: provThreadId,
           turnId: provTurnId,
           itemId: "ui-1",
+          isBlocking: true,
           questions: [
             { id: "q1", header: "Target", question: "Pick env?" },
             { id: "q2", header: "Confirm", question: "Proceed?" },
@@ -332,6 +337,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             turnId: provTurnId,
             itemId: "cmd-1",
             command: "rm -rf build",
+            startedAtMs: WIRE_TS_MS,
           },
         });
         yield* harness.sendJsonl({
@@ -341,6 +347,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             threadId: provThreadId,
             turnId: provTurnId,
             itemId: "ui-1",
+            isBlocking: true,
             questions: [{ id: "q1", header: "Target", question: "Pick env?" }],
           },
         });
@@ -431,6 +438,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             turnId: provTurnId,
             itemId: "cmd-race-1",
             command: "echo 1",
+            startedAtMs: WIRE_TS_MS,
           },
         });
         yield* harness.sendJsonl({
@@ -441,11 +449,11 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             turnId: provTurnId,
             itemId: "cmd-dup-remote",
             command: "echo 2",
+            startedAtMs: WIRE_TS_MS,
           },
         });
 
         // Wait until both pending requests are registered before racing resolutions.
-        assert(runtime.subscribeEvents !== undefined);
         const sub = yield* runtime.subscribeEvents();
         yield* harness.sendJsonl({
           id: "req-sync-check",
@@ -455,6 +463,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             turnId: provTurnId,
             itemId: "cmd-sync-check",
             command: "echo sync",
+            startedAtMs: WIRE_TS_MS,
           },
         });
         yield* withLiveTimeout(
@@ -501,6 +510,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             turnId: provTurnId,
             itemId: "cmd-fence",
             command: "echo fence",
+            startedAtMs: WIRE_TS_MS,
           },
         });
 
@@ -570,6 +580,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
             turnId: provTurnId,
             itemId: "cmd-fail",
             command: "echo fail",
+            startedAtMs: WIRE_TS_MS,
           },
         });
         yield* withLiveTimeout(Fiber.join(pendingFiber), "pending before exit");
