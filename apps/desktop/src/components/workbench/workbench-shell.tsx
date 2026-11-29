@@ -31,14 +31,14 @@ function useProviderSignal() {
   return { tone: "muted", label: "正在读取 Provider 状态" } as const;
 }
 
-function IconRail({ running, returnToConversation }: {
+function IconRail({ running, openDiagnostics, returnToConversation }: {
   running: boolean;
+  openDiagnostics: (button: HTMLButtonElement) => void;
   returnToConversation: () => void;
 }) {
   const diagnostics = useProviderSignal();
   const theme = useUiStore(s => s.theme);
   const toggleTheme = useUiStore(s => s.toggleTheme);
-  const openSurface = useUiStore(s => s.setRightSurfaceOpen);
   const settingsOpen = useUiStore(s => s.settingsOpen);
   const setSettingsOpen = useUiStore(s => s.setSettingsOpen);
   const themeLabel = theme === "dark" ? "切换到 T3 Light" : "切换到 Orca Dark";
@@ -63,7 +63,7 @@ function IconRail({ running, returnToConversation }: {
       </Tooltip>
       <div className="mt-auto flex flex-col gap-1">
         <Tooltip content={`Provider 诊断 · ${diagnostics.label}`}>
-          <Button size="icon" aria-label="Provider 诊断" className="relative" onClick={() => openSurface(true)}>
+          <Button size="icon" aria-label="Provider 诊断" className="relative" onClick={event => openDiagnostics(event.currentTarget)}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
           </Button>
@@ -180,12 +180,25 @@ export function WorkbenchShell() {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
   }, []);
+  const railOpener = useRef<HTMLButtonElement | null>(null);
+  const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
+  useLayoutEffect(() => {
+    if (!surfaceOpen) railOpener.current = null;
+  }, [surfaceOpen]);
+  function openDiagnostics(button: HTMLButtonElement) {
+    if (!surfaceOpen) railOpener.current = button;
+    useUiStore.getState().setRightSurfaceOpen(true);
+  }
+  const restoreSurfaceFocus = useCallback(() => {
+    const target = railOpener.current;
+    (target?.isConnected ? target : document.getElementById("right-surface-toggle"))?.focus();
+  }, []);
   const toggleSurface = useCallback(() => {
     if (document.getElementById("right-surface")?.contains(document.activeElement)) {
-      document.getElementById("right-surface-toggle")?.focus();
+      restoreSurfaceFocus();
     }
     toggleRightSurface();
-  }, [toggleRightSurface]);
+  }, [toggleRightSurface, restoreSurfaceFocus]);
 
   const focusActiveComposer = useCallback(() => {
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main textarea')?.focus());
@@ -279,7 +292,7 @@ export function WorkbenchShell() {
   return (
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">跳至消息输入框</a>
-      <div className="flex" inert={drawerOpen}><IconRail running={running} returnToConversation={returnToConversation} /></div>
+      <div className="flex" inert={drawerOpen}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
       <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
         <WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
@@ -308,7 +321,7 @@ export function WorkbenchShell() {
                   onSendAccepted={index.refreshList} onPromoted={index.recordPromotion} onDraftsRemoved={removeDraftTabs}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />}
           </main>
-          <RightSurface providerId={providerId} selectProvider={setProviderId} />
+          <RightSurface restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
         </div>
       </div>
       <SettingsDialog />

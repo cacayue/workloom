@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { ProviderDetailSurface } from "@/features/providers/provider-detail-surface";
 import { ProvidersView } from "@/features/providers/providers-view";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -10,17 +11,29 @@ import { ResizeHandle } from "./resize-handle";
 import { X } from "lucide-react";
 import { HostOverview } from "./host-overview";
 
-export function RightSurface({ providerId, selectProvider }: {
+export function RightSurface({ providerId, selectProvider, restoreFocus }: {
+  restoreFocus: () => void;
   providerId: string | null;
   selectProvider: (id: string | null) => void;
 }) {
   const open = useUiStore(s => s.rightSurfaceOpen);
-  return open ? <SurfaceContent providerId={providerId} selectProvider={selectProvider} /> : null;
+  return open ? <SurfaceContent restoreFocus={restoreFocus} providerId={providerId} selectProvider={selectProvider} /> : null;
 }
 
-function SurfaceContent({ providerId, selectProvider }: Parameters<typeof RightSurface>[0]) {
+function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters<typeof RightSurface>[0]) {
   const { data } = useQuery(providersQueryOptions());
   const selectedProvider = data?.providers.find(provider => provider.instanceId === providerId);
+  const lastDetail = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (selectedProvider) {
+      lastDetail.current = selectedProvider.instanceId;
+    } else if (lastDetail.current !== null) {
+      (document.getElementById(`provider-card-${lastDetail.current}`) ??
+        document.getElementById("provider-list-heading"))?.focus();
+      lastDetail.current = null;
+      if (providerId !== null) selectProvider(null);
+    }
+  }, [selectedProvider, providerId, selectProvider]);
   const width = useUiStore(s => s.rightSurfaceWidth);
   const close = useUiStore(s => s.setRightSurfaceOpen);
 
@@ -37,8 +50,8 @@ function SurfaceContent({ providerId, selectProvider }: Parameters<typeof RightS
         <Kbd>⌘\</Kbd>
         <Tooltip content="关闭面板" side="bottom">
           <Button size="iconSm" aria-label="关闭面板" onClick={() => {
+            restoreFocus();
             close(false);
-            document.getElementById("right-surface-toggle")?.focus();
           }}>
             <X aria-hidden="true" />
           </Button>
