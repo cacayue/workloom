@@ -18,9 +18,8 @@ updated_at: 2026-11-29
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 2 · 归档 18
+计划：活动 1 · 归档 19
 
-- [#102](docs/dev-plan/active/2026-11-29-issue-102-anti-slop-execution/PLAN.md) · planned / pending
 - [#91](docs/dev-plan/active/2026-11-29-issue-91-desktop-a11y-governance/PLAN.md) · not-started / pending-e2e
 
 ## M1.3: 对话核心硬化与实时交互闭环
@@ -49,13 +48,13 @@ updated_at: 2026-11-29
 
 - [#24](https://github.com/cacayue/workloom/issues/24) 更新根 AGENTS.md 的沟通、推进与代码准则
 - [#41](https://github.com/cacayue/workloom/issues/41) [Task] 建立重构量化质量指标脚本与工程约束
-- [#102](https://github.com/cacayue/workloom/issues/102) [Task][Governance] Workloom 反 AI Slop 治理分阶段实施计划（P0–P2 统一执行入口）
 - [#104](https://github.com/cacayue/workloom/issues/104) [Task][Desktop] 双主题文字与半透明状态徽章对比度达标（= 4.5:1）
 - [#105](https://github.com/cacayue/workloom/issues/105) [Task][Desktop] 仅用键盘定位消息输入框、切换上下文并在 320px 下发送
+- [#106](https://github.com/cacayue/workloom/issues/106) [Task][Desktop] 侧栏导航、窄屏抽屉隔离、24px 热区与会话视图标题层级
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：17
+Governance 开放事项：16
 
 ### 治理主题索引
 

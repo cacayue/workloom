@@ -3,13 +3,13 @@ type: dev-plan
 issue: 102
 milestone: Governance
 track: foundation
-code_status: planned
-verify_status: pending
-prs: []
+code_status: merged
+verify_status: verified
+prs: [122, 132, 133, 134, 135, 136]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 反 AI Slop 分阶段治理
-status: active
+status: archived
 ---
 
 # #102 反 AI Slop 五票施工计划

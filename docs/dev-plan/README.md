@@ -10,6 +10,7 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#102 反 AI Slop 分阶段治理（P0–P2 五票执行）](archive/2026-11-29-issue-102-anti-slop-execution/PLAN.md)
 - [#114 参考 UE Public Roadmap 重构路线图视图并重校准 M1.3–M1.5 研发周期](archive/2026-11-29-issue-114-roadmap-ue-refactor/PLAN.md)
 - [#110 桌面端会话展示对齐 T3 体验规范](archive/2026-11-29-issue-110-thread-ui-t3-alignment/PLAN.md)
 - [#92 P0 对话底债清零与 M1.4 对话体验跃升规划](archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)
