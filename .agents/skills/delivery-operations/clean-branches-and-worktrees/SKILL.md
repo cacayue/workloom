@@ -5,6 +5,9 @@ description: Safely clean local git branches and worktree metadata after feature
 
 # Clean Branches and Worktrees
 
+先运行 `pnpm delivery sync --cleanup --dry-run`，获清理授权后才去掉 `--dry-run`。以下手工步骤用于异常排查。
+
+
 ## Overview
 
 Perform a conservative git hygiene pass after work has already been merged. Prefer deleting only merged local branches and invalid worktree references, and fail closed whenever branch state or worktree state is ambiguous.
@@ -25,7 +28,7 @@ Choose the smallest matching cleanup mode:
 - `worktree-only`
   Use when the user says `清理 worktree`, `移除工作区`, or wants obsolete worktree directories removed but does not ask for broader branch cleanup.
 - `merged-branches-only`
-  Use when the user asks to clean merged local branches, especially `wt/*` or other short-lived feature branches.
+  Use when the user asks to clean merged local branches, especially `feat/issue-*` or other short-lived feature branches.
 - `safe-closeout`
   Use when the user wants a conservative repository hygiene pass after merge or push. Combine merged branch cleanup with stale worktree metadata cleanup.
 
@@ -60,8 +63,8 @@ git branch --no-merged
 If the cleanup is scoped to a base branch, also run:
 
 ```powershell
-git branch --merged <target-branch> --list 'wt/*'
-git branch --no-merged <target-branch> --list 'wt/*'
+git branch --merged <target-branch> --list 'feat/issue-*'
+git branch --no-merged <target-branch> --list 'feat/issue-*'
 ```
 
 If worktree metadata cleanup is in scope, preview all candidates:
@@ -81,7 +84,7 @@ Apply these filters:
 
 When cleaning temporary execution branches, prefer patterns such as:
 
-- `wt/*`
+- `feat/issue-*`
 - short-lived task or story branches created for worktrees
 - explicitly named temporary cleanup branches already merged into the target branch
 
@@ -124,7 +127,7 @@ Always finish with:
 
 ```powershell
 git status --short --branch
-git branch --list 'wt/*'
+git branch --list 'feat/issue-*'
 git worktree list --porcelain
 ```
 
@@ -141,13 +144,13 @@ If nothing is safe to delete, say so explicitly and report the blocking evidence
 
 ## Common Cases
 
-### Clean only merged `wt/*` branches
+### Clean only merged `feat/issue-*` branches
 
 Use:
 
 ```powershell
-git branch --merged <target-branch> --list 'wt/*'
-git branch --no-merged <target-branch> --list 'wt/*'
+git branch --merged <target-branch> --list 'feat/issue-*'
+git branch --no-merged <target-branch> --list 'feat/issue-*'
 ```
 
 Delete only the branches from the first command.

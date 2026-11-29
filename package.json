@@ -4,6 +4,8 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "flow": "node scripts/flow-context.mjs",
+    "delivery": "node scripts/delivery.mjs",
+    "worktree:setup": "pnpm install --frozen-lockfile --prefer-offline && pnpm run prepare",
     "check:fast": "node scripts/check-fast.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "dev": "node scripts/dev.mjs",

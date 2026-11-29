@@ -25,7 +25,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 ## 3. 两条红线门禁（高于一切下游 Skill）
 
-1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；除上述直修外，任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权，见 [根 AGENTS](../../../AGENTS.md)。
+1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；除上述直修外，任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权；Track B 先运行 `pnpm delivery start` 进入独立工作树，再写 ADR、计划或代码，禁止在主仓切分支，见 [根 AGENTS](../../../AGENTS.md)。
 2. **默认不写测试**：按[测试编写边界](../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)，默认走 4A，只运行已有验证并如实汇报。仅当任务合同或用户本轮明确授权写测试，才进入 4B。运行已有测试不授予新增、修改或删除测试文件的权限。
 
 ## 4. 意图判定与 Skill 组合纪律

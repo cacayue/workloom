@@ -42,8 +42,17 @@ Issue 正文维护当前任务合同和进度。Issue 评论保留决定及审�
 
 ## 选择 worktree
 
+Track B 即使只有一个线程，流 1 的 ADR、计划落盘和流 3 的编码也必须在独立工作树中。先绑定 Issue，再运行 `pnpm delivery start --issue <N> --slug <slug> --json`。分支统一为 `<type>/issue-<N>-<slug>`：type 限 feat、fix、docs、refactor、chore、test；单号为正整数；slug 用小写英文或数字组成，用单连字符分词，长 2–48。标签不能唯一确定类型时传 `--type`。同单复用既有分支，多条时先解决冲突。
+
+| 宿主 | 如何接手 start 结果 |
+| --- | --- |
+| T3 Code | 使用已绑定工作树或原生 worktree handoff；PR 用原生创建、监听和合并。 |
+| Claude Code | 用 EnterWorktree 接入目标分支；已有路径直接复用。 |
+| Codex CLI / 终端 | 复用 existingWorktree；新建才用 start --exec。无原生 PR 操作用 pr --exec。 |
+| Workloom Host | 有绑定能力时消费 branch/base/head，否则使用 CLI；不假定宿主已实现绑定。 |
+
 1. 优先复用任务已分配的 worktree。核对路径、分支、HEAD、归属和未提交差量。
-2. 仅在任务需要隔离且获得授权时创建 worktree。创建前回读 Issue。
+2. Track B 写入（含流 1 文档落盘与流 3 编码）须先经 `pnpm delivery start` 绑定或迁入独立 worktree，禁止在主工作区原地切切片分支。创建前回读 Issue。
 3. 从任务合同确认目标仓库、起点和目录。缺少必要信息时暂停创建。
 4. 宿主管理工作区时，使用宿主入口。不要另建未绑定到宿主的 checkout。
 5. 使用仓库内目录时，先确认目标路径已被忽略。不要为创建 worktree 顺手修改忽略规则。
@@ -61,6 +70,8 @@ Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使
 ## 提交与回写
 
 完成可解释、可检查的语义变更即 commit。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
+
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。
 
 commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
 

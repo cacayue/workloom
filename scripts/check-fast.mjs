@@ -34,6 +34,7 @@ if(c.fullTypecheck) run('typecheck',['run','typecheck'],'typescript-erasable-esm
 else for(const p of c.cascadePackages) run('typecheck',['--filter',p.name,'run','typecheck'],'typescript-erasable-esm')
 if(c.topologyChanged) run('knip',['run','check:knip'],'staged-slice-and-knip')
 if(c.files.some(f=>f.startsWith('.agents/skills/workloom/guidance/')||f==='scripts/workloom-guidance.mjs')) run('guidance',['guidance','validate'],'branch-and-fast-verify')
+if(c.files.some(f=>f.startsWith("scripts/")&&f.endsWith(".mjs"))) run("scripts",["exec","vitest","run","--project","scripts"],"deterministic-tests")
 for(const p of c.testTargets) run('test',['--filter',p.name,'exec','vitest','related',...p.files,'--run','--passWithNoTests'],'deterministic-tests')
 const note=c.directPackages.some(p=>p.dir.startsWith('packages/'))?'；共享包变更提 PR 前须补跑 pnpm test':''
 console.log('OK check:fast ['+(c.directPackages.map(p=>p.name).join(',')||'none')+': '+[...steps].join(',')+'] '+elapsed()+note)
