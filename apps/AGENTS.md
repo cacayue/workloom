@@ -1,6 +1,6 @@
 # 应用源码
 
-新增或调整桌面端组件时，按[桌面端组件开发与样式归属](../ui-design/DESIGN.md#65-桌面端组件开发与样式归属)确定组件位置、样式变体与主题变量的维护位置。
+新增或调整桌面端组件时，按[桌面端组件开发与样式归属](../ui-design/DESIGN.md#65-桌面端组件开发与样式归属)确定组件位置、样式变体与主题变量的维护位置；涉及交互控件、色彩或焦点时，先读[桌面无障碍指引](../.agents/skills/workloom/guidance/framework/desktop-accessibility.md)（`pnpm guidance retrieve desktop-accessibility`）。
 
 Server 位于 server/，仅监听回环地址。修改后从仓库根目录运行 `pnpm run check`（约定、Lint、Knip、类型检查与构建）和 `pnpm test`（全仓 Vitest 套件）；dist/ 为构建产物，不提交。
 
