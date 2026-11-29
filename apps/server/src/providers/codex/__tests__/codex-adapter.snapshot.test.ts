@@ -78,9 +78,10 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
         });
 
         const runtime = yield* openReadySession(harness);
+        const sub = yield* runtime.subscribeEvents();
 
         const twoPendingFiber = yield* collectEventsUntil(
-          runtime.events,
+          sub.events,
           (items) => items.filter((e) => e.type === "runtime_request.updated").length === 2,
         ).pipe(Effect.forkChild);
 
@@ -184,11 +185,13 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
         );
 
         const sub1FirstFiber = yield* sub1.events.pipe(
+          Stream.filter((e) => e.type !== "session.updated"),
           Stream.take(1),
           Stream.runCollect,
           Effect.forkChild,
         );
         const sub2TwoFiber = yield* sub2.events.pipe(
+          Stream.filter((e) => e.type !== "session.updated"),
           Stream.take(2),
           Stream.runCollect,
           Effect.forkChild,

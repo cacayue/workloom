@@ -64,7 +64,8 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           },
         );
 
-        const pendingFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const pendingFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some(
             (e) =>
               e.type === "runtime_request.updated" &&
@@ -110,7 +111,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         expect(pendingEvent.request.kind).toBe("approval");
         expect(pendingEvent.request.status).toBe("pending");
 
-        const resolvedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const resolvedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some(
             (e) =>
               e.type === "runtime_request.updated" &&
@@ -147,7 +148,8 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
       const provThreadId = yield* runtime.ensureThread({ threadId: "thread-session-appr" });
       yield* takeOutgoingRequest(harness, "thread/start");
 
-      const pendingFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const pendingSub = yield* runtime.subscribeEvents();
+      const pendingFiber = yield* collectEventsUntil(pendingSub.events, (items) =>
         items.some((e) => e.type === "runtime_request.updated"),
       ).pipe(Effect.forkChild);
 
@@ -221,7 +223,8 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         },
       );
 
-      const pendingFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const pendingSub = yield* runtime.subscribeEvents();
+      const pendingFiber = yield* collectEventsUntil(pendingSub.events, (items) =>
         items.some((e) => e.type === "runtime_request.updated"),
       ).pipe(Effect.forkChild);
 
@@ -254,7 +257,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         ]);
       }
 
-      const resolvedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const resolvedFiber = yield* collectEventsUntil(pendingSub.events, (items) =>
         items.some(
           (e) =>
             e.type === "runtime_request.updated" &&
@@ -315,8 +318,9 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
         );
         expect(notFoundErr.code).toBe("codex.request_not_found");
 
+        const sub = yield* runtime.subscribeEvents();
         const pendingFiber = yield* collectEventsUntil(
-          runtime.events,
+          sub.events,
           (items) => items.filter((e) => e.type === "runtime_request.updated").length === 2,
         ).pipe(Effect.forkChild);
 
@@ -409,7 +413,8 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           },
         );
 
-        const allRequestEventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const allSub = yield* runtime.subscribeEvents();
+        const allRequestEventsFiber = yield* collectEventsUntil(allSub.events, (items) =>
           items.some(
             (e) =>
               e.type === "runtime_request.updated" &&
@@ -547,7 +552,8 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           },
         );
 
-        const pendingFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const pendingSub = yield* runtime.subscribeEvents();
+        const pendingFiber = yield* collectEventsUntil(pendingSub.events, (items) =>
           items.some(
             (e) =>
               e.type === "runtime_request.updated" &&

@@ -448,7 +448,6 @@ function mapThreadSnapshot(
 }
 
 interface SessionEvents {
-  readonly events: Stream.Stream<ProviderSessionEvent, ProviderSessionError>;
   readonly subscribe: () => Effect.Effect<
     ProviderSessionEventSubscription,
     ProviderSessionError,
@@ -462,18 +461,16 @@ interface SessionEvents {
 const makeSessionEvents = (
   providerSessionId: ProviderSessionId,
 ): Effect.Effect<SessionEvents> =>
-  Effect.gen(function* () {
+  Effect.sync(() => {
     type EventQueue = Queue.Queue<
       ProviderSessionEvent,
       ProviderSessionError | Cause.Done<void>
     >;
+    let readyEvent:
+      | Extract<ProviderSessionEvent, { readonly type: "session.updated" }>
+      | undefined;
     const notices = new Map<string, Extract<ProviderSessionEvent, { type: "session.notice" }>>();
     const subscribers = new Set<EventQueue>();
-    const defaultEventQueue = yield* Queue.unbounded<
-      ProviderSessionEvent,
-      ProviderSessionError | Cause.Done<void>
-    >();
-    subscribers.add(defaultEventQueue);
     let state: "open" | "closing" | "failed" = "open";
     let terminalError: ProviderSessionError | undefined;
 
@@ -482,7 +479,14 @@ const makeSessionEvents = (
         if (state !== "open") {
           return Effect.void;
         }
-        if (event.type === "session.notice") notices.set(event.notice.noticeId, event);
+        if (event.type === "session.updated" && event.status === "ready") {
+          readyEvent = event;
+        } else if (event.type === "session.notice") {
+          notices.set(event.notice.noticeId, event);
+        }
+        if (subscribers.size === 0) {
+          return Effect.void;
+        }
         return Effect.forEach(
           [...subscribers],
           (queue) => Queue.offer(queue, event).pipe(Effect.ignore),
@@ -547,7 +551,13 @@ const makeSessionEvents = (
             return queue;
           }
           subscribers.add(queue);
-          yield* Queue.offerAll(queue, [...notices.values()]);
+          const startupEvents: Array<ProviderSessionEvent> = [
+            ...(readyEvent === undefined ? [] : [readyEvent]),
+            ...notices.values(),
+          ];
+          if (startupEvents.length > 0) {
+            yield* Queue.offerAll(queue, startupEvents);
+          }
           return queue;
         }),
         (queue) =>
@@ -563,7 +573,6 @@ const makeSessionEvents = (
       );
 
     return {
-      events: Stream.fromQueue(defaultEventQueue),
       subscribe,
       publish,
       close,
@@ -1280,7 +1289,6 @@ const makeSessionRuntime = (options: {
       instanceId: options.instanceId,
       driverKind: options.driverKind,
       providerSessionId: options.providerSessionId,
-      events: sessionEvents.events,
       ensureThread,
       resumeThread,
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),

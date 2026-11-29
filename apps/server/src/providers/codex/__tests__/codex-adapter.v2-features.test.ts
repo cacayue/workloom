@@ -166,8 +166,9 @@ describe("CodexAdapter: host instructions, reasoning trace, MCP notices, and sem
         prompt: "inspect",
       });
 
+      const sub = yield* runtime.subscribeEvents();
       const eventsFiber = yield* collectEventsUntil(
-        runtime.events,
+        sub.events,
         (items) =>
           items.some((e) => e.type === "session.notice") &&
           items.some((e) => e.type === "reasoning.updated" && !e.reasoning.streaming) &&
@@ -220,14 +221,14 @@ describe("CodexAdapter: host instructions, reasoning trace, MCP notices, and sem
       // noticeId must NOT embed providerSessionId so reopening a session deduplicates cleanly.
       expect(noticeEvent.notice.noticeId).not.toContain(runtime.providerSessionId);
 
-      // Late subscriber receives replayed MCP notice immediately.
-      assert(runtime.subscribeEvents !== undefined);
+      // Late subscriber receives startup ready + replayed MCP notice immediately.
       const lateSub = yield* runtime.subscribeEvents();
       const replayed = yield* withLiveTimeout(
-        lateSub.events.pipe(Stream.take(1), Stream.runCollect),
+        lateSub.events.pipe(Stream.take(2), Stream.runCollect),
         "replayed notice",
       );
-      expect(replayed[0]).toMatchObject({ type: "session.notice", notice: noticeEvent.notice });
+      expect(replayed[0]).toMatchObject({ type: "session.updated", status: "ready" });
+      expect(replayed[1]).toMatchObject({ type: "session.notice", notice: noticeEvent.notice });
 
       const finalReasoning = collected.find(
         (e) => e.type === "reasoning.updated" && !e.reasoning.streaming,

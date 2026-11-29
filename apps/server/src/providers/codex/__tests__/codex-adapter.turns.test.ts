@@ -141,7 +141,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
       const provThreadId = yield* runtime.ensureThread({ threadId: "thread-early" });
       yield* takeOutgoingRequest(harness, "thread/start");
 
-      const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const sub = yield* runtime.subscribeEvents();
+      const collectedFiber = yield* collectEventsUntil(sub.events, (items) =>
         items.some((e) => e.type === "turn.started"),
       ).pipe(Effect.forkChild);
 
@@ -181,7 +182,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         },
       );
 
-      const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const sub = yield* runtime.subscribeEvents();
+      const eventsFiber = yield* collectEventsUntil(sub.events, (items) =>
         items.some((e) => e.type === "turn.terminal"),
       ).pipe(Effect.forkChild);
 
@@ -422,7 +424,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
           },
         );
 
-        const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const eventsFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some((e) => e.type === "turn.terminal"),
         ).pipe(Effect.forkChild);
 
@@ -480,7 +483,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const received: Array<ProviderSessionEvent> = [];
         const startedSeen = yield* Deferred.make<void, ProviderSessionError>();
         const terminalSeen = yield* Deferred.make<void, ProviderSessionError>();
-        const collector = yield* runtime.events.pipe(
+        const sub = yield* runtime.subscribeEvents();
+        const collector = yield* sub.events.pipe(
           Stream.runForEach((event) =>
             Effect.sync(() => {
               received.push(event);
@@ -565,7 +569,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         },
       );
 
-      const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const sub = yield* runtime.subscribeEvents();
+      const eventsFiber = yield* collectEventsUntil(sub.events, (items) =>
         items.some((e) => e.type === "turn.terminal"),
       ).pipe(Effect.forkChild);
 
@@ -647,7 +652,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const provThreadId = yield* runtime.ensureThread({ threadId: "thread-early-done" });
         yield* takeOutgoingRequest(harness, "thread/start");
 
-        const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const collectedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some(
             (e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-fence",
           ),
@@ -739,7 +745,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const provThreadId = yield* runtime.ensureThread({ threadId: "thread-dup-term" });
         yield* takeOutgoingRequest(harness, "thread/start");
 
-        const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const collectedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some((e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-3"),
         ).pipe(Effect.forkChild);
 
@@ -884,7 +891,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const provThreadId = yield* runtime.ensureThread({ threadId: "thread-concurrent" });
         yield* takeOutgoingRequest(harness, "thread/start");
 
-        const startedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const startedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some((e) => e.type === "turn.started"),
         ).pipe(Effect.forkChild);
 
