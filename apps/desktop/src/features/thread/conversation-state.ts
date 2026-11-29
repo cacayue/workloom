@@ -43,12 +43,18 @@ export function useConversationRead(id: string | undefined, active: boolean, onS
     const controller = new AbortController();
     const { signal } = controller;
     const task: { timer?: ReturnType<typeof setTimeout> } = {};
-    async function poll(cursor?: number) {
+
+    async function poll(cursor?: number, last?: ThreadSnapshotWithHistory) {
       let next = cursor;
+      let latest = last;
       try {
         const page = cursor === undefined ? undefined : await threads.changes(threadId, cursor, signal);
-        if (!page || page.resyncRequired || page.events.length) {
-          const value = await threads.snapshot(threadId, signal);
+        const full = !page || page.resyncRequired || page.events.length > 0;
+        if (full || last?.thread.block?.kind === "threadBusy" || (last?.pendingRequests.length ?? 0) > 0) {
+          let value = await threads.snapshot(threadId, signal, full);
+          if (!full && last && last.throughSeq !== value.throughSeq) value = await threads.snapshot(threadId, signal);
+          else if (!full && last) value = { ...value, history: last.history };
+          latest = value;
           if (signal.aborted) return;
           settleDraft(value);
           onSnapshot(value);
@@ -59,7 +65,7 @@ export function useConversationRead(id: string | undefined, active: boolean, onS
       } catch (error) {
         if (!signal.aborted) setError(getApiErrorMessage(error, "连接已断开，正在重连"));
       }
-      if (!signal.aborted) task.timer = setTimeout(() => void poll(next), 1000);
+      if (!signal.aborted) task.timer = setTimeout(() => void poll(next, latest), 1000);
     }
     void poll();
     return () => {

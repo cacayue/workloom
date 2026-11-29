@@ -60,7 +60,8 @@ export type * from "./runtime/run.ts";
 export type * from "./runtime/send-command.ts";
 export type * from "./runtime/thread-read.ts";
 export type * from "./runtime/thread.ts";
-export { threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
+export { pendingRequestSchema } from "./runtime/thread-read.ts";
+export { respondRuntimeRequestBodySchema, type RespondRuntimeRequestBody, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
 
 export type * from "./settings/secret-reference.ts";
 export type * from "./settings/server-settings.ts";

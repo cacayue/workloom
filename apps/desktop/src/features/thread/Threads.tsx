@@ -9,6 +9,7 @@ import { projectsQuery, slotsQuery, threads } from "./api";
 import { useConversationRead } from "./conversation-state";
 import { draftHasUserContent, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
 import { ConversationStream, DraftConversation, PendingConversationMessage, Reconciliation } from "./conversation-stream";
+import { RuntimeRequestCard } from "./runtime-request-card";
 import { UnifiedComposer } from "./composer";
 import { readyModels, usableSlot } from "./composer-options";
 
@@ -73,6 +74,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
   const serverThread = snapshot?.thread ?? initialThread;
   const thread = threadUpdate && (!serverThread || threadUpdate.updatedAt > serverThread.updatedAt) ? threadUpdate : serverThread;
   const binding = localDraft?.binding ?? thread;
+  const requests = snapshot?.thread.id === id ? snapshot?.pendingRequests ?? [] : [];
   const block = thread?.block;
   const runState = block?.kind === "threadBusy" ? block.status : draft.acceptedRun ? "queued" : undefined;
   const runId = block?.kind === "threadBusy" ? block.runId : undefined;
@@ -110,7 +112,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
   const running = snapshot?.runs.find(run => run.id === runId);
   const canSend = localDraft
     ? !sending && draftHasUserContent(localDraft) && (!!localDraft.pending || (!slotInvalid && !slotUnknown && !!currentModel))
-    : !!snapshot && !block && !error && !pending && !sending && !settling &&
+    : !!snapshot && !requests.length && !block && !error && !pending && !sending && !settling &&
       !slotInvalid && !slotUnknown && !!currentModel && /\S/.test(draft.prompt);
 
   async function bind(next: ThreadBinding) {
@@ -121,7 +123,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
       if (projectId) rememberWorktree(projectId, worktreeId);
       return;
     }
-    if (pending || runState || !thread || !id) return;
+    if (requests.length || pending || runState || !thread || !id) return;
     if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid) return;
     setPending("bind");
     setMessage("");
@@ -207,7 +209,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
     refresh();
   }
 
-  const contextDisabled = localDraft ? !!localDraft.pending : !thread || !!error || !!runState || !!pending || settling;
+  const contextDisabled = localDraft ? !!localDraft.pending : !!requests.length || !thread || !!error || !!runState || !!pending || settling;
   function setPrompt(prompt: string) {
     if (localDraft) onDraftsRemoved(editDraft(localDraft.id, { prompt }));
     else if (id) updateThreadInput(id, ({ selection, pendingMessage }) => ({
@@ -245,6 +247,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
               onStarterPrompt={text => { setPrompt(text); composerInput.current?.focus(); }} />
           ) : <ServerConversation snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
+          {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
           {id && block?.kind === "needsReconciliation" && <Reconciliation key={block.attemptId} id={id} block={block} onReleased={refresh} />}
         </div>
       </div>

@@ -38,6 +38,8 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         return snapshot;
       }),
       changes: threads.changes.handler(({ input: { params, query } }) => host.threadRead.changes({ threadId: params.threadId, afterSeq: Number(query.afterSeq ?? 0), limit: Number(query.limit ?? 100) })),
+      respondRequest: threads.respondRequest.handler(({ input: { params, body }, context }) =>
+        runtimeResponse(() => host.respondRequest(params.threadId, params.requestId, body, context.signal))),
       setBinding: threads.setBinding.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.setBinding(params.threadId, body))),
       rename: threads.rename.handler(({ input: { params, body } }) =>

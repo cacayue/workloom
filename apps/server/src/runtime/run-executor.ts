@@ -1,6 +1,7 @@
 import { RuntimeError } from "./runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
+  PendingRequest, RespondRuntimeRequestBody,
   Attempt,
   AttemptId,
   CancelRunResult,
@@ -96,6 +97,8 @@ export interface RunExecutorOptions {
 }
 
 export interface RunExecutorShape {
+  readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
+  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly dispatch: (
@@ -124,6 +127,7 @@ export interface RunExecutorShape {
 }
 
 interface ActiveAttempt {
+  readonly requests: Map<string, PendingRequest>;
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly attemptId: AttemptId;
@@ -267,6 +271,17 @@ function handleSessionEvent(
         })
       : Effect.void;
 
+  if (event.type === "runtime_request.updated" && input.owner) {
+    const active = state.activeAttempts.get(input.owner.attemptId);
+    if (active && active.threadId === threadId && active.providerSessionId === event.providerSessionId &&
+      event.request.providerSessionId === active.providerSessionId && (event.scope === "session" ||
+        (event.attemptId === active.attemptId && event.runId === active.runId &&
+        (!active.providerTurnId || active.providerTurnId === event.providerTurnId)))) {
+      const request = event.request;
+      if (request.status === "pending") active.requests.set(request.id, { ...request, status: "pending" });
+      else active.requests.delete(request.id);
+    }
+  }
   if (!isTurnScopedEvent(event)) {
     return notifyStore();
   }
@@ -414,6 +429,7 @@ function dispatchRun(
       settled,
       interruptReady: yield* Deferred.make<boolean>(),
       status: "dispatching",
+      requests: new Map(),
       cancelRequested: false,
       interruptSent: false,
     };
@@ -694,6 +710,29 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
+    listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
+    async respondToRuntimeRequest(threadId, requestId, body, signal) {
+      const active = [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId));
+      const request = active?.requests.get(requestId);
+      if (!active || !request) throw new RuntimeError("Runtime:RequestNotFound");
+      const valid = request.kind === "approval"
+        ? body.kind === "approval" && request.allowedDecisions.includes(body.decision)
+        : body.kind === "user_input" && Object.keys(body.answers).length === request.questions.length &&
+          request.questions.every(q => Object.hasOwn(body.answers, q.id) && body.answers[q.id]?.trim());
+      if (!valid) throw new RuntimeError("Runtime:InvalidResponse");
+      const result = await Effect.runPromise(Effect.result(respondToRuntimeRequest(state, {
+        threadId, attemptId: active.attemptId, response: { requestId, ...body },
+      }).pipe(Effect.timeout("15 seconds"))), signal ? { signal } : undefined);
+      if (result._tag === "Failure") {
+        const failureCode = "code" in result.failure ? result.failure.code : undefined;
+        const gone = ["SESSION_NOT_FOUND", "SESSION_OWNER_MISMATCH", "codex.request_not_found"]
+          .some(code => failureCode === `Runtime:ControlRejected:${code}`);
+        if (!gone) throw new RuntimeError("Runtime:ResponseRejected");
+        if (active.requests.get(requestId) === request) active.requests.delete(requestId);
+        throw new RuntimeError("Runtime:RequestNotFound");
+      }
+      if (active.requests.get(requestId) === request) active.requests.delete(requestId);
+    },
     readLiveHistory: state.sessionManager.readLiveHistory,
     dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     dispatch: (input) => dispatchRun(state, input),
@@ -702,8 +741,12 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     respondToRequest: (input) => respondToRuntimeRequest(state, input),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     waitForAttempt: (attemptId) => waitForAttempt(state, attemptId),
-    closeSession: (threadId) => state.sessionManager.closeSession(threadId),
+    closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {
+      for (const a of state.activeAttempts.values()) if (a.threadId === threadId) a.requests.clear();
+    }))),
     closeIdleSession: state.sessionManager.closeIdleSession,
-    closeAll: state.sessionManager.closeAll,
+    closeAll: state.sessionManager.closeAll.pipe(Effect.ensuring(Effect.sync(() => {
+      for (const a of state.activeAttempts.values()) a.requests.clear();
+    }))),
   };
 }

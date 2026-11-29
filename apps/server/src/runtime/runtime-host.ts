@@ -1,4 +1,4 @@
-import type { FirstExecutionContext, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
+import type { RespondRuntimeRequestBody, FirstExecutionContext, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
 import { RuntimeStores } from "./runtime-ports.ts";
 import { createReconciliationUseCase } from "./reconciliation.ts";
@@ -28,7 +28,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       return live ?? readHistory(binding, threadId, signal);
-    });
+    }, executor.listPendingRequests);
     const wake = yield* Queue.dropping<void>(1);
     let accepting = true;
     const requireOpen = () => {
@@ -44,7 +44,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         ...context.policy, cwd: await resolveScratchDirectory(context.policy.runtimeMode),
       } };
     }
-    const send = createSendMessageUseCase({ now, authorizeThreadAccess, resolveFirstExecutionContext: resolveContext, async prepareWorkspace(threadId) {
+    const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess, resolveFirstExecutionContext: resolveContext, async prepareWorkspace(threadId) {
       const checkedBinding = workspaceStore.readBinding(threadId);
       return { checkedBinding, checkout: await workspace.prepare(checkedBinding) };
     }, store: {
@@ -111,6 +111,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async unsettle(threadId: ThreadId) {
         await authorizeMutation(threadId);
         return workspaceStore.unsettle(threadId, now());
+      },
+      async respondRequest(threadId: ThreadId, requestId: string, input: RespondRuntimeRequestBody, signal?: AbortSignal) {
+        await authorizeMutation(threadId);
+        await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
+        return { status: "resolved" as const };
       },
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);

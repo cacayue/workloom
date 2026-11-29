@@ -1,4 +1,8 @@
 const errors = {
+  "Runtime:RequestNotFound": [404, "该请求已结束或会话已关闭。"],
+  "Runtime:InvalidResponse": [409, "请选择允许的决策，或完整回答所列问题。"],
+  "Runtime:ResponseRejected": [409, "Provider 未确认该响应，请刷新后重试。"],
+  "Runtime:PendingRequestBlocksAction": [409, "请先处理待确认请求。"],
   "Project:NotFound": [404, "项目不存在。"],
   "Thread:AlreadyExists": [409, "该线程 ID 已被占用。"],
   "Thread:NotFound": [404, "Thread 不存在"],

@@ -1,3 +1,4 @@
+import { RuntimeError } from "./runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
@@ -19,6 +20,7 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 }
 
 export function createSendMessageUseCase(deps: {
+  hasPendingRequests?: (id: ThreadId) => boolean;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   resolveFirstExecutionContext: (command: SendCommandInput, checkout?: FirstExecutionContext["checkout"]) => FirstExecutionContext | Promise<FirstExecutionContext>;
   prepareWorkspace?: (threadId: ThreadId) => Promise<{ checkedBinding: WorkspaceBinding; checkout: FirstExecutionContext["checkout"] }>;
@@ -32,7 +34,12 @@ export function createSendMessageUseCase(deps: {
       const stored = deps.store.lookup(command);
       return stored && matchReceipt(stored, command.threadId, payloadFingerprint);
     };
-    const existing = replay();
+    const checkAdmission = () => {
+      const existing = replay();
+      if (existing) return existing;
+      if (deps.hasPendingRequests?.(command.threadId)) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+    };
+    const existing = checkAdmission();
     if (existing) return existing;
     let firstContext: FirstExecutionContext;
     let checkedBinding: WorkspaceBinding | undefined;
@@ -50,6 +57,8 @@ export function createSendMessageUseCase(deps: {
       if (concurrent) return concurrent;
       throw error;
     }
+    const concurrent = checkAdmission();
+    if (concurrent) return concurrent;
     return deps.store.accept({ command, payloadFingerprint, firstContext, ...(checkedBinding && { checkedBinding }), at: deps.now() });
   };
 }

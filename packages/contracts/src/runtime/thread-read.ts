@@ -23,15 +23,6 @@ export const threadSummarySchema = z.union([
   threadSchema.options[1].extend(summaryFields),
 ]);
 
-const threadSnapshotSchema = z.object({
-  thread: threadSummarySchema,
-  // Last per-Thread sequence in this read view; zero before any changes.
-  throughSeq: sequence,
-  bindings: z.array(threadProviderBindingSchema),
-  runs: z.array(runSchema),
-  attempts: z.array(attemptSchema),
-});
-
 const threadHistoryMessageSchema = z.object({
   messageId: z.string(),
   providerTurnId: z.string(),
@@ -45,7 +36,7 @@ const pendingRequestFields = {
   providerTurnId: z.string().nullable(),
   status: z.literal("pending"),
 };
-const pendingRequestSchema = z.discriminatedUnion("kind", [
+export const pendingRequestSchema = z.discriminatedUnion("kind", [
   z.object({
     ...pendingRequestFields,
     kind: z.literal("approval"),
@@ -58,6 +49,18 @@ const pendingRequestSchema = z.discriminatedUnion("kind", [
     questions: z.array(z.object({ id: z.string(), prompt: z.string() })),
   }),
 ]);
+
+export type PendingRequest = DeepReadonly<z.infer<typeof pendingRequestSchema>>;
+
+const threadSnapshotSchema = z.object({
+  pendingRequests: z.array(pendingRequestSchema),
+  thread: threadSummarySchema,
+  // Last per-Thread sequence in this read view; zero before any changes.
+  throughSeq: sequence,
+  bindings: z.array(threadProviderBindingSchema),
+  runs: z.array(runSchema),
+  attempts: z.array(attemptSchema),
+});
 
 const threadHistoryValueSchema = z.object({
   threadId: z.string(),

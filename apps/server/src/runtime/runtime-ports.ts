@@ -68,7 +68,7 @@ export interface ThreadReadStore {
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];
-  readonly snapshot: (threadId: ThreadId) => ThreadSnapshot | null;
+  readonly snapshot: (threadId: ThreadId) => Omit<ThreadSnapshot, "pendingRequests"> | null;
   /** Read after the cursor, or require resync outside [first retained seq - 1, last seq]. */
   readonly changes: (input: {
     readonly threadId: ThreadId;
