@@ -3,13 +3,13 @@ type: dev-plan
 issue: 63
 milestone: M1.3
 track: flow
-code_status: implemented
+code_status: merged
 verify_status: verified
-prs: []
+prs: [69]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 跨端契约、Host 持久化与桌面交互重构
-status: active
+status: archived
 ---
 
 # #63 新建对话延迟持久化、草稿复用与通用对话目录隔离

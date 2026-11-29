@@ -1,6 +1,6 @@
 ---
 type: dashboard
-milestone: M1.3
+milestone: M1.2
 updated_at: 2026-11-29
 ---
 
@@ -20,24 +20,23 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 并行切片 Worktree：
 
-- t3-834ab390-6141e6e60451266f (t3/draft-thread-launch)
+无
 
-计划：活动 2 · 归档 8
+计划：活动 1 · 归档 9
 
 - [#55](docs/dev-plan/active/2026-11-27-issue-55-project-worktree-cancel/PLAN.md) · implemented / verified
-- [#63](docs/dev-plan/active/2026-11-29-issue-63-draft-thread-launch/PLAN.md) · planned / pending
 
-## M1.3: Pi 驱动与基础工具
+## M1.2: 工作台对话体验与项目 Worktree 隔离
 
-总进度：1 / 2 已关闭
+总进度：3 / 3 已关闭
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-0 / 0 已关闭；未关闭：无
+2 / 2 已关闭；未关闭：无
 
 ### Step 2 · 核心体验链路（track:flow）
 
-1 / 2 已关闭；未关闭：[#63](https://github.com/cacayue/workloom/issues/63) [Task] 新建对话延迟持久化、草稿复用与通用对话目录隔离（对齐 T3 Code）
+1 / 1 已关闭；未关闭：无
 
 
 ### 待我验收（state:pending-verify）
@@ -46,7 +45,7 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 ### 进行中（state:in-progress）
 
-- [#63](https://github.com/cacayue/workloom/issues/63) [Task] 新建对话延迟持久化、草稿复用与通用对话目录隔离（对齐 T3 Code）
+暂无。
 
 ### 前沿可开工（state:ready）
 
@@ -61,9 +60,9 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 0/0"] --> S_M1_3
-  E["核心体验链路 1/2"] --> S_M1_3
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 1/2"] --> S_M2["M2"] --> S_M3["M3"]
+  F["基础代码架构 2/2"] --> S_M1_2
+  E["核心体验链路 1/1"] --> S_M1_2
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 3/3"] --> S_M1_3["M1.3"] --> S_M2["M2"] --> S_M3["M3"]
 ```
 
 开放事项：Governance 2 · state:parked 3
