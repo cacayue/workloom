@@ -256,7 +256,8 @@ export function WorkbenchShell() {
   const { projectId } = bindingOf(activeId);
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
   return (
-    <div className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+    <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+      <a href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">跳至消息输入框</a>
       <IconRail running={running} returnToConversation={returnToConversation} />
       <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -274,7 +275,7 @@ export function WorkbenchShell() {
                     <Button variant="ink" onClick={openGeneral}>新建对话</Button>
                   </>
                 ) : (
-                  <p role="status" className="text-[13px] text-secondary">正在进入工作台…</p>
+                  <output className="text-[13px] text-secondary">正在进入工作台…</output>
                 )}
               </div>
             )}
