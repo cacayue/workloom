@@ -17,4 +17,4 @@
 
 - [Codex app-server 客户端重构计划](../../dev-plan/archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)
 - [Host 持久化与发送实施计划](../../dev-plan/archive/2026-11-26-issue-5-runtime-persistence/PLAN.md)
-- [oRPC HTTP 传输实施计划](../../dev-plan/archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)（注：归档记录为 `verify_status: unit-only`，仍按 `pending-verify` 追踪待补齐验证）
+- [oRPC HTTP 传输实施计划](../../dev-plan/archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)

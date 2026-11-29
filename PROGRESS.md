@@ -18,7 +18,7 @@ updated_at: 2026-11-29
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 2 · 归档 16
+计划：活动 2 · 归档 18
 
 - [#102](docs/dev-plan/active/2026-11-29-issue-102-anti-slop-execution/PLAN.md) · planned / pending
 - [#91](docs/dev-plan/active/2026-11-29-issue-91-desktop-a11y-governance/PLAN.md) · not-started / pending-e2e

@@ -1,4 +1,12 @@
 ---
+type: dev-plan
+issue: 5
+milestone: M1.1
+track: foundation
+code_status: merged
+verify_status: verified
+prs: [38, 42]
+updated_at: 2026-11-30
 created_at: 2026-11-24
 task_type: 重构
 status: completed
