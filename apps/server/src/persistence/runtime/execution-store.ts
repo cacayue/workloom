@@ -1,11 +1,11 @@
 import type { ErrorInfo, Run, Attempt } from "@workloom/contracts";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, max, inArray, isNull } from "drizzle-orm";
 import type { RuntimeExecutionStore } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { attempts, outboxDispatches as outbox, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, runTimelineItems as items, outboxDispatches as outbox, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): RuntimeExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -24,6 +24,17 @@ export function createRuntimeExecutionStore(db: SqliteDb): RuntimeExecutionStore
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
   return {
+    recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
+      const key = and(eq(items.runId, runId), eq(items.kind, entry.kind), eq(items.refId, entry.refId));
+      const old = db.select().from(items).where(key).get();
+      if (!old) {
+        const seq = (db.select({ n: max(items.seq) }).from(items).where(eq(items.runId, runId)).get()?.n ?? 0) + 1;
+        db.insert(items).values({ ...entry, runId, seq }).run();
+        return { ...entry, seq };
+      }
+      if (!old.finishedAt && entry.finishedAt) db.update(items).set({ finishedAt: entry.finishedAt }).where(key).run();
+      return { ...entry, seq: old.seq, startedAt: old.startedAt, ...(old.finishedAt && { finishedAt: old.finishedAt }) };
+    }),
     claimNext: at => withWriteTx(db.$client, () => {
       const next = db.select({ runId: runs.id, threadId: runs.threadId, prompt: outbox.prompt, firstContext: runs.firstContextJson })
         .from(outbox).innerJoin(runs, eq(runs.id, outbox.runId)).where(eq(outbox.status, "pending"))

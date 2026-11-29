@@ -88,7 +88,10 @@ export type ExecutionFact =
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
   | Exclude<AttemptNative, { kind: "unobserved" }>;
 
+import type { RunTimelineEntry } from "@workloom/contracts";
+
 export interface RuntimeExecutionStore {
+  recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   readonly claimNext: (at: IsoDateTime) => {
     readonly runId: RunId;
     readonly threadId: ThreadId;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
+import { runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
 
 export const THREAD_LIVE_PHASES = ["preparing", "thinking", "tool", "responding", "waiting_request"] as const;
 const phase = z.enum(THREAD_LIVE_PHASES);
@@ -13,6 +13,7 @@ export const threadLiveMessageSchema = z.object({
 });
 export const threadLiveSnapshotSchema = z.object({
   ...ids, providerId: z.string(), startedAt, phase,
+  timelineOrder: z.array(runTimelineEntrySchema).exactOptional(),
   reasonings: z.array(threadReasoningSchema).exactOptional(),
   notices: z.array(sessionNoticeSchema).exactOptional(),
   toolCalls: z.array(threadToolCallSchema),

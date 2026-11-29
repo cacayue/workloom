@@ -3,7 +3,7 @@ import type { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
-  PendingRequest, RespondRuntimeRequestBody,
+  RunTimelineEntry, PendingRequest, RespondRuntimeRequestBody,
   Attempt,
   AttemptId,
   CancelRunResult,
@@ -130,6 +130,7 @@ export interface RunExecutorShape {
 }
 
 interface ActiveAttempt {
+  timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -216,9 +217,20 @@ function promoteToRunningLocked(state: ExecutorState, active: ActiveAttempt, tur
   });
 }
 
+function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimelineEntry["kind"], refId: string, at: string, done: boolean) {
+  const key = kind + ":" + refId;
+  const old = active.timeline.get(key);
+  if (old && (!done || old.finishedAt)) return;
+  const entry = { ...(old ?? { kind, refId, seq: active.timeline.size + 1, startedAt: at }), ...(done && { finishedAt: at }) };
+  active.timeline.set(key, state.options.store.recordTimelineItem?.(active.runId, entry) ?? entry);
+  state.options.liveHub?.updateTimeline(active, [...active.timeline.values()]);
+}
+
 function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
   return Effect.gen(function* () {
     if (active.status === "terminal") return;
+    for (const e of active.timeline.values()) if (e.kind !== "request" && !e.finishedAt)
+      projectItem(state, active, e.kind, e.refId, at, true);
     state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });
     const native = active.providerTurnId === undefined ? active.intent.native :
       { kind: "identified" as const, turnId: active.providerTurnId, startedAt: active.startedAt ?? null };
@@ -282,6 +294,7 @@ function handleSessionEvent(
         (event.attemptId === active.attemptId && event.runId === active.runId &&
         (!active.providerTurnId || active.providerTurnId === event.providerTurnId)))) {
       const request = event.request;
+      projectItem(state, active, "request", request.id, event.at, request.status !== "pending");
       if (request.status === "pending") active.requests.set(request.id, { ...request, status: "pending" });
       else active.requests.delete(request.id);
       state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [...active.requests.values()] });
@@ -314,6 +327,10 @@ function handleSessionEvent(
           return;
         }
 
+        if (event.type === "reasoning.updated") projectItem(state, active, "reasoning", event.reasoning.reasoningId, event.at, !event.reasoning.streaming);
+        if (event.type === "tool_call.updated") projectItem(state, active, "tool_call", event.toolCall.toolCallId, event.at, event.toolCall.status !== "running");
+        if (event.type === "command_output.delta") projectItem(state, active, "tool_call", event.toolCallId, event.at, false);
+        if (event.type === "message.updated" && event.message.role === "assistant") projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
         if (event.type !== "runtime_request.updated") state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
         if (event.type === "turn.started") {
           yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.startedAt ?? null);
@@ -424,6 +441,7 @@ function dispatchRun(
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "unobserved" }, release: null };
     const active: ActiveAttempt = {
+      timeline: new Map(),
       threadId: input.threadId,
       runId: input.runId,
       attemptId,
@@ -739,6 +757,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
       }).pipe(Effect.timeout("15 seconds"))), signal ? { signal } : undefined);
       const removeRequest = () => {
         if (active.requests.get(requestId) !== request) return;
+        projectItem(state, active, "request", requestId, state.now(), true);
         active.requests.delete(requestId);
         state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
       };

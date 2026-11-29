@@ -29,6 +29,13 @@ export class LiveStreamHub {
     };
   }
 
+  updateTimeline(owner: Owner, timelineOrder: NonNullable<ThreadLiveSnapshot["timelineOrder"]>) {
+    const turn = this.turns.get(owner.threadId);
+    if (!turn || turn.snapshot.attemptId !== owner.attemptId) return;
+    turn.snapshot = { ...turn.snapshot, timelineOrder };
+    this.emit(owner.threadId, { type: "live.snapshot", snapshot: turn.snapshot });
+  }
+
   onNotice(threadId: string, notice: SessionNotice) {
     const recent = this.notices.get(threadId) ?? [];
     if (recent.some(n => n.noticeId === notice.noticeId)) return;
