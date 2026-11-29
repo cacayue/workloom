@@ -42,6 +42,8 @@ Issue 正文维护当前任务合同和进度。Issue 评论保留决定及审�
 
 ## 选择 worktree
 
+活跃未合入的并行 Worktree 上限为 3 个；达到上限先收口已有切片，合入后立即运行 `pnpm delivery sync --cleanup`。
+
 Track B 即使只有一个线程，流 1 的 ADR、计划落盘和流 3 的编码也必须在独立工作树中。先绑定 Issue，再运行 `pnpm delivery start --issue <N> --slug <slug> --json`。分支统一为 `<type>/issue-<N>-<slug>`：type 限 feat、fix、docs、refactor、chore、test；单号为正整数；slug 用小写英文或数字组成，用单连字符分词，长 2–48。标签不能唯一确定类型时传 `--type`。同单复用既有分支，多条时先解决冲突。
 
 | 宿主 | 如何接手 start 结果 |
@@ -82,6 +84,8 @@ commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 c
 Issue 评论记录实现提交、证据、风险与下一步。关闭前确认验收条件和关闭权限；提交成功不自动关闭。跨机器交接前验证所引用提交和资产已在授权的远端可恢复。
 
 ## 里程碑收口
+
+已封账模块冻结 UI：体验微调与批量治理转入专属治理波次，不再挤占当期产品交付。单周期横向治理事项占比目标为 <= 25%。
 
 1. 验收齐备后按授权关闭 Issue 和 Milestone。
 2. 在当前 `milestone/*` 主仓运行 `pnpm run plan:archive <issue> [pr]`，归档已验计划、更新索引并同步进度。
