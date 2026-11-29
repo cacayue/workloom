@@ -13,9 +13,22 @@ const FULL_TYPECHECK_FILES = new Set([
   '.oxlintrc.json',
 ])
 
-function resolveBranchRole(branch) {
-  if (branch === 'main' || branch === 'dev') return 'protected'
-  return /^milestone\/[^/\s]+$/.test(branch ?? '') ? 'milestone' : 'slice'
+export const SLICE_TYPES = ['feat', 'fix', 'docs', 'refactor', 'chore', 'test']
+export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const MILESTONE_BRANCH_RE = /^milestone\/(m\d+(?:\.\d+)?)$/
+export const SLICE_BRANCH_RE = new RegExp(
+  '^(' + SLICE_TYPES.join('|') + ')/issue-([1-9][0-9]*)-(' + SLUG_RE.source.slice(1, -1) + ')$',
+)
+const startCmd = 'pnpm delivery start --issue <N> --slug <slug>'
+export function classifyBranch(branch) {
+  if (!branch) return { role: 'detached', valid: false }
+  if (['main', 'dev'].includes(branch)) return { role: 'protected', valid: true }
+  const milestone = branch.match(MILESTONE_BRANCH_RE)
+  if (milestone) return { role: 'milestone', milestoneCode: milestone[1], valid: true }
+  const m = branch.match(SLICE_BRANCH_RE)
+  if (m && m[3].length >= 2 && m[3].length <= 48)
+    return { role: 'slice', valid: true, type: m[1], issue: Number(m[2]), slug: m[3] }
+  return { role: 'slice', valid: false, reason: 'INVALID_SLICE_BRANCH' }
 }
 
 function isCloseoutFile(file) {
@@ -25,7 +38,10 @@ function isCloseoutFile(file) {
 function findForbiddenSliceFiles(files) {
   const hasRoadmapSource = files.includes('docs/roadmap.json')
   return files.filter(
-    f => f === 'PROGRESS.md' || f === 'docs/dev-plan/README.md' || (f === 'ROADMAP.md' && !hasRoadmapSource),
+    f =>
+      f === 'PROGRESS.md' ||
+      f === 'docs/dev-plan/README.md' ||
+      (f === 'ROADMAP.md' && !hasRoadmapSource),
   )
 }
 
@@ -47,12 +63,34 @@ function buildTrackDecision(role, track, closeoutOnly, detailFiles) {
     commitAllowed,
     closeoutOnly,
     reasons: commitAllowed ? [] : [track, ...detailFiles.slice(0, 10)],
-    actionCmd: commitAllowed ? null : 'git switch -c feat/issue-<N>-<slug>',
+    actionCmd: commitAllowed ? null : startCmd,
   }
 }
 
-export function evaluateCommitGuard(branch, files, directPackages) {
-  const role = resolveBranchRole(branch)
+export function evaluateCommitGuard(
+  branch,
+  files,
+  directPackages,
+  { isWorktree = true, allowRootSlice = false } = {},
+) {
+  const { role, valid } = classifyBranch(branch)
+  const reason =
+    role === 'slice' && !isWorktree && !allowRootSlice
+      ? 'ROOT_SLICE_FORBIDDEN'
+      : !valid
+        ? role === 'slice'
+          ? 'INVALID_SLICE_BRANCH'
+          : 'DETACHED_HEAD'
+        : null
+  if (reason)
+    return {
+      role,
+      track: reason,
+      commitAllowed: false,
+      closeoutOnly: false,
+      reasons: [reason],
+      actionCmd: startCmd,
+    }
   const closeoutOnly = isMilestoneCloseout(role, files)
   const risky = files.filter(f => RISKY_FILE_RE.test(f))
   const track = resolveTrack(role, risky.length > 0 || directPackages.length > 1)
@@ -171,7 +209,12 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } =
     branch,
     isWorktree: dir !== common,
     worktreeName: basename(root),
-    ...evaluateCommitGuard(branch, files, directPackages),
+    issue: classifyBranch(branch).issue ?? null,
+    branchValid: classifyBranch(branch).valid,
+    ...evaluateCommitGuard(branch, files, directPackages, {
+      isWorktree: dir !== common,
+      allowRootSlice: process.env.WORKLOOM_ALLOW_ROOT_SLICE === '1',
+    }),
     verifyCmd: 'pnpm run check:fast',
     prePrCmd: 'pnpm run check && pnpm test',
     directPackages,
@@ -201,18 +244,39 @@ export function validateCommitMessage(text) {
   )
 }
 
-export function evaluatePushGuard(stdinText) {
-  const targets = stdinText
+export function evaluatePushGuard(stdinText, context = {}) {
+  const rows = stdinText
     .trim()
     .split(/\r?\n/)
-    .map(line => line.trim().split(/\s+/)[2])
-  const blocked = [...new Set(targets.filter(ref => ref === 'refs/heads/dev' || ref === 'refs/heads/main'))]
-  return { pushAllowed: blocked.length === 0, blocked }
+    .filter(Boolean)
+    .map(line => line.trim().split(/\s+/))
+  const blocked = new Set()
+  let hasNonDelete = false
+  for (const [, localSha, remoteRef] of rows) {
+    if (remoteRef === 'refs/heads/dev' || remoteRef === 'refs/heads/main') blocked.add(remoteRef)
+    if (localSha && !/^0+$/.test(localSha)) {
+      hasNonDelete = true
+      if (remoteRef?.startsWith('refs/heads/')) {
+        const targetInfo = classifyBranch(remoteRef.slice('refs/heads/'.length))
+        if (!targetInfo.valid) blocked.add(targetInfo.reason ?? 'INVALID_SLICE_BRANCH')
+      }
+    }
+  }
+  if (context.branch !== undefined && hasNonDelete) {
+    const guard = evaluateCommitGuard(context.branch, [], [], context)
+    if (!guard.commitAllowed && guard.role !== 'protected') {
+      for (const reason of guard.reasons) blocked.add(reason)
+    }
+  }
+  return { pushAllowed: blocked.size === 0, blocked: [...blocked] }
 }
 
 function formatFlowSummary(ctx) {
   const lines = [
     'branch: ' + (ctx.branch ?? 'detached HEAD'),
+    'worktree: ' + (ctx.isWorktree ? 'yes' : 'no'),
+    'branch_valid: ' + (ctx.branchValid ? 'ok' : 'invalid'),
+    'issue: ' + (ctx.issue ? '#' + ctx.issue : 'none'),
     'track: ' + ctx.track,
     'scope: ' + (ctx.directPackages.map(p => p.name).join(',') || 'none'),
     'flags: ' + (ctx.flags.join(',') || 'none'),
@@ -225,16 +289,25 @@ function formatFlowSummary(ctx) {
 
 function runCli(mode, arg) {
   if (mode === '--guard-push') {
-    const { pushAllowed, blocked } = evaluatePushGuard(readFileSync(0, 'utf8'))
+    const { pushAllowed, blocked } = evaluatePushGuard(readFileSync(0, 'utf8'), {
+      ...collectFlowContext({ stagedOnly: true }),
+      allowRootSlice: process.env.WORKLOOM_ALLOW_ROOT_SLICE === '1',
+    })
     if (!pushAllowed) {
-      console.error('禁止直推受保护分支 ' + blocked.join('、') + '，请走 PR 合入。\npnpm guidance retrieve branch-and-fast-verify')
+      console.error(
+        '禁止推送：' +
+          blocked.join('、') +
+          '，请走 PR 合入。\npnpm guidance retrieve branch-and-fast-verify',
+      )
       process.exitCode = 1
     }
     return
   }
   if (mode === '--guard-msg') {
     if (!validateCommitMessage(readFileSync(arg, 'utf8'))) {
-      console.error('示例：fix(server): 修正启动失败 (#64)\npnpm guidance retrieve branch-and-fast-verify')
+      console.error(
+        '示例：fix(server): 修正启动失败 (#64)\npnpm guidance retrieve branch-and-fast-verify',
+      )
       process.exitCode = 1
     }
     return
@@ -242,7 +315,10 @@ function runCli(mode, arg) {
   const ctx = collectFlowContext({ stagedOnly: mode === '--guard-commit' })
   if (mode === '--guard-commit') {
     if (!ctx.commitAllowed) {
-      console.error(...ctx.reasons, '\n' + ctx.actionCmd + '\npnpm guidance retrieve branch-and-fast-verify')
+      console.error(
+        ...ctx.reasons,
+        '\n' + ctx.actionCmd + '\npnpm guidance retrieve branch-and-fast-verify',
+      )
       process.exitCode = 1
     }
     return

@@ -7,6 +7,8 @@
 
 ## 3.1 规范接入（任何开发写入的硬前置）
 
+非 DIRECT_FIX 先运行 `pnpm delivery start --issue <N> --slug <slug>`，进入返回的独立工作树。
+
 先运行 `pnpm flow`。直修走导引的快轨；独立切片按下列步骤接入。子工作区不改共享投影或计划索引，不启动占用主仓端口的 `pnpm dev`。
 
 1. **绑定范围与授权** → [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md)
@@ -45,6 +47,8 @@
 3. **高风险改动对抗挑战**（可选；需派发授权）→ [pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
 
 ## 3.5 提交、回写与收尾（逐项遵守授权）
+
+按各步授权执行 `pnpm delivery push` → `pnpm delivery pr create|status|merge` → `pnpm delivery sync [--cleanup]`。
 
 **进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/dev-plan/archive/`。范围外小债记入 [TODOS.md](../../../../TODOS.md)，仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
 

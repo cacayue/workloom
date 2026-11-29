@@ -38,6 +38,8 @@
   - 架构/状态机/数据流图解 → [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
 
 ### 1.4 填充细节与定稿挑刺
+
+获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR、PLAN.md 或 proposal.md。
 - **收敛讨论为结构化方案**：[mattpocock::to-spec](../../thinking-and-planning/to-spec/SKILL.md)
   - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单](#阻塞决策清单)，暂不定规格。
   - 讨论稿在对话确认；获得授权落盘时，按 Workloom 规范落到 `docs/work-items/issue-N/proposal.md` 或 [开发实施计划目录](../../../../docs/dev-plan/README.md)（`docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`）。
@@ -80,4 +82,4 @@
 
 ## 2.4 多后台子 Agent 并行切片（Mode B）
 
-只派发文件零交集且 `blockedBy: None` 的切片。主仓统一更新 `PROGRESS.md` 与计划索引。以当前 `milestone/<id>` 为起点，使用宿主 `delegate_task(..., isolation: "worktree")`，不嵌套创建 checkout；纯 CLI 才用 `.worktrees/`。各工作区先保存未提交的 `PLAN.md`，经人工审定并授权后实施。
+只派发文件零交集且 `blockedBy: None` 的切片。主仓统一更新 `PROGRESS.md` 与计划索引。以当前 `milestone/<id>` 为起点，按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)绑定独立工作树，不嵌套创建 checkout；纯 CLI 才用 `.worktrees/`。各工作区先保存未提交的 `PLAN.md`，经人工审定并授权后实施。
