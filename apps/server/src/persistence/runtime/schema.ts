@@ -1,4 +1,4 @@
-import type { FirstExecutionContext } from "@workloom/contracts";
+import { TIMELINE_ITEM_KINDS, type FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -138,4 +138,17 @@ export const threadEvents = sqliteTable("thread_events", {
   createdAt: text("created_at").notNull(),
 }, (t) => [
   primaryKey({ columns: [t.threadId, t.seq] }),
+]);
+
+export const runTimelineItems = sqliteTable("run_timeline_items", {
+  runId: text("run_id").notNull().references(() => runs.id),
+  seq: integer("seq").notNull(),
+  kind: text("item_kind", { enum: TIMELINE_ITEM_KINDS }).notNull(),
+  refId: text("item_ref_id").notNull(),
+  startedAt: text("started_at").notNull(),
+  finishedAt: text("finished_at"),
+}, t => [
+  primaryKey({ columns: [t.runId, t.seq] }),
+  uniqueIndex("run_timeline_item_ref").on(t.runId, t.kind, t.refId),
+  check("timeline_item_kind", sql`item_kind IN ('reasoning', 'tool_call', 'request', 'assistant_message')`),
 ]);

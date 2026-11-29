@@ -52,6 +52,13 @@ export const pendingRequestSchema = z.discriminatedUnion("kind", [
 
 export type PendingRequest = DeepReadonly<z.infer<typeof pendingRequestSchema>>;
 
+export const TIMELINE_ITEM_KINDS = ["reasoning", "tool_call", "request", "assistant_message"] as const;
+export const runTimelineEntrySchema = z.object({
+  seq: sequence, kind: z.enum(TIMELINE_ITEM_KINDS), refId: z.string(), startedAt: timestamp,
+  finishedAt: timestamp.exactOptional(),
+});
+export type RunTimelineEntry = DeepReadonly<z.infer<typeof runTimelineEntrySchema>>;
+
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
   thread: threadSummarySchema,
@@ -59,6 +66,7 @@ const threadSnapshotSchema = z.object({
   throughSeq: sequence,
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),
+  timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
   attempts: z.array(attemptSchema),
 });
 

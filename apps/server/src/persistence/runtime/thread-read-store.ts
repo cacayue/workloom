@@ -1,10 +1,10 @@
-import type { Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
+import type { RunTimelineEntry, Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
 import { evaluateThreadSendBlock } from "../../runtime/send-eligibility.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, runs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, runTimelineItems as items, runs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
@@ -57,7 +57,14 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
       const evidence = readAttempts(db, threadId, false);
+      const timelineByRun: Record<string, RunTimelineEntry[]> = Object.create(null);
+      for (const { item } of db.select({ item: items }).from(items).innerJoin(runs, eq(items.runId, runs.id))
+        .where(eq(runs.threadId, threadId)).orderBy(items.runId, items.seq).all()) {
+        const { runId, finishedAt, ...entry } = item;
+        (timelineByRun[runId] ??= []).push({ ...entry, ...(finishedAt && { finishedAt }) });
+      }
       return {
+        ...(Object.keys(timelineByRun).length && { timelineByRun }),
         thread: threadSummary(db, row, evidence), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),

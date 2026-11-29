@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ModelSelection, Attempt, Run, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -46,20 +46,24 @@ function attemptLabel(attempt: Attempt) {
 function runElapsed(run: Run) {
   if (!("finishedAt" in run) || !run.startedAt) return null;
   const seconds = Math.max(0, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000));
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  return duration(seconds);
+}
+
+function duration(seconds: number) {
+  return seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 }
 
 const phases = { preparing: "准备中", thinking: "思考中", tool: "执行工具中", responding: "回复中", waiting_request: "等待确认" };
 
-function WorkingTime({ start }: { start: string }) {
+const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
-  return <>已工作 {seconds >= 60 && `${Math.floor(seconds / 60)} 分 `}{seconds % 60} 秒 · </>;
-}
+  return <span className="tabular-nums">已工作 {duration(seconds)} · </span>;
+});
 
 function RunRow({ live, run, attempts, stopping, needsReview }: {
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; needsReview: boolean;
@@ -71,7 +75,7 @@ function RunRow({ live, run, attempts, stopping, needsReview }: {
     <Collapsible.Root>
       <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left font-mono-code text-[11.5px] text-secondary hover:text-primary">
         <StatusDot tone={needsReview ? "amber" : run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
-        <span>{!needsReview && !elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}{elapsed ? `Worked for ${elapsed} · ` : ""}{live && !stopping && !needsReview && !elapsed ? phases[live.phase] : label}</span>
+        <span>{!needsReview && !elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}{elapsed ? `工作 ${elapsed} · ` : ""}{live && !stopping && !needsReview && !elapsed ? phases[live.phase] : label}</span>
         <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
       <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
@@ -274,22 +278,46 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
       }
       const firstReply = messages.findIndex(message => message.role === "assistant");
       const split = firstReply < 0 ? messages.length : firstReply;
-      return <Fragment key={run.id}>
-        {change && <div className="border-t border-hairline pt-2 text-xs text-secondary">{change}</div>}
-        {messages.slice(0, split).map(renderMessage)}
-        {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
-        <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
-          needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />
-        {Array.from(reasoningsByRun.get(run.id)?.values() ?? [], item => <Collapsible.Root key={item.reasoningId}>
+      const order = new Map<string, number>();
+      for (const entry of [...(snapshot.timelineByRun?.[run.id] ?? []), ...(current?.timelineOrder ?? [])])
+        order.set(entry.kind + ":" + entry.refId, entry.seq);
+      const rows: { id: string; process: boolean; node: ReactNode }[] = [];
+      for (const item of reasoningsByRun.get(run.id)?.values() ?? []) rows.push({
+        id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>
           <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
             <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? "正在思考" : "思考过程"}</span>
             <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
           <Collapsible.Panel className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</Collapsible.Panel>
-        </Collapsible.Root>)}
-        <ToolTimeline calls={[...tools.values()]} />
-        {messages.slice(split).map(renderMessage)}
+        </Collapsible.Root>
+      });
+      for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline calls={[call]} /> });
+      for (const message of messages.slice(split)) rows.push({ id: message.role + "_message:" + message.messageId, process: false, node: renderMessage(message) });
+      rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+      const content: ReactNode[] = [];
+      for (let i = 0; i < rows.length;) {
+        const first = rows[i++]!;
+        if (!first.process) { content.push(first.node); continue; }
+        const group = [first];
+        while (rows[i]?.process) group.push(rows[i++]!);
+        const active = !("finishedAt" in run);
+        content.push(<Collapsible.Root key={first.id + active} defaultOpen={active}>
+          <Collapsible.Trigger className="group flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
+            共 {group.length} 步过程 <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" />
+          </Collapsible.Trigger>
+          <Collapsible.Panel className="mt-2 space-y-2 border-l border-hairline pl-3">
+            {group.map(row => <Fragment key={row.id}>{row.node}</Fragment>)}
+          </Collapsible.Panel>
+        </Collapsible.Root>);
+      }
+      return <Fragment key={run.id}>
+        {change && <div className="border-t border-hairline pt-2 text-xs text-secondary">{change}</div>}
+        {messages.slice(0, split).map(renderMessage)}
+        {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
+        <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
+          needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />
+        {content}
       </Fragment>;
     })}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
