@@ -204,24 +204,25 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
     <div className="mx-auto w-full max-w-[760px]">
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
-      {!allowed.includes(mode) && <p role="status" className="mb-2 text-xs text-amber">{chosen?.readonly
-        ? "当前工作树槽位为只读，所选 Provider 不支持只读模式。" : "当前权限不可用，请选择受支持的权限或更换 Provider。"}</p>}
+      {!allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
+        ? "当前工作树槽位为只读，所选 Provider 不支持只读模式。" : "当前权限不可用，请选择受支持的权限或更换 Provider。"}</output>}
       <form aria-label="统一对话输入框" onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending || inputLocked}
+        <textarea id="message-input" ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             if (!event.repeat) event.currentTarget.form?.requestSubmit();
           }}
-          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted focus-visible:outline-none"
+          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
         />
-        <div className="flex items-center justify-between gap-2 px-0.5 pt-1.5">
-          <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件暂未开放" aria-label="附件暂未开放" role="img">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
+          <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件暂未开放">
+            <span className="sr-only">附件暂未开放</span>
             <Paperclip className="size-[15px]" aria-hidden="true" />
           </span>
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
             {runState ? (
               <Button type="button" variant="ink" size="icon" disabled={stopping || runState === "queued"}
@@ -238,44 +239,48 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
           </div>
         </div>
       </form>
-      <div className="flex min-h-8 items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ContextMenu label="切换项目" disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
             <span className="truncate">{project?.name ?? (thread?.projectId ? "项目不可用" : "无项目")}</span></>}>
-            <Menu.Item className={itemStyle} onClick={() => onProject(null)}>
-              无项目 {!thread?.projectId && <Check className="size-3.5" aria-label="已选中" />}
-            </Menu.Item>
-            {projects.filter(project => project.status === "active").map(option => (
-              <Menu.Item key={option.id} className={itemStyle} onClick={() => onProject(option.id)}>
-                <span className="truncate">{option.name}</span>
-                {thread?.projectId === option.id && <Check className="size-3.5 shrink-0" aria-label="已选中" />}
-              </Menu.Item>
-            ))}
+            <Menu.RadioGroup value={thread?.projectId ?? ""} onValueChange={value => onProject(value || null)}>
+              <Menu.RadioItem className={itemStyle} value="">
+                无项目 {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}
+              </Menu.RadioItem>
+              {projects.filter(project => project.status === "active").map(option => (
+                <Menu.RadioItem key={option.id} className={itemStyle} value={option.id}>
+                  <span className="truncate">{option.name}</span>
+                  {thread?.projectId === option.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
             {!projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">暂无已登记项目</p>}
           </ContextMenu>
           {project && <ContextMenu label="切换 Worktree" disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
             trigger={<><GitBranch className="shrink-0" aria-hidden="true" /><span className="truncate font-mono-code">
               {worktreeIssue ? "重新选择 Worktree" : chosen ? slotLabel(chosen) : thread?.worktreeId ? "核对 Worktree…" : "项目目录"}</span></>}>
-            <Menu.Item className={itemStyle} onClick={() => onSlot(null)}>
-              <span className="min-w-0">
-                <span className="block">项目目录</span>
-                <span className="block truncate font-mono-code text-[11px] text-secondary" title={project.workspaceRoot}>{project.workspaceRoot}</span>
-              </span>
-              {!thread?.worktreeId && <Check className="size-3.5 shrink-0" aria-label="已选中" />}
-            </Menu.Item>
-            {slots.map(slot => {
-              const usable = usableSlot(slot, project);
-              return <Menu.Item key={slot.id} className={cn(itemStyle, "data-disabled:text-secondary")}
-                disabled={!usable} onClick={() => onSlot(slot.id)}>
+            <Menu.RadioGroup value={thread?.worktreeId ?? ""} onValueChange={value => onSlot(value || null)}>
+              <Menu.RadioItem className={itemStyle} value="">
                 <span className="min-w-0">
-                  <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot)}</span>
-                  <span className="block truncate font-mono-code text-[11px] text-secondary" title={slot.checkoutPath}>
-                    {!usable ? "槽位已失效 · " : slot.readonly ? "只读 · " : ""}…/{slot.checkoutPath.split(/[\\/]/).at(-1)}
-                  </span>
+                  <span className="block">项目目录</span>
+                  <span className="block truncate font-mono-code text-[11px] text-secondary" title={project.workspaceRoot}>{project.workspaceRoot}</span>
                 </span>
-                {thread?.worktreeId === slot.id && <Check className="size-3.5 shrink-0" aria-label="已选中" />}
-              </Menu.Item>;
-            })}
+                {!thread?.worktreeId && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+              </Menu.RadioItem>
+              {slots.map(slot => {
+                const usable = usableSlot(slot, project);
+                return <Menu.RadioItem key={slot.id} className={cn(itemStyle, "data-disabled:text-secondary")}
+                  disabled={!usable} value={slot.id}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot)}</span>
+                    <span className="block truncate font-mono-code text-[11px] text-secondary" title={slot.checkoutPath}>
+                      {!usable ? "槽位已失效 · " : slot.readonly ? "只读 · " : ""}…/{slot.checkoutPath.split(/[\\/]/).at(-1)}
+                    </span>
+                  </span>
+                  {thread?.worktreeId === slot.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                </Menu.RadioItem>;
+              })}
+            </Menu.RadioGroup>
             {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">正在读取 Worktree…</p>}
           </ContextMenu>}
         </div>
