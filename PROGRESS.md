@@ -20,7 +20,7 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 计划：活动 1 · 归档 13
 
-- [#92](docs/dev-plan/active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) · planned / pending
+- [#92](docs/dev-plan/active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) · merged / unit-only
 
 ## M1.3: Pi 驱动与基础工具
 
@@ -43,7 +43,10 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### 待我验收（state:pending-verify）
 
-暂无。
+- [#92](https://github.com/cacayue/workloom/issues/92) [Feature][Conversation] P0 对话底债清零与 M1.4 演进契约底座
+- [#93](https://github.com/cacayue/workloom/issues/93) [Feature][Conversation] 思考强度 Turn 级热切、默认归一化、Per-Model 记忆与切换分割线 (P0-1)
+- [#94](https://github.com/cacayue/workloom/issues/94) [Feature][Runtime] 时间线轻量元数据投影、真实穿插顺序与统一中文耗时工作组 (P0-2)
+- [#95](https://github.com/cacayue/workloom/issues/95) [Feature][Conversation] 结构化问答（user_input）契约升级与内联选择卡片 (P0-3)
 
 ### 进行中（state:in-progress）
 
@@ -52,15 +55,13 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### 前沿可开工（state:ready）
 
-- [#92](https://github.com/cacayue/workloom/issues/92) [Feature][Conversation] P0 对话底债清零与 M1.4 演进契约底座
-- [#93](https://github.com/cacayue/workloom/issues/93) [Feature][Conversation] 思考强度 Turn 级热切、默认归一化、Per-Model 记忆与切换分割线 (P0-1)
-- [#94](https://github.com/cacayue/workloom/issues/94) [Feature][Runtime] 时间线轻量元数据投影、真实穿插顺序与统一中文耗时工作组 (P0-2)
-- [#95](https://github.com/cacayue/workloom/issues/95) [Feature][Conversation] 结构化问答（user_input）契约升级与内联选择卡片 (P0-3)
 - [#24](https://github.com/cacayue/workloom/issues/24) 更新根 AGENTS.md 的沟通、推进与代码准则
+- [#41](https://github.com/cacayue/workloom/issues/41) [Task] 建立重构量化质量指标脚本与工程约束
 
 ## 漂移检查
 
 > [!warning]
+> - [#92](docs/dev-plan/active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) 已合入，请核对验收要求后归档。
 > - [#89](https://github.com/cacayue/workloom/issues/89) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#88](https://github.com/cacayue/workloom/issues/88) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#87](https://github.com/cacayue/workloom/issues/87) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
