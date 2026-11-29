@@ -15,7 +15,7 @@ import { RuntimeStores } from "../../runtime/runtime-ports.ts";
 export const sqliteRuntimeStoresLayer = Layer.effect(RuntimeStores, Effect.gen(function* () {
   const db = yield* HostStateDb;
   return { createThread: (title: string | null, at: string) => withWriteTx(db.$client, () => {
-    const row = { id: randomUUID(), title, createdAt: at, updatedAt: at, projectId: null, worktreeId: null, status: "active" as const };
+    const row = { id: randomUUID(), title, createdAt: at, updatedAt: at, projectId: null, worktreeId: null, settledAt: null };
     db.insert(threads).values(row).run();
     const thread = { ...row, block: null, latestProvider: null };
     appendThreadEvent(db, row.id, { kind: "threadUpdated", thread }, at);

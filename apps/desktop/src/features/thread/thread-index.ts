@@ -1,5 +1,5 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { projectsQuery, slotsQuery, threads } from "./api";
@@ -22,7 +22,7 @@ export function threadStatus(thread?: ThreadSummary) {
       ? { tone: "sage", label: "运行中" } as const
       : { tone: "sage", label: "排队中" } as const;
   }
-  return { tone: "muted", label: thread.status === "archived" ? "已归档" : "空闲" } as const;
+  return { tone: "muted", label: thread.settledAt !== null ? "已收尾" : "空闲" } as const;
 }
 
 const listKey = ["threads", "index"] as const;
@@ -36,19 +36,19 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
 export function useThreadIndex(onCreated: (id: string) => void) {
   const client = useQueryClient();
   const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "runs">>>({});
+  const pendingLifecycle = useRef(new Set<string>());
+  const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const { data: projects = [] } = useQuery(projectsQuery());
   const list = useQuery({
     queryKey: listKey,
-    queryFn: async ({ signal }) => {
-      const [active, archived] = await Promise.all([threads.list("active", signal), threads.list("archived", signal)]);
-      return mergeThreads([...archived, ...active]);
-    },
+    queryFn: ({ signal }) => threads.list(signal),
     refetchInterval: 4000,
   });
   const { mutate, mutateAsync, isPending: creating, error: createError } = useMutation({
     mutationFn: threads.create,
     onSuccess: thread => {
-      client.setQueryData<ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
+      client.setQueryData<readonly ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
       void client.invalidateQueries({ queryKey: listKey });
     },
   });
@@ -63,8 +63,33 @@ export function useThreadIndex(onCreated: (id: string) => void) {
   }, [mutateAsync]);
 
   const recordThread = useCallback((thread: ThreadSummary) => {
-    client.setQueryData<ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
+    client.setQueryData<readonly ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
   }, [client]);
+
+  const refreshList = useCallback(() => {
+    void client.invalidateQueries({ queryKey: listKey });
+  }, [client]);
+
+  async function changeLifecycle(id: string, action: "settle" | "unsettle") {
+    const pending = pendingLifecycle.current;
+    if (pending.has(id)) return;
+    pending.add(id);
+    setSettlingIds(new Set(pending));
+    setLifecycleError(null);
+    try {
+      const updated = await threads[action](id);
+      void client.cancelQueries({ queryKey: listKey });
+      recordThread(updated);
+      refreshList();
+      return updated;
+    } catch (error) {
+      setLifecycleError(getApiErrorMessage(error, action === "settle" ? "收尾会话失败" : "取消收尾失败"));
+      refreshList();
+    } finally {
+      pending.delete(id);
+      setSettlingIds(new Set(pending));
+    }
+  }
 
   const recordSnapshot = useCallback((snapshot: ThreadSnapshotWithHistory) => {
     const { thread, runs } = snapshot;
@@ -96,6 +121,11 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     contexts,
     recordSnapshot,
     recordThread,
+    refreshList,
+    settle: (id: string) => changeLifecycle(id, "settle"),
+    unsettle: (id: string) => changeLifecycle(id, "unsettle"),
+    settlingIds,
+    lifecycleError,
     loading: list.isPending,
     error: list.error ? getApiErrorMessage(list.error, "读取对话失败") : null,
     create,

@@ -81,6 +81,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
         await authorizeMutation(threadId);
         return workspace.rename(threadId, title, now());
       },
+      async settle(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        const thread = workspaceStore.settle(threadId, now());
+        await Effect.runPromise(executor.closeIdleSession(threadId)).catch(error =>
+          Effect.runPromise(Effect.logError("Could not close the settled thread's idle session", { threadId, error })));
+        return thread;
+      },
+      async unsettle(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        return workspaceStore.unsettle(threadId, now());
+      },
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);

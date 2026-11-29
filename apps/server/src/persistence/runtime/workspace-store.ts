@@ -5,7 +5,7 @@ import type { ThreadBinding, WorkspaceStore } from "../../runtime/runtime-ports.
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { projects, threads, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { threadSummary } from "./thread-read-store.ts";
+import { readThreadSendBlock, threadSummary } from "./thread-read-store.ts";
 
 export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
   const project = binding.projectId === null ? null :
@@ -26,7 +26,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (!row) throw new RuntimeError("Project:NotFound");
     return row;
   };
-  function changeThread(id: string, fields: Partial<ThreadBinding> & { title?: string }, at: string) {
+  function changeThread(id: string, fields: Partial<Pick<typeof threads.$inferInsert, "projectId" | "worktreeId" | "title" | "settledAt">>, at: string) {
     const row = db.update(threads).set({ ...fields, updatedAt: at }).where(eq(threads.id, id)).returning().get();
     if (!row) throw new RuntimeError("Thread:NotFound");
     const thread = threadSummary(db, row);
@@ -70,5 +70,14 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       return changeThread(id, binding, at);
     }),
     rename: (id, title, at) => withWriteTx(db.$client, () => changeThread(id, { title: title.trim() }, at)),
+    settle: (id, at) => withWriteTx(db.$client, () => {
+      const row = getThread(id);
+      if (readThreadSendBlock(db, id)) throw new RuntimeError("Thread:BusyCannotSettle");
+      return row.settledAt !== null ? threadSummary(db, row) : changeThread(id, { settledAt: at }, at);
+    }),
+    unsettle: (id, at) => withWriteTx(db.$client, () => {
+      const row = getThread(id);
+      return row.settledAt === null ? threadSummary(db, row) : changeThread(id, { settledAt: null }, at);
+    }),
   };
 }

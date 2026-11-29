@@ -9,7 +9,7 @@
 | 线程（Thread） | 可持续进行的一段对话，可以包含多次执行，同一时间最多绑定一个工作树槽位。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |
 | 执行（Run） | Host 在某个线程中受理的一次执行意图。 | [运行模型讨论稿](../work-items/issue-5/proposal.md#模型与所有权) |
 | 派发尝试（Attempt） | Host 为一次 Run 发起的一次具体派发。 | [运行模型讨论稿](../work-items/issue-5/proposal.md#模型与所有权) |
-| 已归档（Settled） | 用户主动收起线程后的侧栏分组，恢复后可沿原线程继续对话。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
+| 已收尾（Settled） | 用户将空闲线程移出主列表并回收空闲 Provider 会话。可取消收尾，或发送新消息自动恢复活跃。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
 
 ## 如何收录
 

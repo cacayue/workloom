@@ -11,7 +11,6 @@ import {
   type ThreadSnapshotWithHistory,
   type ThreadSummary,
 } from "./thread-read.ts";
-import { threadStatusSchema } from "./thread.ts";
 
 const errors = {
   BAD_REQUEST: { data: errorEnvelopeSchema },
@@ -36,7 +35,7 @@ const threadId = z.string().min(1);
 const params = z.object({ threadId });
 
 const listInput = z.object({ query: z.object({
-  status: threadStatusSchema.exactOptional(),
+  settled: z.enum(["true", "false"]).exactOptional(),
   limit,
 }) });
 const createInput = z.object({ body: z.object({
@@ -66,6 +65,7 @@ const renameInput = z.object({ params, body: z.object({
   }),
 }) });
 // oRPC's detailed decoder represents an absent HTTP body as undefined.
+const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
 export type CancelRunResult = z.infer<typeof cancelResult>;
@@ -82,6 +82,8 @@ export const threadsContract: {
   readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult, ConflictErrors>;
   readonly setBinding: ThreadProcedure<z.infer<typeof bindingInput>, ThreadSummary, ConflictErrors>;
   readonly rename: ThreadProcedure<z.infer<typeof renameInput>, ThreadSummary>;
+  readonly settle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
+  readonly unsettle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
   readonly release: ThreadProcedure<z.infer<typeof releaseInput>, ConfirmReleaseSuccess, ConflictErrors>;
 } = {
@@ -92,6 +94,8 @@ export const threadsContract: {
   send: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),
   setBinding: conflictProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/binding" }).input(bindingInput).output(threadSummarySchema),
   rename: threadProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/title" }).input(renameInput).output(threadSummarySchema),
+  settle: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/settle" }).input(lifecycleInput).output(threadSummarySchema),
+  unsettle: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/unsettle" }).input(lifecycleInput).output(threadSummarySchema),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
   release: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/attempts/{attemptId}/release" }).input(releaseInput).output(confirmReleaseSuccessSchema),
 };

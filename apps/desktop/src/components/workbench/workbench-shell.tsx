@@ -115,6 +115,8 @@ export function WorkbenchShell() {
   const navigate = workbenchRoute.useNavigate();
   const tabs = useThreadTabs(threadId);
   const index = useThreadIndex(tabs.open);
+  const latestTabs = useRef(tabs);
+  useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const providerList = useQuery(providersQueryOptions());
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   const [providerId, setProviderId] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export function WorkbenchShell() {
   useEffect(() => {
     if (autoBooted.current || activeId !== null || index.loading || index.error) return;
     autoBooted.current = true;
-    const latest = index.rows.find(row => row.status === "active") ?? index.rows[0];
+    const latest = index.rows.find(row => row.settledAt === null);
     if (latest) openTab(latest.id);
     else create();
   }, [activeId, create, index.error, index.loading, index.rows, openTab]);
@@ -156,29 +158,38 @@ export function WorkbenchShell() {
   function isBlankThread(id: string) {
     const row = index.byId.get(id);
     const context = index.contexts[id];
-    return !!row && !row.title && !row.projectId && !row.block && context?.hasRuns === false;
+    return row?.settledAt === null && !row.title && !row.projectId && !row.block && context?.hasRuns === false;
   }
 
   function canCloseTab(id: string) {
     return tabs.ids.length > 1 || !isBlankThread(id);
   }
 
-  function handleCloseTab(id: string) {
-    if (tabs.ids.length > 1) {
+  function handleCloseTab(id: string, settled = false) {
+    const { ids } = latestTabs.current;
+    if (!ids.includes(id)) return;
+    if (ids.length > 1) {
       closeTab(id);
       return;
     }
-    if (isBlankThread(id) || creating) return;
+    if ((!settled && isBlankThread(id)) || creating) return;
     void createAndHandle(newId => replaceTab(id, newId)).catch(() => {});
   }
 
+  async function handleSettle(id: string) {
+    const updated = await index.settle(id);
+    if (updated) handleCloseTab(id, true);
+    return updated;
+  }
+
   function returnToConversation() {
-    const latest = index.rows.find(row => row.status === "active") ?? index.rows[0];
-    if (tabs.activeId === null && latest) {
-      openTab(latest.id);
-    } else {
+    if (tabs.activeId !== null) {
       focusTarget.current?.focus();
+      return;
     }
+    const latest = index.rows.find(row => row.settledAt === null);
+    if (latest) openTab(latest.id);
+    else if (!index.loading && !index.error && !creating) create();
   }
 
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
@@ -186,11 +197,12 @@ export function WorkbenchShell() {
     <Tabs.Root value={tabs.activeId} onValueChange={value => { if (typeof value === "string") openTab(value); }}
       className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <IconRail running={running} returnToConversation={returnToConversation} />
-      <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} create={create} expanded={sidebarOpen} />
+      <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} create={create} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <WorkbenchTopBar tabs={tabs} rows={index.byId} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
           create={create} creating={creating} onClose={handleCloseTab} canClose={canCloseTab} onFocusTarget={onFocusTarget} />
         {index.createError && <div className="border-b border-hairline p-2"><Banner tone="danger" role="alert">{index.createError}</Banner></div>}
+        {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main aria-label="对话工作台" className="relative min-w-0 flex-1 bg-canvas">
             {tabs.activeId === null && (
@@ -208,6 +220,7 @@ export function WorkbenchShell() {
             {tabs.ids.map(id => (
               <Tabs.Panel key={id} value={id} keepMounted hidden={tabs.activeId !== id} className="absolute inset-0 outline-offset-[-3px]">
                 <Conversation id={id} active={tabs.activeId === id} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
+                  onSettle={handleSettle} onUnsettle={index.unsettle} settling={index.settlingIds.has(id)} onSendAccepted={index.refreshList}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />
               </Tabs.Panel>
             ))}

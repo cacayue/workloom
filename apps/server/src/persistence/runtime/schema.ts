@@ -27,14 +27,13 @@ export const threads = sqliteTable("threads", {
   projectId: text("project_id"),
   worktreeId: text("worktree_id"),
   title: text("title"),
-  status: text("status", { enum: ["active", "archived"] }).notNull(),
+  settledAt: text("settled_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (t) => [
   check("threads_key_present", sql`id IS NOT NULL`),
-  check("thread_status", sql`status IN ('active', 'archived')`),
   check("thread_scope", sql`project_id IS NOT NULL OR worktree_id IS NULL`),
-  index("threads_list").on(t.status, sql`updated_at DESC`, sql`id DESC`),
+  index("threads_list").on(t.settledAt, sql`updated_at DESC`, sql`id DESC`),
 ]);
 
 export const threadProviderBindings = sqliteTable("thread_provider_bindings", {

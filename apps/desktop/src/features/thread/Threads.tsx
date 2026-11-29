@@ -4,6 +4,7 @@ import { THREAD_RUNTIME_MODE, type ModelSelection, type Run, type ServerProvider
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
 import { projectsQuery, slotsQuery, threads } from "./api";
 import { emptyDraft, rememberWorktree, updateDraft, useComposerState, useConversationRead } from "./conversation-state";
 import { ConversationStream, Reconciliation } from "./conversation-stream";
@@ -22,11 +23,15 @@ function selectDefault(providers: readonly ServerProvider[]): ModelSelection | u
   if (model) return { instanceId: provider.instanceId, model: model.slug };
 }
 
-export function Conversation({ id, active, onSnapshot, onThreadChange, providers, providersLoading }: {
+export function Conversation({ id, active, onSnapshot, onThreadChange, onSettle, onUnsettle, settling, onSendAccepted, providers, providersLoading }: {
   id: string;
   active: boolean;
   onSnapshot: (snapshot: ThreadSnapshotWithHistory) => void;
   onThreadChange: (thread: ThreadSummary) => void;
+  onSettle: (id: string) => Promise<ThreadSummary | undefined>;
+  onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
+  settling: boolean;
+  onSendAccepted: () => void;
   providers: readonly ServerProvider[];
   providersLoading: boolean;
 }) {
@@ -34,7 +39,7 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
   const { snapshot, error, refresh } = useConversationRead(id, active, onSnapshot);
   const draft = useComposerState(state => state.drafts[id] ?? emptyDraft);
   const lastUsedProjectId = useComposerState(state => state.lastUsedProjectId);
-  const [binding, setBinding] = useState<ThreadSummary>();
+  const [threadUpdate, setThreadUpdate] = useState<ThreadSummary>();
   const [pending, setPending] = useState<"bind" | "send" | "stop">();
   const [requestedStop, setRequestedStop] = useState<string>();
   const [message, setMessage] = useState("");
@@ -48,8 +53,7 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
   }, [active, snapshot]);
 
   const serverThread = snapshot?.thread;
-  const thread = binding && (!serverThread || binding.updatedAt > serverThread.updatedAt)
-    ? { ...serverThread, ...binding } : serverThread;
+  const thread = threadUpdate && (!serverThread || threadUpdate.updatedAt > serverThread.updatedAt) ? threadUpdate : serverThread;
   const block = thread?.block;
   const runState = block?.kind === "threadBusy" ? block.status : draft.acceptedRun ? "queued" : undefined;
   const runId = block?.kind === "threadBusy" ? block.runId : undefined;
@@ -84,7 +88,7 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
         attempt.runId === run.id && (attempt.cancellation?.delivery === "pending" || attempt.cancellation?.delivery === "acknowledged")));
   }
   const running = snapshot?.runs.find(run => run.id === runId);
-  const canSend = !!thread && thread.status === "active" && !block && !error && !pending && !sending &&
+  const canSend = !!thread && !block && !error && !pending && !sending && !settling &&
     !slotInvalid && !slotUnknown && !!currentModel && !!draft.prompt.trim();
 
   async function bind(projectId: string | null, worktreeId: string | null) {
@@ -96,7 +100,7 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
       const updated = await threads.bind(id, { projectId, worktreeId });
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(undefined);
-      setBinding(updated);
+      setThreadUpdate(updated);
       onThreadChange(updated);
       refresh();
     } catch (error) {
@@ -123,6 +127,7 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
       const result = await threads.send(id, commandId, draft.prompt, selection);
       if (result.kind === "accepted") {
         updateDraft(id, draft => ({ ...draft, acceptedRun: result.receipt.runId }));
+        onSendAccepted();
       } else if (result.kind === "commandConflict") {
         updateDraft(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));
         setMessage("这条草稿与已受理的消息不一致，请核对后再发送。");
@@ -158,13 +163,33 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
     }
   }
 
-  const contextDisabled = !thread || !!error || !!runState || !!pending;
+  const isSettled = !!thread && thread.settledAt !== null;
+  const settleBlock = block?.kind === "needsReconciliation" ? "核对派发记录后可收尾。" : block || runState ? "运行结束或停止后可收尾。" : "";
+  async function changeLifecycle() {
+    const updated = await (isSettled ? onUnsettle(id) : onSettle(id));
+    if (updated) setThreadUpdate(updated);
+    refresh();
+  }
+
+  const contextDisabled = !thread || !!error || !!runState || !!pending || settling;
   const setPrompt = (prompt: string) => updateDraft(id, ({ selection, pendingMessage }) => ({
     prompt, ...(selection && { selection }), ...(pendingMessage && { pendingMessage }),
   }));
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
+      {thread && (
+        <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
+          <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-end gap-x-2 text-xs text-secondary">
+            {isSettled && <span role="note" className="mr-auto">该会话已收尾，发送新消息将自动恢复活跃</span>}
+            {!isSettled && settleBlock && <span>{settleBlock}</span>}
+            <Button size="xs" disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
+              onClick={() => void changeLifecycle()}>
+              {isSettled ? "取消收尾" : "收尾会话"}
+            </Button>
+          </div>
+        </div>
+      )}
       <div ref={scroll} onScroll={event => {
         const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
         followsTail.current = scrollHeight - clientHeight - scrollTop < 50;

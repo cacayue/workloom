@@ -29,7 +29,6 @@ import type {
   ThreadId,
   ThreadProviderBinding,
   ThreadSnapshot,
-  ThreadStatus,
   ThreadSummary,
 } from "@workloom/contracts";
 
@@ -50,9 +49,9 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
-  /** Order by updatedAt DESC, id DESC within status. */
+  /** Order by updatedAt DESC, id DESC. Omit settled to include all threads. */
   readonly list: (input: {
-    readonly status: ThreadStatus;
+    readonly settled?: boolean;
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];
@@ -147,6 +146,8 @@ export interface WorkspaceStore {
   readonly readBinding: (threadId: ThreadId) => WorkspaceBinding;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
+  readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
 }
 
 export interface CancelTarget {
