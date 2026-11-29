@@ -10,6 +10,7 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#84 建立跨宿主交付工具链（pnpm delivery）、分支/主仓门禁与 L0–L3 路径对齐](archive/2026-11-29-issue-84-delivery-tooling/PLAN.md)
 - [#76 统一 Provider 权限裁决、人机审批回路、SSE 实时对话流与宿主指令注入抽象](archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)
 - [#55 项目与槽位、运行取消和线程标题](archive/2026-11-27-issue-55-project-worktree-cancel/PLAN.md)
 - [#63 新建对话延迟持久化、草稿复用与通用对话目录隔离](archive/2026-11-29-issue-63-draft-thread-launch/PLAN.md)

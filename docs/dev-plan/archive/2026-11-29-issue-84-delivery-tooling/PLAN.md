@@ -3,13 +3,13 @@ type: dev-plan
 issue: 84
 milestone: Governance
 track: foundation
-code_status: implemented
+code_status: merged
 verify_status: verified
-prs: []
+prs: [85]
 created_at: 2026-11-29
 updated_at: 2026-11-29
 task_type: 交付工具链与流程路径治理
-status: active
+status: archived
 ---
 
 # #84 建立跨宿主交付工具链（`pnpm delivery`）、分支/主仓门禁与 L0–L3 路径对齐

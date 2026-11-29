@@ -18,7 +18,7 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 0 · 归档 11
+计划：活动 0 · 归档 12
 
 ## M1.3: Pi 驱动与基础工具
 
@@ -45,7 +45,7 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### 进行中（state:in-progress）
 
-- [#84](https://github.com/cacayue/workloom/issues/84) [Task][Tooling] 建立跨宿主交付工具链（pnpm delivery）、分支/主仓门禁与 L0–L3 路径对齐
+暂无。
 
 ### 前沿可开工（state:ready）
 
@@ -66,7 +66,7 @@ flowchart LR
   S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 9/9 · 槽位 5/8"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
 ```
 
-开放事项：Governance 3 · state:parked 3
+开放事项：Governance 2 · state:parked 3
 
 <!-- auto:end -->
 
