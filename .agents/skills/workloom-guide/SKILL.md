@@ -10,6 +10,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 ## 1. 直通逃生阀（何时直接跳过）
 
 以下情况直接处理，**不触发**本导引，避免多余仪式感：
+- 主仓 `pnpm flow` 判为 `DIRECT_FIX`：修改 → `pnpm run check:fast` → 按授权提交，不拆票、不做双轴审查、不逐项评论；
 - 纯概念问答、单行/单点小修改；
 - 用户已显式指定具体 Skill 名称；
 - 被派发执行单一窄任务的子 Agent。
@@ -24,7 +25,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 ## 3. 两条红线门禁（高于一切下游 Skill）
 
-1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权，见 [根 AGENTS](../../../AGENTS.md)。
+1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；除上述直修外，任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权，见 [根 AGENTS](../../../AGENTS.md)。
 2. **默认不写测试**：按[测试编写边界](../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)，默认走 4A，只运行已有验证并如实汇报。仅当任务合同或用户本轮明确授权写测试，才进入 4B。运行已有测试不授予新增、修改或删除测试文件的权限。
 
 ## 4. 意图判定与 Skill 组合纪律
@@ -56,7 +57,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 ## 6. 阶段收尾：下一步罗盘（Next-Step Compass）
 
-收尾时，若本轮发生建单、合入、计划归档或实机验收，确认已按需运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../PROGRESS.md)。
+仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../PROGRESS.md)。
 
 子阶段完成时，按[阶段边界决策树](flows/design-and-plan.md#23-阶段边界决策树)选择下一步。需要交接或用户决策时，用 2–3 行说明已完成事项、下一步和待确认项；已授权的下一步可直接推进，不必逐阶段等一句“继续”。
 

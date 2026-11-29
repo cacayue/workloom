@@ -12,7 +12,7 @@ Perform a conservative git hygiene pass after work has already been merged. Pref
 ## Success Standard
 
 - Confirm the main working tree is clean before cleanup begins.
-- Delete only local branches that are already merged into the target branch, usually `dev` or `main`.
+- Delete only local branches that are already merged into the target branch, the active `milestone/<id>` for a slice, or `dev` after milestone closeout.
 - Remove only clean worktrees that are explicitly in scope.
 - Prune stale git worktree references only when metadata cleanup is in scope.
 - Leave unmerged branches, remote branches, and ambiguous worktrees untouched unless the user explicitly asks for riskier cleanup.
@@ -32,6 +32,8 @@ Choose the smallest matching cleanup mode:
 Default to `safe-closeout` only when the request clearly includes both branch cleanup and worktree cleanup. Otherwise choose the narrower mode.
 
 ## Safety Rules
+
+- Never remove a running host agent’s worktree.
 
 - Never delete a branch that is not listed by `git branch --merged <target-branch>`.
 - Never use `git branch -D` unless the user explicitly asks to force-delete.
@@ -58,8 +60,8 @@ git branch --no-merged
 If the cleanup is scoped to a base branch, also run:
 
 ```powershell
-git branch --merged dev --list 'wt/*'
-git branch --no-merged dev --list 'wt/*'
+git branch --merged <target-branch> --list 'wt/*'
+git branch --no-merged <target-branch> --list 'wt/*'
 ```
 
 If worktree metadata cleanup is in scope, preview all candidates:
@@ -174,6 +176,8 @@ Use this order:
 6. Re-check status, branches, and worktree list.
 
 ## Refusal Conditions
+
+Refuse cleanup while a host agent still uses the worktree.
 
 Refuse or pause cleanup when:
 
