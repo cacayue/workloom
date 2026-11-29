@@ -361,8 +361,22 @@ function mapCodexModel(model: typeof probeModelSchema.Type): ServerProviderModel
     if (tiers.length === 1 && tiers[0]?.id === "fast") {
         optionDescriptors.push({ type: "boolean", id: "fast", label: "Fast", currentValue: model.defaultServiceTier === "fast" });
     } else if (tiers.length) {
-        optionDescriptors.push({ type: "select", id: "serviceTier", label: "Service tier", options: tiers,
-            ...(model.defaultServiceTier && { currentValue: model.defaultServiceTier }) });
+        const allTiers = tiers.some(tier => tier.id === "default")
+            ? tiers
+            : [{ id: "default", label: "Standard" }, ...tiers];
+        const defaultTier = model.defaultServiceTier && allTiers.some(tier => tier.id === model.defaultServiceTier)
+            ? model.defaultServiceTier
+            : "default";
+        optionDescriptors.push({
+            type: "select",
+            id: "serviceTier",
+            label: "Service tier",
+            options: allTiers.map(tier => ({
+                ...tier,
+                ...(tier.id === defaultTier ? { isDefault: true } : {}),
+            })),
+            currentValue: defaultTier,
+        });
     }
     return {
         slug: model.model,

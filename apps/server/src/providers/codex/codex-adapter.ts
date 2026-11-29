@@ -1200,7 +1200,7 @@ const makeSessionRuntime = (options: {
             cwd: options.openInput.policy.cwd,
             approvalPolicy: options.policy.approvalPolicy,
             sandboxPolicy: options.policy.sandboxPolicy,
-            ...(typeof tier === "string" ? { serviceTier: tier } : typeof fast === "boolean" ? { serviceTier: fast ? "fast" : null } : {}),
+            ...(typeof tier === "string" ? { serviceTier: tier === "default" ? null : tier } : typeof fast === "boolean" ? { serviceTier: fast ? "fast" : null } : {}),
             ...(effort === undefined ? {} : { effort }),
             ...(withContext ? { additionalContext: Object.fromEntries(blocks.map(block =>
               [block.key, { kind: "application" as const, value: block.text }],
