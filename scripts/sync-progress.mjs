@@ -102,12 +102,28 @@ function fetchRemoteData() {
   }
 }
 
-function deriveOfflineSlotStatus(slot, activePlans, archivedPlans) {
+export function isVerifiedStatus(verifyStatus) {
+  return (
+    typeof verifyStatus === 'string' &&
+    /^verified(?:-[a-z0-9][a-z0-9-]*)?$/i.test(verifyStatus.trim())
+  )
+}
+
+function hasVerifiedPlanEvidence(slotArchived) {
+  return slotArchived.length > 0 && slotArchived.every(p => isVerifiedStatus(p.verify_status))
+}
+
+export function deriveOfflineSlotStatus(slot, activePlans, archivedPlans) {
   const slotActive = activePlans.filter(p => slot.issues.includes(p.issue))
   if (slotActive.some(p => p.code_status === 'merged')) return 'pending-verify'
   if (slotActive.length > 0) return 'in-progress'
-  const allArchived = slot.issues.every(n => archivedPlans.some(p => p.issue === n))
-  return allArchived ? 'verified' : 'planned'
+  const slotArchived = archivedPlans.filter(p => slot.issues.includes(p.issue))
+  if (slotArchived.length === 0) return 'planned'
+  const allArchived = slot.issues.every(n => slotArchived.some(p => p.issue === n))
+  if (allArchived && hasVerifiedPlanEvidence(slotArchived)) return 'verified'
+  return allArchived || slotArchived.some(p => !isVerifiedStatus(p.verify_status))
+    ? 'pending-verify'
+    : 'planned'
 }
 
 function deriveOpenSlotStatus(openIssues, slotActive) {
@@ -120,14 +136,18 @@ function deriveOpenSlotStatus(openIssues, slotActive) {
   return 'planned'
 }
 
-function deriveSlotStatus(slot, remote, activePlans, archivedPlans) {
+export function deriveSlotStatus(slot, remote, activePlans, archivedPlans) {
   if (slot.issues.length === 0) return 'unplanned'
   if (!remote) return deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
   const slotActive = activePlans.filter(p => slot.issues.includes(p.issue))
   const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(Boolean)
   const openIssues = bound.filter(i => i.state === 'OPEN')
   const allClosed = bound.length === slot.issues.length && openIssues.length === 0
-  return allClosed && slotActive.length === 0 ? 'verified' : deriveOpenSlotStatus(openIssues, slotActive)
+  if (allClosed && slotActive.length === 0) {
+    const slotArchived = archivedPlans.filter(p => slot.issues.includes(p.issue))
+    return hasVerifiedPlanEvidence(slotArchived) ? 'verified' : 'pending-verify'
+  }
+  return deriveOpenSlotStatus(openIssues, slotActive)
 }
 
 function matchRemoteMilestone(stageCode, expMiles) {
@@ -145,7 +165,7 @@ function hasExactOpenIssues(stageCode, remote) {
   return remote.open.some(i => i.milestone?.title === rm.title && !hasLabel(i, 'state:parked'))
 }
 
-function resolveActiveStageCode(enrichedCaps, remote) {
+export function resolveActiveStageCode(enrichedCaps, remote) {
   const incomplete = EXP_STAGES.find(code => {
     const stageCaps = enrichedCaps.filter(c => c.milestone === code)
     return stageCaps.some(c => c.status !== 'verified') || hasExactOpenIssues(code, remote)
@@ -312,14 +332,14 @@ function syncRoadmapDoc(roadmap, enrichedCaps, plans, remote, activeStageCode) {
 
 function describeMergedVerifyHint(verifyStatus) {
   if (verifyStatus === 'pending-e2e') return '待实机验收后归档'
-  return verifyStatus === 'verified' ? '已验待归档' : '请核对验收要求后归档'
+  return isVerifiedStatus(verifyStatus) ? '已验待归档' : '请核对验收要求后归档'
 }
 
 function planArchiveWarning(plan, remote) {
   if (remote?.issues.some(i => i.number === plan.issue && i.state === 'CLOSED')) {
     return `[#${plan.issue}](${plan.path}) 对应 Issue 已关闭，请运行 pnpm run plan:archive ${plan.issue} 归档。`
   }
-  if (plan.code_status === 'implemented' && plan.verify_status === 'verified') {
+  if (plan.code_status === 'implemented' && isVerifiedStatus(plan.verify_status)) {
     return `[#${plan.issue}](${plan.path}) 已实现并验证，请核对是否已合入，合入后运行 pnpm run plan:archive ${plan.issue} 归档。`
   }
   return null
@@ -564,4 +584,6 @@ function main(argv) {
   if (!roadmapOnly) syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode)
 }
 
-main(process.argv.slice(2))
+if (import.meta.filename === resolve(process.argv[1] ?? '')) {
+  main(process.argv.slice(2))
+}
