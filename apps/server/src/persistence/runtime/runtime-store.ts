@@ -1,7 +1,7 @@
 import { appendThreadEvent } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import type { CommandReceipt, FirstExecutionContext, Run, SendCommandInput } from "@workloom/contracts";
+import { deriveThreadTitle, type CommandReceipt, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
 import { and, eq } from "drizzle-orm";
 import type { SendCommandStore } from "../../runtime/runtime-ports.ts";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
@@ -45,7 +45,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
-      const row = { id: threadId, ...binding, title: defaultTitle(prompt), settledAt: null, createdAt: at, updatedAt: at };
+      const row = { id: threadId, ...binding, title: deriveThreadTitle(prompt), settledAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queue(command, firstContext, payloadFingerprint, at);
       const thread = threadSummary(db, row);
@@ -75,9 +75,4 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       return { kind: "accepted", receipt } as const;
     }),
   };
-}
-
-function defaultTitle(prompt: string) {
-  const line = prompt.split(/\r\n?|\n|\u2028|\u2029/).map(line => line.trim()).find(Boolean);
-  return line ? [...line.replace(/\s+/g, " ")].slice(0, 80).join("").trimEnd() : "新对话";
 }

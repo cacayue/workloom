@@ -3,6 +3,13 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 
 export type ThreadId = string;
 
+export const DEFAULT_THREAD_TITLE = "新对话";
+
+export function deriveThreadTitle(prompt: string): string {
+  const line = prompt.split(/\r\n?|\n|\u2028|\u2029/).map(part => part.trim()).find(Boolean);
+  return line ? [...line.replace(/\s+/g, " ")].slice(0, 80).join("").trimEnd() : DEFAULT_THREAD_TITLE;
+}
+
 const threadFields = {
   id: z.string(),
   title: z.string().min(1),

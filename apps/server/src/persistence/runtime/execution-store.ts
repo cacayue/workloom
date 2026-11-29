@@ -19,7 +19,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): RuntimeExecutionStore
       : status === "failed" ? { ...base, status, ...timing, finishedAt: at, error: error ?? { message: "Provider turn failed" } }
       : { ...base, status, ...timing, finishedAt: at };
     db.update(runs).set({ status, startedAt: run.startedAt ?? null, finishedAt: status === "running" ? null : at,
-      resultJson: status === "succeeded" ? "null" : null, errorCode: error?.code ?? null,
+      resultJson: status === "succeeded" ? "null" : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
       errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
@@ -40,8 +40,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): RuntimeExecutionStore
         .from(outbox).innerJoin(runs, eq(runs.id, outbox.runId)).where(eq(outbox.status, "pending"))
         .orderBy(outbox.createdAt, outbox.runId).get();
       if (!next) return null;
-      db.update(outbox).set({ status: "claimed", updatedAt: at }).where(eq(outbox.runId, next.runId)).run();
-      return next;
+      const claimed = db.update(outbox).set({ status: "claimed", updatedAt: at })
+        .where(and(eq(outbox.runId, next.runId), eq(outbox.status, "pending"))).run();
+      return claimed.changes ? next : null;
     }),
     failPreparation: ({ runId, at, error }) => withWriteTx(db.$client, () => {
       const run = getRun(runId);

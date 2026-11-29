@@ -4,7 +4,7 @@ import { getApiErrorMessage } from "@/api/error-message";
 import { threads } from "./api";
 import { updateThreadInput, useDraftStore } from "./draft-store";
 
-function settleDraft(snapshot: ThreadSnapshotWithHistory) {
+export function settleDraft(snapshot: ThreadSnapshotWithHistory) {
   const id = snapshot.thread.id;
   const draft = useDraftStore.getState().threadInputs[id];
   if (!draft) return;

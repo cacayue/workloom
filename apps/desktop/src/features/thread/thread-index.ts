@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_THREAD_TITLE, type Project, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { reconcilePromotedDrafts } from "./draft-store";
 import { projectsQuery, slotsQuery, threads } from "./api";
@@ -11,7 +11,22 @@ export interface ThreadContext {
 }
 
 export function threadTitle(thread?: ThreadSummary) {
-  return thread?.title ?? "新对话";
+  return thread?.title ?? DEFAULT_THREAD_TITLE;
+}
+
+export function resolveThreadContext(
+  row: Pick<ThreadSummary, "projectId" | "worktreeId">,
+  projectsById: ReadonlyMap<string, Pick<Project, "name">>,
+  slotsByProject: ReadonlyMap<string, readonly WorktreeSlotView[] | undefined>,
+  runs?: readonly Run[],
+): ThreadContext {
+  const firstContext = runs?.findLast(({ firstContext }) =>
+    firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
+  const slot = row.projectId ? slotsByProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
+  return {
+    projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "无项目",
+    branch: slot?.git ? slot.git.branch : (firstContext?.checkout?.branch ?? null),
+  };
 }
 
 export function threadStatus(thread?: ThreadSummary) {
@@ -100,14 +115,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
   const contexts: Record<string, ThreadContext> = {};
   for (const row of rows) {
-    const snapshot = snapshots[row.id];
-    const firstContext = snapshot?.runs.findLast(({ firstContext }) =>
-      firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
-    const slot = row.projectId ? byProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
-    contexts[row.id] = {
-      projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "无项目",
-      branch: slot?.git?.branch ?? firstContext?.checkout?.branch ?? null,
-    };
+    contexts[row.id] = resolveThreadContext(row, projectsById, byProject, snapshots[row.id]?.runs);
   }
   return {
     rows,
