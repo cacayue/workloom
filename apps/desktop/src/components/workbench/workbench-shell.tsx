@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
-import { Conversation, RenameThreadButton } from "@/features/thread/Threads";
+import { Conversation } from "@/features/thread/Threads";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -119,9 +119,10 @@ export function WorkbenchShell() {
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   const [providerId, setProviderId] = useState<string | null>(null);
   const focusTarget = useRef<HTMLElement>(null);
+  const autoBooted = useRef(false);
   const onFocusTarget = useCallback((node: HTMLElement | null) => { focusTarget.current = node; }, []);
   const toggleRightSurface = useUiStore(s => s.toggleRightSurface);
-  const { activeId } = tabs;
+  const { activeId, open: openTab, close: closeTab, replace: replaceTab } = tabs;
   useEffect(() => {
     if (threadId !== (activeId ?? undefined)) {
       void navigate({ search: activeId === null ? {} : { threadId: activeId }, replace: true });
@@ -141,39 +142,67 @@ export function WorkbenchShell() {
     toggleRightSurface();
   }, [toggleRightSurface]);
 
-  const { create, creating } = index;
+  const { create, createAndHandle, creating } = index;
   useWorkbenchShortcuts({ create, creating, toggleSidebar, toggleSurface });
 
+  useEffect(() => {
+    if (autoBooted.current || activeId !== null || index.loading || index.error) return;
+    autoBooted.current = true;
+    const latest = index.rows.find(row => row.status === "active") ?? index.rows[0];
+    if (latest) openTab(latest.id);
+    else create();
+  }, [activeId, create, index.error, index.loading, index.rows, openTab]);
+
+  function isBlankThread(id: string) {
+    const row = index.byId.get(id);
+    const context = index.contexts[id];
+    return !!row && !row.title && !row.projectId && !row.block && context?.hasRuns === false;
+  }
+
+  function canCloseTab(id: string) {
+    return tabs.ids.length > 1 || !isBlankThread(id);
+  }
+
+  function handleCloseTab(id: string) {
+    if (tabs.ids.length > 1) {
+      closeTab(id);
+      return;
+    }
+    if (isBlankThread(id) || creating) return;
+    void createAndHandle(newId => replaceTab(id, newId)).catch(() => {});
+  }
+
   function returnToConversation() {
-    const latest = index.rows.find(row => row.status === "active");
+    const latest = index.rows.find(row => row.status === "active") ?? index.rows[0];
     if (tabs.activeId === null && latest) {
-      tabs.open(latest.id);
+      openTab(latest.id);
     } else {
       focusTarget.current?.focus();
     }
   }
 
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
-  const activeThread = activeId ? index.byId.get(activeId) : undefined;
   return (
-    <Tabs.Root value={tabs.activeId} onValueChange={value => { if (typeof value === "string") tabs.open(value); }}
+    <Tabs.Root value={tabs.activeId} onValueChange={value => { if (typeof value === "string") openTab(value); }}
       className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <IconRail running={running} returnToConversation={returnToConversation} />
-      <ThreadSidebar index={index} activeId={tabs.activeId} open={tabs.open} create={create} expanded={sidebarOpen} />
+      <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} create={create} expanded={sidebarOpen} />
       <div className="flex min-w-0 flex-1 flex-col">
         <WorkbenchTopBar tabs={tabs} rows={index.byId} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
-          create={create} creating={creating} onFocusTarget={onFocusTarget}
-          actions={activeThread && <RenameThreadButton key={activeThread.id} thread={activeThread} onRenamed={index.recordThread} />} />
+          create={create} creating={creating} onClose={handleCloseTab} canClose={canCloseTab} onFocusTarget={onFocusTarget} />
         {index.createError && <div className="border-b border-hairline p-2"><Banner tone="danger" role="alert">{index.createError}</Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main aria-label="对话工作台" className="relative min-w-0 flex-1 bg-canvas">
             {tabs.activeId === null && (
               <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
-                <span className="grid size-9 place-items-center rounded-md border border-hairline bg-surface text-secondary">
-                  <MessageSquare className="size-4" aria-hidden="true" />
-                </span>
-                <h1 className="text-[15px]/[22px] font-semibold">对话与执行</h1>
-                <Button variant="ink" disabled={creating} onClick={create}>新建对话</Button>
+                {index.error || index.createError ? (
+                  <>
+                    <Banner tone="amber" role="alert">{index.error ?? index.createError}</Banner>
+                    <Button variant="ink" disabled={creating} onClick={create}>新建对话</Button>
+                  </>
+                ) : (
+                  <p role="status" className="text-[13px] text-secondary">正在进入工作台…</p>
+                )}
               </div>
             )}
             {tabs.ids.map(id => (

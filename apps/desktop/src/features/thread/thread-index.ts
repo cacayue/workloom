@@ -7,6 +7,7 @@ import { projectsQuery, slotsQuery, threads } from "./api";
 export interface ThreadContext {
   projectName: string;
   branch: string | null;
+  hasRuns?: boolean;
 }
 
 export function threadTitle(thread?: ThreadSummary) {
@@ -44,14 +45,22 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     },
     refetchInterval: 4000,
   });
-  const { mutate, isPending: creating, error: createError } = useMutation({
+  const { mutate, mutateAsync, isPending: creating, error: createError } = useMutation({
     mutationFn: threads.create,
     onSuccess: thread => {
       client.setQueryData<ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
-      onCreated(thread.id);
       void client.invalidateQueries({ queryKey: listKey });
     },
   });
+
+  const create = useCallback(() => {
+    mutate(undefined, { onSuccess: thread => onCreated(thread.id) });
+  }, [mutate, onCreated]);
+
+  const createAndHandle = useCallback(async (onSuccess: (id: string) => void) => {
+    const thread = await mutateAsync();
+    onSuccess(thread.id);
+  }, [mutateAsync]);
 
   const recordThread = useCallback((thread: ThreadSummary) => {
     client.setQueryData<ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
@@ -76,8 +85,9 @@ export function useThreadIndex(onCreated: (id: string) => void) {
       firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
     const slot = row.projectId ? byProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
     contexts[row.id] = {
-      projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "自由对话",
+      projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "通用对话",
       branch: slot?.git?.branch ?? firstContext?.checkout?.branch ?? null,
+      ...(snapshot && { hasRuns: snapshot.runs.length > 0 }),
     };
   }
   return {
@@ -88,7 +98,8 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     recordThread,
     loading: list.isPending,
     error: list.error ? getApiErrorMessage(list.error, "读取对话失败") : null,
-    create: useCallback(() => mutate(), [mutate]),
+    create,
+    createAndHandle,
     creating,
     createError: createError ? getApiErrorMessage(createError, "新建对话失败") : null,
   };

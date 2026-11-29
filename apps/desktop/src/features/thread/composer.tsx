@@ -4,7 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import {
   ArrowUp, Check, ChevronDown, ChevronUp, Folder, GitBranch, LoaderCircle, Paperclip, Shield, Square, Terminal,
 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import type { ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadSummary, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -131,7 +131,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
 }
 
 export function UnifiedComposer({ thread, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, canSend, contextDisabled, sending, runState, stopping, onCancel, onSubmit, message, worktreeIssue, readOnly }: {
+  prompt, onPrompt, canSend, contextDisabled, sending, runState, stopping, onCancel, onSubmit, message, worktreeIssue, readOnly, inputRef }: {
   thread: ThreadSummary | undefined;
   projects: readonly Project[];
   project: Project | undefined;
@@ -155,6 +155,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   message: string;
   worktreeIssue: string;
   readOnly: boolean;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
@@ -169,14 +170,14 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       <form aria-label="统一对话输入框" onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea aria-label="消息" placeholder="输入消息…" rows={2} value={prompt} readOnly={sending}
+        <textarea ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             if (!event.repeat) event.currentTarget.form?.requestSubmit();
           }}
-          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent px-1 text-[13.5px]/5 placeholder:text-secondary focus-visible:outline-none"
+          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted focus-visible:outline-none"
         />
         <div className="flex items-center justify-between gap-2 px-0.5 pt-1.5">
           <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件暂未开放" aria-label="附件暂未开放" role="img">

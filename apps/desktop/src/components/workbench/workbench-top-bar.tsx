@@ -1,6 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, Plus, X } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, MessageSquare, PanelLeft, PanelRight, Plus, X } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { threadStatus, threadTitle } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
@@ -9,15 +9,16 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import type { useThreadTabs } from "./use-thread-tabs";
 
-export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create, creating, onFocusTarget, actions }: {
+export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create, creating, onClose, canClose, onFocusTarget }: {
   tabs: ReturnType<typeof useThreadTabs>;
   rows: ReadonlyMap<string, ThreadSummary>;
   sidebarOpen: boolean;
   toggleSidebar: () => void;
   create: () => void;
   creating: boolean;
+  onClose: (id: string) => void;
+  canClose: (id: string) => boolean;
   onFocusTarget: (node: HTMLElement | null) => void;
-  actions?: ReactNode;
 }) {
   const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
   const toggleSurface = useUiStore(s => s.toggleRightSurface);
@@ -37,8 +38,9 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
   }, [tabs.activeId, tabs.ids, onFocusTarget]);
 
   function close(id: string) {
+    if (!canClose(id)) return;
     focusAfterClose.current = true;
-    tabs.close(id);
+    onClose(id);
   }
 
   return (
@@ -63,27 +65,33 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
             const thread = rows.get(id);
             const title = threadTitle(thread);
             const status = threadStatus(thread);
+            const closable = canClose(id);
             return (
-              <div key={id} role="presentation" className="relative flex shrink-0 items-center border-r border-hairline has-aria-selected:bg-canvas">
+              <div key={id} role="presentation" className="relative flex shrink-0 items-center border-r border-hairline bg-surface has-aria-selected:bg-canvas">
                 <Tabs.Tab
                   value={id}
                   title={title}
-                  aria-keyshortcuts="Delete"
+                  aria-keyshortcuts={closable ? "Delete" : undefined}
                   onKeyDown={event => {
-                    if (event.key !== "Delete") return;
+                    if (event.key !== "Delete" || !closable) return;
                     event.preventDefault();
                     close(id);
                   }}
-                  className="relative flex h-full w-[min(164px,35vw)] min-w-0 items-center gap-2 pr-8 pl-3 text-left text-[13px] font-medium text-secondary hover:bg-hover focus-visible:z-10 focus-visible:-outline-offset-3 aria-selected:text-primary after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-transparent aria-selected:after:border-secondary"
+                  className="relative flex h-full max-w-[200px] min-w-[96px] items-center gap-2 pr-7 pl-2.5 text-left text-[12px] text-secondary hover:bg-hover hover:text-primary focus-visible:z-10 focus-visible:-outline-offset-3 aria-selected:font-medium aria-selected:text-primary after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-px after:bg-transparent aria-selected:after:bg-canvas"
                 >
                   <span className="flex shrink-0 items-center">
-                    <StatusDot tone={status.tone} pulse={status.label === "运行中"} />
+                    {thread?.block ? (
+                      <StatusDot tone={status.tone} pulse={status.label === "运行中"} />
+                    ) : (
+                      <MessageSquare className="size-3.5 text-muted" aria-hidden="true" />
+                    )}
                     <span className="sr-only">{status.label}：</span>
                   </span>
                   <span className="truncate">{title}</span>
                 </Tabs.Tab>
-                <Button size="iconSm" tabIndex={-1} aria-label={`关闭标签：${title}`} title="关闭标签（Delete）"
-                  onClick={() => close(id)} className="absolute right-1 z-10 size-6 [&_svg]:size-3.5">
+                <Button size="iconSm" tabIndex={-1} disabled={!closable}
+                  aria-label={`关闭标签：${title}`} title={closable ? "关闭标签（Delete）" : "至少保留一个对话标签"}
+                  onClick={() => close(id)} className="absolute right-1.5 z-10 size-5 text-muted hover:text-primary [&_svg]:size-3">
                   <X aria-hidden="true" />
                 </Button>
               </div>
@@ -91,13 +99,13 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
           })}
         </Tabs.List>}
         <Tooltip content="新建对话标签" shortcut="⌘N" side="bottom">
-          <Button ref={add} size="icon" disabled={creating} aria-label="新建对话标签" aria-keyshortcuts="Meta+N Control+N" onClick={create}>
+          <Button ref={add} size="icon" disabled={creating} aria-label="新建对话标签" aria-keyshortcuts="Meta+N Control+N" onClick={create}
+            className="h-full w-9 rounded-none text-muted hover:text-primary [&_svg]:size-3.5">
             <Plus aria-hidden="true" />
           </Button>
         </Tooltip>
       </div>
       <div className="flex h-full shrink-0 items-center border-l border-hairline px-2">
-        {actions}
         <Tooltip content="切换右侧面板" side="bottom" shortcut="⌘\">
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
             aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "right-surface" : undefined}

@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Input } from "@base-ui/react/input";
-import { ChevronRight, Folder, GitBranch, ListFilter, MessageSquare, Search, SquarePen } from "lucide-react";
+import { ChevronRight, GitBranch, ListFilter, Search, SquarePen } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { threadStatus, threadTitle, type ThreadContext, type useThreadIndex } from "@/features/thread/thread-index";
@@ -18,6 +18,12 @@ function formatTime(value: string) {
   return relativeTime.format(-Math.floor(minutes / 1440), "day");
 }
 
+function projectBadge(name: string, hasProject: boolean) {
+  if (!hasProject) return "通用";
+  const chars = [...name.trim()].slice(0, 2).join("");
+  return /^[a-zA-Z]{2}$/.test(chars) ? chars.toUpperCase() : chars || "项目";
+}
+
 function ThreadCard({ thread, context, active, open }: {
   thread: ThreadSummary;
   context: ThreadContext | undefined;
@@ -25,37 +31,39 @@ function ThreadCard({ thread, context, active, open }: {
   open: (id: string) => void;
 }) {
   const title = threadTitle(thread);
-  const project = context?.projectName ?? "自由对话";
+  const project = context?.projectName ?? "通用对话";
+  const badge = projectBadge(project, !!thread.projectId);
   const branch = context?.branch;
   const provider = thread.latestProvider ?? "未绑定";
   const status = threadStatus(thread);
-  const ProjectIcon = thread.projectId ? Folder : MessageSquare;
 
   return (
     <Button
       aria-current={active ? "true" : undefined}
       aria-label={`${title} · ${status.label} · ${project} · ${provider}`}
       title={title}
-      className="grid h-auto w-full grid-cols-[minmax(0,1fr)] gap-0.5 rounded-md px-2.5 py-1.5 text-left font-normal hover:bg-hover aria-[current=true]:bg-active [&_svg]:size-3"
+      className="grid h-auto w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-md px-2.5 py-2 text-left font-normal hover:bg-hover aria-[current=true]:bg-active [&_svg]:size-2.5"
       onClick={() => open(thread.id)}
     >
       <span className="flex w-full items-center gap-1.5 text-[11px]/4 text-secondary">
-        <ProjectIcon className="shrink-0" aria-hidden="true" />
+        <span className="shrink-0 rounded-sm border border-hairline bg-canvas px-1 font-mono-code text-[9.5px]/4 text-muted">
+          {badge}
+        </span>
         <span className="min-w-0 flex-1 truncate">{project}</span>
-        <time dateTime={thread.updatedAt} title={new Date(thread.updatedAt).toLocaleString()} className="shrink-0 font-mono-code text-[10px]">
+        <time dateTime={thread.updatedAt} title={new Date(thread.updatedAt).toLocaleString()} className="shrink-0 font-mono-code text-[10px] text-muted">
           {formatTime(thread.updatedAt)}
         </time>
       </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-[13px]/4 font-medium text-primary">
+      <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]/4 font-medium text-primary">
         {thread.block && <StatusDot tone={status.tone} pulse={status.label === "运行中"} />}
         <span className="truncate">{title}</span>
       </span>
-      <span className="flex min-w-0 items-center justify-between gap-1.5 font-mono-code text-[11px]/4 text-secondary">
+      <span className="flex min-w-0 items-center justify-between gap-1.5 font-mono-code text-[10px]/4 text-muted">
         <span className="flex min-w-0 items-center gap-1" title={branch ?? undefined}>
           {branch && <GitBranch className="shrink-0" aria-hidden="true" />}
           <span className="truncate">{branch ?? (thread.worktreeId ? "Worktree 分支未知" : thread.projectId ? "项目目录" : "无分支")}</span>
         </span>
-        <span className="max-w-[50%] truncate rounded-sm bg-canvas px-1" title={provider}>
+        <span className="max-w-[45%] shrink-0 truncate" title={provider}>
           {provider}
         </span>
       </span>
@@ -63,17 +71,22 @@ function ThreadCard({ thread, context, active, open }: {
   );
 }
 
-function Drawer({ name, count, defaultOpen, children }: {
+function Drawer({ name, count, alignCount = "left", defaultOpen, children }: {
   name: string;
   count: number;
+  alignCount?: "left" | "right";
   defaultOpen: boolean;
   children: ReactNode;
 }) {
   return (
     <Collapsible.Root defaultOpen={defaultOpen} className="shrink-0 border-t border-hairline">
-      <Collapsible.Trigger className="group flex h-8 w-full items-center gap-1.5 px-3 text-[11px] font-medium text-secondary hover:bg-hover">
-        {name} <span className="font-mono-code">{count}</span>
-        <ChevronRight className="ml-auto size-3 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+      <Collapsible.Trigger className="group flex h-8 w-full items-center gap-1.5 px-2.5 text-[11.5px] font-medium text-secondary hover:bg-hover">
+        <span>{name}</span>
+        {alignCount === "left" && <span className="font-mono-code text-[10.5px] text-muted">{count}</span>}
+        <span className="ml-auto flex items-center gap-1 font-mono-code text-[10.5px] text-muted">
+          {alignCount === "right" && <span>{count}</span>}
+          <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+        </span>
       </Collapsible.Trigger>
       <Collapsible.Panel className="max-h-[22dvh] space-y-1 overflow-y-auto px-2 pb-2 empty:hidden">
         {children}
@@ -130,8 +143,8 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
     >
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2.5">
         <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2 text-secondary" aria-hidden="true" />
-          <Input type="search" aria-label="搜索对话" placeholder="搜索对话" value={search}
+          <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <Input type="search" aria-label="搜索对话" placeholder="Search" value={search}
             onValueChange={setSearch}
             onKeyDown={event => {
               if (event.key !== "Escape") return;
@@ -139,7 +152,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
               if (search) setSearch("");
               else event.currentTarget.blur();
             }}
-            className="h-7 w-full rounded-sm bg-transparent pr-1.5 pl-6 text-[12px] placeholder:text-secondary"
+            className="h-7 w-full rounded-sm bg-transparent pr-1.5 pl-6 text-[12px] placeholder:text-muted"
           />
         </div>
         <Tooltip content={groupByProject ? "按时间平铺" : "按项目分组"} side="bottom">
@@ -163,8 +176,8 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
         )) : regular.map(card)}
         {!index.error && empty && <p className="px-2 py-2 text-[12px] text-secondary">{empty}</p>}
       </div>
-      <Drawer name="Working" count={working.length} defaultOpen>{working.map(card)}</Drawer>
-      <Drawer name="Settled" count={settled.length} defaultOpen={false}>{settled.map(card)}</Drawer>
+      <Drawer name="Working" count={working.length} defaultOpen={false}>{working.map(card)}</Drawer>
+      <Drawer name="Settled" count={settled.length} alignCount="right" defaultOpen={false}>{settled.map(card)}</Drawer>
     </aside>
   );
 }

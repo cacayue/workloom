@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 export function useThreadTabs(initialId?: string) {
   const [view, setView] = useState(() => ({
@@ -7,15 +7,26 @@ export function useThreadTabs(initialId?: string) {
     cursor: initialId ? 0 : -1,
   }));
 
-  function open(id: string) {
+  const open = useCallback((id: string) => {
     setView(current => {
       if (current.history[current.cursor] === id) return current;
       const history = [...current.history.slice(0, current.cursor + 1), id];
       return { ids: current.ids.includes(id) ? current.ids : [...current.ids, id], history, cursor: history.length - 1 };
     });
-  }
+  }, []);
 
-  function close(id: string) {
+  const replace = useCallback((oldId: string, newId: string) => {
+    setView(current => {
+      const ids = current.ids.includes(oldId)
+        ? current.ids.map(tab => (tab === oldId ? newId : tab))
+        : current.ids.includes(newId) ? current.ids : [...current.ids, newId];
+      const uniqueIds = [...new Set(ids)];
+      const history = [...current.history.filter(tab => tab !== oldId), newId];
+      return { ids: uniqueIds, history, cursor: history.length - 1 };
+    });
+  }, []);
+
+  const close = useCallback((id: string) => {
     setView(current => {
       const index = current.ids.indexOf(id);
       if (index < 0) return current;
@@ -28,20 +39,20 @@ export function useThreadTabs(initialId?: string) {
       const fallback = ids[Math.min(index, ids.length - 1)];
       return { ids, history: fallback ? [fallback] : [], cursor: fallback ? 0 : -1 };
     });
-  }
+  }, []);
 
-  function travel(offset: -1 | 1) {
+  const travel = useCallback((offset: -1 | 1) => {
     setView(current => {
       const cursor = current.cursor + offset;
       return current.history[cursor] ? { ...current, cursor } : current;
     });
-  }
+  }, []);
 
   return {
     ids: view.ids,
     activeId: view.history[view.cursor] ?? null,
     canGoBack: view.cursor > 0,
     canGoForward: view.cursor < view.history.length - 1,
-    open, close, travel,
+    open, replace, close, travel,
   };
 }

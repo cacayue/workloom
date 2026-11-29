@@ -1,18 +1,14 @@
-import { Input } from "@base-ui/react/input";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, Pencil } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { THREAD_RUNTIME_MODE, type ModelSelection, type Run, type ServerProvider, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
-import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { projectsQuery, slotsQuery, threads } from "./api";
 import { emptyDraft, rememberWorktree, updateDraft, useComposerState, useConversationRead } from "./conversation-state";
 import { ConversationStream, Reconciliation } from "./conversation-stream";
 import { UnifiedComposer } from "./composer";
-import { readyModels, slotLabel, usableSlot } from "./composer-options";
+import { readyModels, usableSlot } from "./composer-options";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 const reselect = "项目或 Worktree 已不可用。请在下方重新选择；草稿会保留。";
@@ -26,47 +22,6 @@ function selectDefault(providers: readonly ServerProvider[]): ModelSelection | u
   if (model) return { instanceId: provider.instanceId, model: model.slug };
 }
 
-export function RenameThreadButton({ thread, onRenamed }: { thread: ThreadSummary; onRenamed: (thread: ThreadSummary) => void }) {
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const trimmed = title.trim();
-  const invalid = !trimmed || [...trimmed].length > 80;
-
-  return <>
-    <Button size="iconSm" aria-label="重命名对话" title="重命名对话" aria-haspopup="dialog"
-      onClick={() => { setTitle(thread.title ?? ""); setError(""); setOpen(true); }}>
-      <Pencil aria-hidden="true" />
-    </Button>
-    <Dialog title="重命名对话" open={open} initialFocus={input} onOpenChange={value => { if (!pending) setOpen(value); }}>
-      <form className="space-y-3" onSubmit={async event => {
-        event.preventDefault();
-        if (invalid || pending) return;
-        setPending(true);
-        setError("");
-        try {
-          onRenamed(await threads.rename(thread.id, trimmed));
-          setOpen(false);
-        } catch (error) {
-          setError(getApiErrorMessage(error, "重命名失败"));
-        } finally {
-          setPending(false);
-        }
-      }}>
-        <Input ref={input} aria-label="对话标题" placeholder="输入对话标题" value={title} onValueChange={setTitle}
-          className="h-8 w-full rounded-md border border-hairline bg-canvas px-2 text-sm placeholder:text-secondary" />
-        {error && <Banner role="alert" tone="danger">{error}</Banner>}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-secondary">最多 80 个字符</span>
-          <Button type="submit" variant="ink" disabled={invalid || pending}>{pending ? "正在保存…" : "保存标题"}</Button>
-        </div>
-      </form>
-    </Dialog>
-  </>;
-}
-
 export function Conversation({ id, active, onSnapshot, onThreadChange, providers, providersLoading }: {
   id: string;
   active: boolean;
@@ -78,12 +33,14 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
   const client = useQueryClient();
   const { snapshot, error, refresh } = useConversationRead(id, active, onSnapshot);
   const draft = useComposerState(state => state.drafts[id] ?? emptyDraft);
+  const lastUsedProjectId = useComposerState(state => state.lastUsedProjectId);
   const [binding, setBinding] = useState<ThreadSummary>();
   const [pending, setPending] = useState<"bind" | "send" | "stop">();
   const [requestedStop, setRequestedStop] = useState<string>();
   const [message, setMessage] = useState("");
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "projectId" | "worktreeId">>();
   const scroll = useRef<HTMLDivElement>(null);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
   const followsTail = useRef(true);
 
   useLayoutEffect(() => {
@@ -98,13 +55,12 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
   const runId = block?.kind === "threadBusy" ? block.runId : undefined;
   const lastRun = snapshot?.runs.at(-1);
   const { data: projects = [], isSuccess: projectsRead } = useQuery(projectsQuery());
+  const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === thread?.projectId);
+  const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
   const slotsRead = useQuery({ ...slotsQuery(project?.id ?? ""), enabled: active && !!project, refetchInterval: 3000 });
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === thread?.worktreeId);
-  const runContext = snapshot?.runs.findLast(run =>
-    run.firstContext?.projectId === thread?.projectId && run.firstContext?.worktreeId === thread?.worktreeId)?.firstContext;
-  const branch = slot?.git?.branch ?? runContext?.checkout?.branch;
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
     && thread?.projectId === lastRun.firstContext?.projectId && thread?.worktreeId === lastRun.firstContext?.worktreeId
     && thread && thread.updatedAt <= lastRun.finishedAt;
@@ -202,35 +158,35 @@ export function Conversation({ id, active, onSnapshot, onThreadChange, providers
     }
   }
 
+  const contextDisabled = !thread || !!error || !!runState || !!pending;
+  const setPrompt = (prompt: string) => updateDraft(id, ({ selection, pendingMessage }) => ({
+    prompt, ...(selection && { selection }), ...(pendingMessage && { pendingMessage }),
+  }));
+
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
-      <div aria-label="对话上下文" className="flex h-9 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface px-4 font-mono-code text-[11.5px] text-secondary">
-        <Folder className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate font-medium text-primary">{project?.name ?? (thread?.projectId ? "项目不可用" : thread ? "自由对话" : "对话")}</span>
-        {thread?.projectId && <><span>/</span><span className="truncate">{slotInvalid ? "Worktree 不可用"
-          : branch ? `${branch}${thread.worktreeId ? ` (${thread.worktreeId.slice(0, 8)})` : ""}` : slot ? slotLabel(slot) : thread.worktreeId ? "正在核对 Worktree" : "项目目录"}</span></>}
-      </div>
       <div ref={scroll} onScroll={event => {
         const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
         followsTail.current = scrollHeight - clientHeight - scrollTop < 50;
       }} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-[760px] space-y-5 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
+        <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
           {error && <Banner role="alert" tone="amber">{error}</Banner>}
-          {snapshot ? <ConversationStream snapshot={snapshot} projectName={project?.name} isStopping={isStopping}
+          {snapshot ? <ConversationStream snapshot={snapshot} projectName={project?.name} fallbackProject={fallbackProject}
+            contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
+            onStarterPrompt={text => { setPrompt(text); composerInput.current?.focus(); }}
+            isStopping={isStopping}
             pendingMessage={draft.acceptedRun ? { runId: draft.acceptedRun, text: draft.prompt } : draft.pendingMessage} />
-            : !error && <p role="status" className="text-secondary">正在读取对话…</p>}
+            : !error && <p role="status" className="my-auto text-center text-secondary">正在读取对话…</p>}
           {block?.kind === "needsReconciliation" && <Reconciliation key={block.attemptId} id={id} block={block} onReleased={refresh} />}
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
-        <UnifiedComposer thread={thread} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+        <UnifiedComposer inputRef={composerInput} thread={thread} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind(project.id, worktreeId); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
           onSelection={selection => updateDraft(id, ({ prompt, pendingMessage }) => ({ prompt, selection, ...(pendingMessage && { pendingMessage }) }))}
-          prompt={draft.prompt} onPrompt={prompt => updateDraft(id, ({ selection, pendingMessage }) => ({
-            prompt, ...(selection && { selection }), ...(pendingMessage && { pendingMessage }),
-          }))}
-          canSend={canSend} contextDisabled={!thread || !!error || !!runState || !!pending}
+          prompt={draft.prompt} onPrompt={setPrompt}
+          canSend={canSend} contextDisabled={contextDisabled}
           sending={sending} runState={runState} stopping={!!running && isStopping(running)}
           onCancel={() => void stop()} onSubmit={() => void send()} message={message} worktreeIssue={worktreeIssue}
           readOnly={(running?.firstContext?.policy.runtimeMode ?? THREAD_RUNTIME_MODE) === "read-only"} />

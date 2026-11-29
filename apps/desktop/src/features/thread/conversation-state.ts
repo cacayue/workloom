@@ -16,11 +16,12 @@ interface Draft {
 interface ComposerState {
   drafts: Record<string, Draft>;
   lastWorktreeByProject: Record<string, string | null>;
+  lastUsedProjectId: string | null;
 }
 
 export const emptyDraft: Draft = { prompt: "" };
 export const useComposerState = create<ComposerState>()(persist(
-  () => ({ drafts: {}, lastWorktreeByProject: {} }),
+  (): ComposerState => ({ drafts: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   { name: "workloom-composer", storage: createJSONStorage(() => sessionStorage) },
 ));
 
@@ -30,6 +31,7 @@ export function updateDraft(id: string, update: (draft: Draft) => Draft) {
 
 export function rememberWorktree(projectId: string, worktreeId: string | null) {
   useComposerState.setState(state => ({
+    lastUsedProjectId: projectId,
     lastWorktreeByProject: { ...state.lastWorktreeByProject, [projectId]: worktreeId },
   }));
 }
