@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve, relative, isAbsolute } from 'node:path'
 
+import { governance } from './storyboard-governance.mjs'
+
 const dir = 'ui-design/storyboards'
 const read = p => readFileSync(p, 'utf8')
 const json = p => JSON.parse(read(p))
@@ -13,7 +15,8 @@ function collect(value) {
     collect(v)
   }
 }
-collect(json('docs/roadmap.json'))
+const roadmap=json('docs/roadmap.json')
+collect(roadmap)
 function validate(v,s,path) {
   const fail = () => { throw Error(path + ' 格式错误') }
   if (s.enum && !s.enum.includes(v)) fail()
@@ -64,5 +67,7 @@ for (const name of readdirSync(dir+'/stories').filter(n=>n.endsWith('.story.json
 }
 if(errors.length) { console.error(errors.join('\n')); process.exitCode=1 }
 stories.sort((a,b)=>a.id.localeCompare(b.id))
-if(stories.length && !process.argv.includes('--check')) writeFileSync('ui-design/logic-studio.html',read(dir+'/player.html').replace('/*STORIES*/',()=>JSON.stringify(stories).replaceAll('<','\\u003c')))
+const model=governance(roadmap,stories,read('PROGRESS.md'))
+console.log('G01:',model.stages.length,'阶段；G02:',model.edges.filter(e=>['desktop','server','contracts','provider-core'].includes(e.from)).map(e=>e.from+' → '+e.to+': '+e.count).join('；'))
+if(!errors.length && stories.length && !process.argv.includes('--check')) writeFileSync('ui-design/logic-studio.html',read(dir+'/player.html').replace('/*MODEL*/',()=>JSON.stringify(model).replaceAll('<','\\u003c')).replace('/*STORIES*/',()=>JSON.stringify(stories).replaceAll('<','\\u003c')))
 console.log(stories.length+' 个剧本，'+errors.length+' 项错误')

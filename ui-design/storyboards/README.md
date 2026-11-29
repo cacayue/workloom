@@ -7,3 +7,5 @@
 implemented 表示分支均有实现依据；partial 只演示已落地的部分，在解说中写清缺口；proposed 表示规划，尚不存在的代码显示紫灯。锚点绿灯只表示文件及指定符号文本存在，不等于行为测试通过。
 
 从仓库根运行 `pnpm storyboards:check` 检查结构、能力和路径；源码用仓库相对 path 和可选 symbol，文档可附 #标题（只核验文件）。运行 `pnpm storyboards:build` 将剧本与 player.html 模板合成为离线页面，不直接改生成文件。
+
+在「Roadmap 演进」按里程碑查看能力和红线，点 S 编号回到对应剧本。漂移项来自本地路线图和 PROGRESS 快照，不查询实时 Issue。「架构依赖边界」统计静态 import 和 re-export（含类型引用）；点击节点或箭头查看证据。虚线表示规划，不计入实际依赖。
