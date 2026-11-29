@@ -1,6 +1,6 @@
 ---
 type: dashboard
-milestone: M1.2
+milestone: M1.3
 updated_at: 2026-11-29
 ---
 
@@ -10,7 +10,7 @@ updated_at: 2026-11-29
 
 ## 手动聚焦
 
-M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳与统一对话体验，隐藏未上线空间入口，并完成项目/Worktree 槽位隔离与运行中取消），可并行开工 #54 与 #55，随后联调 #56。
+M1.2 已合入 `dev`；当前在 `milestone/m1.3` 推进 M1.3（已完成 `#62` 线程收尾、`#63` 延迟持久化与草稿复用，以及 `#64`/`#65`/`#70` 流程门禁与进度治理，后续继续展开 M1.3 体验切片）。
 
 <!-- auto:start -->
 
@@ -18,25 +18,19 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-并行切片 Worktree：
+计划：活动 0 · 归档 10
 
-无
+## M1.3: Pi 驱动与基础工具
 
-计划：活动 1 · 归档 9
-
-- [#55](docs/dev-plan/active/2026-11-27-issue-55-project-worktree-cancel/PLAN.md) · implemented / verified
-
-## M1.2: 工作台对话体验与项目 Worktree 隔离
-
-总进度：3 / 3 已关闭
+总进度：2 / 2 已关闭
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-2 / 2 已关闭；未关闭：无
+0 / 0 已关闭；未关闭：无
 
 ### Step 2 · 核心体验链路（track:flow）
 
-1 / 1 已关闭；未关闭：无
+2 / 2 已关闭；未关闭：无
 
 
 ### 待我验收（state:pending-verify）
@@ -60,9 +54,9 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 2/2"] --> S_M1_2
-  E["核心体验链路 1/1"] --> S_M1_2
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 3/3"] --> S_M1_3["M1.3"] --> S_M2["M2"] --> S_M3["M3"]
+  F["基础代码架构 0/0"] --> S_M1_3
+  E["核心体验链路 2/2"] --> S_M1_3
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 2/2"] --> S_M2["M2"] --> S_M3["M3"]
 ```
 
 开放事项：Governance 2 · state:parked 3

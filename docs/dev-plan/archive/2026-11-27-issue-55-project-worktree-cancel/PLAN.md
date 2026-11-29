@@ -3,13 +3,13 @@ type: dev-plan
 issue: 55
 milestone: M1.2
 track: foundation
-code_status: implemented
+code_status: merged
 verify_status: verified
-prs: []
-updated_at: 2026-11-27
+prs: [59]
+updated_at: 2026-11-29
 created_at: 2026-11-27
 task_type: 跨端契约与持久化
-status: active
+status: archived
 ---
 
 # #55 项目与槽位、运行取消和线程标题
