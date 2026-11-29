@@ -1,29 +1,36 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, ChevronRight, ListFilter, Search, SquarePen } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeft, Check, ChevronDown, ChevronRight, ListFilter, Search, SquarePen } from "lucide-react";
 import { useState } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { draftHasUserContent, draftTitle, type DraftSession } from "@/features/thread/draft-store";
 import { threadTitle, type useThreadIndex } from "@/features/thread/thread-index";
+import { useUiStore } from "@/stores/ui-store";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 import { DraftCard, SettledRow, ThreadRow } from "./sidebar-items";
+import { rowKind } from "./sidebar-status";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
 const menuPopupStyle = "max-h-[var(--available-height)] min-w-[164px] overflow-auto rounded-lg border border-hairline bg-surface p-1 text-primary shadow-[var(--popover-shadow)]";
 const menuItemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-primary data-highlighted:bg-hover";
 
-export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscard, expanded, onSettle }: {
+export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onSettle }: {
   index: ReturnType<typeof useThreadIndex>;
   activeId: WorkbenchTabId | null;
   open: (id: WorkbenchTabId) => void;
   drafts: Readonly<Record<string, DraftSession>>;
   openNew: (withProject: boolean) => void;
+  openForProject: (projectId: string | null) => void;
   onDiscard: (id: string) => void;
   expanded: boolean;
+  toggleSidebar: () => void;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  travel: (offset: -1 | 1) => void;
   onSettle: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
@@ -32,7 +39,13 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
   const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<string>>(() => new Set());
   const query = search.trim().toLowerCase();
 
-  const activeRows: ThreadSummary[] = [];
+  const visits = useUiStore(state => state.threadLastVisitedAt);
+  const kindOf = (row: ThreadSummary) => rowKind(row, activeId === `thread:${row.id}`, visits[row.id]);
+  const pinnedThreadIds = useUiStore(state => state.pinnedThreadIds);
+  const togglePinThread = useUiStore(state => state.togglePinThread);
+  const pins = new Set(pinnedThreadIds);
+  const visiblePins = new Map<string, ThreadSummary>();
+  const unpinnedRows: ThreadSummary[] = [];
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
     const context = index.contexts[row.id];
@@ -42,17 +55,24 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
     if (row.settledAt !== null && !row.block) {
       settled.push(row);
     } else if (!onlyRunning || row.block) {
-      activeRows.push(row);
+      if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
+      else unpinnedRows.push(row);
     }
   }
 
-  function renderThreadRow(thread: ThreadSummary, showProject: boolean) {
+  const pinnedRows = pinnedThreadIds.flatMap(id => visiblePins.get(id) ?? []);
+  const activeCount = pinnedRows.length + unpinnedRows.length;
+
+  function renderThreadRow(thread: ThreadSummary, showProject: boolean, pinned = false) {
     return (
       <ThreadRow
         key={thread.id}
+        kind={kindOf(thread)}
         thread={thread}
         context={index.contexts[thread.id]}
         active={`thread:${thread.id}` === activeId}
+        pinned={pinned}
+        onTogglePin={togglePinThread}
         showProject={showProject}
         settling={index.settlingIds.has(thread.id)}
         open={id => open(`thread:${id}`)}
@@ -63,7 +83,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
 
   const groups = new Map<string, ThreadSummary[]>();
   if (groupByProject) {
-    for (const row of activeRows) {
+    for (const row of unpinnedRows) {
       const key = row.projectId ?? "";
       const group = groups.get(key);
       if (group) group.push(row);
@@ -86,12 +106,12 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
       : [];
   });
 
-  const noMatches = !!query && visibleDrafts.length + activeRows.length + settled.length === 0;
+  const noMatches = !!query && visibleDrafts.length + activeCount + settled.length === 0;
   const empty = index.loading
     ? "正在读取对话…"
     : noMatches
       ? "无匹配对话"
-      : onlyRunning && activeRows.length === 0
+      : onlyRunning && activeCount === 0
         ? "暂无运行中对话"
         : index.rows.length === 0 && visibleDrafts.length === 0
           ? "暂无对话"
@@ -113,6 +133,21 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
       inert={!expanded}
       className={cn("w-[228px] shrink-0 flex-col border-r border-hairline bg-surface max-md:absolute max-md:top-10 max-md:bottom-0 max-md:left-11 max-md:z-20", expanded ? "flex" : "hidden")}
     >
+      {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
+        <Tooltip content="切换对话侧栏" side="bottom" shortcut="⌘B">
+          <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label="切换对话侧栏"
+            aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
+            <PanelLeft aria-hidden="true" />
+          </Button>
+        </Tooltip>
+        <span className="mr-auto text-xs font-medium">Workloom</span>
+        <Tooltip content="后退" side="bottom">
+          <Button size="iconSm" aria-label="后退" disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
+        </Tooltip>
+        <Tooltip content="前进" side="bottom">
+          <Button size="iconSm" aria-label="前进" disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
+        </Tooltip>
+      </div>}
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2.5">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
@@ -181,7 +216,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
         {index.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{index.error}</p>}
 
         {visibleDrafts.length > 0 && (
-          <section className={cn("space-y-1", activeRows.length > 0 && "border-b border-hairline pb-2")} aria-label="未发送草稿">
+          <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label="未发送草稿">
             {visibleDrafts.map(({ draft, title, project, projectId }) => {
               const id = `draft:${draft.id}` as const;
               return (
@@ -200,6 +235,12 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
           </section>
         )}
 
+        {pinnedRows.length > 0 && (
+          <section aria-label="置顶对话" className={cn("space-y-0.5", unpinnedRows.length > 0 && "border-b border-hairline pb-2")}>
+            {pinnedRows.map(row => renderThreadRow(row, true, true))}
+          </section>
+        )}
+
         {groupByProject ? (
           <div className="space-y-1.5">
             {orderedGroups.map(([projectKey, rows]) => {
@@ -207,26 +248,31 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
                 ? index.projectsById.get(projectKey)?.name ?? "项目不可用"
                 : "无项目";
               const isOpen = !!query || !collapsedProjects.has(projectKey);
+              const kinds = isOpen ? null : new Set(rows.map(kindOf));
+              const dot = kinds?.has("attention") ? ["bg-amber", "待核对"] : kinds?.has("unread") ? ["bg-sage", "未读完成"] : kinds?.has("running") || kinds?.has("queued") ? ["bg-blue", "执行中"] : null;
               return (
                 <Collapsible.Root
                   key={projectKey || "__no_project__"}
                   open={isOpen}
                   onOpenChange={() => toggleGroup(projectKey)}
                 >
+                  <div className="group/project relative">
                   <Collapsible.Trigger className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover">
                     <ProjectBadge projectId={projectKey || null} name={groupName} />
                     <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-primary">
                       {groupName}
                     </span>
-                    {!isOpen && (
-                      <span className="font-mono-code text-[11px] text-muted">{rows.length}</span>
-                    )}
-                    {isOpen ? (
-                      <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-                    )}
+                    {dot && <span className={cn("size-1.5 shrink-0 rounded-full", dot[0])}><span className="sr-only">{dot[1]}</span></span>}
+                    <span className="min-w-5 text-center font-mono-code text-[11px] text-muted group-hover/project:invisible group-focus-within/project:invisible">{!isOpen && rows.length}</span>
+                    <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", !isOpen && "-rotate-90")} aria-hidden="true" />
                   </Collapsible.Trigger>
+                  <Tooltip content={`在 ${groupName} 新建对话`} side="right">
+                    <Button size="iconSm" aria-label={`在 ${groupName} 新建对话`} onClick={() => openForProject(projectKey || null)}
+                      className="absolute top-1/2 right-6 size-5 -translate-y-1/2 pointer-events-none opacity-0 transition-opacity group-hover/project:pointer-events-auto group-hover/project:opacity-100 group-focus-within/project:pointer-events-auto group-focus-within/project:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 [&_svg]:size-3">
+                      <SquarePen aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                  </div>
                   <Collapsible.Panel className="space-y-0.5 pt-0.5 pl-4">
                     {rows.map(row => renderThreadRow(row, false))}
                   </Collapsible.Panel>
@@ -236,7 +282,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscar
           </div>
         ) : (
           <div className="space-y-0.5">
-            {activeRows.map(row => renderThreadRow(row, true))}
+            {unpinnedRows.map(row => renderThreadRow(row, true))}
           </div>
         )}
 

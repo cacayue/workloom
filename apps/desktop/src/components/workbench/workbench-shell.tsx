@@ -1,4 +1,3 @@
-import { Tabs } from "@base-ui/react/tabs";
 import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -6,8 +5,8 @@ import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Conversation } from "@/features/thread/Threads";
-import { discardDraft, generalBinding, openOrReuseDraft, reusableDraft, useDraftStore } from "@/features/thread/draft-store";
-import { useThreadIndex } from "@/features/thread/thread-index";
+import { discardDraft, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
+import { threadTitle, useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
 import { providerSignal } from "@/features/providers/provider-format";
@@ -115,7 +114,7 @@ export function WorkbenchShell() {
   const { threadId } = workbenchRoute.useSearch();
   const navigate = workbenchRoute.useNavigate();
   const tabs = useThreadTabs(threadId === undefined ? undefined : `thread:${threadId}`);
-  const { activeId, open: openTab, close: closeTab, replace: replaceTab, promoteTab } = tabs;
+  const { activeId, open: openTab, remove, replace: replaceTab, promoteTab } = tabs;
   const onPromoted = useCallback((draftId: string, thread: ThreadSummary) => {
     promoteTab(`draft:${draftId}`, `thread:${thread.id}`);
   }, [promoteTab]);
@@ -138,11 +137,26 @@ export function WorkbenchShell() {
     }
   }, [activeThreadId, navigate, threadId]);
 
-  const toggleSidebar = useCallback(() => {
-    if (document.getElementById("thread-sidebar")?.contains(document.activeElement)) {
-      document.getElementById("thread-sidebar-toggle")?.focus();
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || index.loading || index.error) return;
+    seeded.current = true;
+    useUiStore.getState().seedVisitedThreads(index.rows);
+  }, [index.loading, index.error, index.rows]);
+  const activeThread = activeThreadId ? index.byId.get(activeThreadId) : undefined;
+  useEffect(() => {
+    if (activeThread && activeThread.block?.kind !== "threadBusy") {
+      useUiStore.getState().markThreadVisited(activeThread.id, activeThread.updatedAt);
     }
+  }, [activeThread]);
+
+  const toggleSidebar = useCallback(() => {
+    const focusInSidebar = document.getElementById("thread-sidebar")?.contains(document.activeElement);
+    const focusOnToggle = document.activeElement?.id === "thread-sidebar-toggle";
     setSidebarOpen(open => !open);
+    if (focusInSidebar || focusOnToggle) {
+      requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
+    }
   }, []);
   const toggleSurface = useCallback(() => {
     if (document.getElementById("right-surface")?.contains(document.activeElement)) {
@@ -152,7 +166,7 @@ export function WorkbenchShell() {
   }, [toggleRightSurface]);
 
   const focusActiveComposer = useCallback(() => {
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main [role="tabpanel"]:not([hidden]) textarea')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main textarea')?.focus());
   }, []);
 
   const openNewDraft = useCallback((binding: ThreadBinding = generalBinding, replace?: WorkbenchTabId) => {
@@ -196,35 +210,35 @@ export function WorkbenchShell() {
     focusActiveComposer();
   }
 
-  function canCloseTab(id: WorkbenchTabId) {
-    const parsed = parseTabId(id);
-    const draft = parsed.kind === "draft" ? drafts[parsed.value] : undefined;
-    return tabs.ids.length > 1 || !draft || !reusableDraft(draft);
+  function openForProject(projectId: string | null) {
+    openNewDraft(projectId ? { projectId, worktreeId: useDraftStore.getState().lastWorktreeByProject[projectId] ?? null } : generalBinding);
+    focusActiveComposer();
   }
 
-  function handleCloseTab(id: WorkbenchTabId, binding = bindingOf(id)) {
-    const { ids } = latestTabs.current;
-    if (!ids.includes(id)) return;
-    if (ids.length > 1) {
-      const parsed = parseTabId(id);
-      const draft = parsed.kind === "draft" ? useDraftStore.getState().drafts[parsed.value] : undefined;
-      if (draft && reusableDraft(draft)) discardDraft(draft.id);
-      closeTab(id);
-    } else openNewDraft(binding.projectId === null ? generalBinding : { projectId: binding.projectId, worktreeId: binding.worktreeId }, id);
+  function leaveConversation(id: WorkbenchTabId, binding: ThreadBinding) {
+    remove(id);
+    if (latestTabs.current.activeId !== id) return;
+    const awaiting = new Set(Object.values(useDraftStore.getState().drafts).filter(draft => draft.pending).map(draft => draft.reservedThreadId));
+    const next = index.rows.find(row => row.settledAt === null && `thread:${row.id}` !== id && !awaiting.has(row.id));
+    if (next) openTab(`thread:${next.id}`);
+    else openNewDraft(binding.projectId === null ? generalBinding : { projectId: binding.projectId, worktreeId: binding.worktreeId });
   }
 
   const removeDraftTabs = useCallback((ids: readonly string[]) => {
-    for (const id of ids) closeTab(`draft:${id}`);
-  }, [closeTab]);
+    for (const id of ids) remove(`draft:${id}`);
+  }, [remove]);
 
   function discard(id: string) {
     const draft = useDraftStore.getState().drafts[id];
-    if (draft && discardDraft(id)) handleCloseTab(`draft:${id}`, draft.binding);
+    if (draft && discardDraft(id)) leaveConversation(`draft:${id}`, draft.binding);
   }
 
   async function handleSettle(id: string) {
     const updated = await index.settle(id);
-    if (updated) handleCloseTab(`thread:${id}`, updated);
+    if (updated) {
+      useUiStore.getState().unpinThread(id);
+      leaveConversation(`thread:${id}`, updated);
+    }
     return updated;
   }
 
@@ -238,15 +252,16 @@ export function WorkbenchShell() {
     else openGeneral();
   }
 
+  const { projectId } = bindingOf(activeId);
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
   return (
-    <Tabs.Root value={tabs.activeId} onValueChange={value => { const id = tabs.ids.find(id => id === value); if (id) openTab(id); }}
-      className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
+    <div className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <IconRail running={running} returnToConversation={returnToConversation} />
-      <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
+      <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <WorkbenchTopBar tabs={tabs} rows={index.byId} drafts={drafts} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
-          openNew={openGeneral} onClose={handleCloseTab} canClose={canCloseTab} onFocusTarget={onFocusTarget} />
+        <WorkbenchTopBar projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
+          title={!activeParsed ? null : activeParsed.kind === "draft" ? draftTitle(drafts[activeParsed.value]) : threadTitle(index.byId.get(activeParsed.value))}
+          sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} />
         {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main aria-label="对话工作台" className="relative min-w-0 flex-1 bg-canvas">
@@ -262,25 +277,18 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {tabs.ids.map(id => {
-              const parsed = parseTabId(id);
-              const threadId = parsed.kind === "thread" ? parsed.value : undefined;
-              const draftId = parsed.kind === "draft" ? parsed.value : undefined;
-              return <Tabs.Panel key={tabs.handoffKey(id)} value={id} keepMounted hidden={tabs.activeId !== id}
-                className="absolute inset-0 outline-offset-[-3px]">
-                <Conversation threadId={threadId} draftId={draftId}
-                  initialThread={threadId === undefined ? undefined : index.byId.get(threadId)}
-                  active={tabs.activeId === id} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
-                  onSettle={handleSettle} onUnsettle={index.unsettle} settling={!!threadId && index.settlingIds.has(threadId)}
+            {activeId && <Conversation key={tabs.handoffKey(activeId)} threadId={activeThreadId}
+                  draftId={activeParsed?.kind === "draft" ? activeParsed.value : undefined}
+                  initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
+                  active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
+                  onSettle={handleSettle} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
                   onSendAccepted={index.refreshList} onPromoted={index.recordPromotion} onDraftsRemoved={removeDraftTabs}
-                  providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />
-              </Tabs.Panel>;
-            })}
+                  providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />}
           </main>
           <RightSurface providerId={providerId} selectProvider={setProviderId} />
         </div>
       </div>
       <SettingsDialog />
-    </Tabs.Root>
+    </div>
   );
 }
