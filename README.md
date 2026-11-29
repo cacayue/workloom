@@ -8,7 +8,7 @@ Workloom 希望减少使用编码 Agent 前的准备工作。
 任务按需进入专业工作台，装配对应技能、工具与成果视图。
 同一个任务可以跨工作台推进，并在中断后继续。
 
-> 当前处于产品设计与研究阶段。仓库尚未提供可安装、可运行的 Workloom 应用。
+> 本机运行时底座与统一对话工作台（`apps/server`、`apps/desktop`、`packages/contracts`、`packages/provider-core`）已进入分阶段迭代。各领域与体验里程碑交付状态见 [全局路线图](ROADMAP.md) 与 [当前进度](PROGRESS.md)。
 
 ## 产品方向
 
@@ -36,6 +36,8 @@ Skill 定义专业方法，工作台提供对应界面。
 
 | 入口 | 内容 |
 | --- | --- |
+| [全局路线图](ROADMAP.md) | 六大架构领域 × 体验里程碑能力闭环与阶段边界 |
+| [当前进度](PROGRESS.md) | 当前活跃里程碑双轨进度、焦点事项与漂移检查 |
 | [项目文档](docs/README.md) | 正式知识与任务材料导航 |
 | [目标架构](docs/architecture/README.md) | 总览、技术栈、运行、协作与知识专题 |
 | [UI 设计](ui-design/README.md) | 当前设计原件、预览和交互 |
@@ -76,6 +78,6 @@ python3 Reference/check-index.py --catalog
 
 ## 开始开发
 
-所有开发先绑定 [GitHub Issue](https://github.com/cacayue/workloom/issues)。Issue 管理目标、授权、当前进度和验收；每次 commit 后评论回写并回读。
+除里程碑轻量直修外，开发先绑定 [GitHub Issue](https://github.com/cacayue/workloom/issues) 管理目标、授权、当前进度与验收。
 
-阅读 [开发流程](docs/handbook/workflows/issue-driven-development.md)、[目录职责](docs/handbook/repository-layout.md) 和 [文档生命周期](docs/handbook/standards/document-lifecycle.md)。目录按真实内容建立，当前不预设产品源码布局。
+阅读 [开发流程](docs/handbook/workflows/issue-driven-development.md)、[目录职责](docs/handbook/repository-layout.md) 和 [文档生命周期](docs/handbook/standards/document-lifecycle.md)。应用与共享包源码分别位于 `apps/` 与 `packages/`（职责与边界见 [应用目录](apps/AGENTS.md) 与 [共享包职责](packages/AGENTS.md)）。
