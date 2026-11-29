@@ -2,9 +2,11 @@ import { Tabs } from "@base-ui/react/tabs";
 import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Conversation } from "@/features/thread/Threads";
+import { discardDraft, generalBinding, openOrReuseDraft, reusableDraft, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -16,7 +18,7 @@ import { Tooltip } from "../ui/tooltip";
 import { SettingsDialog } from "./settings-dialog";
 import { RightSurface } from "./right-surface";
 import { ThreadSidebar } from "./thread-sidebar";
-import { useThreadTabs } from "./use-thread-tabs";
+import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 import { WorkbenchTopBar } from "./workbench-top-bar";
 
 function useProviderSignal() {
@@ -83,9 +85,8 @@ function IconRail({ running, returnToConversation }: {
   );
 }
 
-function useWorkbenchShortcuts({ create, creating, toggleSidebar, toggleSurface }: {
-  create: () => void;
-  creating: boolean;
+function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
+  openNew: () => void;
   toggleSidebar: () => void;
   toggleSurface: () => void;
 }) {
@@ -95,7 +96,7 @@ function useWorkbenchShortcuts({ create, creating, toggleSidebar, toggleSurface 
       if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
       const actions: Readonly<Record<string, () => void>> = {
         b: toggleSidebar,
-        n: () => { if (!creating) create(); },
+        n: openNew,
         "\\": toggleSurface,
       };
       const action = actions[event.code === "Backslash" ? "\\" : event.key.toLowerCase()];
@@ -105,7 +106,7 @@ function useWorkbenchShortcuts({ create, creating, toggleSidebar, toggleSurface 
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [create, creating, toggleSidebar, toggleSurface]);
+  }, [openNew, toggleSidebar, toggleSurface]);
 }
 
 const workbenchRoute = getRouteApi("/");
@@ -113,8 +114,13 @@ const workbenchRoute = getRouteApi("/");
 export function WorkbenchShell() {
   const { threadId } = workbenchRoute.useSearch();
   const navigate = workbenchRoute.useNavigate();
-  const tabs = useThreadTabs(threadId);
-  const index = useThreadIndex(tabs.open);
+  const tabs = useThreadTabs(threadId === undefined ? undefined : `thread:${threadId}`);
+  const { activeId, open: openTab, close: closeTab, replace: replaceTab, promoteTab } = tabs;
+  const onPromoted = useCallback((draftId: string, thread: ThreadSummary) => {
+    promoteTab(`draft:${draftId}`, `thread:${thread.id}`);
+  }, [promoteTab]);
+  const index = useThreadIndex(onPromoted);
+  const drafts = useDraftStore(state => state.drafts);
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const providerList = useQuery(providersQueryOptions());
@@ -124,12 +130,13 @@ export function WorkbenchShell() {
   const autoBooted = useRef(false);
   const onFocusTarget = useCallback((node: HTMLElement | null) => { focusTarget.current = node; }, []);
   const toggleRightSurface = useUiStore(s => s.toggleRightSurface);
-  const { activeId, open: openTab, close: closeTab, replace: replaceTab } = tabs;
+  const activeParsed = activeId ? parseTabId(activeId) : null;
+  const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
   useEffect(() => {
-    if (threadId !== (activeId ?? undefined)) {
-      void navigate({ search: activeId === null ? {} : { threadId: activeId }, replace: true });
+    if (threadId !== activeThreadId) {
+      void navigate({ search: activeThreadId === undefined ? {} : { threadId: activeThreadId }, replace: true });
     }
-  }, [activeId, navigate, threadId]);
+  }, [activeThreadId, navigate, threadId]);
 
   const toggleSidebar = useCallback(() => {
     if (document.getElementById("thread-sidebar")?.contains(document.activeElement)) {
@@ -144,41 +151,80 @@ export function WorkbenchShell() {
     toggleRightSurface();
   }, [toggleRightSurface]);
 
-  const { create, createAndHandle, creating } = index;
-  useWorkbenchShortcuts({ create, creating, toggleSidebar, toggleSurface });
+  const focusActiveComposer = useCallback(() => {
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main [role="tabpanel"]:not([hidden]) textarea')?.focus());
+  }, []);
+
+  const openNewDraft = useCallback((binding: ThreadBinding = generalBinding, replace?: WorkbenchTabId) => {
+    const current = replace ?? latestTabs.current.activeId;
+    const currentParsed = current ? parseTabId(current) : null;
+    const replacing = currentParsed?.kind === "draft" ? currentParsed.value : undefined;
+    const { id, removed } = openOrReuseDraft(binding, replacing);
+    const target = `draft:${id}` as const;
+    if (replace || removed) {
+      if (current) replaceTab(current, target);
+    } else openTab(target);
+  }, [openTab, replaceTab]);
+
+  const openGeneral = useCallback(() => {
+    openNewDraft();
+    focusActiveComposer();
+  }, [focusActiveComposer, openNewDraft]);
+  useWorkbenchShortcuts({ openNew: openGeneral, toggleSidebar, toggleSurface });
 
   useEffect(() => {
     if (autoBooted.current || activeId !== null || index.loading || index.error) return;
     autoBooted.current = true;
-    const latest = index.rows.find(row => row.settledAt === null);
-    if (latest) openTab(latest.id);
-    else create();
-  }, [activeId, create, index.error, index.loading, index.rows, openTab]);
+    const awaiting = new Set(Object.values(useDraftStore.getState().drafts).filter(draft => draft.pending).map(draft => draft.reservedThreadId));
+    const latest = index.rows.find(row => row.settledAt === null && !awaiting.has(row.id));
+    if (latest) openTab(`thread:${latest.id}`);
+    else openNewDraft();
+  }, [activeId, index.error, index.loading, index.rows, openNewDraft, openTab]);
 
-  function isBlankThread(id: string) {
-    const row = index.byId.get(id);
-    const context = index.contexts[id];
-    return row?.settledAt === null && !row.title && !row.projectId && !row.block && context?.hasRuns === false;
+  function bindingOf(id: WorkbenchTabId | null): ThreadBinding {
+    if (!id) return generalBinding;
+    const parsed = parseTabId(id);
+    return parsed.kind === "draft"
+      ? useDraftStore.getState().drafts[parsed.value]?.binding ?? generalBinding
+      : index.byId.get(parsed.value) ?? generalBinding;
   }
 
-  function canCloseTab(id: string) {
-    return tabs.ids.length > 1 || !isBlankThread(id);
+  function openFromSidebar(withProject: boolean) {
+    if (!withProject) { openGeneral(); return; }
+    const { projectId, worktreeId } = bindingOf(tabs.activeId);
+    openNewDraft(projectId === null ? generalBinding : { projectId, worktreeId });
+    focusActiveComposer();
   }
 
-  function handleCloseTab(id: string, settled = false) {
+  function canCloseTab(id: WorkbenchTabId) {
+    const parsed = parseTabId(id);
+    const draft = parsed.kind === "draft" ? drafts[parsed.value] : undefined;
+    return tabs.ids.length > 1 || !draft || !reusableDraft(draft);
+  }
+
+  function handleCloseTab(id: WorkbenchTabId, binding = bindingOf(id)) {
     const { ids } = latestTabs.current;
     if (!ids.includes(id)) return;
     if (ids.length > 1) {
+      const parsed = parseTabId(id);
+      const draft = parsed.kind === "draft" ? useDraftStore.getState().drafts[parsed.value] : undefined;
+      if (draft && reusableDraft(draft)) discardDraft(draft.id);
       closeTab(id);
-      return;
-    }
-    if ((!settled && isBlankThread(id)) || creating) return;
-    void createAndHandle(newId => replaceTab(id, newId)).catch(() => {});
+    } else openNewDraft(binding.projectId === null ? generalBinding : { projectId: binding.projectId, worktreeId: binding.worktreeId }, id);
+  }
+
+  const removeDraftTabs = useCallback((ids: readonly string[]) => {
+    for (const id of ids) closeTab(`draft:${id}`);
+  }, [closeTab]);
+
+  function discard(id: string) {
+    const draft = useDraftStore.getState().drafts[id];
+    if (draft && discardDraft(id)) handleCloseTab(`draft:${id}`, draft.binding);
   }
 
   async function handleSettle(id: string) {
     const updated = await index.settle(id);
-    if (updated) handleCloseTab(id, true);
+    if (updated) handleCloseTab(`thread:${id}`, updated);
     return updated;
   }
 
@@ -188,42 +234,48 @@ export function WorkbenchShell() {
       return;
     }
     const latest = index.rows.find(row => row.settledAt === null);
-    if (latest) openTab(latest.id);
-    else if (!index.loading && !index.error && !creating) create();
+    if (latest) openTab(`thread:${latest.id}`);
+    else openGeneral();
   }
 
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
   return (
-    <Tabs.Root value={tabs.activeId} onValueChange={value => { if (typeof value === "string") openTab(value); }}
+    <Tabs.Root value={tabs.activeId} onValueChange={value => { const id = tabs.ids.find(id => id === value); if (id) openTab(id); }}
       className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <IconRail running={running} returnToConversation={returnToConversation} />
-      <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} create={create} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
+      <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <WorkbenchTopBar tabs={tabs} rows={index.byId} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
-          create={create} creating={creating} onClose={handleCloseTab} canClose={canCloseTab} onFocusTarget={onFocusTarget} />
-        {index.createError && <div className="border-b border-hairline p-2"><Banner tone="danger" role="alert">{index.createError}</Banner></div>}
+          openNew={openGeneral} onClose={handleCloseTab} canClose={canCloseTab} onFocusTarget={onFocusTarget} />
         {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main aria-label="对话工作台" className="relative min-w-0 flex-1 bg-canvas">
             {tabs.activeId === null && (
               <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
-                {index.error || index.createError ? (
+                {index.error ? (
                   <>
-                    <Banner tone="amber" role="alert">{index.error ?? index.createError}</Banner>
-                    <Button variant="ink" disabled={creating} onClick={create}>新建对话</Button>
+                    <Banner tone="amber" role="alert">{index.error}</Banner>
+                    <Button variant="ink" onClick={openGeneral}>新建对话</Button>
                   </>
                 ) : (
                   <p role="status" className="text-[13px] text-secondary">正在进入工作台…</p>
                 )}
               </div>
             )}
-            {tabs.ids.map(id => (
-              <Tabs.Panel key={id} value={id} keepMounted hidden={tabs.activeId !== id} className="absolute inset-0 outline-offset-[-3px]">
-                <Conversation id={id} active={tabs.activeId === id} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
-                  onSettle={handleSettle} onUnsettle={index.unsettle} settling={index.settlingIds.has(id)} onSendAccepted={index.refreshList}
+            {tabs.ids.map(id => {
+              const parsed = parseTabId(id);
+              const threadId = parsed.kind === "thread" ? parsed.value : undefined;
+              const draftId = parsed.kind === "draft" ? parsed.value : undefined;
+              return <Tabs.Panel key={tabs.handoffKey(id)} value={id} keepMounted hidden={tabs.activeId !== id}
+                className="absolute inset-0 outline-offset-[-3px]">
+                <Conversation threadId={threadId} draftId={draftId}
+                  initialThread={threadId === undefined ? undefined : index.byId.get(threadId)}
+                  active={tabs.activeId === id} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
+                  onSettle={handleSettle} onUnsettle={index.unsettle} settling={!!threadId && index.settlingIds.has(threadId)}
+                  onSendAccepted={index.refreshList} onPromoted={index.recordPromotion} onDraftsRemoved={removeDraftTabs}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />
-              </Tabs.Panel>
-            ))}
+              </Tabs.Panel>;
+            })}
           </main>
           <RightSurface providerId={providerId} selectProvider={setProviderId} />
         </div>

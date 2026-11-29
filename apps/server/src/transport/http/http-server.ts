@@ -13,13 +13,6 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
   const registry = yield* ProviderRegistry;
   const handler = new OpenAPIHandler(createRouter(host, registry), {
     customErrorResponseBodyEncoder: errorEnvelope,
-    interceptors: [({ request, next, context }) => next({ context, request: {
-      ...request,
-      body: async () => {
-        const body = await request.body();
-        return request.method === "POST" && request.url.pathname === "/api/threads" && body === undefined ? {} : body;
-      },
-    } })],
   });
   yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {

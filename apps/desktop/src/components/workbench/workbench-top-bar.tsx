@@ -7,17 +7,16 @@ import { useUiStore } from "@/stores/ui-store";
 import { StatusDot } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
-import type { useThreadTabs } from "./use-thread-tabs";
+import { parseTabId, type useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 
-export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create, creating, onClose, canClose, onFocusTarget }: {
+export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, openNew, onClose, canClose, onFocusTarget }: {
   tabs: ReturnType<typeof useThreadTabs>;
   rows: ReadonlyMap<string, ThreadSummary>;
   sidebarOpen: boolean;
   toggleSidebar: () => void;
-  create: () => void;
-  creating: boolean;
-  onClose: (id: string) => void;
-  canClose: (id: string) => boolean;
+  openNew: () => void;
+  onClose: (id: WorkbenchTabId) => void;
+  canClose: (id: WorkbenchTabId) => boolean;
   onFocusTarget: (node: HTMLElement | null) => void;
 }) {
   const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
@@ -37,7 +36,7 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
     selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [tabs.activeId, tabs.ids, onFocusTarget]);
 
-  function close(id: string) {
+  function close(id: WorkbenchTabId) {
     if (!canClose(id)) return;
     focusAfterClose.current = true;
     onClose(id);
@@ -62,12 +61,13 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
       <div className="flex h-full min-w-0 flex-1 items-center">
         {tabs.ids.length > 0 && <Tabs.List ref={list} aria-label="对话标签" className="flex h-full min-w-0 overflow-x-auto [scrollbar-width:none]">
           {tabs.ids.map(id => {
-            const thread = rows.get(id);
+            const parsed = parseTabId(id);
+            const thread = parsed.kind === "thread" ? rows.get(parsed.value) : undefined;
             const title = threadTitle(thread);
-            const status = threadStatus(thread);
+            const status = parsed.kind === "draft" ? { tone: "muted", label: "草稿" } as const : threadStatus(thread);
             const closable = canClose(id);
             return (
-              <div key={id} role="presentation" className="relative flex shrink-0 items-center border-r border-hairline bg-surface has-aria-selected:bg-canvas">
+              <div key={tabs.handoffKey(id)} role="presentation" className="relative flex shrink-0 items-center border-r border-hairline bg-surface has-aria-selected:bg-canvas">
                 <Tabs.Tab
                   value={id}
                   title={title}
@@ -99,7 +99,7 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
           })}
         </Tabs.List>}
         <Tooltip content="新建对话标签" shortcut="⌘N" side="bottom">
-          <Button ref={add} size="icon" disabled={creating} aria-label="新建对话标签" aria-keyshortcuts="Meta+N Control+N" onClick={create}
+          <Button ref={add} size="icon" aria-label="新建对话标签" aria-keyshortcuts="Meta+N Control+N" onClick={openNew}
             className="h-full w-9 rounded-none text-muted hover:text-primary [&_svg]:size-3.5">
             <Plus aria-hidden="true" />
           </Button>

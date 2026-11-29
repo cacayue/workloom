@@ -30,7 +30,8 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         ...(query.settled === undefined ? {} : { settled: query.settled === "true" }),
         limit: Number(query.limit ?? 100),
       })),
-      create: threads.create.handler(({ input }) => host.createThread(input.body?.title ?? null)),
+      launch: threads.launch.handler(({ input: { body } }) =>
+        runtimeResponse(() => host.launchThread({ ...body, scope: "local" }))),
       snapshot: threads.snapshot.handler(async ({ input: { params, query }, context }) => {
         const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal);
         if (!snapshot) throw notFound();

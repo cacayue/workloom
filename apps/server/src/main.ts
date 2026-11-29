@@ -7,7 +7,7 @@ import { makeHostStateDbLayer } from "./persistence/host-state-db.ts";
 import { sqliteRuntimeStoresLayer } from "./persistence/runtime/sqlite-runtime-stores.ts";
 import { createCodexDriver } from "./providers/codex/codex-driver.ts";
 import { ProviderDriverRegistry } from "./providers/driver-registry.ts";
-import { createProviderHost } from "./providers/provider-host.ts";
+import { createProviderHost, resolveScratchDirectory } from "./providers/provider-host.ts";
 import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
 import { makeRuntimeHostLayer } from "./runtime/runtime-host.ts";
 import { loadServerSettings } from "./settings/server-settings.ts";
@@ -35,7 +35,7 @@ const program = Effect.scoped(
     const stateDbLayer = makeHostStateDbLayer(join(providerHost.paths.stateDir, "host-state.db"));
     const runtimeHostLayer = makeRuntimeHostLayer(scope => {
       if (scope !== "local") throw new Error("非法本地主体");
-    }).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected)).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
     return yield* Layer.launch(HttpTransportLive.pipe(
       Layer.provide(runtimeHostLayer),

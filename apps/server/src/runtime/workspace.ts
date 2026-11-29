@@ -94,6 +94,12 @@ async function inspectCheckout(root: string, project: Pick<Project, "workspaceRo
   return state;
 }
 
+export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
+  const root = await directory(path, mode);
+  if (root !== path || await hasGitMarker(root) || await checkoutIdentity(root) !== null) throw unavailable();
+  return root;
+}
+
 export function createWorkspace(store: WorkspaceStore) {
   return {
     listProjects: store.listProjects,
@@ -134,7 +140,7 @@ export function createWorkspace(store: WorkspaceStore) {
     async recheck(context: FirstExecutionContext) {
       if (context.projectId === null) return;
       const project = store.getProject(context.projectId);
-      if (!context.checkout || context.checkout.root !== context.policy.cwd) throw unavailable();
+      if (project.status !== "active" || !context.checkout || context.checkout.root !== context.policy.cwd) throw unavailable();
       await inspectCheckout(context.checkout.root, project, context.policy.runtimeMode);
     },
     setBinding: store.setBinding,

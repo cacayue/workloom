@@ -1,13 +1,13 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ThreadSnapshotWithHistory, ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
+import { reconcilePromotedDrafts } from "./draft-store";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
 export interface ThreadContext {
   projectName: string;
   branch: string | null;
-  hasRuns?: boolean;
 }
 
 export function threadTitle(thread?: ThreadSummary) {
@@ -33,7 +33,7 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
   return [...unique.values()];
 }
 
-export function useThreadIndex(onCreated: (id: string) => void) {
+export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSummary) => void) {
   const client = useQueryClient();
   const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "runs">>>({});
   const pendingLifecycle = useRef(new Set<string>());
@@ -45,23 +45,6 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     queryFn: ({ signal }) => threads.list(signal),
     refetchInterval: 4000,
   });
-  const { mutate, mutateAsync, isPending: creating, error: createError } = useMutation({
-    mutationFn: threads.create,
-    onSuccess: thread => {
-      client.setQueryData<readonly ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
-      void client.invalidateQueries({ queryKey: listKey });
-    },
-  });
-
-  const create = useCallback(() => {
-    mutate(undefined, { onSuccess: thread => onCreated(thread.id) });
-  }, [mutate, onCreated]);
-
-  const createAndHandle = useCallback(async (onSuccess: (id: string) => void) => {
-    const thread = await mutateAsync();
-    onSuccess(thread.id);
-  }, [mutateAsync]);
-
   const recordThread = useCallback((thread: ThreadSummary) => {
     client.setQueryData<readonly ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
   }, [client]);
@@ -69,6 +52,18 @@ export function useThreadIndex(onCreated: (id: string) => void) {
   const refreshList = useCallback(() => {
     void client.invalidateQueries({ queryKey: listKey });
   }, [client]);
+
+  const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
+    void client.cancelQueries({ queryKey: listKey });
+    recordThread(thread);
+    onPromoted(draftId, thread);
+    refreshList();
+  }, [client, onPromoted, recordThread, refreshList]);
+
+  const { data: listedThreads, dataUpdatedAt, isSuccess } = list;
+  useEffect(() => {
+    if (isSuccess && listedThreads) reconcilePromotedDrafts(listedThreads, recordPromotion);
+  }, [dataUpdatedAt, isSuccess, listedThreads, recordPromotion]);
 
   async function changeLifecycle(id: string, action: "settle" | "unsettle") {
     const pending = pendingLifecycle.current;
@@ -112,13 +107,14 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     contexts[row.id] = {
       projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "通用对话",
       branch: slot?.git?.branch ?? firstContext?.checkout?.branch ?? null,
-      ...(snapshot && { hasRuns: snapshot.runs.length > 0 }),
     };
   }
   return {
     rows,
     byId: new Map(rows.map(row => [row.id, row])),
     contexts,
+    projectsById,
+    recordPromotion,
     recordSnapshot,
     recordThread,
     refreshList,
@@ -128,9 +124,5 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     lifecycleError,
     loading: list.isPending,
     error: list.error ? getApiErrorMessage(list.error, "读取对话失败") : null,
-    create,
-    createAndHandle,
-    creating,
-    createError: createError ? getApiErrorMessage(createError, "新建对话失败") : null,
   };
 }

@@ -80,13 +80,53 @@ function renderMessage({ messageId, instance, role, text }: DisplayMessage) {
   </div>;
 }
 
-export function ConversationStream({ snapshot, projectName, fallbackProject, contextDisabled, onSelectProject, onStarterPrompt, isStopping, pendingMessage }: {
-  snapshot: ThreadSnapshotWithHistory;
+export function DraftConversation({ projectName, fallbackProject, contextDisabled, onSelectProject, onStarterPrompt }: {
   projectName: string | undefined;
   fallbackProject: { id: string; name: string } | undefined;
   contextDisabled: boolean;
   onSelectProject: (projectId: string | null) => void;
   onStarterPrompt: (text: string) => void;
+}) {
+  const starterPrompts = projectName
+    ? [`梳理 ${projectName} 当前分支的核心改动`, `检查 ${projectName} 的目录结构与关键入口`, "排查一个具体问题并给出修复方案"]
+    : ["帮我梳理一个技术方案与边界条件", "对比两种架构选型的取舍与风险", "解释一段报错日志并定位根因"];
+
+  return (
+  <div className="my-auto space-y-5 py-10 text-center">
+    <div className="space-y-1.5">
+      <h1 className="text-[20px]/7 font-semibold tracking-tight text-primary">
+        {projectName ? `在 ${projectName} 中要做什么？` : "有什么可以帮忙？"}
+      </h1>
+      {projectName ? (
+        <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(null)}
+          className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
+          或无项目自由对话
+        </button>
+      ) : fallbackProject && (
+        <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(fallbackProject.id)}
+          className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
+          绑定到 {fallbackProject.name}
+        </button>
+      )}
+    </div>
+    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+      {starterPrompts.map(text => (
+        <button key={text} type="button" onClick={() => onStarterPrompt(text)}
+          className="rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] text-primary transition-colors hover:border-strong hover:bg-hover">
+          {text}
+        </button>
+      ))}
+    </div>
+  </div>
+  );
+}
+
+export function PendingConversationMessage({ runId, text }: { runId: string; text: string }) {
+  return renderMessage({ instance: "", messageId: runId, role: "user", text });
+}
+
+export function ConversationStream({ snapshot, isStopping, pendingMessage }: {
+  snapshot: ThreadSnapshotWithHistory;
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string } | undefined;
 }) {
@@ -118,42 +158,7 @@ export function ConversationStream({ snapshot, projectName, fallbackProject, con
     }
   }
 
-  const renderPending = (message: NonNullable<typeof pendingMessage>) =>
-    renderMessage({ instance: "", messageId: message.runId, role: "user", text: message.text });
-  const isEmpty = !pendingMessage && !withoutRun.length && !runs.length && !history?.some(entry => entry.status === "unavailable");
-  const starterPrompts = projectName
-    ? [`梳理 ${projectName} 当前分支的核心改动`, `检查 ${projectName} 的目录结构与关键入口`, "排查一个具体问题并给出修复方案"]
-    : ["帮我梳理一个技术方案与边界条件", "对比两种架构选型的取舍与风险", "解释一段报错日志并定位根因"];
-
   return <>
-    {isEmpty && (
-      <div className="my-auto space-y-5 py-10 text-center">
-        <div className="space-y-1.5">
-          <h1 className="text-[20px]/7 font-semibold tracking-tight text-primary">
-            {projectName ? `在 ${projectName} 中要做什么？` : "有什么可以帮忙？"}
-          </h1>
-          {projectName ? (
-            <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(null)}
-              className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
-              或无项目自由对话
-            </button>
-          ) : fallbackProject && (
-            <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(fallbackProject.id)}
-              className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
-              绑定到 {fallbackProject.name}
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          {starterPrompts.map(text => (
-            <button key={text} type="button" onClick={() => onStarterPrompt(text)}
-              className="rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] text-primary transition-colors hover:border-strong hover:bg-hover">
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
-    )}
     {history?.map(entry => entry.status === "unavailable" && (
       <Banner key={entry.binding.instanceId} tone="amber" role="alert">{entry.binding.instanceId} 的历史暂不可读：{entry.message}</Banner>
     ))}
@@ -164,13 +169,13 @@ export function ConversationStream({ snapshot, projectName, fallbackProject, con
       const split = firstReply < 0 ? messages.length : firstReply;
       return <Fragment key={run.id}>
         {messages.slice(0, split).map(renderMessage)}
-        {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && renderPending(pendingMessage)}
+        {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
           needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />
         {messages.slice(split).map(renderMessage)}
       </Fragment>;
     })}
-    {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && renderPending(pendingMessage)}
+    {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </>;
 }
 

@@ -21,7 +21,7 @@ export interface SendCommandInput extends SendCommandPayload {
   readonly commandId: string;
 }
 
-const commandReceiptSchema = z.object({
+export const commandReceiptSchema = z.object({
   scope: z.string(),
   commandId: z.string(),
   threadId: z.string(),

@@ -3,8 +3,8 @@ type: dev-plan
 issue: 63
 milestone: M1.3
 track: flow
-code_status: planned
-verify_status: pending
+code_status: implemented
+verify_status: verified
 prs: []
 updated_at: 2026-11-29
 created_at: 2026-11-29
@@ -14,7 +14,7 @@ status: active
 
 # #63 新建对话延迟持久化、草稿复用与通用对话目录隔离
 
-所属 [Issue #63](https://github.com/cacayue/workloom/issues/63)。规划基线：`milestone/m1.3`（`82ae37a3`）。原生依赖 [#62](https://github.com/cacayue/workloom/issues/62)：**等 #62 合入目标分支并另获实施授权后再开工**，先重读其实际迁移、`settledAt` 契约及侧栏分区。当前只交付计划和索引。
+所属 [Issue #63](https://github.com/cacayue/workloom/issues/63)。实施基线：`milestone/m1.3`（`feac0a3d`，已包含 [#62](https://github.com/cacayue/workloom/issues/62)）。在独立分支 `t3/draft-thread-launch` 实施，保留 `settledAt`、收尾分区和续发唤醒。
 
 **目标**：点「新建对话」立即可输入，不写 SQLite；发送首条消息才原子创建线程并受理首个 Run。通用对话从 Host 启动目录迁到独立非 Git `<stateDir>/scratch`。借鉴 [T3 Code](../../../../Reference/catalog/agent-runtimes/t3code/README.md) 的草稿复用与首条发射，不引入虚拟「无项目」记录、附件上传、上下文芯片或旧客户端／测试库兼容层。
 
@@ -64,3 +64,19 @@ status: active
 | 4 · 回归与证据 | `pnpm run check`、既有 `pnpm test`；按协议、运行、浏览器、人验分别把证据回写 #63。 | **AC6**：两组检查均通过；缺失证据、失败和未验收项保持原状态。契约、Host 和桌面成组交付，不部署半套或单边回退到已移除的接口。 |
 
 **Test Selection**：默认 [4A](../../../../.agents/skills/workloom-guide/flows/testing-and-verify.md)，只运行既有验证。若仍有测试使用旧入口或为空标题造数据，原样保留并报告准确落点，先确认 4B 再改；不以跳过、放宽断言换绿。获得 **4B** 后，优先补三组可独立断言：原子受理、改载荷／撞 ID／失效绑定；scratch 与项目 checkout 实际派发对照；草稿分作用域复用／GC、晋升锁、断连／刷新恢复。现有套件不覆盖的新行为用上表隔离 Host 和浏览器验收取证。
+
+
+## 6. 4A 验证记录
+
+环境：独立的 Host 状态库、设置、端口和浏览器会话；Codex 协议替身用于实际子进程派发和消息读回，不使用真实账号或模型服务。临时 Host、桌面 dev server 及替身均已停止。
+
+| 验收 | 结果 | 证据 |
+| --- | --- | --- |
+| AC1 · 契约、迁移、旧路由 | 通过 | 空库完成四条迁移；`PRAGMA table_info(threads)` 确认 `title NOT NULL`、有 `settled_at`、无 `status`，外键检查无违规。有效历史数据保留收尾值和引用；空标题行或无标题事件使升级回滚。旧 POST 返回 404，非法请求返回 400。 |
+| AC2 · 原子发射、幂等与拒绝 | 通过 | 三次并发同载荷与顺序重放返回同一回执，仅新增一组 Thread／Run／回执／Outbox。前两条事件依次为 `threadUpdated`、`runUpdated`。改 prompt 或绑定返回 `commandConflict`；撞 ID 返回 409；失效项目或槽位返回 409。向最后一步事件注入失败后，五张表均无增量。 |
+| AC3 · 执行目录 | 通过 | API 快照、Provider 进程 cwd、RPC cwd 三者一致：通用对话使用非 Git `<stateDir>/scratch`，项目对话使用登记的 Git Worktree。拒绝 Git 祖先及越界 scratch 符号链接，未写入线程或 Run。原始 prompt 原样送到 Provider。 |
+| AC4 · 六入口、本地草稿 | 通过 | T3 浏览器：空库启动、侧栏点击、Shift+点击、顶栏加号、⌘N、关闭末标签。复用空草稿不加标签、不发写请求；切项目和 Worktree 只改本地。侧栏只列有内容草稿，可点开或丢弃，刷新后仍可编辑。 |
+| AC5 · 原位晋升和恢复 | 通过 | 首发连点只发一条请求；Tab、面板、滚动容器和 Composer DOM 实例相同，输入焦点仍在。提交前断连后手动重试、提交后丢响应自动对账、在途刷新均使用冻结身份；各只建一个 Run。碰巧占用相同线程 ID 的别的命令未被认领，后台对账不抢焦点。验证了 #62 收尾分区和同线程续发唤醒；目视检查 Orca Dark 与 T3 Light。 |
+| AC6 · 全仓 4A | 通过 | `pnpm run check` 退出 0（Vite 有非阻断的大块警告）；`pnpm test` 退出 0，9 文件、65 测试全过。工作树未改任何测试文件或历史迁移。 |
+
+本轮未提交、推送、开 PR 或更改 Issue 状态；真实 Codex 账号与模型服务没有参与冒烟。若目标环境有旧空壳行或无标题旧事件，迁移会停止并保留原库，由环境负责人确认处理方式后再部署。
