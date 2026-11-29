@@ -1,7 +1,7 @@
 # Yjs 协作编辑参考
 
 本目录收录 Yjs 核心、编辑器绑定、浏览器持久化和演示项目。
-本文依据本地资料整理，核对日期为 2026-11-17。
+本文依据本地资料整理，核对日期为 2026-11-29。
 
 ## 项目入口
 
@@ -34,11 +34,10 @@
 
 | 项目 | 提交 |
 | --- | --- |
-| yjs | `ee37f0a0e23a7c3e14531bae335d439e54c743e6` |
+| yjs | `15b0a622be2523d5060f78c57c4f7dba6a5e7132` |
 | y-prosemirror | `47a7385201bcefb55fcd5f1c8df23f48f46fa223` |
 | y-indexeddb | `ff468b5e9cb329165d7db7a9a9c4cf948aee5f5f` |
 | yjs-demos | `f3dacd02f880fd86fc168a00f647c18a90fae673` |
-
-| AFFiNE | `dc2b2212441602452f3cf0ea50a4eaedaf03bcc2` |
+| AFFiNE | `5488caab6c905b51ec237d8b0b1e0722fac5bbb1` |
 
 返回 [Reference 索引](../README.md)。

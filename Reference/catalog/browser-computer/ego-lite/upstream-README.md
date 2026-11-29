@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/docs/assets/banner.png" alt="ego lite" width="100%" />
+<img src="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/docs/assets/banner.png" alt="ego lite" width="100%" />
 
 **让 AI Agent 以最快速度执行网页自动化的浏览器**
 
@@ -13,19 +13,19 @@
   <a href="https://discord.gg/5eGZVvHbTq"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" /></a>
   <a href="https://x.com/ego_agent"><img src="https://img.shields.io/badge/Follow-%40ego__agent-000000?style=for-the-badge&logo=x&logoColor=white" alt="Follow @ego_agent on X" /></a>
   <a href="https://lite.ego.app/document/"><img src="https://img.shields.io/badge/Docs-lite.ego.app-1E90FF?style=for-the-badge&logo=gitbook&logoColor=white" alt="Docs" /></a>
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/LICENSE"><img src="https://img.shields.io/badge/License-MIT-3DA639?style=for-the-badge" alt="License MIT" /></a>
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/LICENSE"><img src="https://img.shields.io/badge/License-MIT-3DA639?style=for-the-badge" alt="License MIT" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.md">English</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.md">English</a> ·
   <b>简体中文</b> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.ja.md">日本語</a> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.ko.md">한국어</a> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.pt.md">Português</a> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.es.md">Español</a> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.fr.md">Français</a> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.it.md">Italiano</a> ·
-  <a href="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.ru.md">Русский</a>
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.ja.md">日本語</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.ko.md">한국어</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.pt.md">Português</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.es.md">Español</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.fr.md">Français</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.it.md">Italiano</a> ·
+  <a href="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.ru.md">Русский</a>
 </p>
 
 </div>
@@ -123,7 +123,7 @@ Agent 会加载 `ego-browser` Skill，在自己的 Space 里打开页面，读�
 
 <div align="center">
 
-<img src="https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/docs/assets/real-world-bench.jpg" alt="Real-World Bench, 31 tasks: ego-browser vs Browser Harness, playwright-cli, chrome-devtools-cli and agent-browser on turns, rubric average, perfect rate, trajectory efficiency, average duration and average cost" width="100%" />
+<img src="https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/docs/assets/real-world-bench.jpg" alt="Real-World Bench, 31 tasks: ego-browser vs Browser Harness, playwright-cli, chrome-devtools-cli and agent-browser on turns, rubric average, perfect rate, trajectory efficiency, average duration and average cost" width="100%" />
 
 </div>
 
@@ -154,4 +154,4 @@ Agent 会加载 `ego-browser` Skill，在自己的 Space 里打开页面，读�
 
 ## 许可证
 
-本仓库内容基于 [MIT License](https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/LICENSE) 发布。ego lite 浏览器是独立、免费的下载产品。
+本仓库内容基于 [MIT License](https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/LICENSE) 发布。ego lite 浏览器是独立、免费的下载产品。

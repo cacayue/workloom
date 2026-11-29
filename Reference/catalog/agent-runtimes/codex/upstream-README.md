@@ -74,8 +74,8 @@ You can also use Codex with an API key, but this requires [additional setup](htt
 ## Docs
 
 - [**Codex Documentation**](https://developers.openai.com/codex)
-- [**Contributing**](https://github.com/openai/codex/blob/708e3e2c70142c75682a375669ca60754f76976d/docs/contributing.md)
-- [**Installing & building**](https://github.com/openai/codex/blob/708e3e2c70142c75682a375669ca60754f76976d/docs/install.md)
-- [**Open source fund**](https://github.com/openai/codex/blob/708e3e2c70142c75682a375669ca60754f76976d/docs/open-source-fund.md)
+- [**Contributing**](https://github.com/openai/codex/blob/8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df/docs/contributing.md)
+- [**Installing & building**](https://github.com/openai/codex/blob/8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df/docs/install.md)
+- [**Open source fund**](https://github.com/openai/codex/blob/8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df/docs/open-source-fund.md)
 
-This repository is licensed under the [Apache-2.0 License](https://github.com/openai/codex/blob/708e3e2c70142c75682a375669ca60754f76976d/LICENSE).
+This repository is licensed under the [Apache-2.0 License](https://github.com/openai/codex/blob/8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df/LICENSE).

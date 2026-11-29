@@ -1,7 +1,7 @@
 
 <div align="center">
 
-<img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/logo.png" alt="TencentDB Agent Memory" width="880" />
+<img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/logo.png" alt="TencentDB Agent Memory" width="880" />
 
 ### 让 Agent 沉淀经验，让人专注创造。
 
@@ -9,7 +9,7 @@
 
 [![npm](https://img.shields.io/npm/v/@tencentdb-agent-memory/memory-tencentdb?color=blue)](https://www.npmjs.com/package/@tencentdb-agent-memory/memory-tencentdb)
 [![GitHub Release](https://img.shields.io/github/v/release/TencentCloud/TencentDB-Agent-Memory?label=release)](https://github.com/TencentCloud/TencentDB-Agent-Memory/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E=22.16-brightgreen)](https://nodejs.org/)
 [![OpenClaw](https://img.shields.io/badge/OpenClaw-%3E=2026.3.13-orange)](https://github.com/openclaw/openclaw)
 [![Hermes](https://img.shields.io/badge/Hermes-Gateway-7B61FF)](https://hermes-agent.nousresearch.com/docs/)
@@ -17,7 +17,7 @@
 
 [安装](#安装) · [支持的 Agent](#所有-agent-共享同一个-memory-server) · [最佳实践](#最佳实践) · [项目简介](#tencentdb-agent-memory-是什么) · [团队玩法](#一种玩法给一个人的公司组一支会成长的-agent-队伍) · [技术实现](#技术实现) · [Benchmark](#benchmark) · [Roadmap](#roadmap)
 
-[English](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/README.md) · [**简体中文**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/README_CN.md)
+[English](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/README.md) · [**简体中文**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/README_CN.md)
 
 </div>
 
@@ -43,14 +43,14 @@ $EDITOR .env       # 填入两组 LLM 参数（memory 组 + proxy 组）
 打开 Panel：[http://localhost:8125](http://localhost:8125)。
 
 完整安装文档（Memory Hub 单独部署 / Proxy + Claude Code / CodeBuddy 用法 / 停止清理 / 端口
-说明等）见 [**INSTALL_CN.md**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/INSTALL_CN.md)（English: [INSTALL.md](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/INSTALL.md)）。
+说明等）见 [**INSTALL_CN.md**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/INSTALL_CN.md)（English: [INSTALL.md](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/INSTALL.md)）。
 MongoDB 存储后端为**试验特性**（默认关闭），见
-[INSTALL_CN.md · MongoDB 存储后端](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/INSTALL_CN.md#%E5%8F%AF%E9%80%89%E8%83%BD%E5%8A%9Bmongodb-%E5%AD%98%E5%82%A8%E5%90%8E%E7%AB%AF%E8%AF%95%E9%AA%8C%E7%89%B9%E6%80%A7%E9%BB%98%E8%AE%A4%E5%85%B3%E9%97%AD)。
+[INSTALL_CN.md · MongoDB 存储后端](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/INSTALL_CN.md#可选能力mongodb-存储后端试验特性默认关闭)。
 
 ### 从旧版本迁移数据
 
 如果你已经在用旧版（v1.x / v0.x），希望把存量数据迁到 v2.0.0+，我们提供了一个数据迁移工具：
-用法和参数详见 [**数据迁移工具（v2 → v3）**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryCore/scripts/migrate-v2-to-v3/README_CN.md)。全新安装可跳过。
+用法和参数详见 [**数据迁移工具（v2 → v3）**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryCore/scripts/migrate-v2-to-v3/README_CN.md)。全新安装可跳过。
 
 ## 所有 Agent 共享同一个 Memory Server
 
@@ -58,28 +58,28 @@ MongoDB 存储后端为**试验特性**（默认关闭），见
 
 <table>
 <tr>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/dsh/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/dsh.png" width="48" height="48" /><br /><sub><b>DeepSeek Harness</b></sub></a></td>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/claude-code/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/claude-code.png" width="48" height="48" /><br /><sub><b>Claude Code</b></sub></a></td>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/codex/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/codex.png" width="48" height="48" /><br /><sub><b>Codex</b></sub></a></td>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/codebuddy/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/codebuddy.png" width="48" height="48" /><br /><sub><b>CodeBuddy</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/dsh/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/dsh.png" width="48" height="48" /><br /><sub><b>DeepSeek Harness</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/claude-code/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/claude-code.png" width="48" height="48" /><br /><sub><b>Claude Code</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/codex/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/codex.png" width="48" height="48" /><br /><sub><b>Codex</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/codebuddy/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/codebuddy.png" width="48" height="48" /><br /><sub><b>CodeBuddy</b></sub></a></td>
 </tr>
 <tr>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/workbuddy/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/workbuddy.png" width="48" height="48" /><br /><sub><b>WorkBuddy</b></sub></a></td>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/hermes/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/hermes.png" width="48" height="48" /><br /><sub><b>Hermes</b></sub></a></td>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/openclaw/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/agents/openclaw.png" width="48" height="48" /><br /><sub><b>OpenClaw</b></sub></a></td>
-<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/adapter-agent-development.md"><sub><b>更多框架适配中...</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/workbuddy/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/workbuddy.png" width="48" height="48" /><br /><sub><b>WorkBuddy</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/hermes/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/hermes.png" width="48" height="48" /><br /><sub><b>Hermes</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/openclaw/"><img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/agents/openclaw.png" width="48" height="48" /><br /><sub><b>OpenClaw</b></sub></a></td>
+<td align="center" width="140"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/adapter-agent-development.md"><sub><b>更多框架适配中...</b></sub></a></td>
 </tr>
 <tr>
-<td align="center" width="140" colspan="2"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/opencode/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/files/opencode-logo-dark-square.png" /><img src="https://opencode.ai/brand/files/opencode-logo-light-square.png" width="48" height="48" alt="" /></picture><br /><sub><b>OpenCode</b></sub></a></td>
-<td align="center" width="140" colspan="2"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryCore/pi-plugin/README.md"><img src="https://pi.dev/favicon.svg" width="48" height="48" alt="" /><br /><sub><b>Pi</b></sub></a></td>
+<td align="center" width="140" colspan="2"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/opencode/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/files/opencode-logo-dark-square.png" /><img src="https://opencode.ai/brand/files/opencode-logo-light-square.png" width="48" height="48" alt="" /></picture><br /><sub><b>OpenCode</b></sub></a></td>
+<td align="center" width="140" colspan="2"><a href="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryCore/pi-plugin/README.md"><img src="https://pi.dev/favicon.svg" width="48" height="48" alt="" /><br /><sub><b>Pi</b></sub></a></td>
 </tr>
 </table>
 
-各客户端具体配置步骤见上表或[接入总览](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/README.md)。
+各客户端具体配置步骤见上表或[接入总览](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/README.md)。
 
-OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/adapters/opencode/README.md)，Pi 需加载 [`pi-plugin` 扩展](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryCore/pi-plugin/README.md)，通过 OpenAI Chat Completions 协议接入。完成会话绑定后，可以保存常用的 Team、Agent 和 Task 组合，供新会话直接使用。
+OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/adapters/opencode/README.md)，Pi 需加载 [`pi-plugin` 扩展](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryCore/pi-plugin/README.md)，通过 OpenAI Chat Completions 协议接入。完成会话绑定后，可以保存常用的 Team、Agent 和 Task 组合，供新会话直接使用。
 
-没看到你常用的 Agent？[新客户端适配指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/adapter-agent-development.md) 可以试试自己动手适配——也欢迎直接提 PR 为它加上原生支持，参见 [**CONTRIBUTING_CN.md**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/CONTRIBUTING_CN.md)。
+没看到你常用的 Agent？[新客户端适配指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/adapter-agent-development.md) 可以试试自己动手适配——也欢迎直接提 PR 为它加上原生支持，参见 [**CONTRIBUTING_CN.md**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/CONTRIBUTING_CN.md)。
 
 ### 最佳实践
 
@@ -113,7 +113,7 @@ OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB
 - 对话记忆按会话绑定和权限隔离；续接同一工作场景时，Agent 可以复用已有背景。
 - L0 Conversation → L1 Atom → L2 Scenario → L3 Persona，从原始对话逐层沉淀。
 
-<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/chat_memory.cn.png" alt="image.png" />
+<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/chat_memory.cn.png" alt="image.png" />
 
 > “别重构旧鉴权模块，移动端还在用。”——这种代价很高的上下文，不应该靠人每次提醒。
 
@@ -123,7 +123,7 @@ OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB
 - Skill 不只是一段 Prompt：它有版本、资源文件、触发边界、执行步骤和验证规则。
 - 个人 Skill 默认私有；可分享给团队，再配装给其他 Agent。
 
-<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/skill.cn.png" alt="image.png" />
+<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/skill.cn.png" alt="image.png" />
 
 > 排障、Review、上线检查——练会一次，全队可用。
 
@@ -131,11 +131,11 @@ OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB
 
 - **Wiki** 把产品文档、设计方案和运维手册生成结构化页面与链接图谱，支持导入 Markdown、文本、HTML，以及 Word、Excel、PowerPoint 和 PDF。
 
-<img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/wiki.cn.png" alt="image.png" />
+<img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/wiki.cn.png" alt="image.png" />
 
 - **CodeGraph** 索引代码符号、文件、调用关系和影响路径。
 
-<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/codegraph.cn.png" alt="image.png" />
+<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/codegraph.cn.png" alt="image.png" />
 
 - Agent 可以搜索、阅读、查 callers / callees，也可以在改代码前先做 impact analysis。
 
@@ -147,14 +147,14 @@ OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB
 - 统一管理 Owner、版本、状态、可见性、使用次数与 Agent 绑定。
 - `private` 严格属于 Owner；`team` 面向全队；`restricted` 通过 User / Role / Agent ACL 精确授权。
 - 角色分两层：**全局 System Admin** 管理用户与团队（建团队、录入成员），也可使用 Wiki、CodeGraph、Skill 等资产管理功能；**Team 内角色** 分为 Admin（团队管理员）和 Member（普通成员），负责团队内的资产协作与权限控制。资产归属通过 Owner 标记，Owner 自动获得对应资产的管理权限。
-<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/asset.cn.png" alt="image.png" />
+<img width="" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/asset.cn.png" alt="image.png" />
 
 
 ## 冷启动：先读档，再开工
 
 多数 Agent 的第一件工作，是重新学习你的项目，TencentDB Agent Memory 把你已经付过的学习成本变成存档：
 
-<img alt="企业微信截图_17844464494523" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/flowchart3.cn.png" />
+<img alt="企业微信截图_17844464494523" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/flowchart3.cn.png" />
 
 管理员可以配置团队默认 Agent 模板，让新成员沿用团队的工作方式。
 
@@ -162,7 +162,7 @@ OpenCode 提供[现成的适配配置](https://github.com/TencentCloud/TencentDB
 
 - **代码库**：导入公开仓库或已配置凭据的私有仓库，**CodeGraph** 自动索引符号、文件、调用关系与影响路径。
 - **文档与文件**：导入相关文档和文件（也可从已配置的外部来源导入），**Wiki** 自动生成结构化页面与链接图谱。
-- **对话 Session**：通过[本地资产导入脚本](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/README.md#%E6%9C%AC%E5%9C%B0%E8%B5%84%E4%BA%A7%E5%AF%BC%E5%85%A5)导入受支持客户端的历史会话，默认触发 **Skill 和 Chat Memory** 提取，也可以只触发其中一种。
+- **对话 Session**：通过[本地资产导入脚本](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/README.md#本地资产导入)导入受支持客户端的历史会话，默认触发 **Skill 和 Chat Memory** 提取，也可以只触发其中一种。
 
 > 不再重新训练每一个 Agent。给它读档。
 
@@ -233,7 +233,7 @@ RAG 解决“能查到什么”。Team Memory 还要解决“谁可以用、哪�
 
 ## 给每次 Loop 加一条经验值
 
-<img alt="企业微信截图_17844463916919" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/flowchart4.cn.png" />
+<img alt="企业微信截图_17844463916919" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/flowchart4.cn.png" />
 
 这里的 Memory 不负责替 Agent 跑 Loop，它负责让下一轮继承上一轮的成果：有价值的交互留在 Chat Memory，跑通的做法可以提炼为 Skill，文档和代码变化则通过 Wiki ingest 与 CodeGraph sync 更新。
 
@@ -256,7 +256,7 @@ RAG 解决“能查到什么”。Team Memory 还要解决“谁可以用、哪�
 
 TencentDB Agent Memory 不追求“存下所有东西”，而是解决三个问题：**什么值得留下、谁可以使用、下一次怎样少拿但拿对。**
 
-<img alt="技术实现总览：沉淀（L0–L3）、记忆资产、Memory Hub、按身份装配到 Agent" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/flowchart5.cn.png" />
+<img alt="技术实现总览：沉淀（L0–L3）、记忆资产、Memory Hub、按身份装配到 Agent" src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/flowchart5.cn.png" />
 
 
 ### 1. 记忆不是平铺记录，而是逐层生长
@@ -300,23 +300,23 @@ PersonaMem 检验Agent 能否在长期交互后正确理解和运用用户信息
 
 ## 相关文档
 
-- [完整安装指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/INSTALL_CN.md)
-- [客户端接入与本地资产导入](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/agents/README.md)
-- [数据迁移工具（v2 → v3）](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryCore/scripts/migrate-v2-to-v3/README_CN.md)
-- [Knowledge OpenAPI](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryKnowledge/openapi.yaml)
+- [完整安装指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/INSTALL_CN.md)
+- [客户端接入与本地资产导入](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/agents/README.md)
+- [数据迁移工具（v2 → v3）](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryCore/scripts/migrate-v2-to-v3/README_CN.md)
+- [Knowledge OpenAPI](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryKnowledge/openapi.yaml)
 - **API 文档**：
-  - [Memory Core v3 API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryCore/v3-api-memorycore-doc.md)
-  - [Memory Knowledge v3 API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryKnowledge/v3-api-memoryknowledge-doc.md)
-  - [Memory Proxy v3 API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryProxy/v3-api-memoryproxy-doc.md)
-  - [Memory Panel API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/MemoryPanel/panel-api-doc.md)
-- [贡献指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/CONTRIBUTING_CN.md)
+  - [Memory Core v3 API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryCore/v3-api-memorycore-doc.md)
+  - [Memory Knowledge v3 API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryKnowledge/v3-api-memoryknowledge-doc.md)
+  - [Memory Proxy v3 API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryProxy/v3-api-memoryproxy-doc.md)
+  - [Memory Panel API](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/MemoryPanel/panel-api-doc.md)
+- [贡献指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/CONTRIBUTING_CN.md)
 
 ---
 ## Roadmap
 
-[v2.0.3](https://github.com/TencentCloud/TencentDB-Agent-Memory/releases/tag/v2.0.3) 新增会话默认绑定和 Wiki 富文档支持。最新稳定版见 [GitHub Releases](https://github.com/TencentCloud/TencentDB-Agent-Memory/releases/latest)，历史变更见 [CHANGELOG.md](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/CHANGELOG.md)。
+[v2.0.3](https://github.com/TencentCloud/TencentDB-Agent-Memory/releases/tag/v2.0.3) 新增会话默认绑定和 Wiki 富文档支持。最新稳定版见 [GitHub Releases](https://github.com/TencentCloud/TencentDB-Agent-Memory/releases/latest)，历史变更见 [CHANGELOG.md](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/CHANGELOG.md)。
 
-早期规划见 [**ROADMAP_CN.md**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/ROADMAP_CN.md)（English: [ROADMAP.md](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/ROADMAP.md)）。
+早期规划见 [**ROADMAP_CN.md**](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/ROADMAP_CN.md)（English: [ROADMAP.md](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/ROADMAP.md)）。
 
 ---
 ## 致谢
@@ -336,10 +336,10 @@ TencentDB Agent Memory 的设计站在开源社区的肩膀上：
 
 - 🐞 **发现 Bug 或有疑问？** 欢迎到 [GitHub Issues](https://github.com/TencentCloud/TencentDB-Agent-Memory/issues) 提交，我们会在 24 小时内响应。
 - 💡 **有想法想交流？** 欢迎在 [GitHub Discussions](https://github.com/TencentCloud/TencentDB-Agent-Memory/discussions) 发起讨论。
-- 🛠️ **想贡献代码？** 请先阅读 [贡献指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/CONTRIBUTING_CN.md)。
+- 🛠️ **想贡献代码？** 请先阅读 [贡献指南](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/CONTRIBUTING_CN.md)。
 - ☁️ **云上托管版**已正式上线，诚邀体验：[腾讯云 Agent 记忆服务](https://cloud.tencent.com/product/agm)。
 - 💬 **想加入交流群？** 扫码加入 **Agent Memory 微信社群**，与早期开发者直接对话。
-<p align="center"><img src="https://github.com/user-attachments/assets/41ed193d-e70e-484e-8627-0e363a4b1eb0" width="200" alt="Agent Memory 微信社群二维码" /></p>
+<p align="center"><img src="https://github.com/user-attachments/assets/7dae673c-1f6b-42d5-9c10-230c7cd9f031" width="200" alt="Agent Memory 微信社群二维码" /></p>
 
 ---
 
@@ -373,7 +373,7 @@ TencentDB Agent Memory 的设计站在开源社区的肩膀上：
       如果有任何建议，欢迎提出issue讨论。
     </td>
     <td width="32%" align="right">
-      <img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/assets/images/star-helper.png" alt="Star TencentDB Agent Memory" width="260" />
+      <img src="https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/assets/images/star-helper.png" alt="Star TencentDB Agent Memory" width="260" />
     </td>
   </tr>
 </table>
@@ -390,4 +390,4 @@ TencentDB Agent Memory 的设计站在开源社区的肩膀上：
 
 ---
 
-[MIT](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/42d4cde50c5a83182fced8c584f9ddb32a620615/LICENSE) © TencentDB Agent Memory Team
+[MIT](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/3eb5b04fcf6a19d9690467cbce0dbd515b239040/LICENSE) © TencentDB Agent Memory Team

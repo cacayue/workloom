@@ -3,12 +3,12 @@
 生成式 UI 框架，用预定义组件安全渲染提示生成的界面。
 
 - 上游：https://github.com/vercel-labs/json-render
-- 参考提交：`5e99a387536a1528d8113eb929ab4b7e611701ae`
-- 采集日期：2026-11-17
+- 参考提交：`372ae4f487d02bd2f591e94a84527de40f3938df`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/design-frontend/json-render/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/vercel-labs/json-render/blob/5e99a387536a1528d8113eb929ab4b7e611701ae/README.md)。
+- 原文：[README.md](https://github.com/vercel-labs/json-render/blob/372ae4f487d02bd2f591e94a84527de40f3938df/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/vercel-labs/json-render.git "Reference/design-frontend/json-render"
-git -C "Reference/design-frontend/json-render" checkout --detach 5e99a387536a1528d8113eb929ab4b7e611701ae
+git -C "Reference/design-frontend/json-render" checkout --detach 372ae4f487d02bd2f591e94a84527de40f3938df
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

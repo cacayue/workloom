@@ -14,7 +14,7 @@ This repository's root Rust crate is [`agent-client-protocol-schema`](https://cr
 
 If you are implementing a Rust ACP agent or client, start with the higher-level [`agent-client-protocol`](https://crates.io/crates/agent-client-protocol) runtime crate instead. That crate provides the client and agent runtime APIs for ACP integrations; this schema crate is the lower-level protocol type surface.
 
-Generated JSON Schema artifacts live in [`schema/v1`](https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/schema/v1/) and [`schema/v2`](https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/schema/v2/). When a schema release is published, the versioned `.json` files are also attached to the corresponding [`schema-v*` GitHub release](https://github.com/agentclientprotocol/agent-client-protocol/releases), which is the recommended download surface for SDK generators and other release automation.
+Generated JSON Schema artifacts live in [`schema/v1`](https://github.com/agentclientprotocol/agent-client-protocol/blob/927e31867b31b1e3c961c7edee7e3680b90be718/schema/v1/) and [`schema/v2`](https://github.com/agentclientprotocol/agent-client-protocol/blob/927e31867b31b1e3c961c7edee7e3680b90be718/schema/v2/). When a schema release is published, the versioned `.json` files are also attached to the corresponding [`schema-v*` GitHub release](https://github.com/agentclientprotocol/agent-client-protocol/releases), which is the recommended download surface for SDK generators and other release automation.
 
 ## Versioning
 
@@ -30,7 +30,7 @@ Consumers should not infer wire compatibility from the crate or schema release v
 
 ## Integrations
 
-- [Schema](https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/schema/v1/schema.json)
+- [Schema](https://github.com/agentclientprotocol/agent-client-protocol/blob/927e31867b31b1e3c961c7edee7e3680b90be718/schema/v1/schema.json)
 - [Agents](https://agentclientprotocol.com/overview/agents)
 - [Clients](https://agentclientprotocol.com/overview/clients)
 - Official Libraries
@@ -43,7 +43,7 @@ Consumers should not infer wire compatibility from the crate or schema release v
 
 ## Contributing
 
-ACP is a protocol intended for broad adoption across the ecosystem; we follow a structured process to ensure changes are well-considered. Read the [Contributing Guide](https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/CONTRIBUTING.md) for more information.
+ACP is a protocol intended for broad adoption across the ecosystem; we follow a structured process to ensure changes are well-considered. Read the [Contributing Guide](https://github.com/agentclientprotocol/agent-client-protocol/blob/927e31867b31b1e3c961c7edee7e3680b90be718/CONTRIBUTING.md) for more information.
 
 ## Contribution Policy
 

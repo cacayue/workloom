@@ -3,12 +3,12 @@
 协作式 AI 设计 Agent 工作台，按设计系统产出原型。
 
 - 上游：https://github.com/nexu-io/open-design
-- 参考提交：`0701042f3d2957fe485bb8508652e40ec6dae832`
-- 采集日期：2026-11-17
+- 参考提交：`10f3f96e7d3cadcadd25b2b2f3a188c96877be0e`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/design-frontend/open-design/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/nexu-io/open-design/blob/0701042f3d2957fe485bb8508652e40ec6dae832/README.md)。
+- 原文：[README.md](https://github.com/nexu-io/open-design/blob/10f3f96e7d3cadcadd25b2b2f3a188c96877be0e/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/nexu-io/open-design.git "Reference/design-frontend/open-design"
-git -C "Reference/design-frontend/open-design" checkout --detach 0701042f3d2957fe485bb8508652e40ec6dae832
+git -C "Reference/design-frontend/open-design" checkout --detach 10f3f96e7d3cadcadd25b2b2f3a188c96877be0e
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

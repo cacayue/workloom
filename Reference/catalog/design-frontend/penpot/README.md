@@ -3,12 +3,12 @@
 开源设计平台，支持自托管与 SVG/CSS 等开放标准。
 
 - 上游：https://github.com/penpot/penpot
-- 参考提交：`23468f9e4f83048349b8eb0c36c12f1616dc2552`
-- 采集日期：2026-11-17
+- 参考提交：`1cbb532eff328cd96f581f5373c98e91b5f5edbf`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/design-frontend/penpot/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/penpot/penpot/blob/23468f9e4f83048349b8eb0c36c12f1616dc2552/README.md)。
+- 原文：[README.md](https://github.com/penpot/penpot/blob/1cbb532eff328cd96f581f5373c98e91b5f5edbf/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/penpot/penpot.git "Reference/design-frontend/penpot"
-git -C "Reference/design-frontend/penpot" checkout --detach 23468f9e4f83048349b8eb0c36c12f1616dc2552
+git -C "Reference/design-frontend/penpot" checkout --detach 1cbb532eff328cd96f581f5373c98e91b5f5edbf
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

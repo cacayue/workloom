@@ -3,12 +3,12 @@
 编辑器与编码 Agent 之间的通信协议标准（ACP）。
 
 - 上游：https://github.com/agentclientprotocol/agent-client-protocol
-- 参考提交：`4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c`
-- 采集日期：2026-11-17
+- 参考提交：`927e31867b31b1e3c961c7edee7e3680b90be718`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/protocols-tools/agent-client-protocol/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/agentclientprotocol/agent-client-protocol/blob/4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c/README.md)。
+- 原文：[README.md](https://github.com/agentclientprotocol/agent-client-protocol/blob/927e31867b31b1e3c961c7edee7e3680b90be718/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/agentclientprotocol/agent-client-protocol.git "Reference/protocols-tools/agent-client-protocol"
-git -C "Reference/protocols-tools/agent-client-protocol" checkout --detach 4aab69b4e6bcb53965ff5b1141d2f04a62a25c6c
+git -C "Reference/protocols-tools/agent-client-protocol" checkout --detach 927e31867b31b1e3c961c7edee7e3680b90be718
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

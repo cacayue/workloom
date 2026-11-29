@@ -1,10 +1,16 @@
+<p align="center">
+  <a href="https://cmem.ai/?utm_source=github_readme&amp;utm_campaign=holiday_cloud_sync">
+    <img src="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/public/cloud-sync-bees.gif" alt="Everybody gets Cloud Sync! Visit the Claude-Mem homepage." width="480">
+  </a>
+</p>
+
 <h1 align="center">
   <br>
   <a href="https://github.com/thedotmack/claude-mem">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/public/claude-mem-logo-for-dark-mode.webp">
-      <source media="(prefers-color-scheme: light)" srcset="docs/public/claude-mem-logo-for-light-mode.webp">
-      <img src="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/public/claude-mem-logo-for-light-mode.webp" alt="Claude-Mem" width="400">
+      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/thedotmack/claude-mem/raw/ad682a38da4cdbd2076451f595adc7db512a626c/docs/public/claude-mem-logo-for-dark-mode.webp">
+      <source media="(prefers-color-scheme: light)" srcset="https://github.com/thedotmack/claude-mem/raw/ad682a38da4cdbd2076451f595adc7db512a626c/docs/public/claude-mem-logo-for-light-mode.webp">
+      <img src="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/public/claude-mem-logo-for-light-mode.webp" alt="Claude-Mem" width="400">
     </picture>
   </a>
 </h1>
@@ -12,56 +18,56 @@
 <p align="center">
   <img alt="Vercel OSS Program" src="https://vercel.com/oss/program-badge-2026.svg" height="24" />
   &nbsp;&nbsp;&nbsp;
-  <img alt="Greptile" src="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/public/greptile-wordmark-green.svg" height="24" />
+  <img alt="Greptile" src="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/public/greptile-wordmark-green.svg" height="24" />
   &nbsp;&nbsp;&nbsp;
-  <img alt="SerpApi" src="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/public/serpapi-logo-with-wordmark-gradient.svg" height="24" />
+  <img alt="SerpApi" src="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/public/serpapi-logo-with-wordmark-gradient.svg" height="24" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.zh.md">🇨🇳 中文</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.zh-tw.md">🇹🇼 繁體中文</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.ja.md">🇯🇵 日本語</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.pt.md">🇵🇹 Português</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.pt-br.md">🇧🇷 Português</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.ko.md">🇰🇷 한국어</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.es.md">🇪🇸 Español</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.de.md">🇩🇪 Deutsch</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.fr.md">🇫🇷 Français</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.he.md">🇮🇱 עברית</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.ar.md">🇸🇦 العربية</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.ru.md">🇷🇺 Русский</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.pl.md">🇵🇱 Polski</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.cs.md">🇨🇿 Čeština</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.nl.md">🇳🇱 Nederlands</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.tr.md">🇹🇷 Türkçe</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.uk.md">🇺🇦 Українська</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.vi.md">🇻🇳 Tiếng Việt</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.tl.md">🇵🇭 Tagalog</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.id.md">🇮🇩 Indonesia</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.th.md">🇹🇭 ไทย</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.hi.md">🇮🇳 हिन्दी</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.bn.md">🇧🇩 বাংলা</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.ur.md">🇵🇰 اردو</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.ro.md">🇷🇴 Română</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.sv.md">🇸🇪 Svenska</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.it.md">🇮🇹 Italiano</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.el.md">🇬🇷 Ελληνικά</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.hu.md">🇭🇺 Magyar</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.fi.md">🇫🇮 Suomi</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.da.md">🇩🇰 Dansk</a> •
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/i18n/README.no.md">🇳🇴 Norsk</a>
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.zh.md">🇨🇳 中文</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.zh-tw.md">🇹🇼 繁體中文</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.ja.md">🇯🇵 日本語</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.pt.md">🇵🇹 Português</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.pt-br.md">🇧🇷 Português</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.ko.md">🇰🇷 한국어</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.es.md">🇪🇸 Español</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.de.md">🇩🇪 Deutsch</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.fr.md">🇫🇷 Français</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.he.md">🇮🇱 עברית</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.ar.md">🇸🇦 العربية</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.ru.md">🇷🇺 Русский</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.pl.md">🇵🇱 Polski</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.cs.md">🇨🇿 Čeština</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.nl.md">🇳🇱 Nederlands</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.tr.md">🇹🇷 Türkçe</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.uk.md">🇺🇦 Українська</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.vi.md">🇻🇳 Tiếng Việt</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.tl.md">🇵🇭 Tagalog</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.id.md">🇮🇩 Indonesia</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.th.md">🇹🇭 ไทย</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.hi.md">🇮🇳 हिन्दी</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.bn.md">🇧🇩 বাংলা</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.ur.md">🇵🇰 اردو</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.ro.md">🇷🇴 Română</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.sv.md">🇸🇪 Svenska</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.it.md">🇮🇹 Italiano</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.el.md">🇬🇷 Ελληνικά</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.hu.md">🇭🇺 Magyar</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.fi.md">🇫🇮 Suomi</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.da.md">🇩🇰 Dansk</a> •
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/i18n/README.no.md">🇳🇴 Norsk</a>
 </p>
 
 <h4 align="center">Your coding agent forgets everything between sessions. Claude-Mem remembers for it.</h4>
 
 <p align="center">
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/LICENSE">
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License">
   </a>
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/package.json">
-    <img src="https://img.shields.io/badge/version-15.19.0-green.svg" alt="Version">
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/package.json">
+    <img src="https://img.shields.io/badge/version-17.0.2-green.svg" alt="Version">
   </a>
-  <a href="https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/package.json">
+  <a href="https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/package.json">
     <img src="https://img.shields.io/badge/node-%5E20.19%20%7C%7C%20%3E%3D22.12-brightgreen.svg" alt="Node">
   </a>
   <a href="https://github.com/thedotmack/awesome-claude-code">
@@ -134,7 +140,7 @@
 
 ## Quick Start
 
-**Installing for someone as an AI agent?** If the user is available, run `npx claude-mem install --setup browser` on their computer and keep it running. It prepares the local runtime, then opens setup in their browser; if the page doesn't open, give them the printed URL. Every choice (agents, integrations, skills, model, usage analytics, the optional email) is made by the user on that page, so there are no terminal questions to relay. If the user is away, run `npx claude-mem install --setup defer`: it prepares the runtime and leaves setup waiting for their first visit, and their next session shows them the link. Don't make their choices for them.
+**Installing for someone as an AI agent?** If the user is available, run `npx claude-mem install --setup browser` on their computer and keep it running. In an interactive terminal, they can enter a work email and an optional message, or press Enter to skip. An unattended terminal skips both prompts. The installer prepares the local runtime, then opens the browser for the user to choose agents, integrations, skills, model, and usage analytics. If the page doesn't open, give them the printed URL. If the user is away, run `npx claude-mem install --setup defer` to prepare the runtime and leave setup waiting for their first visit. Their next session shows them the link. Don't make their choices for them.
 
 ```bash
 npx claude-mem install
@@ -188,7 +194,7 @@ npx claude-mem install --ide antigravity
 npx claude-mem install --ide omp
 ```
 
-**Pi and DeepSeek Harness** use the worker runtime. See [native harness setup](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/native-harness-integrations.md) for capture, recall, and troubleshooting.
+**Pi and DeepSeek Harness** use the worker runtime. See [native harness setup](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/native-harness-integrations.md) for capture, recall, and troubleshooting.
 
 ```bash
 npx claude-mem install --ide pi
@@ -292,7 +298,7 @@ For contributors, the main parts and where they live:
 - **The viewer** (`src/ui/viewer/` at `/viewer`, `src/ui/my-work/` at `/`): memory, sessions and settings, plus My Work.
 - **The built plugin** (`plugin/`): written by `npm run build`; edit `src/`, not the generated scripts.
 
-The words we use for each of these, and the story they tell, are in [docs/story.md](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/story.md).
+The words we use for each of these, and the story they tell, are in [docs/story.md](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/story.md).
 
 ---
 
@@ -440,7 +446,7 @@ Contributions are welcome! Please:
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes with tests
-4. Update documentation (user-facing words follow [docs/story.md](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/story.md))
+4. Update documentation (user-facing words follow [docs/story.md](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/story.md))
 5. Submit a Pull Request against `main`
 
 Releases ship from `main` and are published to npm.
@@ -457,8 +463,8 @@ We chose Apache-2.0 because durable agentic memory should be easy to embed in
 developer tools, local agents, MCP servers, enterprise systems, robotics stacks,
 and production agent harnesses.
 
-See the [LICENSE](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/LICENSE) file for full details. See [docs/license.md](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/license.md)
-and [docs/ip-boundary.md](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/ip-boundary.md) for licensing scope and the
+See the [LICENSE](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/LICENSE) file for full details. See [docs/license.md](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/license.md)
+and [docs/ip-boundary.md](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/ip-boundary.md) for licensing scope and the
 open/commercial boundary.
 
 
@@ -466,7 +472,7 @@ open/commercial boundary.
 
 ## Support
 
-- **Documentation**: [docs/](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/docs/)
+- **Documentation**: [docs/](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/docs/)
 - **Issues**: [GitHub Issues](https://github.com/thedotmack/claude-mem/issues)
 - **Repository**: [github.com/thedotmack/claude-mem](https://github.com/thedotmack/claude-mem)
 - **Official X Account**: [@Claude_Memory](https://x.com/Claude_Memory)

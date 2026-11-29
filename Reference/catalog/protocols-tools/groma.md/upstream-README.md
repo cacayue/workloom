@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/lockup-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/lockup.svg">
-    <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/lockup.svg" alt="groma.md" width="300">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/lockup.svg">
+    <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/lockup.svg" alt="groma.md" width="300">
   </picture>
 </p>
 
@@ -13,24 +13,24 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/groma.md"><img src="https://img.shields.io/npm/v/groma.md?color=1D9E75&label=npm" alt="npm version"></a>
-  <a href="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/LICENSE"><img src="https://img.shields.io/badge/license-MIT-1D9E75" alt="MIT license"></a>
+  <a href="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/LICENSE"><img src="https://img.shields.io/badge/license-MIT-1D9E75" alt="MIT license"></a>
   <a href="https://groma.md"><img src="https://img.shields.io/badge/docs-groma.md-1D9E75" alt="Documentation"></a>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" type="image/avif" srcset=".github/assets/web-dark.avif">
-    <source media="(prefers-color-scheme: dark)" type="image/webp" srcset=".github/assets/web-dark.webp">
-    <source media="(prefers-color-scheme: dark)" type="image/gif" srcset=".github/assets/web-dark.gif">
+    <source media="(prefers-color-scheme: dark)" type="image/webp" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/web-dark.webp">
+    <source media="(prefers-color-scheme: dark)" type="image/gif" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/web-dark.gif">
     <source media="(prefers-color-scheme: light)" type="image/avif" srcset=".github/assets/web-light.avif">
-    <source media="(prefers-color-scheme: light)" type="image/webp" srcset=".github/assets/web-light.webp">
-    <source media="(prefers-color-scheme: light)" type="image/gif" srcset=".github/assets/web-light.gif">
-    <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/web-light.gif" alt="groma.md's browser map stepping through project setup, then opening the hierarchy and selecting Scan lifecycle" width="100%">
+    <source media="(prefers-color-scheme: light)" type="image/webp" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/web-light.webp">
+    <source media="(prefers-color-scheme: light)" type="image/gif" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/web-light.gif">
+    <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/web-light.gif" alt="groma.md's browser map stepping through project setup, then opening the hierarchy and selecting Scan lifecycle" width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://mrlesk.github.io/groma.md/architecture/auto/"><img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/explore-live-map.svg" alt="Explore the live map" width="232" height="48"></a>
+  <a href="https://mrlesk.github.io/groma.md/architecture/auto/"><img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/explore-live-map.svg" alt="Explore the live map" width="232" height="48"></a>
 </p>
 
 groma.md scans your code into a first [C4](https://c4model.com) architecture map. You can curate it into the architecture you would explain to a new teammate, either yourself or with your coding agent. The map stays open while you work. Save a file and the map updates. Work on a [Backlog.md](https://github.com/MrLesk/Backlog.md) task and it appears pinned to the components it touches. Everything is plain Markdown in your repository, so architecture changes are reviewed in the same pull request as the code.
@@ -39,9 +39,9 @@ Want automatic architecture diffs on your PRs? **[Add them to your repository.](
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/workflow-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/workflow-light.png">
-    <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/workflow-light.png" alt="groma.md scans your repository with a deterministic scan into a first map, a starting point. You or your coding agent curate it: name, merge and connect components into your architecture, stored as C4 Markdown in Git. The map stays live as your code changes, and later scans keep your curation." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/workflow-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://github.com/MrLesk/groma.md/raw/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/workflow-light.png">
+    <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/workflow-light.png" alt="groma.md scans your repository with a deterministic scan into a first map, a starting point. You or your coding agent curate it: name, merge and connect components into your architecture, stored as C4 Markdown in Git. The map stays live as your code changes, and later scans keep your curation." width="100%">
   </picture>
 </p>
 
@@ -87,54 +87,54 @@ Agents use the same CLI as people. `groma agent-instructions` prints an index of
 groma view src/orders.ts    # the owner of this file and its relationships
 ```
 
-[Agent guides](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/agent-instructions/index.md)
+[Agent guides](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/agent-instructions/index.md)
 
 ## What you get
 
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/browser-map.svg" width="20" height="20" alt=""> **A browser map you can walk.** Zoom from systems to containers to components. Select anything to read what it does and open the source behind it. [Browser guide](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/viewers/web/index.md)
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/live-updates.svg" width="20" height="20" alt=""> **Live updates.** Saving code refreshes source evidence and detected relationships; new files become new components.
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/relationships.svg" width="20" height="20" alt=""> **Relationships and flows.** Describe how components interact, then chain relationships into named flows readers can step through. [Relationships and flows](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/component-markdown.md)
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts.** Sketch systems, containers, and components before they exist. They appear dashed beside the real ones until a scan matches their code and you accept them. [Draft lifecycle](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/product-model.md#drafts)
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/work.svg" width="20" height="20" alt=""> **See work across the architecture.** Backlog.md tasks pin where people and agents are working; select one to highlight the components it touches and inspect its changes without leaving the map. [Task links](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/agent-instructions/backlog.md)
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/history.svg" width="20" height="20" alt=""> **Explore history and compare commits.** Open any earlier revision with its source, or compare two commits (or uncommitted changes) on the map to see added, modified, and removed components and relationships.
-- <img src="https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/.github/assets/features/publish.svg" width="20" height="20" alt=""> **Publish a static site.** `groma export ./site` exports a standalone, read-only map of your working tree, a commit, or a commit comparison that you can host anywhere. [Static publication](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/viewers/web/index.md#static-publication)
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/browser-map.svg" width="20" height="20" alt=""> **A browser map you can walk.** Zoom from systems to containers to components. Select anything to read what it does and open the source behind it. [Browser guide](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/viewers/web/index.md)
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/live-updates.svg" width="20" height="20" alt=""> **Live updates.** Saving code refreshes source evidence and detected relationships; new files become new components.
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/relationships.svg" width="20" height="20" alt=""> **Relationships and flows.** Describe how components interact, then chain relationships into named flows readers can step through. [Relationships and flows](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/component-markdown.md)
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/drafts.svg" width="20" height="20" alt=""> **Drafts.** Sketch systems, containers, and components before they exist. They appear dashed beside the real ones until a scan matches their code and you accept them. [Draft lifecycle](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/product-model.md#drafts)
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/work.svg" width="20" height="20" alt=""> **See work across the architecture.** Backlog.md tasks pin where people and agents are working; select one to highlight the components it touches and inspect its changes without leaving the map. [Task links](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/agent-instructions/backlog.md)
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/history.svg" width="20" height="20" alt=""> **Explore history and compare commits.** Open any earlier revision with its source, or compare two commits (or uncommitted changes) on the map to see added, modified, and removed components and relationships.
+- <img src="https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/.github/assets/features/publish.svg" width="20" height="20" alt=""> **Publish a static site.** `groma export ./site` exports a standalone, read-only map of your working tree, a commit, or a commit comparison that you can host anywhere. [Static publication](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/viewers/web/index.md#static-publication)
 
 ## Plain Markdown, C4, OKF
 
-The architecture lives in a `groma/` folder as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown document per element (with its relationships), plus records for flows and drafts. C4 gives the structure, OKF keeps it portable, and the documents stay readable without groma.md. [Architecture Markdown contract](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/component-markdown.md)
+The architecture lives in a `groma/` folder as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md) bundle: one Markdown document per element (with its relationships), plus records for flows and drafts. C4 gives the structure, OKF keeps it portable, and the documents stay readable without groma.md. [Architecture Markdown contract](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/component-markdown.md)
 
 ## Languages
 
 | Language or framework | Status |
 | --- | --- |
-| [TypeScript](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/typescript/index.md) | ✅ Available |
-| [JavaScript](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/javascript/index.md) | ✅ Available |
-| [Angular](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/angular/index.md) | ✅ Available |
-| [React](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/react/index.md) | ✅ Available |
-| [Vue](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/vue/index.md) | ✅ Available |
-| [C#/.NET](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/dotnet-csharp/index.md) | ✅ Available |
-| [Go](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/go/index.md) | ✅ Available |
-| [Java (Maven, Gradle)](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/java/index.md) | ✅ Available |
-| [Python](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/python/index.md) | ✅ Available |
-| [Rust](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/rust/index.md) | ✅ Available |
-| [PHP](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/php/index.md) | ✅ Available |
-| [Swift](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/swift/index.md) | ✅ Available |
-| [C](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/c/index.md) | 🧪 Experimental |
-| [C++](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/cpp/index.md) | 🧪 Experimental |
-| [Kotlin](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/kotlin/index.md) | 🧪 Experimental |
-| [Ruby / Rails](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/ruby/index.md) | 🧪 Experimental |
-| [Elixir / Phoenix / Ash](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/elixir/index.md) | 🧪 Experimental |
-| [Scala 3](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/scala/index.md) | 🧪 Experimental |
-| [Dart (Flutter and Serverpod source)](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/dart/index.md) | 🧪 Experimental |
-| [R](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/r/index.md) | 🧪 Experimental |
-| [Ada](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/ada/index.md) | 🧪 Experimental |
-| [Mojo](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/mojo/index.md) | 🧪 Experimental |
-| [MQL5](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/mql5/index.md) | 🧪 Experimental |
-| [COBOL (IBM fixed format)](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/cobol/index.md) | 🧪 Experimental |
-| [Assembly (NASM x86-64, Linux ELF64)](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/nasm/index.md) | 🧪 Experimental |
+| [TypeScript](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/typescript/index.md) | ✅ Available |
+| [JavaScript](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/javascript/index.md) | ✅ Available |
+| [Angular](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/angular/index.md) | ✅ Available |
+| [React](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/react/index.md) | ✅ Available |
+| [Vue](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/vue/index.md) | ✅ Available |
+| [C#/.NET](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/dotnet-csharp/index.md) | ✅ Available |
+| [Go](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/go/index.md) | ✅ Available |
+| [Java (Maven, Gradle)](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/java/index.md) | ✅ Available |
+| [Python](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/python/index.md) | ✅ Available |
+| [Rust](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/rust/index.md) | ✅ Available |
+| [PHP](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/php/index.md) | ✅ Available |
+| [Swift](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/swift/index.md) | ✅ Available |
+| [C](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/c/index.md) | 🧪 Experimental |
+| [C++](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/cpp/index.md) | 🧪 Experimental |
+| [Kotlin](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/kotlin/index.md) | 🧪 Experimental |
+| [Ruby / Rails](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/ruby/index.md) | 🧪 Experimental |
+| [Elixir / Phoenix / Ash](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/elixir/index.md) | 🧪 Experimental |
+| [Scala 3](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/scala/index.md) | 🧪 Experimental |
+| [Dart (Flutter and Serverpod source)](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/dart/index.md) | 🧪 Experimental |
+| [R](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/r/index.md) | 🧪 Experimental |
+| [Ada](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/ada/index.md) | 🧪 Experimental |
+| [Mojo](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/mojo/index.md) | 🧪 Experimental |
+| [MQL5](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/mql5/index.md) | 🧪 Experimental |
+| [COBOL (IBM fixed format)](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/cobol/index.md) | 🧪 Experimental |
+| [Assembly (NASM x86-64, Linux ELF64)](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/nasm/index.md) | 🧪 Experimental |
 | Your favorite language or framework | [Submit an issue with your request](https://github.com/MrLesk/Groma.md/issues) |
 
-More languages arrive as [scanner plugins](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/creating-a-plugin.md); add your own with `groma plugin add`. Each scanner's page describes what it reads. See [which relationships groma.md detects](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/relationship-inference.md#current-inference-rule).
+More languages arrive as [scanner plugins](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/creating-a-plugin.md); add your own with `groma plugin add`. Each scanner's page describes what it reads. See [which relationships groma.md detects](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/relationship-inference.md#current-inference-rule).
 
 ## FAQ
 
@@ -162,16 +162,16 @@ Nothing breaks. The architecture stays in your repository as ordinary Markdown i
 
 > ### Which languages does it support?
 
-Each language or framework runs through a scanner plugin; see [Languages](#languages) for the current list. For another language, [write a scanner plugin](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/scanners/creating-a-plugin.md) or [request one](https://github.com/MrLesk/Groma.md/issues).
+Each language or framework runs through a scanner plugin; see [Languages](#languages) for the current list. For another language, [write a scanner plugin](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/scanners/creating-a-plugin.md) or [request one](https://github.com/MrLesk/Groma.md/issues).
 
 ## Documentation and contributing
 
-- [Documentation index](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/index.md)
-- [Product model](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/product-model.md)
-- [Contributing guide](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/CONTRIBUTING.md)
-- [groma.md manifesto](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/MANIFESTO.md)
-- [What is a groma?](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/docs/what-is-a-groma.md)
+- [Documentation index](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/index.md)
+- [Product model](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/product-model.md)
+- [Contributing guide](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/CONTRIBUTING.md)
+- [groma.md manifesto](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/MANIFESTO.md)
+- [What is a groma?](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/docs/what-is-a-groma.md)
 
 ## License
 
-groma.md is free and open source under the [MIT license](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/LICENSE).
+groma.md is free and open source under the [MIT license](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/LICENSE).

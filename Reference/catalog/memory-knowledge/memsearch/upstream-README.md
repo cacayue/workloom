@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/assets/logo-icon.jpg" alt="" width="100" valign="middle">
+  <img src="https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/assets/logo-icon.jpg" alt="" width="100" valign="middle">
   &nbsp;
   memsearch
 </h1>
@@ -15,6 +15,7 @@
   <a href="https://zilliztech.github.io/memsearch/platforms/dsh/"><img src="https://img.shields.io/badge/DeepSeek_Harness-plugin-4d6bfe?style=flat-square" alt="DeepSeek Harness"></a>
   <a href="https://zilliztech.github.io/memsearch/platforms/openclaw/"><img src="https://img.shields.io/badge/OpenClaw-plugin-4a9eff?style=flat-square" alt="OpenClaw"></a>
   <a href="https://zilliztech.github.io/memsearch/platforms/opencode/"><img src="https://img.shields.io/badge/OpenCode-plugin-22c55e?style=flat-square" alt="OpenCode"></a>
+  <a href="https://zilliztech.github.io/memsearch/platforms/workbuddy/"><img src="https://img.shields.io/badge/WorkBuddy-plugin-0f766e?style=flat-square" alt="WorkBuddy"></a>
   <a href="https://pypi.org/project/memsearch/"><img src="https://img.shields.io/badge/python-%3E%3D3.10-blue?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/zilliztech/memsearch/blob/main/LICENSE"><img src="https://img.shields.io/github/license/zilliztech/memsearch?style=flat-square" alt="License"></a>
   <a href="https://github.com/zilliztech/memsearch/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/zilliztech/memsearch/test.yml?branch=main&style=flat-square" alt="Tests"></a>
@@ -30,7 +31,7 @@
 
 ## 📰 What's New
 
-- **Optional Jev reranking** — rerank memory search results with Jev through the TypeSafe API, with no local model download. See [configuration](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/docs/home/configuration.md#optional-remote-reranking) and the [Chinese/English evaluation](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/evaluation/reranking-evaluation.md).
+- **Optional Jev reranking** — rerank memory search results with Jev through the TypeSafe API, with no local model download. See [configuration](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/docs/home/configuration.md#optional-remote-reranking) and the [Chinese/English evaluation](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/evaluation/reranking-evaluation.md).
 
 - **DeepSeek Harness support** — MemSearch now brings automatic capture, recall hints, native skill-based recall, background maintenance, and a read-only memory browser to [DeepSeek Harness (DSH)](https://zilliztech.github.io/memsearch/platforms/dsh/).
 - **Skills from memory** — MemSearch now distills the workflows you repeat into reusable, installable agent skills (a third "procedural memory" layer) and keeps them up to date in the background. See [Skills from Memory](#skills-from-memory).
@@ -40,7 +41,7 @@
 
 ### Why memsearch?
 
-- 🌐 **All Platforms, One Memory** — memories flow across [Claude Code](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/plugins/claude-code/README.md), [Codex](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/plugins/codex/README.md), [DeepSeek Harness](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/plugins/dsh/README.md), [OpenClaw](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/plugins/openclaw/README.md), [OpenCode](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/plugins/opencode/README.md), and [WorkBuddy](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/docs/platforms/workbuddy.md). A conversation in one agent becomes searchable context in all others — no extra setup
+- 🌐 **All Platforms, One Memory** — memories flow across [Claude Code](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/plugins/claude-code/README.md), [Codex](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/plugins/codex/README.md), [DeepSeek Harness](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/plugins/dsh/README.md), [OpenClaw](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/plugins/openclaw/README.md), [OpenCode](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/plugins/opencode/README.md), and [WorkBuddy](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/docs/platforms/workbuddy.md). A conversation in one agent becomes searchable context in all others — no extra setup
 - 👥 **For Agent Users**, install a plugin and get persistent memory with zero effort; **for Agent Developers**, use the full [CLI](https://zilliztech.github.io/memsearch/cli/) and [Python API](https://zilliztech.github.io/memsearch/python-api/) to build memory and harness engineering into your own agents
 - 📄 **Markdown is the source of truth** — inspired by [OpenClaw](https://github.com/openclaw/openclaw). Your memories are just `.md` files — human-readable, editable, version-controllable. Milvus is a "shadow index": a derived, rebuildable cache
 - 🔍 **Progressive retrieval, hybrid search, smart dedup, live sync** — 3-layer recall (search → expand → transcript); dense vector + BM25 sparse + RRF reranking; SHA-256 content hashing skips unchanged content; file watcher auto-indexes in real time
@@ -201,7 +202,7 @@ Ask about previous decisions or debugging sessions, and OpenCode can search memo
 <details>
 <summary><h3>For WorkBuddy Users</h3></summary>
 
-Follow the [WorkBuddy setup guide](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/docs/platforms/workbuddy.md) to install the CLI and configure a summary API provider. Then add `zilliztech/memsearch` under **Skills → Kits** and install **memsearch**.
+Follow the [WorkBuddy setup guide](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/docs/platforms/workbuddy.md) to install the CLI and configure a summary API provider. Then add `zilliztech/memsearch` under **Skills → Kits** and install **memsearch**.
 
 </details>
 
@@ -279,7 +280,7 @@ memsearch config set llm.providers.openai.api_key env:OPENAI_API_KEY
 memsearch config set plugins.codex.summarize.provider openai
 ```
 
-Leave `plugins.<platform>.summarize.provider` empty to preserve the platform's default behavior. Claude Code, Codex, OpenClaw, and OpenCode also accept `native`; DSH selects its headless-agent backend when the provider is unset. Plugin-specific summarize settings do not fall back to `llm.model`.
+[WorkBuddy](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/docs/platforms/workbuddy.md#configure-memory) requires a named API provider for summaries. For other platforms, leave `plugins.<platform>.summarize.provider` empty to preserve the platform's default behavior. Claude Code, Codex, OpenClaw, and OpenCode also accept `native`; DSH selects its headless-agent backend when the provider is unset. Plugin-specific summarize settings do not fall back to `llm.model`.
 
 You can also disable automatic capture globally for a platform while keeping the plugin installed:
 
@@ -554,12 +555,13 @@ async def agent_chat(user_input: str) -> str:
 
     # 2. Think — call Claude with memory context
     resp = llm.messages.create(
-        model="claude-sonnet-4-6",
+        model="claude-sonnet-5-5",
         max_tokens=1024,
+        extra_body={"thinking": {"type": "between_tools"}},
         system=f"You have these memories:\n{context}",
         messages=[{"role": "user", "content": user_input}],
     )
-    answer = resp.content[0].text
+    answer = "\n".join(block.text for block in resp.content if block.type == "text")
 
     # 3. Remember
     save_memory(f"## {user_input}\n{answer}")
@@ -683,8 +685,8 @@ Collection priority: integration-derived default → `~/.memsearch/config.toml` 
 
 ## 🤝 Contributing
 
-Bug reports, feature requests, and pull requests are welcome! See the [Contributing Guide](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/CONTRIBUTING.md) for development setup, testing, and plugin development instructions. For questions and discussions, join us on [Discord](https://discord.com/invite/FG6hMJStWu).
+Bug reports, feature requests, and pull requests are welcome! See the [Contributing Guide](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/CONTRIBUTING.md) for development setup, testing, and plugin development instructions. For questions and discussions, join us on [Discord](https://discord.com/invite/FG6hMJStWu).
 
 ## 📄 License
 
-[MIT](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/LICENSE)
+[MIT](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/LICENSE)

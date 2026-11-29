@@ -3,12 +3,12 @@
 在任意文件夹生成自包含项目看板，供 Agent 管理任务。
 
 - 上游：https://github.com/MrLesk/Backlog.md
-- 参考提交：`373a16dd02a9685e9afaed9f82101d488d4f2d0a`
-- 采集日期：2026-11-17
+- 参考提交：`92be610a15999140ce34ca5d584aa4e78f73a9f3`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/protocols-tools/Backlog.md/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/README.md)。
+- 原文：[README.md](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/MrLesk/Backlog.md.git "Reference/protocols-tools/Backlog.md"
-git -C "Reference/protocols-tools/Backlog.md" checkout --detach 373a16dd02a9685e9afaed9f82101d488d4f2d0a
+git -C "Reference/protocols-tools/Backlog.md" checkout --detach 92be610a15999140ce34ca5d584aa4e78f73a9f3
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。
