@@ -24,6 +24,10 @@ function run(step,args,card) {
 }
 const c=collectFlowContext()
 run('conventions',['run','check:conventions'],'workspace-catalog-deps')
+if(c.closeoutOnly) {
+  console.log('OK check:fast [closeout: conventions] '+elapsed())
+  process.exit(0)
+}
 if(c.files.includes('.oxlintrc.json')) run('lint',['run','lint'])
 else if(c.lintFiles.length) run('lint',['exec','oxlint',...c.lintFiles])
 if(c.fullTypecheck) run('typecheck',['run','typecheck'],'typescript-erasable-esm')

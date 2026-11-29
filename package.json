@@ -7,6 +7,7 @@
     "check:fast": "node scripts/check-fast.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "dev": "node scripts/dev.mjs",
+    "plan:archive": "node scripts/archive-plan.mjs",
     "progress:sync": "node scripts/sync-progress.mjs",
     "typecheck": "pnpm -r run typecheck",
     "build": "pnpm -r run build",
