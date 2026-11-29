@@ -8,14 +8,14 @@ enforced_by: flow-context.mjs .githooks
 # 按分支选择验证轨道
 
 ## ❌ 禁止
-main、dev 禁止直提；pre-push 拦截直推这两个目标分支，请走 PR 合入。切片不得暂存 PROGRESS.md 或 docs/dev-plan/README.md。不要用 --no-verify 绕过钩子。
+main、dev 禁止直提；pre-push 拦截直推这两个目标分支，请走 PR 合入。切片不得暂存 PROGRESS.md、docs/dev-plan/README.md，或未同步修改 docs/roadmap.json 时的 ROADMAP.md。不要用 --no-verify 绕过钩子。
 
 ## ✅ 现代做法
 改动前运行 pnpm flow。迭代时运行 pnpm run check:fast，提 PR 前运行 pnpm run check && pnpm test。
 
 ## 例外边界
 milestone/* 可直提单应用小修；共享包、数据库迁移、依赖、工程配置或跨包改动走切片 PR。
-纯收口仅含 PROGRESS.md 和 docs/dev-plan/**，check:fast 只跑 conventions。里程碑主仓用 `pnpm run plan:archive <issue> [pr]` 归档计划并同步进度。
+纯收口仅含 PROGRESS.md、ROADMAP.md 和 docs/dev-plan/**，check:fast 只跑 conventions。里程碑主仓用 `pnpm run plan:archive <issue> [pr]` 归档计划并同步进度。
 
 ## A→B→C 验证与字典指针
 查看 pnpm flow 与 git diff --cached --name-status → 按提示切分支、撤回违规暂存或修正主题 → 重新提交。
