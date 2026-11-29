@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -26,7 +27,8 @@ function selectDefault(providers: readonly ServerProvider[]): ModelSelection | u
   if (model) return normalizeModelSelection(restoreModelOptions({ instanceId: provider.instanceId, model: model.slug }), model);
 }
 
-function ServerConversation({ notices, live, snapshot, isStopping, pendingMessage, error }: {
+function ServerConversation({ providers, notices, live, snapshot, isStopping, pendingMessage, error }: {
+  providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
@@ -34,13 +36,14 @@ function ServerConversation({ notices, live, snapshot, isStopping, pendingMessag
   pendingMessage: { runId: string; text: string } | undefined;
   error: string;
 }) {
-  if (snapshot) return <ConversationStream notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
+  if (snapshot) return <ConversationStream providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
   return !error && <p role="status" className="my-auto text-center text-secondary">正在读取对话…</p>;
 }
 
-export function Conversation({ threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
+export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
   settling, onSendAccepted, onPromoted, onDraftsRemoved, providers, providersLoading }: {
+  lifecycleTarget: HTMLDivElement | null;
   threadId: string | undefined;
   draftId: string | undefined;
   initialThread: ThreadSummary | undefined;
@@ -235,29 +238,29 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
-      {thread && (
-        <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
-          <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-end gap-x-2 text-xs text-secondary">
-            {isSettled && <span role="note" className="mr-auto">该会话已收尾，发送新消息将自动恢复活跃</span>}
-            {!isSettled && settleBlock && <span>{settleBlock}</span>}
-            <Button size="xs" disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
+      {thread && lifecycleTarget && createPortal(<Button size="xs" disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
               onClick={() => void changeLifecycle()}>
               {isSettled ? "取消收尾" : "收尾会话"}
-            </Button>
+            </Button>, lifecycleTarget)}
+      {thread && (isSettled || settleBlock) && (
+        <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
+          <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-2 text-xs text-secondary">
+            {isSettled && <span role="note">该会话已收尾，发送新消息将自动恢复活跃</span>}
+            {!isSettled && settleBlock && <span>{settleBlock}</span>}
           </div>
         </div>
       )}
       <div ref={scroll} onScroll={event => {
         const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
         followsTail.current = scrollHeight - clientHeight - scrollTop < 50;
-      }} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
+      }} className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
+        <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
           {error && <Banner role="alert" tone="amber">{error}</Banner>}
           {localDraft ? (
             <DraftConversation projectName={project?.name} fallbackProject={fallbackProject}
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
               onStarterPrompt={text => { setPrompt(text); composerInput.current?.focus(); }} />
-          ) : <ServerConversation notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
+          ) : <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
           {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
           {id && block?.kind === "needsReconciliation" && <Reconciliation key={block.attemptId} id={id} block={block} onReleased={refresh} />}
         </div>

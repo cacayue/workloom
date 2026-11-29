@@ -111,6 +111,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
 const workbenchRoute = getRouteApi("/");
 
 export function WorkbenchShell() {
+  const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const { threadId } = workbenchRoute.useSearch();
   const navigate = workbenchRoute.useNavigate();
   const tabs = useThreadTabs(threadId === undefined ? undefined : `thread:${threadId}`);
@@ -260,7 +261,7 @@ export function WorkbenchShell() {
       <IconRail running={running} returnToConversation={returnToConversation} />
       <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <WorkbenchTopBar projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
+        <WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? draftTitle(drafts[activeParsed.value]) : threadTitle(index.byId.get(activeParsed.value))}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} />
         {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
@@ -278,7 +279,7 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {activeId && <Conversation key={tabs.handoffKey(activeId)} threadId={activeThreadId}
+            {activeId && <Conversation lifecycleTarget={lifecycleTarget} key={tabs.handoffKey(activeId)} threadId={activeThreadId}
                   draftId={activeParsed?.kind === "draft" ? activeParsed.value : undefined}
                   initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
