@@ -10,13 +10,16 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#102 反 AI Slop 分阶段治理（P0–P2 五票执行）](archive/2026-11-29-issue-102-anti-slop-execution/PLAN.md)
 - [#114 参考 UE Public Roadmap 重构路线图视图并重校准 M1.3–M1.5 研发周期](archive/2026-11-29-issue-114-roadmap-ue-refactor/PLAN.md)
 - [#110 桌面端会话展示对齐 T3 体验规范](archive/2026-11-29-issue-110-thread-ui-t3-alignment/PLAN.md)
 - [#92 P0 对话底债清零与 M1.4 对话体验跃升规划](archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)
 - [#87 / #88 / #89 桌面工作台顶栏去多标签与侧边栏多项目体验对齐 T3](archive/2026-11-29-issue-87-topbar-breadcrumb-nav/PLAN.md)
 - [#84 建立跨宿主交付工具链（pnpm delivery）、分支/主仓门禁与 L0–L3 路径对齐](archive/2026-11-29-issue-84-delivery-tooling/PLAN.md)
 - [#76 统一 Provider 权限裁决、人机审批回路、SSE 实时对话流与宿主指令注入抽象](archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)
+- [#56 / #61 统一对话页、Unified Composer 联调与首屏 Provider 展示](archive/2026-11-27-issue-56-unified-composer/PLAN.md)
 - [#55 项目与槽位、运行取消和线程标题](archive/2026-11-27-issue-55-project-worktree-cancel/PLAN.md)
+- [#53 / #54 双主题工作台外壳、可折叠线程侧栏与多标签顶栏](archive/2026-11-27-issue-54-workbench-shell/PLAN.md)
 - [#63 新建对话延迟持久化、草稿复用与通用对话目录隔离](archive/2026-11-29-issue-63-draft-thread-launch/PLAN.md)
 - [#65 重构四层 Agent 指导协议与后台并行 Worktree 协同规范](archive/2026-11-29-issue-65-four-layer-agent-protocol/PLAN.md)
 - [#64 落地 Unix 流程探针、增量快检与 Git Hooks 门禁工具链](archive/2026-11-29-issue-64-unix-flow-and-fast-gates/PLAN.md)

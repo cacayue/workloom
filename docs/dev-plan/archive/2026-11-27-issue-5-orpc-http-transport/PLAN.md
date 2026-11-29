@@ -4,9 +4,9 @@ issue: 5
 milestone: M1.1
 track: foundation
 code_status: merged
-verify_status: unit-only
+verify_status: verified
 prs: [45]
-updated_at: 2026-11-27
+updated_at: 2026-11-30
 created_at: 2026-11-27
 task_type: 架构重构
 status: archived
@@ -81,4 +81,7 @@ flowchart LR
    - **取消作用域验证**：在带 `includeHistory=true` 请求中途断开连接，核对服务端记录取消并释放底层会话，无残留子进程；同时验证已受理 Run 在客户端断连/刷新后继续完成、不被取消；
    - **真实桌面浏览器验证**：在桌面端依次走通 Host 健康状态、Providers 列表与刷新、Thread 新建/切换/发送/刷新恢复与待核对人工解除，确认零未捕获异常与网络契约错误。
 
-本计划仅定义改造范围、切片步骤与待取证清单，不记录预期为通过。
+## 验收补录
+
+- **历史实机端到端验收（`dev@9e49fa4d`，含 PR #45 合入提交 `78ce529c`）**：已在真实 Codex 环境下通过只读首轮、运行中刷新恢复同一 Run（启动次数 = 1）与强杀 Host 后待核对人工解除闭环，证据见 [Issue #5 验收评论](https://github.com/cacayue/workloom/issues/5#issuecomment-4430037760) 与 `artifacts/issue-5/run/2026-11-27-m1-1-verify/`。
+- **隔离临时库 HTTP 契约补测（2026-11-30）**：在隔离 `WORKLOOM_STATE_DIR` 启动构建产物 `apps/server/dist/main.js`，实测 `GET /healthz`（200）、`GET /api/providers`（200）、无请求体 `POST /api/providers/refresh`（200）、跨站请求 `Sec-Fetch-Site: cross-site`（403 `{ error: { code: "Http:ForbiddenCrossSite" } }`）、不存在线程（404 `{ error: { code: "Thread:NotFound" } }`）、`GET /api/threads`（200 `[]`）及 `SIGINT` 优雅退出（退出码 `0`）均符合契约。
