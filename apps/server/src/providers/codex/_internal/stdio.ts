@@ -22,12 +22,12 @@ export const EXIT_STATUS_GRACE: Duration.Input = "250 millis";
 const ERROR_LINE_PATTERN = /^(?:[a-z]*error|fatal)(?: ?\[[^\]]+\])?:\s*\S/i;
 const EXIT_SUMMARY_PATTERN = /\b(?:exit status|exit code|exited with code)\s+\d+\.?$/i;
 
-export function appendStderrTail(current: string, chunk: string): string {
+function appendStderrTail(current: string, chunk: string): string {
   const next = `${current}${chunk}`;
   return next.length <= STDERR_TAIL_MAX_CHARS ? next : next.slice(-STDERR_TAIL_MAX_CHARS);
 }
 
-export function stderrExcerpt(tail: string): string | undefined {
+function stderrExcerpt(tail: string): string | undefined {
   const lines = NodeUtil.stripVTControlCharacters(tail)
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/\s+/g, " "))
