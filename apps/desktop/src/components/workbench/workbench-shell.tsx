@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
@@ -123,7 +123,28 @@ export function WorkbenchShell() {
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
   const providerList = useQuery(providersQueryOptions());
-  const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
+  const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
+  const [narrow, setNarrow] = useState(viewport.matches);
+  const [sidebarOpen, setSidebarOpen] = useState(!viewport.matches);
+  const drawerOpen = narrow && sidebarOpen;
+  useEffect(() => {
+    const update = () => setNarrow(viewport.matches);
+    viewport.addEventListener("change", update);
+    update();
+    return () => viewport.removeEventListener("change", update);
+  }, [viewport]);
+  useLayoutEffect(() => {
+    if (!drawerOpen) return;
+    document.getElementById("thread-sidebar-toggle")?.focus();
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector('[role="menu"], [role="dialog"]') ||
+          !document.getElementById("thread-sidebar")?.contains(event.target as Node)) return;
+      setSidebarOpen(false);
+      requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
+    }
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [drawerOpen]);
   const [providerId, setProviderId] = useState<string | null>(null);
   const focusTarget = useRef<HTMLElement>(null);
   const autoBooted = useRef(false);
@@ -256,10 +277,10 @@ export function WorkbenchShell() {
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
   return (
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <a href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">跳至消息输入框</a>
-      <IconRail running={running} returnToConversation={returnToConversation} />
+      <a inert={drawerOpen} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">跳至消息输入框</a>
+      <div className="flex" inert={drawerOpen}><IconRail running={running} returnToConversation={returnToConversation} /></div>
       <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
         <WorkbenchTopBar projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? draftTitle(drafts[activeParsed.value]) : threadTitle(index.byId.get(activeParsed.value))}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} />

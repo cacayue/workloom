@@ -73,7 +73,7 @@ function RunRow({ live, run, attempts, stopping, needsReview }: {
   const context = run.firstContext;
   return (
     <Collapsible.Root>
-      <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left font-mono-code text-[11.5px] text-secondary hover:text-primary">
+      <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left font-mono-code text-[11.5px] text-secondary hover:text-primary">
         <StatusDot tone={needsReview ? "amber" : run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
         <span>{!needsReview && !elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}{elapsed ? `工作 ${elapsed} · ` : ""}{live && !stopping && !needsReview && !elapsed ? phases[live.phase] : label}</span>
         <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
@@ -110,7 +110,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
       {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? "失败" : "已拒绝"}</span>}
     </>;
     return body ? <Collapsible.Root key={call.toolCallId}>
-      <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
+      <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
         {content}
         <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
@@ -123,7 +123,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   return <section aria-label="工具操作" className="space-y-1 text-[13px] text-secondary">
     {calls.length > 3 && calls.every(call => call.status !== "running")
       ? <Collapsible.Root>
-          <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
+          <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
             <span>已结束 {calls.length} 项工具操作{failed > 0 && ` · ${failed} 项未成功`}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
@@ -140,7 +140,7 @@ function MessageBody({ text }: { text: string }) {
     [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5
     [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-subtle [&_pre]:p-2.5 [&_pre_code]:px-0
     [&_table]:block [&_table]:overflow-x-auto [&_:is(th,td)]:border [&_:is(th,td)]:border-hairline [&_:is(th,td)]:px-2">
-    <Markdown skipHtml remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{text}</Markdown>
+    <Markdown components={{ h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6" }} skipHtml remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{text}</Markdown>
   </div>;
 }
 
@@ -284,7 +284,7 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
       const rows: { id: string; process: boolean; node: ReactNode }[] = [];
       for (const item of reasoningsByRun.get(run.id)?.values() ?? []) rows.push({
         id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>
-          <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
+          <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
             <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? "正在思考" : "思考过程"}</span>
             <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
@@ -303,7 +303,7 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
         while (rows[i]?.process) group.push(rows[i++]!);
         const active = !("finishedAt" in run);
         content.push(<Collapsible.Root key={first.id + active} defaultOpen={active}>
-          <Collapsible.Trigger className="group flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
+          <Collapsible.Trigger className="group min-h-6 min-w-6 flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
             共 {group.length} 步过程 <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" />
           </Collapsible.Trigger>
           <Collapsible.Panel className="mt-2 space-y-2 border-l border-hairline pl-3">

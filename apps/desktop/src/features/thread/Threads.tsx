@@ -1,3 +1,4 @@
+import { threadTitle } from "./thread-index";
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -36,7 +37,7 @@ function ServerConversation({ notices, live, snapshot, isStopping, pendingMessag
 }) {
   if (snapshot) return <ConversationStream notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
-  return !error && <p role="status" className="my-auto text-center text-secondary">正在读取对话…</p>;
+  return !error && <output className="block my-auto text-center text-secondary">正在读取对话…</output>;
 }
 
 export function Conversation({ threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
@@ -235,6 +236,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
+      {!localDraft && <h1 className="sr-only">{threadTitle(thread ?? undefined)}</h1>}
       {thread && (
         <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
           <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-end gap-x-2 text-xs text-secondary">
@@ -264,7 +266,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
         {selection && lastRun?.firstContext && selection.instanceId !== lastRun.firstContext.selection.instanceId &&
-          <p role="status" className="mx-auto mb-1 max-w-[760px] text-xs text-secondary">Context handoff · {lastRun.firstContext.selection.instanceId} → {selection.instanceId}</p>}
+          <output className="block mx-auto mb-1 max-w-[760px] text-xs text-secondary">Context handoff · {lastRun.firstContext.selection.instanceId} → {selection.instanceId}</output>}
         <UnifiedComposer inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
