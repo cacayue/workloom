@@ -201,7 +201,7 @@ function mapToolRequestUserInputAnswers(
 ): Record<string, { readonly answers: readonly string[] }> {
   const mapped: Record<string, { readonly answers: readonly string[] }> = {};
   for (const [questionId, value] of Object.entries(answers)) {
-    mapped[questionId] = { answers: [value] };
+    mapped[questionId] = { answers: typeof value === "string" ? [value] : value.filter(answer => answer.trim()) };
   }
   return mapped;
 }
@@ -339,6 +339,12 @@ function mapServerRequestToRuntimeRequest(
           questions: serverReq.params.questions.map((question) => ({
             id: question.id,
             prompt: question.question,
+            ...(question.header.trim() && { header: question.header }),
+            ...(question.options?.length ? { options: question.options.map(({ label, description }) => ({
+              id: label, label, ...(description.trim() && { description }),
+            })) } : {}),
+            ...(question.isOther && { allowCustomInput: true }),
+            ...(question.isSecret && { isSecret: true }),
           })),
         },
       };

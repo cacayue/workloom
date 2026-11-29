@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { PendingRequest, RespondRuntimeRequestBody } from "@workloom/contracts";
+import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -7,10 +7,28 @@ import { threads } from "./api";
 
 const labels = { accept: "允许本次", acceptForSession: "本会话允许", acceptAlways: "始终允许", decline: "拒绝", cancel: "取消" };
 
+type Draft = { selected: string[]; text: string; custom: boolean };
+const emptyDraft: Draft = { selected: [], text: "", custom: false };
+
 export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const questions = request.kind === "user_input" ? request.questions : [];
+  const shortcutQuestion = questions.find(q => q.options?.length);
+  function update(id: string, patch: Partial<Draft>) {
+    setDrafts(previous => new Map(previous).set(id, { ...emptyDraft, ...previous.get(id), ...patch }));
+  }
+  function choose(q: ProviderUserInputQuestion, id: string) {
+    const { selected } = drafts.get(q.id) ?? emptyDraft;
+    update(q.id, q.multiSelect ? { selected: selected.includes(id)
+      ? selected.filter(item => item !== id) : [...selected, id] } : { selected: [id], custom: false });
+  }
+  const answers = Object.fromEntries(questions.map(q => {
+    const { selected, custom, text } = drafts.get(q.id) ?? emptyDraft;
+    const values = q.options?.length ? [...selected, ...(custom && text.trim() ? [text] : [])] : [text];
+    return [q.id, q.multiSelect ? values.filter(value => value.trim()) : values[0] ?? ""];
+  })) as Record<string, string | string[]>;
   async function submit(body: RespondRuntimeRequestBody) {
     if (busy) return;
     setBusy(true);
@@ -24,7 +42,13 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     }
   }
   return <Banner>
-    <fieldset disabled={busy} className="min-w-0 space-y-2">
+    <fieldset onKeyDown={event => {
+      if (busy || !shortcutQuestion || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+        !(event.target instanceof HTMLElement) || event.target.closest("input,textarea,select,[contenteditable]") ||
+        !/^[1-9]$/.test(event.key)) return;
+      const option = shortcutQuestion.options?.[Number(event.key) - 1];
+      if (option) { event.preventDefault(); choose(shortcutQuestion, option.id); }
+    }} disabled={busy} className="min-w-0 space-y-2">
       <legend className="font-medium">{request.kind === "approval" ? "操作审批" : "需要你回答"}</legend>
       <p>请先处理待确认请求，再发送消息或切换上下文。</p>
       {request.kind === "approval" ? <>
@@ -32,11 +56,24 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
           <Button key={decision} variant="outline" onClick={() => void submit({ kind: "approval", decision })}>{labels[decision]}</Button>)}</div>
       </> : <>
-        {request.questions.map(q => <label key={q.id} className="block">{q.prompt}
-          <input className="mt-1 block w-full rounded-sm border border-hairline bg-subtle px-2 py-1"
-            value={Object.hasOwn(answers, q.id) ? answers[q.id] : ""} onChange={event => setAnswers({ ...answers, [q.id]: event.target.value })} />
-        </label>)}
-        <Button variant="outline" disabled={!request.questions.every(q => Object.hasOwn(answers, q.id) && answers[q.id]?.trim())}
+        {questions.map(q => {
+          const draft = drafts.get(q.id) ?? emptyDraft;
+          return <fieldset key={q.id} className="min-w-0 space-y-2">
+            <legend>{q.header && <span className="block text-xs font-medium text-secondary">{q.header}</span>}{q.prompt}</legend>
+            {q.options?.map((option, index) => <Button key={option.id}
+              aria-pressed={draft.selected.includes(option.id)} variant={draft.selected.includes(option.id) ? "ink" : "outline"}
+              className="h-auto w-full justify-start whitespace-normal py-2 text-left" onClick={() => choose(q, option.id)}>
+              {index < 9 && <span aria-hidden="true">{index + 1}.</span>}
+              <span>{option.label}{option.description && <span className="block font-normal">{option.description}</span>}</span>
+            </Button>)}
+            {!!q.options?.length && q.allowCustomInput && <Button variant="outline" aria-pressed={draft.custom}
+              onClick={() => update(q.id, { custom: !draft.custom, ...(!q.multiSelect && { selected: [] }) })}>其他 / 自定义输入</Button>}
+            {(!q.options?.length || draft.custom) && <input aria-label={q.prompt} type={q.isSecret ? "password" : "text"}
+              className="mt-1 block w-full rounded-sm border border-hairline bg-subtle px-2 py-1"
+              value={draft.text} onChange={event => update(q.id, { text: event.target.value })} />}
+          </fieldset>;
+        })}
+        <Button variant="outline" disabled={!Object.values(answers).every(value => typeof value === "string" ? value.trim() : value.length)}
           onClick={() => void submit({ kind: "user_input", answers })}>提交回答</Button>
       </>}
       {error && <p role="alert" className="text-danger">{error}</p>}
