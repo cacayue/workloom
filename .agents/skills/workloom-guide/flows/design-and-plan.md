@@ -55,7 +55,7 @@
 
 常规垂直切片优先独立建 Issue，挂体验 Milestone、对应的 `track:foundation` 或 `track:flow` 及 `close_policy`。不把 Story 堆进长期计划；仅宽重构、复杂迁移或跨面治理建短命 `PLAN.md`。
 
-突发扩展按影响分流：A · 阻塞 Bug 获授权即开同里程碑小单；B · 独立基建或重构开 `track:foundation` Task，按授权合完即关；C · 非阻塞延伸项入 [TODOS.md](../../../../TODOS.md)，不扩容老单。建单或调整归属后运行 `pnpm progress:sync`。
+突发扩展按影响分流：A · 阻塞 Bug 获授权即开同里程碑小单；B · 独立基建或重构开 `track:foundation` Task，按授权合完即关；C · 非阻塞延伸项入 [TODOS.md](../../../../TODOS.md)，不扩容老单。仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync`。
 - **主流程**：[mattpocock::to-tickets](../../thinking-and-planning/to-tickets/SKILL.md)（拆为可独立验收的垂直切片，显式声明阻塞依赖）
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；
@@ -77,3 +77,7 @@
 5. **同一任务仍需部分上下文，但空间不足**：按下一阶段目标做 `/compact`，保留已定决策、例外和证据位置。
 
 选会话方式不改变交付物或授权。进入实现时走 [流 3](execute-and-review.md)。
+
+## 2.4 多后台子 Agent 并行切片（Mode B）
+
+只派发文件零交集且 `blockedBy: None` 的切片。主仓统一更新 `PROGRESS.md` 与计划索引。以当前 `milestone/<id>` 为起点，使用宿主 `delegate_task(..., isolation: "worktree")`，不嵌套创建 checkout；纯 CLI 才用 `.worktrees/`。各工作区先保存未提交的 `PLAN.md`，经人工审定并授权后实施。
