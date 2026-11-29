@@ -1,5 +1,5 @@
 import type { Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
-import { and, desc, eq, gt, inArray, isNotNull, max, min, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
 import { evaluateThreadSendBlock } from "../../runtime/send-eligibility.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
@@ -27,11 +27,15 @@ function readAttempts(db: SqliteDb, threadId: string, lostOnly: boolean) {
     .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
-export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, evidence = readAttempts(db, row.id, true)): ThreadSummary {
+export function readThreadSendBlock(db: SqliteDb, threadId: string, evidence = readAttempts(db, threadId, true)) {
   const active = db.select({ id: runs.id, status: runs.status }).from(runs)
-    .where(and(eq(runs.threadId, row.id), inArray(runs.status, ["queued", "running"]))).get();
+    .where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get();
   const activeRun = active && (active.status === "queued" || active.status === "running")
     ? { id: active.id, status: active.status } : null;
+  return evaluateThreadSendBlock({ activeRun, attempts: evidence });
+}
+
+export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, evidence?: ReturnType<typeof readAttempts>): ThreadSummary {
   const instanceId = sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`;
   const latestProvider = db.select({ instanceId }).from(runs)
     .where(and(eq(runs.threadId, row.id), isNotNull(instanceId)))
@@ -40,13 +44,14 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, ev
       .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).get()?.instanceId
     ?? null;
   return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-    latestProvider, block: evaluateThreadSendBlock({ activeRun, attempts: evidence }) };
+    latestProvider, block: readThreadSendBlock(db, row.id, evidence) };
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
-    list: ({ status, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => db.select().from(threads)
-      .where(and(eq(threads.status, status), after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
+    list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => db.select().from(threads)
+      .where(and(settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
+        after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
       .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all().map(row => threadSummary(db, row))),
     snapshot: threadId => withReadTx(db.$client, () => {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
@@ -69,8 +74,9 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
           threadId, seq: row.seq, at: row.createdAt, change: JSON.parse(row.payloadJson) as ThreadChange,
         }));
-      // Older persisted summaries cannot supply the provider as of the event.
-      if (events.some(({ change }) => change.kind === "threadUpdated" && change.thread.latestProvider === undefined)) {
+      // Older persisted summaries lack fields required by the current wire contract.
+      if (events.some(({ change }) => change.kind === "threadUpdated" &&
+        (change.thread.latestProvider === undefined || change.thread.settledAt === undefined))) {
         return { resyncRequired: true };
       }
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };

@@ -26,7 +26,10 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     threads: {
-      list: threads.list.handler(({ input: { query } }) => host.threadRead.list({ status: query.status ?? "active", limit: Number(query.limit ?? 100) })),
+      list: threads.list.handler(({ input: { query } }) => host.threadRead.list({
+        ...(query.settled === undefined ? {} : { settled: query.settled === "true" }),
+        limit: Number(query.limit ?? 100),
+      })),
       create: threads.create.handler(({ input }) => host.createThread(input.body?.title ?? null)),
       snapshot: threads.snapshot.handler(async ({ input: { params, query }, context }) => {
         const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal);
@@ -40,6 +43,10 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.rename(params.threadId, body.title))),
       send: threads.send.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: "local" }))),
+      settle: threads.settle.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.settle(params.threadId))),
+      unsettle: threads.unsettle.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.unsettle(params.threadId))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
       release: threads.release.handler(async ({ input: { params, body } }) => {

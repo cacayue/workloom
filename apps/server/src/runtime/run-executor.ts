@@ -118,6 +118,7 @@ export interface RunExecutorShape {
   readonly waitForAttempt: (
     attemptId: AttemptId,
   ) => Effect.Effect<Attempt, RunExecutorError>;
+  readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
 }
@@ -702,6 +703,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     waitForAttempt: (attemptId) => waitForAttempt(state, attemptId),
     closeSession: (threadId) => state.sessionManager.closeSession(threadId),
+    closeIdleSession: state.sessionManager.closeIdleSession,
     closeAll: state.sessionManager.closeAll,
   };
 }

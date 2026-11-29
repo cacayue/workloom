@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Input } from "@base-ui/react/input";
-import { ChevronRight, GitBranch, ListFilter, Search, SquarePen } from "lucide-react";
+import { Check, ChevronRight, GitBranch, ListFilter, Search, SquarePen, Undo2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { threadStatus, threadTitle, type ThreadContext, type useThreadIndex } from "@/features/thread/thread-index";
@@ -24,11 +24,14 @@ function projectBadge(name: string, hasProject: boolean) {
   return /^[a-zA-Z]{2}$/.test(chars) ? chars.toUpperCase() : chars || "项目";
 }
 
-function ThreadCard({ thread, context, active, open }: {
+const rowActionStyle = "absolute right-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+
+function ThreadCard({ thread, context, active, open, action }: {
   thread: ThreadSummary;
   context: ThreadContext | undefined;
   active: boolean;
   open: (id: string) => void;
+  action?: ReactNode;
 }) {
   const title = threadTitle(thread);
   const project = context?.projectName ?? "通用对话";
@@ -38,36 +41,39 @@ function ThreadCard({ thread, context, active, open }: {
   const status = threadStatus(thread);
 
   return (
-    <Button
-      aria-current={active ? "true" : undefined}
-      aria-label={`${title} · ${status.label} · ${project} · ${provider}`}
-      title={title}
-      className="grid h-auto w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-md px-2.5 py-2 text-left font-normal hover:bg-hover aria-[current=true]:bg-active [&_svg]:size-2.5"
-      onClick={() => open(thread.id)}
-    >
-      <span className="flex w-full items-center gap-1.5 text-[11px]/4 text-secondary">
-        <span className="shrink-0 rounded-sm border border-hairline bg-canvas px-1 font-mono-code text-[9.5px]/4 text-muted">
-          {badge}
+    <div className="group relative">
+      <Button
+        aria-current={active ? "true" : undefined}
+        aria-label={`${title} · ${status.label} · ${project} · ${provider}`}
+        title={title}
+        className="grid h-auto w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-md px-2.5 py-2 text-left font-normal hover:bg-hover aria-[current=true]:bg-active [&_svg]:size-2.5"
+        onClick={() => open(thread.id)}
+      >
+        <span className={cn("flex w-full items-center gap-1.5 text-[11px]/4 text-secondary", action && "pr-6")}>
+          <span className="shrink-0 rounded-sm border border-hairline bg-canvas px-1 font-mono-code text-[9.5px]/4 text-muted">
+            {badge}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{project}</span>
+          <time dateTime={thread.updatedAt} title={new Date(thread.updatedAt).toLocaleString()} className="shrink-0 font-mono-code text-[10px] text-muted">
+            {formatTime(thread.updatedAt)}
+          </time>
         </span>
-        <span className="min-w-0 flex-1 truncate">{project}</span>
-        <time dateTime={thread.updatedAt} title={new Date(thread.updatedAt).toLocaleString()} className="shrink-0 font-mono-code text-[10px] text-muted">
-          {formatTime(thread.updatedAt)}
-        </time>
-      </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]/4 font-medium text-primary">
-        {thread.block && <StatusDot tone={status.tone} pulse={status.label === "运行中"} />}
-        <span className="truncate">{title}</span>
-      </span>
-      <span className="flex min-w-0 items-center justify-between gap-1.5 font-mono-code text-[10px]/4 text-muted">
-        <span className="flex min-w-0 items-center gap-1" title={branch ?? undefined}>
-          {branch && <GitBranch className="shrink-0" aria-hidden="true" />}
-          <span className="truncate">{branch ?? (thread.worktreeId ? "Worktree 分支未知" : thread.projectId ? "项目目录" : "无分支")}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px]/4 font-medium text-primary">
+          {thread.block && <StatusDot tone={status.tone} pulse={status.label === "运行中"} />}
+          <span className="truncate">{title}</span>
         </span>
-        <span className="max-w-[45%] shrink-0 truncate" title={provider}>
-          {provider}
+        <span className="flex min-w-0 items-center justify-between gap-1.5 font-mono-code text-[10px]/4 text-muted">
+          <span className="flex min-w-0 items-center gap-1" title={branch ?? undefined}>
+            {branch && <GitBranch className="shrink-0" aria-hidden="true" />}
+            <span className="truncate">{branch ?? (thread.worktreeId ? "Worktree 分支未知" : thread.projectId ? "项目目录" : "无分支")}</span>
+          </span>
+          <span className="max-w-[45%] shrink-0 truncate" title={provider}>
+            {provider}
+          </span>
         </span>
-      </span>
-    </Button>
+      </Button>
+      {action}
+    </div>
   );
 }
 
@@ -95,12 +101,13 @@ function Drawer({ name, count, alignCount = "left", defaultOpen, children }: {
   );
 }
 
-export function ThreadSidebar({ index, activeId, open, create, expanded }: {
+export function ThreadSidebar({ index, activeId, open, create, expanded, onSettle }: {
   index: ReturnType<typeof useThreadIndex>;
   activeId: string | null;
   open: (id: string) => void;
   create: () => void;
   expanded: boolean;
+  onSettle: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(false);
@@ -114,12 +121,42 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.block) working.push(row);
-    else if (row.status === "archived") settled.push(row);
+    else if (row.settledAt !== null) settled.push(row);
     else regular.push(row);
   }
 
   function card(thread: ThreadSummary) {
-    return <ThreadCard key={thread.id} thread={thread} context={index.contexts[thread.id]} active={thread.id === activeId} open={open} />;
+    return <ThreadCard key={thread.id} thread={thread} context={index.contexts[thread.id]} active={thread.id === activeId} open={open}
+      action={!thread.block && (
+        <Tooltip content="收尾会话" side="right">
+          <Button size="iconSm" aria-label="收尾会话" disabled={index.settlingIds.has(thread.id)}
+            className={cn(rowActionStyle, "top-1")} onClick={() => onSettle(thread.id)}>
+            <Check aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      )} />;
+  }
+
+  function settledRow(thread: ThreadSummary) {
+    const title = threadTitle(thread);
+    const project = thread.projectId ? index.contexts[thread.id]?.projectName : undefined;
+    return (
+      <div key={thread.id} className="group relative">
+        <Button aria-current={thread.id === activeId ? "true" : undefined} title={title} onClick={() => open(thread.id)}
+          className="h-8 w-full justify-start px-2.5 pr-8 text-left font-normal aria-[current=true]:bg-active">
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}
+          <time dateTime={thread.updatedAt} title={new Date(thread.updatedAt).toLocaleString()}
+            className="shrink-0 font-mono-code text-[10px] text-muted">{formatTime(thread.updatedAt)}</time>
+        </Button>
+        <Tooltip content="取消收尾" side="right">
+          <Button size="iconSm" aria-label="取消收尾" disabled={index.settlingIds.has(thread.id)}
+            className={cn(rowActionStyle, "top-1")} onClick={() => void index.unsettle(thread.id)}>
+            <Undo2 aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </div>
+    );
   }
 
   const groups = new Map<string, ThreadSummary[]>();
@@ -177,7 +214,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
         {!index.error && empty && <p className="px-2 py-2 text-[12px] text-secondary">{empty}</p>}
       </div>
       <Drawer name="Working" count={working.length} defaultOpen={false}>{working.map(card)}</Drawer>
-      <Drawer name="Settled" count={settled.length} alignCount="right" defaultOpen={false}>{settled.map(card)}</Drawer>
+      <Drawer name="Settled" count={settled.length} alignCount="right" defaultOpen={false}>{settled.map(settledRow)}</Drawer>
     </aside>
   );
 }

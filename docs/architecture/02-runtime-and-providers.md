@@ -175,7 +175,9 @@ Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通
 
 Composer 对 Codex、Claude、Pi 展示驱动支持的模型、五档 Reasoning 中可用的档位及 Standard/Fast；不支持的选项不可用，不静默替换。Read only 禁写，Ask on write 在写入前询问，Full access 仅表示本回合授权上限。Host 始终取用户权限、项目范围、本次授权及 Provider 约束的交集；删除文档、对外发布等仍须各自确认。
 
-Usage 按 Attempt 去重汇总 Run 的 Cost 和 Tokens，记录 inputTokens、cachedReadTokens、outputTokens 及缓存是否已计入输入，不重复加总。估算费用注明依据，缺失计量显示未知。Limits 读取 Provider 账户级 rateLimits、窗口与重置时间，不按 Thread 相加。Working 投影运行中与待决策 Thread，和普通列表去重；Settled 是归档投影，归档或关闭标签不停止 Run。
+Usage 按 Attempt 去重汇总 Run 的 Cost 和 Tokens，记录 inputTokens、cachedReadTokens、outputTokens 及缓存是否已计入输入，不重复加总。估算费用注明依据，缺失计量显示未知。Limits 读取 Provider 账户级 rateLimits、窗口与重置时间，不按 Thread 相加。
+
+Working 展示排队中、运行中和待核对的线程，不与主列表重复。用户只能收尾空闲线程；排队中、运行中或待核对时，Host 拒绝收尾。收尾将线程移到 Settled，并尝试回收空闲 Provider 会话，保留对话历史。取消收尾或受理一条新消息，将线程恢复为活跃。关闭标签不停止 Run。
 
 适配器在接入时声明启动、停止、恢复、图片、工具、审批、计划、分叉与回滚能力，界面仅开放当前执行器真实支持的动作，并将权限拒绝精确透传给执行器。切换 Provider 时保留任务与成果引用并创建新的原生会话，通过当前目标、相关文档与实际结果进行上下文交接，不声称迁移模型私有推理。
 

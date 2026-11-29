@@ -73,6 +73,8 @@ export interface ProviderSessionManagerShape {
   readonly closeSession: (
     threadId: ThreadId,
   ) => Effect.Effect<void, ProviderSessionError>;
+  /** Close only if no Attempt owns the session when the thread lock is held. */
+  readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
 }
 
@@ -376,14 +378,13 @@ function getActiveForControl(
 function closeSession(
   state: ManagerState,
   threadId: ThreadId,
+  idleOnly = false,
 ): Effect.Effect<void, ProviderSessionError> {
   return Semaphore.withPermit(
     lockFor(state, threadId),
     Effect.gen(function*() {
       const current = state.entries.get(threadId);
-      if (!current) {
-        return;
-      }
+      if (!current || (idleOnly && current.owner)) return;
 
       state.entries.delete(threadId);
       yield* Scope.close(current.scope, Exit.succeed(undefined));
@@ -426,6 +427,7 @@ export function makeProviderSessionManager(
       }),
     ),
     closeSession: (threadId) => closeSession(state, threadId),
+    closeIdleSession: (threadId) => closeSession(state, threadId, true),
     closeAll: closeAll(state),
   };
 }
