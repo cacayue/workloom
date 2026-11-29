@@ -1,3 +1,4 @@
+import { threadTitle } from "./thread-index";
 import { createPortal } from "react-dom";
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ function ServerConversation({ providers, notices, live, snapshot, isStopping, pe
 }) {
   if (snapshot) return <ConversationStream providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
-  return !error && <p role="status" className="my-auto text-center text-secondary">正在读取对话…</p>;
+  return !error && <output className="block my-auto text-center text-secondary">正在读取对话…</output>;
 }
 
 export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
@@ -238,7 +239,8 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
-      {thread && lifecycleTarget && createPortal(<Button size="xs" disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
+      {!localDraft && <h1 className="sr-only">{threadTitle(thread ?? undefined)}</h1>}
+      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={`${isSettled ? "取消收尾" : "收尾会话"}：${threadTitle(thread)}`} disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
               onClick={() => void changeLifecycle()}>
               {isSettled ? "取消收尾" : "收尾会话"}
             </Button>, lifecycleTarget)}
@@ -267,7 +269,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
         {selection && lastRun?.firstContext && selection.instanceId !== lastRun.firstContext.selection.instanceId &&
-          <p role="status" className="mx-auto mb-1 max-w-[760px] text-xs text-secondary">Context handoff · {lastRun.firstContext.selection.instanceId} → {selection.instanceId}</p>}
+          <output className="block mx-auto mb-1 max-w-[760px] text-xs text-secondary">Context handoff · {lastRun.firstContext.selection.instanceId} → {selection.instanceId}</output>}
         <UnifiedComposer inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
