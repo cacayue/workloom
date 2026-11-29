@@ -18,10 +18,11 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 分支：`feat/issue-62-thread-settle` · dev：`82ae37a3` · 工作树：`MyAgent (milestone/m1.3)`、`t3-7a81c6e1-8217f28fea2f8642 (t3/issue-65-four-layer-plan)`、`t3-c70b6193-666f05b166cbadcf (t3/issue64-flow-gates-plan)`、`issue-62-thread-settle (feat/issue-62-thread-settle)`
 
-计划：活动 2 · 归档 5
+计划：活动 3 · 归档 5
 
 - [#55](docs/dev-plan/active/2026-11-27-issue-55-project-worktree-cancel/PLAN.md) · implemented / verified
 - [#62](docs/dev-plan/active/2026-11-29-issue-62-thread-settle/PLAN.md) · implemented / verified
+- [#63](docs/dev-plan/active/2026-11-29-issue-63-draft-thread-launch/PLAN.md) · planned / pending
 
 ## M1.3: Pi 驱动与基础工具
 
@@ -38,11 +39,10 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 ### 待我验收（state:pending-verify）
 
-暂无。
+- [#62](https://github.com/cacayue/workloom/issues/62) [Task] 清理 threads.status 并补齐线程收尾（Settled）全链路能力
 
 ### 进行中（state:in-progress）
 
-- [#62](https://github.com/cacayue/workloom/issues/62) [Task] 清理 threads.status 并补齐线程收尾（Settled）全链路能力 · issue-62-thread-settle
 - [#64](https://github.com/cacayue/workloom/issues/64) [Task] 落地 Unix 流程探针、增量快检与 Git Hooks 门禁工具链
 - [#65](https://github.com/cacayue/workloom/issues/65) [Task] 重构四层 Agent 指导协议与后台并行 Worktree 协同规范 · t3-7a81c6e1-8217f28fea2f8642
 
