@@ -16,7 +16,18 @@ status: active
 
 所属 [Issue #76](https://github.com/cacayue/workloom/issues/76)。实施基线：`milestone/m1.3`（`19cf354d`）。架构依据：[ADR 0010](../../../decisions/0010-provider-policy-live-stream-and-host-instructions.md)、[ADR 0007](../../../decisions/0007-knowledge-and-native-session-ownership.md)、[ADR 0008](../../../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0009](../../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) 与 [02-runtime-and-providers.md](../../../architecture/02-runtime-and-providers.md)。
 
-**目标**：按 `P0 → P1 → P2` 三个可独立验证的垂直阶段，构建面向 Codex、Pi 及后续 ACP 驱动共享的通用抽象模型：先打通权限动态切换与人机审批卡片（P0），再补齐单向 SSE 实时对话流（工作计时、思考链路、语义化工具调用）、`<runtime_info>` 可信指令注入与 MCP 通知（P1），最后以 Pi 驱动接入验证抽象无特判、可移植（P2）。
+**目标**：按 `P0 → P1` 共 6 张可独立验证的垂直切片（`#77`–`#82`），构建面向 Codex、未来 Pi 及 ACP 驱动共享的通用抽象模型：先打通人机审批卡片与权限动态切换（P0：`#77` → `#78`），再补齐可信 `<runtime_info>` 指令注入、单向 SSE 实时对话流（工作计时、思考链路、语义化工具调用）与 MCP 通知（P1：`#79`、`#80` → `#81`、`#82`）。Pi 驱动实际接入已剥离为后续独立 Feature，草稿见 [pi-driver-draft.md](../../../work-items/issue-76/pi-driver-draft.md)。
+
+### 关联子 Issue 与执行波次
+
+| 波次 | 子 Issue | 切片 | 阻塞依赖 |
+| --- | --- | --- | --- |
+| Wave 1 | [#77](https://github.com/cacayue/workloom/issues/77) | T1 (P0-A) · 人机审批与结构化提问端到端闭环 | None |
+| Wave 2（并行） | [#78](https://github.com/cacayue/workloom/issues/78) | T2 (P0-B) · 统一权限策略裁决、全局权限记忆与 Composer 权限切换 | `#77` |
+| Wave 2（并行） | [#80](https://github.com/cacayue/workloom/issues/80) | T4 (P1-B) · 单向 SSE 实时对话流基座、工作计时与流式正文 | `#77` |
+| Wave 3（并行） | [#79](https://github.com/cacayue/workloom/issues/79) | T3 (P1-A) · 可信宿主指令通道与 `<runtime_info>` 注入 | `#78` |
+| Wave 3（并行） | [#81](https://github.com/cacayue/workloom/issues/81) | T5 (P1-C) · 思考链路（`正在思考`）与系统通知（MCP 启动告警） | `#80` |
+| Wave 3（并行） | [#82](https://github.com/cacayue/workloom/issues/82) | T6 (P1-D) · 语义化工具调用归一化与时间线展示 | `#80` |
 
 ## 1. 所有权与核心不变量
 
@@ -72,23 +83,18 @@ status: active
      - **语义化工具调用行**：按 `actionKind` 统一渲染图标与动作（`👁 已读取 path`、`✏️ 已编辑`、`>_ 执行`、`🔍 搜索`），支持展开命令输出/diff 及连续工具折叠组；
      - **系统通知条**：内联渲染 `session.notice`（如 MCP 启动失败警告）。
 
-### P2 · Pi 驱动接入验证抽象（后续子切片）
+### 后续独立 Feature（不在 `#76` 验收范围）
 
-- 在同一套 `ProviderDriver` / `ProviderAdapter` / `optionDescriptors (role: "reasoning")` / Canonical Events 上接入 `pi --mode rpc`：
-  - 声明 3 档权限（`approval-required / auto-accept-edits / full-access`）与 `runtimePolicyEnforcement: "client-boundary"`；
-  - 将 Pi `thinking` 档位投影为 `role: "reasoning"` 选项；
-  - 通过 Pi 扩展 `systemPrompt` 钩子投递 `hostInstructions`；
-  - 将 Pi `thinking_delta` 与工具调用映射到统一的 `reasoning.updated` 与 `tool-normalizer`。
-- 验证目标：桌面端 Composer 与 ConversationStream **零 `if (provider === "pi")` 特判**，且只读槽位在启动前明确拒绝不支持 `read-only` 的 Pi 实例。
+- **Pi 驱动接入（`pi --mode rpc`）**：已从本单剥离为后续独立 Feature，待 `#77`–`#82` 抽象边界稳定后推进；未决讨论项与初步映射见 [pi-driver-draft.md](../../../work-items/issue-76/pi-driver-draft.md)。
 
 ## 3. 实施顺序、验证与回退边界
 
 | 阶段 | 改动面 | 验证命令与验收口径 | 回退条件 |
 | --- | --- | --- | --- |
-| **Step 0 · 文档落盘（当前）** | `ADR 0010`、`PLAN.md` 及索引 | `pnpm run check:fast`（或文档链接与格式核对） | 无代码改动，直接 `git revert` 即可 |
-| **Step 1 · P0 权限 + 审批闭环** | `contracts` → `server` → `desktop` | `pnpm run check && pnpm test` + 隔离 Host 实测：首发/续聊切档、全局记忆、只读槽位 409 拒绝、`approval-required` 弹出卡片放行/拒绝、变档保留对话 | 契约、Host、Desktop 成组交付；若审批回路未通，禁止放开 `approval-required` / `auto` 入口 |
-| **Step 2 · P1 SSE 实时流 + 指令注入** | `provider-core` → `contracts` → `codex` → `runtime` → `desktop` | `pnpm run check && pnpm test` + 实机验证：询问模型准确报出模型与档位且不污染历史、运行中实时秒表/思考链路/语义化工具行/MCP 提示可见、断线与刷新不重发回合 | 若某版本 Codex 拒绝 `additionalContext`，Adapter 自动回退 `developerInstructions`；SSE 不可用时前端退回既有轮询回读 |
-| **Step 3 · P2 Pi 驱动验证** | `apps/server/src/providers/pi/` + 驱动注册 | `pnpm run check && pnpm test` + Pi 实机回合验证、只读槽位拒绝验证 | 独立驱动注册，可按实例开关摘除，不影响 Codex 主链路 |
+| **Step 0 · 文档落盘** | `ADR 0010`、`PLAN.md`、`pi-driver-draft.md` 及索引 | `pnpm run check:fast`（文档链接与格式核对） | 无代码改动，直接 `git revert` 即可 |
+| **Step 1 · T1 (`#77`) 审批闭环** | `contracts` → `server` → `desktop` | `pnpm run check && pnpm test` + 隔离 Host / 桌面实测：审批与提问卡片响应正常，未决期间锁发送 | 独立路由与组件，未放开权限前不影响既有只读对话 |
+| **Step 2 · T2 (`#78`) 权限切换 ∥ T4 (`#80`) SSE 基座** | T2：`contracts`/`server`/`composer`；T4：`LiveStreamHub`/`http-server`/`conversation-stream` | `pnpm run check && pnpm test` + 实机验证：全局记忆默认 `auto`、只读槽位 409 拒绝、实时 `已工作 X 秒` 与打字机流、刷新不重发 | 审批回路未通禁放写权限；SSE 不可用时前端退回既有轮询 |
+| **Step 3 · T3 (`#79`) 指令 ∥ T5 (`#81`) 思考/MCP ∥ T6 (`#82`) 工具调用** | `provider-core` → `codex` → `runtime` → `desktop` | `pnpm run check && pnpm test` + 实机验证：询问模型准确报出且不污染历史、思考链路/语义化工具行/MCP 告警可见 | 若旧版 Codex 拒绝 `additionalContext`，Adapter 自动回退 `developerInstructions` |
 
 **Test Selection**：默认遵守 [4A 边界](../../../../.agents/skills/workloom-guide/flows/testing-and-verify.md) 与 [测试编写边界](../../../handbook/standards/engineering-and-writing.md#测试编写边界)——只运行既有验证套件并如实报告；如需为 `PolicyResolver`、`tool-normalizer`、`LiveStreamHub` 或新协议补充单测，须在对应实施切片中单独取得 4B 写测试授权。
 
