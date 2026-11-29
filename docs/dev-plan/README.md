@@ -9,10 +9,11 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 ## 当前计划
 
 - [#63 新建对话延迟持久化、草稿复用与通用对话目录隔离](active/2026-11-29-issue-63-draft-thread-launch/PLAN.md)
-- [#62 清理 threads.status 并补齐线程收尾（Settled）全链路能力](active/2026-11-29-issue-62-thread-settle/PLAN.md)
 - [#55 项目与槽位、运行取消和线程标题](active/2026-11-27-issue-55-project-worktree-cancel/PLAN.md)
 
 ## 已归档计划
+
+- [#62 清理 threads.status 并补齐线程收尾（Settled）全链路能力](archive/2026-11-29-issue-62-thread-settle/PLAN.md)
 
 - [#5 Host 持久化、消息受理与原生回合回读](archive/2026-11-26-issue-5-runtime-persistence/PLAN.md)
 - [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界](archive/2026-11-26-issue-43-desktop-foundation/PLAN.md)

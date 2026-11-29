@@ -3,13 +3,13 @@ type: dev-plan
 issue: 62
 milestone: M1.3
 track: flow
-code_status: implemented
+code_status: merged
 verify_status: verified
-prs: []
+prs: [66]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 跨端契约、持久化与交互重构
-status: active
+status: archived
 ---
 
 # #62 清理 threads.status 并补齐线程收尾（Settled）全链路能力
@@ -119,4 +119,4 @@ status: active
 - Issue：[cacayue/workloom#62](https://github.com/cacayue/workloom/issues/62)（Milestone：`M1.3: Pi 驱动与基础工具`；Labels：`track:flow`, `type:refactor`, `state:in-progress`）
 - 工作树：`/home/cacayue/Workspaces/MyAgent/.worktrees/issue-62-thread-settle`
 - 分支：`feat/issue-62-thread-settle`（起点 `milestone/m1.3` @ `82ae37a3`）
-- 计划状态：`implemented / verified`（已在工作树完成实施、`pnpm run check && pnpm test` 全绿、空库迁移/HTTP 冒烟与桌面深浅主题交互验收；待创建 PR 合入 `milestone/m1.3` 交人工审查）
+- 计划状态：`archived`（已通过 [PR #66](https://github.com/cacayue/workloom/pull/66) Squash 合入 `milestone/m1.3` @ `feac0a3d`，工作树与本地/远端分支已清理，Issue #62 已关闭）
