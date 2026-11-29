@@ -18,6 +18,7 @@ import type {
 import {
   selectionReasoningEffort,
   ProviderSessionError,
+  type HostInstructionBlock,
   type ProviderAdapter,
   type ProviderEnsureThreadInput,
   type ProviderInterruptInput,
@@ -86,6 +87,57 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
 };
 
 const MAX_TERMINATED_TURN_IDS = 1024;
+// Codex silently truncates each additionalContext entry over 1,000 tokens (UTF-8 bytes / 4).
+const CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES = 4_000;
+
+function splitUtf8Chunks(text: string, maxBytes: number): readonly string[] {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) {
+    return [text];
+  }
+  const chunks: Array<string> = [];
+  let start = 0;
+  let chunkBytes = 0;
+  for (let i = 0; i < text.length; ) {
+    const codePoint = text.codePointAt(i)!;
+    const charLen = codePoint > 0xffff ? 2 : 1;
+    const charBytes =
+      codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+    if (chunkBytes + charBytes > maxBytes && i > start) {
+      chunks.push(text.slice(start, i));
+      start = i;
+      chunkBytes = 0;
+    }
+    chunkBytes += charBytes;
+    i += charLen;
+  }
+  if (start < text.length) {
+    chunks.push(text.slice(start));
+  }
+  return chunks;
+}
+
+function buildAdditionalContext(
+  blocks: readonly HostInstructionBlock[],
+): Record<string, { readonly kind: "application"; readonly value: string }> | undefined {
+  if (blocks.length === 0) {
+    return undefined;
+  }
+  const entries: Record<string, { readonly kind: "application"; readonly value: string }> = {};
+  for (const block of blocks) {
+    const chunks = splitUtf8Chunks(block.text, CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES);
+    if (chunks.length === 1) {
+      entries[block.key] = { kind: "application", value: chunks[0]! };
+      continue;
+    }
+    // Number keys with zero-padding because Codex emits additionalContext entries in key order.
+    const padWidth = Math.max(2, String(chunks.length).length);
+    for (let index = 0; index < chunks.length; index += 1) {
+      const key = `${block.key}_${String(index + 1).padStart(padWidth, "0")}`;
+      entries[key] = { kind: "application", value: chunks[index]! };
+    }
+  }
+  return entries;
+}
 
 interface CodexExecutionPolicy {
   readonly approvalPolicy: "untrusted" | "on-request" | "never";
@@ -1185,73 +1237,42 @@ const makeSessionRuntime = (options: {
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
-    let supportsTurnContext = true;
-    const threadInstructions = new Map<string, string>();
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
       const effort = selectionReasoningEffort(activeSelection);
-      const tier = activeSelection.options?.find(option => option.id === "serviceTier")?.value;
-      const fast = activeSelection.options?.find(option => option.id === "fast")?.value;
+      const tier = activeSelection.options?.find((option) => option.id === "serviceTier")?.value;
+      const fast = activeSelection.options?.find((option) => option.id === "fast")?.value;
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
         runId: input.runId,
         attemptId: input.attemptId,
       };
+      const additionalContext = buildAdditionalContext(input.hostInstructions ?? []);
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
-        (ticket) => {
-          const blocks = input.hostInstructions ?? [];
-          const send = (withContext: boolean) => options.client.request("turn/start", {
-            threadId: input.providerThreadId,
-            input: [{ type: "text", text: input.prompt }],
-            model: activeSelection.model,
-            cwd: options.openInput.policy.cwd,
-            approvalPolicy: options.policy.approvalPolicy,
-            sandboxPolicy: options.policy.sandboxPolicy,
-            ...(typeof tier === "string" ? { serviceTier: tier === "default" ? null : tier } : typeof fast === "boolean" ? { serviceTier: fast ? "fast" : null } : {}),
-            ...(effort === undefined ? {} : { effort }),
-            ...(withContext ? { additionalContext: Object.fromEntries(blocks.map(block =>
-              [block.key, { kind: "application" as const, value: block.text }],
-            )) } : {}),
-          });
-          const rejectedField = (error: CodexAppServerError, field: string) =>
-            error._tag === "CodexAppServerRequestError" && (error.code === -32602 ||
-              (error.errorMessage.toLowerCase().includes(field.toLowerCase()) &&
-                /unsupported|unknown|unrecognized|not supported/i.test(error.errorMessage)));
-          const legacy = () => Effect.gen(function* () {
-            const instructions = blocks.map(block => block.text).join("\n\n");
-            if (threadInstructions.get(input.providerThreadId) !== instructions) {
-              yield* options.client.request("thread/resume", {
-                threadId: input.providerThreadId,
-                developerInstructions: instructions,
-                cwd: options.openInput.policy.cwd,
-                model: activeSelection.model,
-                approvalPolicy: options.policy.approvalPolicy,
-                sandbox: options.policy.sandbox,
-              }).pipe(
-                Effect.tap(() => Effect.sync(() => threadInstructions.set(input.providerThreadId, instructions))),
-                // A rejected resume did not dispatch a turn; the original thread can still accept one.
-                Effect.catch(error => error._tag === "CodexAppServerRequestError"
-                  ? Effect.logWarning("Codex rejected the developerInstructions fallback", { code: error.code })
-                  : Effect.fail(error)),
-              );
-            }
-            return yield* send(false);
-          });
-          const request = blocks.length === 0 ? send(false)
-            : !supportsTurnContext || blocks.some(block => Buffer.byteLength(block.text) > 4000) ? legacy()
-            : send(true).pipe(Effect.catch(error => {
-              if (!rejectedField(error, "additionalContext")) return Effect.fail(error);
-              supportsTurnContext = false;
-              return legacy();
-            }));
-          return request.pipe(
-            Effect.mapError((error) => toProviderSessionError(error)),
-            Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
-            Effect.map((res): ProviderTurnId => res.turn.id),
-          );
-        },
+        (ticket) =>
+          options.client
+            .request("turn/start", {
+              threadId: input.providerThreadId,
+              input: [{ type: "text", text: input.prompt }],
+              model: activeSelection.model,
+              cwd: options.openInput.policy.cwd,
+              approvalPolicy: options.policy.approvalPolicy,
+              sandboxPolicy: options.policy.sandboxPolicy,
+              ...(typeof tier === "string"
+                ? { serviceTier: tier === "default" ? null : tier }
+                : typeof fast === "boolean"
+                  ? { serviceTier: fast ? "fast" : null }
+                  : {}),
+              ...(effort === undefined ? {} : { effort }),
+              ...(additionalContext === undefined ? {} : { additionalContext }),
+            })
+            .pipe(
+              Effect.mapError((error) => toProviderSessionError(error)),
+              Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
+              Effect.map((res): ProviderTurnId => res.turn.id),
+            ),
         (ticket) => turnRegistry.cancelStart(ticket),
       );
     };

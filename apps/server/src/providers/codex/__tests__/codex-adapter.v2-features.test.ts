@@ -48,77 +48,141 @@ describe("CodexAdapter: host instructions, reasoning trace, MCP notices, and sem
     }),
   );
 
-  it.effect("falls back to thread/resume.developerInstructions on -32602 and caches legacy capability", () =>
-    Effect.gen(function* () {
-      let turnCalls = 0;
-      let resumeCalls = 0;
-      const seenTurns: unknown[] = [];
-      const seenResumes: unknown[] = [];
-      const harness = yield* makeFakeCodexHarness({
-        handlers: {
-          "turn/start": (frame) =>
-            Effect.sync(() => {
-              turnCalls += 1;
-              seenTurns.push(frame.params);
-              const params = frame.params as Record<string, unknown>;
-              if ("additionalContext" in params) {
+  it.effect.each([
+    ["rejected additionalContext", "Unknown field: additionalContext"],
+    ["ordinary -32602 parameter error", "Invalid model parameter"],
+  ] as const)(
+    "fails fast without bare-turn retry or thread/resume fallback on %s",
+    ([, errorMessage]) =>
+      Effect.gen(function* () {
+        let turnCalls = 0;
+        let resumeCalls = 0;
+        const seenTurns: Array<Record<string, unknown>> = [];
+        const harness = yield* makeFakeCodexHarness({
+          handlers: {
+            "turn/start": (frame) =>
+              Effect.sync(() => {
+                turnCalls += 1;
+                seenTurns.push(frame.params as Record<string, unknown>);
                 return {
                   kind: "error",
                   code: -32602,
-                  message: "Unknown field: additionalContext",
+                  message: errorMessage,
                 } satisfies RpcHandlerResult;
-              }
-              return {
-                kind: "result",
-                value: { turn: { id: `prov-turn-${turnCalls}` } },
-              } satisfies RpcHandlerResult;
-            }),
-          "thread/resume": (frame) =>
-            Effect.sync(() => {
-              resumeCalls += 1;
-              seenResumes.push(frame.params);
-              return {
-                kind: "result",
-                value: { thread: { id: "prov-thread-1", turns: [] } },
-              } satisfies RpcHandlerResult;
-            }),
-        },
-      });
+              }),
+            "thread/resume": () =>
+              Effect.sync(() => {
+                resumeCalls += 1;
+                return {
+                  kind: "result",
+                  value: { thread: { id: "prov-thread-1", turns: [] } },
+                } satisfies RpcHandlerResult;
+              }),
+          },
+        });
+        const runtime = yield* openReadySession(harness);
+        const provThreadId = yield* runtime.ensureThread({ threadId: "thread-reject" });
+        yield* takeOutgoingRequest(harness, "thread/start");
+
+        const block = buildRuntimeInfoBlock({
+          harness: "Codex",
+          modelSlug: "gpt-6.2-sol",
+          runtimeMode: "auto",
+        });
+
+        const err1 = yield* Effect.flip(
+          runtime.startTurn({
+            threadId: "thread-reject",
+            providerThreadId: provThreadId,
+            runId: "run-1",
+            attemptId: "att-1",
+            prompt: "first",
+            hostInstructions: [block],
+          }),
+        );
+        expect(err1.code).toBe("codex.rpc.-32602");
+        expect(err1.dispatchDecision).toBe("rejected");
+        expect(turnCalls).toBe(1);
+        expect(resumeCalls).toBe(0);
+        expect(seenTurns[0]).toMatchObject({
+          additionalContext: { runtime_info: { kind: "application", value: block.text } },
+        });
+
+        // Subsequent turn still sends additionalContext without any sticky fallback downgrade.
+        const err2 = yield* Effect.flip(
+          runtime.startTurn({
+            threadId: "thread-reject",
+            providerThreadId: provThreadId,
+            runId: "run-2",
+            attemptId: "att-2",
+            prompt: "second",
+            hostInstructions: [block],
+          }),
+        );
+        expect(err2.code).toBe("codex.rpc.-32602");
+        expect(turnCalls).toBe(2);
+        expect(resumeCalls).toBe(0);
+        expect(seenTurns[1]).toMatchObject({
+          additionalContext: { runtime_info: { kind: "application", value: block.text } },
+        });
+      }),
+  );
+
+  it.effect("splits hostInstructions exceeding 4,000 UTF-8 bytes into ordered numbered keys without corrupting multi-byte characters", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeFakeCodexHarness();
       const runtime = yield* openReadySession(harness);
-      const provThreadId = yield* runtime.ensureThread({ threadId: "thread-legacy" });
+      const provThreadId = yield* runtime.ensureThread({ threadId: "thread-split" });
       yield* takeOutgoingRequest(harness, "thread/start");
 
-      const block = buildRuntimeInfoBlock({
+      // Mix 3-byte CJK and 4-byte emoji so byte boundaries do not align with UTF-16 indices.
+      const largeText = `${"中".repeat(1_333)}🚀${"文".repeat(1_400)}`;
+      expect(Buffer.byteLength(largeText, "utf8")).toBeGreaterThan(8_000);
+      const runtimeInfo = buildRuntimeInfoBlock({
         harness: "Codex",
-        modelSlug: "gpt-6.2-sol",
+        modelSlug: "gpt-6.2-astra",
         runtimeMode: "auto",
       });
 
       yield* runtime.startTurn({
-        threadId: "thread-legacy",
+        threadId: "thread-split",
         providerThreadId: provThreadId,
-        runId: "run-1",
-        attemptId: "att-1",
-        prompt: "first",
-        hostInstructions: [block],
-      });
-      // Second turn with same instructions should not probe additionalContext or re-send unchanged resume.
-      yield* runtime.startTurn({
-        threadId: "thread-legacy",
-        providerThreadId: provThreadId,
-        runId: "run-2",
-        attemptId: "att-2",
-        prompt: "second",
-        hostInstructions: [block],
+        runId: "run-split",
+        attemptId: "att-split",
+        prompt: "check split",
+        hostInstructions: [
+          runtimeInfo,
+          { key: "workspace_context", kind: "workspace_context", text: largeText },
+        ],
       });
 
-      expect(resumeCalls).toBe(1);
-      expect(seenResumes[0]).toMatchObject({
-        threadId: provThreadId,
-        developerInstructions: block.text,
+      const turnReq = yield* takeOutgoingRequest(harness, "turn/start");
+      const additionalContext = (
+        turnReq.params as {
+          readonly additionalContext: Record<string, { readonly kind: string; readonly value: string }>;
+        }
+      ).additionalContext;
+
+      expect(additionalContext.runtime_info).toStrictEqual({
+        kind: "application",
+        value: runtimeInfo.text,
       });
-      expect(turnCalls).toBe(3); // 1 rejected probe + 2 clean sends
-      expect("additionalContext" in (seenTurns[2] as Record<string, unknown>)).toBe(false);
+      const splitKeys = Object.keys(additionalContext)
+        .filter((key) => key.startsWith("workspace_context_"))
+        .sort();
+      expect(splitKeys).toStrictEqual([
+        "workspace_context_01",
+        "workspace_context_02",
+        "workspace_context_03",
+      ]);
+      for (const key of splitKeys) {
+        const entry = additionalContext[key]!;
+        expect(entry.kind).toBe("application");
+        expect(Buffer.byteLength(entry.value, "utf8")).toBeLessThanOrEqual(4_000);
+        // Ensure no lone UTF-16 surrogates were created when splitting around 4-byte emoji.
+        expect(Buffer.from(entry.value, "utf8").toString("utf8")).toBe(entry.value);
+      }
+      expect(splitKeys.map((key) => additionalContext[key]!.value).join("")).toBe(largeText);
     }),
   );
 
