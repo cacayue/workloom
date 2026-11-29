@@ -1,6 +1,7 @@
-import type { FirstExecutionContext, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
+import { LiveStreamHub } from "./live-stream-hub.ts";
+import type { RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
-import { RuntimeStores } from "./runtime-ports.ts";
+import { type WorkspaceBinding, RuntimeStores } from "./runtime-ports.ts";
 import { createReconciliationUseCase } from "./reconciliation.ts";
 import { Context, Layer, Effect, Queue } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
@@ -21,14 +22,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const workspace = createWorkspace(workspaceStore);
     const now = () => new Date().toISOString();
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
+    const liveHub = new LiveStreamHub();
+    yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter })),
+      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub })),
       executor => Effect.orDie(executor.closeAll),
     );
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       return live ?? readHistory(binding, threadId, signal);
-    });
+    }, executor.listPendingRequests);
     const wake = yield* Queue.dropping<void>(1);
     let accepting = true;
     const requireOpen = () => {
@@ -38,23 +41,25 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       recordObservation: input => { requireOpen(); return reconciliationStore.recordObservation(input); },
       confirmRelease: input => { requireOpen(); return reconciliationStore.confirmRelease(input); },
     } });
-    async function resolveContext(command: SendCommandInput, checkout?: FirstExecutionContext["checkout"]) {
-      const context = await resolveFirstExecutionContext(command);
-      return checkout ? context : { ...context, policy: {
-        ...context.policy, cwd: await resolveScratchDirectory(context.policy.runtimeMode),
-      } };
+    async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
+      const context = await resolveFirstExecutionContext(command, checkedBinding.slot?.readonly === true);
+      const mode = context.policy.runtimeMode;
+      const checkout = await workspace.prepare(checkedBinding, mode);
+      const { binding } = checkedBinding;
+      if (binding.projectId === null) {
+        const cwd = await resolveScratchDirectory(mode);
+        return { checkedBinding, firstContext: { ...binding, selection: context.selection, checkout: null, policy: { ...context.policy, cwd } } };
+      }
+      if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return { checkedBinding, firstContext: { ...binding, selection: context.selection, checkout, policy: { ...context.policy, cwd: checkout.root } } };
     }
-    const send = createSendMessageUseCase({ now, authorizeThreadAccess, resolveFirstExecutionContext: resolveContext, async prepareWorkspace(threadId) {
-      const checkedBinding = workspaceStore.readBinding(threadId);
-      return { checkedBinding, checkout: await workspace.prepare(checkedBinding) };
-    }, store: {
+    const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+      prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => { requireOpen(); return commands.accept(input); },
     } });
-    const launch = createLaunchThreadUseCase({ now, authorizeThreadAccess, resolveFirstExecutionContext: resolveContext, async prepareWorkspace(binding) {
-      const checkedBinding = workspaceStore.resolveBinding(binding);
-      return { checkedBinding, checkout: await workspace.prepare(checkedBinding) };
-    }, store: {
+    const launch = createLaunchThreadUseCase({ now, authorizeThreadAccess, prepare: command =>
+      prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => { requireOpen(); return commands.acceptLaunch(input); },
     } });
@@ -112,11 +117,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         return workspaceStore.unsettle(threadId, now());
       },
+      async respondRequest(threadId: ThreadId, requestId: string, input: RespondRuntimeRequestBody, signal?: AbortSignal) {
+        await authorizeMutation(threadId);
+        await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
+        return { status: "resolved" as const };
+      },
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
       },
-      threadRead, reconciliation,
+      threadRead, reconciliation, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
         const result = await launch(command);

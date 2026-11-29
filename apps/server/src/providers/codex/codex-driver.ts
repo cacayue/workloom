@@ -523,6 +523,7 @@ function buildServerProviderSnapshot(options: {
             ? {}
             : { accentColor: options.input.accentColor }),
         continuation: { groupKey: options.continuationKey },
+        runtimePolicyEnforcement: "native",
         supportedRuntimeModes: CODEX_CAPABILITIES.supportedRuntimeModes,
         supportsConversationRollback: CODEX_CAPABILITIES.supportsRollback,
         supportsTextGeneration: false,

@@ -28,6 +28,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import { LiveStreamHub } from "../live-stream-hub.ts";
 import { makeRunExecutor, RunExecutorError } from "../run-executor.ts";
 import type { RuntimeExecutionStore } from "../runtime-ports.ts";
 
@@ -650,6 +651,111 @@ describe("RunExecutor", () => {
       expect(state.runStates.get("run-live")?.error?.code).toBe("streamLost");
 
       yield* executor.closeAll;
+    }),
+  );
+
+  it.effect("injects <runtime_info> hostInstructions, tracks pendingRequests, and forwards session.notice to LiveStreamHub", () =>
+    Effect.gen(function* () {
+      let capturedTurnInput: ProviderTurnInput | undefined;
+      const harness = yield* makeFakeAdapter({
+        onStartTurn: (input) => {
+          capturedTurnInput = input;
+          return Effect.succeed("pturn-v2");
+        },
+      });
+      const { store } = makeMemoryStore();
+      const liveHub = new LiveStreamHub();
+      const liveEvents: Array<{ readonly type: string }> = [];
+      const requestSeen = yield* Deferred.make<void>();
+      liveHub.subscribe("thread-1", (event) => {
+        liveEvents.push(event);
+        if (event.type === "live.request") {
+          Effect.runSync(Deferred.succeed(requestSeen, undefined));
+        }
+      });
+
+      const executor = makeRunExecutor({
+        resolveAdapter: () => Effect.succeed(harness.adapter),
+        store,
+        liveHub,
+        now: () => "2026-11-29T08:00:00.000Z",
+      });
+
+      yield* executor.dispatch({
+        threadId: "thread-1",
+        runId: "run-v2",
+        attemptId: "att-v2",
+        prompt: "check runtime",
+        selection: {
+          instanceId: TEST_INSTANCE_ID,
+          model: "gpt-6.2-astra",
+          options: [{ id: "reasoningEffort", value: "medium" }],
+        },
+        policy: TEST_POLICY,
+      });
+
+      expect(capturedTurnInput?.prompt).toBe("check runtime");
+      expect(capturedTurnInput?.hostInstructions).toHaveLength(1);
+      expect(capturedTurnInput?.hostInstructions?.[0]?.text).toContain("gpt-6.2-astra");
+      expect(capturedTurnInput?.hostInstructions?.[0]?.text).toContain("medium reasoning effort");
+      expect(capturedTurnInput?.hostInstructions?.[0]?.text).toContain("auto runtime mode");
+
+      yield* harness.emit({
+        type: "session.notice",
+        providerSessionId: harness.providerSessionId,
+        at: "2026-11-29T08:00:01.000Z",
+        notice: {
+          noticeId: "mcp:broken",
+          level: "warning",
+          source: "mcp",
+          title: "MCP 服务启动失败",
+          message: "broken：failed",
+        },
+      });
+
+      yield* harness.emit({
+        type: "runtime_request.updated",
+        scope: "turn",
+        providerSessionId: harness.providerSessionId,
+        at: "2026-11-29T08:00:02.000Z",
+        threadId: "thread-1",
+        providerThreadId: harness.providerThreadId,
+        runId: "run-v2",
+        attemptId: "att-v2",
+        providerTurnId: "pturn-v2",
+        request: {
+          id: "req-approve",
+          providerSessionId: harness.providerSessionId,
+          providerTurnId: "pturn-v2",
+          status: "pending",
+          kind: "approval",
+          prompt: "rm -rf nope",
+          allowedDecisions: ["accept", "decline"],
+        },
+      });
+
+      yield* Deferred.await(requestSeen);
+
+      expect(executor.listPendingRequests("thread-1")).toHaveLength(1);
+      expect(liveEvents.some((e) => e.type === "live.notice")).toBe(true);
+      expect(liveEvents.some((e) => e.type === "live.request")).toBe(true);
+
+      yield* harness.emit({
+        type: "turn.terminal",
+        providerSessionId: harness.providerSessionId,
+        at: "2026-11-29T08:00:03.000Z",
+        threadId: "thread-1",
+        providerThreadId: harness.providerThreadId,
+        runId: "run-v2",
+        attemptId: "att-v2",
+        providerTurnId: "pturn-v2",
+        status: "completed",
+      });
+
+      yield* executor.waitForAttempt("att-v2");
+      expect(executor.listPendingRequests("thread-1")).toStrictEqual([]);
+      yield* executor.closeAll;
+      liveHub.closeAll();
     }),
   );
 });

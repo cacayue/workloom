@@ -3,17 +3,26 @@ import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { dispatchLossSchema } from "./attempt.ts";
 
+import { RUNTIME_MODES } from "../provider/provider-policy.ts";
+
+export const requestedPolicySchema = z.object({
+  runtimeMode: z.enum(RUNTIME_MODES).exactOptional(),
+  interactionMode: z.enum(["default", "plan"]).exactOptional(),
+});
+export type RequestedPolicy = z.infer<typeof requestedPolicySchema>;
+
 const nonBlank = z.string().regex(/\S/);
 export const sendCommandBodySchema = z.object({
   scope: z.literal("local").exactOptional(),
   commandId: nonBlank,
   // The receipt fingerprints the original prompt, including whitespace.
   prompt: nonBlank,
+  policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection"> & { threadId: string }>;
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection" | "policy"> & { threadId: string }>;
 
 export interface SendCommandInput extends SendCommandPayload {
   /** Authorization scope; the Host must check it before receipt lookup. */

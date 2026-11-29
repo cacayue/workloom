@@ -1,6 +1,9 @@
+import { buildRuntimeInfoBlock, selectionReasoningEffort } from "@workloom/provider-core";
+import type { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
+  PendingRequest, RespondRuntimeRequestBody,
   Attempt,
   AttemptId,
   CancelRunResult,
@@ -80,6 +83,7 @@ interface DispatchRunResult {
 }
 
 export interface RunExecutorOptions {
+  readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter, RunExecutorError>;
@@ -96,6 +100,8 @@ export interface RunExecutorOptions {
 }
 
 export interface RunExecutorShape {
+  readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
+  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly dispatch: (
@@ -124,6 +130,7 @@ export interface RunExecutorShape {
 }
 
 interface ActiveAttempt {
+  readonly requests: Map<string, PendingRequest>;
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly attemptId: AttemptId;
@@ -154,7 +161,7 @@ interface ExecutorState {
 type TurnScopedSessionEvent = ProviderSessionEvent & ProviderTurnRef;
 
 function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSessionEvent {
-  if (event.type === "session.updated" || event.type === "thread.updated") {
+  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated") {
     return false;
   }
   if (event.type === "runtime_request.updated") {
@@ -219,6 +226,7 @@ function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: 
       : { ...active.intent, native, dispatch: fact };
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
+    state.options.liveHub?.onAttemptSettled(active);
     recordCompletedAttempt(state, attempt);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
@@ -267,6 +275,19 @@ function handleSessionEvent(
         })
       : Effect.void;
 
+  if (event.type === "runtime_request.updated" && input.owner) {
+    const active = state.activeAttempts.get(input.owner.attemptId);
+    if (active && active.threadId === threadId && active.providerSessionId === event.providerSessionId &&
+      event.request.providerSessionId === active.providerSessionId && (event.scope === "session" ||
+        (event.attemptId === active.attemptId && event.runId === active.runId &&
+        (!active.providerTurnId || active.providerTurnId === event.providerTurnId)))) {
+      const request = event.request;
+      if (request.status === "pending") active.requests.set(request.id, { ...request, status: "pending" });
+      else active.requests.delete(request.id);
+      state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [...active.requests.values()] });
+    }
+  }
+  if (event.type === "session.notice") state.options.liveHub?.onNotice(threadId, event.notice);
   if (!isTurnScopedEvent(event)) {
     return notifyStore();
   }
@@ -293,6 +314,7 @@ function handleSessionEvent(
           return;
         }
 
+        if (event.type !== "runtime_request.updated") state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
         if (event.type === "turn.started") {
           yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.startedAt ?? null);
           yield* Deferred.succeed(active.interruptReady, true);
@@ -414,6 +436,7 @@ function dispatchRun(
       settled,
       interruptReady: yield* Deferred.make<boolean>(),
       status: "dispatching",
+      requests: new Map(),
       cancelRequested: false,
       interruptSent: false,
     };
@@ -432,6 +455,7 @@ function dispatchRun(
     );
 
     state.activeAttempts.set(attemptId, active);
+    state.options.liveHub?.onAttemptDispatched({ threadId: input.threadId, runId: input.runId, attemptId, providerId: active.providerId, startedAt: dispatchedAt });
 
     const startTurnResult = yield* Effect.exit(
       lease.runtime
@@ -441,6 +465,12 @@ function dispatchRun(
           runId: input.runId,
           attemptId,
           prompt: input.prompt,
+          hostInstructions: [buildRuntimeInfoBlock({
+            harness: lease.runtime.driverKind === "codex" ? "Codex" : lease.runtime.driverKind === "pi" ? "Pi" : lease.runtime.driverKind,
+            modelSlug: input.selection.model,
+            reasoningEffort: selectionReasoningEffort(input.selection),
+            runtimeMode: input.policy.runtimeMode,
+          })],
         })
         .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:DispatchFailed"))),
     );
@@ -694,6 +724,34 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
+    listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
+    async respondToRuntimeRequest(threadId, requestId, body, signal) {
+      const active = [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId));
+      const request = active?.requests.get(requestId);
+      if (!active || !request) throw new RuntimeError("Runtime:RequestNotFound");
+      const valid = request.kind === "approval"
+        ? body.kind === "approval" && request.allowedDecisions.includes(body.decision)
+        : body.kind === "user_input" && Object.keys(body.answers).length === request.questions.length &&
+          request.questions.every(q => Object.hasOwn(body.answers, q.id) && body.answers[q.id]?.trim());
+      if (!valid) throw new RuntimeError("Runtime:InvalidResponse");
+      const result = await Effect.runPromise(Effect.result(respondToRuntimeRequest(state, {
+        threadId, attemptId: active.attemptId, response: { requestId, ...body },
+      }).pipe(Effect.timeout("15 seconds"))), signal ? { signal } : undefined);
+      const removeRequest = () => {
+        if (active.requests.get(requestId) !== request) return;
+        active.requests.delete(requestId);
+        state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
+      };
+      if (result._tag === "Failure") {
+        const failureCode = "code" in result.failure ? result.failure.code : undefined;
+        const gone = ["SESSION_NOT_FOUND", "SESSION_OWNER_MISMATCH", "codex.request_not_found"]
+          .some(code => failureCode === `Runtime:ControlRejected:${code}`);
+        if (!gone) throw new RuntimeError("Runtime:ResponseRejected");
+        removeRequest();
+        throw new RuntimeError("Runtime:RequestNotFound");
+      }
+      removeRequest();
+    },
     readLiveHistory: state.sessionManager.readLiveHistory,
     dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     dispatch: (input) => dispatchRun(state, input),
@@ -702,8 +760,12 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     respondToRequest: (input) => respondToRuntimeRequest(state, input),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     waitForAttempt: (attemptId) => waitForAttempt(state, attemptId),
-    closeSession: (threadId) => state.sessionManager.closeSession(threadId),
+    closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {
+      for (const a of state.activeAttempts.values()) if (a.threadId === threadId) a.requests.clear();
+    }))),
     closeIdleSession: state.sessionManager.closeIdleSession,
-    closeAll: state.sessionManager.closeAll,
+    closeAll: state.sessionManager.closeAll.pipe(Effect.ensuring(Effect.sync(() => {
+      for (const a of state.activeAttempts.values()) a.requests.clear();
+    }))),
   };
 }

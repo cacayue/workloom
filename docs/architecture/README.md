@@ -7,7 +7,7 @@
 本目录描述目标架构；尚未实现，不代表技术组合已经联调。
 架构基线见已关闭的 [Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮文档优化见 [Issue #23](https://github.com/cacayue/workloom/issues/23)。产品进度与验收由下述实施 Issue 分别维护，已有局部交付不代表完整目标架构已实现。
 插件装配见 [ADR 0004](../decisions/0004-optional-plugin-composition.md)。
-其他重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)与[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)。
+其他重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)、[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md) 与 [Provider 权限裁决与实时对话流抽象 ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md)。
 
 ## 面向 Agent 的交付工厂
 

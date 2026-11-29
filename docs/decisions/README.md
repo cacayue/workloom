@@ -3,6 +3,7 @@
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
 ## 当前记录
+- [ADR 0010：统一 Provider 权限裁决、SSE 实时对话流、标准化活动模型与宿主指令注入边界](0010-provider-policy-live-stream-and-host-instructions.md)：不推翻 ADR 0007–0009，明确 5 档权限契约与 Provider 真实能力交集裁决、全局记忆默认 `auto` 与只读工作树槽位强制上限、人机审批卡片强绑定、单向 SSE 内存热流（不逐 token 写 SQLite）、标准化活动项（思考链路 / 语义化工具调用 / 系统通知）及 `<runtime_info>` 可信指令通道。
 - [ADR 0009：采用 oRPC 与 Zod 作为跨进程协议单一事实源及传输边界](0009-orpc-zod-protocol-contracts-and-boundaries.md)：不推翻 ADR 0008，修订 `packages/contracts` 零第三方运行时依赖约定以允许浏览器安全的 `zod` + `@orpc/contract` 表达真实线协议；明确服务端 `OpenAPIHandler` + `node:http`、桌面端 `OpenAPILink` + `TanStack Query`、Effect 取消作用域与异构通道分流边界。
 - [ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界](0008-host-dual-sqlite-and-layer-boundaries.md)：细化 ADR 0007 的 SQLite 存储边界，明确 `host-state.db` / `knowledge-index.db` 物理双库、Layer 装配、无跨模块 UOW 与 `thread_events` 同步分界。
 - [ADR 0007：分离知识可见性与业务效力，采用原生会话历史](0007-knowledge-and-native-session-ownership.md)：修订 ADR 0003 的无审批边界，细化 ADR 0002 的 D3 恢复来源。

@@ -4,7 +4,7 @@ import {
   type ClientNotificationMethod,
   type ClientNotificationParamsByMethod,
   type ClientRequestMethod,
-  type ClientRequestParamsByMethod,
+  type ClientRequestParamsByMethod as GeneratedRequestParams,
   type ClientRequestResponsesByMethod,
   type ServerNotificationMethod,
   type ServerNotificationParamsByMethod,
@@ -18,6 +18,13 @@ import {
 // 来源：T3 `_internal/shared.ts:6-18`、`protocol.ts:85-102`
 // 注意：codex app-server 的 JSONL 帧不带 `"jsonrpc": "2.0"` 字段
 // ============================================================================
+
+// The generated schema omits this application-owned turn context.
+export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start"> & {
+  readonly "turn/start": GeneratedRequestParams["turn/start"] & {
+    readonly additionalContext?: Record<string, { readonly kind: "application"; readonly value: string }>;
+  };
+};
 
 export type JsonRpcId = string | number | null;
 
@@ -83,7 +90,6 @@ export type {
   ClientNotificationMethod,
   ClientNotificationParamsByMethod,
   ClientRequestMethod,
-  ClientRequestParamsByMethod,
   ClientRequestResponsesByMethod,
   ServerNotificationMethod,
   ServerNotificationParamsByMethod,

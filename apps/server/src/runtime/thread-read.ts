@@ -6,6 +6,7 @@ type HistoryValue = Extract<ThreadHistoryEntry, { status: "available" }>["value"
 export function createThreadRead(
   store: ThreadReadStore,
   readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) => Promise<HistoryValue | null>,
+  listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
 ) {
   return {
     list: store.list,
@@ -13,7 +14,7 @@ export function createThreadRead(
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal): Promise<ThreadSnapshotWithHistory | null> {
       const snapshot = store.snapshot(threadId);
       if (!snapshot) return null;
-      if (!includeHistory || signal?.aborted) return { ...snapshot, history: null };
+      if (!includeHistory || signal?.aborted) return { ...snapshot, pendingRequests: listPendingRequests(threadId), history: null };
       const history = await Promise.all(snapshot.bindings.map(async binding => {
         try {
           const value = await readHistory(binding, threadId, signal);
@@ -23,7 +24,7 @@ export function createThreadRead(
           return { binding, status: "unavailable" as const, message: error instanceof Error ? error.message : String(error) };
         }
       }));
-      return { ...snapshot, history };
+      return { ...snapshot, pendingRequests: listPendingRequests(threadId), history };
     },
   };
 }
