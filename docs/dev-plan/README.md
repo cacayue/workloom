@@ -8,6 +8,7 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 当前计划
 
+- [#63 新建对话延迟持久化、草稿复用与通用对话目录隔离](active/2026-11-29-issue-63-draft-thread-launch/PLAN.md)
 - [#55 项目与槽位、运行取消和线程标题](active/2026-11-27-issue-55-project-worktree-cancel/PLAN.md)
 
 ## 已归档计划
