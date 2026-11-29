@@ -30,7 +30,10 @@ try {
   }
 } catch (error) { console.warn('GitHub 采集失败：', error.code ?? error.status) }
 
-const lines = ['## 本地现场', '', `分支：\`${branch}\` · dev：\`${sha}\` · 工作树：${trees.map(t => `\`${t.name} (${t.branch})\``).join('、')}`, '',
+const issueOf = branch => branch.match(/(?:^|[/_-])issue[-/]?(\d+)(?:$|[^0-9])/i)?.[1]
+if (!/^(?:milestone\/|dev$|main$)/.test(branch)) console.warn('切片 Worktree 不应提交 PROGRESS.md，请仅在里程碑集成节点刷新')
+const lines = ['## 本地现场', '', `主工作区：${trees[0].name} (${trees[0].branch}) · dev：${sha}`, '', '并行切片 Worktree：', '',
+  ...(trees.length === 1 ? ['无'] : trees.slice(1).map(t => `- ${t.name} (${t.branch})` + (issueOf(t.branch) ? ' · #' + issueOf(t.branch) : ''))), '',
   `计划：活动 ${active.length} · 归档 ${plans.length - active.length}`, '',
   ...active.map(p => `- [#${p.issue}](${p.path}) · ${p.code_status} / ${p.verify_status}`)]
 const warnings = []
@@ -68,7 +71,7 @@ else {
   for (const [state,title,limit] of [['pending-verify','待我验收',8], ['in-progress','进行中',5], ['ready','前沿可开工',5]]) {
     const focus = open.filter(i => (current(i) || gov(i)) && has(i,'state:' + state)).sort((a,b) => Number(current(b))-Number(current(a)) || a.number-b.number).slice(0,limit)
     lines.push('', `### ${title}（state:${state}）`, '', ...(focus.length ? focus.map(i => {
-      const tree = state === 'in-progress' && trees.find(t => new RegExp(`(?:^|[/_-])issue[-/]${i.number}(?:$|[/_-])`).test(t.branch))
+      const tree = state === 'in-progress' && trees.find(t => issueOf(t.branch) === String(i.number))
       return '- ' + link(i) + (tree ? ' · ' + tree.name : '')
     }) : ['暂无。']))
   }
