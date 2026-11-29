@@ -3,13 +3,13 @@ type: dev-plan
 issue: 114
 milestone: Governance
 track: foundation
-code_status: implemented
-verify_status: pending
-prs: []
+code_status: merged
+verify_status: verified
+prs: [139]
 created_at: 2026-11-29
-updated_at: 2026-11-30
+updated_at: 2026-11-29
 task_type: 路线图视图重构与研发周期校准
-status: active
+status: archived
 ---
 
 # #114 参考 UE Public Roadmap 重构路线图视图并重校准 M1.3–M1.5 研发周期

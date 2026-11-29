@@ -3,13 +3,13 @@ type: dev-plan
 issue: 110
 milestone: M1.3
 track: flow
-code_status: implemented
+code_status: merged
 verify_status: verified
-prs: []
+prs: [115]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 桌面端会话展示（配置提示 / 顶栏收尾 / 过程区层级 / 底部留白 / 角色与输入区）对齐 T3 体验规范
-status: active
+status: archived
 ---
 
 # #110 桌面端会话展示对齐 T3 体验规范
