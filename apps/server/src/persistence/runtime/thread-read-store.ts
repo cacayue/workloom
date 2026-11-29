@@ -32,8 +32,15 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, ev
     .where(and(eq(runs.threadId, row.id), inArray(runs.status, ["queued", "running"]))).get();
   const activeRun = active && (active.status === "queued" || active.status === "running")
     ? { id: active.id, status: active.status } : null;
+  const instanceId = sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`;
+  const latestProvider = db.select({ instanceId }).from(runs)
+    .where(and(eq(runs.threadId, row.id), isNotNull(instanceId)))
+    .orderBy(desc(runs.createdAt), desc(runs.id)).get()?.instanceId
+    ?? db.select({ instanceId: bindings.instanceId }).from(bindings).where(eq(bindings.threadId, row.id))
+      .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).get()?.instanceId
+    ?? null;
   return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-    block: evaluateThreadSendBlock({ activeRun, attempts: evidence }) };
+    latestProvider, block: evaluateThreadSendBlock({ activeRun, attempts: evidence }) };
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
@@ -62,6 +69,10 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
           threadId, seq: row.seq, at: row.createdAt, change: JSON.parse(row.payloadJson) as ThreadChange,
         }));
+      // Older persisted summaries cannot supply the provider as of the event.
+      if (events.some(({ change }) => change.kind === "threadUpdated" && change.thread.latestProvider === undefined)) {
+        return { resyncRequired: true };
+      }
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),
   };

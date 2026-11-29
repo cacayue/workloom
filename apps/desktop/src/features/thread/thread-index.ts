@@ -7,7 +7,6 @@ import { projectsQuery, slotsQuery, threads } from "./api";
 export interface ThreadContext {
   projectName: string;
   branch: string | null;
-  providers?: string[];
 }
 
 export function threadTitle(thread?: ThreadSummary) {
@@ -35,7 +34,7 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
 
 export function useThreadIndex(onCreated: (id: string) => void) {
   const client = useQueryClient();
-  const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "bindings" | "runs">>>({});
+  const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "runs">>>({});
   const { data: projects = [] } = useQuery(projectsQuery());
   const list = useQuery({
     queryKey: listKey,
@@ -59,9 +58,10 @@ export function useThreadIndex(onCreated: (id: string) => void) {
   }, [client]);
 
   const recordSnapshot = useCallback((snapshot: ThreadSnapshotWithHistory) => {
-    const { thread, bindings, runs } = snapshot;
-    setSnapshots(current => ({ ...current, [thread.id]: { bindings, runs } }));
-    recordThread(thread);
+    const { thread, runs } = snapshot;
+    setSnapshots(current => ({ ...current, [thread.id]: { runs } }));
+    const latestRun = runs.findLast(run => run.firstContext?.selection.instanceId !== undefined);
+    recordThread({ ...thread, latestProvider: latestRun?.firstContext?.selection.instanceId ?? thread.latestProvider });
   }, [recordThread]);
 
   const rows = list.data ?? [];
@@ -74,15 +74,10 @@ export function useThreadIndex(onCreated: (id: string) => void) {
     const snapshot = snapshots[row.id];
     const firstContext = snapshot?.runs.findLast(({ firstContext }) =>
       firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
-    const providers = snapshot && [...new Set([
-      ...snapshot.bindings.map(binding => binding.instanceId),
-      ...snapshot.runs.flatMap(run => run.firstContext ? [run.firstContext.selection.instanceId] : []),
-    ])];
     const slot = row.projectId ? byProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
     contexts[row.id] = {
       projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "自由对话",
       branch: slot?.git?.branch ?? firstContext?.checkout?.branch ?? null,
-      ...(providers && { providers }),
     };
   }
   return {

@@ -27,14 +27,14 @@ function ThreadCard({ thread, context, active, open }: {
   const title = threadTitle(thread);
   const project = context?.projectName ?? "自由对话";
   const branch = context?.branch;
-  const providers = context?.providers?.join(" · ");
+  const provider = thread.latestProvider ?? "未绑定";
   const status = threadStatus(thread);
   const ProjectIcon = thread.projectId ? Folder : MessageSquare;
 
   return (
     <Button
       aria-current={active ? "true" : undefined}
-      aria-label={`${title} · ${status.label} · ${project}`}
+      aria-label={`${title} · ${status.label} · ${project} · ${provider}`}
       title={title}
       className="grid h-auto w-full grid-cols-[minmax(0,1fr)] gap-0.5 rounded-md px-2.5 py-1.5 text-left font-normal hover:bg-hover aria-[current=true]:bg-active [&_svg]:size-3"
       onClick={() => open(thread.id)}
@@ -55,8 +55,8 @@ function ThreadCard({ thread, context, active, open }: {
           {branch && <GitBranch className="shrink-0" aria-hidden="true" />}
           <span className="truncate">{branch ?? (thread.worktreeId ? "Worktree 分支未知" : thread.projectId ? "项目目录" : "无分支")}</span>
         </span>
-        <span className="max-w-[50%] truncate rounded-sm bg-canvas px-1" title={providers || undefined}>
-          {providers || (context?.providers ? "未绑定" : "Provider 未知")}
+        <span className="max-w-[50%] truncate rounded-sm bg-canvas px-1" title={provider}>
+          {provider}
         </span>
       </span>
     </Button>
@@ -97,7 +97,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded }: {
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
     const context = index.contexts[row.id];
-    const matches = [threadTitle(row), context?.projectName, context?.branch, ...context?.providers ?? []]
+    const matches = [threadTitle(row), context?.projectName, context?.branch, row.latestProvider ?? "未绑定"]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.block) working.push(row);

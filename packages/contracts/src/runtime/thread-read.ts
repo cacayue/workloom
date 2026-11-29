@@ -14,10 +14,13 @@ const threadProviderBindingSchema = z.object({
   providerThreadId: z.string(),
 });
 
-const block = { block: threadSendBlockSchema.nullable() };
+const summaryFields = {
+  block: threadSendBlockSchema.nullable(),
+  latestProvider: z.string().nullable(),
+};
 export const threadSummarySchema = z.union([
-  threadSchema.options[0].extend(block),
-  threadSchema.options[1].extend(block),
+  threadSchema.options[0].extend(summaryFields),
+  threadSchema.options[1].extend(summaryFields),
 ]);
 
 const threadSnapshotSchema = z.object({
