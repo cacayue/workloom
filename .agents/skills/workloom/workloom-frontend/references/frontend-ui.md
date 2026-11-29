@@ -48,3 +48,5 @@
 实际查看页面，并执行关键交互。静态截图不能替代行为验证；组件测试也不能替代浏览器验收。
 
 项目组件和状态归属优先；现代浏览器兼容问题再查 modern-web-guidance，探索性视觉方向再查 frontend-design。Tailwind v4 用 @theme 的语义变量表达颜色，不在组件复制字面色值。
+
+修改交互控件后，按[桌面无障碍指引](../../guidance/framework/desktop-accessibility.md)实机核验双主题、键盘往返及窄屏提交。
