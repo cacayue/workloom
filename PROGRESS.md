@@ -18,20 +18,20 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 0 · 归档 10
+计划：活动 0 · 归档 11
 
 ## M1.3: Pi 驱动与基础工具
 
-总进度：2 / 9 已关闭
-架构能力槽：2 / 8 已验落地（待拆票 2 项）
+总进度：9 / 9 已关闭
+架构能力槽：5 / 8 已验落地（待拆票 2 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-0 / 4 已关闭；未关闭：[#80](https://github.com/cacayue/workloom/issues/80) [Feature][Runtime] 单向 SSE 实时对话流基座、工作计时与流式正文 (T4 / P1-B)、[#79](https://github.com/cacayue/workloom/issues/79) [Feature][Provider] 可信宿主指令通道与 runtime_info 注入 (T3 / P1-A)、[#78](https://github.com/cacayue/workloom/issues/78) [Feature][Runtime] 统一权限策略裁决、全局权限记忆与 Composer 权限切换 (T2 / P0-B)、[#76](https://github.com/cacayue/workloom/issues/76) [Feature][Runtime] 统一 Provider 权限裁决、人机审批回路、SSE 实时对话流与宿主指令注入抽象
+4 / 4 已关闭；未关闭：无
 
 ### Step 2 · 核心体验链路（track:flow）
 
-2 / 5 已关闭；未关闭：[#82](https://github.com/cacayue/workloom/issues/82) [Feature][Thread] 语义化工具调用归一化与时间线展示 (T6 / P1-D)、[#81](https://github.com/cacayue/workloom/issues/81) [Feature][Thread] 思考链路（正在思考）与系统通知（MCP 启动告警） (T5 / P1-C)、[#77](https://github.com/cacayue/workloom/issues/77) [Feature][Runtime] 人机审批与结构化提问端到端闭环 (T1 / P0-A)
+5 / 5 已关闭；未关闭：无
 
 ### 待拆票能力槽（docs/roadmap.json）
 
@@ -45,32 +45,28 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### 进行中（state:in-progress）
 
-- [#77](https://github.com/cacayue/workloom/issues/77) [Feature][Runtime] 人机审批与结构化提问端到端闭环 (T1 / P0-A)
-- [#78](https://github.com/cacayue/workloom/issues/78) [Feature][Runtime] 统一权限策略裁决、全局权限记忆与 Composer 权限切换 (T2 / P0-B)
-- [#80](https://github.com/cacayue/workloom/issues/80) [Feature][Runtime] 单向 SSE 实时对话流基座、工作计时与流式正文 (T4 / P1-B)
+- [#84](https://github.com/cacayue/workloom/issues/84) [Task][Tooling] 建立跨宿主交付工具链（pnpm delivery）、分支/主仓门禁与 L0–L3 路径对齐
 
 ### 前沿可开工（state:ready）
 
-- [#76](https://github.com/cacayue/workloom/issues/76) [Feature][Runtime] 统一 Provider 权限裁决、人机审批回路、SSE 实时对话流与宿主指令注入抽象
-- [#79](https://github.com/cacayue/workloom/issues/79) [Feature][Provider] 可信宿主指令通道与 runtime_info 注入 (T3 / P1-A)
-- [#81](https://github.com/cacayue/workloom/issues/81) [Feature][Thread] 思考链路（正在思考）与系统通知（MCP 启动告警） (T5 / P1-C)
-- [#82](https://github.com/cacayue/workloom/issues/82) [Feature][Thread] 语义化工具调用归一化与时间线展示 (T6 / P1-D)
 - [#24](https://github.com/cacayue/workloom/issues/24) 更新根 AGENTS.md 的沟通、推进与代码准则
+- [#41](https://github.com/cacayue/workloom/issues/41) [Task] 建立重构量化质量指标脚本与工程约束
 
 ## 漂移检查
 
-未发现漂移。
+> [!warning]
+> - 当前里程碑存在 2 项未拆票能力槽（m1.3-pi-driver、m1.3-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
 
 ## 体验路线
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 0/4"] --> S_M1_3
-  E["核心体验链路 2/5"] --> S_M1_3
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 2/9 · 槽位 2/8"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
+  F["基础代码架构 4/4"] --> S_M1_3
+  E["核心体验链路 5/5"] --> S_M1_3
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 9/9 · 槽位 5/8"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
 ```
 
-开放事项：Governance 2 · state:parked 3
+开放事项：Governance 3 · state:parked 3
 
 <!-- auto:end -->
 

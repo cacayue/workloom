@@ -3,13 +3,13 @@ type: dev-plan
 issue: 76
 milestone: M1.3
 track: foundation
-code_status: planned
-verify_status: pending
-prs: []
+code_status: merged
+verify_status: verified
+prs: [86]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 跨端契约、Provider 抽象、SSE 实时流与桌面交互演进
-status: active
+status: archived
 ---
 
 # #76 统一 Provider 权限裁决、人机审批回路、SSE 实时对话流与宿主指令注入抽象
