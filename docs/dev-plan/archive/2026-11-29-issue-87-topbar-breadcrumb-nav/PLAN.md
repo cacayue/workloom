@@ -4,13 +4,13 @@ issue: 87
 related_issues: [87, 88, 89]
 milestone: M1.3
 track: flow
-code_status: implemented
+code_status: merged
 verify_status: verified-l2-and-browser
-prs: []
+prs: [97]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 桌面工作台顶栏与侧栏多项目体验重构（T3 对齐三切片）
-status: active
+status: archived
 ---
 
 # #87 / #88 / #89 桌面工作台顶栏去多标签与侧边栏多项目体验对齐 T3

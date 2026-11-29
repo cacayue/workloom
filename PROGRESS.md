@@ -18,13 +18,13 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 1 · 归档 12
+计划：活动 1 · 归档 13
 
 - [#92](docs/dev-plan/active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) · planned / pending
 
 ## M1.3: Pi 驱动与基础工具
 
-总进度：9 / 16 已关闭
+总进度：12 / 16 已关闭
 架构能力槽：5 / 9 已验落地（待拆票 2 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
@@ -33,7 +33,7 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### Step 2 · 核心体验链路（track:flow）
 
-5 / 10 已关闭；未关闭：[#95](https://github.com/cacayue/workloom/issues/95) [Feature][Conversation] 结构化问答（user_input）契约升级与内联选择卡片 (P0-3)、[#93](https://github.com/cacayue/workloom/issues/93) [Feature][Conversation] 思考强度 Turn 级热切、默认归一化、Per-Model 记忆与切换分割线 (P0-1)、[#89](https://github.com/cacayue/workloom/issues/89) [Feature][Desktop] 侧边栏线程钉选（Pin）与顶部置顶工作集、[#88](https://github.com/cacayue/workloom/issues/88) [Feature][Desktop] 侧边栏状态系统、项目活跃圆点、悬停新建与微动效对齐 T3、[#87](https://github.com/cacayue/workloom/issues/87) [Refactor][Desktop] 顶栏去多标签改 T3 式上下文面包屑并将历史导航移入侧栏顶行
+8 / 10 已关闭；未关闭：[#95](https://github.com/cacayue/workloom/issues/95) [Feature][Conversation] 结构化问答（user_input）契约升级与内联选择卡片 (P0-3)、[#93](https://github.com/cacayue/workloom/issues/93) [Feature][Conversation] 思考强度 Turn 级热切、默认归一化、Per-Model 记忆与切换分割线 (P0-1)
 
 ### 待拆票能力槽（docs/roadmap.json）
 
@@ -47,9 +47,6 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### 进行中（state:in-progress）
 
-- [#87](https://github.com/cacayue/workloom/issues/87) [Refactor][Desktop] 顶栏去多标签改 T3 式上下文面包屑并将历史导航移入侧栏顶行
-- [#88](https://github.com/cacayue/workloom/issues/88) [Feature][Desktop] 侧边栏状态系统、项目活跃圆点、悬停新建与微动效对齐 T3
-- [#89](https://github.com/cacayue/workloom/issues/89) [Feature][Desktop] 侧边栏线程钉选（Pin）与顶部置顶工作集
 - [#90](https://github.com/cacayue/workloom/issues/90) [Task][Governance] Workloom 反 AI Slop 专项体检与工程治理收敛
 - [#91](https://github.com/cacayue/workloom/issues/91) [Task][Desktop] 桌面端无障碍（a11y）合规修复与四层门禁规范落地
 
@@ -73,8 +70,8 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 ```mermaid
 flowchart LR
   F["基础代码架构 4/6"] --> S_M1_3
-  E["核心体验链路 5/10"] --> S_M1_3
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 9/16 · 槽位 5/9"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
+  E["核心体验链路 8/10"] --> S_M1_3
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 12/16 · 槽位 5/9"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
 ```
 
 开放事项：Governance 4 · state:parked 3
