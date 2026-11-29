@@ -26,13 +26,17 @@ else if (cmd === 'search' && args.length) {
     console.log(cards.get(id).body)
   }
 } else if (cmd === 'scan') {
+  const printed = new Set()
   for (const argv of [['run','check:conventions'],['exec','oxlint',...(args.length?args:['apps','packages','scripts'])],['run','check:knip']]) {
     const r=spawnSync('pnpm',argv,{encoding:'utf8'})
     if (r.error) throw r.error
     const output=r.stdout+r.stderr
     process.stdout.write(output)
     if (r.status) process.exitCode=1
-    for (const [pattern,id] of [[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']])
-      if(pattern.test(output)) console.log('pnpm guidance retrieve '+id)
+    for (const [pattern,id] of [[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mjs|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']])
+      if(pattern.test(output) && !printed.has(id)) {
+        printed.add(id)
+        if (!output.includes('pnpm guidance retrieve '+id)) console.log('pnpm guidance retrieve '+id)
+      }
   }
 } else { console.error('guidance search <query> | retrieve <id[,id]> | scan [path] | validate');process.exitCode=2 }
