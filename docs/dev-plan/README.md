@@ -8,10 +8,9 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 当前计划
 
-- [#92 P0 对话底债清零与 M1.4 对话体验跃升规划](active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)
-
 ## 已归档计划
 
+- [#92 P0 对话底债清零与 M1.4 对话体验跃升规划](archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)
 - [#87 / #88 / #89 桌面工作台顶栏去多标签与侧边栏多项目体验对齐 T3](archive/2026-11-29-issue-87-topbar-breadcrumb-nav/PLAN.md)
 - [#84 建立跨宿主交付工具链（pnpm delivery）、分支/主仓门禁与 L0–L3 路径对齐](archive/2026-11-29-issue-84-delivery-tooling/PLAN.md)
 - [#76 统一 Provider 权限裁决、人机审批回路、SSE 实时对话流与宿主指令注入抽象](archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)

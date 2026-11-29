@@ -4,12 +4,12 @@ issue: 92
 milestone: M1.3
 track: foundation
 code_status: merged
-verify_status: unit-only
-prs: [96, 99, 100, 101]
+verify_status: verified
+prs: [96, 99, 100, 101, 103]
 updated_at: 2026-11-29
 created_at: 2026-11-29
 task_type: 对话底债清零（思考强度热切 / 时间线轻量投影 / 结构化问答）与 M1.4 路线蓝图
-status: active
+status: archived
 ---
 
 # #92 P0 对话底债清零与 M1.4 对话体验跃升规划

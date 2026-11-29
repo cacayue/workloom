@@ -18,22 +18,20 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 1 · 归档 13
-
-- [#92](docs/dev-plan/active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) · merged / unit-only
+计划：活动 0 · 归档 14
 
 ## M1.3: Pi 驱动与基础工具
 
-总进度：12 / 16 已关闭
-架构能力槽：5 / 9 已验落地（待拆票 2 项）
+总进度：16 / 16 已关闭
+架构能力槽：6 / 9 已验落地（待拆票 2 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-4 / 6 已关闭；未关闭：[#94](https://github.com/cacayue/workloom/issues/94) [Feature][Runtime] 时间线轻量元数据投影、真实穿插顺序与统一中文耗时工作组 (P0-2)、[#92](https://github.com/cacayue/workloom/issues/92) [Feature][Conversation] P0 对话底债清零与 M1.4 演进契约底座
+6 / 6 已关闭；未关闭：无
 
 ### Step 2 · 核心体验链路（track:flow）
 
-8 / 10 已关闭；未关闭：[#95](https://github.com/cacayue/workloom/issues/95) [Feature][Conversation] 结构化问答（user_input）契约升级与内联选择卡片 (P0-3)、[#93](https://github.com/cacayue/workloom/issues/93) [Feature][Conversation] 思考强度 Turn 级热切、默认归一化、Per-Model 记忆与切换分割线 (P0-1)
+10 / 10 已关闭；未关闭：无
 
 ### 待拆票能力槽（docs/roadmap.json）
 
@@ -43,10 +41,7 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ### 待我验收（state:pending-verify）
 
-- [#92](https://github.com/cacayue/workloom/issues/92) [Feature][Conversation] P0 对话底债清零与 M1.4 演进契约底座
-- [#93](https://github.com/cacayue/workloom/issues/93) [Feature][Conversation] 思考强度 Turn 级热切、默认归一化、Per-Model 记忆与切换分割线 (P0-1)
-- [#94](https://github.com/cacayue/workloom/issues/94) [Feature][Runtime] 时间线轻量元数据投影、真实穿插顺序与统一中文耗时工作组 (P0-2)
-- [#95](https://github.com/cacayue/workloom/issues/95) [Feature][Conversation] 结构化问答（user_input）契约升级与内联选择卡片 (P0-3)
+暂无。
 
 ### 进行中（state:in-progress）
 
@@ -57,11 +52,12 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 - [#24](https://github.com/cacayue/workloom/issues/24) 更新根 AGENTS.md 的沟通、推进与代码准则
 - [#41](https://github.com/cacayue/workloom/issues/41) [Task] 建立重构量化质量指标脚本与工程约束
+- [#102](https://github.com/cacayue/workloom/issues/102) [Task][Governance] Workloom 反 AI Slop 治理分阶段实施计划（P0–P2 统一执行入口）
 
 ## 漂移检查
 
 > [!warning]
-> - [#92](docs/dev-plan/active/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md) 已合入，请核对验收要求后归档。
+> - 当前里程碑存在 2 项未拆票能力槽（m1.3-pi-driver、m1.3-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
 > - [#89](https://github.com/cacayue/workloom/issues/89) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#88](https://github.com/cacayue/workloom/issues/88) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#87](https://github.com/cacayue/workloom/issues/87) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
@@ -70,12 +66,12 @@ M1.2 已合入 `dev` 并收口里程碑；当前在 `milestone/m1.3` 推进 M1.3
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 4/6"] --> S_M1_3
-  E["核心体验链路 8/10"] --> S_M1_3
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 12/16 · 槽位 5/9"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
+  F["基础代码架构 6/6"] --> S_M1_3
+  E["核心体验链路 10/10"] --> S_M1_3
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 16/16 · 槽位 6/9"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
 ```
 
-开放事项：Governance 4 · state:parked 3
+开放事项：Governance 5 · state:parked 3
 
 <!-- auto:end -->
 
