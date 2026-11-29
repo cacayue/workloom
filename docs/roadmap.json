@@ -62,11 +62,21 @@
     {
       "code": "M1.3",
       "title": "Pi 驱动与基础工具",
-      "goal": "用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果",
+      "goal": "先清对话底债（思考强度热切、时间线轻量投影、结构化问答），再用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果",
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
-        "插件装配留 M3",
-        "插件配置 UI、Yjs、多用户、画布"
+        "M1.4 对话体验跃升（Tiptap / 附件 / Steer+Queue）单列下一里程碑，不扩容拖慢 M1.3 收口",
+        "插件装配留 M3；插件配置 UI、Yjs、多用户、画布"
+      ]
+    },
+    {
+      "code": "M1.4",
+      "title": "对话体验跃升",
+      "goal": "一步切到轻量 Tiptap 底座与原子胶囊，支持两阶段多媒体附件、运行中默认 Steer 与待发队列管理，以及对话流现场复制与回底导航",
+      "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
+      "nonGoals": [
+        "安全网回溯（Git Checkpoint / Turn Diff / Revert / Fork / Worktree Handoff）留后续独立专题",
+        "划词引用批注与 Diff 行级评注回流留 M2–M4 合建；不做语音输入、图片涂鸦与视频转码"
       ]
     },
     {
@@ -230,6 +240,15 @@
       "issues": [76, 80, 81]
     },
     {
+      "id": "m1.3-conversation-baseline",
+      "domain": "D1",
+      "milestone": "M1.3",
+      "track": "foundation",
+      "title": "P0 对话底债清零（思考强度热切、时间线轻量元数据投影、结构化问答卡片）",
+      "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
+      "issues": [92, 93, 94, 95]
+    },
+    {
       "id": "m1.3-pi-driver",
       "domain": "D1",
       "milestone": "M1.3",
@@ -253,6 +272,42 @@
       "milestone": "M1.3",
       "track": "flow",
       "title": "工作台底部终端与基础文件读写结果入口",
+      "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
+      "issues": []
+    },
+    {
+      "id": "m1.4-tiptap-composer",
+      "domain": "D2",
+      "milestone": "M1.4",
+      "track": "flow",
+      "title": "轻量 Tiptap 输入底座、@文件与 /斜杠原子胶囊及大粘贴转附件",
+      "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
+      "issues": []
+    },
+    {
+      "id": "m1.4-attachments-v1",
+      "domain": "D1",
+      "milestone": "M1.4",
+      "track": "foundation",
+      "title": "两阶段资产上传通道、attachments[] 引用契约与图片/文本附件透传",
+      "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
+      "issues": []
+    },
+    {
+      "id": "m1.4-steer-and-queue",
+      "domain": "D1",
+      "milestone": "M1.4",
+      "track": "flow",
+      "title": "Codex 原生 Steer、运行中默认 Steer 三边界规则与待发 Queue 队列管理",
+      "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
+      "issues": []
+    },
+    {
+      "id": "m1.4-stream-ergonomics",
+      "domain": "D2",
+      "milestone": "M1.4",
+      "track": "flow",
+      "title": "对话流消息/代码块复制、语法高亮、超长输出折叠与滚动回底锚定",
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
       "issues": []
     },

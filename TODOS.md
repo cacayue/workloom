@@ -1,8 +1,10 @@
 # 延迟事项
 
-仅记录当前里程碑范围外的 P2/P3 延伸项与小债，不替代 GitHub Issue 合同。原 `M1.2` 下的项目/Worktree 槽位与运行取消条目已正式转入 [#54](https://github.com/cacayue/workloom/issues/54)、[#55](https://github.com/cacayue/workloom/issues/55)、[#56](https://github.com/cacayue/workloom/issues/56)。以下方向来自 [#5](https://github.com/cacayue/workloom/issues/5)。
+仅记录当前里程碑范围外的 P2/P3 延伸项与小债，不替代 GitHub Issue 合同。原 `M1.2` 下的项目/Worktree 槽位与运行取消条目已正式转入 [#54](https://github.com/cacayue/workloom/issues/54)、[#55](https://github.com/cacayue/workloom/issues/55)、[#56](https://github.com/cacayue/workloom/issues/56)；原 SSE 实时推送条目已随 [#76](https://github.com/cacayue/workloom/issues/76) 落地。以下远期方向来自 [#5](https://github.com/cacayue/workloom/issues/5) 与 [#92](https://github.com/cacayue/workloom/issues/92)（M1.4 非目标裁切）。
 
 | 归属 | 延伸方向 |
 | --- | --- |
-| M1.3 | Pi 原生驱动、单行工具时间轴与工作台基础工具（底部终端/文件）入口 |
-| P3 | Thread 增量更新：从 HTTP 游标轮询升级到 WS/SSE 实时推送 |
+| M1.3（待拆票） | Pi 原生驱动（`m1.3-pi-driver`）与工作台基础工具（`m1.3-workbench-tools`，底部终端/文件结果入口） |
+| M1.5 / M2 前候选（安全网与时间线回溯） | 回合自动 Git Checkpoint、Turn Diff 核对面板、Edit from here / Revert & Rollback（纯对话回退 vs 连文件回滚）、Fork from response & Context Merge Back、会话内一键新建 Worktree Handoff |
+| M2–M4 合建候选（批注与伴生工作台回流） | AI 回复划词引用批注（`Cite in composer`）、Diff 行级评注回流当前草稿、线程内 Git/PR/Issue 伴生操作与 `runOnWorktreeCreate` Project Scripts、后台阻塞明细卡与 Worktree 准备失败现场恢复 |
+| P2/P3 按需捡入（多媒体与高频阅读效率） | 语音输入（`Mod+Shift+D`）、图片发送前涂鸦标注与截屏飞入、视频附件转码、表格一键复制 PNG、旁路子聊（`/side`·`/btw`）与 `/goal`、线程内 `Cmd+F` 搜索 / `TimelineMinimap` / `Cmd+K` / Zen 模式 / Snooze 与失焦原生通知、专用 `SecretRequestCard`（接入需凭据 MCP/工具时按需单补） |
