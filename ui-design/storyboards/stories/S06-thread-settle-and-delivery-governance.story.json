@@ -1,0 +1,393 @@
+{
+  "id": "S06",
+  "title": "线程 Settled 收尾全链路与双轨工程治理流",
+  "status": "implemented",
+  "domain": "D6",
+  "milestone": "Governance",
+  "capabilityIds": [
+    "m1.3-thread-settle-launch",
+    "gov-flow-protocol",
+    "gov-progress-roadmap"
+  ],
+  "invariants": [
+    "INV-05"
+  ],
+  "reviewQuestion": "线程何时能收尾？工程变更何时可直修，何时必须走独立切片？",
+  "lanes": [
+    "操作者",
+    "Host",
+    "SQLite",
+    "交付工具"
+  ],
+  "entities": [
+    {
+      "id": "线程",
+      "initial": "未收尾"
+    },
+    {
+      "id": "运行",
+      "initial": "待核对"
+    },
+    {
+      "id": "交付",
+      "initial": "待判轨"
+    }
+  ],
+  "branches": [
+    {
+      "id": "settle",
+      "title": "空闲线程正常 settled 收尾",
+      "steps": [
+        {
+          "id": "settle-1",
+          "fromLane": "操作者",
+          "toLane": "Host",
+          "label": "查看线程快照",
+          "summary": "Host 返回线程快照和当前未决请求；历史读取是可选项。",
+          "stateChanges": {
+            "运行": "空闲"
+          },
+          "payload": {
+            "pendingRequests": "[]"
+          },
+          "guards": [
+            "读取不改变生命周期"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/thread-read.ts",
+              "symbol": "snapshot"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "settle-2",
+          "fromLane": "操作者",
+          "toLane": "Host",
+          "label": "请求收尾",
+          "summary": "Host 在变更前检查运行服务仍开放并核验线程访问权。",
+          "stateChanges": {
+            "线程": "请求收尾"
+          },
+          "payload": {
+            "scope": "local"
+          },
+          "guards": [
+            "未授权不写入"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "authorizeMutation"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "settle-3",
+          "fromLane": "Host",
+          "toLane": "SQLite",
+          "label": "写入收尾时间",
+          "summary": "写事务检查没有发送阻断后写 settledAt；重复收尾返回已有摘要。",
+          "stateChanges": {
+            "线程": "settled"
+          },
+          "payload": {
+            "settledAt": "本次时间"
+          },
+          "guards": [
+            "不删除历史"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/persistence/runtime/workspace-store.ts",
+              "symbol": "settle"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "settle-4",
+          "fromLane": "Host",
+          "toLane": "操作者",
+          "label": "释放空闲连接",
+          "summary": "提交后尝试关闭空闲会话并返回线程；关闭失败记日志，不撤销已提交时间。",
+          "stateChanges": {
+            "运行": "空闲会话清理已尝试"
+          },
+          "payload": {
+            "thread": "已收尾摘要"
+          },
+          "guards": [
+            "不是停止在途 Run"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "closeIdleSession"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blocked",
+      "title": "仍有运行中 Run 或未决审批阻断收尾",
+      "steps": [
+        {
+          "id": "blocked-1",
+          "fromLane": "Host",
+          "toLane": "操作者",
+          "label": "显示待处理请求",
+          "summary": "快照带回审批请求，等待答复的回合仍属于当前活跃 Run。",
+          "stateChanges": {
+            "运行": "等待审批或执行中"
+          },
+          "payload": {
+            "pendingRequests": "当前请求列表"
+          },
+          "guards": [
+            "列表不是收尾事务的锁"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/thread-read.ts",
+              "symbol": "listPendingRequests"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "blocked-2",
+          "fromLane": "Host",
+          "toLane": "操作者",
+          "label": "解释禁用原因",
+          "summary": "界面根据 Run 或发送阻断禁用收尾；待核对派发有独立提示。",
+          "stateChanges": {
+            "线程": "收尾不可用"
+          },
+          "payload": {
+            "settleBlock": "运行结束或核对后再收尾"
+          },
+          "guards": [
+            "不把未决审批误判成空闲"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/Threads.tsx",
+              "symbol": "settleBlock"
+            },
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts",
+              "symbol": "evaluateThreadSendBlock"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "blocked-3",
+          "fromLane": "Host",
+          "toLane": "SQLite",
+          "label": "事务内拒绝",
+          "summary": "即使客户端快照过期，写事务仍复查发送阻断并拒绝收尾。",
+          "stateChanges": {
+            "线程": "仍未收尾"
+          },
+          "payload": {
+            "error": "Thread:BusyCannotSettle"
+          },
+          "guards": [
+            "不写 settledAt"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/persistence/runtime/workspace-store.ts",
+              "symbol": "readThreadSendBlock"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "blocked-4",
+          "fromLane": "操作者",
+          "toLane": "Host",
+          "label": "解除后再请求",
+          "summary": "答复审批不等同于 Run 已结束；须等活跃 Run 结束且无待核对记录，再请求收尾。",
+          "stateChanges": {
+            "运行": "无阻断后可重试"
+          },
+          "payload": {
+            "sendBlock": "null"
+          },
+          "guards": [
+            "不自动收尾"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts",
+              "symbol": "evaluateThreadSendBlock"
+            },
+            {
+              "path": "apps/server/src/persistence/runtime/workspace-store.ts",
+              "symbol": "settle"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tracks",
+      "title": "Track A（DIRECT_FIX）vs Track B（Worktree + PR + 漂移检测）交付流",
+      "steps": [
+        {
+          "id": "tracks-1",
+          "fromLane": "操作者",
+          "toLane": "交付工具",
+          "label": "判定变更范围",
+          "summary": "pnpm flow 根据分支角色与变更范围选轨；跨包、契约或拓扑变更不能按单包直修。",
+          "stateChanges": {
+            "交付": "已判轨"
+          },
+          "payload": {
+            "入口": "pnpm flow"
+          },
+          "guards": [
+            "以实际差量为准"
+          ],
+          "codeRefs": [
+            {
+              "path": "scripts/flow-context.mjs",
+              "symbol": "resolveTrack"
+            }
+          ],
+          "docRefs": [
+            "docs/handbook/workflows/issue-driven-development.md"
+          ]
+        },
+        {
+          "id": "tracks-2",
+          "fromLane": "交付工具",
+          "toLane": "操作者",
+          "label": "A：里程碑直修",
+          "summary": "满足 DIRECT_FIX 的小范围改动留在里程碑分支，运行快速门禁，按授权提交。",
+          "stateChanges": {
+            "交付": "A：直修"
+          },
+          "payload": {
+            "verify": "pnpm run check:fast"
+          },
+          "guards": [
+            "A 与 B 是备选，不是前后两次交付"
+          ],
+          "codeRefs": [
+            {
+              "path": "scripts/flow-context.mjs",
+              "symbol": "buildTrackDecision"
+            }
+          ],
+          "docRefs": [
+            "docs/handbook/workflows/issue-driven-development.md"
+          ]
+        },
+        {
+          "id": "tracks-3",
+          "fromLane": "操作者",
+          "toLane": "交付工具",
+          "label": "B：绑定切片",
+          "summary": "需要 PR 时，按 Issue 和里程碑解析切片分支，在独立 worktree 实施。",
+          "stateChanges": {
+            "交付": "B：独立工作树"
+          },
+          "payload": {
+            "入口": "pnpm delivery start"
+          },
+          "guards": [
+            "不在主工作区切分支"
+          ],
+          "codeRefs": [
+            {
+              "path": "scripts/delivery.mjs",
+              "symbol": "resolveBranchPlan"
+            }
+          ],
+          "docRefs": [
+            "docs/handbook/workflows/issue-driven-development.md"
+          ]
+        },
+        {
+          "id": "tracks-4",
+          "fromLane": "交付工具",
+          "toLane": "操作者",
+          "label": "B：提交里程碑 PR",
+          "summary": "切片 PR 指向锁定的里程碑基线；合入前检查验证与审查状态。",
+          "stateChanges": {
+            "交付": "B：等待合入条件"
+          },
+          "payload": {
+            "合入门禁": "pnpm run check && pnpm test"
+          },
+          "guards": [
+            "提交不等于验收通过"
+          ],
+          "codeRefs": [
+            {
+              "path": "scripts/delivery.mjs",
+              "symbol": "buildPrPayload"
+            },
+            {
+              "path": "scripts/delivery.mjs",
+              "symbol": "evaluatePrMergeReadiness"
+            }
+          ],
+          "docRefs": [
+            "docs/handbook/workflows/issue-driven-development.md"
+          ]
+        },
+        {
+          "id": "tracks-5",
+          "fromLane": "交付工具",
+          "toLane": "交付工具",
+          "label": "核对治理漂移",
+          "summary": "进度同步比较路线图、阶段和远端 Issue 事实，把不一致记录为警告供核对。",
+          "stateChanges": {
+            "交付": "漂移待核对或无警告"
+          },
+          "payload": {
+            "输出": "进度文档警告"
+          },
+          "guards": [
+            "警告不代替 PR 验收"
+          ],
+          "codeRefs": [
+            {
+              "path": "scripts/sync-progress.mjs",
+              "symbol": "collectRoadmapDriftWarnings"
+            }
+          ],
+          "docRefs": [
+            "docs/handbook/workflows/issue-driven-development.md"
+          ]
+        }
+      ]
+    }
+  ]
+}
