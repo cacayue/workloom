@@ -208,14 +208,14 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
         ? "当前工作树槽位为只读，所选 Provider 不支持只读模式。" : "当前权限不可用，请选择受支持的权限或更换 Provider。"}</output>}
       <form aria-label="统一对话输入框" onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea id="message-input" ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending || inputLocked}
+        <textarea id="message-input" ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={1} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             if (!event.repeat) event.currentTarget.form?.requestSubmit();
           }}
-          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
+          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-7 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
         />
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
           <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件暂未开放">
@@ -242,7 +242,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ContextMenu label="切换项目" disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{project?.name ?? (thread?.projectId ? "项目不可用" : "无项目")}</span></>}>
+            <span className="truncate">{project?.name ?? (thread?.projectId ? "项目不可用" : "选择项目")}</span></>}>
             <Menu.RadioGroup value={thread?.projectId ?? ""} onValueChange={value => onProject(value || null)}>
               <Menu.RadioItem className={itemStyle} value="">
                 无项目 {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}

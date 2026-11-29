@@ -4,7 +4,8 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 
-export function WorkbenchTopBar({ title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+  onLifecycleTarget: (node: HTMLDivElement | null) => void;
   title: string | null;
   projectId: string | null;
   projectName: string;
@@ -33,6 +34,7 @@ export function WorkbenchTopBar({ title, projectId, projectName, sidebarOpen, to
           <span className="truncate font-medium" title={title}>{title}</span>
         </>}
       </div>
+      <div ref={onLifecycleTarget} className="flex h-full shrink-0 items-center px-2 empty:hidden" />
       <div className="flex h-full shrink-0 items-center border-l border-hairline px-2">
         <Tooltip content="切换右侧面板" side="bottom" shortcut="⌘\">
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
