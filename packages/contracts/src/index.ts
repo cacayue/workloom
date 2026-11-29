@@ -62,6 +62,7 @@ export { requestedPolicySchema } from "./runtime/send-command.ts";
 export type * from "./runtime/send-command.ts";
 export * from "./runtime/thread-live.ts";
 export type * from "./runtime/thread-read.ts";
+export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./runtime/thread.ts";
 export type * from "./runtime/thread.ts";
 export { TIMELINE_ITEM_KINDS, runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, TOOL_ACTION_KINDS, threadToolCallSchema, toolCallDetailSchema } from "./runtime/thread-read.ts";
 export { launchThreadBodySchema, respondRuntimeRequestBodySchema, type RespondRuntimeRequestBody, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";

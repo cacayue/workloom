@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { ProviderOptionSelections, RuntimeMode, LaunchThreadBody, LaunchThreadResult, ModelSelection, ThreadBinding, ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_THREAD_TITLE, deriveThreadTitle, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
@@ -66,8 +66,7 @@ export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ l
 
 export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt);
 export function draftTitle(draft: DraftSession | undefined) {
-  const firstLine = draft?.prompt.split(/\r\n?|[\n\u2028\u2029]/).find(line => /\S/.test(line))?.trim();
-  return firstLine || "新对话";
+  return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
 }
 const scopeKey = ({ projectId }: ThreadBinding) => projectId ? "project:" + projectId : "__general__";
 
