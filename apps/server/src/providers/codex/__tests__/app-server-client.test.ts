@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Sink from "effect/Sink";
@@ -585,6 +586,7 @@ describe("CodexAppServerClient", () => {
               threadId: "thread-1",
               turnId: "turn-1",
               itemId: "item-1",
+              startedAtMs: 1_700_000_000_000,
             },
           });
 
@@ -600,6 +602,185 @@ describe("CodexAppServerClient", () => {
             "auto-replied outgoing message",
           );
           expect(reply).toStrictEqual(expectedReply);
+        }),
+    );
+
+    it.effect(
+      "drops malformed known notifications with warning while routing unknown notifications independently",
+      () =>
+        Effect.gen(function* () {
+          const warnings: Array<string> = [];
+          const captureLogger = Logger.layer([
+            Logger.make(({ logLevel, message }) => {
+              if (logLevel === "Warn") {
+                warnings.push(
+                  Array.isArray(message) ? message.map(String).join(" ") : String(message),
+                );
+              }
+            }),
+          ]);
+
+          yield* Effect.gen(function* () {
+            const fixture = yield* makeInMemoryClient();
+            const collectedFiber = yield* fixture.client.notifications.pipe(
+              Stream.take(2),
+              Stream.runCollect,
+              Effect.forkChild,
+            );
+
+            // Malformed known notification: missing required fields in `turn/completed`.
+            yield* fixture.sendJsonl({
+              method: "turn/completed",
+              params: {},
+            });
+            // Unknown notification: must pass through on the independent unknown path.
+            yield* fixture.sendJsonl({
+              method: "custom/unknownEvent",
+              params: { ok: true },
+            });
+            // Valid known notification: still delivered after dropping the malformed frame.
+            yield* fixture.sendJsonl({
+              method: "warning",
+              params: { message: "still-healthy" },
+            });
+
+            const received = yield* withLiveTimeout(
+              Fiber.join(collectedFiber),
+              "unknown + valid notifications",
+            );
+            expect(received).toStrictEqual([
+              { method: "custom/unknownEvent", params: { ok: true }, unknown: true },
+              { method: "warning", params: { message: "still-healthy" } },
+            ]);
+            expect(warnings).toHaveLength(1);
+            expect(warnings[0]).toContain("Dropped malformed Codex server notification");
+          }).pipe(Effect.provide(captureLogger));
+        }),
+    );
+
+    it.effect(
+      "rejects malformed known server requests with -32602 while routing unknown requests to serverRequests",
+      () =>
+        Effect.gen(function* () {
+          const warnings: Array<string> = [];
+          const captureLogger = Logger.layer([
+            Logger.make(({ logLevel, message }) => {
+              if (logLevel === "Warn") {
+                warnings.push(
+                  Array.isArray(message) ? message.map(String).join(" ") : String(message),
+                );
+              }
+            }),
+          ]);
+
+          yield* Effect.gen(function* () {
+            const fixture = yield* makeInMemoryClient();
+            const reqFiber = yield* fixture.client.serverRequests.pipe(
+              Stream.take(1),
+              Stream.runCollect,
+              Effect.forkChild,
+            );
+
+            // Known server request with missing required params -> -32602 and not queued.
+            yield* fixture.sendJsonl({
+              id: "srv-bad-params",
+              method: "item/commandExecution/requestApproval",
+              params: { threadId: "t-only" },
+            });
+            const errReply = yield* withLiveTimeout(
+              Queue.take(fixture.outgoing),
+              "malformed server request error reply",
+            );
+            expect(errReply).toStrictEqual({
+              id: "srv-bad-params",
+              error: {
+                code: -32602,
+                message: "Invalid params for item/commandExecution/requestApproval",
+              },
+            });
+
+            // Unknown server request -> routed with unknown: true.
+            yield* fixture.sendJsonl({
+              id: "srv-unknown-1",
+              method: "custom/unknownRequest",
+              params: { x: 1 },
+            });
+            const observed = yield* withLiveTimeout(
+              Fiber.join(reqFiber),
+              "unknown server request",
+            );
+            expect(observed).toStrictEqual([
+              {
+                id: "srv-unknown-1",
+                method: "custom/unknownRequest",
+                params: { x: 1 },
+                unknown: true,
+              },
+            ]);
+            expect(warnings).toHaveLength(1);
+            expect(warnings[0]).toContain("Rejected malformed Codex server request");
+          }).pipe(Effect.provide(captureLogger));
+        }),
+    );
+
+    it.effect(
+      "isolates malformed known response payloads to the failing request and rejects frames missing both result and error",
+      () =>
+        Effect.gen(function* () {
+          const fixture = yield* makeInMemoryClient();
+          const badFiber = yield* Effect.flip(
+            fixture.client.request("initialize", {
+              clientInfo: { name: "workloom-test", version: "0.0.1" },
+            }),
+          ).pipe(Effect.forkChild);
+          const goodFiber = yield* fixture.client.request("account/read", {}).pipe(
+            Effect.forkChild,
+          );
+
+          const sentFirst = yield* withLiveTimeout(Queue.take(fixture.outgoing), "outgoing #1");
+          const sentSecond = yield* withLiveTimeout(Queue.take(fixture.outgoing), "outgoing #2");
+          const reqInit = sentFirst.method === "initialize" ? sentFirst : sentSecond;
+          const reqAccount = sentFirst.method === "account/read" ? sentFirst : sentSecond;
+
+          // Malformed initialize result fails only reqInit with decode-response-payload.
+          yield* fixture.sendJsonl({
+            id: reqInit.id,
+            result: { unexpected: true },
+          });
+          const decodeError = yield* withLiveTimeout(
+            Fiber.join(badFiber),
+            "malformed response error",
+          );
+          assert.instanceOf(decodeError, CodexAppServerProtocolError);
+          expect(decodeError.operation).toBe("decode-response-payload");
+          expect(decodeError.method).toBe("initialize");
+
+          // Sibling request still succeeds normally.
+          yield* fixture.sendJsonl({
+            id: reqAccount.id,
+            result: { account: { type: "apiKey" }, requiresOpenaiAuth: false },
+          });
+          const accountRes = yield* withLiveTimeout(Fiber.join(goodFiber), "healthy sibling");
+          expect(accountRes).toStrictEqual({
+            account: { type: "apiKey" },
+            requiresOpenaiAuth: false,
+          });
+
+          // Frame omitting both result and error terminates via route-wire-message.
+          const emptyRespFiber = yield* Effect.flip(
+            fixture.client.request("config/read", {}),
+          ).pipe(Effect.forkChild);
+          const reqConfig = yield* withLiveTimeout(Queue.take(fixture.outgoing), "config/read req");
+          yield* fixture.sendJsonl({ id: reqConfig.id });
+          yield* Effect.yieldNow;
+          yield* TestClock.adjust("300 millis");
+
+          const routeErr = yield* withLiveTimeout(
+            Fiber.join(emptyRespFiber),
+            "missing result/error failure",
+          );
+          assert.instanceOf(routeErr, CodexAppServerProtocolError);
+          expect(routeErr.operation).toBe("route-wire-message");
         }),
     );
   });

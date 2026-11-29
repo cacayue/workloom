@@ -21,7 +21,11 @@ export interface ProviderSessionRuntime {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;
-  readonly events: Stream.Stream<ProviderSessionEvent, ProviderSessionError>;
+  /** Optional legacy direct event stream; Host event pumps always consume `subscribeEvents()`. */
+  readonly events?: Stream.Stream<ProviderSessionEvent, ProviderSessionError>;
+  readonly subscribeEvents: () => Effect.Effect<
+    ProviderSessionEventSubscription, ProviderSessionError, Scope.Scope
+  >;
 
   readonly ensureThread: (
     input: ProviderEnsureThreadInput,
@@ -42,9 +46,6 @@ export interface ProviderSessionRuntime {
     input: ProviderReadThreadSnapshotInput,
   ) => Effect.Effect<ProviderThreadSnapshot, ProviderSessionError>;
 
-  readonly subscribeEvents?: () => Effect.Effect<
-    ProviderSessionEventSubscription, ProviderSessionError, Scope.Scope
-  >;
   readonly steerTurn?: (input: ProviderSteerInput) => Effect.Effect<void, ProviderSessionError>;
   readonly applyModelSelection?: (
     input: ProviderResumeThreadInput & { readonly selection: ModelSelection },

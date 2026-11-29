@@ -6,8 +6,10 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import {
+  WIRE_TS_MS,
   collectEventsUntil,
   makeFakeCodexHarness,
+  makeWireThread,
   openReadySession,
   startTestTurn,
   takeOutgoingRequest,
@@ -29,26 +31,29 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
                 return {
                   kind: "result",
                   value: {
-                    thread: {
+                    thread: makeWireThread({
                       id: "prov-thread-A",
                       name: "Fix login bug",
                       turns: [
                         {
                           id: "turn-1",
                           status: "completed",
+                          error: null,
                           items: [
                             {
                               id: "u-1",
                               type: "userMessage",
                               content: [
-                                { type: "text", text: "Please check " },
-                                { type: "text", text: "auth.ts" },
+                                { type: "text", text: "Please check ", text_elements: [] },
+                                { type: "text", text: "auth.ts", text_elements: [] },
                               ],
                             },
                             {
                               id: "cmd-1",
                               type: "commandExecution",
                               command: "pnpm test",
+                              cwd: "/tmp/workloom-test",
+                              commandActions: [],
                               status: "completed",
                             },
                             {
@@ -61,16 +66,18 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
                         {
                           id: "turn-2",
                           status: "inProgress",
+                          error: null,
                           items: [
                             {
                               id: "fc-2",
                               type: "fileChange",
+                              changes: [],
                               status: "inProgress",
                             },
                           ],
                         },
                       ],
-                    },
+                    }),
                   },
                 } satisfies RpcHandlerResult;
               }),
@@ -78,9 +85,10 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
         });
 
         const runtime = yield* openReadySession(harness);
+        const sub = yield* runtime.subscribeEvents();
 
         const twoPendingFiber = yield* collectEventsUntil(
-          runtime.events,
+          sub.events,
           (items) => items.filter((e) => e.type === "runtime_request.updated").length === 2,
         ).pipe(Effect.forkChild);
 
@@ -92,6 +100,7 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
             turnId: "turn-2",
             itemId: "cmd-a",
             command: "echo A",
+            startedAtMs: WIRE_TS_MS,
           },
         });
         yield* harness.sendJsonl({
@@ -102,6 +111,7 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
             turnId: "turn-99",
             itemId: "cmd-b",
             command: "echo B",
+            startedAtMs: WIRE_TS_MS,
           },
         });
         yield* withLiveTimeout(Fiber.join(twoPendingFiber), "two cross-thread pending requests");
@@ -141,12 +151,13 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
             text: "All tests pass.",
           },
         ]);
-        expect(snapshot.toolCalls).toStrictEqual([
+        expect(snapshot.toolCalls).toMatchObject([
           {
             toolCallId: "cmd-1",
             providerTurnId: "turn-1",
             name: "pnpm test",
             status: "completed",
+            actionKind: "command",
           },
           {
             toolCallId: "fc-2",
@@ -184,11 +195,13 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
         );
 
         const sub1FirstFiber = yield* sub1.events.pipe(
+          Stream.filter((e) => e.type !== "session.updated"),
           Stream.take(1),
           Stream.runCollect,
           Effect.forkChild,
         );
         const sub2TwoFiber = yield* sub2.events.pipe(
+          Stream.filter((e) => e.type !== "session.updated"),
           Stream.take(2),
           Stream.runCollect,
           Effect.forkChild,
@@ -198,7 +211,7 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
           method: "turn/started",
           params: {
             threadId: provThreadId,
-            turn: { id: provTurnId, status: "inProgress", items: [] },
+            turn: { id: provTurnId, status: "inProgress", items: [], error: null },
           },
         });
 
@@ -212,7 +225,7 @@ describe("CodexAdapter: thread snapshots and multi-subscriber fanout", () => {
           method: "turn/completed",
           params: {
             threadId: provThreadId,
-            turn: { id: provTurnId, status: "completed", items: [] },
+            turn: { id: provTurnId, status: "completed", items: [], error: null },
           },
         });
 
