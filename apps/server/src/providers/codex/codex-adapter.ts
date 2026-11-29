@@ -74,7 +74,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsSteer: false,
   supportsRollback: false,
   supportsFork: false,
-  supportsModelSelection: false,
+  supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedRuntimeModes: [
@@ -1138,13 +1138,14 @@ const makeSessionRuntime = (options: {
       Effect.forkScoped,
     );
 
+    let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
     ) =>
       options.client
         .request("thread/start", {
           cwd: options.openInput.policy.cwd,
-          model: options.openInput.selection.model,
+          model: activeSelection.model,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -1160,7 +1161,7 @@ const makeSessionRuntime = (options: {
         .request("thread/resume", {
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
-          model: options.openInput.selection.model,
+          model: activeSelection.model,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -1172,7 +1173,9 @@ const makeSessionRuntime = (options: {
     let supportsTurnContext = true;
     const threadInstructions = new Map<string, string>();
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
-      const effort = selectionReasoningEffort(options.openInput.selection);
+      const effort = selectionReasoningEffort(activeSelection);
+      const tier = activeSelection.options?.find(option => option.id === "serviceTier")?.value;
+      const fast = activeSelection.options?.find(option => option.id === "fast")?.value;
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
@@ -1187,10 +1190,11 @@ const makeSessionRuntime = (options: {
           const send = (withContext: boolean) => options.client.request("turn/start", {
             threadId: input.providerThreadId,
             input: [{ type: "text", text: input.prompt }],
-            model: options.openInput.selection.model,
+            model: activeSelection.model,
             cwd: options.openInput.policy.cwd,
             approvalPolicy: options.policy.approvalPolicy,
             sandboxPolicy: options.policy.sandboxPolicy,
+            ...(typeof tier === "string" ? { serviceTier: tier } : typeof fast === "boolean" ? { serviceTier: fast ? "fast" : null } : {}),
             ...(effort === undefined ? {} : { effort }),
             ...(withContext ? { additionalContext: Object.fromEntries(blocks.map(block =>
               [block.key, { kind: "application" as const, value: block.text }],
@@ -1207,7 +1211,7 @@ const makeSessionRuntime = (options: {
                 threadId: input.providerThreadId,
                 developerInstructions: instructions,
                 cwd: options.openInput.policy.cwd,
-                model: options.openInput.selection.model,
+                model: activeSelection.model,
                 approvalPolicy: options.policy.approvalPolicy,
                 sandbox: options.policy.sandbox,
               }).pipe(
@@ -1273,6 +1277,7 @@ const makeSessionRuntime = (options: {
       events: sessionEvents.events,
       ensureThread,
       resumeThread,
+      applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
       interruptTurn,
       respondToRuntimeRequest: runtimeRequests.respond,
@@ -1297,7 +1302,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     ) {
       return Effect.succeed({ kind: "unchanged" });
     }
-    return Effect.succeed({ kind: "reopen-session" });
+    return Effect.succeed({ kind: input.current.instanceId === input.requested.instanceId ? "apply-in-place" : "reopen-session" });
   };
 
   const openSession: ProviderAdapter["openSession"] = (

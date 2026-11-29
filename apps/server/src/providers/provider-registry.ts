@@ -1,5 +1,5 @@
 import {
-  THREAD_RUNTIME_MODE,
+  normalizeModelSelection, THREAD_RUNTIME_MODE,
   type FirstExecutionContext, type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
   type SendCommandInput, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
@@ -57,7 +57,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
       const model = models.find(m => m.slug === configured?.model)
         ?? models.find(m => m.isDefault) ?? models[0];
       if (!model) return yield* Effect.fail(new Error("实例没有可用模型：" + instance.instanceId));
-      return configured?.model === model.slug ? configured : { instanceId: instance.instanceId, model: model.slug };
+      return normalizeModelSelection(configured?.model === model.slug ? configured : { instanceId: instance.instanceId, model: model.slug }, model);
     });
 
     return {
@@ -90,7 +90,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
               : typeof value === "boolean")) throw unavailable();
             seen.add(id);
           }
-          return { projectId: null, worktreeId: null, checkout: null, selection: requested, policy: await policyFor(instance) };
+          return { projectId: null, worktreeId: null, checkout: null, selection: normalizeModelSelection(requested, model), policy: await policyFor(instance) };
         }
         const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
         const instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")

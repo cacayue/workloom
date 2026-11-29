@@ -1,3 +1,5 @@
+import type { ModelSelection } from "./model-selection.ts";
+import type { ServerProviderModel } from "./server-provider.ts";
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
 
@@ -57,3 +59,21 @@ export const providerOptionSelectionsSchema = z.array(providerOptionSelectionSch
 export type ProviderOptionSelectionValue = DeepReadonly<z.infer<typeof providerOptionSelectionValueSchema>>;
 export type ProviderOptionSelection = DeepReadonly<z.infer<typeof providerOptionSelectionSchema>>;
 export type ProviderOptionSelections = DeepReadonly<z.infer<typeof providerOptionSelectionsSchema>>;
+
+export function normalizeModelSelection(selection: ModelSelection, model: ServerProviderModel | undefined): ModelSelection {
+  const options: ProviderOptionSelection[] = [];
+  for (const descriptor of model?.capabilities?.optionDescriptors ?? []) {
+    const chosen = selection.options?.find(option => option.id === descriptor.id)?.value;
+    const value = descriptor.type === "boolean"
+      ? typeof chosen === "boolean" ? chosen : descriptor.currentValue
+      : descriptor.options.find(choice => choice.id === chosen)?.id
+        ?? descriptor.options.find(choice => choice.isDefault)?.id
+        ?? descriptor.options.find(choice => choice.id === descriptor.currentValue)?.id;
+    if (value !== undefined) options.push({ id: descriptor.id, value });
+  }
+  return { instanceId: selection.instanceId, model: selection.model, ...(options.length && { options }) };
+}
+
+export function mergeModelOptionSelection(options: ProviderOptionSelections | undefined, id: string, value: ProviderOptionSelectionValue): ProviderOptionSelections {
+  return [...(options ?? []).filter(option => option.id !== id), { id, value }];
+}
