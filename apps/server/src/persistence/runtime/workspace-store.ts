@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
-import type { ThreadBinding, WorkspaceStore } from "../../runtime/runtime-ports.ts";
+import type { ThreadBinding } from "@workloom/contracts";
+import type { WorkspaceStore } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { projects, threads, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
@@ -56,6 +57,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       }).run().changes) throw new RuntimeError("WorktreeSlot:AlreadyRegistered");
       return slot;
     }),
+    resolveBinding: binding => withReadTx(db.$client, () => readWorkspaceBinding(db, binding)),
     readBinding: id => withReadTx(db.$client, () => {
       const { projectId, worktreeId } = getThread(id);
       return readWorkspaceBinding(db, projectId === null ? { projectId, worktreeId: null } : { projectId, worktreeId });

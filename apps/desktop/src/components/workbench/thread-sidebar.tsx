@@ -1,13 +1,15 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Input } from "@base-ui/react/input";
-import { Check, ChevronRight, GitBranch, ListFilter, Search, SquarePen, Undo2 } from "lucide-react";
+import { Check, ChevronRight, GitBranch, ListFilter, Search, SquarePen, Undo2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
+import { draftHasUserContent, type DraftSession } from "@/features/thread/draft-store";
 import { threadStatus, threadTitle, type ThreadContext, type useThreadIndex } from "@/features/thread/thread-index";
 import { cn } from "@/lib/cn";
 import { StatusDot } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
+import type { WorkbenchTabId } from "./use-thread-tabs";
 
 const relativeTime = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto", style: "narrow" });
 function formatTime(value: string) {
@@ -101,11 +103,13 @@ function Drawer({ name, count, alignCount = "left", defaultOpen, children }: {
   );
 }
 
-export function ThreadSidebar({ index, activeId, open, create, expanded, onSettle }: {
+export function ThreadSidebar({ index, activeId, open, drafts, openNew, onDiscard, expanded, onSettle }: {
   index: ReturnType<typeof useThreadIndex>;
-  activeId: string | null;
-  open: (id: string) => void;
-  create: () => void;
+  activeId: WorkbenchTabId | null;
+  open: (id: WorkbenchTabId) => void;
+  drafts: Readonly<Record<string, DraftSession>>;
+  openNew: (withProject: boolean) => void;
+  onDiscard: (id: string) => void;
   expanded: boolean;
   onSettle: (id: string) => void;
 }) {
@@ -126,7 +130,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded, onSettl
   }
 
   function card(thread: ThreadSummary) {
-    return <ThreadCard key={thread.id} thread={thread} context={index.contexts[thread.id]} active={thread.id === activeId} open={open}
+    return <ThreadCard key={thread.id} thread={thread} context={index.contexts[thread.id]} active={`thread:${thread.id}` === activeId} open={id => open(`thread:${id}`)}
       action={!thread.block && (
         <Tooltip content="收尾会话" side="right">
           <Button size="iconSm" aria-label="收尾会话" disabled={index.settlingIds.has(thread.id)}
@@ -142,7 +146,7 @@ export function ThreadSidebar({ index, activeId, open, create, expanded, onSettl
     const project = thread.projectId ? index.contexts[thread.id]?.projectName : undefined;
     return (
       <div key={thread.id} className="group relative">
-        <Button aria-current={thread.id === activeId ? "true" : undefined} title={title} onClick={() => open(thread.id)}
+        <Button aria-current={`thread:${thread.id}` === activeId ? "true" : undefined} title={title} onClick={() => open(`thread:${thread.id}`)}
           className="h-8 w-full justify-start px-2.5 pr-8 text-left font-normal aria-[current=true]:bg-active">
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}
@@ -168,8 +172,15 @@ export function ThreadSidebar({ index, activeId, open, create, expanded, onSettl
       else groups.set(project, [row]);
     }
   }
-  const noMatches = !!query && regular.length + working.length + settled.length === 0;
-  const empty = index.loading ? "正在读取对话…" : noMatches ? "无匹配对话" : index.rows.length === 0 ? "暂无对话" : null;
+  const visibleDrafts = Object.values(drafts).flatMap(draft => {
+    if (draft.phase !== "editing" || !draftHasUserContent(draft)) return [];
+    const title = draft.prompt.split(/\r\n?|[\n\u2028\u2029]/).find(line => /\S/.test(line))?.trim() ?? "";
+    const { projectId } = draft.binding;
+    const project = projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "通用对话";
+    return [title, project].some(value => value.toLowerCase().includes(query)) ? [{ draft, title, project }] : [];
+  });
+  const noMatches = !!query && visibleDrafts.length + regular.length + working.length + settled.length === 0;
+  const empty = index.loading ? "正在读取对话…" : noMatches ? "无匹配对话" : index.rows.length === 0 && visibleDrafts.length === 0 ? "暂无对话" : null;
 
   return (
     <aside
@@ -197,14 +208,32 @@ export function ThreadSidebar({ index, activeId, open, create, expanded, onSettl
             <ListFilter aria-hidden="true" />
           </Button>
         </Tooltip>
-        <Tooltip content="新建对话" shortcut="⌘N" side="bottom">
-          <Button size="iconSm" aria-label="新建对话" disabled={index.creating} onClick={create}>
+        <Tooltip content="新建对话 · Shift+点击沿用当前项目" shortcut="⌘N" side="bottom">
+          <Button size="iconSm" aria-label="新建对话" onClick={event => openNew(event.shiftKey)}>
             <SquarePen aria-hidden="true" />
           </Button>
         </Tooltip>
       </div>
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
         {index.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{index.error}</p>}
+        {visibleDrafts.length > 0 && <section className="space-y-0.5 border-b border-hairline pb-2" aria-labelledby="unsent-drafts">
+          <h2 id="unsent-drafts" className="px-2 py-1 text-[11px] font-medium text-secondary">未发送草稿</h2>
+          {visibleDrafts.map(({ draft, title, project }) => {
+            const id = `draft:${draft.id}` as const;
+            return <div key={id} className="group relative">
+              <Button aria-current={activeId === id ? "true" : undefined} title={title} onClick={() => open(id)}
+                className="grid h-auto w-full grid-cols-[minmax(0,1fr)] gap-0.5 rounded-md py-1.5 pr-8 pl-2.5 text-left font-normal aria-[current=true]:bg-active">
+                <span className="truncate text-[11px] text-secondary">{project}{draft.pending && " · 发送未确认"}</span>
+                <span className="truncate text-[12.5px] text-primary">{title}</span>
+              </Button>
+              {!draft.pending && <Tooltip content="丢弃草稿" side="right">
+                <Button size="iconSm" aria-label={`丢弃草稿：${title}`} className={cn(rowActionStyle, "top-1")} onClick={() => onDiscard(draft.id)}>
+                  <X aria-hidden="true" />
+                </Button>
+              </Tooltip>}
+            </div>;
+          })}
+        </section>}
         {groupByProject ? [...groups].map(([project, rows]) => (
           <section key={project} className="space-y-1 pb-2" aria-label={project}>
             <h2 className="truncate px-2 text-[11px] font-medium text-secondary">{rows[0] && index.contexts[rows[0].id]?.projectName}</h2>

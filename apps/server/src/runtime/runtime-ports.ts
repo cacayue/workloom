@@ -8,7 +8,9 @@ import type {
   ProviderThreadId,
   ProviderTurnId,
   Run,
-  Thread,
+  LaunchThreadBody,
+  LaunchThreadResult,
+  ThreadBinding,
   WorktreeSlot,
   AttemptNative,
   AttemptRelease,
@@ -32,7 +34,18 @@ import type {
   ThreadSummary,
 } from "@workloom/contracts";
 
+export type LaunchCommand = LaunchThreadBody & { readonly scope: string };
+type LaunchKey = Pick<LaunchCommand, "scope" | "commandId" | "threadId">;
+
 export interface SendCommandStore {
+  readonly replayLaunch: (key: LaunchKey, fingerprint: string) => LaunchThreadResult | null;
+  readonly acceptLaunch: (input: {
+    readonly command: LaunchCommand;
+    readonly payloadFingerprint: string;
+    readonly firstContext: FirstExecutionContext;
+    readonly checkedBinding: WorkspaceBinding;
+    readonly at: IsoDateTime;
+  }) => LaunchThreadResult;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
     readonly receipt: CommandReceipt;
     readonly payloadFingerprint: string;
@@ -119,7 +132,6 @@ export interface ReconciliationStore {
 }
 
 export interface RuntimeStores {
-  createThread: (title: string | null, at: IsoDateTime) => ThreadSummary;
   commands: SendCommandStore;
   execution: RuntimeExecutionStore;
   threads: ThreadReadStore;
@@ -130,7 +142,6 @@ export interface RuntimeStores {
 
 export const RuntimeStores = Context.Service<RuntimeStores>("RuntimeStores");
 
-export type ThreadBinding = Pick<Thread, "projectId" | "worktreeId">;
 export interface WorkspaceBinding {
   readonly binding: ThreadBinding;
   readonly project: Project | null;
@@ -143,6 +154,7 @@ export interface WorkspaceStore {
   readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
   readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
   readonly registerSlot: (input: Omit<WorktreeSlot, "id">) => WorktreeSlot;
+  readonly resolveBinding: (binding: ThreadBinding) => WorkspaceBinding;
   readonly readBinding: (threadId: ThreadId) => WorkspaceBinding;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;

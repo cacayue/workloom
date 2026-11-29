@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
-import type { AcceptSendResult, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
+import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
 function computeSendPayloadFingerprint({ threadId, prompt, selection }: SendCommandPayload): string {
-  const payload = [threadId, prompt];
+  return fingerprintCommand([threadId, prompt], selection);
+}
+
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined): string {
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");
@@ -17,9 +20,9 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 
 export function createSendMessageUseCase(deps: {
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  resolveFirstExecutionContext: (command: SendCommandInput) => FirstExecutionContext | Promise<FirstExecutionContext>;
+  resolveFirstExecutionContext: (command: SendCommandInput, checkout?: FirstExecutionContext["checkout"]) => FirstExecutionContext | Promise<FirstExecutionContext>;
   prepareWorkspace?: (threadId: ThreadId) => Promise<{ checkedBinding: WorkspaceBinding; checkout: FirstExecutionContext["checkout"] }>;
-  store: SendCommandStore;
+  store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
   return async (command: SendCommandInput): Promise<AcceptSendResult> => {
@@ -36,7 +39,7 @@ export function createSendMessageUseCase(deps: {
     try {
       const workspace = await deps.prepareWorkspace?.(command.threadId);
       checkedBinding = workspace?.checkedBinding;
-      firstContext = await deps.resolveFirstExecutionContext(command);
+      firstContext = await deps.resolveFirstExecutionContext(command, workspace?.checkout);
       const binding = checkedBinding?.binding;
       if (workspace?.checkout && binding && binding.projectId !== null) {
         firstContext = { ...firstContext, projectId: binding.projectId, worktreeId: binding.worktreeId, checkout: workspace.checkout,

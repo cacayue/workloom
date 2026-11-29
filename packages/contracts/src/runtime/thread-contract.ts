@@ -2,7 +2,9 @@ import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
 import { confirmReleaseBodySchema, confirmReleaseSuccessSchema, type ConfirmReleaseSuccess } from "./reconciliation.ts";
-import { acceptSendResultSchema, sendCommandBodySchema, type AcceptSendResult } from "./send-command.ts";
+import { modelSelectionSchema } from "../provider/model-selection.ts";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { acceptSendResultSchema, commandReceiptSchema, sendCommandBodySchema, type AcceptSendResult } from "./send-command.ts";
 import {
   threadChangesPageSchema,
   threadSnapshotWithHistorySchema,
@@ -38,9 +40,26 @@ const listInput = z.object({ query: z.object({
   settled: z.enum(["true", "false"]).exactOptional(),
   limit,
 }) });
-const createInput = z.object({ body: z.object({
-  title: z.string().regex(/\S/).nullable().exactOptional(),
-}).exactOptional() });
+const threadBindingBodySchema = z.union([
+  z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable() }),
+  z.object({ projectId: z.null(), worktreeId: z.null() }),
+]);
+const nonBlank = z.string().regex(/\S/);
+const launchBody = z.object({
+  commandId: nonBlank,
+  threadId: nonBlank,
+  binding: threadBindingBodySchema,
+  prompt: nonBlank,
+  selection: modelSelectionSchema.exactOptional(),
+});
+const launchInput = z.object({ body: launchBody });
+const launchResult = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema, thread: threadSummarySchema }),
+  z.object({ kind: z.literal("commandConflict") }),
+]);
+export type ThreadBinding = DeepReadonly<z.infer<typeof threadBindingBodySchema>>;
+export type LaunchThreadBody = DeepReadonly<z.infer<typeof launchBody>>;
+export type LaunchThreadResult = DeepReadonly<z.infer<typeof launchResult>>;
 const snapshotInput = z.object({ params, query: z.object({
   includeHistory: z.enum(["true", "false"]).exactOptional(),
 }) });
@@ -54,10 +73,7 @@ const releaseInput = z.object({
   body: confirmReleaseBodySchema,
 });
 
-const bindingInput = z.object({ params, body: z.union([
-  z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable() }),
-  z.object({ projectId: z.null(), worktreeId: z.null() }),
-]) });
+const bindingInput = z.object({ params, body: threadBindingBodySchema });
 const renameInput = z.object({ params, body: z.object({
   title: z.string().refine(value => {
     const title = value.trim();
@@ -76,7 +92,7 @@ const conflictProcedure = oc.errors(conflictErrors).route({ inputStructure: "det
 
 export const threadsContract: {
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
-  readonly create: ThreadProcedure<z.infer<typeof createInput>, ThreadSummary>;
+  readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
   readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult, ConflictErrors>;
@@ -88,7 +104,7 @@ export const threadsContract: {
   readonly release: ThreadProcedure<z.infer<typeof releaseInput>, ConfirmReleaseSuccess, ConflictErrors>;
 } = {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
-  create: threadProcedure.route({ method: "POST", path: "/api/threads" }).input(createInput).output(threadSummarySchema),
+  launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
   send: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),

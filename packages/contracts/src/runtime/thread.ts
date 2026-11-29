@@ -5,7 +5,7 @@ export type ThreadId = string;
 
 const threadFields = {
   id: z.string(),
-  title: z.string().nullable(),
+  title: z.string().min(1),
   settledAt: z.iso.datetime({ offset: true }).nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

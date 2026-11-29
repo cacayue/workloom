@@ -5,7 +5,7 @@ import {
   ArrowUp, Check, ChevronDown, ChevronUp, Folder, GitBranch, LoaderCircle, Paperclip, Shield, Square, Terminal,
 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import type { ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadSummary, WorktreeSlotView } from "@workloom/contracts";
+import type { ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { readyModels, slotLabel, usableSlot } from "./composer-options";
@@ -131,8 +131,8 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
 }
 
 export function UnifiedComposer({ thread, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, canSend, contextDisabled, sending, runState, stopping, onCancel, onSubmit, message, worktreeIssue, readOnly, inputRef }: {
-  thread: ThreadSummary | undefined;
+  prompt, onPrompt, canSend, contextDisabled, sending, inputLocked, runState, stopping, onCancel, onSubmit, message, worktreeIssue, readOnly, inputRef }: {
+  thread: ThreadBinding | undefined;
   projects: readonly Project[];
   project: Project | undefined;
   slots: readonly WorktreeSlotView[];
@@ -148,6 +148,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   canSend: boolean;
   contextDisabled: boolean;
   sending: boolean;
+  inputLocked: boolean;
   runState: "queued" | "running" | undefined;
   stopping: boolean;
   onCancel: () => void;
@@ -170,7 +171,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       <form aria-label="统一对话输入框" onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending}
+        <textarea ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -184,7 +185,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
             <Paperclip className="size-[15px]" aria-hidden="true" />
           </span>
           <div className="flex min-w-0 items-center gap-1.5">
-            <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending} loading={providersLoading} />
+            <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
             {runState ? (
               <Button type="button" variant="ink" size="icon" disabled={stopping || runState === "queued"}
                 className="size-7 rounded-full [&_svg]:size-3.5" aria-label={stopping ? "正在停止" : runState === "queued" ? "排队中" : "停止运行"}
