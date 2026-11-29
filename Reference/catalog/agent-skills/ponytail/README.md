@@ -3,12 +3,12 @@
 让 Agent 少写代码、一行解决问题的技能。
 
 - 上游：https://github.com/DietrichGebert/ponytail
-- 参考提交：`96608e078b2d5ea607c5c3b8b5a54d1c1fba6846`
-- 采集日期：2026-11-17
+- 参考提交：`ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/agent-skills/ponytail/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/DietrichGebert/ponytail/blob/96608e078b2d5ea607c5c3b8b5a54d1c1fba6846/README.md)。
+- 原文：[README.md](https://github.com/DietrichGebert/ponytail/blob/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/DietrichGebert/ponytail.git "Reference/agent-skills/ponytail"
-git -C "Reference/agent-skills/ponytail" checkout --detach 96608e078b2d5ea607c5c3b8b5a54d1c1fba6846
+git -C "Reference/agent-skills/ponytail" checkout --detach ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

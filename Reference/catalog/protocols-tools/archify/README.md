@@ -3,12 +3,12 @@
 把想法变成可交互可视化的架构与规划工具。
 
 - 上游：https://github.com/tt-a1i/archify
-- 参考提交：`a7ed6fd6657da90414831d1d42cf95987188750c`
-- 采集日期：2026-11-17
+- 参考提交：`b42e7d7fd769f47159b5894609b25201b4ce6064`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/protocols-tools/archify/`
 - README 来源：`README_ZH.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README_ZH.md](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/README_ZH.md)。
+- 原文：[README_ZH.md](https://github.com/tt-a1i/archify/blob/b42e7d7fd769f47159b5894609b25201b4ce6064/README_ZH.md)。
 - 许可：[NOTICE](upstream-NOTICE)、[LICENSE-MIT](upstream-LICENSE-MIT)、[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/tt-a1i/archify.git "Reference/protocols-tools/archify"
-git -C "Reference/protocols-tools/archify" checkout --detach a7ed6fd6657da90414831d1d42cf95987188750c
+git -C "Reference/protocols-tools/archify" checkout --detach b42e7d7fd769f47159b5894609b25201b4ce6064
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

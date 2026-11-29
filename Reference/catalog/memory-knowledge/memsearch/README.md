@@ -3,12 +3,12 @@
 面向编码 Agent 的跨平台语义记忆。
 
 - 上游：https://github.com/zilliztech/memsearch
-- 参考提交：`3e296a379cbd4605debde8571b2c7f61f27399a5`
-- 采集日期：2026-11-17
+- 参考提交：`9475691e75f8c166e7db032e335b2f748e48abcf`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/memory-knowledge/memsearch/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/zilliztech/memsearch/blob/3e296a379cbd4605debde8571b2c7f61f27399a5/README.md)。
+- 原文：[README.md](https://github.com/zilliztech/memsearch/blob/9475691e75f8c166e7db032e335b2f748e48abcf/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/zilliztech/memsearch.git "Reference/memory-knowledge/memsearch"
-git -C "Reference/memory-knowledge/memsearch" checkout --detach 3e296a379cbd4605debde8571b2c7f61f27399a5
+git -C "Reference/memory-knowledge/memsearch" checkout --detach 9475691e75f8c166e7db032e335b2f748e48abcf
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

@@ -57,7 +57,7 @@ Showcase](https://yjs-diagram.synergy.codes/).
 * [Evernote](https://evernote.com) Note-taking app :star2:
 * [Lessonspace](https://thelessonspace.com) Enterprise platform for virtual
   classrooms and online training :star2:
-* [Ellipsus](https://github.com/yjs/yjs/blob/ee37f0a0e23a7c3e14531bae335d439e54c743e6/ellipsus.com) - Collaborative writing app for storytelling etc.
+* [Ellipsus](https://github.com/yjs/yjs/blob/15b0a622be2523d5060f78c57c4f7dba6a5e7132/ellipsus.com) - Collaborative writing app for storytelling etc.
   Supports versioning, change attribution, and "blame". A solution for the whole
   publishing process (also selling) :star:
 * [Dynaboard](https://dynaboard.com/) Build web apps collaboratively. :star:
@@ -363,6 +363,13 @@ An architecture to relay end-to-end encrypted CRDTs over a central service.
   <dt><a href="https://github.com/yousefED/nostr-crdt">nostr-crdt</a></dt>
   <dd>
     Sync Yjs over <a href="https://github.com/nostr-protocol/">nostr</a>.
+  </dd>
+  <dt><a href="https://github.com/precisit/y-jsflow">y-jsflow</a></dt>
+  <dd>
+Syncs a Yjs document and awareness between browsers in a
+<a href="https://jsflow.com">jsflow</a> room over WebRTC. Updates go directly
+between peers, and through jsflow's relay only when a network blocks a direct
+link. A late joiner gets the document from one peer.
   </dd>
 </dl>
 
@@ -1399,7 +1406,7 @@ This [article](https://blog.kevinjahns.de/are-crdts-suitable-for-shared-editing/
 explains a simple optimization on the CRDT model and
 gives more insight about the performance characteristics in Yjs.
 More information about the specific implementation is available in
-[INTERNALS.md](https://github.com/yjs/yjs/blob/ee37f0a0e23a7c3e14531bae335d439e54c743e6/INTERNALS.md) and in
+[INTERNALS.md](https://github.com/yjs/yjs/blob/15b0a622be2523d5060f78c57c4f7dba6a5e7132/INTERNALS.md) and in
 [this walkthrough of the Yjs codebase](https://youtu.be/0l5XgnQ6rB4).
 
 CRDTs that are suitable for shared text editing suffer from the fact that they
@@ -1460,7 +1467,7 @@ errors](https://discuss.yjs.dev/t/lean-yjs-formally-proving-the-yjs-conflict-res
 
 ## License and Author
 
-Yjs and all related projects are [**MIT licensed**](https://github.com/yjs/yjs/blob/ee37f0a0e23a7c3e14531bae335d439e54c743e6/LICENSE).
+Yjs and all related projects are [**MIT licensed**](https://github.com/yjs/yjs/blob/15b0a622be2523d5060f78c57c4f7dba6a5e7132/LICENSE).
 
 Yjs is based on my research as a student at the [RWTH
 i5](http://dbis.rwth-aachen.de/). Now I am working on Yjs in my spare time.

@@ -3,12 +3,12 @@
 让人与 Agent 共用、互不抢控制权的浏览器。
 
 - 上游：https://github.com/citrolabs/ego-lite
-- 参考提交：`aecc5831fc5a9ea01a078b632185992a3a7ac448`
-- 采集日期：2026-11-17
+- 参考提交：`56589ea8b98fd3b17a5d2316bfd8ff7b803d3293`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/browser-computer/ego-lite/`
 - README 来源：`README.zh-CN.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.zh-CN.md](https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/README.zh-CN.md)。
+- 原文：[README.zh-CN.md](https://github.com/citrolabs/ego-lite/blob/56589ea8b98fd3b17a5d2316bfd8ff7b803d3293/README.zh-CN.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/citrolabs/ego-lite.git "Reference/browser-computer/ego-lite"
-git -C "Reference/browser-computer/ego-lite" checkout --detach aecc5831fc5a9ea01a078b632185992a3a7ac448
+git -C "Reference/browser-computer/ego-lite" checkout --detach 56589ea8b98fd3b17a5d2316bfd8ff7b803d3293
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

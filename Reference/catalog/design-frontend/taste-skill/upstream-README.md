@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/taste-skill-wordmark-dark.png" />
-    <img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/taste-skill-wordmark.png" alt="Taste Skill" width="340" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Leonxlnx/taste-skill/raw/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/taste-skill-wordmark-dark.png" />
+    <img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/taste-skill-wordmark.png" alt="Taste Skill" width="340" />
   </picture>
 </p>
 
@@ -10,16 +10,16 @@
   &nbsp;
   <a href="https://tastecode.dev" title="Visit tastecode.dev"><img src="https://img.shields.io/badge/new-TasteCode-ff6b00?style=flat" alt="New: TasteCode" /></a>
   &nbsp;
-  <a href="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/LICENSE"><img src="https://img.shields.io/badge/license-MIT-24292f?style=flat&amp;logo=github&amp;logoColor=white" alt="MIT License" /></a>
+  <a href="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/LICENSE"><img src="https://img.shields.io/badge/license-MIT-24292f?style=flat&amp;logo=github&amp;logoColor=white" alt="MIT License" /></a>
   &nbsp;
-  <a href="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-view-24292f?style=flat" alt="Changelog" /></a>
+  <a href="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-view-24292f?style=flat" alt="Changelog" /></a>
 </p>
 
 <p align="center">
   <a href="https://tastecode.dev">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/readme-tastecode-dark.webp" />
-      <img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/readme-tastecode.webp" alt="TasteCode is here. Taste Skill as a desktop app, with a design agent built in. Free and open source. Download at tastecode.dev" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Leonxlnx/taste-skill/raw/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/readme-tastecode-dark.webp" />
+      <img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/readme-tastecode.webp" alt="TasteCode is here. Taste Skill as a desktop app, with a design agent built in. Free and open source. Download at tastecode.dev" width="100%" />
     </picture>
   </a>
 </p>
@@ -29,8 +29,16 @@
 <table align="center">
   <tr>
     <td align="center" width="104">
+      <a href="https://serpapi.com/?utm_source=tasteskill">
+        <img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/serpapi-icon.svg" alt="SerpApi" width="72" height="72" />
+      </a>
+    </td>
+    <td><a href="https://serpapi.com/?utm_source=tasteskill"><strong>SerpApi</strong></a> · SerpApi is the world's leading provider of search data, pioneering APIs that turn search engine results into structured, developer-ready information.</td>
+  </tr>
+  <tr>
+    <td align="center" width="104">
       <a href="https://interfaces.dev/?utm_source=tasteskill&utm_medium=sponsorship">
-        <img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/sponsors/interfaces-dev-icon.webp" alt="Interfaces" width="52" height="52" />
+        <img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/interfaces-dev-icon.webp" alt="Interfaces" width="52" height="52" />
       </a>
     </td>
     <td><sub><a href="https://interfaces.dev/?utm_source=tasteskill&utm_medium=sponsorship"><strong>interfaces.dev</strong></a> · A design engineering magazine by <a href="https://github.com/jakubkrehel"><strong>Jakub Krehel</strong></a></sub></td>
@@ -39,24 +47,29 @@
     <td align="center" width="104">
       <a href="https://reactbits.dev">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/sponsors/reactbits-icon-dark.svg" />
-          <img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/sponsors/reactbits-icon-light.svg" alt="React Bits" width="52" height="52" />
+          <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Leonxlnx/taste-skill/raw/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/reactbits-icon-dark.svg" />
+          <img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/reactbits-icon-light.svg" alt="React Bits" width="52" height="52" />
         </picture>
       </a>
     </td>
     <td><sub><a href="https://reactbits.dev"><strong>React Bits</strong></a> · animated React components for creative interfaces</sub></td>
   </tr>
   <tr>
-    <td align="center" width="104"><a href="https://img.ly/"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/sponsors/imgly-logo.svg" alt="IMG.LY" width="52" height="52" /></a></td>
+    <td align="center" width="104"><a href="https://img.ly/"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/imgly-logo.svg" alt="IMG.LY" width="52" height="52" /></a></td>
     <td><sub><a href="https://img.ly/"><strong>IMG.LY</strong></a> · CreativeEditor SDK</sub></td>
   </tr>
   <tr>
-    <td align="center" width="104"><a href="https://www.sent.dm"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/sponsors/sentdm.png" alt="Sent.dm" width="52" height="52" /></a></td>
+    <td align="center" width="104"><a href="https://www.sent.dm"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/sentdm.png" alt="Sent.dm" width="52" height="52" /></a></td>
     <td><sub><a href="https://www.sent.dm"><strong>Sent.dm</strong></a> · messaging APIs for SMS, WhatsApp, and RCS</sub></td>
+  </tr>
+  <!-- sponsor: BrandPush.co (GitHub: vfrago) · started 2026-11-24 · paid through ~2026-12-24 (first paid month) · do not auto-extend -->
+  <tr>
+    <td align="center" width="104"><a href="https://www.brandpush.co/?utm_source=tasteskill&utm_medium=sponsor"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/brandpush-icon.svg" alt="BrandPush.co" width="52" height="52" /></a></td>
+    <td><sub><a href="https://www.brandpush.co/?utm_source=tasteskill&utm_medium=sponsor"><strong>BrandPush.co</strong></a> · Launching what you built? Get it published on news sites ChatGPT and Google cite.</sub></td>
   </tr>
 </table>
 
-<p align="center"><sub><a href="https://github.com/sponsors/Leonxlnx">Become a sponsor</a></sub></p>
+<p align="center"><sub>Want to sponsor? Send an inquiry to <a href="mailto:leon@tasteskill.dev">leon@tasteskill.dev</a></sub></p>
 
 **Taste Skill** (`tasteskill 2.5.1`) is an Agent Skill that makes coding agents build professional company websites at the `figma.com` and `x.ai` level instead of assembling a generic landing page. Every build uses plain copy, one design system, one section per screen, equal left and right edges, real photographs (licensed stand-ins when the client has none), real brand icons and real product UI, a hero entrance and one or two dealt moments on every page, quiet micro-interactions, and shader effects and scroll scenes kept strictly for tech, gaming and software pages, all verified in a real browser by a checker and a finish gate that enforce the rules.
 
@@ -64,16 +77,16 @@ Pages built from a single brief in earlier v2 runs:
 
 <table>
   <tr>
-    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/examples/v2/coffee-storefront.webp" alt="Coffee shop page with a drawn storefront as its hero" /></td>
-    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/examples/v2/night-dates.webp" alt="Techno night page with its dates set into an archive photograph" /></td>
+    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/examples/v2/coffee-storefront.webp" alt="Coffee shop page with a drawn storefront as its hero" /></td>
+    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/examples/v2/night-dates.webp" alt="Techno night page with its dates set into an archive photograph" /></td>
   </tr>
   <tr>
-    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/examples/v2/coffee-roast.webp" alt="Coffee shop page section showing the roast in four photographs" /></td>
-    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/examples/v2/coffee-questions.webp" alt="Coffee shop page questions as stacked index cards" /></td>
+    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/examples/v2/coffee-roast.webp" alt="Coffee shop page section showing the roast in four photographs" /></td>
+    <td width="50%"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/examples/v2/coffee-questions.webp" alt="Coffee shop page questions as stacked index cards" /></td>
   </tr>
 </table>
 
-The photographs are real, found in open archives and credited by the skill ([credits](https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/examples/v2/CREDITS.md)). Watch the [launch film](https://github.com/Leonxlnx/taste-skill/releases/tag/v2.0.0).
+The photographs are real, found in open archives and credited by the skill ([credits](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/examples/v2/CREDITS.md)). Watch the [launch film](https://github.com/Leonxlnx/taste-skill/releases/tag/v2.0.0).
 
 ## Install
 
@@ -130,7 +143,7 @@ Use it by asking your agent to build or redesign a company site; the agent loads
 4. **Keep effects for tech and gaming pages.** Shader grounds (`scripts/effects.mjs`), scroll scenes (`assets/scenes/`) and procedural 3D prints (`assets/objects/`) are dealt only on `software`, `tech` and `gaming` pages within a four-context WebGL cap, with static fallbacks for phones and reduced motion. Every page gets a hero entrance and one or two moments from `scripts/moments.mjs`; cafes, hotels, shops, studios and services get only the photo- and type-led ones, and zero WebGL.
 5. **Check in a real browser over HTTP.** `scripts/consistency.mjs`, `assets/layout/check.mjs`, `scripts/perf.mjs` and `scripts/shoot.mjs` render the built page in headless Chrome across `1440`, `1024`, `768` and `390`, catching empty visuals, broken shaders, contrast drops, misaligned columns, section-height drift, placeholder text, invented street numbers and slow-network image gaps before the build ships. `scripts/gate.mjs` then holds the finish until no fixable FAIL is left, three rounds at most.
 
-Details of what changed from `2.1.x` are in the [changelog](https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/CHANGELOG.md).
+Details of what changed from `2.1.x` are in the [changelog](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/CHANGELOG.md).
 
 ## The tools
 
@@ -190,12 +203,12 @@ If Taste Skill helps you, consider sponsoring:
 
 <table align="center">
   <tr>
-    <td align="center" width="104"><a href="https://www.kimi.com"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/sponsors/kimi-icon.png" alt="Kimi" width="52" height="52" /></a></td>
+    <td align="center" width="104"><a href="https://www.kimi.com"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/kimi-icon.png" alt="Kimi" width="52" height="52" /></a></td>
     <td><a href="https://www.kimi.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://kimi-file.moonshot.cn/prod-chat-kimi/kfs/4/1/2026-06-05/1d8h69mt3v89kkekg24gg" /><img alt="Kimi Open Source Friends" src="https://kimi-file.moonshot.cn/prod-chat-kimi/kfs/4/1/2026-06-05/1d8h69fudcmosb3pipls0" height="42" /></picture></a><br /><sub><a href="https://platform.kimi.ai?track_id=track-20f0d64bcaba419bb425a3e8c306f65d&aff=taste-skill"><strong>Get a Kimi API key</strong></a>: taste-skill users get 10% bonus API credits on their first purchase.</sub></td>
   </tr>
   <tr>
-    <td align="center" width="104"><a href="https://vercel.com/open-source-program"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/sponsors/vercel-logo.svg" alt="Vercel" width="52" height="52" /></a></td>
-    <td><a href="https://vercel.com/open-source-program"><img src="https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets/vercel-oss-program-badge.svg" alt="Vercel Open Source Program" height="28" /></a></td>
+    <td align="center" width="104"><a href="https://vercel.com/open-source-program"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/sponsors/vercel-logo.svg" alt="Vercel" width="52" height="52" /></a></td>
+    <td><a href="https://vercel.com/open-source-program"><img src="https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/assets/vercel-oss-program-badge.svg" alt="Vercel Open Source Program" height="28" /></a></td>
   </tr>
 </table>
 
@@ -225,6 +238,7 @@ If Taste Skill helps you, consider sponsoring:
 <a href="https://github.com/AnthonyLiuVa"><img src="https://github.com/AnthonyLiuVa.png" width="40" height="40" style="border-radius:50%" alt="AnthonyLiuVa" title="AnthonyLiuVa" /></a>
 <a href="https://github.com/Wolfy18"><img src="https://github.com/Wolfy18.png" width="40" height="40" style="border-radius:50%" alt="Wolfy18" title="Wolfy18" /></a>
 <a href="https://github.com/Gigslol"><img src="https://github.com/Gigslol.png" width="40" height="40" style="border-radius:50%" alt="Gigslol" title="Gigslol" /></a>
+<a href="https://github.com/moritz-mode"><img src="https://github.com/moritz-mode.png" width="40" height="40" style="border-radius:50%" alt="moritz-mode" title="moritz-mode" /></a>
 </p>
 
 <p align="center">
@@ -243,4 +257,4 @@ If Taste Skill helps you, consider sponsoring:
 
 ## License
 
-[MIT License](https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/LICENSE) · Copyright (c) 2026 Leonxlnx
+[MIT License](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/LICENSE) · Copyright (c) 2026 Leonxlnx

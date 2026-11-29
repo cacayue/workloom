@@ -1,20 +1,21 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 73 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 79 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-11-20。
+更新日期：2026-11-29。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 8 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 31 | Agent 技能及其按需查阅的上游工程资料 |
-| 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 8 | 跨会话记忆、笔记与个人知识库 |
+| Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 10 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 32 | Agent 技能及其按需查阅的上游工程资料 |
+| 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 9 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 6 | 设计工具、设计系统与前端审美约束 |
 | 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 9 | 协议标准、架构可视化与项目协作工具 |
 | Yjs 协作编辑 | [`Yjs/`](Yjs/) | 5 | 协作数据、编辑器绑定、持久化与应用参考 |
+| 后端框架 | [`backend/`](backend/) | 2 | .NET Web 与企业应用框架 |
 | 独立参考项目 | [`./`](./) | 1 | 保留原路径的独立项目 |
 
 ## Yjs 协作编辑（5）
@@ -29,7 +30,7 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时与客户端（8）
+## Agent 运行时与客户端（10）
 
 运行、编排、接入编码 Agent 的宿主程序与客户端。
 
@@ -43,8 +44,10 @@
 | [orca](agent-runtimes/orca/) | 支持工作树隔离、结构化聊天和终端会话的编码 Agent 工作台 | [stablyai/orca](https://github.com/stablyai/orca) | [参考说明](catalog/agent-runtimes/orca/README.md) | [AGENTS.md](agent-runtimes/orca/AGENTS.md) |
 | [pi](agent-runtimes/pi/) | 极简可扩展的 Agent harness，用扩展与技能定制 | [earendil-works/pi](https://github.com/earendil-works/pi) | [参考说明](catalog/agent-runtimes/pi/README.md) | [AGENTS.md](agent-runtimes/pi/AGENTS.md) |
 | [t3code](agent-runtimes/t3code/) | 在本机运行编码 Agent 的统一界面，可跨设备审批 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | [参考说明](catalog/agent-runtimes/t3code/README.md) | [AGENTS.md](agent-runtimes/t3code/AGENTS.md) |
+| [dsh-superagent-prototype](agent-runtimes/dsh-superagent-prototype/) | 面向单个 GitHub 仓库、基于 DeepSeek Harness 的主动编码研究原型 | [deepseek-ai/dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) | [参考说明](catalog/agent-runtimes/dsh-superagent-prototype/README.md) | — |
+| [multica](agent-runtimes/multica/) | 通过看板向编码 Agent 分派任务并跟踪执行的协作工作区 | [multica-ai/multica](https://github.com/multica-ai/multica) | [参考说明](catalog/agent-runtimes/multica/README.md) | [AGENTS.md](agent-runtimes/multica/AGENTS.md) |
 
-## 编码技能与方法论（31）
+## 编码技能与方法论（32）
 
 Agent 技能及其按需查阅的上游工程资料。
 
@@ -81,8 +84,9 @@ Agent 技能及其按需查阅的上游工程资料。
 | [playwright-cli](agent-skills/playwright-cli/) | Playwright 浏览器操作技能 | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | [参考说明](catalog/agent-skills/playwright-cli/README.md) | [AGENTS.md](agent-skills/playwright-cli/AGENTS.md) |
 | [react-docs](agent-skills/react-docs/) | React 官方文档与交互范例 | [reactjs/react.dev](https://github.com/reactjs/react.dev) | [参考说明](catalog/agent-skills/react-docs/README.md) | — |
 | [modern-web-guidance-src](agent-skills/modern-web-guidance-src/) | 现代 Web 平台指南的生成与维护来源 | [GoogleChrome/modern-web-guidance-src](https://github.com/GoogleChrome/modern-web-guidance-src) | [参考说明](catalog/agent-skills/modern-web-guidance-src/README.md) | [AGENTS.md](agent-skills/modern-web-guidance-src/AGENTS.md) |
+| [pstack](agent-skills/pstack/) | Cursor pstack 工程技能与工作流的独立镜像 | [backnotprop/pstack](https://github.com/backnotprop/pstack) | [参考说明](catalog/agent-skills/pstack/README.md) | — |
 
-## 记忆与知识管理（8）
+## 记忆与知识管理（9）
 
 跨会话记忆、笔记与个人知识库。
 
@@ -96,6 +100,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [memsearch](memory-knowledge/memsearch/) | 面向编码 Agent 的跨平台语义记忆 | [zilliztech/memsearch](https://github.com/zilliztech/memsearch) | [参考说明](catalog/memory-knowledge/memsearch/README.md) | — |
 | [obsidian-releases](memory-knowledge/obsidian-releases/) | Obsidian 公开发布与社区插件、主题目录，不含源码 | [obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases) | [参考说明](catalog/memory-knowledge/obsidian-releases/README.md) | — |
 | [TencentDB-Agent-Memory](memory-knowledge/TencentDB-Agent-Memory/) | 腾讯云 Agent 记忆服务，多 Agent 共享 Memory Server | [TencentCloud/TencentDB-Agent-Memory](https://github.com/TencentCloud/TencentDB-Agent-Memory) | [参考说明](catalog/memory-knowledge/TencentDB-Agent-Memory/README.md) | — |
+| [logseq](memory-knowledge/logseq/) | 注重隐私的知识管理与协作笔记工具 | [logseq/logseq](https://github.com/logseq/logseq) | [参考说明](catalog/memory-knowledge/logseq/README.md) | [AGENTS.md](memory-knowledge/logseq/AGENTS.md) |
 
 ## 浏览器与计算机操作（5）
 
@@ -138,6 +143,13 @@ Agent 技能及其按需查阅的上游工程资料。
 | [magpie](protocols-tools/magpie/) | 菜单栏工具，为所有 Agent 统一模型网关与账号切换 | [yetone/magpie](https://github.com/yetone/magpie) | [参考说明](catalog/protocols-tools/magpie/README.md) | [AGENTS.md](protocols-tools/magpie/AGENTS.md) |
 | [plane](protocols-tools/plane/) | 开源项目管理工具，跟踪 issue、周期与路线图 | [makeplane/plane](https://github.com/makeplane/plane) | [参考说明](catalog/protocols-tools/plane/README.md) | [AGENTS.md](protocols-tools/plane/AGENTS.md) |
 
+## 后端框架（2）
+
+| 项目目录 | 描述 | GitHub | 说明 | 规则 |
+| --- | --- | --- | --- | --- |
+| [abp](backend/abp/) | 在 ASP.NET Core 上构建模块化企业应用的 .NET 框架 | [abpframework/abp](https://github.com/abpframework/abp) | [参考说明](catalog/backend/abp/README.md) | — |
+| [aspnetcore](backend/aspnetcore/) | 用于构建 Web 应用、API 和实时服务的跨平台 .NET 框架 | [dotnet/aspnetcore](https://github.com/dotnet/aspnetcore) | [参考说明](catalog/backend/aspnetcore/README.md) | — |
+
 ## 独立参考项目（1）
 
 保留原路径。openpencil 与 open-pencil 是不同上游项目。
@@ -145,6 +157,10 @@ Agent 技能及其按需查阅的上游工程资料。
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
 | [openpencil](openpencil/) | 支持多 Agent 协作的 AI 原生矢量设计工具 | [ZSeven-W/openpencil](https://github.com/ZSeven-W/openpencil) | [参考说明](catalog/standalone/openpencil/README.md) | [AGENTS.md](openpencil/AGENTS.md) |
+
+## 研究资料
+
+`SourceDOC/` 保存研究笔记、工程架构说明和来源包，不计入源码项目总数。
 
 ## 阅读与恢复
 

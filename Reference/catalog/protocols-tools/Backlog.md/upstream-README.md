@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/backlog-logo.png" alt="Backlog.md logo" width="120">
+  <img src="https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/backlog-logo.png" alt="Backlog.md logo" width="120">
 </p>
 
 <h1 align="center">Backlog.md</h1>
@@ -17,7 +17,7 @@
 <code>npm i -g backlog.md</code>
 </p>
 
-![Backlog demo GIF using: backlog board](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/backlog-v1.40.gif)
+![Backlog demo GIF using: backlog board](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/backlog-v1.40.gif)
 
 
 ---
@@ -46,7 +46,7 @@ Afterwards, the completed tasks remain in Git as a permanent record of what was 
 legible to you, your team, and the next agent.
 
 **Dogfooded:** nearly all of Backlog.md's own code is written by AI agents working through
-Backlog.md itself. The full task ledger lives in this repo's [backlog folder](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/backlog/tasks).
+Backlog.md itself. The full task ledger lives in this repo's [backlog folder](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/backlog/tasks).
 
 📺 **See it in action:** [Devoxx Belgium 2025](https://www.youtube.com/watch?v=LSoDQU_9MMA) · [AI Engineer Code Summit 2025](https://www.youtube.com/watch?v=zMXKhhwiCIc)
 
@@ -73,7 +73,7 @@ Backlog.md itself. The full task ledger lives in this repo's [backlog folder](ht
 
 ---
 
-## <img src="https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/5-minute-tour-256.png" alt="Getting started" width="28" height="28" align="center"> Getting started
+## <img src="https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/5-minute-tour-256.png" alt="Getting started" width="28" height="28" align="center"> Getting started
 
 ```bash
 # Install
@@ -121,6 +121,8 @@ The init wizard will ask how you want to connect AI tools:
 For Cursor with CLI instructions, select AGENTS.md or pass `--agent-instructions cursor`; both use the same AGENTS.md target. Backlog.md preserves existing AGENTS.md content and does not migrate or remove unrelated user-managed `.cursor/rules` files.
 
 Everything is stored as human-readable Markdown in a project-local backlog folder such as `backlog/`, `.backlog/`, or a custom project-relative path configured through `backlog.config.yml` (e.g. `backlog_directory: my-backlog`). Task IDs use a configurable prefix (`backlog init --task-prefix`): the default produces `TASK-1`-style IDs, while this repository uses `back`, so examples below show `BACK-1`-style IDs. Git is optional: `backlog init --no-git` creates a filesystem-only project.
+
+Backlog.md reads record metadata as YAML between `---` lines at the top of each Markdown file. If an existing file declares a different header format, convert its metadata to YAML before opening it with Backlog.md.
 
 > [!TIP]
 > **Want an architecture diagram of your repo, kept up to date automatically?** See the [Backlog.md + Groma.md integration](#groma-md) below.
@@ -185,7 +187,7 @@ You can switch between AI-assisted and manual workflows at any time; both operat
 
 Read commands support stable, versioned JSON for scripts and integrations. Use `--json` with `task list`, `task view`, the `task <id>` shorthand, `draft list`, `decision list`, and `search`. JSON mode is noninteractive and keeps successful stdout machine-readable. Add `--watch` to `task list --json` for an initial full list followed by changed full replacements, using the exact same JSON format. Read successive complete JSON values; each response replaces the previous list.
 
-**Learn more:** [CLI reference](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/CLI-INSTRUCTIONS.md) | [Advanced configuration](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/ADVANCED-CONFIG.md)
+**Learn more:** [CLI reference](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/CLI-INSTRUCTIONS.md) | [Advanced configuration](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/ADVANCED-CONFIG.md)
 
 ---
 
@@ -199,8 +201,8 @@ to your code as an [Open Knowledge Format 0.2](https://github.com/GoogleCloudPla
 bundle. It reads your Backlog.md tasks, so the two work well together:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/groma-map-dark.webp">
-  <img src="https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/groma-map-light.webp" alt="Backlog.md's own architecture in Groma.md: Backlog.md tasks pinned to the components they touch, with one task selected and its acceptance criteria open" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/MrLesk/Backlog.md/raw/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/groma-map-dark.webp">
+  <img src="https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/groma-map-light.webp" alt="Backlog.md's own architecture in Groma.md: Backlog.md tasks pinned to the components they touch, with one task selected and its acceptance criteria open" width="100%">
 </picture>
 
 * 📍 **Tasks on the map** -- every task is pinned to the components it touches, so you see where the work lands in your system, not only in a list
@@ -230,7 +232,7 @@ showing what it changes in the architecture.
 
 ---
 
-## <img src="https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/web-interface-256.png" alt="Web Interface" width="28" height="28" align="center"> Web Interface
+## <img src="https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/web-interface-256.png" alt="Web Interface" width="28" height="28" align="center"> Web Interface
 
 Launch a web interface for visual task management on the local machine. By default, the server listens on `127.0.0.1` and is not
 reachable from other devices on the LAN or VPN:
@@ -256,9 +258,29 @@ backlog browser --no-open
 - Task archiving with confirmation dialogs
 - Seamless CLI integration - all changes sync with markdown files
 
-![Web Interface Screenshot](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/web.jpeg)
+![Web Interface Screenshot](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/web.jpeg)
 
-To keep the Web UI running as an auto-starting local service, see [Running Backlog.md as a Service](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/backlog/docs/doc-003%20-%20Running-Backlog-Browser-as-a-Service.md).
+To keep the Web UI running as an auto-starting local service, see [Running Backlog.md as a Service](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/backlog/docs/doc-003%20-%20Running-Backlog-Browser-as-a-Service.md).
+
+### Publish a read-only snapshot
+
+```bash
+backlog browser export public/backlog
+backlog browser export public/backlog --tasks --docs
+backlog browser export public/backlog --tasks --decisions
+backlog browser export public/backlog --decisions
+```
+
+Publish the generated directory with a static host such as GitHub Pages or GitLab Pages. With no flags, the export includes
+tasks, documents, decisions, and milestones from the current checkout. Pass any combination of `--tasks`, `--docs`,
+`--decisions`, and `--milestones` to publish only those sections. The board, task list, and statistics are part of
+`--tasks`. Sections you leave out are absent from the saved data, sidebar, and search.
+
+The export includes project assets linked from the published records. It skips drafts and archived records. When a
+published task depends on an archived task, the export keeps that dependency’s ID and status.
+
+Anyone with access to the site can read the published records, including task plans, notes, and comments.
+Check the output before sharing it. To update the snapshot, run the command again and publish the new files.
 
 ---
 
@@ -348,9 +370,9 @@ Use `/mcp` command in your AI tool (Claude Code, Codex, Kiro) to verify if the c
 
 ---
 
-## <img src="https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/cli-reference-256.png" alt="CLI Reference" width="28" height="28" align="center"> CLI reference
+## <img src="https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/cli-reference-256.png" alt="CLI Reference" width="28" height="28" align="center"> CLI reference
 
-Full command reference covering task management, search, board, docs, decisions, and more: **[CLI-INSTRUCTIONS.md](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/CLI-INSTRUCTIONS.md)**
+Full command reference covering task management, search, board, docs, decisions, and more: **[CLI-INSTRUCTIONS.md](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/CLI-INSTRUCTIONS.md)**
 
 Quick examples: `backlog`, `backlog instructions`, `backlog task create`, `backlog task list`, `backlog task edit`, `backlog milestone add`, `backlog milestone rename`, `backlog milestone remove`, `backlog search`, `backlog board`, `backlog browser`.
 
@@ -358,7 +380,7 @@ Full help: `backlog --help`
 
 ---
 
-## <img src="https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/.github/configuration-256.png" alt="Configuration" width="28" height="28" align="center"> Configuration
+## <img src="https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/.github/configuration-256.png" alt="Configuration" width="28" height="28" align="center"> Configuration
 
 Backlog.md works with zero configuration. Settings merge from CLI flags, then the project config file (`backlog.config.yml` when present, otherwise `backlog/config.yml` or `.backlog/config.yml`), then built‑in defaults.
 
@@ -381,7 +403,7 @@ When a project uses root config discovery, edit `backlog.config.yml` instead of 
 
 These items are added to every new task by default. You can add more on create with `--dod`, or disable defaults per task with `--no-dod-defaults`.
 
-For the full configuration reference (all options, default values, commands, and detailed notes), see **[ADVANCED-CONFIG.md](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/ADVANCED-CONFIG.md)**.
+For the full configuration reference (all options, default values, commands, and detailed notes), see **[ADVANCED-CONFIG.md](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/ADVANCED-CONFIG.md)**.
 
 ---
 
@@ -433,4 +455,4 @@ Watch Backlog.md in action:
 
 ## License
 
-Backlog.md is released under the **MIT License**: do anything, just give credit. See [LICENSE](https://github.com/MrLesk/Backlog.md/blob/373a16dd02a9685e9afaed9f82101d488d4f2d0a/LICENSE).
+Backlog.md is released under the **MIT License**: do anything, just give credit. See [LICENSE](https://github.com/MrLesk/Backlog.md/blob/92be610a15999140ce34ca5d584aa4e78f73a9f3/LICENSE).

@@ -3,12 +3,12 @@
 开源设计编辑器，支持 .fig/.pen 与可编程 SDK。
 
 - 上游：https://github.com/open-pencil/open-pencil
-- 参考提交：`eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41`
-- 采集日期：2026-11-17
+- 参考提交：`eb1fca189ae9291b6e7869bda21d490b44feb6f9`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/design-frontend/open-pencil/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/README.md)。
+- 原文：[README.md](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/open-pencil/open-pencil.git "Reference/design-frontend/open-pencil"
-git -C "Reference/design-frontend/open-pencil" checkout --detach eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41
+git -C "Reference/design-frontend/open-pencil" checkout --detach eb1fca189ae9291b6e7869bda21d490b44feb6f9
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

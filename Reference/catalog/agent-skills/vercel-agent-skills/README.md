@@ -3,12 +3,12 @@
 Vercel 官方 Agent Skills 集合。
 
 - 上游：https://github.com/vercel-labs/agent-skills
-- 参考提交：`1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62`
-- 采集日期：2026-11-17
+- 参考提交：`5a37a6329fbad3666c3207392a6a7c0110e92efb`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/agent-skills/vercel-agent-skills/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/vercel-labs/agent-skills/blob/1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62/README.md)。
+- 原文：[README.md](https://github.com/vercel-labs/agent-skills/blob/5a37a6329fbad3666c3207392a6a7c0110e92efb/README.md)。
 - 许可：顶层未发现许可文件；再分发前需要核实许可。
 
 ## 使用方式
@@ -21,7 +21,7 @@ Vercel 官方 Agent Skills 集合。
 
 ```bash
 git clone -- https://github.com/vercel-labs/agent-skills.git "Reference/agent-skills/vercel-agent-skills"
-git -C "Reference/agent-skills/vercel-agent-skills" checkout --detach 1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62
+git -C "Reference/agent-skills/vercel-agent-skills" checkout --detach 5a37a6329fbad3666c3207392a6a7c0110e92efb
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

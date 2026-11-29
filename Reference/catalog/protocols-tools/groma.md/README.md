@@ -3,12 +3,12 @@
 把仓库扫描成可维护的 C4 架构地图，以 Markdown 存入 Git。
 
 - 上游：https://github.com/MrLesk/groma.md
-- 参考提交：`587a806ef1cdf61b5d8e2e6400dd4f6888fe4065`
-- 采集日期：2026-11-17
+- 参考提交：`ac69bf5bc507fe1f42c2590a662d23e421051895`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/protocols-tools/groma.md/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/MrLesk/groma.md/blob/587a806ef1cdf61b5d8e2e6400dd4f6888fe4065/README.md)。
+- 原文：[README.md](https://github.com/MrLesk/groma.md/blob/ac69bf5bc507fe1f42c2590a662d23e421051895/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/MrLesk/groma.md.git "Reference/protocols-tools/groma.md"
-git -C "Reference/protocols-tools/groma.md" checkout --detach 587a806ef1cdf61b5d8e2e6400dd4f6888fe4065
+git -C "Reference/protocols-tools/groma.md" checkout --detach ac69bf5bc507fe1f42c2590a662d23e421051895
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

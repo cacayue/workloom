@@ -3,12 +3,12 @@
 为编码 Agent 提供跨会话持久记忆。
 
 - 上游：https://github.com/thedotmack/claude-mem
-- 参考提交：`82d3602e2e43503ffd39c180b2af5f7521fc457b`
-- 采集日期：2026-11-17
+- 参考提交：`ad682a38da4cdbd2076451f595adc7db512a626c`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/memory-knowledge/claude-mem/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/thedotmack/claude-mem/blob/82d3602e2e43503ffd39c180b2af5f7521fc457b/README.md)。
+- 原文：[README.md](https://github.com/thedotmack/claude-mem/blob/ad682a38da4cdbd2076451f595adc7db512a626c/README.md)。
 - 许可：[NOTICE](upstream-NOTICE)、[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/thedotmack/claude-mem.git "Reference/memory-knowledge/claude-mem"
-git -C "Reference/memory-knowledge/claude-mem" checkout --detach 82d3602e2e43503ffd39c180b2af5f7521fc457b
+git -C "Reference/memory-knowledge/claude-mem" checkout --detach ad682a38da4cdbd2076451f595adc7db512a626c
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

@@ -57,7 +57,7 @@ def main(catalog: bool = False) -> int:
             standalone.update(m.group(1) for line in body.splitlines() if (m := ROW.match(line)))
     group_dirs = set(label_to_dir.values()) - {"."}
     disk_groups = {p.name for p in ROOT.iterdir() if p.is_dir() and not p.name.startswith(".")}
-    maintenance_dirs = {"catalog", "__pycache__"}
+    maintenance_dirs = {"catalog", "__pycache__", "SourceDOC"}
     disk_groups -= maintenance_dirs | standalone
     for missing in sorted(disk_groups - group_dirs) if not catalog else []:
         errors.append(f"分组未在「分组一览」登记: {missing}")
