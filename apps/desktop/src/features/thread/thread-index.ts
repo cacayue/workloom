@@ -105,7 +105,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
     const slot = row.projectId ? byProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
     contexts[row.id] = {
-      projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "通用对话",
+      projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "无项目",
       branch: slot?.git?.branch ?? firstContext?.checkout?.branch ?? null,
     };
   }

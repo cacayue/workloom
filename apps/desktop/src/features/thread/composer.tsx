@@ -206,7 +206,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
           <ContextMenu label="切换项目" disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
             <span className="truncate">{project?.name ?? (thread?.projectId ? "项目不可用" : "无项目")}</span></>}>
             <Menu.Item className={itemStyle} onClick={() => onProject(null)}>
-              自由对话 {!thread?.projectId && <Check className="size-3.5" aria-label="已选中" />}
+              无项目 {!thread?.projectId && <Check className="size-3.5" aria-label="已选中" />}
             </Menu.Item>
             {projects.filter(project => project.status === "active").map(option => (
               <Menu.Item key={option.id} className={itemStyle} onClick={() => onProject(option.id)}>
@@ -243,7 +243,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
           </ContextMenu>}
         </div>
         {readOnly && <span className="flex shrink-0 items-center gap-1 px-1.5 font-mono-code">
-          <Shield className="size-3" aria-hidden="true" /> Read only
+          <Shield className="size-3" aria-hidden="true" /> 只读
         </span>}
       </div>
     </div>

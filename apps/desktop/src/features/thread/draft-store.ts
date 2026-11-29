@@ -50,6 +50,10 @@ export const useDraftStore = create<DraftState>()(persist(
 const { getState, setState } = useDraftStore;
 
 export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt);
+export function draftTitle(draft: DraftSession | undefined) {
+  const firstLine = draft?.prompt.split(/\r\n?|[\n\u2028\u2029]/).find(line => /\S/.test(line))?.trim();
+  return firstLine || "新对话";
+}
 const scopeKey = ({ projectId }: ThreadBinding) => projectId ? "project:" + projectId : "__general__";
 
 export function reusableDraft(draft: DraftSession) {

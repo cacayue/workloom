@@ -1,7 +1,8 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { ArrowLeft, ArrowRight, MessageSquare, PanelLeft, PanelRight, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, MessageSquare, PanelLeft, PanelRight, Plus, SquarePen, X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
+import { draftHasUserContent, draftTitle, type DraftSession } from "@/features/thread/draft-store";
 import { threadStatus, threadTitle } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
 import { StatusDot } from "../ui/badge";
@@ -9,9 +10,10 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { parseTabId, type useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 
-export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, openNew, onClose, canClose, onFocusTarget }: {
+export function WorkbenchTopBar({ tabs, rows, drafts, sidebarOpen, toggleSidebar, openNew, onClose, canClose, onFocusTarget }: {
   tabs: ReturnType<typeof useThreadTabs>;
   rows: ReadonlyMap<string, ThreadSummary>;
+  drafts: Readonly<Record<string, DraftSession>>;
   sidebarOpen: boolean;
   toggleSidebar: () => void;
   openNew: () => void;
@@ -63,7 +65,8 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, openNe
           {tabs.ids.map(id => {
             const parsed = parseTabId(id);
             const thread = parsed.kind === "thread" ? rows.get(parsed.value) : undefined;
-            const title = threadTitle(thread);
+            const draft = parsed.kind === "draft" ? drafts[parsed.value] : undefined;
+            const title = parsed.kind === "draft" ? draftTitle(draft) : threadTitle(thread);
             const status = parsed.kind === "draft" ? { tone: "muted", label: "草稿" } as const : threadStatus(thread);
             const closable = canClose(id);
             return (
@@ -82,6 +85,8 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, openNe
                   <span className="flex shrink-0 items-center">
                     {thread?.block ? (
                       <StatusDot tone={status.tone} pulse={status.label === "运行中"} />
+                    ) : draft && draftHasUserContent(draft) ? (
+                      <SquarePen className="size-3.5 text-amber" aria-hidden="true" />
                     ) : (
                       <MessageSquare className="size-3.5 text-muted" aria-hidden="true" />
                     )}
