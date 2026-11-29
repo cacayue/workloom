@@ -18,7 +18,7 @@ import {
 import { withLiveTimeout } from "./fake-process.testkit.ts";
 
 describe("CodexAdapter: selection transition and spawn options", () => {
-  it.effect("plans unchanged vs reopen-session transitions accurately", () =>
+  it.effect("applies model and option changes in place and reopens across instances", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeCodexHarness();
       const plan = harness.adapter.planSelectionTransition;
@@ -48,7 +48,7 @@ describe("CodexAdapter: selection transition and spawn options", () => {
         current: { instanceId: "codex-default", model: "test-model-a" },
         requested: { instanceId: "codex-default", model: "test-model-b" },
       });
-      expect(changedModel).toStrictEqual({ kind: "reopen-session" });
+      expect(changedModel).toStrictEqual({ kind: "apply-in-place" });
 
       const changedInstance = yield* plan({
         current: { instanceId: "codex-default", model: "test-model-a" },
@@ -68,7 +68,7 @@ describe("CodexAdapter: selection transition and spawn options", () => {
           options: [{ id: "reasoningEffort", value: "high" }],
         },
       });
-      expect(changedOption).toStrictEqual({ kind: "reopen-session" });
+      expect(changedOption).toStrictEqual({ kind: "apply-in-place" });
     }),
   );
 

@@ -1,14 +1,14 @@
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
-import { allowedRuntimeModes, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { normalizeModelSelection, allowedRuntimeModes, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { projectsQuery, slotsQuery, threads } from "./api";
 import { useConversationRead } from "./conversation-state";
-import { draftHasUserContent, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
+import { restoreModelOptions, rememberModelOptions, draftHasUserContent, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
 import { ConversationStream, DraftConversation, PendingConversationMessage, Reconciliation } from "./conversation-stream";
 import { RuntimeRequestCard } from "./runtime-request-card";
 import { UnifiedComposer } from "./composer";
@@ -23,7 +23,7 @@ function selectDefault(providers: readonly ServerProvider[]): ModelSelection | u
   if (!provider) return;
   const models = readyModels(provider);
   const model = models.find(model => model.isDefault) ?? models[0];
-  if (model) return { instanceId: provider.instanceId, model: model.slug };
+  if (model) return normalizeModelSelection(restoreModelOptions({ instanceId: provider.instanceId, model: model.slug }), model);
 }
 
 function ServerConversation({ notices, live, snapshot, isStopping, pendingMessage, error }: {
@@ -103,15 +103,16 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
   const worktreeIssue = slotInvalid ? reselect : slotUnknown && slotsRead.isError
     ? "无法核对 Worktree。请重选，或等待 Host 重新连接。" : "";
 
-  const selection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.selection
+  const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.selection
     ?? lastRun?.firstContext?.selection ?? selectDefault(providers);
-  const currentProvider = providers.find(provider => provider.instanceId === selection?.instanceId);
+  const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
   const mode = localDraft?.pending ? localDraft.pending.policy?.runtimeMode ?? "read-only" : slot?.readonly ? "read-only" : rememberedMode;
   const modeAllowed = allowed.includes(mode);
-  const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === selection?.model);
+  const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
+  const selection = rawSelection && normalizeModelSelection(rawSelection, currentModel);
   const sending = localDraft ? localDraft.phase === "promoting" : pending === "send" || !!draft.acceptedRun;
   function isStopping(run: Run) {
     return run.status === "running" &&
@@ -226,6 +227,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
     }));
   }
   function setSelection(selection: ModelSelection) {
+    rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, ({ prompt, pendingMessage }) => ({ prompt, selection, ...(pendingMessage && { pendingMessage }) }));
   }
@@ -261,6 +263,8 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
+        {selection && lastRun?.firstContext && selection.instanceId !== lastRun.firstContext.selection.instanceId &&
+          <p role="status" className="mx-auto mb-1 max-w-[760px] text-xs text-secondary">Context handoff · {lastRun.firstContext.selection.instanceId} → {selection.instanceId}</p>}
         <UnifiedComposer inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}

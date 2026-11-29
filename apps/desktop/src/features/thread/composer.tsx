@@ -4,7 +4,9 @@ import { Popover } from "@base-ui/react/popover";
 import {
   ArrowUp, Check, ChevronDown, ChevronUp, Folder, GitBranch, LoaderCircle, Paperclip, Shield, Square, Terminal,
 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
+import { restoreModelOptions } from "./draft-store";
 import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -68,6 +70,25 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   const models = viewed ? readyModels(viewed).filter(model =>
     `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
 
+  function changeOption(id: string, value: string | boolean) {
+    if (selection && !disabled) onChange(normalizeModelSelection({
+      ...selection, options: mergeModelOptionSelection(selection.options, id, value),
+    }, selectedModel));
+  }
+  useEffect(() => {
+    function cycle(event: KeyboardEvent) {
+      const mac = /Mac/i.test(navigator.platform);
+      if (disabled || !selection || !descriptor?.options.length || event.isComposing || event.keyCode === 229 ||
+        event.repeat || event.altKey || !event.shiftKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) ||
+        event.key.toLowerCase() !== "e") return;
+      event.preventDefault();
+      const index = descriptor.options.findIndex(option => option.id === reasoning?.id);
+      const next = descriptor.options[(index + 1) % descriptor.options.length];
+      if (next) changeOption(descriptor.id, next.id);
+    }
+    window.addEventListener("keydown", cycle);
+    return () => window.removeEventListener("keydown", cycle);
+  });
   return (
     <Popover.Root open={open} onOpenChange={value => {
       if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
@@ -78,6 +99,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
         <Terminal aria-hidden="true" />
         <span className="truncate text-primary">{selectedModel && selectedProvider
           ? modelDisplay(selectedModel) : loading ? "读取模型…" : selection ? "模型不可用" : "无就绪模型"}</span>
+        <span className="sr-only" aria-live="polite">{reasoning?.label}</span>
         {descriptor && <span className="shrink-0">· {reasoning?.label ?? "默认"}</span>}
         <ChevronUp aria-hidden="true" />
       </Popover.Trigger>
@@ -106,8 +128,8 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                       return <Button key={model.slug} size="sm" aria-pressed={selected}
                         className="w-full justify-between px-2 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                         onClick={() => {
-                          if (!selected) onChange({ instanceId: viewed.instanceId, model: model.slug });
-                          if (!reasoningFor(model)?.options.length) setOpen(false);
+                          if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
+                          if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
                         }}>
                         <span className="min-w-0 truncate">{modelDisplay(model)}</span>
                         {selected && <Check aria-hidden="true" />}
@@ -117,17 +139,18 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                   </div>
                 </div>
                 <div className="col-span-2 border-t border-hairline p-2 sm:col-span-1 sm:border-t-0 sm:border-l">
-                  {selectedProvider === viewed && descriptor && descriptor.options.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 sm:flex-col sm:items-stretch" aria-label="推理档位">
-                      <span className="px-2 pb-0.5 text-[11px] text-secondary">推理档位</span>
-                      {descriptor.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={reasoning?.id === choice.id}
-                        className="justify-start aria-pressed:bg-active aria-pressed:text-primary" onClick={() => {
-                          if (selectedModel) onChange({ instanceId: viewed.instanceId, model: selectedModel.slug,
-                            options: [{ id: descriptor.id, value: choice.id }] });
-                          setOpen(false);
-                        }}>{choice.label}</Button>)}
-                    </div>
-                  )}
+                  {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
+                    const value = selection?.options?.find(entry => entry.id === option.id)?.value;
+                    return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={option.label}>
+                      {option.type === "boolean"
+                        ? <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
+                            {option.label} · {value ? "开" : "关"}</Button>
+                        : <><span className="px-2 text-[11px] text-secondary">{option.label}</span>
+                          {option.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
+                            className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
+                            {choice.label}</Button>)}</>}
+                    </div>;
+                  })}
                 </div>
               </div>
             ) : <p className="px-3 py-2 text-[12px] text-secondary">没有可用于对话的 Provider，请检查 Provider 状态。</p>}

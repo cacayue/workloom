@@ -1,10 +1,10 @@
-import type { CodexSettings, CustomModelSetting, IsoDateTime, ProviderDriverKind, ProviderInstanceId, ServerProvider, ServerProviderAuth, ServerProviderModel, ServerProviderState, ServerProviderUsageLimits, ServerProviderUsageWindow } from "@workloom/contracts";
+import type { CodexSettings, CustomModelSetting, IsoDateTime, ProviderOptionDescriptor, ProviderDriverKind, ProviderInstanceId, ServerProvider, ServerProviderAuth, ServerProviderModel, ServerProviderState, ServerProviderUsageLimits, ServerProviderUsageWindow } from "@workloom/contracts";
 import { defaultProviderContinuationIdentity, ProviderDriverError,type ManagedServerProvider,type ProviderDriver,type ProviderDriverCreateInput,type ProviderHost,type ProviderInstance,type ProviderUsageLimitsReport,type ResolvedProviderInstanceEnvironment } from "@workloom/provider-core";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { CODEX_CAPABILITIES, createCodexAdapter, type CreateCodexAdapterOptions } from "./codex-adapter.ts";
 import { makeCodexAppServerClient, type CodexAppServerClient } from "./app-server-client.ts";
 import { buildCodexClientOptions, expandHomePath, initializeCodexClient } from "./_internal/launch.ts";
-import { V2GetAccountResponse, V2ModelListResponse__ReasoningEffortOption } from "./_generated/schema.gen.ts";
+import { V2GetAccountResponse, V2ModelListResponse__ModelServiceTier, V2ModelListResponse__ReasoningEffortOption } from "./_generated/schema.gen.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -321,6 +321,9 @@ const probeModelSchema = Schema.Struct({
     displayName: Schema.optionalKey(Schema.NullOr(Schema.String)),
     isDefault: Schema.optionalKey(Schema.Boolean),
     defaultReasoningEffort: Schema.optionalKey(Schema.String),
+    defaultServiceTier: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    serviceTiers: Schema.optionalKey(Schema.Array(V2ModelListResponse__ModelServiceTier)),
+    additionalSpeedTiers: Schema.optionalKey(Schema.Array(Schema.String)),
     supportedReasoningEfforts: Schema.optionalKey(Schema.Array(V2ModelListResponse__ReasoningEffortOption)),
 });
 
@@ -337,28 +340,36 @@ const decodeAccount = Schema.decodeUnknownEffect(V2GetAccountResponse);
 function mapCodexModel(model: typeof probeModelSchema.Type): ServerProviderModel {
     const efforts = model.supportedReasoningEfforts ?? [];
     const defaultEffort = model.defaultReasoningEffort;
+    const optionDescriptors: ProviderOptionDescriptor[] = [];
+    if (efforts.length) optionDescriptors.push({
+        id: "reasoningEffort",
+        label: "Reasoning",
+        type: "select",
+        role: "reasoning",
+        options: efforts.map(({ reasoningEffort, description }) => ({
+            id: reasoningEffort,
+            label: reasoningEffort === "xhigh"
+                ? "Extra High"
+                : reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1),
+            description,
+            ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
+        })),
+        ...(defaultEffort ? { currentValue: defaultEffort } : {}),
+    });
+    const tiers = model.serviceTiers?.length ? model.serviceTiers.map(tier => ({ id: tier.id, label: tier.name }))
+        : (model.additionalSpeedTiers ?? []).map(id => ({ id, label: id }));
+    if (tiers.length === 1 && tiers[0]?.id === "fast") {
+        optionDescriptors.push({ type: "boolean", id: "fast", label: "Fast", currentValue: model.defaultServiceTier === "fast" });
+    } else if (tiers.length) {
+        optionDescriptors.push({ type: "select", id: "serviceTier", label: "Service tier", options: tiers,
+            ...(model.defaultServiceTier && { currentValue: model.defaultServiceTier }) });
+    }
     return {
         slug: model.model,
         name: model.displayName?.trim() || model.model,
         isCustom: false,
         ...(model.isDefault ? { isDefault: true } : {}),
-        capabilities: efforts.length === 0 ? null : {
-            optionDescriptors: [{
-                id: "reasoningEffort",
-                label: "Reasoning",
-                type: "select",
-                role: "reasoning",
-                options: efforts.map(({ reasoningEffort, description }) => ({
-                    id: reasoningEffort,
-                    label: reasoningEffort === "xhigh"
-                        ? "Extra High"
-                        : reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1),
-                    description,
-                    ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
-                })),
-                ...(defaultEffort ? { currentValue: defaultEffort } : {}),
-            }],
-        },
+        capabilities: optionDescriptors.length ? { optionDescriptors } : null,
     };
 }
 

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { RuntimeMode, LaunchThreadBody, LaunchThreadResult, ModelSelection, ThreadBinding, ThreadSummary } from "@workloom/contracts";
+import type { ProviderOptionSelections, RuntimeMode, LaunchThreadBody, LaunchThreadResult, ModelSelection, ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
@@ -25,6 +25,7 @@ interface ThreadInput {
 }
 
 interface DraftState {
+  optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
   threadInputs: Record<string, ThreadInput>;
@@ -36,11 +37,12 @@ export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ optionsByModel: {}, lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
     onRehydrateStorage: () => state => {
+      if (state) state.optionsByModel ??= {};
       if (state && !state.lastRuntimeMode) state.lastRuntimeMode = "auto";
       // Reload cannot know whether an in-flight request committed. Keep the frozen payload.
       for (const draft of Object.values(state?.drafts ?? {})) {
@@ -50,6 +52,15 @@ export const useDraftStore = create<DraftState>()(persist(
   },
 ));
 const { getState, setState } = useDraftStore;
+
+const modelKey = (s: ModelSelection) => s.instanceId + ":" + s.model;
+export function restoreModelOptions(selection: ModelSelection): ModelSelection {
+  const options = getState().optionsByModel[modelKey(selection)];
+  return options ? { ...selection, options } : selection;
+}
+export function rememberModelOptions(selection: ModelSelection) {
+  setState(state => ({ optionsByModel: { ...state.optionsByModel, [modelKey(selection)]: selection.options ?? [] } }));
+}
 
 export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ lastRuntimeMode });
 

@@ -3,7 +3,7 @@ import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight 
 import { Fragment, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Attempt, Run, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ModelSelection, Attempt, Run, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -15,6 +15,22 @@ const runLabels = { queued: "排队中", running: "运行中", succeeded: "已�
 const nativeLabels = { completed: "已完成", interrupted: "已中断", cancelled: "已取消", failed: "运行失败" } as const;
 const lossLabels = { ackLost: "未收到启动回执", streamLost: "运行连接已中断", hostRestart: "Host 已重启" } as const;
 const dateTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" });
+
+function selectionChange(before?: ModelSelection, after?: ModelSelection) {
+  if (!before || !after) return "";
+  if (before.instanceId !== after.instanceId) return `Context handoff · ${before.instanceId} → ${after.instanceId}`;
+  if (before.model !== after.model) return `${before.model} → ${after.model}`;
+  const ids = new Set([...(before.options ?? []), ...(after.options ?? [])].map(option => option.id));
+  const changes: string[] = [];
+  const label = (v: string | boolean | undefined) => typeof v === "string" ? v.charAt(0).toUpperCase() + v.slice(1)
+    : v === undefined ? "默认" : v ? "开" : "关";
+  for (const id of ids) {
+    const from = before.options?.find(option => option.id === id)?.value;
+    const to = after.options?.find(option => option.id === id)?.value;
+    if (from !== to) changes.push(`${id === "reasoningEffort" ? "" : id + " · "}${label(from)} → ${label(to)}`);
+  }
+  return changes.join(" · ");
+}
 
 function attemptLabel(attempt: Attempt) {
   if (attempt.native.kind === "terminal") return nativeLabels[attempt.native.outcome];
@@ -243,7 +259,8 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
       <Banner key={entry.binding.instanceId} tone="amber" role="alert">{entry.binding.instanceId} 的历史暂不可读：{entry.message}</Banner>
     ))}
     {withoutRun.map(renderMessage)}
-    {runs.map(run => {
+    {runs.map((run, index) => {
+      const change = selectionChange(runs[index - 1]?.firstContext?.selection, run.firstContext?.selection);
       const current = live?.runId === run.id ? live : null;
       const tools = toolsByRun.get(run.id) ?? new Map<string, ThreadToolCall>();
       for (const call of current?.toolCalls ?? []) tools.set(call.toolCallId, call);
@@ -258,6 +275,7 @@ export function ConversationStream({ notices, live, snapshot, isStopping, pendin
       const firstReply = messages.findIndex(message => message.role === "assistant");
       const split = firstReply < 0 ? messages.length : firstReply;
       return <Fragment key={run.id}>
+        {change && <div className="border-t border-hairline pt-2 text-xs text-secondary">{change}</div>}
         {messages.slice(0, split).map(renderMessage)}
         {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}

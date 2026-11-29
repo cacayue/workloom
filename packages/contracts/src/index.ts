@@ -7,6 +7,7 @@ export type { IsoDateTime, NonEmptyString, NonNegativeInt, ProjectId } from "./s
 export type { AcpRegistryUrlAuthAction } from "./provider/acp-registry.ts";
 export type * from "./provider/codex-settings.ts";
 export type * from "./provider/model-selection.ts";
+export { normalizeModelSelection, mergeModelOptionSelection } from "./provider/model.ts";
 export type {
   BooleanProviderOptionDescriptor,
   CustomModelEntry,
