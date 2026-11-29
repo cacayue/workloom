@@ -1,7 +1,7 @@
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
-import { allowedRuntimeModes, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { allowedRuntimeModes, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
@@ -26,14 +26,15 @@ function selectDefault(providers: readonly ServerProvider[]): ModelSelection | u
   if (model) return { instanceId: provider.instanceId, model: model.slug };
 }
 
-function ServerConversation({ live, snapshot, isStopping, pendingMessage, error }: {
+function ServerConversation({ notices, live, snapshot, isStopping, pendingMessage, error }: {
+  notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string } | undefined;
   error: string;
 }) {
-  if (snapshot) return <ConversationStream live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
+  if (snapshot) return <ConversationStream notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
   return !error && <p role="status" className="my-auto text-center text-secondary">正在读取对话…</p>;
 }
@@ -57,7 +58,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
 }) {
   const client = useQueryClient();
   const { snapshot, error, refresh } = useConversationRead(id, active, onSnapshot);
-  const live = useThreadStream(id, active, refresh);
+  const { live, notices } = useThreadStream(id, active, refresh);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
@@ -254,7 +255,7 @@ export function Conversation({ threadId: id, draftId, initialThread, active, onS
             <DraftConversation projectName={project?.name} fallbackProject={fallbackProject}
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
               onStarterPrompt={text => { setPrompt(text); composerInput.current?.focus(); }} />
-          ) : <ServerConversation live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
+          ) : <ServerConversation notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
           {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
           {id && block?.kind === "needsReconciliation" && <Reconciliation key={block.attemptId} id={id} block={block} onReleased={refresh} />}
         </div>

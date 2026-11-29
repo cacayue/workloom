@@ -62,6 +62,31 @@ const threadSnapshotSchema = z.object({
   attempts: z.array(attemptSchema),
 });
 
+export const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
+export type ToolActionKind = typeof TOOL_ACTION_KINDS[number];
+export const toolCallDetailSchema = z.object({
+  command: z.string().exactOptional(), output: z.string().exactOptional(), exitCode: z.int().exactOptional(),
+  diff: z.string().exactOptional(), additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
+  inputSummary: z.string().exactOptional(),
+});
+export const threadToolCallSchema = z.object({
+  toolCallId: z.string(), providerTurnId: z.string(), name: z.string(),
+  status: z.enum(["running", "completed", "failed", "declined"]),
+  actionKind: z.enum(TOOL_ACTION_KINDS).exactOptional(), title: z.string().exactOptional(),
+  target: z.string().exactOptional(), detail: toolCallDetailSchema.exactOptional(),
+});
+export type ThreadToolCall = DeepReadonly<z.infer<typeof threadToolCallSchema>>;
+
+export const threadReasoningSchema = z.object({
+  reasoningId: z.string(), providerTurnId: z.string(), text: z.string(), streaming: z.boolean(),
+});
+export const sessionNoticeSchema = z.object({
+  noticeId: z.string(), level: z.enum(["info", "warning", "error"]),
+  source: z.enum(["mcp", "runtime", "provider"]), title: z.string(), message: z.string(),
+});
+export type ThreadHistoryReasoning = DeepReadonly<z.infer<typeof threadReasoningSchema>>;
+export type SessionNotice = DeepReadonly<z.infer<typeof sessionNoticeSchema>>;
+
 const threadHistoryValueSchema = z.object({
   threadId: z.string(),
   providerThreadId: z.string(),
@@ -71,13 +96,9 @@ const threadHistoryValueSchema = z.object({
     z.object({ providerTurnId: z.string(), status: z.enum(["running", "completed", "interrupted", "cancelled"]) }),
     z.object({ providerTurnId: z.string(), status: z.literal("failed"), error: errorInfoSchema }),
   ]).nullable(),
+  reasonings: z.array(threadReasoningSchema).exactOptional(),
   messages: z.array(threadHistoryMessageSchema),
-  toolCalls: z.array(z.object({
-    toolCallId: z.string(),
-    providerTurnId: z.string(),
-    name: z.string(),
-    status: z.enum(["running", "completed", "failed"]),
-  })),
+  toolCalls: z.array(threadToolCallSchema),
   pendingRequests: z.array(pendingRequestSchema),
 });
 

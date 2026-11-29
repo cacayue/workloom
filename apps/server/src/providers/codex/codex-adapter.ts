@@ -1,8 +1,8 @@
+import { normalizeToolCall } from "@workloom/provider-core";
 import type {
   CodexSettings,
   ErrorInfo,
   IsoDateTime,
-  ModelSelection,
   ProviderApprovalDecision,
   ProviderCapabilities,
   ProviderDriverKind,
@@ -16,6 +16,7 @@ import type {
   RuntimeRequestId,
 } from "@workloom/contracts";
 import {
+  selectionReasoningEffort,
   ProviderSessionError,
   type ProviderAdapter,
   type ProviderEnsureThreadInput,
@@ -26,6 +27,7 @@ import {
   type ProviderRuntimeRequestResponseInput,
   type ProviderSessionEvent,
   type ProviderSessionEventSubscription,
+  type ProviderSessionReasoning,
   type ProviderSessionMessage,
   type ProviderSessionRuntime,
   type ProviderSessionToolCall,
@@ -178,13 +180,6 @@ function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPolicy {
   }
 }
 
-function extractReasoningEffort(selection: ModelSelection): string | undefined {
-  const entry = selection.options?.find(
-    (option) => option.id === "reasoningEffort" || option.id === "effort",
-  );
-  return typeof entry?.value === "string" ? entry.value : undefined;
-}
-
 function mapApprovalDecision(
   decision: ProviderApprovalDecision,
 ): "accept" | "acceptForSession" | "decline" | "cancel" {
@@ -243,53 +238,36 @@ function mapCodexTurnTerminalOutcome(turn: {
   }
 }
 
-function mapItemToToolCall(
-  item: { readonly id: string; readonly type: string; readonly [key: string]: unknown },
-  providerTurnId: ProviderTurnId,
-): ProviderSessionToolCall | null {
-  if (item.type === "commandExecution") {
-    const status =
-      item.status === "completed"
-        ? "completed"
-        : item.status === "failed" || item.status === "declined"
-          ? "failed"
-          : "running";
-    return {
-      toolCallId: item.id,
-      providerTurnId,
-      name: typeof item.command === "string" ? item.command : "commandExecution",
-      status,
-    };
+type NativeToolItem = ClientRequestResponsesByMethod["thread/read"]["thread"]["turns"][number]["items"][number];
+
+function mapItemToToolCall(item: NativeToolItem, providerTurnId: ProviderTurnId, phase: "running" | "completed", history = false): ProviderSessionToolCall | null {
+  const status = !("status" in item) ? phase : item.status === "completed" ? "completed"
+    : item.status === "failed" || item.status === "declined" ? "failed" : "running";
+  const name = item.type === "commandExecution" ? item.command : "tool" in item ? item.tool : item.type;
+  const call = { toolCallId: item.id, providerTurnId, name, status } as const;
+  switch (item.type) {
+    case "commandExecution":
+      // Older transcript items contain only name and lifecycle, without execution metadata.
+      if (history && !("cwd" in item || "commandActions" in item || "aggregatedOutput" in item || "exitCode" in item)) return call;
+      return normalizeToolCall(item.type, call, item.command, { command: item.command,
+        ...(item.aggregatedOutput != null && { output: item.aggregatedOutput }), ...(item.exitCode != null && { exitCode: item.exitCode }) });
+    case "fileChange": {
+      if (!item.changes?.length) return history ? call : normalizeToolCall(item.type, call, "文件");
+      const diff = item.changes.map(change => change.diff).join("\n");
+      return normalizeToolCall(item.type, call, item.changes.map(change => change.path).join("、"), {
+        diff, additions: (diff.match(/^\+(?!\+\+ )/gm) ?? []).length, deletions: (diff.match(/^-(?!-- )/gm) ?? []).length,
+      });
+    }
+    case "mcpToolCall":
+      return normalizeToolCall(item.type, call, [item.server, item.tool].filter(Boolean).join("/"), {
+        ...(item.arguments !== undefined && { inputSummary: JSON.stringify(item.arguments) }),
+        ...(item.result != null && { output: JSON.stringify(item.result) }),
+      });
+    case "webSearch": return normalizeToolCall(item.type, call, item.query);
+    case "dynamicToolCall":
+    case "collabAgentToolCall": return normalizeToolCall(item.type, call, item.tool);
+    default: return null;
   }
-  if (item.type === "fileChange") {
-    const status =
-      item.status === "completed"
-        ? "completed"
-        : item.status === "failed" || item.status === "declined"
-          ? "failed"
-          : "running";
-    return {
-      toolCallId: item.id,
-      providerTurnId,
-      name: "fileChange",
-      status,
-    };
-  }
-  if (item.type === "mcpToolCall") {
-    const status =
-      item.status === "completed"
-        ? "completed"
-        : item.status === "failed"
-          ? "failed"
-          : "running";
-    return {
-      toolCallId: item.id,
-      providerTurnId,
-      name: typeof item.tool === "string" ? item.tool : "mcpToolCall",
-      status,
-    };
-  }
-  return null;
 }
 
 function toRuntimeRequestEventScope(
@@ -395,16 +373,23 @@ function buildRuntimeRequestResponsePayload(
   return { answers: mapToolRequestUserInputAnswers(input.answers) };
 }
 
+type ReasoningParts = { summary?: readonly string[]; content?: readonly string[] };
+function reasoningText(parts: ReasoningParts) {
+  return [...(parts.summary ?? []), ...(parts.content ?? [])].filter(Boolean).join("\n\n");
+}
+
 function mapThreadSnapshot(
   input: ProviderReadThreadSnapshotInput,
   thread: ClientRequestResponsesByMethod["thread/read"]["thread"],
   pendingRequests: readonly (RuntimeRequest & { readonly status: "pending" })[],
 ): ProviderThreadSnapshot {
+  const reasonings: ProviderSessionReasoning[] = [];
   const messages: Array<ProviderSessionMessage> = [];
   const toolCalls: Array<ProviderSessionToolCall> = [];
 
   for (const turn of thread.turns) {
     for (const item of turn.items) {
+      if (item.type === "reasoning") reasonings.push({ reasoningId: item.id, providerTurnId: turn.id, text: reasoningText(item), streaming: turn.status === "inProgress" });
       if (item.type === "userMessage") {
         const text = item.content
           .map((part) => (part.type === "text" ? part.text : ""))
@@ -426,7 +411,7 @@ function mapThreadSnapshot(
         });
         continue;
       }
-      const toolCall = mapItemToToolCall(item, turn.id);
+      const toolCall = mapItemToToolCall(item, turn.id, turn.status === "inProgress" ? "running" : "completed", true);
       if (toolCall !== null) {
         toolCalls.push(toolCall);
       }
@@ -448,6 +433,7 @@ function mapThreadSnapshot(
     providerThreadId: input.providerThreadId,
     capturedAt: nowIso(),
     title: thread.name ?? null,
+    ...(reasonings.length ? { reasonings } : {}),
     latestTurn,
     messages,
     toolCalls,
@@ -475,6 +461,7 @@ const makeSessionEvents = (
       ProviderSessionEvent,
       ProviderSessionError | Cause.Done<void>
     >;
+    const notices = new Map<string, Extract<ProviderSessionEvent, { type: "session.notice" }>>();
     const subscribers = new Set<EventQueue>();
     const defaultEventQueue = yield* Queue.unbounded<
       ProviderSessionEvent,
@@ -489,6 +476,7 @@ const makeSessionEvents = (
         if (state !== "open") {
           return Effect.void;
         }
+        if (event.type === "session.notice") notices.set(event.notice.noticeId, event);
         return Effect.forEach(
           [...subscribers],
           (queue) => Queue.offer(queue, event).pipe(Effect.ignore),
@@ -553,6 +541,7 @@ const makeSessionEvents = (
             return queue;
           }
           subscribers.add(queue);
+          yield* Queue.offerAll(queue, [...notices.values()]);
           return queue;
         }),
         (queue) =>
@@ -856,6 +845,7 @@ const makeNotificationHandler = (options: {
   readonly runtimeRequests: RuntimeRequests;
   readonly events: SessionEvents;
 }) => {
+  const reasoningByTurn = new Map<string, Map<string, { summary: string[]; content: string[] }>>();
   const agentMessagesByTurnId = new Map<ProviderTurnId, Map<string, string>>();
 
   const appendAgentMessageDelta = (
@@ -923,6 +913,7 @@ const makeNotificationHandler = (options: {
           if (turnRef === undefined) {
             return;
           }
+          reasoningByTurn.delete(turnRef.providerTurnId);
           agentMessagesByTurnId.delete(turnRef.providerTurnId);
           yield* options.events.publish({
             type: "turn.terminal",
@@ -936,6 +927,33 @@ const makeNotificationHandler = (options: {
         });
       }
 
+      case "mcpServer/startupStatus/updated": {
+        const { name, error, failureReason, status, threadId } = notification.params;
+        if (status !== "failed" && !error && !failureReason) return Effect.void;
+        const message = name + "：" + (error || failureReason || "未提供失败原因");
+        return options.events.publish({ type: "session.notice", at: nowIso(), providerSessionId: options.providerSessionId,
+          ...(threadId ? { providerThreadId: threadId } : {}),
+          notice: { noticeId: JSON.stringify([threadId ?? "", name, message]), source: "mcp", level: "warning", title: "MCP 服务启动失败", message },
+        });
+      }
+      case "item/reasoning/summaryPartAdded":
+      case "item/reasoning/summaryTextDelta":
+      case "item/reasoning/textDelta":
+        return Effect.gen(function* () {
+          const p = notification.params;
+          const ref = yield* options.turnRegistry.resolve(p.threadId, p.turnId);
+          if (!ref) return;
+          const items = reasoningByTurn.get(p.turnId) ?? new Map<string, { summary: string[]; content: string[] }>();
+          reasoningByTurn.set(p.turnId, items);
+          const parts = items.get(p.itemId) ?? { summary: [], content: [] };
+          items.set(p.itemId, parts);
+          if ("delta" in p) {
+            if ("summaryIndex" in p) parts.summary[p.summaryIndex] = (parts.summary[p.summaryIndex] ?? "") + p.delta;
+            else parts.content[p.contentIndex] = (parts.content[p.contentIndex] ?? "") + p.delta;
+          }
+          yield* options.events.publish({ type: "reasoning.updated", ...ref, at: nowIso(), providerSessionId: options.providerSessionId,
+            reasoning: { reasoningId: p.itemId, providerTurnId: p.turnId, text: reasoningText(parts), streaming: true } });
+        });
       case "item/agentMessage/delta":
         return Effect.gen(function* () {
           const turnRef = yield* options.turnRegistry.resolve(
@@ -995,6 +1013,17 @@ const makeNotificationHandler = (options: {
             return;
           }
           const item = notification.params.item;
+          if (item.type === "reasoning") {
+            const items = reasoningByTurn.get(turnRef.providerTurnId) ?? new Map<string, { summary: string[]; content: string[] }>();
+            reasoningByTurn.set(turnRef.providerTurnId, items);
+            const previous = items.get(item.id);
+            const parts = { summary: [...(item.summary?.length ? item.summary : previous?.summary ?? [])],
+              content: [...(item.content?.length ? item.content : previous?.content ?? [])] };
+            items.set(item.id, parts);
+            yield* options.events.publish({ type: "reasoning.updated", ...turnRef, at: nowIso(), providerSessionId: options.providerSessionId,
+              reasoning: { reasoningId: item.id, providerTurnId: turnRef.providerTurnId, text: reasoningText(parts), streaming: notification.method === "item/started" } });
+            return;
+          }
           if (item.type === "agentMessage") {
             setAgentMessageText(turnRef.providerTurnId, item.id, item.text);
             yield* options.events.publish({
@@ -1011,7 +1040,7 @@ const makeNotificationHandler = (options: {
             });
             return;
           }
-          const toolCall = mapItemToToolCall(item, turnRef.providerTurnId);
+          const toolCall = mapItemToToolCall(item, turnRef.providerTurnId, notification.method === "item/started" ? "running" : "completed");
           if (toolCall === null) {
             return;
           }
@@ -1041,6 +1070,7 @@ const makeNotificationHandler = (options: {
           if (turnRef === undefined) {
             return;
           }
+          reasoningByTurn.delete(turnRef.providerTurnId);
           agentMessagesByTurnId.delete(turnRef.providerTurnId);
           yield* options.events.publish({
             type: "turn.terminal",
@@ -1139,8 +1169,10 @@ const makeSessionRuntime = (options: {
           Effect.mapError((error) => toProviderSessionError(error)),
         );
 
+    let supportsTurnContext = true;
+    const threadInstructions = new Map<string, string>();
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
-      const effort = extractReasoningEffort(options.openInput.selection);
+      const effort = selectionReasoningEffort(options.openInput.selection);
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
@@ -1150,22 +1182,57 @@ const makeSessionRuntime = (options: {
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
-        (ticket) =>
-          options.client
-            .request("turn/start", {
-              threadId: input.providerThreadId,
-              input: [{ type: "text", text: input.prompt }],
-              model: options.openInput.selection.model,
-              cwd: options.openInput.policy.cwd,
-              approvalPolicy: options.policy.approvalPolicy,
-              sandboxPolicy: options.policy.sandboxPolicy,
-              ...(effort === undefined ? {} : { effort }),
-            })
-            .pipe(
-              Effect.mapError((error) => toProviderSessionError(error)),
-              Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
-              Effect.map((res): ProviderTurnId => res.turn.id),
-            ),
+        (ticket) => {
+          const blocks = input.hostInstructions ?? [];
+          const send = (withContext: boolean) => options.client.request("turn/start", {
+            threadId: input.providerThreadId,
+            input: [{ type: "text", text: input.prompt }],
+            model: options.openInput.selection.model,
+            cwd: options.openInput.policy.cwd,
+            approvalPolicy: options.policy.approvalPolicy,
+            sandboxPolicy: options.policy.sandboxPolicy,
+            ...(effort === undefined ? {} : { effort }),
+            ...(withContext ? { additionalContext: Object.fromEntries(blocks.map(block =>
+              [block.key, { kind: "application" as const, value: block.text }],
+            )) } : {}),
+          });
+          const rejectedField = (error: CodexAppServerError, field: string) =>
+            error._tag === "CodexAppServerRequestError" && (error.code === -32602 ||
+              (error.errorMessage.toLowerCase().includes(field.toLowerCase()) &&
+                /unsupported|unknown|unrecognized|not supported/i.test(error.errorMessage)));
+          const legacy = () => Effect.gen(function* () {
+            const instructions = blocks.map(block => block.text).join("\n\n");
+            if (threadInstructions.get(input.providerThreadId) !== instructions) {
+              yield* options.client.request("thread/resume", {
+                threadId: input.providerThreadId,
+                developerInstructions: instructions,
+                cwd: options.openInput.policy.cwd,
+                model: options.openInput.selection.model,
+                approvalPolicy: options.policy.approvalPolicy,
+                sandbox: options.policy.sandbox,
+              }).pipe(
+                Effect.tap(() => Effect.sync(() => threadInstructions.set(input.providerThreadId, instructions))),
+                // A rejected resume did not dispatch a turn; the original thread can still accept one.
+                Effect.catch(error => error._tag === "CodexAppServerRequestError"
+                  ? Effect.logWarning("Codex rejected the developerInstructions fallback", { code: error.code })
+                  : Effect.fail(error)),
+              );
+            }
+            return yield* send(false);
+          });
+          const request = blocks.length === 0 ? send(false)
+            : !supportsTurnContext || blocks.some(block => Buffer.byteLength(block.text) > 4000) ? legacy()
+            : send(true).pipe(Effect.catch(error => {
+              if (!rejectedField(error, "additionalContext")) return Effect.fail(error);
+              supportsTurnContext = false;
+              return legacy();
+            }));
+          return request.pipe(
+            Effect.mapError((error) => toProviderSessionError(error)),
+            Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
+            Effect.map((res): ProviderTurnId => res.turn.id),
+          );
+        },
         (ticket) => turnRegistry.cancelStart(ticket),
       );
     };

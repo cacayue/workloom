@@ -1,3 +1,4 @@
+import { buildRuntimeInfoBlock, selectionReasoningEffort } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
@@ -160,7 +161,7 @@ interface ExecutorState {
 type TurnScopedSessionEvent = ProviderSessionEvent & ProviderTurnRef;
 
 function isTurnScopedEvent(event: ProviderSessionEvent): event is TurnScopedSessionEvent {
-  if (event.type === "session.updated" || event.type === "thread.updated") {
+  if (event.type === "session.notice" || event.type === "session.updated" || event.type === "thread.updated") {
     return false;
   }
   if (event.type === "runtime_request.updated") {
@@ -286,6 +287,7 @@ function handleSessionEvent(
       state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [...active.requests.values()] });
     }
   }
+  if (event.type === "session.notice") state.options.liveHub?.onNotice(threadId, event.notice);
   if (!isTurnScopedEvent(event)) {
     return notifyStore();
   }
@@ -463,6 +465,12 @@ function dispatchRun(
           runId: input.runId,
           attemptId,
           prompt: input.prompt,
+          hostInstructions: [buildRuntimeInfoBlock({
+            harness: lease.runtime.driverKind === "codex" ? "Codex" : lease.runtime.driverKind === "pi" ? "Pi" : lease.runtime.driverKind,
+            modelSlug: input.selection.model,
+            reasoningEffort: selectionReasoningEffort(input.selection),
+            runtimeMode: input.policy.runtimeMode,
+          })],
         })
         .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:DispatchFailed"))),
     );

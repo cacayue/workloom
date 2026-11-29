@@ -1,8 +1,9 @@
+import type { HostInstructionBlock } from "./runtime-instructions.ts";
 import type {
-  AttemptId, ErrorInfo, IsoDateTime, ModelSelection, ProviderApprovalDecision,
+  ThreadHistoryReasoning, SessionNotice, AttemptId, ErrorInfo, IsoDateTime, ModelSelection, ProviderApprovalDecision,
   ProviderInteractionMode, ProviderThreadId, ProviderTurnId,
   ProviderUserInputAnswers, RunId, RuntimeMode, RuntimeRequest,
-  RuntimeRequestId, ThreadId,
+  RuntimeRequestId, ThreadId, ThreadToolCall,
 } from "@workloom/contracts";
 
 export interface ProviderRuntimePolicy {
@@ -46,6 +47,7 @@ export interface ProviderTurnRef extends ProviderResumeThreadInput {
 
 export interface ProviderTurnInput extends Omit<ProviderTurnRef, "providerTurnId"> {
   readonly prompt: string;
+  readonly hostInstructions?: readonly HostInstructionBlock[];
 }
 
 export type ProviderInterruptInput = ProviderTurnRef;
@@ -65,6 +67,9 @@ export type ProviderTurnTerminalOutcome =
   | { readonly status: "completed" | "interrupted" | "cancelled" }
   | { readonly status: "failed"; readonly error: ErrorInfo };
 
+export type ProviderSessionReasoning = ThreadHistoryReasoning;
+export type ProviderSessionNotice = SessionNotice;
+
 export interface ProviderSessionMessage {
   readonly messageId: string;
   readonly providerTurnId: ProviderTurnId;
@@ -72,12 +77,7 @@ export interface ProviderSessionMessage {
   readonly text: string;
 }
 
-export interface ProviderSessionToolCall {
-  readonly toolCallId: string;
-  readonly providerTurnId: ProviderTurnId;
-  readonly name: string;
-  readonly status: "running" | "completed" | "failed";
-}
+export type ProviderSessionToolCall = ThreadToolCall;
 
 export interface ProviderThreadSnapshot extends ProviderResumeThreadInput {
   readonly capturedAt: IsoDateTime;
@@ -85,6 +85,7 @@ export interface ProviderThreadSnapshot extends ProviderResumeThreadInput {
   readonly latestTurn: ({
     readonly providerTurnId: ProviderTurnId;
   } & ({ readonly status: "running" } | ProviderTurnTerminalOutcome)) | null;
+  readonly reasonings?: readonly ProviderSessionReasoning[];
   readonly messages: readonly ProviderSessionMessage[];
   readonly toolCalls: readonly ProviderSessionToolCall[];
   readonly pendingRequests: readonly (RuntimeRequest & { readonly status: "pending" })[];

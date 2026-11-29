@@ -1,9 +1,9 @@
 import { Collapsible } from "@base-ui/react/collapsible";
-import { ChevronRight } from "lucide-react";
+import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { Attempt, Run, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { Attempt, Run, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -72,6 +72,47 @@ function RunRow({ live, run, attempts, stopping, needsReview }: {
   );
 }
 
+const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
+
+function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
+  if (!calls.length) return null;
+  const rows = calls.map(call => {
+    const Icon = toolIcons[call.actionKind ?? "other"];
+    const detail = call.detail;
+    const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
+      detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
+      detail?.exitCode !== undefined && `退出码 ${detail.exitCode}`].filter(Boolean).join("\n");
+    const summary = (call.title ?? call.name).replace(/\s+/g, " ");
+    const content = <>
+      <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
+      <span className="min-w-0 truncate" title={call.title ?? call.name}>{summary}</span>
+      {call.status === "running" && <span className="sr-only">运行中</span>}
+      {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? "失败" : "已拒绝"}</span>}
+    </>;
+    return body ? <Collapsible.Root key={call.toolCallId}>
+      <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
+        {content}
+        <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+      </Collapsible.Trigger>
+      <Collapsible.Panel>
+        <pre className="my-1 max-h-64 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[12px]">{body}</pre>
+      </Collapsible.Panel>
+    </Collapsible.Root> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
+  });
+  const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
+  return <section aria-label="工具操作" className="space-y-1 text-[13px] text-secondary">
+    {calls.length > 3 && calls.every(call => call.status !== "running")
+      ? <Collapsible.Root>
+          <Collapsible.Trigger className="group inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
+            <span>已结束 {calls.length} 项工具操作{failed > 0 && ` · ${failed} 项未成功`}</span>
+            <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          </Collapsible.Trigger>
+          <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline pl-3">{rows}</Collapsible.Panel>
+        </Collapsible.Root>
+      : rows}
+  </section>;
+}
+
 function MessageBody({ text }: { text: string }) {
   return <div className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
@@ -137,8 +178,9 @@ export function PendingConversationMessage({ runId, text }: { runId: string; tex
   return renderMessage({ instance: "", messageId: runId, role: "user", text });
 }
 
-export function ConversationStream({ live, snapshot, isStopping, pendingMessage }: {
+export function ConversationStream({ notices, live, snapshot, isStopping, pendingMessage }: {
   live: ThreadLiveSnapshot | null;
+  notices: readonly SessionNotice[];
   snapshot: ThreadSnapshotWithHistory;
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string } | undefined;
@@ -155,11 +197,31 @@ export function ConversationStream({ live, snapshot, isStopping, pendingMessage 
   }
 
   for (const message of live?.streamingMessages ?? []) if (live) runsByTurn.set(turnKey(live.providerId, message.providerTurnId), live.runId);
+  const toolsByRun = new Map<string, Map<string, ThreadToolCall>>();
+  for (const call of live?.toolCalls ?? []) if (live) runsByTurn.set(turnKey(live.providerId, call.providerTurnId), live.runId);
+  const reasoningsByRun = new Map<string, Map<string, ThreadHistoryReasoning>>();
+  function addReasoning(runId: string, item: ThreadHistoryReasoning) {
+    const group = reasoningsByRun.get(runId) ?? new Map<string, ThreadHistoryReasoning>();
+    group.set(item.reasoningId, item);
+    reasoningsByRun.set(runId, group);
+  }
+  for (const item of live?.reasonings ?? []) if (live) runsByTurn.set(turnKey(live.providerId, item.providerTurnId), live.runId);
   const messagesByRun = new Map<string, DisplayMessage[]>();
   const withoutRun: DisplayMessage[] = [];
   for (const entry of history ?? []) {
     if (entry.status !== "available") continue;
     const instance = entry.binding.instanceId;
+    for (const call of entry.value.toolCalls) {
+      const run = runsByTurn.get(turnKey(instance, call.providerTurnId));
+      if (!run) continue;
+      const calls = toolsByRun.get(run) ?? new Map<string, ThreadToolCall>();
+      calls.set(call.toolCallId, call);
+      toolsByRun.set(run, calls);
+    }
+    for (const item of entry.value.reasonings ?? []) {
+      const run = runsByTurn.get(turnKey(instance, item.providerTurnId));
+      if (run) addReasoning(run, item);
+    }
     for (const message of entry.value.messages) {
       const runId = runsByTurn.get(turnKey(instance, message.providerTurnId));
       const item = { ...message, instance };
@@ -172,13 +234,19 @@ export function ConversationStream({ live, snapshot, isStopping, pendingMessage 
     }
   }
 
+  if (live) for (const item of live.reasonings ?? []) addReasoning(live.runId, item);
   return <>
+    {notices.map(n => <Banner key={n.noticeId} tone={n.level === "warning" ? "amber" : n.level === "error" ? "danger" : "neutral"} role={n.level === "info" ? "note" : "alert"}>
+      <strong>{n.title}</strong><p className="whitespace-pre-wrap break-words">{n.message}</p>
+    </Banner>)}
     {history?.map(entry => entry.status === "unavailable" && (
       <Banner key={entry.binding.instanceId} tone="amber" role="alert">{entry.binding.instanceId} 的历史暂不可读：{entry.message}</Banner>
     ))}
     {withoutRun.map(renderMessage)}
     {runs.map(run => {
       const current = live?.runId === run.id ? live : null;
+      const tools = toolsByRun.get(run.id) ?? new Map<string, ThreadToolCall>();
+      for (const call of current?.toolCalls ?? []) tools.set(call.toolCallId, call);
       const messages = [...(messagesByRun.get(run.id) ?? [])];
       for (const message of current?.streamingMessages ?? []) {
         if (!current) continue;
@@ -194,6 +262,15 @@ export function ConversationStream({ live, snapshot, isStopping, pendingMessage 
         {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}
           needsReview={thread.block?.kind === "needsReconciliation" && thread.block.runId === run.id} />
+        {Array.from(reasoningsByRun.get(run.id)?.values() ?? [], item => <Collapsible.Root key={item.reasoningId}>
+          <Collapsible.Trigger className="group flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
+            <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? "正在思考" : "思考过程"}</span>
+            <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>
+            <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          </Collapsible.Trigger>
+          <Collapsible.Panel className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</Collapsible.Panel>
+        </Collapsible.Root>)}
+        <ToolTimeline calls={[...tools.values()]} />
         {messages.slice(split).map(renderMessage)}
       </Fragment>;
     })}
