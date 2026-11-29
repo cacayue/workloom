@@ -16,13 +16,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
     const { createThread, execution: store, commands, threads: readStore, reconciliation: reconciliationStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveFirstExecutionContext, readHistory } = yield* ProviderRegistry;
     const workspace = createWorkspace(workspaceStore);
-    const threadRead = createThreadRead(readStore, readHistory);
     const now = () => new Date().toISOString();
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter })),
       executor => Effect.orDie(executor.closeAll),
     );
+    const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
+      const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
+      return live ?? readHistory(binding, threadId, signal);
+    });
     const wake = yield* Queue.dropping<void>(1);
     let accepting = true;
     const requireOpen = () => {

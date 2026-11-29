@@ -61,6 +61,7 @@ export const serverProviderSchema = z.object({
   reportsContextWindow: optionalFlag,
   supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)).exactOptional(),
   supportsConversationRollback: optionalFlag,
+  // Application text generation is separate from running a conversation turn.
   supportsTextGeneration: optionalFlag,
   setup: z.object({
     canAuthenticate: z.boolean(),

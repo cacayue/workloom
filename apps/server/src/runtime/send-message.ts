@@ -2,8 +2,11 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt }: SendCommandPayload): string {
-  return createHash("sha256").update(JSON.stringify([threadId, prompt])).digest("hex");
+function computeSendPayloadFingerprint({ threadId, prompt, selection }: SendCommandPayload): string {
+  const payload = [threadId, prompt];
+  if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
+  return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");
 }
 
 export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lookup"]>>, threadId: ThreadId, fingerprint: string): AcceptSendResult {

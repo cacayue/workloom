@@ -1,5 +1,5 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
-import type { PropsWithChildren } from "react";
+import type { PropsWithChildren, RefObject } from "react";
 import { Button } from "./button";
 
 interface DialogProps {
@@ -7,14 +7,16 @@ interface DialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
   readonly description?: string;
+  readonly initialFocus?: RefObject<HTMLElement | null>;
 }
 
-export function Dialog({ open, onOpenChange, title, description, children }: PropsWithChildren<DialogProps>) {
+export function Dialog({ open, onOpenChange, title, description, initialFocus, children }: PropsWithChildren<DialogProps>) {
   return (
     <Base.Root open={open} onOpenChange={onOpenChange}>
       <Base.Portal>
         <Base.Backdrop className="fixed inset-0 z-20 bg-overlay" />
         <Base.Popup
+          initialFocus={initialFocus}
           finalFocus
           className="fixed left-1/2 top-1/2 z-30 max-h-[90vh] w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-auto rounded-[10px] border border-strong bg-surface p-5 text-primary shadow-[var(--popover-shadow)]"
         >

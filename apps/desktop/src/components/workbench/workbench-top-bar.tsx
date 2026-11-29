@@ -1,6 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, Plus, X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { threadStatus, threadTitle } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
@@ -9,7 +9,7 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import type { useThreadTabs } from "./use-thread-tabs";
 
-export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create, creating, onFocusTarget }: {
+export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create, creating, onFocusTarget, actions }: {
   tabs: ReturnType<typeof useThreadTabs>;
   rows: ReadonlyMap<string, ThreadSummary>;
   sidebarOpen: boolean;
@@ -17,6 +17,7 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
   create: () => void;
   creating: boolean;
   onFocusTarget: (node: HTMLElement | null) => void;
+  actions?: ReactNode;
 }) {
   const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
   const toggleSurface = useUiStore(s => s.toggleRightSurface);
@@ -96,6 +97,7 @@ export function WorkbenchTopBar({ tabs, rows, sidebarOpen, toggleSidebar, create
         </Tooltip>
       </div>
       <div className="flex h-full shrink-0 items-center border-l border-hairline px-2">
+        {actions}
         <Tooltip content="切换右侧面板" side="bottom" shortcut="⌘\">
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
             aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "right-surface" : undefined}

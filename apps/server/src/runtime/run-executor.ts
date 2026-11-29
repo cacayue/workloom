@@ -96,6 +96,7 @@ export interface RunExecutorOptions {
 }
 
 export interface RunExecutorShape {
+  readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly dispatch: (
     input: DispatchRunInput,
@@ -692,6 +693,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
+    readLiveHistory: state.sessionManager.readLiveHistory,
     dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     dispatch: (input) => dispatchRun(state, input),
     interrupt: (input) => interruptAttempt(state, input),

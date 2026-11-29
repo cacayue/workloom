@@ -41,7 +41,7 @@ export interface SendCommandStore {
   /** Recheck the receipt and send block in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly command: SendCommandInput;
-    /** SHA-256 of JSON.stringify([command.threadId, command.prompt]). */
+    /** Fingerprint of the user-controlled send payload. */
     readonly payloadFingerprint: string;
     readonly firstContext: FirstExecutionContext;
     readonly checkedBinding?: WorkspaceBinding;

@@ -2,9 +2,9 @@ import { Tabs } from "@base-ui/react/tabs";
 import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Folder, MessageSquare, Moon, Settings, Sun } from "lucide-react";
+import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
-import { Conversation } from "@/features/thread/Threads";
+import { Conversation, RenameThreadButton } from "@/features/thread/Threads";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -115,6 +115,7 @@ export function WorkbenchShell() {
   const navigate = workbenchRoute.useNavigate();
   const tabs = useThreadTabs(threadId);
   const index = useThreadIndex(tabs.open);
+  const providerList = useQuery(providersQueryOptions());
   const [sidebarOpen, setSidebarOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   const [providerId, setProviderId] = useState<string | null>(null);
   const focusTarget = useRef<HTMLElement>(null);
@@ -153,6 +154,7 @@ export function WorkbenchShell() {
   }
 
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
+  const activeThread = activeId ? index.byId.get(activeId) : undefined;
   return (
     <Tabs.Root value={tabs.activeId} onValueChange={value => { if (typeof value === "string") tabs.open(value); }}
       className="relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
@@ -160,7 +162,8 @@ export function WorkbenchShell() {
       <ThreadSidebar index={index} activeId={tabs.activeId} open={tabs.open} create={create} expanded={sidebarOpen} />
       <div className="flex min-w-0 flex-1 flex-col">
         <WorkbenchTopBar tabs={tabs} rows={index.byId} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
-          create={create} creating={creating} onFocusTarget={onFocusTarget} />
+          create={create} creating={creating} onFocusTarget={onFocusTarget}
+          actions={activeThread && <RenameThreadButton key={activeThread.id} thread={activeThread} onRenamed={index.recordThread} />} />
         {index.createError && <div className="border-b border-hairline p-2"><Banner tone="danger" role="alert">{index.createError}</Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main aria-label="对话工作台" className="relative min-w-0 flex-1 bg-canvas">
@@ -173,23 +176,12 @@ export function WorkbenchShell() {
                 <Button variant="ink" disabled={creating} onClick={create}>新建对话</Button>
               </div>
             )}
-            {tabs.ids.map(id => {
-              const thread = index.byId.get(id);
-              const branch = index.contexts[id]?.branch ?? thread?.worktreeId;
-              return (
-                <Tabs.Panel key={id} value={id} keepMounted hidden={tabs.activeId !== id} className="absolute inset-0 outline-offset-[-3px]">
-                  <div className="flex h-full min-h-0 flex-col">
-                    <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface px-4 font-mono-code text-[11px] text-secondary">
-                      <Folder className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{thread?.projectId ?? (thread ? "自由对话" : "对话")}{branch && ` / ${branch}`}</span>
-                    </div>
-                    <div className="min-h-0 flex-1 overflow-y-auto">
-                      <Conversation id={id} active={tabs.activeId === id} onSnapshot={index.recordSnapshot} />
-                    </div>
-                  </div>
-                </Tabs.Panel>
-              );
-            })}
+            {tabs.ids.map(id => (
+              <Tabs.Panel key={id} value={id} keepMounted hidden={tabs.activeId !== id} className="absolute inset-0 outline-offset-[-3px]">
+                <Conversation id={id} active={tabs.activeId === id} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
+                  providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />
+              </Tabs.Panel>
+            ))}
           </main>
           <RightSurface providerId={providerId} selectProvider={setProviderId} />
         </div>
