@@ -38,7 +38,18 @@ const ts = createRequire(new URL('../apps/desktop/package.json', import.meta.url
 function checkImports(p, root, dir, inTests) {
   const [layer, feature] = relative(root, p).split(sep)
   const tree = ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
-  function visit(node) {
+  function visit(node, parentRing = false) {
+    if (dir === 'apps/desktop' && p.endsWith('.tsx') && (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node))) {
+      const tag = node.openingElement ?? node
+      const attr = tag.attributes.properties.find(a => a.name?.getText(tree) === 'className')
+      const classes = attr?.initializer?.getText(tree) ?? ''
+      if (classes.includes('focus-visible:outline-none') && !(parentRing && classes.includes('after:inset-0')) && !/focus-visible:ring(?:-[1248])?(?=[\s"'`])/.test(classes)) {
+        const line = tree.getLineAndCharacterOfPosition(tag.getStart(tree)).line + 1
+        fail(p+':'+line, 'C14', '恢复控件焦点环', 'desktop-accessibility')
+      }
+      // A stretched control may delegate its outline to the enclosing card.
+      if (classes.includes('has-[:focus-visible]:outline ')) parentRing = true
+    }
     if (dir === 'packages/contracts' && !inTests && p.endsWith('.ts') &&
         ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
         ['transform', 'default', 'readonly', 'optional'].includes(node.expression.name.text)) {
@@ -71,7 +82,7 @@ function checkImports(p, root, dir, inTests) {
         if (forbidden) fail(p, 'C11', `移除逆向依赖 ${id}；业务组合放在 components/workbench，由上层传入数据与回调`, 'package-dag-and-ssot')
       }
     }
-    ts.forEachChild(node, visit)
+    ts.forEachChild(node, child => visit(child, parentRing))
   }
   visit(tree)
 }
@@ -150,4 +161,33 @@ for (const dir of dirs) {
   if (!pkg.scripts?.typecheck||configs.some(f=>!existsSync(join(dir,f))||JSON.parse(read(join(dir,f))).extends!=='../../tsconfig.base.json')) fail(dir,'C6','补齐 typecheck 和根 TS 基线继承','typescript-erasable-esm')
   const testConfig=dir==='apps/desktop'?'vite.config.ts':'vitest.config.ts'
   if (!/\bvitest\b/.test(pkg.scripts?.test??'')||!pkg.devDependencies?.vitest||!existsSync(join(dir,testConfig))) fail(dir,'C9','统一使用 Vitest：声明 vitest 依赖、测试脚本与配置','deterministic-tests')
+}
+
+// Composite gamma-encoded sRGB before converting each channel to linear light.
+function luminance(rgb) {
+  return rgb.map(c => c / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+}
+const tokenFile = 'apps/desktop/src/styles/tokens.css'
+const css = read(tokenFile).replace(/\/\*[\s\S]*?\*\//g, '')
+for (const theme of ['dark', 'light']) {
+  const block = css.split(`:root[data-theme="${theme}"]`)[1]?.split('}')[0] ?? ''
+  const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => m.slice(1)))
+  const rgb = name => /^#[\da-f]{6}$/i.test(tokens[name]) ? tokens[name].slice(1).match(/../g).map(c => parseInt(c, 16)) : null
+  for (const bg of ['bg-canvas','bg-surface','bg-subtle']) {
+    for (const fg of ['text-primary','text-secondary','text-muted','accent-sage','accent-amber','accent-danger','accent-stale','accent-blue']) {
+      const front = rgb(fg), back = rgb(bg)
+      function check(base, description) {
+        const a = front && luminance(front), b = base && luminance(base)
+        const ratio = a != null && b != null ? (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) : null
+        if (ratio == null || ratio < 4.5) fail(tokenFile,'C14',`${theme}: ${fg} / ${description}: ${ratio ?? 'N/A (missing or invalid token)'}`, 'desktop-accessibility')
+      }
+      check(back,bg)
+      if (fg.startsWith('accent-')) {
+        const soft = tokens[fg+'-soft']?.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/)?.slice(1).map(Number)
+        const valid = soft && soft.slice(0,3).every(c => c <= 255) && soft[3] >= 0 && soft[3] <= 1
+        check(valid && back ? back.map((c,i) => soft[i]*soft[3]+c*(1-soft[3])) : null, fg+'-soft on '+bg)
+      }
+    }
+  }
 }

@@ -22,6 +22,8 @@
 
 支持双主题一键无闪烁切换：默认 **Orca 温润哑光石墨暗色（Dark-first）**，可选 **T3 Code 编辑部纸感浅色（Light）**。持久化键为 `localStorage['workloom-theme']`（合法值 `'dark' | 'light'`，缺省或非法值一律回落 `'dark'`，由 `index.html` 首屏内联脚本同步设置 `data-theme` 与 `<meta name="color-scheme">`）。
 
+深浅主题的三档文字与强调色在 canvas、surface、subtle 上均须达到 4.5:1；徽章先将同色 soft 背景按 sRGB 合成，再线性化计算，不以四舍五入值判定。
+
 ### 2.1 中性色（Surface & Border）
 | Token | Orca Dark（默认） | T3 Light | 用途 |
 | --- | --- | --- | --- |
@@ -39,7 +41,7 @@
 | --- | --- | --- | --- |
 | `--text-primary` | `#ECECEF` | `#18181B` | 正文、标题、核心数据 |
 | `--text-secondary` | `#9E9EA8` | `#52525B` | 次要说明、时间戳、辅助标签 |
-| `--text-muted` | `#666670` | `#82828C` | 占位符、禁用态、物理路径前缀 |
+| `--text-muted` | `#9696A1` | `#64646E` | 占位符、禁用态、物理路径前缀 |
 | `--ink-bg` | `#ECECEF` | `#18181B` | **高对比单色主按钮背景**（采纳方案、验收通过、发送 `↑`；Tailwind 语义色 `bg-ink` 仅用于背景） |
 | `--ink-hover` | `#FFFFFF` | `#27272A` | 主按钮悬停 |
 | `--ink-fg` | `#121214` | `#FFFFFF` | 主按钮文字/图标色（`text-ink-fg`） |
@@ -51,11 +53,11 @@
 
 | 语义 | 主色（Accent） | 适用场景 |
 | --- | --- | --- |
-| **Verified / Running（鼠尾草绿）** | `#4E9F76` (Dark) / `#2E7D57` (Light) | 运行中呼吸点、单测通过、验收通过证据 |
-| **Decision / Pending（古铜赭石）** | `#C88A4B` (Dark) / `#B4691E` (Light) | **待我决策状态点**、未提交修改、待授权、索引未同步 |
-| **Danger / Rollback（暗红）** | `#C85A5A` (Dark) / `#B93838` (Light) | 回滚文档、断链告警、文件写入冲突、危险删除确认 |
-| **Unknown / Stale（淡兰紫）** | `#8A79C8` (Dark) / `#6D5CAE` (Light) | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
-| **Inspector Focus（克制蓝）** | `#4B83D8` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
+| **Verified / Running（鼠尾草绿）** | `#65B68B` (Dark) / `#276A49` (Light) | 运行中呼吸点、单测通过、验收通过证据 |
+| **Decision / Pending（古铜赭石）** | `#C88A4B` (Dark) / `#904E16` (Light) | **待我决策状态点**、未提交修改、待授权、索引未同步 |
+| **Danger / Rollback（暗红）** | `#E18080` (Dark) / `#AC3333` (Light) | 回滚文档、断链告警、文件写入冲突、危险删除确认 |
+| **Unknown / Stale（淡兰紫）** | `#A493DC` (Dark) / `#6453A0` (Light) | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
+| **Inspector Focus（克制蓝）** | `#79A0EA` (Dark) / `#305FA8` (Light) | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
 
 ### 2.4 辅助与 Tailwind v4 映射 Token
 `apps/desktop/src/styles/tokens.css` 还包含 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`、`border-hairline`/`border-strong`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer: 14px` → `rounded-composer`）。
@@ -219,6 +221,11 @@
 检查改动时，从实际页面触发受影响的状态，在深浅主题下核对图标实际像素尺寸、文字、背景、边框、默认/hover/active 三态以及多条数据堆叠效果；涉及交互的控件同时检查键盘操作与焦点，状态提示应有可读文案。未实际查看画面时，须在交付说明中显式标注「未做视觉核对」。
 
 ## 7. 交互、焦点与快捷键
+
+- 每个键盘控件显示一个贴合热区的焦点环，与相邻背景至少 3:1。当前焦点节点卸载时，把焦点移回触发器；触发器已消失则移至稳定的列表或导航入口。
+- 优先原生控件；仅图标操作也须提供可区分的名称。操作热区至少 24×24 CSS px，不遮挡相邻操作。
+- 有消息输入框时，首个 Tab 提供「跳至消息输入框」，激活后聚焦 textarea。320×640 下工具栏换行，提交入口仍可用。
+- 仅实际必填的输入设置 required，并显示必填说明；错误反馈关联到对应输入，朗读错误时不泄露密文。
 
 - **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（对齐原型与 `globals.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
 - **高频快捷键**：
