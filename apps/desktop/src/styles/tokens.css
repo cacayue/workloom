@@ -7,6 +7,11 @@
   --bg-subtle: #1E1E22;
   --bg-hover: #26262B;
   --bg-active: rgba(255, 255, 255, 0.075);
+  --bg-draft: rgba(200, 138, 75, 0.07);
+  --bg-draft-hover: rgba(200, 138, 75, 0.11);
+  --bg-draft-active: rgba(200, 138, 75, 0.14);
+  --border-draft: transparent;
+  --border-draft-active: rgba(200, 138, 75, 0.28);
 
   --border-hairline: #26262B;
   --border-strong: #36363D;
@@ -49,6 +54,11 @@
   --bg-subtle: #F3F3F2;
   --bg-hover: #EAEAE8;
   --bg-active: rgba(24, 24, 27, 0.06);
+  --bg-draft: #FAF7F2;
+  --bg-draft-hover: #F5F0E6;
+  --bg-draft-active: #F2EBD9;
+  --border-draft: transparent;
+  --border-draft-active: rgba(180, 105, 30, 0.22);
 
   --border-hairline: #E6E6E3;
   --border-strong: #D4D4D0;
@@ -88,6 +98,11 @@
   --color-subtle: var(--bg-subtle);
   --color-hover: var(--bg-hover);
   --color-active: var(--bg-active);
+  --color-draft: var(--bg-draft);
+  --color-draft-hover: var(--bg-draft-hover);
+  --color-draft-active: var(--bg-draft-active);
+  --color-draft-border: var(--border-draft);
+  --color-draft-border-active: var(--border-draft-active);
   --color-hairline: var(--border-hairline);
   --color-strong: var(--border-strong);
   --color-tree-guide: var(--tree-guide);

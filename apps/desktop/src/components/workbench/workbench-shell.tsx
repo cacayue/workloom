@@ -245,7 +245,7 @@ export function WorkbenchShell() {
       <IconRail running={running} returnToConversation={returnToConversation} />
       <ThreadSidebar index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <WorkbenchTopBar tabs={tabs} rows={index.byId} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
+        <WorkbenchTopBar tabs={tabs} rows={index.byId} drafts={drafts} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar}
           openNew={openGeneral} onClose={handleCloseTab} canClose={canCloseTab} onFocusTarget={onFocusTarget} />
         {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
         <div className="relative flex min-h-0 flex-1">
