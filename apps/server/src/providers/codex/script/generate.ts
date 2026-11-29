@@ -42,7 +42,6 @@ interface GeneratedPaths {
   readonly generatedDir: string;
   readonly schemaOutputPath: string;
   readonly metaOutputPath: string;
-  readonly namespacesOutputPath: string;
 }
 
 interface MethodEntry {
@@ -242,7 +241,6 @@ const getGeneratedPaths = Effect.fn("getGeneratedPaths")(function* () {
     generatedDir,
     schemaOutputPath: path.join(generatedDir, "schema.gen.ts"),
     metaOutputPath: path.join(generatedDir, "meta.gen.ts"),
-    namespacesOutputPath: path.join(generatedDir, "namespaces.gen.ts"),
   } satisfies GeneratedPaths;
 });
 
@@ -899,44 +897,10 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
     ),
   ].join("\n");
 
-  const namespaceGroups = new Map<string, Array<JsonSchemaFile>>();
-  for (const file of jsonSchemaFiles) {
-    if (!file.namespace) {
-      continue;
-    }
-    const current = namespaceGroups.get(file.namespace) ?? [];
-    current.push(file);
-    namespaceGroups.set(file.namespace, current);
-  }
-
-  const namespacesOutput = [
-    ...prelude,
-    'import * as CodexSchema from "./schema.gen.ts";',
-    "",
-    ...[...namespaceGroups.entries()]
-      .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([namespace, files]) => {
-        const constantName = namespace.replace(/[^A-Za-z0-9]/g, "");
-        return [
-          `export const ${constantName} = {`,
-          ...files
-            .toSorted((left, right) => left.fileName.localeCompare(right.fileName))
-            .map(
-              (file) =>
-                `  ${JSON.stringify(file.fileName.replace(/\.json$/, ""))}: CodexSchema.${file.exportName},`,
-            ),
-          "} as const;",
-          "",
-        ].join("\n");
-      }),
-  ].join("\n");
-
   const fs = yield* FileSystem.FileSystem;
-  const { generatedDir, metaOutputPath, namespacesOutputPath, schemaOutputPath } =
-    yield* getGeneratedPaths();
+  const { generatedDir, metaOutputPath, schemaOutputPath } = yield* getGeneratedPaths();
   yield* fs.writeFileString(schemaOutputPath, schemaOutput);
   yield* fs.writeFileString(metaOutputPath, metaOutput);
-  yield* fs.writeFileString(namespacesOutputPath, namespacesOutput);
 
   yield* Effect.service(ChildProcessSpawner.ChildProcessSpawner).pipe(
     Effect.flatMap((spawner) =>

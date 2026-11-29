@@ -15,7 +15,6 @@ import {
   type ServerNotificationParamsByMethod,
   type ServerRequestMethod,
   type ServerRequestParamsByMethod,
-  type ServerRequestResponsesByMethod,
 } from "./_generated/meta.gen.ts";
 
 // ============================================================================
@@ -39,13 +38,13 @@ export interface JsonRpcError {
   readonly data?: unknown;
 }
 
-export interface JsonRpcIncomingRequest {
+interface JsonRpcIncomingRequest {
   readonly id: JsonRpcId;
   readonly method: string;
   readonly params?: unknown;
 }
 
-export interface JsonRpcIncomingNotification {
+interface JsonRpcIncomingNotification {
   readonly method: string;
   readonly params?: unknown;
 }
@@ -60,7 +59,7 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isJsonRpcId(value: unknown): value is JsonRpcId {
+function isJsonRpcId(value: unknown): value is JsonRpcId {
   return (
     typeof value === "string" ||
     value === null ||
@@ -68,7 +67,7 @@ export function isJsonRpcId(value: unknown): value is JsonRpcId {
   );
 }
 
-export function isJsonRpcError(value: unknown): value is JsonRpcError {
+function isJsonRpcError(value: unknown): value is JsonRpcError {
   return isObject(value) && typeof value.code === "number" && typeof value.message === "string";
 }
 
@@ -105,18 +104,13 @@ export type {
   ClientNotificationParamsByMethod,
   ClientRequestMethod,
   ClientRequestResponsesByMethod,
-  ServerNotificationMethod,
-  ServerNotificationParamsByMethod,
-  ServerRequestMethod,
-  ServerRequestParamsByMethod,
-  ServerRequestResponsesByMethod,
 };
 
 // ============================================================================
 // 3. 自动派生服务端请求 & 服务端通知判别联合（含未知分支兜底）
 // ============================================================================
 
-export type CodexKnownServerRequest = {
+type CodexKnownServerRequest = {
   readonly [M in ServerRequestMethod]: {
     readonly id: JsonRpcId;
     readonly method: M;
@@ -124,7 +118,7 @@ export type CodexKnownServerRequest = {
   };
 }[ServerRequestMethod];
 
-export interface CodexUnknownServerRequest {
+interface CodexUnknownServerRequest {
   readonly id: JsonRpcId;
   readonly method: string;
   readonly params: unknown;
@@ -133,30 +127,14 @@ export interface CodexUnknownServerRequest {
 
 export type CodexServerRequest = CodexKnownServerRequest | CodexUnknownServerRequest;
 
-export function toServerRequest(raw: JsonRpcIncomingRequest): CodexServerRequest {
-  if (raw.method in SERVER_REQUEST_PARAMS && isObject(raw.params)) {
-    return {
-      id: raw.id,
-      method: raw.method as ServerRequestMethod,
-      params: raw.params,
-    } as CodexKnownServerRequest;
-  }
-  return {
-    id: raw.id,
-    method: raw.method,
-    params: raw.params,
-    unknown: true,
-  };
-}
-
-export type CodexKnownServerNotification = {
+type CodexKnownServerNotification = {
   readonly [M in ServerNotificationMethod]: {
     readonly method: M;
     readonly params: ServerNotificationParamsByMethod[M];
   };
 }[ServerNotificationMethod];
 
-export interface CodexUnknownServerNotification {
+interface CodexUnknownServerNotification {
   readonly method: string;
   readonly params: unknown;
   readonly unknown: true;
@@ -170,20 +148,6 @@ export function isUnknownServerNotification(
   notification: CodexServerNotification,
 ): notification is CodexUnknownServerNotification {
   return "unknown" in notification && notification.unknown === true;
-}
-
-export function toServerNotification(raw: JsonRpcIncomingNotification): CodexServerNotification {
-  if (raw.method in SERVER_NOTIFICATION_PARAMS && isObject(raw.params)) {
-    return {
-      method: raw.method as ServerNotificationMethod,
-      params: raw.params,
-    } as CodexKnownServerNotification;
-  }
-  return {
-    method: raw.method,
-    params: raw.params,
-    unknown: true,
-  };
 }
 
 // ============================================================================
