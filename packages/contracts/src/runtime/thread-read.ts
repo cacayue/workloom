@@ -46,7 +46,14 @@ export const pendingRequestSchema = z.discriminatedUnion("kind", [
   z.object({
     ...pendingRequestFields,
     kind: z.literal("user_input"),
-    questions: z.array(z.object({ id: z.string(), prompt: z.string() })),
+    questions: z.array(z.object({
+      id: z.string(), prompt: z.string(), header: z.string().exactOptional(),
+      options: z.array(z.object({
+        id: z.string(), label: z.string(), description: z.string().exactOptional(),
+      })).exactOptional(),
+      multiSelect: z.boolean().exactOptional(), allowCustomInput: z.boolean().exactOptional(),
+      isSecret: z.boolean().exactOptional(),
+    })),
   }),
 ]);
 

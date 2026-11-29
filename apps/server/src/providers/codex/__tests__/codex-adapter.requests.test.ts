@@ -249,8 +249,8 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
       expect(pendingEvent.request.kind).toBe("user_input");
       if (pendingEvent.request.kind === "user_input") {
         expect(pendingEvent.request.questions).toStrictEqual([
-          { id: "q1", prompt: "Pick env?" },
-          { id: "q2", prompt: "Proceed?" },
+          { id: "q1", header: "Target", prompt: "Pick env?" },
+          { id: "q2", header: "Confirm", prompt: "Proceed?" },
         ]);
       }
 

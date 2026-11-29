@@ -750,7 +750,11 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
       const valid = request.kind === "approval"
         ? body.kind === "approval" && request.allowedDecisions.includes(body.decision)
         : body.kind === "user_input" && Object.keys(body.answers).length === request.questions.length &&
-          request.questions.every(q => Object.hasOwn(body.answers, q.id) && body.answers[q.id]?.trim());
+          request.questions.every(q => {
+            if (!Object.hasOwn(body.answers, q.id)) return false;
+            const answer = body.answers[q.id];
+            return typeof answer === "string" ? !!answer.trim() : answer?.some(value => value.trim());
+          });
       if (!valid) throw new RuntimeError("Runtime:InvalidResponse");
       const result = await Effect.runPromise(Effect.result(respondToRuntimeRequest(state, {
         threadId, attemptId: active.attemptId, response: { requestId, ...body },

@@ -76,7 +76,7 @@ const releaseInput = z.object({
 
 export const respondRuntimeRequestBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("approval"), decision: z.enum(["accept", "acceptForSession", "acceptAlways", "decline", "cancel"]) }),
-  z.object({ kind: z.literal("user_input"), answers: z.record(z.string(), z.string()) }),
+  z.object({ kind: z.literal("user_input"), answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }),
 ]);
 export type RespondRuntimeRequestBody = z.infer<typeof respondRuntimeRequestBodySchema>;
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
