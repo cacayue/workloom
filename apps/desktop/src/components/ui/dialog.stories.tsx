@@ -6,7 +6,8 @@ import { Dialog } from "./dialog";
 const meta = {
   title: "UI/Dialog",
   component: Dialog,
-  args: { open: false, title: "放弃更改？", description: "未保存的更改将丢失。" },
+  argTypes: { size: { control: "inline-radio", options: ["sm", "md", "lg"] } },
+  args: { size: "sm", open: false, title: "放弃更改？", description: "未保存的更改将丢失。" },
   render: function DialogExample(args) {
     const [, updateArgs] = useArgs();
     const setOpen = (open: boolean) => updateArgs({ open });
@@ -25,3 +26,5 @@ type Story = StoryObj<typeof Dialog>;
 
 export const Default: Story = {};
 export const Open: Story = { args: { open: true } };
+export const Medium: Story = { args: { open: true, size: "md" } };
+export const Large: Story = { args: { open: true, size: "lg" } };

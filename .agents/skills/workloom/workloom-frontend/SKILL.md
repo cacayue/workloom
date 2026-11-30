@@ -21,8 +21,8 @@ description: Workloom 前端 Dev 接线、审查与排障：复用已签字的�
 
 ## 接线后的三段验证
 
-A. **静态基线**：运行 `pnpm tokens:check` 与 `pnpm run check:fast`（C11–C16）；跨包入口、PR 合入或里程碑收口运行 `pnpm run check && pnpm test`。
+A. **静态基线**：运行 `pnpm tokens:check` 与 `pnpm run check:fast`（C11–C18）；跨包入口、PR 合入或里程碑收口运行 `pnpm run check && pnpm test`。
 
-B. **组件场景**：在 Storybook 对照签字版本回放状态，核验双主题与 addon-a11y。#146 提供脚本后，运行 `pnpm --filter desktop run test:components`（Playwright 直连 Storybook 单帧）；脚本尚不可用时记录未运行。
+B. **组件场景**：在 Storybook 对照签字版本回放状态，核验双主题与 addon-a11y。运行 `pnpm ui:inspect --story <id> --snap --tree` 保存截图和焦点状态；用 `--script <file>` 回放键盘路径。
 
 C. **真实页面**：连真实 Host，在 Orca Dark 与 T3 Light 下从真实路由完成关键操作，核验键盘往返、窄屏与结果读回。交付时写「UI 偏离声明」：无偏离写“无”；有调整则按[前端指引](references/frontend-ui.md#接线后的验证与偏离声明)逐条记录。

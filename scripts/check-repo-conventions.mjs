@@ -107,6 +107,19 @@ function checkImports(p, root, dir, inTests) {
     }
     if (dir === 'apps/desktop' && p.endsWith('.tsx') && (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node))) {
       const tag = node.openingElement ?? node
+      const name = tag.tagName
+      const imported = checker.getSymbolAtLocation(name)?.declarations?.find(ts.isImportSpecifier)
+      if (name.getText(tree).split('.').at(-1) === 'Dialog' || imported?.propertyName?.text === 'Dialog') {
+        for (const prop of tag.attributes.properties) {
+          const keys = ts.isJsxSpreadAttribute(prop)
+            ? checker.getTypeAtLocation(prop.expression).getProperties().map(key => key.name)
+            : [prop.name.getText(tree)]
+          if (keys.includes('className') || keys.includes('style')) {
+            const line = tree.getLineAndCharacterOfPosition(prop.getStart(tree)).line + 1
+            fail(p+':'+line, 'C17', 'Dialog 尺寸使用 size="sm|md|lg"，不接受 className 或 style', 'desktop-design-tokens-and-stories')
+          }
+        }
+      }
       const attr = tag.attributes.properties.find(a => a.name?.getText(tree) === 'className')
       const classes = attr?.initializer?.getText(tree) ?? ''
       if (classes.includes('focus-visible:outline-none') && !(parentRing && classes.includes('after:inset-0')) && !/focus-visible:ring(?:-[1248])?(?=[\s"'`])/.test(classes)) {
@@ -131,6 +144,9 @@ function checkImports(p, root, dir, inTests) {
     )
     if (boundarySpec && ts.isStringLiteralLike(boundarySpec)) {
       const id = boundarySpec.text
+      if (dir === 'apps/desktop' && p !== join(root, 'components/ui/dialog.tsx') && /^@base-ui\/react\/dialog(?:\/|$)/.test(id)) {
+        fail(p, 'C17', '改从 components/ui/dialog 导入 Dialog 并使用 size 预设', 'desktop-design-tokens-and-stories')
+      }
       if (id === 'effect' || id.startsWith('effect/') || (dir === 'packages/contracts' && id.startsWith('node:'))) {
         fail(p, 'C7', `${dir} 源码禁止导入 ${id}`, 'package-dag-and-ssot')
       }
@@ -203,6 +219,10 @@ for (const dir of dirs) {
       }
       if (inTests || testFileRe.test(file.name) || testkitFileRe.test(file.name) || !/\.[cm]?[jt]sx?$/.test(file.name)) continue
       const source = read(p)
+      if (dir === 'apps/desktop' && p.endsWith('.tsx') && !p.endsWith('.stories.tsx')) {
+        const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length
+        if (lines > 400) fail(p, 'C18', `${lines} 行超过 400 行；按职责拆分组件`, 'desktop-design-tokens-and-stories')
+      }
       if (dir === 'apps/desktop' && file.name.endsWith('.tsx') && source.includes('[&_svg]:size-auto')) {
         fail(p, 'C13', '禁止 [&_svg]:size-auto（会覆盖子级 size-* 使 SVG 退回 24px）；改用原生语义按钮或在子 SVG 上显式指定尺寸', 'desktop-ui-primitives-and-overrides')
       }

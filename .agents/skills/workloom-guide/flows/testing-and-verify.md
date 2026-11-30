@@ -15,7 +15,7 @@
 
 ## 4A · 只跑已有验证（默认）
 
-前端新功能按 **Plan → UI → Dev** 留证：流 1 状态矩阵 → [UI 同构 Story 与人工签字](../../workloom/workloom-ui-design/SKILL.md) → [Dev 三段验证](../../workloom/workloom-frontend/SKILL.md#接线后的三段验证)。保留布局结构、交互与状态的小微调可直通 Dev。组件 Story 核验与真实 Host 读回分列；#146 的 `test:components` 可用后只运行已有用例。
+前端新功能按 **Plan → UI → Dev** 留证：流 1 状态矩阵 → [UI 同构 Story 与人工签字](../../workloom/workloom-ui-design/SKILL.md) → [Dev 三段验证](../../workloom/workloom-frontend/SKILL.md#接线后的三段验证)。保留布局结构、交互与状态的小微调可直通 Dev。组件 Story 核验与真实 Host 读回分列。静态检查含 C17 Dialog 尺寸与 C18 文件行数。运行 `pnpm ui:inspect --story <id> --snap --tree` 观测场景，需要回放交互时加 `--script <file>`。
 
 1. 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。纯 UI 微调默认走 4A；集成后在主仓核验 Orca Dark 和 T3 Light。子工作区不私启共享 `pnpm dev`。记录通过、失败和未运行项。
 2. 缺覆盖时记录验证缺口；已有测试与新契约冲突时，保留测试原样，报告文件、位置和原因。若下一步确需写测试，先取得明确授权再进入 **4B**。
