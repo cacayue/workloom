@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Check, CircleCheck, CircleDashed, Pin, PinOff, SquarePen, Terminal, Undo2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
@@ -9,11 +10,10 @@ import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 import type { RowKind } from "./sidebar-status";
 
-const relativeTime = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto", style: "narrow" });
-
-function formatTime(value: string) {
+function formatTime(value: string, locale: string, now: string) {
+  const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" });
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
-  if (minutes < 1) return "刚刚";
+  if (minutes < 1) return now;
   if (minutes < 60) return relativeTime.format(-minutes, "minute");
   if (minutes < 1440) return relativeTime.format(-Math.floor(minutes / 60), "hour");
   return relativeTime.format(-Math.floor(minutes / 1440), "day");
@@ -34,26 +34,27 @@ function Shimmer({ title }: { title: string }) {
 }
 
 function ThreadRightStatus({ thread, kind, canSettle }: { thread: ThreadSummary; kind: RowKind; canSettle: boolean }) {
-  if (kind === "unread") return <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-sage group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"><CircleCheck className="size-3" aria-hidden="true" />完成</span>;
+  const { t, i18n } = useTranslation("workbench");
+  if (kind === "unread") return <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-sage group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"><CircleCheck className="size-3" aria-hidden="true" />{t("done")}</span>;
   if (kind === "running" || kind === "queued") {
     const running = kind === "running";
     return (
       <span className={cn("inline-flex shrink-0 items-center gap-1 text-[11px]", running ? "font-medium text-blue" : "text-secondary")}>
         <CircleDashed className="size-3 motion-safe:animate-spin" aria-hidden="true" />
-        <span>{running ? "运行中" : "排队中"}</span>
+        <span>{running ? t("running") : t("queued")}</span>
       </span>
     );
   }
   return (
     <time
       dateTime={thread.updatedAt}
-      title={new Date(thread.updatedAt).toLocaleString()}
+      title={new Date(thread.updatedAt).toLocaleString(i18n.language)}
       className={cn(
         "shrink-0 font-mono-code text-[10.5px] text-muted",
         canSettle && "group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0",
       )}
     >
-      {formatTime(thread.updatedAt)}
+      {formatTime(thread.updatedAt, i18n.language, t("now"))}
     </time>
   );
 }
@@ -67,12 +68,13 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   onOpen: () => void;
   onDiscard: () => void;
 }) {
+  const { t } = useTranslation("workbench");
   return (
     <div className="group relative">
       <button
         type="button"
         aria-current={active ? "true" : undefined}
-        aria-label={`草稿 · ${project} · ${title}`}
+        aria-label={t("draftLabel", { project, title })}
         title={title}
         onClick={onOpen}
         className={cn(
@@ -85,17 +87,17 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           <SquarePen className="size-3 shrink-0 text-amber" strokeWidth={1.8} aria-hidden="true" />
           {projectId && <ProjectBadge projectId={projectId} name={project} compact />}
           <span className="min-w-0 truncate text-secondary">{project}</span>
-          {draft.pending && <span className="shrink-0 text-[10.5px] text-amber">· 发送未确认</span>}
+          {draft.pending && <span className="shrink-0 text-[10.5px] text-amber">{t("pending")}</span>}
         </span>
         <span className="truncate text-[13px]/4.5 font-medium text-primary">
           {title}
         </span>
       </button>
       {!draft.pending && (
-        <Tooltip content="丢弃草稿" side="right">
+        <Tooltip content={t("discard")} side="right">
           <Button
             size="iconSm"
-            aria-label={`丢弃草稿：${title}`}
+            aria-label={t("namedAction", { action: t("discard"), title })}
             className={cn(rowActionStyle, "top-1.5 right-1.5 size-6 text-muted hover:text-primary")}
             onClick={onDiscard}
           >
@@ -119,23 +121,24 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
   open: (id: string) => void;
   onSettle: (id: string) => void;
 }) {
+  const { t } = useTranslation("workbench");
   const title = threadTitle(thread);
-  const project = context?.projectName ?? "无项目";
+  const project = context?.projectName ?? t("noProject");
   const branch = context?.branch;
-  const pinLabel = pinned ? "取消钉选" : "钉选对话";
+  const pinLabel = pinned ? t("unpin") : t("pin");
   const PinIcon = pinned ? PinOff : Pin;
   const provider = thread.latestProvider;
   const status = threadStatus(thread);
   const contextLabel = showProject
-    ? (thread.projectId ? (branch ? `${project} · ${branch}` : project) : "无项目")
-    : (branch ?? (thread.worktreeId ? "Worktree 分支未知" : thread.projectId ? "项目目录" : "无分支"));
+    ? (thread.projectId ? (branch ? `${project} · ${branch}` : project) : t("noProject"))
+    : (branch ?? (thread.worktreeId ? t("branchUnknown") : thread.projectId ? t("directory") : t("noBranch")));
 
   return (
     <div className="group relative">
       <button
         type="button"
         aria-current={active ? "true" : undefined}
-        aria-label={`${title} · ${kind === "unread" ? "完成" : status.label} · ${project}${provider ? ` · ${provider}` : ""}`}
+        aria-label={`${title} · ${kind === "unread" ? t("done") : t(status.key)} · ${project}${provider ? ` · ${provider}` : ""}`}
         title={title}
         className="grid w-full grid-cols-[minmax(0,1fr)] gap-0.5 rounded-md px-2 py-1.5 text-left font-normal transition-colors hover:bg-hover aria-[current=true]:bg-active"
         onClick={() => open(thread.id)}
@@ -154,7 +157,7 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
             {contextLabel}
           </span>
           {provider && (
-            <span className="inline-flex max-w-[42%] shrink-0 items-center gap-1 text-[10.5px]/4 text-muted" title={`Provider: ${provider}`}>
+            <span className="inline-flex max-w-[42%] shrink-0 items-center gap-1 text-[10.5px]/4 text-muted" title={t("providerLabel", { provider })}>
               <Terminal className="size-2.5 shrink-0" aria-hidden="true" />
               <span className="truncate font-mono-code">{provider}</span>
             </span>
@@ -168,10 +171,10 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
           </Button>
         </Tooltip>
         {!thread.block && (
-          <Tooltip content="收尾会话" side="right">
+          <Tooltip content={t("settle")} side="right">
             <Button
               size="iconSm"
-              aria-label={`收尾会话：${title}`}
+              aria-label={t("namedAction", { action: t("settle"), title })}
               disabled={settling}
               className="size-6 text-muted hover:text-primary"
               onClick={() => onSettle(thread.id)}
@@ -193,6 +196,7 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
   onOpen: () => void;
   onUnsettle: () => void;
 }) {
+  const { t, i18n } = useTranslation("workbench");
   const title = threadTitle(thread);
   return (
     <div className="group relative">
@@ -207,16 +211,16 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
         {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}
         <time
           dateTime={thread.updatedAt}
-          title={new Date(thread.updatedAt).toLocaleString()}
+          title={new Date(thread.updatedAt).toLocaleString(i18n.language)}
           className="shrink-0 font-mono-code text-[10px] text-muted group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"
         >
-          {formatTime(thread.updatedAt)}
+          {formatTime(thread.updatedAt, i18n.language, t("now"))}
         </time>
       </button>
-      <Tooltip content="取消收尾" side="right">
+      <Tooltip content={t("unsettle")} side="right">
         <Button
           size="iconSm"
-          aria-label={`取消收尾：${title}`}
+          aria-label={t("namedAction", { action: t("unsettle"), title })}
           disabled={settling}
           className={cn(rowActionStyle, "top-1 right-1 size-6 text-muted hover:text-primary")}
           onClick={onUnsettle}

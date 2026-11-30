@@ -1,3 +1,5 @@
+import { DiagnosticError } from "./diagnostic-error";
+import { useTranslation } from "react-i18next";
 import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -5,8 +7,8 @@ import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Conversation } from "@/features/thread/Threads";
-import { discardDraft, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
-import { threadTitle, useThreadIndex } from "@/features/thread/thread-index";
+import { discardDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
+import { useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
 import { providerSignal } from "@/features/providers/provider-format";
@@ -21,14 +23,18 @@ import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tab
 import { WorkbenchTopBar } from "./workbench-top-bar";
 
 function useProviderSignal() {
+  const { t } = useTranslation("workbench");
   const health = useQuery(healthQueryOptions());
   const hostOk = !health.error && health.data?.status === "ok";
   const providers = useQuery({ ...providersQueryOptions(), enabled: hostOk });
-  if (health.isPending) return { tone: "muted", label: "正在检查 Host" } as const;
-  if (!hostOk) return { tone: "danger", label: "Host 不可用" } as const;
-  if (providers.error) return { tone: "muted", label: "Provider 状态未知" } as const;
-  if (providers.data) return providerSignal(providers.data.providers);
-  return { tone: "muted", label: "正在读取 Provider 状态" } as const;
+  if (health.isPending) return { tone: "muted", label: t("checking") } as const;
+  if (!hostOk) return { tone: "danger", label: t("offline") } as const;
+  if (providers.error) return { tone: "muted", label: t("providerUnknown") } as const;
+  if (providers.data) {
+    const signal = providerSignal(providers.data.providers);
+    return { tone: signal.tone, label: t(signal.key) };
+  }
+  return { tone: "muted", label: t("providerLoading") } as const;
 }
 
 function IconRail({ running, openDiagnostics, returnToConversation }: {
@@ -36,17 +42,18 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
   openDiagnostics: (button: HTMLButtonElement) => void;
   returnToConversation: () => void;
 }) {
+  const { t } = useTranslation("workbench");
   const diagnostics = useProviderSignal();
   const theme = useUiStore(s => s.theme);
   const toggleTheme = useUiStore(s => s.toggleTheme);
   const settingsOpen = useUiStore(s => s.settingsOpen);
   const setSettingsOpen = useUiStore(s => s.setSettingsOpen);
-  const themeLabel = theme === "dark" ? "切换到 T3 Light" : "切换到 Orca Dark";
+  const themeLabel = theme === "dark" ? t("light") : t("dark");
 
   return (
-    <nav aria-label="工作台" className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-r border-hairline bg-canvas py-2">
-      <Tooltip content="Workloom · 返回对话">
-        <Button size="icon" className="mb-1 text-primary" aria-label="Workloom · 返回对话" onClick={returnToConversation}>
+    <nav aria-label={t("workbench")} className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-r border-hairline bg-canvas py-2">
+      <Tooltip content={t("home")}>
+        <Button size="icon" className="mb-1 text-primary" aria-label={t("home")} onClick={returnToConversation}>
           <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
             <rect x="1.5" y="1.5" width="13" height="13" rx="3" stroke="currentColor" strokeOpacity=".32" strokeWidth="1.2" />
             <path d="M4.3 5.5L6.3 10.5L8 7L9.7 10.5L11.7 5.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
@@ -54,16 +61,16 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
           </svg>
         </Button>
       </Tooltip>
-      <Tooltip content={running ? "对话与执行 · 有运行中线程" : "对话与执行"}>
-        <Button size="icon" aria-current="page" aria-label={running ? "对话与执行 · 有运行中线程" : "对话与执行"}
+      <Tooltip content={running ? t("activeRuns") : t("runs")}>
+        <Button size="icon" aria-current="page" aria-label={running ? t("activeRuns") : t("runs")}
           className="relative rounded-md bg-active text-primary" onClick={returnToConversation}>
           <MessageSquare aria-hidden="true" />
           {running && <span className="absolute top-1 right-1 flex"><StatusDot tone="sage" pulse /></span>}
         </Button>
       </Tooltip>
       <div className="mt-auto flex flex-col gap-1">
-        <Tooltip content={`Provider 诊断 · ${diagnostics.label}`}>
-          <Button size="icon" aria-label="Provider 诊断" className="relative" onClick={event => openDiagnostics(event.currentTarget)}>
+        <Tooltip content={t("diagnosticStatus", { status: diagnostics.label })}>
+          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={event => openDiagnostics(event.currentTarget)}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
           </Button>
@@ -73,8 +80,8 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
             {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </Button>
         </Tooltip>
-        <Tooltip content="设置">
-          <Button id="workbench-settings-trigger" size="icon" aria-label="设置" aria-haspopup="dialog"
+        <Tooltip content={t("settings")}>
+          <Button id="workbench-settings-trigger" size="icon" aria-label={t("settings")} aria-haspopup="dialog"
             aria-expanded={settingsOpen} onClick={() => setSettingsOpen(true)}>
             <Settings aria-hidden="true" />
           </Button>
@@ -111,6 +118,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
 const workbenchRoute = getRouteApi("/");
 
 export function WorkbenchShell() {
+  const { t } = useTranslation("workbench");
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const { threadId } = workbenchRoute.useSearch();
   const navigate = workbenchRoute.useNavigate();
@@ -291,25 +299,25 @@ export function WorkbenchShell() {
   const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
   return (
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
-      <a inert={drawerOpen} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">跳至消息输入框</a>
+      <a inert={drawerOpen} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
       <div className="flex" inert={drawerOpen}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
       <ThreadSidebar toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={openTab} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
       <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
-        <WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目"}
-          title={!activeParsed ? null : activeParsed.kind === "draft" ? draftTitle(drafts[activeParsed.value]) : threadTitle(index.byId.get(activeParsed.value))}
+        <WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
+          title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftTitle(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} />
-        {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert">{index.lifecycleError}</Banner></div>}
+        {index.lifecycleError && <div className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError {...index.lifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
-          <main aria-label="对话工作台" className="relative min-w-0 flex-1 bg-canvas">
+          <main aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas">
             {tabs.activeId === null && (
               <div className="grid h-full place-content-center justify-items-center gap-3 p-4">
                 {index.error ? (
                   <>
-                    <Banner tone="amber" role="alert">{index.error}</Banner>
-                    <Button variant="ink" onClick={openGeneral}>新建对话</Button>
+                    <Banner tone="amber" role="alert"><DiagnosticError error={index.error} action="threads" /></Banner>
+                    <Button variant="ink" onClick={openGeneral}>{t("newThread")}</Button>
                   </>
                 ) : (
-                  <output className="text-[13px] text-secondary">正在进入工作台…</output>
+                  <output className="text-[13px] text-secondary">{t("entering")}</output>
                 )}
               </div>
             )}

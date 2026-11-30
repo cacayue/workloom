@@ -1,6 +1,8 @@
+import { useTranslation } from "react-i18next";
 import { useRef } from "react";
 import { useUiStore } from "@/stores/ui-store";
 export function ResizeHandle() {
+  const { t } = useTranslation("workbench");
   const width = useUiStore((s) => s.rightSurfaceWidth);
   const resize = useUiStore((s) => s.setRightSurfaceWidth);
   const origin = useRef(0);
@@ -15,7 +17,7 @@ export function ResizeHandle() {
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-label="拖拽调整右侧面板宽度"
+      aria-label={t("resize")}
       aria-valuemin={320}
       aria-valuemax={680}
       aria-valuenow={width}

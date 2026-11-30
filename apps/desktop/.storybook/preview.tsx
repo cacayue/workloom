@@ -1,7 +1,16 @@
 import type { Preview } from "@storybook/react-vite";
+import { initializeLocale } from "../src/i18n/start";
+import { useUiStore } from "../src/stores/ui-store";
 import "./preview.css";
 
+const localeReady = initializeLocale();
+
 const preview = {
+  loaders: [async () => {
+    await localeReady;
+    useUiStore.setState({ localePreference: "zh-Hans" });
+    return {};
+  }],
   globalTypes: {
     theme: {
       description: "工作台主题",
@@ -19,7 +28,6 @@ const preview = {
   decorators: [
     (Story, { globals }) => {
       const theme = globals.theme === "light" ? "light" : "dark";
-      document.documentElement.lang = "zh-CN";
       document.documentElement.setAttribute("data-theme", theme);
       document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
       return <Story />;

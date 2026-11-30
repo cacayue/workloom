@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { threadTitle } from "./thread-index";
 import { createPortal } from "react-dom";
 import { useThreadStream } from "./use-thread-stream";
@@ -61,6 +62,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   providers: readonly ServerProvider[];
   providersLoading: boolean;
 }) {
+  const { t } = useTranslation("workbench");
   const client = useQueryClient();
   const { snapshot, error, refresh } = useConversationRead(id, active, onSnapshot);
   const { live, notices } = useThreadStream(id, active, refresh);
@@ -242,9 +244,9 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{threadTitle(thread ?? undefined)}</h1>}
-      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={`${isSettled ? "取消收尾" : "收尾会话"}：${threadTitle(thread)}`} disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
+      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: threadTitle(thread) })} disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
               onClick={() => void changeLifecycle()}>
-              {isSettled ? "取消收尾" : "收尾会话"}
+              {isSettled ? t("unsettle") : t("settle")}
             </Button>, lifecycleTarget)}
       {thread && (isSettled || settleBlock) && (
         <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">

@@ -13,11 +13,12 @@ interface DialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
+  readonly closeLabel?: string;
   readonly description?: string;
   readonly initialFocus?: RefObject<HTMLElement | null>;
 }
 
-export function Dialog({ open, onOpenChange, title, description, initialFocus, size, children }: PropsWithChildren<DialogProps>) {
+export function Dialog({ open, onOpenChange, title, description, closeLabel = "关闭", initialFocus, size, children }: PropsWithChildren<DialogProps>) {
   return (
     <Base.Root open={open} onOpenChange={onOpenChange}>
       <Base.Portal>
@@ -32,7 +33,7 @@ export function Dialog({ open, onOpenChange, title, description, initialFocus, s
               <Base.Title className="font-semibold">{title}</Base.Title>
               {description ? <Base.Description className="text-xs text-secondary">{description}</Base.Description> : null}
             </div>
-            <Base.Close render={<Button size="xs" />}>关闭</Base.Close>
+            <Base.Close render={<Button size="xs" />}>{closeLabel}</Base.Close>
           </header>
           {children}
         </Base.Popup>
