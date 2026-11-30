@@ -40,7 +40,7 @@ let guards
 try {
   guards = checkTokens().guards
 } catch (error) {
-  console.error(error.message, '— pnpm guidance retrieve desktop-ui-primitives-and-overrides')
+  console.error(error.message, '— pnpm guidance retrieve desktop-design-tokens-and-stories')
   process.exit(1)
 }
 
@@ -67,7 +67,7 @@ function checkStyleExpression(node, kind, tree, seen) {
     const location = tree.fileName + ':' + (tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1)
     if (kind === 'style') {
       const hit = literalColor.exec(node.text)
-      if (hit) fail(location, 'C15', `内联样式使用字面色值 ${hit[0]}；改用语义 Token`, 'desktop-ui-primitives-and-overrides')
+      if (hit) fail(location, 'C15', `内联样式使用字面色值 ${hit[0]}；改用语义 Token`, 'desktop-design-tokens-and-stories')
       return
     }
     for (const token of node.text.split(/\s+/)) {
@@ -75,10 +75,10 @@ function checkStyleExpression(node, kind, tree, seen) {
       const utility = token.split(/:(?![^[\]]*\])/).at(-1).replace(/^!|!$/g, '')
       const base = utility.split('/')[0]
       if (paletteClass.test(base) || (utility.includes('[') && literalColor.test(utility))) {
-        fail(location, 'C15', `${token} 使用默认色板或字面色值；改用语义 Token`, 'desktop-ui-primitives-and-overrides')
+        fail(location, 'C15', `${token} 使用默认色板或字面色值；改用语义 Token`, 'desktop-design-tokens-and-stories')
       }
       if (guards.forbiddenUtilities.some(rule => rule.endsWith('-') ? base.startsWith(rule) : base === rule)) {
-        fail(location, 'C16', `${token} 属于视觉禁区；移除渐变或使用语义阴影`, 'desktop-ui-primitives-and-overrides')
+        fail(location, 'C16', `${token} 属于视觉禁区；移除渐变或使用语义阴影`, 'desktop-design-tokens-and-stories')
       }
     }
     return

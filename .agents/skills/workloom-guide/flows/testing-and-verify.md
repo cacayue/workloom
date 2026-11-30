@@ -15,6 +15,8 @@
 
 ## 4A · 只跑已有验证（默认）
 
+前端新功能按 **Plan → UI → Dev** 留证：流 1 状态矩阵 → [UI 同构 Story 与人工签字](../../workloom/workloom-ui-design/SKILL.md) → [Dev 三段验证](../../workloom/workloom-frontend/SKILL.md#接线后的三段验证)。保留布局结构、交互与状态的小微调可直通 Dev。组件 Story 核验与真实 Host 读回分列；#146 的 `test:components` 可用后只运行已有用例。
+
 1. 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。纯 UI 微调默认走 4A；集成后在主仓核验 Orca Dark 和 T3 Light。子工作区不私启共享 `pnpm dev`。记录通过、失败和未运行项。
 2. 缺覆盖时记录验证缺口；已有测试与新契约冲突时，保留测试原样，报告文件、位置和原因。若下一步确需写测试，先取得明确授权再进入 **4B**。
 3. 本轮已授权诊断时，可转入[旁路 A · 复杂排障](side-flows.md#旁路-a复杂排障与防复犯)。只要求运行验证时，报告发现后停止。
@@ -39,6 +41,6 @@
 
 实机验收通过并回写 Issue 证据后，将相关计划的 `verify_status` 更新为 `verified` 并归档，获关单授权时关闭对应 Issue。仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync`。
 - **进度与验收核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)
-- **UI 对齐设计稿核验**：凡涉及前端交互或布局交付的里程碑与功能单，在主仓集成后，浏览器验证须在 **Orca Dark** 与 **T3 Light** 双主题下对照 [DESIGN.md](../../../../ui-design/DESIGN.md) 与 [workloom.html](../../../../ui-design/workloom.html) 对应区域核验；不得以临时调试壳替代结单，也不得渲染未上线功能的假入口或假数据。
+- **UI 对齐设计稿核验**：凡涉及前端交互或布局交付的里程碑与功能单，在主仓集成后，浏览器验证须在 **Orca Dark** 与 **T3 Light** 双主题下对照 [DESIGN.md](../../../../ui-design/DESIGN.md) 与该场景已签字的页面 Story 核验；尚未迁移的既有场景仍对照 [workloom.html](../../../../ui-design/workloom.html) 对应区域；不得以临时调试壳替代结单，也不得渲染未上线功能的假入口或假数据。
 - 分别报告四类证据：**源码检查 / 运行验证 / 浏览器验证 / 人工验收**；缺失、失败与豁免保持原状，不以计划或提交代替验收。
 - 涉及多轮复盘或跨会话交接，按需转 [development-handoff](../../delivery-operations/development-handoff/SKILL.md) 或按授权回写 Issue。
