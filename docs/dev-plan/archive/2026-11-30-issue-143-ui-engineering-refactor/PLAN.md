@@ -3,13 +3,13 @@ type: dev-plan
 issue: 143
 milestone: Governance
 track: foundation
-code_status: implemented
-verify_status: partial
-prs: []
+code_status: merged
+verify_status: verified
+prs: [157]
 created_at: 2026-11-30
 updated_at: 2026-11-30
 task_type: UI 工程化彻底重构
-status: active
+status: archived
 ---
 
 # #143 UI 工程化彻底重构五票施工计划

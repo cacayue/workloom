@@ -10,6 +10,7 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#143 UI 工程化彻底重构五票施工计划](archive/2026-11-30-issue-143-ui-engineering-refactor/PLAN.md)
 - [#151 对标 T3 重构重启恢复与进程清场机制，彻底废除 needsReconciliation 与人工解除](archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)
 - [桌面无障碍：先修复键盘路径，再守住设计底线](archive/2026-11-29-issue-91-desktop-a11y-governance/PLAN.md)
 - [#102 反 AI Slop 分阶段治理（P0–P2 五票执行）](archive/2026-11-29-issue-102-anti-slop-execution/PLAN.md)

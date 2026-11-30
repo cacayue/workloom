@@ -18,7 +18,7 @@ updated_at: 2026-11-30
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 0 · 归档 21
+计划：活动 0 · 归档 22
 
 ## M1.3: 对话核心硬化与实时交互闭环
 
@@ -44,13 +44,11 @@ updated_at: 2026-11-30
 
 ### 前沿可开工（state:ready）
 
-- [#143](https://github.com/cacayue/workloom/issues/143) [Refactor][UI] UI 工程化彻底重构：可执行 DESIGN.md、同构 Storybook、Playwright 双层门禁与 Plan-UI-Dev 工作流
-- [#144](https://github.com/cacayue/workloom/issues/144) [Task][UI] 1/5 · 落地可执行 DESIGN.md（底部 YAML 契约）、tokens.css 自动编译与 C15/C16 静态防漂移门禁
-- [#145](https://github.com/cacayue/workloom/issues/145) [Task][UI] 2/5 · 接入 Storybook（含 Vite 8 兼容验证、离线评审包与 addon-a11y / addon-mcp）
+暂无。
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：6
+Governance 开放事项：0
 
 ### 治理主题索引
 
@@ -62,8 +60,7 @@ Governance 开放事项：6
 
 ## 漂移检查
 
-> [!warning]
-> - 本地附加工作树 4 个，超过盘点阈值 3；请核对活跃与已合入切片。
+未发现漂移。
 
 ## 体验路线
 
@@ -74,7 +71,7 @@ flowchart LR
   S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 17/17 · 槽位 8/8"] --> S_M1_4["M1.4"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
-挂起事项（state:parked）：3
+挂起事项（state:parked）：4
 
 <!-- auto:end -->
 
