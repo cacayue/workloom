@@ -4,7 +4,6 @@ import type { ThreadSummary } from "@workloom/contracts";
 import type { DraftSession } from "@/features/thread/draft-store";
 import { threadStatus, threadTitle, type ThreadContext } from "@/features/thread/thread-index";
 import { cn } from "@/lib/cn";
-import { StatusDot } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
@@ -36,14 +35,6 @@ function Shimmer({ title }: { title: string }) {
 
 function ThreadRightStatus({ thread, kind, canSettle }: { thread: ThreadSummary; kind: RowKind; canSettle: boolean }) {
   if (kind === "unread") return <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-sage group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0"><CircleCheck className="size-3" aria-hidden="true" />完成</span>;
-  if (kind === "attention") {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-amber">
-        <StatusDot tone="amber" />
-        <span>待核对</span>
-      </span>
-    );
-  }
   if (kind === "running" || kind === "queued") {
     const running = kind === "running";
     return (

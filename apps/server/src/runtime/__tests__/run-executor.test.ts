@@ -216,6 +216,7 @@ function makeMemoryStore(): {
       notifyIfSettled(attemptId, updated);
     },
     recoverPreviousProcess: () => {},
+    shutdownActiveRuns: () => {},
   };
 
   const onSessionEvent = (eventInput: {
@@ -738,7 +739,6 @@ describe("RunExecutor", () => {
         loss: { reason: "streamLost" },
       });
       expect(settled.native.kind).toBe("identified");
-      expect(settled.release).toBeNull();
       expect(state.runStates.get("run-live")?.status).toBe("failed");
       expect(state.runStates.get("run-live")?.error?.code).toBe("streamLost");
 

@@ -36,21 +36,21 @@ function toRun(row: typeof runs.$inferSelect): Run {
   }
 }
 
-function readAttempts(db: SqliteDb, threadId: string, lostOnly: boolean) {
+function readAttempts(db: SqliteDb, threadId: string) {
   return db.select({ attempt: attempts }).from(runs).innerJoin(attempts, eq(attempts.runId, runs.id))
-    .where(and(eq(runs.threadId, threadId), lostOnly ? isNotNull(attempts.lostAt) : undefined))
+    .where(and(eq(runs.threadId, threadId)))
     .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
-export function readThreadSendBlock(db: SqliteDb, threadId: string, evidence = readAttempts(db, threadId, true)) {
+export function readThreadSendBlock(db: SqliteDb, threadId: string) {
   const active = db.select({ id: runs.id, status: runs.status }).from(runs)
     .where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get();
   const activeRun = active && (active.status === "queued" || active.status === "running")
     ? { id: active.id, status: active.status } : null;
-  return evaluateThreadSendBlock({ activeRun, attempts: evidence });
+  return evaluateThreadSendBlock(activeRun);
 }
 
-export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, evidence?: ReturnType<typeof readAttempts>): ThreadSummary {
+export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
   const instanceId = sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`;
   const latestProvider = db.select({ instanceId }).from(runs)
     .where(and(eq(runs.threadId, row.id), isNotNull(instanceId)))
@@ -59,7 +59,7 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect, ev
       .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).get()?.instanceId
     ?? null;
   return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-    latestProvider, block: readThreadSendBlock(db, row.id, evidence) };
+    latestProvider, block: readThreadSendBlock(db, row.id) };
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
@@ -71,7 +71,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     snapshot: threadId => withReadTx(db.$client, () => {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
-      const evidence = readAttempts(db, threadId, false);
+      const evidence = readAttempts(db, threadId);
       const timelineByRun: Record<string, RunTimelineEntry[]> = Object.create(null);
       for (const { item } of db.select({ item: items }).from(items).innerJoin(runs, eq(items.runId, runs.id))
         .where(eq(runs.threadId, threadId)).orderBy(items.runId, items.seq).all()) {
@@ -80,7 +80,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       }
       return {
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
-        thread: threadSummary(db, row, evidence), attempts: evidence,
+        thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
         runs: db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun),

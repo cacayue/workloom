@@ -1,7 +1,6 @@
 import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
-import { confirmReleaseBodySchema, confirmReleaseSuccessSchema, type ConfirmReleaseSuccess } from "./reconciliation.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { requestedPolicySchema, acceptSendResultSchema, commandReceiptSchema, sendCommandBodySchema, type AcceptSendResult } from "./send-command.ts";
@@ -69,10 +68,6 @@ const changesInput = z.object({ params, query: z.object({
   limit,
 }) });
 const sendInput = z.object({ params, body: sendCommandBodySchema });
-const releaseInput = z.object({
-  params: params.extend({ attemptId: z.string().min(1) }),
-  body: confirmReleaseBodySchema,
-});
 
 export const respondRuntimeRequestBodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("approval"), decision: z.enum(["accept", "acceptForSession", "acceptAlways", "decline", "cancel"]) }),
@@ -111,7 +106,6 @@ export const threadsContract: {
   readonly settle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
   readonly unsettle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
-  readonly release: ThreadProcedure<z.infer<typeof releaseInput>, ConfirmReleaseSuccess, ConflictErrors>;
 } = {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
@@ -124,5 +118,4 @@ export const threadsContract: {
   settle: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/settle" }).input(lifecycleInput).output(threadSummarySchema),
   unsettle: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/unsettle" }).input(lifecycleInput).output(threadSummarySchema),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
-  release: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/attempts/{attemptId}/release" }).input(releaseInput).output(confirmReleaseSuccessSchema),
 };

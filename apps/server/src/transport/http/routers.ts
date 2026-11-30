@@ -1,4 +1,4 @@
-import { implement, ORPCError } from "@orpc/server";
+import { implement } from "@orpc/server";
 import { healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -52,13 +52,6 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.unsettle(params.threadId))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
-      release: threads.release.handler(async ({ input: { params, body } }) => {
-        if (!await host.threadRead.snapshot(params.threadId)) throw notFound();
-        const result = await host.reconciliation.confirmRelease({ ...params, ...body, actorId: "local" });
-        if (result.kind === "notFound") throw new ORPCError("NOT_FOUND", { data: { error: { code: "Attempt:NotFound", message: "Attempt 不存在" } } });
-        if (result.kind === "notPending") throw new ORPCError("CONFLICT", { data: { error: { code: "Attempt:NotPending", message: "Attempt 不处于待核对状态" } } });
-        return result;
-      }),
     },
   };
 }

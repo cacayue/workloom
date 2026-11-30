@@ -2,7 +2,6 @@ import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
 import { type WorkspaceBinding, RuntimeStores } from "./runtime-ports.ts";
-import { createReconciliationUseCase } from "./reconciliation.ts";
 import { Context, Layer, Effect, Queue } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";
@@ -17,13 +16,14 @@ type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory) {
   return Effect.gen(function* () {
-    const { execution: store, commands, threads: readStore, reconciliation: reconciliationStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveFirstExecutionContext, readHistory } = yield* ProviderRegistry;
     const workspace = createWorkspace(workspaceStore);
     const now = () => new Date().toISOString();
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
+    yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub })),
       executor => Effect.orDie(executor.closeAll),
@@ -37,10 +37,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
-    const reconciliation = createReconciliationUseCase({ now, authorizeThreadAccess, store: {
-      recordObservation: input => { requireOpen(); return reconciliationStore.recordObservation(input); },
-      confirmRelease: input => { requireOpen(); return reconciliationStore.confirmRelease(input); },
-    } });
     async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
       const context = await resolveFirstExecutionContext(command, checkedBinding.slot?.readonly === true);
       const mode = context.policy.runtimeMode;
@@ -126,7 +122,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
       },
-      threadRead, reconciliation, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
+      threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
         const result = await launch(command);
