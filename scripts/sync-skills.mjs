@@ -12,7 +12,7 @@ const rootSkills = new Set(['workloom-guide'])
 const themes = new Map(Object.entries({
   workloom: 6,
   'delivery-operations': 8,
-  'thinking-and-planning': 10,
+  'thinking-and-planning': 12,
   'architecture-and-engineering': 14,
   'frontend-and-design': 6,
   'quality-and-rigor': 16,
@@ -155,7 +155,13 @@ function sync(allSources, sources, { latest, dryRun }) {
           },
         })
         const upstream = read(entry)
-        const adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
+        let adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
+        if (to === 'thinking-and-planning/wayfinder') {
+          adapted = adapted.replace(/^disable-model-invocation: true\r?\n/m, '')
+            .replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, follow the [local adapter](../mattpocock-adapter.md#wayfinding-与-prototype-适配) before charting or resuming a map. Routing grants no authority to write or delegate.\n')
+          const policy = join(destination, 'agents/openai.yaml')
+          writeFileSync(policy, read(policy).replace('allow_implicit_invocation: false', 'allow_implicit_invocation: true'))
+        }
         writeFileSync(entry, adapted)
         console.log(`${dryRun ? 'Would sync' : 'Prepared'} ${source.id}@${source.ref}: ${from} → ${to}`)
       }

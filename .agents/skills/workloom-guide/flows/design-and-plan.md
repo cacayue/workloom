@@ -13,6 +13,11 @@
 - **查外部一手文档 / API** → [mattpocock::research](../../thinking-and-planning/research/SKILL.md)（查外部仓库先遵守 `Reference/AGENTS.md`）
 - **追踪 `Reference/` 源码链路并落档** → [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md)
 
+**多 Agent / 多 CLI 并行分析判断（自动评估、授权后派发）**：
+- **与 `wayfinder` 正交判定**：是否开决策地图看“是否跨会话且前一步答案会改变后续方向”；是否提议并行分析看“是否存在 2+ 条互不阻塞的只读证据链（如跨前端/Host/协议同步取证），或高风险方案需要不同模型/CLI 交叉核验”。单次闭环的独立复核直接走并行分析，不强套 `wayfinder`；处于 `wayfinder` 地图中时，仅对前沿上互不阻塞的 `wayfinder:research` 票提议并行调研。
+- **自动判断 ≠ 自动派发**：命中并行条件时，先在当前回复给出紧凑的**派发草案**（子问题分工、统一代码基线、建议视角及宿主可用执行入口、统一返回格式：`结论 + 证据/代码位置 + 未验证项`），明确等待派发授权后再执行。
+- **集中决策护栏**：只对只读查证、源码追踪或独立挑刺提议并行；严禁并行需要人拍板的 `grilling` 决策，避免重复追问或结论打架。主 Agent 始终负责回收证据、核对冲突并集中与用户拍板。具体执行入口按当前宿主实时能力落位（原生子 Agent、T3 `delegate_task` 或已配置外部 CLI），规则不写死特定 CLI。
+
 ### 1.2 初步头脑风暴与边界收敛
 - **多目标互相牵制、找不到主要矛盾**（先破局再细聊）：
   - 拆矛盾、抓主矛盾 → [qiushi::contradiction-analysis](../../thinking-and-planning/contradiction-analysis/SKILL.md)
@@ -26,7 +31,7 @@
     - 讨论阶段默认不落盘，写入前先确认 Issue 授权。
 - **跨流回环**：在拆票或编码阶段若发现隐藏分支未拍板，随时回环到 `grill-with-docs` 收敛后再继续。
 
-**原型验证（按需）**：追问仍无法区分方案时，只选一个待决问题。用最小可观察验证区分备选，优先运行已有入口。需新建原型时，先核对 Issue 覆盖范围与写入授权。把证据和取舍带回设计讨论，获授权后再更新原设计。原型证据不计作生产验收。
+**原型验证（按需）**：追问仍无法区分方案（如状态机手感、UI 交互形态）时，只选一个待决问题，可调用 [mattpocock::prototype](../../thinking-and-planning/prototype/SKILL.md) 制作最小丢弃型原型验证，优先运行已有入口。需新建原型文件时，先核对 Issue 覆盖范围与写入授权，不自动推送丢弃分支。把证据和取舍带回设计讨论，获授权后再更新原设计。原型证据不计作生产验收。
 
 ### 1.3 骨架完善（类型、模块边界、数据与界面形状）
 - **主流程**：[pstack::architect](../../architecture-and-engineering/architect/SKILL.md)（先定类型、签名与模块骨架，再填实现）
@@ -41,7 +46,7 @@
 
 获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR、PLAN.md 或 proposal.md。
 - **收敛讨论为结构化方案**：[mattpocock::to-spec](../../thinking-and-planning/to-spec/SKILL.md)
-  - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单](#阻塞决策清单)，暂不定规格。
+  - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单与跨会话探索（Wayfinder）](#阻塞决策清单与跨会话探索wayfinder)，暂不定规格。
   - 讨论稿在对话确认；获得授权落盘时，按 Workloom 规范落到 `docs/work-items/issue-N/proposal.md` 或 [开发实施计划目录](../../../../docs/dev-plan/README.md)（`docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`）。
 - **高风险或有争议方案对抗挑刺**（可选；需派发授权）：[pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
 
@@ -49,9 +54,12 @@
 
 ## 流 2：计划拆分与可视化（拆票 → 依赖图 → 上下文切换）
 
-### 阻塞决策清单
+### 阻塞决策清单与跨会话探索（Wayfinder）
 
-跨会话的大需求若路线未明，先列出会改变后续方向的未决问题，每次解决一个。默认在对话交付清单，获写入授权后再更新原 `proposal.md`。路线明确后才进入 `to-spec` 或 `to-tickets`，不把猜测写成依赖边。
+跨会话的大需求若路线未明，按规模二选一，路线明确后才进入 `to-spec` 或 `to-tickets`，不把猜测写成依赖边：
+
+- **轻量清单（默认）**：先列出会改变后续方向的未决问题，每次解决一个；默认在对话交付清单，获写入授权后再更新原 `proposal.md`。
+- **跨会话决策地图**：用户要推进设计、预计一次会话谈不完，且前一个未决问题的答案会改变后续选择时，Guide 直接选用 [mattpocock::wayfinder](../../thinking-and-planning/wayfinder/SKILL.md)，无需用户再次点名。先读技能原文和 [Workloom 适配](../../thinking-and-planning/mattpocock-adapter.md#wayfinding-与-prototype-适配)，在对话中确认目标、梳理依赖、给出地图草案。用户只是问路时只推荐，不开图。写文件、建单、认领、回写、关单或派发仍须相应授权；地图清空后转回 `to-spec` → `to-tickets`。
 
 ### 2.1 垂直切片拆票与依赖边
 
