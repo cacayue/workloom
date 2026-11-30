@@ -23,7 +23,7 @@ updated_at: 2026-11-30
 ## M1.3: 对话核心硬化与实时交互闭环
 
 总进度：17 / 17 已关闭
-架构能力槽：7 / 8 已验落地（待拆票 0 项）
+架构能力槽：8 / 8 已验落地（待拆票 0 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
@@ -40,19 +40,17 @@ updated_at: 2026-11-30
 
 ### 进行中（state:in-progress）
 
-- [#90](https://github.com/cacayue/workloom/issues/90) [Task][Governance] Workloom 反 AI Slop 专项体检与工程治理收敛
+暂无。
 
 ### 前沿可开工（state:ready）
 
-- [#24](https://github.com/cacayue/workloom/issues/24) 更新根 AGENTS.md 的沟通、推进与代码准则
-- [#41](https://github.com/cacayue/workloom/issues/41) [Task] 建立重构量化质量指标脚本与工程约束
-- [#104](https://github.com/cacayue/workloom/issues/104) [Task][Desktop] 双主题文字与半透明状态徽章对比度达标（= 4.5:1）
-- [#105](https://github.com/cacayue/workloom/issues/105) [Task][Desktop] 仅用键盘定位消息输入框、切换上下文并在 320px 下发送
-- [#106](https://github.com/cacayue/workloom/issues/106) [Task][Desktop] 侧栏导航、窄屏抽屉隔离、24px 热区与会话视图标题层级
+- [#143](https://github.com/cacayue/workloom/issues/143) [Refactor][UI] UI 工程化彻底重构：可执行 DESIGN.md、同构 Storybook、Playwright 双层门禁与 Plan-UI-Dev 工作流
+- [#144](https://github.com/cacayue/workloom/issues/144) [Task][UI] 1/5 · 落地可执行 DESIGN.md（底部 YAML 契约）、tokens.css 自动编译与 C15/C16 静态防漂移门禁
+- [#145](https://github.com/cacayue/workloom/issues/145) [Task][UI] 2/5 · 接入 Storybook（含 Vite 8 兼容验证、离线评审包与 addon-a11y / addon-mcp）
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：10
+Governance 开放事项：6
 
 ### 治理主题索引
 
@@ -72,7 +70,7 @@ Governance 开放事项：10
 flowchart LR
   F["基础代码架构 6/6"] --> S_M1_3
   E["核心体验链路 11/11"] --> S_M1_3
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 17/17 · 槽位 7/8"] --> S_M1_4["M1.4"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"]
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 17/17 · 槽位 8/8"] --> S_M1_4["M1.4"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
 挂起事项（state:parked）：3

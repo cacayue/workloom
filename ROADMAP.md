@@ -1,7 +1,7 @@
 ---
 type: roadmap
-milestone: M1.3
-updated_at: 2026-11-29
+milestone: M1.4
+updated_at: 2026-11-30
 ---
 
 # Workloom 全局路线图（领域 × 体验里程碑）
@@ -16,13 +16,14 @@ updated_at: 2026-11-29
 | --- | --- | --- | --- | --- | --- |
 | [M1.1 · 用 Codex 完成可恢复对话](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 3 / 3 | 0 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | 项目绑定、取消与设计稿工作台重构留 M1.2；插件配置面板、多人实时协作与画布 |
 | [M1.2 · 工作台对话体验与项目 Worktree 隔离](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 4 / 4 | 0 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | 工具时间线留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
-| [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Current (Now) | 7 / 8 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
-| [M1.4 · 对话输入跃升与流控](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Next | 0 / 4 | 4 | 升级对话输入与附件上传，支持回复过程中补充指令或排队发送，以及长回复复制、折叠与一键回底 | 版本快照回溯、分支分叉与工作区切换留后续独立专题；划词引用批注与改动行级评注留 M2–M4 合建；不做语音输入、图片涂鸦与视频转码 |
-| [M1.5 · Pi 多驱动与工作台内建工具](docs/architecture/README.md#分阶段交付路线图m1m4) | Next | 0 / 2 | 2 | 用 Pi 完成对话，在工作台查看终端与文件结果 | 插件装配留 M3 |
+| [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 8 / 8 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
+| [M1.4 · 对话输入跃升与流控](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Current (Now) | 0 / 5 | 5 | 升级对话输入与附件上传，支持回复过程中补充指令或排队发送，长回复复制、折叠与一键回底，并补齐接入项目、登记 Worktree 与重命名会话入口 | 版本快照回溯、分支分叉与工作区切换留后续独立专题；划词引用批注与改动行级评注留 M2–M4 合建；不做语音输入、图片涂鸦与视频转码 |
+| [M1.5 · Pi 多驱动与工作台内建工具](docs/architecture/README.md#分阶段交付路线图m1m4) | Next | 0 / 3 | 3 | 用 Pi 完成对话，在工作台查看终端与文件结果 | 插件装配留 M3 |
 | [M2.1 · 领域知识库与中文检索反链](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | Forward Looking | 0 / 2 | 1 | 点亮领域知识库入口，在三栏面板读写文档，以中文检索找回正文并核对反链 | 画像与图谱留 M2.2；不做知识文档富文本往返 |
 | [M2.2 · 项目画像与代码图谱感知](docs/architecture/06-code-intelligence.md#接入验收) | Forward Looking | 0 / 3 | 2 | 查看带来源的项目画像，从 Graphify 关系定位源码 | 不引入向量检索；实时协作与插件装配留待 M3 |
 | [M3.1 · 可选研发流与项目管理工作台](docs/architecture/05-project-management.md#目标清单与待我处理) | Forward Looking | 0 / 5 | 4 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收 | 画布留 M4；强制外置任务文件、插件市场、全局研发门禁 |
 | [M4.1 · UX/UI 批注画布与测试验收](docs/architecture/03-workbench-and-tools.md#测试与验收视图) | Forward Looking | 0 / 2 | 2 | 点亮顶部 [对话 \| 画布] 分屏与组件抽屉，从设计批注定位修改，以快照和浏览器证据完成人工验收 | 多人协作留在 M5；多人实时同步房间、在线状态协同、多用户权限体系与分布式运行拆分 |
+| [TBD · 待讨论里程碑（桌面体验延伸）](ui-design/DESIGN.md) | Forward Looking | 0 / 2 | 2 | 收录尚未锁定版本的桌面效率与工作台体验延伸项，待后续按真实使用痛点排入正式里程碑 | 不阻塞当前发布里程碑收口；未锁定具体排期前不提前建设专用后端契约 |
 
 ## 2. 按版本波次查看能力
 
@@ -30,30 +31,24 @@ updated_at: 2026-11-29
 
 #### Agent 运行与多驱动
 
-- **可靠首发与收尾** · M1.3 · Beta · ✅ 已验落地 — 首条消息只受理一次，结束后可继续输入。 [#62](https://github.com/cacayue/workloom/issues/62) [#63](https://github.com/cacayue/workloom/issues/63)
-- **独立临时对话** · M1.3 · Beta · ✅ 已验落地 — 临时对话不会写入项目目录。 [#63](https://github.com/cacayue/workloom/issues/63)
-- **操作审批** · M1.3 · Beta · ✅ 已验落地 — 确认敏感操作后再继续运行。 [#76](https://github.com/cacayue/workloom/issues/76) [#77](https://github.com/cacayue/workloom/issues/77) [#78](https://github.com/cacayue/workloom/issues/78) [#79](https://github.com/cacayue/workloom/issues/79)
-- **实时回复** · M1.3 · Beta · ✅ 已验落地 — 边生成边阅读回复、推理与通知。 [#76](https://github.com/cacayue/workloom/issues/76) [#80](https://github.com/cacayue/workloom/issues/80) [#81](https://github.com/cacayue/workloom/issues/81)
-- **对话中调整推理** · M1.3 · Beta · ✅ 已验落地 — 切换思考强度，在时间线内回答结构化问题。 [#92](https://github.com/cacayue/workloom/issues/92) [#93](https://github.com/cacayue/workloom/issues/93) [#94](https://github.com/cacayue/workloom/issues/94) [#95](https://github.com/cacayue/workloom/issues/95)
-
-#### 统一对话与工作台
-
-- **项目内草稿** · M1.3 · Beta · ✅ 已验落地 — 在项目下找回草稿，发送后原位进入会话。 [#63](https://github.com/cacayue/workloom/issues/63) [#73](https://github.com/cacayue/workloom/issues/73)
-- **工具时间线** · M1.3 · Beta · 🔵 待验收 — 展开工具记录，查看执行结果。 [#82](https://github.com/cacayue/workloom/issues/82)
-- **跨项目导航与线程布局** · M1.3 · Beta · ✅ 已验落地 — 从顶栏确认当前位置，在侧栏切换项目并继续对话。 [#87](https://github.com/cacayue/workloom/issues/87) [#88](https://github.com/cacayue/workloom/issues/88) [#89](https://github.com/cacayue/workloom/issues/89) [#110](https://github.com/cacayue/workloom/issues/110)
-
-### Next
-
-#### Agent 运行与多驱动
-
 - **图片与文本附件** · M1.4 · Experimental · 🟠 待拆票 — 上传图片或文本后随消息发送。
 - **运行中补充指令** · M1.4 · Experimental · 🟠 待拆票 — 立即引导当前回合，或将下一条消息排队。
-- **使用 Pi 对话** · M1.5 · Experimental · 🟠 待拆票 — 用 Pi 完成真实对话回合。
 
 #### 统一对话与工作台
 
 - **文件与指令胶囊** · M1.4 · Experimental · 🟠 待拆票 — 引用文件、插入指令，并将大段粘贴转为附件。
 - **阅读与复制长回复** · M1.4 · Experimental · 🟠 待拆票 — 复制消息或代码，折叠输出并回到最新回复。
+- **接入项目、新建 Worktree 与重命名会话** · M1.4 · Experimental · 🟠 待拆票 — 在侧栏补齐接入项目与重命名会话入口，在 Composer 的 Worktree 下拉底部补齐登记/新建 Worktree 内联表单，直接复用已有后端接口。
+
+### Next
+
+#### Agent 运行与多驱动
+
+- **使用 Pi 对话** · M1.5 · Experimental · 🟠 待拆票 — 用 Pi 完成真实对话回合。
+- **跨实例上下文交接** · M1.5 · Experimental · 🟠 待拆票 — 跨 Provider 切换时由 Runtime 记录交接状态与回执，在对话流中准确展示待处理、进行中、已交接与失败原因（Phase 2，待后续讨论）。
+
+#### 统一对话与工作台
+
 - **终端与文件结果** · M1.5 · Experimental · 🟠 待拆票 — 在工作台内查看终端输出和文件变动。
 
 ### Forward Looking
@@ -66,6 +61,8 @@ updated_at: 2026-11-29
 #### 统一对话与工作台
 
 - **按需启用工作台** · M3.1 · Forward Looking · 🟠 待拆票 — 按项目需要开启额外工具。
+- **全局命令面板（⌘K）** · TBD · Forward Looking · 🟠 待拆票 — 聚合活跃/已收尾对话、项目、新建对话与主题/侧栏/Surface 切换，并为后续知识库与待办预留扩展数据源。
+- **双栏设置弹窗与偏好持久化** · TBD · Forward Looking · 🟠 待拆票 — 将设置弹窗升级为通用、外观、提供方、快捷键四分区双栏，并在本地持久化侧栏默认分组等工作台偏好。
 
 #### 知识记忆与代码感知
 
@@ -90,12 +87,20 @@ updated_at: 2026-11-29
 - **使用 Codex 对话** · M1.1 · Production-Ready · ✅ 已验落地 — 在桌面启动或恢复 Codex 会话。 [#5](https://github.com/cacayue/workloom/issues/5) [#37](https://github.com/cacayue/workloom/issues/37) [#46](https://github.com/cacayue/workloom/issues/46) [#48](https://github.com/cacayue/workloom/issues/48)
 - **项目隔离** · M1.2 · Production-Ready · ✅ 已验落地 — 在项目内选择有效的隔离工作区。 [#55](https://github.com/cacayue/workloom/issues/55)
 - **中止与命名** · M1.2 · Production-Ready · ✅ 已验落地 — 取消进行中的回复，按名称找回线程。 [#55](https://github.com/cacayue/workloom/issues/55)
+- **可靠首发与收尾** · M1.3 · Beta · ✅ 已验落地 — 首条消息只受理一次，结束后可继续输入。 [#62](https://github.com/cacayue/workloom/issues/62) [#63](https://github.com/cacayue/workloom/issues/63)
+- **独立临时对话** · M1.3 · Beta · ✅ 已验落地 — 临时对话不会写入项目目录。 [#63](https://github.com/cacayue/workloom/issues/63)
+- **操作审批** · M1.3 · Beta · ✅ 已验落地 — 确认敏感操作后再继续运行。 [#76](https://github.com/cacayue/workloom/issues/76) [#77](https://github.com/cacayue/workloom/issues/77) [#78](https://github.com/cacayue/workloom/issues/78) [#79](https://github.com/cacayue/workloom/issues/79)
+- **实时回复** · M1.3 · Beta · ✅ 已验落地 — 边生成边阅读回复、推理与通知。 [#76](https://github.com/cacayue/workloom/issues/76) [#80](https://github.com/cacayue/workloom/issues/80) [#81](https://github.com/cacayue/workloom/issues/81)
+- **对话中调整推理** · M1.3 · Beta · ✅ 已验落地 — 切换思考强度，在时间线内回答结构化问题。 [#92](https://github.com/cacayue/workloom/issues/92) [#93](https://github.com/cacayue/workloom/issues/93) [#94](https://github.com/cacayue/workloom/issues/94) [#95](https://github.com/cacayue/workloom/issues/95)
 
 #### 统一对话与工作台
 
 - **桌面连接** · M1.1 · Production-Ready · ✅ 已验落地 — 从桌面连接宿主并查看会话。 [#35](https://github.com/cacayue/workloom/issues/35) [#43](https://github.com/cacayue/workloom/issues/43)
 - **双主题工作台** · M1.2 · Production-Ready · ✅ 已验落地 — 切换主题、折叠侧栏并管理标签。 [#53](https://github.com/cacayue/workloom/issues/53) [#54](https://github.com/cacayue/workloom/issues/54)
 - **统一对话输入** · M1.2 · Production-Ready · ✅ 已验落地 — 在同一个输入区发起和继续对话。 [#56](https://github.com/cacayue/workloom/issues/56) [#61](https://github.com/cacayue/workloom/issues/61)
+- **项目内草稿** · M1.3 · Beta · ✅ 已验落地 — 在项目下找回草稿，发送后原位进入会话。 [#63](https://github.com/cacayue/workloom/issues/63) [#73](https://github.com/cacayue/workloom/issues/73)
+- **工具时间线** · M1.3 · Beta · ✅ 已验落地 — 展开工具记录，查看执行结果。 [#76](https://github.com/cacayue/workloom/issues/76) [#82](https://github.com/cacayue/workloom/issues/82)
+- **跨项目导航与线程布局** · M1.3 · Beta · ✅ 已验落地 — 从顶栏确认当前位置，在侧栏切换项目并继续对话。 [#87](https://github.com/cacayue/workloom/issues/87) [#88](https://github.com/cacayue/workloom/issues/88) [#89](https://github.com/cacayue/workloom/issues/89) [#110](https://github.com/cacayue/workloom/issues/110)
 
 <!-- auto:end -->
 

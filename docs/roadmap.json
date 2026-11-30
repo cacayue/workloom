@@ -37,7 +37,7 @@
     {
       "code": "M1.4",
       "title": "对话输入跃升与流控",
-      "goal": "升级对话输入与附件上传，支持回复过程中补充指令或排队发送，以及长回复复制、折叠与一键回底",
+      "goal": "升级对话输入与附件上传，支持回复过程中补充指令或排队发送，长回复复制、折叠与一键回底，并补齐接入项目、登记 Worktree 与重命名会话入口",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
       "nonGoals": [
         "版本快照回溯、分支分叉与工作区切换留后续独立专题",
@@ -96,6 +96,17 @@
       "nonGoals": [
         "多人协作留在 M5",
         "多人实时同步房间、在线状态协同、多用户权限体系与分布式运行拆分"
+      ],
+      "horizonMode": "forward-looking"
+    },
+    {
+      "code": "TBD",
+      "title": "待讨论里程碑（桌面体验延伸）",
+      "goal": "收录尚未锁定版本的桌面效率与工作台体验延伸项，待后续按真实使用痛点排入正式里程碑",
+      "archRef": "ui-design/DESIGN.md",
+      "nonGoals": [
+        "不阻塞当前发布里程碑收口",
+        "未锁定具体排期前不提前建设专用后端契约"
       ],
       "horizonMode": "forward-looking"
     }
@@ -300,12 +311,24 @@
       "maturity": "experimental"
     },
     {
+      "id": "m1.5-context-handoff",
+      "milestone": "M1.5",
+      "track": "foundation",
+      "title": "跨实例上下文交接",
+      "archRef": "docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线",
+      "issues": [],
+      "lane": "L1",
+      "summary": "跨 Provider 切换时由 Runtime 记录交接状态与回执，在对话流中准确展示待处理、进行中、已交接与失败原因（Phase 2，待后续讨论）。",
+      "maturity": "experimental"
+    },
+    {
       "id": "m1.3-tool-timeline",
       "milestone": "M1.3",
       "track": "flow",
       "title": "工具时间线",
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
       "issues": [
+        76,
         82
       ],
       "lane": "L2",
@@ -365,6 +388,17 @@
       "issues": [],
       "lane": "L2",
       "summary": "复制消息或代码，折叠输出并回到最新回复。",
+      "maturity": "experimental"
+    },
+    {
+      "id": "m1.4-project-worktree-rename-ui",
+      "milestone": "M1.4",
+      "track": "flow",
+      "title": "接入项目、新建 Worktree 与重命名会话",
+      "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
+      "issues": [],
+      "lane": "L2",
+      "summary": "在侧栏补齐接入项目与重命名会话入口，在 Composer 的 Worktree 下拉底部补齐登记/新建 Worktree 内联表单，直接复用已有后端接口。",
       "maturity": "experimental"
     },
     {
@@ -520,6 +554,28 @@
         89,
         110
       ]
+    },
+    {
+      "id": "tbd-command-palette",
+      "milestone": "TBD",
+      "track": "flow",
+      "title": "全局命令面板（⌘K）",
+      "archRef": "ui-design/DESIGN.md",
+      "issues": [],
+      "lane": "L2",
+      "summary": "聚合活跃/已收尾对话、项目、新建对话与主题/侧栏/Surface 切换，并为后续知识库与待办预留扩展数据源。",
+      "maturity": "forward-looking"
+    },
+    {
+      "id": "tbd-settings-dialog-v2",
+      "milestone": "TBD",
+      "track": "flow",
+      "title": "双栏设置弹窗与偏好持久化",
+      "archRef": "ui-design/DESIGN.md",
+      "issues": [],
+      "lane": "L2",
+      "summary": "将设置弹窗升级为通用、外观、提供方、快捷键四分区双栏，并在本地持久化侧栏默认分组等工作台偏好。",
+      "maturity": "forward-looking"
     }
   ],
   "lanes": [
