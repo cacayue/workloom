@@ -3,7 +3,7 @@ type: dev-plan
 issue: 143
 milestone: Governance
 track: foundation
-code_status: in-progress
+code_status: implemented
 verify_status: partial
 prs: []
 created_at: 2026-11-30
@@ -31,7 +31,7 @@ status: active
    - **强静态护栏升级（C17 / C18）**：借鉴 `opencode-rune` 的 `dialog-size.mjs` 与 `file-size.mjs`，新增 **C17（Dialog 预设尺寸硬护栏）** 与 **C18（生产 TSX 单文件 ≤ 400 行棘轮）**；
    - **显式状态机 + 首个垂直切片**：落地 `RightSurface → ProvidersView` 同构页面级 Story（5 态受契约校验 fixture），用 `pnpm ui:inspect` 实机出图、出树、跑键盘往返脚本，并做 C15/C16/C17 静态故障注入验证。
 4. **`Plan → UI → Dev` 技能闭环（已完成 `#147` · `2c088ffe`，随 `#146` 同步对齐 `ui:inspect`）**：在 [.agents/skills/workloom](../../../../.agents/skills/workloom) 新增 `workloom-ui-design`（0→1 可抛弃草图 + 1→N 组件与同构草稿页生成 + 人工审查签字闸门），升级 `workloom-frontend` 与 `workloom-guide` 路由（保留小微调逃生阀）。
-5. **全面切换与退场（`#148`）**：冻结 `ui-design/workloom.html` 双写，在 `#146` 止损线通过后逐场景原子移交权威为同构 Story，全部落位后正式退役 `workloom.html`（独立的 `ui-design/logic-studio.html` 与 `ui-design/storyboards/` 保持不变）。
+5. **全面切换与退场（`#148`，已本地实施）**：单体工作台原型已删除；现行入口与全部场景去向见下方 #148 台账（独立的 `ui-design/logic-studio.html` 与 `ui-design/storyboards/` 保持不变）。
 
 ### 三条执行纪律
 
@@ -49,13 +49,13 @@ Wave 1（已完成）
   └── [x] #145 · 2/5 Storybook 10.6.9 评审壳 + 离线包 + a11y/mcp（66b412fe）
             │
             ▼
-Wave 2（#147 已完成，#146 待实施）
+Wave 2（已完成）
   ├── [x] #147 · 4/5 workloom-ui-design 技能 + Plan-UI-Dev 工作流（2c088ffe）
-  └── [ ] #146 · 3/5 opencode-rune 路线：ui:inspect 视觉眼睛 + C17/C18 护栏 + ProvidersView 切片
+  └── [x] #146 · 3/5 opencode-rune 路线：ui:inspect 视觉眼睛 + C17/C18 护栏 + ProvidersView 切片
             │
             ▼ （#146 止损线通过后解锁）
-Wave 3（收官退役）
-  └── [ ] #148 · 5/5 workloom.html 全量盘点、逐场景原子移交与正式退役
+Wave 3（本地实施完成；人工验收独立）
+  └── [x] #148 · 5/5 workloom.html 全量盘点、逐场景原子移交与正式退役
 ```
 
 ---
@@ -79,6 +79,7 @@ Wave 3（收官退役）
 
 ### [#146](https://github.com/cacayue/workloom/issues/146) · 3/5 `opencode-rune` 无测试路线：Headless 视觉眼睛（`ui:inspect`）、C17/C18 强护栏与 `ProvidersView` 首个垂直切片
 
+- **实际交付**：`00cc63b9`。5 个 Provider 场景在双主题、两种宽度下验证，另有键盘返回、实例移除和重试回放。证据：`.local/issue-146/`。
 - **Wave / Blocked by**：Wave 2 · `#144`、`#145`（Blocking: `#148`）
 - **close_policy / 测试边界**：`human-verify` · **全程 4A（零测试编写：禁止新增、修改或删除任何 `*.test.*` / `*.spec.*` 文件）**
 - **改动对象**：
@@ -107,20 +108,36 @@ Wave 3（收官退役）
 
 ### [#148](https://github.com/cacayue/workloom/issues/148) · 5/5 冻结 `workloom.html` 双写、逐场景原子移交为同构 Story 并正式退役单体原型
 
-- **Wave / Blocked by**：Wave 3 · `#146`、`#147`（Blocking: `#143` 总单收口）
-- **close_policy / 测试边界**：`human-verify` · 4A（不写测试文件）
-- **改动对象**：
-  - 封存起点盘点：核清 `ui-design/workloom.html` 已批准提交与未提交 WIP，输出 100% 视图/弹窗去向台账（`已有产品同构 Story` / `Design-Only 同构 Story` / `显式取消`）；
-  - 逐场景原子迁移并移交权威（已上线工作台壳/侧栏/顶栏/Composer/Surface/设置弹窗 → 生产同构 Story；未上线 PM/KB/PRs/Usage/画布分屏 → 显式 `Design-Only` TSX Story 或取消决定）；
-  - 使用 `pnpm ui:inspect --snap --tree` 核验所有保留场景的 Orca Dark / T3 Light 双主题离线渲染与零溢出；
-  - 更新 [ui-design/README.md](../../../../ui-design/README.md)、[ui-design/AGENTS.md](../../../../ui-design/AGENTS.md)、Skill 与活跃文档引用（历史验收单保持指向原 commit），删除当前入口的 `ui-design/workloom.html`；
-  - 明确保留 `ui-design/logic-studio.html` 与 `ui-design/storyboards/`。
-- **明确不做**：不实现未排期模块的后端逻辑；不改动 `logic-studio.html`；不留永久兼容渲染器；不写测试文件。
-- **验证与预期结果**：
-  - 全量盘点台账无遗漏，离线评审包与 `pnpm ui:inspect` 可无网审阅所有保留场景双主题；
-  - `ui-design/workloom.html` 已移除且全仓活引用断链为零；
-  - `pnpm storybook:build && pnpm run check && pnpm test && pnpm run storyboards:check` 全绿。
-- **回退条件**：单场景异常时回退到该场景上一已批准 Revision 并保留证据，**绝不重新开放 `workloom.html` 写入**。
+- **实施状态**：5/5 切片均已本地实施。#148 的设计签字与真实 Host 业务验收由人类另行判定。
+- **封存基线**：[#25 结项记录](https://github.com/cacayue/workloom/issues/25)对应 [`cbd897a0` 的单体稿](https://github.com/cacayue/workloom/blob/cbd897a03d48af282fa8e4933451bfaa13f87457/ui-design/workloom.html)。该文件最后一次内容提交为 `1b6df531`；#148 起点 `00cc63b9` 与结项版本文件无差量，工作区无原型 WIP。
+
+#### 四个主视图及全部弹层的去向
+
+下表按原型中的页面、嵌套工作区与弹层归并。Storybook 的目录与场景名是定位入口；同一控件的可切换状态不重复计数。未上线部分只读写当前 Story 的内存示例。
+
+| 旧稿位置／审阅对象 | 去向（Storybook 目录 → 场景） |
+| --- | --- |
+| Thread：品牌与图标轨、顶栏项目徽章、侧栏折叠、历史导航、窄屏抽屉 | 生产 `Workbench/Workspace` → Grouped Sidebar、Sidebar Collapsed。顶栏按当前生产契约展示面包屑；旧稿辅助对象标签见 Design-Only/Thread Tools |
+| 侧栏：分组／平铺、草稿、运行指示、工作集、收尾、搜索与空态 | 生产 `Workbench/Workspace` → Grouped Sidebar、Flat Sidebar、Settled Drawer、Search No Results、Empty Sidebar；钉选和过滤用真实侧栏 |
+| Composer：上下文、模型与推理、权限、发送／停止 | 生产 `Features/Conversation` → Empty、Ready To Send、Model And Reasoning、Permission Picker、Project Picker、Worktree Picker、Streaming Timeline |
+| 对话：Markdown、代码、工具／思考时间线、权限卡、问答必填、已响应、失败后保留输入重试 | 生产 `Features/Conversation` → Streaming Timeline、Approval、Required Input、Responded、Answer Submitted、Failed Retry；响应后原卡从流中移除 |
+| 面板开关、拖拽与键盘调宽、Provider 清单／详情；工作台设置、主题、Host、404 | 生产 `Workbench/Workspace` → Surface Open、Keyboard Resize、Settings Open、Not Found；`Workbench/Host Diagnostics` → Healthy、Degraded、Disconnected、Reconnected；沿用 `Workbench/Providers Surface` 五态 |
+| PM：项目切换、槽位筛选、大目标→推进项、添加目标、派发（复用／新建）、跨项目待决策和待验收卡、规则 Diff／回滚 | `Design-Only/PM` → Goals And Inbox、Dispatch Agent |
+| KB：224px 上下文栏、项目／全局范围、Worktree 与只读 HEAD、FTS5 检索界面、三级领域树／文件目录、断链诊断、领域概览、文档预览／源码／Diff、出链／反链／线程 | `Design-Only/Knowledge Base` → Domain、Document、Diff、Experience。搜索使用旧稿的文档、别名、路径与正文 |
+| PR：Authored／Others、搜索、筛选、排序、检查与审查 | `Design-Only/Pull Requests` → List、Checks And Review |
+| 画布：上下／左右分屏、组件库、移动预览、退款默认／超额／提交中、组件画廊、实页设计预览、属性、批注、Revision、门禁和转入研发 | `Design-Only/Canvas Split` → Prototype、Component Gallery、Live Page、Comments、Handoff Ready |
+| 对话未来工具：已采用上下文、下一步动作、结构化决策／验收、侧面工具入口、UI/UX、文件 Diff、关联知识、终端、子 Agent、底部终端 | `Design-Only/Thread Tools` → Launcher、Decision And Evidence、Preview、File Diff、Knowledge、Terminal、Agent Split、Bottom Terminal |
+| 输入扩展：@ 文件、$ 技能、/ 命令、[[ 文档、附件与胶囊、语音／速度切换、创建 Worktree | `Design-Only/Composer Extras` → Files、Skills、Commands、Document Links、Attachments、New Worktree |
+| 全局浮层：Usage 费用／Tokens／额度、Cmd+K 搜索与键盘选择、未上线设置（通知、提供方与扩展快捷键） | `Design-Only/Modals` → Usage Cost、Usage Tokens、Usage Limits、Command Palette、Preferences；已上线设置使用生产 SettingsDialog |
+
+#### 离线验收
+
+- 新增 **26** 个生产 Story（Workspace 10、Conversation 12、Host Diagnostics 4），**32** 个 Design-Only Story（PM 2、KB 4、PR 2、Canvas 5、Modals 5、Composer Extras 6、Thread Tools 8）。原有基础组件 19 个、Provider 5 个，当前共 **82** 个。
+- `pnpm ui:inspect --snap --tree` 逐个检查全部 82 个场景 × Orca Dark / T3 Light × 1440×900 / 390×844：328 组截图与树，均无横向溢出、console/pageerror 或被拦外链。五条交互另跑双主题：面板键盘调宽／关闭、失败重发、派发 Agent、画布门禁与交接、命令面板快捷键。证据位于 `.local/issue-148/final/` 与 `.local/issue-148/interactions/`。
+- 桌面生产包与离线评审包分别构建；生产 JS 的模块清单未包含 Storybook、Story 或仅供评审的视图，生产 CSS 排除 Story 与设计目录。现行入口为[离线评审说明](../../../../ui-design/README.md)与[设计规范](../../../../ui-design/DESIGN.md)。
+- 全量门禁：Storybook build、9 个剧本、16 张指引卡、66 个技能入口及全仓 check 通过；既有 20 文件 / 150 项测试通过。
+- 独立的 Logic Studio 与剧本保持原样。剧本 README 第 3 行仍链接已删除的单体稿；修复这一行导航须解除该文件的保护。历史 #43 材料仅将原型链接固定到该票基线。
+- 单一场景需要回退时，使用 Git 中该场景上一批准 Revision；不重新开放单体稿写入。
 
 ---
 
@@ -132,7 +149,7 @@ Wave 3（收官退役）
 | `#145` (2/5) | ✅ 已验：`pnpm storybook:build` + 离线双主题 34 次渲染 + a11y/mcp + `check && test` | 生产 `dist` 泄漏 Story 即阻断 |
 | `#147` (4/5) | ✅ 已验：`pnpm guidance validate`、`pnpm run skills:check`、`pnpm run check && pnpm test` | 技能索引或加载路径不一致即阻断 |
 | `#146` (3/5) | `pnpm storybook:build`、`pnpm ui:inspect`（`--snap`/`--tree`/`--script` 实证）、C15/C17/C18 负向演练、`pnpm run check && pnpm test` | 静态护栏漏拦或离屏视觉眼睛不可用，禁止启动 `#148` |
-| `#148` (5/5) | 全量场景台账 + `pnpm ui:inspect` 双主题抽检 + 断链检索 + `pnpm storybook:build && pnpm run check && pnpm test && pnpm run storyboards:check` | 未确认去向的场景不得静默丢弃；严禁重开 `workloom.html` 双写 |
+| `#148` (5/5) | 全量场景台账 + `pnpm ui:inspect` 双主题全量观测 + 断链检索 + `pnpm storybook:build && pnpm run check && pnpm test && pnpm run storyboards:check` | 未确认去向的场景不得静默丢弃；严禁重开 `workloom.html` 双写 |
 
 ---
 
@@ -141,7 +158,7 @@ Wave 3（收官退役）
 - **总单与切片**：[#143](https://github.com/cacayue/workloom/issues/143) · [#144](https://github.com/cacayue/workloom/issues/144)（`214b733b`）· [#145](https://github.com/cacayue/workloom/issues/145)（`66b412fe`）· [#147](https://github.com/cacayue/workloom/issues/147)（`2c088ffe`）· [#146](https://github.com/cacayue/workloom/issues/146) · [#148](https://github.com/cacayue/workloom/issues/148)
 - **架构决定与边界**：[ADR 0005](../../../decisions/0005-code-as-canvas.md) · [设计编辑器边界](../../../architecture/03-workbench-and-tools.md#设计编辑器边界) · [Issue 驱动开发](../../../handbook/workflows/issue-driven-development.md) · [计划目录规范](../../README.md)
 - **核心设计、前端与检查源码**：
-  - [ui-design/DESIGN.md](../../../../ui-design/DESIGN.md) · [ui-design/workloom.html](../../../../ui-design/workloom.html) · [ui-design/AGENTS.md](../../../../ui-design/AGENTS.md)
+  - [ui-design/DESIGN.md](../../../../ui-design/DESIGN.md) · [Storybook 离线评审入口](../../../../ui-design/README.md) · [ui-design/AGENTS.md](../../../../ui-design/AGENTS.md)
   - [apps/desktop/src/styles/tokens.css](../../../../apps/desktop/src/styles/tokens.css) · [apps/desktop/src/components/ui/dialog.tsx](../../../../apps/desktop/src/components/ui/dialog.tsx)
   - [apps/desktop/src/features/providers/providers-view.tsx](../../../../apps/desktop/src/features/providers/providers-view.tsx) · [apps/desktop/src/components/workbench/right-surface.tsx](../../../../apps/desktop/src/components/workbench/right-surface.tsx)
   - [scripts/check-repo-conventions.mjs](../../../../scripts/check-repo-conventions.mjs) · [scripts/design-tokens.mjs](../../../../scripts/design-tokens.mjs)

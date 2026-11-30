@@ -3,6 +3,8 @@
 > 适用范围：Workloom Web / Desktop 客户端（桌面级工程工作台：统一对话工作台、项目与待办、领域知识库、Pull requests）。
 > 技术实现基准：Tailwind CSS + Base UI + Lucide Icons + CVA (`class-variance-authority`) + `tailwind-merge`。
 
+工作台画面在 [Storybook 离线评审包](README.md)中审阅。以 `Workbench`、`Features` 中的生产组件 Story 对照现行实现，以下目标交互中尚未上线的部分在 `Design-Only` 单独评审。
+
 ---
 
 ## 1. 设计原则
@@ -213,7 +215,7 @@
 | 工作台公共区域 | [工作台组件](../apps/desktop/src/components/workbench/) | 顶栏和详情面板的布局由外壳维护，业务内容由对应功能提供。 |
 | 同类控件的所有实例 | [基础组件](../apps/desktop/src/components/ui/) | 在组件内维护圆角、边框和内边距。有多种外观时，用 CVA 声明 `tone`、`size` 等实际需要的变体与默认值。 |
 | 两套主题中的语义颜色 | [设计 Token 契约](#9-设计-token-契约) | 先复用已有语义类。新增颜色语义时，在契约中补齐深浅主题值与 `themeInline` 映射，运行 `pnpm tokens:sync`。 |
-| 整个应用的基础样式 | [全局样式](../apps/desktop/src/styles/globals.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
+| 整个应用的基础样式 | [生产与评审共享的基础样式](../apps/desktop/src/styles/workbench.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
 
 固定样式直接写入 `className`，有限的组件变体用 CVA 定义。需要组合条件类或合并调用方传入的 `className` 时，统一使用共享的 [`cn()`](../apps/desktop/src/lib/cn.ts)，由它调用 `clsx` 和 `tailwind-merge`。组件允许调用方覆盖默认样式时，将调用方的 `className` 放在最后，例如 [Button](../apps/desktop/src/components/ui/button.tsx) 使用 `cn(styles({ variant, size }), className)`。
 
@@ -231,7 +233,7 @@
 - 有消息输入框时，首个 Tab 提供「跳至消息输入框」，激活后聚焦 textarea。320×640 下工具栏换行，提交入口仍可用。
 - 仅实际必填的输入设置 required，并显示必填说明；错误反馈关联到对应输入，朗读错误时不泄露密文。
 
-- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（对齐原型与 `globals.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
+- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（见共享基础样式 `workbench.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
 - **高频快捷键**：
   - `Cmd/Ctrl + N`：新建对话（侧栏按钮 `Shift+点击` 沿用当前项目）。
   - `Cmd/Ctrl + B`：折叠/展开左侧导航栏。

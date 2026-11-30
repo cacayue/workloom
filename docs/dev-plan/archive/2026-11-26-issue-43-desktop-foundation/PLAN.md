@@ -26,7 +26,7 @@ status: archived
 
 ## 起点与实现边界
 
-- **工作区基线**：基于本地 `issue-5-local-runtime`（`9accd92ace395b3179e6d98485054db6fd300958`）创建的独立分支 `issue-43-desktop-foundation`（worktree：`.worktrees/issue-43`）。选择 `issue-5-local-runtime` 而非 `dev`（`923e3ee`）的原因：`apps/desktop` 初始脚手架、`/api/providers` 后端端点、[DESIGN.md](../../../../ui-design/DESIGN.md) 与 [workloom.html](../../../../ui-design/workloom.html) 均在 `issue-5-local-runtime` 上，尚未并入 `dev`。
+- **工作区基线**：基于本地 `issue-5-local-runtime`（`9accd92ace395b3179e6d98485054db6fd300958`）创建的独立分支 `issue-43-desktop-foundation`（worktree：`.worktrees/issue-43`）。选择 `issue-5-local-runtime` 而非 `dev`（`923e3ee`）的原因：`apps/desktop` 初始脚手架、`/api/providers` 后端端点、[DESIGN.md](../../../../ui-design/DESIGN.md) 与 [workloom.html](https://github.com/cacayue/workloom/blob/9accd92ace395b3179e6d98485054db6fd300958/ui-design/workloom.html) 均在 `issue-5-local-runtime` 上，尚未并入 `dev`。
 - **关键约束**：
   - 根门禁 `pnpm run check` 包含 `check:conventions`、`oxlint`、`knip`、`typecheck`、`build`、`guidance validate`。
   - [packages/contracts/src/index.ts](../../../../packages/contracts/src/index.ts) 保持零运行时纯 TS，新增文件必须置于领域子目录且使用 `kebab-case` 命名（[check-repo-conventions.mjs](../../../../scripts/check-repo-conventions.mjs) C7/C8）。
@@ -50,7 +50,7 @@ flowchart LR
   - [pnpm-workspace.yaml](../../../../pnpm-workspace.yaml)（`catalog:` 收口 Tailwind v4、Base UI、CVA、clsx、tailwind-merge、Lucide、TanStack Router/Query、Zustand、Zod、Fontsource 版本）
   - [apps/desktop/package.json](../../../../apps/desktop/package.json)、[apps/desktop/vite.config.ts](../../../../apps/desktop/vite.config.ts)（启用 `@tailwindcss/vite` 与 `@/*` 别名）、[apps/desktop/tsconfig.app.json](../../../../apps/desktop/tsconfig.app.json)（配置 `paths: { "@/*": ["./src/*"] }`）
   - [apps/desktop/index.html](../../../../apps/desktop/index.html)（迁移 `workloom-theme` 防闪烁脚本与标题）
-  - 新建 `apps/desktop/src/styles/tokens.css`（完整对齐 [workloom.html](../../../../ui-design/workloom.html) 双主题变量 + `@theme inline`）、`apps/desktop/src/styles/globals.css`（引入 `@fontsource-variable/inter`、`@fontsource-variable/jetbrains-mono`、焦点环与滚动条）、`apps/desktop/src/lib/cn.ts`
+  - 新建 `apps/desktop/src/styles/tokens.css`（完整对齐 [workloom.html](https://github.com/cacayue/workloom/blob/9accd92ace395b3179e6d98485054db6fd300958/ui-design/workloom.html) 双主题变量 + `@theme inline`）、`apps/desktop/src/styles/globals.css`（引入 `@fontsource-variable/inter`、`@fontsource-variable/jetbrains-mono`、焦点环与滚动条）、`apps/desktop/src/lib/cn.ts`
   - 同步更新 [ui-design/DESIGN.md](../../../../ui-design/DESIGN.md)（对齐 `--border-hairline`、`--ink-bg` / `--ink-fg` 命名，消除与原型漂移）
 - **验证命令**：
   - `pnpm install && pnpm --filter desktop typecheck && pnpm --filter desktop build`
