@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { dispatchLossSchema } from "./attempt.ts";
 
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 
@@ -38,10 +37,7 @@ export const commandReceiptSchema = z.object({
   acceptedAt: z.iso.datetime({ offset: true }),
 });
 
-export const threadSendBlockSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("threadBusy"), runId: z.string(), status: z.enum(["queued", "running"]) }),
-  z.object({ kind: z.literal("needsReconciliation"), runId: z.string(), attemptId: z.string(), loss: dispatchLossSchema }),
-]);
+export const threadSendBlockSchema = z.object({ kind: z.literal("threadBusy"), runId: z.string(), status: z.enum(["queued", "running"]) });
 
 export const acceptSendResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema }),

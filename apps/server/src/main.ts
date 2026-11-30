@@ -3,6 +3,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
 import { Cause, Effect, Exit, Layer, Runtime } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { prepareProviderSpawner } from "./process/provider-process-registry.ts";
 import { makeHostStateDbLayer } from "./persistence/host-state-db.ts";
 import { sqliteRuntimeStoresLayer } from "./persistence/runtime/sqlite-runtime-stores.ts";
 import { createCodexDriver } from "./providers/codex/codex-driver.ts";
@@ -21,7 +22,8 @@ const program = Effect.scoped(
   Effect.gen(function* () {
     const settings = yield* Effect.promise(() => loadServerSettings());
     const providerHost = createProviderHost(settings);
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const base = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const spawner = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
     const providerDrivers = new ProviderDriverRegistry(providerHost);
     providerDrivers.register(createCodexDriver({ spawner }));
 

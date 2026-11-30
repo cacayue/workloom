@@ -95,7 +95,6 @@ describe("conversation-state settleDraft snapshot takeover protection", () => {
       dispatchedAt: "2026-11-29T10:00:00.500Z",
       dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "identified", turnId: "turn-1", startedAt: "2026-11-29T10:00:01.000Z" },
-      release: null,
     };
 
     settleDraft(makeSnapshot("thread-a", [runningRun], {

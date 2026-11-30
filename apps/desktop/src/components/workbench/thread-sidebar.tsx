@@ -250,7 +250,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
                 : "无项目";
               const isOpen = !!query || !collapsedProjects.has(projectKey);
               const kinds = isOpen ? null : new Set(rows.map(kindOf));
-              const dot = kinds?.has("attention") ? ["bg-amber", "待核对"] : kinds?.has("unread") ? ["bg-sage", "未读完成"] : kinds?.has("running") || kinds?.has("queued") ? ["bg-blue", "执行中"] : null;
+              const dot = kinds?.has("unread") ? ["bg-sage", "未读完成"] : kinds?.has("running") || kinds?.has("queued") ? ["bg-blue", "执行中"] : null;
               return (
                 <Collapsible.Root
                   key={projectKey || "__no_project__"}
