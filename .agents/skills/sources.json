@@ -90,6 +90,14 @@
         "to": "thinking-and-planning/research"
       },
       {
+        "from": "skills/engineering/wayfinder",
+        "to": "thinking-and-planning/wayfinder"
+      },
+      {
+        "from": "skills/engineering/prototype",
+        "to": "thinking-and-planning/prototype"
+      },
+      {
         "from": "skills/engineering/codebase-design",
         "to": "architecture-and-engineering/codebase-design"
       },
