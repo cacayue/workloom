@@ -3,13 +3,13 @@ type: dev-plan
 issue: 151
 milestone: M1.3
 track: foundation
-code_status: planned
+code_status: merged
 verify_status: pending
-prs: []
+prs: [155]
 updated_at: 2026-11-30
 created_at: 2026-11-30
 task_type: 对标 T3 重构重启恢复与进程清场机制，彻底废除 needsReconciliation 与人工解除
-status: active
+status: archived
 ---
 
 # #151 对标 T3 重构重启恢复与进程清场机制，彻底废除 needsReconciliation 与人工解除
