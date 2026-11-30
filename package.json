@@ -16,6 +16,8 @@
     "typecheck": "pnpm -r run typecheck",
     "build": "pnpm -r run build",
     "test": "vitest run",
+    "tokens:sync": "node scripts/design-tokens.mjs --sync",
+    "tokens:check": "node scripts/design-tokens.mjs --check",
     "check:conventions": "node scripts/check-repo-conventions.mjs",
     "lint": "oxlint apps packages scripts",
     "check:knip": "node scripts/check-knip.mjs",

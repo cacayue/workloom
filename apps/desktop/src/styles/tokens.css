@@ -1,3 +1,4 @@
+/* GENERATED FROM ui-design/DESIGN.md — DO NOT EDIT. Run: pnpm tokens:sync */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -12,16 +13,12 @@
   --bg-draft-active: rgba(200, 138, 75, 0.14);
   --border-draft: transparent;
   --border-draft-active: rgba(200, 138, 75, 0.28);
-
   --border-hairline: #26262B;
   --border-strong: #36363D;
   --tree-guide: rgba(255, 255, 255, 0.085);
-
   --text-primary: #ECECEF;
   --text-secondary: #9E9EA8;
   --text-muted: #9696A1;
-
-  /* Low-saturation mineral accents + restrained blue strictly for DOM inspector */
   --accent-sage: #65B68B;
   --accent-sage-soft: rgba(101, 182, 139, 0.12);
   --accent-amber: #C88A4B;
@@ -32,12 +29,9 @@
   --accent-stale-soft: rgba(164, 147, 220, 0.12);
   --accent-blue: #79A0EA;
   --accent-blue-soft: rgba(121, 160, 234, 0.12);
-
-  /* High-contrast monochrome primary buttons */
   --ink-bg: #ECECEF;
   --ink-fg: #121214;
   --ink-hover: #FFFFFF;
-
   --kbd-bg: rgba(255, 255, 255, 0.05);
   --dot-grid: rgba(255, 255, 255, 0.045);
   --overlay: rgba(0, 0, 0, 0.45);
@@ -59,15 +53,12 @@
   --bg-draft-active: #F2EBD9;
   --border-draft: transparent;
   --border-draft-active: rgba(180, 105, 30, 0.22);
-
   --border-hairline: #E6E6E3;
   --border-strong: #D4D4D0;
   --tree-guide: rgba(24, 24, 27, 0.10);
-
   --text-primary: #18181B;
   --text-secondary: #52525B;
   --text-muted: #64646E;
-
   --accent-sage: #276A49;
   --accent-sage-soft: rgba(39, 106, 73, 0.10);
   --accent-amber: #904E16;
@@ -78,11 +69,9 @@
   --accent-stale-soft: rgba(100, 83, 160, 0.10);
   --accent-blue: #305FA8;
   --accent-blue-soft: rgba(48, 95, 168, 0.10);
-
   --ink-bg: #18181B;
   --ink-fg: #FFFFFF;
   --ink-hover: #27272A;
-
   --kbd-bg: rgba(24, 24, 27, 0.045);
   --dot-grid: rgba(24, 24, 27, 0.055);
   --overlay: rgba(24, 24, 27, 0.28);
@@ -133,4 +122,22 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-composer: 14px;
+  --text-page-title: 15px;
+  --text-page-title--line-height: 22px;
+  --text-page-title--font-weight: 600;
+  --text-section: 13px;
+  --text-section--line-height: 20px;
+  --text-section--font-weight: 600;
+  --text-body: 13.5px;
+  --text-body--line-height: 22px;
+  --text-body--font-weight: 400;
+  --text-ui: 13px;
+  --text-ui--line-height: 18px;
+  --text-ui--font-weight: 500;
+  --text-meta: 12px;
+  --text-meta--line-height: 16px;
+  --text-meta--font-weight: 400;
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
+  --text-micro--font-weight: 500;
 }

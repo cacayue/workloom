@@ -1,7 +1,8 @@
-import { readdirSync, existsSync, readFileSync } from 'node:fs'
+import { readdirSync, existsSync, readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { checkTokens } from './design-tokens.mjs'
 
 const read = p => readFileSync(p, 'utf8')
 const manifest = dir => JSON.parse(read(join(dir,'package.json')))
@@ -35,10 +36,75 @@ function fail(dir, code, fix, guide) {
 }
 // Use the desktop compiler so TSX, comments and strings follow the same grammar as the app.
 const ts = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('typescript')
+let guards
+try {
+  guards = checkTokens().guards
+} catch (error) {
+  console.error(error.message, '— pnpm guidance retrieve desktop-ui-primitives-and-overrides')
+  process.exit(1)
+}
+
+const palettes = guards.forbiddenTailwindPalettes.join('|')
+const paletteClass = new RegExp(`^(?:bg|text|border|ring|fill|stroke|outline|divide|from|via|to)-(?:${palettes})-\\d+$`)
+const literalColor = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})(?![\w-])|\b(?:rgba?|hsla?)\(/i
+// Bind local class/style constants (including CVA variants) without loading the dependency graph.
+const desktopTsx = ts.createProgram(globSync('apps/desktop/src/**/*.tsx'), { noResolve: true, noLib: true, types: [], jsx: ts.JsxEmit.Preserve })
+const checker = desktopTsx.getTypeChecker()
+
+function checkStyleExpression(node, kind, tree, seen) {
+  if (!node || seen.has(node)) return
+  seen.add(node)
+  if (ts.isIdentifier(node)) {
+    const symbol = ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
+    const decl = symbol?.valueDeclaration
+    if (decl && decl.getSourceFile() === tree && ts.isVariableDeclaration(decl)) {
+      checkStyleExpression(decl.initializer, kind, tree, seen)
+    }
+    return
+  }
+  if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+    const location = tree.fileName + ':' + (tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1)
+    if (kind === 'style') {
+      const hit = literalColor.exec(node.text)
+      if (hit) fail(location, 'C15', `内联样式使用字面色值 ${hit[0]}；改用语义 Token`, 'desktop-ui-primitives-and-overrides')
+      return
+    }
+    for (const token of node.text.split(/\s+/)) {
+      // Ignore variants (including ID selectors); keep colons inside arbitrary values.
+      const utility = token.split(/:(?![^[\]]*\])/).at(-1).replace(/^!|!$/g, '')
+      const base = utility.split('/')[0]
+      if (paletteClass.test(base) || (utility.includes('[') && literalColor.test(utility))) {
+        fail(location, 'C15', `${token} 使用默认色板或字面色值；改用语义 Token`, 'desktop-ui-primitives-and-overrides')
+      }
+      if (guards.forbiddenUtilities.some(rule => rule.endsWith('-') ? base.startsWith(rule) : base === rule)) {
+        fail(location, 'C16', `${token} 属于视觉禁区；移除渐变或使用语义阴影`, 'desktop-ui-primitives-and-overrides')
+      }
+    }
+    return
+  }
+  if (ts.isConditionalExpression(node)) {
+    checkStyleExpression(node.whenTrue, kind, tree, seen)
+    checkStyleExpression(node.whenFalse, kind, tree, seen)
+  } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+    checkStyleExpression(node.right, kind, tree, seen)
+  } else {
+    ts.forEachChild(node, child => checkStyleExpression(child, kind, tree, seen))
+  }
+}
 function checkImports(p, root, dir, inTests) {
   const [layer, feature] = relative(root, p).split(sep)
-  const tree = ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
+  const desktopTree = desktopTsx.getSourceFile(p)
+  const tree = desktopTree ?? ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
+  const seen = { className: new Set(), style: new Set() }
   function visit(node, parentRing = false) {
+    if (desktopTree && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['cn', 'cva'].includes(node.expression.text)) {
+      for (const arg of node.arguments) checkStyleExpression(arg, 'className', tree, seen.className)
+    }
+    if (desktopTree && ts.isJsxAttribute(node) && ts.isIdentifier(node.name)) {
+      const kind = node.name.text
+      if (kind === 'className' || kind === 'style') checkStyleExpression(node.initializer, kind, tree, seen[kind])
+    }
     if (dir === 'apps/desktop' && p.endsWith('.tsx') && (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node))) {
       const tag = node.openingElement ?? node
       const attr = tag.attributes.properties.find(a => a.name?.getText(tree) === 'className')
