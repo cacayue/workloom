@@ -41,6 +41,11 @@
       --bg-subtle: #1E1E22;
       --bg-hover: #26262B;
       --bg-active: rgba(255, 255, 255, 0.075);
+      --bg-draft: rgba(200, 138, 75, 0.07);
+      --bg-draft-hover: rgba(200, 138, 75, 0.11);
+      --bg-draft-active: rgba(200, 138, 75, 0.14);
+      --border-draft: transparent;
+      --border-draft-active: rgba(200, 138, 75, 0.28);
 
       --border-hairline: #26262B;
       --border-strong: #36363D;
@@ -48,19 +53,19 @@
 
       --text-primary: #ECECEF;
       --text-secondary: #9E9EA8;
-      --text-muted: #666670;
+      --text-muted: #9696A1;
 
-      /* Low-saturation mineral accents + restrained blue strictly for DOM inspector */
-      --accent-sage: #4E9F76;
-      --accent-sage-soft: rgba(78, 159, 118, 0.12);
+      /* Low-saturation mineral accents (WCAG AA) + restrained blue strictly for DOM inspector */
+      --accent-sage: #65B68B;
+      --accent-sage-soft: rgba(101, 182, 139, 0.12);
       --accent-amber: #C88A4B;
       --accent-amber-soft: rgba(200, 138, 75, 0.12);
-      --accent-danger: #C85A5A;
-      --accent-danger-soft: rgba(200, 90, 90, 0.12);
-      --accent-stale: #8A79C8;
-      --accent-stale-soft: rgba(138, 121, 200, 0.12);
-      --accent-blue: #4B83D8;
-      --accent-blue-soft: rgba(75, 131, 216, 0.12);
+      --accent-danger: #E18080;
+      --accent-danger-soft: rgba(225, 128, 128, 0.12);
+      --accent-stale: #A493DC;
+      --accent-stale-soft: rgba(164, 147, 220, 0.12);
+      --accent-blue: #79A0EA;
+      --accent-blue-soft: rgba(121, 160, 234, 0.12);
 
       /* High-contrast monochrome primary buttons */
       --ink-bg: #ECECEF;
@@ -69,6 +74,7 @@
 
       --kbd-bg: rgba(255, 255, 255, 0.05);
       --dot-grid: rgba(255, 255, 255, 0.045);
+      --overlay: rgba(0, 0, 0, 0.45);
       --popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32);
       --scrollbar-thumb: #36363D;
       --scrollbar-track: transparent;
@@ -83,6 +89,11 @@
       --bg-subtle: #F3F3F2;
       --bg-hover: #EAEAE8;
       --bg-active: rgba(24, 24, 27, 0.06);
+      --bg-draft: #FAF7F2;
+      --bg-draft-hover: #F5F0E6;
+      --bg-draft-active: #F2EBD9;
+      --border-draft: transparent;
+      --border-draft-active: rgba(180, 105, 30, 0.22);
 
       --border-hairline: #E6E6E3;
       --border-strong: #D4D4D0;
@@ -90,18 +101,18 @@
 
       --text-primary: #18181B;
       --text-secondary: #52525B;
-      --text-muted: #82828C;
+      --text-muted: #64646E;
 
-      --accent-sage: #2E7D57;
-      --accent-sage-soft: rgba(46, 125, 87, 0.10);
-      --accent-amber: #B4691E;
-      --accent-amber-soft: rgba(180, 105, 30, 0.10);
-      --accent-danger: #B93838;
-      --accent-danger-soft: rgba(185, 56, 56, 0.10);
-      --accent-stale: #6D5CAE;
-      --accent-stale-soft: rgba(109, 92, 174, 0.10);
-      --accent-blue: #3B73CC;
-      --accent-blue-soft: rgba(59, 115, 204, 0.10);
+      --accent-sage: #276A49;
+      --accent-sage-soft: rgba(39, 106, 73, 0.10);
+      --accent-amber: #904E16;
+      --accent-amber-soft: rgba(144, 78, 22, 0.10);
+      --accent-danger: #AC3333;
+      --accent-danger-soft: rgba(172, 51, 51, 0.10);
+      --accent-stale: #6453A0;
+      --accent-stale-soft: rgba(100, 83, 160, 0.10);
+      --accent-blue: #305FA8;
+      --accent-blue-soft: rgba(48, 95, 168, 0.10);
 
       --ink-bg: #18181B;
       --ink-fg: #FFFFFF;
@@ -109,6 +120,7 @@
 
       --kbd-bg: rgba(24, 24, 27, 0.045);
       --dot-grid: rgba(24, 24, 27, 0.055);
+      --overlay: rgba(24, 24, 27, 0.28);
       --popover-shadow: 0 10px 28px rgba(24, 24, 27, 0.10), 0 2px 6px rgba(24, 24, 27, 0.06);
       --scrollbar-thumb: #D4D4D0;
       --scrollbar-track: transparent;
@@ -416,7 +428,33 @@
     .md-link:hover { text-decoration-color: var(--text-primary); }
 
     @keyframes quietPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-    .dot-pulse { animation: quietPulse 2s ease-in-out infinite; }
+    @media (prefers-reduced-motion: no-preference) {
+      .dot-pulse { animation: quietPulse 2s ease-in-out infinite; }
+    }
+    @keyframes sidebar-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+    @keyframes sidebar-counter-sweep { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+    .sidebar-shimmer {
+      -webkit-mask-image: linear-gradient(90deg, transparent 20%, black 50%, transparent 80%);
+      mask-image: linear-gradient(90deg, transparent 20%, black 50%, transparent 80%);
+    }
+    .sidebar-shimmer, .sidebar-shimmer > span {
+      animation: sidebar-sweep 2.2s steps(30) infinite;
+    }
+    .sidebar-shimmer > span { animation-name: sidebar-counter-sweep; }
+    @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+      .sidebar-shimmer, .sidebar-shimmer > span { display: none; animation: none; }
+    }
+    .draft-card {
+      background-color: var(--bg-draft);
+      border: 1px solid var(--border-draft);
+      border-radius: 10px;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    .draft-card:hover { background-color: var(--bg-draft-hover); }
+    .draft-card.is-active {
+      background-color: var(--bg-draft-active);
+      border-color: var(--border-draft-active);
+    }
     .silky { transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
 
     @supports not (scrollbar-color: auto) {
@@ -488,8 +526,12 @@
           </button>
         </div>
 
-        <!-- Bottom: 3 System Controls (Usage / Theme / Settings) -->
+        <!-- Bottom: System Controls (Provider Diagnostics / Usage / Theme / Settings) -->
         <div class="flex flex-col items-center gap-1">
+          <button type="button" id="btn-diagnostics-toggle" onclick="openRightSurface('overview')" aria-label="Provider 诊断" title="Provider 诊断 · 运行概览" class="relative w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
+            <i data-lucide="activity" class="w-[15px] h-[15px]"></i>
+            <span id="sidebar-diagnostics-dot" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full" style="background: var(--accent-sage);"></span>
+          </button>
           <button type="button" id="btn-usage-toggle" onclick="openUsageModal('limits')" aria-label="Usage 与额度" title="Usage · Cost / Tokens / Limits" class="relative w-8 h-8 rounded-md flex items-center justify-center btn-ghost silky">
             <i data-lucide="bar-chart-2" class="w-[15px] h-[15px]"></i>
             <span id="sidebar-telemetry-dot" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full dot-pulse" style="background: var(--accent-sage);"></span>
@@ -503,73 +545,58 @@
         </div>
       </div>
 
-      <!-- B. 224px Collapsible Context Panel (Toggled by ⌘B) -->
-      <div id="sidebar-context-panel" class="w-[224px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
-        <!-- Mode 1: Threads Space (T3 Flat 3-Row Cards + Working + Settled) -->
+      <!-- B. 228px Collapsible Context Panel (Toggled by ⌘B) -->
+      <div id="sidebar-context-panel" class="w-[228px] shrink-0 bg-surface border-r border-h flex flex-col min-h-0">
+        <!-- Mode 1: Threads Space (T3 Style: Header + Filter Menu + Drafts + Pinned + Project Groups + Settled) -->
         <div id="sidebar-panel-threads" class="flex-1 flex flex-col min-h-0">
-          <!-- Top Action Bar (40px) -->
-          <div class="h-10 shrink-0 px-2.5 border-b border-h flex items-center gap-1">
+          <!-- Sidebar Top Row (40px: Collapse + Brand + History Back/Forward) -->
+          <div class="h-10 shrink-0 px-2 border-b border-h flex items-center gap-1">
+            <button type="button" onclick="toggleSidebar()" aria-label="切换对话侧栏" title="切换对话侧栏 (⌘B)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+              <i data-lucide="panel-left" class="w-[15px] h-[15px]"></i>
+            </button>
+            <span class="mr-auto text-[12px] font-medium txt-primary">Workloom</span>
+            <button type="button" id="btn-hist-back" onclick="navigateHistory(-1)" aria-label="后退" title="后退" class="w-6 h-7 rounded flex items-center justify-center btn-ghost disabled:opacity-30" disabled>
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" id="btn-hist-fwd" onclick="navigateHistory(1)" aria-label="前进" title="前进" class="w-6 h-7 rounded flex items-center justify-center btn-ghost disabled:opacity-30" disabled>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- Action Bar (40px: Search + Filter/Group Menu + Add Project + New Thread) -->
+          <div class="h-10 shrink-0 px-2.5 border-b border-h flex items-center gap-1 relative">
             <div class="relative flex-1 min-w-0 flex items-center">
               <i data-lucide="search" class="w-3.5 h-3.5 txt-muted absolute left-1.5 pointer-events-none"></i>
-              <input id="sidebar-search" oninput="onSidebarSearch(this.value)" type="text" aria-label="搜索线程" placeholder="Search" class="w-full h-7 pl-6 pr-1.5 rounded bg-transparent text-[12px] txt-primary placeholder:txt-muted focus:outline-none" />
+              <input id="sidebar-search" oninput="onSidebarSearch(this.value)" type="text" aria-label="搜索对话" placeholder="搜索" class="w-full h-7 pl-6 pr-1.5 rounded bg-transparent text-[12px] txt-primary placeholder:txt-muted focus:outline-none" />
             </div>
-            <button type="button" id="btn-sidebar-group" onclick="toggleSidebarGroupMode()" aria-label="切换平铺或按项目分组" title="切换按时间平铺 / 按项目分组" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
-              <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
-            </button>
+            <div class="relative shrink-0">
+              <button type="button" id="btn-sidebar-group" onclick="toggleSidebarFilterMenu(event)" aria-label="筛选与分组" title="筛选与分组" class="relative w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
+                <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
+                <span id="sidebar-filter-dot" class="hidden absolute top-1 right-1 w-1.5 h-1.5 rounded-full" style="background: var(--accent-blue);"></span>
+              </button>
+              <div id="sidebar-filter-menu" class="hidden wb-popover absolute right-0 top-[30px] w-[164px] p-1 z-40 text-[12px]"></div>
+            </div>
             <button type="button" onclick="showToast('接入本地或远程项目目录')" aria-label="接入项目" title="接入项目" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
               <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
             </button>
-            <button type="button" onclick="onNewThreadClick(event)" aria-label="新建对话" title="New thread (⌘N) · Shift+Click 当前项目新建" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
+            <button type="button" onclick="onNewThreadClick(event)" aria-label="新建对话" title="新建对话 (⌘N) · Shift+点击沿用当前项目" class="w-6 h-6 rounded flex items-center justify-center btn-ghost shrink-0 silky">
               <i data-lucide="square-pen" class="w-3.5 h-3.5"></i>
             </button>
           </div>
 
-          <!-- Flat 3-Row Thread Cards List (Deduplicated from Working) -->
-          <div id="sidebar-threads-list" class="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0"></div>
+          <!-- Drafts + Pinned + Project-Grouped / Flat Threads List -->
+          <div id="sidebar-threads-list" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-0"></div>
 
-          <!-- Bottom Dual Drawers: Working + Settled -->
-          <div id="sidebar-working-section" class="shrink-0 border-t border-h bg-surface">
-            <button type="button" onclick="toggleWorkingSection()" class="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11.5px] btn-ghost">
-              <span class="flex items-center gap-1.5 txt-secondary font-medium">
-                <span>Working</span>
-                <span id="working-count" class="font-mono-code text-[10.5px] txt-muted">1</span>
-              </span>
-              <i id="working-chevron" data-lucide="chevron-right" class="w-3 h-3 txt-muted shrink-0"></i>
-            </button>
-            <div id="working-list" class="hidden px-2 pb-2 space-y-1 text-[11.5px]"></div>
-          </div>
-
+          <!-- Bottom Single Collapsible Drawer: 已收尾 -->
           <div class="shrink-0 border-t border-h bg-surface">
-            <button type="button" onclick="toggleSettledArchive()" class="w-full px-2.5 py-1.5 flex items-center justify-between text-[11.5px] btn-ghost">
-              <span class="txt-secondary">Settled</span>
-              <span class="flex items-center gap-1 font-mono-code text-[10.5px] txt-muted">
-                <span id="settled-count">14</span>
-                <i id="settled-chevron" data-lucide="chevron-right" class="w-3 h-3"></i>
+            <button type="button" onclick="toggleSettledArchive()" class="w-full h-9 px-3 flex items-center justify-between text-[12px] font-medium btn-ghost">
+              <span class="txt-secondary">已收尾</span>
+              <span class="flex items-center gap-1.5 font-mono-code text-[11px] txt-muted">
+                <span id="settled-count">3</span>
+                <i id="settled-chevron" data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
               </span>
             </button>
-            <div id="settled-list" class="hidden px-2 pb-2 space-y-0.5 text-[11.5px] border-t border-h pt-1.5">
-              <button onclick="showToast('已归档线程：退款金额与可退余额核心校验')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <span class="txt-sage font-mono-code text-[10px]">✓</span>
-                  <span class="truncate">退款金额与可退余额核心校验</span>
-                </span>
-                <span class="font-mono-code text-[10px] txt-muted shrink-0">2d</span>
-              </button>
-              <button onclick="showToast('已归档线程：本地订单队列持久化')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <span class="txt-sage font-mono-code text-[10px]">✓</span>
-                  <span class="truncate">本地订单队列持久化</span>
-                </span>
-                <span class="font-mono-code text-[10px] txt-muted shrink-0">3d</span>
-              </button>
-              <button onclick="showToast('已归档线程：会员积分扣减联动')" class="w-full flex items-center justify-between gap-2 px-2 py-1 rounded btn-ghost text-left">
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <span class="txt-sage font-mono-code text-[10px]">✓</span>
-                  <span class="truncate">会员积分扣减联动</span>
-                </span>
-                <span class="font-mono-code text-[10px] txt-muted shrink-0">5d</span>
-              </button>
-            </div>
+            <div id="settled-list" class="hidden max-h-[26vh] overflow-y-auto px-2 pb-2 space-y-0.5 text-[12px] border-t border-h pt-1.5"></div>
           </div>
         </div>
 
@@ -631,35 +658,38 @@
          ========================================================== -->
     <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-canvas">
 
-      <!-- TOP BAR (40px, 1px hairline border) -->
+      <!-- TOP BAR (40px, 1px hairline border · T3 Breadcrumb + Lifecycle + Layout Controls) -->
       <header class="h-10 shrink-0 bg-surface border-b border-h flex items-center justify-between min-w-0 z-20">
-        <!-- Left: Sidebar Collapse + Tab History Back/Forward -->
-        <div class="flex items-center h-full px-2 gap-0.5 border-r border-h shrink-0">
-          <button type="button" onclick="toggleSidebar()" aria-label="折叠侧边栏" title="折叠侧边栏 (⌘B)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+        <!-- Left: Sidebar Expand Toggle (shown ONLY when sidebar is collapsed) -->
+        <div id="topbar-sidebar-expand-wrap" class="hidden items-center h-full px-2 border-r border-h shrink-0">
+          <button type="button" onclick="toggleSidebar()" aria-label="展开对话侧栏" title="展开对话侧栏 (⌘B)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
             <i data-lucide="panel-left" class="w-[15px] h-[15px]"></i>
-          </button>
-          <button type="button" id="btn-hist-back" onclick="navigateHistory(-1)" aria-label="后退" title="后退" class="w-6 h-7 rounded flex items-center justify-center btn-ghost disabled:opacity-30" disabled>
-            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-          </button>
-          <button type="button" id="btn-hist-fwd" onclick="navigateHistory(1)" aria-label="前进" title="前进" class="w-6 h-7 rounded flex items-center justify-center btn-ghost disabled:opacity-30" disabled>
-            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
         </div>
 
-        <!-- Center: Orca-Style Multi-Tab Bar -->
-        <div id="multi-tab-bar" role="tablist" aria-label="工作台标签页" class="flex-1 flex items-center h-full overflow-x-auto no-scrollbar min-w-0"></div>
+        <!-- Center: Context Breadcrumb (No Thread Multi-Tabs) -->
+        <div id="topbar-breadcrumb" class="flex-1 flex items-center gap-2 px-3 min-w-0 text-[12px]"></div>
 
-        <!-- Right: Workbench Layout Controls ONLY (UI/UX Split, Bottom Terminal ⌘J, Right Surface ⌘\) -->
-        <div class="flex items-center h-full px-2 gap-0.5 border-l border-h shrink-0">
-          <button type="button" id="btn-uiux-split" onclick="toggleUiuxSplitMode()" aria-label="UI/UX 上下分屏切换" title="UI/UX 上下分屏切换" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
-            <i data-lucide="rows-2" class="w-[15px] h-[15px]"></i>
-          </button>
-          <button type="button" id="btn-term-toggle" onclick="toggleBottomTerminal()" aria-label="底部终端" title="底部终端 (⌘J)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
-            <i data-lucide="panel-bottom" class="w-[15px] h-[15px]"></i>
-          </button>
-          <button type="button" id="btn-surface-toggle" onclick="toggleRightPanelContext()" aria-label="右侧面板" title="右侧面板 (⌘\)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
-            <i data-lucide="panel-right" class="w-[15px] h-[15px]"></i>
-          </button>
+        <!-- Right: Thread Lifecycle + Canvas Switcher + Workbench Layout Controls -->
+        <div class="flex items-center h-full shrink-0">
+          <div id="topbar-thread-controls" class="hidden items-center gap-2 h-full px-2">
+            <div class="flex items-center border border-h rounded p-0.5 bg-canvas text-[11px]">
+              <button type="button" id="thread-layout-chat" onclick="setThreadViewLayout('chat')" class="px-2 py-0.5 rounded active-surface txt-primary font-medium silky">对话</button>
+              <button type="button" id="thread-layout-canvas" onclick="setThreadViewLayout('canvas')" class="px-2 py-0.5 rounded txt-muted hover:txt-primary silky">画布</button>
+            </div>
+            <button type="button" id="btn-topbar-settle" onclick="toggleActiveThreadSettled()" class="h-6 px-2 rounded text-[11.5px] btn-ghost shrink-0 silky">收尾会话</button>
+          </div>
+          <div class="flex items-center h-full px-2 gap-0.5 border-l border-h shrink-0">
+            <button type="button" id="btn-uiux-split" onclick="toggleUiuxSplitMode()" aria-label="UI/UX 上下分屏切换" title="UI/UX 上下分屏切换" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+              <i data-lucide="rows-2" class="w-[15px] h-[15px]"></i>
+            </button>
+            <button type="button" id="btn-term-toggle" onclick="toggleBottomTerminal()" aria-label="底部终端" title="底部终端 (⌘J)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+              <i data-lucide="panel-bottom" class="w-[15px] h-[15px]"></i>
+            </button>
+            <button type="button" id="btn-surface-toggle" onclick="toggleRightPanelContext()" aria-label="右侧面板" title="右侧面板 (⌘\)" class="w-7 h-7 rounded flex items-center justify-center btn-ghost">
+              <i data-lucide="panel-right" class="w-[15px] h-[15px]"></i>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -670,25 +700,9 @@
              VIEW 1: UNIFIED THREAD WORKBENCH (对话 + 画布 + SURFACE)
              ====================================================== -->
         <section id="view-thread" class="hidden flex-1 flex-col min-h-0 overflow-hidden bg-canvas">
-          <!-- Slim Context & View Bar (36px, border-b) -->
-          <div class="h-9 shrink-0 px-4 border-b border-h bg-surface flex items-center justify-between gap-3 text-[12px] relative z-20">
-            <!-- Left: Clean Scope Breadcrumb (switching lives in Composer footer) -->
-            <div class="flex items-center gap-1.5 min-w-0 font-mono-code text-[11.5px]">
-              <i data-lucide="folder" class="w-3.5 h-3.5 txt-muted shrink-0"></i>
-              <span id="thread-project-label" class="txt-primary font-medium truncate">66Cafe</span>
-              <span id="thread-worktree-wrap" class="flex items-center gap-1.5 min-w-0">
-                <span class="txt-muted">/</span>
-                <span id="thread-worktree-label" class="txt-secondary truncate">fix/partial-refund (wt-1)</span>
-              </span>
-            </div>
-
-            <!-- Right: View Layout Switcher (对话 | 画布) -->
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="flex items-center border border-h rounded p-0.5 bg-canvas text-[11px]">
-                <button type="button" id="thread-layout-chat" onclick="setThreadViewLayout('chat')" class="px-2.5 py-0.5 rounded active-surface txt-primary font-medium silky">对话</button>
-                <button type="button" id="thread-layout-canvas" onclick="setThreadViewLayout('canvas')" class="px-2.5 py-0.5 rounded txt-muted hover:txt-primary silky">画布</button>
-              </div>
-            </div>
+          <!-- Lightweight Lifecycle / Block Notice Strip (shown only when settled or blocked) -->
+          <div id="thread-lifecycle-strip" class="hidden shrink-0 border-b border-h px-6 py-1 bg-canvas">
+            <div class="max-w-[760px] mx-auto text-[11.5px] txt-secondary" id="thread-lifecycle-strip-text"></div>
           </div>
 
           <!-- Thread Body: Main Area (Canvas + Chat) + Right Surface -->
@@ -1029,7 +1043,11 @@
       })(),
       sidebarOpen: true,
       sidebarSearch: '',
-      sidebarGroupByProject: false,
+      sidebarGroupByProject: true,
+      sidebarOnlyRunning: false,
+      sidebarFilterMenuOpen: false,
+      pinnedThreadIds: ['refund'],
+      collapsedProjects: {},
       settledOpen: false,
       bottomTerminalOpen: false,
 
@@ -1074,12 +1092,11 @@
         modelId: 'gpt-5.4',
         reasoning: 'High',
         speed: 'Standard',        // 'Standard' | 'Fast'
-        access: 'Full access',    // 'Full access' | 'Ask on write' | 'Read only'
+        access: '自动',           // '只读' | '每次询问' | '自动编辑' | '自动' | '完全访问'
         popoverOpen: false,
         popoverProviderTab: 'fav', // 'fav' | 'Codex' | 'Claude' | 'Pi'
         popoverSearch: '',
         attachPopoverOpen: false,
-        voiceListening: false,
         trigger: {
           open: false,
           type: null,   // '@' | '$' | '/' | '[['
@@ -1173,8 +1190,7 @@
       ],
       folderExpanded: { 'docs/product': true, 'docs/arch': true, 'docs/ui': true, 'docs/ops': true },
 
-      // Overlays, Working Section, PRs, Usage & Settings Modal State
-      workingOpen: false,
+      // Overlays, PRs, Usage & Settings Modal State
       prsFilter: 'all', // 'all' | 'authored' | 'others'
       prsSearch: '',
       prsSort: 'recent', // 'recent' | 'changes'
@@ -1185,8 +1201,7 @@
         threadNotifications: 'Off',
         inAppNotifications: false,
         groupProjects: true,
-        projectSort: '最近一条用户消息',
-        showWorkingSection: true
+        projectSort: '最近一条用户消息'
       },
       cmdPaletteIndex: 0
     };
@@ -1208,8 +1223,11 @@
       { id: 'claude-haiku-4.5', name: 'claude-haiku-4.5', provider: 'Claude', fav: false, shortcut: '', desc: '轻量问答与摘要' }
     ];
 
-    const reasoningLevels = ['Low', 'Medium', 'High', 'Extra High', 'Max'];
-    const accessLevels = ['Full access', 'Ask on write', 'Read only'];
+    function modelLevels() {
+      return state.composer.provider === 'Codex' ? ['Low','Medium','High','Extra High'] : state.composer.provider === 'Claude' ? ['Low','Medium','High','Max'] : ['Low','Medium','High'];
+    }
+    const modelOptions = {};
+    const accessLevels = ['只读', '每次询问', '自动编辑', '自动', '完全访问'];
 
     const workspaceFiles = [
       { path: 'src/order/RefundService.cs', icon: 'file-code', meta: 'C# · Order' },
@@ -1398,6 +1416,40 @@
             ],
             text: '已接入轻量 JS 中文分词与 frontmatter aliases 联合索引，正在补齐中文短词回归单测。'
           }
+        ]
+      },
+      'settled-1': {
+        id: 'settled-1',
+        title: '退款金额与可退余额核心校验',
+        project: '66Cafe',
+        worktree: 'fix/partial-refund (wt-1)',
+        viewLayout: 'chat',
+        provider: 'codex',
+        time: '2天前',
+        status: 'done',
+        settled: true,
+        pills: [],
+        adoptedContext: null,
+        messages: [
+          { role: 'user', time: '2天前', text: '补齐订单可退余额核心边界校验。' },
+          { role: 'agent', worked: '32 秒', steps: [{ action: 'Ran', target: 'pnpm --filter @66cafe/order test', meta: '14/14 passed', tone: 'sage' }], text: '已完成可退余额校验与 14 条边界回归测试。' }
+        ]
+      },
+      'settled-2': {
+        id: 'settled-2',
+        title: '本地订单队列持久化',
+        project: '66Cafe',
+        worktree: 'feat/pos-reconnect (wt-2)',
+        viewLayout: 'chat',
+        provider: 'codex',
+        time: '3天前',
+        status: 'done',
+        settled: true,
+        pills: [],
+        adoptedContext: null,
+        messages: [
+          { role: 'user', time: '3天前', text: '排查 POS 断网本地订单队列持久化落盘时机。' },
+          { role: 'agent', worked: '21 秒', steps: [], text: '已确认事务提交顺序并补齐恢复单测。' }
         ]
       }
     };
@@ -2052,45 +2104,18 @@
     /* ============================================================
        RENDER: TOP BAR, SIDEBAR, TELEMETRY, ROUTER
        ============================================================ */
+    function settleBlock(th) {
+      if (th?.replyTimer || th?.status === 'running') return '运行中，暂不能收尾';
+      if (th?.status === 'decision' || th?.status === 'review') return '有待核对事项，暂不能收尾';
+      return '';
+    }
+    function toggleActiveThreadSettled() {
+      const th = threadsData[getActiveTab().threadId];
+      if (!th || settleBlock(th)) return;
+      th.settled = !th.settled;
+      renderAll();
+    }
     function renderTabs() {
-      const bar = document.getElementById('multi-tab-bar');
-      const html = state.tabs.map(t => {
-        const active = t.id === state.activeTabId;
-        let iconHtml = '';
-        if (t.type === 'thread') {
-          const th = threadsData[t.threadId];
-          if (th && (th.status === 'decision' || th.status === 'review' || th.status === 'running')) {
-            const dotColor = th.status === 'decision' ? 'var(--accent-amber)' : 'var(--accent-sage)';
-            const pulse = th.status === 'running' ? 'dot-pulse' : '';
-            iconHtml = `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${pulse}" style="background:${dotColor};"></span>`;
-          } else {
-            iconHtml = `<i data-lucide="message-square" class="w-3.5 h-3.5 txt-muted shrink-0"></i>`;
-          }
-        } else if (t.type === 'pm') {
-          iconHtml = `<i data-lucide="inbox" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
-        } else if (t.type === 'prs') {
-          iconHtml = `<i data-lucide="git-pull-request" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
-        } else {
-          iconHtml = `<i data-lucide="book-open" class="w-3.5 h-3.5 txt-secondary shrink-0"></i>`;
-        }
-
-        const displayTitle = (t.type === 'thread' && threadsData[t.threadId]) ? threadsData[t.threadId].title : t.title;
-
-        return `
-          <div role="tab" aria-selected="${active}" tabindex="${active ? '0' : '-1'}" onclick="activateTab('${t.id}')" class="wb-tab ${active ? 'is-active' : ''}">
-            ${iconHtml}
-            <span class="truncate">${escapeHtml(displayTitle)}</span>
-            <button type="button" onclick="closeTab('${t.id}', event)" aria-label="关闭标签 ${escapeAttr(displayTitle)}" class="w-4 h-4 rounded flex items-center justify-center txt-muted hover:txt-primary hover-surface ml-0.5 shrink-0">
-              <i data-lucide="x" class="w-3 h-3"></i>
-            </button>
-          </div>`;
-      }).join('');
-
-      bar.innerHTML = html + `
-        <button type="button" onclick="createNewThreadTab()" aria-label="新建对话标签" title="新建对话" class="h-full px-2.5 flex items-center justify-center txt-muted hover:txt-primary hover-surface silky shrink-0">
-          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-        </button>`;
-
       document.getElementById('btn-hist-back').disabled = state.historyIndex <= 0;
       document.getElementById('btn-hist-fwd').disabled = state.historyIndex >= state.history.length - 1;
 
@@ -2098,6 +2123,23 @@
       const activeTh = activeTab && activeTab.type === 'thread' ? threadsData[activeTab.threadId] : null;
       const isCanvas = !!(activeTh && activeTh.viewLayout === 'canvas');
 
+      const crumb = document.getElementById('topbar-breadcrumb');
+      const project = activeTh?.project || '无项目';
+      crumb.title = activeTh ? project + ' / ' + activeTh.title : activeTab.title;
+      crumb.innerHTML = (activeTh ? '<i data-lucide="folder" class="w-4 h-4 shrink-0"></i>' : '') + '<span class="truncate">' + escapeHtml(crumb.title) + '</span>';
+      for (const [id, visible] of [['topbar-thread-controls', !!activeTh], ['topbar-sidebar-expand-wrap', !state.sidebarOpen]]) {
+        const el = document.getElementById(id);
+        el.classList.toggle('hidden', !visible);
+        el.classList.toggle('flex', visible);
+      }
+      const reason = settleBlock(activeTh);
+      const button = document.getElementById('btn-topbar-settle');
+      button.disabled = !!reason;
+      button.textContent = activeTh?.settled ? '取消收尾' : '收尾会话';
+      button.title = reason || button.textContent;
+      const hint = reason || (activeTh?.settled ? '该会话已收尾，发送新消息将自动恢复活跃' : '');
+      document.getElementById('thread-lifecycle-strip').classList.toggle('hidden', !hint);
+      document.getElementById('thread-lifecycle-strip-text').textContent = hint;
       const splitBtn = document.getElementById('btn-uiux-split');
       if (splitBtn) {
         splitBtn.className = isCanvas
@@ -2133,6 +2175,13 @@
       }
     }
 
+    function toggleSidebarFilterMenu(event) {
+      event.stopPropagation();
+      state.sidebarFilterMenuOpen = !state.sidebarFilterMenuOpen;
+      renderSidebar();
+      lucide.createIcons();
+    }
+
     function toggleSidebarGroupMode() {
       state.sidebarGroupByProject = !state.sidebarGroupByProject;
       renderSidebar();
@@ -2141,29 +2190,27 @@
     }
 
     function buildSidebarThreadCard(th, isCurrent) {
-      const hasProj = !!th.project;
-      const badgeText = !hasProj ? '通用' : (th.project === '66Cafe' ? '66' : 'WL');
-      const projLabel = hasProj ? th.project : '通用对话';
-      const branchClean = th.worktree ? th.worktree.replace(/\s*\(.*\)/, '') : '';
-      const rightTag = th.viewLayout === 'canvas' ? 'UI' : th.provider;
-
-      return `
-        <button type="button" onclick="openThreadTab('${th.id}')" class="w-full px-2.5 py-2 rounded-md text-left silky space-y-1 ${isCurrent ? 'active-surface txt-primary' : 'btn-ghost'}">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="flex items-center gap-1.5 min-w-0">
-              <span class="font-mono-code text-[9.5px] px-1 py-0.2 rounded bg-canvas border border-h txt-muted shrink-0">${badgeText}</span>
-              <span class="text-[11px] txt-secondary truncate">${escapeHtml(projLabel)}</span>
-            </span>
-            <span class="font-mono-code text-[10px] txt-muted shrink-0">${escapeHtml(th.time)}</span>
-          </div>
-          <div class="text-[12.5px] ${isCurrent ? 'font-medium txt-primary' : 'txt-primary'} truncate">${escapeHtml(th.title)}</div>
-          <div class="flex items-center justify-between gap-1.5 font-mono-code text-[10px] txt-muted">
-            ${branchClean
-              ? `<span class="flex items-center gap-1 min-w-0 truncate"><i data-lucide="git-branch" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${escapeHtml(branchClean)}</span></span>`
-              : `<span class="truncate">无分支</span>`}
-            <span class="shrink-0">${escapeHtml(rightTag)}</span>
-          </div>
-        </button>`;
+      const draft = !th.messages.length;
+      const pinned = state.pinnedThreadIds.includes(th.id);
+      const title = escapeHtml(state.drafts['tab-thread-'+th.id] || th.title);
+      return `<div class="flex items-center rounded-md ${draft ? 'draft-card' : isCurrent ? 'active-surface' : ''}">
+        <button onclick="openThreadTab('${th.id}')" class="min-w-0 flex-1 text-left p-1.5 btn-ghost"><span class="relative block truncate">${title}${th.status === 'running' && !isCurrent ? '<span aria-hidden="true" class="sidebar-shimmer absolute inset-0 txt-sage"><span class="block truncate">'+title+'</span></span>' : ''}</span>
+        <small class="block truncate txt-secondary">${escapeHtml(th.project || '无项目')} · ${draft ? '草稿' : th.status === 'running' ? '运行中' : settleBlock(th) ? '待核对' : th.time}</small></button>
+        ${!draft && !th.settled ? `<button class="p-1 btn-ghost" aria-label="${pinned?'取消置顶':'置顶'}" onclick="pinThread('${th.id}')"><i data-lucide="pin" class="w-3 h-3"></i></button>` : ''}</div>`;
+    }
+    function pinThread(id) {
+      state.pinnedThreadIds = state.pinnedThreadIds.includes(id) ? state.pinnedThreadIds.filter(n=>n!==id) : [id,...state.pinnedThreadIds];
+      renderSidebar(); lucide.createIcons();
+    }
+    function parseRelativeMinutes(value) {
+      const time = String(value).trim().toLowerCase();
+      if (time === '刚刚' || time === 'just now' || time === 'now') return 0;
+      if (time === '昨天' || time === 'yesterday') return 1440;
+      const match = time.match(/^(\d+(?:\.\d+)?)\s*(s|seconds?|秒|m|minutes?|分钟|h|hours?|小时|d|days?|天)\s*(?:前|ago)?$/);
+      if (!match) return Infinity;
+      const unit = match[2][0];
+      const factor = { s: 1/60, 秒: 1/60, m: 1, 分: 1, h: 60, 小: 60, d: 1440, 天: 1440 };
+      return Number(match[1]) * factor[unit];
     }
 
     function renderSidebar() {
@@ -2179,8 +2226,9 @@
 
       const runningDot = document.getElementById('rail-running-dot');
       if (runningDot) runningDot.classList.toggle('hidden', state.runningAgents <= 0);
-      const telDot = document.getElementById('sidebar-telemetry-dot');
+      const telDot = document.getElementById('sidebar-diagnostics-dot');
       if (telDot) telDot.classList.toggle('hidden', state.runningAgents <= 0);
+      document.getElementById('sidebar-telemetry-dot').classList.toggle('hidden', state.runningAgents <= 0);
 
       // 1. Highlight Active Space Icon in 44px Rail
       const railMap = {
@@ -2221,45 +2269,33 @@
 
       // 3. Render Flat 3-Row Thread Cards (Deduplicated from Working)
       const q = state.sidebarSearch.toLowerCase();
-      const workingIds = new Set(
-        Object.values(threadsData)
-          .filter(th => th.status === 'running' || th.status === 'decision')
-          .map(th => th.id)
-      );
-      const list = Object.values(threadsData).filter(th =>
-        !workingIds.has(th.id) &&
+      const all = Object.values(threadsData);
+      const settled = all.filter(th => th.settled);
+      document.getElementById('settled-count').textContent = settled.length;
+      document.getElementById('settled-list').innerHTML = settled.map(th => buildSidebarThreadCard(th, activeTab.threadId === th.id)).join('');
+      document.getElementById('sidebar-filter-dot').classList.toggle('hidden', !state.sidebarOnlyRunning && state.sidebarGroupByProject);
+      const menu = document.getElementById('sidebar-filter-menu');
+      menu.classList.toggle('hidden', !state.sidebarFilterMenuOpen);
+      menu.innerHTML = '<button class="block p-2" onclick="state.sidebarOnlyRunning=!state.sidebarOnlyRunning;toggleSidebarFilterMenu(event)">仅运行中 ' + (state.sidebarOnlyRunning ? '✓' : '') + '</button><button class="block p-2" onclick="state.sidebarFilterMenuOpen=false;toggleSidebarGroupMode()">' + (state.sidebarGroupByProject ? '切换为按时间平铺' : '切换为按项目分组') + '</button>';
+      const list = all.filter(th => !th.settled && (!state.sidebarOnlyRunning || th.status === 'running') &&
         (!q || th.title.toLowerCase().includes(q) || (th.project || '通用').toLowerCase().includes(q) || th.provider.toLowerCase().includes(q))
       );
 
       const container = document.getElementById('sidebar-threads-list');
       if (!container) return;
 
-      if (!list.length) {
-        container.innerHTML = `<div class="px-2 py-4 text-center text-[11.5px] txt-muted">无匹配线程</div>`;
-        return;
+      const cards = rows => rows.map(th => buildSidebarThreadCard(th, activeTab.threadId === th.id)).join('');
+      const section = (name, rows) => rows.length ? '<h3 class="p-1 txt-muted text-xs">' + name + '</h3>' + cards(rows) : '';
+      const ordinary = list.filter(th => th.messages.length && !state.pinnedThreadIds.includes(th.id));
+      let html = section('草稿', list.filter(th => !th.messages.length)) + section('置顶', list.filter(th => th.messages.length && state.pinnedThreadIds.includes(th.id)));
+      if (!state.sidebarGroupByProject) html += cards(ordinary.sort((a,b) => parseRelativeMinutes(a.time) - parseRelativeMinutes(b.time)));
+      else for (const project of new Set(ordinary.map(th => th.project))) {
+        const rows = ordinary.filter(th => th.project === project);
+        const key = escapeHtml(JSON.stringify(project)).replace(/"/g, '&quot;');
+        const closed = state.collapsedProjects[project];
+        html += `<div class="flex items-center txt-secondary text-xs"><button class="flex-1 p-1 text-left" aria-expanded="${!closed}" onclick="state.collapsedProjects[${key}]=${!closed};renderSidebar();lucide.createIcons()">${closed ? '▸' : '▾'} ${escapeHtml(project || '无项目')} ${rows.some(th => settleBlock(th)) ? '●' : ''}</button><button class="p-1" aria-label="组内新建" onclick="createNewThreadTab(${key})">＋</button></div>` + (closed ? '' : cards(rows));
       }
-
-      if (!state.sidebarGroupByProject) {
-        container.innerHTML = list.map(th => {
-          const isCurrent = activeTab.type === 'thread' && activeTab.threadId === th.id;
-          return buildSidebarThreadCard(th, isCurrent);
-        }).join('');
-      } else {
-        const groups = {};
-        list.forEach(th => {
-          const key = th.project || '通用对话';
-          if (!groups[key]) groups[key] = [];
-          groups[key].push(th);
-        });
-        container.innerHTML = Object.entries(groups).map(([proj, items]) => `
-          <div class="space-y-1 pb-2">
-            <div class="px-1.5 pt-1 flex items-center justify-between text-[10.5px] font-medium txt-muted">
-              <span class="truncate">${escapeHtml(proj)}</span>
-              <span class="font-mono-code">${items.length}</span>
-            </div>
-            ${items.map(th => buildSidebarThreadCard(th, activeTab.type === 'thread' && activeTab.threadId === th.id)).join('')}
-          </div>`).join('');
-      }
+      container.innerHTML = html || '<p class="p-2 txt-muted">无匹配线程</p>';
     }
 
     function renderAll() {
@@ -2286,7 +2322,6 @@
       if (activeTab.type === 'kb') { renderKbTree(); renderKbCenterAndRight(); }
       if (activeTab.type === 'prs') renderPrsView();
 
-      renderWorkingSection();
       lucide.createIcons();
     }
 
@@ -2318,6 +2353,7 @@
       const attachments = getTabAttachments(tab.id);
       const th = threadsData[tab.threadId] || null;
       const isCanvas = !!(th && th.viewLayout === 'canvas');
+      const locked = getWorktreeById(th?.project, th?.worktree)?.readonly;
       const devPills = (th && th.pills) ? th.pills : [];
       const domNode = isCanvas ? state.selectedDomNode : null;
       const compPills = isCanvas ? state.uiuxComponentPills : [];
@@ -2384,9 +2420,9 @@
               <button
                 type="button"
                 id="btn-attach-${mode}"
-                onclick="toggleAttachPopover('${mode}', event)"
+                disabled
                 aria-label="添加附件"
-                title="添加附件"
+                title="附件上传尚在规划中"
                 class="w-7 h-7 rounded-md flex items-center justify-center btn-ghost"
               >
                 <i data-lucide="paperclip" class="w-[15px] h-[15px]"></i>
@@ -2412,23 +2448,12 @@
 
               <button
                 type="button"
-                onclick="toggleVoiceInput('${mode}')"
-                aria-label="语音输入"
-                title="${c.voiceListening ? '停止语音输入' : '语音输入'}"
-                class="w-7 h-7 rounded-full flex items-center justify-center silky ${c.voiceListening ? 'bg-sage-soft txt-sage dot-pulse' : 'btn-ghost'}"
-              >
-                <i data-lucide="mic" class="w-3.5 h-3.5"></i>
-              </button>
-
-              <button
-                type="button"
                 id="btn-send-${mode}"
                 onclick="submitComposer('${mode}')"
-                aria-label="发送消息"
-                title="发送 (Enter)"
+                aria-label="${th?.replyTimer || th?.status === 'running' ? '停止' : '发送消息'}"
                 class="send-circle ${isReady ? 'is-ready' : 'is-idle'} shrink-0"
               >
-                <i data-lucide="arrow-up" class="w-3.5 h-3.5" stroke-width="2.2"></i>
+                <i data-lucide="${th?.replyTimer || th?.status === 'running' ? 'square' : 'arrow-up'}" class="w-3.5 h-3.5" stroke-width="2.2"></i>
               </button>
             </div>
           </div>
@@ -2454,9 +2479,9 @@
                 <div id="thread-worktree-menu" role="menu" aria-labelledby="thread-worktree-btn" class="${state.threadWorktreeMenuOpen ? '' : 'hidden'} wb-popover absolute left-0 bottom-[28px] w-[236px] p-1 z-40 text-[12px]"></div>
               </div>` : ''}
           </div>
-          <button type="button" onclick="cycleComposerAccess()" title="切换访问权限" class="h-6 px-1.5 rounded hover-surface flex items-center gap-1 font-mono-code text-[11px] txt-muted hover:txt-primary shrink-0 silky">
+          <button type="button" ${locked ? 'disabled' : ''} onclick="cycleComposerAccess()" title="切换访问权限" class="h-6 px-1.5 rounded hover-surface flex items-center gap-1 font-mono-code text-[11px] txt-muted hover:txt-primary shrink-0 silky">
             <i data-lucide="shield" class="w-3 h-3"></i>
-            <span>${escapeHtml(c.access)}</span>
+            <span>${escapeHtml(locked ? '只读' : c.access)}</span>
           </button>
         </div>`;
     }
@@ -2482,6 +2507,14 @@
     }
 
     function submitComposer(mode) {
+      const th = threadsData[getActiveTab().threadId];
+      if (th?.replyTimer || th?.status === 'running') {
+        clearTimeout(th.replyTimer); th.replyTimer = null;
+        th.status = 'idle';
+        renderAll();
+        showToast('已停止当前生成');
+        return;
+      }
       sendThreadMessage();
     }
 
@@ -2549,31 +2582,6 @@
     }
 
     /* Voice Input (🎤) */
-    function toggleVoiceInput(mode) {
-      state.composer.voiceListening = !state.composer.voiceListening;
-      const tab = getActiveTab();
-      if (state.composer.voiceListening) {
-        renderUnifiedComposer(mode, tab);
-        lucide.createIcons();
-        showToast('正在聆听语音输入…');
-        setTimeout(() => {
-          if (!state.composer.voiceListening) return;
-          state.composer.voiceListening = false;
-          const snippet = mode === 'uiux'
-            ? '将确认按钮文案改为显示具体退款金额，并增强余额校验提示'
-            : '请补充并发双击部分退款的幂等单元测试';
-          const prev = state.drafts[tab.id] || '';
-          state.drafts[tab.id] = prev ? `${prev} ${snippet}` : snippet;
-          renderUnifiedComposer(mode, getActiveTab());
-          lucide.createIcons();
-          document.getElementById(`${mode}-composer-input`)?.focus();
-        }, 900);
-      } else {
-        renderUnifiedComposer(mode, tab);
-        lucide.createIcons();
-      }
-    }
-
     /* Three-Column Model, Reasoning & Access Popover */
     function toggleModelPopover(mode, e) {
       if (e) e.stopPropagation();
@@ -2602,6 +2610,8 @@
     function renderModelPopover(mode) {
       const pop = document.getElementById('model-popover');
       const c = state.composer;
+      const th = threadsData[getActiveTab().threadId];
+      const locked = getWorktreeById(th?.project, th?.worktree)?.readonly;
       const q = c.popoverSearch.trim().toLowerCase();
 
       const filteredModels = modelCatalog.filter(m => {
@@ -2674,7 +2684,7 @@
           <div class="w-[158px] shrink-0 p-2.5 flex flex-col justify-between bg-canvas/40">
             <div class="space-y-1">
               <div class="px-1.5 pb-1 text-[10.5px] font-medium txt-muted tracking-wide">Reasoning</div>
-              ${reasoningLevels.map(lvl => {
+              ${modelLevels().map(lvl => {
                 const active = lvl === c.reasoning;
                 return `
                   <button
@@ -2689,7 +2699,7 @@
             </div>
             <div class="pt-2 border-t border-h px-1 space-y-0.5">
               <div class="text-[10.5px] txt-muted">本回合权限</div>
-              <div class="font-mono-code text-[11px] ${c.access === 'Full access' ? 'txt-amber' : c.access === 'Ask on write' ? 'txt-primary' : 'txt-secondary'}">${c.access}</div>
+              <div class="font-mono-code text-[11px] ${c.access === 'Full access' ? 'txt-amber' : c.access === 'Ask on write' ? 'txt-primary' : 'txt-secondary'}">${locked ? '只读' : c.access}</div>
             </div>
           </div>
         </div>
@@ -2704,8 +2714,8 @@
             ${accessLevels.map(acc => `
               <button
                 type="button"
-                onclick="setComposerAccess('${acc}', '${mode}')"
-                class="px-2 py-0.5 rounded silky ${c.access === acc ? 'active-surface txt-primary font-medium' : 'txt-muted hover:txt-primary'}"
+                ${locked ? 'disabled' : ''} onclick="setComposerAccess('${acc}', '${mode}')"
+                class="px-2 py-0.5 rounded silky ${(locked ? '只读' : c.access) === acc ? 'active-surface txt-primary font-medium' : 'txt-muted hover:txt-primary'}"
               >${acc}</button>`).join('')}
           </div>
         </div>
@@ -2729,6 +2739,8 @@
     function selectComposerModel(modelId, mode) {
       const m = modelCatalog.find(x => x.id === modelId);
       if (!m) return;
+      modelOptions[state.composer.modelId] = {reasoning:state.composer.reasoning,speed:state.composer.speed};
+      Object.assign(state.composer, modelOptions[m.id] || {reasoning:'Medium',speed:'Standard'});
       state.composer.modelId = m.id;
       state.composer.provider = m.provider;
       const tab = getActiveTab();
@@ -2758,6 +2770,7 @@
 
     function setComposerAccess(access, mode) {
       state.composer.access = access;
+      renderUnifiedComposer(mode,getActiveTab());
       renderModelPopover(mode);
       lucide.createIcons();
       showToast(`权限模式：${access}`);
@@ -2766,6 +2779,7 @@
     /* Trigger Autocomplete Popover (@ / $ / / / [[) */
     function onComposerInput(mode, textarea) {
       saveCurrentDraft(textarea.value);
+      renderSidebar(); lucide.createIcons();
       syncComposerSendButton(mode);
       detectTriggerAtCursor(mode, textarea);
     }
@@ -2888,6 +2902,7 @@
       if (item.kind === '/') {
         textarea.value = (before + after).trim();
         saveCurrentDraft(textarea.value);
+      renderSidebar(); lucide.createIcons();
         closeTriggerPopover();
         syncComposerSendButton(mode);
         executeSlashCommand(item.value, mode);
@@ -2900,6 +2915,7 @@
       textarea.focus();
       textarea.setSelectionRange(nextPos, nextPos);
       saveCurrentDraft(textarea.value);
+      renderSidebar(); lucide.createIcons();
       closeTriggerPopover();
       syncComposerSendButton(mode);
     }
@@ -3155,14 +3171,6 @@
       const th = threadsData[tab.threadId] || threadsData.refund;
       const isCanvas = th.viewLayout === 'canvas';
 
-      // 1. Slim Context & View Bar
-      const projLabel = document.getElementById('thread-project-label');
-      if (projLabel) projLabel.textContent = th.project || '自由对话';
-      const wtWrap = document.getElementById('thread-worktree-wrap');
-      const wtLabel = document.getElementById('thread-worktree-label');
-      if (wtWrap) wtWrap.classList.toggle('hidden', !th.project);
-      if (wtLabel && th.worktree) wtLabel.textContent = th.worktree;
-
       const chatBtn = document.getElementById('thread-layout-chat');
       const canvasBtn = document.getElementById('thread-layout-canvas');
       if (chatBtn) {
@@ -3315,7 +3323,7 @@
           });
           const pillsRow = pills.length ? `<div class="flex items-center gap-1.5 flex-wrap mb-1">${pills.join('')}</div>` : '';
           return `
-            <div class="space-y-1">
+            <div class="ml-auto w-fit max-w-[85%] rounded-lg bg-subtle px-3 py-2 space-y-1 break-words">
               <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
               ${pillsRow}
               ${m.text ? `<p class="text-[13.5px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>` : ''}
@@ -3578,6 +3586,8 @@
 
       if (!text && !atts.length && !components.length && !pins.length && !pills.length) return;
 
+      if (th.replyTimer || th.status === 'running') return;
+      th.settled = false;
       const wasBlank = th.messages.length === 0;
       if (wasBlank && th.title === '新对话' && text) {
         th.title = text.length > 16 ? text.slice(0, 16) + '…' : text;
@@ -3610,11 +3620,15 @@
         state.uiuxActivePinId = null;
       }
 
+      th.status = 'running';
+      th.replyTimer = setTimeout(reply, 1400);
       renderAll();
       const scroller = document.getElementById('thread-scroll');
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
 
-      setTimeout(() => {
+      function reply() {
+        th.replyTimer = null;
+        th.status = 'idle';
         if (isCanvas) {
           if (node) {
             if (node.elId === 'dom-submit') {
@@ -3688,11 +3702,12 @@
         }
         renderAll();
         if (scroller) scroller.scrollTop = scroller.scrollHeight;
-      }, 320);
+      }
     }
 
     /* Unified Right Surface */
     function openRightSurface(name) {
+      if (name === 'overview' && getActiveTab().type !== 'thread') activateLastThreadTab();
       const tab = getActiveTab();
       if (tab && tab.type === 'thread' && threadsData[tab.threadId]) {
         threadsData[tab.threadId].viewLayout = 'chat';
@@ -3729,6 +3744,11 @@
       const headerLeft = document.getElementById('surface-header-left');
       const body = document.getElementById('surface-body');
 
+      if (state.rightSurface === 'overview') {
+        headerLeft.textContent = '运行概览';
+        body.innerHTML = '<section class="p-4 space-y-3"><h3>Provider 诊断</h3>' + [...new Set(Object.values(threadsData).map(th => th.provider))].map(provider => '<p>' + escapeHtml(provider) + ' · 运行中 ' + Object.values(threadsData).filter(th => th.provider === provider && th.status === 'running').length + '</p>').join('') + '</section>';
+        return;
+      }
       if (state.rightSurface === 'launcher') {
         headerLeft.innerHTML = `<span class="font-medium txt-secondary px-1">Surface</span>`;
         body.innerHTML = `
@@ -4050,6 +4070,7 @@
           { id: 'handoff-new-thread', label: '携定稿开新线程实现 (wt-1)' }
         ]
       });
+
       renderAll();
       const scroller = document.getElementById('thread-scroll');
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
@@ -4199,69 +4220,6 @@
 
       // Right Token-Constrained Inspector Rail
       renderUiuxInspectorRail();
-    }
-
-    function renderUiuxStream(th) {
-      const streamEl = document.getElementById('uiux-stream-content');
-      if (!streamEl) return;
-      streamEl.innerHTML = th.messages.map(m => {
-        if (m.role === 'ast') {
-          const lintCls = m.lintCount === 0 ? 'txt-sage' : 'txt-amber';
-          return `
-            <div class="flex items-center justify-between gap-3 py-1 px-2.5 rounded bg-surface border border-h font-mono-code text-[11px]">
-              <span class="flex items-center gap-1.5 min-w-0 truncate">
-                <span class="txt-muted">AST ·</span>
-                <span class="txt-primary truncate">${escapeHtml(m.text)}</span>
-              </span>
-              <span class="shrink-0 ${lintCls}">Lint ${m.lintCount}</span>
-            </div>`;
-        }
-        if (m.role === 'user') {
-          const pills = [];
-          if (m.node) {
-            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-soft txt-blue font-mono-code text-[10.5px]">@${escapeHtml(m.node.compTag)} ${escapeHtml(m.node.source)}</span>`);
-          }
-          (m.components || []).forEach(c => {
-            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-elevated border border-h txt-primary font-mono-code text-[10.5px]">@Component: &lt;${escapeHtml(c)}&gt;</span>`);
-          });
-          (m.pins || []).forEach(pin => {
-            pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-soft txt-amber font-mono-code text-[10.5px]">#${pin.id} ${escapeHtml(pin.text)}</span>`);
-          });
-          const pillsRow = pills.length ? `<div class="flex items-center gap-1.5 flex-wrap">${pills.join('')}</div>` : '';
-          return `
-            <div class="space-y-1.5">
-              <div class="font-mono-code text-[11px] txt-muted">You · ${m.time}</div>
-              ${pillsRow}
-              ${m.text ? `<p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>` : ''}
-            </div>`;
-        }
-
-        const stepsHtml = m.steps && m.steps.length ? `
-          <div class="space-y-1">
-            <div class="font-mono-code text-[11px] txt-muted">${escapeHtml(state.composer.provider)} · Worked for ${m.worked}</div>
-            <div class="space-y-0.5 pl-0.5 font-mono-code text-[11.5px]">
-              ${m.steps.map(s => {
-                const metaCls = s.tone === 'sage' ? 'txt-sage' : (s.tone === 'amber' ? 'txt-amber' : 'txt-muted');
-                return `
-                  <div class="flex items-center justify-between py-0.5 gap-3">
-                    <span class="flex items-center gap-2 min-w-0">
-                      <span class="txt-muted">${escapeHtml(s.action)}</span>
-                      <span class="txt-primary truncate">${escapeHtml(s.target)}</span>
-                    </span>
-                    ${s.diff
-                      ? `<span class="shrink-0"><span class="txt-sage">${s.diff.split(' ')[0]}</span> <span class="txt-danger ml-1">${s.diff.split(' ')[1]}</span></span>`
-                      : `<span class="shrink-0 ${metaCls}">${escapeHtml(s.meta || '')}</span>`}
-                  </div>`;
-              }).join('')}
-            </div>
-          </div>` : `<div class="font-mono-code text-[11px] txt-muted">${escapeHtml(state.composer.provider)} · Worked for ${m.worked}</div>`;
-
-        return `
-          <div class="space-y-1.5">
-            ${stepsHtml}
-            ${m.text ? `<p class="text-[13px] txt-primary leading-relaxed">${escapeHtml(m.text)}</p>` : ''}
-          </div>`;
-      }).join('');
     }
 
     function buildUiuxPrototypeStage() {
@@ -6166,6 +6124,7 @@
        ============================================================ */
     function toggleSidebar() {
       state.sidebarOpen = !state.sidebarOpen;
+      renderTabs();
       document.getElementById('sidebar-context-panel')?.classList.toggle('hidden', !state.sidebarOpen);
     }
 
@@ -6241,42 +6200,6 @@
     /* ============================================================
        SIDEBAR WORKING SECTION + T3 PULL REQUESTS / USAGE / SETTINGS
        ============================================================ */
-    function toggleWorkingSection() {
-      state.workingOpen = !state.workingOpen;
-      renderWorkingSection();
-      lucide.createIcons();
-    }
-
-    function renderWorkingSection() {
-      const sec = document.getElementById('sidebar-working-section');
-      const listEl = document.getElementById('working-list');
-      const cntEl = document.getElementById('working-count');
-      const chev = document.getElementById('working-chevron');
-      if (!sec || !listEl) return;
-
-      const workingThreads = Object.values(threadsData).filter(th => th.status === 'running' || th.status === 'decision');
-      sec.classList.toggle('hidden', !state.prefs.showWorkingSection || !workingThreads.length);
-      if (cntEl) cntEl.textContent = workingThreads.length;
-      if (chev) chev.setAttribute('data-lucide', state.workingOpen ? 'chevron-down' : 'chevron-right');
-      listEl.classList.toggle('hidden', !state.workingOpen);
-
-      listEl.innerHTML = workingThreads.map(th => {
-        const branchClean = th.worktree ? th.worktree.replace(/\s*\(.*\)/, '') : '无分支';
-        return `
-          <button type="button" onclick="openThreadTab('${th.id}')" class="w-full px-2.5 py-2 rounded-md border border-h bg-canvas/80 hover-surface text-left space-y-0.5 silky">
-            <div class="flex items-center justify-between gap-1.5">
-              <span class="font-mono-code text-[10.5px] txt-secondary truncate">${escapeHtml(th.project || '通用')}</span>
-              <span class="flex items-center gap-1 font-mono-code text-[10px] ${th.status === 'running' ? 'txt-sage' : 'txt-amber'} shrink-0">
-                <span class="w-1.5 h-1.5 rounded-full ${th.status === 'running' ? 'dot-pulse' : ''}" style="background:${th.status === 'running' ? 'var(--accent-sage)' : 'var(--accent-amber)'};"></span>
-                <span>${th.status === 'running' ? 'Working' : '待决策'}</span>
-              </span>
-            </div>
-            <div class="text-[12px] txt-primary truncate">${escapeHtml(th.title)}</div>
-            <div class="font-mono-code text-[10px] txt-muted truncate">${escapeHtml(branchClean)} · ${escapeHtml(th.provider)}</div>
-          </button>`;
-      }).join('');
-    }
-
     /* Pull Requests View (T3 Style) */
     function openPrsTab() {
       const existing = state.tabs.find(t => t.type === 'prs');
@@ -6517,7 +6440,6 @@
     function togglePref(key) {
       state.prefs[key] = !state.prefs[key];
       renderSettingsModal();
-      renderWorkingSection();
       lucide.createIcons();
     }
 
@@ -6528,9 +6450,8 @@
     }
 
     function restoreDefaultPrefs() {
-      state.prefs = { threadNotifications: 'Off', inAppNotifications: false, groupProjects: true, projectSort: '最近一条用户消息', showWorkingSection: true };
+      state.prefs = { threadNotifications: 'Off', inAppNotifications: false, groupProjects: true, projectSort: '最近一条用户消息' };
       renderSettingsModal();
-      renderWorkingSection();
       lucide.createIcons();
       showToast('已恢复默认工作台设置');
     }
@@ -6593,13 +6514,7 @@
                   </div>
                   ${switchBtn(p.groupProjects, 'groupProjects')}
                 </div>
-                <div class="p-3.5 flex items-center justify-between gap-4">
-                  <div class="min-w-0">
-                    <div class="text-[12.5px] font-medium txt-primary">Working 分区</div>
-                    <div class="text-[11.5px] txt-secondary">将运行中与待决策线程聚合在左侧栏 Working 分区。</div>
-                  </div>
-                  ${switchBtn(p.showWorkingSection, 'showWorkingSection')}
-                </div>
+
               </div>
             </div>
           </div>`;
@@ -6862,12 +6777,22 @@
     document.addEventListener('keydown', (e) => {
       const mod = e.metaKey || e.ctrlKey;
 
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'e' && getActiveTab().type === 'thread') {
+        e.preventDefault();
+        const reasoningLevels = modelLevels();
+        selectComposerReasoning(reasoningLevels[(reasoningLevels.indexOf(state.composer.reasoning)+1)%reasoningLevels.length], 'thread');
+        return;
+      }
       if (e.key === 'Escape') {
+        if (state.sidebarFilterMenuOpen) { toggleSidebarFilterMenu(e); return; }
+        if (document.activeElement.id === 'sidebar-search') { document.activeElement.value=''; document.activeElement.blur(); onSidebarSearch(''); return; }
         if (state.pmDispatchPopover) { closeDispatchPopover(); return; }
         if (state.threadProjectMenuOpen || state.threadWorktreeMenuOpen || state.uiuxRevMenuOpen || state.pmProjectMenuOpen || state.kbProjectMenuOpen || state.kbWorktreeMenuOpen) { closeThreadMenus(); return; }
         if (state.composer.popoverOpen) { closeModelPopover(); return; }
         if (state.composer.attachPopoverOpen) { closeAttachPopover(); return; }
         if (state.composer.trigger.open) { closeTriggerPopover(); return; }
+        if (state.settledOpen) { toggleSettledArchive(); return; }
+        if (state.bottomTerminalOpen) { toggleBottomTerminal(); return; }
         if (isActiveThreadCanvas()) {
           if (state.uiuxPendingPin) { cancelUiuxPendingPin(); return; }
           if (state.uiuxActivePinId !== null) { state.uiuxActivePinId = null; renderThreadView(getActiveTab()); lucide.createIcons(); return; }
@@ -6900,6 +6825,10 @@
       const tag = document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
+      if (!mod && /^[1-9]$/.test(e.key)) {
+        const options = [...document.querySelectorAll('#thread-stream-content button[onclick^="selectDecisionOption"], #thread-stream-content button[onclick^="runNextAction"]')].filter(el => el.offsetWidth);
+        options[Number(e.key)-1]?.click();
+      }
       // T3 Surface Shortcuts when in Thread Chat Layout
       const tab = getActiveTab();
       if (tab && tab.type === 'thread' && !isActiveThreadCanvas()) {
