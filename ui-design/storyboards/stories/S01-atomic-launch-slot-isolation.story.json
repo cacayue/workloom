@@ -1,0 +1,496 @@
+{
+  "id": "S01",
+  "title": "原子首发、草稿原位晋升与槽位 409 隔离",
+  "status": "implemented",
+  "domain": "D3",
+  "milestone": "M1.3",
+  "capabilityIds": [
+    "m1.2-workspace-slots",
+    "m1.3-thread-settle-launch",
+    "m1.3-draft-reuse",
+    "m1.3-scratch-isolation"
+  ],
+  "invariants": [
+    "INV-01",
+    "ADR-0008"
+  ],
+  "reviewQuestion": "什么时刻才算首发成功？槽位失效或回执丢失时，会多出一个 Run 吗？",
+  "lanes": [
+    "草稿",
+    "Host",
+    "工作目录",
+    "SQLite"
+  ],
+  "entities": [
+    {
+      "id": "草稿",
+      "initial": "编辑中"
+    },
+    {
+      "id": "目录",
+      "initial": "未核验"
+    },
+    {
+      "id": "Run",
+      "initial": "未新增"
+    },
+    {
+      "id": "命令",
+      "initial": "未查回执"
+    }
+  ],
+  "branches": [
+    {
+      "id": "project",
+      "title": "正常项目槽位首发并原位晋升草稿",
+      "steps": [
+        {
+          "id": "project-1",
+          "fromLane": "草稿",
+          "toLane": "Host",
+          "label": "提交预留线程号",
+          "summary": "草稿用预留的 threadId 提交第一条消息，此时还没有服务端线程。",
+          "stateChanges": {
+            "草稿": "等待回执"
+          },
+          "payload": {
+            "threadId": "reservedThreadId"
+          },
+          "guards": [
+            "先授权，再判重"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/draft-store.ts",
+              "symbol": "beginPromotion"
+            },
+            {
+              "path": "apps/server/src/runtime/launch-thread.ts",
+              "symbol": "createLaunchThreadUseCase"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "project-2",
+          "fromLane": "Host",
+          "toLane": "工作目录",
+          "label": "核对槽位",
+          "summary": "检查项目归属与 Git worktree 身份，把已核验的 checkout.root 作为执行目录。",
+          "stateChanges": {
+            "目录": "已核验"
+          },
+          "payload": {
+            "cwd": "checkout.root"
+          },
+          "guards": [
+            "不可退回主工作树"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/workspace.ts",
+              "symbol": "inspectCheckout"
+            },
+            {
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "prepare"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "project-3",
+          "fromLane": "Host",
+          "toLane": "SQLite",
+          "label": "原子受理",
+          "summary": "事务内再次检查回执与绑定，一起写入线程、Run、回执、Outbox 和变更事件。",
+          "stateChanges": {
+            "Run": "queued"
+          },
+          "payload": {
+            "Outbox": "pending"
+          },
+          "guards": [
+            "任何一项失败均不提交"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/persistence/runtime/runtime-store.ts",
+              "symbol": "acceptLaunch"
+            },
+            {
+              "path": "apps/server/src/persistence/runtime/runtime-store.ts",
+              "symbol": "queue"
+            },
+            {
+              "path": "apps/server/src/persistence/host-state-db.ts",
+              "symbol": "HostStateDb"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "project-4",
+          "fromLane": "Host",
+          "toLane": "草稿",
+          "label": "晋升原草稿",
+          "summary": "客户端核对回执和预留线程号，将原草稿交给已受理的线程，而非新开第二条对话。",
+          "stateChanges": {
+            "草稿": "已晋升"
+          },
+          "payload": {
+            "runId": "receipt.runId"
+          },
+          "guards": [
+            "回执与待发命令必须匹配"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/draft-store.ts",
+              "symbol": "finalizePromotion"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scratch",
+      "title": "无项目自由对话隔离至 <stateDir>/scratch",
+      "steps": [
+        {
+          "id": "scratch-1",
+          "fromLane": "草稿",
+          "toLane": "Host",
+          "label": "不绑定项目",
+          "summary": "首发没有项目和槽位，Host 走自由对话分支。",
+          "stateChanges": {
+            "草稿": "等待回执"
+          },
+          "payload": {
+            "projectId": "null"
+          },
+          "guards": [
+            "不沿用上一项目"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "prepare"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "scratch-2",
+          "fromLane": "Host",
+          "toLane": "工作目录",
+          "label": "定位隔离目录",
+          "summary": "解析 stateDir 的真实路径，在其下创建或复用 scratch 目录。",
+          "stateChanges": {
+            "目录": "定位 scratch"
+          },
+          "payload": {
+            "worktreeId": "null"
+          },
+          "guards": [
+            "拒绝非目录"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/provider-host.ts",
+              "symbol": "resolveScratchDirectory"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "scratch-3",
+          "fromLane": "工作目录",
+          "toLane": "Host",
+          "label": "核验隔离边界",
+          "summary": "核验非 Git 目录与实际路径，通过后将 scratch 写入权限上下文。",
+          "stateChanges": {
+            "目录": "已核验 scratch"
+          },
+          "payload": {
+            "checkout": "null"
+          },
+          "guards": [
+            "不借用仓库 cwd"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/workspace.ts",
+              "symbol": "verifyNonGitDirectory"
+            },
+            {
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "prepare"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "scratch-4",
+          "fromLane": "Host",
+          "toLane": "SQLite",
+          "label": "记录首发",
+          "summary": "事务把隔离后的 cwd 保存在新 Run 的首次上下文；派发时还要复核目录。",
+          "stateChanges": {
+            "Run": "queued"
+          },
+          "payload": {
+            "cwd": "<stateDir>/scratch"
+          },
+          "guards": [
+            "期望目录发生变化则拒绝"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/persistence/runtime/runtime-store.ts",
+              "symbol": "queue"
+            },
+            {
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "resolveScratchDirectory"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "invalid",
+      "title": "失效 Worktree 槽位 409 拦截（零孤儿 Run）",
+      "steps": [
+        {
+          "id": "invalid-1",
+          "fromLane": "草稿",
+          "toLane": "Host",
+          "label": "提交已选槽位",
+          "summary": "首发沿用草稿的槽位标识，不根据目录显示名重选。",
+          "stateChanges": {
+            "草稿": "等待回执"
+          },
+          "payload": {
+            "binding": "projectId + worktreeId"
+          },
+          "guards": [
+            "不静默换槽"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/draft-store.ts",
+              "symbol": "promoteDraft"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/03-workbench-and-tools.md"
+          ]
+        },
+        {
+          "id": "invalid-2",
+          "fromLane": "Host",
+          "toLane": "工作目录",
+          "label": "识别失效 checkout",
+          "summary": "目录缺失、身份不符或 worktree 已可裁剪均不能用作执行根。",
+          "stateChanges": {
+            "目录": "失效"
+          },
+          "payload": {
+            "error": "Runtime:WorktreeUnavailable"
+          },
+          "guards": [
+            "仅使用当前有效 checkout"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/workspace.ts",
+              "symbol": "inspectCheckout"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/03-workbench-and-tools.md"
+          ]
+        },
+        {
+          "id": "invalid-3",
+          "fromLane": "Host",
+          "toLane": "SQLite",
+          "label": "复查并发回执",
+          "summary": "准备失败后再查同命令；没有并发成功的回执则抛出原错误，不进入受理事务。",
+          "stateChanges": {
+            "Run": "零新增"
+          },
+          "payload": {
+            "HTTP": "409"
+          },
+          "guards": [
+            "无线程、Run 或 Outbox 残留"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/launch-thread.ts",
+              "symbol": "createLaunchThreadUseCase"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/03-workbench-and-tools.md"
+          ]
+        },
+        {
+          "id": "invalid-4",
+          "fromLane": "Host",
+          "toLane": "草稿",
+          "label": "退回原草稿",
+          "summary": "客户端识别槽位拒绝并回滚晋升，用户可重选槽位后发送。",
+          "stateChanges": {
+            "草稿": "保留正文"
+          },
+          "payload": {
+            "code": "Runtime:WorktreeUnavailable"
+          },
+          "guards": [
+            "不自动改投其他目录"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/draft-store.ts",
+              "symbol": "rollbackPromotion"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/03-workbench-and-tools.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "replay",
+      "title": "相同幂等指纹重复提交去重",
+      "steps": [
+        {
+          "id": "replay-1",
+          "fromLane": "草稿",
+          "toLane": "Host",
+          "label": "重试原命令",
+          "summary": "结果未确认时按原命令重试，Host 重新核验访问权。",
+          "stateChanges": {
+            "命令": "重试"
+          },
+          "payload": {
+            "key": "scope + commandId"
+          },
+          "guards": [
+            "正文相同但命令号不同不是回放"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/launch-thread.ts",
+              "symbol": "createLaunchThreadUseCase"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "replay-2",
+          "fromLane": "Host",
+          "toLane": "Host",
+          "label": "计算稳定指纹",
+          "summary": "线程、绑定、正文和显式选择及策略参与计算；不纳入重新解析的 cwd。",
+          "stateChanges": {
+            "命令": "已计算指纹"
+          },
+          "payload": {
+            "operation": "launch"
+          },
+          "guards": [
+            "不依赖运行时默认值"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-message.ts",
+              "symbol": "fingerprintCommand"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "replay-3",
+          "fromLane": "Host",
+          "toLane": "SQLite",
+          "label": "读回原回执",
+          "summary": "读事务命中同键、同线程、同载荷，直接返回原回执和线程摘要。",
+          "stateChanges": {
+            "命令": "命中"
+          },
+          "payload": {
+            "runId": "原 runId"
+          },
+          "guards": [
+            "同键异载荷返回 commandConflict"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/persistence/runtime/runtime-store.ts",
+              "symbol": "readLaunch"
+            },
+            {
+              "path": "apps/server/src/runtime/send-message.ts",
+              "symbol": "matchReceipt"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        },
+        {
+          "id": "replay-4",
+          "fromLane": "SQLite",
+          "toLane": "SQLite",
+          "label": "封住并发窗口",
+          "summary": "即使两个读事务都未命中，后到的写事务也会先重查回执再决定是否建线程。",
+          "stateChanges": {
+            "Run": "只受理一次"
+          },
+          "payload": {
+            "Outbox": "只入队一次"
+          },
+          "guards": [
+            "重复请求不创建第二个 Run"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/persistence/runtime/runtime-store.ts",
+              "symbol": "acceptLaunch"
+            }
+          ],
+          "docRefs": [
+            "docs/architecture/02-runtime-and-providers.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

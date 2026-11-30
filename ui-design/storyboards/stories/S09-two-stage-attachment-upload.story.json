@@ -1,0 +1,193 @@
+{
+  "id": "S09",
+  "title": "S09 · 多媒体/大粘贴两阶段资产上传与幂等指纹隔离（设计预审）",
+  "status": "proposed",
+  "domain": "D1",
+  "milestone": "M1.4",
+  "capabilityIds": [
+    "m1.4-attachments-v1",
+    "m1.4-tiptap-composer"
+  ],
+  "invariants": [
+    "ADR-0009",
+    "ADR-0011"
+  ],
+  "reviewQuestion": "字节何时变成可发送的引用，哪些临时资产可以删除？",
+  "lanes": [
+    "Composer",
+    "资产区",
+    "Host"
+  ],
+  "entities": [
+    {
+      "id": "附件",
+      "initial": "待处理"
+    }
+  ],
+  "branches": [
+    {
+      "id": "send",
+      "title": "先上传，再按引用发送",
+      "steps": [
+        {
+          "id": "send-1",
+          "fromLane": "Composer",
+          "toLane": "资产区",
+          "label": "上传二进制",
+          "summary": "图片、文件或大粘贴经独立 HTTP 通道上传；成功后取得 attachmentId 和内容摘要。",
+          "payload": {
+            "输入": "二进制内容"
+          },
+          "stateChanges": {
+            "附件": "已取得引用"
+          },
+          "guards": [
+            "不把 base64 塞入 JSON"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/runtime/send-command.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md",
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "send-2",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "提交引用",
+          "summary": "oRPC launch/send 仅携带 attachments[] 引用；摘要进入稳定载荷指纹，同一命令换内容不能命中旧回执。",
+          "payload": {
+            "输入": "attachmentId + 摘要"
+          },
+          "stateChanges": {
+            "附件": "已绑定 Run"
+          },
+          "guards": [
+            "不按文件名判重"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/runtime/send-command.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md",
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "abort",
+      "title": "失败或中断时保留草稿",
+      "steps": [
+        {
+          "id": "abort-1",
+          "fromLane": "资产区",
+          "toLane": "Composer",
+          "label": "标记上传失败",
+          "summary": "中断后撤回未完成的附件引用，保留正文并提示重试。",
+          "payload": {
+            "输入": "上传未完成"
+          },
+          "stateChanges": {
+            "附件": "等待重试"
+          },
+          "guards": [
+            "不生成可发送引用"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/runtime/send-command.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "abort-2",
+          "fromLane": "Composer",
+          "toLane": "Composer",
+          "label": "停在提交前",
+          "summary": "待附件重新上传成功，或用户移除失败项，再允许显式提交。",
+          "payload": {
+            "输入": "缺少有效引用"
+          },
+          "stateChanges": {
+            "附件": "未提交"
+          },
+          "guards": [
+            "不创建空 Run 或发送坏引用"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/runtime/send-command.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ttl",
+      "title": "回收草稿孤儿附件",
+      "steps": [
+        {
+          "id": "ttl-1",
+          "fromLane": "Composer",
+          "toLane": "资产区",
+          "label": "留下临时资产",
+          "summary": "成功上传后关闭草稿，未提交 launch/send。",
+          "payload": {
+            "输入": "attachmentId"
+          },
+          "stateChanges": {
+            "附件": "未绑定 Run"
+          },
+          "guards": [
+            "关闭草稿不等于已发送"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/runtime/send-command.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "ttl-2",
+          "fromLane": "资产区",
+          "toLane": "资产区",
+          "label": "到期核对绑定",
+          "summary": "TTL 到期时只回收仍未绑定任何 Run 的上传；已绑定资产保留。",
+          "payload": {
+            "输入": "TTL 已到期"
+          },
+          "stateChanges": {
+            "附件": "孤儿已回收"
+          },
+          "guards": [
+            "删除前核对当前绑定"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/runtime/send-command.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

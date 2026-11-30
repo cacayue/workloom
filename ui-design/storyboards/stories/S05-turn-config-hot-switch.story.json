@@ -1,0 +1,485 @@
+{
+  "id": "S05",
+  "title": "Turn 级配置热切（apply-in-place）与默认参数归一化",
+  "status": "implemented",
+  "domain": "D1",
+  "milestone": "M1.3",
+  "capabilityIds": [
+    "m1.3-conversation-baseline"
+  ],
+  "invariants": [
+    "ADR-0010",
+    "ADR-0011"
+  ],
+  "reviewQuestion": "哪些改动只影响下一次 turn/start，哪些必须重新连接原生会话？",
+  "lanes": [
+    "Composer",
+    "Host",
+    "会话管理",
+    "Codex"
+  ],
+  "entities": [
+    {
+      "id": "选择",
+      "initial": "未变更"
+    },
+    {
+      "id": "连接",
+      "initial": "原会话"
+    },
+    {
+      "id": "回合",
+      "initial": "未派发"
+    }
+  ],
+  "branches": [
+    {
+      "id": "in-place",
+      "title": "同 instanceId + 同 policy 切思考强度/模型 → apply-in-place 原地生效不重启",
+      "steps": [
+        {
+          "id": "in-place-1",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "补齐模型选项",
+          "summary": "枚举优先取有效选择，再取默认或有效当前值；布尔项回退当前值，丢弃未知选项。",
+          "stateChanges": {
+            "选择": "已归一化"
+          },
+          "payload": {
+            "依据": "optionDescriptors"
+          },
+          "guards": [
+            "只保留目标模型支持的选项"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/contracts/src/provider/model.ts",
+              "symbol": "normalizeModelSelection"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "in-place-2",
+          "fromLane": "Host",
+          "toLane": "会话管理",
+          "label": "选择原地更新",
+          "summary": "同实例、同策略而选择不同，由适配器判定迁移方式。",
+          "stateChanges": {
+            "选择": "apply-in-place"
+          },
+          "payload": {
+            "plan": "apply-in-place"
+          },
+          "guards": [
+            "不是任意 Provider 都支持"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            },
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "planSelectionTransition"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "in-place-3",
+          "fromLane": "会话管理",
+          "toLane": "Codex",
+          "label": "替换活跃选择",
+          "summary": "Codex 更新 activeSelection，成功后管理器才记下新选择。",
+          "stateChanges": {
+            "连接": "原进程复用"
+          },
+          "payload": {
+            "providerThreadId": "不变"
+          },
+          "guards": [
+            "不关闭 scope"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "applyModelSelection"
+            },
+            {
+              "path": "packages/provider-core/src/session/session-runtime.ts",
+              "symbol": "applyModelSelection"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "in-place-4",
+          "fromLane": "Host",
+          "toLane": "Codex",
+          "label": "派发新回合",
+          "summary": "下一次 turn/start 读取活跃模型与有效 effort，运行信息块反映本轮选择。",
+          "stateChanges": {
+            "回合": "使用新配置"
+          },
+          "payload": {
+            "effort": "归一化后的有效档位"
+          },
+          "guards": [
+            "无有效 effort 时不虚构档位"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "activeSelection"
+            },
+            {
+              "path": "packages/provider-core/src/session/runtime-instructions.ts",
+              "symbol": "buildRuntimeInfoBlock"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "policy",
+      "title": "改 policy → reopen-session 并恢复原 providerThreadId",
+      "steps": [
+        {
+          "id": "policy-1",
+          "fromLane": "Host",
+          "toLane": "会话管理",
+          "label": "比较执行策略",
+          "summary": "同实例但策略不同，不进入模型原地更新分支。",
+          "stateChanges": {
+            "选择": "策略有变"
+          },
+          "payload": {
+            "samePolicy": "false"
+          },
+          "guards": [
+            "按策略值深比较"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "policy-2",
+          "fromLane": "会话管理",
+          "toLane": "会话管理",
+          "label": "保存恢复标识",
+          "summary": "管理器保留原 providerThreadId，再从活跃表移除旧连接。",
+          "stateChanges": {
+            "连接": "待重开"
+          },
+          "payload": {
+            "resumeId": "current.providerThreadId"
+          },
+          "guards": [
+            "不是新建对话"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "policy-3",
+          "fromLane": "会话管理",
+          "toLane": "Codex",
+          "label": "关闭旧连接",
+          "summary": "等待旧 scope 关闭后，才按新策略打开新会话。",
+          "stateChanges": {
+            "连接": "以新策略建连"
+          },
+          "payload": {
+            "policy": "请求的新策略"
+          },
+          "guards": [
+            "不能只更新模型字段"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            },
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "openEntry"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "policy-4",
+          "fromLane": "Codex",
+          "toLane": "会话管理",
+          "label": "恢复原生线程",
+          "summary": "openEntry 使用保留的标识恢复，而不是创建没有历史的新线程。",
+          "stateChanges": {
+            "连接": "已恢复原线程"
+          },
+          "payload": {
+            "providerThreadId": "resumeId"
+          },
+          "guards": [
+            "恢复成功后才可派发"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "resumeThread"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "handoff",
+      "title": "跨 instanceId → Context handoff",
+      "steps": [
+        {
+          "id": "handoff-1",
+          "fromLane": "Composer",
+          "toLane": "Composer",
+          "label": "预告实例交接",
+          "summary": "桌面比较上一 Run 与当前选择的实例号，不同则在发送前显示 Context handoff。",
+          "stateChanges": {
+            "选择": "另一实例"
+          },
+          "payload": {
+            "提示": "原实例 → 目标实例"
+          },
+          "guards": [
+            "模型名相同也不等于同一实例"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/Threads.tsx",
+              "symbol": "Conversation"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "handoff-2",
+          "fromLane": "Host",
+          "toLane": "会话管理",
+          "label": "校验目标实例",
+          "summary": "请求选择必须属于目标 adapter，不能把旧实例当成本轮执行器。",
+          "stateChanges": {
+            "选择": "已确认实例"
+          },
+          "payload": {
+            "instanceId": "adapter.instanceId"
+          },
+          "guards": [
+            "实例不匹配则拒绝"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "handoff-3",
+          "fromLane": "会话管理",
+          "toLane": "Codex",
+          "label": "释放旧实例",
+          "summary": "当前连接的实例与目标不同，移除旧条目并关闭其 scope。",
+          "stateChanges": {
+            "连接": "旧实例已关闭"
+          },
+          "payload": {
+            "旧绑定": "current.runtime.instanceId"
+          },
+          "guards": [
+            "不能跨实例原地改模型"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "handoff-4",
+          "fromLane": "会话管理",
+          "toLane": "Codex",
+          "label": "打开目标会话",
+          "summary": "使用目标输入的原生线程号恢复；没有该号则在目标实例启动新线程。",
+          "stateChanges": {
+            "连接": "目标实例"
+          },
+          "payload": {
+            "resumeId": "input.providerThreadId"
+          },
+          "guards": [
+            "不把旧实例的原生标识移植过去"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "openEntry"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "defer",
+      "title": "运行中修改配置 → 延迟下一回合生效、绝不隐式 Restart",
+      "steps": [
+        {
+          "id": "defer-1",
+          "fromLane": "Codex",
+          "toLane": "Composer",
+          "label": "当前回合已派发",
+          "summary": "turn/start 已按本轮活跃选择组装参数；已提交的请求保持原值。",
+          "stateChanges": {
+            "回合": "按原配置运行"
+          },
+          "payload": {
+            "model": "原模型"
+          },
+          "guards": [
+            "不改写在途请求"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "activeSelection"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "defer-2",
+          "fromLane": "Composer",
+          "toLane": "Composer",
+          "label": "编辑下一轮选择",
+          "summary": "Composer 更新线程输入并记住模型选项，不发送新的运行命令。",
+          "stateChanges": {
+            "选择": "下轮候选"
+          },
+          "payload": {
+            "selection": "编辑后的选择"
+          },
+          "guards": [
+            "不隐式 stop 或 restart"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/Threads.tsx",
+              "symbol": "setSelection"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "defer-3",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "等待当前 Run 结束",
+          "summary": "发送入口在不可发送时直接返回，选项修改不等于又排了一个 Run。",
+          "stateChanges": {
+            "回合": "仍是原 Run"
+          },
+          "payload": {
+            "canSend": "false"
+          },
+          "guards": [
+            "不并发派发"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/desktop/src/features/thread/Threads.tsx",
+              "symbol": "send"
+            },
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts",
+              "symbol": "evaluateThreadSendBlock"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "defer-4",
+          "fromLane": "Host",
+          "toLane": "Codex",
+          "label": "下轮显式发送",
+          "summary": "用户再次发送后，由管理器准备选择，再由 Codex 读取新配置启动回合。",
+          "stateChanges": {
+            "回合": "下一轮使用新选择"
+          },
+          "payload": {
+            "model": "新选择"
+          },
+          "guards": [
+            "同实例同策略不重启"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/session-manager.ts",
+              "symbol": "prepareEntry"
+            },
+            {
+              "path": "apps/server/src/providers/codex/codex-adapter.ts",
+              "symbol": "activeSelection"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    }
+  ]
+}
