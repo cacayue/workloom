@@ -16,6 +16,8 @@
     "typecheck": "pnpm -r run typecheck",
     "build": "pnpm -r run build",
     "test": "vitest run",
+    "tokens:sync": "node scripts/design-tokens.mjs --sync",
+    "tokens:check": "node scripts/design-tokens.mjs --check",
     "check:conventions": "node scripts/check-repo-conventions.mjs",
     "lint": "oxlint apps packages scripts",
     "check:knip": "node scripts/check-knip.mjs",
@@ -25,11 +27,16 @@
     "skills:sync": "node scripts/sync-skills.mjs sync",
     "metrics:crap": "node scripts/check-refactor-metrics.mjs crap",
     "metrics:dry": "node scripts/check-refactor-metrics.mjs dry",
-    "metrics:mutate": "node scripts/check-refactor-metrics.mjs mutate"
+    "metrics:mutate": "node scripts/check-refactor-metrics.mjs mutate",
+    "ui:inspect": "node scripts/ui-inspect.mjs",
+    "storybook:dev": "pnpm --filter desktop run storybook:dev",
+    "storybook:build": "pnpm --filter desktop run storybook:build",
+    "storybook:preview": "pnpm --filter desktop run storybook:preview"
   },
   "devDependencies": {
     "knip": "catalog:",
     "oxlint": "catalog:",
+    "playwright-core": "1.65.1",
     "vitest": "catalog:"
   }
 }

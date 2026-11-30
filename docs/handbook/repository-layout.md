@@ -19,7 +19,7 @@
 | docs/handbook/ | 已采用的流程和规范 |
 | docs/work-items/issue-N/ | 当前讨论稿、评审与验证说明 |
 | [docs/dev-plan/](../dev-plan/README.md) | 开发与重构实施计划 |
-| ui-design/ | 当前工作台的可交互原型、视觉与交互规范；从 README 进入 |
+| ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |
 | .agents/policies/ | 有明确消费者的机器策略 |

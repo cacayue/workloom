@@ -14,7 +14,7 @@ status: active
 
 # #149 工作台简中与英语切换
 
-所属 [Issue #149](https://github.com/cacayue/workloom/issues/149)。切片分支 `feat/issue-149-workbench-i18n`。试点基线 `0f7e430b`，交付已对齐 `milestone/m1.3@16f90cf9`。保留 [#151 的重启恢复流程](../../archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)，不恢复「待核对」或人工解除。Issue 尚未指定产品里程碑；这里的基线不是 M1.3 收口承诺。
+所属 [Issue #149](https://github.com/cacayue/workloom/issues/149)。切片分支 `feat/issue-149-workbench-i18n`。试点基线 `0f7e430b`，交付已对齐 `milestone/m1.3@dbc57692`。保留 [#151 的重启恢复流程](../../archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)，不恢复「待核对」或人工解除。Issue 尚未指定产品里程碑；这里的基线不是 M1.3 收口承诺。
 
 **目标与授权**：用户在同一个工作台窗口切换界面语言，不重启、不下载语言包、不丢失活跃会话或草稿。计划已审查，两阶段实施与隔离 Host 故障注入已获授权；测试文件写入及 Git 交付仍分别按授权执行。人验要求沿用 Issue 的 `human-verify`。
 
@@ -70,3 +70,5 @@ status: active
 | 完整词典与可访问性 | 阶段一启用静态门禁检查语义键、插值和复数；阶段二复跑门禁并人工复核措辞。在 Orca Dark 与 T3 Light 下核对完整可见文案、折叠诊断、复制反馈、键盘操作及长文本，对照 [DESIGN.md](../../../../ui-design/DESIGN.md) 的已采用规范，不把其他页面算入双语覆盖。 |
 
 **实施证据**：阶段一和阶段二已完成构建、词典校验与浏览器验收。对齐 M1.3 后，`pnpm run check` 与 `pnpm test` 通过（20 个文件、150 个用例）。隔离浏览器复验草稿和标题保留、侧栏时间、双主题、焦点恢复、收尾与取消收尾。真实 Host 返回 `500 Server:InternalError`，中英文错误提示即时更新且不重发查询，诊断粘贴读回与原文一致；撤除故障后恢复 200。截图与运行日志位于本地 `artifacts/issue-149/m1.3-recheck/`。`pending-e2e` 表示 Issue 的实机人工验收仍待完成。
+
+**Storybook 合入复验**：对齐 #143 后，生产入口与 Storybook 预览共用同一套词典和初始化；预览场景启动时仍默认简中。共享 Dialog 保留 `size` 尺寸预设与可翻译关闭标签。重跑全量检查和 150 个用例，构建离线 Storybook；双主题核对设置换语、窄屏、分组侧栏和大对话框。真实 Host 页面用键盘换语，关闭设置后焦点回到入口。补充证据在本地 `artifacts/issue-149/storybook-recheck/`。
