@@ -14,7 +14,7 @@ status: active
 
 # #149 工作台简中与英语切换
 
-所属 [Issue #149](https://github.com/cacayue/workloom/issues/149)。切片分支 `feat/issue-149-workbench-i18n`，计划基线 `milestone/m1.3@0f7e430b1ec851230179ac1f44afc8372656f675`。Issue 尚未指定产品里程碑；这里的基线不是 M1.3 收口承诺。
+所属 [Issue #149](https://github.com/cacayue/workloom/issues/149)。切片分支 `feat/issue-149-workbench-i18n`。试点基线 `0f7e430b`，交付已对齐 `milestone/m1.3@16f90cf9`。保留 [#151 的重启恢复流程](../../archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)，不恢复「待核对」或人工解除。Issue 尚未指定产品里程碑；这里的基线不是 M1.3 收口承诺。
 
 **目标与授权**：用户在同一个工作台窗口切换界面语言，不重启、不下载语言包、不丢失活跃会话或草稿。计划已审查，两阶段实施与隔离 Host 故障注入已获授权；测试文件写入及 Git 交付仍分别按授权执行。人验要求沿用 Issue 的 `human-verify`。
 
@@ -69,4 +69,4 @@ status: active
 | Host 错误与安全降级 | 隔离 Host 用真实 `GET /api/providers`、HTTP 处理器及错误编码器观察 5xx 和 `Server:InternalError`，保留脱敏响应和 UI 证据。普通探测失败返回 Provider 状态，不能当作 HTTP 5xx。无现成可用的触发入口；经故障注入授权后，可用仓外临时验收入口挂载真实 [HttpTransportLive](../../../../apps/server/src/transport/http/http-server.ts)，仅将 `ProviderRegistry.listSnapshots` 设为失败，不改产品路由或伪造 HTTP 报文。未获批则真实 5xx 验收保持待验证。未知/缺码可单独在浏览器回放；切换时既有错误应重译，不得由切换触发重请求。 |
 | 完整词典与可访问性 | 阶段一启用静态门禁检查语义键、插值和复数；阶段二复跑门禁并人工复核措辞。在 Orca Dark 与 T3 Light 下核对完整可见文案、折叠诊断、复制反馈、键盘操作及长文本，对照 [DESIGN.md](../../../../ui-design/DESIGN.md) 的已采用规范，不把其他页面算入双语覆盖。 |
 
-**实施证据**：阶段一已通过构建、词典反例和隔离浏览器门槛，详见[阶段一验收](../../../../artifacts/issue-149/phase-1/verification.md)（本地）。[阶段二验收记录](../../../../artifacts/issue-149/phase-2/verification.md)（本地）包含源码、隔离运行和浏览器结果。获批后的[真实 Host 5xx 验收](../../../../artifacts/issue-149/phase-2/real-host-5xx/verification.md)已确认 `500 Server:InternalError`、双语提示与撤除故障后的恢复。`pending-e2e` 表示 Issue 的实机人工验收仍待完成。4A 不新增或修改测试文件。
+**实施证据**：阶段一和阶段二已完成构建、词典校验与浏览器验收。对齐 M1.3 后，`pnpm run check` 与 `pnpm test` 通过（20 个文件、150 个用例）。隔离浏览器复验草稿和标题保留、侧栏时间、双主题、焦点恢复、收尾与取消收尾。真实 Host 返回 `500 Server:InternalError`，中英文错误提示即时更新且不重发查询，诊断粘贴读回与原文一致；撤除故障后恢复 200。截图与运行日志位于本地 `artifacts/issue-149/m1.3-recheck/`。`pending-e2e` 表示 Issue 的实机人工验收仍待完成。
