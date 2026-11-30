@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useLayoutEffect, useRef } from "react";
 import { ProviderDetailSurface } from "@/features/providers/provider-detail-surface";
 import { ProvidersView } from "@/features/providers/providers-view";
@@ -21,6 +22,7 @@ export function RightSurface({ providerId, selectProvider, restoreFocus }: {
 }
 
 function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters<typeof RightSurface>[0]) {
+  const { t } = useTranslation("workbench");
   const { data } = useQuery(providersQueryOptions());
   const selectedProvider = data?.providers.find(provider => provider.instanceId === providerId);
   const lastDetail = useRef<string | null>(null);
@@ -40,16 +42,16 @@ function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters
   return (
     <aside
       id="right-surface"
-      aria-label="右侧 Surface"
+      aria-label={t("rightPanel")}
       style={{ width }}
       className="relative z-10 flex min-h-0 max-w-full shrink-0 flex-col border-l border-hairline bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
     >
       <ResizeHandle />
       <header className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-3">
-        <h2 className="flex-1 text-[13px] font-semibold">{selectedProvider ? "Provider 详情" : "运行概览"}</h2>
+        <h2 className="flex-1 text-[13px] font-semibold">{selectedProvider ? t("detail") : t("overview")}</h2>
         <Kbd>⌘\</Kbd>
-        <Tooltip content="关闭面板" side="bottom">
-          <Button size="iconSm" aria-label="关闭面板" onClick={() => {
+        <Tooltip content={t("closePanel")} side="bottom">
+          <Button size="iconSm" aria-label={t("closePanel")} onClick={() => {
             restoreFocus();
             close(false);
           }}>

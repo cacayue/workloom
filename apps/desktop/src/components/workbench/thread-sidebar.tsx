@@ -1,7 +1,9 @@
+import { DiagnosticError } from "./diagnostic-error";
+import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
-import { ArrowLeft, ArrowRight, PanelLeft, Check, ChevronDown, ChevronRight, ListFilter, Search, SquarePen } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeft, Check, ChevronDown, ChevronRight, ListFilter, Search, SquarePen, X } from "lucide-react";
 import { useState } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { draftHasUserContent, draftTitle, type DraftSession } from "@/features/thread/draft-store";
@@ -33,6 +35,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
   travel: (offset: -1 | 1) => void;
   onSettle: (id: string) => void;
 }) {
+  const { t } = useTranslation("workbench");
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
   const [onlyRunning, setOnlyRunning] = useState(false);
@@ -100,7 +103,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
     if (draft.phase !== "editing" || !draftHasUserContent(draft)) return [];
     const title = draftTitle(draft);
     const { projectId } = draft.binding;
-    const project = projectId ? index.projectsById.get(projectId)?.name ?? "项目不可用" : "无项目";
+    const project = projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject");
     return [title, project].some(value => value.toLowerCase().includes(query))
       ? [{ draft, title, project, projectId }]
       : [];
@@ -108,13 +111,13 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
 
   const noMatches = !!query && visibleDrafts.length + activeCount + settled.length === 0;
   const empty = index.loading
-    ? "正在读取对话…"
+    ? t("loading")
     : noMatches
-      ? "无匹配对话"
+      ? t("noMatches")
       : onlyRunning && activeCount === 0
-        ? "暂无运行中对话"
+        ? t("noRunning")
         : index.rows.length === 0 && visibleDrafts.length === 0
-          ? "暂无对话"
+          ? t("noThreads")
           : null;
 
   function toggleGroup(projectKey: string) {
@@ -129,23 +132,23 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
   return (
     <aside
       id="thread-sidebar"
-      aria-label="对话列表"
+      aria-label={t("list")}
       inert={!expanded}
       className={cn("w-[228px] shrink-0 flex-col border-r border-hairline bg-surface max-md:absolute max-md:top-10 max-md:bottom-0 max-md:left-11 max-md:z-20", expanded ? "flex" : "hidden")}
     >
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
-        <Tooltip content="切换对话侧栏" side="bottom" shortcut="⌘B">
-          <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label="切换对话侧栏"
+        <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
+          <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
             aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>
         <span className="mr-auto text-xs font-medium">Workloom</span>
-        <Tooltip content="后退" side="bottom">
-          <Button size="iconSm" aria-label="后退" disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
+        <Tooltip content={t("back")} side="bottom">
+          <Button size="iconSm" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
         </Tooltip>
-        <Tooltip content="前进" side="bottom">
-          <Button size="iconSm" aria-label="前进" disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
+        <Tooltip content={t("forward")} side="bottom">
+          <Button size="iconSm" aria-label={t("forward")} disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
         </Tooltip>
       </div>}
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2.5">
@@ -153,8 +156,8 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
           <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
           <Input
             type="search"
-            aria-label="搜索对话"
-            placeholder="搜索"
+            aria-label={t("searchThreads")}
+            placeholder={t("search")}
             value={search}
             onValueChange={setSearch}
             onKeyDown={event => {
@@ -164,13 +167,14 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
               if (search) setSearch("");
               else event.currentTarget.blur();
             }}
-            className="h-7 w-full rounded-sm bg-transparent pr-1.5 pl-6 text-[12px] placeholder:text-muted"
+            className="h-7 w-full rounded-sm bg-transparent pr-6 pl-6 text-[12px] placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
           />
+          {search && <Button size="iconSm" aria-label={t("clearSearch")} className="absolute right-0.5 top-0.5 size-6" onClick={() => setSearch("")}><X className="size-3" /></Button>}
         </div>
         <Menu.Root>
           <Menu.Trigger
-            aria-label="筛选与分组"
-            title="筛选与分组"
+            aria-label={t("menu")}
+            title={t("menu")}
             render={
               <Button
                 size="iconSm"
@@ -184,40 +188,40 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-30">
-              <Menu.Popup aria-label="筛选与分组" className={menuPopupStyle}>
-                <Menu.RadioGroup aria-label="分组" value={groupByProject} onValueChange={setGroupByProject}>
+              <Menu.Popup aria-label={t("menu")} className={menuPopupStyle}>
+                <Menu.RadioGroup aria-label={t("group")} value={groupByProject} onValueChange={setGroupByProject}>
                   <Menu.RadioItem className={menuItemStyle} value={true}>
-                    按项目分组<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                    {t("byProject")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
                   </Menu.RadioItem>
                   <Menu.RadioItem className={menuItemStyle} value={false}>
-                    按时间平铺<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                    {t("byTime")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
                   </Menu.RadioItem>
                 </Menu.RadioGroup>
                 <Menu.Separator className="my-1 border-t border-hairline" />
-                <Menu.RadioGroup aria-label="筛选" value={onlyRunning} onValueChange={setOnlyRunning}>
+                <Menu.RadioGroup aria-label={t("filter")} value={onlyRunning} onValueChange={setOnlyRunning}>
                   <Menu.RadioItem className={menuItemStyle} value={false}>
-                    全部活跃对话<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                    {t("all")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
                   </Menu.RadioItem>
                   <Menu.RadioItem className={menuItemStyle} value={true}>
-                    仅显示运行中<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+                    {t("runningOnly")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
                   </Menu.RadioItem>
                 </Menu.RadioGroup>
               </Menu.Popup>
             </Menu.Positioner>
           </Menu.Portal>
         </Menu.Root>
-        <Tooltip content="新建对话 · Shift+点击沿用当前项目" shortcut="⌘N" side="bottom">
-          <Button size="iconSm" aria-label="新建对话" onClick={event => openNew(event.shiftKey)}>
+        <Tooltip content={t("newHint")} shortcut="⌘N" side="bottom">
+          <Button size="iconSm" aria-label={t("newThread")} onClick={event => openNew(event.shiftKey)}>
             <SquarePen aria-hidden="true" />
           </Button>
         </Tooltip>
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-        {index.error && <p role="alert" className="px-2 py-1 text-[12px] text-danger">{index.error}</p>}
+        {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
 
         {visibleDrafts.length > 0 && (
-          <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label="未发送草稿">
+          <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label={t("drafts")}>
             {visibleDrafts.map(({ draft, title, project, projectId }) => {
               const id = `draft:${draft.id}` as const;
               return (
@@ -237,7 +241,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
         )}
 
         {pinnedRows.length > 0 && (
-          <section aria-label="置顶对话" className={cn("space-y-0.5", unpinnedRows.length > 0 && "border-b border-hairline pb-2")}>
+          <section aria-label={t("pins")} className={cn("space-y-0.5", unpinnedRows.length > 0 && "border-b border-hairline pb-2")}>
             {pinnedRows.map(row => renderThreadRow(row, true, true))}
           </section>
         )}
@@ -246,11 +250,11 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
           <div className="space-y-1.5">
             {orderedGroups.map(([projectKey, rows]) => {
               const groupName = projectKey
-                ? index.projectsById.get(projectKey)?.name ?? "项目不可用"
-                : "无项目";
+                ? index.projectsById.get(projectKey)?.name ?? t("projectMissing")
+                : t("noProject");
               const isOpen = !!query || !collapsedProjects.has(projectKey);
               const kinds = isOpen ? null : new Set(rows.map(kindOf));
-              const dot = kinds?.has("unread") ? ["bg-sage", "未读完成"] : kinds?.has("running") || kinds?.has("queued") ? ["bg-blue", "执行中"] : null;
+              const dot = kinds?.has("unread") ? ["bg-sage", t("unread")] : kinds?.has("running") || kinds?.has("queued") ? ["bg-blue", t("executing")] : null;
               return (
                 <Collapsible.Root
                   key={projectKey || "__no_project__"}
@@ -267,8 +271,8 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
                     <span className="min-w-5 text-center font-mono-code text-[11px] text-muted group-hover/project:invisible group-focus-within/project:invisible">{!isOpen && rows.length}</span>
                     <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", !isOpen && "-rotate-90")} aria-hidden="true" />
                   </Collapsible.Trigger>
-                  <Tooltip content={`在 ${groupName} 新建对话`} side="right">
-                    <Button size="iconSm" aria-label={`在 ${groupName} 新建对话`} onClick={() => openForProject(projectKey || null)}
+                  <Tooltip content={t("newInProject", { project: groupName })} side="right">
+                    <Button size="iconSm" aria-label={t("newInProject", { project: groupName })} onClick={() => openForProject(projectKey || null)}
                       className="absolute top-1/2 right-6 size-6 -translate-y-1/2 pointer-events-none opacity-0 transition-opacity group-hover/project:pointer-events-auto group-hover/project:opacity-100 group-focus-within/project:pointer-events-auto group-focus-within/project:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 [&_svg]:size-3">
                       <SquarePen aria-hidden="true" />
                     </Button>
@@ -292,7 +296,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
 
       <Collapsible.Root defaultOpen={false} className="shrink-0 border-t border-hairline">
         <Collapsible.Trigger className="group flex h-9 w-full items-center gap-1.5 px-3 text-[12px] font-medium text-secondary hover:bg-hover">
-          <span>已收尾</span>
+          <span>{t("settled")}</span>
           <span className="ml-auto flex items-center gap-1.5 font-mono-code text-[11px] text-muted">
             <span>{settled.length}</span>
             <ChevronRight className="size-3.5 transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
@@ -311,7 +315,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
                 onUnsettle={() => void index.unsettle(thread.id)}
               />
             ))
-            : <p className="px-2 py-1.5 text-[11.5px] text-muted">暂无已收尾对话</p>}
+            : <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
         </Collapsible.Panel>
       </Collapsible.Root>
     </aside>

@@ -1,3 +1,4 @@
+import type { LocalePreference } from "@/i18n/locale";
 import { create } from "zustand";
 
 type Theme = "dark" | "light";
@@ -26,6 +27,7 @@ function savePins(pinnedThreadIds: readonly string[]) {
   return { pinnedThreadIds };
 }
 interface UiState {
+  localePreference: LocalePreference;
   pinnedThreadIds: readonly string[];
   togglePinThread(id: string): void;
   unpinThread(id: string): void;
@@ -45,6 +47,7 @@ interface UiState {
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
+  localePreference: "system",
   pinnedThreadIds: readPins(),
   togglePinThread(id) {
     const pins = get().pinnedThreadIds;

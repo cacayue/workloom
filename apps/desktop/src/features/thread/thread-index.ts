@@ -1,7 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_THREAD_TITLE, type Project, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
-import { getApiErrorMessage } from "@/api/error-message";
+import { useTranslation } from "react-i18next";
 import { reconcilePromotedDrafts } from "./draft-store";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
@@ -30,13 +30,13 @@ export function resolveThreadContext(
 }
 
 export function threadStatus(thread?: ThreadSummary) {
-  if (!thread) return { tone: "muted", label: "状态未知" } as const;
+  if (!thread) return { tone: "muted", label: "状态未知", key: "unknown" } as const;
   if (thread.block?.kind === "threadBusy") {
     return thread.block.status === "running"
-      ? { tone: "sage", label: "运行中" } as const
-      : { tone: "sage", label: "排队中" } as const;
+      ? { tone: "sage", label: "运行中", key: "running" } as const
+      : { tone: "sage", label: "排队中", key: "queued" } as const;
   }
-  return { tone: "muted", label: thread.settledAt !== null ? "已收尾" : "空闲" } as const;
+  return { tone: "muted", key: thread.settledAt !== null ? "settled" : "idle", label: thread.settledAt !== null ? "已收尾" : "空闲" } as const;
 }
 
 const listKey = ["threads", "index"] as const;
@@ -48,11 +48,12 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
 }
 
 export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSummary) => void) {
+  const { t } = useTranslation("workbench");
   const client = useQueryClient();
   const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "runs">>>({});
   const pendingLifecycle = useRef(new Set<string>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [lifecycleError, setLifecycleError] = useState<{ action: "settle" | "unsettle"; error: unknown } | null>(null);
   const { data: projects = [] } = useQuery(projectsQuery());
   const list = useQuery({
     queryKey: listKey,
@@ -92,7 +93,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       refreshList();
       return updated;
     } catch (error) {
-      setLifecycleError(getApiErrorMessage(error, action === "settle" ? "收尾会话失败" : "取消收尾失败"));
+      setLifecycleError({ action, error });
       refreshList();
     } finally {
       pending.delete(id);
@@ -114,7 +115,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
   const contexts: Record<string, ThreadContext> = {};
   for (const row of rows) {
-    contexts[row.id] = resolveThreadContext(row, projectsById, byProject, snapshots[row.id]?.runs);
+    const context = resolveThreadContext(row, projectsById, byProject, snapshots[row.id]?.runs);
+    contexts[row.id] = { ...context, projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? t("projectMissing") : t("noProject") };
   }
   return {
     rows,
@@ -130,6 +132,6 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     settlingIds,
     lifecycleError,
     loading: list.isPending,
-    error: list.error ? getApiErrorMessage(list.error, "读取对话失败") : null,
+    error: list.error,
   };
 }

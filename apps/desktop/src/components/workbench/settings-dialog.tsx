@@ -1,22 +1,40 @@
+import { useTranslation } from "react-i18next";
+import { isPreference } from "@/i18n/locale";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Kbd } from "../ui/kbd";
 import { HostOverview } from "./host-overview";
 export function SettingsDialog() {
+  const { t, i18n } = useTranslation(["settings", "workbench"]);
+  const preference = useUiStore(s => s.localePreference);
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
   return (
     <Dialog
-      title="工作台设置"
-      description="外观、本机 Host 与键盘快捷键。"
+      title={t("title")}
+      closeLabel={t("close")}
+      description={t("description")}
       open={settingsOpen}
       onOpenChange={setSettingsOpen}
     >
+      <section className="space-y-2">
+        <label htmlFor="ui-language" className="block text-sm font-semibold">{t("language")}</label>
+        <select id="ui-language" className="rounded border bg-surface px-2 py-1" value={preference}
+          onChange={event => {
+            const value = event.currentTarget.value;
+            if (isPreference(value)) useUiStore.setState({ localePreference: value });
+          }}>
+          <option value="system">跟随系统 / Follow system</option>
+          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+          <option value="en" lang="en">English</option>
+        </select>
+        {preference === "system" && <p className="text-xs text-secondary">{t("currentLanguage", { language: i18n.language === "en" ? "English" : "简体中文" })}</p>}
+      </section>
       <section>
-        <h3 className="mb-2 text-sm font-semibold">外观主题</h3>
+        <h3 className="mb-2 text-sm font-semibold">{t("theme")}</h3>
         <div className="flex gap-2">
           {(["dark", "light"] as const).map((t) => (
             <Button key={t} variant={theme === t ? "ink" : "outline"} aria-pressed={theme === t} onClick={() => setTheme(t)}>
@@ -27,14 +45,14 @@ export function SettingsDialog() {
       </section>
       <HostOverview />
       <section className="space-y-2 text-xs text-secondary">
-        <h3 className="font-semibold">快捷键</h3>
-        <p>切换对话侧栏　<Kbd>⌘B</Kbd> / <Kbd>Ctrl+B</Kbd></p>
-        <p>新建对话　<Kbd>⌘N</Kbd> / <Kbd>Ctrl+N</Kbd></p>
+        <h3 className="font-semibold">{t("shortcuts")}</h3>
+        <p>{t("workbench:sidebar")}　<Kbd>⌘B</Kbd> / <Kbd>Ctrl+B</Kbd></p>
+        <p>{t("workbench:newThread")}　<Kbd>⌘N</Kbd> / <Kbd>Ctrl+N</Kbd></p>
         <p>
-          切换右侧面板　<Kbd>⌘\</Kbd> / <Kbd>Ctrl+\</Kbd>
+          {t("workbench:surface")}　<Kbd>⌘\</Kbd> / <Kbd>Ctrl+\</Kbd>
         </p>
         <p>
-          关闭弹窗　<Kbd>Esc</Kbd>
+          {t("closeDialog")}　<Kbd>Esc</Kbd>
         </p>
       </section>
     </Dialog>
