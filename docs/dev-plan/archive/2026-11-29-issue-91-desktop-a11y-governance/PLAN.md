@@ -4,10 +4,10 @@ issue: 91
 milestone: Governance
 track: foundation
 created_at: 2026-11-29
-updated_at: 2026-11-29
+updated_at: 2026-11-30
 task_type: desktop-accessibility
-status: approved
-code_status: not-started
+status: archived
+code_status: merged
 verify_status: pending-e2e
 prs: []
 ---

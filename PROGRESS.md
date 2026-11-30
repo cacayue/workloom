@@ -1,7 +1,7 @@
 ---
 type: dashboard
 milestone: M1.3
-updated_at: 2026-11-29
+updated_at: 2026-11-30
 ---
 
 # Workloom 进度
@@ -18,9 +18,7 @@ updated_at: 2026-11-29
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 1 · 归档 19
-
-- [#91](docs/dev-plan/active/2026-11-29-issue-91-desktop-a11y-governance/PLAN.md) · not-started / pending-e2e
+计划：活动 0 · 归档 20
 
 ## M1.3: 对话核心硬化与实时交互闭环
 
@@ -54,7 +52,7 @@ updated_at: 2026-11-29
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：16
+Governance 开放事项：10
 
 ### 治理主题索引
 
@@ -66,9 +64,7 @@ Governance 开放事项：16
 
 ## 漂移检查
 
-> [!warning]
-> - [#91](docs/dev-plan/active/2026-11-29-issue-91-desktop-a11y-governance/PLAN.md) 对应 Issue 已关闭，请运行 pnpm run plan:archive 91 归档。
-> - 本地附加工作树 20 个，超过盘点阈值 3；请核对活跃与已合入切片。
+未发现漂移。
 
 ## 体验路线
 
