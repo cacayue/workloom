@@ -27,7 +27,10 @@
     "skills:sync": "node scripts/sync-skills.mjs sync",
     "metrics:crap": "node scripts/check-refactor-metrics.mjs crap",
     "metrics:dry": "node scripts/check-refactor-metrics.mjs dry",
-    "metrics:mutate": "node scripts/check-refactor-metrics.mjs mutate"
+    "metrics:mutate": "node scripts/check-refactor-metrics.mjs mutate",
+    "storybook:dev": "pnpm --filter desktop run storybook:dev",
+    "storybook:build": "pnpm --filter desktop run storybook:build",
+    "storybook:preview": "pnpm --filter desktop run storybook:preview"
   },
   "devDependencies": {
     "knip": "catalog:",
