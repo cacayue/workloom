@@ -3,14 +3,14 @@ import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight 
 import { Fragment, memo, type ReactNode, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { normalizeModelSelection, type ServerProvider } from "@workloom/contracts";
-import type { ModelSelection, Attempt, Run, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ModelSelection, Attempt, Run, ServerProvider, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { getApiErrorMessage } from "@/api/error-message";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { threads } from "./api";
+import { SelectionDivider } from "./selection-divider";
 
 const runLabels = { queued: "排队中", running: "运行中", succeeded: "已完成", failed: "运行失败", cancelled: "已取消" } as const;
 const nativeLabels = { completed: "已完成", interrupted: "已中断", cancelled: "已取消", failed: "运行失败" } as const;
@@ -19,30 +19,6 @@ const dateTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyl
 
 function recordedModel(providers: readonly ServerProvider[], selection: ModelSelection) {
   return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
-}
-
-const optionLabels = new Map(Object.entries({ reasoningEffort: "推理强度", serviceTier: "服务档位" }));
-const valueLabels = new Map(Object.entries({ low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高", default: "默认", priority: "优先", true: "开", false: "关" }));
-
-function selectionChange(providers: readonly ServerProvider[], before?: ModelSelection, after?: ModelSelection) {
-  if (!before || !after) return "";
-  const model = recordedModel(providers, after);
-  const changes: string[] = [];
-  if (before.instanceId !== after.instanceId) changes.push(`实例：${before.instanceId} → ${after.instanceId}`);
-  if (before.model !== after.model) changes.push(`模型：${recordedModel(providers, before)?.name ?? before.model} → ${model?.name ?? after.model}`);
-  if (changes.length) return changes.join("；");
-  const from = normalizeModelSelection(before, model);
-  const to = normalizeModelSelection(after, model);
-  const ids = new Set([...(before.options ?? []), ...(after.options ?? []), ...(from.options ?? []), ...(to.options ?? [])].map(o => o.id));
-  for (const id of ids) {
-    const descriptor = model?.capabilities?.optionDescriptors?.find(d => d.id === id);
-    const value = (s: ModelSelection) => s.options?.find(o => o.id === id)?.value;
-    const label = (v: ReturnType<typeof value>) => v === undefined ? "默认"
-      : valueLabels.get(String(v).toLowerCase()) ?? (descriptor?.type === "select" && descriptor.options.find(o => o.id === v)?.label || String(v));
-    const old = value(descriptor ? from : before), next = value(descriptor ? to : after);
-    if (old !== next && label(old) !== label(next)) changes.push(`${optionLabels.get(id) ?? descriptor?.label ?? id}：${label(old)} → ${label(next)}`);
-  }
-  return changes.join("；");
 }
 
 function attemptLabel(attempt: Attempt) {
@@ -281,7 +257,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
     ))}
     {withoutRun.map(m => renderMessage(m))}
     {runs.map((run, index) => {
-      const change = selectionChange(providers, runs[index - 1]?.firstContext?.selection, run.firstContext?.selection);
+      const previousSelection = runs.slice(0, index).findLast(item => item.firstContext !== undefined)?.firstContext?.selection;
       const current = live?.runId === run.id ? live : null;
       const tools = toolsByRun.get(run.id) ?? new Map<string, ThreadToolCall>();
       for (const call of current?.toolCalls ?? []) tools.set(call.toolCallId, call);
@@ -330,7 +306,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         </Collapsible.Root>);
       }
       return <Fragment key={run.id}>
-        {change && <div className="text-xs text-secondary">{change}</div>}
+        <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
         {messages.slice(0, split).map(m => renderMessage(m))}
         {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)}

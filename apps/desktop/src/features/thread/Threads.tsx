@@ -12,6 +12,7 @@ import { projectsQuery, slotsQuery, threads } from "./api";
 import { useConversationRead } from "./conversation-state";
 import { restoreModelOptions, rememberModelOptions, draftHasUserContent, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
 import { ConversationStream, DraftConversation, PendingConversationMessage, Reconciliation } from "./conversation-stream";
+import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard } from "./runtime-request-card";
 import { UnifiedComposer } from "./composer";
 import { readyModels, usableSlot } from "./composer-options";
@@ -87,6 +88,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const runState = block?.kind === "threadBusy" ? block.status : draft.acceptedRun ? "queued" : undefined;
   const runId = block?.kind === "threadBusy" ? block.runId : undefined;
   const lastRun = snapshot?.runs.at(-1);
+  const lastContextRun = snapshot?.runs.findLast(run => run.firstContext !== undefined);
   const { data: projects = [], isSuccess: projectsRead } = useQuery(projectsQuery());
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
@@ -268,8 +270,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
-        {selection && lastRun?.firstContext && selection.instanceId !== lastRun.firstContext.selection.instanceId &&
-          <output className="block mx-auto mb-1 max-w-[760px] text-xs text-secondary">Context handoff · {lastRun.firstContext.selection.instanceId} → {selection.instanceId}</output>}
+        <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
         <UnifiedComposer inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
