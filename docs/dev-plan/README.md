@@ -8,6 +8,8 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 当前计划
 
+- [#151 对标 T3 重构重启恢复与进程清场机制，彻底废除 needsReconciliation 与人工解除](active/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)
+
 ## 已归档计划
 
 - [桌面无障碍：先修复键盘路径，再守住设计底线](archive/2026-11-29-issue-91-desktop-a11y-governance/PLAN.md)
