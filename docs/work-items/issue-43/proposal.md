@@ -8,7 +8,7 @@
 | 主题 | 正式维护源 |
 | --- | --- |
 | 前端技术栈与边界 | [01 技术栈与构建边界](../../architecture/01-technology-stack.md#前端技术栈) · [ADR 0009](../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) |
-| 设计规范与交互原型 | [DESIGN.md](../../../ui-design/DESIGN.md) · [workloom.html](../../../ui-design/workloom.html) |
+| 设计规范与交互原型 | [DESIGN.md](../../../ui-design/DESIGN.md) · [workloom.html](https://github.com/cacayue/workloom/blob/9accd92ace395b3179e6d98485054db6fd300958/ui-design/workloom.html) |
 | 跨端契约与单向依赖门禁 | [ServerProvider 契约](../../../packages/contracts/src/provider/server-provider.ts) · [check-repo-conventions.mjs](../../../scripts/check-repo-conventions.mjs)（`C11` 单向依赖约束） |
 | 桌面端入口与清单 | [apps/desktop/package.json](../../../apps/desktop/package.json) · [oRPC 客户端](../../../apps/desktop/src/api/orpc-client.ts) |
 | 已归档实施计划 | [2026-11-26-issue-43-desktop-foundation/PLAN.md](../../dev-plan/archive/2026-11-26-issue-43-desktop-foundation/PLAN.md) |

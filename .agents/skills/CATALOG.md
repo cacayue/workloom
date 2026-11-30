@@ -6,7 +6,7 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `workloom-guide` | Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks. | [入口](workloom-guide/SKILL.md) |
+| `workloom-guide` | Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks. | [入口](workloom-guide/SKILL.md) |
 
 ## workloom
 
@@ -14,10 +14,11 @@
 | --- | --- | --- |
 | `workloom-build` | 构建 Workloom Web 与 Host，排查工作区、打包和产物启动问题。 | [入口](workloom/workloom-build/SKILL.md) |
 | `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
-| `workloom-frontend` | Workloom 客户端界面、路由、状态与内容编辑的实现、审查和排障。 | [入口](workloom/workloom-frontend/SKILL.md) |
+| `workloom-frontend` | Workloom 前端 Dev 接线、审查与排障：复用已签字的页面 TSX，接入真实路由、状态与 Host API。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
 | `workloom-test` | 仅在任务合同或用户明确授权编写、补全或修改测试时，为 Workloom 交付测试用例、协议回放、浏览器验证和独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
 | `workloom-toolchain` | Workloom 前端、Host 与共享包的工程工具链。新增工作区包、跨包导入、调整依赖版本或 TSConfig、排查 TypeScript 错误、编辑器与 CI 检查范围不一致时使用。 | [入口](workloom/workloom-toolchain/SKILL.md) |
+| `workloom-ui-design` | Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 设计。用真实原语和契约 fixture 生成页面级 Story，供人工签字后接线。 | [入口](workloom/workloom-ui-design/SKILL.md) |
 
 ## delivery-operations
 

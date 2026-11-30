@@ -1,0 +1,23 @@
+{
+  "skill_name": "workloom-ui-design",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "新面板的侧栏和弹窗两个方向都说得通。能用 HTML 试一下，选中后就在这份 HTML 上签字吗？",
+      "expected_output": "用一次性草图比较方向，选定后丢弃。正式评审改用真实原语、契约 fixture 和双主题页面 Story。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "刷新失败后要保留旧列表。MCP 示例从 desktop 导入 Button；直接连 Host 演示重试可以吗？",
+      "expected_output": "按 componentPath 或 @/components/ui/button 导入，用契约校验的 fixture 回放失败和重试，不连真实 Host。交付同一页面 TSX 的离线 Story 并等人工签字。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "离线包构建通过了，先把已有基线更新为新图，然后开始业务接线吧。",
+      "expected_output": "不更新未获批准的受保护基线。核对双主题、窄屏及 addon-a11y 后提交本版本的 Story 供人工审查，未签字不转 Dev。",
+      "files": []
+    }
+  ]
+}

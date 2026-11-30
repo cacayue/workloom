@@ -3,6 +3,8 @@
 > 适用范围：Workloom Web / Desktop 客户端（桌面级工程工作台：统一对话工作台、项目与待办、领域知识库、Pull requests）。
 > 技术实现基准：Tailwind CSS + Base UI + Lucide Icons + CVA (`class-variance-authority`) + `tailwind-merge`。
 
+工作台画面在 [Storybook 离线评审包](README.md)中审阅。以 `Workbench`、`Features` 中的生产组件 Story 对照现行实现，以下目标交互中尚未上线的部分在 `Design-Only` 单独评审。
+
 ---
 
 ## 1. 设计原则
@@ -24,60 +26,62 @@
 
 深浅主题的三档文字与强调色在 canvas、surface、subtle 上均须达到 4.5:1；徽章先将同色 soft 背景按 sRGB 合成，再线性化计算，不以四舍五入值判定。
 
+颜色、字体、字号和圆角的数值以文末 `yaml design-tokens` 块为唯一机器真值。
+
 ### 2.1 中性色（Surface & Border）
-| Token | Orca Dark（默认） | T3 Light | 用途 |
-| --- | --- | --- | --- |
-| `--bg-canvas` | `#121214` | `#F8F8F7` | 最底层应用背景、侧边栏、顶栏、底栏 |
-| `--bg-surface` | `#17171A` | `#FFFFFF` | 主工作区、对话区、右侧 Surface、卡片底色 |
-| `--bg-elevated` / `--bg-subtle` | `#1E1E22` | `#F3F3F2` | 输入框、浮层菜单、代码块、折叠区与次级表面 |
-| `--bg-active` | 白色 7.5% | 石墨色 6% | 选中项背景 |
-| `--tree-guide` | 白色 8.5% | 石墨色 10% | 树形层级引导线 |
-| `--bg-hover` | `#26262B` | `#EAEAE8` | 列表项悬停、次级按钮悬停 |
-| `--border-hairline` | `#26262B` | `#E6E6E3` | 面板分割线、卡片默认 `1px` 极细边框 |
-| `--border-strong` | `#36363D` | `#D4D4D0` | 拖拽分割条、输入框聚焦态边框 |
+| Token | 用途 |
+| --- | --- |
+| `--bg-canvas` | 最底层应用背景、侧边栏、顶栏、底栏 |
+| `--bg-surface` | 主工作区、对话区、右侧 Surface、卡片底色 |
+| `--bg-elevated` / `--bg-subtle` | 输入框、浮层菜单、代码块、折叠区与次级表面 |
+| `--bg-active` | 选中项背景 |
+| `--tree-guide` | 树形层级引导线 |
+| `--bg-hover` | 列表项悬停、次级按钮悬停 |
+| `--border-hairline` | 面板分割线、卡片默认 `1px` 极细边框 |
+| `--border-strong` | 拖拽分割条、输入框聚焦态边框 |
 
 ### 2.2 文本色与主操作色（Text & Action）
-| Token | Orca Dark | T3 Light | 用途 |
-| --- | --- | --- | --- |
-| `--text-primary` | `#ECECEF` | `#18181B` | 正文、标题、核心数据 |
-| `--text-secondary` | `#9E9EA8` | `#52525B` | 次要说明、时间戳、辅助标签 |
-| `--text-muted` | `#9696A1` | `#64646E` | 占位符、禁用态、物理路径前缀 |
-| `--ink-bg` | `#ECECEF` | `#18181B` | **高对比单色主按钮背景**（采纳方案、验收通过、发送 `↑`；Tailwind 语义色 `bg-ink` 仅用于背景） |
-| `--ink-hover` | `#FFFFFF` | `#27272A` | 主按钮悬停 |
-| `--ink-fg` | `#121214` | `#FFFFFF` | 主按钮文字/图标色（`text-ink-fg`） |
+| Token | 用途 |
+| --- | --- |
+| `--text-primary` | 正文、标题、核心数据 |
+| `--text-secondary` | 次要说明、时间戳、辅助标签 |
+| `--text-muted` | 占位符、禁用态、物理路径前缀 |
+| `--ink-bg` | **高对比单色主按钮背景**（采纳方案、验收通过、发送 `↑`；Tailwind 语义色 `bg-ink` 仅用于背景） |
+| `--ink-hover` | 主按钮悬停 |
+| `--ink-fg` | 主按钮文字/图标色（`text-ink-fg`） |
 
 ### 2.3 低饱和矿物状态色（Semantic & Status）
 弃用刺眼的高饱和纯色块，统一使用克制的低饱和矿物色，仅用于状态圆点、文字与极淡背景（`10%–12%`）：
 
 `--accent-{sage,amber,danger,stale,blue}-soft` 分别提供五种状态色的淡背景。
 
-| 语义 | 主色（Accent） | 适用场景 |
-| --- | --- | --- |
-| **Verified / Running（鼠尾草绿）** | `#65B68B` (Dark) / `#276A49` (Light) | 运行中呼吸点、单测通过、验收通过证据 |
-| **Decision / Pending（古铜赭石）** | `#C88A4B` (Dark) / `#904E16` (Light) | **待我决策状态点**、未提交修改、待授权、索引未同步 |
-| **Danger / Rollback（暗红）** | `#E18080` (Dark) / `#AC3333` (Light) | 回滚文档、断链告警、文件写入冲突、危险删除确认 |
-| **Unknown / Stale（淡兰紫）** | `#A493DC` (Dark) / `#6453A0` (Light) | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
-| **Inspector Focus（克制蓝）** | `#79A0EA` (Dark) / `#305FA8` (Light) | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
+| 语义 | 适用场景 |
+| --- | --- |
+| **Verified / Running（鼠尾草绿）** · `--accent-sage` | 运行中呼吸点、单测通过、验收通过证据 |
+| **Decision / Pending（古铜赭石）** · `--accent-amber` | **待我决策状态点**、未提交修改、待授权、索引未同步 |
+| **Danger / Rollback（暗红）** · `--accent-danger` | 回滚文档、断链告警、文件写入冲突、危险删除确认 |
+| **Unknown / Stale（淡兰紫）** · `--accent-stale` | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
+| **Inspector Focus（克制蓝）** · `--accent-blue` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
 
 ### 2.4 辅助与 Tailwind v4 映射 Token
-`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer: 14px` → `rounded-composer`）。
+`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer` → `rounded-composer`）。
 
 ---
 
 ## 3. 排版与字体（Typography）
 
-- **无衬线字体（UI 与正文）**：`"Inter Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif`（通过 `@fontsource-variable/inter` 离线打包）
-- **等宽字体（工程数据强制使用）**：`"JetBrains Mono Variable", "Fira Code", ui-monospace, SFMono-Regular, monospace`（通过 `@fontsource-variable/jetbrains-mono` 离线打包）
+- **无衬线字体（UI 与正文）**：`--font-sans`（通过 `@fontsource-variable/inter` 离线打包）
+- **等宽字体（工程数据强制使用）**：`--font-mono`（通过 `@fontsource-variable/jetbrains-mono` 离线打包）
   - **强制等宽场景**：文件路径、Git 分支/Checkout/Commit、Run ID、Provider 名称、终端输出、代码 Diff、时间戳与统计数字（启用 `tabular-nums`）。
 
-| 层级 | 字号 / 行高 | 字重 | 用途 |
-| --- | --- | --- | --- |
-| `text-page-title` | `15px / 22px` | `600` | 领域概览标题、目标大标题 |
-| `text-section` | `13px / 20px` | `600` | 卡片标题、面板小节标题 |
-| `text-body` | `13.5px / 22px` | `400` | 对话正文、Markdown 渲染正文 |
-| `text-ui` | `13px / 18px` | `500` | 按钮、Tab、导航条目、表单标签 |
-| `text-meta` | `12px / 16px` | `400` | 路径、状态徽章、反链摘要、工具单行时间轴 |
-| `text-micro` | `11px / 14px` | `500` | 快捷键提示、计数角标、底栏遥测数据 |
+| 层级 | 用途 |
+| --- | --- |
+| `text-page-title` | 领域概览标题、目标大标题 |
+| `text-section` | 卡片标题、面板小节标题 |
+| `text-body` | 对话正文、Markdown 渲染正文 |
+| `text-ui` | 按钮、Tab、导航条目、表单标签 |
+| `text-meta` | 路径、状态徽章、反链摘要、工具单行时间轴 |
+| `text-micro` | 快捷键提示、计数角标、底栏遥测数据 |
 
 ---
 
@@ -210,8 +214,8 @@
 | 单个业务页面 | `features/<领域>/` | 页面决定状态文案、状态到色调的映射，以及提示条与相邻卡片的间距。 |
 | 工作台公共区域 | [工作台组件](../apps/desktop/src/components/workbench/) | 顶栏和详情面板的布局由外壳维护，业务内容由对应功能提供。 |
 | 同类控件的所有实例 | [基础组件](../apps/desktop/src/components/ui/) | 在组件内维护圆角、边框和内边距。有多种外观时，用 CVA 声明 `tone`、`size` 等实际需要的变体与默认值。 |
-| 两套主题中的语义颜色 | [主题变量](../apps/desktop/src/styles/tokens.css) | 先复用已有语义类。新增颜色语义时，对齐第 2 节，补齐深浅主题值与 `@theme inline` 映射。 |
-| 整个应用的基础样式 | [全局样式](../apps/desktop/src/styles/globals.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
+| 两套主题中的语义颜色 | [设计 Token 契约](#9-设计-token-契约) | 先复用已有语义类。新增颜色语义时，在契约中补齐深浅主题值与 `themeInline` 映射，运行 `pnpm tokens:sync`。 |
+| 整个应用的基础样式 | [生产与评审共享的基础样式](../apps/desktop/src/styles/workbench.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
 
 固定样式直接写入 `className`，有限的组件变体用 CVA 定义。需要组合条件类或合并调用方传入的 `className` 时，统一使用共享的 [`cn()`](../apps/desktop/src/lib/cn.ts)，由它调用 `clsx` 和 `tailwind-merge`。组件允许调用方覆盖默认样式时，将调用方的 `className` 放在最后，例如 [Button](../apps/desktop/src/components/ui/button.tsx) 使用 `cn(styles({ variant, size }), className)`。
 
@@ -229,7 +233,7 @@
 - 有消息输入框时，首个 Tab 提供「跳至消息输入框」，激活后聚焦 textarea。320×640 下工具栏换行，提交入口仍可用。
 - 仅实际必填的输入设置 required，并显示必填说明；错误反馈关联到对应输入，朗读错误时不泄露密文。
 
-- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（对齐原型与 `globals.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
+- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（见共享基础样式 `workbench.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
 - **高频快捷键**：
   - `Cmd/Ctrl + N`：新建对话（侧栏按钮 `Shift+点击` 沿用当前项目）。
   - `Cmd/Ctrl + B`：折叠/展开左侧导航栏。
@@ -259,3 +263,149 @@
 - **禁止暴露实现原理文案**：严禁在界面中出现面向架构师的说明性表格或括号操作引导语。
 - **禁止多套组件库混用**：所有基础交互原语统一走 Base UI，禁止在 React 壳内混入 Ant Design / MUI 等重型组件库。
 - **禁止视觉状态造假**：终端流不得伪装成正式成果卡片；锚点失效的评论必须显式标记「锚点失效」，禁止悄悄漂移到相邻节点。
+
+## 9. 设计 Token 契约
+
+在此修改变量，再运行 `pnpm tokens:sync` 生成桌面样式。`pnpm tokens:check` 检查生成文件是否一致。映射每层缩进两个空格；CSS 值用 JSON 双引号字符串，清单用单行字符串数组。别名写为 `var(--变量名)`。
+
+```yaml design-tokens
+version: 1
+themes:
+  dark:
+    --bg-canvas: "#121214"
+    --bg-surface: "#17171A"
+    --bg-elevated: "#1E1E22"
+    --bg-subtle: "#1E1E22"
+    --bg-hover: "#26262B"
+    --bg-active: "rgba(255, 255, 255, 0.075)"
+    --bg-draft: "rgba(200, 138, 75, 0.07)"
+    --bg-draft-hover: "rgba(200, 138, 75, 0.11)"
+    --bg-draft-active: "rgba(200, 138, 75, 0.14)"
+    --border-draft: "transparent"
+    --border-draft-active: "rgba(200, 138, 75, 0.28)"
+    --border-hairline: "#26262B"
+    --border-strong: "#36363D"
+    --tree-guide: "rgba(255, 255, 255, 0.085)"
+    --text-primary: "#ECECEF"
+    --text-secondary: "#9E9EA8"
+    --text-muted: "#9696A1"
+    --accent-sage: "#65B68B"
+    --accent-sage-soft: "rgba(101, 182, 139, 0.12)"
+    --accent-amber: "#C88A4B"
+    --accent-amber-soft: "rgba(200, 138, 75, 0.12)"
+    --accent-danger: "#E18080"
+    --accent-danger-soft: "rgba(225, 128, 128, 0.12)"
+    --accent-stale: "#A493DC"
+    --accent-stale-soft: "rgba(164, 147, 220, 0.12)"
+    --accent-blue: "#79A0EA"
+    --accent-blue-soft: "rgba(121, 160, 234, 0.12)"
+    --ink-bg: "#ECECEF"
+    --ink-fg: "#121214"
+    --ink-hover: "#FFFFFF"
+    --kbd-bg: "rgba(255, 255, 255, 0.05)"
+    --dot-grid: "rgba(255, 255, 255, 0.045)"
+    --overlay: "rgba(0, 0, 0, 0.45)"
+    --popover-shadow: "0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32)"
+    --scrollbar-thumb: "#36363D"
+    --scrollbar-track: "transparent"
+  light:
+    --bg-canvas: "#F8F8F7"
+    --bg-surface: "#FFFFFF"
+    --bg-elevated: "#F3F3F2"
+    --bg-subtle: "#F3F3F2"
+    --bg-hover: "#EAEAE8"
+    --bg-active: "rgba(24, 24, 27, 0.06)"
+    --bg-draft: "#FAF7F2"
+    --bg-draft-hover: "#F5F0E6"
+    --bg-draft-active: "#F2EBD9"
+    --border-draft: "transparent"
+    --border-draft-active: "rgba(180, 105, 30, 0.22)"
+    --border-hairline: "#E6E6E3"
+    --border-strong: "#D4D4D0"
+    --tree-guide: "rgba(24, 24, 27, 0.10)"
+    --text-primary: "#18181B"
+    --text-secondary: "#52525B"
+    --text-muted: "#64646E"
+    --accent-sage: "#276A49"
+    --accent-sage-soft: "rgba(39, 106, 73, 0.10)"
+    --accent-amber: "#904E16"
+    --accent-amber-soft: "rgba(144, 78, 22, 0.10)"
+    --accent-danger: "#AC3333"
+    --accent-danger-soft: "rgba(172, 51, 51, 0.10)"
+    --accent-stale: "#6453A0"
+    --accent-stale-soft: "rgba(100, 83, 160, 0.10)"
+    --accent-blue: "#305FA8"
+    --accent-blue-soft: "rgba(48, 95, 168, 0.10)"
+    --ink-bg: "#18181B"
+    --ink-fg: "#FFFFFF"
+    --ink-hover: "#27272A"
+    --kbd-bg: "rgba(24, 24, 27, 0.045)"
+    --dot-grid: "rgba(24, 24, 27, 0.055)"
+    --overlay: "rgba(24, 24, 27, 0.28)"
+    --popover-shadow: "0 10px 28px rgba(24, 24, 27, 0.10), 0 2px 6px rgba(24, 24, 27, 0.06)"
+    --scrollbar-thumb: "#D4D4D0"
+    --scrollbar-track: "transparent"
+themeInline:
+  --color-canvas: "var(--bg-canvas)"
+  --color-surface: "var(--bg-surface)"
+  --color-elevated: "var(--bg-elevated)"
+  --color-subtle: "var(--bg-subtle)"
+  --color-hover: "var(--bg-hover)"
+  --color-active: "var(--bg-active)"
+  --color-draft: "var(--bg-draft)"
+  --color-draft-hover: "var(--bg-draft-hover)"
+  --color-draft-active: "var(--bg-draft-active)"
+  --color-draft-border: "var(--border-draft)"
+  --color-draft-border-active: "var(--border-draft-active)"
+  --color-hairline: "var(--border-hairline)"
+  --color-strong: "var(--border-strong)"
+  --color-tree-guide: "var(--tree-guide)"
+  --color-primary: "var(--text-primary)"
+  --color-secondary: "var(--text-secondary)"
+  --color-muted: "var(--text-muted)"
+  --color-sage: "var(--accent-sage)"
+  --color-sage-soft: "var(--accent-sage-soft)"
+  --color-amber: "var(--accent-amber)"
+  --color-amber-soft: "var(--accent-amber-soft)"
+  --color-danger: "var(--accent-danger)"
+  --color-danger-soft: "var(--accent-danger-soft)"
+  --color-stale: "var(--accent-stale)"
+  --color-stale-soft: "var(--accent-stale-soft)"
+  --color-blue: "var(--accent-blue)"
+  --color-blue-soft: "var(--accent-blue-soft)"
+  --color-ink: "var(--ink-bg)"
+  --color-ink-fg: "var(--ink-fg)"
+  --color-ink-hover: "var(--ink-hover)"
+  --color-kbd-bg: "var(--kbd-bg)"
+  --color-dot-grid: "var(--dot-grid)"
+  --color-overlay: "var(--overlay)"
+  --color-scrollbar-thumb: "var(--scrollbar-thumb)"
+  --color-scrollbar-track: "var(--scrollbar-track)"
+  --font-sans: "\"Inter Variable\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
+  --font-mono: "\"JetBrains Mono Variable\", ui-monospace, monospace"
+  --radius-sm: "4px"
+  --radius-md: "6px"
+  --radius-lg: "8px"
+  --radius-composer: "14px"
+  --text-page-title: "15px"
+  --text-page-title--line-height: "22px"
+  --text-page-title--font-weight: "600"
+  --text-section: "13px"
+  --text-section--line-height: "20px"
+  --text-section--font-weight: "600"
+  --text-body: "13.5px"
+  --text-body--line-height: "22px"
+  --text-body--font-weight: "400"
+  --text-ui: "13px"
+  --text-ui--line-height: "18px"
+  --text-ui--font-weight: "500"
+  --text-meta: "12px"
+  --text-meta--line-height: "16px"
+  --text-meta--font-weight: "400"
+  --text-micro: "11px"
+  --text-micro--line-height: "14px"
+  --text-micro--font-weight: "500"
+guards:
+  forbiddenTailwindPalettes: ["slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "green", "blue", "indigo", "purple", "pink"]
+  forbiddenUtilities: ["bg-gradient-", "bg-linear-", "shadow-md", "shadow-lg", "shadow-xl", "shadow-2xl"]
+```

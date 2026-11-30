@@ -6,7 +6,7 @@
 
 ## 运行、前端与工作台
 
-当前交互参考 [#25 原型](../../ui-design/workloom.html)与[设计规范](../../ui-design/DESIGN.md)：T3 的 PRs、Usage、Settings 和 Working 抽屉用于比较导航与状态呈现，不据界面推定 Host 已具备托管权限、费用数据或后台能力。
+当前交互参考 [Storybook 离线场景](../../ui-design/README.md)与[设计规范](../../ui-design/DESIGN.md)：T3 的 PRs、Usage、Settings 和 Working 抽屉用于比较导航与状态呈现，不据界面推定 Host 已具备托管权限、费用数据或后台能力。
 
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
