@@ -18,6 +18,8 @@
 
 ## 3.2 按域编码实现（每轮 1 主 + 0~2 正交规范）
 
+前端新功能先核对流 1 的规格与状态矩阵，以及 [workloom-ui-design](../../workloom/workloom-ui-design/SKILL.md) 交付的同构 TSX、Story 和人工签字记录。缺签字就停在 UI；齐备后，Dev 复用该 TSX 接真实路由、Query / Store 与 Host API。不改变结构、交互或状态的文案、间距微调可直通 Dev。
+
 按改动落点只加载命中的域技能，不批量全读：
 
 | 改动域 | 主规范 Skill | 按需正交叠加 |

@@ -1,6 +1,6 @@
 ---
 name: workloom-guide
-description: Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks.
+description: Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks.
 ---
 
 # Workloom Guide · 技能自动导引总入口
@@ -11,7 +11,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 以下情况直接处理，**不触发**本导引，避免多余仪式感：
 - 主仓 `pnpm flow` 判为 `DIRECT_FIX`：修改 → `pnpm run check:fast` → 按授权提交，不拆票、不做双轴审查、不逐项评论；
-- 纯概念问答、单行/单点小修改；
+- 纯概念问答、单行/单点小修改；仅改文案、间距等且不改变布局结构、交互或状态矩阵的 UI 微调，可直通 Dev 和 4A；
 - 用户已显式指定具体 Skill 名称；
 - 被派发执行单一窄任务的子 Agent。
 
@@ -44,6 +44,8 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 - **跨阶段任务必须顺序交接**：即使要求“一口气跑完设计→拆票→画图”，也要按阶段依次完成、读取下一阶段 `SKILL.md` 后再推进，不把多阶段规则糊在同一轮里。
 
 ## 5. 全流程导航总图（按需读取对应剧本）
+
+前端新功能走 **Plan → UI → Dev**：流 1 明确业务规格与状态矩阵 → [workloom-ui-design](../workloom/workloom-ui-design/SKILL.md) 交付同构 TSX 和页面 Story，停在 UI 人工审查签字闸门 → 签字后由流 3 [workloom-frontend](../workloom/workloom-frontend/SKILL.md) 接入真实业务。显式指定技能或直修轨道不免除新页面、新面板、复杂弹窗及布局重构的签字要求。
 
 | 场景 / 阶段 | 目标与主链路 | 细化剧本（命中再读） |
 | --- | --- | --- |

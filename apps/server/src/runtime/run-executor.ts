@@ -361,6 +361,7 @@ function handleSessionBroken(
       }
 
       const finishedAt = state.now();
+      yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
       yield* settleAttemptLocked(state, active, { kind: "possiblyDelivered",
         loss: { at: finishedAt, reason: active.providerTurnId ? "streamLost" : "ackLost" } }, finishedAt, false);
     }),
@@ -412,7 +413,7 @@ function dispatchRun(
     const dispatchedAt = state.now();
     const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
-      native: { kind: "unobserved" }, release: null };
+      native: { kind: "unobserved" } };
     const active: ActiveAttempt = {
       timeline: new Map(),
       threadId: input.threadId,
@@ -491,6 +492,7 @@ function dispatchRun(
           const finishedAt = state.now();
           const errorInfo = toErrorInfo(error);
           const decision = (error.cause as ProviderSessionError | undefined)?.dispatchDecision;
+          if (!decision || active.providerTurnId) yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
           yield* settleAttemptLocked(state, active, decision && !active.providerTurnId
             ? { kind: decision, at: finishedAt, error: errorInfo }
             : { kind: "possiblyDelivered", loss: { at: finishedAt, reason: active.providerTurnId ? "streamLost" : "ackLost" } }, finishedAt);

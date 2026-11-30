@@ -39,7 +39,7 @@
   - 深模块与接缝词汇 → [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
   - REST 接口 / 数据迁移 → [ecc::api-design](../../architecture-and-engineering/api-design/SKILL.md) / [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md)
-  - 设计稿与视觉探索 → [open-pencil](../../frontend-and-design/open-pencil/SKILL.md) / [frontend-design](../../frontend-and-design/frontend-design/SKILL.md)
+  - 视觉方向未定 → 按 [ADR 0005](../../../../docs/decisions/0005-code-as-canvas.md) 用一次性草图区分方案，不作为签字稿。
   - 架构/状态机/数据流图解 → [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
 
 ### 1.4 填充细节与定稿挑刺
@@ -49,6 +49,10 @@
   - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单与跨会话探索（Wayfinder）](#阻塞决策清单与跨会话探索wayfinder)，暂不定规格。
   - 讨论稿在对话确认；获得授权落盘时，按 Workloom 规范落到 `docs/work-items/issue-N/proposal.md` 或 [开发实施计划目录](../../../../docs/dev-plan/README.md)（`docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`）。
 - **高风险或有争议方案对抗挑刺**（可选；需派发授权）：[pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
+
+### 前端新功能：从 Plan 交给 UI
+
+流 1 交付业务规格与状态矩阵，说明每个状态的入口、可用操作与预期结果。新页面、新面板、复杂弹窗或布局重构由 [workloom-ui-design](../../workloom/workloom-ui-design/SKILL.md) 生成同构 TSX 与页面 Story。等人类在离线包或 Storybook 审查签字后，再由 [流 3 · Dev](execute-and-review.md) 接线。仅改既有文案、间距且不改变结构、交互或状态时，可跳过 UI 直接进 Dev。
 
 ---
 
@@ -86,7 +90,7 @@
 4. **独立的窄子任务**：仅在允许派发时分出，否则不派发。
 5. **同一任务仍需部分上下文，但空间不足**：按下一阶段目标做 `/compact`，保留已定决策、例外和证据位置。
 
-选会话方式不改变交付物或授权。进入实现时走 [流 3](execute-and-review.md)。
+选会话方式不改变交付物或授权。进入实现时走 [流 3](execute-and-review.md)；前端新功能先取得 UI 签字。
 
 ## 2.4 多后台子 Agent 并行切片（Mode B）
 

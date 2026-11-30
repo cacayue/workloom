@@ -13,10 +13,7 @@ import type {
   ThreadBinding,
   WorktreeSlot,
   AttemptNative,
-  AttemptRelease,
   CommandReceipt,
-  ConfirmReleaseInput,
-  ConfirmReleaseResult,
   DispatchLoss,
   ErrorInfo,
   FirstExecutionContext,
@@ -29,7 +26,6 @@ import type {
   SendCommandInput,
   ThreadChangesPage,
   ThreadId,
-  ThreadProviderBinding,
   ThreadSnapshot,
   ThreadSummary,
 } from "@workloom/contracts";
@@ -80,7 +76,6 @@ export interface ThreadReadStore {
 export type DispatchIntent = Attempt & {
   readonly dispatch: { readonly kind: "possiblyDelivered"; readonly loss: null };
   readonly native: { readonly kind: "unobserved" };
-  readonly release: null;
 };
 
 export type ExecutionFact =
@@ -117,28 +112,15 @@ export interface RuntimeExecutionStore {
     readonly fact: ExecutionFact;
   }) => void;
   /** Before accepting or claiming commands, cancel stale Outbox work and mark lost channels. */
+  readonly shutdownActiveRuns: (at: IsoDateTime) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => void;
 }
 
-export interface ReconciliationStore {
-  /** Require the same binding and either the stored turn ID or a verified Attempt correlation. */
-  readonly recordObservation: (input: {
-    readonly threadId: ThreadId;
-    readonly attemptId: AttemptId;
-    readonly binding: ThreadProviderBinding;
-    readonly native: NativeTerminalObservation;
-    readonly attribution:
-      | { readonly kind: "storedTurnId" }
-      | { readonly kind: "verifiedCorrelation"; readonly key: string };
-  }) => boolean;
-  readonly confirmRelease: (input: ConfirmReleaseInput & AttemptRelease) => ConfirmReleaseResult;
-}
 
 export interface RuntimeStores {
   commands: SendCommandStore;
   execution: RuntimeExecutionStore;
   threads: ThreadReadStore;
-  reconciliation: ReconciliationStore;
   workspace: WorkspaceStore;
   cancellation: CancellationStore;
 }

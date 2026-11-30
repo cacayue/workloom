@@ -5,7 +5,7 @@
 
 ## 一个 Thread，两种布局
 
-目标交互采用 [#25 设计规范](../../ui-design/DESIGN.md)与[交互原型](../../ui-design/workloom.html)；参考提交 823a6bc，含当前工作树的 PM 侧栏调整。#2 的 22de57f6 是历史接受版本，本次候选尚未经过设计验收。
+目标交互以[可执行设计规范](../../ui-design/DESIGN.md)和[Storybook 离线评审包](../../ui-design/README.md)对照。`Design-Only` 保留目标画面，生产能力以真实路由为准。历史接受记录保留在 [#25](https://github.com/cacayue/workloom/issues/25)，不自动批准新 Revision。
 
 一个 view-thread 共享 ThreadStore、草稿与 Composer。「对话 | 画布」原地切换纯对话与上画布、下对话（58:42），不创建 Thread 或 Run。对话布局中 B/D/K/T/S 分别打开预览、Diff、知识、终端和子 Agent Surface。
 

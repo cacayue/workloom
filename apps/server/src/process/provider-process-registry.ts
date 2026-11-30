@@ -1,0 +1,98 @@
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import * as ChildProcess from "effect/process/ChildProcess";
+import { Effect } from "effect";
+import * as Spawner from "effect/process/ChildProcessSpawner";
+import { createAgentScope } from "./agent-scope.ts";
+
+type Identity = { pid: number; startTime: string | null };
+type RecordFile = { owner: Identity; children: (Identity & { pgid: number | null })[] };
+
+function identify(pid: number): Identity {
+  let startTime: string | null = null;
+  try {
+    if (process.platform === "linux") {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      if (stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z ")) return { pid, startTime: "zombie" };
+      startTime = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() + ":" + stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+    } else {
+      const windows = process.platform === "win32";
+      startTime = execFileSync(windows ? "powershell.exe" : "ps", windows
+        ? ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().Ticks`]
+        : ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+    }
+  } catch { /* A missing identity cannot authorize a kill. */ }
+  return { pid, startTime };
+}
+
+function state(identity: Identity) {
+  if (!Number.isSafeInteger(identity.pid) || identity.pid <= 1) throw new Error("非法进程登记");
+  try { process.kill(identity.pid, 0); } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unknown";
+  }
+  const current = identify(identity.pid);
+  if (current.startTime === "zombie") return "gone";
+  return !current.startTime || !identity.startTime ? "unknown" : current.startTime === identity.startTime ? "live" : "gone";
+}
+
+export async function prepareProviderSpawner(stateDir: string, base: Spawner.ChildProcessSpawner["Service"]) {
+  const dir = join(stateDir, "provider-processes");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, randomUUID() + ".json");
+  const own: RecordFile = { owner: identify(process.pid), children: [] };
+  const save = () => {
+    writeFileSync(path + ".tmp", JSON.stringify(own), { mode: 0o600 });
+    renameSync(path + ".tmp", path);
+  };
+  save();
+  const scope = createAgentScope(realpathSync(stateDir));
+  const stale = new Map<string, RecordFile>();
+  let hasOtherLiveOwner = false;
+  for (const file of readdirSync(dir)) {
+    const other = join(dir, file);
+    if (!file.endsWith(".json") || other === path) continue;
+    try {
+      const record: RecordFile = JSON.parse(readFileSync(other, "utf8"));
+      if (state(record.owner) !== "gone") hasOtherLiveOwner = true;
+      else stale.set(other, record);
+    } catch (error) { hasOtherLiveOwner = true; console.warn(other, error); }
+  }
+  if (hasOtherLiveOwner) {
+    unlinkSync(path);
+    throw new Error("无法独占 Host 状态目录，未清理进程或恢复运行记录: " + stateDir);
+  }
+  scope.stop();
+  for (const [file, record] of stale) {
+    try {
+      for (const child of record.children) {
+        if (state(child) === "live") process.kill(child.pgid === child.pid && process.platform !== "win32" ? -child.pid : child.pid, "SIGKILL");
+      }
+      if (record.children.length) await delay(100);
+      if (record.children.every(child => state(child) === "gone")) unlinkSync(file);
+      else console.warn("保留未确认退出的 Provider 记录:", file);
+    } catch (error) { console.warn(file, error); }
+  }
+  return Spawner.make(command => Effect.gen(function* () {
+    const wrapped = scope.wrap(command);
+    const gate = process.platform !== "win32" && wrapped._tag === "StandardCommand"
+      ? join(realpathSync(dir), randomUUID() + ".ready") : null;
+    // On POSIX the launcher keeps its PID across exec and cannot run the CLI before registration.
+    const launch = gate && wrapped._tag === "StandardCommand" ? ChildProcess.make("/bin/sh", [
+      "-c", 'n=0; while [ ! -f "$1" ]; do [ "$n" -lt 250 ] && kill -0 "$2" 2>/dev/null || exit 1; n=$((n+1)); sleep 0.02; done; rm -f "$1"; shift 2; exec "$@"',
+      "workloom-provider", gate, String(process.pid), wrapped.command, ...wrapped.args,
+    ], wrapped.options) : wrapped;
+    const handle = yield* base.spawn(launch);
+    const child = { ...identify(handle.pid), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
+    own.children.push(child);
+    save();
+    if (gate) writeFileSync(gate, "", { mode: 0o600 });
+    yield* handle.exitCode.pipe(Effect.tap(() => Effect.sync(() => {
+      own.children = own.children.filter(entry => entry !== child);
+      save();
+    })), Effect.forkScoped);
+    return handle;
+  }));
+}

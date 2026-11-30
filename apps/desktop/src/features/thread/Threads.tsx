@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { projectsQuery, slotsQuery, threads } from "./api";
 import { useConversationRead } from "./conversation-state";
 import { restoreModelOptions, rememberModelOptions, draftHasUserContent, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
-import { ConversationStream, DraftConversation, PendingConversationMessage, Reconciliation } from "./conversation-stream";
+import { ConversationStream, DraftConversation, PendingConversationMessage } from "./conversation-stream";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard } from "./runtime-request-card";
 import { UnifiedComposer } from "./composer";
@@ -185,7 +185,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         updateThreadInput(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));
         setMessage("这条草稿与已受理的消息不一致，请核对后再发送。");
       } else {
-        setMessage(result.kind === "threadBusy" ? "当前运行未结束，草稿已保留。" : "请先核对派发记录，草稿已保留。");
+        setMessage("当前运行未结束，草稿已保留。");
       }
     } catch (error) {
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
@@ -217,7 +217,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   }
 
   const isSettled = !!thread && thread.settledAt !== null;
-  const settleBlock = block?.kind === "needsReconciliation" ? "核对派发记录后可收尾。" : block || runState ? "运行结束或停止后可收尾。" : "";
+  const settleBlock = block || runState ? "运行结束或停止后可收尾。" : "";
   async function changeLifecycle() {
     if (!id) return;
     const updated = await (isSettled ? onUnsettle(id) : onSettle(id));
@@ -266,7 +266,6 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
               onStarterPrompt={text => { setPrompt(text); composerInput.current?.focus(); }} />
           ) : <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
           {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
-          {id && block?.kind === "needsReconciliation" && <Reconciliation key={block.attemptId} id={id} block={block} onReleased={refresh} />}
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">

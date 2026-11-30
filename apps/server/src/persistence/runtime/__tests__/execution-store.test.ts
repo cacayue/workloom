@@ -159,7 +159,6 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
           dispatchedAt: "2026-11-29T10:00:04.000Z",
           dispatch: { kind: "possiblyDelivered", loss: null },
           native: { kind: "unobserved" },
-          release: null,
         },
       })).toBe(true);
       execution.recordFact({
@@ -200,7 +199,6 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
           dispatchedAt: "2026-11-29T10:00:14.000Z",
           dispatch: { kind: "possiblyDelivered", loss: null },
           native: { kind: "unobserved" },
-          release: null,
         },
       })).toBe(true);
       execution.recordFact({
@@ -246,17 +244,16 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
       expect(snap1?.runs).toEqual([
         expect.objectContaining({
           id: ids.run1,
-          status: "failed",
+          status: "cancelled",
           startedAt: "2026-11-29T10:00:05.000Z",
           finishedAt: restartAt,
-          error: { code: "hostRestart", message: "Provider 回合结果待核对" },
         }),
       ]);
       expect(snap1?.attempts[0]?.dispatch).toEqual({
         kind: "possiblyDelivered",
         loss: { reason: "hostRestart", at: restartAt },
       });
-      expect(snap1?.thread.block).toEqual(expect.objectContaining({ kind: "needsReconciliation", attemptId: "att-running" }));
+      expect(snap1?.thread.block).toBeNull();
       // Timeline items survive restart in their exact original sequence with preserved startedAt/finishedAt.
       expect(snap1?.timelineByRun?.[ids.run1]).toEqual([
         { kind: "reasoning", refId: "r-1", seq: 1, startedAt: "2026-11-29T10:00:06.000Z", finishedAt: "2026-11-29T10:00:08.000Z" },
@@ -269,9 +266,8 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
       expect(snap2?.runs).toEqual([
         expect.objectContaining({
           id: ids.run2,
-          status: "failed",
+          status: "cancelled",
           finishedAt: restartAt,
-          error: { code: "Runtime:HostRestarted", message: "Host 重启前未派发，已终止本次运行" },
         }),
       ]);
       expect(db.select().from(outboxDispatches).where(eq(outboxDispatches.runId, ids.run2)).get()?.status).toBe("cancelled");
@@ -336,7 +332,6 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
             dispatchedAt: "2026-11-29T09:00:01.000Z",
             dispatch: { kind: "possiblyDelivered", loss: null },
             native: { kind: "unobserved" },
-            release: null,
           },
         });
         execution.recordFact({

@@ -137,7 +137,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 每个里程碑在前序能力上形成可独立验收的增量，不等待下一阶段即可使用。每阶段都用已验收的 Workloom 能力开发下一阶段（Dogfooding），并留下真实任务与证据；不因自用成功自动替代产品验收。这里维护交付范围，不复制 Issue 的实时状态。
 
-01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题（Orca Dark / T3 Light）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [workloom.html](../../ui-design/workloom.html) 核验，不以临时调试壳替代结单；未上线空间入口保持隐藏，按台阶逐级挂载。
+01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题（Orca Dark / T3 Light）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md)中的已签字 Story 核验，不以临时调试壳替代结单；未上线空间入口保持隐藏，按台阶逐级挂载。
 
 | 体验台阶 | 用户可体验闭环终点 | 消费的架构小节 | 延后边界 |
 | --- | --- | --- | --- |

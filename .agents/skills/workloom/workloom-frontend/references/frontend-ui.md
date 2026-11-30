@@ -2,6 +2,10 @@
 
 先读[技术栈](../../../../../docs/architecture/01-technology-stack.md)、[UI 维护规则](../../../../../ui-design/AGENTS.md)和[共享设计规范](../../../../../ui-design/DESIGN.md)。设计批准以任务 Issue 为准；目标架构不代表已有组件或已安装依赖。
 
+## 从签字版本接入真实数据
+
+新页面、新面板、新复杂弹窗或布局重构，先对照 [UI 设计交接](../../workloom-ui-design/references/page-story.md)找到已签字的 TSX、Story ID 与版本。将真实路由指向该页面；业务容器用 TanStack Query 读取 Host API，由所属 Store 管理客户端状态，把数据和动作传给同一组件。保留 Story 的 fixture 在预览侧，生产包不导入 Story，也不为实页复制渲染分支。
+
 ## 先复用项目实现
 
 - 主前端方向是 React、TypeScript、Vite 和 TanStack Router。基础 UI 使用 Tailwind、Base UI 和 Workloom 设计约定；从目标包核对实际版本。
@@ -41,12 +45,12 @@
 
 对话流、终端和长列表以阅读与响应速度为先，不默认增加持续背景动画。官方演示不是 Workloom 已接受的设计。
 
-## 验证实际页面
+## 接线后的验证与偏离声明
 
-检查正常、加载、空、失败和禁用状态。用键盘完成关键操作，确认焦点可见且弹层关闭后返回合理位置。检查窄屏、长文本、滚动和减少动态效果偏好。涉及流式输出或长列表时，检查更新与滚动是否被动画阻塞。
+A. 静态：运行 `pnpm tokens:check` 和 `pnpm run check:fast`（C11–C18）。跨包入口、PR 合入或里程碑收口运行 `pnpm run check && pnpm test`。
 
-实际查看页面，并执行关键交互。静态截图不能替代行为验证；组件测试也不能替代浏览器验收。
+B. 场景：在签字的页面 Story 中回放加载、空、失败重试、禁用与长文本等适用状态，切换 Orca Dark / T3 Light 并查看 addon-a11y。运行 `pnpm ui:inspect --story <id> --snap --tree` 保存双主题截图与可访问性树；追加 `--script <file>` 查看每步焦点。
 
-项目组件和状态归属优先；现代浏览器兼容问题再查 modern-web-guidance，探索性视觉方向再查 frontend-design。Tailwind v4 用 @theme 的语义变量表达颜色，不在组件复制字面色值。
+C. 真实 Host：在两种主题下从真实路由执行关键操作并读回结果。按[桌面无障碍指引](../../guidance/framework/desktop-accessibility.md)检查键盘往返、焦点与窄屏提交。涉及流式输出或长列表时核对滚动及减少动态效果偏好。独立记录未核验或失败的项目。
 
-修改交互控件后，按[桌面无障碍指引](../../guidance/framework/desktop-accessibility.md)实机核验双主题、键盘往返及窄屏提交。
+**UI 偏离声明**：对照签字版本，无偏离写“无”。真实业务迫使界面微调时，逐条列出受影响的 Story / 状态、批准稿与实页的差异、业务原因及实页证据。改变布局结构、交互或状态矩阵时回到 UI 重新送审，不用声明代替批准。

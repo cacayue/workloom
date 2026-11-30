@@ -22,7 +22,6 @@ export const threads = {
   settle: (id: string) => api.threads.settle({ params: { threadId: id } }),
   unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
-  release: (id: string, attempt: string) => api.threads.release({ params: { threadId: id, attemptId: attempt }, body: { confirmed: true } }),
 };
 
 export const projectsQuery = () => apiQuery.projects.list.queryOptions();

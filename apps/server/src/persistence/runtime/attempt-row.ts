@@ -28,12 +28,11 @@ export function rowToAttempt(row: Row): Attempt {
     ...(row.cancelDelivery === null ? {} : {
       cancellation: { requestedAt: row.cancelRequestedAt!, delivery: row.cancelDelivery },
     }),
-    release: row.releasedAt === null ? null : { at: row.releasedAt, actorId: row.releasedBy! },
   };
 }
 
-export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessionId" | "correlationKey">): Row {
-  const { dispatch, native, release, cancellation, ...identity } = attempt;
+export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessionId" | "correlationKey">): Omit<Row, "releasedAt" | "releasedBy"> {
+  const { dispatch, native, cancellation, ...identity } = attempt;
   const decision = dispatch.kind === "possiblyDelivered" ? null : dispatch;
   const loss = dispatch.kind === "possiblyDelivered" ? dispatch.loss : null;
   const terminal = native.kind === "terminal" ? native : null;
@@ -46,6 +45,6 @@ export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessi
     nativeStartedAt: native.kind === "unobserved" ? null : native.startedAt,
     nativeOutcome: terminal?.outcome ?? null, nativeEndedAt: terminal?.endedAt ?? null,
     nativeTerminalObservedAt: terminal?.observedAt ?? null, nativeErrorCode: terminal?.error?.code ?? null,
-    nativeErrorMessage: terminal?.error?.message ?? null, releasedAt: release?.at ?? null, releasedBy: release?.actorId ?? null,
+    nativeErrorMessage: terminal?.error?.message ?? null,
   };
 }

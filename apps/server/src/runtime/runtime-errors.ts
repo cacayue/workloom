@@ -7,7 +7,7 @@ const errors = {
   "Project:NotFound": [404, "项目不存在。"],
   "Thread:AlreadyExists": [409, "该线程 ID 已被占用。"],
   "Thread:NotFound": [404, "Thread 不存在"],
-  "Thread:BusyCannotSettle": [409, "当前对话仍在运行或待核对，请先停止或核对后再收尾。"],
+  "Thread:BusyCannotSettle": [409, "当前对话仍在运行，请先停止后再收尾。"],
   "Run:NotFound": [404, "Run 不存在。"],
   "Project:AlreadyRegistered": [409, "该项目目录已登记。"],
   "WorktreeSlot:AlreadyRegistered": [409, "该槽位目录已登记。"],
