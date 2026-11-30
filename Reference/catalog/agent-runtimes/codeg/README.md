@@ -3,12 +3,12 @@
 多 Agent 编码工作台，在一个界面运行并协作多个 Agent。
 
 - 上游：https://github.com/spacering-net/codeg
-- 参考提交：`e154b29144a50955b8b1ca40c753000c8298b866`
-- 采集日期：2026-11-29
+- 参考提交：`c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-runtimes/codeg/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/README.md)。
+- 原文：[README.md](https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/spacering-net/codeg.git "Reference/agent-runtimes/codeg"
-git -C "Reference/agent-runtimes/codeg" checkout --detach e154b29144a50955b8b1ca40c753000c8298b866
+git -C "Reference/agent-runtimes/codeg" checkout --detach c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

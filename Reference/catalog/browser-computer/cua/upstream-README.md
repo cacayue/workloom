@@ -1,9 +1,9 @@
 <div align="center">
   <a href="https://cua.ai" target="_blank" rel="noopener noreferrer">
     <picture>
-      <source media="(prefers-color-scheme: dark)" alt="Cua logo" width="150" srcset="https://github.com/trycua/cua/raw/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/logo_white.svg">
-      <source media="(prefers-color-scheme: light)" alt="Cua logo" width="150" srcset="https://github.com/trycua/cua/raw/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/logo_black.svg">
-      <img alt="Cua logo" width="150" src="https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/logo_black.svg">
+      <source media="(prefers-color-scheme: dark)" alt="Cua logo" width="150" srcset="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/logo_white.svg">
+      <source media="(prefers-color-scheme: light)" alt="Cua logo" width="150" srcset="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/logo_black.svg">
+      <img alt="Cua logo" width="150" src="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/logo_black.svg">
     </picture>
   </a>
 
@@ -29,24 +29,24 @@
     <tr>
       <td colspan="3" align="center" valign="top">
         <a href="#cua-spaces">
-          <img src="https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/card-cua-spaces-wide.webp" alt="Cua Spaces: full desktops for your agents. macOS and Linux Spaces on computers you own." width="100%">
+          <img src="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/card-cua-spaces-wide.webp" alt="Cua Spaces: full desktops for your agents. macOS and Linux Spaces on computers you own." width="100%">
         </a>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33.33%">
         <a href="#cua-driver">
-          <img src="https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/card-cua-driver.webp" alt="Cua Driver: inspect and operate apps on macOS, Windows, and Linux" width="100%">
+          <img src="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/card-cua-driver.webp" alt="Cua Driver: inspect and operate apps on macOS, Windows, and Linux" width="100%">
         </a>
       </td>
       <td align="center" valign="top" width="33.33%">
         <a href="#lume">
-          <img src="https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/card-cua-lume.webp" alt="Lume: local macOS and Linux VMs on Apple Silicon" width="100%">
+          <img src="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/card-cua-lume.webp" alt="Lume: local macOS and Linux VMs on Apple Silicon" width="100%">
         </a>
       </td>
       <td align="center" valign="top" width="33.33%">
         <a href="#cua-bench">
-          <img src="https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/img/card-cua-bench.webp" alt="Cua Bench: create tasks, evaluate agents, and export trajectories" width="100%">
+          <img src="https://raw.githubusercontent.com/trycua/cua/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/img/card-cua-bench.webp" alt="Cua Bench: create tasks, evaluate agents, and export trajectories" width="100%">
         </a>
       </td>
     </tr>
@@ -72,7 +72,7 @@ Cua Spaces is a desktop app that gives your agents full desktops. Each desktop i
 
 - **Teleport.** Move a signed-in app, such as Chrome or Slack, into a Space and it opens there still signed in. Your sessions stay in the Cua Keyvault, encrypted on your Mac, and reach a Space only after you approve.
 - **Multiplayer.** You and your agents work on the same desktop, each with your own cursor. Step in to make a choice, then hand the desktop back.
-- **Agent-ready images.** Spaces images ship with [cua-spacesd](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-spacesd/README.md), so agents get processes, files, screenshots and input as soon as a Space starts.
+- **Agent-ready images.** Spaces images ship with [cua-spacesd](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-spacesd/README.md), so agents get processes, files, screenshots and input as soon as a Space starts.
 
 https://github.com/user-attachments/assets/a2ccc86b-10d0-48c0-bee6-7ae652ba1c59
 
@@ -86,7 +86,7 @@ On macOS the installer selects the Cua Spaces app by default and adds the `cua` 
 
 Spaces is free for individuals. Pro is $18 a month and Teams is $30 per seat a month, available now from 1 seat. See [pricing](https://cua.ai/pricing). The app is source-available under [FSL-1.1-MIT](#licensing).
 
-**[Quickstart](https://cua.ai/docs/spaces/quickstart)** | **[Teleport an app](https://cua.ai/docs/spaces/guides/teleport-an-app)** | **[Share a Space](https://cua.ai/docs/spaces/guides/share-a-space)** | **[Host Spaces on a spare Mac (relay, Tailscale or SSH)](https://cua.ai/docs/spaces/guides/add-a-computer#use-a-spare-mac-to-host-spaces)** | **[Your own cloud](https://cua.ai/docs/cua-sdk/guides/local-runtimes#your-own-cloud)** | **[App source](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/apps/cua-spaces-macos/README.md)**
+**[Quickstart](https://cua.ai/docs/spaces/quickstart)** | **[Teleport an app](https://cua.ai/docs/spaces/guides/teleport-an-app)** | **[Share a Space](https://cua.ai/docs/spaces/guides/share-a-space)** | **[Host Spaces on a spare Mac (relay, Tailscale or SSH)](https://cua.ai/docs/spaces/guides/add-a-computer#use-a-spare-mac-to-host-spaces)** | **[Your own cloud](https://cua.ai/docs/cua-sdk/guides/local-runtimes#your-own-cloud)** | **[App source](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/apps/cua-spaces-macos/README.md)**
 
 ---
 
@@ -110,7 +110,7 @@ irm https://cua.ai/driver/install.ps1 | iex
 
 **[Drive your first app](https://cua.ai/docs/cua-driver/quickstart)** | **[Installation](https://cua.ai/docs/cua-driver/quickstart)** | **[CLI Reference](https://cua.ai/docs/cua-driver/reference/cli)**
 
-Using Claude Code, Codex, Cursor, OpenClaw, or another agent? [Find your integration](https://cua.ai/docs/cua-driver/guides/connect-your-agent). Source documentation and architecture notes live in [`libs/cua-driver/README.md`](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-driver/README.md).
+Using Claude Code, Codex, Cursor, OpenClaw, or another agent? [Find your integration](https://cua.ai/docs/cua-driver/guides/connect-your-agent). Source documentation and architecture notes live in [`libs/cua-driver/README.md`](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-driver/README.md).
 
 ### See Cua Driver in action
 
@@ -136,7 +136,7 @@ Create and manage local macOS and Linux VMs on Apple Silicon using Apple's Virtu
 
 ## Cua SDK and CLI
 
-One SDK and one `cua` command for local VMs and containers, and for any computer that runs [cua-spacesd](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-spacesd/README.md).
+One SDK and one `cua` command for local VMs and containers, and for any computer that runs [cua-spacesd](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-spacesd/README.md).
 
 **macOS / Linux**
 
@@ -150,7 +150,7 @@ curl -fsSL https://cua.ai/install.sh | sh
 irm https://cua.ai/install.ps1 | iex
 ```
 
-In a terminal the script first says what Cua Spaces is. The command-line tools (the `cua` program) are always installed; you choose whether to add the Cua Spaces app (on by default) and Cua Driver, which lets AI agents use your apps while you keep working (off by default). It then runs `cua auth login`, which signs you in and offers to set up your AI coding agents (Claude Code, Codex, Cursor, and others). The app asks on its first run whether your other devices may use this computer. Add Cua Driver with `sh -s -- --select cua-driver`, or skip the choice with `--only cua-driver`. See [the installer options](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/scripts/install/README.md).
+In a terminal the script first says what Cua Spaces is. The command-line tools (the `cua` program) are always installed; you choose whether to add the Cua Spaces app (on by default) and Cua Driver, which lets AI agents use your apps while you keep working (off by default). It then runs `cua auth login`, which signs you in and offers to set up your AI coding agents (Claude Code, Codex, Cursor, and others). The app asks on its first run whether your other devices may use this computer. Add Cua Driver with `sh -s -- --select cua-driver`, or skip the choice with `--only cua-driver`. See [the installer options](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/scripts/install/README.md).
 
 ```sh
 cua sb create ubuntu --name dev          # a gVisor container, set up on first use
@@ -172,7 +172,7 @@ async with Sandbox.ephemeral(Image.linux(), local=True) as sb:
 - **Sandboxes need no agent inside.** Readiness comes from the runtime and optional port probes. Images that ship cua-spacesd (port 3211) add processes, files, screenshots, input through cua-driver, and low-latency video and audio streaming. There is no agent layer in the SDK either: drive sandboxes from your own harness ([guide](https://cua.ai/docs/cua-sdk/guides/own-harness)).
 - **Your own computers.** `cua host setup` makes this computer reachable through the cua.ai relay with no port forwarding.
 
-**[SDK README](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua/README.md)** | **[Quickstart](https://cua.ai/docs/cua-sdk/quickstart)** | **[CLI reference](https://cua.ai/docs/cua-cli/reference/cli)** | **[Sandbox SDK reference](https://cua.ai/docs/cua-sdk/reference/sandbox)**
+**[SDK README](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua/README.md)** | **[Quickstart](https://cua.ai/docs/cua-sdk/quickstart)** | **[CLI reference](https://cua.ai/docs/cua-cli/reference/cli)** | **[Sandbox SDK reference](https://cua.ai/docs/cua-sdk/reference/sandbox)**
 
 ---
 
@@ -184,7 +184,7 @@ The first research profile focuses on forms: scoring decisions from structured i
 
 The project includes Python model code, synthetic-data generation, training, and evaluation. The GitHub component is an early, source-only research release; model weights are hosted separately on Hugging Face. The source is MIT-licensed. Check each model and dataset card for its scope, limitations, and artifact-specific license.
 
-**[Explore CUA-S1](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-s1)** | **[Model card](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-s1/MODEL_CARD.md)** | **[Safety and deployment guidance](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-s1/SECURITY.md)**
+**[Explore CUA-S1](https://github.com/trycua/cua/tree/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-s1)** | **[Model card](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-s1/MODEL_CARD.md)** | **[Safety and deployment guidance](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-s1/SECURITY.md)**
 
 **CUA-S1-FORMS on Hugging Face:** **[Model weights](https://huggingface.co/cua-ai/cua-s1-forms)** | **[Dataset](https://huggingface.co/datasets/cua-ai/cua-s1-forms)**
 
@@ -211,16 +211,16 @@ uv tool run --from 'cua-bench[browser]' playwright install chromium
 
 | Package                                                 | Description                                                                          |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [cua-driver](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-driver/README.md)                 | Background computer-use agent for macOS, Windows, and Linux                          |
-| [cua SDK and CLI](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua/README.md)                   | Rust core and the `cua` command: sandboxes, local runtimes, images, Spaces           |
-| [cua (Python)](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua/python/README.md)               | The cua SDK for Python (`pip install cua`)                                           |
-| [@trycua/cua](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua/typescript/README.md)            | The cua SDK for Node and the browser, plus `@trycua/cua/spaces`                      |
-| [Cua (Swift)](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua/swift/README.md)                 | The cua SDK for Swift (SwiftPM, XCFramework; not yet released)                       |
-| [cua-sandbox](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/cua-sandbox/README.md)        | High-level Python `Sandbox`/`Image`/`Pool` API, a thin wrapper over the cua SDK      |
-| [cua-spacesd](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-spacesd/README.md)         | In-sandbox daemon on port 3211: processes, files, desktop, streaming (gRPC)          |
-| [Cua Spaces for macOS](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/apps/cua-spaces-macos/README.md) | The Spaces app on macOS: menu bar and notch, live streams, teleport, agent threads   |
-| [Cua Spaces core](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/apps/cua-spaces/README.md)            | The shared Spaces app core, and the Tauri app for Linux and Windows                  |
-| [cua-bench](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-bench/README.md)                   | Benchmarks and RL environments for computer-use                                      |
+| [cua-driver](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-driver/README.md)                 | Background computer-use agent for macOS, Windows, and Linux                          |
+| [cua SDK and CLI](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua/README.md)                   | Rust core and the `cua` command: sandboxes, local runtimes, images, Spaces           |
+| [cua (Python)](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua/python/README.md)               | The cua SDK for Python (`pip install cua`)                                           |
+| [@trycua/cua](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua/typescript/README.md)            | The cua SDK for Node and the browser, plus `@trycua/cua/spaces`                      |
+| [Cua (Swift)](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua/swift/README.md)                 | The cua SDK for Swift (SwiftPM, XCFramework; not yet released)                       |
+| [cua-sandbox](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/cua-sandbox/README.md)        | High-level Python `Sandbox`/`Image`/`Pool` API, a thin wrapper over the cua SDK      |
+| [cua-spacesd](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-spacesd/README.md)         | In-sandbox daemon on port 3211: processes, files, desktop, streaming (gRPC)          |
+| [Cua Spaces for macOS](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/apps/cua-spaces-macos/README.md) | The Spaces app on macOS: menu bar and notch, live streams, teleport, agent threads   |
+| [Cua Spaces core](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/apps/cua-spaces/README.md)            | The shared Spaces app core, and the Tauri app for Linux and Windows                  |
+| [cua-bench](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-bench/README.md)                   | Benchmarks and RL environments for computer-use                                      |
 | [lume](https://cua.ai/docs/lume/reference/cli) | macOS/Linux VM management on Apple Silicon                                          |
 
 ### Deprecated packages
@@ -229,17 +229,17 @@ Cua no longer maintains these. They will not receive updates or fixes, their CI/
 
 | Package                                                  | Registry | Use instead                                                                                                                                      |
 | -------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [cuabot](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cuabot/README.md)                          | npm      | **Do not run it:** it has known security issues. Stop it and uninstall it ([how](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cuabot/README.md)), then use Cua Driver or the `cua` CLI. |
+| [cuabot](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cuabot/README.md)                          | npm      | **Do not run it:** it has known security issues. Stop it and uninstall it ([how](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cuabot/README.md)), then use Cua Driver or the `cua` CLI. |
 | `cua-computer`                                           | PyPI     | The [`cua` SDK](#cua-sdk-and-cli) for sandboxes, [Cua Driver](#cua-driver) for the computer you are on                                           |
-| `cua-computer-server`                                    | PyPI     | Images that ship [cua-spacesd](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-spacesd/README.md), or [Cua Driver](#cua-driver)                                                         |
-| [cua-agent](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/agent/README.md)                 | PyPI     | A coding agent with the [Cua Driver MCP](https://cua.ai/docs/cua-driver/guides/connect-your-agent), or `sandbox.agents()` in the `cua` SDK       |
-| [cua-som](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/som/README.md)                     | PyPI     | [Cua Driver](#cua-driver)                                                                                                                        |
-| [cua-core](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/core/README.md) | PyPI | [Cua Driver](#cua-driver) or the [`cua` SDK](#cua-sdk-and-cli); [cua-bench](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-bench/README.md) still uses the last release |
-| [cua-bench-ui](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/bench-ui/README.md) | PyPI | Nothing: only [cua-bench](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-bench/README.md) uses it, at its last release |
-| [cua-sandbox-apps](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/cua-sandbox-apps/README.md) | PyPI | The [`cua` SDK](#cua-sdk-and-cli) |
-| [@trycua/core](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/typescript/core/README.md), `@trycua/playground` | npm | [`@trycua/cua`](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua/typescript/README.md) |
-| [lumier](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/lumier/README.md) | Docker Hub | [Lume](https://cua.ai/docs/lume/reference/cli), or a sandbox from the [`cua` SDK](#cua-sdk-and-cli) |
-| [xfce](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/xfce/README.md), [xfce-cua](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/xfce-cua/README.md), [kasm](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/kasm/README.md), [qemu-docker](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/qemu-docker/README.md) images | Docker Hub | The images in [libs/images](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/images/README.md) (`ghcr.io/trycua/linux`, `windows`, `macos`) through the [`cua` SDK](#cua-sdk-and-cli) |
+| `cua-computer-server`                                    | PyPI     | Images that ship [cua-spacesd](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-spacesd/README.md), or [Cua Driver](#cua-driver)                                                         |
+| [cua-agent](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/agent/README.md)                 | PyPI     | A coding agent with the [Cua Driver MCP](https://cua.ai/docs/cua-driver/guides/connect-your-agent), or `sandbox.agents()` in the `cua` SDK       |
+| [cua-som](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/som/README.md)                     | PyPI     | [Cua Driver](#cua-driver)                                                                                                                        |
+| [cua-core](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/core/README.md) | PyPI | [Cua Driver](#cua-driver) or the [`cua` SDK](#cua-sdk-and-cli); [cua-bench](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-bench/README.md) still uses the last release |
+| [cua-bench-ui](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/bench-ui/README.md) | PyPI | Nothing: only [cua-bench](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-bench/README.md) uses it, at its last release |
+| [cua-sandbox-apps](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/cua-sandbox-apps/README.md) | PyPI | The [`cua` SDK](#cua-sdk-and-cli) |
+| [@trycua/core](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/typescript/core/README.md), `@trycua/playground` | npm | [`@trycua/cua`](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua/typescript/README.md) |
+| [lumier](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/lumier/README.md) | Docker Hub | [Lume](https://cua.ai/docs/lume/reference/cli), or a sandbox from the [`cua` SDK](#cua-sdk-and-cli) |
+| [xfce](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/xfce/README.md), [xfce-cua](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/xfce-cua/README.md), [kasm](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/kasm/README.md), [qemu-docker](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/qemu-docker/README.md) images | Docker Hub | The images in [libs/images](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/images/README.md) (`ghcr.io/trycua/linux`, `windows`, `macos`) through the [`cua` SDK](#cua-sdk-and-cli) |
 
 ---
 
@@ -249,7 +249,7 @@ Cua no longer maintains these. They will not receive updates or fixes, their CI/
 - [Blog](https://cua.ai/blog): tutorials, updates, and research
 - [Discord](https://discord.com/invite/mVnXXpdE85): community support and discussions
 - [GitHub Issues](https://github.com/trycua/cua/issues): bug reports and feature requests
-- [Security](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/.github/SECURITY.md): private vulnerability reporting
+- [Security](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/.github/SECURITY.md): private vulnerability reporting
 
 ## Citation
 
@@ -265,24 +265,24 @@ If Cua supports your research, please cite the software:
 }
 ```
 
-For reproducibility, include the Cua release or commit used in your experiments. Citation metadata is also available in [`CITATION.cff`](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/CITATION.cff).
+For reproducibility, include the Cua release or commit used in your experiments. Citation metadata is also available in [`CITATION.cff`](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/CITATION.cff).
 
 ## Contributing
 
-We welcome contributions. See our [Contributing Guidelines](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/.github/CONTRIBUTING.md) for details.
+We welcome contributions. See our [Contributing Guidelines](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/.github/CONTRIBUTING.md) for details.
 
 ## Licensing
 
-Everything outside Cua Spaces and Cua Driver Bench is MIT-licensed ([LICENSE](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/LICENSE.md)): the cua SDK and its Python, TypeScript, Swift and Kotlin packages, the `cua` command and `cua daemon`, Cua Driver, Lume and the rest of this repository unless a directory says otherwise.
+Everything outside Cua Spaces and Cua Driver Bench is MIT-licensed ([LICENSE](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/LICENSE.md)): the cua SDK and its Python, TypeScript, Swift and Kotlin packages, the `cua` command and `cua daemon`, Cua Driver, Lume and the rest of this repository unless a directory says otherwise.
 Cua Spaces is source-available under [FSL-1.1-MIT](https://fsl.software): the Spaces apps, cua-spacesd, the Cua Keyvault, teleport, Cua Volume (`cua-volume`) and the streaming client, codecs and viewers. The streaming wire protocol stays MIT. It is free to use, self-host and build on, with no competing hosted service, and each release becomes MIT two years after it ships.
-Cua Driver Bench (`libs/cua-driver-bench`) is under the same [FSL-1.1-MIT](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-driver-bench/LICENSE); versions published before 11 Oct 2026 (#4973, #4978) were MIT.
-The MIT parts never depend on the FSL parts. Some subdirectories carry their own licence; [LICENSING.md](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/legal/LICENSING.md) lists each one and how the two fit together.
-Offering Spaces, or Cua Driver Bench, as a hosted or managed service? See [COMMERCIAL.md](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/legal/COMMERCIAL.md). For use of our names and logo, see [TRADEMARKS.md](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/legal/TRADEMARKS.md).
+Cua Driver Bench (`libs/cua-driver-bench`) is under the same [FSL-1.1-MIT](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-driver-bench/LICENSE); versions published before 11 Oct 2026 (#4973, #4978) were MIT.
+The MIT parts never depend on the FSL parts. Some subdirectories carry their own licence; [LICENSING.md](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/legal/LICENSING.md) lists each one and how the two fit together.
+Offering Spaces, or Cua Driver Bench, as a hosted or managed service? See [COMMERCIAL.md](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/legal/COMMERCIAL.md). For use of our names and logo, see [TRADEMARKS.md](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/legal/TRADEMARKS.md).
 
 Third-party components have their own licenses:
 
-- [Kasm](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/kasm/LICENSE) (MIT)
-- [`cua-som`](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/python/som) is an optional package licensed under
+- [Kasm](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/kasm/LICENSE) (MIT)
+- [`cua-som`](https://github.com/trycua/cua/tree/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/python/som) is an optional package licensed under
   AGPL-3.0-or-later. Its Ultralytics dependency retains its own license; inspect
   the resolved dependency version and its notices before redistribution.
 - The Microsoft OmniParser repository [states
@@ -297,7 +297,7 @@ Third-party components have their own licenses:
   The extension is not MIT licensed. Redistributing it, or offering it
   to users over a network, can trigger AGPL-3.0 source obligations. Cua does
   not relicense the detector and cannot grant other terms for it. Read the
-  [perception third-party notices and precautions](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/libs/cua-driver/docs/perception-third-party-notices.md)
+  [perception third-party notices and precautions](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/libs/cua-driver/docs/perception-third-party-notices.md)
   before you install, redistribute, or host an extension artifact.
 
 ## Trademarks

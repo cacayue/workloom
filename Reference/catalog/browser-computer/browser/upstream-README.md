@@ -371,7 +371,7 @@ Run `make download-v8` once first to fetch the prebuilt V8 archive; both
 `make` and `zig build` pick it up. Without it, or on a platform with no
 published archive (the download then fails), the build compiles V8 from source,
 which takes several minutes. See
-[CONTRIBUTING.md](https://github.com/lightpanda-io/browser/blob/5ec75c7628ca96d7cb37fe784e1f4ca2798a0e26/CONTRIBUTING.md#skip-the-v8-source-build) for details.
+[CONTRIBUTING.md](https://github.com/lightpanda-io/browser/blob/ed0c137dbc1629d1448c88cebd5afa6b9b9876fa/CONTRIBUTING.md#skip-the-v8-source-build) for details.
 
 Then build the entire browser with `make build` or `make build-dev` for debug
 env.
@@ -524,7 +524,7 @@ zig build -Dwpt_extensions -Doptimize=fast run -- serve ...
 ## Contributing
 
 See [CONTRIBUTING.md](https://github.com/lightpanda-io/browser/blob/main/CONTRIBUTING.md) for guidelines.
-You must sign our [CLA](https://github.com/lightpanda-io/browser/blob/5ec75c7628ca96d7cb37fe784e1f4ca2798a0e26/CLA.md) during the pull request process.
+You must sign our [CLA](https://github.com/lightpanda-io/browser/blob/ed0c137dbc1629d1448c88cebd5afa6b9b9876fa/CLA.md) during the pull request process.
 - [Discord](https://discord.gg/K63XeymfB5)
 
 ## Why Lightpanda?

@@ -1,6 +1,6 @@
 # OpenPencil
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/LICENSE)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/LICENSE)
 [![npm](https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli)](https://www.npmjs.com/package/@open-pencil/cli)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wXc9fuZfm)
 [![GitHub Discussions](https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions)](https://github.com/open-pencil/open-pencil/discussions)
@@ -12,7 +12,7 @@ Open-source design editor. Opens `.fig` and `.pen` design files, includes built-
 
 **[Try it online →](https://cloud.openpencil.dev/demo)** · [Download](https://github.com/open-pencil/open-pencil/releases/latest) · [Documentation](https://openpencil.dev) · [Roadmap](https://openpencil.dev/development/roadmap) · [llms.txt](https://openpencil.dev/llms.txt)
 
-![OpenPencil](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/packages/docs/public/screenshot.png)
+![OpenPencil](https://raw.githubusercontent.com/open-pencil/open-pencil/9066659ec5d0915d2c56e272f0f312a1d3297962/packages/docs/public/screenshot.png)
 
 ## Installation
 
@@ -42,7 +42,7 @@ Official builds send one anonymous ping a day and share usage stats only if you 
 - **Real-time collaboration** — share a peer-to-peer room over WebRTC with no server or account, or edit Cloud documents together. Cursors, presence, follow mode, voice calls
 - **Optional Cloud** — keep documents on your team's own [OpenPencil Cloud](https://openpencil.dev/cloud/) server or on the [hosted service](https://cloud.openpencil.dev), and share them by invitation
 - **Auto layout & CSS Grid** — flex and grid layout via Taffy WASM, with gap, padding, alignment, track sizing
-- **~15 MB desktop app** — Tauri v2 for macOS, Windows, Linux. Also runs in the browser as a PWA
+- **~20 MB desktop installers** — Tauri v2 for macOS, Windows, Linux. Also runs in the browser as a PWA
 
 ## CLI
 
@@ -178,7 +178,7 @@ openpencil-mcp-http   # Unix socket on macOS/Linux + http://127.0.0.1:7600/mcp
 
 Set `OPENPENCIL_MCP_ROOT` to limit file access to one directory; it defaults to the current working directory.
 
-### [AI agent skill](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/skills/open-pencil/SKILL.md)
+### [AI agent skill](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/skills/open-pencil/SKILL.md)
 
 Teach your AI coding agent to use OpenPencil — inspect designs, export assets, analyze tokens, modify .fig files:
 
@@ -226,7 +226,7 @@ bun run dev:portless  # Web editor at https://open-pencil.localhost
 bun run tauri dev     # Desktop app (requires Rust)
 ```
 
-[CONTRIBUTING.md](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/CONTRIBUTING.md) covers setup, quality gates, pull requests, and commits. [AGENTS.md](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/AGENTS.md) maps the repository and links the guide inside each package. Desktop builds need [Rust](https://rustup.rs/) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/); run `bun run tauri build`.
+[CONTRIBUTING.md](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/CONTRIBUTING.md) covers setup, quality gates, pull requests, and commits. [AGENTS.md](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/AGENTS.md) maps the repository and links the guide inside each package. Desktop builds need [Rust](https://rustup.rs/) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/); run `bun run tauri build`.
 
 ### Tech stack
 
@@ -250,6 +250,6 @@ Thanks to [Anthropic](https://www.anthropic.com) for supporting the project thro
 
 ## License
 
-OpenPencil is licensed under the [MIT License](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/LICENSE), except OpenPencil Cloud, which is licensed under the [Apache License 2.0](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/LICENSES/Apache-2.0.txt). [`REUSE.toml`](https://github.com/open-pencil/open-pencil/blob/eb1fca189ae9291b6e7869bda21d490b44feb6f9/REUSE.toml) lists the exact paths.
+OpenPencil is licensed under the [MIT License](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/LICENSE), except OpenPencil Cloud, which is licensed under the [Apache License 2.0](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/LICENSES/Apache-2.0.txt). [`REUSE.toml`](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/REUSE.toml) lists the exact paths.
 
 Copyright (c) 2026 Danila Poyarkov and OpenPencil contributors.

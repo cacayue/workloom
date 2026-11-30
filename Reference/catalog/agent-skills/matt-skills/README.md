@@ -3,12 +3,12 @@
 Matt Pocock 的日常工程技能集，拒绝 vibe coding。
 
 - 上游：https://github.com/mattpocock/skills
-- 参考提交：`bbadaa631c37af594e5a05c9cefacd9956136b18`
-- 采集日期：2026-11-29
+- 参考提交：`255351f0a1d3a3a1b6fcf87200c1110f5e8c5777`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-skills/matt-skills/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/mattpocock/skills/blob/bbadaa631c37af594e5a05c9cefacd9956136b18/README.md)。
+- 原文：[README.md](https://github.com/mattpocock/skills/blob/255351f0a1d3a3a1b6fcf87200c1110f5e8c5777/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@ Matt Pocock 的日常工程技能集，拒绝 vibe coding。
 
 ```bash
 git clone -- https://github.com/mattpocock/skills.git "Reference/agent-skills/matt-skills"
-git -C "Reference/agent-skills/matt-skills" checkout --detach bbadaa631c37af594e5a05c9cefacd9956136b18
+git -C "Reference/agent-skills/matt-skills" checkout --detach 255351f0a1d3a3a1b6fcf87200c1110f5e8c5777
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

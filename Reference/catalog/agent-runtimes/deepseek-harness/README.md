@@ -9,7 +9,7 @@ DeepSeek 开源 Agent 框架 dsh，一切皆插件。
 - README 来源：`README.zh.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
 - 原文：[README.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/README.zh.md)。
-- 许可：[LICENSE](upstream-LICENSE)
+- 许可：[LICENSE](upstream-LICENSE)、[THIRD_PARTY_NOTICES.md](upstream-THIRD_PARTY_NOTICES.md)
 
 ## 使用方式
 

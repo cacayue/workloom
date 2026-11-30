@@ -1,18 +1,18 @@
 <h1 align="center">
-  <a href="https://docs.codeg.app"><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/public/icon.svg" alt="Codeg logo" width="64" align="absmiddle" /></a> Codeg
+  <a href="https://docs.codeg.app"><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/public/icon.svg" alt="Codeg logo" width="64" align="absmiddle" /></a> Codeg
 </h1>
 
 <p align="center">
   <a href="https://github.com/spacering-net/codeg"><img src="https://img.shields.io/github/stars/spacering-net/codeg?style=flat&color=e91e63" alt="GitHub stars" /></a>
   <a href="https://github.com/spacering-net/codeg/releases/latest"><img src="https://img.shields.io/github/v/release/spacering-net/codeg?style=flat&color=e91e63" alt="Latest release" /></a>
   <a href="https://github.com/spacering-net/codeg/releases"><img src="https://img.shields.io/github/downloads/spacering-net/codeg/total?style=flat&color=e91e63" alt="Total downloads" /></a>
-  <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/LICENSE"><img src="https://img.shields.io/github/license/spacering-net/codeg?style=flat&color=e91e63" alt="License" /></a>
+  <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/LICENSE"><img src="https://img.shields.io/github/license/spacering-net/codeg?style=flat&color=e91e63" alt="License" /></a>
   <a href="https://docs.codeg.app"><img src="https://img.shields.io/badge/docs-docs.codeg.app-3451b2?style=flat" alt="Documentation" /></a>
   <a href="https://docs.codeg.app/getting-started/installation"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Docker%20%7C%20iOS%20%7C%20Android-03a9f4?style=flat" alt="Platforms: macOS, Windows, Linux, Docker, iOS, Android" /></a>
 </p>
 
 <p align="center">
-  <sub><strong>English</strong> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.zh-CN.md">简体中文</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.zh-TW.md">繁體中文</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.ja.md">日本語</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.ko.md">한국어</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.es.md">Español</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.de.md">Deutsch</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.fr.md">Français</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.pt.md">Português</a> · <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/readme/README.ar.md">العربية</a></sub>
+  <sub><strong>English</strong> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.zh-CN.md">简体中文</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.zh-TW.md">繁體中文</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.ja.md">日本語</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.ko.md">한국어</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.es.md">Español</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.de.md">Deutsch</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.fr.md">Français</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.pt.md">Português</a> · <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/readme/README.ar.md">العربية</a></sub>
 </p>
 
 <p align="center">
@@ -24,8 +24,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/workspace-dark.png" />
-    <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/workspace-light.png" alt="The Codeg workspace: a conversation with an agent beside its live diffs and the project's files" width="960" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/workspace-dark.png" />
+    <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/workspace-light.png" alt="The Codeg workspace: a conversation with an agent beside its live diffs and the project's files" width="960" />
   </picture>
 </p>
 
@@ -55,8 +55,8 @@ Twenty agents, plus any ACP agent, in one rich chat with tool cards, live diffs,
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/agents-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/agents-light.gif" alt="One Interface for Every Agent" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/agents-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/agents-light.gif" alt="One Interface for Every Agent" width="100%" />
 </picture>
 </td>
 </tr>
@@ -72,8 +72,8 @@ Import, search, and resume any agent's history. Share sessions with `@` mentions
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/sessions-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/sessions-light.gif" alt="Every Session, Searchable" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/sessions-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/sessions-light.gif" alt="Every Session, Searchable" width="100%" />
 </picture>
 </td>
 </tr>
@@ -89,8 +89,8 @@ Import, search, and resume any agent's history. Share sessions with `@` mentions
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/multi-agent-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/multi-agent-light.gif" alt="Multi-Agent Collaboration" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/multi-agent-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/multi-agent-light.gif" alt="Multi-Agent Collaboration" width="100%" />
 </picture>
 </td>
 </tr>
@@ -106,8 +106,8 @@ Schedule tasks in isolated worktrees. Agents handle the work; you review and app
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/todos-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/todos-light.gif" alt="To-dos That Run Unattended" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/todos-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/todos-light.gif" alt="To-dos That Run Unattended" width="100%" />
 </picture>
 </td>
 </tr>
@@ -123,8 +123,8 @@ Arrange chats, files, terminals, and notes on an infinite board. Keep every agen
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/canvas-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/canvas-light.gif" alt="Infinite Canvas" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/canvas-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/canvas-light.gif" alt="Infinite Canvas" width="100%" />
 </picture>
 </td>
 </tr>
@@ -140,8 +140,8 @@ Work on desktop, server, Docker, or mobile. Reach your agents through Telegram, 
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/anywhere-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/anywhere-light.gif" alt="Desktop, Server, Mobile & Chat" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/anywhere-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/anywhere-light.gif" alt="Desktop, Server, Mobile & Chat" width="100%" />
 </picture>
 </td>
 </tr>
@@ -157,8 +157,8 @@ Create Office files with live previews and view PDFs beside chat. Research skill
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/office-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/office-light.gif" alt="Office Documents & Research" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/office-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/office-light.gif" alt="Office Documents & Research" width="100%" />
 </picture>
 </td>
 </tr>
@@ -174,8 +174,8 @@ Share pages and errors from the desktop browser. Let agents operate shared windo
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/browser-dark.gif" />
-  <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/features/browser-light.gif" alt="Browser & Computer Use" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/browser-dark.gif" />
+  <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/features/browser-light.gif" alt="Browser & Computer Use" width="100%" />
 </picture>
 </td>
 </tr>
@@ -215,7 +215,7 @@ git diff | codeg-cli -a codex \
 - **[Notifications](https://docs.codeg.app/reference/settings/general#desktop-notifications)** — desktop notifications, sounds, and a flashing taskbar button or bouncing Dock icon when a turn ends or an agent needs you
 - **[Make It Yours](https://docs.codeg.app/reference/settings/appearance)** — twelve themes you can recolor token by token, wallpapers, corner radius, chat width, custom CSS, and a desktop pet — in any of ten interface languages
 - **[Backup & Sync](https://docs.codeg.app/reference/settings/system#backup-restore)** — encrypted backups, and configuration sync between machines through a file or your own WebDAV server
-- **[URL Scheme](https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/url-scheme.md)** — `codeg://session/<id>` opens a conversation from another app (desktop)
+- **[URL Scheme](https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/url-scheme.md)** — `codeg://session/<id>` opens a conversation from another app (desktop)
 - **And more** — nearly every release adds something; the [release notes](https://github.com/spacering-net/codeg/releases) are the full list
 
 ## 🤖 Supported Agents
@@ -223,26 +223,26 @@ git diff | codeg-cli -a codex \
 Codeg talks to every agent over the [Agent Client Protocol](https://agentclientprotocol.com), so each one gets the same structured interface. Twenty come built in, and Codeg installs, pins, and updates most of them for you:
 
 <p>
-  <a href="https://www.anthropic.com/claude-code"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/claude-code.svg" alt="" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
-  <a href="https://github.com/openai/codex"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/codex.svg" alt="" width="16" valign="middle" /> Codex</kbd></a> &nbsp;
-  <a href="https://github.com/google-gemini/gemini-cli"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/gemini-cli.svg" alt="" width="16" valign="middle" /> Gemini CLI</kbd></a> &nbsp;
-  <a href="https://openclaw.ai"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/openclaw.svg" alt="" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
-  <a href="https://opencode.ai"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/opencode-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/opencode.svg" alt="" width="16" valign="middle" /></picture> OpenCode</kbd></a> &nbsp;
-  <a href="https://cline.bot"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/cline-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/cline.svg" alt="" width="16" valign="middle" /></picture> Cline</kbd></a> &nbsp;
-  <a href="https://hermes-agent.nousresearch.com"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/hermes-agent-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/hermes-agent.svg" alt="" width="16" valign="middle" /></picture> Hermes Agent</kbd></a> &nbsp;
-  <a href="https://www.codebuddy.ai"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/codebuddy-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/codebuddy.svg" alt="" width="16" valign="middle" /></picture> CodeBuddy</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/code"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/kimi-code.svg" alt="" width="16" valign="middle" /> Kimi Code</kbd></a> &nbsp;
-  <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/agents/minimax-code.md"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/minimax-code.svg" alt="" width="16" valign="middle" /> MiniMax Code</kbd></a> &nbsp;
-  <a href="https://pi.dev"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/pi.svg" alt="" width="16" valign="middle" /> Pi</kbd></a> &nbsp;
-  <a href="https://x.ai/cli"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/grok-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/grok.svg" alt="" width="16" valign="middle" /></picture> Grok</kbd></a> &nbsp;
-  <a href="https://cursor.com/cli"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/cursor-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/cursor.svg" alt="" width="16" valign="middle" /></picture> Cursor</kbd></a> &nbsp;
-  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/deepseek-harness.svg" alt="" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
-  <a href="https://qoder.com"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/qoder-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/qoder.svg" alt="" width="16" valign="middle" /></picture> Qoder</kbd></a> &nbsp;
-  <a href="https://antigravity.google"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/spacering-net/codeg/raw/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/google-antigravity-dark.svg" /><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/google-antigravity.svg" alt="" width="16" valign="middle" /></picture> Google Antigravity</kbd></a> &nbsp;
-  <a href="https://kiro.dev/cli/"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/kiro.svg" alt="" width="16" valign="middle" /> Kiro CLI</kbd></a> &nbsp;
-  <a href="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/agents/zcode.md"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/zcode.svg" alt="" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
-  <a href="https://docs.trae.cn/cli_about-trae-code-cli-2"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/trae.svg" alt="" width="16" valign="middle" /> TRAE CLI</kbd></a> &nbsp;
-  <a href="https://commandcode.ai"><kbd><img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/agents/command-code.svg" alt="" width="16" valign="middle" /> Command Code</kbd></a> &nbsp;
+  <a href="https://www.anthropic.com/claude-code"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/claude-code.svg" alt="" width="16" valign="middle" /> Claude Code</kbd></a> &nbsp;
+  <a href="https://github.com/openai/codex"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/codex.svg" alt="" width="16" valign="middle" /> Codex</kbd></a> &nbsp;
+  <a href="https://github.com/google-gemini/gemini-cli"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/gemini-cli.svg" alt="" width="16" valign="middle" /> Gemini CLI</kbd></a> &nbsp;
+  <a href="https://openclaw.ai"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/openclaw.svg" alt="" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
+  <a href="https://opencode.ai"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/opencode-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/opencode.svg" alt="" width="16" valign="middle" /></picture> OpenCode</kbd></a> &nbsp;
+  <a href="https://cline.bot"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/cline-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/cline.svg" alt="" width="16" valign="middle" /></picture> Cline</kbd></a> &nbsp;
+  <a href="https://hermes-agent.nousresearch.com"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/hermes-agent-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/hermes-agent.svg" alt="" width="16" valign="middle" /></picture> Hermes Agent</kbd></a> &nbsp;
+  <a href="https://www.codebuddy.ai"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/codebuddy-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/codebuddy.svg" alt="" width="16" valign="middle" /></picture> CodeBuddy</kbd></a> &nbsp;
+  <a href="https://www.kimi.com/code"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/kimi-code.svg" alt="" width="16" valign="middle" /> Kimi Code</kbd></a> &nbsp;
+  <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/agents/minimax-code.md"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/minimax-code.svg" alt="" width="16" valign="middle" /> MiniMax Code</kbd></a> &nbsp;
+  <a href="https://pi.dev"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/pi.svg" alt="" width="16" valign="middle" /> Pi</kbd></a> &nbsp;
+  <a href="https://x.ai/cli"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/grok-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/grok.svg" alt="" width="16" valign="middle" /></picture> Grok</kbd></a> &nbsp;
+  <a href="https://cursor.com/cli"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/cursor-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/cursor.svg" alt="" width="16" valign="middle" /></picture> Cursor</kbd></a> &nbsp;
+  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/deepseek-harness.svg" alt="" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
+  <a href="https://qoder.com"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/qoder-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/qoder.svg" alt="" width="16" valign="middle" /></picture> Qoder</kbd></a> &nbsp;
+  <a href="https://antigravity.google"><kbd><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/google-antigravity-dark.svg" /><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/google-antigravity.svg" alt="" width="16" valign="middle" /></picture> Google Antigravity</kbd></a> &nbsp;
+  <a href="https://kiro.dev/cli/"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/kiro.svg" alt="" width="16" valign="middle" /> Kiro CLI</kbd></a> &nbsp;
+  <a href="https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/agents/zcode.md"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/zcode.svg" alt="" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
+  <a href="https://docs.trae.cn/cli_about-trae-code-cli-2"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/trae.svg" alt="" width="16" valign="middle" /> TRAE CLI</kbd></a> &nbsp;
+  <a href="https://commandcode.ai"><kbd><img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/agents/command-code.svg" alt="" width="16" valign="middle" /> Command Code</kbd></a> &nbsp;
   <a href="https://docs.codeg.app/guide/custom-agents"><kbd>+ any ACP agent</kbd></a>
 </p>
 
@@ -283,8 +283,8 @@ Compose, prebuilt binaries, source builds, and in-place updates are covered in [
 - **WeChat** — scan the QR code to join our group for discussions, feedback, and updates:
 
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/images/weixin-dark.jpg" />
-    <img src="https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/docs/images/weixin-light.jpg" alt="WeChat" width="200" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/weixin-dark.jpg" />
+    <img src="https://raw.githubusercontent.com/spacering-net/codeg/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/docs/images/weixin-light.jpg" alt="WeChat" width="200" />
   </picture>
 
 - **Issues** — found a bug or missing a feature? [Open an issue](https://github.com/spacering-net/codeg/issues).
@@ -321,4 +321,4 @@ Issues and pull requests are welcome. To build Codeg yourself, start with [Devel
 
 ## 📜 License
 
-Apache-2.0. See [LICENSE](https://github.com/spacering-net/codeg/blob/e154b29144a50955b8b1ca40c753000c8298b866/LICENSE).
+Apache-2.0. See [LICENSE](https://github.com/spacering-net/codeg/blob/c38fc4d0e21dc0db7d9dd5ce62767d693f2984b3/LICENSE).

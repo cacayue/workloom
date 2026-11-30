@@ -3,12 +3,12 @@
 把编码 Agent 变成虚拟工程团队的角色化工作流。
 
 - 上游：https://github.com/garrytan/gstack
-- 参考提交：`0b7af8acfd2756e4ad99b6080c93844f88943c8f`
-- 采集日期：2026-11-29
+- 参考提交：`ae232adab4add38f7f0cfc66c9266417957c939f`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-skills/gstack/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/garrytan/gstack/blob/0b7af8acfd2756e4ad99b6080c93844f88943c8f/README.md)。
+- 原文：[README.md](https://github.com/garrytan/gstack/blob/ae232adab4add38f7f0cfc66c9266417957c939f/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)、[NOTICE.md](upstream-NOTICE.md)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/garrytan/gstack.git "Reference/agent-skills/gstack"
-git -C "Reference/agent-skills/gstack" checkout --detach 0b7af8acfd2756e4ad99b6080c93844f88943c8f
+git -C "Reference/agent-skills/gstack" checkout --detach ae232adab4add38f7f0cfc66c9266417957c939f
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

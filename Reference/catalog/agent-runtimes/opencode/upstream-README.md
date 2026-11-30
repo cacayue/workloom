@@ -1,9 +1,9 @@
 <p align="center">
   <a href="https://opencode.ai">
     <picture>
-      <source srcset="https://github.com/anomalyco/opencode/raw/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/.github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset="https://github.com/anomalyco/opencode/raw/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/.github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/.github/assets/logo-ornate-light.svg" alt="OpenCode logo">
+      <source srcset="https://raw.githubusercontent.com/anomalyco/opencode/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/.github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
+      <source srcset="https://raw.githubusercontent.com/anomalyco/opencode/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/.github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
+      <img src="https://raw.githubusercontent.com/anomalyco/opencode/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/.github/assets/logo-ornate-light.svg" alt="OpenCode logo">
     </picture>
   </a>
 </p>
@@ -15,31 +15,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.md">English</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.zh.md">简体中文</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.zht.md">繁體中文</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.ko.md">한국어</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.de.md">Deutsch</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.es.md">Español</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.fr.md">Français</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.it.md">Italiano</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.da.md">Dansk</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.ja.md">日本語</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.pl.md">Polski</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.ru.md">Русский</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.bs.md">Bosanski</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.ar.md">العربية</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.no.md">Norsk</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.br.md">Português (Brasil)</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.th.md">ไทย</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.tr.md">Türkçe</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.uk.md">Українська</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.bn.md">বাংলা</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.gr.md">Ελληνικά</a> |
-  <a href="https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.vi.md">Tiếng Việt</a>
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.md">English</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.zh.md">简体中文</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.zht.md">繁體中文</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.ko.md">한국어</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.de.md">Deutsch</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.es.md">Español</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.fr.md">Français</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.it.md">Italiano</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.da.md">Dansk</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.ja.md">日本語</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.pl.md">Polski</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.ru.md">Русский</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.bs.md">Bosanski</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.ar.md">العربية</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.no.md">Norsk</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.br.md">Português (Brasil)</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.th.md">ไทย</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.tr.md">Türkçe</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.uk.md">Українська</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.bn.md">বাংলা</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.gr.md">Ελληνικά</a> |
+  <a href="https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.vi.md">Tiếng Việt</a>
 </p>
 
-[![OpenCode Terminal UI](https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+[![OpenCode Terminal UI](https://raw.githubusercontent.com/anomalyco/opencode/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
 
 ---
 
@@ -102,7 +102,7 @@ OpenCode 内置两种 Agent，可用 `Tab` 键快速切换：
 
 ### 参与贡献
 
-如有兴趣贡献代码，请在提交 PR 前阅读 [贡献指南 (Contributing Docs)](https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/CONTRIBUTING.md)。
+如有兴趣贡献代码，请在提交 PR 前阅读 [贡献指南 (Contributing Docs)](https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/CONTRIBUTING.md)。
 
 ### 基于 OpenCode 进行开发
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://usemagpie.ai/zh/"><img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/icon-256.png" width="112" alt="magpie"></a>
+<a href="https://usemagpie.ai/zh/"><img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/icon-256.png" width="112" alt="magpie"></a>
 
 # magpie
 
@@ -10,24 +10,24 @@
 买过的套餐加进 magpie 一次，所有 Agent 都能用。<br>
 套餐不再绑死在买它的那个 Agent 上，一个用完了，下一个自动接上。
 
-[![Release](https://img.shields.io/github/v/release/yetone/magpie-releases?label=release&color=111111)](https://github.com/yetone/magpie-releases/releases/latest) [![Stars](https://img.shields.io/github/stars/yetone/magpie?style=flat&color=111111)](https://github.com/yetone/magpie/stargazers) [![Discord](https://img.shields.io/badge/Discord-加入社区-5865F2?logo=discord&logoColor=white)](https://discord.gg/vGSnD3ZKQF) [![License](https://img.shields.io/badge/license-MIT-111111)](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/LICENSE)<br>
+[![Release](https://img.shields.io/github/v/release/yetone/magpie-releases?label=release&color=111111)](https://github.com/yetone/magpie-releases/releases/latest) [![Stars](https://img.shields.io/github/stars/yetone/magpie?style=flat&color=111111)](https://github.com/yetone/magpie/stargazers) [![Discord](https://img.shields.io/badge/Discord-加入社区-5865F2?logo=discord&logoColor=white)](https://discord.gg/vGSnD3ZKQF) [![License](https://img.shields.io/badge/license-MIT-111111)](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/LICENSE)<br>
 ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows-0078D4?logo=windows&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Termux](https://img.shields.io/badge/Termux-000000?logo=android&logoColor=white)
 
 Thanks to [Kimi](https://usemagpie.ai/go/kimi-cn/readme) for supporting magpie and the open source community.
 
 <sub>赞助商</sub>
 
-<a href="https://usemagpie.ai/go/wandapi/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-wandapi-cn-dark.svg"><img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-wandapi-cn.svg" width="200" height="50" alt="WandAPI"></picture></a>&emsp;&emsp;<a href="https://usemagpie.ai/go/aigocode/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-aigocode-readme-dark.png"><img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-aigocode-readme.png" width="200" height="50" alt="AIGoCode"></picture></a><br>
-<a href="https://usemagpie.ai/go/modelgo/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-modelgo-dark.svg"><img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-modelgo.svg" width="200" height="50" alt="ModelGo"></picture></a>&emsp;&emsp;<a href="https://usemagpie.ai/go/x6ai/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-x6ai-dark.svg"><img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-x6ai.svg" width="200" height="50" alt="x6.ai"></picture></a><br>
-<a href="https://usemagpie.ai/go/ccodes/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-ccodes-dark.png"><img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/sponsor-ccodes.png" width="200" height="50" alt="Ccode-AI"></picture></a>
+<a href="https://usemagpie.ai/go/wandapi/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-wandapi-cn-dark.svg"><img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-wandapi-cn.svg" width="200" height="50" alt="WandAPI"></picture></a>&emsp;&emsp;<a href="https://usemagpie.ai/go/aigocode/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-aigocode-readme-dark.png"><img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-aigocode-readme.png" width="200" height="50" alt="AIGoCode"></picture></a><br>
+<a href="https://usemagpie.ai/go/modelgo/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-modelgo-dark.svg"><img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-modelgo.svg" width="200" height="50" alt="ModelGo"></picture></a>&emsp;&emsp;<a href="https://usemagpie.ai/go/x6ai/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-x6ai-dark.svg"><img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-x6ai.svg" width="200" height="50" alt="x6.ai"></picture></a><br>
+<a href="https://usemagpie.ai/go/ccodes/readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-ccodes-dark.png"><img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/sponsor-ccodes.png" width="200" height="50" alt="Ccode-AI"></picture></a>
 
-**[下载](https://usemagpie.ai/zh/)** &nbsp;·&nbsp; **[文档](https://usemagpie.ai/docs/zh/start)** &nbsp;·&nbsp; **[完整参考（英文）](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/docs/reference.md)** &nbsp;·&nbsp; **[插件](https://github.com/magpie-community/plugins)** &nbsp;·&nbsp; **[Discord](https://discord.gg/vGSnD3ZKQF)** &nbsp;·&nbsp; [English](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/README.md) · **简体中文**
+**[下载](https://usemagpie.ai/zh/)** &nbsp;·&nbsp; **[文档](https://usemagpie.ai/docs/zh/start)** &nbsp;·&nbsp; **[完整参考（英文）](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/docs/reference.md)** &nbsp;·&nbsp; **[插件](https://github.com/magpie-community/plugins)** &nbsp;·&nbsp; **[Discord](https://discord.gg/vGSnD3ZKQF)** &nbsp;·&nbsp; [English](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/README.md) · **简体中文**
 
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/agents-zh-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/agents-zh-light.png" width="900" alt="magpie 的 Agents 页：Claude Code 用 Kimi K3，Codex 用 DeepSeek V4 Pro，Gemini CLI 用 GLM-5.3，都在一个列表里选">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/agents-zh-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/agents-zh-light.png" width="900" alt="magpie 的 Agents 页：Claude Code 用 Kimi K3，Codex 用 DeepSeek V4 Pro，Gemini CLI 用 GLM-5.3，都在一个列表里选">
 </picture>
 
 </div>
@@ -88,7 +88,7 @@ Claude Code · Claude Desktop · Claude Science · Codex · Gemini CLI · Antigr
 </td></tr>
 </table>
 
-magpie 只显示你电脑上装了的 Agent；部分 Agent 的配置说明见[参考文档](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/docs/reference.md#notes-on-some-agents)（英文）。其他任何能填 base URL 的工具也都能用这个网关：
+magpie 只显示你电脑上装了的 Agent；部分 Agent 的配置说明见[参考文档](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/docs/reference.md#notes-on-some-agents)（英文）。其他任何能填 base URL 的工具也都能用这个网关：
 
 ```sh
 export OPENAI_BASE_URL=http://127.0.0.1:3425/v1     OPENAI_API_KEY=magpie
@@ -101,8 +101,8 @@ export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3425 GEMINI_API_KEY=magpie
 `127.0.0.1:3425` 上的网关同时支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 和 Gemini，并在它们之间互相转换，流式输出、工具调用和推理都支持。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/architecture-zh-dark.svg">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/architecture-zh.svg" alt="magpie 的整体结构：你的 Agent 把请求发到 127.0.0.1:3425 上的 magpie 网关，经路由组和插件，再发往你的 API key、订阅和本地模型。">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/architecture-zh-dark.svg">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/architecture-zh.svg" alt="magpie 的整体结构：你的 Agent 把请求发到 127.0.0.1:3425 上的 magpie 网关，经路由组和插件，再发往你的 API key、订阅和本地模型。">
 </picture>
 
 
@@ -116,14 +116,14 @@ export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3425 GEMINI_API_KEY=magpie
 <tr>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/panel-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/panel-light.png" alt="菜单栏面板">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/panel-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/panel-light.png" alt="菜单栏面板">
 </picture>
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/picker-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/picker-light.png" alt="模型选择器">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/picker-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/picker-light.png" alt="模型选择器">
 </picture>
 </td>
 </tr>
@@ -134,8 +134,8 @@ export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3425 GEMINI_API_KEY=magpie
 Agent 会把读到的东西放进提示词：一个 `.env`、一份配置、一段带 token 的日志。打开脱敏后，请求离开电脑前，magpie 在本地把这些值换成占位符，回复里再换回来。Agent 和你的文件里始终是真值，厂商一个也看不到。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/masking-zh-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/masking-zh-light.png" width="900" alt="观测 › 脱敏：7 天里没让厂商看到的 5,812 处，从 Claude Code 和 Codex 经 magpie 流向 OpenAI、Kimi 和 DeepSeek，以及每个请求遮掉的值">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/masking-zh-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/masking-zh-light.png" width="900" alt="观测 › 脱敏：7 天里没让厂商看到的 5,812 处，从 Claude Code 和 Codex 经 magpie 流向 OpenAI、Kimi 和 DeepSeek，以及每个请求遮掉的值">
 </picture>
 
 | | |
@@ -158,8 +158,8 @@ Agent 会把读到的东西放进提示词：一个 `.env`、一份配置、一�
 **导入**能读取你在 CC Switch、Claude Code、Codex 和 Alma 里配置的 provider。[**「添加到 magpie」链接**](https://usemagpie.ai/docs/zh/import)让 provider 网站一键把配置交给 magpie。每个 key 和每个账号都可以走自己的代理。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/add-zh-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/add-zh-light.png" width="900" alt="添加 provider：可登录的订阅、厂商、中转站和本地服务">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/add-zh-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/add-zh-light.png" width="900" alt="添加 provider：可登录的订阅、厂商、中转站和本地服务">
 </picture>
 
 ### 订阅
@@ -188,22 +188,22 @@ Agent 会把读到的东西放进提示词：一个 `.env`、一份配置、一�
 只要厂商的提示词缓存还值得保留，**对话就留在回答它的那个账号上**。路由组可以嵌套。[**意图路由**](https://usemagpie.ai/docs/zh/intent)由你选的一个小模型读每一轮新消息，写测试交给强模型，简单问题交给便宜的模型。路由页实时展示每一次决策。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/routing-zh-dark.png">
-  <img width="760" src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/routing-zh-light.png" alt="路由页：四个 Agent 经过 magpie 连到七个 provider，实时显示">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/routing-zh-dark.png">
+  <img width="760" src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/routing-zh-light.png" alt="路由页：四个 Agent 经过 magpie 连到七个 provider，实时显示">
 </picture>
 
 <table>
 <tr>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/intent-trace-zh-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/intent-trace-zh-light.png" alt="一轮意图路由，逐步解释">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/intent-trace-zh-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/intent-trace-zh-light.png" alt="一轮意图路由，逐步解释">
 </picture>
 </td>
 <td width="50%">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/nested-routing-zh-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/nested-routing-zh-light.png" alt="路由组里套路由组">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/nested-routing-zh-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/nested-routing-zh-light.png" alt="路由组里套路由组">
 </picture>
 </td>
 </tr>
@@ -252,8 +252,8 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 ### 用量和花费
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/yetone/magpie/raw/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/usage-zh-dark.png">
-  <img src="https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/site/public/img/usage-zh-light.png" width="900" alt="用量页：余额、token、缓存命中率和花费">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/usage-zh-dark.png">
+  <img src="https://raw.githubusercontent.com/yetone/magpie/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/site/public/img/usage-zh-light.png" width="900" alt="用量页：余额、token、缓存命中率和花费">
 </picture>
 
 | | |
@@ -287,7 +287,7 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 | | |
 | :-- | :-- |
 | **[快速上手](https://usemagpie.ai/docs/zh/start)** | 入门导览 |
-| **[完整参考](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/docs/reference.md)**（英文） | 每个 Agent、provider 选项、网关接口、CLI 命令和文件 |
+| **[完整参考](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/docs/reference.md)**（英文） | 每个 Agent、provider 选项、网关接口、CLI 命令和文件 |
 | **[插件](https://usemagpie.ai/docs/zh/plugins)** | 使用插件和编写插件 |
 | **[意图路由](https://usemagpie.ai/docs/zh/intent)** | 按每轮对话的内容选择模型 |
 | **[导入链接](https://usemagpie.ai/docs/zh/import)** | 给 provider 网站用的「添加到 magpie」按钮 |
@@ -296,7 +296,7 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 
 ## 隐私
 
-你的提示词、回复、密钥和账号只发给你用的供应商；打开[隐私脱敏](#隐私脱敏)后，其中的密钥连供应商也收不到。正式版 magpie 每天告诉我们一次它在用：一个随机 ID、版本和系统，以及用了哪些 agent、供应商和模型，只用 magpie 自己的 ID（你自己添加的供应商只记作 `custom`），装了 Discover 里的哪些插件、用了资源库市场里的哪些 MCP 服务器（只用市场 ID）、导入了 usemagpie.ai 上分享的哪些路由组（只用分享 ID），用于显示每个的在用人数，以及添加供应商页和插件页里排在最前的合作伙伴每天被展示、打开和添加的次数、插件页每天被打开的次数（只有次数）。不发送名称、URL、账号、密钥、提示词和用量。可以在 **设置 → 隐私** 里关掉一部分或全部，也可以设 `DO_NOT_TRACK=1`。合作伙伴的官网和获取 Key 链接经 `usemagpie.ai/go/…` 跳转并计一次点击，usemagpie.ai 也统计合作伙伴列表的拉取次数；这是服务器本身看到的，不受设置影响，不记录 ID 和 IP。插件、导入链接和库里的图标经 `usemagpie.ai/api/icon` 获取，图标所在的服务器只看到 Cloudflare 的地址，看不到你的 IP；这台服务器只转发图片，不计数也不记录。你分享的 Artifact 或路由组会发到 usemagpie.ai，之后的每个版本也会，直到你停止分享；分享的路由组里你自己添加的供应商只记作 `custom`，不含任何密钥。[隐私页](https://usemagpie.ai/docs/zh/privacy)列出了 magpie 自己发出的所有内容，附示例和每个开关；规则见[参考文档](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/docs/reference.md#counting-users)。
+你的提示词、回复、密钥和账号只发给你用的供应商；打开[隐私脱敏](#隐私脱敏)后，其中的密钥连供应商也收不到。正式版 magpie 每天告诉我们一次它在用：一个随机 ID、版本和系统，以及用了哪些 agent、供应商和模型，只用 magpie 自己的 ID（你自己添加的供应商只记作 `custom`），装了 Discover 里的哪些插件、用了资源库市场里的哪些 MCP 服务器（只用市场 ID）、导入了 usemagpie.ai 上分享的哪些路由组（只用分享 ID），用于显示每个的在用人数，以及添加供应商页和插件页里排在最前的合作伙伴每天被展示、打开和添加的次数、插件页每天被打开的次数（只有次数）。不发送名称、URL、账号、密钥、提示词和用量。可以在 **设置 → 隐私** 里关掉一部分或全部，也可以设 `DO_NOT_TRACK=1`。合作伙伴的官网和获取 Key 链接经 `usemagpie.ai/go/…` 跳转并计一次点击，usemagpie.ai 也统计合作伙伴列表的拉取次数；这是服务器本身看到的，不受设置影响，不记录 ID 和 IP。插件、导入链接和库里的图标经 `usemagpie.ai/api/icon` 获取，图标所在的服务器只看到 Cloudflare 的地址，看不到你的 IP；这台服务器只转发图片，不计数也不记录。你分享的 Artifact 或路由组会发到 usemagpie.ai，之后的每个版本也会，直到你停止分享；分享的路由组里你自己添加的供应商只记作 `custom`，不含任何密钥。[隐私页](https://usemagpie.ai/docs/zh/privacy)列出了 magpie 自己发出的所有内容，附示例和每个开关；规则见[参考文档](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/docs/reference.md#counting-users)。
 
 ## 社区
 
@@ -315,6 +315,6 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 
 ## 许可证
 
-[MIT](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/LICENSE)
+[MIT](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/LICENSE)
 
 magpie 与 [Apache Magpie](https://magpie.apache.org) 及 [Apache 软件基金会](https://apache.org)没有隶属关系。

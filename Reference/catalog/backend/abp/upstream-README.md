@@ -22,7 +22,7 @@ ABP bridges the gap between ASP.NET Core and real-world business application req
 
 The following diagram contains the core components of the **ABP Platform** and shows how ABP sits between **ASP.NET Core** and **Your Application**:
 
-![abp-overall-diagram](https://github.com/abpframework/abp/blob/4c9fce62628d80902bab69f7ab41c0495d327cf9/docs/en/images/abp-overall-diagram.png)
+![abp-overall-diagram](https://raw.githubusercontent.com/abpframework/abp/37c34baba37b03ed85755b64427595bb8a93c514/docs/en/images/abp-overall-diagram.png)
 
 ### Architecture
 
@@ -83,7 +83,7 @@ It is well integrated to the ABP Framework and aims to provide a comfortable dev
 
 This book will help you to gain a complete understanding of the ABP Framework and modern web application development techniques. It is written by the creator and team lead of the ABP Framework. You can buy from [Amazon](https://www.amazon.com/gp/product/B097Z2DM8Q) or [Packt Publishing](https://www.packtpub.com/product/mastering-abp-framework/9781801079242). Find further info about the book at [abp.io/books/mastering-abp-framework](https://abp.io/books/mastering-abp-framework).
 
-![book-mastering-abp-framework](https://github.com/abpframework/abp/blob/4c9fce62628d80902bab69f7ab41c0495d327cf9/docs/en/images/book-mastering-abp-framework.png)
+![book-mastering-abp-framework](https://raw.githubusercontent.com/abpframework/abp/37c34baba37b03ed85755b64427595bb8a93c514/docs/en/images/book-mastering-abp-framework.png)
 
 
 

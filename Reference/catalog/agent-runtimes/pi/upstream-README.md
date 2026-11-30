@@ -8,17 +8,17 @@
   <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"><img alt="npm" src="https://img.shields.io/npm/v/@earendil-works/pi-coding-agent?style=flat-square" /></a>
 </p>
 
-> New issues and PRs from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. See [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/CONTRIBUTING.md).
+> New issues and PRs from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. See [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/CONTRIBUTING.md).
 
 # Pi
 
 Pi is a minimal, extensible agent harness that you can make your own.
 
-Adapt Pi to your workflows, not the other way around. Customize Pi with [extensions](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/extensions.md), [skills](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/skills.md), [prompt templates](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/prompt-templates.md), and [themes](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/themes.md). Bundle them as [Pi packages](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/packages.md) and share via npm or git.
+Adapt Pi to your workflows, not the other way around. Customize Pi with [extensions](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/extensions.md), [skills](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/skills.md), [prompt templates](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/prompt-templates.md), and [themes](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/themes.md). Bundle them as [Pi packages](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/packages.md) and share via npm or git.
 
 Pi ships with powerful defaults but skips features like sub-agents and plan mode. Ask Pi to build what you want, or install a package that does it your way.
 
-Use Pi [interactively](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/usage.md), automate it in [print or JSON mode](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/cli.md), control it over [RPC](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/rpc.md), or build apps with the [Pi TypeScript SDK](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/sdk.md). See [OpenClaw](https://github.com/OpenClaw/OpenClaw) for a real-world integration.
+Use Pi [interactively](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/usage.md), automate it in [print or JSON mode](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/cli.md), control it over [RPC](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/rpc.md), or build apps with the [Pi TypeScript SDK](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/sdk.md). See [OpenClaw](https://github.com/OpenClaw/OpenClaw) for a real-world integration.
 
 ## Getting started
 
@@ -75,13 +75,13 @@ This monorepo contains the Pi CLI and its supporting libraries.
 
 | Package | Description |
 |---------|-------------|
-| **[@earendil-works/chord](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/chord)** | Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients |
-| **[@earendil-works/pi-telemetry](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/telemetry)** | Vendor-neutral telemetry contracts, reference adapter, conformance tests, and typed schemas |
-| **[@earendil-works/pi-ai](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@earendil-works/pi-durable](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/durable)** | Durable conversation, task, and document runtime |
-| **[@earendil-works/pi-agent-core](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/agent)** | Agent runtime with tool calling and state management |
-| **[@earendil-works/pi-coding-agent](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent)** | Interactive coding agent CLI |
-| **[@earendil-works/pi-tui](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/tui)** | Terminal UI library with differential rendering |
+| **[@earendil-works/chord](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/chord)** | Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients |
+| **[@earendil-works/pi-telemetry](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/telemetry)** | Vendor-neutral telemetry contracts, reference adapter, conformance tests, and typed schemas |
+| **[@earendil-works/pi-ai](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
+| **[@earendil-works/pi-durable](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/durable)** | Durable conversation, task, and document runtime |
+| **[@earendil-works/pi-agent-core](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/agent)** | Agent runtime with tool calling and state management |
+| **[@earendil-works/pi-coding-agent](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent)** | Interactive coding agent CLI |
+| **[@earendil-works/pi-tui](https://github.com/earendil-works/pi/tree/b724007e7fd44d6daee0571443ebded8224b042a/packages/tui)** | Terminal UI library with differential rendering |
 
 For Slack/chat automation and workflows see [earendil-works/pi-chat](https://github.com/earendil-works/pi-chat).
 
@@ -89,7 +89,7 @@ For Slack/chat automation and workflows see [earendil-works/pi-chat](https://git
 
 Pi does not include a built-in permission system for restricting filesystem, process, network, or credential access. By default, it runs with the permissions of the user and process that launched it.
 
-If you need stronger boundaries, containerize or sandbox Pi. See [packages/coding-agent/docs/containerization.md](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/containerization.md) for three patterns:
+If you need stronger boundaries, containerize or sandbox Pi. See [packages/coding-agent/docs/containerization.md](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/containerization.md) for three patterns:
 
 - **Gondolin extension**: keep `pi` and provider auth on the host while routing built-in tools and `!` commands into a local Linux micro-VM.
 - **Plain Docker**: run the whole `pi` process in a local container for simple isolation.
@@ -97,7 +97,7 @@ If you need stronger boundaries, containerize or sandbox Pi. See [packages/codin
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi).
+See [CONTRIBUTING.md](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi).
 
 ## Development
 
@@ -202,5 +202,5 @@ MIT
 <p align="center">
   <a href="https://pi.dev">pi.dev</a> domain graciously donated by
   <br /><br />
-  <a href="https://exe.dev"><img src="https://github.com/earendil-works/pi/blob/b9aae35961ad04dac4eba04fd64e66678efe9d12/packages/coding-agent/docs/images/exy.png" alt="Exy mascot" width="48" /><br />exe.dev</a>
+  <a href="https://exe.dev"><img src="https://raw.githubusercontent.com/earendil-works/pi/b724007e7fd44d6daee0571443ebded8224b042a/packages/coding-agent/docs/images/exy.png" alt="Exy mascot" width="48" /><br />exe.dev</a>
 </p>

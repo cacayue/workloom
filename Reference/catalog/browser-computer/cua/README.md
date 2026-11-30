@@ -3,12 +3,12 @@
 为 Agent 提供完整桌面与计算机操作能力的工具集。
 
 - 上游：https://github.com/trycua/cua
-- 参考提交：`5328bc4d5c9f2cb393256fb13799453aabae1c51`
-- 采集日期：2026-11-29
+- 参考提交：`d96a8caa6ef06502394b703d8f2ee263bdf4e42d`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/browser-computer/cua/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/trycua/cua/blob/5328bc4d5c9f2cb393256fb13799453aabae1c51/README.md)。
+- 原文：[README.md](https://github.com/trycua/cua/blob/d96a8caa6ef06502394b703d8f2ee263bdf4e42d/README.md)。
 - 许可：[LICENSE.md](upstream-LICENSE.md)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/trycua/cua.git "Reference/browser-computer/cua"
-git -C "Reference/browser-computer/cua" checkout --detach 5328bc4d5c9f2cb393256fb13799453aabae1c51
+git -C "Reference/browser-computer/cua" checkout --detach d96a8caa6ef06502394b703d8f2ee263bdf4e42d
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

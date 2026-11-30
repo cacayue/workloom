@@ -83,7 +83,7 @@ A full‑stack framework built on Router, designed for server rendering, streami
 - We welcome issues and pull requests!
 - Participate in [GitHub discussions](https://github.com/TanStack/router/discussions)
 - Chat with the community on [Discord](https://discord.com/invite/WrRKjPJ)
-- See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup instructions
+- See [CONTRIBUTING.md](https://github.com/TanStack/router/blob/a47dc36d03103e3868b97005bab0905c993875ab/CONTRIBUTING.md) for setup instructions
 
 ## Partners
 
@@ -169,7 +169,7 @@ A full‑stack framework built on Router, designed for server rendering, streami
 </table>
 
 <div align="center">
-<img src="./media/partner_logo.svg" alt="Router & you?" height="65">
+<img src="https://raw.githubusercontent.com/TanStack/router/a47dc36d03103e3868b97005bab0905c993875ab/media/partner_logo.svg" alt="Router & you?" height="65">
 <p>
 We're looking for TanStack Router & Start Partners to join our mission! Partner with us to push the boundaries of TanStack Router & Start and build amazing things together.
 </p>

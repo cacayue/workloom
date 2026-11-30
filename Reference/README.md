@@ -1,15 +1,15 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 79 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 83 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-11-29。
+更新日期：2026-11-30。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时与客户端 | [`agent-runtimes/`](agent-runtimes/) | 10 | 运行、编排、接入编码 Agent 的宿主程序与客户端 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 32 | Agent 技能及其按需查阅的上游工程资料 |
+| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 13 | 编码 Agent 的宿主、客户端与桌面交互参考 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 33 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 9 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 6 | 设计工具、设计系统与前端审美约束 |
@@ -30,9 +30,9 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时与客户端（10）
+## Agent 运行时、客户端与桌面应用（13）
 
-运行、编排、接入编码 Agent 的宿主程序与客户端。
+包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。
 
 | 项目目录 | 描述 | GitHub | 说明 | 规则 |
 | --- | --- | --- | --- | --- |
@@ -46,8 +46,11 @@
 | [t3code](agent-runtimes/t3code/) | 在本机运行编码 Agent 的统一界面，可跨设备审批 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | [参考说明](catalog/agent-runtimes/t3code/README.md) | [AGENTS.md](agent-runtimes/t3code/AGENTS.md) |
 | [dsh-superagent-prototype](agent-runtimes/dsh-superagent-prototype/) | 面向单个 GitHub 仓库、基于 DeepSeek Harness 的主动编码研究原型 | [deepseek-ai/dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) | [参考说明](catalog/agent-runtimes/dsh-superagent-prototype/README.md) | — |
 | [multica](agent-runtimes/multica/) | 通过看板向编码 Agent 分派任务并跟踪执行的协作工作区 | [multica-ai/multica](https://github.com/multica-ai/multica) | [参考说明](catalog/agent-runtimes/multica/README.md) | [AGENTS.md](agent-runtimes/multica/AGENTS.md) |
+| [paseo](agent-runtimes/paseo/) | 从移动端或浏览器远程查看、控制本地编码 Agent | [getpaseo/paseo](https://github.com/getpaseo/paseo) | [参考说明](catalog/agent-runtimes/paseo/README.md) | [AGENTS.md](agent-runtimes/paseo/AGENTS.md) |
+| [Arke](agent-runtimes/Arke/) | 使用 Rust 和 GPU 渲染的 Windows 文件管理器 | [Koimsurai/Arke](https://github.com/Koimsurai/Arke) | [参考说明](catalog/agent-runtimes/Arke/README.md) | — |
+| [opencode-rune](agent-runtimes/opencode-rune/) | 用 Rust 和 Rune GPU 引擎重写的跨平台 OpenCode 桌面客户端 | [anomalyco/opencode-rune](https://github.com/anomalyco/opencode-rune) | [参考说明](catalog/agent-runtimes/opencode-rune/README.md) | [AGENTS.md](agent-runtimes/opencode-rune/AGENTS.md) |
 
-## 编码技能与方法论（32）
+## 编码技能与方法论（33）
 
 Agent 技能及其按需查阅的上游工程资料。
 
@@ -85,6 +88,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [react-docs](agent-skills/react-docs/) | React 官方文档与交互范例 | [reactjs/react.dev](https://github.com/reactjs/react.dev) | [参考说明](catalog/agent-skills/react-docs/README.md) | — |
 | [modern-web-guidance-src](agent-skills/modern-web-guidance-src/) | 现代 Web 平台指南的生成与维护来源 | [GoogleChrome/modern-web-guidance-src](https://github.com/GoogleChrome/modern-web-guidance-src) | [参考说明](catalog/agent-skills/modern-web-guidance-src/README.md) | [AGENTS.md](agent-skills/modern-web-guidance-src/AGENTS.md) |
 | [pstack](agent-skills/pstack/) | Cursor pstack 工程技能与工作流的独立镜像 | [backnotprop/pstack](https://github.com/backnotprop/pstack) | [参考说明](catalog/agent-skills/pstack/README.md) | — |
+| [stitch-skills](agent-skills/stitch-skills/) | 面向 Google Stitch 的 Agent 技能与插件集合 | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | [参考说明](catalog/agent-skills/stitch-skills/README.md) | — |
 
 ## 记忆与知识管理（9）
 

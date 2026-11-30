@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://t3.codes">
-    <img src="https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
+    <img src="https://raw.githubusercontent.com/pingdotgg/t3code/66cc44d75b95b76933443b6864054a5354d52c27/assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
   </a>
 </p>
 
@@ -13,26 +13,26 @@
   <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
   <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
   <a href="https://app.t3.codes">Web</a> ·
-  <a href="https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/README.md">Docs</a> ·
+  <a href="https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/README.md">Docs</a> ·
   <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
 </p>
 
 <p align="center">
   <a href="https://t3.codes">
-    <img src="https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
+    <img src="https://raw.githubusercontent.com/pingdotgg/t3code/66cc44d75b95b76933443b6864054a5354d52c27/.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
   </a>
 </p>
 
 T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
 
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
 
 ## What you get
 
 - **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
 - **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
 - **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/remote-access.md).
+- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/remote-access.md).
 - **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
 - **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
 - **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
@@ -69,13 +69,13 @@ To try it once without an install, run `npx t3@latest`.
 
 ### Phone
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/remote-access.md) to connect it to your computer.
+Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/remote-access.md) to connect it to your computer.
 
 ### Sign in to an agent
 
 T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
 
-[Provider setup](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
+[Provider setup](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
 
 ## "Wait, what are you selling me?"
 
@@ -85,27 +85,27 @@ We wanted something performant, remote-ready, and truly open. If we ever go the 
 
 ## Documentation
 
-- [Install and first run](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/install.md)
-- [Remote access from a phone or another machine](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/remote-access.md)
-- [Permission modes](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/permission-modes.md)
-- [Source control](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/source-control.md)
-- [Connect outside agents over MCP](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/outside-agents.md)
-- [FAQ](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/user/faq.md)
+- [Install and first run](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/install.md)
+- [Remote access from a phone or another machine](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/remote-access.md)
+- [Permission modes](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/permission-modes.md)
+- [Source control](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/source-control.md)
+- [Connect outside agents over MCP](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/outside-agents.md)
+- [FAQ](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/user/faq.md)
 
-[All docs](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/README.md) has the full list.
+[All docs](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/README.md) has the full list.
 
 ## Contributing
 
 We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
 
-- Read [CONTRIBUTING.md](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/CONTRIBUTING.md) before you report a bug or open a pull request.
+- Read [CONTRIBUTING.md](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/CONTRIBUTING.md) before you report a bug or open a pull request.
 - Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/operations/00_development.md#first-checkout). The [architecture overview](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/docs/internals/01_architecture.md) explains how it works.
+- Build from source with the [development runbook](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/operations/00_development.md#first-checkout). The [architecture overview](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/docs/internals/01_architecture.md) explains how it works.
 - Get help in [Discord](https://discord.gg/jn4EGJjrvv).
 
 ## License
 
-The source code in this repository is licensed under the [MIT License](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/LICENSE).
+The source code in this repository is licensed under the [MIT License](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/LICENSE).
 
 ## Trademarks and forks
 
@@ -118,4 +118,4 @@ If you fork, redistribute, or build on T3 Code's source code:
 
 Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
 
-See [TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/8ce22420f98324cfa2bafa7d787d95a28e61a282/TRADEMARK.md) for the full trademark and branding policy.
+See [TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/66cc44d75b95b76933443b6864054a5354d52c27/TRADEMARK.md) for the full trademark and branding policy.

@@ -95,9 +95,9 @@ Thanks for checking us out, we appreciate your interest and sincerely hope that 
 | [Create a bug report](https://github.com/toeverything/AFFiNE/issues/new?assignees=&labels=bug%2Cproduct-review&template=BUG-REPORT.yml&title=TITLE) | [Submit a feature request](https://github.com/toeverything/AFFiNE/issues/new?assignees=&labels=feat%2Cproduct-review&template=FEATURE-REQUEST.yml&title=TITLE) | [Check GitHub Discussion](https://github.com/toeverything/AFFiNE/discussions) | [Visit the AFFiNE's Discord](https://affine.pro/redirect/discord) |
 | Something isn't working as expected                                                                                                                 | An idea for a new feature, or improvements                                                                                                                     | Discuss and ask questions                                                     | A place to ask, learn and engage with others                      |
 
-Calling all developers, testers, tech writers and more! Contributions of all types are more than welcome, you can read more in [docs/types-of-contributions.md](https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/docs/types-of-contributions.md). If you are interested in contributing code, read our [docs/CONTRIBUTING.md](https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/docs/CONTRIBUTING.md) and feel free to check out our GitHub issues to show us what you’re made of.
+Calling all developers, testers, tech writers and more! Contributions of all types are more than welcome, you can read more in [docs/types-of-contributions.md](https://github.com/toeverything/AFFiNE/blob/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/docs/types-of-contributions.md). If you are interested in contributing code, read our [docs/CONTRIBUTING.md](https://github.com/toeverything/AFFiNE/blob/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/docs/CONTRIBUTING.md) and feel free to check out our GitHub issues to show us what you’re made of.
 
-**Before you start contributing, please sign our [Contributor License Agreement] — it takes less than a minute with your GitHub account. Pull requests cannot be merged until every committer has signed (the `license/cla` check on your PR). Full text: [CLA.md](https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/.github/CLA.md).**
+**Before you start contributing, please sign our [Contributor License Agreement] — it takes less than a minute with your GitHub account. Pull requests cannot be merged until every committer has signed (the `license/cla` check on your PR). Full text: [CLA.md](https://github.com/toeverything/AFFiNE/blob/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/.github/CLA.md).**
 
 For **bug reports**, **feature requests** and other **suggestions** you can also [create a new issue](https://github.com/toeverything/AFFiNE/issues/new/choose) and choose the most appropriate template for your feedback.
 
@@ -142,8 +142,8 @@ Welcome to the AFFiNE blog section! Here, you’ll find the latest insights, tip
 
 | Name                                             |                            |                                                                                                                                         |
 | ------------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| [@affine/component](https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/packages/frontend/component) | AFFiNE Component Resources | ![](https://img.shields.io/codecov/c/github/toeverything/affine?style=flat-square)                                                      |
-| [@toeverything/theme](https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/packages/common/theme)     | AFFiNE theme               | [![](https://img.shields.io/npm/dm/@toeverything/theme?style=flat-square&color=eee)](https://www.npmjs.com/package/@toeverything/theme) |
+| [@affine/component](https://github.com/toeverything/AFFiNE/tree/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/packages/frontend/component) | AFFiNE Component Resources | ![](https://img.shields.io/codecov/c/github/toeverything/affine?style=flat-square)                                                      |
+| [@toeverything/theme](https://github.com/toeverything/AFFiNE/tree/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/packages/common/theme)     | AFFiNE theme               | [![](https://img.shields.io/npm/dm/@toeverything/theme?style=flat-square&color=eee)](https://www.npmjs.com/package/@toeverything/theme) |
 
 ## Upstreams
 
@@ -198,7 +198,7 @@ See [BUILDING.md] for instructions on how to build AFFiNE from source code.
 ## Contributing
 
 We welcome contributions from everyone.
-See [docs/contributing/tutorial.md](https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/docs/contributing/tutorial.md) for details.
+See [docs/contributing/tutorial.md](https://github.com/toeverything/AFFiNE/blob/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/docs/contributing/tutorial.md) for details.
 
 ## License
 
@@ -211,10 +211,10 @@ See [docs/contributing/tutorial.md](https://github.com/toeverything/AFFiNE/blob/
 See [LICENSE] for details.
 
 [all-contributors-badge]: https://img.shields.io/github/contributors/toeverything/AFFiNE
-[license]: https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/LICENSE
-[building.md]: https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/docs/BUILDING.md
+[license]: https://github.com/toeverything/AFFiNE/blob/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/LICENSE
+[building.md]: https://github.com/toeverything/AFFiNE/blob/0cb3eca05f519f4c7f5b19aa4637cef0c9a7ed4b/docs/BUILDING.md
 [update page]: https://affine.pro/blog?tag=Release%20Note
-[jobs available]: https://github.com/toeverything/AFFiNE/blob/5488caab6c905b51ec237d8b0b1e0722fac5bbb1/docs/jobs.md
+[jobs available]: ./docs/jobs.md
 [latest packages]: https://github.com/toeverything/AFFiNE/pkgs/container/affine-self-hosted
 [contributor license agreement]: https://cla-assistant.io/toeverything/AFFiNE
 [stars-icon]: https://img.shields.io/github/stars/toeverything/AFFiNE.svg?style=flat&logo=github&colorB=red&label=stars

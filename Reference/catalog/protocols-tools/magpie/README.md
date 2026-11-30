@@ -3,13 +3,13 @@
 菜单栏工具，为所有 Agent 统一模型网关与账号切换。
 
 - 上游：https://github.com/yetone/magpie
-- 参考提交：`3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740`
-- 采集日期：2026-11-29
+- 参考提交：`f0d3f973a1cfbcf3e66daa72af5811c1282d5dae`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/protocols-tools/magpie/`
 - README 来源：`README.zh-CN.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.zh-CN.md](https://github.com/yetone/magpie/blob/3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740/README.zh-CN.md)。
-- 许可：[LICENSE](upstream-LICENSE)
+- 原文：[README.zh-CN.md](https://github.com/yetone/magpie/blob/f0d3f973a1cfbcf3e66daa72af5811c1282d5dae/README.zh-CN.md)。
+- 许可：[LICENSE](upstream-LICENSE)、[THIRD_PARTY_NOTICES](upstream-THIRD_PARTY_NOTICES)
 
 ## 使用方式
 
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/yetone/magpie.git "Reference/protocols-tools/magpie"
-git -C "Reference/protocols-tools/magpie" checkout --detach 3d0f60ece3fa00d58a1efcb1b7fb2d388a0b4740
+git -C "Reference/protocols-tools/magpie" checkout --detach f0d3f973a1cfbcf3e66daa72af5811c1282d5dae
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

@@ -3,12 +3,12 @@
 开源的终端编码 Agent。
 
 - 上游：https://github.com/anomalyco/opencode
-- 参考提交：`4679fea038c4cd972c27a8b50dc8dcdb5e274aa1`
-- 采集日期：2026-11-29
+- 参考提交：`cf9fcc8b75b3ca70de7214e66cc58ff213953dd4`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-runtimes/opencode/`
 - README 来源：`README.zh.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.zh.md](https://github.com/anomalyco/opencode/blob/4679fea038c4cd972c27a8b50dc8dcdb5e274aa1/README.zh.md)。
+- 原文：[README.zh.md](https://github.com/anomalyco/opencode/blob/cf9fcc8b75b3ca70de7214e66cc58ff213953dd4/README.zh.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/anomalyco/opencode.git "Reference/agent-runtimes/opencode"
-git -C "Reference/agent-runtimes/opencode" checkout --detach 4679fea038c4cd972c27a8b50dc8dcdb5e274aa1
+git -C "Reference/agent-runtimes/opencode" checkout --detach cf9fcc8b75b3ca70de7214e66cc58ff213953dd4
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

@@ -49,7 +49,7 @@ Other ways to run Memos, including Docker Compose, Kubernetes, and a plain binar
 
 ## Upgrading
 
-Releases are tagged `YY.MM.N`, with release candidates as `YY.MM.N-rc.K` and no `v` prefix. The Docker tag `stable` follows stable releases, a month tag such as `26.10` follows the newest stable release of that month, and `canary` follows development builds. Coming from a release before v0.31.0, run [v0.31.0](https://github.com/usememos/memos/releases/tag/v0.31.0) once first; see the [upgrade requirements](https://github.com/usememos/memos/blob/8530a49c7306609165085b7b45d32254b37742e2/store/migration/README.md).
+Releases are tagged `YY.MM.N`, with release candidates as `YY.MM.N-rc.K` and no `v` prefix. The Docker tag `stable` follows stable releases, a month tag such as `26.10` follows the newest stable release of that month, and `canary` follows development builds. Coming from a release before v0.31.0, run [v0.31.0](https://github.com/usememos/memos/releases/tag/v0.31.0) once first; see the [upgrade requirements](https://github.com/usememos/memos/blob/b807aefc53f1ee25c8f155d2a90401524aece4f1/store/migration/README.md).
 
 ## Around Memos
 
@@ -80,4 +80,4 @@ Questions go to the [docs](https://usememos.com/docs), [Discord](https://discord
 
 ## License
 
-Memos is open source under the [MIT License](https://github.com/usememos/memos/blob/8530a49c7306609165085b7b45d32254b37742e2/LICENSE).
+Memos is open source under the [MIT License](https://github.com/usememos/memos/blob/b807aefc53f1ee25c8f155d2a90401524aece4f1/LICENSE).

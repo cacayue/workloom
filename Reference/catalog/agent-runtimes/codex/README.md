@@ -3,12 +3,12 @@
 OpenAI Codex 官方仓库，含 CLI 与 IDE 集成。
 
 - 上游：https://github.com/openai/codex
-- 参考提交：`8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df`
-- 采集日期：2026-11-29
+- 参考提交：`39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-runtimes/codex/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/openai/codex/blob/8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df/README.md)。
+- 原文：[README.md](https://github.com/openai/codex/blob/39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c/README.md)。
 - 许可：[NOTICE](upstream-NOTICE)、[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@ OpenAI Codex 官方仓库，含 CLI 与 IDE 集成。
 
 ```bash
 git clone -- https://github.com/openai/codex.git "Reference/agent-runtimes/codex"
-git -C "Reference/agent-runtimes/codex" checkout --detach 8b2a4a40a9fd10b7371ceaaf4d9b3d2cdcdef4df
+git -C "Reference/agent-runtimes/codex" checkout --detach 39e7013b3fe7639f6f64e5dd3c0f9ed16729dc4c
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

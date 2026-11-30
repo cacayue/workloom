@@ -3,12 +3,12 @@
 让编码 Agent 少说少读、节省 token 的提效工具。
 
 - 上游：https://github.com/JuliusBrussee/caveman
-- 参考提交：`e74a11ccdb38b98d15c9f9545787c907dd15f0ab`
-- 采集日期：2026-11-29
+- 参考提交：`41d4d9afb04a62a4ced3285326998b44895493b1`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-runtimes/caveman/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/JuliusBrussee/caveman/blob/e74a11ccdb38b98d15c9f9545787c907dd15f0ab/README.md)。
+- 原文：[README.md](https://github.com/JuliusBrussee/caveman/blob/41d4d9afb04a62a4ced3285326998b44895493b1/README.md)。
 - 许可：[NOTICE](upstream-NOTICE)、[LICENSE-MIT](upstream-LICENSE-MIT)、[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/JuliusBrussee/caveman.git "Reference/agent-runtimes/caveman"
-git -C "Reference/agent-runtimes/caveman" checkout --detach e74a11ccdb38b98d15c9f9545787c907dd15f0ab
+git -C "Reference/agent-runtimes/caveman" checkout --detach 41d4d9afb04a62a4ced3285326998b44895493b1
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。
