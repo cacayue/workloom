@@ -1,54 +1,865 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workloom Logic Studio</title>
-<style>
-*{box-sizing:border-box}body{--bg:#121214;--surface:#17171a;--line:#36363d;--fg:#ececef;--muted:#9e9ea8;--green:#65b68b;--amber:#c88a4b;background:var(--bg);color:var(--fg);font:14px/1.6 system-ui;margin:0;color-scheme:dark}body.light{--bg:#f8f8f7;--surface:white;--line:#d4d4d0;--fg:#18181b;--muted:#52525b;--green:#276a49;--amber:#904e16;color-scheme:light}header,footer,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer,aside,article,section{padding:18px}header{border-bottom:1px solid var(--line)}header strong{margin-right:22px}button,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:5px 9px;cursor:pointer}select option{background:var(--bg)}button:hover,button.on{border-color:var(--green);color:var(--green)}button:disabled{opacity:.4}main{display:grid;grid-template-columns:190px minmax(440px,1fr) minmax(250px,23%);min-height:92vh}aside,article{border-right:1px solid var(--line)}article{background:var(--surface)}small,.meta{color:var(--muted);font:12px/1.6 ui-monospace,monospace}.meta{letter-spacing:.1em}h1{font-size:clamp(20px,2vw,34px);line-height:1.35;margin:.4em 0}h3{margin:24px 0 6px}p{margin:8px 0 16px}aside button{width:100%;text-align:left;margin-top:12px}i{color:var(--amber);font-style:normal}.chip{font:12px/1.6 monospace;padding:4px 8px;background:var(--bg);border-radius:4px}.changed{color:var(--green);animation:pulse .7s}@keyframes pulse{from{background:var(--line)}}svg{width:100%;max-height:55vh;display:block;margin-top:20px;border-block:1px solid var(--line)}svg text{fill:var(--fg);font:12px system-ui}.step{cursor:pointer}.step:hover text{text-decoration:underline}footer{padding:14px 0}input{accent-color:var(--green);max-width:100%}a{color:var(--green);overflow-wrap:anywhere}section{overflow-wrap:anywhere}dl{display:grid;grid-template-columns:auto 1fr;gap:5px}dd{margin:0;text-align:right}#health{margin-left:auto}button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--green)}@media(max-width:950px){main{grid-template-columns:155px 1fr}section{grid-column:2}}@media(max-width:650px){main{display:block}aside{border-bottom:1px solid var(--line)}aside button{width:auto}}
-.proposed{color:var(--amber)}.implemented{color:var(--green)}#filter{max-width:100%}.split{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);margin-top:18px;border-top:1px solid var(--line)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.slot{border-left:2px solid var(--green);padding:8px 14px;background:var(--bg);margin:8px 0}.slot p{margin:3px 0}.radar{max-height:55vh;overflow:auto}.red{color:#da6666}.target{cursor:pointer}.target:focus rect,.target:hover rect{stroke:var(--green)}@media(max-width:740px){.split{display:block}}</style><header><strong>◈　Workloom Logic Studio</strong><nav id="tabs"></nav><small id="health"></small><button id="theme"></button></header><div id="app"></div>
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Workloom Logic Studio</title>
 <script>
-const stories=/*STORIES*/;
-const by=id=>document.getElementById(id),esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),tabs=['核心链路动画','Roadmap 演进','架构依赖边界'];
-const labels={implemented:'IMPLEMENTED（现实现抽查）',proposed:'PROPOSED（设计预审）',partial:'PARTIAL（部分实现）'};
-let tab=0,s=stories[0],bi=0,i=0,filter='all',timer=null,speed=1;
-const refs=s=>s.branches.flatMap(b=>b.steps.flatMap(t=>t.codeRefs)),all=stories.flatMap(refs);
-function button(label,key,n,on=false){return '<button data-'+key+'="'+n+'" class="'+(on?'on':'')+'">'+esc(label)+'</button>'}
-function stop(){clearInterval(timer);timer=null}
-function play(){if(timer)stop();else{if(i===s.branches[bi].steps.length-1)i=0;timer=setInterval(()=>{i++;if(i===s.branches[bi].steps.length-1)stop();draw()},2000/speed)}draw()}
-function seek(n){stop();i=Math.max(0,Math.min(s.branches[bi].steps.length-1,n));draw()}
-const model=/*MODEL*/;
-let stage=Math.max(0,model.stages.findIndex(m=>m.code===model.current)),kernel=false,planned=true,selection='';
-const plans=[['server','M2 · knowledge-index.db / Graphify'],['server','M3 · 插件装配'],['desktop','M4 · 代码画布']];
-const lines=a=>a.map(x=>'<p>'+esc(x)+'</p>').join('');
-function cards(cs){return cs.map(c=>'<div class="slot"><small>'+esc(c.id)+'</small><br><strong>'+esc(c.title??c.id)+'</strong><p>'+esc(!c.issues?.length?'待拆票':c.maturity??(model.done.includes(c.stage)?'里程碑已完成':c.stage===model.current?'里程碑进行中':'已关联 Issue'))+'</p>'+c.stories.map(id=>button(id,'jump',stories.findIndex(v=>v.id===id))).join(' ')+'</div>').join('')}
-function roadmap(){
- const m=model.stages[stage];if(!m)return '<section>暂无体验里程碑</section>';
- const cs=model.caps.filter(c=>c.stage===m.code);
- return '<section><small>G01　/　路线图</small><h1>Roadmap 演进</h1><nav>'+model.stages.map((x,n)=>button(x.code,'stage',n,n===stage)).join('')+'</nav><footer><input id="wave" aria-label="选择里程碑" type="range" min="0" max="'+(model.stages.length-1)+'" value="'+stage+'">'+button(timer?'暂停':'演进播放','evolve',1)+'</footer><div class="split"><article><small>当前波次　'+esc(m.code)+'</small><h2>'+esc(m.title??m.code)+'</h2><p>'+esc(m.goal??'目标待补全')+'</p><b class="red">本阶段不做</b>'+lines(m.nonGoals??[])+[...new Set(cs.map(c=>c.group))].map(g=>'<h3>'+esc(g)+'</h3><div class="grid">'+cards(cs.filter(c=>c.group===g))+'</div>').join('')+'</article><aside><h2>漂移雷达 · '+model.drift.length+'</h2><div class="radar">'+model.drift.map(d=>'<p><small>'+esc(d.source)+'</small><br>'+esc(d.message)+'<br><i>'+esc(d.action)+'</i></p>').join('')+'</div><h3>工程治理</h3>'+cards(model.caps.filter(c=>c.stage==='Governance'))+'</aside></div></section>'
+(function () {
+  var t = 'dark';
+  try {
+    var saved = localStorage.getItem('workloom-theme');
+    if (saved === 'light' || saved === 'dark') t = saved;
+  } catch (e) {}
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="color-scheme"]');
+  if (m) m.setAttribute('content', t);
+})();
+</script>
+<style>
+:root,
+html[data-theme="dark"] {
+  --bg-canvas: #121214;
+  --bg-surface: #17171A;
+  --bg-elevated: #1E1E22;
+  --bg-hover: #26262B;
+  --bg-active: rgba(255, 255, 255, 0.075);
+  --border-hairline: #26262B;
+  --border-strong: #36363D;
+  --text-primary: #ECECEF;
+  --text-secondary: #9E9EA8;
+  --text-muted: #9696A1;
+  --ink-bg: #ECECEF;
+  --ink-hover: #FFFFFF;
+  --ink-fg: #121214;
+  --sage: #65B68B;
+  --sage-soft: rgba(101, 182, 139, 0.12);
+  --amber: #C88A4B;
+  --amber-soft: rgba(200, 138, 75, 0.12);
+  --danger: #E18080;
+  --danger-soft: rgba(225, 128, 128, 0.12);
+  --stale: #A493DC;
+  --stale-soft: rgba(164, 147, 220, 0.12);
+  --blue: #79A0EA;
+  --blue-soft: rgba(121, 160, 234, 0.12);
+  --dot-grid: rgba(255, 255, 255, 0.045);
+  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-function topology(){
- const real=model.nodes.slice(kernel?4:0,kernel?undefined:4),overlay=planned&&!kernel?plans:[],ids=[...real.map(n=>n.id),...overlay.map(p=>p[1])];
- const edges=[...model.edges.filter(e=>ids.includes(e.from)),...overlay.map(([from,to])=>({from,to,status:'proposed'}))];
- const xy=id=>{const n=ids.indexOf(id);return kernel?[[125,45],[350,135],[125,225],[575,225],[350,320]][n]:[[120,50],[530,50],[120,165],[530,165],[365,255],[565,315],[110,315]][n]};
- const edgeKey=e=>e.from+' → '+e.to,chosen=edges.find(e=>edgeKey(e)===selection),id=ids.includes(selection)?selection:ids[0],node=real.find(n=>n.id===id);
- const tone=status=>status==='violation'?'#ef6464':status==='proposed'?'var(--muted)':'var(--green)';
- const chart=edges.map(e=>{const [x,y]=xy(e.from),[u,v]=xy(e.to),dx=u-x,dy=v-y,t=Math.min(89/(Math.abs(dx)||1),18/(Math.abs(dy)||1));return '<g class="target" tabindex="0" role="button" aria-label="'+esc(edgeKey(e))+'" data-pick="'+esc(edgeKey(e))+'"><path d="M'+x+' '+y+' L'+(u-dx*t)+' '+(v-dy*t)+'" stroke="transparent" stroke-width="17"/><path d="M'+x+' '+y+' L'+(u-dx*t)+' '+(v-dy*t)+'" marker-end="url(#tip)" stroke="'+tone(e.status)+'" stroke-width="'+(chosen===e?4:2)+'" stroke-dasharray="'+(e.status==='proposed'?'5 5':'none')+'"/></g>'}).join('')+ids.map(name=>{const [x,y]=xy(name);return '<g class="target" tabindex="0" role="button" data-pick="'+esc(name)+'"><rect x="'+(x-90)+'" y="'+(y-18)+'" width="180" height="36" rx="5" fill="var(--surface)" stroke="'+(name===id&&!chosen?'var(--green)':'var(--line)')+'"/><text x="'+x+'" y="'+(y+4)+'" text-anchor="middle">'+esc(name)+'</text></g>'}).join('');
- const bad=model.edges.filter(e=>e.status==='violation');
- return '<section><small>G02　/　静态依赖</small><h1>架构依赖边界</h1><p>'+bad.length+' 条越界依赖　'+esc(bad.map(edgeKey).join('；'))+'</p><nav>'+button('包级总览','kernel',0,!kernel)+button('Server 内核分层','kernel',1,kernel)+'<label><input type="checkbox" id="plans" '+(planned?'checked':'')+'>显示规划层 PROPOSED</label></nav><div class="split"><article><small>绿实线 · 已实现　　灰虚线 · PROPOSED　　红线 · 越界</small><svg viewBox="0 0 700 365"><defs><marker id="tip" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="var(--muted)"/></marker></defs>'+chart+'</svg></article><aside><small>边界证据</small><h2>'+esc(chosen?edgeKey(chosen):id)+'</h2>'+(!chosen&&!node||chosen?.status==='proposed'?'PROPOSED · 尚未实装':chosen?esc(chosen.status)+' · '+chosen.count+' 次导入 / '+chosen.files.length+' 个文件'+lines(chosen.examples):node.files.length+' 个文件<h3>入口 / 导出模块</h3>'+lines(node.entries.slice(0,4))+'<h3>代表性引用</h3>'+lines(edges.filter(e=>e.from===id||e.to===id).flatMap(e=>e.examples??[]).slice(0,3)))+'<hr>'+esc(model.rule)+'</aside></div></section>'
+html[data-theme="light"] {
+  --bg-canvas: #F8F8F7;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F3F3F2;
+  --bg-hover: #EAEAE8;
+  --bg-active: rgba(24, 24, 27, 0.06);
+  --border-hairline: #E6E6E3;
+  --border-strong: #D4D4D0;
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --text-muted: #64646E;
+  --ink-bg: #18181B;
+  --ink-hover: #27272A;
+  --ink-fg: #FFFFFF;
+  --sage: #276A49;
+  --sage-soft: rgba(39, 106, 73, 0.10);
+  --amber: #904E16;
+  --amber-soft: rgba(144, 78, 22, 0.10);
+  --danger: #AC3333;
+  --danger-soft: rgba(172, 51, 51, 0.10);
+  --stale: #6453A0;
+  --stale-soft: rgba(100, 83, 160, 0.10);
+  --blue: #305FA8;
+  --blue-soft: rgba(48, 95, 168, 0.10);
+  --dot-grid: rgba(24, 24, 27, 0.06);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+a { color: var(--sage); text-decoration: none; overflow-wrap: anywhere; }
+a:hover { text-decoration: underline; }
+button, select, input { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 1.5px solid var(--text-secondary);
+  outline-offset: 1px;
 }
 
-function draw(){
-by('tabs').innerHTML=tabs.map((v,n)=>button(v,'tab',n,n===tab)).join('');
-by('health').textContent=stories.length+' 剧本　● '+all.filter(r=>r.status==='verified').length+' 已核验　'+all.filter(r=>r.status==='broken').length+' 断链';
-by('theme').textContent=document.body.classList.contains('light')?'T3 Light':'Orca Dark';
-if(tab){by('app').innerHTML=tab===1?roadmap():topology();return}
-let list=stories.filter(v=>filter==='all'||filter===v.status);
-let sidebar='<aside><div class="meta">STORY LIBRARY</div><h3>剧本目录</h3><select aria-label="筛选状态" id="filter">'+['all','implemented','partial','proposed'].map(v=>'<option '+(v===filter?'selected':'')+' value="'+v+'">'+(v==='all'?'全部状态':labels[v])+'</option>').join('')+'</select>'+list.map(v=>button((refs(v).some(r=>r.status==='broken')?'🔴 ':v.status==='implemented'&&refs(v).every(r=>r.status==='verified')?'🟢 ':'🟣 ')+v.id+' · '+v.domain+' / '+v.milestone+' · '+labels[v.status],'story',stories.indexOf(v),s===v)).join('')+'</aside>';
-if(!list.length){by('app').innerHTML='<main>'+sidebar+'<article>没有符合条件的剧本</article></main>';return}
-const b=s.branches[bi],t=b.steps[i],states=Object.fromEntries(s.entities.map(e=>[e.id,e.initial]));b.steps.slice(0,i).forEach(p=>Object.assign(states,p.stateChanges));
-const width=720,col=width/s.lanes.length,x=l=>(s.lanes.indexOf(l)+.5)*col,H=55+b.steps.length*58;
-let svg='<svg role="group" aria-label="步骤泳道" viewBox="0 0 720 '+H+'"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8" fill="var(--green)"/></marker></defs>'+s.lanes.map(l=>'<text text-anchor="middle" x="'+x(l)+'" y="24">'+esc(l)+'</text><path stroke="var(--line)" stroke-dasharray="3 6" d="M'+x(l)+' 35V'+H+'"/>').join('');
-svg+=b.steps.map((p,n)=>{const a=x(p.fromLane),z=x(p.toLane),y=68+n*58,d=a===z?'M'+a+' '+y+'q55 -22 0 12':'M'+a+' '+y+'H'+z;return '<g class="step" role="button" tabindex="0" aria-label="'+esc(p.label)+'" data-step="'+n+'"><rect x="0" y="'+(y-24)+'" width="720" height="56" fill="'+(n===i?'var(--green)':'transparent')+'" fill-opacity=".08"/><path d="'+d+'" stroke="'+(n===i?'var(--green)':'var(--muted)')+'" fill="none" marker-end="url(#arrow)"/><text x="'+((a+z)/2)+'" y="'+(y-6)+'" text-anchor="middle">'+(n+1)+' · '+esc(p.label)+'</text>'+(n===i?'<circle r="4" fill="var(--green)"><animateMotion dur="'+(1.6/speed)+'s" repeatCount="indefinite" path="'+d+'"/></circle><text x="12" y="'+(y+20)+'">◇ '+esc(p.guards.join(' · ')+'　/　'+Object.values(p.payload).join(' · '))+'</text>':'')+'</g>'}).join('')+'</svg>';
-by('app').innerHTML='<main>'+sidebar+'<article><small class="meta">TRACE STUDIO　/　'+esc(s.id+'　·　'+s.milestone)+'</small> <span class="chip '+s.status+'">'+labels[s.status]+'</span><h1>'+esc(s.title)+'</h1><p>'+esc(s.reviewQuestion)+'　<i>'+esc(s.invariants.join(' / '))+'</i></p><nav>'+s.branches.map((p,n)=>button(p.title,'branch',n,n===bi)).join('')+'</nav><h3 class="meta">ENTITY STATE</h3><div class="row">'+Object.entries(states).map(([k,v])=>'<span class="chip '+(k in t.stateChanges?'changed':'')+'">'+esc(k+' · '+v+(k in t.stateChanges && v!==t.stateChanges[k]?' → '+t.stateChanges[k]:''))+'</span>').join('')+'</div>'+svg+'<footer>'+button(timer?'暂停':'播放','action','play')+button('重播','action','restart')+button('上一步','action','prev')+button('下一步','action','next')+'<select id="speed" aria-label="播放速度">'+[.5,1,1.5].map(v=>'<option '+(v===speed?'selected':'')+' value="'+v+'">'+v+'x</option>').join('')+'</select><input id="progress" aria-label="步骤" type="range" min="0" max="'+(b.steps.length-1)+'" value="'+i+'"></footer></article><section><small class="meta">STEP INSPECTOR　/　'+(i+1)+' OF '+b.steps.length+'</small><h2>'+esc(t.label)+'</h2><p>'+esc(t.summary)+'</p><h3>语义载荷</h3><dl>'+Object.entries(t.payload).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl><h3>红线</h3><i>◇ '+esc(t.guards.join(' · '))+'</i><h3>源码依据</h3>'+t.codeRefs.map(r=>'<p>'+({verified:'🟢 已核验',planned:'🟣 设计规划',broken:'🔴 断链告警'}[r.status])+'<br><small>'+esc(r.path)+'</small><br><b>'+esc(r.symbol??'')+'</b></p>').join('')+'<h3>相关文档</h3>'+t.docRefs.map(d=>'<p><a href="../'+esc(d)+'">'+esc(d.split('/').pop())+'</a></p>').join('')+'</section></main>'}
-document.onclick=e=>{const el=e.target.closest('button,[data-step],[data-pick]');if(!el)return;const d=el.dataset;if(el.id==='theme'){document.body.classList.toggle('light');try{localStorage.setItem('workloom-theme',document.body.classList.contains('light')?'light':'dark')}catch{}}
-else if(d.stage!==undefined){stop();stage=+d.stage}else if(d.evolve){if(timer)stop();else{if(stage===model.stages.length-1)stage=0;timer=setInterval(()=>{stage=Math.min(stage+1,model.stages.length-1);if(stage===model.stages.length-1)stop();draw()},1500)}}else if(d.jump!==undefined){stop();tab=0;filter='all';s=stories[+d.jump];bi=i=0}else if(d.kernel!==undefined){kernel=!!+d.kernel;selection=''}else if(d.pick){selection=d.pick}else if(d.tab!==undefined){stop();tab=+d.tab}else if(d.story!==undefined){stop();s=stories[+d.story];bi=i=0}else if(d.branch!==undefined){stop();bi=+d.branch;i=0}else if(d.step!==undefined)return seek(+d.step);else if(d.action==='play')return play();else if(d.action==='restart'){stop();i=0;return play()}else if(d.action)return seek(i+(d.action==='next'?1:-1));draw()};
-document.onchange=e=>{if(e.target.id==='plans')planned=e.target.checked;if(e.target.id==='wave'){stop();stage=+e.target.value}if(e.target.id==='speed'){const playing=!!timer;stop();speed=+e.target.value;if(playing)return play()}if(e.target.id==='progress')return seek(+e.target.value);if(e.target.id==='filter'){stop();filter=e.target.value;s=stories.find(v=>filter==='all'||v.status===filter);bi=i=0}draw()};
-document.onkeydown=e=>{if(e.target.closest('[data-pick]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.closest('[data-pick]').dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(tab||!s||e.target.matches('input,select')||e.altKey||e.ctrlKey||e.metaKey)return;if(e.target.closest('[data-step]')&&['Enter',' '].includes(e.key)){e.preventDefault();return seek(+e.target.closest('[data-step]').dataset.step)}if(e.key===' '&&!e.target.closest('button,a')){e.preventDefault();play()}if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(i+(e.key==='ArrowRight'?1:-1))}};
-try{document.body.classList.toggle('light',localStorage.getItem('workloom-theme')==='light')}catch{}draw()
-</script></html>
+/* Topbar */
+.topbar {
+  min-height: 44px;
+  padding: 6px 16px;
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-right: 4px;
+}
+.brand-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--sage);
+}
+.seg {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+.seg button {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+.seg button:hover { color: var(--text-primary); background: var(--bg-hover); }
+.seg button.on {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  font-weight: 650;
+}
+html[data-theme="dark"] .seg button.on { background: var(--bg-hover); border-color: var(--text-muted); }
+.topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.health-pill {
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.dot-sage { background: var(--sage); }
+.dot-amber { background: var(--amber); }
+.dot-danger { background: var(--danger); }
+.dot-stale { background: var(--stale); }
+.dot-blue { background: var(--blue); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms;
+}
+.btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+.btn.on { background: var(--bg-active); border-color: var(--border-strong); color: var(--text-primary); }
+.btn-ink {
+  background: var(--ink-bg);
+  color: var(--ink-fg);
+  border-color: var(--ink-bg);
+}
+.btn-ink:hover { background: var(--ink-hover); border-color: var(--ink-hover); }
+.btn-sm { min-height: 24px; padding: 0 8px; font-size: 11.5px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+select {
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+select:hover { border-color: var(--border-strong); }
+
+/* Badges & Chips */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.badge-neutral { background: var(--bg-elevated); color: var(--text-secondary); }
+.badge-sage { background: var(--sage-soft); color: var(--sage); }
+.badge-amber { background: var(--amber-soft); color: var(--amber); }
+.badge-danger { background: var(--danger-soft); color: var(--danger); }
+.badge-stale { background: var(--stale-soft); color: var(--stale); }
+.badge-blue { background: var(--blue-soft); color: var(--blue); }
+
+/* App Container */
+#app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* Tab 1: Story Workbench */
+.studio-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr) 336px;
+}
+.pane-left {
+  background: var(--bg-canvas);
+  border-right: 1px solid var(--border-hairline);
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pane-main {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-hairline);
+  padding: 18px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pane-right {
+  background: var(--bg-canvas);
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+h1.page-title { font-size: 17px; line-height: 24px; font-weight: 600; margin: 2px 0 4px; }
+h2.section-title { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0 0 6px; }
+h3.sub-title { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; }
+.desc { margin: 0; color: var(--text-secondary); font-size: 13px; }
+
+.story-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: background 120ms, border-color 120ms;
+}
+.story-item:hover { background: var(--bg-hover); }
+.story-item.on { background: var(--bg-active); border-color: var(--border-strong); }
+.story-item-top { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 11.5px; color: var(--text-secondary); }
+.story-item-title { font-size: 12.5px; font-weight: 500; color: var(--text-primary); line-height: 1.35; }
+
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.state-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+}
+.state-chip {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+}
+.state-chip.changed {
+  background: var(--sage-soft);
+  border-color: transparent;
+  color: var(--sage);
+  font-weight: 500;
+}
+
+.svg-stage {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  padding: 8px;
+  overflow-x: auto;
+}
+.svg-stage svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--text-primary); font-family: var(--font-sans); font-size: 12px; }
+svg .lane-label { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; fill: var(--text-secondary); }
+.step { cursor: pointer; }
+.step:hover .step-bg { fill: var(--bg-hover); fill-opacity: 0.7; }
+
+.step-banner {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+}
+.controls-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+.controls-bar input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--sage); }
+
+.kv-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.kv-list dt { color: var(--text-muted); font-family: var(--font-mono); }
+.kv-list dd { margin: 0; text-align: right; color: var(--text-primary); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.ref-item {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.ref-path { color: var(--text-secondary); font-size: 11.5px; overflow-wrap: anywhere; }
+
+/* Tab 2 & Tab 3 Shared Page Layout */
+.page-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.page-head {
+  padding: 16px 22px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kpi-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.kpi-item { display: inline-flex; align-items: center; gap: 6px; }
+.kpi-val { color: var(--text-primary); font-weight: 600; }
+
+.two-col {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  min-height: 0;
+}
+.col-primary {
+  padding: 18px 22px;
+  border-right: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.col-aside {
+  padding: 16px 18px;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Roadmap Components */
+.stage-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.stage-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.stage-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.stage-btn.on { background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-primary); font-weight: 600; }
+
+.goal-panel {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nongoals {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.lane-block { display: flex; flex-direction: column; gap: 8px; }
+.lane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.cap-card {
+  padding: 12px 13px;
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cap-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cap-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); line-height: 1.35; }
+.cap-summary { margin: 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+.cap-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.issue-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-hairline);
+}
+
+.wave-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.wave-section:last-child { border-bottom: 0; }
+.wave-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.drift-item {
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.drift-msg { color: var(--text-primary); line-height: 1.45; }
+.drift-act { color: var(--text-secondary); font-size: 11.5px; }
+
+/* Topology */
+.topo-stage {
+  background: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  padding: 10px;
+}
+.topo-stage svg { width: 100%; height: auto; display: block; }
+.target { cursor: pointer; }
+.target:hover rect.node-box { stroke: var(--text-secondary); }
+.code-sample {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.rule-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+@media (960px <= width <= 1200px) {
+  .studio-grid { grid-template-columns: 216px minmax(0, 1fr) 260px; }
+  .pane-left { padding-inline: 8px; }
+  .story-item { padding-inline: 6px; }
+  .story-item-top .badge { padding-inline: 3px; }
+  .pane-main,.pane-right { padding-inline: 14px; }
+  .svg-stage svg text { font-size: 16px; }
+}
+@media (max-width: 1120px) {
+  .two-col { grid-template-columns: 1fr; }
+  .col-primary { border-right: 0; border-bottom: 1px solid var(--border-hairline); }
+}
+@media (width < 960px) {
+  .studio-grid { grid-template-columns: minmax(0, 1fr); overflow-y:auto; grid-auto-rows:max-content; }
+  .pane-left { max-height:185px; }
+  .pane-main,.pane-right { overflow:visible; }
+  .pane-right { border-top:1px solid var(--border-hairline); }
+  .pane-left { border-right: 0; border-bottom: 1px solid var(--border-hairline); }
+  .pane-main { border-right: 0; }
+}
+.seg { max-width:100%; overflow-x:auto; }
+.seg button { flex:none; }
+.page-head .seg { align-self:flex-start; }
+.pane-main,.pane-left,.pane-right,.col-primary,.col-aside { min-width:0; }
+.pane-main > *, .pane-right > * { flex-shrink:0; }
+@media (width < 960px) { .svg-stage svg { min-width:540px; } }
+.topo-stage { overflow-x:auto; }
+.topo-stage svg { min-width:460px; }
+.step-banner, .cap-card { overflow-wrap:anywhere; }
+.page-shell .two-col { flex:1 0 auto; }
+.matrix-wrap { max-width:100%; overflow:auto; }
+.matrix { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.matrix th,.matrix td { padding:7px 4px; border-bottom:1px solid var(--border-hairline); text-align:center; }
+.matrix th { font-size:12px; }
+.matrix th:first-child { text-align:left; }
+.matrix .on { border-color:var(--sage); }
+details > summary { cursor:pointer; }
+.ref-item + .ref-item,.drift-item { margin-top:5px; }
+@media (max-width:720px) {
+  .topbar { gap:6px; }
+  .topbar-right { margin-left:0; }
+  .col-primary,.col-aside,.pane-main { padding:14px; }
+  .matrix { min-width:480px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand"><span class="brand-mark">◈</span>Workloom Logic Studio</span>
+  <nav id="tabs" class="seg" aria-label="视图切换"></nav>
+  <div class="topbar-right">
+    <span id="health" class="health-pill mono"></span>
+    <button id="theme" class="btn btn-sm" type="button" aria-label="切换深浅主题"></button>
+  </div>
+</header>
+<div id="app"></div>
+<script>
+const stories = /*STORIES*/;
+const model = /*MODEL*/;
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const each = (items, fn) => items.map(fn).join('');
+const badge = (label, tone = 'neutral') => `<span class="badge badge-${tone}">${esc(label)}</span>`;
+const btn = (label, key, value, active, cls = 'btn') => `<button type="button" class="${cls}${active ? ' on' : ''}" data-${key}="${esc(value)}"${active == null ? '' : ' aria-pressed="'+active+'"'}>${esc(label)}</button>`;
+const link = (path, label = path) => `<a href="../${esc(path)}">${esc(label)}</a>`;
+const tone = {implemented:'sage', partial:'amber', proposed:'stale', verified:'sage', planned:'stale', broken:'danger'};
+const anchorLabel = {verified:'已核验', planned:'规划锚点', broken:'断链'};
+const anchors = stories.flatMap(s => s.branches.flatMap(b => b.steps.flatMap(t => t.codeRefs)));
+const tabs = ['核心链路动画', 'Roadmap 演进', '架构依赖边界'];
+let tab = 0, filter = 'all', story = stories[0], branch = 0, step = 0, speed = 1, timer = null;
+let stage = Math.max(0, model.stages.findIndex(m => m.code === model.current)), matrix = false;
+let kernel = false, planned = true, pick = '';
+const stop = () => {clearInterval(timer); timer = null};
+const range = (id, label, n, max) => `<input type="range" id="${id}" aria-label="${label}" min="0" max="${max}" value="${n}">`;
+const options = (values, value, label) => each(values, v => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(label(v))}</option>`);
+const tag = s => badge(s.status.toUpperCase(), tone[s.status]);
+function lanes(steps) {
+  const w = 700, h = 44 + steps.length * 54;
+  const x = lane => (story.lanes.indexOf(lane)+.5)*w/story.lanes.length;
+  return `<div class="svg-stage"><svg viewBox="0 0 ${w} ${h}" role="group" aria-label="步骤泳道">
+    <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8" fill="context-stroke"/></marker></defs>
+    ${each(story.lanes, l => `<text class="lane-label" x="${x(l)}" y="23" text-anchor="middle">${esc(l)}</text><path d="M${x(l)} 34V${h}" stroke="var(--border-strong)" stroke-dasharray="3 5"/>`)}
+    ${each(steps, (t,n) => {
+      const a=x(t.fromLane), b=x(t.toLane), y=64+n*54, current=n===step;
+      const path = a===b ? `M${a} ${y}q48 -8 0 13` : `M${a} ${y}H${b}`;
+      return `<g class="step" role="button" tabindex="0" data-step="${n}" aria-label="步骤 ${n+1}：${esc(t.label)}">
+        <rect class="step-bg" y="${y-23}" width="${w}" height="49" rx="5" fill="${current?'var(--sage-soft)':'transparent'}"/>
+        <path d="${path}" fill="none" stroke="var(--${current?'sage':'text-muted'})" stroke-width="${current?2:1}" marker-end="url(#arrow)"/>
+        <text x="${Math.min(w-88,Math.max(88,(a+b)/2))}" y="${y-6}" text-anchor="middle">${n+1} · ${esc(t.label)}</text>
+        ${current && timer && !matchMedia('(prefers-reduced-motion: reduce)').matches ? `<circle r="4" fill="var(--sage)"><animateMotion dur="${1.6/speed}s" path="${path}" fill="freeze"/></circle>` : ''}</g>`;
+    })}</svg></div>`;
+}
+function trace() {
+  const list = stories.filter(s => filter === 'all' || s.status === filter);
+  const library = `<aside class="pane-left"><div class="kicker">Story library · ${list.length}</div><h2 class="section-title">剧本目录</h2>
+    <select id="filter" aria-label="筛选状态">${options(['all','implemented','partial','proposed'],filter,v=>v==='all'?'全部状态':v.toUpperCase())}</select>
+    ${each(list,s=>`<button class="story-item ${s===story?'on':''}" aria-pressed="${s===story}" data-story="${esc(s.id)}"><span class="story-item-top">${esc(s.id+' / '+s.milestone)} ${tag(s)}</span><span class="story-item-title">${esc(s.title.startsWith(s.id+' ') ? s.title.slice(s.id.length+1).replace(/^·\s*/, '') : s.title)}</span></button>`)}</aside>`;
+  if (!list.length) return `<main class="studio-grid">${library}<section class="pane-main">没有符合条件的剧本</section></main>`;
+  const b=story.branches[branch], t=b.steps[step], before=Object.fromEntries(story.entities.map(e=>[e.id,e.initial]));
+  b.steps.slice(0,step).forEach(p=>Object.assign(before,p.stateChanges));
+  return `<main class="studio-grid">${library}<section class="pane-main">
+    <header><div class="kicker">Trace studio　/　${esc(story.id+' · '+story.milestone+' · '+story.domain)}</div><h1 class="page-title">${esc(story.title)}</h1>
+    <p class="desc">${esc(story.reviewQuestion)}</p></header>
+    <div class="row" aria-label="剧本分支">${each(story.branches,(v,n)=>btn(v.title,'branch',n,n===branch))}</div>
+    <div class="state-strip">${each(Object.entries(before),([k,v])=>`<span class="state-chip ${Object.hasOwn(t.stateChanges,k)?'changed':''}">${esc(k+' · '+v+(Object.hasOwn(t.stateChanges,k)&&v!==t.stateChanges[k]?' → '+t.stateChanges[k]:''))}</span>`)}</div>
+    ${lanes(b.steps)}
+    <div class="step-banner"><b class="mono">${esc(t.fromLane+' → '+t.toLane)}</b><span>${esc(Object.entries(t.payload).map(([k,v])=>k+' = '+v).join(' · ') || '无语义载荷')}</span></div>
+    <div class="controls-bar">${btn(timer?'暂停':'播放','action','play',null,'btn btn-ink')}${btn('重播','action','restart')}
+    <button class="btn" data-action="prev" ${step===0?'disabled':''}>上一步</button><button class="btn" data-action="next" ${step===b.steps.length-1?'disabled':''}>下一步</button>
+    <select id="speed" aria-label="播放速度">${options([.5,1,1.5],speed,v=>v+'×')}</select>${range('progress','步骤',step,b.steps.length-1)}</div></section>
+    <aside class="pane-right"><header><div class="kicker">Step inspector　/　${step+1} OF ${b.steps.length}</div><h2 class="section-title">${esc(t.label)}</h2><p class="desc">${esc(t.summary)}</p></header>
+    <section><h3 class="sub-title">语义载荷</h3><dl class="kv-list">${each(Object.entries(t.payload),([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`) || '<dd>无</dd>'}</dl></section>
+    <section><h3 class="sub-title">约束 · ${esc(story.invariants.join(' / '))}</h3>${esc(t.guards.join('；') || '无附加约束')}</section>
+    <section><h3 class="sub-title">源码依据</h3>${each(t.codeRefs,r=>`<div class="ref-item"><div>${badge(anchorLabel[r.status],tone[r.status])} <b>${esc(r.symbol??'')}</b></div><span class="ref-path mono">${r.status==='verified'?link(r.path):esc(r.path)}</span></div>`)}</section>
+    <section><h3 class="sub-title">文档依据</h3>${each(t.docRefs,d=>`<div class="ref-item">${link(d)}</div>`)}</section></aside></main>`;
+}
+const product = model.caps.filter(c => c.stage !== 'Governance');
+const waves = [...new Set(model.stages.map(m => m.waveLabel))];
+const waveCaps = wave => product.filter(c => model.stages.some(m => m.code===c.stage && m.waveLabel===wave));
+let wave = Math.max(0, waves.indexOf(model.stages[stage]?.waveLabel)), lane = 0;
+const maturity = {'production-ready':'Production-Ready', beta:'Beta', experimental:'Experimental', 'forward-looking':'Forward Looking'};
+function delivery(status) {
+  const label = status.replace(/^(?:✅|🔵|🟠|⏸|🛠)️?\s*/u, '').replace('Issue', '工单');
+  const color = {'已验落地':'sage','待验收':'blue','待拆票':'amber','已挂起':'stale','持续治理':'blue'}[label] ?? 'stale';
+  return `<span class="row"><i aria-hidden="true" class="dot dot-${color}"></i>${esc(label)}</span>`;
+}
+function cards(caps) {
+  return `<div class="cap-grid">${each(caps,c=>`<article class="cap-card" data-cap="${esc(c.id)}">
+    <div class="cap-top"><strong class="cap-title">${esc(c.title??c.id)}</strong>${c.maturity?badge(maturity[c.maturity]??c.maturity,{beta:'blue','production-ready':'sage',experimental:'amber','forward-looking':'stale'}[c.maturity]):''}</div>
+    ${c.summary?`<p class="cap-summary">${esc(c.summary)}</p>`:''}
+    <div class="row"><small class="mono">${esc(c.stage)}</small>${delivery(c.deliveryStatus)}</div>
+    <div class="cap-foot">${each(c.issues??[],i=>`<a class="issue-pill" href="https://github.com/cacayue/workloom/issues/${encodeURIComponent(i)}">#${esc(i)}</a>`)}
+    ${each(c.stories,id=>btn(id+' ↗','jump',id,null,'btn btn-sm'))}</div></article>`)}</div>`;
+}
+function timeline() {
+  const m = model.stages[stage], caps = product.filter(c=>c.stage===m.code);
+  return `<div class="stage-tabs">${each(model.stages,(v,n)=>btn(v.code,'stage',n,n===stage,'stage-btn'))}</div>
+    <div class="controls-bar">${btn(timer?'暂停演进':'播放演进','action','evolve')}${range('wave','选择里程碑',stage,model.stages.length-1)}</div>
+    <header class="goal-panel"><div class="row">${badge(m.waveLabel,'blue')}<b class="mono">${esc(m.code)}</b>${m.completion?'已验 '+esc(m.completion):''}${m.unsplit==null?'':' · 待拆票 '+m.unsplit}</div>
+    <h2 class="section-title">${esc(m.title??m.code)}</h2><p class="desc">${esc(m.goal??'目标待补全')}</p>
+    <details><summary>本阶段不做与架构依据</summary><ul class="nongoals">${each(m.nonGoals??[],g=>`<li>${esc(g)}</li>`)}</ul>${m.archRef?link(m.archRef):''}</details></header>
+    ${each(model.lanes,l=>{const group=caps.filter(c=>c.laneId===l.id); return group.length?`<section class="lane-block"><h2 class="section-title lane-header">${esc(l.id+'　'+l.name)} ${badge(group.length)}</h2>${cards(group)}</section>`:''})}`;
+}
+function panorama() {
+  const selected=waveCaps(waves[wave]).filter(c=>c.laneId===model.lanes[lane]?.id);
+  return `<section class="wave-section"><h2 class="section-title" id="matrix-title">波次 × 用户体验泳道</h2><div class="matrix-wrap"><table class="matrix" aria-labelledby="matrix-title"><thead><tr><th scope="col">泳道</th>${each(waves,w=>`<th scope="col">${esc(w)}</th>`)}</tr></thead>
+    <tbody>${each(model.lanes,(l,j)=>`<tr><th scope="row">${esc(l.id+' · '+l.name)}</th>${each(waves,(w,k)=>{const n=waveCaps(w).filter(c=>c.laneId===l.id).length;return `<td>${n?`<button class="btn ${wave===k&&lane===j?'on':''}" data-cell="${k}:${j}" aria-pressed="${wave===k&&lane===j}" aria-label="${esc(w+' · '+l.name+' · '+n+' 项能力')}">${n}</button>`:'—'}</td>`})}</tr>`)}</tbody></table></div></section>
+    <section class="lane-block"><h2 class="section-title">${esc(waves[wave]+' / '+(model.lanes[lane]?.name??''))} ${badge(selected.length)}</h2>${cards(selected)}</section>`;
+}
+function radar() {
+  const future=product.filter(c=>c.horizonMode==='forward-looking' && !c.issues?.length);
+  return `<section class="lane-block"><div class="kicker">Drift radar</div><h2 class="section-title">漂移与规划提醒</h2>
+    ${each([['high','高优先','danger'],['medium','中优先','amber']],([severity,label,color])=>{
+      const entries=model.drift.filter(d=>d.severity===severity);
+      return `<details ${severity==='high'?'open':''}><summary>${badge(label+' · '+entries.length,color)}</summary>${each(entries,d=>`<div class="drift-item"><small>${esc(d.source)}</small><div class="drift-msg">${esc(d.message)}</div><div class="drift-act">${esc(d.action)}</div></div>`)}</details>`;
+    })}<details><summary>${badge('远期待拆票 · '+future.length,'stale')}</summary><p class="desc">仅作规划提醒，不计入发布告警。</p><ul class="nongoals">${each(future,c=>`<li>${esc(c.stage+' · '+c.title)}</li>`)}</ul></details></section>
+    <section class="lane-block"><div class="kicker">Engineering health</div><h2 class="section-title">工程治理 · ${model.engineeringHealth.length}</h2>${cards(model.engineeringHealth)}</section>`;
+}
+function roadmap() {
+  const stats=model.stats;
+  return `<main class="page-shell"><header class="page-head"><div class="kicker">G01　/　Schema v${model.schemaVersion} · ${esc(model.updatedAt)}</div>
+    <h1 class="page-title">Roadmap 演进</h1><div class="kpi-strip"><span><b class="kpi-val">${model.stages.length}</b> 个里程碑</span><span><b class="kpi-val">${stats.productCaps}</b> 个产品能力槽</span><span><b class="kpi-val">${stats.storyCoveredCaps}</b> 个有对应剧本</span></div>
+    <div class="seg" role="group" aria-label="路线图视角">${btn('里程碑时间轴','view','time',!matrix)}${btn('UE 四波次全景矩阵','view','waves',matrix)}</div></header>
+    <div class="two-col"><section class="col-primary">${!model.stages.length?'暂无里程碑':matrix?panorama():timeline()}</section><aside class="col-aside">${radar()}</aside></div></main>`;
+}
+const packages = ['desktop','server','contracts','provider-core'];
+const proposals = [['server','M2 · 知识索引'],['server','M3 · 插件装配'],['desktop','M4 · 代码画布']];
+const edgeName = e => e.from+' → '+e.to;
+function topology() {
+  const real=model.nodes.filter(n=>packages.includes(n.id)!==kernel);
+  const coords=kernel?{'transport/http':[110,65],providers:[500,65],runtime:[285,224],persistence:[540,224],settings:[82,240]}:
+    {desktop:[110,planned?138:63],server:[470,planned?138:63],contracts:[110,planned?287:220],'provider-core':[470,planned?287:220],
+     'M4 · 代码画布':[100,38],'M2 · 知识索引':[330,38],'M3 · 插件装配':[535,38]};
+  const overlay=!kernel && planned?proposals.map(([from,to])=>({from,to,status:'proposed'})):[];
+  const nodes=[...real,...overlay.map(e=>({id:e.to}))];
+  const edges=model.edges.filter(e=>real.some(n=>n.id===e.from) && real.some(n=>n.id===e.to)).concat(overlay);
+  const chosen=edges.find(e=>edgeName(e)===pick), node=nodes.find(n=>n.id===pick)??nodes[0];
+  const bad=model.edges.filter(e=>e.status==='violation');
+  const chart=each(edges,e=>{
+    const [x,y]=coords[e.from],[u,v]=coords[e.to], dx=u-x,dy=v-y,length=Math.hypot(dx,dy);
+    const bend=edges.some(other=>other.from===e.to&&other.to===e.from)?50:0;
+    const cx=(x+u)/2-bend*dy/length,cy=(y+v)/2+bend*dx/length;
+    const end=(x,y)=>{const dx=cx-x,dy=cy-y,t=Math.min(70/Math.abs(dx),19/Math.abs(dy));return [x+dx*t,y+dy*t]};
+    const [a,b]=e.status==='proposed' && e.from==='server' ? [x+Math.sign(dx)*46,y-19] : end(x,y);
+    const [c,d]=end(u,v), mx=(a+2*cx+c)/4,my=(b+2*cy+d)/4;
+    const path=`M${a} ${b}Q${cx} ${cy} ${c} ${d}`, key=edgeName(e);
+    const color=e.status==='violation'?'danger':e.status==='proposed'?'text-muted':'sage';
+    return `<g class="target" tabindex="0" role="button" data-pick="${esc(key)}" aria-label="${esc(key)}">
+      <title>${esc(key)} · ${e.count??'PROPOSED'}</title><path d="${path}" fill="none" stroke="transparent" stroke-width="18"/>
+      <path d="${path}" fill="none" stroke="var(--${color})" stroke-width="${chosen===e?3.5:2}" ${e.status==='proposed'?'stroke-dasharray="5 5"':''} marker-end="url(#tip)"/>
+      ${e.count==null?'':`<rect x="${mx-13}" y="${my-10}" width="26" height="20" rx="6" fill="var(--bg-surface)" stroke="var(--${color})"/><text x="${mx}" y="${my+4}" text-anchor="middle">${e.count}</text>`}</g>`;
+  })+each(nodes,n=>{const [x,y]=coords[n.id];return `<g class="target" tabindex="0" role="button" data-pick="${esc(n.id)}" aria-label="${esc(n.id)}"><rect class="node-box" x="${x-70}" y="${y-19}" width="140" height="38" rx="6" fill="var(--bg-elevated)" stroke="var(--${!chosen&&node===n?'sage':'border-strong'})" ${n.files?'':'stroke-dasharray="5 4"'}/><text x="${x}" y="${y+4}" text-anchor="middle">${esc(n.id)}</text></g>`});
+  const samples = arr=>each(arr,s=>`<div class="code-sample">${esc(s)}</div>`);
+  const evidence=chosen?.status==='proposed'||(!chosen&&!node.files)?badge('PROPOSED · 不计入实际依赖','stale'):
+    chosen?`<div class="row">${badge(chosen.status==='violation'?'越界':'合规',chosen.status==='violation'?'danger':'sage')} ${chosen.count} 次引用 / ${chosen.files.length} 个文件</div><h3 class="sub-title">引用样本</h3>${samples(chosen.examples)}`:
+    `<p class="desc">${node.files.length} 个源码文件</p><h3 class="sub-title">入口 / 导出模块</h3>${samples(node.entries.slice(0,4))||'未检出独立入口'}<h3 class="sub-title">代表性引用</h3>${samples(edges.filter(e=>e.from===node.id||e.to===node.id).flatMap(e=>e.examples??[]).slice(0,3))||'未检出跨层引用'}`;
+  return `<main class="page-shell"><header class="page-head"><div class="kicker">G02　/　Static imports</div><h1 class="page-title">架构依赖边界</h1>
+    <div class="row">${btn('包级总览','scope','package',!kernel)}${btn('Server 内核分层','scope','kernel',kernel)}
+    ${kernel?'':`<label><input type="checkbox" id="plans" ${planned?'checked':''}> 显示规划层</label>`}</div></header><div class="two-col"><section class="col-primary">
+    <div class="row">${badge('全局越界 · '+bad.length,bad.length?'danger':'sage')}${esc(bad.map(edgeName).join('；'))}</div>
+    <div class="topo-stage"><svg role="group" aria-label="依赖拓扑" viewBox="0 0 630 ${!kernel&&planned?335:285}"><defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="context-stroke"/></marker></defs>${chart}</svg></div>
+    <div class="row">${badge('实线 · 合规','sage')}${badge('红线 · 越界','danger')}${!kernel?badge('虚线 · 规划','stale'):''} <span class="desc">数字为静态 import / re-export 次数，含类型引用。</span></div></section>
+    <aside class="col-aside"><div class="kicker">Dependency inspector</div><h2 class="section-title">${esc(chosen?edgeName(chosen):node.id)}</h2>${evidence}<div class="rule-box">${esc(model.rule)}</div></aside></div></main>`;
+}
+const tabsEl=$('tabs'), app=$('app');
+tabsEl.setAttribute('role','tablist');
+tabsEl.innerHTML=each(tabs,(label,n)=>`<button role="tab" id="tab-${n}" data-tab="${n}">${label}</button>`);
+app.setAttribute('role','tabpanel');
+const counts=status=>anchors.filter(r=>r.status===status).length;
+$('health').innerHTML=`<i class="dot dot-${counts('broken')?'danger':'sage'}"></i>${stories.length} 剧本 · 源码锚点：${counts('verified')} 已核验${counts('planned')?' · '+counts('planned')+' 规划':''} · ${counts('broken')} 断链`;
+$('health').title='源码锚点按引用次数统计；核验文件与符号，不代表行为验收。';
+function theme() {
+  const light=document.documentElement.dataset.theme==='light';
+  $('theme').textContent=light?'T3 Light':'Orca Dark';
+  $('theme').setAttribute('aria-label','当前 '+$('theme').textContent+'，切换到 '+(light?'Orca Dark':'T3 Light'));
+  document.querySelector('meta[name="color-scheme"]').content=light?'light':'dark';
+}
+function draw(reset=false) {
+  for(const [n,el] of [...tabsEl.children].entries()){
+    el.setAttribute('aria-selected',String(n===tab)); el.tabIndex=n===tab?0:-1; el.classList.toggle('on',n===tab);
+  }
+  app.setAttribute('aria-labelledby','tab-'+tab);
+  const focus=document.activeElement, key=focus?.getAttributeNames().find(k=>k.startsWith('data-'));
+  const selector=key?'['+key+'="'+CSS.escape(focus.getAttribute(key))+'"]':focus?.id?'#'+CSS.escape(focus.id):'';
+  const panes='.page-shell,.pane-main,.pane-left,.pane-right,.matrix-wrap';
+  const offsets=reset?[]:[...app.querySelectorAll(panes)].map(el=>[el.scrollTop,el.scrollLeft]);
+  const opened=reset?[]:[...app.querySelectorAll('details')].map(d=>d.open);
+  app.innerHTML=[trace,roadmap,topology][tab]();
+  app.querySelectorAll(panes).forEach((el,n)=>{if(offsets[n]){el.scrollTop=offsets[n][0];el.scrollLeft=offsets[n][1]}});
+  app.querySelectorAll('details').forEach((d,n)=>{if(n<opened.length)d.open=opened[n]});
+  if(selector && !focus.isConnected)app.querySelector(selector)?.focus({preventScroll:true});
+}
+function seek(n) {
+  stop(); step=Math.max(0,Math.min(story.branches[branch].steps.length-1,n)); draw();
+}
+function play() {
+  if(timer){stop();draw();return}
+  const roadmapPlay=tab===1, max=roadmapPlay?model.stages.length-1:story.branches[branch].steps.length-1;
+  if(roadmapPlay && stage===max)stage=0;
+  if(!roadmapPlay && step===max)step=0;
+  if(max>0)timer=setInterval(()=>{
+    const n=roadmapPlay?++stage:++step;
+    if(n>=max)stop(); draw();
+  },roadmapPlay?1500:2000/speed);
+  draw();
+}
+function selectTab(n) {stop();tab=n;draw(true)}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button,[data-step],[data-pick]'); if(!el)return;
+  const d=el.dataset;
+  if(el.id==='theme'){
+    const next=document.documentElement.dataset.theme==='light'?'dark':'light';
+    document.documentElement.dataset.theme=next;try{localStorage.setItem('workloom-theme',next)}catch{}theme();return;
+  }
+  if(d.tab!=null)return selectTab(+d.tab);
+  if(d.action==='play'||d.action==='evolve')return play();
+  if(d.action==='restart'){stop();step=0;return play()}
+  if(d.action==='next'||d.action==='prev')return seek(step+(d.action==='next'?1:-1));
+  if(d.step!=null)return seek(+d.step);
+  stop();
+  if(d.story||d.jump){
+    if(d.jump){tab=0;filter='all'}
+    story=stories.find(s=>s.id===(d.story||d.jump)); branch=step=0;draw(true);
+    if(d.jump)app.querySelector('.story-item.on').focus();return;
+  }
+  if(d.branch!=null){branch=+d.branch;step=0}
+  if(d.stage!=null)stage=+d.stage;
+  if(d.view)matrix=d.view==='waves';
+  if(d.cell)[wave,lane]=d.cell.split(':').map(Number);
+  if(d.scope){kernel=d.scope==='kernel';pick=''}
+  if(d.pick)pick=d.pick;
+  draw(!!d.view);
+});
+document.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.id==='progress')return seek(+el.value);
+  if(el.id==='speed'){const playing=!!timer;speed=+el.value;stop();if(playing)return play()}
+  else if(el.id==='filter'){stop();filter=el.value;story=stories.find(s=>filter==='all'||filter===s.status);branch=step=0}
+  else if(el.id==='plans'){planned=el.checked;pick=''}
+  else if(el.id==='wave'){stop();stage=+el.value}
+  else return;
+  draw();
+});
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.target.closest('[role="tab"]')){
+    const n={ArrowRight:(tab+1)%tabs.length,ArrowLeft:(tab+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+    if(n!=null){e.preventDefault();selectTab(n);tabsEl.children[n].focus()}return;
+  }
+  const svgButton=e.target.closest('svg [role="button"]');
+  if(svgButton && ['Enter',' '].includes(e.key)){e.preventDefault();svgButton.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}
+  if(tab!==0||!story||e.target.closest('input,select'))return;
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(step+(e.key==='ArrowRight'?1:-1))}
+  else if(e.key===' '&&!e.target.closest('button,a')){e.preventDefault();play()}
+});
+theme();draw();
+</script>
+</body>
+</html>
