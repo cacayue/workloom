@@ -2,6 +2,9 @@ import { globSync, readFileSync, existsSync } from 'node:fs'
 import { dirname, resolve, basename } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
+import { parseArgs } from 'node:util'
+import { collectFlowContext } from './flow-context.mjs'
+
 const cards = new Map()
 for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
   const body = readFileSync(file,'utf8')
@@ -17,9 +20,44 @@ for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
 const [cmd,...args] = process.argv.slice(2)
 if (cmd === 'validate') console.log(cards.size,'cards validated')
 else if (cmd === 'search' && args.length) {
-  const words = args.join(' ').toLowerCase().split(/\s+/)
-  const results = [...cards.values()].map(({body: _body,...m})=>({...m,score:words.filter(w=>[m.id,m.domain,m.title,m.triggers].join(' ').toLowerCase().includes(w)).length})).filter(m=>m.score).sort((a,b)=>b.score-a.score)
-  console.log(JSON.stringify(results,null,2))
+  const {positionals, values} = parseArgs({args, allowPositionals:true, options:{
+    offline:{type:'boolean'}, scope:{type:'string'}, model:{type:'string'},
+  }})
+  const query = positionals.join(' ').trim()
+  if (!query || (values.scope && !['desktop','server','packages'].includes(values.scope))) throw Error('Expected a query and optional --scope desktop|server|packages')
+  const scopes = values.scope ? [values.scope] : collectFlowContext().directPackages.map(p=>p.dir.startsWith('packages/')?'packages':basename(p.dir))
+  const terms = new Set(query.toLowerCase().match(/[a-z0-9_]+/g))
+  for (const run of query.match(/\p{Script=Han}+/gu) ?? []) {
+    terms.add(run)
+    for (let i=1;i<run.length;i++) terms.add(run.slice(i-1,i+1))
+  }
+  const candidates = [...cards.values()].map(({id,domain,title,triggers,body})=>{
+    const rules = body.split(/^# .+$/m)[1].split('\n').filter(line=>line.trim() && !line.startsWith('#'))
+    const metadata = [id,title,triggers].join(' ').toLowerCase()
+    const hits = line => [...terms].reduce((n,t)=>n+(line.toLowerCase().includes(t)?(/^[a-z0-9_]+$/.test(t)?3:1):0),0)
+    const relevant = rules.toSorted((a,b)=>hits(b)-hits(a))[0]
+    const metaHits = hits(metadata)
+    const scope = id.startsWith('desktop-') || id.startsWith('react-') ? 'desktop' : /^(effect-|node-)/.test(id) ? 'server' : domain==='engineering' ? 'packages' : ''
+    const score = 3*metaHits+hits(relevant)+Number(scopes.includes(scope))*.5
+    return {id,domain,title,score,metaHits,summary:[title,triggers,...new Set([rules[0],relevant])].join('。')}
+  }).sort((a,b)=>b.score-a.score || a.id.localeCompare(b.id)).slice(0,8)
+  let rerank = 'lexical'
+  if (!values.offline && process.env.WORKLOOM_ROUTER !== 'off') {
+    const {evaluateGroups} = await import('./workloom-router.mjs')
+    const result = await evaluateGroups([{premise:query,hypotheses:candidates.map(c=>'这个问题涉及'+c.title+'。参考规则：'+c.summary)}],{slot:'rerank',model:values.model})
+    if (result.ok) {
+      rerank = 'model'
+      const maxMeta = Math.max(...candidates.map(c=>c.metaHits), 2)
+      candidates.forEach((c,i)=>{
+        c.confidence = result.groups[0][i]
+        c.score = Number((0.65 * c.confidence + 0.35 * (c.metaHits / maxMeta)).toFixed(4))
+      })
+      candidates.sort((a,b)=>b.score-a.score)
+    }
+  }
+  console.log(JSON.stringify(candidates.slice(0,3).map(({id,domain,title,score,confidence=null})=>({
+    id,domain,title,score,confidence,rerank,retrieve_cmd:'pnpm guidance retrieve '+id,
+  })),null,2))
 } else if (cmd === 'retrieve' && args.length) {
   for (const id of args.join(',').split(',')) {
     if (!cards.has(id)) throw Error('Unknown guidance id: '+id)

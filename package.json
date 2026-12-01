@@ -6,6 +6,7 @@
     "storyboards:build": "node scripts/storyboard-build.mjs",
     "storyboards:check": "node scripts/storyboard-build.mjs --check",
     "flow": "node scripts/flow-context.mjs",
+    "router": "node scripts/workloom-router.mjs",
     "delivery": "node scripts/delivery.mjs",
     "worktree:setup": "pnpm install --frozen-lockfile --prefer-offline && pnpm run prepare",
     "check:fast": "node scripts/check-fast.mjs",
