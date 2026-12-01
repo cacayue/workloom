@@ -73,7 +73,7 @@ Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使
 
 完成可解释、可检查的语义变更即 commit。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
 
-授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。
 
 commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
 

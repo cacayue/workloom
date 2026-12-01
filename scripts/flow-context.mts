@@ -323,9 +323,12 @@ function runCli(mode?: string, arg?: string) {
   const ctx = collectFlowContext({ stagedOnly: mode === '--guard-commit' })
   if (mode === '--guard-commit') {
     if (!ctx.commitAllowed) {
+      const mergeHint = ctx.reasons.includes('切片禁止暂存')
+        ? '\n提示：若正在同步最新里程碑基线，请优先使用 git rebase origin/milestone/<id> && git push --force-with-lease，避免 merge 带入 PROGRESS.md。'
+        : ''
       console.error(
         ...ctx.reasons,
-        '\n' + ctx.actionCmd + '\npnpm guidance retrieve branch-and-fast-verify',
+        '\n' + ctx.actionCmd + mergeHint + '\npnpm guidance retrieve branch-and-fast-verify',
       )
       process.exitCode = 1
     }

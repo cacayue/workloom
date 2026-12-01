@@ -27,6 +27,9 @@ function files(path: string): string[] {
   return entries(path).flatMap((entry) => {
     const child = join(path, entry.name)
     if (entry.isSymbolicLink()) throw new Error(`Unexpected symbolic link: ${child}`)
+    if (entry.isDirectory() && entry.name === 'node_modules') {
+      throw new Error(`Unexpected dependency directory in skills: ${child}（自维护技能脚本优先零依赖纯 .mts，禁止残留 node_modules）`)
+    }
     return entry.isDirectory() ? files(child) : [child]
   })
 }

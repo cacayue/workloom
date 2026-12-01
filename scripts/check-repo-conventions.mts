@@ -305,3 +305,15 @@ for (const path of globSync('docs/plans/active/*/PLAN.md')) {
     if (!pattern.test(fields[key] ?? '')) fail(path, 'PLAN', key + ' 缺失或不符合 docs/plans/README.md', 'branch-and-fast-verify')
   }
 }
+
+for (const path of globSync('scripts/**/*.{mjs,js,cjs,py}')) {
+  fail(path, 'C20', '根 scripts/ 统一使用 .mts，禁止新增或保留 .mjs/.js/.cjs/.py', 'typescript-erasable-esm')
+}
+
+for (const hook of globSync('.githooks/*')) {
+  if (!existsSync(hook)) continue
+  const body = read(hook)
+  for (const [, rel] of body.matchAll(/\$ROOT\/(scripts\/[^\s"']+)/g)) {
+    if (rel && !existsSync(rel)) fail(hook, 'C21', 'Git Hook 引用了不存在的脚本路径：' + rel, 'branch-and-fast-verify')
+  }
+}
