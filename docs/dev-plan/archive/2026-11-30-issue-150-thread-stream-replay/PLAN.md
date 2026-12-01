@@ -1,15 +1,15 @@
 ---
 type: dev-plan
 created_at: 2026-11-30
-updated_at: 2026-11-30
+updated_at: 2026-12-01
 task_type: 跨层验证
-status: implemented
+status: archived
 issue: 150
 milestone: Governance
 track: foundation
-code_status: implemented
+code_status: merged
 verify_status: passed
-prs: []
+prs: [159]
 ---
 # 线程断线重连与切换隔离回放
 
