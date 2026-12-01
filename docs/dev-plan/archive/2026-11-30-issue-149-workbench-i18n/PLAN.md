@@ -3,13 +3,13 @@ type: dev-plan
 issue: 149
 milestone: null
 track: flow
-code_status: implemented
+code_status: merged
 verify_status: pending-e2e
-prs: []
-updated_at: 2026-11-30
+prs: [158, 162]
+updated_at: 2026-12-01
 created_at: 2026-11-30
 task_type: 工作台双语试点
-status: active
+status: archived
 ---
 
 # #149 工作台简中与英语切换
