@@ -5,6 +5,7 @@
 - 跨包共享符号只在归属包定义；消费方引用或再导出，不复制同名实现。
 - 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。核对输出覆盖目标包和消费包。
 - 跨切片未接线时，在 `knip.jsonc` 的 `ignoreIssues` 项旁注明 `// Issue #N / Slice X: <原因与销账时机>`。消费方接线时在同一 PR 移除该项；不要在入口添加假读取。
+- **工具脚本统一 `.mts`**：仓库自维护治理脚本（`scripts/`）与自维护技能脚本统一使用 Node 24 原生 `.mts`（零额外加载器、遵循 `tsconfig.base.json` 可擦除语法，优先零第三方依赖；禁止在 `.agents/skills/` 残留 `node_modules`）。仅强依赖 Python/ML 运行时的研发服务（`.agents/servers/decision-router`）、`sources.json` 外部上游同步技能与极薄平台原生外壳（`.githooks/*`、`.sh`/`.ps1` 包装）例外。
 
 1. 修改前读取完整受影响段、调用方、测试和配置。
 2. 完成变更所需的调用方更新与验证。
