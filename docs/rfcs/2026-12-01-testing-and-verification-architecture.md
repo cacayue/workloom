@@ -1,7 +1,7 @@
 # Workloom 测试与验证架构
 **方案 A：Desktop 不设自动化断言套件 + 后端精简确定性核心** · 2026-12-01 · 后续立单依据（已合入独立审查修正）
 
-> **所属任务**：[Issue #161](https://github.com/cacayue/workloom/issues/161) · **日期**：2026-12-01 · **状态**：核心裁决已提炼为 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)（A1/A2 实施待按序立单推进）
+> **所属任务**：[Issue #161](https://github.com/cacayue/workloom/issues/161) · **日期**：2026-12-01 · **状态**：步骤 1（[ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)，[PR #163](https://github.com/cacayue/workloom/pull/163) @ `856ae91a`）与步骤 2（`#150`，[PR #159](https://github.com/cacayue/workloom/pull/159) @ `57c24c0d`）均已合入 `milestone/m1.3`；当前待推进步骤 3（A1）、步骤 4（A2）与并行的 `#160`
 > **移交去向**：架构裁决见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 与 [技术栈文档](../architecture/01-technology-stack.md)；A2 落地后，§6 验证 SOP 将提炼并入 [工程与写作规范](../handbook/standards/engineering-and-writing.md)。
 
 ## 1. 边界裁决：按失败会在哪里显现来分工
@@ -97,7 +97,7 @@
 
 ### 现有确定性核心盘点
 
-根 `vitest.config.mts:3–18` 的项目选择才定义“全仓套件”：不计 dist、参考仓、技能自身测试。主仓源码清单为 desktop 3、server 15、scripts 2、两个共享包各 0；主仓 #149 的 `docs/dev-plan/active/2026-11-30-issue-149-workbench-i18n/PLAN.md:72–74` 记录曾通过 20 文件/150 例。仅退出前述 3+5+5 例，静态推算是 **17 文件/137 例**；不是实跑成绩，也不是以后的配额。
+根 `vitest.config.mts:3–18` 的项目选择才定义“全仓套件”：不计 dist、参考仓、技能自身测试。主仓源码清单为 desktop 3 份 Vitest 单测（另含 PR #159 合入的 `stream-replay.browser.jsx`）、server 15、scripts 2、两个共享包各 0；主仓 #149 的 `docs/dev-plan/archive/2026-11-30-issue-149-workbench-i18n/PLAN.md:72–74` 记录曾通过 20 文件/150 例。仅退出前述 3+5+5 例，静态推算是 **17 文件/137 例**；不是实跑成绩，也不是以后的配额。
 
 | 实际目录 | 现有文件（每个名称均含完整后缀） | 保留的业务边界 |
 |---|---|---|
@@ -115,11 +115,11 @@
 
 ## 4. 在途单如何衔接
 
-### #150 / PR #159：保留生产修复，默认先原样合入、后随 PLAN 归档
+### #150 / PR #159：已完成原样合入，待 A2 清退 JSX 并归档 PLAN
 
-本节源文件均相对 `.worktrees/thread-stream-replay/`。修复在 `apps/desktop/src/features/thread/use-thread-stream.ts:7–59`：effect 清理先置 disposed 再 close；过期订阅的消息、error、open 都不得更新或刷新新线程。**保留这个生产修复**；仅按 threadId 过滤新帧不足以防止旧连接的 error 清空 B，或旧 open 多刷新一次。
+**进展（2026-12-01）**：[PR #159](https://github.com/cacayue/workloom/pull/159) 已于 `57c24c0d` 原样合入 `milestone/m1.3`，原 `.worktrees/thread-stream-replay` 已清理，相关文件现位于主仓。修复在 `apps/desktop/src/features/thread/use-thread-stream.ts:7–59`：effect 清理先置 disposed 再 close；过期订阅的消息、error、open 都不得更新或刷新新线程。**保留这个生产修复**；仅按 threadId 过滤新帧不足以防止旧连接的 error 清空 B，或旧 open 多刷新一次。
 
-1. **默认处置（归档，不强迁整套独立驱动）。** 先将 PR #159 原样合入，尽早让 `disposed` 生产修复落地。待进入 A2 一次性切换时，将 `apps/desktop/src/features/thread/__tests__/stream-replay.browser.jsx` 列入 A2 的全量盘点删除授权一并清除；同时将 `docs/dev-plan/active/2026-11-30-issue-150-thread-stream-replay/replay.mjs` 随 PLAN 归档并标注为历史证据（明确注明其第 85 行对旧 JSX 的动态导入随之失效，不再作为可运行入口）。不为此一次性修复新建根驱动脚本 `scripts/inspect-thread-stream.mjs`、诊断回调包装层或双跑编排，避免违背“只补观察不到的东西”原则。
+1. **后续处置（A2 统一清退，不强迁整套独立驱动）。** 生产修复已随 PR #159 落地 `milestone/m1.3`。待进入 A2 一次性切换时，将主仓中的 `apps/desktop/src/features/thread/__tests__/stream-replay.browser.jsx` 列入 A2 的全量盘点删除授权一并清除；同时将 `docs/dev-plan/active/2026-11-30-issue-150-thread-stream-replay/replay.mjs` 随 PLAN 归档并标注为历史证据（明确注明其第 85 行对旧 JSX 的动态导入随之失效，不再作为可运行入口）。不为此一次性修复新建根驱动脚本 `scripts/inspect-thread-stream.mjs`、诊断回调包装层或双跑编排，避免违背“只补观察不到的东西”原则。
 2. **可选的最小复查场景。** 若后续确需持续观测“切线程后迟到帧隔离”，仅在 `story-transport.ts` 现有的事件源夹具上补一个最小“迟到帧”场景即可（通过 A1 扩展后的 `story-transport` + `ui:inspect` 观察 B 的正文与通知不受污染），不单独维护第二套回放脚本。
 3. **证据口径。** 原 `docs/dev-plan/active/2026-11-30-issue-150-thread-stream-replay/PLAN.md:36–51` 已记载在 `3d7719d3` 的历史回放、Hub 4/4 与真实断网读回，保留为该次修复的归档证据；跨层回放留在 `scripts/` 或 `docs/` 本身不与 desktop 护栏冲突，冲突仅来自置于 `apps/desktop/**/__tests__/` 的 JSX 文件。
 
@@ -194,10 +194,10 @@ pnpm exec vitest run --project scripts
 
 | 顺序与建议票 / 负责人 | 依赖、可验收结果 | 止损点 |
 |---|---|---|
-| **1. ADR 0012（纯文档）**（架构/工具链负责人） | 新增 `docs/decisions/0012-*.md`（`amends 01-technology-stack.md`）并同步修订 `docs/architecture/01-technology-stack.md:25,51,130`，确立“desktop 不设自动化断言套件”裁决依据。无代码改动，独立全绿。 | 与现有 ADR 或根规则冲突未厘清前不开下游代码票。 |
-| **2. #159 原样合入（#150）**（原票负责人） | 尽早合入 PR #159，保留 `use-thread-stream.ts` 的 `disposed` 修复；`stream-replay.browser.jsx` 留待步骤 4 统一清退，`replay.mjs` 随后随 PLAN 归档为历史证据。 | 不因后续禁令回退生产修复，也不为此新建独立回放脚本。 |
-| **3. A1 · 工具能力、契约迁入与生产加固**（Desktop / UI + Contracts 负责人） | 打通 Storybook 双语维度（`preview.tsx` 增 `locale`、`play` 语言无关）；将 `story-transport.ts` 升级为可组合 `WorkbenchFixture`（留在 `stories/workbench/`，支持多步/故障/可控 SSE/只读请求记录）；升级 `ui:inspect`（`--locale`/`--stories`/`type`/`select`/`setLocale`/`reload`、`requestsDelta` 与存储读回、CJK 漏翻初筛与窄屏截断/折行只读指标）并提供按需入口 `pnpm ui:verify`；获 4B 授权后将 `deriveThreadTitle` 边界用例及晋升幂等协议纯函数迁入 `packages/contracts` Vitest；将 `settleDraft` 拆为纯转换函数（**保持旧测试导入签名不变**）。基于待合入版本完成 13 例销账、预算基线与双主题/双语签字。 | 不能观察冻结请求、重载、切语保活或未发文本就保留对应旧用例；改动若破坏旧测试签名立即修正，绝不先删再补。 |
-| **4. A2 · 原子切换与制度落地**（工具链负责人，UI/Host 核对边界） | 依赖步骤 1–3；取得按实际盘点列明 desktop 下全部 `__tests__/` 与 `*.test|spec.*`（含 #159 第 4 个文件 `stream-replay.browser.jsx`）的删除授权。一次提交候选含 §5 全套接线、全量清退、`conversation-state.ts:7` 与 `thread-index.ts:17` 两处去 `export`、C9/C10 判定抽纯函数与回归/演练、`pnpm storybook:build` 进 `check`/CI、manifest 推导快检目标、文档/Skill 同步及全量核心实跑。 | 缺任一证据、`check:knip` 报未使用导出、Story 构建退化或快检仍调 desktop Vitest，停止合入；保持上一个完整分支配置，不用 ignore/skip/空测试解锁。 |
+| **1. ADR 0012（纯文档）**（已完成 · [PR #163](https://github.com/cacayue/workloom/pull/163) @ `856ae91a`） | 已新增 `docs/decisions/0012-desktop-verification-without-test-suite.md`（`amends 01-technology-stack.md`）、落盘本 RFC 并同步修订 `docs/architecture/01-technology-stack.md:25,51,130`，确立“desktop 不设自动化断言套件”裁决依据。 | 已合入 `milestone/m1.3`。 |
+| **2. #159 原样合入（#150）**（已完成 · [PR #159](https://github.com/cacayue/workloom/pull/159) @ `57c24c0d`） | 已原样合入 PR #159 保留 `use-thread-stream.ts` 的 `disposed` 修复，并清理 `.worktrees/thread-stream-replay`；`stream-replay.browser.jsx` 留待步骤 4 统一清退，`replay.mjs` 随后随 PLAN 归档为历史证据。 | 已合入 `milestone/m1.3`。 |
+| **3. 阶段 1 · 直接清退与单一入口切换**（工具链负责人，UI/Host 核对边界） | 避免过渡期双入口并存：取得指名删除授权后，一次性清退 `apps/desktop` 全部 4 个测试文件（3 份 Vitest + `stream-replay.browser.jsx`）、两处去 `export`（`settleDraft` / `resolveThreadContext`）、移除 desktop Vitest 依赖/脚本/配置与根 project、反转 C9/C10（判定抽纯函数回归）、`pnpm storybook:build` 进 `check`/CI、`flow-context` 按 manifest 推导、同步 `AGENTS.md`/`$workloom-guide`/Skill，并将 `#150` `replay.mjs` 随 PLAN 归档。 | `check:knip` 报未使用导出、Story 构建退化、快检仍调 desktop Vitest 或核心套件回归失败，立即停止合入，不用 skip/ignore 绕过。 |
+| **4. 阶段 2 · OpenCode-rune 式按需观测底座与契约归位**（Desktop / UI + Contracts 负责人） | 紧随阶段 1 补强唯一前端观测入口：打通 Storybook 双语维度（`preview.tsx` 增 `locale`、`play` 语言无关）；将 `story-transport.ts` 升级为可组合 `WorkbenchFixture`（留在 `stories/workbench/`）；升级 `ui:inspect`（`--locale`/`--stories`/`type`/`select`/`setLocale`/`reload`、`requestsDelta` 与 `localStorage` 读回、CJK 漏翻初筛与窄屏截断/折行只读指标）并提供 `pnpm ui:verify`；获 4B 授权后将 `deriveThreadTitle` 边界用例及晋升幂等协议纯函数归位 `packages/contracts` Vitest，并将 `settleDraft` 拆为纯转换函数。 | 关键交互（冻结请求、重载恢复、切语保活）仍无法通过 `ui:inspect` 稳定读回前，不宣称底座补强结单。 |
 | **5. #160 · Host 确定性（可随时并行）**（Host/持久化负责人） | 只依赖自身 4B 授权，与步骤 1–4 解耦，合并时核对规则编号。复用 Effect `Clock`（改 `runtime-host.ts:22`）单次运行核对落库时间与关闭清理；复用 `expectCheckFailure`，以 `possiblyDelivered` 作 release 合法对照分别命中 `release_after_loss` 与 `dispatch_evidence`；C19+ 仅在有精确反例时成立。将新增文件/用例与 A2 纯清退净额分开报。 | 真实库不拒绝或拒绝原因错误，先定位迁移/构造差异；没有到达生产装配就不能结单。 |
 | **6. 首个按方案 A 交付的 Feature**（该票负责人） | 复用 §6 模板检验分流：UI 仅 4A、全栈分别签核心与实页。沿现有 PR 流程采集耗时和一次可复查现场，不另设平台。 | 出现漏检先复盘哪个可见行为/核心不变量无人负责；不自动重建前端测试栈，也不静默降低验收口径。 |
 

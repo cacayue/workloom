@@ -28,10 +28,10 @@
      4. 运行时并发 / 流分发交错，以及同等后果的治理决策（`scripts/__tests__/`，含 C9/C10 纯函数回归）。
    - 禁区：不为纯类型/getter 造占位用例、不用 `sleep` 猜竞争、不平行实现第二套 Host/SQLite、不将浏览器启动/联网 Provider/个人凭据或重型 Playwright 脚本塞入 `pnpm test`；不设行覆盖率或每包最低用例数配额。
 
-3. **前置加固与原子切换纪律（不先删再补）**
-   - **A1 前置**：清退旧前端测试前，必须先扩展 `story-transport.ts` 与 `ui:inspect` 最小观测能力，将本属跨端契约的 `deriveThreadTitle` 边界与晋升幂等协议纯函数迁入 `packages/contracts`（获 4B 授权），并对生产状态转换（如 `settleDraft`）做纯函数加固；A1 期间必须保持旧测试导入签名不变，完成现有 13 个前端用例的替代观察证据销账。
-   - **A2 原子切换**：取得按实际盘点列明 `apps/desktop` 下全部 `__tests__/` 与 `*.test|spec.*`（含 PR #159 引入的 `stream-replay.browser.jsx`）的删除授权后，在同一可合入候选内同步完成依赖与配置移除、两处仅被旧测试使用的导出（`conversation-state.ts:7` 的 `settleDraft`、`thread-index.ts:17` 的 `resolveThreadContext`）去 `export`、C9/C10 反转、`flow-context.mjs` 推导与 `AGENTS.md` / Skill 同步。
-   - **在途单衔接**：`#150`（PR #159）保留 `use-thread-stream.ts` 的 `disposed` 修复并原样合入，`replay.mjs` 随 PLAN 归档为历史证据；`#160` 与本线解耦并随时并行，复用 Effect 内建 `Clock` 与现有 `expectCheckFailure` 助手。
+3. **直接清退与单一入口切换纪律（避免双入口并存）**
+   - **阶段 1 · 直接清退与门禁反转（先统一入口）**：为避免过渡期同时维护“desktop Vitest + 离屏观测”两套入口，取得指名删除授权后直接在同一可合入候选内一次性清退 `apps/desktop` 下全部 `__tests__/` 与 `*.test|spec.*`（共 4 个文件：`conversation-state.test.ts`、`draft-store.test.ts`、`thread-index.test.ts`、`stream-replay.browser.jsx`），同步移除 desktop Vitest 依赖/脚本/配置与根 project、对两处仅被旧测试使用的导出（`conversation-state.ts:7` 的 `settleDraft`、`thread-index.ts:17` 的 `resolveThreadContext`）去 `export`、反转 C9/C10 门禁、切换 `flow-context.mjs` 推导、将 `pnpm storybook:build` 纳入 `check`/CI 并同步 `AGENTS.md` / `$workloom-guide` / Skill。
+   - **阶段 2 · OpenCode-rune 式按需观测底座补强与契约归位**：在单一观测入口确立后，立即推进双语 Storybook（`preview.tsx` 增 `locale`、`play` 语言无关）、可组合 `WorkbenchFixture`（留在 `stories/workbench/`）、`ui:inspect` 升级与 `pnpm ui:verify` 按需聚合入口，并获 4B 授权后将跨端契约纯逻辑（`deriveThreadTitle` 边界与晋升幂等协议纯函数）归位 `packages/contracts` Vitest、加固 `settleDraft` 纯转换函数。
+   - **在途单衔接**：`#150`（PR #159）已原样合入保留 `use-thread-stream.ts` 的 `disposed` 修复，`replay.mjs` 随 PLAN 归档为历史证据；`#160` 与本线解耦并随时并行，复用 Effect 内建 `Clock` 与现有 `expectCheckFailure` 助手。
 
 ## 真实备选对比
 
