@@ -6,12 +6,16 @@ import "./preview.css";
 const localeReady = initializeLocale();
 
 const preview = {
-  loaders: [async () => {
+  loaders: [async ({ globals }) => {
     await localeReady;
-    useUiStore.setState({ localePreference: "zh-Hans" });
+    useUiStore.setState({ localePreference: globals.locale === "en" ? "en" : "zh-Hans", theme: globals.theme === "light" ? "light" : "dark" });
     return {};
   }],
   globalTypes: {
+    locale: {
+      description: "界面语言", toolbar: { title: "Language", icon: "globe", dynamicTitle: true,
+        items: [{ value: "zh-Hans", title: "简体中文" }, { value: "en", title: "English" }] },
+    },
     theme: {
       description: "工作台主题",
       toolbar: {
@@ -24,7 +28,7 @@ const preview = {
       },
     },
   },
-  initialGlobals: { theme: "dark" },
+  initialGlobals: { theme: "dark", locale: "zh-Hans" },
   decorators: [
     (Story, { globals }) => {
       const theme = globals.theme === "light" ? "light" : "dark";

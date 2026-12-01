@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_THREAD_TITLE, deriveThreadTitle, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -17,7 +17,7 @@ export interface DraftSession {
   failure?: ThreadFailure;
 }
 
-interface ThreadInput {
+export interface ThreadInput {
   prompt: string;
   selection?: ModelSelection;
   commandId?: string;
@@ -71,8 +71,12 @@ export function draftTitle(draft: DraftSession | undefined) {
 }
 const scopeKey = ({ projectId }: ThreadBinding) => projectId ? "project:" + projectId : "__general__";
 
+function editable(draft: DraftSession) {
+  return draft.phase === "editing" && !draft.pending;
+}
+
 function reusableDraft(draft: DraftSession) {
-  return draft.phase === "editing" && !draft.pending && !draftHasUserContent(draft);
+  return editable(draft) && !draftHasUserContent(draft);
 }
 
 function removeDraft(drafts: DraftState["drafts"], id: string) {
@@ -99,7 +103,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
 export function editDraft(id: string, patch: Partial<Pick<DraftSession, "prompt" | "binding" | "selection">>) {
   const { drafts } = getState();
   const current = drafts[id];
-  if (!current || current.phase !== "editing" || current.pending) return [];
+  if (!current || !editable(current)) return [];
   const draft = { ...current, ...patch };
   delete draft.error;
   delete draft.failure;
@@ -114,7 +118,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "prompt"
 export function discardDraft(id: string) {
   const { drafts } = getState();
   const draft = drafts[id];
-  if (!draft || draft.phase !== "editing" || draft.pending) return false;
+  if (!draft || !editable(draft)) return false;
   setState({ drafts: removeDraft(drafts, id) });
   return true;
 }
@@ -149,14 +153,14 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
   return pending;
 }
 
-function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure, rejected: boolean, collision = false) {
+function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure, recovery: ReturnType<typeof launchRecovery>) {
   const { drafts } = getState();
   const draft = drafts[id];
   if (draft?.pending?.commandId !== commandId) return;
   const next: DraftSession = { ...draft, phase: "editing", failure };
   delete next.error;
-  if (rejected) delete next.pending;
-  if (collision) next.reservedThreadId = crypto.randomUUID();
+  if (recovery !== "retryOriginal") delete next.pending;
+  if (recovery === "replaceReservation") next.reservedThreadId = crypto.randomUUID();
   setState({ drafts: { ...drafts, [id]: next } });
 }
 
@@ -166,8 +170,8 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
   const { drafts, threadInputs } = getState();
   if (drafts[id]?.pending?.commandId !== pending.commandId) return;
   const { receipt, thread } = result;
-  if (receipt.scope !== "local" || receipt.commandId !== pending.commandId || receipt.threadId !== pending.threadId || thread.id !== pending.threadId) {
-    rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, false);
+  if (!matchesLaunchReceipt(pending, result)) {
+    rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, "retryOriginal");
     return;
   }
   const input = threadInputs[thread.id] ?? emptyThreadInput;
@@ -191,14 +195,12 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     result = await threads.launch(payload);
   } catch (error) {
     const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-    const collision = code === "Thread:AlreadyExists";
-    const rejected = collision || code === "Http:InvalidInput" || code === "Http:ForbiddenCrossSite" ||
-      code === "Runtime:PolicyNotAllowed" || code === "Runtime:ModelUnavailable" || code === "Runtime:WorktreeUnavailable";
-    rollbackPromotion(id, payload.commandId, toThreadFailure(rejected ? "promoteRejected" : "promoteUnconfirmed", error), rejected, collision);
+    const recovery = launchRecovery({ kind: "error", code });
+    rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
     return;
   }
   if (result.kind === "commandConflict") {
-    rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, true, true);
+    rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, launchRecovery(result));
     return;
   }
   finalizePromotion(id, payload, result, onPromoted);

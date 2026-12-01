@@ -32,10 +32,10 @@ export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectNa
         {title && <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 @[240px]:flex-row @[240px]:items-center @[240px]:justify-start @[240px]:gap-2 @[240px]:px-3">
           <span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-secondary @[240px]:max-w-[45%] @[240px]:gap-2 @[240px]:text-[12px] @[240px]:leading-normal">
             {projectId && <ProjectBadge projectId={projectId} name={projectName} compact />}
-            <span className="min-w-0 truncate" title={projectName}>{projectName}</span>
+            <span className="min-w-0 truncate" data-i18n-preserve={projectId ? true : undefined} title={projectName}>{projectName}</span>
           </span>
           <span aria-hidden="true" className="hidden shrink-0 text-muted @[240px]:inline">/</span>
-          <span className="min-w-0 truncate font-medium leading-tight @[240px]:leading-normal" title={title}>{title}</span>
+          <span className="min-w-0 truncate font-medium leading-tight @[240px]:leading-normal" data-i18n-preserve title={title}>{title}</span>
         </div>}
       </div>
       <div ref={onLifecycleTarget} className="flex h-full shrink-0 items-center px-2 empty:hidden" />

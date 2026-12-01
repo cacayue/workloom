@@ -264,7 +264,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
                   <div className="group/project relative">
                   <Collapsible.Trigger className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover">
                     <ProjectBadge projectId={projectKey || null} name={groupName} />
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-primary">
+                    <span data-i18n-preserve={projectKey ? true : undefined} className="min-w-0 flex-1 truncate text-[12px] font-semibold text-primary">
                       {groupName}
                     </span>
                     {dot && <span className={cn("size-1.5 shrink-0 rounded-full", dot[0])}><span className="sr-only">{dot[1]}</span></span>}

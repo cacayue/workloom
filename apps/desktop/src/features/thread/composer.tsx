@@ -102,7 +102,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
         <span className="truncate text-primary">{selectedModel && selectedProvider
           ? modelDisplay(selectedModel) : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}</span>
         <span className="sr-only" aria-live="polite">{reasoning?.label}</span>
-        {descriptor && <span className="shrink-0">· {reasoning?.label ?? t("optionDefault")}</span>}
+        {descriptor && <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0">· {reasoning?.label ?? t("optionDefault")}</span>}
         <ChevronUp aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -117,7 +117,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                     <Button key={provider.instanceId} size="xs" aria-pressed={provider === viewed}
                       className="w-full justify-start aria-pressed:bg-active aria-pressed:text-primary"
                       onClick={() => { setProviderId(provider.instanceId); setSearch(""); }}>
-                      <Terminal aria-hidden="true" /><span className="truncate">{provider.displayName ?? provider.instanceId}</span>
+                      <Terminal aria-hidden="true" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
                     </Button>
                   ))}
                 </div>
@@ -133,7 +133,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                           if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
                           if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
                         }}>
-                        <span className="min-w-0 truncate">{modelDisplay(model)}</span>
+                        <span data-i18n-preserve className="min-w-0 truncate">{modelDisplay(model)}</span>
                         {selected && <Check aria-hidden="true" />}
                       </Button>;
                     })}
@@ -146,11 +146,11 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                     return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={option.label}>
                       {option.type === "boolean"
                         ? <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
-                            {option.label} · {value ? t("optionOn") : t("optionOff")}</Button>
-                        : <><span className="px-2 text-[11px] text-secondary">{option.label}</span>
+                            <span data-i18n-preserve>{option.label}</span> · {value ? t("optionOn") : t("optionOff")}</Button>
+                        : <><span data-i18n-preserve className="px-2 text-[11px] text-secondary">{option.label}</span>
                           {option.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
                             className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
-                            {choice.label}</Button>)}</>}
+                            <span data-i18n-preserve>{choice.label}</span></Button>)}</>}
                     </div>;
                   })}
                 </div>
@@ -211,7 +211,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
         ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
       <form aria-label={t("composer")} onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea id="message-input" ref={inputRef} aria-label={t("message")} placeholder={project ? t("projectPrompt") : t("generalPrompt")} rows={1} value={prompt} readOnly={sending || inputLocked}
+        <textarea data-i18n-preserve id="message-input" ref={inputRef} aria-label={t("message")} placeholder={project ? t("projectPrompt") : t("generalPrompt")} rows={1} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -245,14 +245,14 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{project?.name ?? (thread?.projectId ? t("projectMissing") : t("chooseProject"))}</span></>}>
+            <span data-i18n-preserve={project ? true : undefined} className="truncate">{project?.name ?? (thread?.projectId ? t("projectMissing") : t("chooseProject"))}</span></>}>
             <Menu.RadioGroup value={thread?.projectId ?? ""} onValueChange={value => onProject(value || null)}>
               <Menu.RadioItem className={itemStyle} value="">
                 {t("noProject")} {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}
               </Menu.RadioItem>
               {projects.filter(project => project.status === "active").map(option => (
                 <Menu.RadioItem key={option.id} className={itemStyle} value={option.id}>
-                  <span className="truncate">{option.name}</span>
+                  <span data-i18n-preserve className="truncate">{option.name}</span>
                   {thread?.projectId === option.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
                 </Menu.RadioItem>
               ))}

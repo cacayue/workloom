@@ -28,6 +28,7 @@
     "metrics:crap": "node scripts/check-refactor-metrics.mjs crap",
     "metrics:dry": "node scripts/check-refactor-metrics.mjs dry",
     "metrics:mutate": "node scripts/check-refactor-metrics.mjs mutate",
+    "ui:verify": "node scripts/ui-inspect.mjs --stories features-conversation--retry-launch,features-conversation--streaming-timeline,workbench-workspace--grouped-sidebar,workbench-workspace--settings-open --locale both --viewport 1440x900,400x900 --snap --tree --out .local/ui-verify",
     "ui:inspect": "node scripts/ui-inspect.mjs",
     "storybook:dev": "pnpm --filter desktop run storybook:dev",
     "storybook:build": "pnpm --filter desktop run storybook:build",

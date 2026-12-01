@@ -27,9 +27,9 @@ export function SettingsDialog() {
             const value = event.currentTarget.value;
             if (isPreference(value)) useUiStore.setState({ localePreference: value });
           }}>
-          <option value="system">跟随系统 / Follow system</option>
-          <option value="zh-Hans" lang="zh-Hans">简体中文</option>
-          <option value="en" lang="en">English</option>
+          <option data-i18n-preserve value="system">跟随系统 / Follow system</option>
+          <option data-i18n-preserve value="zh-Hans" lang="zh-Hans">简体中文</option>
+          <option data-i18n-preserve value="en" lang="en">English</option>
         </select>
         {preference === "system" && <p className="text-xs text-secondary">{t("currentLanguage", { language: i18n.language === "en" ? "English" : "简体中文" })}</p>}
       </section>

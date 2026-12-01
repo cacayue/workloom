@@ -79,7 +79,7 @@ function RunRow({ live, run, attempts, stopping }: {
           <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>
       </div>
-      {run.status === "failed" && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
+      {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
       <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
         <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
@@ -107,7 +107,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
     const summary = (call.title ?? call.name).replace(/\s+/g, " ");
     const content = <>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
-      <span className="min-w-0 truncate" title={call.title ?? call.name}>{summary}</span>
+      <span data-i18n-preserve className="min-w-0 truncate" title={call.title ?? call.name}>{summary}</span>
       {call.status === "running" && <span className="sr-only">{t("running")}</span>}
       {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
     </>;
@@ -117,7 +117,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
         <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
       <Collapsible.Panel>
-        <pre className="my-1 max-h-64 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[12px]">{body}</pre>
+        <pre data-i18n-preserve className="my-1 max-h-64 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[12px]">{body}</pre>
       </Collapsible.Panel>
     </Collapsible.Root> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
   });
@@ -136,7 +136,7 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
 }
 
 function MessageBody({ text }: { text: string }) {
-  return <div className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
+  return <div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
     [&_h1]:text-lg [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5
     [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5
@@ -271,7 +271,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
   if (live) for (const item of live.reasonings ?? []) addReasoning(live.runId, item);
   return <>
     {notices.map(n => <Banner key={n.noticeId} tone={n.level === "warning" ? "amber" : n.level === "error" ? "danger" : "neutral"} role={n.level === "info" ? "note" : "alert"}>
-      <strong>{n.title}</strong><p className="whitespace-pre-wrap break-words">{n.message}</p>
+      <strong data-i18n-preserve>{n.title}</strong><p data-i18n-preserve className="whitespace-pre-wrap break-words">{n.message}</p>
     </Banner>)}
     {history?.map(entry => entry.status === "unavailable" && (
       <Banner key={entry.binding.instanceId} tone="amber" role="alert">
@@ -303,9 +303,9 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
           <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
             <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? t("thinkingNow") : t("thinkingProcess")}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
-            {item.text.trim() && <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>}
+            {item.text.trim() && <span data-i18n-preserve className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>}
           </Collapsible.Trigger>
-          <Collapsible.Panel className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</Collapsible.Panel>
+          <Collapsible.Panel data-i18n-preserve className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</Collapsible.Panel>
         </Collapsible.Root>
       });
       for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline calls={[call]} /> });
