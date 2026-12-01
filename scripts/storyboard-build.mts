@@ -1,20 +1,22 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve, relative, isAbsolute } from 'node:path'
 
-import { governance } from './storyboard-governance.mjs'
+import { governance } from './storyboard-governance.mts'
 
+type Schema = {enum?:unknown[];type:string;required?:string[];properties?:Record<string,Schema>;additionalProperties?:Schema; minItems?:number;items?:Schema}
+type Story = {id:string; lanes:string[];status:string;entities:{id:string}[];capabilityIds:string[];branches:{id:string;steps:{id:string;fromLane:string;toLane:string;stateChanges:object;docRefs:string[];codeRefs:{path:string;symbol?:string;status?:string}[]}[]}[]}
 const dir = 'ui-design/storyboards'
-const read = p => readFileSync(p, 'utf8')
-const json = p => JSON.parse(read(p))
+const read = (p:string) => readFileSync(p, 'utf8')
+const json = (p:string) => JSON.parse(read(p))
 const schema = json(dir + '/schema.json')
 const capabilities = new Set()
 
-function collectCapabilities(value) {
+function collectCapabilities(value:unknown) {
   if (!value || typeof value !== 'object') return
   for (const [k, v] of Object.entries(value)) {
     if ((k === 'capabilities' || k === 'engineeringHealth') && v && typeof v === 'object') {
       for (const [key, item] of Object.entries(v)) {
-        capabilities.add(item?.id ?? (typeof item === 'string' ? item : key))
+        capabilities.add((item as {id?:unknown} | null)?.id ?? (typeof item === 'string' ? item : key))
       }
     }
     collectCapabilities(v)
@@ -24,15 +26,15 @@ function collectCapabilities(value) {
 const roadmap = json('docs/roadmap.json')
 collectCapabilities(roadmap)
 
-function validate(v, s, path) {
-  const fail = () => {
+function validate(v:unknown, s:Schema, path:string) {
+  function fail(): never {
     throw Error(path + ' 格式错误')
   }
   if (s.enum && !s.enum.includes(v)) fail()
   if (s.type === 'string' && (typeof v !== 'string' || !v.trim())) fail()
   if (s.type === 'array') {
-    if (!Array.isArray(v) || v.length < s.minItems) fail()
-    v.forEach((item, i) => validate(item, s.items, path + '/' + (item?.id ?? i)))
+    if (!Array.isArray(v) || v.length < s.minItems!) fail()
+    v.forEach((item, i) => validate(item, s.items!, path + '/' + ((item as {id?:unknown} | null)?.id ?? i)))
   }
   if (s.type === 'object') {
     if (!v || typeof v !== 'object' || Array.isArray(v)) fail()
@@ -47,24 +49,24 @@ function validate(v, s, path) {
   }
 }
 
-function file(p) {
+function file(p:string) {
   if (!/^[\w./-]+$/.test(p) || isAbsolute(p) || relative('.', resolve(p)).startsWith('..')) {
     throw Error('非法路径 ' + p)
   }
   return statSync(p, { throwIfNoEntry: false })?.isFile()
 }
 
-const stories = []
+const stories: Story[] = []
 const errors = []
 const ids = new Set()
 
-function unique(keys) {
+function unique(keys:string[]) {
   if (new Set(keys).size !== keys.length) throw Error('重复标识 ' + keys.join(', '))
 }
 
 for (const name of readdirSync(dir + '/stories').filter(n => n.endsWith('.story.json'))) {
   try {
-    const s = json(dir + '/stories/' + name)
+    const s: Story = json(dir + '/stories/' + name)
     validate(s, schema, s.id ?? name)
     if (ids.has(s.id)) throw Error('重复剧本 ' + s.id)
     ids.add(s.id)
@@ -85,7 +87,7 @@ for (const name of readdirSync(dir + '/stories').filter(n => n.endsWith('.story.
           throw Error(context + ' 未知泳道或实体')
         }
         for (const d of t.docRefs) {
-          if (!file(d.split('#')[0])) errors.push(context + ' ' + d)
+          if (!file(d.split('#')[0]!)) errors.push(context + ' ' + d)
         }
         for (const r of t.codeRefs) {
           const found =
@@ -102,7 +104,7 @@ for (const name of readdirSync(dir + '/stories').filter(n => n.endsWith('.story.
     }
     stories.push(s)
   } catch (e) {
-    errors.push(name + ': ' + e.message)
+    errors.push(name + ': ' + (e as Error).message)
   }
 }
 

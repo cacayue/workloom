@@ -4,7 +4,7 @@ import {
   evaluateCommitGuard,
   evaluatePushGuard,
   validateCommitMessage,
-} from '../flow-context.mjs'
+} from '../flow-context.mts'
 import {
   inferSliceTypeFromIssue,
   resolveBranchPlan,
@@ -13,7 +13,7 @@ import {
   normalizeCheckStatus,
   summarizeChecksStatus,
   planSyncMainActions,
-} from '../delivery.mjs'
+} from '../delivery.mts'
 
 const branch = 'feat/issue-84-delivery-tooling',
   milestone = 'milestone/m1.3'
@@ -68,7 +68,7 @@ it.each(['main', 'dev'])('protects %s', b => {
 })
 it.each([
   ['packages/contracts/index.ts', 1],
-  ['scripts/example.mjs', 0],
+  ['scripts/example.mts', 0],
   ['apps/server/src/main.ts', 2],
 ])('requires PR for %s (%i packages)', (file, n) => {
   expect(evaluateCommitGuard(milestone, [file], Array(n)).track).toBe('PR_REQUIRED')

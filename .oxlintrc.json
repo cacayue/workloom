@@ -45,7 +45,7 @@
     {
       "files": [
         "**/*.test.ts",
-        "**/*.test.mjs",
+        "**/*.test.mts",
         "**/*.testkit.ts"
       ],
       "plugins": [

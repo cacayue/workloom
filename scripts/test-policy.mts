@@ -1,3 +1,4 @@
+import type * as TS from 'typescript'
 import { createRequire } from 'node:module'
 import { basename } from 'node:path'
 
@@ -5,20 +6,21 @@ const desktop = 'apps/desktop'
 const requireDesktop = createRequire(new URL('../apps/desktop/package.json', import.meta.url))
 const addon = /^@storybook\/(?:addon-vitest|test-runner)(?:\/|$)/
 const framework = /^(?:vitest|@vitest\/[^/]+|@effect\/vitest|@playwright\/test|playwright(?:-core)?|@testing-library\/[^/]+|jest|@jest\/[^/]+|mocha|chai|cypress|node:test)(?:\/|$)/
-const forbiddenModule = id => framework.test(id) || addon.test(id)
+const forbiddenModule = (id: string) => framework.test(id) || addon.test(id)
 const storyAssertions = new Set(['expect', 'fn', 'spyOn', 'mocked'])
 const testkit = /(?:^|[/.\-_])testkits?(?=[/.\-_]|$)/i
 const runnerConfig = /^(?:(?:vitest|playwright|jest|cypress)\.(?:config|workspace|projects)\.|\.mocharc\.)/
 
-export const hasVitestTest = pkg => /\bvitest\b/.test(pkg.scripts?.test ?? '')
+type Manifest = Partial<Record<'scripts' | 'dependencies' | 'devDependencies' | 'peerDependencies' | 'optionalDependencies', Record<string, string>>> & { storybook?: { addons?: (string | { name: string })[] }; [key: string]: unknown }
+export const hasVitestTest = (pkg: Manifest) => /\bvitest\b/.test(pkg.scripts?.test ?? '')
 
-function invokesRunner(script) {
+function invokesRunner(script: string) {
   // Check commands, not arguments to echo or labels such as "build-vitest-docs".
   const commands = script.match(/(?:[^;&|"'\n]|"[^"]*"|'[^']*')+/g) ?? []
-  return commands.some(command => {
-    const words = (command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map(w => w.replace(/["']/g, ''))
+  return commands.some((command) => {
+    const words = (command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((w) => w.replace(/["']/g, ''))
     while (words.length) {
-      const word = words[0]
+      const word = words[0]!
       if (['--filter', '-F', '--dir', '-C', '--package', '-p'].includes(word)) words.splice(0, 2)
       else if (/^\w+=/.test(word) || word.startsWith('-') ||
         ['env', 'cross-env', 'exec', 'npx', 'pnpm', 'npm', 'yarn', 'bunx', 'dlx', 'run'].includes(word)) words.shift()
@@ -28,17 +30,17 @@ function invokesRunner(script) {
     if (!bin) return false
     return forbiddenModule(bin.replace(/(?!^)@[^/]*$/, '')) || /^(?:vitest|jest|mocha|playwright|cypress|test-storybook)$/.test(basename(bin)) ||
       (basename(bin) === 'storybook' && args[0] === 'test') ||
-      (basename(bin) === 'node' && args.some(arg => arg === '--test' || /\/(?:vitest|jest|mocha)\//.test(arg)))
+      (basename(bin) === 'node' && args.some((arg) => arg === '--test' || /\/(?:vitest|jest|mocha)\//.test(arg)))
   })
 }
 
-export function checkTestManifest(dir, pkg, hasConfig) {
+export function checkTestManifest(dir: string, pkg: Manifest, hasConfig: boolean) {
   if (dir !== desktop) {
     return hasVitestTest(pkg) && pkg.devDependencies?.vitest && hasConfig ? []
       : ['统一使用 Vitest：声明 vitest 依赖、测试脚本与配置']
   }
   const problems = []
-  for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+  for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const) {
     for (const [id, version] of Object.entries(pkg[field] ?? {})) {
       const alias = /^npm:((?:@[^/]+\/)?[^@]+)/.exec(version)?.[1]
       if (forbiddenModule(id) || (alias && forbiddenModule(alias))) problems.push(`移除 ${field}.${id} 测试依赖`)
@@ -57,20 +59,20 @@ export function checkTestManifest(dir, pkg, hasConfig) {
   return problems
 }
 
-export function checkDesktopFile(path, source = '') {
+export function checkDesktopFile(path: string, source = '') {
   if (!path.startsWith(desktop + '/')) return []
-  const problems = []
-  const report = (rule, message) => problems.push({ rule, message })
+  const problems: { rule: string; message: string }[] = []
+  const report = (rule: string, message: string) => problems.push({ rule, message })
   if (path.split('/').includes('__tests__') || /\.(?:test|spec)\./.test(basename(path)) || testkit.test(path)) {
     report('C10', 'desktop 不设自动化断言套件；移除测试文件或专用 testkit')
   }
   if (runnerConfig.test(basename(path))) report('C10', '移除测试 runner 配置')
   if (!/\.[cm]?[jt]sx?$/.test(path)) return problems
 
-  const ts = requireDesktop('typescript')
+  const ts: typeof TS = requireDesktop('typescript')
   const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-  let checker
-  function localDeclaration(node) {
+  let checker: TS.TypeChecker | undefined
+  function localDeclaration(node: TS.Node) {
     // Resolve local aliases and shadowed names without loading the app or its dependencies.
     if (!checker) {
       const options = { noLib: true, noResolve: true, types: [], allowJs: true }
@@ -82,7 +84,13 @@ export function checkDesktopFile(path, source = '') {
       ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
     return symbol?.declarations?.[0]
   }
-  function moduleId(node) {
+  function initializer(node: TS.Node | undefined) {
+    return node && ts.hasOnlyExpressionInitializer(node) ? node.initializer : undefined
+  }
+  function nameText(node: TS.Node | undefined) {
+    return node && (ts.isIdentifier(node) || ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : undefined
+  }
+  function moduleId(node: TS.Node) {
     const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
       : ts.isExternalModuleReference(node) ? node.expression
       : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal
@@ -90,7 +98,7 @@ export function checkDesktopFile(path, source = '') {
         (ts.isIdentifier(node.expression) && node.expression.text === 'require')) ? node.arguments[0] : undefined
     return spec && ts.isStringLiteralLike(spec) ? spec.text : undefined
   }
-  function storyNamespace(node, seen = new Set()) {
+  function storyNamespace(node: TS.Node | undefined, seen = new Set<TS.Node>()): boolean {
     if (!node || seen.has(node)) return false
     seen.add(node)
     if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) return storyNamespace(node.expression, seen)
@@ -101,33 +109,33 @@ export function checkDesktopFile(path, source = '') {
     if (ts.isImportEqualsDeclaration(decl)) return moduleId(decl.moduleReference) === 'storybook/test'
     return ts.isVariableDeclaration(decl) && storyNamespace(decl.initializer, seen)
   }
-  function checkName(name) {
-    if (storyAssertions.has(name)) report('C10', `移除 storybook/test 的 ${name}；play 仅用于操作与查询`)
+  function checkName(name: string | undefined) {
+    if (name && storyAssertions.has(name)) report('C10', `移除 storybook/test 的 ${name}；play 仅用于操作与查询`)
   }
-  function checkAddons(node, seen = new Set()) {
+  function checkAddons(node: TS.Node | undefined, seen = new Set<TS.Node>()): void {
     if (!node || seen.has(node)) return
     seen.add(node)
     if (ts.isStringLiteralLike(node)) {
       if (addon.test(node.text)) report('C9', `移除 Storybook 测试 addon ${node.text}`)
     } else if (ts.isIdentifier(node)) {
-      checkAddons(localDeclaration(node)?.initializer, seen)
+      checkAddons(initializer(localDeclaration(node)), seen)
     } else if (ts.isObjectLiteralExpression(node)) {
-      checkAddons(node.properties.find(p => p.name?.text === 'name')?.initializer, seen)
+      checkAddons(initializer(node.properties.find(p => nameText(p.name) === 'name')), seen)
     } else {
       ts.forEachChild(node, child => checkAddons(child, seen))
     }
   }
   // Only the exported config owns these keys; e.g. a proxy or an addon option may be named "test".
-  function checkConfig(node, key, seen = new Set()) {
+  function checkConfig(node: TS.Node | undefined, key: string, seen = new Set<TS.Node>()): void {
     if (!node || seen.has(node)) return
     seen.add(node)
-    if (ts.isIdentifier(node)) return checkConfig(localDeclaration(node)?.initializer, key, seen)
+    if (ts.isIdentifier(node)) return checkConfig(initializer(localDeclaration(node)), key, seen)
     if (ts.isObjectLiteralExpression(node)) {
       for (const prop of node.properties) {
         if (ts.isSpreadAssignment(prop)) checkConfig(prop.expression, key, seen)
-        if (prop.name?.text !== key) continue
+        if (nameText(prop.name) !== key) continue
         if (key === 'test') report('C9', '移除 Vite 的 test 配置')
-        else checkAddons(prop.initializer ?? prop.name)
+        else checkAddons(initializer(prop) ?? prop.name)
       }
     } else if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
       checkConfig(node.expression, key, seen)
@@ -142,25 +150,25 @@ export function checkDesktopFile(path, source = '') {
       checkConfig(node.whenFalse, key, seen)
     }
   }
-  function visit(node) {
+  function visit(node: TS.Node) {
     const id = moduleId(node)
     if (id && (forbiddenModule(id) || testkit.test(id))) report('C10', `禁止导入 ${id}`)
     if (id === 'storybook/test') {
-      const names = node.importClause?.namedBindings ?? node.exportClause
-      for (const item of names?.elements ?? []) checkName((item.propertyName ?? item.name).text)
-      if (ts.isExportDeclaration(node) && !names?.elements) report('C10', '从 storybook/test 按名导出，勿转发断言与替身')
-      if (ts.isImportTypeNode(node)) checkName(node.qualifier?.text)
+      const names = ts.isImportDeclaration(node) ? node.importClause?.namedBindings : ts.isExportDeclaration(node) ? node.exportClause : undefined
+      for (const item of names && 'elements' in names ? names.elements : []) checkName(nameText(item.propertyName ?? item.name))
+      if (ts.isExportDeclaration(node) && !(names && 'elements' in names)) report('C10', '从 storybook/test 按名导出，勿转发断言与替身')
+      if (ts.isImportTypeNode(node)) checkName(nameText(node.qualifier))
     }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      const key = node.name?.text ?? (ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : undefined)
-      if (storyAssertions.has(key) && storyNamespace(node.expression)) checkName(key)
+      const key = ts.isPropertyAccessExpression(node) ? node.name.text : (ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : undefined)
+      if (key && storyAssertions.has(key) && storyNamespace(node.expression)) checkName(key)
     }
     if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && storyNamespace(node.initializer)) {
-      for (const item of node.name.elements) checkName((item.propertyName ?? item.name).text)
+      for (const item of node.name.elements) checkName(nameText(item.propertyName ?? item.name))
     }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
         ts.isObjectLiteralExpression(node.left) && storyNamespace(node.right)) {
-      for (const prop of node.left.properties) checkName(prop.name?.text)
+      for (const prop of node.left.properties) checkName(nameText(prop.name))
     }
     if (ts.isExportAssignment(node)) {
       if (path === desktop + '/.storybook/main.ts') checkConfig(node.expression, 'addons')

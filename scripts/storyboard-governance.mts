@@ -1,9 +1,14 @@
+import type * as TypeScript from 'typescript'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve, relative } from 'node:path'
 import { createRequire } from 'node:module'
 
-const ts = createRequire(new URL('../apps/server/package.json', import.meta.url))('typescript')
-const read = p => readFileSync(p, 'utf8')
+type Stage = {id?:string; code?:string; horizonMode?:string;goal?:string;archRef?:string}
+type Lane = {id:string; name:string}
+type Capability = {id:string; title?:string; milestone?:string; wave?:string;lane?:string;domain?:string;issues?:unknown[]; archRef?:string; summary?:string; maturity?:string}
+type Roadmap = {schemaVersion?:number;milestones?:Stage[];waves?:Stage[];lanes?:Lane[];domains?:Lane[]; capabilities?:Capability[];engineeringHealth?:Capability[]}
+const ts: typeof TypeScript = createRequire(new URL('../apps/server/package.json', import.meta.url))('typescript')
+const read = (p: string) => readFileSync(p, 'utf8')
 const roots = {
   desktop: 'apps/desktop/src',
   server: 'apps/server/src',
@@ -11,17 +16,17 @@ const roots = {
   'provider-core': 'packages/provider-core/src',
 }
 const layers = ['transport/http', 'runtime', 'providers', 'settings', 'persistence']
-const layer = p => layers.find(l => p.startsWith(roots.server + '/' + l + '/'))
+const layer = (p: string) => layers.find(l => p.startsWith(roots.server + '/' + l + '/'))
 const rule =
   'INV-01 · 单 Host；ADR-0008 · 持久层不依赖运行与传输；ADR-0009 · contracts 仅承载跨端协议'
 
 function scan() {
   const nodes = Object.keys(roots)
     .concat(layers)
-    .map(id => ({ id, files: [], entries: [] }))
-  const edges = []
+    .map(id => ({ id, files: [] as string[], entries: [] as string[] }))
+  const edges: {from:string;to:string;status:string;count:number;files:string[];examples:string[]}[] = []
 
-  function edge(from, to, file, sample, bad) {
+  function edge(from: string | undefined, to: string | undefined, file: string, sample: string, bad: boolean) {
     if (!from || !to || from === to) return
     let e = edges.find(v => v.from === from && v.to === to)
     if (!e) {
@@ -34,7 +39,7 @@ function scan() {
   }
 
   for (const [pkg, root] of Object.entries(roots)) {
-    for (const name of readdirSync(root, { recursive: true }).sort()) {
+    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" }).sort()) {
       if (!/\.tsx?$/.test(name) || /(^|\/)__tests__\/|\.(test|spec)\./.test(name)) continue
       const file = root + '/' + name
       const src = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
@@ -44,18 +49,18 @@ function scan() {
         if (
           /^((main|index)\.tsx?)$/.test(name) ||
           (n.id === sub &&
-            src.statements.some(st => st.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)))
+            src.statements.some(st => ts.canHaveModifiers(st) && ts.getModifiers(st)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)))
         ) {
           n.entries.push(file)
         }
       }
       for (const st of src.statements) {
         if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) || !st.moduleSpecifier) continue
-        const spec = st.moduleSpecifier.text
+        const spec = (st.moduleSpecifier as TypeScript.StringLiteral).text
         const p = relative('.', resolve(dirname(file), spec))
         const dest = spec.startsWith('.')
           ? Object.keys(roots).find(
-              k => p.startsWith(roots[k] + '/') || p === roots[k] || p === dirname(roots[k]),
+              k => p.startsWith(roots[k as keyof typeof roots] + '/') || p === roots[k as keyof typeof roots] || p === dirname(roots[k as keyof typeof roots]),
             )
           : spec.match(/^@workloom\/(contracts|provider-core|server|desktop)(?:\/|$)/)?.[1]
         const sample = st.getText(src).replace(/\s+/g, ' ')
@@ -64,12 +69,12 @@ function scan() {
           dest,
           file,
           sample,
-          !{
+          !({
             desktop: ['contracts'],
             server: ['contracts', 'provider-core'],
             contracts: [],
             'provider-core': ['contracts'],
-          }[pkg].includes(dest),
+          } as Record<string,string[]>)[pkg]!.includes(dest!),
         )
         if (pkg === 'server' && dest === 'server') {
           edge(
@@ -77,7 +82,7 @@ function scan() {
             layer(p),
             file,
             sample,
-            sub === 'persistence' && ['runtime', 'transport/http'].includes(layer(p)),
+            sub === 'persistence' && ['runtime', 'transport/http'].includes(layer(p)!),
           )
         }
       }
@@ -86,7 +91,7 @@ function scan() {
   return { nodes, edges, rule }
 }
 
-function parseRoadmapMarkdown(roadmapText) {
+function parseRoadmapMarkdown(roadmapText: string) {
   const stageMeta = new Map()
   const capStatus = new Map()
   if (!roadmapText) return { stageMeta, capStatus }
@@ -95,8 +100,8 @@ function parseRoadmapMarkdown(roadmapText) {
     /^\|\s*\[(M[\d.]+)\s*·[^\]]+\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|/gm,
   )) {
     stageMeta.set(m[1], {
-      waveLabel: m[2].trim(),
-      completion: m[3].trim(),
+      waveLabel: m[2]!.trim(),
+      completion: m[3]!.trim(),
       unsplit: Number(m[4]),
     })
   }
@@ -104,17 +109,17 @@ function parseRoadmapMarkdown(roadmapText) {
   for (const m of roadmapText.matchAll(
     /^- \*\*([^*]+)\*\*\s*·\s*(M[\d.]+)\s*·\s*([^·]+?)\s*·\s*([^—\n]+?)\s*—/gm,
   )) {
-    const key = m[2].trim() + '::' + m[1].trim()
+    const key = m[2]!.trim() + '::' + m[1]!.trim()
     capStatus.set(key, {
-      maturityLabel: m[3].trim(),
-      deliveryStatus: m[4].trim(),
+      maturityLabel: m[3]!.trim(),
+      deliveryStatus: m[4]!.trim(),
     })
   }
 
   return { stageMeta, capStatus }
 }
 
-export function governance(r, stories, progress = '', roadmapText = '') {
+export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[]}[], progress = '', roadmapText = '') {
   const schemaVersion = Number(r.schemaVersion ?? 1)
   const current = progress.match(/^milestone:\s*(.+)$/m)?.[1]?.trim() ?? ''
   const updatedAt =
@@ -126,7 +131,7 @@ export function governance(r, stories, progress = '', roadmapText = '') {
 
   const stages = [...(r.milestones ?? []), ...(r.waves ?? [])]
     .map(m => {
-      const code = m.code ?? m.id
+      const code = m.code ?? m.id!
       const parsed = stageMeta.get(code)
       const horizonMode =
         m.horizonMode ??
@@ -154,22 +159,22 @@ export function governance(r, stories, progress = '', roadmapText = '') {
 
   const lanes = (r.lanes ?? r.domains ?? []).map(g => ({ id: g.id, name: g.name }))
   const groups = [...(r.domains ?? []), ...(r.lanes ?? [])]
-  const drift = []
-  const warn = (severity, source, message, action) => drift.push({ severity, source, message, action })
+  const drift: {severity:string;source:string;message:string;action:string}[] = []
+  const warn = (severity: string, source: string, message: string, action: string) => drift.push({ severity, source, message, action })
 
   for (const m of stages) {
-    for (const k of ['goal', 'archRef']) {
+    for (const k of ['goal', 'archRef'] as const) {
       if (!m[k]) warn('high', 'docs/roadmap.json', m.code + ' 缺 ' + k, '补全里程碑定义')
     }
   }
 
   for (const m of (progress.split(/^## 漂移检查\s*$/m)[1] ?? '')
-    .split(/^## /m)[0]
+    .split(/^## /m)[0]!
     .matchAll(/^>?\s*[-*] (.+)$/gm)) {
     warn(
       'high',
       'PROGRESS.md',
-      m[1].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'),
+      m[1]!.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'),
       '核对进度快照与本地工作区状态',
     )
   }
@@ -181,7 +186,7 @@ export function governance(r, stories, progress = '', roadmapText = '') {
     ...(r.capabilities ?? []),
     ...(r.engineeringHealth ?? []).map(c => ({ ...c, milestone: 'Governance' })),
   ].map(c => {
-    const stage = c.milestone ?? c.wave
+    const stage = c.milestone ?? c.wave!
     const groupId = c.lane ?? c.domain ?? (stage === 'Governance' ? 'GOV' : '')
     const stageInfo = stageByCode.get(stage)
     const horizonMode =

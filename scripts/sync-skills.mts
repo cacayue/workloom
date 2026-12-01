@@ -20,10 +20,10 @@ const themes = new Map(Object.entries({
 }))
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']
 const legacy = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness/i
-const read = (path) => readFileSync(path, 'utf8')
-const entries = (path) => readdirSync(path, { withFileTypes: true })
+const read = (path: string) => readFileSync(path, 'utf8')
+const entries = (path: string) => readdirSync(path, { withFileTypes: true })
 
-function files(path) {
+function files(path: string): string[] {
   return entries(path).flatMap((entry) => {
     const child = join(path, entry.name)
     if (entry.isSymbolicLink()) throw new Error(`Unexpected symbolic link: ${child}`)
@@ -31,10 +31,10 @@ function files(path) {
   })
 }
 
-function catalog(paths, directory) {
-  const row = (path) => {
+function catalog(paths: string[], directory: string) {
+  const row = (path: string) => {
     const frontmatter = read(join(directory, path)).split(/^---\s*$/m)[1] ?? ''
-    const name = frontmatter.match(/^name:\s*(.+)$/m)?.[1].trim().replace(/^['"]|['"]$/g, '')
+    const name = frontmatter.match(/^name:\s*(.+)$/m)?.[1]?.trim().replace(/^['"]|['"]$/g, '')
     const raw = frontmatter.match(/^description:[ \t]*(.*(?:\n[ \t]+[^\n]*)*)/m)?.[1]
     if (!name || !raw) throw new Error(`Missing skill metadata: ${path}`)
     const summary = raw.replace(/^[>|][-+]?\s*/, '').replace(/\s+/g, ' ').trim().replaceAll('|', '\\|')
@@ -46,26 +46,28 @@ function catalog(paths, directory) {
   const sections = [
     ...rootSection,
     ...[...themes.keys()].map((theme) => {
-      const rows = paths.filter((path) => path.startsWith(theme + '/')).map(row)
+      const rows = paths.filter((path: string) => path.startsWith(theme + '/')).map(row)
       return [`## ${theme}`, '', '| Skill | 用途 | 入口 |', '| --- | --- | --- |', ...rows].join('\n')
     }),
   ]
   return '# Workloom 活动技能目录\n\n按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。\n\n' + sections.join('\n\n') + '\n'
 }
 
-function links(markdown) {
+function links(markdown: string) {
   const prose = markdown
     .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[`~]*[ \t]*$/gm, '')
     .replace(/<!--[^]*?-->/g, '')
     .replace(/(`+)[^\n]*?\1/g, "")
     .replace(/^ {4}.*$/gm, '')
-  const inline = Array.from(prose.matchAll(/\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^()\n]*\))+))/g), (match) => match[1] ?? match[2])
-  const references = Array.from(prose.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm), (match) => match[1] ?? match[2])
+  const inline = Array.from(prose.matchAll(/\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^()\n]*\))+))/g), (match) => match[1] ?? match[2]!)
+  const references = Array.from(prose.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm), (match) => match[1] ?? match[2]!)
   return [...inline, ...references].filter((url) => !/^(?:[a-z][\w+.-]*:|\/|#)/i.test(url))
 }
 
-function loadSources(directory) {
-  const data = JSON.parse(read(join(directory, 'sources.json')))
+type Source = { id: string; repo: string; ref: string; license: string; mappings: { from: string; to: string }[] }
+
+function loadSources(directory: string) {
+  const data: Source[] = JSON.parse(read(join(directory, 'sources.json')))
   const ids = new Set()
   const targets = new Set()
   for (const source of data) {
@@ -77,9 +79,9 @@ function loadSources(directory) {
     ids.add(source.id)
     for (const { from, to } of source.mappings) {
       const [theme, skill, ...extra] = to.split('/')
-      if (!themes.has(theme) || !/^[\w-]+$/.test(skill) || extra.length || targets.has(to) ||
+      if (!theme || !skill || !themes.has(theme) || !/^[\w-]+$/.test(skill) || extra.length || targets.has(to) ||
           !existsSync(join(directory, to, 'SKILL.md')) ||
-          !(from === '.' || /^[\w.-]+(?:\/[\w.-]+)*$/.test(from) && !from.split('/').some((part) => part === '.' || part === '..' || part === '.git'))) {
+          !(from === '.' || /^[\w.-]+(?:\/[\w.-]+)*$/.test(from) && !from.split('/').some((part: string) => part === '.' || part === '..' || part === '.git'))) {
         throw new Error(`Invalid mapping: ${source.id}: ${from} → ${to}`)
       }
       targets.add(to)
@@ -88,21 +90,21 @@ function loadSources(directory) {
   return data
 }
 
-function check(directory, writeCatalog) {
+function check(directory: string, writeCatalog: boolean) {
   const all = files(directory)
-  const paths = all.filter((file) => basename(file) === 'SKILL.md').map((file) => relative(directory, file).split(sep).join('/')).sort()
+  const paths = all.filter((file: string) => basename(file) === 'SKILL.md').map((file: string) => relative(directory, file).split(sep).join('/')).sort()
   const errors = []
   const top = entries(directory)
   const unexpected = top.filter((entry) => entry.isDirectory() ? !themes.has(entry.name) && !rootSkills.has(entry.name) : !rootFiles.includes(entry.name))
   const singles = top.filter((entry) => entry.isDirectory() && !rootSkills.has(entry.name) && paths.includes(entry.name + '/SKILL.md'))
-  const zombies = top.filter((entry) => entry.isDirectory() && !paths.some((path) => path.startsWith(entry.name + '/')))
+  const zombies = top.filter((entry) => entry.isDirectory() && !paths.some((path: string) => path.startsWith(entry.name + '/')))
   for (const entry of unexpected) errors.push(`Unexpected top-level entry: ${entry.name}`)
   for (const skill of rootSkills) {
-    const matched = paths.filter((path) => path.startsWith(skill + '/'))
+    const matched = paths.filter((path: string) => path.startsWith(skill + '/'))
     if (matched.length !== 1 || matched[0] !== `${skill}/SKILL.md`) errors.push(`${skill}: expected single root SKILL.md`)
   }
   for (const [theme, count] of themes) {
-    if (paths.filter((path) => path.startsWith(theme + '/')).length !== count) errors.push(`${theme}: expected ${count} skills`)
+    if (paths.filter((path: string) => path.startsWith(theme + '/')).length !== count) errors.push(`${theme}: expected ${count} skills`)
   }
   if (singles.length || zombies.length) errors.push(`${singles.length} unexpected top-level single skills; ${zombies.length} empty themes`)
   const expected = catalog(paths, directory)
@@ -114,7 +116,7 @@ function check(directory, writeCatalog) {
     if (!file.endsWith('.md')) continue
     const logical = file === archive ? file : join(skillRoot, relative(directory, file))
     for (const url of links(content)) {
-      const path = resolve(dirname(logical), decodeURIComponent(url.split(/[?#]/)[0]))
+      const path = resolve(dirname(logical), decodeURIComponent(url.split(/[?#]/)[0]!))
       const candidate = path === skillRoot || path.startsWith(skillRoot + sep)
         ? join(directory, relative(skillRoot, path)) : path
       if (!existsSync(candidate)) errors.push(`Broken link: ${relative(root, logical)} → ${url}`)
@@ -127,10 +129,10 @@ function check(directory, writeCatalog) {
   console.log(`${paths.length} SKILL.md = ${paths.length} catalog rows; ${rootSkills.size} root router; ${themes.size} themes; 0 unexpected top-level single skills; 0 zombie directories; 0 broken links; 0 legacy terms; ${mappings} mappings valid`)
 }
 
-function sync(allSources, sources, { latest, dryRun }) {
+function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { latest: boolean | undefined; dryRun: boolean | undefined }) {
   const temp = mkdtempSync(join(tmpdir(), 'workloom-skills-'))
   const candidate = join(temp, 'candidate')
-  const git = (directory, ...args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim()
+  const git = (directory: string, ...args: string[]) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim()
   try {
     cpSync(skillRoot, candidate, { recursive: true })
     for (const source of sources) {
@@ -193,9 +195,9 @@ try {
     if (!selected.length) throw new Error(`Unknown source: ${values.source}`)
     sync(allSources, selected, { latest: values.latest, dryRun: values['dry-run'] })
   } else {
-    throw new Error('Usage: sync-skills.mjs check [--write-catalog] | sync [--source <id>] [--latest] [--dry-run]')
+    throw new Error('Usage: sync-skills.mts check [--write-catalog] | sync [--source <id>] [--latest] [--dry-run]')
   }
 } catch (error) {
-  console.error(error.message)
+  console.error(error instanceof Error ? error.message : error)
   process.exitCode = 1
 }

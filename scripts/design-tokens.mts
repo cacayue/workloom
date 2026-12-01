@@ -3,11 +3,14 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const design = 'ui-design/DESIGN.md'
 const css = 'apps/desktop/src/styles/tokens.css'
 
-function requireToken(valid, message) {
+type TokenMap = Record<string, string>
+type Spec = { version: 1; themes: Record<'dark' | 'light', TokenMap>; themeInline: TokenMap; guards: { forbiddenUtilities: string[]; forbiddenTailwindPalettes: string[] } }
+
+function requireToken(valid: unknown, message: string): asserts valid {
   if (!valid) throw new Error(`${design}: ${message}`)
 }
 
-function expectKeys(map, keys, name) {
+function expectKeys(map: unknown, keys: string[], name: string) {
   requireToken(map && typeof map === 'object' && !Array.isArray(map) &&
     Object.keys(map).length === keys.length && keys.every(k => Object.hasOwn(map, k)), `${name} 需要字段：${keys.join(', ')}`)
 }
@@ -23,7 +26,7 @@ const color = new RegExp(`^(?:${hex}|transparent|${rgba})$`, 'i')
 const layer = String.raw`(?:0|-?\d+px) (?:0|-?\d+px) (?:0|\d+px) ${rgba}`
 const shadow = new RegExp(`^${layer}(?:, ${layer})*$`)
 
-function valueFormat(key, group) {
+function valueFormat(key: string, group: string) {
   if (key === '--popover-shadow') return shadow
   if (key.startsWith('--font-')) return fontStack
   if (key.endsWith('--font-weight')) return /^[1-9]00$/
@@ -31,9 +34,9 @@ function valueFormat(key, group) {
   return color
 }
 
-function validateMap(map, name, theme = {}) {
+function validateMap(map: unknown, name: string, theme: TokenMap = {}): asserts map is TokenMap {
   requireToken(map && typeof map === 'object' && !Array.isArray(map) && Object.keys(map).length, `${name} 必须是非空映射`)
-  const variables = { ...theme, ...map }
+  const variables: TokenMap = { ...theme, ...map }
   for (const [key, value] of Object.entries(map)) {
     requireToken(cssKey.test(key) && typeof value === 'string' && value.trim() === value && value.length > 0, `${name}.${key} 需要 CSS 变量名及非空字符串`)
     requireToken(!Object.hasOwn(theme, key), `${name}.${key} 覆盖了主题变量`)
@@ -43,24 +46,24 @@ function validateMap(map, name, theme = {}) {
       requireToken(Object.hasOwn(variables, ref), `${name}.${key} 引用未定义变量 ${ref}`)
       requireToken(!path.has(ref), `${name}: 循环别名 ${[...path, ref].join(' → ')}`)
       path.add(ref)
-      literal = variables[ref]
+      literal = variables[ref]!
     }
     requireToken(valueFormat(key, name).test(literal), `${name}.${key} 的 CSS 值无效：${literal}`)
   }
 }
 
-export function parseDesignTokens(markdown) {
+export function parseDesignTokens(markdown: string) {
   const lines = markdown.trimEnd().split(/\r?\n/)
   const starts = lines.flatMap((line, i) => line.trim() === '```yaml design-tokens' ? [i] : [])
   requireToken(starts.length === 1 && lines.at(-1) === '```', '文件底部必须有唯一的 yaml design-tokens 块')
   const spec = Object.create(null)
   const parents = [spec]
-  for (let i = starts[0] + 1; i < lines.length - 1; i++) {
+  for (let i = starts[0]! + 1; i < lines.length - 1; i++) {
     if (lines[i] === '') continue
-    const match = /^( *)([a-zA-Z][a-zA-Z0-9]*|--[a-z][a-z0-9-]*):(?: (.+))?$/.exec(lines[i])
-    const depth = match && match[1].length / 2
+    const match = /^( *)([a-zA-Z][a-zA-Z0-9]*|--[a-z][a-z0-9-]*):(?: (.+))?$/.exec(lines[i]!)
+    const depth = match ? match[1]!.length / 2 : NaN
     requireToken(match && Number.isInteger(depth) && depth < parents.length, `第 ${i + 1} 行键名或缩进无效`)
-    const [, , key, raw] = match
+    const key = match[2]!, raw = match[3]
     const parent = parents[depth]
     requireToken(!Object.hasOwn(parent, key), `第 ${i + 1} 行重复字段 ${key}`)
     parents.length = depth + 1
@@ -92,12 +95,12 @@ export function parseDesignTokens(markdown) {
     requireToken(Array.isArray(values) && values.length && new Set(values).size === values.length &&
       values.every(v => typeof v === 'string' && /^[a-z][a-z0-9-]*$/.test(v)), `guards.${key} 需要非空且不重复的名称列表`)
   }
-  return spec
+  return spec as Spec
 }
 
-export function renderTokensCss({ themes, themeInline }) {
-  const declarations = map => Object.entries(map).map(([k, v]) => `  ${k}: ${v};`).join('\n')
-  const blocks = ['dark', 'light'].map(name =>
+export function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | 'themeInline'>) {
+  const declarations = (map: TokenMap) => Object.entries(map).map(([k, v]) => `  ${k}: ${v};`).join('\n')
+  const blocks = (['dark', 'light'] as const).map(name =>
     `${name === 'dark' ? ':root,\n' : ''}:root[data-theme="${name}"] {\n  color-scheme: ${name};\n${declarations(themes[name])}\n}`)
   return `/* GENERATED FROM ui-design/DESIGN.md — DO NOT EDIT. Run: pnpm tokens:sync */\n${blocks.join('\n\n')}\n\n@theme inline {\n${declarations(themeInline)}\n}\n`
 }
@@ -113,16 +116,16 @@ export function syncTokens() {
 export function checkTokens() {
   const spec = loadSpec()
   if (readFileSync(css, 'utf8') !== renderTokensCss(spec)) throw new Error(`${css} 与 ${design} 不一致；运行 pnpm tokens:sync`)
-  return spec
+  return spec as Spec
 }
 
 if (import.meta.main) {
   try {
     if (process.argv[2] === '--sync') syncTokens()
     else if (process.argv[2] === '--check') checkTokens()
-    else throw new Error('用法：node scripts/design-tokens.mjs --sync | --check')
+    else throw new Error('用法：node scripts/design-tokens.mts --sync | --check')
   } catch (error) {
-    console.error(error.message)
+    console.error((error as Error).message)
     process.exitCode = 1
   }
 }

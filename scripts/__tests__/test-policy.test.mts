@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { checkDesktopFile, checkTestManifest } from '../test-policy.mjs'
+import { checkDesktopFile, checkTestManifest } from '../test-policy.mts'
 
 const desktop = 'apps/desktop'
-const file = (path, source) => checkDesktopFile(desktop + '/' + path, source)
-const manifest = pkg => checkTestManifest(desktop, pkg, false)
+const file = (path: string, source?: string) => checkDesktopFile(desktop + '/' + path, source)
+const manifest = (pkg: Parameters<typeof checkTestManifest>[1]) => checkTestManifest(desktop, pkg, false)
 
 it('keeps real Story play interactions, documentation and core tests', () => {
   for (const story of ['workbench', 'conversation']) {
@@ -60,11 +60,11 @@ it('checks all four dependency fields, runner scripts and manifest config', () =
 })
 
 it('rejects runner config files, Vite test config and Storybook addon declarations', () => {
-  expect(file('vitest.config.mts', '')[0].rule).toBe('C10')
-  expect(file('vite.config.ts', 'export default defineConfig({ test: {} })')[0].rule).toBe('C9')
+  expect(file('vitest.config.mts', '')[0]!.rule).toBe('C10')
+  expect(file('vite.config.ts', 'export default defineConfig({ test: {} })')[0]!.rule).toBe('C9')
   expect(file('vite.config.ts', 'export default { server: { proxy: { test: "http://localhost" } } }')).toEqual([])
   const path = '.storybook/main.ts'
-  expect(file(path, "const addons = ['@storybook/test-runner']; export default { addons }")[0].rule).toBe('C9')
+  expect(file(path, "const addons = ['@storybook/test-runner']; export default { addons }")[0]!.rule).toBe('C9')
   expect(file(path, `const list = ['@storybook/addon-vitest', {name: '@storybook/test-runner'}]
     export default { addons: list }`).map(v => v.rule)).toEqual(['C9', 'C9'])
   expect(file(path, `export default { addons: [{name: 'valid', options: {title: '@storybook/test-runner'}}] }`)).toEqual([])

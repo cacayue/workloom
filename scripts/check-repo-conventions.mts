@@ -1,24 +1,25 @@
+import type * as TS from 'typescript'
 import { readdirSync, existsSync, readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { checkTokens } from './design-tokens.mjs'
-import { checkDesktopFile, checkTestManifest } from './test-policy.mjs'
+import { checkTokens } from './design-tokens.mts'
+import { checkDesktopFile, checkTestManifest } from './test-policy.mts'
 
-const read = p => readFileSync(p, 'utf8')
-const manifest = dir => JSON.parse(read(join(dir,'package.json')))
+const read = (p: string) => readFileSync(p, 'utf8')
+const manifest = (dir: string) => JSON.parse(read(join(dir,'package.json')))
 const dirs = ['apps','packages'].flatMap(parent => readdirSync(parent).map(name => join(parent,name))).filter(d => existsSync(join(d,'package.json')))
-const members = new Set(JSON.parse(execFileSync('pnpm',['list','-r','--depth','-1','--json'])).map(p=>p.path))
+const members = new Set(JSON.parse(execFileSync('pnpm',['list','-r','--depth','-1','--json'], {encoding: 'utf8'})).map((p: {path: string})=>p.path))
 const packages = new Map(dirs.map(d=>[manifest(d).name,d]))
-const forbidden = { contracts: new Set(['*']) }
-const isForbiddenDep = (from, to) => forbidden[from]?.has('*') || forbidden[from]?.has(to)
+const forbidden: Record<string, Set<string>> = { contracts: new Set(['*']) }
+const isForbiddenDep = (from: string, to: string) => forbidden[from]?.has('*') || forbidden[from]?.has(to)
 const catalogDeps = new Set([
   'effect', 'typescript', '@types/node', 'oxlint', 'knip', 'vitest', '@effect/vitest', 'zod',
   '@orpc/contract', '@orpc/server', '@orpc/openapi', '@orpc/openapi-client', '@orpc/client', '@orpc/tanstack-query',
 ])
 const contractsRuntimeDeps = new Set(['zod', '@orpc/contract'])
 const effectRuntimeImportRe = /(?:^|[^\w$])(?:(?:import|export)\s+(?!type\b)(?:\*\s+as\s+\w+|\{[^}]*\}|\w+(?:\s*,\s*\{[^}]*\})?)\s+from\s+|import\s+|(?:import|require)\s*\(\s*)['"]effect\/(?:Schema|Context)(?:\/[^'"]*)?['"]/
-const hasForbiddenEffectRuntimeImport = source => {
+const hasForbiddenEffectRuntimeImport = (source: string) => {
   if (!/['"]effect\/(?:Schema|Context)/.test(source)) return false
   return effectRuntimeImportRe.test(source.replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, ''))
 }
@@ -31,17 +32,17 @@ const testkitImportRe = new RegExp([
   String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\x60(?:\\[\s\S]|[^\x60\\])*\x60`,
 ].join('|'), 'g')
 const testOrganizationGuide = 'test-organization-and-testkits'
-function fail(dir, code, fix, guide) {
+function fail(dir: string, code: string, fix: string, guide: string) {
   console.error(dir, code, fix, '— pnpm guidance retrieve', guide)
   process.exitCode = 1
 }
 // Use the desktop compiler so TSX, comments and strings follow the same grammar as the app.
-const ts = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('typescript')
-let guards
+const ts: typeof TS = createRequire(new URL('../apps/desktop/package.json', import.meta.url))('typescript')
+let guards: ReturnType<typeof checkTokens>['guards']
 try {
   guards = checkTokens().guards
 } catch (error) {
-  console.error(error.message, '— pnpm guidance retrieve desktop-design-tokens-and-stories')
+  console.error((error as Error).message, '— pnpm guidance retrieve desktop-design-tokens-and-stories')
   process.exit(1)
 }
 
@@ -52,7 +53,7 @@ const literalColor = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})(?![\w-])|
 const desktopTsx = ts.createProgram(globSync('apps/desktop/src/**/*.tsx'), { noResolve: true, noLib: true, types: [], jsx: ts.JsxEmit.Preserve })
 const checker = desktopTsx.getTypeChecker()
 
-function checkStyleExpression(node, kind, tree, seen) {
+function checkStyleExpression(node: TS.Node | undefined, kind: string, tree: TS.SourceFile, seen: Set<TS.Node>) {
   if (!node || seen.has(node)) return
   seen.add(node)
   if (ts.isIdentifier(node)) {
@@ -73,12 +74,12 @@ function checkStyleExpression(node, kind, tree, seen) {
     }
     for (const token of node.text.split(/\s+/)) {
       // Ignore variants (including ID selectors); keep colons inside arbitrary values.
-      const utility = token.split(/:(?![^[\]]*\])/).at(-1).replace(/^!|!$/g, '')
-      const base = utility.split('/')[0]
+      const utility = token.split(/:(?![^[\]]*\])/).at(-1)!.replace(/^!|!$/g, '')
+      const base = utility.split('/')[0]!
       if (paletteClass.test(base) || (utility.includes('[') && literalColor.test(utility))) {
         fail(location, 'C15', `${token} 使用默认色板或字面色值；改用语义 Token`, 'desktop-design-tokens-and-stories')
       }
-      if (guards.forbiddenUtilities.some(rule => rule.endsWith('-') ? base.startsWith(rule) : base === rule)) {
+      if (guards.forbiddenUtilities.some((rule) => rule.endsWith('-') ? base.startsWith(rule) : base === rule)) {
         fail(location, 'C16', `${token} 属于视觉禁区；移除渐变或使用语义阴影`, 'desktop-design-tokens-and-stories')
       }
     }
@@ -93,12 +94,12 @@ function checkStyleExpression(node, kind, tree, seen) {
     ts.forEachChild(node, child => checkStyleExpression(child, kind, tree, seen))
   }
 }
-function checkImports(p, root, dir, inTests) {
+function checkImports(p: string, root: string, dir: string, inTests: boolean) {
   const [layer, feature] = relative(root, p).split(sep)
   const desktopTree = desktopTsx.getSourceFile(p)
   const tree = desktopTree ?? ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
-  const seen = { className: new Set(), style: new Set() }
-  function visit(node, parentRing = false) {
+  const seen = { className: new Set<TS.Node>(), style: new Set<TS.Node>() }
+  function visit(node: TS.Node, parentRing = false) {
     if (desktopTree && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['cn', 'cva'].includes(node.expression.text)) {
       for (const arg of node.arguments) checkStyleExpression(arg, 'className', tree, seen.className)
     }
@@ -107,7 +108,7 @@ function checkImports(p, root, dir, inTests) {
       if (kind === 'className' || kind === 'style') checkStyleExpression(node.initializer, kind, tree, seen[kind])
     }
     if (dir === 'apps/desktop' && p.endsWith('.tsx') && (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node))) {
-      const tag = node.openingElement ?? node
+      const tag = ts.isJsxElement(node) ? node.openingElement : node
       const name = tag.tagName
       const imported = checker.getSymbolAtLocation(name)?.declarations?.find(ts.isImportSpecifier)
       if (name.getText(tree).split('.').at(-1) === 'Dialog' || imported?.propertyName?.text === 'Dialog') {
@@ -121,7 +122,7 @@ function checkImports(p, root, dir, inTests) {
           }
         }
       }
-      const attr = tag.attributes.properties.find(a => a.name?.getText(tree) === 'className')
+      const attr = tag.attributes.properties.find((a): a is TS.JsxAttribute => ts.isJsxAttribute(a) && a.name.getText(tree) === 'className')
       const classes = attr?.initializer?.getText(tree) ?? ''
       if (classes.includes('focus-visible:outline-none') && !(parentRing && classes.includes('after:inset-0')) && !/focus-visible:ring(?:-[1248])?(?=[\s"'`])/.test(classes)) {
         const line = tree.getLineAndCharacterOfPosition(tag.getStart(tree)).line + 1
@@ -157,7 +158,7 @@ function checkImports(p, root, dir, inTests) {
       const path = id.startsWith('@/') ? join(root, id.slice(2))
         : /^\.{1,2}(?:\/|$)/.test(id) ? join(dirname(p), id) : undefined
       if (path) {
-        const [target, sub] = relative(root, path).split(sep)
+        const [target = '', sub] = relative(root, path).split(sep)
         const workbench = target === 'components' && sub === 'workbench'
         const forbidden = (layer === 'api' && ['features', 'components', 'stores'].includes(target))
           || (layer === 'features' && (workbench || (target === 'features' && sub !== feature)))
@@ -171,10 +172,10 @@ function checkImports(p, root, dir, inTests) {
 }
 for (const dir of dirs) {
   const pkg = manifest(dir)
-  const name = dir.split('/')[1]
+  const name = dir.split('/')[1]!
   if (!members.has(join(process.cwd(),dir))) fail(dir,'C1','把包加入 pnpm-workspace.yaml','workspace-catalog-deps')
   if (dir.startsWith('packages/')) {
-    const allowedExports = { '.': './src/index.ts' }
+    const allowedExports: Record<string, string> = { '.': './src/index.ts' }
     if (pkg.exports?.['.'] !== allowedExports['.'] || Object.entries(pkg.exports ?? {}).some(([key, target]) => !Object.hasOwn(allowedExports, key) || allowedExports[key] !== target)) {
       fail(dir,'C2','从 src/index.ts 导出根入口，只使用已登记的子路径','monorepo-package-exports')
     }
@@ -189,12 +190,12 @@ for (const dir of dirs) {
       } else if (guardImports && dep === 'effect') {
         fail(dir, 'C7', `${dir} 禁止依赖 effect`, 'package-dag-and-ssot')
       }
-      if (packages.has(dep) && (!packages.get(dep).startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep).split('/')[1])))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')
+      if (packages.has(dep) && (!packages.get(dep)!.startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep)!.split('/')[1]!)))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')
     }
   }
   const srcRoot = join(dir, 'src')
   const checkSharedNames = dir === 'packages/contracts' || dir === 'packages/provider-core'
-  function checkSrc(path, inTests = false) {
+  function checkSrc(path: string, inTests = false) {
     const entries = readdirSync(path, { withFileTypes: true })
     const files = entries.filter(entry => entry.isFile())
     if (dir !== 'apps/desktop' && !inTests && (files.some(file => testkitFileRe.test(file.name)) ||
@@ -227,7 +228,7 @@ for (const dir of dirs) {
       if (dir === 'apps/desktop' && file.name.endsWith('.tsx') && source.includes('[&_svg]:size-auto')) {
         fail(p, 'C13', '禁止 [&_svg]:size-auto（会覆盖子级 size-* 使 SVG 退回 24px）；改用原生语义按钮或在子 SVG 上显式指定尺寸', 'desktop-ui-primitives-and-overrides')
       }
-      if (dir !== 'apps/desktop' && source.includes('.testkit') && source.matchAll(testkitImportRe).some(match => match[1])) {
+      if (dir !== 'apps/desktop' && source.includes('.testkit') && [...source.matchAll(testkitImportRe)].some(match => match[1])) {
         fail(p, 'C10', '生产源码不得导入 testkit；只在测试或夹具中使用', testOrganizationGuide)
       }
     }
@@ -236,7 +237,7 @@ for (const dir of dirs) {
     }
   }
   if (checkSharedNames || existsSync(srcRoot)) checkSrc(srcRoot)
-  function outside(path) {
+  function outside(path: string) {
     for (const e of readdirSync(path,{withFileTypes:true})) {
       const p=join(path,e.name)
       if (e.isDirectory()&&!['node_modules','dist'].includes(e.name)&&p!==join(dir,'src')) outside(p)
@@ -261,20 +262,20 @@ for (const dir of dirs) {
 }
 
 // Composite gamma-encoded sRGB before converting each channel to linear light.
-function luminance(rgb) {
-  return rgb.map(c => c / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+function luminance(rgb: number[]) {
+  return rgb.map((c) => c / 255).map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
 }
 const tokenFile = 'apps/desktop/src/styles/tokens.css'
 const css = read(tokenFile).replace(/\/\*[\s\S]*?\*\//g, '')
 for (const theme of ['dark', 'light']) {
   const block = css.split(`:root[data-theme="${theme}"]`)[1]?.split('}')[0] ?? ''
-  const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => m.slice(1)))
-  const rgb = name => /^#[\da-f]{6}$/i.test(tokens[name]) ? tokens[name].slice(1).match(/../g).map(c => parseInt(c, 16)) : null
+  const tokens: Record<string, string> = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => m.slice(1)))
+  const rgb = (name: string) => /^#[\da-f]{6}$/i.test(tokens[name] ?? '') ? tokens[name]!.slice(1).match(/../g)!.map((c: string) => parseInt(c, 16)) : null
   for (const bg of ['bg-canvas','bg-surface','bg-subtle']) {
     for (const fg of ['text-primary','text-secondary','text-muted','accent-sage','accent-amber','accent-danger','accent-stale','accent-blue']) {
       const front = rgb(fg), back = rgb(bg)
-      function check(base, description) {
+      function check(base: number[] | null, description: string) {
         const a = front && luminance(front), b = base && luminance(base)
         const ratio = a != null && b != null ? (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) : null
         if (ratio == null || ratio < 4.5) fail(tokenFile,'C14',`${theme}: ${fg} / ${description}: ${ratio ?? 'N/A (missing or invalid token)'}`, 'desktop-accessibility')
@@ -282,8 +283,8 @@ for (const theme of ['dark', 'light']) {
       check(back,bg)
       if (fg.startsWith('accent-')) {
         const soft = tokens[fg+'-soft']?.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/)?.slice(1).map(Number)
-        const valid = soft && soft.slice(0,3).every(c => c <= 255) && soft[3] >= 0 && soft[3] <= 1
-        check(valid && back ? back.map((c,i) => soft[i]*soft[3]+c*(1-soft[3])) : null, fg+'-soft on '+bg)
+        const valid = soft && soft.slice(0,3).every((c: number) => c <= 255) && soft[3]! >= 0 && soft[3]! <= 1
+        check(valid && back ? back.map((c,i) => soft[i]!*soft[3]!+c*(1-soft[3]!)) : null, fg+'-soft on '+bg)
       }
     }
   }
@@ -299,7 +300,7 @@ const planFields = {
 }
 for (const path of globSync('docs/plans/active/*/PLAN.md')) {
   const head = read(path).match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? ''
-  const fields = Object.fromEntries(Array.from(head.matchAll(/^(\w+):[ \t]*(.*)$/gm), ([, key, value]) => [key, value.trim()]))
+  const fields = Object.fromEntries(Array.from(head.matchAll(/^(\w+):[ \t]*(.*)$/gm), ([, key, value]) => [key ?? '', (value ?? '').trim()]))
   for (const [key, pattern] of Object.entries(planFields)) {
     if (!pattern.test(fields[key] ?? '')) fail(path, 'PLAN', key + ' 缺失或不符合 docs/plans/README.md', 'branch-and-fast-verify')
   }

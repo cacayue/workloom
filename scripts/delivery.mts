@@ -3,25 +3,25 @@ import { resolve } from 'node:path'
 import { existsSync, readdirSync, rmdirSync, lstatSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mjs'
+import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mts'
 
-function fail(message, code = 1) {
+function fail(message: string, code = 1): never {
   throw Object.assign(new Error(message), { exitCode: code })
 }
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
-const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
-export function inferSliceTypeFromIssue(labels) {
-  const types = { feature: 'feat', bug: 'fix', docs: 'docs', refactor: 'refactor', chore: 'chore' }
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
+const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
+export function inferSliceTypeFromIssue(labels: (string | { name: string })[]) {
+  const types: Record<string, string> = { feature: 'feat', bug: 'fix', docs: 'docs', refactor: 'refactor', chore: 'chore' }
   const found = labels
-    .map(l => /^(?:type:)(.+)$/.exec(l.name ?? l)?.[1])
-    .map(t => types[t])
+    .map(l => /^(?:type:)(.+)$/.exec(typeof l === 'string' ? l : l.name)?.[1])
+    .map(t => t && types[t])
     .filter(Boolean)
   if (found.length !== 1) fail('请显式指定 --type', 2)
-  return found[0]
+  return found[0]!
 }
-export function resolveBranchPlan({ issue, slug, type, branches }) {
+export function resolveBranchPlan({ issue, slug, type, branches }: { issue?: string | number; slug?: string; type?: string | undefined; branches: string[] }) {
   if (
-    !/^[1-9]\d*$/.test(issue) ||
+    !/^[1-9]\d*$/.test(String(issue)) ||
     !slug ||
     !SLUG_RE.test(slug) ||
     slug.length < 2 ||
@@ -31,11 +31,11 @@ export function resolveBranchPlan({ issue, slug, type, branches }) {
     fail('检查 --issue、--slug、--type', 2)
   const matches = branches.filter(b => classifyBranch(b).issue === Number(issue))
   if (matches.length > 1) fail('CONFLICT_MULTIPLE_BRANCHES: ' + matches.join(', '))
-  if (matches.length) return { action: 'reuse', branch: matches[0] }
+  if (matches.length) return { action: 'reuse', branch: matches[0]! }
   if (!type) fail('请显式指定 --type', 2)
   return { action: 'create', branch: type + '/issue-' + issue + '-' + slug }
 }
-function lockedBase(branch, milestone) {
+function lockedBase(branch: string | null, milestone: string) {
   const info = classifyBranch(branch)
   if (info.role === 'milestone') return 'dev'
   if (info.valid && info.role === 'slice' && classifyBranch(milestone).role === 'milestone')
@@ -50,7 +50,7 @@ export function buildPrPayload({
   commits,
   closePolicy,
   draft = false,
-}) {
+}: { branch: string; milestone: string; base?: string; title?: string; commits?: string; closePolicy?: string; draft?: boolean | undefined }) {
   const target = lockedBase(branch, milestone)
   if (base && base !== target) fail('WRONG_BASE_BRANCH: --base ' + target)
   const { issue } = classifyBranch(branch)
@@ -64,7 +64,7 @@ export function buildPrPayload({
     draft,
   }
 }
-export function summarizeChecksStatus(checks) {
+export function summarizeChecksStatus(checks: string[]) {
   if (!Array.isArray(checks)) return 'unknown'
   if (checks.length === 0) return 'none'
   if (checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c))) return 'failed'
@@ -84,7 +84,7 @@ export function evaluatePrMergeReadiness({
   mergeable,
   state = 'OPEN',
   draft = false,
-}) {
+}: { branch: string; milestone: string; base: string; headSha: string; expectedHeadSha: string; checks: string[]; review?: string; unresolved: boolean; mergeable: string; state?: string; draft?: boolean }) {
   const blockers = []
   if (base !== lockedBase(branch, milestone)) blockers.push('WRONG_BASE_BRANCH')
   if (!expectedHeadSha || headSha !== expectedHeadSha) blockers.push('HEAD_MOVED')
@@ -101,7 +101,7 @@ export function evaluatePrMergeReadiness({
   if (state !== 'OPEN' || draft) blockers.push('NOT_OPEN_FOR_MERGE')
   return { ready: !blockers.length, checksStatus, blockers, method: 'merge', expectedHeadSha }
 }
-export function normalizeCheckStatus(check) {
+export function normalizeCheckStatus(check: { conclusion?: string; state?: string; status?: string } | null) {
   const state = check?.conclusion || check?.state || check?.status || ''
   if (state === 'SUCCESS') return 'pass'
   if (state === 'SKIPPED') return 'skipped'
@@ -110,7 +110,7 @@ export function normalizeCheckStatus(check) {
     return 'pending'
   return 'fail'
 }
-export function planSyncMainActions({ dirty, merged, occupied }) {
+export function planSyncMainActions({ dirty, merged, occupied }: { dirty?: boolean; merged: string[]; occupied: string[] }) {
   if (dirty) fail('DIRTY_MAIN: git status')
   return merged.filter(
     b => classifyBranch(b).role === 'slice' && classifyBranch(b).valid && !occupied.includes(b),
@@ -129,12 +129,12 @@ function worktrees() {
       ),
     )
 }
-const dirty = path => Boolean(git('-C', path, 'status', '--porcelain'))
-const branches = (...args) =>
+const dirty = (path: string) => Boolean(git('-C', path, 'status', '--porcelain'))
+const branches = (...args: string[]) =>
   git('branch', ...args, '--format=%(refname:short)')
     .split('\n')
     .filter(Boolean)
-function fastForward(root, remote) {
+function fastForward(root: string, remote: string) {
   if (dirty(root)) fail('DIRTY_MAIN: git status')
   try {
     git('-C', root, 'merge', '--ff-only', remote)
@@ -148,17 +148,25 @@ async function main() {
     positionals: [verb, sub, number, ...extra],
   } = parseArgs({
     allowPositionals: true,
-    options: Object.fromEntries([
-      ...['issue', 'slug', 'type', 'base', 'interval', 'timeout'].map(k => [k, { type: 'string' }]),
-      ...['exec', 'skip-check', 'allow-milestone', 'draft', 'cleanup', 'dry-run', 'json'].map(k => [
-        k,
-        { type: 'boolean' },
-      ]),
-    ]),
+    options: {
+      'issue': { type: 'string' },
+      'slug': { type: 'string' },
+      'type': { type: 'string' },
+      'base': { type: 'string' },
+      'interval': { type: 'string' },
+      'timeout': { type: 'string' },
+      'exec': { type: 'boolean' },
+      'skip-check': { type: 'boolean' },
+      'allow-milestone': { type: 'boolean' },
+      'draft': { type: 'boolean' },
+      'cleanup': { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      'json': { type: 'boolean' },
+    },
   })
   if (extra.length || (verb !== 'pr' && sub) || (number && !/^[1-9]\d*$/.test(number)))
     fail('无效参数', 2)
-  const flags = {
+  const flags: Record<string, string[]> = {
     start: ['issue', 'slug', 'type', 'base', 'exec'],
     push: ['skip-check', 'allow-milestone'],
     sync: ['cleanup'],
@@ -170,17 +178,17 @@ async function main() {
   const key = verb === 'pr' ? sub : verb
   if (
     !(verb === 'pr' ? ['create', 'status', 'watch', 'merge'] : ['start', 'push', 'sync']).includes(
-      key,
+      key ?? '',
     ) ||
-    Object.keys(v).some(k => !['json', 'dry-run', ...flags[key]].includes(k)) ||
+    Object.keys(v).some(k => !['json', 'dry-run', ...flags[key!]!].includes(k)) ||
     (sub === 'create' && number)
   )
     fail('无效命令或选项', 2)
   const trees = worktrees(),
-    root = trees[0].worktree,
-    milestone = trees[0].branch
+    root = trees[0]!.worktree!,
+    milestone = trees[0]!.branch!
   const ctx = collectFlowContext(),
-    branch = ctx.branch,
+    branch = ctx.branch!,
     head = git('rev-parse', 'HEAD'),
     dry = v['dry-run']
   if (verb === 'start') {
@@ -192,7 +200,7 @@ async function main() {
     const local = branches()
     let type = v.type
     if (!type && !local.some(b => classifyBranch(b).issue === Number(v.issue))) {
-      if (!/^[1-9]\d*$/.test(v.issue)) fail('需要 --issue', 2)
+      if (!v.issue || !/^[1-9]\d*$/.test(v.issue)) fail('需要 --issue', 2)
       try {
         type = inferSliceTypeFromIssue(
           JSON.parse(gh('issue', 'view', v.issue, '--json', 'labels')).labels,
@@ -211,7 +219,7 @@ async function main() {
         fastForward(root, 'FETCH_HEAD')
       } else git('fetch', 'origin', base + ':refs/heads/' + base)
       if (v.exec) {
-        path = resolve(root, '.worktrees', v.slug)
+        path = resolve(root, '.worktrees', v.slug!)
         git('worktree', 'add', '-b', plan.branch, path, base)
         execFileSync('pnpm', ['run', 'worktree:setup'], { cwd: path, stdio: ['ignore', 2, 2] })
       }
@@ -240,7 +248,7 @@ async function main() {
       ? planSyncMainActions({
           dirty: dirty(root),
           merged: branches('--merged', milestone),
-          occupied: trees.map(t => t.branch),
+          occupied: trees.flatMap(t => t.branch ? [t.branch] : []),
         })
       : []
     // Only remove empty remnants of these slices; registered worktrees belong to their owners.
@@ -248,7 +256,7 @@ async function main() {
     const directories =
       v.cleanup && existsSync(managed) && lstatSync(managed).isDirectory()
         ? cleanup
-            .map(b => resolve(managed, classifyBranch(b).slug))
+            .map(b => resolve(managed, classifyBranch(b).slug!))
             .filter(
               path =>
                 !trees.some(t => t.worktree === path) &&
@@ -307,7 +315,7 @@ async function main() {
     const closePolicy = body.match(
       /^[-*]?\s*`?close_policy`?\s*:\s*`?(auto-on-merge|human-verify)\b/m,
     )?.[1]
-    const payload = buildPrPayload({
+    const payload: ReturnType<typeof buildPrPayload> & { url?: string } = buildPrPayload({
       branch,
       milestone,
       base,
@@ -325,14 +333,14 @@ async function main() {
         '--base',
         base,
         '--title',
-        payload.title,
+        payload.title!,
         '--body',
         payload.body,
         ...(v.draft ? ['--draft'] : []),
       )
     return payload
   }
-  if (!['merge', 'watch', 'status'].includes(sub)) fail('未知 PR 动作', 2)
+  if (!['merge', 'watch', 'status'].includes(sub ?? '')) fail('未知 PR 动作', 2)
   const interval = Number(v.interval ?? 30),
     timeout = Number(v.timeout ?? 1800)
   if (!(Number.isFinite(interval) && interval > 0 && Number.isFinite(timeout) && timeout >= 0))
@@ -356,7 +364,7 @@ async function main() {
     const pages = JSON.parse(
       gh('api', 'graphql', '--paginate', '--slurp', '-f', 'query=' + query, '-f', 'id=' + pr.id),
     )
-    const unresolved = pages.some(p => p.data.node.reviewThreads.nodes.some(t => !t.isResolved))
+    const unresolved = pages.some((p: { data: { node: { reviewThreads: { nodes: { isResolved: boolean }[] } } } }) => p.data.node.reviewThreads.nodes.some(t => !t.isResolved))
     const checks = (pr.statusCheckRollup ?? []).map(normalizeCheckStatus)
     const result = {
       checks,
@@ -420,7 +428,7 @@ if (import.meta.filename === resolve(process.argv[1] ?? '')) {
   try {
     console.log(JSON.stringify(await main(), null, process.argv.includes('--json') ? 0 : 2))
   } catch (error) {
-    console.error(error.message)
-    process.exitCode = error.exitCode ?? 2
+    console.error((error as Error).message)
+    process.exitCode = (error as { exitCode?: number }).exitCode ?? 2
   }
 }

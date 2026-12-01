@@ -13,17 +13,17 @@ const pnpmCommand = posix
   : npmExecPath && /\.[cm]?js$/i.test(npmExecPath)
     ? { cmd: process.execPath, prefixArgs: [npmExecPath] }
     : { cmd: npmExecPath ?? 'pnpm.exe', prefixArgs: [] }
-const children = []
+const children: ReturnType<typeof spawn>[] = []
 const shutdown = new AbortController()
 
-function stop(code, message) {
+function stop(code: number, message?: string) {
   if (shutdown.signal.aborted) return
   if (message) console.error(`[dev] ${message}`)
   process.exitCode = code
   shutdown.abort()
 }
 
-function start(workspace, args = []) {
+function start(workspace: string, args: string[] = []) {
   const child = spawn(pnpmCommand.cmd, [...pnpmCommand.prefixArgs, '--filter', workspace, 'dev', ...args], {
     detached: posix,
     stdio: 'inherit',
@@ -43,25 +43,25 @@ function checkServerPort() {
   })
 }
 
-function probeHealth(signal) {
+function probeHealth(signal: AbortSignal) {
   return new Promise(resolve => {
     const request = get({
       host, port, path: '/healthz', agent: false,
       signal: AbortSignal.any([signal, AbortSignal.timeout(1_000)]),
     }, response => {
       response.resume()
-      resolve(response.statusCode >= 200 && response.statusCode < 300)
+      resolve(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300)
     })
     request.once('error', () => resolve(false))
   })
 }
 
-function signalGroup(pid, signal) {
+function signalGroup(pid: number, signal: NodeJS.Signals | 0) {
   try {
     process.kill(-pid, signal)
     return true
   } catch (error) {
-    if (error.code !== 'ESRCH') throw error
+    if (!(error instanceof Error && 'code' in error) || error.code !== 'ESRCH') throw error
     return false
   }
 }
@@ -104,9 +104,9 @@ try {
   start('desktop', desktopArgs)
   await once(shutdown.signal, 'abort')
 } catch (error) {
-  stop(1, error.name === 'AbortError' || error.name === 'TimeoutError'
+  stop(1, error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
     ? `timed out waiting for http://${host}:${port}/healthz`
-    : error.message)
+    : error instanceof Error ? error.message : String(error))
 } finally {
   await cleanUp()
 }

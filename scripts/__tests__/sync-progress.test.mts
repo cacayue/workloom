@@ -4,9 +4,9 @@ import {
   deriveSlotStatus,
   isVerifiedStatus,
   resolveActiveStageCode,
-} from '../sync-progress.mjs'
+} from '../sync-progress.mts'
 
-const closedRemote = (...issueNumbers) => ({
+const closedRemote = (...issueNumbers: number[]) => ({
   expMiles: [],
   open: [],
   issueMap: new Map(
@@ -77,7 +77,7 @@ it('blocks stage advancement when an archived unit-only slot stays pending-verif
     status: deriveSlotStatus(s, remote, [], archivedPlans),
   }))
 
-  expect(enriched[0].status).toBe('pending-verify')
-  expect(enriched[1].status).toBe('verified')
+  expect(enriched[0]?.status).toBe('pending-verify')
+  expect(enriched[1]?.status).toBe('verified')
   expect(resolveActiveStageCode(enriched, remote)).toBe('M1.1')
 })

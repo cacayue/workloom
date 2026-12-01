@@ -2,12 +2,12 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 
-import { hasVitestTest } from './test-policy.mjs'
+import { hasVitestTest } from './test-policy.mts'
 
 const RISKY_FILE_RE =
-  /^(packages\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig.base.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
+  /^(packages\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig\.(?:base|scripts)\.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
 const TOPOLOGY_FILE_RE =
-  /(?:^|\/)package\.json$|\/src\/index\.ts$|^(?:knip\.jsonc|pnpm-workspace\.yaml|scripts\/[^/]+\.mjs)$/
+  /(?:^|\/)package\.json$|\/src\/index\.ts$|^(?:knip\.jsonc|pnpm-workspace\.yaml|scripts\/[^/]+\.mts)$/
 const FULL_TYPECHECK_FILES = new Set([
   'tsconfig.base.json',
   'pnpm-lock.yaml',
@@ -22,45 +22,45 @@ export const SLICE_BRANCH_RE = new RegExp(
   '^(' + SLICE_TYPES.join('|') + ')/issue-([1-9][0-9]*)-(' + SLUG_RE.source.slice(1, -1) + ')$',
 )
 const startCmd = 'pnpm delivery start --issue <N> --slug <slug>'
-export function classifyBranch(branch) {
+export function classifyBranch(branch: string | null) {
   if (!branch) return { role: 'detached', valid: false }
   if (['main', 'dev'].includes(branch)) return { role: 'protected', valid: true }
   const milestone = branch.match(MILESTONE_BRANCH_RE)
   if (milestone) return { role: 'milestone', milestoneCode: milestone[1], valid: true }
   const m = branch.match(SLICE_BRANCH_RE)
-  if (m && m[3].length >= 2 && m[3].length <= 48)
+  if (m && m[3]!.length >= 2 && m[3]!.length <= 48)
     return { role: 'slice', valid: true, type: m[1], issue: Number(m[2]), slug: m[3] }
   return { role: 'slice', valid: false, reason: 'INVALID_SLICE_BRANCH' }
 }
 
-function isCloseoutFile(file) {
+function isCloseoutFile(file: string) {
   return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file.startsWith('docs/plans/')
 }
 
-function findForbiddenSliceFiles(files) {
+function findForbiddenSliceFiles(files: string[]) {
   const hasRoadmapSource = files.includes('docs/roadmap.json')
   const hasPlanSchemaChange =
     files.includes('docs/dev-plan/README.md') ||
     files.some(f => f.startsWith('docs/plans/_templates/'))
   return files.filter(
-    f =>
+f =>
       f === 'PROGRESS.md' ||
       (f === 'docs/plans/README.md' && !hasPlanSchemaChange) ||
       (f === 'ROADMAP.md' && !hasRoadmapSource),
   )
 }
 
-function resolveTrack(role, requiresSlicePr) {
+function resolveTrack(role: string, requiresSlicePr: boolean) {
   if (role === 'protected') return 'BLOCKED_PROTECTED'
   if (role === 'slice') return 'PR_WKT_SLICE'
   return requiresSlicePr ? 'PR_REQUIRED' : 'DIRECT_FIX'
 }
 
-function isMilestoneCloseout(role, files) {
+function isMilestoneCloseout(role: string, files: string[]) {
   return role === 'milestone' && files.length > 0 && files.every(isCloseoutFile)
 }
 
-function buildTrackDecision(role, track, closeoutOnly, detailFiles) {
+function buildTrackDecision(role: string, track: string, closeoutOnly: boolean, detailFiles: string[]) {
   const commitAllowed = track !== 'BLOCKED_PROTECTED' && track !== 'PR_REQUIRED'
   return {
     role,
@@ -73,9 +73,9 @@ function buildTrackDecision(role, track, closeoutOnly, detailFiles) {
 }
 
 export function evaluateCommitGuard(
-  branch,
-  files,
-  directPackages,
+  branch: string | null,
+  files: string[],
+  directPackages: readonly unknown[],
   { isWorktree = true, allowRootSlice = false } = {},
 ) {
   const { role, valid } = classifyBranch(branch)
@@ -97,7 +97,7 @@ export function evaluateCommitGuard(
       actionCmd: startCmd,
     }
   const closeoutOnly = isMilestoneCloseout(role, files)
-  const risky = files.filter(f => RISKY_FILE_RE.test(f))
+  const risky = files.filter((f) => RISKY_FILE_RE.test(f))
   const track = resolveTrack(role, risky.length > 0 || directPackages.length > 1)
   const forbidden = role === 'slice' ? findForbiddenSliceFiles(files) : []
   if (forbidden.length > 0) {
@@ -113,13 +113,13 @@ export function evaluateCommitGuard(
   return buildTrackDecision(role, track, closeoutOnly, risky.length > 0 ? risky : files)
 }
 
-function parseGitRecords(records, stagedOnly) {
-  const paths = new Set()
+function parseGitRecords(records: string[], stagedOnly: boolean) {
+  const paths = new Set<string>()
   let topologyChanged = false
   for (let i = 0; i < records.length - 1; i++) {
-    const status = stagedOnly ? records[i] : records[i].slice(0, 2)
-    const changed = [stagedOnly ? records[++i] : records[i].slice(3)]
-    if (/[RC]/.test(status)) changed.push(records[++i])
+    const status = stagedOnly ? records[i]! : records[i]!.slice(0, 2)
+    const changed = [stagedOnly ? records[++i]! : records[i]!.slice(3)]
+    if (/[RC]/.test(status)) changed.push(records[++i]!)
     for (const path of changed) {
       paths.add(path)
       if (/[ADRC?]/.test(status) && /^(apps|packages|scripts)\//.test(path)) topologyChanged = true
@@ -129,12 +129,12 @@ function parseGitRecords(records, stagedOnly) {
   return { files, topologyChanged: topologyChanged || files.some(f => TOPOLOGY_FILE_RE.test(f)) }
 }
 
-function loadWorkspacePackages(root) {
+function loadWorkspacePackages(root: string) {
   return globSync('{apps,packages}/*/package.json', { cwd: root })
     .sort()
     .map(file => {
       const pkg = JSON.parse(readFileSync(resolve(root, file), 'utf8'))
-      const allDeps = {
+      const allDeps: Record<string, string> = {
         ...pkg.dependencies,
         ...pkg.devDependencies,
         ...pkg.peerDependencies,
@@ -143,12 +143,14 @@ function loadWorkspacePackages(root) {
       const deps = Object.entries(allDeps)
         .filter(([, ver]) => ver.startsWith('workspace:'))
         .map(([name]) => name)
-      return { dir: dirname(file), name: pkg.name, deps }
+      return { dir: dirname(file), name: pkg.name as string, deps }
     })
 }
 
-function resolveCascadePackages(packages, directPackages, fullTypecheck) {
-  const cascadePackages = []
+type Packages = ReturnType<typeof loadWorkspacePackages>
+
+function resolveCascadePackages(packages: Packages, directPackages: Packages, fullTypecheck: boolean) {
+  const cascadePackages: Packages = []
   const pending = new Set(packages)
   while (pending.size > 0) {
     const next = [...pending].find(p => ![...pending].some(q => p.deps.includes(q.name)))
@@ -163,20 +165,20 @@ function resolveCascadePackages(packages, directPackages, fullTypecheck) {
   return cascadePackages
 }
 
-function collectTestTargets(root, directPackages, existingFiles) {
+function collectTestTargets(root: string, directPackages: Packages, existingFiles: string[]) {
   return directPackages
     .filter(({ dir }) => hasVitestTest(JSON.parse(readFileSync(resolve(root, dir, 'package.json'), 'utf8'))))
     .map(({ dir, name }) => ({
       dir,
       name,
       files: existingFiles
-        .filter(f => f.startsWith(dir + '/src/') && /\.(?:tsx?|[mc]ts)$/.test(f))
+        .filter((f) => f.startsWith(dir + '/src/') && /\.(?:tsx?|[mc]ts)$/.test(f))
         .map(f => f.slice(dir.length + 1)),
     }))
     .filter(p => p.files.length > 0)
 }
 
-function buildFlowFlags(fullTypecheck, topologyChanged) {
+function buildFlowFlags(fullTypecheck: boolean, topologyChanged: boolean) {
   const flags = []
   if (fullTypecheck) flags.push('full-typecheck')
   if (topologyChanged) flags.push('topology')
@@ -184,7 +186,7 @@ function buildFlowFlags(fullTypecheck, topologyChanged) {
 }
 
 export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } = {}) {
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
       cwd,
       encoding: 'utf8',
@@ -198,7 +200,7 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } =
     '--git-common-dir',
   )
     .trimEnd()
-    .split('\n')
+    .split('\n') as [string, string, string]
   cwd = root
   const branch = git('branch', '--show-current').trimEnd() || null
   const statusArgs = stagedOnly
@@ -236,12 +238,12 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } =
   }
 }
 
-export function validateCommitMessage(text) {
+export function validateCommitMessage(text: string) {
   const subject =
     text
-      .split(/^# -+ >8 -+.*$/m)[0]
+      .split(/^# -+ >8 -+.*$/m)[0]!
       .split(/\r?\n/)
-      .find(line => line.trim() && !line.startsWith('#')) ?? ''
+      .find((line) => line.trim() && !line.startsWith('#')) ?? ''
   return (
     /^(Merge |Revert "|fixup! |squash! |amend! )/.test(subject) ||
     /^(feat|fix|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9._,/ -]+\))?!?: .+ \((#\d+(, #\d+)*|M\d+(?:\.\d+)?|#\d+ \| M\d+(?:\.\d+)?)\)(?: \(#\d+\))?$/.test(
@@ -250,13 +252,13 @@ export function validateCommitMessage(text) {
   )
 }
 
-export function evaluatePushGuard(stdinText, context = {}) {
+export function evaluatePushGuard(stdinText: string, context: { branch?: string | null; isWorktree?: boolean; allowRootSlice?: boolean } = {}) {
   const rows = stdinText
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)
-    .map(line => line.trim().split(/\s+/))
-  const blocked = new Set()
+    .map((line) => line.trim().split(/\s+/))
+  const blocked = new Set<string>()
   let hasNonDelete = false
   for (const [, localSha, remoteRef] of rows) {
     if (remoteRef === 'refs/heads/dev' || remoteRef === 'refs/heads/main') blocked.add(remoteRef)
@@ -277,7 +279,7 @@ export function evaluatePushGuard(stdinText, context = {}) {
   return { pushAllowed: blocked.size === 0, blocked: [...blocked] }
 }
 
-function formatFlowSummary(ctx) {
+function formatFlowSummary(ctx: ReturnType<typeof collectFlowContext>) {
   const lines = [
     'branch: ' + (ctx.branch ?? 'detached HEAD'),
     'worktree: ' + (ctx.isWorktree ? 'yes' : 'no'),
@@ -293,7 +295,7 @@ function formatFlowSummary(ctx) {
   return lines.join('\n')
 }
 
-function runCli(mode, arg) {
+function runCli(mode?: string, arg?: string) {
   if (mode === '--guard-push') {
     const { pushAllowed, blocked } = evaluatePushGuard(readFileSync(0, 'utf8'), {
       ...collectFlowContext({ stagedOnly: true }),
@@ -310,7 +312,7 @@ function runCli(mode, arg) {
     return
   }
   if (mode === '--guard-msg') {
-    if (!validateCommitMessage(readFileSync(arg, 'utf8'))) {
+    if (!validateCommitMessage(readFileSync(arg!, 'utf8'))) {
       console.error(
         '示例：fix(server): 修正启动失败 (#64)\npnpm guidance retrieve branch-and-fast-verify',
       )
@@ -336,7 +338,7 @@ if (import.meta.filename === resolve(process.argv[1] ?? '')) {
   try {
     runCli(process.argv[2], process.argv[3])
   } catch (error) {
-    console.error(error.message)
+    console.error((error as Error).message)
     process.exitCode = 2
   }
 }

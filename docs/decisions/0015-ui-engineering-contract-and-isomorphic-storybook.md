@@ -9,7 +9,7 @@
 
 1. **单一可执行设计规范与 Token 编译管线（#144）**
    - 全仓仅维护 1 份可手写的 [ui-design/DESIGN.md](../../ui-design/DESIGN.md)（正文承载设计原则、角色、布局与禁区；底部唯一 `yaml design-tokens` 块定义双主题精确色值与尺寸令牌）。
-   - 由 [scripts/design-tokens.mjs](../../scripts/design-tokens.mjs)（`pnpm tokens:sync` / `pnpm tokens:check`）编译生成只读 [apps/desktop/src/styles/tokens.css](../../apps/desktop/src/styles/tokens.css)，并配套静态护栏 **C15/C16**（阻断硬编码颜色与令牌漂移）、**C17**（Dialog 预设尺寸护栏）与 **C18**（生产 TSX 单文件行数棘轮）。
+   - 由 [scripts/design-tokens.mts](../../scripts/design-tokens.mts)（`pnpm tokens:sync` / `pnpm tokens:check`）编译生成只读 [apps/desktop/src/styles/tokens.css](../../apps/desktop/src/styles/tokens.css)，并配套静态护栏 **C15/C16**（阻断硬编码颜色与令牌漂移）、**C17**（Dialog 预设尺寸护栏）与 **C18**（生产 TSX 单文件行数棘轮）。
 
 2. **退役单体工作台 HTML 原型，迁入离线同构 Storybook（#145, #148）**
    - 正式退役 6,900+ 行的单体 `ui-design/workloom.html`，消除“HTML 原型 + 散文文档 + 真实 TSX”三源分裂。
@@ -17,7 +17,7 @@
    - 交互逻辑演进动画剧本独立保留在 `ui-design/logic-studio.html` 与 `ui-design/storyboards/`，与 UI 组件评审解耦。
 
 3. **极简离屏视觉观测与 `Plan → UI → Dev` 签字闭环（#146, #147）**
-   - 借鉴 `opencode-rune` 路线，提供无断言 DSL 的离屏视觉观测工具 [scripts/ui-inspect.mjs](../../scripts/ui-inspect.mjs)（`pnpm ui:inspect` / `pnpm ui:verify`），直连 Storybook 单帧或本地实页，输出双主题/双语 PNG 截图、紧凑 ARIA 树、几何溢出与状态读回（落盘 `.local/`，不入 git，不演化为 Playwright `.spec.ts` 断言套件）。
+   - 借鉴 `opencode-rune` 路线，提供无断言 DSL 的离屏视觉观测工具 [scripts/ui-inspect.mts](../../scripts/ui-inspect.mts)（`pnpm ui:inspect` / `pnpm ui:verify`），直连 Storybook 单帧或本地实页，输出双主题/双语 PNG 截图、紧凑 ARIA 树、几何溢出与状态读回（落盘 `.local/`，不入 git，不演化为 Playwright `.spec.ts` 断言套件）。
    - 在 `.agents/skills/workloom/` 建立 `workloom-ui-design` 技能，固化“0→1 可抛弃草图 → 1→N 同构 Story 评审与人工签字 → 业务接线”流程。
 
 ## 真实备选对比

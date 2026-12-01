@@ -44,7 +44,7 @@
 | --- | --- |
 | 漏路由或选错入口 | 修正已有导引入口或链接。 |
 | 可机械判定的错误 | 优先查已有架构约束、类型、Lint 或脚本，再建议补最靠近根因的一层。参考 [pstack::correct](../../quality-and-rigor/correct/SKILL.md) 的顺序；完整流程仅由用户调用 `/correct`。写测试仍须明确授权。 |
-| 编码前可纠正的错误先验 | 更新 [Workloom 指引卡](../../workloom/guidance/)，运行 `node scripts/workloom-guidance.mjs validate`。 |
+| 编码前可纠正的错误先验 | 更新 [Workloom 指引卡](../../workloom/guidance/)，运行 `node scripts/workloom-guidance.mts validate`。 |
 | 可复用经验 | 产品或工程经验进 [docs/lessons/](../../../../docs/lessons/README.md)，Agent 工具经验进 [.agents/notes/](../../../notes/README.md)。 |
 | 已批准的重大长期取舍 | 进 [docs/decisions/](../../../../docs/decisions/README.md)。修订标明 `amends` / `supersedes` 及原条款。 |
 | 正式规范 | 更新 [docs/handbook/](../../../../docs/handbook/README.md) 的所属正文，在对应 `AGENTS.md` 挂指针。 |

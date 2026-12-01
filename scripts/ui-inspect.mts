@@ -3,7 +3,10 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
-import { readPageState } from './ui-inspect-state.mjs'
+import { readPageState } from './ui-inspect-state.mts'
+import type { AddressInfo } from 'node:net'
+import type { Page, Browser, Request } from 'playwright-core'
+declare global { interface Window { __STORYBOOK_PREVIEW__?: { currentRender?: { phase: string } }; __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void }; workbenchFixture?: { requests: unknown[] } } }
 import { chromium } from 'playwright-core'
 
 const { values: opts } = parseArgs({ options: {
@@ -16,8 +19,8 @@ if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== un
   throw new Error('指定 --story <id>、--stories <id1,id2,...> 或 --url <url> 之一')
 }
 if (!opts.snap && !opts.tree && !opts.script) throw new Error('选择 --snap、--tree 或 --script <file-or-json>')
-const stories = opts.url ? [null] : opts.stories !== undefined ? opts.stories.split(',') : [opts.story]
-if (!opts.url && stories.some(id => !/^[a-z0-9_-]+$/i.test(id))) throw new Error('Story ID 须来自 Storybook index.json')
+const stories = opts.url ? [null] : opts.stories !== undefined ? opts.stories.split(',') : [opts.story!]
+if (!opts.url && stories.some(id => !/^[a-z0-9_-]+$/i.test(id!))) throw new Error('Story ID 须来自 Storybook index.json')
 if (opts.locale !== undefined && !['both', 'zh-Hans', 'en'].includes(opts.locale)) throw new Error('--locale zh-Hans|en|both')
 const locales = opts.locale === 'both' ? ['zh-Hans', 'en'] : [opts.locale ?? (opts.url ? null : 'zh-Hans')]
 if (!['both', 'dark', 'light'].includes(opts.theme)) throw new Error('--theme dark|light|both')
@@ -25,31 +28,31 @@ const themes = opts.theme === 'both' ? ['dark', 'light'] : [opts.theme]
 const viewports = opts.viewport.split(',').map(value => {
   if (!/^[1-9]\d*x[1-9]\d*$/.test(value)) throw new Error('--viewport 1440x900,400x900')
   const [width, height] = value.split('x').map(Number)
-  return { width, height }
+  return { width: width!, height: height! }
 })
 const steps = !opts.script ? [] : JSON.parse(opts.script.trimStart().startsWith('[') ? opts.script : await readFile(opts.script, 'utf8'))
-const required = { click: ['selector'], focus: ['selector'], press: ['key'], waitText: ['text'], type: ['selector', 'text'],
+const required: Record<string, string[]> = { click: ['selector'], focus: ['selector'], press: ['key'], waitText: ['text'], type: ['selector', 'text'],
   select: ['selector', 'value'], setLocale: ['locale'], reload: [] }
 if (!Array.isArray(steps) || steps.some(s => !s || !Object.hasOwn(required, s.action) ||
-  required[s.action].some(key => typeof s[key] !== 'string' || (!s[key] && key !== 'text' && key !== 'value')) ||
+  required[s.action]!.some((key) => typeof s[key] !== 'string' || (!s[key] && key !== 'text' && key !== 'value')) ||
   (s.action === 'type' && s.clear !== undefined && typeof s.clear !== 'boolean') ||
   (s.action === 'setLocale' && !['zh-Hans', 'en'].includes(s.locale)))) throw new Error('无效观测动作或参数：' + JSON.stringify(steps))
 
-const loopback = url => ['127.0.0.1', 'localhost'].includes(url.hostname)
-const localHttp = url => ['http:', 'https:'].includes(url.protocol) && loopback(url)
-const allowed = url => localHttp(url) || ['data:', 'blob:'].includes(url.protocol)
+const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
+const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
+const allowed = (url: URL) => localHttp(url) || ['data:', 'blob:'].includes(url.protocol)
 const supplied = opts.url || opts['base-url']
 if (supplied && !localHttp(new URL(supplied))) throw new Error('仅允许 localhost 或 127.0.0.1 的 HTTP(S) 地址')
 
 async function hostStorybook() {
   const root = resolve('apps/desktop/storybook-static')
   if (!existsSync(join(root, 'iframe.html'))) throw new Error('请先运行 pnpm storybook:build')
-  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  const mime: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
   const server = createServer(async (req, res) => {
     try {
-      if (req.headers.host !== `127.0.0.1:${server.address().port}`) { res.writeHead(403).end(); return }
-      const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+      if (req.headers.host !== `127.0.0.1:${(server!.address() as AddressInfo).port}`) { res.writeHead(403).end(); return }
+      const pathname = decodeURIComponent(new URL(req.url!, 'http://localhost').pathname)
       const file = await realpath(join(root, pathname))
       if (!file.startsWith(root + sep)) throw new Error('outside static root')
       const data = await readFile(file)
@@ -58,29 +61,29 @@ async function hostStorybook() {
       res.writeHead(404).end()
     }
   })
-  await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok))
+  await new Promise<void>((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok))
   return server
 }
 
-async function settle(page) {
+async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   })
 }
 
-async function storyReady(page) {
-  await page.waitForFunction(() => ['finished', 'errored'].includes(window.__STORYBOOK_PREVIEW__?.currentRender?.phase) ||
+async function storyReady(page: Page) {
+  await page.waitForFunction(() => ['finished', 'errored'].includes(window.__STORYBOOK_PREVIEW__?.currentRender?.phase ?? '') ||
     document.body.matches('.sb-show-errordisplay,.sb-show-nopreview'))
   if (!await page.evaluate(() => document.body.classList.contains('sb-show-main') &&
     window.__STORYBOOK_PREVIEW__?.currentRender?.phase === 'finished')) throw new Error('Story 未能渲染，请核对 ID 和页面错误')
 }
 
-async function setLocale(page, story, locale) {
+async function setLocale(page: Page, story: string | null, locale: string) {
   if (story) {
-    await page.evaluate(language => {
+    await page.evaluate((language) => {
       const url = new URL(location.href)
-      url.searchParams.set('globals', url.searchParams.get('globals').replace(/locale:[^;]+/, 'locale:' + language))
+      url.searchParams.set('globals', url.searchParams.get('globals')!.replace(/locale:[^;]+/, 'locale:' + language))
       history.replaceState(history.state, '', url)
       window.__STORYBOOK_ADDONS_CHANNEL__.emit('updateGlobals', { globals: { locale: language } })
     }, locale)
@@ -92,15 +95,15 @@ async function setLocale(page, story, locale) {
     await select.selectOption(locale)
     if (opened) await page.keyboard.press('Escape')
   }
-  await page.waitForFunction(value => document.documentElement.lang === value, locale)
+  await page.waitForFunction((value) => document.documentElement.lang === value, locale)
 }
 
-async function observe(browser, target, viewport, theme, story, locale) {
+async function observe(browser: Browser, target: URL, viewport: typeof viewports[number], theme: "light" | "dark", story: string | null, locale: string | null) {
   const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const file = `${story ?? 'page'}-${theme}${opts.locale ? '-' + locale : ''}-${viewport.width}x${viewport.height}`
   const stem = join(opts.out, file)
-  const blocked = new Set()
-  const report = { url: target.href, story, viewport, requestedTheme: theme, requestedLocale: locale, consoleErrors: [], pageErrors: [], steps: [] }
+  const blocked = new Set<string>()
+  const report: Partial<ReturnType<typeof readPageState>> & {url: string; story: typeof story; viewport: typeof viewport; requestedTheme: string; requestedLocale: typeof locale; consoleErrors: string[]; pageErrors: string[]; steps: unknown[]; tree?: string; inspectionError?: string; blockedExternalUrls?: string[]} = { url: target.href, story, viewport, requestedTheme: theme, requestedLocale: locale, consoleErrors: [], pageErrors: [], steps: [] }
   try {
     await context.route('**/*', route => {
       const url = new URL(route.request().url())
@@ -123,8 +126,8 @@ async function observe(browser, target, viewport, theme, story, locale) {
       if (locale) localStorage.setItem('workloom:locale-preference', locale)
     }, { origin: target.origin, theme, locale })
     const page = await context.newPage()
-    const requests = []
-    const network = new Map()
+    const requests: unknown[] = []
+    const network = new Map<Request, {status: number | null}>()
     let fixtureOffset = 0
     page.on('request', req => {
       const url = new URL(req.url())
@@ -192,7 +195,7 @@ async function observe(browser, target, viewport, theme, story, locale) {
     if (opts.tree) report.tree = await page.locator('body').ariaSnapshot()
     if (opts.snap) await page.screenshot({ path: stem + '.png' })
   } catch (error) {
-    report.inspectionError = error.message
+    report.inspectionError = (error as Error).message
     process.exitCode = 1
   } finally {
     report.blockedExternalUrls = [...blocked]
@@ -220,12 +223,12 @@ try {
   ] })
   const results = []
   for (const story of stories) for (const theme of themes) for (const locale of locales) {
-    const target = opts.url ? new URL(opts.url) : new URL('iframe.html', (supplied ?? `http://127.0.0.1:${server.address().port}`).replace(/\/?$/, '/'))
+    const target = opts.url ? new URL(opts.url) : new URL('iframe.html', (supplied ?? `http://127.0.0.1:${(server!.address() as AddressInfo).port}`).replace(/\/?$/, '/'))
     if (story) {
       target.searchParams.set('id', story)
       target.searchParams.set('globals', `theme:${theme};locale:${locale}`)
     }
-    for (const viewport of viewports) results.push(await observe(browser, target, viewport, theme, story, locale))
+    for (const viewport of viewports) results.push(await observe(browser, target, viewport, theme as "light" | "dark", story, locale))
   }
   if (opts.stories) await writeFile(join(opts.out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
 } finally {

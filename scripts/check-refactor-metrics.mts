@@ -3,11 +3,11 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlin
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const TOOLS = { crap: 'crapper', dry: 'dryer', mutate: 'mutator' }
+const TOOLS: Record<string, string> = { crap: 'crapper', dry: 'dryer', mutate: 'mutator' }
 const INSTALL_CMD =
   'python3 -m venv .local/ub-tools/.venv && .local/ub-tools/.venv/bin/pip install git+https://github.com/unclebob/crapper.git git+https://github.com/unclebob/dryer.git git+https://github.com/unclebob/mutator.git'
 
-function findTool(toolName, cwd) {
+function findTool(toolName: string, cwd: string) {
   const roots = [cwd]
   try {
     const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
@@ -23,15 +23,15 @@ function findTool(toolName, cwd) {
   return null
 }
 
-function hasFlag(args, ...flags) {
-  return args.some(arg => flags.some(flag => arg === flag || arg.startsWith(`${flag}=`)))
+function hasFlag(args: string[], ...flags: string[]) {
+  return args.some((arg) => flags.some(flag => arg === flag || arg.startsWith(`${flag}=`)))
 }
 
-function hasExistingLcov(cwd) {
+function hasExistingLcov(cwd: string) {
   return existsSync(join(cwd, 'coverage', 'lcov.info')) || existsSync(join(cwd, 'target', 'coverage', 'lcov.info'))
 }
 
-function createSymlinkWorkspace(cwd) {
+function createSymlinkWorkspace(cwd: string) {
   const tempRoot = mkdtempSync(join(tmpdir(), 'workloom-metrics-'))
   for (const name of readdirSync(cwd)) {
     if (name === '.metrics' || name === 'target') continue
@@ -40,7 +40,7 @@ function createSymlinkWorkspace(cwd) {
   return tempRoot
 }
 
-function copyWorkspaceArea(srcRoot, destRoot) {
+function copyWorkspaceArea(srcRoot: string, destRoot: string) {
   mkdirSync(destRoot, { recursive: true })
   for (const entry of readdirSync(srcRoot, { withFileTypes: true })) {
     const srcPath = join(srcRoot, entry.name)
@@ -55,7 +55,7 @@ function copyWorkspaceArea(srcRoot, destRoot) {
   }
 }
 
-function createMutateWorkspace(cwd) {
+function createMutateWorkspace(cwd: string) {
   const tempRoot = mkdtempSync(join(tmpdir(), 'workloom-mutate-'))
   const skip = new Set(['.metrics', 'target', '.worktrees', '.local', 'Reference', 'SourceProject', 'artifacts'])
   for (const entry of readdirSync(cwd, { withFileTypes: true })) {
@@ -73,7 +73,7 @@ function createMutateWorkspace(cwd) {
   return tempRoot
 }
 
-function buildToolArgs(mode, rawArgs, tempRoot, cwd) {
+function buildToolArgs(mode: string, rawArgs: string[], tempRoot: string, cwd: string) {
   const args = [...rawArgs]
   if (args[0] === '--') args.shift()
 
@@ -105,10 +105,10 @@ function buildToolArgs(mode, rawArgs, tempRoot, cwd) {
   return [...finalArgs, ...mutatorArgs]
 }
 
-const [mode, ...restArgs] = process.argv.slice(2)
+const [mode = '', ...restArgs] = process.argv.slice(2)
 const toolName = TOOLS[mode]
 if (!toolName) {
-  console.error('用法: node scripts/check-refactor-metrics.mjs <crap|dry|mutate> [参数...]')
+  console.error('用法: node scripts/check-refactor-metrics.mts <crap|dry|mutate> [参数...]')
   process.exit(2)
 }
 

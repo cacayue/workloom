@@ -2,8 +2,8 @@
 export function readPageState() {
   const root = document.documentElement
   const active = document.activeElement
-  const describe = el => ({ tag: el.localName, id: el.id, name: el.getAttribute('aria-label') || el.getAttribute('name') || '' })
-  const visible = el => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+  const describe = (el: Element) => ({ tag: el.localName, id: el.id, name: el.getAttribute('aria-label') || el.getAttribute('name') || '' })
+  const visible = (el: Element) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
     !el.closest('.sr-only, [hidden]') && el.getClientRects().length > 0
   const cjk = [], truncated = [], wrapped = []
   const controls = []
@@ -12,8 +12,9 @@ export function readPageState() {
     if (!(el instanceof HTMLElement) || !visible(el)) continue
     const info = describe(el)
     if (el.matches('input:not([type="password"]):not([type="hidden"]), textarea, select')) {
-      controls.push({ ...info, value: el.value, readOnly: el.readOnly, disabled: el.disabled,
-        ...(el.matches('[type="radio"],[type="checkbox"]') && { checked: el.checked }) })
+      const control = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      controls.push({ ...info, value: control.value, readOnly: 'readOnly' in control ? control.readOnly : undefined, disabled: control.disabled,
+        ...(el.matches('[type="radio"],[type="checkbox"]') && { checked: (control as HTMLInputElement).checked }) })
     }
     const style = getComputedStyle(el)
     if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clipPath === 'inset(50%)') continue
@@ -24,7 +25,7 @@ export function readPageState() {
     const rectCount = el.getClientRects().length
     let maxTextRects = 0
     for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue
       const value = node.textContent.trim()
       if (root.lang === 'en' && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(value) &&
         !el.closest('[data-i18n-preserve]')) cjk.push({ ...info, text: value })
@@ -39,7 +40,7 @@ export function readPageState() {
   const storageKeys = ['workloom-theme', 'workloom:locale-preference', 'workloom:draft-sessions:v1', 'workloom:thread-visited:v1', 'workloom:pinned-threads:v1']
   return {
     theme: root.dataset.theme ?? null, locale: root.lang, overflowX: root.scrollWidth > root.clientWidth,
-    activeElement: active && { ...describe(active), name: describe(active).name || (active === document.body ? '' : active.innerText?.trim() || '') },
+    activeElement: active && { ...describe(active), name: describe(active).name || (active === document.body ? '' : (active as HTMLElement).innerText?.trim() || '') },
     activeOutlineStyle: active && getComputedStyle(active).outlineStyle, controls,
     localStorage: Object.fromEntries(storageKeys.map(key => [key, localStorage.getItem(key)])),
     cjk, truncated, wrapped,

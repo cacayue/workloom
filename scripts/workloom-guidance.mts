@@ -3,19 +3,19 @@ import { dirname, resolve, basename } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 import { parseArgs } from 'node:util'
-import { collectFlowContext } from './flow-context.mjs'
+import { collectFlowContext } from './flow-context.mts'
 
-const cards = new Map()
+const cards = new Map<string, {id:string; domain:string; title:string; triggers:string; body:string}>()
 for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
   const body = readFileSync(file,'utf8')
   const header = body.match(/^---\n([\s\S]+?)\n---\n/)
   if (!header) throw Error(file + ': missing frontmatter')
-  const meta = Object.fromEntries([...header[1].matchAll(/^([a-z_]+): (.+)$/gm)].map(m=>m.slice(1)))
+  const meta = Object.fromEntries([...header[1]!.matchAll(/^([a-z_]+): (.+)$/gm)].map(m=>m.slice(1)))
   const {id,domain,baseline,triggers,enforced_by} = meta
   if (!id || !domain || !baseline || !triggers || !enforced_by || cards.has(id) || basename(file,'.md') !== id || basename(dirname(file)) !== domain) throw Error(file + ': invalid metadata')
   for (const [,link] of body.matchAll(/\]\(([^)]+)\)/g))
-    if (!existsSync(resolve(dirname(file),link))) throw Error(file + ': missing ' + link)
-  cards.set(id,{...meta,title:body.match(/^# (.+)$/m)[1],body})
+    if (!existsSync(resolve(dirname(file),link!))) throw Error(file + ': missing ' + link)
+  cards.set(id,{...meta,id,domain,triggers,title:body.match(/^# (.+)$/m)![1]!,body})
 }
 const [cmd,...args] = process.argv.slice(2)
 if (cmd === 'validate') console.log(cards.size,'cards validated')
@@ -32,24 +32,24 @@ else if (cmd === 'search' && args.length) {
     for (let i=1;i<run.length;i++) terms.add(run.slice(i-1,i+1))
   }
   const candidates = [...cards.values()].map(({id,domain,title,triggers,body})=>{
-    const rules = body.split(/^# .+$/m)[1].split('\n').filter(line=>line.trim() && !line.startsWith('#'))
+    const rules = body.split(/^# .+$/m)[1]!.split('\n').filter((line)=>line.trim() && !line.startsWith('#'))
     const metadata = [id,title,triggers].join(' ').toLowerCase()
-    const hits = line => [...terms].reduce((n,t)=>n+(line.toLowerCase().includes(t)?(/^[a-z0-9_]+$/.test(t)?3:1):0),0)
+    const hits = (line: string) => [...terms].reduce((n,t)=>n+(line.toLowerCase().includes(t)?(/^[a-z0-9_]+$/.test(t)?3:1):0),0)
     const relevant = rules.toSorted((a,b)=>hits(b)-hits(a))[0]
     const metaHits = hits(metadata)
     const scope = id.startsWith('desktop-') || id.startsWith('react-') ? 'desktop' : /^(effect-|node-)/.test(id) ? 'server' : domain==='engineering' ? 'packages' : ''
-    const score = 3*metaHits+hits(relevant)+Number(scopes.includes(scope))*.5
-    return {id,domain,title,score,metaHits,summary:[title,triggers,...new Set([rules[0],relevant])].join('。')}
+    const score = 3*metaHits+hits(relevant!)+Number(scopes.includes(scope))*.5
+    return {id,domain,title,score,metaHits,confidence:undefined as number | undefined,summary:[title,triggers,...new Set([rules[0],relevant])].join('。')}
   }).sort((a,b)=>b.score-a.score || a.id.localeCompare(b.id)).slice(0,8)
   let rerank = 'lexical'
   if (!values.offline && process.env.WORKLOOM_ROUTER !== 'off') {
-    const {evaluateGroups} = await import('./workloom-router.mjs')
+    const {evaluateGroups} = await import('./workloom-router.mts')
     const result = await evaluateGroups([{premise:query,hypotheses:candidates.map(c=>'这个问题涉及'+c.title+'。参考规则：'+c.summary)}],{slot:'rerank',model:values.model})
     if (result.ok) {
       rerank = 'model'
       const maxMeta = Math.max(...candidates.map(c=>c.metaHits), 2)
       candidates.forEach((c,i)=>{
-        c.confidence = result.groups[0][i]
+        c.confidence = result.groups[0]![i]!
         c.score = Number((0.65 * c.confidence + 0.35 * (c.metaHits / maxMeta)).toFixed(4))
       })
       candidates.sort((a,b)=>b.score-a.score)
@@ -61,7 +61,7 @@ else if (cmd === 'search' && args.length) {
 } else if (cmd === 'retrieve' && args.length) {
   for (const id of args.join(',').split(',')) {
     if (!cards.has(id)) throw Error('Unknown guidance id: '+id)
-    console.log(cards.get(id).body)
+    console.log(cards.get(id)!.body)
   }
 } else if (cmd === 'scan') {
   const printed = new Set()
@@ -71,7 +71,7 @@ else if (cmd === 'search' && args.length) {
     const output=r.stdout+r.stderr
     process.stdout.write(output)
     if (r.status) process.exitCode=1
-    for (const [pattern,id] of [[/jsx-a11y\(|C14/,'desktop-accessibility'],[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mjs|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']])
+    for (const [pattern,id] of [[/jsx-a11y\(|C14/,'desktop-accessibility'],[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mts|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']] as const)
       if(pattern.test(output) && !printed.has(id)) {
         printed.add(id)
         if (!output.includes('pnpm guidance retrieve '+id)) console.log('pnpm guidance retrieve '+id)

@@ -1,3 +1,4 @@
+import type roadmapData from '../docs/roadmap.json'
 import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
@@ -15,25 +16,37 @@ const STATUS_META = {
   planned: { icon: '📋', label: '📋 待开工' },
 }
 
-const readText = relPath => readFileSync(resolve(ROOT, relPath), 'utf8')
-const runCmd = (cmd, ...args) =>
-  execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', timeout: 30000 }).trim()
-const escapeCell = text => String(text).replaceAll('|', '\\|')
-const issueUrl = num => `https://github.com/${REPO}/issues/${num}`
-const issueChip = num => `[#${num}](${issueUrl(num)})`
-const hasLabel = (issue, name) => issue.labels.some(l => l.name === name)
-const codeOfMilestone = m => m.title.match(/^(M\d+(?:\.\d+)?)(?=$|[：:\s])/i)?.[1].toUpperCase() ?? null
-const roadmap = JSON.parse(readText('docs/roadmap.json'))
-const stageOrder = roadmap.milestones.map(m => m.code)
-const maturityLabels = { experimental: 'Experimental', beta: 'Beta', 'production-ready': 'Production-Ready', 'forward-looking': 'Forward Looking' }
+type Roadmap = typeof roadmapData
+type Stage = Roadmap['milestones'][number]
+type Cap = Roadmap['capabilities'][number] & {status: keyof typeof STATUS_META}
+type Evidence = {issue: number; status?: string; code_status?: string; verify_status?: string}
+type Plan = Evidence & {path: string; isActive: boolean; prs?: number[]}
+type Mile = {number: number; title: string; state: string; open_issues: number; closed_issues: number}
+type IssueState = {state: string; labels: {name: string}[]; milestone?: {title: string} | null}
+type Issue = IssueState & {number: number; title: string; url: string}
+type Remote = NonNullable<ReturnType<typeof fetchRemoteData>>
+type StageRemote = {expMiles: Mile[]; open: IssueState[]}
+type Scalar = number | string | Scalar[]
 
-function parseScalar(raw) {
+const readText = (relPath: string) => readFileSync(resolve(ROOT, relPath), 'utf8')
+const runCmd = (cmd: string, ...args: string[]) =>
+  execFileSync(cmd, args, { cwd: ROOT, encoding: 'utf8', timeout: 30000 }).trim()
+const escapeCell = (text: unknown) => String(text).replaceAll('|', '\\|')
+const issueUrl = (num: number) => `https://github.com/${REPO}/issues/${num}`
+const issueChip = (num: number) => `[#${num}](${issueUrl(num)})`
+const hasLabel = (issue: IssueState, name: string) => issue.labels.some(l => l.name === name)
+const codeOfMilestone = (m: Mile) => m.title.match(/^(M\d+(?:\.\d+)?)(?=$|[：:\s])/i)?.[1]?.toUpperCase() ?? null
+const roadmap: Roadmap = JSON.parse(readText('docs/roadmap.json'))
+const stageOrder = roadmap.milestones.map(m => m.code)
+const maturityLabels: Record<string, string> = { experimental: 'Experimental', beta: 'Beta', 'production-ready': 'Production-Ready', 'forward-looking': 'Forward Looking' }
+
+function parseScalar(raw: string): Scalar {
   if (raw.startsWith('[') && raw.at(-1) === ']') {
     return raw
       .slice(1, -1)
       .split(',')
       .filter(Boolean)
-      .map(v => parseScalar(v.trim()))
+      .map((v) => parseScalar(v!.trim()))
   }
   return /^\d+$/.test(raw) ? Number(raw) : raw.replace(/^(['"])(.*)\1$/, '$2')
 }
@@ -44,8 +57,8 @@ function loadPlans() {
     .map(path => {
       const head = readText(path).match(/^---\r?\n([\s\S]*?)\r?\n---/u)?.[1] ?? ''
       const meta = Object.fromEntries(
-        Array.from(head.matchAll(/^(\w+):\s*(.+)$/gm), ([, k, v]) => [k, parseScalar(v.trim())]),
-      )
+        Array.from(head.matchAll(/^(\w+):\s*(.+)$/gm), ([, k, v]) => [k, parseScalar(v!.trim())]),
+      ) as Partial<Plan>
       const folder = basename(dirname(path))
       const folderMatch = folder.match(/^\d{4}-\d{2}-\d{2}-issue-(\d+)-(.+)$/)
       return {
@@ -60,9 +73,9 @@ function loadPlans() {
 
 function fetchRemoteData() {
   try {
-    const gh = (...args) => JSON.parse(runCmd('gh', ...args))
-    const miles = gh('api', `repos/${REPO}/milestones?state=all&per_page=100`)
-    const issues = gh(
+    const gh = (...args: string[]) => JSON.parse(runCmd('gh', ...args))
+    const miles: Mile[] = gh('api', `repos/${REPO}/milestones?state=all&per_page=100`)
+    const issues: Issue[] = gh(
       'issue',
       'list',
       '-R',
@@ -74,7 +87,7 @@ function fetchRemoteData() {
       '--json',
       'number,title,state,milestone,labels,url,updatedAt',
     )
-    const prs = gh(
+    const prs: {number: number}[] = gh(
       'pr',
       'list',
       '-R',
@@ -98,23 +111,23 @@ function fetchRemoteData() {
       prs,
     }
   } catch (error) {
-    console.warn('GitHub 采集失败：', error.code ?? error.status ?? error.message)
+    console.warn('GitHub 采集失败：', (error as NodeJS.ErrnoException).code ?? (error as {status?: number}).status ?? (error as Error).message)
     return null
   }
 }
 
-export function isVerifiedStatus(verifyStatus) {
+export function isVerifiedStatus(verifyStatus: unknown) {
   return (
     typeof verifyStatus === 'string' &&
     /^verified(?:-[a-z0-9][a-z0-9-]*)?$/i.test(verifyStatus.trim())
   )
 }
 
-function hasVerifiedPlanEvidence(slotArchived) {
+function hasVerifiedPlanEvidence(slotArchived: Evidence[]) {
   return slotArchived.length > 0 && slotArchived.every(p => isVerifiedStatus(p.verify_status))
 }
 
-export function deriveOfflineSlotStatus(slot, activePlans, archivedPlans) {
+export function deriveOfflineSlotStatus(slot: Pick<Cap, "issues">, activePlans: Evidence[], archivedPlans: Evidence[]): keyof typeof STATUS_META {
   const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
   if (slotActive.some(p => p.code_status === 'merged')) return 'pending-verify'
   if (slotActive.length > 0) return 'in-progress'
@@ -127,7 +140,7 @@ export function deriveOfflineSlotStatus(slot, activePlans, archivedPlans) {
     : 'planned'
 }
 
-function deriveOpenSlotStatus(openIssues, slotActive) {
+function deriveOpenSlotStatus(openIssues: IssueState[], slotActive: Evidence[]) {
   const pendingVerify =
     openIssues.some(i => hasLabel(i, 'state:pending-verify')) ||
     slotActive.some(p => p.code_status === 'merged')
@@ -137,11 +150,11 @@ function deriveOpenSlotStatus(openIssues, slotActive) {
   return 'planned'
 }
 
-export function deriveSlotStatus(slot, remote, activePlans, archivedPlans) {
+export function deriveSlotStatus(slot: Pick<Cap, "issues">, remote: {issueMap: ReadonlyMap<number, IssueState>} | null, activePlans: Evidence[], archivedPlans: Evidence[]): keyof typeof STATUS_META {
   if (slot.issues.length === 0) return 'unplanned'
   if (!remote) return deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
   const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
-  const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(Boolean)
+  const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(i => i !== undefined)
   const openIssues = bound.filter(i => i.state === 'OPEN')
   const allClosed = bound.length === slot.issues.length && openIssues.length === 0
   if (allClosed && slotActive.length === 0) {
@@ -151,7 +164,7 @@ export function deriveSlotStatus(slot, remote, activePlans, archivedPlans) {
   return deriveOpenSlotStatus(openIssues, slotActive)
 }
 
-function matchRemoteMilestone(stageCode, expMiles) {
+function matchRemoteMilestone(stageCode: string, expMiles: Mile[]) {
   if (!stageCode) return null
   const exact = expMiles.find(m => codeOfMilestone(m) === stageCode)
   if (exact) return exact
@@ -159,27 +172,27 @@ function matchRemoteMilestone(stageCode, expMiles) {
   return expMiles.find(m => codeOfMilestone(m) === major) ?? null
 }
 
-function hasExactOpenIssues(stageCode, remote) {
+function hasExactOpenIssues(stageCode: string, remote: StageRemote | null) {
   if (!remote) return false
   const rm = matchRemoteMilestone(stageCode, remote.expMiles)
   if (!rm || codeOfMilestone(rm) !== stageCode) return false
   return remote.open.some(i => i.milestone?.title === rm.title && !hasLabel(i, 'state:parked'))
 }
 
-export function resolveActiveStageCode(enrichedCaps, remote) {
+export function resolveActiveStageCode(enrichedCaps: Pick<Cap, 'milestone' | 'status'>[], remote: StageRemote | null) {
   if (!remote) {
     const branch = collectLocalTrees().trees[0]?.branch
-    const code = branch?.match(/^milestone\/(m\d+\.\d+)$/i)?.[1].toUpperCase()
-    if (stageOrder.includes(code)) return code
+    const code = branch?.match(/^milestone\/(m\d+\.\d+)$/i)?.[1]?.toUpperCase()
+    if (code && stageOrder.includes(code)) return code
   }
   const incomplete = stageOrder.find(code => {
     const stageCaps = enrichedCaps.filter(c => c.milestone === code)
     return stageCaps.some(c => c.status !== 'verified') || hasExactOpenIssues(code, remote)
   })
-  return incomplete ?? stageOrder.at(-1)
+  return incomplete ?? stageOrder.at(-1)!
 }
 
-function computeHorizonMap(activeStageCode) {
+function computeHorizonMap(activeStageCode: string) {
   const activeIdx = stageOrder.indexOf(activeStageCode)
   return new Map(roadmap.milestones.map((m, idx) => {
     if (m.horizonMode === 'forward-looking') return [m.code, 'Forward Looking']
@@ -188,7 +201,7 @@ function computeHorizonMap(activeStageCode) {
   }))
 }
 
-function renderStageSummaryTable(roadmap, enrichedCaps, horizonMap) {
+function renderStageSummaryTable(roadmap: Roadmap, enrichedCaps: Cap[], horizonMap: Map<string, string>) {
   const rows = roadmap.milestones.map(m => {
     const caps = enrichedCaps.filter(c => c.milestone === m.code)
     const verified = caps.filter(c => c.status === 'verified').length
@@ -205,7 +218,7 @@ function renderStageSummaryTable(roadmap, enrichedCaps, horizonMap) {
   ]
 }
 
-function renderWaves(enrichedCaps, horizonMap) {
+function renderWaves(enrichedCaps: Cap[], horizonMap: Map<string, string>) {
   const stageRank = new Map(stageOrder.map((code, idx) => [code, idx]))
   const lines = ['## 2. 按版本波次查看能力']
   for (const wave of ['Current (Now)', 'Next', 'Forward Looking', 'Shipped']) {
@@ -224,7 +237,7 @@ function renderWaves(enrichedCaps, horizonMap) {
   return lines
 }
 
-function writeAutoDocument(relPath, defaultTemplate, autoLines, activeCode, normalizeFooter) {
+function writeAutoDocument(relPath: string, defaultTemplate: (today: string, code: string) => string, autoLines: string[], activeCode: string, normalizeFooter?: (tail: string) => string) {
   const file = resolve(ROOT, relPath)
   const today = new Date().toISOString().slice(0, 10)
   const original = existsSync(file) ? readText(relPath) : defaultTemplate(today, activeCode)
@@ -245,7 +258,7 @@ function writeAutoDocument(relPath, defaultTemplate, autoLines, activeCode, norm
   if (next !== original) writeFileSync(file, next.replace(/^(updated_at:\s*).+$/m, `$1${today}`))
 }
 
-function syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode) {
+function syncRoadmapDoc(roadmap: Roadmap, enrichedCaps: Cap[], remote: Remote | null, activeStageCode: string) {
   const horizonMap = computeHorizonMap(activeStageCode)
   const lines = []
   if (!remote) {
@@ -260,17 +273,17 @@ function syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode) {
     '',
     ...renderWaves(enrichedCaps, horizonMap),
   )
-  const template = (today, code) =>
+  const template = (today: string, code: string) =>
     `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/plans/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/plans/README.md) · [延迟事项](TODOS.md)\n`
   writeAutoDocument('ROADMAP.md', template, lines, activeStageCode)
 }
 
-function describeMergedVerifyHint(verifyStatus) {
+function describeMergedVerifyHint(verifyStatus: unknown) {
   if (verifyStatus === 'pending-e2e') return '待实机验收后归档'
   return isVerifiedStatus(verifyStatus) ? '已验待归档' : '请核对验收要求后归档'
 }
 
-function planArchiveWarning(plan, remote) {
+function planArchiveWarning(plan: Plan, remote: Remote | null) {
   if (remote?.issues.some(i => i.number === plan.issue && i.state === 'CLOSED')) {
     return `[#${plan.issue}](${plan.path}) 对应 Issue 已关闭，请运行 pnpm run plan:archive ${plan.issue} 归档。`
   }
@@ -280,7 +293,7 @@ function planArchiveWarning(plan, remote) {
   return null
 }
 
-function planMergeWarning(plan, remote) {
+function planMergeWarning(plan: Plan, remote: Remote | null) {
   if (plan.code_status === 'merged') {
     return `[#${plan.issue}](${plan.path}) 已合入，${describeMergedVerifyHint(plan.verify_status)}。`
   }
@@ -290,26 +303,26 @@ function planMergeWarning(plan, remote) {
   return null
 }
 
-function collectPlanWarnings(activePlans, remote) {
-  return activePlans.flatMap(p => [planArchiveWarning(p, remote), planMergeWarning(p, remote)].filter(Boolean))
+function collectPlanWarnings(activePlans: Plan[], remote: Remote | null) {
+  return activePlans.flatMap(p => [planArchiveWarning(p, remote), planMergeWarning(p, remote)].filter(w => w !== null))
 }
 
-function resolveBranchStageCode(branchCode, activeStageCode) {
+function resolveBranchStageCode(branchCode: string | null, activeStageCode: string) {
   if (!branchCode) return activeStageCode
   if (stageOrder.includes(branchCode)) return branchCode
-  return stageOrder.find(c => c.startsWith(branchCode + '.')) ?? activeStageCode
+  return stageOrder.find((c) => c.startsWith(branchCode + '.')) ?? activeStageCode
 }
 
-function isActiveOpenInMile(issue, mile) {
+function isActiveOpenInMile(issue: Issue, mile: Mile | null) {
   return Boolean(mile && issue.milestone?.title === mile.title && !hasLabel(issue, 'state:parked'))
 }
 
-function isUnboundExperienceIssue(issue, boundSet) {
+function isUnboundExperienceIssue(issue: Issue, boundSet: Set<number>) {
   if (!issue.milestone?.title || !/^M\d/i.test(issue.milestone.title)) return false
   return !hasLabel(issue, 'type:bug') && !boundSet.has(issue.number)
 }
 
-function collectRoadmapDriftWarnings(roadmap, enrichedCaps, stageCode, mile, remote) {
+function collectRoadmapDriftWarnings(roadmap: Roadmap, enrichedCaps: Cap[], stageCode: string, mile: Mile | null, remote: Remote) {
   const warnings = []
   const unplanned = enrichedCaps.filter(c => c.milestone === stageCode && c.status === 'unplanned')
   const hasOpenActive = remote.open.some(i => isActiveOpenInMile(i, mile))
@@ -326,7 +339,7 @@ function collectRoadmapDriftWarnings(roadmap, enrichedCaps, stageCode, mile, rem
   return warnings
 }
 
-function isReadyToCloseMile(rm, seenMiles, curIdx, enrichedCaps, expMiles) {
+function isReadyToCloseMile(rm: Mile | null, seenMiles: Set<number>, curIdx: number, enrichedCaps: Cap[], expMiles: Mile[]) {
   if (!rm || seenMiles.has(rm.number) || rm.state !== 'open' || rm.open_issues !== 0) return false
   const mappedStages = stageOrder.filter(s => matchRemoteMilestone(s, expMiles)?.number === rm.number)
   return mappedStages.every(
@@ -334,23 +347,23 @@ function isReadyToCloseMile(rm, seenMiles, curIdx, enrichedCaps, expMiles) {
   )
 }
 
-function collectHistoricalMileWarnings(enrichedCaps, stageCode, expMiles, warnings) {
+function collectHistoricalMileWarnings(enrichedCaps: Cap[], stageCode: string, expMiles: Mile[], warnings: string[]) {
   const curIdx = stageOrder.indexOf(stageCode)
-  const seenMiles = new Set()
+  const seenMiles = new Set<number>()
   for (const code of stageOrder.slice(0, Math.max(0, curIdx))) {
     const rm = matchRemoteMilestone(code, expMiles)
-    if (isReadyToCloseMile(rm, seenMiles, curIdx, enrichedCaps, expMiles)) {
+    if (rm && isReadyToCloseMile(rm, seenMiles, curIdx, enrichedCaps, expMiles)) {
       seenMiles.add(rm.number)
       warnings.push(`远端里程碑 ${rm.title} 已无未关事项但仍为 Open，请核对后关闭。`)
     }
   }
 }
 
-function renderTrackProgress(mile, remote) {
-  const formatIssue = i => `[#${i.number}](${i.url}) ${i.title.replace(/[<>]/g, '')}`
+function renderTrackProgress(mile: Mile, remote: Remote) {
+  const formatIssue = (i: Issue) => `[#${i.number}](${i.url}) ${i.title.replace(/[<>]/g, '')}`
   const lines = []
   const mermaidTracks = []
-  for (const [label, step] of [['foundation', 'Step 1 · 基础代码架构'], ['flow', 'Step 2 · 核心体验链路']]) {
+  for (const [label, step] of [['foundation', 'Step 1 · 基础代码架构'], ['flow', 'Step 2 · 核心体验链路']] as const) {
     const track = remote.issues.filter(i => i.milestone?.title === mile.title && hasLabel(i, 'track:' + label))
     const closedCount = track.filter(i => i.state === 'CLOSED').length
     mermaidTracks.push([label, `${closedCount}/${track.length}`])
@@ -360,7 +373,7 @@ function renderTrackProgress(mile, remote) {
   return { lines, mermaidTracks }
 }
 
-function renderActiveMilestoneSection(mile, stageMeta, stageCaps, remote) {
+function renderActiveMilestoneSection(mile: Mile | null, stageMeta: Stage, stageCaps: Cap[], remote: Remote) {
   const verifiedCount = stageCaps.filter(c => c.status === 'verified').length
   const unplannedSlots = stageCaps.filter(c => c.status === 'unplanned')
   const title = mile?.title ?? `${stageMeta.code}: ${stageMeta.title}`
@@ -380,12 +393,12 @@ function renderActiveMilestoneSection(mile, stageMeta, stageCaps, remote) {
   return { lines, mermaidTracks: trackData.mermaidTracks, verifiedCount }
 }
 
-function renderFocusSections(mile, remote) {
-  const isCurrent = i => !!mile && i.milestone?.title === mile.title
-  const isGov = i => i.milestone?.title === 'Governance'
-  const formatIssue = i => `[#${i.number}](${i.url}) ${i.title.replace(/[<>]/g, '')}`
+function renderFocusSections(mile: Mile | null, remote: Remote) {
+  const isCurrent = (i: Issue) => !!mile && i.milestone?.title === mile.title
+  const isGov = (i: Issue) => i.milestone?.title === 'Governance'
+  const formatIssue = (i: Issue) => `[#${i.number}](${i.url}) ${i.title.replace(/[<>]/g, '')}`
   const lines = []
-  for (const [state, title, limit] of [['pending-verify', '待我验收', 8], ['in-progress', '进行中', 5], ['ready', '前沿可开工', 5]]) {
+  for (const [state, title, limit] of [['pending-verify', '待我验收', 8], ['in-progress', '进行中', 5], ['ready', '前沿可开工', 5]] as const) {
     const focus = remote.open
       .filter(i => (isCurrent(i) || isGov(i)) && hasLabel(i, 'state:' + state))
       .sort((a, b) => Number(isCurrent(b)) - Number(isCurrent(a)) || a.number - b.number)
@@ -395,8 +408,8 @@ function renderFocusSections(mile, remote) {
   return lines
 }
 
-function renderExperienceMermaid(footer) {
-  const nodeId = code => 'S_' + code.replace('.', '_')
+function renderExperienceMermaid(footer: ReturnType<typeof buildProgressFooter>) {
+  const nodeId = (code: string) => 'S_' + code.replace('.', '_')
   const curIdx = stageOrder.indexOf(footer.stageCode)
   const chain = stageOrder.map((code, idx) => {
     const label = idx === curIdx ? footer.mileTag : idx < curIdx ? `${code} · 已达成` : code
@@ -416,18 +429,18 @@ function collectLocalTrees() {
     .split('\n\n')
     .filter(t => !/^prunable/m.test(t))
     .map(t => ({
-      name: basename(t.match(/^worktree (.+)$/m)[1]),
+      name: basename(t.match(/^worktree (.+)$/m)![1]!),
       branch: t.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? 'detached HEAD',
     }))
   return { branch, sha, trees }
 }
 
-function ensureRoadmapInFooter(tail) {
+function ensureRoadmapInFooter(tail: string) {
   if (tail.includes('[全局路线图](ROADMAP.md)')) return tail
   return tail.replace('[架构路线](docs/architecture/README.md)', '[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md)')
 }
 
-function renderLocalSceneLines(trees, sha, totalPlans, activePlans) {
+function renderLocalSceneLines(trees: ReturnType<typeof collectLocalTrees>['trees'], sha: string, totalPlans: number, activePlans: Plan[]) {
   const activeLines =
     activePlans.length > 0
       ? ['', ...activePlans.map(p => `- [#${p.issue}](${p.path}) · ${p.code_status} / ${p.verify_status}`)]
@@ -435,21 +448,21 @@ function renderLocalSceneLines(trees, sha, totalPlans, activePlans) {
   return [
     '## 本地现场',
     '',
-    `主工作区：${trees[0].name} (${trees[0].branch}) · dev：${sha}`,
+    `主工作区：${trees[0]!.name} (${trees[0]!.branch}) · dev：${sha}`,
     '',
     `计划：活动 ${activePlans.length} · 归档 ${totalPlans - activePlans.length}`,
     ...activeLines,
   ]
 }
 
-function renderDriftLines(warnings) {
-  const body = warnings.length > 0 ? ['> [!warning]', ...warnings.map(w => '> - ' + w)] : ['未发现漂移。']
+function renderDriftLines(warnings: string[]) {
+  const body = warnings.length > 0 ? ['> [!warning]', ...warnings.map((w) => '> - ' + w)] : ['未发现漂移。']
   return ['', '## 漂移检查', '', ...body]
 }
 
-function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode) {
+function syncProgressDoc(roadmap: Roadmap, enrichedCaps: Cap[], plans: Plan[], activePlans: Plan[], remote: Remote | null, activeStageCode: string) {
   const { branch, sha, trees } = collectLocalTrees()
-  const branchCode = branch.match(/^milestone\/(m\d+(?:\.\d+)?)$/i)?.[1].toUpperCase() ?? null
+  const branchCode = branch.match(/^milestone\/(m\d+(?:\.\d+)?)$/i)?.[1]?.toUpperCase() ?? null
   if (!/^(?:milestone\/|dev$|main$)/.test(branch)) {
     console.warn('切片 Worktree 不应提交 PROGRESS.md，请仅在里程碑集成节点刷新')
   }
@@ -464,19 +477,19 @@ function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, acti
   if (trees.length - 1 > 3) warnings.push(`本地附加工作树 ${trees.length - 1} 个，超过盘点阈值 3；请核对活跃与已合入切片。`)
   lines.push(...renderDriftLines(warnings))
   if (footer) lines.push(...renderExperienceMermaid(footer))
-  const template = (today, code) =>
+  const template = (today: string, code: string) =>
     `---\ntype: dashboard\nmilestone: ${code ?? '待展开'}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${AUTO_START}\n${AUTO_END}\n\n[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/plans/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
   writeAutoDocument('PROGRESS.md', template, lines, footer?.stageCode ?? stageCode, ensureRoadmapInFooter)
 }
 
-function collectMissingStateWarnings(mile, remote) {
+function collectMissingStateWarnings(mile: Mile | null, remote: Remote) {
   if (!mile) return []
   return remote.open
     .filter(item => item.milestone?.title === mile.title && !item.labels.some(l => l.name.startsWith('state:')))
     .map(i => `[#${i.number}](${i.url}) ${i.title.replace(/[<>]/g, '')} 缺少 state:* 标签。`)
 }
 
-function buildProgressFooter(stageCode, mile, verifiedCount, totalSlots, mermaidTracks, remote) {
+function buildProgressFooter(stageCode: string, mile: Mile | null, verifiedCount: number, totalSlots: number, mermaidTracks: string[][], remote: Remote) {
   const issueRatio = mile ? `${mile.closed_issues}/${mile.closed_issues + mile.open_issues}` : '0/0'
   const parkedOpen = remote.open.filter(i => hasLabel(i, 'state:parked')).length
   return {
@@ -488,7 +501,7 @@ function buildProgressFooter(stageCode, mile, verifiedCount, totalSlots, mermaid
   }
 }
 
-function appendRemoteProgress(roadmap, enrichedCaps, stageCode, remote, lines, warnings) {
+function appendRemoteProgress(roadmap: Roadmap, enrichedCaps: Cap[], stageCode: string, remote: Remote | null, lines: string[], warnings: string[]) {
   if (!remote) {
     lines.push('', '> [!warning]', '> GitHub 在线数据不可用，当前仅展示本地 Git 与 dev-plan 视图')
     return { stageCode, mileTag: stageCode, fRatio: '未知', eRatio: '未知', summary: '' }
@@ -496,7 +509,7 @@ function appendRemoteProgress(roadmap, enrichedCaps, stageCode, remote, lines, w
   const mile = matchRemoteMilestone(stageCode, remote.expMiles)
   const stageMeta = roadmap.milestones.find(m => m.code === stageCode)
   const stageCaps = enrichedCaps.filter(c => c.milestone === stageCode)
-  const { lines: mileLines, mermaidTracks, verifiedCount } = renderActiveMilestoneSection(mile, stageMeta, stageCaps, remote)
+  const { lines: mileLines, mermaidTracks, verifiedCount } = renderActiveMilestoneSection(mile, stageMeta!, stageCaps, remote)
   lines.push(...mileLines, ...renderFocusSections(mile, remote))
   warnings.push(
     ...collectMissingStateWarnings(mile, remote),
@@ -506,7 +519,7 @@ function appendRemoteProgress(roadmap, enrichedCaps, stageCode, remote, lines, w
   return buildProgressFooter(stageCode, mile, verifiedCount, stageCaps.length, mermaidTracks, remote)
 }
 
-function main(argv) {
+function main(argv: string[]) {
   const roadmapOnly = argv.includes('--roadmap-only')
   const plans = loadPlans()
   const activePlans = plans.filter(p => p.isActive)
