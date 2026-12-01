@@ -1,6 +1,6 @@
 # Matt Pocock Skills · Workloom 适配
 
-讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
+讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，按 [任务工作包规范](../../../docs/plans/README.md) 在 `docs/plans/active/YYYY-MM-DD-issue-N-<topic>/` 落盘，直接套用模板起稿：`PLAN.md`（执行切片与验收，[模板](../../../docs/plans/_templates/PLAN.md)）为唯一入口，按需拆出 `options.md`（方案对比，[模板](../../../docs/plans/_templates/options.md)）、`design.md`（架构/接口设计，[模板](../../../docs/plans/_templates/design.md)）、`analysis.md`（原理/现状/代码解析，[模板](../../../docs/plans/_templates/analysis.md)）。外部源码导读归 `Reference/catalog/`；拍板后提炼正式正文，合入后整包归档。
 
 - 术语引用 [产品文档](../../../docs/product/README.md) 或拥有该术语的架构正文。没有专用词汇表时更新所属正文，不另造词汇副本。
 - 跨任务的架构选择记录于 [架构决定](../../../docs/decisions/README.md)；局部任务选择留原 Issue。已确认决定按原范围使用。
