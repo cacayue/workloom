@@ -14,7 +14,7 @@ export function threadTitle(thread?: ThreadSummary) {
   return thread?.title ?? DEFAULT_THREAD_TITLE;
 }
 
-export function resolveThreadContext(
+function resolveThreadContext(
   row: Pick<ThreadSummary, "projectId" | "worktreeId">,
   projectsById: ReadonlyMap<string, Pick<Project, "name">>,
   slotsByProject: ReadonlyMap<string, readonly WorktreeSlotView[] | undefined>,

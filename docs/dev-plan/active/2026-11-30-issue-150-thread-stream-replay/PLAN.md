@@ -13,6 +13,8 @@ prs: []
 ---
 # 线程断线重连与切换隔离回放
 
+> 历史证据：`replay.mjs` 第 85 行动态导入的 `stream-replay.browser.jsx` 已由 #161 阶段 1 清退。以下结果属于原候选，该脚本不再作为可运行入口。
+
 所属 [Issue #150](https://github.com/cacayue/workloom/issues/150)。基线：milestone/m1.3 @ 0f7e430b。实施及浏览器验证基于切片 HEAD `3d7719d3`。本单独立于 #146，不引入 Storybook、视觉基线或全仓新门禁。
 
 ## 观察什么
@@ -48,4 +50,4 @@ Node 24.21.0、pnpm 12.21.0、Vitest 5.1.0。Hub 原有测试 4/4 通过。浏�
 
 **真实链路**：隔离目录启动生产 Host，启动时运行数据库迁移，仅初始 A/B 行由夹具写入。Chrome 打开真实线程页；代理切断已建立的 SSE 套接字并拒绝离线期间的浏览器请求。原生 EventSource 报错后，通过 Host PATCH 将 A 改名为 reconnected-A，Host GET 读回相同标题。恢复转发后原生事件顺序为 open → live.snapshot → error → open → live.snapshot；线程页标题读回 reconnected-A。真实页面同时使用轮询，此项证明最终一致；单次刷新归因由上表受控回放验证。
 
-**重跑**：在 worktree 根目录，将 PLAYWRIGHT_MODULE 指向本机已安装的 playwright-core/index.mjs，执行 `node docs/dev-plan/active/2026-11-30-issue-150-thread-stream-replay/replay.mjs`（默认 /usr/bin/google-chrome，可用 CHROME_PATH 替换）。脚本自行启动和释放 Host、Vite、Chrome 与临时数据库，不需要 Provider 凭据。浏览器回放独立于 Vitest。内环 check:fast 通过；全仓 check 通过，pnpm test 为 20 个文件、150 个用例全部通过。
+**原候选的重跑方式**：在 worktree 根目录，将 PLAYWRIGHT_MODULE 指向本机已安装的 playwright-core/index.mjs，执行 `node docs/dev-plan/active/2026-11-30-issue-150-thread-stream-replay/replay.mjs`（默认 /usr/bin/google-chrome，可用 CHROME_PATH 替换）。脚本自行启动和释放 Host、Vite、Chrome 与临时数据库，不需要 Provider 凭据。浏览器回放独立于 Vitest。内环 check:fast 通过；全仓 check 通过，pnpm test 为 20 个文件、150 个用例全部通过。

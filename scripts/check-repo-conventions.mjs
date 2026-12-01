@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { checkTokens } from './design-tokens.mjs'
+import { checkDesktopFile, checkTestManifest } from './test-policy.mjs'
 
 const read = p => readFileSync(p, 'utf8')
 const manifest = dir => JSON.parse(read(join(dir,'package.json')))
@@ -196,7 +197,7 @@ for (const dir of dirs) {
   function checkSrc(path, inTests = false) {
     const entries = readdirSync(path, { withFileTypes: true })
     const files = entries.filter(entry => entry.isFile())
-    if (!inTests && (files.some(file => testkitFileRe.test(file.name)) ||
+    if (dir !== 'apps/desktop' && !inTests && (files.some(file => testkitFileRe.test(file.name)) ||
         files.filter(file => testFileRe.test(file.name)).length > 2)) {
       fail(path, 'C10', '将测试与夹具移入 __tests__/', testOrganizationGuide)
     }
@@ -226,7 +227,7 @@ for (const dir of dirs) {
       if (dir === 'apps/desktop' && file.name.endsWith('.tsx') && source.includes('[&_svg]:size-auto')) {
         fail(p, 'C13', '禁止 [&_svg]:size-auto（会覆盖子级 size-* 使 SVG 退回 24px）；改用原生语义按钮或在子 SVG 上显式指定尺寸', 'desktop-ui-primitives-and-overrides')
       }
-      if (source.includes('.testkit') && source.matchAll(testkitImportRe).some(match => match[1])) {
+      if (dir !== 'apps/desktop' && source.includes('.testkit') && source.matchAll(testkitImportRe).some(match => match[1])) {
         fail(p, 'C10', '生产源码不得导入 testkit；只在测试或夹具中使用', testOrganizationGuide)
       }
     }
@@ -245,8 +246,18 @@ for (const dir of dirs) {
   outside(dir)
   const configs=dir==='apps/desktop'?['tsconfig.app.json','tsconfig.node.json']:['tsconfig.json']
   if (!pkg.scripts?.typecheck||configs.some(f=>!existsSync(join(dir,f))||JSON.parse(read(join(dir,f))).extends!=='../../tsconfig.base.json')) fail(dir,'C6','补齐 typecheck 和根 TS 基线继承','typescript-erasable-esm')
-  const testConfig=dir==='apps/desktop'?'vite.config.ts':'vitest.config.ts'
-  if (!/\bvitest\b/.test(pkg.scripts?.test??'')||!pkg.devDependencies?.vitest||!existsSync(join(dir,testConfig))) fail(dir,'C9','统一使用 Vitest：声明 vitest 依赖、测试脚本与配置','deterministic-tests')
+  for (const message of checkTestManifest(dir, pkg, existsSync(join(dir, 'vitest.config.ts')))) {
+    fail(join(dir, 'package.json'), 'C9', message, 'deterministic-tests')
+  }
+  if (dir === 'apps/desktop') {
+    const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', dir], { encoding: 'utf8' })
+    for (const path of files.split('\0').filter(p => p && existsSync(p))) {
+      const source = /\.[cm]?[jt]sx?$/.test(path) ? read(path) : ''
+      for (const { rule, message } of checkDesktopFile(path, source)) {
+        fail(path, rule, message, rule === 'C9' ? 'deterministic-tests' : testOrganizationGuide)
+      }
+    }
+  }
 }
 
 // Composite gamma-encoded sRGB before converting each channel to linear light.

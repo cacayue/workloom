@@ -8,6 +8,10 @@ enforced_by: C10 no-restricted-imports vitest/max-nested-describe review
 
 # 按行为组织测试与夹具
 
+desktop 不设自动化断言套件。C10 扫描整包（含 Story 与配置），拒绝 `__tests__`、`*.test.*`、`*.spec.*`、专用 testkit 和框架导入；Story 仅保留操作与查询。用 `pnpm exec vitest run --project scripts scripts/__tests__/test-policy.test.mjs` 复查允许与拒绝的样例。
+
+以下组织规则适用于核心包及治理测试。
+
 1. **目录**：一个源码文件只有一个测试文件时，可以就近放置。出现多个 `*.<aspect>.test.ts` 或 `*.testkit.ts` 时，把该模块的测试和夹具集中到 `<module>/__tests__/`。生产源码不要导入 testkit。
 2. **快慢分离**：纯内存 Effect 测试用 `it.effect`；真实进程或 I/O 用 `it.live`，放入独立的 `*.stdio.test.ts` 或 `*.integration.test.ts`，让 Vitest 按文件并行调度。
 3. **夹具边界**：至少两个测试文件共用的夹具提取到 `*.testkit.ts`。让每个用例持有自己的 Effect `Scope`，用 `Effect.addFinalizer` 注册清理，不用 `beforeEach` 维护共享可变状态。只用一次的辅助函数留在用例文件。

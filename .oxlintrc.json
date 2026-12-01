@@ -35,7 +35,7 @@
           },
           {
             "name": "node:test",
-            "message": "全仓测试统一使用 Vitest（Effect 代码使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
+            "message": "desktop 不设自动化断言套件；核心测试使用 Vitest（Effect 使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
           }
         ]
       }
@@ -80,7 +80,7 @@
               },
               {
                 "name": "node:test",
-                "message": "全仓测试统一使用 Vitest（Effect 代码使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
+                "message": "desktop 不设自动化断言套件；核心测试使用 Vitest（Effect 使用 @effect/vitest）；pnpm guidance retrieve deterministic-tests"
               }
             ]
           }
@@ -243,7 +243,7 @@
               },
               {
                 "group": ["node:assert", "node:assert/strict", "assert"],
-                "message": "使用 Vitest 的 expect；pnpm guidance retrieve test-organization-and-testkits"
+                "message": "desktop 不设自动化断言套件；使用 ui:inspect 观测页面。pnpm guidance retrieve test-organization-and-testkits"
               }
             ],
             "paths": [
