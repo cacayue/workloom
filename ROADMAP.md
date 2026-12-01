@@ -6,7 +6,7 @@ updated_at: 2026-12-01
 
 # Workloom 全局路线图（领域 × 体验里程碑）
 
-派生只读视图，由 `pnpm progress:sync` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/dev-plan/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。
+派生只读视图，由 `pnpm progress:sync` 从 [docs/roadmap.json](docs/roadmap.json)、[任务工作包](docs/plans/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。
 
 <!-- auto:start -->
 
@@ -106,4 +106,4 @@ updated_at: 2026-12-01
 
 <!-- auto:end -->
 
-[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/dev-plan/README.md) · [延迟事项](TODOS.md)
+[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/plans/README.md) · [延迟事项](TODOS.md)

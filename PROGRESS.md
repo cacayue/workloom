@@ -48,7 +48,7 @@ M1.3（对话核心硬化与实时交互闭环）已合并至 `dev` 并补全 AD
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：2
+Governance 开放事项：3
 
 ### 治理主题索引
 
@@ -65,7 +65,8 @@ Governance 开放事项：2
 
 ## 漂移检查
 
-未发现漂移。
+> [!warning]
+> - 本地附加工作树 4 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 
@@ -80,4 +81,4 @@ flowchart LR
 
 <!-- auto:end -->
 
-[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)
+[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/plans/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)
