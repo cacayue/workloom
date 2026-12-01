@@ -22,7 +22,7 @@
 | 终端 | node-pty + xterm.js | 后端拥有 PTY；前端仅显示与发送输入 |
 | 浏览器 | Chromium + Playwright/CDP | 先贯通可见浏览器、接管与截图证据 |
 | 后续多人协作 | Yjs 13 兼容组合 + y-websocket | 单人首版不接入；后续中央认证房间，IndexedDB 仅作本地恢复 |
-| 测试 | Vitest + Provider 回放夹具 + Playwright | 分别验证规则、协议翻译和真实交互 |
+| 测试与验证 | 核心包（`server` / `contracts` / `provider-core` / `scripts`）使用 Vitest + Provider 回放夹具；`apps/desktop` 不设自动化断言套件，改用静态护栏 + 同构 Story + `ui:inspect` + 实页验收 | 分别验证协议/迁移/并发不变量与真实页面交互（详见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)） |
 | 构建与交付 | pnpm workspace；本地 Web 优先 | 服务与前端分别构建；后续 Electron 只做安装和系统桥接 |
 
 多标签、前进/后退历史及面板状态属于客户端导航偏好，刷新恢复后按资源 ID 重新订阅，不重发命令。底部抽屉与 Surface 终端共享 Host 的 PTY 标识、cwd 和输入租约；显式新建终端才分配另一会话。
@@ -48,7 +48,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 | 内容展示与编辑 | Composer 使用轻量 Tiptap/ProseMirror 或受控输入承载结构化补全；消息与文档用 react-markdown 展示。代码/Markdown 源码与 Diff 优先验证 CodeMirror 6，Monaco 为替代候选，二选一，不同时引入；仅用于高亮、审查与微调，不接 LSP、IntelliSense 或插件市场。 | Tiptap/ProseMirror 用于 Composer；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
 | 专用工具视图 | 三源预览复用隔离 iframe 或受控浏览器，叠加组件感知 Inspector。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
 | 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
-| 测试与交付 | Vitest 检查状态和规则，Playwright 检查真实路由、键盘与恢复。用构建后的页面验证静态资源及 Host 连接；本地 Web 优先，Electron 后置。 | Web 包配置单元与浏览器测试，浏览器测试使用 Playwright。 |
+| 测试与交付 | `apps/desktop` 不设自动化断言套件（见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)），以静态护栏（Tokens / C11–C18 / `storybook:build`）、同构 Story、`ui:inspect` 离屏观测与真实路由/Host 验收验证交互与恢复；共享协议纯逻辑归位 `packages/contracts` Vitest。本地 Web 优先，Electron 后置。 | 不照搬上游 Web 包单元与 Playwright spec 测试栈；改以同构 Story + `ui:inspect` + 实页验收闭环。 |
 
 **参考依据。** T3 数据来自固定提交 `90a098bb4b` 的[工作区版本目录](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/pnpm-workspace.yaml)、[Web 包清单](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/package.json)与[组件配置](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/components.json)。Aceternity 是可选的局部动效参考，不替换 Base UI，也不要求引入 Next.js；选用规则见[前端开发指引](../../.agents/skills/workloom/workloom-frontend/references/frontend-ui.md)。
 
@@ -127,7 +127,7 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 
 优先接通项目已有编译器、Lint、测试与 CI，不统一接入项目的语言或构建工具。Workloom 自身先把“Web 不直接执行 Provider”“运行核心不依赖 rd-core”等边界落实到模块接口和适用的依赖检查；再以状态测试、Provider 回放和真实浏览器场景验证恢复与资源释放。规则引用、检查入口与实际证据分开记录，未建立检查不显示为已落实。
 
-当前实现（2026-11-24 核对）已包含 `apps/desktop`、`apps/server` 与 `packages/contracts`、`packages/provider-core`；根[清单](../../package.json)已接通 `dev`、`typecheck`、`build`、`check` 与 `test`（全仓统一采用 Vitest，Effect 代码配合 `@effect/vitest`）。项目绑定解析器尚未实现，不据本节创建未接入的空目录或占位配置。实施时重新核对路径、脚本与版本，按真实消费者提取共享包，不为目录对齐迁移已有代码。
+当前实现（2026-12-01 核对）已包含 `apps/desktop`、`apps/server` 与 `packages/contracts`、`packages/provider-core`；根[清单](../../package.json)已接通 `dev`、`typecheck`、`build`、`check` 与 `test`（核心包采用 Vitest，Effect 代码配合 `@effect/vitest`；按 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 裁决，`apps/desktop` 将经 A1/A2 分阶段退出 Vitest 套件，当前切换实施前既有 3 份前端旧用例仍随基线运行）。项目绑定解析器尚未实现，不据本节创建未接入的空目录或占位配置。实施时重新核对路径、脚本与版本，按真实消费者提取共享包，不为目录对齐迁移已有代码。
 
 ## 协作编辑选型与边界
 

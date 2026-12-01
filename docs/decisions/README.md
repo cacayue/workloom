@@ -3,6 +3,7 @@
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
 ## 当前记录
+- [ADR 0012：Desktop 不设自动化断言套件与后端精简确定性核心测试边界](0012-desktop-verification-without-test-suite.md)：修订 `01-technology-stack.md`，确立 `apps/desktop` 永久归入 4A（以静态护栏、同构 Story、`ui:inspect` 离屏观测与实页验收替代自动化断言套件），后端与核心包保留精简确定性 Vitest 套件，并约定 A1 前置加固与 A2 原子切换边界。
 - [ADR 0011：时间线轻量元数据投影、Turn 级配置热切与附件两阶段上传通道](0011-conversation-timeline-hot-switch-and-attachments.md)：修订增补 ADR 0007 / 0009 / 0010，明确 `host-state.db` 仅记录低频时间线结构元数据（严禁落正文与逐 token 写库）、同策略 Turn 级 `apply-in-place` 热切与显式默认归一化、以及 M1.4 附件两阶段上传通道与运行中默认 Steer 三边界规则。
 - [ADR 0010：统一 Provider 权限裁决、SSE 实时对话流、标准化活动模型与宿主指令注入边界](0010-provider-policy-live-stream-and-host-instructions.md)：不推翻 ADR 0007–0009，明确 5 档权限契约与 Provider 真实能力交集裁决、全局记忆默认 `auto` 与只读工作树槽位强制上限、人机审批卡片强绑定、单向 SSE 内存热流（不逐 token 写 SQLite）、标准化活动项（思考链路 / 语义化工具调用 / 系统通知）及 `<runtime_info>` 可信指令通道。
 - [ADR 0009：采用 oRPC 与 Zod 作为跨进程协议单一事实源及传输边界](0009-orpc-zod-protocol-contracts-and-boundaries.md)：不推翻 ADR 0008，修订 `packages/contracts` 零第三方运行时依赖约定以允许浏览器安全的 `zod` + `@orpc/contract` 表达真实线协议；明确服务端 `OpenAPIHandler` + `node:http`、桌面端 `OpenAPILink` + `TanStack Query`、Effect 取消作用域与异构通道分流边界。
