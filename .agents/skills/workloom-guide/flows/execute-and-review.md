@@ -52,7 +52,7 @@
 
 按各步授权执行 `pnpm delivery push` → `pnpm delivery pr create|status|merge` → `pnpm delivery sync [--cleanup]`。
 
-**进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/dev-plan/archive/`。范围外小债记入 [TODOS.md](../../../../TODOS.md)，仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
+**进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/dev-plan/archive/`。若当前 Issue 关联了 `docs/rfcs/` 提案或 `docs/work-items/issue-N/proposal.md`，阶段合入或移交完成时同步更新其 `status`、移交索引、提交引用及 [docs/rfcs/README.md](../../../../docs/rfcs/README.md) 分区。范围外小债记入 [TODOS.md](../../../../TODOS.md)，仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
 
 - **生成 Commit / PR 文案** → [git-commit-pr-writer](../../delivery-operations/git-commit-pr-writer/SKILL.md)（仅在获提交授权后才暂存本次改动；提交后缀按轨道选 `(#N)`、`(M1.x)` 或 `(#N | M1.x)`；禁用 `--no-verify`）
 - **回写 Issue 进度** → [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md)（仅在提 PR 待验、真实阻塞交接、验收通过关单时简短回写；成功后不再回读）

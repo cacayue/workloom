@@ -1,11 +1,11 @@
 filters:
   and:
-    - 'file.inFolder("docs/dev-plan") || file.inFolder("docs/work-items")'
-    - 'type == "dev-plan" || type == "work-item"'
+    - 'file.inFolder("docs/dev-plan") || file.inFolder("docs/work-items") || file.inFolder("docs/rfcs")'
+    - 'type == "dev-plan" || type == "work-item" || type == "rfc"'
 views:
   - type: table
     name: Active Plans
-    filters: 'status != "archived"'
+    filters: 'type != "rfc" && status != "archived"'
     sort:
       - property: milestone
         direction: ASC
@@ -19,6 +19,21 @@ views:
       - updated_at
   - type: table
     name: Drift Check
-    filters: 'code_status == "merged" && verify_status != "verified"'
+    filters: 'type != "rfc" && code_status == "merged" && verify_status != "verified"'
+  - type: table
+    name: RFCs
+    filters: 'type == "rfc"'
+    sort:
+      - property: updated_at
+        direction: DESC
+    order:
+      - issue
+      - milestone
+      - status
+      - adrs
+      - plans
+      - prs
+      - updated_at
   - type: table
     name: All Plans
+    filters: 'type != "rfc"'
