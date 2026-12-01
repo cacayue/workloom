@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
@@ -17,11 +18,11 @@ const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-
 const triggerStyle = "h-6 min-w-0 rounded-md px-1.5 font-normal [&_svg]:size-3.5";
 
 const permissionCopy = {
-  "read-only": ["只读", "可以查看工作区，不允许写入。"],
-  "approval-required": ["每次询问", "需要额外权限的操作会先请求确认。"],
-  "auto-accept-edits": ["自动编辑", "允许自动编辑工作区文件。"],
-  auto: ["自动", "允许工作区内写入，越界操作需确认。"],
-  "full-access": ["完全访问", "不限制文件访问，也不会逐项询问。"],
+  "read-only": ["runtimeRead", "runtimeReadHint"],
+  "approval-required": ["runtimeAsk", "runtimeAskHint"],
+  "auto-accept-edits": ["runtimeEdit", "runtimeEditHint"],
+  auto: ["runtimeAuto", "runtimeAutoHint"],
+  "full-access": ["runtimeFull", "runtimeFullHint"],
 } as const;
 
 function ContextMenu({ label, trigger, children, disabled, describedBy }: {
@@ -56,6 +57,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   disabled: boolean;
   loading: boolean;
 }) {
+  const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
@@ -94,19 +96,19 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
       if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
       setOpen(value);
     }}>
-      <Popover.Trigger aria-label="选择 Provider 与模型" render={<Button size="xs" disabled={disabled}
+      <Popover.Trigger aria-label={t("modelPicker")} render={<Button size="xs" disabled={disabled}
         className="h-7 min-w-0 rounded-full border border-hairline bg-elevated px-2.5 font-mono-code text-[11px] [&_svg]:size-3" />}>
         <Terminal aria-hidden="true" />
         <span className="truncate text-primary">{selectedModel && selectedProvider
-          ? modelDisplay(selectedModel) : loading ? "读取模型…" : selection ? "模型不可用" : "无就绪模型"}</span>
+          ? modelDisplay(selectedModel) : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}</span>
         <span className="sr-only" aria-live="polite">{reasoning?.label}</span>
-        {descriptor && <span className="shrink-0">· {reasoning?.label ?? "默认"}</span>}
+        {descriptor && <span className="shrink-0">· {reasoning?.label ?? t("optionDefault")}</span>}
         <ChevronUp aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="end" sideOffset={8} className="z-20">
           <Popover.Popup initialFocus={input} className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}>
-            <Popover.Title className="sr-only">选择 Provider 与模型</Popover.Title>
+            <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
             {viewed ? (
               <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline sm:grid-cols-[100px_minmax(0,1fr)_122px]">
                 <div className="space-y-0.5 p-1.5">
@@ -120,9 +122,9 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                   ))}
                 </div>
                 <div className="min-w-0 space-y-1.5 border-l border-hairline p-2">
-                  <Input ref={input} aria-label="搜索模型" placeholder="搜索模型" value={search} onValueChange={setSearch}
+                  <Input ref={input} aria-label={t("searchModels")} placeholder={t("searchModels")} value={search} onValueChange={setSearch}
                     className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs placeholder:text-secondary" />
-                  <div className="max-h-52 overflow-y-auto" aria-label="可用模型">
+                  <div className="max-h-52 overflow-y-auto" aria-label={t("availableModels")}>
                     {models.map(model => {
                       const selected = selectedProvider === viewed && selectedModel === model;
                       return <Button key={model.slug} size="sm" aria-pressed={selected}
@@ -135,7 +137,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                         {selected && <Check aria-hidden="true" />}
                       </Button>;
                     })}
-                    {!models.length && <p className="px-2 py-1 text-xs text-secondary">无匹配模型</p>}
+                    {!models.length && <p className="px-2 py-1 text-xs text-secondary">{t("noModelMatch")}</p>}
                   </div>
                 </div>
                 <div className="col-span-2 border-t border-hairline p-2 sm:col-span-1 sm:border-t-0 sm:border-l">
@@ -144,7 +146,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                     return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={option.label}>
                       {option.type === "boolean"
                         ? <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
-                            {option.label} · {value ? "开" : "关"}</Button>
+                            {option.label} · {value ? t("optionOn") : t("optionOff")}</Button>
                         : <><span className="px-2 text-[11px] text-secondary">{option.label}</span>
                           {option.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
                             className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
@@ -153,7 +155,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                   })}
                 </div>
               </div>
-            ) : <p className="px-3 py-2 text-[12px] text-secondary">没有可用于对话的 Provider，请检查 Provider 状态。</p>}
+            ) : <p className="px-3 py-2 text-[12px] text-secondary">{t("noChatProvider")}</p>}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -184,7 +186,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   stopping: boolean;
   onCancel: () => void;
   onSubmit: () => void;
-  message: string;
+  message: ReactNode;
   worktreeIssue: string;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
@@ -192,6 +194,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   onMode: (mode: RuntimeMode) => void;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
+  const { t } = useTranslation("workbench");
   const [policyOpen, setPolicyOpen] = useState(false);
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
@@ -205,10 +208,10 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
-        ? "当前工作树槽位为只读，所选 Provider 不支持只读模式。" : "当前权限不可用，请选择受支持的权限或更换 Provider。"}</output>}
-      <form aria-label="统一对话输入框" onSubmit={submit}
+        ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
+      <form aria-label={t("composer")} onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea id="message-input" ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={1} value={prompt} readOnly={sending || inputLocked}
+        <textarea id="message-input" ref={inputRef} aria-label={t("message")} placeholder={project ? t("projectPrompt") : t("generalPrompt")} rows={1} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
@@ -218,20 +221,20 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
           className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-7 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
         />
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
-          <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件暂未开放">
-            <span className="sr-only">附件暂未开放</span>
+          <span className="grid size-7 shrink-0 place-items-center text-muted" title={t("noAttachments")}>
+            <span className="sr-only">{t("noAttachments")}</span>
             <Paperclip className="size-[15px]" aria-hidden="true" />
           </span>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
             {runState ? (
               <Button type="button" variant="ink" size="icon" disabled={stopping || runState === "queued"}
-                className="size-7 rounded-full [&_svg]:size-3.5" aria-label={stopping ? "正在停止" : runState === "queued" ? "排队中" : "停止运行"}
+                className="size-7 rounded-full [&_svg]:size-3.5" aria-label={stopping ? t("stopping") : runState === "queued" ? t("queued") : t("stopRun")}
                 onClick={onCancel}>
                 {stopping || runState === "queued" ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Square className="fill-current" aria-hidden="true" />}
               </Button>
             ) : (
-              <Button type="submit" variant={canSend ? "ink" : "ghost"} size="icon" aria-label="发送" title="发送（Enter）"
+              <Button type="submit" variant={canSend ? "ink" : "ghost"} size="icon" aria-label={t("send")} title={t("sendEnter")}
                 className={cn("size-7 rounded-full [&_svg]:size-4", !canSend && "bg-elevated")} disabled={!canSend}>
                 {sending ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
               </Button>
@@ -241,11 +244,11 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       </form>
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <ContextMenu label="切换项目" disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{project?.name ?? (thread?.projectId ? "项目不可用" : "选择项目")}</span></>}>
+          <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{project?.name ?? (thread?.projectId ? t("projectMissing") : t("chooseProject"))}</span></>}>
             <Menu.RadioGroup value={thread?.projectId ?? ""} onValueChange={value => onProject(value || null)}>
               <Menu.RadioItem className={itemStyle} value="">
-                无项目 {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}
+                {t("noProject")} {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}
               </Menu.RadioItem>
               {projects.filter(project => project.status === "active").map(option => (
                 <Menu.RadioItem key={option.id} className={itemStyle} value={option.id}>
@@ -254,49 +257,50 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
-            {!projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">暂无已登记项目</p>}
+            {!projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>}
           </ContextMenu>
-          {project && <ContextMenu label="切换 Worktree" disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
+          {project && <ContextMenu label={t("switchWorktree")} disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
             trigger={<><GitBranch className="shrink-0" aria-hidden="true" /><span className="truncate font-mono-code">
-              {worktreeIssue ? "重新选择 Worktree" : chosen ? slotLabel(chosen) : thread?.worktreeId ? "核对 Worktree…" : "项目目录"}</span></>}>
+              {worktreeIssue ? t("reselectWorktree") : chosen ? slotLabel(chosen, t) : thread?.worktreeId ? t("checkingWorktree") : t("directory")}</span></>}>
             <Menu.RadioGroup value={thread?.worktreeId ?? ""} onValueChange={value => onSlot(value || null)}>
               <Menu.RadioItem className={itemStyle} value="">
                 <span className="min-w-0">
-                  <span className="block">项目目录</span>
+                  <span className="block">{t("directory")}</span>
                   <span className="block truncate font-mono-code text-[11px] text-secondary" title={project.workspaceRoot}>{project.workspaceRoot}</span>
                 </span>
                 {!thread?.worktreeId && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
               </Menu.RadioItem>
               {slots.map(slot => {
                 const usable = usableSlot(slot, project);
+                const path = `…/${slot.checkoutPath.split(/[\\/]/).at(-1)}`;
                 return <Menu.RadioItem key={slot.id} className={cn(itemStyle, "data-disabled:text-secondary")}
                   disabled={!usable} value={slot.id}>
                   <span className="min-w-0">
-                    <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot)}</span>
+                    <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot, t)}</span>
                     <span className="block truncate font-mono-code text-[11px] text-secondary" title={slot.checkoutPath}>
-                      {!usable ? "槽位已失效 · " : slot.readonly ? "只读 · " : ""}…/{slot.checkoutPath.split(/[\\/]/).at(-1)}
+                      {!usable ? t("invalidSlotPath", { path }) : slot.readonly ? t("readOnlySlotPath", { path }) : path}
                     </span>
                   </span>
                   {thread?.worktreeId === slot.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
                 </Menu.RadioItem>;
               })}
             </Menu.RadioGroup>
-            {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">正在读取 Worktree…</p>}
+            {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">{t("worktreesLoading")}</p>}
           </ContextMenu>}
         </div>
         <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
           <Popover.Trigger disabled={contextDisabled || sending} render={<Button size="xs" className={triggerStyle} />}>
-            <Shield aria-hidden="true" /> 权限 · {permissionCopy[mode][0]} <ChevronDown aria-hidden="true" />
+            <Shield aria-hidden="true" /> {t("selectedPermission", { mode: t(permissionCopy[mode][0]) })} <ChevronDown aria-hidden="true" />
           </Popover.Trigger>
           <Popover.Portal><Popover.Positioner side="top" align="end" sideOffset={6} className="z-20">
             <Popover.Popup className={cn(popupStyle, "w-[min(280px,calc(100vw-24px))] p-2")}>
-              <Popover.Title className="px-2 py-1 text-xs text-secondary">执行权限</Popover.Title>
-              {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">当前工作树槽位为只读</p>}
+              <Popover.Title className="px-2 py-1 text-xs text-secondary">{t("runPermissions")}</Popover.Title>
+              {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">{t("readOnlySlot")}</p>}
               {supported.map(option => <Button key={option} disabled={!allowed.includes(option)}
                 aria-pressed={mode === option} className="h-auto w-full justify-between px-2 py-1.5 text-left aria-pressed:bg-active"
                 onClick={() => { if (!chosen?.readonly) onMode(option); setPolicyOpen(false); }}>
-                <span><span className="block">{permissionCopy[option][0]}</span>
-                  <span className="block text-xs font-normal text-secondary">{permissionCopy[option][1]}</span></span>
+                <span><span className="block">{t(permissionCopy[option][0])}</span>
+                  <span className="block text-xs font-normal text-secondary">{t(permissionCopy[option][1])}</span></span>
                 {mode === option && <Check aria-hidden="true" />}
               </Button>)}
             </Popover.Popup>

@@ -1,18 +1,21 @@
 import { type KeyboardEvent, useState } from "react";
 import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody } from "@workloom/contracts";
-import { getApiErrorMessage } from "@/api/error-message";
+import { useTranslation } from "react-i18next";
+import { ThreadFailureMessage } from "./thread-failure-message";
+import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { threads } from "./api";
 
-const labels = { accept: "允许本次", acceptForSession: "本会话允许", acceptAlways: "始终允许", decline: "拒绝", cancel: "取消" };
+const labels = { accept: "approveOnce", acceptForSession: "approveSession", acceptAlways: "approveAlways", decline: "declineRequest", cancel: "cancelRequest" } as const;
 
 type Draft = { selected: string[]; text: string; custom: boolean };
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
 export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: () => void }) {
+  const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ThreadFailure>();
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const questions = request.kind === "user_input" ? request.questions : [];
   const shortcutQuestion = questions.find(q => q.options?.length);
@@ -32,12 +35,12 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
   async function submit(body: RespondRuntimeRequestBody) {
     if (busy) return;
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await threads.respondRequest(threadId, request.id, body);
       refresh();
     } catch (cause) {
-      setError(getApiErrorMessage(cause, "响应未确认"));
+      setError(toThreadFailure("respondUnconfirmed", cause));
       setBusy(false);
     }
   }
@@ -49,14 +52,14 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
   }
   return <Banner>
     <fieldset disabled={busy} className="min-w-0 space-y-2">
-      <legend className="font-medium">{request.kind === "approval" ? "操作审批" : "需要你回答"}</legend>
-      <p>请先处理待确认请求，再发送消息或切换上下文。</p>
+      <legend className="font-medium">{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
+      <p>{t("pendingRequestHint")}</p>
       {request.kind === "approval" ? <>
         <p className="whitespace-pre-wrap">{request.prompt}</p>
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
-          <Button key={decision} variant="outline" onClick={() => void submit({ kind: "approval", decision })}>{labels[decision]}</Button>)}</div>
+          <Button key={decision} variant="outline" onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}</Button>)}</div>
       </> : <>
-        <p>请回答全部问题后提交</p>
+        <p>{t("answerAll")}</p>
         {questions.map(q => {
           const draft = drafts.get(q.id) ?? emptyDraft;
           return <fieldset key={q.id} className="min-w-0 space-y-2">
@@ -68,16 +71,16 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
               <span>{option.label}{option.description && <span className="block font-normal">{option.description}</span>}</span>
             </Button>)}
             {!!q.options?.length && q.allowCustomInput && <Button variant="outline" onKeyDown={handleShortcut} aria-pressed={draft.custom}
-              onClick={() => update(q.id, { custom: !draft.custom, ...(!q.multiSelect && { selected: [] }) })}>其他 / 自定义输入</Button>}
+              onClick={() => update(q.id, { custom: !draft.custom, ...(!q.multiSelect && { selected: [] }) })}>{t("customAnswer")}</Button>}
             {(!q.options?.length || draft.custom) && <input required={!draft.selected.length} aria-label={q.prompt} type={q.isSecret ? "password" : "text"}
               className="mt-1 block w-full rounded-sm border border-hairline bg-subtle px-2 py-1"
               value={draft.text} onChange={event => update(q.id, { text: event.target.value })} />}
           </fieldset>;
         })}
         <Button variant="outline" onKeyDown={handleShortcut} disabled={!Object.values(answers).every(value => typeof value === "string" ? value.trim() : value.length)}
-          onClick={() => void submit({ kind: "user_input", answers })}>提交回答</Button>
+          onClick={() => void submit({ kind: "user_input", answers })}>{t("submitAnswers")}</Button>
       </>}
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <div role="alert" className="text-danger"><ThreadFailureMessage failure={error} /></div>}
     </fieldset>
   </Banner>;
 }

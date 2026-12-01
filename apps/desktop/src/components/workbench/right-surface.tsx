@@ -10,6 +10,7 @@ import { Tooltip } from "../ui/tooltip";
 import { Kbd } from "../ui/kbd";
 import { ResizeHandle } from "./resize-handle";
 import { X } from "lucide-react";
+import { DiagnosticError } from "./diagnostic-error";
 import { HostOverview } from "./host-overview";
 
 export function RightSurface({ providerId, selectProvider, restoreFocus }: {
@@ -62,7 +63,7 @@ function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters
       <div className="space-y-4 overflow-y-auto p-3">
         {selectedProvider
           ? <ProviderDetailSurface provider={selectedProvider} onBack={() => selectProvider(null)} />
-          : <><HostOverview /><ProvidersView onSelect={selectProvider} /></>}
+          : <><HostOverview /><ProvidersView onSelect={selectProvider} renderError={(error, action) => <DiagnosticError error={error} action={action} />} /></>}
       </div>
     </aside>
   );

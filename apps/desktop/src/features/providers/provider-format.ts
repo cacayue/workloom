@@ -1,21 +1,21 @@
 import type { ServerProvider } from "@workloom/contracts";
 
-export const PROVIDER_STATUS_LABELS: Record<ServerProvider["status"], string> = {
-  ready: "就绪 (ready)",
-  warning: "警告 (warning)",
-  error: "异常 (error)",
-  disabled: "已禁用 (disabled)",
-};
+export const providerStatusKeys = {
+  ready: "statusReady",
+  warning: "statusWarning",
+  error: "statusError",
+  disabled: "statusDisabled",
+} as const satisfies Record<ServerProvider["status"], string>;
 
-export const PROVIDER_AUTH_STATUS_LABELS: Record<ServerProvider["auth"]["status"], string> = {
-  authenticated: "已认证 (authenticated)",
-  unauthenticated: "未认证 (unauthenticated)",
-  unknown: "未知 (unknown)",
-};
+export const providerAuthKeys = {
+  authenticated: "authYes",
+  unauthenticated: "authNo",
+  unknown: "authUnknown",
+} as const satisfies Record<ServerProvider["auth"]["status"], string>;
 
-export function formatProviderCheckedAt(value: string): string {
+export function formatProviderCheckedAt(value: string, locale: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(locale);
 }
 
 export function providerSignal(providers: readonly ServerProvider[]) {

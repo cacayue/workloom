@@ -327,7 +327,8 @@ export function WorkbenchShell() {
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
                   onSettle={handleSettle} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
                   onSendAccepted={index.refreshList} onPromoted={index.recordPromotion} onDraftsRemoved={removeDraftTabs}
-                  providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending} />}
+                  providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending}
+                  renderReconnectError={error => <DiagnosticError error={error} action="reconnect" />} />}
           </main>
           <RightSurface restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
         </div>

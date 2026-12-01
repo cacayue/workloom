@@ -1,6 +1,8 @@
 import { Collapsible } from "@base-ui/react/collapsible";
+import type { TFunction } from "i18next";
 import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
-import { Fragment, memo, type ReactNode, useEffect, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ModelSelection, Attempt, Run, ServerProvider, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -8,70 +10,83 @@ import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { SelectionDivider } from "./selection-divider";
 
-const runLabels = { queued: "排队中", running: "运行中", succeeded: "已完成", failed: "运行失败", cancelled: "已取消" } as const;
-const nativeLabels = { completed: "已完成", interrupted: "已中断", cancelled: "已取消", failed: "运行失败" } as const;
-const lossLabels = { ackLost: "未收到启动回执", streamLost: "运行连接已中断", hostRestart: "Host 已重启" } as const;
-const dateTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" });
+const runLabelKeys = { queued: "queued", running: "running", succeeded: "completed", failed: "runFailed", cancelled: "cancelled" } as const;
+const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", cancelled: "cancelled", failed: "runFailed" } as const;
+const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
+const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding", waiting_request: "phaseWaitingRequest" } as const;
 
 function recordedModel(providers: readonly ServerProvider[], selection: ModelSelection) {
   return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
 }
 
-function attemptLabel(attempt: Attempt) {
-  if (attempt.native.kind === "terminal") return nativeLabels[attempt.native.outcome];
-  if (attempt.dispatch.kind === "notSent") return "未派发";
-  if (attempt.dispatch.kind === "rejected") return "派发被拒绝";
-  if (attempt.dispatch.loss) return lossLabels[attempt.dispatch.loss.reason];
-  if (attempt.cancellation?.delivery === "rejected") return "停止被拒绝";
-  if (attempt.cancellation?.delivery === "unconfirmed") return "停止未确认";
-  return attempt.native.kind === "identified" ? "已启动" : "等待启动回执";
+function attemptLabel(attempt: Attempt, t: TFunction<"workbench">) {
+  if (attempt.native.kind === "terminal") return t(nativeLabelKeys[attempt.native.outcome]);
+  if (attempt.dispatch.kind === "notSent") return t("attemptNotSent");
+  if (attempt.dispatch.kind === "rejected") return t("attemptRejected");
+  if (attempt.dispatch.loss) return t(lossLabelKeys[attempt.dispatch.loss.reason]);
+  if (attempt.cancellation?.delivery === "rejected") return t("attemptStopRejected");
+  if (attempt.cancellation?.delivery === "unconfirmed") return t("attemptStopUnconfirmed");
+  return attempt.native.kind === "identified" ? t("attemptIdentified") : t("attemptWaitingAck");
 }
 
-function runElapsed(run: Run) {
+function formatDuration(seconds: number, t: TFunction<"workbench">) {
+  if (seconds < 60) return t("durationSeconds", { count: seconds });
+  return t("durationMinutesSeconds", {
+    minutes: t("durationMinutes", { count: Math.floor(seconds / 60) }),
+    seconds: t("durationSeconds", { count: seconds % 60 }),
+  });
+}
+
+function runElapsed(run: Run, t: TFunction<"workbench">) {
   if (!("finishedAt" in run) || !run.startedAt) return null;
   const seconds = Math.max(0, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000));
-  return duration(seconds);
+  return formatDuration(seconds, t);
 }
-
-function duration(seconds: number) {
-  return seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
-}
-
-const phases = { preparing: "准备中", thinking: "思考中", tool: "执行工具中", responding: "回复中", waiting_request: "等待确认" };
 
 const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
+  const { t } = useTranslation("workbench");
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
-  return <span className="tabular-nums"> · 已耗时 {duration(seconds)}</span>;
+  return <span className="whitespace-nowrap tabular-nums">{t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
 function RunRow({ live, run, attempts, stopping }: {
   live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean;
 }) {
-  const label = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart") ? "Host 重启，本次运行已中断" : stopping ? "中断中" : runLabels[run.status];
-  const elapsed = runElapsed(run);
+  const { t, i18n } = useTranslation("workbench");
+  const hostRestarted = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
+  const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(runLabelKeys[run.status]);
+  const elapsed = runElapsed(run, t);
   const context = run.firstContext;
+  const formattedCreatedAt = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" })
+    .format(new Date(run.createdAt)), [i18n.language, run.createdAt]);
   return (
     <Collapsible.Root>
-      <div className="flex items-center gap-1.5 text-xs text-secondary">
-        <StatusDot tone={run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
-        <span>{live && !stopping && !elapsed ? phases[live.phase] : label}{elapsed && ` · 耗时 ${elapsed}`}{!elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}</span>
-        <Collapsible.Trigger className="group min-h-6 min-w-6 ml-1.5 inline-flex items-center gap-0.5 text-muted hover:text-primary">运行详情
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <StatusDot tone={run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
+          <span className="min-w-0">
+            {live && !stopping && !elapsed ? t(phaseKeys[live.phase]) : label}
+            {elapsed && <span className="whitespace-nowrap">{t("runDuration", { duration: elapsed })}</span>}
+            {!elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}
+          </span>
+        </span>
+        <Collapsible.Trigger className="group inline-flex min-h-6 min-w-6 shrink-0 items-center gap-0.5 whitespace-nowrap text-muted hover:text-primary">{t("runDetails")}
           <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>
       </div>
       {run.status === "failed" && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
       <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
-        <p>Run <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{dateTime.format(new Date(run.createdAt))}</time></p>
+        <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
           {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
         {context?.checkout && <p>{context.checkout.root}</p>}
         {attempts.map(attempt => <p key={attempt.id}>
-          Attempt <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt)}
+          {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}
       </Collapsible.Panel>
     </Collapsible.Root>
@@ -81,19 +96,20 @@ function RunRow({ live, run, attempts, stopping }: {
 const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
 
 function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
+  const { t } = useTranslation("workbench");
   if (!calls.length) return null;
   const rows = calls.map(call => {
     const Icon = toolIcons[call.actionKind ?? "other"];
     const detail = call.detail;
     const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
       detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
-      detail?.exitCode !== undefined && `退出码 ${detail.exitCode}`].filter(Boolean).join("\n");
+      detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
     const summary = (call.title ?? call.name).replace(/\s+/g, " ");
     const content = <>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
       <span className="min-w-0 truncate" title={call.title ?? call.name}>{summary}</span>
-      {call.status === "running" && <span className="sr-only">运行中</span>}
-      {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? "失败" : "已拒绝"}</span>}
+      {call.status === "running" && <span className="sr-only">{t("running")}</span>}
+      {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
     </>;
     return body ? <Collapsible.Root key={call.toolCallId}>
       <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
@@ -106,11 +122,11 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
     </Collapsible.Root> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
   });
   const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
-  return <section aria-label="工具操作" className="space-y-1 text-[13px] text-secondary">
+  return <section aria-label={t("toolOperations")} className="space-y-1 text-[13px] text-secondary">
     {calls.length > 3 && calls.every(call => call.status !== "running")
       ? <Collapsible.Root>
           <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
-            <span>已结束 {calls.length} 项工具操作{failed > 0 && ` · ${failed} 项未成功`}</span>
+            <span>{t("toolsSummary", { count: calls.length })}{failed > 0 && t("toolsFailed", { count: failed })}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
           <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline pl-3">{rows}</Collapsible.Panel>
@@ -146,31 +162,40 @@ export function DraftConversation({ projectName, fallbackProject, contextDisable
   onSelectProject: (projectId: string | null) => void;
   onStarterPrompt: (text: string) => void;
 }) {
+  const { t } = useTranslation("workbench");
   const starterPrompts = projectName
-    ? [`梳理 ${projectName} 当前分支的核心改动`, `检查 ${projectName} 的目录结构与关键入口`, "排查一个具体问题并给出修复方案"]
-    : ["帮我梳理一个技术方案与边界条件", "对比两种架构选型的取舍与风险", "解释一段报错日志并定位根因"];
+    ? [
+        { key: "branch", text: t("starterProjectBranch", { project: projectName }) },
+        { key: "structure", text: t("starterProjectStructure", { project: projectName }) },
+        { key: "debug", text: t("starterProjectDebug") },
+      ]
+    : [
+        { key: "design", text: t("starterGeneralDesign") },
+        { key: "compare", text: t("starterGeneralCompare") },
+        { key: "error", text: t("starterGeneralError") },
+      ];
 
   return (
   <div className="my-auto space-y-5 py-10 text-center">
     <div className="space-y-1.5">
       <h1 className="text-[20px]/7 font-semibold tracking-tight text-primary">
-        {projectName ? `在 ${projectName} 中要做什么？` : "有什么可以帮忙？"}
+        {projectName ? t("draftHeadingInProject", { project: projectName }) : t("draftHeading")}
       </h1>
       {projectName ? (
         <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(null)}
           className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
-          或无项目自由对话
+          {t("draftSwitchGeneral")}
         </button>
       ) : fallbackProject && (
         <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(fallbackProject.id)}
           className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
-          绑定到 {fallbackProject.name}
+          {t("draftBindProject", { project: fallbackProject.name })}
         </button>
       )}
     </div>
     <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-      {starterPrompts.map(text => (
-        <button key={text} type="button" onClick={() => onStarterPrompt(text)}
+      {starterPrompts.map(({ key, text }) => (
+        <button key={key} type="button" onClick={() => onStarterPrompt(text)}
           className="rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] text-primary transition-colors hover:border-strong hover:bg-hover">
           {text}
         </button>
@@ -192,6 +217,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string } | undefined;
 }) {
+  const { t } = useTranslation("workbench");
   const { runs, attempts, history } = snapshot;
   const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
   const runsByTurn = new Map<string, string>();
@@ -248,7 +274,9 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       <strong>{n.title}</strong><p className="whitespace-pre-wrap break-words">{n.message}</p>
     </Banner>)}
     {history?.map(entry => entry.status === "unavailable" && (
-      <Banner key={entry.binding.instanceId} tone="amber" role="alert">{entry.binding.instanceId} 的历史暂不可读：{entry.message}</Banner>
+      <Banner key={entry.binding.instanceId} tone="amber" role="alert">
+        {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
+      </Banner>
     ))}
     {withoutRun.map(m => renderMessage(m))}
     {runs.map((run, index) => {
@@ -273,7 +301,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       for (const item of reasoningsByRun.get(run.id)?.values() ?? []) rows.push({
         id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>
           <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
-            <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? "正在思考" : "思考过程"}</span>
+            <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? t("thinkingNow") : t("thinkingProcess")}</span>
             <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
             {item.text.trim() && <span className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>}
           </Collapsible.Trigger>
@@ -293,7 +321,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         const active = !("finishedAt" in run);
         content.push(<Collapsible.Root key={first.id + active} defaultOpen={active}>
           <Collapsible.Trigger className="group min-h-6 min-w-6 flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
-            查看 {group.length} 步过程 <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" />
+            {t("processSteps", { count: group.length })} <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
           <Collapsible.Panel className="mt-2 space-y-2 border-l border-hairline pl-3">
             {group.map(row => <Fragment key={row.id}>{row.node}</Fragment>)}

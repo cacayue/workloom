@@ -3,9 +3,8 @@ import { threadTitle } from "./thread-index";
 import { createPortal } from "react-dom";
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeModelSelection, allowedRuntimeModes, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
-import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -17,9 +16,10 @@ import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard } from "./runtime-request-card";
 import { UnifiedComposer } from "./composer";
 import { readyModels, usableSlot } from "./composer-options";
+import { ThreadFailureMessage } from "./thread-failure-message";
+import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
-const reselect = "项目或 Worktree 已不可用。请在下方重新选择；草稿会保留。";
 
 function selectDefault(providers: readonly ServerProvider[]): ModelSelection | undefined {
   const ready = providers.filter(provider => readyModels(provider).length);
@@ -37,15 +37,16 @@ function ServerConversation({ providers, notices, live, snapshot, isStopping, pe
   snapshot: ThreadSnapshotWithHistory | undefined;
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string } | undefined;
-  error: string;
+  error: unknown;
 }) {
+  const { t } = useTranslation("workbench");
   if (snapshot) return <ConversationStream providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
-  return !error && <output className="block my-auto text-center text-secondary">正在读取对话…</output>;
+  return !error && <output className="block my-auto text-center text-secondary">{t("loading")}</output>;
 }
 
 export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
-  settling, onSendAccepted, onPromoted, onDraftsRemoved, providers, providersLoading }: {
+  settling, onSendAccepted, onPromoted, onDraftsRemoved, providers, providersLoading, renderReconnectError }: {
   lifecycleTarget: HTMLDivElement | null;
   threadId: string | undefined;
   draftId: string | undefined;
@@ -61,8 +62,10 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   onDraftsRemoved: (ids: readonly string[]) => void;
   providers: readonly ServerProvider[];
   providersLoading: boolean;
+  renderReconnectError?: (error: unknown) => ReactNode;
 }) {
   const { t } = useTranslation("workbench");
+  const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
   const { snapshot, error, refresh } = useConversationRead(id, active, onSnapshot);
   const { live, notices } = useThreadStream(id, active, refresh);
@@ -72,11 +75,14 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const [threadUpdate, setThreadUpdate] = useState<ThreadSummary>();
   const [pending, setPending] = useState<"bind" | "send" | "stop">();
   const [requestedStop, setRequestedStop] = useState<string>();
-  const [message, setMessage] = useState("");
+  const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "projectId" | "worktreeId">>();
   const scroll = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const followsTail = useRef(true);
+  const currentTarget = id ?? draftId;
+  const setFailure = (failure: ThreadFailure | null) =>
+    setActionFailure(failure ? { target: currentTarget, failure } : null);
 
   useLayoutEffect(() => {
     if (active && followsTail.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
@@ -108,8 +114,8 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     || prepareFailed
   );
   const slotUnknown = !!binding?.projectId && (!project || !!binding.worktreeId && !slotsRead.isSuccess);
-  const worktreeIssue = slotInvalid ? reselect : slotUnknown && slotsRead.isError
-    ? "无法核对 Worktree。请重选，或等待 Host 重新连接。" : "";
+  const worktreeIssue = slotInvalid ? t("worktreeUnavailable") : slotUnknown && slotsRead.isError
+    ? t("worktreeVerifyFailed") : "";
 
   const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.selection
     ?? lastRun?.firstContext?.selection ?? selectDefault(providers);
@@ -144,7 +150,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     if (requests.length || pending || runState || !thread || !id) return;
     if (thread.projectId === projectId && thread.worktreeId === worktreeId && !slotInvalid) return;
     setPending("bind");
-    setMessage("");
+    setFailure(null);
     try {
       const updated = await threads.bind(id, next);
       if (projectId) rememberWorktree(projectId, worktreeId);
@@ -153,7 +159,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
       onThreadChange(updated);
       refresh();
     } catch (error) {
-      setMessage(getApiErrorMessage(error, "无法切换上下文"));
+      setFailure(toThreadFailure("bindContext", error));
     } finally {
       setPending(undefined);
     }
@@ -174,7 +180,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     }
     if (!selection || !thread || !id) return;
     setPending("send");
-    setMessage("");
+    setFailure(null);
     followsTail.current = true;
     const commandId = draft.commandId ?? crypto.randomUUID();
     updateThreadInput(id, draft => ({ ...draft, selection, commandId }));
@@ -185,9 +191,9 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         onSendAccepted();
       } else if (result.kind === "commandConflict") {
         updateThreadInput(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));
-        setMessage("这条草稿与已受理的消息不一致，请核对后再发送。");
+        setFailure({ kind: "sendCommandConflict" });
       } else {
-        setMessage("当前运行未结束，草稿已保留。");
+        setFailure({ kind: "runInProgress" });
       }
     } catch (error) {
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
@@ -195,7 +201,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
       } else {
         const rejected = error instanceof ApiClientError && error.status === 409;
-        setMessage(getApiErrorMessage(error, rejected ? "发送受阻，草稿已保留" : "发送未确认，草稿已保留"));
+        setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
       }
     } finally {
       refresh();
@@ -206,12 +212,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   async function stop() {
     if (!id || !runId || pending || !running || isStopping(running)) return;
     setPending("stop");
-    setMessage("");
+    setFailure(null);
     try {
       const result = await threads.cancel(id, runId);
       if (result.status === "requested") setRequestedStop(runId);
     } catch (error) {
-      setMessage(getApiErrorMessage(error, "无法确认停止"));
+      setFailure(toThreadFailure("stopUnconfirmed", error));
     } finally {
       refresh();
       setPending(undefined);
@@ -219,7 +225,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   }
 
   const isSettled = !!thread && thread.settledAt !== null;
-  const settleBlock = block || runState ? "运行结束或停止后可收尾。" : "";
+  const settleBlocked = !!(block || runState);
   async function changeLifecycle() {
     if (!id) return;
     const updated = await (isSettled ? onUnsettle(id) : onSettle(id));
@@ -240,19 +246,21 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     else if (id) updateThreadInput(id, ({ prompt, pendingMessage }) => ({ prompt, selection, ...(pendingMessage && { pendingMessage }) }));
   }
   const pendingMessage = draft.acceptedRun ? { runId: draft.acceptedRun, text: draft.prompt } : draft.pendingMessage;
+  const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
+  const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
 
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{threadTitle(thread ?? undefined)}</h1>}
-      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: threadTitle(thread) })} disabled={settling || !!pending || !!error || (!isSettled && !!settleBlock)}
+      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: threadTitle(thread) })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               onClick={() => void changeLifecycle()}>
               {isSettled ? t("unsettle") : t("settle")}
             </Button>, lifecycleTarget)}
-      {thread && (isSettled || settleBlock) && (
+      {thread && (isSettled || settleBlocked) && (
         <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
           <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-2 text-xs text-secondary">
-            {isSettled && <span role="note">该会话已收尾，发送新消息将自动恢复活跃</span>}
-            {!isSettled && settleBlock && <span>{settleBlock}</span>}
+            {isSettled && <span role="note">{t("settledAutoReopen")}</span>}
+            {!isSettled && settleBlocked && <span>{t("settleBlocked")}</span>}
           </div>
         </div>
       )}
@@ -261,7 +269,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         followsTail.current = scrollHeight - clientHeight - scrollTop < 50;
       }} className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
         <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
-          {error && <Banner role="alert" tone="amber">{error}</Banner>}
+          {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
           {localDraft ? (
             <DraftConversation projectName={project?.name} fallbackProject={fallbackProject}
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
@@ -279,7 +287,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           prompt={localDraft?.prompt ?? draft.prompt} onPrompt={setPrompt}
           canSend={canSend} contextDisabled={contextDisabled}
           sending={sending} runState={runState} stopping={!!running && isStopping(running)}
-          onCancel={() => void stop()} onSubmit={() => void send()} message={localDraft ? localDraft.error || (localDraft.pending && !sending ? "上次发送未确认，按 Enter 重试原消息。" : "") : message} worktreeIssue={worktreeIssue}
+          onCancel={() => void stop()} onSubmit={() => void send()} message={composerMessage} worktreeIssue={worktreeIssue}
           mode={mode} supported={supported} allowed={allowed} onMode={setLastRuntimeMode} />
       </div>
     </article>
