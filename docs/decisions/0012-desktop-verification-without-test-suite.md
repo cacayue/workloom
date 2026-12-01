@@ -1,7 +1,7 @@
 # ADR 0012：Desktop 不设自动化断言套件与后端精简确定性核心测试边界
 
 日期：2026-12-01。所属任务：[Issue #161](https://github.com/cacayue/workloom/issues/161)。
-状态：已接受（裁决已确立；A1 前置加固与 A2 原子切换按 [跨模块测试与验证架构 RFC](../rfcs/2026-12-01-testing-and-verification-architecture.md) 分阶段立单实施）。
+状态：已接受（裁决已确立；A1 前置加固与 A2 原子切换按 [跨模块测试与验证架构 RFC](../plans/archive/2026-12-01-issue-161-testing-architecture/design.md) 分阶段立单实施）。
 
 本决定**修订（Amends）**[技术栈与构建边界](../architecture/01-technology-stack.md)第 25、51、130 行中“全仓统一采用 Vitest / Web 包配置单元与浏览器测试”的选型表述，不推翻 [ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 与 [ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)。本决定同时作为根 [AGENTS.md](../../AGENTS.md)、[apps/AGENTS.md](../../apps/AGENTS.md)、[工程与写作规范](../handbook/standards/engineering-and-writing.md#测试编写边界)及各 Skill 中“测试编写授权”的上游裁决依据。
 

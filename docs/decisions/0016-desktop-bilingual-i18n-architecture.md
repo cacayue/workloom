@@ -1,7 +1,7 @@
 # ADR 0016：桌面工作台静态双语 i18n 架构与构建期词典校验
 
 日期：2026-12-01。所属任务：[Issue #149](https://github.com/cacayue/workloom/issues/149)（[PR #158](https://github.com/cacayue/workloom/pull/158)）· [Issue #156](https://github.com/cacayue/workloom/issues/156)（[PR #162](https://github.com/cacayue/workloom/pull/162)）。
-状态：已接受并已合入（已完成工作台全量简中与英语双语迁移并合入 `milestone/m1.3`，详见[实施计划](../dev-plan/archive/2026-11-30-issue-149-workbench-i18n/PLAN.md)）。
+状态：已接受并已合入（已完成工作台全量简中与英语双语迁移并合入 `milestone/m1.3`，详见[实施计划](../plans/archive/2026-11-30-issue-149-workbench-i18n/PLAN.md)）。
 
 本决定确立 `apps/desktop` 界面多语言（`zh-Hans` / `en`）的状态归属、语言协商、错误码呈现与构建期词典校验边界，不改变 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 的跨进程 `ErrorEnvelope` 协议与服务端无状态错误分类原则。
 

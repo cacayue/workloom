@@ -1,6 +1,6 @@
 filters:
   and:
-    - 'file.inFolder("docs/dev-plan") || file.inFolder("docs/work-items")'
+    - 'file.inFolder("docs/plans")'
     - 'type == "dev-plan" || type == "work-item"'
 views:
   - type: table

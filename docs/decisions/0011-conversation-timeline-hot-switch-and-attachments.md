@@ -1,7 +1,7 @@
 # ADR 0011：时间线轻量元数据投影、Turn 级配置热切与附件两阶段上传通道
 
 日期：2026-11-29。所属任务：[Issue #92](https://github.com/cacayue/workloom/issues/92)。
-状态：已接受的目标架构（P0 切片已随 `#93`–`#95` 合入 `milestone/m1.3` 并验收归档，M1.4 支柱在 `M1.3` 收口后按独立里程碑拆票实施，见[实施计划](../dev-plan/archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)）。
+状态：已接受的目标架构（P0 切片已随 `#93`–`#95` 合入 `milestone/m1.3` 并验收归档，M1.4 支柱在 `M1.3` 收口后按独立里程碑拆票实施，见[实施计划](../plans/archive/2026-11-29-issue-92-conversation-baseline-and-m1-4/PLAN.md)）。
 
 本决定不推翻 [ADR 0007](0007-knowledge-and-native-session-ownership.md)、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 与 [ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)，在其既有边界上**修订与细化**三项跨 Provider 对话运行契约：时间线结构顺序的轻量持久化边界、Turn 级模型/推理配置热切与默认归一化、以及附件两阶段上传通道与运行中默认 Steer 边界。
 

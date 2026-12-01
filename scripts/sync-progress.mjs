@@ -39,7 +39,7 @@ function parseScalar(raw) {
 }
 
 function loadPlans() {
-  return globSync('docs/dev-plan/{active,archive}/*/PLAN.md', { cwd: ROOT })
+  return globSync('docs/plans/{active,archive}/*/PLAN.md', { cwd: ROOT })
     .sort()
     .map(path => {
       const head = readText(path).match(/^---\r?\n([\s\S]*?)\r?\n---/u)?.[1] ?? ''
@@ -115,7 +115,7 @@ function hasVerifiedPlanEvidence(slotArchived) {
 }
 
 export function deriveOfflineSlotStatus(slot, activePlans, archivedPlans) {
-  const slotActive = activePlans.filter(p => slot.issues.includes(p.issue))
+  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
   if (slotActive.some(p => p.code_status === 'merged')) return 'pending-verify'
   if (slotActive.length > 0) return 'in-progress'
   const slotArchived = archivedPlans.filter(p => slot.issues.includes(p.issue))
@@ -140,7 +140,7 @@ function deriveOpenSlotStatus(openIssues, slotActive) {
 export function deriveSlotStatus(slot, remote, activePlans, archivedPlans) {
   if (slot.issues.length === 0) return 'unplanned'
   if (!remote) return deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
-  const slotActive = activePlans.filter(p => slot.issues.includes(p.issue))
+  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
   const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(Boolean)
   const openIssues = bound.filter(i => i.state === 'OPEN')
   const allClosed = bound.length === slot.issues.length && openIssues.length === 0
@@ -261,7 +261,7 @@ function syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode) {
     ...renderWaves(enrichedCaps, horizonMap),
   )
   const template = (today, code) =>
-    `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/dev-plan/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/dev-plan/README.md) · [延迟事项](TODOS.md)\n`
+    `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/plans/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/plans/README.md) · [延迟事项](TODOS.md)\n`
   writeAutoDocument('ROADMAP.md', template, lines, activeStageCode)
 }
 
@@ -465,7 +465,7 @@ function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, acti
   lines.push(...renderDriftLines(warnings))
   if (footer) lines.push(...renderExperienceMermaid(footer))
   const template = (today, code) =>
-    `---\ntype: dashboard\nmilestone: ${code ?? '待展开'}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${AUTO_START}\n${AUTO_END}\n\n[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
+    `---\ntype: dashboard\nmilestone: ${code ?? '待展开'}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${AUTO_START}\n${AUTO_END}\n\n[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/plans/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
   writeAutoDocument('PROGRESS.md', template, lines, footer?.stageCode ?? stageCode, ensureRoadmapInFooter)
 }
 

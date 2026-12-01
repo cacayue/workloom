@@ -688,7 +688,7 @@
     {
       "id": "gov-anti-slop",
       "title": "反 AI Slop 体检、Knip 阻断门禁与运行时稳健性治理",
-      "archRef": "docs/work-items/issue-90/proposal.md",
+      "archRef": "docs/plans/archive/legacy-work-items/issue-90/proposal.md",
       "issues": [
         90,
         102,

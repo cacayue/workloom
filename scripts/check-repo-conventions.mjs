@@ -288,3 +288,19 @@ for (const theme of ['dark', 'light']) {
     }
   }
 }
+
+const planFields = {
+  type: /^dev-plan$/, issue: /^[1-9]\d*$/, milestone: /^(M1\.\d+|Governance)$/,
+  track: /^(foundation|flow)$/, status: /^(draft|active|archived)$/,
+  code_status: /^(planning|in-progress|merged)$/,
+  verify_status: /^(pending|pending-e2e|verified|verified-[a-z0-9-]+)$/,
+  prs: /^\[\s*(?:[1-9]\d*(?:\s*,\s*[1-9]\d*)*)?\s*\]$/,
+  created_at: /^\d{4}-\d{2}-\d{2}$/, updated_at: /^\d{4}-\d{2}-\d{2}$/,
+}
+for (const path of globSync('docs/plans/active/*/PLAN.md')) {
+  const head = read(path).match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? ''
+  const fields = Object.fromEntries(Array.from(head.matchAll(/^(\w+):[ \t]*(.*)$/gm), ([, key, value]) => [key, value.trim()]))
+  for (const [key, pattern] of Object.entries(planFields)) {
+    if (!pattern.test(fields[key] ?? '')) fail(path, 'PLAN', key + ' 缺失或不符合 docs/plans/README.md', 'branch-and-fast-verify')
+  }
+}

@@ -22,7 +22,7 @@ Provider 持有原生会话历史，Host 持有绑定与执行记录。新边界
 ## A 唯一正文与阅读入口
 
 [知识与记忆专题](../07-knowledge-memory.md)维护完整架构、资料分类、维护规则与验收。
-[架构总览](../README.md) · [图 01–03](index.html) · [本轮验证](../../work-items/issue-23/verification.md) · [原图验证](../../work-items/issue-4/verification.md)
+[架构总览](../README.md) · [图 01–03](index.html) · [本轮验证](../../plans/archive/legacy-plans/archive/legacy-work-items/issue-23/verification.md) · [原图验证](../../plans/archive/legacy-plans/archive/legacy-work-items/issue-4/verification.md)
 
 Agent 组合搜索、原文、引用、代码关系与运行读取能力，不新增知识调度器。
 当前内容使用选定 checkout，包括已保存的未提交修改。

@@ -59,11 +59,11 @@ Track B 即使只有一个线程，流 1 的 ADR、计划落盘和流 3 的编�
 4. 宿主管理工作区时，使用宿主入口。不要另建未绑定到宿主的 checkout。
 5. 使用仓库内目录时，先确认目标路径已被忽略。不要为创建 worktree 顺手修改忽略规则。
 
-Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `PROGRESS.md`、`docs/dev-plan/README.md`，不启动占用主仓端口的 `pnpm dev`。
+Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `PROGRESS.md`、`docs/plans/README.md`，不启动占用主仓端口的 `pnpm dev`。
 
 ## 按复杂度实施
 
-有界修复使用 Issue 和简短验证记录。复杂任务在 docs/work-items/issue-N 维护 proposal.md，按需补 review.md、verification.md。开发实施计划按[计划目录与格式](../../dev-plan/README.md)落盘，由任务材料引用。
+讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
 
 计划记录输入版本、范围、调用方、配置、实施步骤、验证和恢复条件。Issue 正文维护当前状态，仓内计划不建立另一套任务状态。
 
