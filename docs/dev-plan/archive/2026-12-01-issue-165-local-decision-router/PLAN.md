@@ -3,13 +3,13 @@ type: dev-plan
 created_at: 2026-12-01
 updated_at: 2026-12-01
 task_type: Agent 工具链与技能路由增强
-status: draft
+status: archived
 issue: 165
 milestone: Governance
 track: foundation
-code_status: implemented
+code_status: merged
 verify_status: pending
-prs: []
+prs: [168]
 ---
 
 # #165 研发期本地可插拔 0.8B 决策路由服务与 Skill 增强子计划

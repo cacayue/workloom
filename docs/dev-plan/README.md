@@ -10,6 +10,7 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#165 研发期本地可插拔 0.8B 决策路由服务与 Skill 增强子计划](archive/2026-12-01-issue-165-local-decision-router/PLAN.md)
 - [#150 线程断线重连与切换隔离回放](archive/2026-11-30-issue-150-thread-stream-replay/PLAN.md)
 - [#161 Workloom 测试与验证架构完善实施计划（方案 A）](archive/2026-12-01-issue-161-testing-architecture/PLAN.md)
 - [#149 / #156 工作台简中与英语切换](archive/2026-11-30-issue-149-workbench-i18n/PLAN.md)

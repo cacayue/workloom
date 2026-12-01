@@ -18,9 +18,7 @@ updated_at: 2026-12-01
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 1 · 归档 25
-
-- [#165](docs/dev-plan/active/2026-12-01-issue-165-local-decision-router/PLAN.md) · implemented / pending
+计划：活动 0 · 归档 26
 
 ## M1.3: 对话核心硬化与实时交互闭环
 
