@@ -12,4 +12,6 @@ description: Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 
 3. **用真实组件做 1→N 定稿候选。** 在试验分支组合现有原语；确有缺口才增加纯展示原语或 CVA 变体。遵守 C11：原语只收属性与回调，不读取业务 Store 或 API。编写页面 TSX 和同目录的页面级 `*.stories.tsx`，仅在传输边界注入经 `@workloom/contracts` 运行时校验的 fixture。覆盖默认、加载、空、失败重试和长文本，在窄屏与 Orca Dark / T3 Light 下查看。见[页面场景与签字交接](references/page-story.md)。
 4. **自检后停在 UI 人工审查签字闸门。** 从仓库根运行 `pnpm tokens:check`、`pnpm run check:fast`（含 C11–C18）和 `pnpm storybook:build && pnpm storybook:preview`。用 `pnpm ui:inspect --story <id> --snap --tree` 留存截图和可访问性树，交互观测加 `--script <file>`。在 Storybook 切换主题、视口并用 addon-a11y 的 Accessibility 面板核对各状态。交付可定位的 Story 与离线包，等待人类审阅并明确签字。**未签字就停在 UI；签字后才可在开发授权内移交 [Dev（workloom-frontend）](../workloom-frontend/SKILL.md)。**
 
+desktop 不设自动化断言套件。Story 的 `play` 可操作、查询和等待界面，不写断言或 mock；由评审人对照画面与状态签字。
+
 UI 阶段禁止调用或修改真实 Host 接口、访问数据库、实现业务写逻辑。不得自行批准设计，也不得未经批准更新受保护的场景或视觉基线。

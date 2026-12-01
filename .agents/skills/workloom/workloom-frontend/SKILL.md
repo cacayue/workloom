@@ -21,6 +21,8 @@ description: Workloom 前端 Dev 接线、审查与排障：复用已签字的�
 
 ## 接线后的三段验证
 
+desktop 不设自动化断言套件。前端缺陷也沿以下三段验证，不添加组件测试或浏览器 spec。
+
 A. **静态基线**：运行 `pnpm tokens:check` 与 `pnpm run check:fast`（C11–C18）；跨包入口、PR 合入或里程碑收口运行 `pnpm run check && pnpm test`。
 
 B. **组件场景**：在 Storybook 对照签字版本回放状态，核验双主题与 addon-a11y。运行 `pnpm ui:inspect --story <id> --snap --tree` 保存截图和焦点状态；用 `--script <file>` 回放键盘路径。

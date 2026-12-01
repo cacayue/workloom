@@ -3,7 +3,7 @@ import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { threads } from "./api";
 import { updateThreadInput, useDraftStore } from "./draft-store";
 
-export function settleDraft(snapshot: ThreadSnapshotWithHistory) {
+function settleDraft(snapshot: ThreadSnapshotWithHistory) {
   const id = snapshot.thread.id;
   const draft = useDraftStore.getState().threadInputs[id];
   if (!draft) return;

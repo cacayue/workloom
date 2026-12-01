@@ -1,4 +1,4 @@
-// PLAYWRIGHT_MODULE names an installed playwright-core ESM entry.
+// #150 历史证据，不再作为可运行入口：第 85 行动态导入的 stream-replay.browser.jsx 已由 #161 阶段 1 清退。
 import http from "node:http";
 import { once } from "node:events";
 import { spawn } from "node:child_process";

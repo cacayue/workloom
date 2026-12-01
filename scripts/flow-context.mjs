@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 
+import { hasVitestTest } from './test-policy.mjs'
+
 const RISKY_FILE_RE =
   /^(packages\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig.base.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
 const TOPOLOGY_FILE_RE =
@@ -158,8 +160,9 @@ function resolveCascadePackages(packages, directPackages, fullTypecheck) {
   return cascadePackages
 }
 
-function collectTestTargets(directPackages, existingFiles) {
+function collectTestTargets(root, directPackages, existingFiles) {
   return directPackages
+    .filter(({ dir }) => hasVitestTest(JSON.parse(readFileSync(resolve(root, dir, 'package.json'), 'utf8'))))
     .map(({ dir, name }) => ({
       dir,
       name,
@@ -226,7 +229,7 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } =
     existingFiles,
     deletedFiles: files.filter(f => !existingFiles.includes(f)),
     lintFiles: existingFiles.filter(f => /^(apps|packages|scripts)\/.*\.[cm]?[jt]sx?$/.test(f)),
-    testTargets: collectTestTargets(directPackages, existingFiles),
+    testTargets: collectTestTargets(root, directPackages, existingFiles),
   }
 }
 

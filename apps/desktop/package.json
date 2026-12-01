@@ -7,7 +7,6 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --build",
     "storybook:dev": "storybook dev --host 127.0.0.1 --port 6006 --exact-port --no-open",
     "storybook:build": "storybook build",
@@ -48,7 +47,6 @@
     "storybook": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vite": "^8.3.6",
-    "vitest": "catalog:"
+    "vite": "^8.3.6"
   }
 }

@@ -16,6 +16,8 @@ Story ID 见 `/index.json`，组件属性与 Story 的对应关系见 `/manifest
 MCP 生成的示例可能写成 `from 'desktop'`；应用没有这个包导出。例如 Button 应从
 `@/components/ui/button` 导入。
 
+desktop 不设自动化断言套件。Story 的 `play` 负责操作与等待；用离屏输出检查状态，再到真实 Host 页面读回同一结果。根 `pnpm run check` 已构建静态评审包。
+
 ## 离屏观测
 
 在仓库根运行 `pnpm storybook:build` 后，指定 Story ID，无需另开服务：

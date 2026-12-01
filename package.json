@@ -21,7 +21,7 @@
     "check:conventions": "node scripts/check-repo-conventions.mjs",
     "lint": "oxlint apps packages scripts",
     "check:knip": "node scripts/check-knip.mjs",
-    "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm guidance validate && pnpm run skills:check",
+    "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm storybook:build && pnpm guidance validate && pnpm run skills:check",
     "guidance": "node scripts/workloom-guidance.mjs",
     "skills:check": "node scripts/sync-skills.mjs check",
     "skills:sync": "node scripts/sync-skills.mjs sync",

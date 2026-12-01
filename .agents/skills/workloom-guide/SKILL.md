@@ -1,6 +1,6 @@
 ---
 name: workloom-guide
-description: Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks.
+description: Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。desktop 固定走 4A，核心写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks.
 ---
 
 # Workloom Guide · 技能自动导引总入口
@@ -26,7 +26,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 ## 3. 两条红线门禁（高于一切下游 Skill）
 
 1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；除上述直修外，任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权；Track B 先运行 `pnpm delivery start` 进入独立工作树，再写 ADR、计划或代码，禁止在主仓切分支，见 [根 AGENTS](../../../AGENTS.md)。
-2. **默认不写测试**：按[测试编写边界](../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)，默认走 4A，只运行已有验证并如实汇报。仅当任务合同或用户本轮明确授权写测试，才进入 4B。运行已有测试不授予新增、修改或删除测试文件的权限。
+2. **默认不写测试**：按[测试编写边界](../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)，默认走 4A，只运行已有验证并如实汇报。desktop 不设自动化断言套件，前端修复也固定走 4A。仅核心包及治理脚本的确定性边界可在明确授权后进入 4B。运行已有测试不授予新增、修改或删除测试文件的权限。
 
 ## 4. 意图判定与 Skill 组合纪律
 
@@ -52,7 +52,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 | **流 1 · 方案设计** | 跨会话且未决问题相互依赖时，直接用 `wayfinder` 梳理决策地图；存在 2+ 条独立证据链或需异构视角交叉核验时，先输出并行分析草案，获派发授权后再执行；其余设计任务：摸底 → 头脑风暴与追问（`grill-with-docs` / `grilling` / `domain-modeling`）→ 骨架完善（`architect` + `codebase-design`）→ 细节收敛与挑刺（`to-spec` / `interrogate`） | [design-and-plan.md](flows/design-and-plan.md) |
 | **流 2 · 计划拆分与可视化** | 垂直切片拆票（`to-tickets`）→ 依赖/路线图可视化（`visual-answer`）→ 按阶段边界决策树选下一步 | [design-and-plan.md](flows/design-and-plan.md) |
 | **流 3 · 规范执行与 Review** | Issue 与 worktree 接入 → 按域实现 → 构建与波及面自查（`blast-radius`）→ 双轴审查（`code-review` + `review-goal-progress`）→ 按授权提交与回写 | [execute-and-review.md](flows/execute-and-review.md) |
-| **流 4 · 验证与独立测试** | **4A** 默认只跑已有验证，不改测试文件；**4B** 仅在明确授权写测试后，用 `workloom-test` 与专项技能编写和取证 | [testing-and-verify.md](flows/testing-and-verify.md) |
+| **流 4 · 验证与独立测试** | **4A** 默认只跑已有验证，不改测试文件；**4B** 仅核心边界获明确写测授权后，用 `workloom-test` 与专项技能编写和取证 | [testing-and-verify.md](flows/testing-and-verify.md) |
 | **旁路 · 排障 / 摸底 / 交接 / 资产维护** | 复杂排障、源码与设计理由、状态速览、恢复或暂停、按需复盘、资产维护 | [side-flows.md](flows/side-flows.md) |
 
 > 长尾技能与完整登记表不在此重复列举，按需查 [核心白名单索引](../SKILLS_INDEX.md) 与 [全量活动目录](../CATALOG.md)。
