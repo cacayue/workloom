@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
-import { getApiErrorMessage } from "@/api/error-message";
 import { threads } from "./api";
 import { updateThreadInput, useDraftStore } from "./draft-store";
 
@@ -35,7 +34,7 @@ export function settleDraft(snapshot: ThreadSnapshotWithHistory) {
 
 export function useConversationRead(id: string | undefined, active: boolean, onSnapshot: (snapshot: ThreadSnapshotWithHistory) => void) {
   const [snapshot, setSnapshot] = useState<ThreadSnapshotWithHistory>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ cause: unknown } | null>(null);
   const [revision, refresh] = useState(0);
   useEffect(() => {
     if (!active || id === undefined) return;
@@ -61,9 +60,9 @@ export function useConversationRead(id: string | undefined, active: boolean, onS
           setSnapshot(value);
           next = value.throughSeq;
         } else next = page.nextAfterSeq;
-        if (!signal.aborted) setError("");
-      } catch (error) {
-        if (!signal.aborted) setError(getApiErrorMessage(error, "连接已断开，正在重连"));
+        if (!signal.aborted) setError(null);
+      } catch (cause) {
+        if (!signal.aborted) setError({ cause });
       }
       if (!signal.aborted) task.timer = setTimeout(() => void poll(next, latest), 1000);
     }

@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_THREAD_TITLE, deriveThreadTitle, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
-import { getApiErrorMessage } from "@/api/error-message";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
+import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export interface DraftSession {
   id: string;
@@ -14,6 +14,7 @@ export interface DraftSession {
   phase: "editing" | "promoting";
   pending?: LaunchThreadBody;
   error?: string;
+  failure?: ThreadFailure;
 }
 
 interface ThreadInput {
@@ -101,6 +102,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "prompt"
   if (!current || current.phase !== "editing" || current.pending) return [];
   const draft = { ...current, ...patch };
   delete draft.error;
+  delete draft.failure;
   const removed = reusableDraft(draft) ? Object.values(drafts).filter(other =>
     other.id !== id && reusableDraft(other) && scopeKey(other.binding) === scopeKey(draft.binding)).map(other => other.id) : [];
   const next = { ...drafts, [id]: draft };
@@ -140,15 +142,19 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
     policy: { runtimeMode },
     ...(selection && { selection }),
   };
-  setState({ drafts: { ...drafts, [id]: { ...draft, pending, phase: "promoting", error: "" } } });
+  const nextDraft: DraftSession = { ...draft, pending, phase: "promoting" };
+  delete nextDraft.error;
+  delete nextDraft.failure;
+  setState({ drafts: { ...drafts, [id]: nextDraft } });
   return pending;
 }
 
-function rollbackPromotion(id: string, commandId: string, error: string, rejected: boolean, collision = false) {
+function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure, rejected: boolean, collision = false) {
   const { drafts } = getState();
   const draft = drafts[id];
   if (draft?.pending?.commandId !== commandId) return;
-  const next: DraftSession = { ...draft, phase: "editing", error };
+  const next: DraftSession = { ...draft, phase: "editing", failure };
+  delete next.error;
   if (rejected) delete next.pending;
   if (collision) next.reservedThreadId = crypto.randomUUID();
   setState({ drafts: { ...drafts, [id]: next } });
@@ -161,7 +167,7 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
   if (drafts[id]?.pending?.commandId !== pending.commandId) return;
   const { receipt, thread } = result;
   if (receipt.scope !== "local" || receipt.commandId !== pending.commandId || receipt.threadId !== pending.threadId || thread.id !== pending.threadId) {
-    rollbackPromotion(id, pending.commandId, "无法确认首条消息的回执，请重试原消息。", false);
+    rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, false);
     return;
   }
   const input = threadInputs[thread.id] ?? emptyThreadInput;
@@ -188,12 +194,11 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     const collision = code === "Thread:AlreadyExists";
     const rejected = collision || code === "Http:InvalidInput" || code === "Http:ForbiddenCrossSite" ||
       code === "Runtime:PolicyNotAllowed" || code === "Runtime:ModelUnavailable" || code === "Runtime:WorktreeUnavailable";
-    rollbackPromotion(id, payload.commandId, getApiErrorMessage(error, rejected
-      ? "首条消息未受理，草稿已保留" : "发送结果未确认，请重试原消息"), rejected, collision);
+    rollbackPromotion(id, payload.commandId, toThreadFailure(rejected ? "promoteRejected" : "promoteUnconfirmed", error), rejected, collision);
     return;
   }
   if (result.kind === "commandConflict") {
-    rollbackPromotion(id, payload.commandId, "原命令与已受理的消息不一致。草稿已保留，可以重新发送。", true, true);
+    rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, true, true);
     return;
   }
   finalizePromotion(id, payload, result, onPromoted);

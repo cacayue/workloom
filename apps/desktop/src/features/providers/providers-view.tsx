@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ServerProvider } from "@workloom/contracts";
 import { RefreshCw } from "lucide-react";
-import { getApiErrorMessage } from "@/api/error-message";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { providersQueryOptions, useRefreshProviders } from "@/features/providers/api/queries";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -10,23 +11,24 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { providerClients } from "@/features/providers/provider-clients";
 import {
   formatProviderCheckedAt,
-  PROVIDER_AUTH_STATUS_LABELS,
-  PROVIDER_STATUS_LABELS,
+  providerAuthKeys,
+  providerStatusKeys,
 } from "@/features/providers/provider-format";
 
 
 const STATUS_TONES = { ready: "sage", warning: "amber", error: "danger", disabled: "neutral" } as const;
 
 function ProviderCard({ provider: p, onSelect }: { readonly provider: ServerProvider; onSelect: (id: string) => void }) {
+  const { t, i18n } = useTranslation("workbench");
   const tone = STATUS_TONES[p.status];
-  const authSummary = [PROVIDER_AUTH_STATUS_LABELS[p.auth.status], p.auth.label].filter(Boolean).join(" · ");
+  const authSummary = [t(providerAuthKeys[p.auth.status]), p.auth.label].filter(Boolean).join(" · ");
 
   return (
     <Card
       className="relative min-w-0 [overflow-wrap:anywhere] has-[:focus-visible]:outline has-[:focus-visible]:outline-[1.5px] has-[:focus-visible]:outline-secondary has-[:focus-visible]:outline-offset-1"
     >
-      <CardHeader className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <CardTitle className="text-sm font-semibold">
             <Button
               id={`provider-card-${p.instanceId}`}
@@ -39,48 +41,52 @@ function ProviderCard({ provider: p, onSelect }: { readonly provider: ServerProv
           <p className="font-mono-code text-xs text-secondary">{p.instanceId}</p>
         </div>
         <Badge tone={tone}>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
             <StatusDot tone={tone === "neutral" ? "muted" : tone} />
-            <span className="font-mono-code">{PROVIDER_STATUS_LABELS[p.status]}</span>
+            <span className="font-mono-code">{t(providerStatusKeys[p.status])}</span>
           </span>
         </Badge>
       </CardHeader>
       <CardContent className="text-xs">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 [&_dt]:text-secondary">
-          <dt>驱动</dt>
+          <dt>{t("providerDriver")}</dt>
           <dd className="font-mono-code">{p.driver}</dd>
-          <dt>CLI</dt>
+          <dt>{t("providerCli")}</dt>
           <dd className="font-mono-code">
-            {p.installed ? "已安装" : "未安装"} · {p.version ?? "版本未知"}
+            {p.installed ? t("installed") : t("notInstalled")} · {p.version ?? t("versionUnknown")}
           </dd>
-          <dt>认证</dt>
+          <dt>{t("auth")}</dt>
           <dd className="font-mono-code">{authSummary}</dd>
-          <dt>模型 / 模式</dt>
+          <dt>{t("modelsModes")}</dt>
           <dd className="font-mono-code">
-            {p.models.length} / {p.supportedRuntimeModes?.join(", ") || "未声明"}
+            {p.models.length} / {p.supportedRuntimeModes?.join(", ") || t("notDeclared")}
           </dd>
         </dl>
         {p.message ? <Banner tone={tone}>{p.message}</Banner> : null}
       </CardContent>
       <CardFooter>
-        最近检测{" "}
+        {t("lastChecked")}{" "}
         <time dateTime={p.checkedAt} title={p.checkedAt} className="font-mono-code">
-          {formatProviderCheckedAt(p.checkedAt)}
+          {formatProviderCheckedAt(p.checkedAt, i18n.language)}
         </time>
       </CardFooter>
     </Card>
   );
 }
 
-export function ProvidersView({ onSelect }: { onSelect: (id: string) => void }) {
+export function ProvidersView({ onSelect, renderError }: {
+  onSelect: (id: string) => void;
+  renderError: (error: unknown, action: "providerList" | "providerRefresh") => ReactNode;
+}) {
+  const { t } = useTranslation("workbench");
   const list = useQuery(providersQueryOptions());
   const { refresh, refreshErrorActive } = useRefreshProviders(list.dataUpdatedAt);
   const error = refreshErrorActive ? refresh.error : list.error;
 
   return (
-    <section aria-label="Provider 实例" className="space-y-3">
+    <section aria-label={t("providerInstances")} className="space-y-3">
       <header className="flex flex-wrap items-center gap-2">
-        <h2 id="provider-list-heading" tabIndex={-1} className="text-sm font-semibold">Provider 实例</h2>
+        <h2 id="provider-list-heading" tabIndex={-1} className="text-sm font-semibold">{t("providerInstances")}</h2>
         {list.data ? <span className="font-mono-code text-xs text-secondary">{list.data.providers.length}</span> : null}
         <Button
           className="ml-auto"
@@ -89,16 +95,16 @@ export function ProvidersView({ onSelect }: { onSelect: (id: string) => void }) 
           onClick={() => refresh.mutate()}
         >
           <RefreshCw aria-hidden="true" />
-          {refresh.isPending ? "正在检测…" : "重新检测"}
+          {refresh.isPending ? t("providerChecking") : t("providerRecheck")}
         </Button>
       </header>
       {error ? (
         <Banner role="alert" tone="danger">
-          {getApiErrorMessage(error, refreshErrorActive ? "重新检测失败" : "加载 Provider 状态失败")}
+          {renderError(error, refreshErrorActive ? "providerRefresh" : "providerList")}
         </Banner>
       ) : null}
-      {list.isPending ? <output className="text-xs text-secondary">正在加载实例…</output> : null}
-      {list.data?.providers.length === 0 ? <p className="text-xs text-secondary">暂无已注册的实例。</p> : null}
+      {list.isPending ? <output className="text-xs text-secondary">{t("instancesLoading")}</output> : null}
+      {list.data?.providers.length === 0 ? <p className="text-xs text-secondary">{t("noInstances")}</p> : null}
       <div className="grid max-w-full grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3">
         {list.data?.providers.map((provider) => (
           <ProviderCard key={provider.instanceId} provider={provider} onSelect={onSelect} />
