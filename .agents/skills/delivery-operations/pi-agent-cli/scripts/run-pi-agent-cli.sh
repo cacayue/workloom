@@ -41,7 +41,7 @@ require_approval=0
 pi_command="pi"
 native_args=()
 skill_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-role_reader="$skill_root/scripts/read-pi-role.py"
+role_reader="$skill_root/scripts/read-pi-role.mts"
 role_prompt_file=""
 source "$skill_root/scripts/pi-agent-cli-preflight.sh"
 
@@ -112,7 +112,7 @@ run_preflight
 if [[ "$role_label" != "none" ]]; then
   role_prompt_file="$(mktemp "${TMPDIR:-/tmp}/pi-agent-cli-role.XXXXXX")"
   chmod 600 "$role_prompt_file"
-  if ! "$role_reader" "$role_source" >"$role_prompt_file"; then
+  if ! node "$role_reader" "$role_source" >"$role_prompt_file"; then
     fail "Unable to load role: $role_source"
   fi
   native_args=(--append-system-prompt "$role_prompt_file" "${native_args[@]}")

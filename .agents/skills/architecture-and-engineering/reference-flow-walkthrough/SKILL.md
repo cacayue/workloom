@@ -133,7 +133,7 @@ thread-lifecycle.md
 上面 `<实际文件名>` 要替换成真实文件名（如 `startup-to-codex-turn-completion.md`），
 不是占位符本身。
 
-不要改动条目顶部的元信息。`check-index.py` 会校验
+不要改动条目顶部的元信息。`check-index.mts` 会校验
 `参考提交：` + 40 位十六进制，改坏了会直接失败。
 
 ### 8. 校验
@@ -141,19 +141,19 @@ thread-lifecycle.md
 从仓库根运行：
 
 ```bash
-python3 Reference/check-index.py --catalog
+node Reference/check-index.mts --catalog
 ```
 
 本地源码齐全时再跑严格模式：
 
 ```bash
-python3 Reference/check-index.py
+node Reference/check-index.mts
 ```
 
-再用 [校验锚点](scripts/verify-anchors.py) 扫一遍文档里的行号：
+再用 [校验锚点](scripts/verify-anchors.mts) 扫一遍文档里的行号：
 
 ```bash
-python3 <skill>/scripts/verify-anchors.py \
+node <skill>/scripts/verify-anchors.mts \
   Reference/catalog/<领域>/<项目>/<文件名>.md \
   --root Reference/<领域>/<项目> \
   --base apps/server/src
@@ -165,12 +165,12 @@ python3 <skill>/scripts/verify-anchors.py \
 改动脚本后跑一遍回归测试：
 
 ```bash
-python3 <skill>/scripts/test_verify_anchors.py
+node --test <skill>/scripts/verify-anchors.test.mts
 ```
 
 两点必须知道：
 
-- `check-index.py` 只检查 `catalog/**/README.md` 里的链接。**非 README 文档的链接不会自动校验**，要自己确认。
+- `check-index.mts` 只检查 `catalog/**/README.md` 里的链接。**非 README 文档的链接不会自动校验**，要自己确认。
 - 严格模式会报出「目录未登记」等问题。若这些在你改动前就存在，如实报告并说明与本次无关，不要顺手改索引。
 
 ## 判断准则
@@ -194,4 +194,4 @@ python3 <skill>/scripts/test_verify_anchors.py
 - [文档模板](references/doc-template.md)：11 节骨架与各节取舍。
 - [锚点规范](references/anchoring.md)：路径、行号、符号的写法与验证。
 - [实战示例](references/worked-example.md)：t3code 一次完整执行，含校验抓出的真实问题。
-- [校验脚本](scripts/verify-anchors.py)：批量检查文件存在、行号范围、符号吻合。
+- [校验脚本](scripts/verify-anchors.mts)：批量检查文件存在、行号范围、符号吻合。

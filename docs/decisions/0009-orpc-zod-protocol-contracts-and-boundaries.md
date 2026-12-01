@@ -3,7 +3,7 @@
 日期：2026-11-27。所属任务：[Issue #5](https://github.com/cacayue/workloom/issues/5)。
 状态：已接受的目标架构（规划落盘，代码按后续授权随 #5 分切片实施，见[实施计划](../plans/archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)）。
 
-本决定不推翻 [ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)（`host-state.db` / `knowledge-index.db` 物理双库、同步 Drizzle 仓储、纯 TS 领域用例与 Effect Layer 组合根均保持不变）。本决定修订（amends）[共享包纯 TS 化与反上游污染复盘](../lessons/engineering/2026-11-23-contracts-pure-ts-and-package-boundaries.md)、[共享包规则](../../packages/AGENTS.md)及门禁 `C7`（[check-repo-conventions.mjs](../../scripts/check-repo-conventions.mjs)）中关于 `packages/contracts`“零第三方运行时依赖”的约定：允许在**浏览器安全、无副作用、不依赖 Host 运行时框架**的前提下，使用 `zod` 与 `@orpc/contract` 表达真实跨进程线协议；同时严格保留反上游污染红线——严禁 `effect`、`@types/node`、服务端实现、UI 表单元数据或上游兼容胶水进入 `packages/contracts`。
+本决定不推翻 [ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)（`host-state.db` / `knowledge-index.db` 物理双库、同步 Drizzle 仓储、纯 TS 领域用例与 Effect Layer 组合根均保持不变）。本决定修订（amends）[共享包纯 TS 化与反上游污染复盘](../lessons/engineering/2026-11-23-contracts-pure-ts-and-package-boundaries.md)、[共享包规则](../../packages/AGENTS.md)及门禁 `C7`（[check-repo-conventions.mjs](../../scripts/check-repo-conventions.mts)）中关于 `packages/contracts`“零第三方运行时依赖”的约定：允许在**浏览器安全、无副作用、不依赖 Host 运行时框架**的前提下，使用 `zod` 与 `@orpc/contract` 表达真实跨进程线协议；同时严格保留反上游污染红线——严禁 `effect`、`@types/node`、服务端实现、UI 表单元数据或上游兼容胶水进入 `packages/contracts`。
 
 ## 决定与范围
 

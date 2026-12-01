@@ -14,5 +14,5 @@
 - 按领域登记参考项目。保留独立项目原路径。
 - 进入上游目录前读取项目自己的 `AGENTS.md`（若存在）。上游规则仅适用于该参考项目。第三方源码保持只读。
 - 可维护总索引、`catalog/` 和校验工具。新增、移动或移除登记项时同步总索引与 `catalog/`。
-- 从仓库根运行 `python3 Reference/check-index.py --catalog`。在主工作区本地源码齐全时，追加 `python3 Reference/check-index.py`。
+- 从仓库根运行 `node Reference/check-index.mts --catalog`。在主工作区本地源码齐全时，追加 `node Reference/check-index.mts`。
 - Git 忽略规则只控制跟踪范围，不授予删除本地资料的权限。

@@ -66,7 +66,7 @@ GitHub 仓库名称使用 `workloom`。
 在仓库根目录执行：
 
 ```bash
-python3 Reference/check-index.py --catalog
+node Reference/check-index.mts --catalog
 ```
 
 此命令检查参考目录，不验证 Workloom 产品功能。

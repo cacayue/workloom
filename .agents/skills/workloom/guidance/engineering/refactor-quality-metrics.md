@@ -28,7 +28,7 @@ pnpm metrics:mutate apps/server/src/runtime/run-executor.ts -- pnpm exec vitest 
 
 ## LCOV 覆盖率与默认参数
 
-- 封装脚本位于 [check-refactor-metrics.mjs](../../../../../scripts/check-refactor-metrics.mjs)，自动定位 `.local/ub-tools/.venv/bin/`（兼容 `.worktrees/` 主仓路径），并将 `.metrics/` 与 `mutator` 隔离副本重定向至临时目录，结束后自动清理。
+- 封装脚本位于 [check-refactor-metrics.mjs](../../../../../scripts/check-refactor-metrics.mts)，自动定位 `.local/ub-tools/.venv/bin/`（兼容 `.worktrees/` 主仓路径），并将 `.metrics/` 与 `mutator` 隔离副本重定向至临时目录，结束后自动清理。
 - 默认阈值：`metrics:crap` 默认 `--threshold 10`，`metrics:dry` 默认 `--threshold 0.8`。
 - 若仓库存在 `coverage/lcov.info`，脚本自动传 `--use-existing-coverage` 计算真实 CRAP 并按覆盖行筛变异点；未生成覆盖率时自动退回 `--no-coverage`（此时 `crapper` 仅评 `CC`）。
 - 需生成 LCOV 覆盖率时（前提已安装 `@vitest/coverage-v8`），运行 `pnpm exec vitest run --coverage --coverage.reporter=lcov <test-file>` 或传 `--coverage-command "<cmd>"`。

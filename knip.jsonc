@@ -9,10 +9,10 @@
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/*.mjs"
+        "scripts/*.mts"
       ],
       "project": [
-        "scripts/*.mjs"
+        "scripts/*.mts"
       ]
     },
     "apps/desktop": {

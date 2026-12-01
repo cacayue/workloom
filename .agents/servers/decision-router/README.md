@@ -8,6 +8,6 @@ Owner：Workloom 研发工具维护者（Issue #165）。需要 Linux x86-64、N
 
 `pnpm router start` 预热；评分也会自动启动。`pnpm router status` 或 GET http://127.0.0.1:18741/health 查看 PID、模型身份和已分配显存。WORKLOOM_ROUTER_PORT 可改端口。默认空闲 600 秒退出；启动时用 --idle-timeout 0 禁用。手动运行 `pnpm router stop` 会刷盘并释放显存。WORKLOOM_ROUTER=off 禁用客户端。
 
-从 scripts/workloom-router.mjs 导入 evaluateGroups(groups, {slot, model})；每个组提供 premise 和 hypotheses 字符串数组，合计 1–64 对。成功结果 groups 是同序的二维分数；ok:false 时使用调用方的离线路径。resolveSlotModel(slot, model) 返回配置与 identity。ensureServerReady({slot, model, idleTimeout}) 返回健康握手或降级原因。
+从 scripts/workloom-router.mts 导入 evaluateGroups(groups, {slot, model})；每个组提供 premise 和 hypotheses 字符串数组，合计 1–64 对。成功结果 groups 是同序的二维分数；ok:false 时使用调用方的离线路径。resolveSlotModel(slot, model) 返回配置与 identity。ensureServerReady({slot, model, idleTimeout}) 返回健康握手或降级原因。
 
 启动失败查看运行目录 stderr.log、backoff.json 和 nvidia-smi；解决依赖或显存问题后等待 30 秒至 10 分钟退避结束再试。未安装时先 setup。进程意外退出后下一次请求会重新探活；持锁 PID 失效且锁龄超过 20 秒才回收。缓存按模型身份隔离，停服后可删除对应 cache 文件重算。

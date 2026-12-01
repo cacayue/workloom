@@ -275,7 +275,7 @@
           ],
           "codeRefs": [
             {
-              "path": "scripts/flow-context.mjs",
+              "path": "scripts/flow-context.mts",
               "symbol": "resolveTrack"
             }
           ],
@@ -300,7 +300,7 @@
           ],
           "codeRefs": [
             {
-              "path": "scripts/flow-context.mjs",
+              "path": "scripts/flow-context.mts",
               "symbol": "buildTrackDecision"
             }
           ],
@@ -325,7 +325,7 @@
           ],
           "codeRefs": [
             {
-              "path": "scripts/delivery.mjs",
+              "path": "scripts/delivery.mts",
               "symbol": "resolveBranchPlan"
             }
           ],
@@ -350,11 +350,11 @@
           ],
           "codeRefs": [
             {
-              "path": "scripts/delivery.mjs",
+              "path": "scripts/delivery.mts",
               "symbol": "buildPrPayload"
             },
             {
-              "path": "scripts/delivery.mjs",
+              "path": "scripts/delivery.mts",
               "symbol": "evaluatePrMergeReadiness"
             }
           ],
@@ -379,7 +379,7 @@
           ],
           "codeRefs": [
             {
-              "path": "scripts/sync-progress.mjs",
+              "path": "scripts/sync-progress.mts",
               "symbol": "collectRoadmapDriftWarnings"
             }
           ],

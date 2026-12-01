@@ -165,9 +165,9 @@ run_preflight() {
   fi
 
   if [[ "$role_label" != "none" ]]; then
-    [[ -x "$role_reader" ]] || preflight_fail \
-      "BINARY_UNAVAILABLE" "Role reader is not executable: $role_reader"
-    if ! "$role_reader" "$role_source" >/dev/null; then
+    [[ -r "$role_reader" ]] || preflight_fail \
+      "BINARY_UNAVAILABLE" "Role reader is not readable: $role_reader"
+    if ! node "$role_reader" "$role_source" >/dev/null; then
       preflight_fail "INVALID_CONFIG" "Unable to load role: $role_source"
     fi
   fi

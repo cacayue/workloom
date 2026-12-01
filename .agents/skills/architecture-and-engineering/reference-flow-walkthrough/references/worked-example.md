@@ -74,8 +74,8 @@ grep -n 'const commitCommandEffect' apps/server/src/orchestration-v2/EventSink.t
 ### 8. 校验
 
 ```bash
-python3 Reference/check-index.py --catalog
-python3 .agents/skills/architecture-and-engineering/reference-flow-walkthrough/scripts/verify-anchors.py \
+node Reference/check-index.mts --catalog
+node .agents/skills/architecture-and-engineering/reference-flow-walkthrough/scripts/verify-anchors.mts \
   Reference/catalog/agent-runtimes/t3code/startup-to-codex-turn-completion.md \
   --root Reference/agent-runtimes/t3code \
   --base apps/server/src --base packages
