@@ -7,10 +7,12 @@ export function useThreadStream(id: string | undefined, active: boolean, refresh
   useEffect(() => {
     if (!id || !active || typeof EventSource === "undefined") return;
     const source = new EventSource(`/api/threads/${encodeURIComponent(id)}/stream`);
+    let disposed = false;
     let opened = false;
-    source.onopen = () => { if (opened) refresh(); opened = true; };
-    source.onerror = () => set(null);
+    source.onopen = () => { if (disposed) return; if (opened) refresh(); opened = true; };
+    source.onerror = () => { if (!disposed) set(null); };
     const receive = (frame: MessageEvent<string>) => {
+      if (disposed) return;
       let data: unknown;
       try { data = JSON.parse(frame.data); } catch { return; }
       const parsed = threadLiveStreamEventSchema.safeParse(data);
@@ -54,7 +56,7 @@ export function useThreadStream(id: string | undefined, active: boolean, refresh
       }
     };
     for (const type of ["live.snapshot", "live.phase", "live.request", "live.message", "live.tool_call", "live.reasoning", "live.notice", "live.terminal"]) source.addEventListener(type, receive);
-    return () => { source.close(); set(null); };
+    return () => { disposed = true; source.close(); set(null); };
   }, [id, active, refresh]);
   return { live: active && snapshot?.threadId === id ? snapshot : null, notices: recent && recent.id === id ? recent.notices : [] };
 }
