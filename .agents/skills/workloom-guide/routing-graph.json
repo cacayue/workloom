@@ -1,0 +1,111 @@
+{
+  "gates": {
+    "read_only": "用户只想听建议。",
+    "needs_issue": "用户想要改动项目中的内容。",
+    "test_auth": "用户要求写测试。",
+    "ui_signoff": "需要为新页面、面板、弹窗或布局重构取得设计签字。"
+  },
+  "lanes": {
+    "flow1": {
+      "rubric": "当前需要澄清需求或设计模块边界。",
+      "skills": {
+        "architect": {
+          "primary_path": ".agents/skills/architecture-and-engineering/architect/SKILL.md",
+          "rubric": "要设计接口。"
+        },
+        "grilling": {
+          "primary_path": ".agents/skills/thinking-and-planning/grilling/SKILL.md",
+          "rubric": "要追问需求。"
+        }
+      }
+    },
+    "flow2": {
+      "rubric": "把方案拆成可交付的垂直切片并梳理依赖。",
+      "skills": {
+        "to-tickets": {
+          "primary_path": ".agents/skills/thinking-and-planning/to-tickets/SKILL.md",
+          "rubric": "要拆分工单。"
+        }
+      }
+    },
+    "flow3": {
+      "rubric": "按已有计划实施或审查代码。",
+      "skills": {
+        "workloom-toolchain": {
+          "primary_path": ".agents/skills/workloom/workloom-toolchain/SKILL.md",
+          "rubric": "要调整工程依赖。"
+        },
+        "workloom-host": {
+          "primary_path": ".agents/skills/workloom/workloom-host/SKILL.md",
+          "rubric": "当前任务涉及宿主端协议。"
+        },
+        "workloom-frontend": {
+          "primary_path": ".agents/skills/workloom/workloom-frontend/SKILL.md",
+          "rubric": "要给页面接入业务数据。"
+        },
+        "code-review": {
+          "primary_path": ".agents/skills/quality-and-rigor/code-review/SKILL.md",
+          "rubric": "要检查代码缺陷。"
+        }
+      }
+    },
+    "flow4_verify": {
+      "rubric": "运行已有验证或核对实现与验收目标的差距。",
+      "skills": {
+        "review-goal-progress": {
+          "primary_path": ".agents/skills/quality-and-rigor/review-goal-progress/SKILL.md",
+          "rubric": "要核对目标完成情况。"
+        },
+        "workloom-build": {
+          "primary_path": ".agents/skills/workloom/workloom-build/SKILL.md",
+          "rubric": "用户要求执行已有的工程检查。"
+        },
+        "workloom-test": {
+          "primary_path": ".agents/skills/workloom/workloom-test/SKILL.md",
+          "rubric": "要编写测试。"
+        }
+      }
+    },
+    "ui_design": {
+      "rubric": "设计尚未签字的新页面或弹窗。",
+      "skills": {
+        "workloom-ui-design": {
+          "primary_path": ".agents/skills/workloom/workloom-ui-design/SKILL.md",
+          "rubric": "要设计界面。"
+        }
+      }
+    },
+    "side_ops": {
+      "rubric": "排查故障或准备交接。",
+      "skills": {
+        "diagnosing-bugs": {
+          "primary_path": ".agents/skills/quality-and-rigor/diagnosing-bugs/SKILL.md",
+          "rubric": "要查找故障原因。"
+        },
+        "development-handoff": {
+          "primary_path": ".agents/skills/delivery-operations/development-handoff/SKILL.md",
+          "rubric": "要准备交接。"
+        }
+      }
+    }
+  },
+  "orthogonal_addons": {
+    "visual-answer": {
+      "primary_path": ".agents/skills/thinking-and-planning/visual-answer/SKILL.md",
+      "rubric": "用图示表达结构或依赖关系。"
+    }
+  },
+  "next": {
+    "advance": [
+      "下一步操作已获明确授权，可以在本会话继续。"
+    ],
+    "gate_stop": [
+      "需要等待确认。",
+      "下一步尚未获得授权。",
+      "用户明确说明没有授权。"
+    ],
+    "session_switch": [
+      "需要结束本会话，交给新会话接手。"
+    ]
+  }
+}

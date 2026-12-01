@@ -30,6 +30,8 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 ## 4. 意图判定与 Skill 组合纪律
 
+可用 `pnpm router route "<用户请求摘要>"` 快筛。路由器只加速选路；仍须读取目标 `SKILL.md` 原文并核对人工授权。
+
 ### 问路 vs 干活
 - **复杂或含混任务**：开头用一句话复述本轮交付什么、做到哪就停。
 - **问路/选型**（“我该用哪几个 skill / 怎么走流程？”）→ 只给出推荐路径、先后顺序与首步建议，**不动手改文件**。
@@ -58,6 +60,8 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 > 长尾技能与完整登记表不在此重复列举，按需查 [核心白名单索引](../SKILLS_INDEX.md) 与 [全量活动目录](../CATALOG.md)。
 
 ## 6. 阶段收尾：下一步罗盘（Next-Step Compass）
+
+可用 `pnpm router next --stage <阶段> "<结论与授权状态>"` 复核收尾动作。建议不能替代人工授权；证据不足时停在当前边界。
 
 仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../PROGRESS.md)。
 
