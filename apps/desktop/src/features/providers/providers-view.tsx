@@ -31,7 +31,7 @@ function ProviderCard({ provider: p, onSelect }: { readonly provider: ServerProv
         <div className="min-w-0 flex-1">
           <CardTitle className="text-sm font-semibold">
             <Button
-              id={`provider-card-${p.instanceId}`}
+              data-i18n-preserve id={`provider-card-${p.instanceId}`}
               onClick={() => onSelect(p.instanceId)}
               className="h-auto justify-start px-0 text-left text-sm font-semibold text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
             >

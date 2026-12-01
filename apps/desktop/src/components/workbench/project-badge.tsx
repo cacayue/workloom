@@ -31,7 +31,7 @@ export function ProjectBadge({ projectId, name, compact = false }: {
     return <SquareDashed className="size-3.5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />;
   }
   return (
-    <span
+    <span data-i18n-preserve
       aria-hidden="true"
       className={cn(
         "inline-flex shrink-0 items-center justify-center font-mono-code font-bold tracking-tight",

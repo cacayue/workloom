@@ -86,10 +86,10 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
         <span className={cn("flex w-full items-center gap-1.5 text-[11.5px]/4 text-secondary", !draft.pending && "pr-5")}>
           <SquarePen className="size-3 shrink-0 text-amber" strokeWidth={1.8} aria-hidden="true" />
           {projectId && <ProjectBadge projectId={projectId} name={project} compact />}
-          <span className="min-w-0 truncate text-secondary">{project}</span>
+          <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>
           {draft.pending && <span className="shrink-0 text-[10.5px] text-amber">{t("pending")}</span>}
         </span>
-        <span className="truncate text-[13px]/4.5 font-medium text-primary">
+        <span data-i18n-preserve className="truncate text-[13px]/4.5 font-medium text-primary">
           {title}
         </span>
       </button>
@@ -145,7 +145,7 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
       >
         <span className="flex w-full items-center gap-2">
           {pinned && <Pin className="size-3 shrink-0 text-muted" aria-hidden="true" />}
-          <span className={cn("relative min-w-0 flex-1 truncate text-[12.5px]/4.5 font-medium", !active && (kind === "running" || kind === "queued") ? "text-secondary" : "text-primary")}>
+          <span data-i18n-preserve className={cn("relative min-w-0 flex-1 truncate text-[12.5px]/4.5 font-medium", !active && (kind === "running" || kind === "queued") ? "text-secondary" : "text-primary")}>
             {!active && kind === "running" && <Shimmer title={title} />}
             {title}
           </span>
@@ -153,13 +153,13 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
         </span>
         <span className="flex w-full min-w-0 items-center justify-between gap-2 text-[11px]/4 text-muted">
           {pinned && <ProjectBadge projectId={thread.projectId} name={project} compact />}
-          <span className="min-w-0 flex-1 truncate font-mono-code text-[10.5px]/4" title={contextLabel}>
+          <span data-i18n-preserve className="min-w-0 flex-1 truncate font-mono-code text-[10.5px]/4" title={contextLabel}>
             {contextLabel}
           </span>
           {provider && (
             <span className="inline-flex max-w-[42%] shrink-0 items-center gap-1 text-[10.5px]/4 text-muted" title={t("providerLabel", { provider })}>
               <Terminal className="size-2.5 shrink-0" aria-hidden="true" />
-              <span className="truncate font-mono-code">{provider}</span>
+              <span data-i18n-preserve className="truncate font-mono-code">{provider}</span>
             </span>
           )}
         </span>
@@ -207,7 +207,7 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
         onClick={onOpen}
         className="flex h-8 w-full items-center gap-1.5 rounded-sm px-2 pr-7 text-left text-xs text-secondary transition-colors hover:bg-hover aria-[current=true]:bg-active"
       >
-        <span className="min-w-0 flex-1 truncate text-[12px] text-primary">{title}</span>
+        <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[12px] text-primary">{title}</span>
         {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}
         <time
           dateTime={thread.updatedAt}

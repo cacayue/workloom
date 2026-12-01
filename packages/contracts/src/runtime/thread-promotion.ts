@@ -1,0 +1,17 @@
+import type { LaunchThreadBody, LaunchThreadResult } from "./thread-contract.ts";
+
+export function matchesLaunchReceipt(pending: Pick<LaunchThreadBody, "commandId" | "threadId">, result: Extract<LaunchThreadResult, { kind: "accepted" }>) {
+  const { receipt, thread } = result;
+  return receipt.scope === "local" && receipt.commandId === pending.commandId &&
+    receipt.threadId === pending.threadId && thread.id === pending.threadId;
+}
+
+// Both collisions invalidate the reservation. An uncertain delivery must replay the original payload.
+export function launchRecovery(failure: { kind: "commandConflict" } | { kind: "error"; code: string | undefined }) {
+  if (failure.kind === "commandConflict" || failure.code === "Thread:AlreadyExists") return "replaceReservation";
+  switch (failure.code) {
+    case "Http:InvalidInput": case "Http:ForbiddenCrossSite": case "Runtime:PolicyNotAllowed":
+    case "Runtime:ModelUnavailable": case "Runtime:WorktreeUnavailable": return "edit";
+    default: return "retryOriginal";
+  }
+}

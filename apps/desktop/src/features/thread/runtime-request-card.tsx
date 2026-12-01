@@ -55,7 +55,7 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
       <legend className="font-medium">{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
       <p>{t("pendingRequestHint")}</p>
       {request.kind === "approval" ? <>
-        <p className="whitespace-pre-wrap">{request.prompt}</p>
+        <p data-i18n-preserve className="whitespace-pre-wrap">{request.prompt}</p>
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
           <Button key={decision} variant="outline" onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}</Button>)}</div>
       </> : <>
@@ -63,12 +63,12 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
         {questions.map(q => {
           const draft = drafts.get(q.id) ?? emptyDraft;
           return <fieldset key={q.id} className="min-w-0 space-y-2">
-            <legend>{q.header && <span className="block text-xs font-medium text-secondary">{q.header}</span>}{q.prompt}</legend>
+            <legend data-i18n-preserve>{q.header && <span className="block text-xs font-medium text-secondary">{q.header}</span>}{q.prompt}</legend>
             {q.options?.map((option, index) => <Button key={option.id} onKeyDown={handleShortcut}
               aria-pressed={draft.selected.includes(option.id)} variant={draft.selected.includes(option.id) ? "ink" : "outline"}
               className="h-auto w-full justify-start whitespace-normal py-2 text-left" onClick={() => choose(q, option.id)}>
               {index < 9 && <span aria-hidden="true">{index + 1}.</span>}
-              <span>{option.label}{option.description && <span className="block font-normal">{option.description}</span>}</span>
+              <span data-i18n-preserve>{option.label}{option.description && <span className="block font-normal">{option.description}</span>}</span>
             </Button>)}
             {!!q.options?.length && q.allowCustomInput && <Button variant="outline" onKeyDown={handleShortcut} aria-pressed={draft.custom}
               onClick={() => update(q.id, { custom: !draft.custom, ...(!q.multiSelect && { selected: [] }) })}>{t("customAnswer")}</Button>}

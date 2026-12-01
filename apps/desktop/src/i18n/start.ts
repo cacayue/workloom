@@ -5,7 +5,7 @@ import { isPreference, resolveUiLocale } from "./locale";
 import { resources } from "./resources";
 
 const key = "workloom:locale-preference";
-const i18n = createInstance();
+export const i18n = createInstance();
 
 export async function initializeLocale() {
   try {
