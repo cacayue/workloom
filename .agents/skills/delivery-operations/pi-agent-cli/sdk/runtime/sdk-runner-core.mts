@@ -1,21 +1,21 @@
 /**
  * Pi SDK coordinator: orchestrates validate -> preflight -> round ->
  * result-only recovery -> normalized envelope. Session/credential/context
- * details live in pi-session-adapter.mjs and sdk-round-runner.mjs; the result
- * contract lives in result-contract.mjs.
+ * details live in pi-session-adapter.mts and sdk-round-runner.mts; the result
+ * contract lives in result-contract.mts.
  */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { createEventWriter, restrictFileAccess, sanitize, writeJsonAtomically } from "./event-sink.mjs";
-import { validateTaskConfig, createSessionManager } from "./pi-session-adapter.mjs";
-import { runSdkRound } from "./sdk-round-runner.mjs";
-import { piFailureEnvelope } from "./pi-result-adapter.mjs";
+import { createEventWriter, restrictFileAccess, sanitize, writeJsonAtomically } from "./event-sink.mts";
+import { validateTaskConfig, createSessionManager } from "./pi-session-adapter.mts";
+import { runSdkRound } from "./sdk-round-runner.mts";
+import { piFailureEnvelope } from "./pi-result-adapter.mts";
 
 const RESULT_RECOVERY_MESSAGE =
   "Immediately call submit_pi_agent_task_result based on the already completed work. Do not read, edit, or run anything else.";
 
-function failedResult(message) {
+function failedResult(message: string) {
   return {
     status: "FAILED_CLOSED",
     summary: sanitize(message),
@@ -27,18 +27,18 @@ function failedResult(message) {
 }
 
 /** Keep raw, resumable model context local to the current OS user on POSIX hosts. */
-export async function restrictSessionAccess(sessionDirectory, sessionPath) {
+export async function restrictSessionAccess(sessionDirectory: string, sessionPath: string) {
   await restrictFileAccess(sessionDirectory, 0o700);
   await restrictFileAccess(sessionPath, 0o600);
 }
 
-export async function restrictExistingSessionAccess(sessionDirectory, sessionPath) {
+export async function restrictExistingSessionAccess(sessionDirectory: string, sessionPath: string) {
   await restrictFileAccess(sessionDirectory, 0o700);
   await restrictFileAccess(sessionPath, 0o600);
 }
 
 /** Run a bounded Pi SDK task from already parsed JSON configuration. */
-export async function runPiAgentSdk(rawConfig) {
+export async function runPiAgentSdk(rawConfig: Parameters<typeof validateTaskConfig>[0]) {
   const config = await validateTaskConfig(rawConfig);
   await mkdir(config.sessionDirectory, { recursive: true });
   await restrictExistingSessionAccess(config.sessionDirectory, config.sessionPath);
@@ -46,7 +46,7 @@ export async function runPiAgentSdk(rawConfig) {
   await writeFile(config.eventsPath, "", "utf8");
 
   const events = createEventWriter(config.eventsPath);
-  let submittedResult;
+  const submission: {result?: Record<string, unknown>} = {};
   let session;
   const startedAt = new Date().toISOString();
 
@@ -56,12 +56,12 @@ export async function runPiAgentSdk(rawConfig) {
 
     const { SettingsManager } = await import("@earendil-works/pi-coding-agent");
     const globalSettings = SettingsManager.create(config.cwd, undefined, { projectTrusted: false });
-    const { createIsolatedSettings } = await import("./pi-session-adapter.mjs");
+    const { createIsolatedSettings } = await import("./pi-session-adapter.mts");
     const settingsManager = createIsolatedSettings(globalSettings, {
       compactionEnabled: config.compaction.enabled,
       contextWindowSize: config.compaction.contextWindowSize,
     });
-    const { runPreflight } = await import("./pi-session-adapter.mjs");
+    const { runPreflight } = await import("./pi-session-adapter.mts");
     const preflight = await runPreflight(config, settingsManager);
     await writeJsonAtomically(config.resultPath.replace(/result\.json$/, "preflight.json"), preflight);
     await events.write("READY", { runId: config.runId, attempt: config.attempt, model: preflight.model, authType: preflight.authType });
@@ -72,7 +72,7 @@ export async function runPiAgentSdk(rawConfig) {
       startedAt,
       preflight,
       onResult: async (result) => {
-        submittedResult = result;
+        submission.result = result;
         await events.write("RESULT_RECEIVED", { status: result.status, nextAction: result.nextAction });
       },
     });
@@ -80,7 +80,7 @@ export async function runPiAgentSdk(rawConfig) {
 
     // One result-only recovery round on the same session when the first round
     // finished normally without submitting a result.
-    if (!submittedResult) {
+    if (!submission.result) {
       await events.write("RESULT_MISSING", { runId: config.runId, attempt: config.attempt, recovery: true });
       const recoveryPath = `${config.resultPath}.recovery.json`;
       const recoveryConfig = { ...config, resultPath: recoveryPath };
@@ -88,14 +88,14 @@ export async function runPiAgentSdk(rawConfig) {
         startedAt,
         recovery: true,
         onResult: async (result) => {
-          submittedResult = result;
+          submission.result = result;
           await events.write("RESULT_RECEIVED", { status: result.status, nextAction: result.nextAction, recovery: true });
         },
       });
       session = recoveryRound.session;
     }
 
-    if (!submittedResult) {
+    if (!submission.result) {
       await saveLastAssistantArtifact(session, config);
       const failure = piFailureEnvelope({
         runId: config.runId,
@@ -112,15 +112,15 @@ export async function runPiAgentSdk(rawConfig) {
       return failure;
     }
 
-    await events.write("VERIFY_PENDING", { status: submittedResult.status, nextAction: submittedResult.nextAction });
-    await events.write("CLOSED", { status: submittedResult.status });
+    await events.write("VERIFY_PENDING", { status: submission.result.status, nextAction: submission.result.nextAction });
+    await events.write("CLOSED", { status: submission.result.status });
     await events.flush();
-    return submittedResult;
+    return submission.result;
   } catch (error) {
     if (session?.sessionFile) {
       await restrictExistingSessionAccess(config.sessionDirectory, session.sessionFile);
     }
-    const failureCode = error?.failureCode ?? "PROCESS_EXITED";
+    const failureCode = (error as {failureCode?: string} | null)?.failureCode ?? "PROCESS_EXITED";
     const failure = piFailureEnvelope({
       runId: config.runId,
       attempt: config.attempt,
@@ -139,10 +139,10 @@ export async function runPiAgentSdk(rawConfig) {
   }
 }
 
-async function saveLastAssistantArtifact(session, config) {
+async function saveLastAssistantArtifact(session: any, config: Awaited<ReturnType<typeof validateTaskConfig>>) {
   try {
     const entries = typeof session?.getEntries === "function" ? await session.getEntries() : [];
-    const assistantEntries = entries.filter((entry) => entry?.message?.role === "assistant" && typeof entry.message.content === "string");
+    const assistantEntries = entries.filter((entry: {message?: {role?: string; content?: unknown}}) => entry?.message?.role === "assistant" && typeof entry.message.content === "string");
     const last = assistantEntries.at(-1);
     if (last) {
       await writeJsonAtomically(config.resultPath.replace(/result\.json(\.recovery\.json)?$/, "last-assistant.json"), {

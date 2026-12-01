@@ -5,7 +5,7 @@ export const REDACTED = "[REDACTED]";
 
 const SECRET_KEY_PATTERN = /(api[-_ ]?key|authorization|token|secret|password|cookie)/i;
 
-export function sanitize(value, seen = new WeakSet()) {
+export function sanitize(value: unknown, seen = new WeakSet<object>()): unknown {
   if (typeof value === "string") {
     return value
       .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 " + REDACTED)
@@ -26,7 +26,7 @@ export function sanitize(value, seen = new WeakSet()) {
       return "[CIRCULAR]";
     }
     seen.add(value);
-    const output = {};
+    const output: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
       output[key] = SECRET_KEY_PATTERN.test(key) ? REDACTED : sanitize(entry, seen);
     }
@@ -35,7 +35,7 @@ export function sanitize(value, seen = new WeakSet()) {
   return String(value);
 }
 
-export async function writeJsonAtomically(path, value) {
+export async function writeJsonAtomically(path: string, value: unknown) {
   await mkdir(dirname(path), { recursive: true });
   const temporaryPath = `${path}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(temporaryPath, `${JSON.stringify(sanitize(value), null, 2)}\n`, "utf8");
@@ -43,10 +43,10 @@ export async function writeJsonAtomically(path, value) {
 }
 
 /** JSONL lifecycle event writer: TASK_ACCEPTED -> ... -> VERIFY_PENDING/CLOSED. */
-export function createEventWriter(eventsPath) {
+export function createEventWriter(eventsPath: string) {
   let writes = Promise.resolve();
   return {
-    write(type, data = {}) {
+    write(type: string, data: unknown = {}) {
       const event = JSON.stringify(sanitize({ at: new Date().toISOString(), type, data })) + "\n";
       writes = writes.then(() => appendFile(eventsPath, event, "utf8"));
       return writes;
@@ -58,14 +58,14 @@ export function createEventWriter(eventsPath) {
 }
 
 /** Restrict raw session artifacts to the current OS user on POSIX hosts. */
-export async function restrictFileAccess(path, mode) {
+export async function restrictFileAccess(path: string, mode: number) {
   if (process.platform === "win32") {
     return;
   }
   try {
     await chmod(path, mode);
   } catch (error) {
-    if (error?.code !== "ENOENT") {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
       throw error;
     }
   }

@@ -1,7 +1,8 @@
+
 import { Type } from "typebox";
 
-import { SCHEMA_VERSION, validateResultEnvelope } from "./result-contract.mjs";
-import { sanitize, writeJsonAtomically } from "./event-sink.mjs";
+import { SCHEMA_VERSION, validateResultEnvelope } from "./result-contract.mts";
+import { sanitize, writeJsonAtomically } from "./event-sink.mts";
 
 export const RESULT_TOOL_NAME = "submit_pi_agent_task_result";
 
@@ -35,7 +36,7 @@ const taskResultSchema = Type.Object({
  * identity fields (schemaVersion, runId, attempt, adapter, role, timing) are
  * filled by the adapter so the envelope always satisfies the shared contract.
  */
-export function defineTaskResultTool(resultPath, onSubmit = () => {}, options = {}) {
+export function defineTaskResultTool(resultPath: string, onSubmit: (result: ReturnType<typeof validateResultEnvelope>) => void = () => {}, options: {promptGuidelines?: string[]; runIdentity?: {runId?: string; startedAt?: string; attempt?: number}} = {}) {
   let submitted = false;
   const runIdentity = options.runIdentity ?? {};
   return {
@@ -49,8 +50,8 @@ export function defineTaskResultTool(resultPath, onSubmit = () => {}, options = 
       "Report only commands that actually ran and their observed exit codes.",
     ],
     parameters: taskResultSchema,
-    executionMode: "sequential",
-    async execute(_toolCallId, params) {
+    executionMode: "sequential" as const,
+    async execute(_toolCallId: string, params: {status: string; summary: string; changedFiles: string[]; noChangeReason?: string; commands: {command: string; exitCode: number; purpose: string}[]; evidenceRefs: string[]; limitations?: string[]; nextAction: string; nextPrompt?: string}) {
       if (submitted) {
         throw new Error("submit_pi_agent_task_result may be called only once");
       }
@@ -82,7 +83,7 @@ export function defineTaskResultTool(resultPath, onSubmit = () => {}, options = 
       await writeJsonAtomically(resultPath, envelope);
       await onSubmit(envelope);
       return {
-        content: [{ type: "text", text: "Task result saved. End the task now." }],
+        content: [{ type: "text" as const, text: "Task result saved. End the task now." }],
         details: sanitize(envelope),
         terminate: true,
       };

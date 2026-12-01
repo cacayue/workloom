@@ -20,7 +20,7 @@ import {
 const BOUNDARY_ERROR_PREFIX = "SCOPE_VIOLATION:";
 
 /** Platform-safe containment check on already-resolved absolute paths. */
-export function isInsideRoot(absolutePath, root) {
+export function isInsideRoot(absolutePath: string, root: string) {
   const resolvedPath = resolve(absolutePath);
   const resolvedRoot = resolve(root);
   if (process.platform === "win32") {
@@ -33,7 +33,7 @@ export function isInsideRoot(absolutePath, root) {
 }
 
 /** Resolve a model-supplied path against the session cwd. */
-function resolveToolPath(rawPath, cwd) {
+function resolveToolPath(rawPath: string, cwd: string) {
   if (!isAbsolute(rawPath)) {
     return resolve(cwd, rawPath);
   }
@@ -41,7 +41,7 @@ function resolveToolPath(rawPath, cwd) {
 }
 
 /** Guard: path must stay inside the worktree and one of the allowed roots. */
-function checkBoundary(rawPath, cwd, allowedRoots, toolName) {
+function checkBoundary(rawPath: string, cwd: string, allowedRoots: string[], toolName: string) {
   const absolutePath = resolveToolPath(rawPath, cwd);
   if (!isInsideRoot(absolutePath, cwd)) {
     throw new Error(`${BOUNDARY_ERROR_PREFIX} ${toolName} path escapes the worktree: ${rawPath}`);
@@ -56,13 +56,13 @@ function checkBoundary(rawPath, cwd, allowedRoots, toolName) {
 }
 
 /** Artifact paths (.local/runs/pi-agent/<runId>/...) stay writable regardless of allowed roots. */
-function isArtifactPath(absolutePath, cwd, runId) {
+function isArtifactPath(absolutePath: string, cwd: string, runId: string) {
   if (!runId) return false;
   const artifactRoot = resolve(cwd, ".local", "runs", "pi-agent", runId);
   return isInsideRoot(absolutePath, artifactRoot);
 }
 
-function boundaryCheck(rawPath, cwd, allowedRoots, runId, toolName) {
+function boundaryCheck(rawPath: string, cwd: string, allowedRoots: string[], runId: string, toolName: string) {
   if (isArtifactPath(resolveToolPath(rawPath, cwd), cwd, runId)) {
     return resolveToolPath(rawPath, cwd);
   }
@@ -80,7 +80,7 @@ const SHELL_FILE_TARGET_PATTERN =
 const SHELL_REDIRECT_PATTERN = /(?:>>?|<<?)\s*([^\s;&|<>`]+)/g;
 const ABSOLUTE_PATH_TOKEN = /(?:\/[A-Za-z0-9._~-]+)+|(?:[A-Za-z]:\\[^\s;&|<>`]+)/g;
 
-function extractCommandFilePaths(command) {
+function extractCommandFilePaths(command: string) {
   const paths = [];
   for (const match of command.matchAll(SHELL_FILE_TARGET_PATTERN)) {
     const segment = match[3] ?? "";
@@ -91,12 +91,12 @@ function extractCommandFilePaths(command) {
   // Redirect targets are implicit file writes/truncations; check them
   // wherever they appear in the command line.
   for (const match of command.matchAll(SHELL_REDIRECT_PATTERN)) {
-    paths.push(match[1]);
+    paths.push(match[1]!);
   }
   return paths;
 }
 
-export function checkShellCommandBoundary(command, cwd, allowedRoots, runId) {
+export function checkShellCommandBoundary(command: string, cwd: string, allowedRoots: string[], runId: string) {
   const targets = extractCommandFilePaths(command);
   for (const rawPath of targets) {
     try {
@@ -111,7 +111,7 @@ export function checkShellCommandBoundary(command, cwd, allowedRoots, runId) {
  * Build the boundary-enforced base tools. write/edit/read get operations
  * guards; bash gets a spawnHook that inspects the command for file targets.
  */
-export function createBoundaryEnforcedBaseTools(config) {
+export function createBoundaryEnforcedBaseTools(config: { cwd: string; runId: string; allowedPaths: string[] }) {
   const { cwd, allowedPaths, runId } = config;
   const allowedRoots = allowedPaths.map((path) => resolve(path));
 
@@ -152,13 +152,6 @@ export function createBoundaryEnforcedBaseTools(config) {
       async readFile(absolutePath) {
         boundaryCheck(absolutePath, cwd, allowedRoots, runId, "read");
         return fsReadFile(absolutePath);
-      },
-      async readRange(absolutePath, offset, limit) {
-        boundaryCheck(absolutePath, cwd, allowedRoots, runId, "read");
-        const content = await fsReadFile(absolutePath, "utf8");
-        const lines = content.split("\n");
-        const slice = lines.slice(offset - 1, offset - 1 + (limit ?? lines.length));
-        return { content: slice.join("\n"), truncated: false };
       },
       async access(absolutePath) {
         boundaryCheck(absolutePath, cwd, allowedRoots, runId, "read");

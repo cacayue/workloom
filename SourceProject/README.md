@@ -24,7 +24,7 @@
 ## 检查
 
 ```bash
-python3 Reference/check-index.py --catalog
+node Reference/check-index.mts --catalog
 python3 -m unittest discover -s Reference -p 'test_*.py' -v
 node --test SourceProject/tooling/repo/scripts/skills/validate-skills.test.cjs
 ```

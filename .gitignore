@@ -2,8 +2,8 @@
 /Reference/*
 !/Reference/README.md
 !/Reference/AGENTS.md
-!/Reference/check-index.py
-!/Reference/test_check_index.py
+!/Reference/check-index.mts
+!/Reference/check-index.test.mts
 !/Reference/catalog/
 !/Reference/Yjs/
 /Reference/Yjs/*

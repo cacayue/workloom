@@ -12,10 +12,10 @@ import {
   resolveModel,
   resolveSessionPath,
   validateConfig,
-} from "./pi-session-adapter.mjs";
-import { createTaskResultTool, validatePiResult } from "./pi-result-adapter.mjs";
-import { checkShellCommandBoundary, createBoundaryEnforcedBaseTools, isInsideRoot } from "./pi-boundary.mjs";
-import { createEventWriter, sanitize, writeJsonAtomically } from "./event-sink.mjs";
+} from "./pi-session-adapter.mts";
+import { createTaskResultTool, validatePiResult } from "./pi-result-adapter.mts";
+import { checkShellCommandBoundary, createBoundaryEnforcedBaseTools, isInsideRoot } from "./pi-boundary.mts";
+import { createEventWriter, sanitize, writeJsonAtomically } from "./event-sink.mts";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
 function validResult(overrides = {}) {
@@ -101,7 +101,7 @@ test("preflightModelAccess reports sanitized auth metadata without reading crede
 
 test("resolveModel uses the configured default only when no override is supplied", () => {
   const model = { provider: { id: "deepseek" }, id: "deepseek-flash" };
-  const runtime = { getModel: (provider, id) => provider === "deepseek" && id === "deepseek-flash" ? model : undefined };
+  const runtime = { getModel: (provider: string, id: string) => provider === "deepseek" && id === "deepseek-flash" ? model : undefined };
   const settings = { getDefaultProvider: () => "deepseek", getDefaultModel: () => "deepseek-flash" };
 
   assert.equal(resolveModel(runtime, undefined, settings), model);
@@ -162,7 +162,7 @@ test("result tool rejects scope-invalid or state-invalid submissions", async () 
 
 test("validatePiResult enforces the Pi adapter invariants", () => {
   assert.doesNotThrow(() => validatePiResult(validResult()));
-  assert.throws(() => validatePiResult(validResult({ changedFiles: ["src/x.mjs"], noChangeReason: "done" })), /cannot combine/);
+  assert.throws(() => validatePiResult(validResult({ changedFiles: ["src/x.mts"], noChangeReason: "done" })), /cannot combine/);
   assert.doesNotThrow(() => validatePiResult(validResult({
     changedFiles: [],
     noChangeReason: "already satisfied; focused command passed",
@@ -197,7 +197,7 @@ test("continuation resolves Pi's generated session filename and keeps it user-pr
   const config = { continueRun: true, sessionDirectory, sessionPath: join(sessionDirectory, "ignored.jsonl") };
 
   assert.equal(await resolveSessionPath(config), sessionPath);
-  const { restrictFileAccess } = await import("./event-sink.mjs");
+  const { restrictFileAccess } = await import("./event-sink.mts");
   await restrictFileAccess(sessionDirectory, 0o700);
   await restrictFileAccess(sessionPath, 0o600);
   if (process.platform !== "win32") {
@@ -212,7 +212,7 @@ test("new sessions permit Pi to create the JSONL after session setup", async () 
   const sessionPath = join(sessionDirectory, "future.jsonl");
   await mkdir(sessionDirectory, { recursive: true });
 
-  const { restrictFileAccess } = await import("./event-sink.mjs");
+  const { restrictFileAccess } = await import("./event-sink.mts");
   await restrictFileAccess(sessionDirectory, 0o700);
   await restrictFileAccess(sessionPath, 0o600);
   if (process.platform !== "win32") {
@@ -275,6 +275,8 @@ test("boundary tools reject out-of-bounds writes and shell file targets at execu
   const worktree = await mkdtemp(join(tmpdir(), "pi-boundary-"));
   const allowedDir = join(worktree, "src");
   await mkdir(allowedDir, { recursive: true });
+  // The isolated built-in tools run without a live extension session.
+  const standalone = [undefined, undefined, undefined!] as const;
   const tools = createBoundaryEnforcedBaseTools({
     cwd: worktree,
     allowedPaths: [allowedDir],
@@ -282,49 +284,49 @@ test("boundary tools reject out-of-bounds writes and shell file targets at execu
   });
 
   // write: inside passes, outside and traversal rejected before side effect.
-  await tools.write.execute("c1", { path: join(allowedDir, "ok.txt"), content: "x" });
+  await tools.write.execute("c1", { path: join(allowedDir, "ok.txt"), content: "x" }, ...standalone);
   await assert.rejects(
-    () => tools.write.execute("c2", { path: join(worktree, "outside.txt"), content: "x" }),
+    () => tools.write.execute("c2", { path: join(worktree, "outside.txt"), content: "x" }, ...standalone),
     /SCOPE_VIOLATION: write path is outside the allowed paths/,
   );
   await assert.rejects(
-    () => tools.write.execute("c3", { path: "/etc/pi-escape.txt", content: "x" }),
+    () => tools.write.execute("c3", { path: "/etc/pi-escape.txt", content: "x" }, ...standalone),
     /SCOPE_VIOLATION: write path escapes the worktree/,
   );
   await assert.rejects(
-    () => tools.write.execute("c4", { path: "../escape.txt", content: "x" }),
+    () => tools.write.execute("c4", { path: "../escape.txt", content: "x" }, ...standalone),
     /SCOPE_VIOLATION/,
   );
 
   // edit: same containment.
   await assert.rejects(
-    () => tools.edit.execute("c5", { path: join(worktree, "outside.txt"), edits: [{ oldText: "a", newText: "b" }] }),
+    () => tools.edit.execute("c5", { path: join(worktree, "outside.txt"), edits: [{ oldText: "a", newText: "b" }] }, ...standalone),
     /SCOPE_VIOLATION/,
   );
 
   // read: outside the allowed roots is rejected.
   await assert.rejects(
-    () => tools.read.execute("c6", { path: join(worktree, "outside.txt") }),
+    () => tools.read.execute("c6", { path: join(worktree, "outside.txt") }, ...standalone),
     /SCOPE_VIOLATION: read path is outside the allowed paths/,
   );
 
   // bash: absolute redirect outside allowed roots rejected before spawn.
   await assert.rejects(
-    () => tools.bash.execute("c7", { command: `echo hi > ${join(worktree, "outside.txt")}` }),
+    () => tools.bash.execute("c7", { command: `echo hi > ${join(worktree, "outside.txt")}` }, ...standalone),
     /SCOPE_VIOLATION: bash path is outside the allowed paths/,
   );
   await assert.rejects(
-    () => tools.bash.execute("c8", { command: "cat /etc/passwd" }),
+    () => tools.bash.execute("c8", { command: "cat /etc/passwd" }, ...standalone),
     /SCOPE_VIOLATION: bash path escapes the worktree/,
   );
   // Allowed redirect passes.
-  await tools.bash.execute("c9", { command: `echo hi > ${join(allowedDir, "rel.txt")}` });
+  await tools.bash.execute("c9", { command: `echo hi > ${join(allowedDir, "rel.txt")}` }, ...standalone);
   // Non-file commands pass.
-  await tools.bash.execute("c10", { command: "echo hello" });
+  await tools.bash.execute("c10", { command: "echo hello" }, ...standalone);
 
   // Run artifact paths stay writable even outside allowed roots.
   const artifactPath = join(worktree, ".local", "runs", "pi-agent", "run-b", "events.jsonl");
-  await tools.write.execute("c11", { path: artifactPath, content: "e" });
+  await tools.write.execute("c11", { path: artifactPath, content: "e" }, ...standalone);
 });
 
 test("checkShellCommandBoundary scans redirect targets and explicit commands", () => {

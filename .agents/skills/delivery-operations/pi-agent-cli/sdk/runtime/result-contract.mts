@@ -47,7 +47,7 @@ export const STATUS_ROUTES = Object.freeze({
  * @param {unknown} value
  * @returns {value is Record<string, unknown>}
  */
-function isPlainObject(value) {
+function isPlainObject(value: unknown): value is Record<string, any> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -55,23 +55,23 @@ function isPlainObject(value) {
  * @param {unknown} value
  * @returns {value is string}
  */
-function isRequiredString(value) {
+function isRequiredString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
 /** @param {string} message - never returns */
-function invalid(message) {
+function invalid(message: string): never {
   throw new Error(`Invalid ResultEnvelope: ${message}`);
 }
 
 /** Validate a repository-relative POSIX path; artifact refs may use `.local/**`. */
-export function isRepositoryRelativePosixPath(value) {
+export function isRepositoryRelativePosixPath(value: unknown) {
   if (!isRequiredString(value) || value.includes("\\") || value.startsWith("/")) return false;
   const segments = value.split("/");
   return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
-function assertRepoRelativePaths(value, field) {
+function assertRepoRelativePaths(value: unknown, field: string) {
   if (!Array.isArray(value)) invalid(`${field} must be an array`);
   for (const entry of value) {
     if (!isRepositoryRelativePosixPath(entry)) {
@@ -80,7 +80,7 @@ function assertRepoRelativePaths(value, field) {
   }
 }
 
-function assertTiming(timing) {
+function assertTiming(timing: unknown) {
   if (!isPlainObject(timing)) invalid("timing must be an object");
   for (const field of ["startedAt", "finishedAt", "durationMs"]) {
     if (!(field in timing)) invalid(`timing is missing '${field}'`);
@@ -99,7 +99,7 @@ function assertTiming(timing) {
   if (finished < started) invalid("timing.finishedAt precedes timing.startedAt");
 }
 
-function assertCommands(commands) {
+function assertCommands(commands: unknown) {
   if (!Array.isArray(commands)) invalid("commands must be an array");
   for (const command of commands) {
     if (!isPlainObject(command)) invalid("commands entries must be objects");
@@ -114,7 +114,7 @@ function assertCommands(commands) {
   }
 }
 
-function assertFindings(findings) {
+function assertFindings(findings: unknown) {
   if (!Array.isArray(findings)) invalid("findings must be an array");
   for (const finding of findings) {
     if (!isPlainObject(finding)) invalid("findings entries must be objects");
@@ -125,7 +125,7 @@ function assertFindings(findings) {
   }
 }
 
-function assertAdapterInvariants(envelope, adapter) {
+function assertAdapterInvariants(envelope: Record<string, any>, adapter: string) {
   if (adapter === "pi") {
     // Pi completed a real change, or it explained why the tree is untouched
     // with a passing focused command as proof.
@@ -156,7 +156,7 @@ function assertAdapterInvariants(envelope, adapter) {
  *   adapter-specific invariants are enforced.
  * @returns {Record<string, unknown>} the validated envelope
  */
-export function validateResultEnvelope(value, options = {}) {
+export function validateResultEnvelope(value: unknown, options: {adapter?: string; role?: string} = {}) {
   if (!isPlainObject(value)) invalid("an object is required");
 
   if (value.schemaVersion !== SCHEMA_VERSION) invalid(`schemaVersion must be ${SCHEMA_VERSION}`);
@@ -184,7 +184,7 @@ export function validateResultEnvelope(value, options = {}) {
   assertTiming(value.timing);
 
   if (!NEXT_ACTIONS.includes(value.nextAction)) invalid(`nextAction must be one of ${NEXT_ACTIONS.join(", ")}`);
-  const allowedRoutes = STATUS_ROUTES[value.status];
+  const allowedRoutes = STATUS_ROUTES[value.status as keyof typeof STATUS_ROUTES];
   if (!allowedRoutes.includes(value.nextAction)) {
     invalid(`status ${value.status} requires nextAction ${allowedRoutes.join(" or ")}`);
   }
@@ -228,7 +228,7 @@ export function validateResultEnvelope(value, options = {}) {
  *           failureCode: string, summary: string, startedAt?: string,
  *           evidenceRefs?: string[], limitations?: string[] }} input
  */
-export function failedEnvelope(input) {
+export function failedEnvelope(input: {adapter: string; role: string; runId: string; attempt: number; failureCode: string; summary: string; startedAt?: string; evidenceRefs?: string[]; limitations?: string[]}) {
   const startedAt = input.startedAt ?? new Date().toISOString();
   const finishedAt = new Date().toISOString();
   return validateResultEnvelope(
@@ -256,7 +256,7 @@ export function failedEnvelope(input) {
 }
 
 /** Map a status to its deterministic single nextAction when the route is unique. */
-export function nextActionFor(status) {
+export function nextActionFor(status: keyof typeof STATUS_ROUTES) {
   const routes = STATUS_ROUTES[status];
   if (!routes) invalid(`unknown status ${status}`);
   return routes.length === 1 ? routes[0] : routes;

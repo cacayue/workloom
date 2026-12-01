@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 
-import { runPiAgentSdk } from "../runtime/sdk-runner-core.mjs";
-import { sanitize } from "../runtime/event-sink.mjs";
-import { validateConfig } from "../runtime/pi-session-adapter.mjs";
+import { runPiAgentSdk } from "../runtime/sdk-runner-core.mts";
+import { sanitize } from "../runtime/event-sink.mts";
+import { validateConfig } from "../runtime/pi-session-adapter.mts";
 
 async function readConfig() {
   const [configPath] = process.argv.slice(2);

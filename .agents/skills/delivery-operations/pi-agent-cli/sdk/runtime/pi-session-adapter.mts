@@ -1,8 +1,9 @@
+export type Config = ReturnType<typeof validateConfig>;
 /**
  * Pi SDK session adapter: task-config validation, allowed-path resolution,
  * credential/model preflight, governance context loading, session
  * creation/continuation, and the result-only recovery round.
- * sdk-runner-core.mjs stays the thin coordinator.
+ * sdk-runner-core.mts stays the thin coordinator.
  */
 import { readdir, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -14,19 +15,19 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
-import { isInsideRoot } from "./pi-boundary.mjs";
+import { isInsideRoot } from "./pi-boundary.mts";
 
 export const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
-function fail(field, message) {
+function fail(field: string, message: string): never {
   throw new Error(`Invalid Pi SDK config ${field}: ${message}`);
 }
 
-function isRequiredString(value) {
+function isRequiredString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function validateAbsolutePath(value, field) {
+function validateAbsolutePath(value: unknown, field: string) {
   if (!isRequiredString(value) || !isAbsolute(value)) {
     fail(field, "an absolute path is required");
   }
@@ -34,7 +35,7 @@ function validateAbsolutePath(value, field) {
 }
 
 /** Validate data supplied across the wrapper/SDK process boundary. */
-export function validateConfig(value) {
+export function validateConfig(value: Record<string, any>) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     fail("root", "an object is required");
   }
@@ -58,7 +59,7 @@ export function validateConfig(value) {
   if (typeof value.continueRun !== "boolean") {
     fail("continueRun", "a boolean is required");
   }
-  const allowedPaths = (value.allowedPaths ?? []).map((path, index) => validateAbsolutePath(path, `allowedPaths[${index}]`));
+  const allowedPaths: string[] = (value.allowedPaths ?? []).map((path: unknown, index: number) => validateAbsolutePath(path, `allowedPaths[${index}]`));
   if (allowedPaths.length === 0) {
     fail("allowedPaths", "at least one repository-relative allowed path is required for a write-capable task");
   }
@@ -79,7 +80,7 @@ export function validateConfig(value) {
   if (value.skills !== undefined && !Array.isArray(value.skills)) {
     fail("skills", "must be an array when provided");
   }
-  const skills = (value.skills ?? []).map((skill, index) => validateAbsolutePath(skill, `skills[${index}]`));
+  const skills: string[] = (value.skills ?? []).map((skill: unknown, index: number) => validateAbsolutePath(skill, `skills[${index}]`));
   if (new Set(skills).size !== skills.length) {
     fail("skills", "must not contain duplicate paths");
   }
@@ -114,7 +115,7 @@ export function validateConfig(value) {
  * Resolve allowed paths: absolutize, require containment in the target
  * worktree, and reject traversal. Returns absolute paths for SDK use.
  */
-export function resolveAllowedPaths(rawPaths, cwd) {
+export function resolveAllowedPaths(rawPaths: unknown, cwd: string) {
   if (!Array.isArray(rawPaths) || rawPaths.length === 0) {
     throw new Error("At least one allowed path is required");
   }
@@ -141,9 +142,9 @@ export function resolveAllowedPaths(rawPaths, cwd) {
 }
 
 /** Copy only model-selection scalars from Pi settings into an isolated runtime. */
-export function createIsolatedSettings(sourceSettings, options = {}) {
+export function createIsolatedSettings(sourceSettings: Pick<SettingsManager, "getDefaultProvider" | "getDefaultModel" | "getDefaultThinkingLevel">, options: {compactionEnabled?: boolean; contextWindowSize?: number | undefined} = {}) {
   const settingsManager = SettingsManager.inMemory({
-    compaction: { enabled: options.compactionEnabled === true, contextWindowSize: options.contextWindowSize },
+    compaction: { enabled: options.compactionEnabled === true, ...(options.contextWindowSize === undefined ? {} : { contextWindowSize: options.contextWindowSize }) },
     retry: { enabled: true, maxRetries: 2 },
   });
   const provider = sourceSettings?.getDefaultProvider();
@@ -159,7 +160,7 @@ export function createIsolatedSettings(sourceSettings, options = {}) {
   return settingsManager;
 }
 
-export function resolveModel(modelRuntime, modelReference, settingsManager) {
+export function resolveModel<T>(modelRuntime: {getModel(provider: string, id: string): T | undefined}, modelReference: string | undefined, settingsManager: Pick<SettingsManager, "getDefaultProvider" | "getDefaultModel">) {
   const defaultProvider = settingsManager?.getDefaultProvider();
   const defaultModel = settingsManager?.getDefaultModel();
   const effectiveReference = modelReference ?? (defaultProvider && defaultModel ? `${defaultProvider}/${defaultModel}` : undefined);
@@ -182,7 +183,7 @@ export function resolveModel(modelRuntime, modelReference, settingsManager) {
  * credential metadata and the model exists, without reading credential
  * bodies. Returns sanitized preflight facts for the artifact.
  */
-export async function preflightModelAccess(modelRuntime, model) {
+export async function preflightModelAccess(modelRuntime: {checkAuth(provider: string): Promise<{type?: string; source?: string} | undefined>; hasConfiguredAuth(provider: string): boolean}, model: {provider: string | {id: string}; id: string}) {
   const providerId = typeof model.provider === "string" ? model.provider : model.provider.id;
   const check = await modelRuntime.checkAuth(providerId).catch(() => undefined);
   return {
@@ -195,19 +196,20 @@ export async function preflightModelAccess(modelRuntime, model) {
 }
 
 /** Run credential/model preflight before any session is created. */
-export async function runPreflight(config, settingsManager) {
+export async function runPreflight(config: Config, settingsManager: SettingsManager) {
   const modelRuntime = await createPreflightModelRuntime();
   try {
     const model = resolveModel(modelRuntime, config.model, settingsManager);
+    if (!model) throw new Error("No model configured");
     const facts = await preflightModelAccess(modelRuntime, model);
     if (!facts.authConfigured) {
       const error = new Error(`No configured credential for provider '${facts.provider}'. Complete provider sign-in, then retry.`);
-      error.failureCode = "AUTH_REQUIRED";
+      Object.assign(error, { failureCode: "AUTH_REQUIRED" });
       throw error;
     }
     return facts;
   } finally {
-    await modelRuntime.dispose?.();
+    if ("dispose" in modelRuntime && typeof modelRuntime.dispose === "function") await modelRuntime.dispose();
   }
 }
 
@@ -215,7 +217,7 @@ export async function runPreflight(config, settingsManager) {
  * Create the resource loader: repository governance context via Pi's native
  * loader, isolated global resources, and only TaskSpec-approved extras.
  */
-export function createGovernedResourceLoader(config, settingsManager, options = {}) {
+export function createGovernedResourceLoader(config: Config, settingsManager: SettingsManager, options: {additionalExtensionPaths?: string[]; appendSystemPrompt?: string[]} = {}) {
   return new DefaultResourceLoader({
     cwd: config.cwd,
     agentDir: join(config.sessionDirectory, ".pi-agent-sdk"),
@@ -236,7 +238,7 @@ export function createGovernedResourceLoader(config, settingsManager, options = 
 }
 
 /** Select the persisted session API branch without reusing implicit recent-session state. */
-export async function resolveSessionPath(config) {
+export async function resolveSessionPath(config: Pick<Config, "continueRun" | "sessionPath" | "sessionDirectory">) {
   if (!config.continueRun) {
     return config.sessionPath;
   }
@@ -246,30 +248,30 @@ export async function resolveSessionPath(config) {
   if (candidates.length !== 1) {
     fail("sessionDirectory", "continuation requires exactly one persisted JSONL session");
   }
-  return candidates[0];
+  return candidates[0]!;
 }
 
-export async function createSessionManager(config) {
+export async function createSessionManager(config: Pick<Config, "continueRun" | "sessionPath" | "sessionDirectory" | "cwd" | "runId">) {
   const sessionPath = await resolveSessionPath(config);
   return config.continueRun
     ? SessionManager.open(sessionPath, config.sessionDirectory, config.cwd)
     : SessionManager.create(config.cwd, config.sessionDirectory, { id: config.runId });
 }
 
-async function assertDirectory(path, field) {
+async function assertDirectory(path: string, field: string) {
   try {
     if (!(await stat(path)).isDirectory()) {
       fail(field, "must identify an existing directory");
     }
   } catch (error) {
-    if (error?.code === "ENOENT") {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
       fail(field, "must identify an existing directory");
     }
     throw error;
   }
 }
 
-async function assertSkillDirectories(skills) {
+async function assertSkillDirectories(skills: string[]) {
   for (const skill of skills) {
     await assertDirectory(skill, "skills");
     try {
@@ -277,7 +279,7 @@ async function assertSkillDirectories(skills) {
         fail("skills", "each entry must contain SKILL.md");
       }
     } catch (error) {
-      if (error?.code === "ENOENT") {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
         fail("skills", "each entry must contain SKILL.md");
       }
       throw error;
@@ -286,7 +288,7 @@ async function assertSkillDirectories(skills) {
 }
 
 /** Task-config validation that also requires the directories to exist. */
-export async function validateTaskConfig(rawConfig) {
+export async function validateTaskConfig(rawConfig: Parameters<typeof validateConfig>[0]) {
   const config = validateConfig(rawConfig);
   await assertDirectory(config.cwd, "cwd");
   await assertSkillDirectories(config.skills);
@@ -299,7 +301,7 @@ export async function createPreflightModelRuntime() {
 }
 
 /** Build the system prompt preamble naming governance sources and boundaries. */
-export function buildTaskPreamble(config, preflight) {
+export function buildTaskPreamble(config: Config, preflight?: {model: string}) {
   return [
     "Execute the assigned coding task in the configured worktree.",
     `Allowed write paths (repository-relative): ${config.allowedPaths.join(", ")}`,
