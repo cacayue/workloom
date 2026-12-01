@@ -14,11 +14,9 @@
 | docs/product/ | 产品目标、稳定业务规则、使用说明 |
 | docs/architecture/ | 当前架构、模块、接口与数据流；目标架构明确标注 |
 | docs/decisions/ | 重要技术取舍、理由、后果、批准和替代关系 |
-| docs/rfcs/ | 跨模块、需独立评审的提案；普通讨论留原任务 |
 | docs/lessons/ | 产品、开发、测试和发布经验 |
 | docs/handbook/ | 已采用的流程和规范 |
-| docs/work-items/issue-N/ | 当前讨论稿、评审与验证说明 |
-| [docs/dev-plan/](../dev-plan/README.md) | 开发与重构实施计划 |
+| [docs/plans/](../plans/README.md) | 开发与重构实施计划 |
 | ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |
@@ -33,3 +31,5 @@
 源码是当前实现的事实来源。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
 
 [根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。子域已有真实资产且存在独立强约束时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。共享包沿用根规则与工程规范，不因首次落地而单独建档。
+
+讨论默认留在对话；获授权后按[任务工作包规范](../plans/README.md)选择 PLAN、options、design 或 analysis。外部源码导读归 Reference/catalog/。拍板后提炼正式正文，合入后整包归档。

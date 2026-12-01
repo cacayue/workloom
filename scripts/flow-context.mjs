@@ -34,15 +34,18 @@ export function classifyBranch(branch) {
 }
 
 function isCloseoutFile(file) {
-  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file.startsWith('docs/dev-plan/')
+  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file.startsWith('docs/plans/')
 }
 
 function findForbiddenSliceFiles(files) {
   const hasRoadmapSource = files.includes('docs/roadmap.json')
+  const hasPlanSchemaChange =
+    files.includes('docs/dev-plan/README.md') ||
+    files.some(f => f.startsWith('docs/plans/_templates/'))
   return files.filter(
     f =>
       f === 'PROGRESS.md' ||
-      f === 'docs/dev-plan/README.md' ||
+      (f === 'docs/plans/README.md' && !hasPlanSchemaChange) ||
       (f === 'ROADMAP.md' && !hasRoadmapSource),
   )
 }

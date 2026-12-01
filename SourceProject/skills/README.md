@@ -76,7 +76,7 @@ Issue #35：以下技能不再注册。恢复原文、许可与适配时，从 `
 
 ### Issue #119 · 高风险上游 Skill 只读隔离（`REFERENCE_ONLY`）
 
-[Issue #119](https://github.com/cacayue/workloom/issues/119) 按 [Issue #90 裁决 5](../../docs/work-items/issue-90/proposal.md) 将携带越权副作用或指令层级冲突的上游 Skill 移出 `.agents/skills/` 默认发现范围并从 `.agents/skills/sources.json` 解绑，保留完整只读参考副本（`REFERENCE_ONLY`，不自动同步、不参与宿主发现）：
+[Issue #119](https://github.com/cacayue/workloom/issues/119) 按 [Issue #90 裁决 5](../../docs/plans/archive/legacy-work-items/issue-90/proposal.md) 将携带越权副作用或指令层级冲突的上游 Skill 移出 `.agents/skills/` 默认发现范围并从 `.agents/skills/sources.json` 解绑，保留完整只读参考副本（`REFERENCE_ONLY`，不自动同步、不参与宿主发现）：
 
 | 原路径 | 只读参考副本 | 上游来源与固定版本 | 许可 | 隔离原因 |
 | --- | --- | --- | --- | --- |

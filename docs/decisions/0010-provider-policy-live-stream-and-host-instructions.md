@@ -1,7 +1,7 @@
 # ADR 0010：统一 Provider 权限裁决、SSE 实时对话流、标准化活动模型与宿主指令注入边界
 
 日期：2026-11-29。所属任务：[Issue #76](https://github.com/cacayue/workloom/issues/76)。
-状态：已接受的目标架构（规划落盘，代码按后续授权随 #76 分阶段实施，见[实施计划](../dev-plan/archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)）。
+状态：已接受的目标架构（规划落盘，代码按后续授权随 #76 分阶段实施，见[实施计划](../plans/archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)）。
 
 本决定不推翻 [ADR 0007](0007-knowledge-and-native-session-ownership.md)、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md) 与 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)，在其既有边界之上细化面向多 Provider（Codex、Pi 及后续 ACP）的**策略裁决、人机审批回路、高频实时对话流分流、标准化活动项与可信宿主指令通道**，避免“直接透传原始文本”和“每接一个 Provider 在前端与编排层维护多套逻辑”。
 
@@ -47,7 +47,7 @@
 
 - **原因**：现状 `provider-registry.ts` 硬编码 `read-only`、前端 `composer.tsx` 静态展示只读、`conversation-stream.tsx` 未渲染思考/工具/审批/实时计时、`codex-adapter.ts` 仅透传原始 `prompt` 且静默忽略 MCP 通知。若按单点修补而不先收口抽象边界，随后在 M1.3 接入 Pi 时将立刻产生双份状态机与前端特判。
 - **代价**：
-  - Codex `turn/start` 的 `additionalContext` 已经本地 `codex-cli 0.172.0` 实测确认线协议接受并校验 `kind`（`application` / `untrusted`），但上游生成的 JSON schema 暂未显式导出该字段，需在 [protocol.ts](../../apps/server/src/providers/codex/protocol.ts) 维护受控扩展；按 [#90 裁决 1](../work-items/issue-90/proposal.md) 与 [#117](https://github.com/cacayue/workloom/issues/117) 不再保留 `developerInstructions` 回退，若上游拒绝该字段则显式报错。
+  - Codex `turn/start` 的 `additionalContext` 已经本地 `codex-cli 0.172.0` 实测确认线协议接受并校验 `kind`（`application` / `untrusted`），但上游生成的 JSON schema 暂未显式导出该字段，需在 [protocol.ts](../../apps/server/src/providers/codex/protocol.ts) 维护受控扩展；按 [#90 裁决 1](../plans/archive/legacy-plans/archive/legacy-work-items/issue-90/proposal.md) 与 [#117](https://github.com/cacayue/workloom/issues/117) 不再保留 `developerInstructions` 回退，若上游拒绝该字段则显式报错。
   - 引入内存态 SSE 热投影意味着 Host 重启瞬间正在进行的未落盘思考片段不会补放，依赖既有 `needsReconciliation` 与原生历史回读兜底。
   - 放开可写权限必须连带交付 P0 审批卡片，首期工作量高于单纯改一个下拉菜单，但消除了运行时卡死风险。
 - **重议条件**：

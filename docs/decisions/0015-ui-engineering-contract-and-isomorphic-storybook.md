@@ -1,7 +1,7 @@
 # ADR 0015：可执行设计契约、离线同构 Storybook 与极简离屏视觉闭环
 
 日期：2026-12-01。所属任务：[Issue #143](https://github.com/cacayue/workloom/issues/143)（子单：[144](https://github.com/cacayue/workloom/issues/144) · [145](https://github.com/cacayue/workloom/issues/145) · [146](https://github.com/cacayue/workloom/issues/146) · [147](https://github.com/cacayue/workloom/issues/147) · [148](https://github.com/cacayue/workloom/issues/148)，[PR #157](https://github.com/cacayue/workloom/pull/157)）。
-状态：已接受并已合入（已合入 `milestone/m1.3` 并验收归档，详见[五票施工计划](../dev-plan/archive/2026-11-30-issue-143-ui-engineering-refactor/PLAN.md)）。
+状态：已接受并已合入（已合入 `milestone/m1.3` 并验收归档，详见[五票施工计划](../plans/archive/2026-11-30-issue-143-ui-engineering-refactor/PLAN.md)）。
 
 本决定**细化并修订（Amends）**[ADR 0005](0005-code-as-canvas.md)，明确 Workloom 前端设计交付与评审的真实工程落地形态，并与 [ADR 0012](0012-desktop-verification-without-test-suite.md) 共同构成桌面端 4A 视觉防线。
 

@@ -39,7 +39,7 @@ function parseScalar(raw) {
 }
 
 function loadPlans() {
-  return globSync('docs/dev-plan/{active,archive}/*/PLAN.md', { cwd: ROOT })
+  return globSync('docs/plans/{active,archive}/*/PLAN.md', { cwd: ROOT })
     .sort()
     .map(path => {
       const head = readText(path).match(/^---\r?\n([\s\S]*?)\r?\n---/u)?.[1] ?? ''
@@ -54,27 +54,6 @@ function loadPlans() {
         topic: folderMatch?.[2] ?? folder,
         ...meta,
         issue: meta.issue ?? Number(folderMatch?.[1] ?? 0),
-      }
-    })
-}
-
-const ACTIVE_RFC_STATUSES = new Set(['draft', 'accepted', 'implementing'])
-
-function loadRfcs() {
-  return globSync('docs/rfcs/*.md', { cwd: ROOT })
-    .filter(path => basename(path) !== 'README.md')
-    .sort()
-    .map(path => {
-      const content = readText(path)
-      const head = content.match(/^---\r?\n([\s\S]*?)\r?\n---/u)?.[1] ?? ''
-      const meta = Object.fromEntries(
-        Array.from(head.matchAll(/^(\w+):\s*(.+)$/gm), ([, k, v]) => [k, parseScalar(v.trim())]),
-      )
-      const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? basename(path, '.md')
-      return {
-        path,
-        title,
-        ...meta,
       }
     })
 }
@@ -136,7 +115,7 @@ function hasVerifiedPlanEvidence(slotArchived) {
 }
 
 export function deriveOfflineSlotStatus(slot, activePlans, archivedPlans) {
-  const slotActive = activePlans.filter(p => slot.issues.includes(p.issue))
+  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
   if (slotActive.some(p => p.code_status === 'merged')) return 'pending-verify'
   if (slotActive.length > 0) return 'in-progress'
   const slotArchived = archivedPlans.filter(p => slot.issues.includes(p.issue))
@@ -161,7 +140,7 @@ function deriveOpenSlotStatus(openIssues, slotActive) {
 export function deriveSlotStatus(slot, remote, activePlans, archivedPlans) {
   if (slot.issues.length === 0) return 'unplanned'
   if (!remote) return deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
-  const slotActive = activePlans.filter(p => slot.issues.includes(p.issue))
+  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
   const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(Boolean)
   const openIssues = bound.filter(i => i.state === 'OPEN')
   const allClosed = bound.length === slot.issues.length && openIssues.length === 0
@@ -282,7 +261,7 @@ function syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode) {
     ...renderWaves(enrichedCaps, horizonMap),
   )
   const template = (today, code) =>
-    `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/dev-plan/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [提案](docs/rfcs/README.md) · [计划索引](docs/dev-plan/README.md) · [延迟事项](TODOS.md)\n`
+    `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/plans/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/plans/README.md) · [延迟事项](TODOS.md)\n`
   writeAutoDocument('ROADMAP.md', template, lines, activeStageCode)
 }
 
@@ -443,30 +422,9 @@ function collectLocalTrees() {
   return { branch, sha, trees }
 }
 
-function ensureProgressFooterLinks(tail) {
-  let next = tail
-  if (!next.includes('[全局路线图](ROADMAP.md)')) {
-    next = next.replace('[架构路线](docs/architecture/README.md)', '[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md)')
-  }
-  if (!next.includes('[提案](docs/rfcs/README.md)')) {
-    next = next.replace('[计划](docs/dev-plan/README.md)', '[提案](docs/rfcs/README.md) · [计划](docs/dev-plan/README.md)')
-  }
-  return next
-}
-
-function renderActiveRfcLines(rfcs) {
-  const active = rfcs.filter(rfc => ACTIVE_RFC_STATUSES.has(rfc.status))
-  if (active.length === 0) return []
-  return [
-    '',
-    '## 活跃跨模块提案（RFC）',
-    '',
-    ...active.map(rfc => {
-      const issuePart = Number.isInteger(rfc.issue) && rfc.issue > 0 ? `#${rfc.issue} ` : ''
-      const adrs = Array.isArray(rfc.adrs) && rfc.adrs.length > 0 ? ` · ADR ${rfc.adrs.join(', ')}` : ''
-      return `- [${issuePart}${rfc.title}](${rfc.path}) · \`${rfc.status}\`${adrs}`
-    }),
-  ]
+function ensureRoadmapInFooter(tail) {
+  if (tail.includes('[全局路线图](ROADMAP.md)')) return tail
+  return tail.replace('[架构路线](docs/architecture/README.md)', '[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md)')
 }
 
 function renderLocalSceneLines(trees, sha, totalPlans, activePlans) {
@@ -489,7 +447,7 @@ function renderDriftLines(warnings) {
   return ['', '## 漂移检查', '', ...body]
 }
 
-function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, rfcs, remote, activeStageCode) {
+function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode) {
   const { branch, sha, trees } = collectLocalTrees()
   const branchCode = branch.match(/^milestone\/(m\d+(?:\.\d+)?)$/i)?.[1].toUpperCase() ?? null
   if (!/^(?:milestone\/|dev$|main$)/.test(branch)) {
@@ -500,7 +458,6 @@ function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, rfcs, remote
   const warnings = collectPlanWarnings(activePlans, remote)
   const stageCode = resolveBranchStageCode(branchCode, activeStageCode)
   const footer = appendRemoteProgress(roadmap, enrichedCaps, stageCode, remote, lines, warnings)
-  lines.push(...renderActiveRfcLines(rfcs))
   const governance = remote?.miles.find(m => m.title === 'Governance')
   lines.push('', '## Engineering Health / 工程治理轨道', '', 'Governance 开放事项：' + (governance?.open_issues ?? '未知'), '', '### 治理主题索引', '')
   for (const item of roadmap.engineeringHealth) lines.push(`- ${item.title}：${item.issues.map(issueChip).join(' ')}`)
@@ -508,8 +465,8 @@ function syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, rfcs, remote
   lines.push(...renderDriftLines(warnings))
   if (footer) lines.push(...renderExperienceMermaid(footer))
   const template = (today, code) =>
-    `---\ntype: dashboard\nmilestone: ${code ?? '待展开'}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${AUTO_START}\n${AUTO_END}\n\n[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [提案](docs/rfcs/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
-  writeAutoDocument('PROGRESS.md', template, lines, footer?.stageCode ?? stageCode, ensureProgressFooterLinks)
+    `---\ntype: dashboard\nmilestone: ${code ?? '待展开'}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${AUTO_START}\n${AUTO_END}\n\n[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/plans/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
+  writeAutoDocument('PROGRESS.md', template, lines, footer?.stageCode ?? stageCode, ensureRoadmapInFooter)
 }
 
 function collectMissingStateWarnings(mile, remote) {
@@ -554,7 +511,6 @@ function main(argv) {
   const plans = loadPlans()
   const activePlans = plans.filter(p => p.isActive)
   const archivedPlans = plans.filter(p => !p.isActive)
-  const rfcs = loadRfcs()
   const remote = fetchRemoteData()
   const enrichedCaps = roadmap.capabilities.map(slot => ({
     ...slot,
@@ -562,7 +518,7 @@ function main(argv) {
   }))
   const activeStageCode = resolveActiveStageCode(enrichedCaps, remote)
   syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode)
-  if (!roadmapOnly) syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, rfcs, remote, activeStageCode)
+  if (!roadmapOnly) syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode)
 }
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {

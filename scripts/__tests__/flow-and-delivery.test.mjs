@@ -77,7 +77,7 @@ it('allows milestone single-app fixes', () =>
   expect(
     evaluateCommitGuard(milestone, ['apps/server/src/main.ts'], ['server']).commitAllowed,
   ).toBe(true))
-it.each(['PROGRESS.md', 'docs/dev-plan/README.md'])('protects %s from slice commits', file =>
+it.each(['PROGRESS.md', 'docs/plans/README.md'])('protects %s from slice commits', file =>
   expect(evaluateCommitGuard(branch, [file], []).commitAllowed).toBe(false),
 )
 it('guards non-deletion pushes', () => {

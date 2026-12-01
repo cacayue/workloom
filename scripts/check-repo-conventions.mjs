@@ -289,69 +289,18 @@ for (const theme of ['dark', 'light']) {
   }
 }
 
-// C19: docs/rfcs frontmatter, README registration, handed-off evidence, and active PLAN RFC gate.
-const rfcStatuses = new Set(['draft', 'accepted', 'implementing', 'handed-off', 'superseded', 'rejected'])
-const forbiddenPlanRfcStatuses = new Set(['draft', 'rejected'])
-function failDoc(path, code, fix) {
-  console.error(path, code, fix, '— 见 docs/rfcs/README.md')
-  process.exitCode = 1
+const planFields = {
+  type: /^dev-plan$/, issue: /^[1-9]\d*$/, milestone: /^(M1\.\d+|Governance)$/,
+  track: /^(foundation|flow)$/, status: /^(draft|active|archived)$/,
+  code_status: /^(planning|in-progress|merged)$/,
+  verify_status: /^(pending|pending-e2e|verified|verified-[a-z0-9-]+)$/,
+  prs: /^\[\s*(?:[1-9]\d*(?:\s*,\s*[1-9]\d*)*)?\s*\]$/,
+  created_at: /^\d{4}-\d{2}-\d{2}$/, updated_at: /^\d{4}-\d{2}-\d{2}$/,
 }
-function parseFrontmatter(text) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?=\r?$)/m.exec(text)
-  if (match?.index !== 0) return null
-  return Object.fromEntries(Array.from(match[1].matchAll(/^(\w+):\s*(.+)$/gm), ([, k, v]) => [k, v.trim()]))
-}
-if (existsSync('docs/rfcs')) {
-  const rfcIndexText = existsSync('docs/rfcs/README.md') ? read('docs/rfcs/README.md') : ''
-  const rfcStatusByPath = new Map()
-  for (const rfcPath of globSync('docs/rfcs/*.md').sort()) {
-    const fileName = rfcPath.slice('docs/rfcs/'.length)
-    if (fileName === 'README.md') continue
-    if (!/^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(fileName)) {
-      failDoc(rfcPath, 'C19', 'RFC 文件名须符合 YYYY-MM-DD-<kebab-slug>.md')
-    }
-    const content = read(rfcPath)
-    const meta = parseFrontmatter(content)
-    if (!meta) {
-      failDoc(rfcPath, 'C19', '缺少顶部平铺 YAML frontmatter（至少包含 type、status、issue）')
-      continue
-    }
-    if (meta.type !== 'rfc') failDoc(rfcPath, 'C19', 'RFC frontmatter 须声明 type: rfc')
-    if (!rfcStatuses.has(meta.status)) {
-      failDoc(rfcPath, 'C19', `RFC status 非法（${meta.status ?? '缺失'}），须为 ${[...rfcStatuses].join(' / ')}`)
-    } else {
-      rfcStatusByPath.set(rfcPath, meta.status)
-    }
-    if (!/^[1-9]\d*$/.test(meta.issue ?? '')) failDoc(rfcPath, 'C19', 'RFC frontmatter 须包含正整数主关联 issue')
-    if (!rfcIndexText.includes(`(${fileName})`)) {
-      failDoc(rfcPath, 'C19', `尚未在 docs/rfcs/README.md 中登记 (${fileName})`)
-    }
-    if (meta.status === 'handed-off') {
-      const hasAdrs = /^\[[^\]]+\]$/.test(meta.adrs ?? '') && meta.adrs.slice(1, -1).trim().length > 0
-      const hasHandoffLink = /移交去向[^\r\n]*\]\([^)]+\)/.test(content)
-      if (!hasAdrs && !hasHandoffLink) {
-        failDoc(rfcPath, 'C19', 'status 为 handed-off 时须至少填写 adrs 或在正文“移交去向”中链接正式文档')
-      }
-    }
-  }
-  for (const planPath of globSync('docs/dev-plan/active/*/PLAN.md').sort()) {
-    const content = read(planPath)
-    const meta = parseFrontmatter(content)
-    const referenced = new Set()
-    const frontmatterRfc = meta?.rfc?.replace(/^(['"])(.*)\1$/, '$2')
-    if (frontmatterRfc && frontmatterRfc !== 'none') referenced.add(frontmatterRfc)
-    for (const [, name] of content.matchAll(/(?:\.\.\/)+rfcs\/([^)\s#]+\.md)/g)) {
-      if (name !== 'README.md') referenced.add(`docs/rfcs/${name}`)
-    }
-    for (const refPath of referenced) {
-      if (!existsSync(refPath)) {
-        failDoc(planPath, 'C19', `引用的 RFC 不存在：${refPath}`)
-        continue
-      }
-      const status = rfcStatusByPath.get(refPath)
-      if (status && forbiddenPlanRfcStatuses.has(status)) {
-        failDoc(planPath, 'C19', `活动 PLAN 不得引用未接受提案 ${refPath}（status: ${status}）`)
-      }
-    }
+for (const path of globSync('docs/plans/active/*/PLAN.md')) {
+  const head = read(path).match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? ''
+  const fields = Object.fromEntries(Array.from(head.matchAll(/^(\w+):[ \t]*(.*)$/gm), ([, key, value]) => [key, value.trim()]))
+  for (const [key, pattern] of Object.entries(planFields)) {
+    if (!pattern.test(fields[key] ?? '')) fail(path, 'PLAN', key + ' 缺失或不符合 docs/plans/README.md', 'branch-and-fast-verify')
   }
 }

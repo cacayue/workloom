@@ -44,19 +44,10 @@
 
 ### 1.4 填充细节与定稿挑刺
 
-获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再按以下落盘分流决策表写回对应目录：
-
-| 产出特征 | 落盘位置 | 生命周期 |
-| --- | --- | --- |
-| 单任务 / 单 Issue 方案讨论 | `docs/work-items/issue-N/proposal.md` | 批准并提炼后收敛为移交索引 |
-| 跨模块 / 跨多票、需独立评审 | `docs/rfcs/YYYY-MM-DD-<topic>.md`（[格式与索引](../../../../docs/rfcs/README.md)） | 批准后提炼到正式正文，原件保留移交索引；`draft` / `rejected` 不得作为实现依据 |
-| 难逆转 + 脱离上下文意外 + 真实取舍 | `docs/decisions/NNNN-<topic>.md`（[ADR 索引](../../../../docs/decisions/README.md)） | 永久保留，修订用 `amends` / `supersedes` |
-| 宽重构 / 迁移 / 跨面施工步骤 | `docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`（[计划目录](../../../../docs/dev-plan/README.md)） | 合入即归档；存在上游 RFC 时通过 `rfc` 字段反链 |
-
+获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR、PLAN.md 或 proposal.md。
 - **收敛讨论为结构化方案**：[mattpocock::to-spec](../../thinking-and-planning/to-spec/SKILL.md)
   - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单与跨会话探索（Wayfinder）](#阻塞决策清单与跨会话探索wayfinder)，暂不定规格。
-  - 讨论稿在对话确认；获得授权落盘时，按上表路由至 `proposal.md`、`docs/rfcs/`、`docs/decisions/` 或 `PLAN.md`。
-- **流 1 → 流 2 落盘交接闸门**：流 1 收尾准备进入 `to-tickets` 拆票或切换会话时，只要本轮形成了实质设计取舍、跨模块边界或跨会话未决项，**下一步罗盘必须显式询问是否授权落盘到对应位置**，避免设计依据留在聊天记录里丢失。
+  - 讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
 - **高风险或有争议方案对抗挑刺**（可选；需派发授权）：[pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
 
 ### 前端新功能：从 Plan 交给 UI
@@ -83,7 +74,7 @@
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；
   - 取得建单授权后，经 [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md) 与 [gh](../../delivery-operations/gh/SKILL.md) 建单/挂父子关系；
-  - 获计划写入授权后，按 [docs/dev-plan/README.md](../../../../docs/dev-plan/README.md) 落盘，不与 Issue 维护两套状态。
+  - 获计划写入授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 落盘，不与 Issue 维护两套状态。
 
 ### 2.2 呈现可视化（推荐同轮叠加或紧接执行）
 - **表达挂件**：[visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)

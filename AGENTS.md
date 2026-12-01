@@ -20,7 +20,7 @@
 | 不确定选哪个 Skill / 多阶段全流程自动导引 | [技能自动导引](.agents/skills/workloom-guide/SKILL.md) |
 | Issue 接入、worktree、提交回写、Git 清理 | [Issue 驱动开发](docs/handbook/workflows/issue-driven-development.md) · [交付技能](.agents/skills/delivery-operations/README.md) |
 | 恢复任务、核对验收 | [Issue 驱动开发 · 恢复任务](docs/handbook/workflows/issue-driven-development.md#恢复任务) |
-| 编写开发或重构实施计划 | [计划目录与格式](docs/dev-plan/README.md)，后续修订更新原计划 |
+| 编写开发或重构实施计划 | [计划目录与格式](docs/plans/README.md)，后续修订更新原计划 |
 | 改动实现、重构或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
 | 应用源码 | [应用目录](apps/AGENTS.md) |
 | 共享包源码 | [共享包职责与依赖方向](packages/AGENTS.md) |

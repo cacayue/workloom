@@ -2,20 +2,17 @@
 
 ## 讨论
 
-按影响范围分为两条落盘路径，均在原路径更新、由 Git 保存历史，不建立 v01/v02 副本，内容包含问题、约束、当前建议、实际备选和未决项，每次实质更新提交后回写 Issue：
-
-- **单任务讨论**：维护 `docs/work-items/issue-N/proposal.md`。
-- **跨模块 / 跨任务独立评审提案**：维护 `docs/rfcs/YYYY-MM-DD-<topic>.md`（扁平存放、不移目录以免断链），按 [docs/rfcs/README.md](../../rfcs/README.md) 填写平铺 YAML Frontmatter 并登记索引。`draft` 与 `rejected` 状态的提案不得作为实现或活动 `PLAN.md` 的依据。
+讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
 
 Issue 分开引用当前候选与已接受提交。批准评论记录 commit、文件路径、接受范围、保留问题及下一步。方案批准不自动授予实现或发布权限。
 
 ## 提炼到正式正文
 
-接受后逐项更新唯一维护源：业务规则到 product，模块和数据流到 architecture，重要理由与代价到 decisions，页面交互到 ui-design，实施步骤留在[开发计划](../../dev-plan/README.md)的原路径（存在上游 RFC 时以 `rfc` 字段反链）。优先更新已有正文。
+接受后逐项更新唯一维护源：业务规则到 product，模块和数据流到 architecture，重要理由与代价到 decisions，页面交互到 ui-design，实施步骤留在[开发计划](../../plans/README.md)的原路径。优先更新已有正文。
 
 检查正式正文是否保留原约束、例外、未决项和批准范围。未决问题留 Issue，不变成已确认规则。分别标注已批准目标和当前实现。实际实现验证后再更新现状。
 
-正式正文检查并提交后，将 `proposal.md` 收敛为移交索引，或将对应 RFC 的 `status` 更新为 `handed-off` 并同步移交去向与 [docs/rfcs/README.md](../../rfcs/README.md) 分区，链接原讨论提交、批准评论、正式正文和计划。历史通过 Git 读取。保全冻结原件、原批准和历史证据。任务 README 只导航，不复制进度。
+合入后用 pnpm run plan:archive 整包归档；Issue 保留批准评论、正式正文与验证证据的链接。
 
 ## 决定与经验
 

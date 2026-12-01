@@ -59,7 +59,7 @@ function archivePlan(args) {
   const branch = execFileSync('git',['branch','--show-current'],{cwd:root,encoding:'utf8'}).trim()
   if (!/^milestone\/[^/\s]+$/.test(branch) && !args.includes('--allow-any-branch')) throw Error('请切到当前 milestone/* 主仓执行归档')
 
-  const base = resolve(root,'docs/dev-plan')
+  const base = resolve(root,'docs/plans')
   const hits = globSync('active/*-issue-'+issue+'-*/PLAN.md',{cwd:base})
   if (hits.length !== 1) throw Error('Issue #'+issue+' 匹配到 '+hits.length+' 个活动计划，需要恰好一个')
   const source = dirname(resolve(base,hits[0])), folder = basename(source)
@@ -71,7 +71,7 @@ function archivePlan(args) {
   renameSync(source,target)
   writeFileSync(resolve(target,'PLAN.md'),plan)
   writeFileSync(index,nextIndex)
-  console.log('已归档 #'+issue+' → docs/dev-plan/archive/'+folder+'；计划索引已更新')
+  console.log('已归档 #'+issue+' → docs/plans/archive/'+folder+'；计划索引已更新')
   if (!args.includes('--no-sync')) execFileSync(process.execPath,['scripts/sync-progress.mjs'],{cwd:root,stdio:'inherit'})
 }
 
