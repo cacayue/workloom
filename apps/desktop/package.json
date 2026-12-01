@@ -7,8 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc --build"
+    "typecheck": "tsc --build",
+    "storybook:dev": "storybook dev --host 127.0.0.1 --port 6006 --exact-port --no-open",
+    "storybook:build": "storybook build",
+    "storybook:preview": "python3 -m http.server 6007 --bind 127.0.0.1 --directory storybook-static"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
@@ -23,23 +25,28 @@
     "@workloom/contracts": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "i18next": "^27.2.10",
     "lucide-react": "catalog:",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
     "tailwind-merge": "catalog:",
     "zustand": "catalog:"
   },
   "devDependencies": {
+    "@storybook/addon-a11y": "catalog:",
+    "@storybook/addon-mcp": "catalog:",
+    "@storybook/react-vite": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "storybook": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vite": "^8.3.6",
-    "vitest": "catalog:"
+    "vite": "^8.3.6"
   }
 }

@@ -3,12 +3,12 @@
 开源浏览器 Agent，让模型在真实浏览器中写代码完成任务。
 
 - 上游：https://github.com/browser-use/browser-use
-- 参考提交：`197972b206d3a6ec9fb30afcf76149c07fb8ee61`
-- 采集日期：2026-11-17
+- 参考提交：`08b1616f96ffb761c1fee4766bd70e5e17b7d68f`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/browser-computer/browser-use/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/browser-use/browser-use/blob/197972b206d3a6ec9fb30afcf76149c07fb8ee61/README.md)。
+- 原文：[README.md](https://github.com/browser-use/browser-use/blob/08b1616f96ffb761c1fee4766bd70e5e17b7d68f/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/browser-use/browser-use.git "Reference/browser-computer/browser-use"
-git -C "Reference/browser-computer/browser-use" checkout --detach 197972b206d3a6ec9fb30afcf76149c07fb8ee61
+git -C "Reference/browser-computer/browser-use" checkout --detach 08b1616f96ffb761c1fee4766bd70e5e17b7d68f
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

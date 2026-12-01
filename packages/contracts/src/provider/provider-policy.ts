@@ -22,3 +22,9 @@ const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {
 /** Whether `mode` grants the agent more than `ceiling`; no ceiling allows every mode. */
 export const isRuntimeModeAbove = (mode: RuntimeMode, ceiling: RuntimeMode | undefined): boolean =>
   ceiling !== undefined && RUNTIME_MODE_RANK[mode] > RUNTIME_MODE_RANK[ceiling];
+
+export const RUNTIME_POLICY_ENFORCEMENTS = ["native", "client-boundary"] as const;
+export type RuntimePolicyEnforcement = (typeof RUNTIME_POLICY_ENFORCEMENTS)[number];
+
+export const allowedRuntimeModes = (supported: readonly RuntimeMode[], ceiling?: RuntimeMode): readonly RuntimeMode[] =>
+  supported.filter(mode => !isRuntimeModeAbove(mode, ceiling));

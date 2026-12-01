@@ -1,6 +1,6 @@
 # OpenPencil
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/LICENSE)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/LICENSE)
 [![npm](https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli)](https://www.npmjs.com/package/@open-pencil/cli)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wXc9fuZfm)
 [![GitHub Discussions](https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions)](https://github.com/open-pencil/open-pencil/discussions)
@@ -10,9 +10,9 @@ Open-source design editor. Opens `.fig` and `.pen` design files, includes built-
 
 > **Status:** Active development. Usable today, with some rough edges as features evolve.
 
-**[Try it online →](https://app.openpencil.dev/demo)** · [Download](https://github.com/open-pencil/open-pencil/releases/latest) · [Documentation](https://openpencil.dev) · [Roadmap](https://openpencil.dev/development/roadmap) · [llms.txt](https://openpencil.dev/llms.txt)
+**[Try it online →](https://cloud.openpencil.dev/demo)** · [Download](https://github.com/open-pencil/open-pencil/releases/latest) · [Documentation](https://openpencil.dev) · [Roadmap](https://openpencil.dev/development/roadmap) · [llms.txt](https://openpencil.dev/llms.txt)
 
-![OpenPencil](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/packages/docs/public/screenshot.png)
+![OpenPencil](https://raw.githubusercontent.com/open-pencil/open-pencil/9066659ec5d0915d2c56e272f0f312a1d3297962/packages/docs/public/screenshot.png)
 
 ## Installation
 
@@ -22,7 +22,7 @@ Open-source design editor. Opens `.fig` and `.pen` design files, includes built-
 brew install --cask openpencil
 ```
 
-Or download from the [releases page](https://github.com/open-pencil/open-pencil/releases/latest), or [use the web app](https://app.openpencil.dev) — no install needed.
+Or download from the [releases page](https://github.com/open-pencil/open-pencil/releases/latest), or [use the web app](https://cloud.openpencil.dev) — no install needed.
 
 Requires macOS 13 or later with current Safari updates, Windows 10 or later, or Linux with WebKitGTK 2.40+; the web app needs Chrome 111, Edge 111, Firefox 128, or Safari 16.4 or later. See [system requirements](https://openpencil.dev/getting-started#system-requirements).
 
@@ -30,7 +30,7 @@ Official builds send one anonymous ping a day and share usage stats only if you 
 
 ## What it does
 
-- **Opens `.fig` and `.pen` files** — read and write native Figma files, open supported Pencil documents from the app or OS file browser, copy & paste nodes between apps
+- **Opens `.fig` and `.pen` files** — read and write native Figma files, open supported pen.dev documents from the app or OS file browser, copy & paste nodes between apps
 - **AI builds designs** — describe what you want in chat, 100+ tools create and modify nodes. Bring your own key for the major providers or any compatible endpoint
 - **Fully programmable** — headless CLI, XPath queries, Figma Plugin API plus an `openpencil` API via `eval`, MCP server for AI agents, and desktop agent integrations for Claude Code, Codex, Antigravity CLI, Gemini CLI, Cursor, Grok Build, and Pi
 - **Lint, convert, and extract tokens** — inspect documents, lint naming/layout/accessibility, convert between supported formats, analyze colors/typography/spacing/clusters, and extract design tokens
@@ -40,9 +40,9 @@ Official builds send one anonymous ping a day and share usage stats only if you 
 - **Design-to-code export** — export selections as JSX/Tailwind, generate token outputs, and map designs into component-oriented code workflows
 - **Vue SDK for custom editors** — headless components and composables for embedding OpenPencil into other apps or building workflow-specific editing surfaces. [Read the SDK docs →](https://openpencil.dev/programmable/sdk/)
 - **Real-time collaboration** — share a peer-to-peer room over WebRTC with no server or account, or edit Cloud documents together. Cursors, presence, follow mode, voice calls
-- **Optional Cloud** — keep documents on your team's own [OpenPencil Cloud](https://openpencil.dev/user-guide/openpencil-cloud) server, or on the hosted service once it opens, and share them by invitation
-- **Auto layout & CSS Grid** — flex and grid layout via Yoga WASM, with gap, padding, alignment, track sizing
-- **~15 MB desktop app** — Tauri v2 for macOS, Windows, Linux. Also runs in the browser as a PWA
+- **Optional Cloud** — keep documents on your team's own [OpenPencil Cloud](https://openpencil.dev/cloud/) server or on the [hosted service](https://cloud.openpencil.dev), and share them by invitation
+- **Auto layout & CSS Grid** — flex and grid layout via Taffy WASM, with gap, padding, alignment, track sizing
+- **~20 MB desktop installers** — Tauri v2 for macOS, Windows, Linux. Also runs in the browser as a PWA
 
 ## CLI
 
@@ -91,6 +91,7 @@ openpencil export design.fig -f tailwind-jsx  # Tailwind JSX
 openpencil export design.fig -f storybook     # Storybook stories per component
 openpencil convert design.pen design.fig      # Between document formats
 openpencil import card.html --css card.css    # HTML/CSS → editable .fig
+openpencil import https://example.com         # A web page → editable .fig
 ```
 
 ### Lint and analyze
@@ -177,7 +178,7 @@ openpencil-mcp-http   # Unix socket on macOS/Linux + http://127.0.0.1:7600/mcp
 
 Set `OPENPENCIL_MCP_ROOT` to limit file access to one directory; it defaults to the current working directory.
 
-### [AI agent skill](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/skills/open-pencil/SKILL.md)
+### [AI agent skill](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/skills/open-pencil/SKILL.md)
 
 Teach your AI coding agent to use OpenPencil — inspect designs, export assets, analyze tokens, modify .fig files:
 
@@ -194,7 +195,7 @@ For documentation-aware agents, the docs site publishes [llms.txt](https://openp
 Share a link to co-edit in real time. No server, no account — peers connect directly via WebRTC.
 
 1. Click the share button in the top-right panel
-2. Share the generated link (`app.openpencil.dev/rooms/<room-id>`)
+2. Share the generated link (`cloud.openpencil.dev/rooms/<room-id>`)
 3. Collaborators see your cursor, selection, and edits in real time
 4. Click a peer's avatar to follow their viewport
 5. Click the headphones beside the avatars to start or join the room's voice call
@@ -225,14 +226,14 @@ bun run dev:portless  # Web editor at https://open-pencil.localhost
 bun run tauri dev     # Desktop app (requires Rust)
 ```
 
-[CONTRIBUTING.md](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/CONTRIBUTING.md) covers setup, quality gates, pull requests, and commits. [AGENTS.md](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/AGENTS.md) maps the repository and links the guide inside each package. Desktop builds need [Rust](https://rustup.rs/) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/); run `bun run tauri build`.
+[CONTRIBUTING.md](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/CONTRIBUTING.md) covers setup, quality gates, pull requests, and commits. [AGENTS.md](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/AGENTS.md) maps the repository and links the guide inside each package. Desktop builds need [Rust](https://rustup.rs/) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/); run `bun run tauri build`.
 
 ### Tech stack
 
 | Layer         | Tech                                                                              |
 | ------------- | --------------------------------------------------------------------------------- |
 | Rendering     | Skia (CanvasKit WASM)                                                             |
-| Layout        | Yoga WASM (flex + grid via [fork](https://github.com/open-pencil/yoga/tree/grid)) |
+| Layout        | [Taffy](https://github.com/DioxusLabs/taffy) WASM (flex + grid)                   |
 | UI            | Vue 3, Reka UI, Tailwind CSS 4                                                    |
 | File format   | Kiwi binary + Zstd + ZIP                                                          |
 | Collaboration | Trystero (WebRTC P2P) + Yjs (CRDT)                                                |
@@ -249,6 +250,6 @@ Thanks to [Anthropic](https://www.anthropic.com) for supporting the project thro
 
 ## License
 
-OpenPencil is licensed under the [MIT License](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/LICENSE), except OpenPencil Cloud, which is licensed under the [Apache License 2.0](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/LICENSES/Apache-2.0.txt). [`REUSE.toml`](https://github.com/open-pencil/open-pencil/blob/eb22bb4f8844b3b51e141bb5e7ac5aae9e2f7a41/REUSE.toml) lists the exact paths.
+OpenPencil is licensed under the [MIT License](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/LICENSE), except OpenPencil Cloud, which is licensed under the [Apache License 2.0](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/LICENSES/Apache-2.0.txt). [`REUSE.toml`](https://github.com/open-pencil/open-pencil/blob/9066659ec5d0915d2c56e272f0f312a1d3297962/REUSE.toml) lists the exact paths.
 
 Copyright (c) 2026 Danila Poyarkov and OpenPencil contributors.

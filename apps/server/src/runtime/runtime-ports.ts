@@ -8,13 +8,12 @@ import type {
   ProviderThreadId,
   ProviderTurnId,
   Run,
-  Thread,
+  LaunchThreadBody,
+  LaunchThreadResult,
+  ThreadBinding,
   WorktreeSlot,
   AttemptNative,
-  AttemptRelease,
   CommandReceipt,
-  ConfirmReleaseInput,
-  ConfirmReleaseResult,
   DispatchLoss,
   ErrorInfo,
   FirstExecutionContext,
@@ -27,13 +26,22 @@ import type {
   SendCommandInput,
   ThreadChangesPage,
   ThreadId,
-  ThreadProviderBinding,
   ThreadSnapshot,
-  ThreadStatus,
   ThreadSummary,
 } from "@workloom/contracts";
 
+export type LaunchCommand = LaunchThreadBody & { readonly scope: string };
+type LaunchKey = Pick<LaunchCommand, "scope" | "commandId" | "threadId">;
+
 export interface SendCommandStore {
+  readonly replayLaunch: (key: LaunchKey, fingerprint: string) => LaunchThreadResult | null;
+  readonly acceptLaunch: (input: {
+    readonly command: LaunchCommand;
+    readonly payloadFingerprint: string;
+    readonly firstContext: FirstExecutionContext;
+    readonly checkedBinding: WorkspaceBinding;
+    readonly at: IsoDateTime;
+  }) => LaunchThreadResult;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
     readonly receipt: CommandReceipt;
     readonly payloadFingerprint: string;
@@ -50,13 +58,13 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
-  /** Order by updatedAt DESC, id DESC within status. */
+  /** Order by updatedAt DESC, id DESC. Omit settled to include all threads. */
   readonly list: (input: {
-    readonly status: ThreadStatus;
+    readonly settled?: boolean;
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];
-  readonly snapshot: (threadId: ThreadId) => ThreadSnapshot | null;
+  readonly snapshot: (threadId: ThreadId) => Omit<ThreadSnapshot, "pendingRequests"> | null;
   /** Read after the cursor, or require resync outside [first retained seq - 1, last seq]. */
   readonly changes: (input: {
     readonly threadId: ThreadId;
@@ -68,7 +76,6 @@ export interface ThreadReadStore {
 export type DispatchIntent = Attempt & {
   readonly dispatch: { readonly kind: "possiblyDelivered"; readonly loss: null };
   readonly native: { readonly kind: "unobserved" };
-  readonly release: null;
 };
 
 export type ExecutionFact =
@@ -76,7 +83,10 @@ export type ExecutionFact =
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
   | Exclude<AttemptNative, { kind: "unobserved" }>;
 
+import type { RunTimelineEntry } from "@workloom/contracts";
+
 export interface RuntimeExecutionStore {
+  recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   readonly claimNext: (at: IsoDateTime) => {
     readonly runId: RunId;
     readonly threadId: ThreadId;
@@ -102,36 +112,21 @@ export interface RuntimeExecutionStore {
     readonly fact: ExecutionFact;
   }) => void;
   /** Before accepting or claiming commands, cancel stale Outbox work and mark lost channels. */
+  readonly shutdownActiveRuns: (at: IsoDateTime) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => void;
 }
 
-export interface ReconciliationStore {
-  /** Require the same binding and either the stored turn ID or a verified Attempt correlation. */
-  readonly recordObservation: (input: {
-    readonly threadId: ThreadId;
-    readonly attemptId: AttemptId;
-    readonly binding: ThreadProviderBinding;
-    readonly native: NativeTerminalObservation;
-    readonly attribution:
-      | { readonly kind: "storedTurnId" }
-      | { readonly kind: "verifiedCorrelation"; readonly key: string };
-  }) => boolean;
-  readonly confirmRelease: (input: ConfirmReleaseInput & AttemptRelease) => ConfirmReleaseResult;
-}
 
 export interface RuntimeStores {
-  createThread: (title: string | null, at: IsoDateTime) => ThreadSummary;
   commands: SendCommandStore;
   execution: RuntimeExecutionStore;
   threads: ThreadReadStore;
-  reconciliation: ReconciliationStore;
   workspace: WorkspaceStore;
   cancellation: CancellationStore;
 }
 
 export const RuntimeStores = Context.Service<RuntimeStores>("RuntimeStores");
 
-export type ThreadBinding = Pick<Thread, "projectId" | "worktreeId">;
 export interface WorkspaceBinding {
   readonly binding: ThreadBinding;
   readonly project: Project | null;
@@ -144,9 +139,12 @@ export interface WorkspaceStore {
   readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
   readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
   readonly registerSlot: (input: Omit<WorktreeSlot, "id">) => WorktreeSlot;
+  readonly resolveBinding: (binding: ThreadBinding) => WorkspaceBinding;
   readonly readBinding: (threadId: ThreadId) => WorkspaceBinding;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
+  readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
 }
 
 export interface CancelTarget {

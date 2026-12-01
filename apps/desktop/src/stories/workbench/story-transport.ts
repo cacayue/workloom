@@ -1,0 +1,185 @@
+import { deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadLiveStreamEventSchema,
+  type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadLiveStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { useDraftStore } from "@/features/thread/draft-store";
+import { useUiStore } from "@/stores/ui-store";
+import { approval, at, binding, busy, context, earlier, project, provider, question, row, slot, storyReply, storyRunError } from "./story-data";
+
+const scenes = ["draft", "sidebar", "conversation", "approval", "question", "failure", "healthy", "degraded", "offline", "reconnect"] as const;
+export type Scene = typeof scenes[number];
+type Fault = "providerUnavailable" | "http500" | "unknownCode" | "missingCode" | "AlreadyExists" | "commandConflict" | "wrongReceipt";
+interface Options {
+  surface?: boolean;
+  settings?: boolean;
+  providers?: readonly ServerProvider[];
+  history?: boolean;
+  loadingProviders?: boolean;
+  attempts?: readonly (readonly Attempt[])[];
+  fault?: { path: string; kind: Fault };
+}
+interface WorkbenchFixture {
+  readonly requests: readonly { method: string; path: string; status: number | null; payload: unknown }[];
+  failNext(path: string, kind: Fault): void;
+  pushEvent(threadId: string, event: ThreadLiveStreamEvent): void;
+}
+declare global { interface Window { workbenchFixture?: WorkbenchFixture } }
+
+type Output = { safeParse(value: unknown): { success: true; data: unknown } | { success: false; error: Error } };
+function checked(schema: Output | undefined, value: unknown, where: string) {
+  const result = schema?.safeParse(value);
+  if (!result?.success) throw new Error(`${where}: ${result?.error.message ?? "Missing output schema"}`);
+  return result.data;
+}
+export function storyTransport(id: string, scene: Scene, options: Options = {}) {
+  if (!scenes.includes(scene)) throw new Error(`Unsupported workbench scene: ${scene}`);
+  if (window.workbenchFixture) return; // Storybook runs beforeEach again on toolbar changes.
+  const originalFetch = window.fetch;
+  const nativeSource = window.EventSource;
+  const ui = useUiStore.getState();
+  const storageKeys = ["workloom:draft-sessions:v1", "workloom:thread-visited:v1", "workloom:pinned-threads:v1", "workloom-theme"];
+  const backupKey = "workloom-story:" + id;
+  const backup = sessionStorage.getItem(backupKey);
+  const storage: (string | null)[] = backup ? JSON.parse(backup) : storageKeys.map(key => localStorage.getItem(key));
+  if (!backup) {
+    sessionStorage.setItem(backupKey, JSON.stringify(storage));
+    useDraftStore.setState({ ...useDraftStore.getInitialState(), drafts: scene === "sidebar" ? {
+      note: { id: "note", binding: row, reservedThreadId: "reserved", phase: "editing", prompt: "整理下一轮验收清单" },
+    } : {}, threadInputs: scene === "failure" ? { refund: { prompt: "重新核对退款上限" } } : {} });
+  }
+  useUiStore.setState({ pinnedThreadIds: ["pinned"], threadLastVisitedAt: backup ? ui.threadLastVisitedAt : {}, rightSurfaceOpen: !!options.surface, rightSurfaceWidth: 400, settingsOpen: !!options.settings });
+  let pending: PendingRequest[] = scene === "question" ? [question] : scene === "approval" ? [approval] : [];
+  let activeId: string | undefined = ["conversation", "approval", "question"].includes(scene) ? row.id : undefined;
+  let failed = scene === "failure";
+  let healthChecks = 0;
+  let attemptStep = 0;
+  const rows: ThreadSummary[] = scene === "draft" ? [] : [{ ...row, block: activeId ? busy : null },
+    { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
+    { ...row, id: "worker", title: "排查重复记账", block: busy }, { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
+  function live(threadId: string): ThreadLiveSnapshot {
+    return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: at, phase: pending.length ? "waiting_request" : "responding",
+      reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
+      toolCalls: [{ providerTurnId: "turn-2", toolCallId: "read", name: "read_file", actionKind: "read", target: "rules/refund.md", status: "completed", detail: { output: "退款不得超过实付金额。" } }],
+      streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };
+  }
+
+  const sources = new Map<string, FixtureSource>();
+  class FixtureSource extends EventTarget {
+    readonly threadId: string;
+    closed = false;
+    readonly url: string;
+    constructor(url: string) {
+      super(); this.url = url;
+      this.threadId = decodeURIComponent(url.split("/").at(-2)!);
+      sources.set(this.threadId, this);
+      queueMicrotask(() => this.publish());
+    }
+    send(event: ThreadLiveStreamEvent) {
+      const data = checked(threadLiveStreamEventSchema, event, `${scene} GET ${this.url}`);
+      this.dispatchEvent(new MessageEvent(event.type, { data: JSON.stringify(data) }));
+    }
+    publish() {
+      if (!this.closed) this.send({ type: "live.snapshot", snapshot: this.threadId === activeId ? live(this.threadId) : null });
+    }
+    close() { this.closed = true; } // Retain the last source so a story can deliver a queued late frame.
+  }
+  const faults = new Map<string, Fault>();
+  if (options.fault && !sessionStorage.getItem(backupKey + ":fault")) faults.set(options.fault.path, options.fault.kind);
+  const requests: WorkbenchFixture["requests"][number][] = [];
+  window.workbenchFixture = {
+    get requests() { return structuredClone(requests); },
+    failNext(path, kind) { faults.set(path, kind); },
+    pushEvent(threadId, event) {
+      const source = sources.get(threadId);
+      if (!source) throw new Error(`${scene} GET /api/threads/${threadId}/stream: no subscription`);
+      source.send(event);
+    },
+  };
+  Object.defineProperty(window, "EventSource", { configurable: true, writable: true, value: FixtureSource });
+  window.fetch = async (input, init) => {
+    const request = new Request(input instanceof Request ? input : new URL(input.toString(), location.href), init);
+    const { origin, pathname: path, search } = new URL(request.url);
+    const { method } = request;
+    const where = `${scene} ${method} ${path}`;
+    if (origin !== location.origin) throw new Error(`${where}: external request blocked`);
+    if (path !== "/healthz" && !path.startsWith("/api/")) return originalFetch(request);
+    const body = request.body ? await request.json() : null;
+    const entry = { method, path: path + search, status: null as number | null, payload: body };
+    requests.push(entry);
+    function json(schema: Output | undefined, value: unknown, status = 200) {
+      const data = checked(schema, value, where);
+      entry.status = status;
+      return Response.json(data, { status });
+    }
+    const fault = faults.get(path);
+    if (fault) {
+      faults.delete(path);
+      if (options.fault?.path === path) sessionStorage.setItem(backupKey + ":fault", "used");
+      if (fault !== "commandConflict" && fault !== "wrongReceipt") {
+        const code = { providerUnavailable: "Provider:Unavailable", http500: "Server:InternalError", unknownCode: "Story:Unknown", AlreadyExists: "Thread:AlreadyExists", missingCode: undefined }[fault];
+        return json(errorEnvelopeSchema, { error: { ...(code && { code }), message: fault === "providerUnavailable" ? "检测服务暂不可用，请重试。" : "Fixture diagnostic" } }, fault === "AlreadyExists" ? 409 : fault === "providerUnavailable" ? 503 : 500);
+      }
+      if (method !== "POST" || !(path.endsWith("/send") || path.endsWith("/launch"))) throw new Error(`${where}: unsupported ${fault}`);
+    }
+    if (method === "GET" && path === "/healthz") {
+      if (scene === "offline" || (scene === "reconnect" && healthChecks++ === 0)) throw new Error(`${where}: offline`);
+      return json(healthContract["~orpc"].outputSchema, { status: scene === "degraded" ? "degraded" : "ok" });
+    }
+    if (options.loadingProviders && method === "GET" && path === "/api/providers") return new Promise((_resolve, reject) => {
+      request.signal.throwIfAborted();
+      request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+    });
+    if ((method === "GET" && path === "/api/providers") || (method === "POST" && path === "/api/providers/refresh"))
+      return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
+        { providers: options.providers ?? [{ ...provider, status: scene === "degraded" ? "warning" : "ready" }] });
+    if (method === "GET" && path === "/api/projects") return json(projectsContract.list["~orpc"].outputSchema, [project]);
+    if (method === "GET" && path === `/api/projects/${project.id}/worktree-slots`) return json(projectsContract.listWorktreeSlots["~orpc"].outputSchema, [slot]);
+    if (method === "GET" && path === "/api/threads") return json(threadsContract.list["~orpc"].outputSchema, rows);
+    if (method === "GET" && path.endsWith("/changes")) return json(threadsContract.changes["~orpc"].outputSchema, { resyncRequired: false, events: [], nextAfterSeq: 2 });
+    if (method === "POST" && path.endsWith("/respond")) {
+      pending = []; sources.get(row.id)?.publish();
+      return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
+    }
+    if (method === "POST" && (path.endsWith("/send") || path === "/api/threads/launch")) {
+      const launch = path.endsWith("/launch");
+      const schema = threadsContract[launch ? "launch" : "send"]["~orpc"].outputSchema;
+      if (fault === "commandConflict") return json(schema, { kind: "commandConflict" });
+      const threadId = launch ? body.threadId : decodeURIComponent(path.split("/")[3]!);
+      const thread = { ...row, ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), block: busy };
+      const receipt = { scope: "local", commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, runId: "run-2", acceptedAt: at };
+      if (fault !== "wrongReceipt") {
+        if (launch && !rows.some(r => r.id === threadId)) rows.unshift(thread);
+        failed = false; activeId = threadId; sources.get(threadId)?.publish();
+      }
+      return json(schema, { kind: "accepted", ...(launch && { thread }), receipt });
+    }
+    const thread = rows.find(item => path === "/api/threads/" + item.id);
+    if (method === "GET" && thread) {
+      const running = thread.id === activeId;
+      const extended = options.history && thread.id === row.id;
+      const run = { id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...(extended && { firstContext: context("gpt-5.4") }) };
+      const steps = options.attempts ?? [];
+      const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, block: running ? busy : thread.block }, throughSeq: 2,
+        pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
+        runs: [...(extended ? [{ id: "run-1", threadId: thread.id, status: "succeeded" as const, createdAt: earlier, startedAt: earlier, finishedAt: earlier, result: null, firstContext: context("gpt-5.3") }] : []),
+          ...(failed && thread.id === row.id ? [{ ...run, status: "failed" as const, finishedAt: at, error: { code: "Provider:Unavailable", message: storyRunError } }]
+            : running ? [{ ...run, status: "running" as const }] : [])],
+        history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId, capturedAt: at,
+          title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages: thread.id === row.id ? [
+            { providerTurnId: "turn-1", messageId: "u1", role: "user", text: "部分退款的金额如何校验？" },
+            { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```" },
+            { providerTurnId: "turn-2", messageId: "u2", role: "user", text: "请对照入账凭证复核这条规则。" },
+          ] : [] } }] };
+      return json(threadsContract.snapshot["~orpc"].outputSchema, snapshot);
+    }
+    return json(errorEnvelopeSchema, { error: { code: "Story:Unsupported", message: where } }, 409);
+  };
+  return () => {
+    delete window.workbenchFixture;
+    window.fetch = originalFetch; window.EventSource = nativeSource;
+    useUiStore.setState(ui);
+    useDraftStore.setState(useDraftStore.getInitialState(), true);
+    storageKeys.forEach((key, i) => { const value = storage[i]; if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
+    void useDraftStore.persist.rehydrate();
+    sessionStorage.removeItem(backupKey);
+    sessionStorage.removeItem(backupKey + ":fault");
+  };
+}

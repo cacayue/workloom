@@ -93,6 +93,47 @@ export const makeOpenInput = (
   },
 });
 
+export const WIRE_TS_MS = 1_700_000_000_000;
+
+export const makeWireThread = (
+  overrides: {
+    readonly id?: string;
+    readonly name?: string | null;
+    readonly turns?: readonly unknown[];
+  } = {},
+) => ({
+  id: overrides.id ?? "prov-thread-1",
+  cliVersion: "0.172.0",
+  createdAt: 1_700_000_000,
+  cwd: "/tmp/workloom-test",
+  ephemeral: false,
+  modelProvider: "openai",
+  name: overrides.name ?? null,
+  preview: "",
+  projectId: null,
+  sessionId: "sess-1",
+  source: "appServer" as const,
+  status: { type: "idle" as const },
+  turns: overrides.turns ?? [],
+  updatedAt: 1_700_000_000,
+});
+
+export const makeWireThreadResponse = (
+  overrides: {
+    readonly id?: string;
+    readonly name?: string | null;
+    readonly turns?: readonly unknown[];
+  } = {},
+) => ({
+  approvalPolicy: "on-request" as const,
+  approvalsReviewer: "user" as const,
+  cwd: "/tmp/workloom-test",
+  model: "test-model-a",
+  modelProvider: "openai",
+  sandbox: { type: "workspaceWrite" as const },
+  thread: makeWireThread(overrides),
+});
+
 /** @public */
 export const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult => {
   switch (frame.method) {
@@ -109,22 +150,18 @@ export const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult 
     case "thread/start":
       return {
         kind: "result",
-        value: {
-          thread: { id: "prov-thread-1", turns: [] },
-        },
+        value: makeWireThreadResponse(),
       };
     case "thread/resume":
       return {
         kind: "result",
-        value: {
-          thread: { id: "prov-thread-1", turns: [] },
-        },
+        value: makeWireThreadResponse(),
       };
     case "turn/start":
       return {
         kind: "result",
         value: {
-          turn: { id: "prov-turn-1", status: "inProgress", items: [] },
+          turn: { id: "prov-turn-1", status: "inProgress", items: [], error: null },
         },
       };
     case "turn/interrupt":
@@ -133,7 +170,7 @@ export const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult 
       return {
         kind: "result",
         value: {
-          thread: { id: "prov-thread-1", name: null, turns: [] },
+          thread: makeWireThread(),
         },
       };
     default:

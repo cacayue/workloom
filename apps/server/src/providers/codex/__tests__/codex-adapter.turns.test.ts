@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 
 import {
+  WIRE_TS_MS,
   collectEventsUntil,
   makeFakeCodexHarness,
   makeOpenInput,
@@ -141,7 +142,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
       const provThreadId = yield* runtime.ensureThread({ threadId: "thread-early" });
       yield* takeOutgoingRequest(harness, "thread/start");
 
-      const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const sub = yield* runtime.subscribeEvents();
+      const collectedFiber = yield* collectEventsUntil(sub.events, (items) =>
         items.some((e) => e.type === "turn.started"),
       ).pipe(Effect.forkChild);
 
@@ -181,7 +183,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         },
       );
 
-      const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const sub = yield* runtime.subscribeEvents();
+      const eventsFiber = yield* collectEventsUntil(sub.events, (items) =>
         items.some((e) => e.type === "turn.terminal"),
       ).pipe(Effect.forkChild);
 
@@ -212,6 +215,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
+          completedAtMs: WIRE_TS_MS,
           item: { id: "msg-1", type: "agentMessage", text: "Hello, world! Final." },
         },
       });
@@ -253,7 +257,15 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "cmd-1", type: "commandExecution", command: "ls -la", status: "inProgress" },
+          startedAtMs: WIRE_TS_MS,
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            command: "ls -la",
+            cwd: "/tmp/workloom-test",
+            commandActions: [],
+            status: "inProgress",
+          },
         },
       });
       yield* harness.sendJsonl({
@@ -261,7 +273,15 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "cmd-1", type: "commandExecution", command: "ls -la", status: "declined" },
+          completedAtMs: WIRE_TS_MS,
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            command: "ls -la",
+            cwd: "/tmp/workloom-test",
+            commandActions: [],
+            status: "declined",
+          },
         },
       });
       yield* harness.sendJsonl({
@@ -269,7 +289,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "fc-1", type: "fileChange", status: "completed" },
+          completedAtMs: WIRE_TS_MS,
+          item: { id: "fc-1", type: "fileChange", changes: [], status: "completed" },
         },
       });
       yield* harness.sendJsonl({
@@ -277,7 +298,15 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         params: {
           threadId: provThreadId,
           turnId: provTurnId,
-          item: { id: "mcp-1", type: "mcpToolCall", tool: "search_docs", status: "failed" },
+          completedAtMs: WIRE_TS_MS,
+          item: {
+            id: "mcp-1",
+            type: "mcpToolCall",
+            server: "docs",
+            tool: "search_docs",
+            arguments: {},
+            status: "failed",
+          },
         },
       });
       yield* harness.sendJsonl({
@@ -396,8 +425,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
     {
       codexStatus: "failed",
       expectedStatus: "failed",
-      codexError: { message: "boom", codexErrorInfo: "rate_limited" },
-      expectedError: { message: "boom", code: "rate_limited" },
+      codexError: { message: "boom", codexErrorInfo: "usageLimitExceeded" },
+      expectedError: { message: "boom", code: "usageLimitExceeded" },
     },
     {
       codexStatus: "interrupted",
@@ -422,7 +451,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
           },
         );
 
-        const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const eventsFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some((e) => e.type === "turn.terminal"),
         ).pipe(Effect.forkChild);
 
@@ -480,7 +510,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const received: Array<ProviderSessionEvent> = [];
         const startedSeen = yield* Deferred.make<void, ProviderSessionError>();
         const terminalSeen = yield* Deferred.make<void, ProviderSessionError>();
-        const collector = yield* runtime.events.pipe(
+        const sub = yield* runtime.subscribeEvents();
+        const collector = yield* sub.events.pipe(
           Stream.runForEach((event) =>
             Effect.sync(() => {
               received.push(event);
@@ -565,7 +596,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         },
       );
 
-      const eventsFiber = yield* collectEventsUntil(runtime.events, (items) =>
+      const sub = yield* runtime.subscribeEvents();
+      const eventsFiber = yield* collectEventsUntil(sub.events, (items) =>
         items.some((e) => e.type === "turn.terminal"),
       ).pipe(Effect.forkChild);
 
@@ -575,7 +607,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
           threadId: provThreadId,
           turnId: provTurnId,
           willRetry: false,
-          error: { message: "fatal failure", codexErrorInfo: "context_exceeded" },
+          error: { message: "fatal failure", codexErrorInfo: "contextWindowExceeded" },
         },
       });
 
@@ -591,7 +623,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
       if (terminal.status === "failed") {
         expect(terminal.error).toStrictEqual({
           message: "fatal failure",
-          code: "context_exceeded",
+          code: "contextWindowExceeded",
         });
       }
     }),
@@ -647,7 +679,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const provThreadId = yield* runtime.ensureThread({ threadId: "thread-early-done" });
         yield* takeOutgoingRequest(harness, "thread/start");
 
-        const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const collectedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some(
             (e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-fence",
           ),
@@ -739,7 +772,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const provThreadId = yield* runtime.ensureThread({ threadId: "thread-dup-term" });
         yield* takeOutgoingRequest(harness, "thread/start");
 
-        const collectedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const collectedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some((e) => e.type === "turn.terminal" && e.providerTurnId === "prov-turn-3"),
         ).pipe(Effect.forkChild);
 
@@ -884,7 +918,8 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const provThreadId = yield* runtime.ensureThread({ threadId: "thread-concurrent" });
         yield* takeOutgoingRequest(harness, "thread/start");
 
-        const startedFiber = yield* collectEventsUntil(runtime.events, (items) =>
+        const sub = yield* runtime.subscribeEvents();
+        const startedFiber = yield* collectEventsUntil(sub.events, (items) =>
           items.some((e) => e.type === "turn.started"),
         ).pipe(Effect.forkChild);
 

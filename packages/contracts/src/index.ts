@@ -7,6 +7,7 @@ export type { IsoDateTime, NonEmptyString, NonNegativeInt, ProjectId } from "./s
 export type { AcpRegistryUrlAuthAction } from "./provider/acp-registry.ts";
 export type * from "./provider/codex-settings.ts";
 export type * from "./provider/model-selection.ts";
+export { normalizeModelSelection, mergeModelOptionSelection } from "./provider/model.ts";
 export type {
   BooleanProviderOptionDescriptor,
   CustomModelEntry,
@@ -55,12 +56,16 @@ export * from "./provider/provider-session.ts";
 
 export type * from "./runtime/attempt.ts";
 export type * from "./runtime/first-execution-context.ts";
-export type * from "./runtime/reconciliation.ts";
 export type * from "./runtime/run.ts";
+export { requestedPolicySchema } from "./runtime/send-command.ts";
 export type * from "./runtime/send-command.ts";
+export * from "./runtime/thread-live.ts";
 export type * from "./runtime/thread-read.ts";
+export { launchRecovery, matchesLaunchReceipt } from "./runtime/thread-promotion.ts";
+export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./runtime/thread.ts";
 export type * from "./runtime/thread.ts";
-export { threadsContract, type CancelRunResult } from "./runtime/thread-contract.ts";
+export { TIMELINE_ITEM_KINDS, runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, TOOL_ACTION_KINDS, threadToolCallSchema, toolCallDetailSchema } from "./runtime/thread-read.ts";
+export { launchThreadBodySchema, respondRuntimeRequestBodySchema, type RespondRuntimeRequestBody, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
 
 export type * from "./settings/secret-reference.ts";
 export type * from "./settings/server-settings.ts";

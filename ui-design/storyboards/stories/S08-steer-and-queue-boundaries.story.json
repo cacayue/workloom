@@ -1,0 +1,244 @@
+{
+  "id": "S08",
+  "title": "S08 · 运行中默认 Steer 三边界规则与待发 Queue 调度（设计预审）",
+  "status": "proposed",
+  "domain": "D1",
+  "milestone": "M1.4",
+  "capabilityIds": [
+    "m1.4-steer-and-queue"
+  ],
+  "invariants": [
+    "INV-01",
+    "ADR-0011"
+  ],
+  "reviewQuestion": "按下发送后，消息改变当前运行、留待下一轮，还是留在草稿？",
+  "lanes": [
+    "Composer",
+    "Host",
+    "Provider"
+  ],
+  "entities": [
+    {
+      "id": "消息",
+      "initial": "待处理"
+    }
+  ],
+  "branches": [
+    {
+      "id": "steer",
+      "title": "普通 Enter 原地 Steer",
+      "steps": [
+        {
+          "id": "steer-1",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "判定发送资格",
+          "summary": "无待核对或待答请求，普通消息命中活跃运行。",
+          "payload": {
+            "输入": "Enter"
+          },
+          "stateChanges": {
+            "消息": "可转向"
+          },
+          "guards": [
+            "supportsSteer: true"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "steer-2",
+          "fromLane": "Host",
+          "toLane": "Provider",
+          "label": "转向当前运行",
+          "summary": "把补充指令送到正在执行的回合。",
+          "payload": {
+            "输入": "普通消息"
+          },
+          "stateChanges": {
+            "消息": "已 Steer"
+          },
+          "guards": [
+            "不另开 Run"
+          ],
+          "codeRefs": [
+            {
+              "path": "packages/provider-core/src/session/session-runtime.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "force",
+      "title": "快捷键或控制命令强制排队",
+      "steps": [
+        {
+          "id": "force-1",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "选择待发",
+          "summary": "即使驱动支持 Steer，强制快捷键或会话控制命令也只入队。",
+          "payload": {
+            "输入": "Cmd/Ctrl+Enter 或 /clear、/compact"
+          },
+          "stateChanges": {
+            "消息": "已排队"
+          },
+          "guards": [
+            "不注入当前运行"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "force-2",
+          "fromLane": "Host",
+          "toLane": "Provider",
+          "label": "重新核对再派发",
+          "summary": "当前运行结束后，重新核对发送资格再处理队首。",
+          "payload": {
+            "输入": "队首消息"
+          },
+          "stateChanges": {
+            "消息": "可派发"
+          },
+          "guards": [
+            "仍有阻塞则继续等待"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fallback",
+      "title": "驱动不支持 Steer",
+      "steps": [
+        {
+          "id": "fallback-1",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "回落至 Queue",
+          "summary": "运行中按 Enter 时检查目标实例能力，不向驱动尝试 Steer。",
+          "payload": {
+            "输入": "supportsSteer: false"
+          },
+          "stateChanges": {
+            "消息": "已排队"
+          },
+          "guards": [
+            "无更高优先级阻塞"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "fallback-2",
+          "fromLane": "Host",
+          "toLane": "Composer",
+          "label": "显示待发状态",
+          "summary": "Composer 明示消息仍在队列中，未送达当前回合。",
+          "payload": {
+            "输入": "Queue"
+          },
+          "stateChanges": {
+            "消息": "等待调度"
+          },
+          "guards": [
+            "不显示为已执行"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "block",
+      "title": "待核对或待审批优先阻塞",
+      "steps": [
+        {
+          "id": "block-1",
+          "fromLane": "Composer",
+          "toLane": "Host",
+          "label": "先检查阻塞",
+          "summary": "尚有失联执行待核对，或有待用户处理的请求。",
+          "payload": {
+            "输入": "needsReconciliation 或 pendingRequests"
+          },
+          "stateChanges": {
+            "消息": "禁止发送"
+          },
+          "guards": [
+            "先于快捷键和能力判断"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        },
+        {
+          "id": "block-2",
+          "fromLane": "Host",
+          "toLane": "Composer",
+          "label": "保留草稿",
+          "summary": "提示先核对运行或回答请求；用户处理后再判断资格。",
+          "payload": {
+            "输入": "阻塞原因"
+          },
+          "stateChanges": {
+            "消息": "仍在草稿"
+          },
+          "guards": [
+            "不 Steer、不入 Queue"
+          ],
+          "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/send-eligibility.ts"
+            }
+          ],
+          "docRefs": [
+            "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

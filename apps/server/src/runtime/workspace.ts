@@ -94,6 +94,12 @@ async function inspectCheckout(root: string, project: Pick<Project, "workspaceRo
   return state;
 }
 
+export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
+  const root = await directory(path, mode);
+  if (root !== path || await hasGitMarker(root) || await checkoutIdentity(root) !== null) throw unavailable();
+  return root;
+}
+
 export function createWorkspace(store: WorkspaceStore) {
   return {
     listProjects: store.listProjects,
@@ -122,19 +128,19 @@ export function createWorkspace(store: WorkspaceStore) {
       const git = await inspectCheckout(root, project, "read-only");
       return { ...store.registerSlot({ projectId, checkoutPath: root, readonly }), git };
     },
-    async prepare(checked: WorkspaceBinding): Promise<FirstExecutionContext["checkout"]> {
+    async prepare(checked: WorkspaceBinding, mode: RuntimeMode): Promise<FirstExecutionContext["checkout"]> {
       const { binding, project, slot } = checked;
       if (binding.projectId === null) return null;
       if (!project || project.status !== "active" ||
           (binding.worktreeId !== null && slot?.projectId !== project.id)) throw unavailable();
       const root = slot?.checkoutPath ?? project.workspaceRoot;
-      const git = await inspectCheckout(root, project, "read-only");
+      const git = await inspectCheckout(root, project, mode);
       return { root, branch: git?.branch ?? null, head: git?.head ?? null };
     },
     async recheck(context: FirstExecutionContext) {
       if (context.projectId === null) return;
       const project = store.getProject(context.projectId);
-      if (!context.checkout || context.checkout.root !== context.policy.cwd) throw unavailable();
+      if (project.status !== "active" || !context.checkout || context.checkout.root !== context.policy.cwd) throw unavailable();
       await inspectCheckout(context.checkout.root, project, context.policy.runtimeMode);
     },
     setBinding: store.setBinding,

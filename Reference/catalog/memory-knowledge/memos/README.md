@@ -3,12 +3,12 @@
 开源可自托管的轻量笔记应用，按时间线记录想法。
 
 - 上游：https://github.com/usememos/memos
-- 参考提交：`14a45a8e0e377a1d619ad655219ab7ba975c424c`
-- 采集日期：2026-11-17
+- 参考提交：`b807aefc53f1ee25c8f155d2a90401524aece4f1`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/memory-knowledge/memos/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/usememos/memos/blob/14a45a8e0e377a1d619ad655219ab7ba975c424c/README.md)。
+- 原文：[README.md](https://github.com/usememos/memos/blob/b807aefc53f1ee25c8f155d2a90401524aece4f1/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/usememos/memos.git "Reference/memory-knowledge/memos"
-git -C "Reference/memory-knowledge/memos" checkout --detach 14a45a8e0e377a1d619ad655219ab7ba975c424c
+git -C "Reference/memory-knowledge/memos" checkout --detach b807aefc53f1ee25c8f155d2a90401524aece4f1
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

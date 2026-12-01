@@ -1,8 +1,12 @@
 # 共享包纯 TS 化与反上游污染复盘
 
 - 日期：2026-11-23
+- 修订状态：**部分条款已被 [ADR 0009](../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) 修订（2026-11-27）**
 - 适用范围：Workloom `packages/*`、`apps/server`、`scripts/check-repo-conventions.mjs`（Node 24 / TypeScript 6 / pnpm workspace）
 - 关联上下文：Issue #5 本地运行切片、`bf62c6a` 后的共享包收敛
+
+> [!IMPORTANT]
+> **ADR 0009 修订说明**：本复盘中“`packages/contracts` 全面零运行时纯 TS”的结论已被 [ADR 0009](../../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) 修订。现行规则允许 `packages/contracts` 针对真实跨进程线协议受控引入浏览器安全、无副作用的 `zod` 与 `@orpc/contract` 作为单一事实源，未传输的内部契约仍保持纯 TS；本复盘中关于禁止 `effect` / `node:*` / `@types/node`、禁止根目录平铺文件、强制 `kebab-case` 以及禁止服务端/UI 元数据泄漏的约束继续有效（见 `C7`、`C8`、`C12`）。
 
 ## 症状
 

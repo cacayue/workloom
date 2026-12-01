@@ -1,8 +1,8 @@
+import { normalizeToolCall } from "@workloom/provider-core";
 import type {
   CodexSettings,
   ErrorInfo,
   IsoDateTime,
-  ModelSelection,
   ProviderApprovalDecision,
   ProviderCapabilities,
   ProviderDriverKind,
@@ -16,7 +16,9 @@ import type {
   RuntimeRequestId,
 } from "@workloom/contracts";
 import {
+  selectionReasoningEffort,
   ProviderSessionError,
+  type HostInstructionBlock,
   type ProviderAdapter,
   type ProviderEnsureThreadInput,
   type ProviderInterruptInput,
@@ -26,6 +28,7 @@ import {
   type ProviderRuntimeRequestResponseInput,
   type ProviderSessionEvent,
   type ProviderSessionEventSubscription,
+  type ProviderSessionReasoning,
   type ProviderSessionMessage,
   type ProviderSessionRuntime,
   type ProviderSessionToolCall,
@@ -72,19 +75,69 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsSteer: false,
   supportsRollback: false,
   supportsFork: false,
-  supportsModelSelection: false,
+  supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
   supportedRuntimeModes: [
     "read-only",
     "approval-required",
-    "auto-accept-edits",
     "auto",
     "full-access",
   ],
 };
 
 const MAX_TERMINATED_TURN_IDS = 1024;
+// Codex silently truncates each additionalContext entry over 1,000 tokens (UTF-8 bytes / 4).
+const CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES = 4_000;
+
+function splitUtf8Chunks(text: string, maxBytes: number): readonly string[] {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) {
+    return [text];
+  }
+  const chunks: Array<string> = [];
+  let start = 0;
+  let chunkBytes = 0;
+  for (let i = 0; i < text.length; ) {
+    const codePoint = text.codePointAt(i)!;
+    const charLen = codePoint > 0xffff ? 2 : 1;
+    const charBytes =
+      codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+    if (chunkBytes + charBytes > maxBytes && i > start) {
+      chunks.push(text.slice(start, i));
+      start = i;
+      chunkBytes = 0;
+    }
+    chunkBytes += charBytes;
+    i += charLen;
+  }
+  if (start < text.length) {
+    chunks.push(text.slice(start));
+  }
+  return chunks;
+}
+
+function buildAdditionalContext(
+  blocks: readonly HostInstructionBlock[],
+): Record<string, { readonly kind: "application"; readonly value: string }> | undefined {
+  if (blocks.length === 0) {
+    return undefined;
+  }
+  const entries: Record<string, { readonly kind: "application"; readonly value: string }> = {};
+  for (const block of blocks) {
+    const chunks = splitUtf8Chunks(block.text, CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES);
+    if (chunks.length === 1) {
+      entries[block.key] = { kind: "application", value: chunks[0]! };
+      continue;
+    }
+    // Number keys with zero-padding because Codex emits additionalContext entries in key order.
+    const padWidth = Math.max(2, String(chunks.length).length);
+    for (let index = 0; index < chunks.length; index += 1) {
+      const key = `${block.key}_${String(index + 1).padStart(padWidth, "0")}`;
+      entries[key] = { kind: "application", value: chunks[index]! };
+    }
+  }
+  return entries;
+}
 
 interface CodexExecutionPolicy {
   readonly approvalPolicy: "untrusted" | "on-request" | "never";
@@ -179,13 +232,6 @@ function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPolicy {
   }
 }
 
-function extractReasoningEffort(selection: ModelSelection): string | undefined {
-  const entry = selection.options?.find(
-    (option) => option.id === "reasoningEffort" || option.id === "effort",
-  );
-  return typeof entry?.value === "string" ? entry.value : undefined;
-}
-
 function mapApprovalDecision(
   decision: ProviderApprovalDecision,
 ): "accept" | "acceptForSession" | "decline" | "cancel" {
@@ -207,7 +253,7 @@ function mapToolRequestUserInputAnswers(
 ): Record<string, { readonly answers: readonly string[] }> {
   const mapped: Record<string, { readonly answers: readonly string[] }> = {};
   for (const [questionId, value] of Object.entries(answers)) {
-    mapped[questionId] = { answers: [value] };
+    mapped[questionId] = { answers: typeof value === "string" ? [value] : value.filter(answer => answer.trim()) };
   }
   return mapped;
 }
@@ -244,53 +290,36 @@ function mapCodexTurnTerminalOutcome(turn: {
   }
 }
 
-function mapItemToToolCall(
-  item: { readonly id: string; readonly type: string; readonly [key: string]: unknown },
-  providerTurnId: ProviderTurnId,
-): ProviderSessionToolCall | null {
-  if (item.type === "commandExecution") {
-    const status =
-      item.status === "completed"
-        ? "completed"
-        : item.status === "failed" || item.status === "declined"
-          ? "failed"
-          : "running";
-    return {
-      toolCallId: item.id,
-      providerTurnId,
-      name: typeof item.command === "string" ? item.command : "commandExecution",
-      status,
-    };
+type NativeToolItem = ClientRequestResponsesByMethod["thread/read"]["thread"]["turns"][number]["items"][number];
+
+function mapItemToToolCall(item: NativeToolItem, providerTurnId: ProviderTurnId, phase: "running" | "completed", history = false): ProviderSessionToolCall | null {
+  const status = !("status" in item) ? phase : item.status === "completed" ? "completed"
+    : item.status === "failed" || item.status === "declined" ? "failed" : "running";
+  const name = item.type === "commandExecution" ? item.command : "tool" in item ? item.tool : item.type;
+  const call = { toolCallId: item.id, providerTurnId, name, status } as const;
+  switch (item.type) {
+    case "commandExecution":
+      // Older transcript items contain only name and lifecycle, without execution metadata.
+      if (history && !("cwd" in item || "commandActions" in item || "aggregatedOutput" in item || "exitCode" in item)) return call;
+      return normalizeToolCall(item.type, call, item.command, { command: item.command,
+        ...(item.aggregatedOutput != null && { output: item.aggregatedOutput }), ...(item.exitCode != null && { exitCode: item.exitCode }) });
+    case "fileChange": {
+      if (!item.changes?.length) return history ? call : normalizeToolCall(item.type, call, "文件");
+      const diff = item.changes.map(change => change.diff).join("\n");
+      return normalizeToolCall(item.type, call, item.changes.map(change => change.path).join("、"), {
+        diff, additions: (diff.match(/^\+(?!\+\+ )/gm) ?? []).length, deletions: (diff.match(/^-(?!-- )/gm) ?? []).length,
+      });
+    }
+    case "mcpToolCall":
+      return normalizeToolCall(item.type, call, [item.server, item.tool].filter(Boolean).join("/"), {
+        ...(item.arguments !== undefined && { inputSummary: JSON.stringify(item.arguments) }),
+        ...(item.result != null && { output: JSON.stringify(item.result) }),
+      });
+    case "webSearch": return normalizeToolCall(item.type, call, item.query);
+    case "dynamicToolCall":
+    case "collabAgentToolCall": return normalizeToolCall(item.type, call, item.tool);
+    default: return null;
   }
-  if (item.type === "fileChange") {
-    const status =
-      item.status === "completed"
-        ? "completed"
-        : item.status === "failed" || item.status === "declined"
-          ? "failed"
-          : "running";
-    return {
-      toolCallId: item.id,
-      providerTurnId,
-      name: "fileChange",
-      status,
-    };
-  }
-  if (item.type === "mcpToolCall") {
-    const status =
-      item.status === "completed"
-        ? "completed"
-        : item.status === "failed"
-          ? "failed"
-          : "running";
-    return {
-      toolCallId: item.id,
-      providerTurnId,
-      name: typeof item.tool === "string" ? item.tool : "mcpToolCall",
-      status,
-    };
-  }
-  return null;
 }
 
 function toRuntimeRequestEventScope(
@@ -362,6 +391,12 @@ function mapServerRequestToRuntimeRequest(
           questions: serverReq.params.questions.map((question) => ({
             id: question.id,
             prompt: question.question,
+            ...(question.header.trim() && { header: question.header }),
+            ...(question.options?.length ? { options: question.options.map(({ label, description }) => ({
+              id: label, label, ...(description.trim() && { description }),
+            })) } : {}),
+            ...(question.isOther && { allowCustomInput: true }),
+            ...(question.isSecret && { isSecret: true }),
           })),
         },
       };
@@ -396,16 +431,23 @@ function buildRuntimeRequestResponsePayload(
   return { answers: mapToolRequestUserInputAnswers(input.answers) };
 }
 
+type ReasoningParts = { summary?: readonly string[]; content?: readonly string[] };
+function reasoningText(parts: ReasoningParts) {
+  return [...(parts.summary ?? []), ...(parts.content ?? [])].filter(Boolean).join("\n\n");
+}
+
 function mapThreadSnapshot(
   input: ProviderReadThreadSnapshotInput,
   thread: ClientRequestResponsesByMethod["thread/read"]["thread"],
   pendingRequests: readonly (RuntimeRequest & { readonly status: "pending" })[],
 ): ProviderThreadSnapshot {
+  const reasonings: ProviderSessionReasoning[] = [];
   const messages: Array<ProviderSessionMessage> = [];
   const toolCalls: Array<ProviderSessionToolCall> = [];
 
   for (const turn of thread.turns) {
     for (const item of turn.items) {
+      if (item.type === "reasoning") reasonings.push({ reasoningId: item.id, providerTurnId: turn.id, text: reasoningText(item), streaming: turn.status === "inProgress" });
       if (item.type === "userMessage") {
         const text = item.content
           .map((part) => (part.type === "text" ? part.text : ""))
@@ -427,7 +469,7 @@ function mapThreadSnapshot(
         });
         continue;
       }
-      const toolCall = mapItemToToolCall(item, turn.id);
+      const toolCall = mapItemToToolCall(item, turn.id, turn.status === "inProgress" ? "running" : "completed", true);
       if (toolCall !== null) {
         toolCalls.push(toolCall);
       }
@@ -449,6 +491,7 @@ function mapThreadSnapshot(
     providerThreadId: input.providerThreadId,
     capturedAt: nowIso(),
     title: thread.name ?? null,
+    ...(reasonings.length ? { reasonings } : {}),
     latestTurn,
     messages,
     toolCalls,
@@ -457,7 +500,6 @@ function mapThreadSnapshot(
 }
 
 interface SessionEvents {
-  readonly events: Stream.Stream<ProviderSessionEvent, ProviderSessionError>;
   readonly subscribe: () => Effect.Effect<
     ProviderSessionEventSubscription,
     ProviderSessionError,
@@ -471,23 +513,30 @@ interface SessionEvents {
 const makeSessionEvents = (
   providerSessionId: ProviderSessionId,
 ): Effect.Effect<SessionEvents> =>
-  Effect.gen(function* () {
+  Effect.sync(() => {
     type EventQueue = Queue.Queue<
       ProviderSessionEvent,
       ProviderSessionError | Cause.Done<void>
     >;
+    let readyEvent:
+      | Extract<ProviderSessionEvent, { readonly type: "session.updated" }>
+      | undefined;
+    const notices = new Map<string, Extract<ProviderSessionEvent, { type: "session.notice" }>>();
     const subscribers = new Set<EventQueue>();
-    const defaultEventQueue = yield* Queue.unbounded<
-      ProviderSessionEvent,
-      ProviderSessionError | Cause.Done<void>
-    >();
-    subscribers.add(defaultEventQueue);
     let state: "open" | "closing" | "failed" = "open";
     let terminalError: ProviderSessionError | undefined;
 
     const publish: SessionEvents["publish"] = (event) =>
       Effect.suspend(() => {
         if (state !== "open") {
+          return Effect.void;
+        }
+        if (event.type === "session.updated" && event.status === "ready") {
+          readyEvent = event;
+        } else if (event.type === "session.notice") {
+          notices.set(event.notice.noticeId, event);
+        }
+        if (subscribers.size === 0) {
           return Effect.void;
         }
         return Effect.forEach(
@@ -554,6 +603,13 @@ const makeSessionEvents = (
             return queue;
           }
           subscribers.add(queue);
+          const startupEvents: Array<ProviderSessionEvent> = [
+            ...(readyEvent === undefined ? [] : [readyEvent]),
+            ...notices.values(),
+          ];
+          if (startupEvents.length > 0) {
+            yield* Queue.offerAll(queue, startupEvents);
+          }
           return queue;
         }),
         (queue) =>
@@ -569,7 +625,6 @@ const makeSessionEvents = (
       );
 
     return {
-      events: Stream.fromQueue(defaultEventQueue),
       subscribe,
       publish,
       close,
@@ -857,6 +912,7 @@ const makeNotificationHandler = (options: {
   readonly runtimeRequests: RuntimeRequests;
   readonly events: SessionEvents;
 }) => {
+  const reasoningByTurn = new Map<string, Map<string, { summary: string[]; content: string[] }>>();
   const agentMessagesByTurnId = new Map<ProviderTurnId, Map<string, string>>();
 
   const appendAgentMessageDelta = (
@@ -924,6 +980,7 @@ const makeNotificationHandler = (options: {
           if (turnRef === undefined) {
             return;
           }
+          reasoningByTurn.delete(turnRef.providerTurnId);
           agentMessagesByTurnId.delete(turnRef.providerTurnId);
           yield* options.events.publish({
             type: "turn.terminal",
@@ -937,6 +994,33 @@ const makeNotificationHandler = (options: {
         });
       }
 
+      case "mcpServer/startupStatus/updated": {
+        const { name, error, failureReason, status, threadId } = notification.params;
+        if (status !== "failed" && !error && !failureReason) return Effect.void;
+        const message = name + "：" + (error || failureReason || "未提供失败原因");
+        return options.events.publish({ type: "session.notice", at: nowIso(), providerSessionId: options.providerSessionId,
+          ...(threadId ? { providerThreadId: threadId } : {}),
+          notice: { noticeId: JSON.stringify([threadId ?? "", name, message]), source: "mcp", level: "warning", title: "MCP 服务启动失败", message },
+        });
+      }
+      case "item/reasoning/summaryPartAdded":
+      case "item/reasoning/summaryTextDelta":
+      case "item/reasoning/textDelta":
+        return Effect.gen(function* () {
+          const p = notification.params;
+          const ref = yield* options.turnRegistry.resolve(p.threadId, p.turnId);
+          if (!ref) return;
+          const items = reasoningByTurn.get(p.turnId) ?? new Map<string, { summary: string[]; content: string[] }>();
+          reasoningByTurn.set(p.turnId, items);
+          const parts = items.get(p.itemId) ?? { summary: [], content: [] };
+          items.set(p.itemId, parts);
+          if ("delta" in p) {
+            if ("summaryIndex" in p) parts.summary[p.summaryIndex] = (parts.summary[p.summaryIndex] ?? "") + p.delta;
+            else parts.content[p.contentIndex] = (parts.content[p.contentIndex] ?? "") + p.delta;
+          }
+          yield* options.events.publish({ type: "reasoning.updated", ...ref, at: nowIso(), providerSessionId: options.providerSessionId,
+            reasoning: { reasoningId: p.itemId, providerTurnId: p.turnId, text: reasoningText(parts), streaming: true } });
+        });
       case "item/agentMessage/delta":
         return Effect.gen(function* () {
           const turnRef = yield* options.turnRegistry.resolve(
@@ -996,6 +1080,17 @@ const makeNotificationHandler = (options: {
             return;
           }
           const item = notification.params.item;
+          if (item.type === "reasoning") {
+            const items = reasoningByTurn.get(turnRef.providerTurnId) ?? new Map<string, { summary: string[]; content: string[] }>();
+            reasoningByTurn.set(turnRef.providerTurnId, items);
+            const previous = items.get(item.id);
+            const parts = { summary: [...(item.summary?.length ? item.summary : previous?.summary ?? [])],
+              content: [...(item.content?.length ? item.content : previous?.content ?? [])] };
+            items.set(item.id, parts);
+            yield* options.events.publish({ type: "reasoning.updated", ...turnRef, at: nowIso(), providerSessionId: options.providerSessionId,
+              reasoning: { reasoningId: item.id, providerTurnId: turnRef.providerTurnId, text: reasoningText(parts), streaming: notification.method === "item/started" } });
+            return;
+          }
           if (item.type === "agentMessage") {
             setAgentMessageText(turnRef.providerTurnId, item.id, item.text);
             yield* options.events.publish({
@@ -1012,7 +1107,7 @@ const makeNotificationHandler = (options: {
             });
             return;
           }
-          const toolCall = mapItemToToolCall(item, turnRef.providerTurnId);
+          const toolCall = mapItemToToolCall(item, turnRef.providerTurnId, notification.method === "item/started" ? "running" : "completed");
           if (toolCall === null) {
             return;
           }
@@ -1042,6 +1137,7 @@ const makeNotificationHandler = (options: {
           if (turnRef === undefined) {
             return;
           }
+          reasoningByTurn.delete(turnRef.providerTurnId);
           agentMessagesByTurnId.delete(turnRef.providerTurnId);
           yield* options.events.publish({
             type: "turn.terminal",
@@ -1109,13 +1205,14 @@ const makeSessionRuntime = (options: {
       Effect.forkScoped,
     );
 
+    let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
     ) =>
       options.client
         .request("thread/start", {
           cwd: options.openInput.policy.cwd,
-          model: options.openInput.selection.model,
+          model: activeSelection.model,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -1131,7 +1228,7 @@ const makeSessionRuntime = (options: {
         .request("thread/resume", {
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
-          model: options.openInput.selection.model,
+          model: activeSelection.model,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -1141,13 +1238,16 @@ const makeSessionRuntime = (options: {
         );
 
     const startTurn: ProviderSessionRuntime["startTurn"] = (input: ProviderTurnInput) => {
-      const effort = extractReasoningEffort(options.openInput.selection);
+      const effort = selectionReasoningEffort(activeSelection);
+      const tier = activeSelection.options?.find((option) => option.id === "serviceTier")?.value;
+      const fast = activeSelection.options?.find((option) => option.id === "fast")?.value;
       const pendingTurnContext: Omit<ProviderTurnRef, "providerTurnId"> = {
         threadId: input.threadId,
         providerThreadId: input.providerThreadId,
         runId: input.runId,
         attemptId: input.attemptId,
       };
+      const additionalContext = buildAdditionalContext(input.hostInstructions ?? []);
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
@@ -1156,11 +1256,17 @@ const makeSessionRuntime = (options: {
             .request("turn/start", {
               threadId: input.providerThreadId,
               input: [{ type: "text", text: input.prompt }],
-              model: options.openInput.selection.model,
+              model: activeSelection.model,
               cwd: options.openInput.policy.cwd,
               approvalPolicy: options.policy.approvalPolicy,
               sandboxPolicy: options.policy.sandboxPolicy,
+              ...(typeof tier === "string"
+                ? { serviceTier: tier === "default" ? null : tier }
+                : typeof fast === "boolean"
+                  ? { serviceTier: fast ? "fast" : null }
+                  : {}),
               ...(effort === undefined ? {} : { effort }),
+              ...(additionalContext === undefined ? {} : { additionalContext }),
             })
             .pipe(
               Effect.mapError((error) => toProviderSessionError(error)),
@@ -1204,9 +1310,9 @@ const makeSessionRuntime = (options: {
       instanceId: options.instanceId,
       driverKind: options.driverKind,
       providerSessionId: options.providerSessionId,
-      events: sessionEvents.events,
       ensureThread,
       resumeThread,
+      applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
       interruptTurn,
       respondToRuntimeRequest: runtimeRequests.respond,
@@ -1231,7 +1337,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     ) {
       return Effect.succeed({ kind: "unchanged" });
     }
-    return Effect.succeed({ kind: "reopen-session" });
+    return Effect.succeed({ kind: input.current.instanceId === input.requested.instanceId ? "apply-in-place" : "reopen-session" });
   };
 
   const openSession: ProviderAdapter["openSession"] = (

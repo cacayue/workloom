@@ -3,12 +3,14 @@
 > 适用范围：Workloom Web / Desktop 客户端（桌面级工程工作台：统一对话工作台、项目与待办、领域知识库、Pull requests）。
 > 技术实现基准：Tailwind CSS + Base UI + Lucide Icons + CVA (`class-variance-authority`) + `tailwind-merge`。
 
+工作台画面在 [Storybook 离线评审包](README.md)中审阅。以 `Workbench`、`Features` 中的生产组件 Story 对照现行实现，以下目标交互中尚未上线的部分在 `Design-Only` 单独评审。
+
 ---
 
 ## 1. 设计原则
 
 1. **Agent 生产，人类决策**：界面不是给人类手工填表、拖拽看板或画图用的，而是为了让人在 30 秒内看懂上下文、拍板决策、批注偏差并完成验收。
-2. **工作台而非网页后台**：采用 IDE / 终端级的**多标签（Tabs）+ 分屏（Split）+ 辅助面板（Surface）**空间组合，融合 Orca 的哑光暗色工程感与 T3 Code 的纸感浅色秩序，拒绝传统 SaaS 的全屏切页与“盒子套盒子（Boxitis）”。
+2. **工作台而非网页后台**：采用 IDE / 终端级的**顶栏上下文面包屑 + 分屏（Split）+ 辅助面板（Surface）**空间组合（文档、Diff、预览等辅助对象的多标签归入右侧 Surface 或独立知识库空间），融合 Orca 的哑光暗色工程感与 T3 Code 的纸感浅色秩序，拒绝传统 SaaS 的全屏切页与“盒子套盒子（Boxitis）”。
 3. **状态诚实（State Honesty）**：
    - 严格区分「工具执行成功」与「业务验收通过」。
    - 严格区分「已提交（HEAD）」与「未提交修改（Uncommitted）」。
@@ -22,86 +24,93 @@
 
 支持双主题一键无闪烁切换：默认 **Orca 温润哑光石墨暗色（Dark-first）**，可选 **T3 Code 编辑部纸感浅色（Light）**。持久化键为 `localStorage['workloom-theme']`（合法值 `'dark' | 'light'`，缺省或非法值一律回落 `'dark'`，由 `index.html` 首屏内联脚本同步设置 `data-theme` 与 `<meta name="color-scheme">`）。
 
+深浅主题的三档文字与强调色在 canvas、surface、subtle 上均须达到 4.5:1；徽章先将同色 soft 背景按 sRGB 合成，再线性化计算，不以四舍五入值判定。
+
+颜色、字体、字号和圆角的数值以文末 `yaml design-tokens` 块为唯一机器真值。
+
 ### 2.1 中性色（Surface & Border）
-| Token | Orca Dark（默认） | T3 Light | 用途 |
-| --- | --- | --- | --- |
-| `--bg-canvas` | `#121214` | `#F8F8F7` | 最底层应用背景、侧边栏、顶栏、底栏 |
-| `--bg-surface` | `#17171A` | `#FFFFFF` | 主工作区、对话区、右侧 Surface、卡片底色 |
-| `--bg-elevated` / `--bg-subtle` | `#1E1E22` | `#F3F3F2` | 输入框、浮层菜单、代码块、折叠区与次级表面 |
-| `--bg-active` | 白色 7.5% | 石墨色 6% | 选中项背景 |
-| `--tree-guide` | 白色 8.5% | 石墨色 10% | 树形层级引导线 |
-| `--bg-hover` | `#26262B` | `#EAEAE8` | 列表项悬停、次级按钮悬停 |
-| `--border-hairline` | `#26262B` | `#E6E6E3` | 面板分割线、卡片默认 `1px` 极细边框 |
-| `--border-strong` | `#36363D` | `#D4D4D0` | 拖拽分割条、输入框聚焦态边框 |
+| Token | 用途 |
+| --- | --- |
+| `--bg-canvas` | 最底层应用背景、侧边栏、顶栏、底栏 |
+| `--bg-surface` | 主工作区、对话区、右侧 Surface、卡片底色 |
+| `--bg-elevated` / `--bg-subtle` | 输入框、浮层菜单、代码块、折叠区与次级表面 |
+| `--bg-active` | 选中项背景 |
+| `--tree-guide` | 树形层级引导线 |
+| `--bg-hover` | 列表项悬停、次级按钮悬停 |
+| `--border-hairline` | 面板分割线、卡片默认 `1px` 极细边框 |
+| `--border-strong` | 拖拽分割条、输入框聚焦态边框 |
 
 ### 2.2 文本色与主操作色（Text & Action）
-| Token | Orca Dark | T3 Light | 用途 |
-| --- | --- | --- | --- |
-| `--text-primary` | `#ECECEF` | `#18181B` | 正文、标题、核心数据 |
-| `--text-secondary` | `#9E9EA8` | `#52525B` | 次要说明、时间戳、辅助标签 |
-| `--text-muted` | `#666670` | `#82828C` | 占位符、禁用态、物理路径前缀 |
-| `--ink-bg` | `#ECECEF` | `#18181B` | **高对比单色主按钮背景**（采纳方案、验收通过、发送 `↑`；Tailwind 语义色 `bg-ink` 仅用于背景） |
-| `--ink-hover` | `#FFFFFF` | `#27272A` | 主按钮悬停 |
-| `--ink-fg` | `#121214` | `#FFFFFF` | 主按钮文字/图标色（`text-ink-fg`） |
+| Token | 用途 |
+| --- | --- |
+| `--text-primary` | 正文、标题、核心数据 |
+| `--text-secondary` | 次要说明、时间戳、辅助标签 |
+| `--text-muted` | 占位符、禁用态、物理路径前缀 |
+| `--ink-bg` | **高对比单色主按钮背景**（采纳方案、验收通过、发送 `↑`；Tailwind 语义色 `bg-ink` 仅用于背景） |
+| `--ink-hover` | 主按钮悬停 |
+| `--ink-fg` | 主按钮文字/图标色（`text-ink-fg`） |
 
 ### 2.3 低饱和矿物状态色（Semantic & Status）
 弃用刺眼的高饱和纯色块，统一使用克制的低饱和矿物色，仅用于状态圆点、文字与极淡背景（`10%–12%`）：
 
 `--accent-{sage,amber,danger,stale,blue}-soft` 分别提供五种状态色的淡背景。
 
-| 语义 | 主色（Accent） | 适用场景 |
-| --- | --- | --- |
-| **Verified / Running（鼠尾草绿）** | `#4E9F76` (Dark) / `#2E7D57` (Light) | 运行中呼吸点、单测通过、验收通过证据 |
-| **Decision / Pending（古铜赭石）** | `#C88A4B` (Dark) / `#B4691E` (Light) | **待我决策状态点**、未提交修改、待授权、索引未同步 |
-| **Danger / Rollback（暗红）** | `#C85A5A` (Dark) / `#B93838` (Light) | 回滚文档、断链告警、文件写入冲突、危险删除确认 |
-| **Unknown / Stale（淡兰紫）** | `#8A79C8` (Dark) / `#6D5CAE` (Light) | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
-| **Inspector Focus（克制蓝）** | `#4B83D8` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
+| 语义 | 适用场景 |
+| --- | --- |
+| **Verified / Running（鼠尾草绿）** · `--accent-sage` | 运行中呼吸点、单测通过、验收通过证据 |
+| **Decision / Pending（古铜赭石）** · `--accent-amber` | **待我决策状态点**、未提交修改、待授权、索引未同步 |
+| **Danger / Rollback（暗红）** · `--accent-danger` | 回滚文档、断链告警、文件写入冲突、危险删除确认 |
+| **Unknown / Stale（淡兰紫）** · `--accent-stale` | 外部写入结果未知（待对账）、历史 Commit 只读视图 |
+| **Inspector Focus（克制蓝）** · `--accent-blue` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
 
 ### 2.4 辅助与 Tailwind v4 映射 Token
-`apps/desktop/src/styles/tokens.css` 还包含 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`、`border-hairline`/`border-strong`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer: 14px` → `rounded-composer`）。
+`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer` → `rounded-composer`）。
 
 ---
 
 ## 3. 排版与字体（Typography）
 
-- **无衬线字体（UI 与正文）**：`"Inter Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif`（通过 `@fontsource-variable/inter` 离线打包）
-- **等宽字体（工程数据强制使用）**：`"JetBrains Mono Variable", "Fira Code", ui-monospace, SFMono-Regular, monospace`（通过 `@fontsource-variable/jetbrains-mono` 离线打包）
+- **无衬线字体（UI 与正文）**：`--font-sans`（通过 `@fontsource-variable/inter` 离线打包）
+- **等宽字体（工程数据强制使用）**：`--font-mono`（通过 `@fontsource-variable/jetbrains-mono` 离线打包）
   - **强制等宽场景**：文件路径、Git 分支/Checkout/Commit、Run ID、Provider 名称、终端输出、代码 Diff、时间戳与统计数字（启用 `tabular-nums`）。
 
-| 层级 | 字号 / 行高 | 字重 | 用途 |
-| --- | --- | --- | --- |
-| `text-page-title` | `15px / 22px` | `600` | 领域概览标题、目标大标题 |
-| `text-section` | `13px / 20px` | `600` | 卡片标题、面板小节标题 |
-| `text-body` | `13.5px / 22px` | `400` | 对话正文、Markdown 渲染正文 |
-| `text-ui` | `13px / 18px` | `500` | 按钮、Tab、导航条目、表单标签 |
-| `text-meta` | `12px / 16px` | `400` | 路径、状态徽章、反链摘要、工具单行时间轴 |
-| `text-micro` | `11px / 14px` | `500` | 快捷键提示、计数角标、底栏遥测数据 |
+| 层级 | 用途 |
+| --- | --- |
+| `text-page-title` | 领域概览标题、目标大标题 |
+| `text-section` | 卡片标题、面板小节标题 |
+| `text-body` | 对话正文、Markdown 渲染正文 |
+| `text-ui` | 按钮、Tab、导航条目、表单标签 |
+| `text-meta` | 路径、状态徽章、反链摘要、工具单行时间轴 |
+| `text-micro` | 快捷键提示、计数角标、底栏遥测数据 |
 
 ---
 
 ## 4. 全局工作台骨架（Workbench Shell）
 
-基准栅格为 **4px**。所有视图共享同一工作台壳与 `ThreadStore`，切换 Tab 保留各自输入草稿与滚动位置。
+基准栅格为 **4px**。所有视图共享同一工作台壳与 `ThreadStore`，切换对话保留各自输入草稿与滚动位置。
 
 ### 4.1 顶栏（Top Bar，高 `40px`，`border-b`）
-- **左侧**：侧边栏折叠开关（`⌘B`）+ `← / →` 视图历史前进/后退导航。
-- **中间（多标签栏 Tabs）**：支持同时打开、切换、关闭和新建（`+`）多个上下文标签。所有对话类标签均去除 `研发 ·` / `UI/UX ·` 等割裂前缀，直接展示干净的 Thread 标题与状态点（如 `[● 部分退款与幂等校验 ×]`、`[退款审核弹窗 ×]`、`[项目与待办]`、`[新对话 ×]`）。
-- **右侧（布局控制组）**：**不重复堆砌业务模块导航按钮**，仅保留工作台空间控制：画布分屏切换、底部终端开关（`⌘J`）、右侧 Surface 开关（`⌘\`）。
+- **当前上下文**：展示项目徽标、项目名 / 线程标题。通用对话显示「无项目 / 线程标题」，长标题单行截断，悬停可读全文。
+- **会话生命周期与视图控制**：对话态右侧提供「`收尾会话 / 取消收尾`」按钮（存在运行中或待核对阻塞时禁用，并在顶栏下方展示轻量状态说明条；已收尾会话同样于顶栏下方提示「该会话已收尾，发送新消息将自动恢复活跃」）；支持画布的线程可于顶栏承接 `[ 对话 | 画布 ]` 布局切换，不另叠一层独立上下文栏。
+- **布局控制**：侧栏折叠时左侧显示展开入口（`⌘B`），右侧保留 Surface 开关（`⌘\`，终端上线后按需并列 `⌘J`）。对话不设标签；文档、Diff、预览等辅助对象的多标签归入右侧 Surface 或独立知识库空间。
 
-### 4.2 左侧导航（双层结构：`44px` 常驻全局图标轨 + `224px` 可折叠上下文面板）
+### 4.2 左侧导航（双层结构：`44px` 常驻全局图标轨 + `228px` 可折叠上下文面板）
 - **`44px` 常驻全局图标轨（`bg-canvas`，`border-r`）**：不受 `⌘B` 折叠影响，确保随时一键切换一级空间：
-  - **顶部品牌徽标**：点击返回最近活跃对话标签。
-  - **上半区（4 个一级空间图标）**：`对话与执行`（有运行中线程时右上角带鼠尾草绿呼吸点）、`项目与待办`（待处理数 > 0 时带极简琥珀数字角标）、`领域知识库`、`Pull requests`。
-  - **下半区（3 个系统控件）**：`Usage`（带运行呼吸点，打开额度与用量弹窗）、`主题切换`（Orca Dark / T3 Light）、`设置`（双栏设置弹窗）。
-- **`224px` 可折叠上下文面板（`bg-surface`，`border-r`，受 `⌘B` 控制）**：按当前激活空间动态切换两套内容，消除双侧边栏嵌套：
+  - **顶部品牌徽标**：点击返回最近活跃对话。
+  - **上半区（4 个一级空间图标，未上线空间按里程碑隐藏）**：`对话与执行`（有运行中线程时右上角带鼠尾草绿呼吸点）、`项目与待办`（待处理数 > 0 时带极简琥珀数字角标）、`领域知识库`、`Pull requests`。
+  - **下半区（系统控件）**：`Provider 诊断`（带 Host / Provider 健康状态点，点击打开右侧运行概览）、`Usage`（额度遥测上线后展示，打开 Cost / Tokens / Limits 弹窗）、`主题切换`（Orca Dark / T3 Light）、`设置`（设置弹窗）。
+- **`228px` 可折叠上下文面板（`bg-surface`，`border-r`，受 `⌘B` 控制；`< 768px` 窄屏转为抽屉并锁定背景 `inert`，`Esc` 关闭并还焦）**：按当前激活空间动态切换两套内容，消除双侧边栏嵌套：
   - **模式 1（对话 / 待办 / PR 空间 — 对齐 T3 Code）**：
-    - **顶行操作条（高 `40px`）**：左侧紧凑 `Search` 输入框 + 右侧三枚图标按钮：`按时间平铺 / 按项目分组` 切换（`list-filter`）、`接入项目`（`folder-plus`）、`新建对话`（`square-pen`，`⌘N` 普通点击新建通用对话，`Shift+Click` 在当前项目下新建线程）。
-    - **3 行平铺线程卡**：放弃深层树缩进以释放标题横向空间——第 1 行项目微标 + 项目名 + 相对时间，第 2 行完整线程标题，第 3 行等宽分支名 + Provider/视图徽标（如 `UI` / `codex` / `pi`）。
-    - **底部双状态抽屉（严格去重）**：`Working` 分区展示运行中与待决策线程（不与上方普通线程列表重复）；下方保留默认折叠的 `Settled (N) >` 归档区。
+    - **顶行（高 `40px`）**：侧栏折叠开关、Workloom 品牌名与历史后退 / 前进。
+    - **操作行（高 `40px`）**：搜索、筛选与分组菜单（`按项目分组 / 按时间平铺` + `全部活跃对话 / 仅显示运行中`）、新建对话（普通点击新建通用对话，`Shift+点击` 沿用当前项目）。
+    - **草稿与置顶**：未发送草稿卡采用低饱和琥珀底色（`--bg-draft`，无硬描边）置顶，其下按最近钉选顺序展示跨项目工作集。置顶行带项目徽标、项目名与 Pin 图标，遵守搜索与运行态筛选，不在主列表重复。
+    - **主列表**：默认按项目分组，可切换为按时间平铺。折叠组以状态点提示待核对、未读完成或执行中；悬停或聚焦组头可在该项目新建对话。2 行紧凑线程行右侧依次呈现四类状态：运行中/排队中（旋转指示，非活跃运行行标题带离屏暂停且遵守 `prefers-reduced-motion` 的流光扫掠）、未读完成（鼠尾草绿 `完成`）、待核对（琥珀圆点）或空闲相对时间；悬停或聚焦可钉选/取消钉选，无阻塞时可收尾。
+    - **已收尾抽屉**：固定在底部，默认折叠（不再另设 `Working` 抽屉）。收尾成功同步解除钉选；取消收尾后回到普通列表。
   - **模式 2（领域知识库空间）**：直接挂载知识库目录（`项目知识 | 全局经验库`、FTS5 检索、`领域树 | 文件目录`、三级 DDD 树与底部 `断链` 诊断条），消灭知识库双侧边栏。
 
 ### 4.3 右侧统一工具面（Surface，默认宽 `400px`，支持 `320px–680px` 拖拽及收起，`border-l`）
-- 在 `对话` 布局下未打开具体工具时，默认呈现 **「Open a surface」快捷键启动器**，支持单键瞬切：
+- 当前基线直接呈现 **「运行概览 / Provider 详情」**（Host 状态、Provider 列表与单实例诊断详情，详情返回时准确恢复原触发卡焦点）。
+- 随工具面能力扩展，在 `对话` 布局未打开具体工具时呈现 **「Open a surface」快捷键启动器**，支持单键瞬切：
   - `B` **UI/UX 预览**：原型 / 画廊 / 实页切换与组件感知 Inspector。
   - `D` **代码与规则 Diff**：审查变更与单文件回滚。
   - `K` **关联知识**：随当前 Thread 联动的单篇文档与反链，右上角提供 `↗ 在知识库中打开` 直达全局视图。
@@ -116,19 +125,19 @@
 ## 5. 核心视图布局规范
 
 ### 5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）
-彻底砍掉传统看板（Kanban）与三级敏捷术语（Epic / Story / Sprint），严禁上下堆叠挤压首屏；切入本视图时**自动折叠左侧 `224px` 对话列表面板**（仅保留 `44px` 图标轨，切回对话/知识库时自动恢复，期间仍可通过 `⌘B` 手动展开）：
+彻底砍掉传统看板（Kanban）与三级敏捷术语（Epic / Story / Sprint），严禁上下堆叠挤压首屏；切入本视图时**自动折叠左侧 `228px` 对话列表面板**（仅保留 `44px` 图标轨，切回对话/知识库时自动恢复，期间仍可通过 `⌘B` 手动展开）：
 - **左主区（约 60% 宽，独立滚动）— 目标清单**：
   - **顶栏项目切换**：`目标清单` 标题左侧提供 `[ 📁 66Cafe ▾ ]` 项目下拉（与知识库、Composer 共享 `activeProject` 与按项目独立记忆的 `lastWorktreeByProject`），切换后联动更新目标清单、进度统计与活跃 Worktree 槽位条。
   - **活跃 Worktree 槽位条**：位于顶栏下方，以横向胶囊条展示当前项目所有非只读活跃分支（`全部 (N)` + 各 Worktree 胶囊，含状态圆点、等宽 `id · branch` 与截断的 Feature 简要说明，悬停展示完整摘要）。点击胶囊双向过滤左侧目标清单与右侧「待我处理」卡片，再次点击或点 `全部` 恢复全量。
   - 严格两层结构：**`大目标（绑定项目与 DDD 领域 + 自动汇总进度条） → 推进项`**。
   - 推进项仅保留极简状态：`未开始（派发 Agent）`、`Agent 运行中`、`待决策 / 待验收`、`已验收`。处于 `运行中`、`待决策`、`待验收` 的推进项显式标注等宽 Worktree 微徽标（如 `wt-1`，悬停展示分支与 Feature 说明）；点击 `处理决策 / 去验收` 平滑定位并高亮右侧对应卡片。
-  - **派发 Agent 锚定浮层**：点击未开始推进项的 `派发 Agent` 弹出极简浮层，支持「**新建独立 Worktree**（默认推荐，预填分支名与可编辑的一句话 Feature 说明）」或「**复用已有 Worktree**（2 行排版列出当前项目非只读分支，默认选中该项目上次使用的 Worktree）」。确认派发后按统一 Thread 结构创建并打开新对话 Tab，同步更新槽位条与级联记忆。
+  - **派发 Agent 锚定浮层**：点击未开始推进项的 `派发 Agent` 弹出极简浮层，支持「**新建独立 Worktree**（默认推荐，预填分支名与可编辑的一句话 Feature 说明）」或「**复用已有 Worktree**（2 行排版列出当前项目非只读分支，默认选中该项目上次使用的 Worktree）」。确认派发后按统一 Thread 结构创建并打开新对话，同步更新槽位条与级联记忆。
 - **右固定栏（`380px–420px`，独立滚动）— 待我处理**：
   - 顶部提供 `当前项目 | 跨项目` 范围切换与 `全部 | 待决策 | 待验收` 状态过滤，并行多项目时不漏看其他项目阻塞卡。
   - 聚合跨 Thread 的**待决策卡片**与**待验收卡片**，元信息行统一标注完整来源（如 `66Cafe · wt-1 · fix/partial-refund · codex`）；全部清空后收敛为单行安静状态。
 
-### 5.2 领域知识库（复用 `224px` 左侧上下文面板 · 严格三级 DDD 树）
-- **目录与检索（直接复用左侧 `224px` 上下文面板，主视图不再出现双侧边栏嵌套）**：顶部 `项目知识 | 全局经验库` 切换；处于 `项目知识` 模式时，下方紧贴一行紧凑的 **`[ 📁 66Cafe ▾ ] [ ⎇ wt-1 ▾ ]`** 级联上下文选择器（与 PM 页、Composer 共享 `activeProject` 与 `lastWorktreeByProject`，Worktree 下拉采用 2 行排版展示分支名与 Feature 简要说明）。其下为 FTS5 实时检索 + `领域树 | 文件目录` 视图切换 + 底部极简维护诊断（如 `断链 (1)`）。
+### 5.2 领域知识库（复用 `228px` 左侧上下文面板 · 严格三级 DDD 树）
+- **目录与检索（直接复用左侧 `228px` 上下文面板，主视图不再出现双侧边栏嵌套）**：顶部 `项目知识 | 全局经验库` 切换；处于 `项目知识` 模式时，下方紧贴一行紧凑的 **`[ 📁 66Cafe ▾ ] [ ⎇ wt-1 ▾ ]`** 级联上下文选择器（与 PM 页、Composer 共享 `activeProject` 与 `lastWorktreeByProject`，Worktree 下拉采用 2 行排版展示分支名与 Feature 简要说明）。其下为 FTS5 实时检索 + `领域树 | 文件目录` 视图切换 + 底部极简维护诊断（如 `断链 (1)`）。
   - **分支状态联动**：未提交圆点（`dirty`）仅在对应开发分支展示；切至 `main (只读)` 时隐藏未提交圆点，并在中栏顶栏标明 `只读 HEAD` 态。
   - **严格三级缩进 DDD 树（带垂直引导线与逐级折叠）**：
     - **Level 1（业务领域）**：按当前项目动态加载领域树；点击领域行本身直接打开领域概览页，**严禁**在子节点中混入“领域概览”项。
@@ -136,18 +145,18 @@
     - **Level 3（具体文档）**：挂在分组下，行尾仅用微弱圆点标记当前开发分支的未提交变更。
 - **中栏（宽屏阅读区）**：
   - **选中领域 → 编辑部风格领域概览页**：领域标题 + 领域编码 + 当前 checkout/只读标识 + 一句话职责 + 单行紧凑元信息（聚合根 / 上游 / 下游）+ 按分类列出的文档清单（右侧等宽字体顺带标注物理 Git 路径）。
-  - **选中文档 → 正文区**：顶栏展示领域面包屑、路径与当前分支/只读态，支持 `预览 | 源码 | Diff` 切换 + `以此文档发起对话` 按钮（携带上下文新建对话 Tab）。
+  - **选中文档 → 正文区**：顶栏展示领域面包屑、路径与当前分支/只读态，支持 `预览 | 源码 | Diff` 切换 + `以此文档发起对话` 按钮（携带上下文新建对话）。
 - **右栏（关系与溯源）**：出链、反链与关联 Thread / Issue（均可点击直达）。
 
 ### 5.3 统一对话工作台（Unified Thread Workbench）
 彻底消除「普通对话 / 研发流程 / UI/UX」三个互斥执行视图，所有对话共享同一 `ThreadStore`、消息流与输入草稿：
-- **顶部「上下文与视图条」（高 `36px`，`border-b`）**：
-  - **左侧（Scope）**：简洁的只读上下文面包屑（如 `66Cafe / fix/partial-refund (wt-1)` 或 `自由对话`），不重复堆放下拉控件。
-  - **右侧（View）**：布局分段切换 `[ 对话 | 画布 ]`，原地切换纯对话布局与「上方 58% 画布 + 下方 42% 原对话」分屏，**切换时不换 Tab、不丢聊天记录与草稿**；`对话` 布局下可通过顶栏 `⌘\` 展开右侧 Surface。
-- **对话流与阶段边界流转**：
-  - 居中最大可读宽度 `760px`。工具调用收敛为 Orca 风格的极简单行时间轴（如 `Worked for 48s >`、`Read refund.md`、`Edited refund.md +3 -1`），决策卡与验收证据卡内联呈现并与「项目与待办」双向同步。
-  - **可折叠「采用上下文」**：绑定项目的 Thread 在首条 Agent 回复处挂载可折叠元信息行（如 `采用上下文: 2 规则 · 1 Skill · 2 检查 >`），展开展示本次读取的 `DocumentRef`、Skill 与必要检查。
-  - **下一步动作按钮**：Agent 在阶段边界直接给出 1–3 个具体动作按钮（如 `先澄清 2 个边界`、`先画弹窗原型`、`直接改代码并跑单测`），点击即原地展开决策卡、切换 `画布` 布局或进入实现。
+- **上下文与视图切换**：常规对话上下文直接收敛在 `40px` 顶栏面包屑（`项目名 / 线程标题` 或 `无项目 / 线程标题`），不另叠 `36px` 二级上下文条；需要画布时于顶栏切换 `[ 对话 | 画布 ]`，原地切入「上方 58% 画布 + 下方 42% 原对话」分屏，**切换时不丢聊天记录与草稿**；`对话` 布局下可通过顶栏 `⌘\` 展开右侧 Surface。
+- **对话流、运行时间线与交互卡片**：
+  - 居中最大可读宽度 `760px`。用户消息采用右对齐轻量气泡（`bg-subtle`、`rounded-xl`、`max-w-[80%]`）；空态草稿呈现项目感知问候语、项目绑定快捷切换与 3 条起始推荐语。
+  - **统一中文耗时与折叠过程组**：每轮运行头展示状态点、中文阶段/结果与实时/总耗时（如 `已完成 · 耗时 48 秒`）及可折叠 `运行详情 >`（Run/Attempt ID、Provider、分支与路径）；按轻量元数据顺序交错渲染思考与工具调用，连续多步过程自动合并为可折叠「`查看 N 步过程 >`」（运行中默认展开，完成后默认折叠）。
+  - **Turn 级配置热切与交接提示**：相邻回合变更模型、推理强度或服务档位时，于时间线插入最小差量分割线（如 `推理强度：中 → 高`）；切换 Provider 实例时于输入框上方提示 `Context handoff · A → B`。
+  - **内联运行时请求与恢复卡片**：支持操作审批（允许本次 / 本会话允许 / 始终允许 / 拒绝 / 取消）、结构化问答（支持 `1–9` 快捷选择、多选与自定义输入）以及派发待核对（Reconciliation）卡片与人工解除确认弹窗。
+  - **可折叠「采用上下文」与研发流卡片（M2–M3）**：绑定项目的 Thread 在首条 Agent 回复处挂载可折叠元信息行（如 `采用上下文: 2 规则 · 1 Skill · 2 检查 >`）；决策卡、验收证据卡与阶段边界下一步动作按钮按需内联呈现并与「项目与待办」双向同步。
 - **画布布局（Canvas Split）**：
   - **减负后的画布顶栏（仅保留 5 组核心工程控件）**：`[ 组件库 ]`（展开/收起左侧 `200px` Storybook 抽屉）、三源切换 `[ 原型 | 画廊 | 实页 ]`、目标文件与合并快照下拉（`RefundModal.tsx` + `[ #r4 ▾ ]`，下拉含历史 Revision 切换与「保存当前快照」）、契约与门禁胶囊（`● DESIGN.md`、`● Lint 1` / `● Lint 0`）、交付按钮 `[ 转入研发 → ]`（`Lint > 0` 时视觉降级置灰，`Lint 0` 时高亮 `btn-ink`）。
   - **画布内对称悬浮条**：画布左上角为业务状态切换 `[ 默认 | 超额拦截 | 提交中 ]`（仅 `原型` 模式显示）；画布右上角承接下沉的 `[ 点选 | 批注 ]` 与 `[ Desktop | Mobile ]` 分段控件。
@@ -164,17 +173,16 @@
 
 ### 6.2 统一对话框（Unified Composer — 对齐 T3 Code）
 统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“极简外壳 + 强交互浮层”：
-- **极简外壳**：`14px` 圆角，`1px` 默认边框，聚焦时仅做克制的 `--border-strong` 过渡（**去除刺眼的高亮蓝框**及底部冗余的 `[[ docs` / `@ files` 文本按钮）。
+- **极简外壳**：`14px` 圆角，`1px` 默认边框，聚焦时仅做克制的 `--border-strong` 过渡（**去除刺眼的高亮蓝框**及底部冗余的 `[[ docs` / `@ files` 文本按钮）。输入框默认单行高度自适应增高（`rows=1`，上限 `32dvh / 224px`）。
   - **顶部胶囊区（按需出现）**：展示已附加文件、文档双链、`@Node` 选区或 `@Component` 组件胶囊。
-  - **底部左侧**：仅保留附件回形针 `📎`。
-  - **底部右侧**：`[Provider 图标 + 模型名 + 推理档位]` 胶囊 + 语音图标 `🎤` + 自适应圆形发送按钮 `↑`（有内容时切换为高对比主色）。
-  - **输入框下方上下文轻栏（对齐 Codex / T3 Code）**：无外框单行贴底栏，左侧提供 **项目切换**（`📁 66Cafe ▾`）与 **分支 / Worktree 切换**（`⎇ fix/partial-refund (wt-1) ▾`），按项目独立记忆上次使用的 Worktree（`lastWorktreeByProject`）；Worktree 下拉菜单统一采用 2 行紧凑排版（第 1 行等宽 `id · branch` + 选中态 `✓`，第 2 行弱色截断展示 Feature 简要说明），底部内置「新建 Worktree」（支持自定义分支名与一句话 Feature 说明）。右侧提供权限模式快捷切换（`Full access`）。
-- **三栏模型、推理与权限浮层**（点击模型胶囊向上弹出）：
-  - **左图标栏**：切换 Provider（`★ 常用` / `Codex` / `Claude` / `Pi`）。
-  - **中栏**：实时搜索框 + 模型列表（带 `Ctrl+1~5` 快捷键标记）。
-  - **右栏**：独立选择 `Reasoning` 推理强度（`Low` / `Medium` / `High` / `Extra High` / `Max`）与访问级别。
-  - **浮层底栏**：左 `Standard | ⚡ Fast` 速度开关，右 `Full access / Ask on write / Read only` 权限切换。
-- **触发符实时补全浮层**（支持 `↑ / ↓` 选择、`Enter` 确认、`ESC` 关闭）：
+  - **底部左侧**：仅保留附件回形针 `📎`（M1.4 开放两阶段上传前保持禁用态提示）。
+  - **底部右侧**：`[Provider 图标 + 模型名 + 推理档位]` 胶囊 + 自适应圆形按钮（空闲有内容时为高对比主色发送 `↑`，运行中切为停止 `■` 或加载态；不做语音输入图标）。
+  - **输入框下方上下文轻栏（对齐 Codex / T3 Code）**：无外框单行贴底栏，左侧提供 **项目切换**（未绑定显示 `📁 选择项目 ▾`，绑定后显示项目名）与 **分支 / Worktree 切换**（`⎇ 项目目录` 或 `id · branch`，按项目独立记忆上次使用的 Worktree `lastWorktreeByProject`；2 行紧凑排版展示分支/路径与只读或失效态，支持新建 Worktree）。右侧提供权限模式快捷切换（对齐 5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。
+- **三栏模型、推理与选项浮层**（点击模型胶囊向上弹出，支持 `Cmd/Ctrl + Shift + E` 循环切换推理强度）：
+  - **左栏**：切换 Provider 实例（M1.4 起可扩展 `★ 常用` 分组）。
+  - **中栏**：实时搜索框 + 可用模型列表。
+  - **右栏**：按所选模型的 `optionDescriptors` 动态渲染推理强度（如 `Low / Medium / High / Extra High / Max`）与服务档位/布尔开关；按 `instanceId:model` 记忆每模型选项，运行中切换不隐式重启（下一回合生效）。
+- **触发符实时补全浮层（M1.4 起，支持 `↑ / ↓` 选择、`Enter` 确认、`ESC` 关闭）**：
   - `@` 代码文件列表（带文件类型图标与相对路径）
   - `$` 技能列表（带 `Repo Skill` / `Global Skill` 标签）
   - `/` 快捷命令（`/model`、`/side`、`/compact`、`/clear`、`/goal` 等）
@@ -206,25 +214,36 @@
 | 单个业务页面 | `features/<领域>/` | 页面决定状态文案、状态到色调的映射，以及提示条与相邻卡片的间距。 |
 | 工作台公共区域 | [工作台组件](../apps/desktop/src/components/workbench/) | 顶栏和详情面板的布局由外壳维护，业务内容由对应功能提供。 |
 | 同类控件的所有实例 | [基础组件](../apps/desktop/src/components/ui/) | 在组件内维护圆角、边框和内边距。有多种外观时，用 CVA 声明 `tone`、`size` 等实际需要的变体与默认值。 |
-| 两套主题中的语义颜色 | [主题变量](../apps/desktop/src/styles/tokens.css) | 先复用已有语义类。新增颜色语义时，对齐第 2 节，补齐深浅主题值与 `@theme inline` 映射。 |
-| 整个应用的基础样式 | [全局样式](../apps/desktop/src/styles/globals.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
+| 两套主题中的语义颜色 | [设计 Token 契约](#9-设计-token-契约) | 先复用已有语义类。新增颜色语义时，在契约中补齐深浅主题值与 `themeInline` 映射，运行 `pnpm tokens:sync`。 |
+| 整个应用的基础样式 | [生产与评审共享的基础样式](../apps/desktop/src/styles/workbench.css) | 统一维护字体加载、基础焦点轮廓和共享动画。 |
 
 固定样式直接写入 `className`，有限的组件变体用 CVA 定义。需要组合条件类或合并调用方传入的 `className` 时，统一使用共享的 [`cn()`](../apps/desktop/src/lib/cn.ts)，由它调用 `clsx` 和 `tailwind-merge`。组件允许调用方覆盖默认样式时，将调用方的 `className` 放在最后，例如 [Button](../apps/desktop/src/components/ui/button.tsx) 使用 `cn(styles({ variant, size }), className)`。
 
+[Button](../apps/desktop/src/components/ui/button.tsx) 仅用于单行操作按钮；多行卡片或双行列表项使用原生 `<button type="button">` 或独立子组件，禁止写 `[&_svg]:size-auto` 对抗默认图标尺寸（`check:conventions` C13 强制拦截）。同一元数据行避免并排两个同类线框图标；轻量内联卡片（如未发送草稿卡）优先以低饱和底色差区分层级，默认态避免硬描边与多层内阴影。工作台复合组件超过约 250–300 行时，按职责拆出同目录子组件。
+
 以 [Banner](../apps/desktop/src/components/ui/banner.tsx) 为例，`tone` 决定文字、背景与边框颜色，`role` 决定辅助技术如何感知消息。普通说明沿用默认的 `role="note"`；[Provider 页](../apps/desktop/src/features/providers/providers-view.tsx)在请求失败时显式传入 `tone="danger"` 和 `role="alert"`。新增调用时，由页面提供具体文案与播报语义，由 Banner 维护各色调的样式。
 
-检查改动时，从实际页面触发受影响的状态，在深浅主题下核对文字、背景与边框；涉及交互的控件同时检查键盘操作与焦点，状态提示应有可读文案。
+检查改动时，从实际页面触发受影响的状态，在深浅主题下核对图标实际像素尺寸、文字、背景、边框、默认/hover/active 三态以及多条数据堆叠效果；涉及交互的控件同时检查键盘操作与焦点，状态提示应有可读文案。未实际查看画面时，须在交付说明中显式标注「未做视觉核对」。
 
 ## 7. 交互、焦点与快捷键
 
-- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（对齐原型与 `globals.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
+- 每个键盘控件显示一个贴合热区的焦点环，与相邻背景至少 3:1。当前焦点节点卸载时，把焦点移回触发器；触发器已消失则移至稳定的列表或导航入口。
+- 优先原生控件；仅图标操作也须提供可区分的名称。操作热区至少 24×24 CSS px，不遮挡相邻操作。
+- 每个主视图保留唯一 `<h1>`（活跃会话可使用 `sr-only`），后续标题层级不跳级；消息正文中的 Markdown `#` 标题须降级映射，避免破坏页面标题树。
+- 有消息输入框时，首个 Tab 提供「跳至消息输入框」，激活后聚焦 textarea。320×640 下工具栏换行，提交入口仍可用。
+- 仅实际必填的输入设置 required，并显示必填说明；错误反馈关联到对应输入，朗读错误时不泄露密文。
+
+- **焦点环（Focus Ring）**：键盘导航统一使用克制的 `outline: 1.5px solid var(--text-secondary); outline-offset: 1px`（见共享基础样式 `workbench.css`，按钮与表单项保持清晰可达，避免大面积刺眼蓝框）。
 - **高频快捷键**：
-  - `Cmd/Ctrl + K`：全局命令面板 / 跳转文档与 Thread。
+  - `Cmd/Ctrl + N`：新建对话（侧栏按钮 `Shift+点击` 沿用当前项目）。
   - `Cmd/Ctrl + B`：折叠/展开左侧导航栏。
   - `Cmd/Ctrl + \`：折叠/展开右侧 Surface 面板。
-  - `Cmd/Ctrl + J`：折叠/展开底部终端抽屉。
-  - `B / D / K / T / S`：在研发流程右侧 Surface 空态下，单键瞬切对应工具面。
-  - `Esc`：关闭浮层、取消 DOM Inspector 选区、退出搜索。
+  - `Cmd/Ctrl + Shift + E`：循环切换当前模型的推理强度。
+  - `Cmd/Ctrl + K`：全局命令面板 / 跳转文档与 Thread（规划中）。
+  - `Cmd/Ctrl + J`：折叠/展开底部终端抽屉（规划中）。
+  - `1–9`：结构化问答卡片中快速勾选第 1–9 个选项。
+  - `B / D / K / T / S`：在右侧 Surface 启动器下，单键瞬切对应工具面（规划中）。
+  - `Esc`：关闭浮层/抽屉、取消 DOM Inspector 选区、清空或退出搜索。
 - **刷新与重连体验**：页面刷新后直接渲染 Host 快照，连接断开时在底栏/顶栏显示轻量重连提示，绝不清空输入框草稿。
 
 ### 上下文、确认与恢复
@@ -232,7 +251,7 @@
 - 切换工作台沿用当前对话，不重启正在执行的任务。切回设计对话时恢复绑定的文档、版本和视口；目标不存在时提示重新选择。
 - 同一设计文档同时只允许一个写入者。冲突时显示当前写入者，允许等待或另建草稿；保存失败保留编辑内容，不交接未保存的版本。
 - 范围未决时禁用确认并说明原因。版本变化后展示差异，由用户重新确认。权限提示列出操作、资源和范围；设计确认不授权写入代码。
-- 关闭工具面或归档对话不停止执行。停止操作只影响当前运行；失败后展示已有成果，从检查点恢复，不重复已完成的副作用。
+- 关闭工具面或标签不停止执行。线程空闲时才可收尾；排队中或运行中先停止，待核对时先完成核对。停止操作只影响当前运行；失败后展示已有成果，从检查点恢复，不重复已完成的副作用。
 - 工具断开时提供重连或替换入口；同步冲突不得静默覆盖。记忆候选经用户确认后才进入检索，保留来源、作用域和确认状态。
 - 原型、组件与实页的预览边界，以及编号批注、候选检查和按 Revision 交付的条件，见[设计编辑器边界](../docs/architecture/03-workbench-and-tools.md#设计编辑器边界)。
 
@@ -244,3 +263,149 @@
 - **禁止暴露实现原理文案**：严禁在界面中出现面向架构师的说明性表格或括号操作引导语。
 - **禁止多套组件库混用**：所有基础交互原语统一走 Base UI，禁止在 React 壳内混入 Ant Design / MUI 等重型组件库。
 - **禁止视觉状态造假**：终端流不得伪装成正式成果卡片；锚点失效的评论必须显式标记「锚点失效」，禁止悄悄漂移到相邻节点。
+
+## 9. 设计 Token 契约
+
+在此修改变量，再运行 `pnpm tokens:sync` 生成桌面样式。`pnpm tokens:check` 检查生成文件是否一致。映射每层缩进两个空格；CSS 值用 JSON 双引号字符串，清单用单行字符串数组。别名写为 `var(--变量名)`。
+
+```yaml design-tokens
+version: 1
+themes:
+  dark:
+    --bg-canvas: "#121214"
+    --bg-surface: "#17171A"
+    --bg-elevated: "#1E1E22"
+    --bg-subtle: "#1E1E22"
+    --bg-hover: "#26262B"
+    --bg-active: "rgba(255, 255, 255, 0.075)"
+    --bg-draft: "rgba(200, 138, 75, 0.07)"
+    --bg-draft-hover: "rgba(200, 138, 75, 0.11)"
+    --bg-draft-active: "rgba(200, 138, 75, 0.14)"
+    --border-draft: "transparent"
+    --border-draft-active: "rgba(200, 138, 75, 0.28)"
+    --border-hairline: "#26262B"
+    --border-strong: "#36363D"
+    --tree-guide: "rgba(255, 255, 255, 0.085)"
+    --text-primary: "#ECECEF"
+    --text-secondary: "#9E9EA8"
+    --text-muted: "#9696A1"
+    --accent-sage: "#65B68B"
+    --accent-sage-soft: "rgba(101, 182, 139, 0.12)"
+    --accent-amber: "#C88A4B"
+    --accent-amber-soft: "rgba(200, 138, 75, 0.12)"
+    --accent-danger: "#E18080"
+    --accent-danger-soft: "rgba(225, 128, 128, 0.12)"
+    --accent-stale: "#A493DC"
+    --accent-stale-soft: "rgba(164, 147, 220, 0.12)"
+    --accent-blue: "#79A0EA"
+    --accent-blue-soft: "rgba(121, 160, 234, 0.12)"
+    --ink-bg: "#ECECEF"
+    --ink-fg: "#121214"
+    --ink-hover: "#FFFFFF"
+    --kbd-bg: "rgba(255, 255, 255, 0.05)"
+    --dot-grid: "rgba(255, 255, 255, 0.045)"
+    --overlay: "rgba(0, 0, 0, 0.45)"
+    --popover-shadow: "0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32)"
+    --scrollbar-thumb: "#36363D"
+    --scrollbar-track: "transparent"
+  light:
+    --bg-canvas: "#F8F8F7"
+    --bg-surface: "#FFFFFF"
+    --bg-elevated: "#F3F3F2"
+    --bg-subtle: "#F3F3F2"
+    --bg-hover: "#EAEAE8"
+    --bg-active: "rgba(24, 24, 27, 0.06)"
+    --bg-draft: "#FAF7F2"
+    --bg-draft-hover: "#F5F0E6"
+    --bg-draft-active: "#F2EBD9"
+    --border-draft: "transparent"
+    --border-draft-active: "rgba(180, 105, 30, 0.22)"
+    --border-hairline: "#E6E6E3"
+    --border-strong: "#D4D4D0"
+    --tree-guide: "rgba(24, 24, 27, 0.10)"
+    --text-primary: "#18181B"
+    --text-secondary: "#52525B"
+    --text-muted: "#64646E"
+    --accent-sage: "#276A49"
+    --accent-sage-soft: "rgba(39, 106, 73, 0.10)"
+    --accent-amber: "#904E16"
+    --accent-amber-soft: "rgba(144, 78, 22, 0.10)"
+    --accent-danger: "#AC3333"
+    --accent-danger-soft: "rgba(172, 51, 51, 0.10)"
+    --accent-stale: "#6453A0"
+    --accent-stale-soft: "rgba(100, 83, 160, 0.10)"
+    --accent-blue: "#305FA8"
+    --accent-blue-soft: "rgba(48, 95, 168, 0.10)"
+    --ink-bg: "#18181B"
+    --ink-fg: "#FFFFFF"
+    --ink-hover: "#27272A"
+    --kbd-bg: "rgba(24, 24, 27, 0.045)"
+    --dot-grid: "rgba(24, 24, 27, 0.055)"
+    --overlay: "rgba(24, 24, 27, 0.28)"
+    --popover-shadow: "0 10px 28px rgba(24, 24, 27, 0.10), 0 2px 6px rgba(24, 24, 27, 0.06)"
+    --scrollbar-thumb: "#D4D4D0"
+    --scrollbar-track: "transparent"
+themeInline:
+  --color-canvas: "var(--bg-canvas)"
+  --color-surface: "var(--bg-surface)"
+  --color-elevated: "var(--bg-elevated)"
+  --color-subtle: "var(--bg-subtle)"
+  --color-hover: "var(--bg-hover)"
+  --color-active: "var(--bg-active)"
+  --color-draft: "var(--bg-draft)"
+  --color-draft-hover: "var(--bg-draft-hover)"
+  --color-draft-active: "var(--bg-draft-active)"
+  --color-draft-border: "var(--border-draft)"
+  --color-draft-border-active: "var(--border-draft-active)"
+  --color-hairline: "var(--border-hairline)"
+  --color-strong: "var(--border-strong)"
+  --color-tree-guide: "var(--tree-guide)"
+  --color-primary: "var(--text-primary)"
+  --color-secondary: "var(--text-secondary)"
+  --color-muted: "var(--text-muted)"
+  --color-sage: "var(--accent-sage)"
+  --color-sage-soft: "var(--accent-sage-soft)"
+  --color-amber: "var(--accent-amber)"
+  --color-amber-soft: "var(--accent-amber-soft)"
+  --color-danger: "var(--accent-danger)"
+  --color-danger-soft: "var(--accent-danger-soft)"
+  --color-stale: "var(--accent-stale)"
+  --color-stale-soft: "var(--accent-stale-soft)"
+  --color-blue: "var(--accent-blue)"
+  --color-blue-soft: "var(--accent-blue-soft)"
+  --color-ink: "var(--ink-bg)"
+  --color-ink-fg: "var(--ink-fg)"
+  --color-ink-hover: "var(--ink-hover)"
+  --color-kbd-bg: "var(--kbd-bg)"
+  --color-dot-grid: "var(--dot-grid)"
+  --color-overlay: "var(--overlay)"
+  --color-scrollbar-thumb: "var(--scrollbar-thumb)"
+  --color-scrollbar-track: "var(--scrollbar-track)"
+  --font-sans: "\"Inter Variable\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
+  --font-mono: "\"JetBrains Mono Variable\", ui-monospace, monospace"
+  --radius-sm: "4px"
+  --radius-md: "6px"
+  --radius-lg: "8px"
+  --radius-composer: "14px"
+  --text-page-title: "15px"
+  --text-page-title--line-height: "22px"
+  --text-page-title--font-weight: "600"
+  --text-section: "13px"
+  --text-section--line-height: "20px"
+  --text-section--font-weight: "600"
+  --text-body: "13.5px"
+  --text-body--line-height: "22px"
+  --text-body--font-weight: "400"
+  --text-ui: "13px"
+  --text-ui--line-height: "18px"
+  --text-ui--font-weight: "500"
+  --text-meta: "12px"
+  --text-meta--line-height: "16px"
+  --text-meta--font-weight: "400"
+  --text-micro: "11px"
+  --text-micro--line-height: "14px"
+  --text-micro--font-weight: "500"
+guards:
+  forbiddenTailwindPalettes: ["slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "green", "blue", "indigo", "purple", "pink"]
+  forbiddenUtilities: ["bg-gradient-", "bg-linear-", "shadow-md", "shadow-lg", "shadow-xl", "shadow-2xl"]
+```

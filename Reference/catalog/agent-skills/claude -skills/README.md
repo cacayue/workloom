@@ -10,6 +10,7 @@ Anthropic 官方 Agent Skills 集合与示例。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
 - 原文：[README.md](https://github.com/anthropics/skills/blob/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/README.md)。
 - 许可：顶层未发现许可文件；再分发前需要核实许可。
+- 第三方声明：[THIRD_PARTY_NOTICES.md](upstream-THIRD_PARTY_NOTICES.md)
 
 ## 使用方式
 

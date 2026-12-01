@@ -3,6 +3,13 @@
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
 ## 当前记录
+- [ADR 0016：桌面工作台静态双语 i18n 架构与构建期词典校验](0016-desktop-bilingual-i18n-architecture.md)：确立 `apps/desktop` 简中/英语静态包内词典、偏好与生效语言分离热切、`Intl.Locale` 精确脚本协商、渲染层错误码映射与 `vite buildStart` 词典校验门禁。
+- [ADR 0015：可执行设计契约、离线同构 Storybook 与极简离屏视觉闭环](0015-ui-engineering-contract-and-isomorphic-storybook.md)：修订细化 ADR 0005，确立单一 `ui-design/DESIGN.md` 令牌编译管线与 C15–C18 静态护栏、退役单体 `workloom.html` 迁入离线同构 Storybook，并以 `ui:inspect` 承接无断言离屏观测。
+- [ADR 0014：线程延迟持久化、草稿复用、收尾时间戳与通用对话目录隔离](0014-lazy-thread-launch-draft-reuse-and-settle.md)：修订 ADR 0008 / 0009，以正交可空时间戳 `settled_at` 替代 `threads.status`，移除空线程建单改为原子 `threads.launch` 与本地草稿原位晋升，并将通用对话隔离至独立非 Git `<stateDir>/scratch`。
+- [ADR 0013：对标 T3 重启恢复、进程清场并废除 needsReconciliation 与人工解除](0013-t3-restart-recovery-and-process-cleanup.md)：修订 ADR 0009 / 0010 / 0011，确立 Provider 进程登记与启动屏障清场、优雅停机结算与运行期断连主动杀进程收口，全链路废除 `needsReconciliation` 硬锁与人工解除接口/UI。
+- [ADR 0012：Desktop 不设自动化断言套件与后端精简确定性核心测试边界](0012-desktop-verification-without-test-suite.md)：修订 `01-technology-stack.md`，确立 `apps/desktop` 永久归入 4A（以静态护栏、同构 Story、`ui:inspect` 离屏观测与实页验收替代自动化断言套件），后端与核心包保留精简确定性 Vitest 套件，并约定 A1 前置加固与 A2 原子切换边界。
+- [ADR 0011：时间线轻量元数据投影、Turn 级配置热切与附件两阶段上传通道](0011-conversation-timeline-hot-switch-and-attachments.md)：修订增补 ADR 0007 / 0009 / 0010，明确 `host-state.db` 仅记录低频时间线结构元数据（严禁落正文与逐 token 写库）、同策略 Turn 级 `apply-in-place` 热切与显式默认归一化、以及 M1.4 附件两阶段上传通道与运行中默认 Steer 三边界规则。
+- [ADR 0010：统一 Provider 权限裁决、SSE 实时对话流、标准化活动模型与宿主指令注入边界](0010-provider-policy-live-stream-and-host-instructions.md)：不推翻 ADR 0007–0009，明确 5 档权限契约与 Provider 真实能力交集裁决、全局记忆默认 `auto` 与只读工作树槽位强制上限、人机审批卡片强绑定、单向 SSE 内存热流（不逐 token 写 SQLite）、标准化活动项（思考链路 / 语义化工具调用 / 系统通知）及 `<runtime_info>` 可信指令通道。
 - [ADR 0009：采用 oRPC 与 Zod 作为跨进程协议单一事实源及传输边界](0009-orpc-zod-protocol-contracts-and-boundaries.md)：不推翻 ADR 0008，修订 `packages/contracts` 零第三方运行时依赖约定以允许浏览器安全的 `zod` + `@orpc/contract` 表达真实线协议；明确服务端 `OpenAPIHandler` + `node:http`、桌面端 `OpenAPILink` + `TanStack Query`、Effect 取消作用域与异构通道分流边界。
 - [ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界](0008-host-dual-sqlite-and-layer-boundaries.md)：细化 ADR 0007 的 SQLite 存储边界，明确 `host-state.db` / `knowledge-index.db` 物理双库、Layer 装配、无跨模块 UOW 与 `thread_events` 同步分界。
 - [ADR 0007：分离知识可见性与业务效力，采用原生会话历史](0007-knowledge-and-native-session-ownership.md)：修订 ADR 0003 的无审批边界，细化 ADR 0002 的 D3 恢复来源。

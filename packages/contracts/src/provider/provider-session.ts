@@ -24,7 +24,23 @@ export type ProviderApprovalDecision =
   | "decline"
   | "cancel";
 
-export type ProviderUserInputAnswers = Readonly<Record<string, string>>;
+export type ProviderUserInputOption = {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+};
+
+export type ProviderUserInputQuestion = {
+  readonly id: string;
+  readonly prompt: string;
+  readonly header?: string;
+  readonly options?: readonly ProviderUserInputOption[];
+  readonly multiSelect?: boolean;
+  readonly allowCustomInput?: boolean;
+  readonly isSecret?: boolean;
+};
+
+export type ProviderUserInputAnswers = Readonly<Record<string, string | readonly string[]>>;
 
 export type RuntimeRequest = {
   readonly id: RuntimeRequestId;
@@ -39,9 +55,6 @@ export type RuntimeRequest = {
     }
   | {
       readonly kind: "user_input";
-      readonly questions: readonly {
-        readonly id: string;
-        readonly prompt: string;
-      }[];
+      readonly questions: readonly ProviderUserInputQuestion[];
     }
 );

@@ -1,4 +1,4 @@
-import { implement, ORPCError } from "@orpc/server";
+import { implement } from "@orpc/server";
 import { healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -26,29 +26,32 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     threads: {
-      list: threads.list.handler(({ input: { query } }) => host.threadRead.list({ status: query.status ?? "active", limit: Number(query.limit ?? 100) })),
-      create: threads.create.handler(({ input }) => host.createThread(input.body?.title ?? null)),
+      list: threads.list.handler(({ input: { query } }) => host.threadRead.list({
+        ...(query.settled === undefined ? {} : { settled: query.settled === "true" }),
+        limit: Number(query.limit ?? 100),
+      })),
+      launch: threads.launch.handler(({ input: { body } }) =>
+        runtimeResponse(() => host.launchThread({ ...body, scope: "local" }))),
       snapshot: threads.snapshot.handler(async ({ input: { params, query }, context }) => {
         const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal);
         if (!snapshot) throw notFound();
         return snapshot;
       }),
       changes: threads.changes.handler(({ input: { params, query } }) => host.threadRead.changes({ threadId: params.threadId, afterSeq: Number(query.afterSeq ?? 0), limit: Number(query.limit ?? 100) })),
+      respondRequest: threads.respondRequest.handler(({ input: { params, body }, context }) =>
+        runtimeResponse(() => host.respondRequest(params.threadId, params.requestId, body, context.signal))),
       setBinding: threads.setBinding.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.setBinding(params.threadId, body))),
       rename: threads.rename.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.rename(params.threadId, body.title))),
       send: threads.send.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: "local" }))),
+      settle: threads.settle.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.settle(params.threadId))),
+      unsettle: threads.unsettle.handler(({ input: { params } }) =>
+        runtimeResponse(() => host.unsettle(params.threadId))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
-      release: threads.release.handler(async ({ input: { params, body } }) => {
-        if (!await host.threadRead.snapshot(params.threadId)) throw notFound();
-        const result = await host.reconciliation.confirmRelease({ ...params, ...body, actorId: "local" });
-        if (result.kind === "notFound") throw new ORPCError("NOT_FOUND", { data: { error: { code: "Attempt:NotFound", message: "Attempt 不存在" } } });
-        if (result.kind === "notPending") throw new ORPCError("CONFLICT", { data: { error: { code: "Attempt:NotPending", message: "Attempt 不处于待核对状态" } } });
-        return result;
-      }),
     },
   };
 }

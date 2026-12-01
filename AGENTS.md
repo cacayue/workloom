@@ -4,9 +4,13 @@
 
 - 从根到目标目录读取适用的 `AGENTS.md`。子目录只补局部规则。参考项目规则只在其范围内生效。
 - 查找外部资料先检索本地 `Reference/`；本地未收录的上游项目先拉取到 `Reference/` 再分析，线上搜索仅用于定位上游地址或获取非仓库实时信息，见[参考项目规则](Reference/AGENTS.md)。
-- 按本轮交付物选择动作。讨论和拆分建议在对话中交付。运行已有构建或测试时报告执行结果。开发写入先绑定覆盖范围的本仓 Issue。建单和实施分别按授权执行，见[任务接入规则](docs/handbook/workflows/issue-driven-development.md#接入任务)。
-- **默认不写测试**：除非当前任务合同或用户本轮明确授权，否则不新增、修改或删除任何测试文件。运行已有测试不授予写测试权限。见[测试编写边界](docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
+- 按本轮交付物选择动作。讨论和拆分建议在对话中交付。运行已有构建或测试时报告执行结果。除 `DIRECT_FIX` 外，开发写入先绑定覆盖范围的本仓 Issue。建单和实施分别按授权执行，见[任务接入规则](docs/handbook/workflows/issue-driven-development.md#接入任务)。
+- **先判目录，再判授权**：[ADR 0012](docs/decisions/0012-desktop-verification-without-test-suite.md) 规定 desktop 不设自动化断言套件，固定走 4A（静态检查、同构 Story、离屏观测与实页验收）。核心包及治理脚本默认不写测试：除非当前任务合同或用户本轮明确授权，否则不新增、修改或删除任何测试文件。运行已有测试不授予写测试权限。见[测试编写边界](docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
 - 核对仓库、分支、HEAD 和未提交差量。保全其他人的改动、凭据和私有数据。仅经安全存储或环境变量取得凭据。禁止提交秘密、会话和私有数据。
+- 主仓常驻 `milestone/<id>`，禁止原地切切片分支；Track B 用 `pnpm delivery start|push|pr|sync` 开工和交付。
+- 写入或提交前轨道不明时运行 `pnpm flow`，按 `track` 和 `verify_cmd` 执行。
+- 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。
+- 禁止用 `--no-verify` 绕过钩子；按 stderr 提示修正。
 - 初始化、提交、推送、合并、发布、清理和关闭 Issue 分别遵守当前授权。提交不代表验收完成。
 
 ## 按任务读取

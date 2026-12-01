@@ -3,12 +3,12 @@
 提升前端设计品味、避免模板感的设计技能。
 
 - 上游：https://github.com/Leonxlnx/taste-skill
-- 参考提交：`f6b76575f949707b4e3c37cd86cb44b0b98643e8`
-- 采集日期：2026-11-17
+- 参考提交：`952435f63acece7d2fcb4b4d3c1786c1c43603e0`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/design-frontend/taste-skill/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/Leonxlnx/taste-skill/blob/f6b76575f949707b4e3c37cd86cb44b0b98643e8/README.md)。
+- 原文：[README.md](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/Leonxlnx/taste-skill.git "Reference/design-frontend/taste-skill"
-git -C "Reference/design-frontend/taste-skill" checkout --detach f6b76575f949707b4e3c37cd86cb44b0b98643e8
+git -C "Reference/design-frontend/taste-skill" checkout --detach 952435f63acece7d2fcb4b4d3c1786c1c43603e0
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

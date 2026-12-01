@@ -1,0 +1,10 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { ComposerExtras } from "./thread-tools";
+export default { title: "Design-Only/Composer Extras", component: ComposerExtras, parameters: { layout: "fullscreen" } } satisfies Meta<typeof ComposerExtras>;
+type Story = StoryObj<typeof ComposerExtras>;
+export const Files: Story = {};
+export const Skills: Story = { args: { initial: "$" } };
+export const Commands: Story = { args: { initial: "/" } };
+export const DocumentLinks: Story = { args: { initial: "[[" } };
+export const Attachments: Story = { args: { initial: "附件" } };
+export const NewWorktree: Story = { args: { initial: "Worktree" } };

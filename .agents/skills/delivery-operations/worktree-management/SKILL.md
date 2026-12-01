@@ -19,7 +19,7 @@ description: 盘点、复用或按授权创建 Git worktree。用于确认任务
 ## 创建
 
 先执行 [Issue-first](../github-issue-first-delivery/SKILL.md)。交付任务已分配 worktree 时直接核对并复用。
-需要新建时使用已授权的宿主入口。仅在没有宿主绑定要求且任务允许时，使用 `git worktree add -b <branch> <path> <base>`。仓库内路径先用 `git check-ignore` 验证。创建失败时暂停依赖隔离的动作；不要退回共享工作区写入。
+运行 `pnpm delivery start --issue <N> --slug <slug> --json`，按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)接入。纯 CLI 创建用 `--exec`；宿主创建后用 `pnpm run worktree:setup` 初始化。创建失败不要回主仓写入。
 
 ## 交接
 

@@ -28,8 +28,10 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import { LiveStreamHub } from "../live-stream-hub.ts";
 import { makeRunExecutor, RunExecutorError } from "../run-executor.ts";
 import type { RuntimeExecutionStore } from "../runtime-ports.ts";
+import { makeProviderSessionManager } from "../session-manager.ts";
 
 const TEST_INSTANCE_ID: ProviderInstanceId = "codex";
 const TEST_SELECTION: ModelSelection = {
@@ -58,6 +60,60 @@ interface MemoryStoreState {
   }>;
 }
 
+function isSettledAttempt(attempt: Attempt | undefined): attempt is Attempt {
+  return (
+    attempt !== undefined &&
+    (attempt.native.kind === "terminal" ||
+      attempt.dispatch.kind !== "possiblyDelivered" ||
+      attempt.dispatch.loss !== null)
+  );
+}
+
+function makeLeaseReleaseTracker() {
+  const released = new Set<AttemptId>();
+  const waiters = new Map<AttemptId, Deferred.Deferred<void>>();
+
+  const createSessionManager: typeof makeProviderSessionManager = (options) => {
+    const inner = makeProviderSessionManager(options);
+    return {
+      ...inner,
+      acquireForAttempt: (input) =>
+        inner.acquireForAttempt(input).pipe(
+          Effect.map((lease) => ({
+            ...lease,
+            release: lease.release.pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  released.add(input.attemptId);
+                  const waiter = waiters.get(input.attemptId);
+                  if (waiter) {
+                    Effect.runSync(Deferred.succeed(waiter, undefined));
+                    waiters.delete(input.attemptId);
+                  }
+                }),
+              ),
+            ),
+          })),
+        ),
+    };
+  };
+
+  const awaitLeaseRelease = (attemptId: AttemptId): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (released.has(attemptId)) {
+        return;
+      }
+      let waiter = waiters.get(attemptId);
+      if (!waiter) {
+        waiter = yield* Deferred.make<void>();
+        waiters.set(attemptId, waiter);
+      }
+      yield* Deferred.await(waiter);
+    });
+
+  return { createSessionManager, awaitLeaseRelease };
+}
+
 function makeMemoryStore(): {
   readonly store: RuntimeExecutionStore;
   readonly onSessionEvent: (input: {
@@ -66,6 +122,7 @@ function makeMemoryStore(): {
     readonly attemptId?: AttemptId;
     readonly event: ProviderSessionEvent;
   }) => Effect.Effect<void>;
+  readonly awaitAttemptSettled: (attemptId: AttemptId) => Effect.Effect<Attempt>;
   readonly state: MemoryStoreState;
 } {
   const state: MemoryStoreState = {
@@ -73,6 +130,18 @@ function makeMemoryStore(): {
     runStates: new Map(),
     threadBindings: new Map(),
     events: [],
+  };
+  const settledWaiters = new Map<AttemptId, Deferred.Deferred<Attempt>>();
+
+  const notifyIfSettled = (attemptId: AttemptId, attempt: Attempt) => {
+    if (!isSettledAttempt(attempt)) {
+      return;
+    }
+    const waiter = settledWaiters.get(attemptId);
+    if (waiter) {
+      Effect.runSync(Deferred.succeed(waiter, attempt));
+      settledWaiters.delete(attemptId);
+    }
   };
 
   const isTerminalRun = (status: string | undefined) =>
@@ -108,7 +177,8 @@ function makeMemoryStore(): {
           ...fact,
           startedAt: existingStartedAt ?? fact.startedAt,
         };
-        state.attempts.set(attemptId, { ...existing, native: nextNative });
+        const updated: Attempt = { ...existing, native: nextNative };
+        state.attempts.set(attemptId, updated);
         if (!isTerminalRun(existingRun?.status)) {
           const nextStatus =
             fact.kind === "identified"
@@ -126,10 +196,12 @@ function makeMemoryStore(): {
             ...(fact.kind === "terminal" && fact.error !== undefined ? { error: fact.error } : {}),
           });
         }
+        notifyIfSettled(attemptId, updated);
         return;
       }
 
-      state.attempts.set(attemptId, { ...existing, dispatch: fact });
+      const updated: Attempt = { ...existing, dispatch: fact };
+      state.attempts.set(attemptId, updated);
       if (!isTerminalRun(existingRun?.status)) {
         const error: ErrorInfo =
           fact.kind === "possiblyDelivered"
@@ -141,8 +213,10 @@ function makeMemoryStore(): {
           error,
         });
       }
+      notifyIfSettled(attemptId, updated);
     },
     recoverPreviousProcess: () => {},
+    shutdownActiveRuns: () => {},
   };
 
   const onSessionEvent = (eventInput: {
@@ -155,7 +229,21 @@ function makeMemoryStore(): {
       state.events.push(eventInput);
     });
 
-  return { store, onSessionEvent, state };
+  const awaitAttemptSettled = (attemptId: AttemptId): Effect.Effect<Attempt> =>
+    Effect.gen(function* () {
+      const existing = state.attempts.get(attemptId);
+      if (isSettledAttempt(existing)) {
+        return existing;
+      }
+      let waiter = settledWaiters.get(attemptId);
+      if (!waiter) {
+        waiter = yield* Deferred.make<Attempt>();
+        settledWaiters.set(attemptId, waiter);
+      }
+      return yield* Deferred.await(waiter);
+    });
+
+  return { store, onSessionEvent, awaitAttemptSettled, state };
 }
 
 interface FakeSessionHarness {
@@ -268,11 +356,13 @@ describe("RunExecutor", () => {
   it.effect("completes a run, releases the lease, and reuses the native session for the next run", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, onSessionEvent, state } = makeMemoryStore();
+      const { store, onSessionEvent, awaitAttemptSettled, state } = makeMemoryStore();
+      const { createSessionManager, awaitLeaseRelease } = makeLeaseReleaseTracker();
       const executor = makeRunExecutor({
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
         onSessionEvent,
+        createSessionManager,
         now: () => "2026-11-26T00:00:00.000Z",
       });
 
@@ -305,7 +395,8 @@ describe("RunExecutor", () => {
         status: "completed",
       });
 
-      const settledFirst = yield* executor.waitForAttempt("att-1");
+      const settledFirst = yield* awaitAttemptSettled("att-1");
+      yield* awaitLeaseRelease("att-1");
       expect(settledFirst.native).toMatchObject({
         kind: "terminal",
         turnId: first.providerTurnId,
@@ -367,7 +458,7 @@ describe("RunExecutor", () => {
             return turnId;
           }),
       });
-      const { store, state } = makeMemoryStore();
+      const { store, awaitAttemptSettled, state } = makeMemoryStore();
       const executor = makeRunExecutor({
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
@@ -389,7 +480,7 @@ describe("RunExecutor", () => {
       yield* Deferred.succeed(startTurnGate, undefined);
       const dispatched = yield* Fiber.join(dispatchFiber);
 
-      const settled = yield* executor.waitForAttempt("att-fast");
+      const settled = yield* awaitAttemptSettled("att-fast");
       expect(dispatched.providerTurnId).toBe("pturn-fast");
       expect(settled.native).toMatchObject({
         kind: "terminal",
@@ -467,10 +558,12 @@ describe("RunExecutor", () => {
   it.effect("isolates late events from a settled attempt so they never affect the next attempt", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, state } = makeMemoryStore();
+      const { store, awaitAttemptSettled, state } = makeMemoryStore();
+      const { createSessionManager, awaitLeaseRelease } = makeLeaseReleaseTracker();
       const executor = makeRunExecutor({
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
+        createSessionManager,
       });
 
       const first = yield* executor.dispatch({
@@ -493,7 +586,8 @@ describe("RunExecutor", () => {
         providerTurnId: first.providerTurnId,
         status: "completed",
       });
-      yield* executor.waitForAttempt("att-a");
+      yield* awaitAttemptSettled("att-a");
+      yield* awaitLeaseRelease("att-a");
 
       yield* executor.dispatch({
         threadId: "thread-1",
@@ -542,7 +636,7 @@ describe("RunExecutor", () => {
             return "pturn-cancel";
           }),
       });
-      const { store, state } = makeMemoryStore();
+      const { store, awaitAttemptSettled, state } = makeMemoryStore();
       const executor = makeRunExecutor({
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
@@ -592,7 +686,7 @@ describe("RunExecutor", () => {
         status: "interrupted",
       });
 
-      const settled = yield* executor.waitForAttempt("att-cancel");
+      const settled = yield* awaitAttemptSettled("att-cancel");
       expect(settled.native).toMatchObject({
         kind: "terminal",
         turnId: "pturn-cancel",
@@ -607,7 +701,7 @@ describe("RunExecutor", () => {
   it.effect("marks running attempt with streamLost and forwards approval/snapshot on active lease", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, state } = makeMemoryStore();
+      const { store, awaitAttemptSettled, state } = makeMemoryStore();
       const executor = makeRunExecutor({
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
@@ -639,17 +733,125 @@ describe("RunExecutor", () => {
         new ProviderSessionError({ code: "PROCESS_CRASH", message: "codex exited" }),
       );
 
-      const settled = yield* executor.waitForAttempt("att-live");
+      const settled = yield* awaitAttemptSettled("att-live");
       expect(settled.dispatch).toMatchObject({
         kind: "possiblyDelivered",
         loss: { reason: "streamLost" },
       });
       expect(settled.native.kind).toBe("identified");
-      expect(settled.release).toBeNull();
       expect(state.runStates.get("run-live")?.status).toBe("failed");
       expect(state.runStates.get("run-live")?.error?.code).toBe("streamLost");
 
       yield* executor.closeAll;
+    }),
+  );
+
+  it.effect("injects <runtime_info> hostInstructions, tracks pendingRequests, and forwards session.notice to LiveStreamHub", () =>
+    Effect.gen(function* () {
+      let capturedTurnInput: ProviderTurnInput | undefined;
+      const harness = yield* makeFakeAdapter({
+        onStartTurn: (input) => {
+          capturedTurnInput = input;
+          return Effect.succeed("pturn-v2");
+        },
+      });
+      const { store } = makeMemoryStore();
+      const liveHub = new LiveStreamHub();
+      const liveEvents: Array<{ readonly type: string }> = [];
+      const requestSeen = yield* Deferred.make<void>();
+      const terminalSeen = yield* Deferred.make<void>();
+      liveHub.subscribe("thread-1", (event) => {
+        liveEvents.push(event);
+        if (event.type === "live.request") {
+          Effect.runSync(Deferred.succeed(requestSeen, undefined));
+        }
+        if (event.type === "live.terminal") {
+          Effect.runSync(Deferred.succeed(terminalSeen, undefined));
+        }
+      });
+
+      const executor = makeRunExecutor({
+        resolveAdapter: () => Effect.succeed(harness.adapter),
+        store,
+        liveHub,
+        now: () => "2026-11-29T08:00:00.000Z",
+      });
+
+      yield* executor.dispatch({
+        threadId: "thread-1",
+        runId: "run-v2",
+        attemptId: "att-v2",
+        prompt: "check runtime",
+        selection: {
+          instanceId: TEST_INSTANCE_ID,
+          model: "gpt-6.2-astra",
+          options: [{ id: "reasoningEffort", value: "medium" }],
+        },
+        policy: TEST_POLICY,
+      });
+
+      expect(capturedTurnInput?.prompt).toBe("check runtime");
+      expect(capturedTurnInput?.hostInstructions).toHaveLength(1);
+      expect(capturedTurnInput?.hostInstructions?.[0]?.text).toContain("gpt-6.2-astra");
+      expect(capturedTurnInput?.hostInstructions?.[0]?.text).toContain("medium reasoning effort");
+      expect(capturedTurnInput?.hostInstructions?.[0]?.text).toContain("auto runtime mode");
+
+      yield* harness.emit({
+        type: "session.notice",
+        providerSessionId: harness.providerSessionId,
+        at: "2026-11-29T08:00:01.000Z",
+        notice: {
+          noticeId: "mcp:broken",
+          level: "warning",
+          source: "mcp",
+          title: "MCP 服务启动失败",
+          message: "broken：failed",
+        },
+      });
+
+      yield* harness.emit({
+        type: "runtime_request.updated",
+        scope: "turn",
+        providerSessionId: harness.providerSessionId,
+        at: "2026-11-29T08:00:02.000Z",
+        threadId: "thread-1",
+        providerThreadId: harness.providerThreadId,
+        runId: "run-v2",
+        attemptId: "att-v2",
+        providerTurnId: "pturn-v2",
+        request: {
+          id: "req-approve",
+          providerSessionId: harness.providerSessionId,
+          providerTurnId: "pturn-v2",
+          status: "pending",
+          kind: "approval",
+          prompt: "rm -rf nope",
+          allowedDecisions: ["accept", "decline"],
+        },
+      });
+
+      yield* Deferred.await(requestSeen);
+
+      expect(executor.listPendingRequests("thread-1")).toHaveLength(1);
+      expect(liveEvents.some((e) => e.type === "live.notice")).toBe(true);
+      expect(liveEvents.some((e) => e.type === "live.request")).toBe(true);
+
+      yield* harness.emit({
+        type: "turn.terminal",
+        providerSessionId: harness.providerSessionId,
+        at: "2026-11-29T08:00:03.000Z",
+        threadId: "thread-1",
+        providerThreadId: harness.providerThreadId,
+        runId: "run-v2",
+        attemptId: "att-v2",
+        providerTurnId: "pturn-v2",
+        status: "completed",
+      });
+
+      yield* Deferred.await(terminalSeen);
+      expect(executor.listPendingRequests("thread-1")).toStrictEqual([]);
+      yield* executor.closeAll;
+      liveHub.closeAll();
     }),
   );
 });

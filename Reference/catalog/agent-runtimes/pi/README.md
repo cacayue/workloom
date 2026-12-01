@@ -3,12 +3,12 @@
 极简可扩展的 Agent harness，用扩展与技能定制。
 
 - 上游：https://github.com/earendil-works/pi
-- 参考提交：`1f6f319bb28992a40b99c147fffb23b65a23129d`
-- 采集日期：2026-11-17
+- 参考提交：`b724007e7fd44d6daee0571443ebded8224b042a`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/agent-runtimes/pi/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/earendil-works/pi/blob/1f6f319bb28992a40b99c147fffb23b65a23129d/README.md)。
+- 原文：[README.md](https://github.com/earendil-works/pi/blob/b724007e7fd44d6daee0571443ebded8224b042a/README.md)。
 - 许可：[LICENSE](upstream-LICENSE)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/earendil-works/pi.git "Reference/agent-runtimes/pi"
-git -C "Reference/agent-runtimes/pi" checkout --detach 1f6f319bb28992a40b99c147fffb23b65a23129d
+git -C "Reference/agent-runtimes/pi" checkout --detach b724007e7fd44d6daee0571443ebded8224b042a
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

@@ -3,12 +3,12 @@
 Obsidian 公开发布与社区插件、主题目录，不含源码。
 
 - 上游：https://github.com/obsidianmd/obsidian-releases
-- 参考提交：`3967c133623f71b224879e19cd5f46b84c2fa04f`
-- 采集日期：2026-11-17
+- 参考提交：`b35f80223b609c59125c773af12e921a6e578cf4`
+- 采集日期：2026-11-30
 - 本地源码：`Reference/memory-knowledge/obsidian-releases/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/obsidianmd/obsidian-releases/blob/3967c133623f71b224879e19cd5f46b84c2fa04f/README.md)。
+- 原文：[README.md](https://github.com/obsidianmd/obsidian-releases/blob/b35f80223b609c59125c773af12e921a6e578cf4/README.md)。
 - 许可：顶层未发现许可文件；再分发前需要核实许可。
 
 ## 使用方式
@@ -21,7 +21,7 @@ Obsidian 公开发布与社区插件、主题目录，不含源码。
 
 ```bash
 git clone -- https://github.com/obsidianmd/obsidian-releases.git "Reference/memory-knowledge/obsidian-releases"
-git -C "Reference/memory-knowledge/obsidian-releases" checkout --detach 3967c133623f71b224879e19cd5f46b84c2fa04f
+git -C "Reference/memory-knowledge/obsidian-releases" checkout --detach b35f80223b609c59125c773af12e921a6e578cf4
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

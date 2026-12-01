@@ -3,12 +3,12 @@
 开源项目管理工具，跟踪 issue、周期与路线图。
 
 - 上游：https://github.com/makeplane/plane
-- 参考提交：`d375721c24486cf1dbb6464d5308811adb92daf6`
-- 采集日期：2026-11-17
+- 参考提交：`723bb178f97b87e80a23df9eed134eb1388d7465`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/protocols-tools/plane/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/makeplane/plane/blob/d375721c24486cf1dbb6464d5308811adb92daf6/README.md)。
+- 原文：[README.md](https://github.com/makeplane/plane/blob/723bb178f97b87e80a23df9eed134eb1388d7465/README.md)。
 - 许可：[LICENSE.txt](upstream-LICENSE.txt)
 
 ## 使用方式
@@ -21,7 +21,7 @@
 
 ```bash
 git clone -- https://github.com/makeplane/plane.git "Reference/protocols-tools/plane"
-git -C "Reference/protocols-tools/plane" checkout --detach d375721c24486cf1dbb6464d5308811adb92daf6
+git -C "Reference/protocols-tools/plane" checkout --detach 723bb178f97b87e80a23df9eed134eb1388d7465
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

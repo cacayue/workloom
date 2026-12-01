@@ -1,10 +1,11 @@
 import {
-  THREAD_RUNTIME_MODE,
+  normalizeModelSelection, THREAD_RUNTIME_MODE,
   type FirstExecutionContext, type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
   type SendCommandInput, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import type { ProviderInstance } from "@workloom/provider-core";
 import { Context, Effect, Fiber, Layer } from "effect";
+import { resolveExecutionPolicy } from "../runtime/policy-resolver.ts";
 import { RunExecutorError } from "../runtime/run-executor.ts";
 import { RuntimeError } from "../runtime/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
@@ -46,7 +47,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
       }
     }
 
-    const policy = { cwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
+    const historyPolicy = { cwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const selectionFor = (instance: ProviderInstance) => Effect.gen(function* () {
       const firstCheck = firstChecks.get(instance.instanceId);
@@ -56,7 +57,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
       const model = models.find(m => m.slug === configured?.model)
         ?? models.find(m => m.isDefault) ?? models[0];
       if (!model) return yield* Effect.fail(new Error("实例没有可用模型：" + instance.instanceId));
-      return configured?.model === model.slug ? configured : { instanceId: instance.instanceId, model: model.slug };
+      return normalizeModelSelection(configured?.model === model.slug ? configured : { instanceId: instance.instanceId, model: model.slug }, model);
     });
 
     return {
@@ -68,7 +69,12 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveFirstExecutionContext({ selection: requested }: SendCommandInput): Promise<FirstExecutionContext> {
+      async resolveFirstExecutionContext({ selection: requested, policy: request }: SendCommandInput, slotReadonly: boolean): Promise<FirstExecutionContext> {
+        const policyFor = async (instance: ProviderInstance) => resolveExecutionPolicy({
+          requestedMode: request?.runtimeMode, requestedInteraction: request?.interactionMode,
+          supportedModes: (await Effect.runPromise(instance.adapter.getCapabilities())).supportedRuntimeModes,
+          slotReadonly, cwd,
+        });
         if (requested) {
           const instance = findEnabled(requested.instanceId);
           const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
@@ -84,14 +90,14 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
               : typeof value === "boolean")) throw unavailable();
             seen.add(id);
           }
-          return { projectId: null, worktreeId: null, checkout: null, selection: requested, policy };
+          return { projectId: null, worktreeId: null, checkout: null, selection: normalizeModelSelection(requested, model), policy: await policyFor(instance) };
         }
         const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
         const instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")
           ?? instances.find(i => i.enabled);
         if (!instance) throw new Error("没有启用的 Provider 实例");
         const selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout("15 seconds")));
-        return { projectId: null, worktreeId: null, checkout: null, selection, policy };
+        return { projectId: null, worktreeId: null, checkout: null, selection, policy: await policyFor(instance) };
       },
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) {
         if (signal?.aborted) return null;
@@ -99,7 +105,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
         if (!instance) return null;
         const read = Effect.scoped(Effect.gen(function* () {
           const selection = yield* selectionFor(instance);
-          const session = yield* instance.adapter.openSession({ selection, policy });
+          const session = yield* instance.adapter.openSession({ selection, policy: historyPolicy });
           return yield* session.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId });
         })).pipe(Effect.timeout("15 seconds"));
         return Effect.runPromise(read, { signal });

@@ -1,0 +1,49 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./tokens.css";
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    @apply font-sans;
+  }
+
+  html { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); scrollbar-width: thin; }
+  :focus-visible { outline: 1.5px solid var(--text-secondary); outline-offset: 1px; }
+}
+
+@utility font-mono-code {
+  @apply font-mono tabular-nums;
+}
+
+@keyframes quietPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dot-pulse { animation: quietPulse 2s ease-in-out infinite; }
+}
+
+@keyframes sidebar-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+.sidebar-shimmer {
+  -webkit-mask-image: linear-gradient(90deg, transparent 20%, black 50%, transparent 80%);
+  mask-image: linear-gradient(90deg, transparent 20%, black 50%, transparent 80%);
+}
+.sidebar-shimmer, .sidebar-shimmer > span {
+  animation: sidebar-sweep 2.2s steps(30) infinite;
+  animation-play-state: var(--visible-animation-state, running);
+}
+@keyframes sidebar-counter-sweep {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
+}
+.sidebar-shimmer > span { animation-name: sidebar-counter-sweep; }
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .sidebar-shimmer, .sidebar-shimmer > span { display: none; animation: none; }
+}

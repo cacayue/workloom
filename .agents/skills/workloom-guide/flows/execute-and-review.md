@@ -7,12 +7,18 @@
 
 ## 3.1 规范接入（任何开发写入的硬前置）
 
+非 DIRECT_FIX 先运行 `pnpm delivery start --issue <N> --slug <slug>`，进入返回的独立工作树。
+
+先运行 `pnpm flow`。直修走导引的快轨；独立切片按下列步骤接入。子工作区不改共享投影或计划索引，不启动占用主仓端口的 `pnpm dev`。
+
 1. **绑定范围与授权** → [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md)
    - 回读覆盖本次范围的 Issue、最新评论、相关决定与授权边界；无覆盖 Issue 时先提出建单范围并取得授权。
 2. **核对工作区与基线** → [worktree-management](../../delivery-operations/worktree-management/SKILL.md)
    - 核对仓库、分支、HEAD 与未提交差量，严格保全他人或并行任务的改动。
 
 ## 3.2 按域编码实现（每轮 1 主 + 0~2 正交规范）
+
+前端新功能先核对流 1 的规格与状态矩阵，以及 [workloom-ui-design](../../workloom/workloom-ui-design/SKILL.md) 交付的同构 TSX、Story 和人工签字记录。缺签字就停在 UI；齐备后，Dev 复用该 TSX 接真实路由、Query / Store 与 Host API。不改变结构、交互或状态的文案、间距微调可直通 Dev。
 
 按改动落点只加载命中的域技能，不批量全读：
 
@@ -28,6 +34,8 @@
 
 ## 3.3 构建与变更影响自查
 
+日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。
+
 1. **构建与产物检查** → [workloom-build](../../workloom/workloom-build/SKILL.md)（运行已有 typecheck / lint / build 并报告真实输出）
 2. **波及面核查** → [pstack::blast-radius](../../quality-and-rigor/blast-radius/SKILL.md)（查找 diff 之外可能受影响的调用方并用运行证据验证）
 3. **安全核查**（涉及鉴权、外部输入、凭据、敏感接口时）→ [ecc::security-review](../../quality-and-rigor/security-review/SKILL.md)
@@ -42,10 +50,12 @@
 
 ## 3.5 提交、回写与收尾（逐项遵守授权）
 
-**进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/dev-plan/archive/`。范围外小债记入 [TODOS.md](../../../../TODOS.md)，最后运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
+按各步授权执行 `pnpm delivery push` → `pnpm delivery pr create|status|merge` → `pnpm delivery sync [--cleanup]`。
 
-- **生成 Commit / PR 文案** → [git-commit-pr-writer](../../delivery-operations/git-commit-pr-writer/SKILL.md)（仅在获提交授权后才暂存本次改动；提交信息遵循 `type(scope): summary (#N)`）
-- **回写 Issue 进度** → [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md)（获授权提交并回写时，追加含完整 SHA、分支、同步状态、验证结果与下一步的评论）
+**进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/dev-plan/archive/`。范围外小债记入 [TODOS.md](../../../../TODOS.md)，仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
+
+- **生成 Commit / PR 文案** → [git-commit-pr-writer](../../delivery-operations/git-commit-pr-writer/SKILL.md)（仅在获提交授权后才暂存本次改动；提交后缀按轨道选 `(#N)`、`(M1.x)` 或 `(#N | M1.x)`；禁用 `--no-verify`）
+- **回写 Issue 进度** → [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md)（仅在提 PR 待验、真实阻塞交接、验收通过关单时简短回写；成功后不再回读）
 - **部署核验**（仅明确授权环境部署时）→ [workloom-deploy](../../workloom/workloom-deploy/SKILL.md)
 - **分支与 worktree 清理**（合并后且获授权）→ [clean-branches-and-worktrees](../../delivery-operations/clean-branches-and-worktrees/SKILL.md)
 - **跨会话交接** → [development-handoff](../../delivery-operations/development-handoff/SKILL.md)

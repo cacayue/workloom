@@ -1,4 +1,4 @@
-import type { FirstExecutionContext } from "@workloom/contracts";
+import { TIMELINE_ITEM_KINDS, type FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -26,15 +26,14 @@ export const threads = sqliteTable("threads", {
   id: text("id").notNull().primaryKey(),
   projectId: text("project_id"),
   worktreeId: text("worktree_id"),
-  title: text("title"),
-  status: text("status", { enum: ["active", "archived"] }).notNull(),
+  title: text("title").notNull(),
+  settledAt: text("settled_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (t) => [
   check("threads_key_present", sql`id IS NOT NULL`),
-  check("thread_status", sql`status IN ('active', 'archived')`),
   check("thread_scope", sql`project_id IS NOT NULL OR worktree_id IS NULL`),
-  index("threads_list").on(t.status, sql`updated_at DESC`, sql`id DESC`),
+  index("threads_list").on(t.settledAt, sql`updated_at DESC`, sql`id DESC`),
 ]);
 
 export const threadProviderBindings = sqliteTable("thread_provider_bindings", {
@@ -60,6 +59,10 @@ export const runs = sqliteTable("runs", {
 }, (t) => [
   check("runs_key_present", sql`id IS NOT NULL`),
   check("run_status", sql`status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')`),
+  check("run_started", sql`(status = 'queued' AND started_at IS NULL) OR (status IN ('running', 'succeeded') AND started_at IS NOT NULL) OR status IN ('failed', 'cancelled')`),
+  check("run_finished", sql`(status IN ('queued', 'running')) = (finished_at IS NULL)`),
+  check("run_result", sql`result_json IS NULL OR status = 'succeeded'`),
+  check("run_error", sql`(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)`),
   index("runs_thread_created").on(t.threadId, t.createdAt, t.id),
   uniqueIndex("runs_active_thread").on(t.threadId).where(sql`status IN ('queued', 'running')`),
 ]);
@@ -139,4 +142,17 @@ export const threadEvents = sqliteTable("thread_events", {
   createdAt: text("created_at").notNull(),
 }, (t) => [
   primaryKey({ columns: [t.threadId, t.seq] }),
+]);
+
+export const runTimelineItems = sqliteTable("run_timeline_items", {
+  runId: text("run_id").notNull().references(() => runs.id),
+  seq: integer("seq").notNull(),
+  kind: text("item_kind", { enum: TIMELINE_ITEM_KINDS }).notNull(),
+  refId: text("item_ref_id").notNull(),
+  startedAt: text("started_at").notNull(),
+  finishedAt: text("finished_at"),
+}, t => [
+  primaryKey({ columns: [t.runId, t.seq] }),
+  uniqueIndex("run_timeline_item_ref").on(t.runId, t.kind, t.refId),
+  check("timeline_item_kind", sql`item_kind IN ('reasoning', 'tool_call', 'request', 'assistant_message')`),
 ]);

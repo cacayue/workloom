@@ -6,6 +6,8 @@
 | --- | --- |
 | README.md / AGENTS.md | 人的导航 / Agent 执行规则 |
 | [PROGRESS.md](../../PROGRESS.md) | 派生进度视图，由 `pnpm progress:sync` 生成，不替代 Issue 合同 |
+| [ROADMAP.md](../../ROADMAP.md) | 派生全局领域×里程碑路线图视图，由 `pnpm progress:sync` 生成，供人工全局审查能力闭环与架构边界 |
+| [docs/roadmap.json](../roadmap.json) | 全局领域与里程碑能力槽声明源，不手写实时状态 |
 | [TODOS.md](../../TODOS.md) | 范围外延迟项与小债清单 |
 | apps/ | Workloom 应用入口及产品运行实现 |
 | packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
@@ -17,7 +19,7 @@
 | docs/handbook/ | 已采用的流程和规范 |
 | docs/work-items/issue-N/ | 当前讨论稿、评审与验证说明 |
 | [docs/dev-plan/](../dev-plan/README.md) | 开发与重构实施计划 |
-| ui-design/ | 当前工作台的可交互原型、视觉与交互规范；从 README 进入 |
+| ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |
 | .agents/policies/ | 有明确消费者的机器策略 |

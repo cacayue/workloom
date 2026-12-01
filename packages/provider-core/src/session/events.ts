@@ -1,6 +1,6 @@
-import type { IsoDateTime, ProviderSessionId, RuntimeRequest } from "@workloom/contracts";
+import type { ProviderThreadId, IsoDateTime, ProviderSessionId, RuntimeRequest } from "@workloom/contracts";
 import type {
-  ProviderResumeThreadInput, ProviderSessionMessage, ProviderSessionToolCall,
+  ProviderSessionNotice, ProviderSessionReasoning, ProviderResumeThreadInput, ProviderSessionMessage, ProviderSessionToolCall,
   ProviderTurnRef, ProviderTurnTerminalOutcome,
 } from "./session-types.ts";
 
@@ -14,6 +14,8 @@ export type ProviderSessionEvent = EventEnvelope & (
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
   | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
   | ({ readonly type: "turn.terminal"; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
+  | { readonly type: "session.notice"; readonly notice: ProviderSessionNotice; readonly providerThreadId?: ProviderThreadId }
+  | ({ readonly type: "reasoning.updated"; readonly reasoning: ProviderSessionReasoning } & ProviderTurnRef)
   | ({ readonly type: "message.updated"; readonly message: ProviderSessionMessage } & ProviderTurnRef)
   | ({ readonly type: "tool_call.updated"; readonly toolCall: ProviderSessionToolCall } & ProviderTurnRef)
   | ({

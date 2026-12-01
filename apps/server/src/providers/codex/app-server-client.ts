@@ -11,7 +11,7 @@ import type * as Scope from "effect/Scope";
 import * as  Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { isIncomingNotification, isIncomingRequest, isIncomingResponse, toServerNotification, toServerRequest, type ClientNotificationMethod, type ClientNotificationParamsByMethod, type ClientRequestMethod, type ClientRequestParamsByMethod, type ClientRequestResponsesByMethod, type CodexServerNotification, type CodexServerRequest, type JsonRpcError, type JsonRpcId, type JsonRpcIncomingResponse } from "./protocol.ts";
+import { decodeClientRequestResponse, decodeServerNotification, decodeServerRequest, isIncomingNotification, isIncomingRequest, isIncomingResponse, isObject, type ClientNotificationMethod, type ClientNotificationParamsByMethod, type ClientRequestMethod, type ClientRequestParamsByMethod, type ClientRequestResponsesByMethod, type CodexServerNotification, type CodexServerRequest, type JsonRpcError, type JsonRpcId, type JsonRpcIncomingResponse } from "./protocol.ts";
 import { CodexAppServerProtocolError, type CodexAppServerProtocolOperation, isCodexAppServerError,type CodexAppServerError, CodexAppServerProcessExitedError, CodexAppServerRequestError, CodexAppServerSpawnError } from "./errors.ts";
 
 import { EXIT_STATUS_GRACE, makeStderrTail, readProcessTerminationError } from "./_internal/stdio.ts";
@@ -32,7 +32,7 @@ export interface CodexAppServerClientOptions {
     readonly extendEnv?: boolean;
     readonly forceKillAfter?: Duration.Input;
     /**
-     * 单行 JSONL 最大字节数 默认 128Mib
+     * 单行 JSONL 最大字节数，默认 128 MiB
      */
     readonly maxIncomingMessageBytes?: number;
     readonly onServerRequest?: (
@@ -69,7 +69,7 @@ export interface CodexAppServerClient {
 
 interface PendingRequest {
     readonly deferred: Deferred.Deferred<unknown, CodexAppServerError>;
-    readonly method: string;
+    readonly method: ClientRequestMethod;
 }
 
 interface PendingRequests {
@@ -459,7 +459,14 @@ export const makeCodexAppServerClientFromHandle = (
                     );
                     return;
                 }
-                yield* Deferred.succeed(entry.deferred, response.result);
+                yield* decodeClientRequestResponse(entry.method, response.result, requestId).pipe(
+                    Effect.matchEffect({
+                        onSuccess: (decoded) =>
+                            Deferred.succeed(entry.deferred, decoded).pipe(Effect.asVoid),
+                        onFailure: (error) =>
+                            Deferred.fail(entry.deferred, error).pipe(Effect.asVoid),
+                    }),
+                );
             });
 
         const handleServerRequest = (request: CodexServerRequest) =>
@@ -494,14 +501,50 @@ export const makeCodexAppServerClientFromHandle = (
                     return yield* handleResponse(message);
                 }
                 if (isIncomingNotification(message)) {
-                    yield* Queue.offer(notifications, toServerNotification(message));
-                    return;
+                    return yield* decodeServerNotification(message).pipe(
+                        Effect.matchEffect({
+                            onSuccess: (decoded) =>
+                                Queue.offer(notifications, decoded).pipe(Effect.asVoid),
+                            onFailure: (error) =>
+                                Effect.logWarning("Dropped malformed Codex server notification", {
+                                    operation: error.operation,
+                                    method: error.method,
+                                    reason: String(error.cause),
+                                }),
+                        }),
+                    );
                 }
                 if (isIncomingRequest(message)) {
-                    return yield* handleServerRequest(toServerRequest(message));
+                    return yield* decodeServerRequest(message).pipe(
+                        Effect.matchEffect({
+                            onSuccess: handleServerRequest,
+                            onFailure: (error) =>
+                                Effect.logWarning("Rejected malformed Codex server request", {
+                                    operation: error.operation,
+                                    method: error.method,
+                                    requestId: error.requestId,
+                                    reason: String(error.cause),
+                                }).pipe(
+                                    Effect.andThen(
+                                        respondError(message.id, {
+                                            code: -32602,
+                                            message: `Invalid params for ${message.method}`,
+                                        }).pipe(Effect.ignore),
+                                    ),
+                                ),
+                        }),
+                    );
                 }
+                // Frames with `id` and no `method` that omit both `result` and `error` (or carry
+                // both) fail `isIncomingResponse` and terminate the transport via `route-wire-message`.
+                const requestId =
+                    isObject(message) &&
+                    (typeof message.id === "string" || typeof message.id === "number")
+                        ? String(message.id)
+                        : undefined;
                 return yield* new CodexAppServerProtocolError({
                     operation: "route-wire-message",
+                    ...(requestId === undefined ? {} : { requestId }),
                 });
             });
 

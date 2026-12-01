@@ -3,13 +3,13 @@
 DeepSeek 开源 Agent 框架 dsh，一切皆插件。
 
 - 上游：https://github.com/deepseek-ai/deepseek-harness
-- 参考提交：`39163dd30f703a79079e2d2446545cff3c453738`
-- 采集日期：2026-11-17
+- 参考提交：`841f76d3c51966375ebed9b25512ebce4ac02079`
+- 采集日期：2026-11-29
 - 本地源码：`Reference/agent-runtimes/deepseek-harness/`
 - README 来源：`README.zh.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/README.zh.md)。
-- 许可：[LICENSE](upstream-LICENSE)
+- 原文：[README.zh.md](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/README.zh.md)。
+- 许可：[LICENSE](upstream-LICENSE)、[THIRD_PARTY_NOTICES.md](upstream-THIRD_PARTY_NOTICES.md)
 
 ## 使用方式
 
@@ -21,7 +21,7 @@ DeepSeek 开源 Agent 框架 dsh，一切皆插件。
 
 ```bash
 git clone -- https://github.com/deepseek-ai/deepseek-harness.git "Reference/agent-runtimes/deepseek-harness"
-git -C "Reference/agent-runtimes/deepseek-harness" checkout --detach 39163dd30f703a79079e2d2446545cff3c453738
+git -C "Reference/agent-runtimes/deepseek-harness" checkout --detach 841f76d3c51966375ebed9b25512ebce4ac02079
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。

@@ -29,3 +29,11 @@ catalog:
   class-variance-authority: 0.7.1
   lucide-react: 1.80.0
   zustand: 5.1.0
+  '@storybook/addon-a11y': 10.6.9
+  '@storybook/addon-mcp': 10.6.9
+  '@storybook/react-vite': 10.6.9
+  'storybook': 10.6.9
+
+# esbuild uses the platform binary shipped as an optional dependency.
+allowBuilds:
+  esbuild: false

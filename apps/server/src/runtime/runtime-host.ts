@@ -1,46 +1,63 @@
-import type { RunId, ThreadId } from "@workloom/contracts";
+import { LiveStreamHub } from "./live-stream-hub.ts";
+import type { RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
-import { RuntimeStores, type ThreadBinding } from "./runtime-ports.ts";
-import { createReconciliationUseCase } from "./reconciliation.ts";
+import { type WorkspaceBinding, RuntimeStores } from "./runtime-ports.ts";
 import { Context, Layer, Effect, Queue } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";
+import { createLaunchThreadUseCase } from "./launch-thread.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
 type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["authorizeThreadAccess"];
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
+type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise<string>;
+
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory) {
   return Effect.gen(function* () {
-    const { createThread, execution: store, commands, threads: readStore, reconciliation: reconciliationStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveFirstExecutionContext, readHistory } = yield* ProviderRegistry;
     const workspace = createWorkspace(workspaceStore);
     const now = () => new Date().toISOString();
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
+    const liveHub = new LiveStreamHub();
+    yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
+    yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter })),
+      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub })),
       executor => Effect.orDie(executor.closeAll),
     );
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       return live ?? readHistory(binding, threadId, signal);
-    });
+    }, executor.listPendingRequests);
     const wake = yield* Queue.dropping<void>(1);
     let accepting = true;
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
-    const reconciliation = createReconciliationUseCase({ now, authorizeThreadAccess, store: {
-      recordObservation: input => { requireOpen(); return reconciliationStore.recordObservation(input); },
-      confirmRelease: input => { requireOpen(); return reconciliationStore.confirmRelease(input); },
-    } });
-    const send = createSendMessageUseCase({ now, authorizeThreadAccess, resolveFirstExecutionContext, async prepareWorkspace(threadId) {
-      const checkedBinding = workspaceStore.readBinding(threadId);
-      return { checkedBinding, checkout: await workspace.prepare(checkedBinding) };
-    }, store: {
+    async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
+      const context = await resolveFirstExecutionContext(command, checkedBinding.slot?.readonly === true);
+      const mode = context.policy.runtimeMode;
+      const checkout = await workspace.prepare(checkedBinding, mode);
+      const { binding } = checkedBinding;
+      if (binding.projectId === null) {
+        const cwd = await resolveScratchDirectory(mode);
+        return { checkedBinding, firstContext: { ...binding, selection: context.selection, checkout: null, policy: { ...context.policy, cwd } } };
+      }
+      if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return { checkedBinding, firstContext: { ...binding, selection: context.selection, checkout, policy: { ...context.policy, cwd: checkout.root } } };
+    }
+    const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+      prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => { requireOpen(); return commands.accept(input); },
+    } });
+    const launch = createLaunchThreadUseCase({ now, authorizeThreadAccess, prepare: command =>
+      prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
+      replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
+      acceptLaunch: input => { requireOpen(); return commands.acceptLaunch(input); },
     } });
     yield* Effect.gen(function* () {
       yield* Queue.take(wake);
@@ -48,7 +65,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
         const claim = store.claimNext(now());
         if (!claim) break;
         const checked = yield* Effect.result(Effect.tryPromise({
-          try: () => workspace.recheck(claim.firstContext),
+          try: async () => {
+            const context = claim.firstContext;
+            if (context.projectId === null) await resolveScratchDirectory(context.policy.runtimeMode, context.policy.cwd);
+            else await workspace.recheck(context);
+          },
           catch: cause => cause,
         }));
         if (checked._tag === "Failure") {
@@ -81,20 +102,44 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess) {
         await authorizeMutation(threadId);
         return workspace.rename(threadId, title, now());
       },
+      async settle(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        const thread = workspaceStore.settle(threadId, now());
+        await Effect.runPromise(executor.closeIdleSession(threadId)).catch(error =>
+          Effect.runPromise(Effect.logError("Could not close the settled thread's idle session", { threadId, error })));
+        return thread;
+      },
+      async unsettle(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        return workspaceStore.unsettle(threadId, now());
+      },
+      async respondRequest(threadId: ThreadId, requestId: string, input: RespondRuntimeRequestBody, signal?: AbortSignal) {
+        await authorizeMutation(threadId);
+        await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
+        return { status: "resolved" as const };
+      },
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
       },
-      createThread: (title: string | null) => { requireOpen(); return createThread(title, now()); }, threadRead, reconciliation, async sendMessage(command: Parameters<typeof send>[0]) {
-      requireOpen();
-      const result = await send(command);
-      if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
-      return result;
-    } };
+      threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
+      async launchThread(command: Parameters<typeof launch>[0]) {
+        requireOpen();
+        const result = await launch(command);
+        if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
+        return result;
+      },
+      async sendMessage(command: Parameters<typeof send>[0]) {
+        requireOpen();
+        const result = await send(command);
+        if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
+        return result;
+      },
+    };
   });
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory));
 }

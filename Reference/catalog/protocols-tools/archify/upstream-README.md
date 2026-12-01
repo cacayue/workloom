@@ -1,16 +1,18 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/archify-lockup-dark.svg" />
-    <img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-lockup-light.svg" alt="Archify" width="440" height="121" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-lockup-dark.svg" />
+    <img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-lockup-light.svg" alt="Archify" width="440" height="121" />
   </picture>
 </p>
 <h3 align="center">把你想理解、规划或分享的事，变成可以互动的可视化作品。</h3>
 
-<p align="center"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-readme-hero.png" alt="Archify — interactive diagrams" width="960" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-readme-hero.png" alt="Archify — interactive diagrams" width="960" /></p>
 
 <p align="center"><strong>官方入口：</strong> <a href="https://archify.si">archify.si</a> · <a href="https://github.com/tt-a1i/archify">GitHub</a><br/>Archify 开源免费。第三方提供的在线服务、收费套餐由其运营方负责，不代表 Archify 官方。 <a href="#official-services">查看详细说明 →</a></p>
 
 <p align="center">从一个想法、一个问题或一份计划开始。把它描述给 AI Agent，Archify 就能生成可以探索、修改和分享的交互式 HTML。从旅行行程、知识地图到复杂系统，你都可以继续扩展，做成自己需要的样子。</p>
+
+<p align="center"><strong>10 种原生图型 · 4 种风格的一页式解答 · 架构诊断 · Story 演练与 1080p 视频 · PR / MR 变更图解</strong></p>
 
 <p align="center">看看社区正在创造什么，也想想你还能用它做些什么。</p>
 
@@ -19,9 +21,9 @@
   <a href="#start"><strong>开始使用</strong></a> &nbsp;·&nbsp;
   <a href="https://archify.si/zh/guide"><strong>场景指南</strong></a> &nbsp;·&nbsp;
   <a href="#社区交流"><strong>社区交流</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/README.md"><strong>English</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/README_JA.md"><strong>日本語</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/README_KO.md"><strong>한국어</strong></a>
+  <a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/README.md"><strong>English</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/README_JA.md"><strong>日本語</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/README_KO.md"><strong>한국어</strong></a>
 </p>
 
 <p align="center">
@@ -31,9 +33,9 @@
 <p align="center">
   <a href="https://github.com/tt-a1i/archify/stargazers"><img src="https://img.shields.io/github/stars/tt-a1i/archify?style=flat-square&amp;color=E5B650&amp;logo=github&amp;label=Stars" alt="GitHub stars" /></a>
   <a href="https://skills.sh/tt-a1i/archify/archify"><img src="https://img.shields.io/badge/installs-130K%2B-0EA5E9?style=flat-square" alt="130K+ installs on skills.sh" /></a>
-  <a href="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-22c55e?style=flat-square" alt="Apache License 2.0" /></a>
-  <a href="#安装方式"><img src="https://img.shields.io/badge/works_with-Claude_Code_%7C_Codex_%7C_Cursor_%7C_OpenCode-7C3AED?style=flat-square" alt="Works with Claude Code, Codex, Cursor, and OpenCode" /></a>
-  <a href="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/CHANGELOG.md#320--2026-10-18"><img src="https://img.shields.io/badge/version-3.2.0-0891b2?style=flat-square" alt="Stable version 3.2.0" /></a>
+  <a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-22c55e?style=flat-square" alt="Apache License 2.0" /></a>
+  <a href="#安装方式"><img src="https://img.shields.io/badge/works_with-Claude_Code_%7C_Codex_%7C_Cursor_%7C_OpenCode_%7C_Copilot-7C3AED?style=flat-square" alt="Works with Claude Code, Codex, Cursor, OpenCode, and GitHub Copilot" /></a>
+  <a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/CHANGELOG.md#332--2026-11-25"><img src="https://img.shields.io/badge/version-3.3.2-0891b2?style=flat-square" alt="Stable version 3.3.2" /></a>
 </p>
 
 <p align="center">
@@ -42,6 +44,7 @@
   <a href="#社区交流"><img src="https://img.shields.io/badge/WeChat-07C160?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="Archify WeChat group" /></a>
   <a href="#社区交流"><img src="https://img.shields.io/badge/QQ-1688D8?style=for-the-badge&amp;logo=qq&amp;logoColor=white" alt="Archify QQ group" /></a>
   <a href="https://x.com/t20000622yy"><img src="https://img.shields.io/badge/Creator_on_X-181717?style=for-the-badge&amp;logo=x&amp;logoColor=white" alt="Follow the creator on X" /></a>
+  <a href="#支持-archify"><img src="https://img.shields.io/badge/Support-E2500E?style=for-the-badge" alt="Support Archify" /></a>
 </p>
 
 <p align="center"><a href="#sponsors"><strong>❤️ 合作与赞助伙伴：Kimi Work · Supercode · OpenLux</strong></a></p>
@@ -50,15 +53,17 @@
 
 <!-- archify-launch-video -->
 
-https://github.com/user-attachments/assets/88cff7dd-bdf3-4b97-950c-37cc079898b1
+https://github.com/user-attachments/assets/88ec3f95-102b-417a-a392-0100b9daaca1
 
-**一句话，看懂你的项目。** 35 秒演示：探索交互图、查看源码关联、追踪完整路径。[试试可交互示例 ↗](https://archify.si/zh/gallery)
+**一句话，看懂你的项目。** 60 秒带你看完：整个仓库的依赖星图、标在架构图上的诊断结果、真实 PR 讲解，以及导出视频。[试试可交互示例 ↗](https://archify.si/zh/gallery)
 
 <a id="start"></a>
 
 ### 安装，然后说出你的想法
 
 支持 Cursor、Claude Code、Codex CLI 和 OpenCode；更多接入方式见下方安装选项。
+
+**让 AI Agent 安装。** 把下面这句原样发给 Agent：
 
 ```text
 Install Archify for me by reading https://raw.githubusercontent.com/tt-a1i/archify/main/llms.txt
@@ -81,7 +86,7 @@ API 优先读取 Redis，缓存未命中时查询 PostgreSQL 并回填缓存。
 
 不是每个答案都是一张图。让 agent 用一页来回答，Archify 会生成一份 **explainer**：先给结论，再按问题分成几个面板，用表格、步骤、图表、代码和经过校验的图把理由讲清楚。
 
-[![一页式解答：结论在前，步骤和它讲解的流程图左右并排](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/explainer-p99-zh.png)](https://archify.si/cases/explainer/p99-tail-latency.html)
+[![一页式解答：结论在前，步骤和它讲解的流程图左右并排](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/explainer-p99-zh.png)](https://archify.si/cases/explainer/p99-tail-latency.html)
 
 - **结论先行。** 先写答案和理由，每个面板只回答一个问题。
 - **图和文字一起讲。** 步骤放在它讲解的图旁边，读到哪一步，图上就亮起哪一部分；点任意节点进入完整的交互图。
@@ -93,6 +98,8 @@ API 优先读取 Redis，缓存未命中时查询 PostgreSQL 并回填缓存。
 可能是什么原因，应该怎么排查？
 ```
 
+默认情况下，遇到复杂流程、排查结果、方案对比或测试报告这类回答，agent 也会主动做一页。回复里照样先给能直接读懂的简短结论，最后一行是页面链接，比如“查看测试报告”。简短问答、只要文字的请求和生成失败的页面，都不会出现页面或链接。只想在要求时才做页面，直接告诉 agent，或者在它的全局规则文件（如 `~/.codex/AGENTS.md`、`~/.claude/CLAUDE.md`）里加一行 `[archify explainer: on-demand]`。`[archify explainer: always-on]` 会给每个得出结论的回答附一页精简页面；删掉这一行就回到默认行为。
+
 在线示例：[P99 延迟排查](https://archify.si/cases/explainer/p99-tail-latency.html) · [读 Archify 仓库：finalize 怎么保住旧产物](https://archify.si/cases/explainer/finalize-delivery.html) · [第一次租房要确认什么](https://archify.si/cases/explainer/first-rental.html) · [第一次打开 HTTPS 网站（英文）](https://archify.si/cases/explainer/tls-first-visit.html)
 
 <a id="sponsors"></a>
@@ -100,7 +107,7 @@ API 优先读取 Redis，缓存未命中时查询 PostgreSQL 并回填缓存。
 ## ❤️ 赞助伙伴
 
 <p align="center">
-  <a href="https://www.kimi.com/?aff=archify"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/sponsors/archify-kimi-work.png" alt="Archify × Kimi Work 合作海报" width="800" /></a>
+  <a href="https://www.kimi.com/?aff=archify"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/sponsors/archify-kimi-work.png" alt="Archify × Kimi Work 合作海报" width="800" /></a>
 </p>
 
 **Archify × Kimi Work。** 在 Kimi Work 插件商店搜索 **「可交互架构图」**，用一句话描述你的系统，即可生成可交互的图。**[在 Kimi Work 中使用 →](https://www.kimi.com/?aff=archify)**
@@ -111,19 +118,23 @@ API 优先读取 Redis，缓存未命中时查询 PostgreSQL 并回填缓存。
   <td><a href="https://supercode.sh/?utm_source=archify">Supercode</a> 赞助 Archify，通过 Token 优化、精选 Skills 和规范驱动开发增强 Codex 与 Cursor。Archify 已入选 <a href="https://supercode.sh/en/skills/tt-a1i/archify/archify">Supercode Editor’s Choice</a> 技能。<br/><br/><a href="https://supercode.sh/en/skills/tt-a1i/archify/archify"><img src="https://supercode.sh/badges/editors-choice.svg" alt="Supercode Editor’s Choice — Archify" width="240" height="55"/></a></td>
 </tr>
 <tr>
-<td align="center" width="240"><a href="https://www.openlux.ai/register?channel=c_qdvanbpc"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/sponsors/openlux-logo.png" alt="OpenLux" width="200" /></a><br/><strong><a href="https://www.openlux.ai/register?channel=c_qdvanbpc">OpenLux</a></strong></td>
+<td align="center" width="240"><a href="https://www.openlux.ai/register?channel=c_qdvanbpc"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/sponsors/openlux-logo.png" alt="OpenLux" width="200" /></a><br/><strong><a href="https://www.openlux.ai/register?channel=c_qdvanbpc">OpenLux</a></strong></td>
 <td>感谢 OpenLux 对本项目的赞助！OpenLux 是一个面向企业的一站式 AI 聚合平台，汇集全球各大厂商主流大模型，平台提供高效、稳定的服务与及时的技术支持。Claude、OpenAI、Gemini 系列模型基准折扣分别低至官方的 0.882 折、0.4 折和 0.8 折。<br/><br/>Archify 用户还可享受专属福利：通过专属链接注册，充值最高可享 7.5% 优惠！<br/><br/><a href="https://www.openlux.ai/register?channel=c_qdvanbpc">立即体验 →</a></td>
 </tr>
 <tr>
-<td align="center" width="240"><a href="https://www.packyapi.ai/register?aff=bN97"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/sponsors/packycode-logo.png" alt="PackyCode" width="200" /></a><br/><strong><a href="https://www.packyapi.ai/register?aff=bN97">PackyCode</a></strong></td>
+<td align="center" width="240"><a href="https://www.packyapi.ai/register?aff=bN97"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/sponsors/packycode-logo.png" alt="PackyCode" width="200" /></a><br/><strong><a href="https://www.packyapi.ai/register?aff=bN97">PackyCode</a></strong></td>
 <td>PackyCode 提供统一域名、统一密钥和智能容灾切换，一句话接入主流大模型，提供专属 Codex / Claude Code 高速通道。<br/><br/>新用户可获 $1 免费体验额度，首充享折扣，多分组折扣低至 2 折起。支持人民币 1:1 充值，无汇率加价或额外充值手续费。<br/><br/><a href="https://www.packyapi.ai/register?aff=bN97">立即体验 PackyCode →</a></td>
 </tr>
 <tr>
-<td align="center" width="240"><a href="https://www.aicodemirror.ai/register?invitecode=WC26FL"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/sponsors/aicodemirror-logo.jpg" alt="AICodeMirror" width="200" /></a><br/><strong><a href="https://www.aicodemirror.ai/register?invitecode=WC26FL">AICodeMirror</a></strong></td>
+<td align="center" width="240"><a href="https://www.aicodemirror.ai/register?invitecode=WC26FL"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/sponsors/aicodemirror-logo.jpg" alt="AICodeMirror" width="200" /></a><br/><strong><a href="https://www.aicodemirror.ai/register?invitecode=WC26FL">AICodeMirror</a></strong></td>
 <td>感谢 AICodeMirror 赞助 Archify！AICodeMirror 提供 Claude / Codex / Gemini API 中转服务，支持企业级高并发、开票和 7×24 技术支持。Codex 通道低至基准价格 0.7 折，充值还有额外优惠。<br/><br/>Archify 专属福利：通过专属链接注册，可享首充 8 折。<br/><br/><a href="https://www.aicodemirror.ai/register?invitecode=WC26FL">立即体验 AICodeMirror →</a></td>
 </tr>
 <tr>
-<td align="center" width="240"><a href="https://www.infistar.cc/register?aff=9N89LEMV&amp;ref_source=link"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/sponsors/infistar-logo.svg" alt="Infistar.cc 无限星河" width="140" /></a><br/><strong><a href="https://www.infistar.cc/register?aff=9N89LEMV&amp;ref_source=link">Infistar.cc 无限星河</a></strong></td>
+<td align="center" width="240"><a href="https://zturbo.top"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/sponsors/zturbo-logo.png" alt="ZTURBO" width="200" /></a><br/><strong><a href="https://zturbo.top">ZTURBO</a></strong></td>
+<td>为开发者和 AI 用户提供高速、稳定的连接体验。<br/>新用户注册即可免费体验，首次充值还有专属加赠；支持 Windows、macOS、iOS 和 Android 多端使用，长期套餐折算每天不到 ¥1。<br/><br/>免费体验 · 首充加赠 · 多端畅连<br/><br/><a href="https://zturbo.top">立即体验 ZTURBO →</a></td>
+</tr>
+<tr>
+<td align="center" width="240"><a href="https://www.infistar.cc/register?aff=9N89LEMV&amp;ref_source=link"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/sponsors/infistar-logo.svg" alt="Infistar.cc 无限星河" width="140" /></a><br/><strong><a href="https://www.infistar.cc/register?aff=9N89LEMV&amp;ref_source=link">Infistar.cc 无限星河</a></strong></td>
 <td>Infistar 用一个 API Key 接入 Claude、GPT、Gemini 和 DeepSeek，支持文本、图像和视频创作。模型 API 价格低至官方的 1%。<br/><br/>Archify 用户通过此链接注册可获得 5 元人民币试用额度。<br/><br/><a href="https://www.infistar.cc/register?aff=9N89LEMV&amp;ref_source=link">试用 Infistar →</a></td>
 </tr>
 </table>
@@ -134,7 +145,7 @@ API 优先读取 Redis，缓存未命中时查询 PostgreSQL 并回填缓存。
 
 | 讲清 Agent 如何调用工具 | 跟随一次缓存回源请求 | 看清服务与数据库的关系 |
 |---|---|---|
-| [![Agent 工作流中 Planner 驱动的全部下游](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-demo-reach.png)](https://archify.si/gallery/artifacts/agent-tool-call.workflow.html?theme=dark&present=1#focus=planner&reach=downstream) | [![缓存未命中时从 Web App 到 Postgres 的路径](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-demo-route.png)](https://archify.si/gallery/artifacts/cache-miss.sequence.html?theme=dark&present=1#route=web~db) | [![生产架构中后端与数据库角色的真实关系](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-demo-lens.png)](https://archify.si/gallery/artifacts/production-deployment.architecture.html?theme=dark&present=1#lens=backend~database) |
+| [![Agent 工作流中 Planner 驱动的全部下游](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-demo-reach.png)](https://archify.si/gallery/artifacts/agent-tool-call.workflow.html?theme=dark&present=1#focus=planner&reach=downstream) | [![缓存未命中时从 Web App 到 Postgres 的路径](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-demo-route.png)](https://archify.si/gallery/artifacts/cache-miss.sequence.html?theme=dark&present=1#route=web~db) | [![生产架构中后端与数据库角色的真实关系](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-demo-lens.png)](https://archify.si/gallery/artifacts/production-deployment.architecture.html?theme=dark&present=1#lens=backend~database) |
 | 追踪一个步骤影响到的全部下游。 | 点亮 Web App 到数据库的路径。 | 聚焦后端与数据库之间已定义的连接。 |
 
 [Proof Lab](https://archify.si/zh/gallery) 收录全部 11 个仓库内场景、JSON 源和校验回执。
@@ -143,9 +154,36 @@ API 优先读取 Redis，缓存未命中时查询 PostgreSQL 并回填缓存。
 
 <sub>CODE → DIAGRAM · 有源码依据的系统地图</sub>
 
-[![根据公开仓库 mco-org/mco 生成的 MCO 运行时架构图](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/mco-runtime-share-card.png)](https://archify.si/cases/mco-runtime.architecture.html?theme=dark&present=1)
+[![根据公开仓库 mco-org/mco 生成的 MCO 运行时架构图](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/mco-runtime-share-card.png)](https://archify.si/cases/mco-runtime.architecture.html?theme=dark&present=1)
 
-Archify 追踪 [`mco-org/mco`](https://github.com/mco-org/mco) 的 `9f1a1cf` 版本并生成这张校验地图。**[打开成品 ↗](https://archify.si/cases/mco-runtime.architecture.html?theme=dark&present=1)** · [追踪下游 ↗](https://archify.si/cases/mco-runtime.architecture.html?theme=dark#focus=router&reach=downstream) · [Typed Source](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/cases/mco-runtime.architecture.json)
+Archify 追踪 [`mco-org/mco`](https://github.com/mco-org/mco) 的 `9f1a1cf` 版本并生成这张校验地图。**[打开成品 ↗](https://archify.si/cases/mco-runtime.architecture.html?theme=dark&present=1)** · [追踪下游 ↗](https://archify.si/cases/mco-runtime.architecture.html?theme=dark#focus=router&reach=downstream) · [Typed Source](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/cases/mco-runtime.architecture.json)
+
+### 诊断一个代码仓库
+
+<sub>CODE ANALYSIS · Skill 自带，无需额外安装</sub>
+
+| 依赖星图 | 同一次分析的 3D 模型 |
+|---|---|
+| [![Atlas 星图：模块排成一圈，文件依赖横穿其中，侧栏列出问题与耦合度](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/code-analysis-views/atlas.png)](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/modules/code-analysis/docs/USAGE.md) | [![Atlas 3D：被依赖最多的模块作为树干，其他模块按依赖层级向上分枝](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/code-analysis-views/atlas-3d.png)](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/modules/code-analysis/docs/USAGE.md) |
+
+**架构诊断**会读取仓库，告诉你代码实际上是怎么连在一起的：循环依赖、耦合过紧的模块、复杂度热点、违反分层规则的地方。每条发现都能点开对应源码，还附有可以直接交回给 Agent 的修复任务。和架构图一起使用时，每个组件上会标出问题数。支持 JS/TS、Python、Java、Go、Rust、C 和 C++，结果是一个可离线打开的 HTML 文件。
+
+```text
+用 archify 的 Code Analysis 分析这个仓库：看模块耦合、循环依赖和复杂度热点。
+```
+
+[Code Analysis 使用指南](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/modules/code-analysis/docs/USAGE.md)
+
+### 讲成一段故事，或讲清一个 PR
+
+<sub>STORY · PR 导览</sub>
+
+- **Story 视频。** 让 Agent 给任意一张图加上导览故事。页面会多出 Story 模式，带时间轴和字幕；**导出 → Story video** 可录成 1080p、60 fps 的视频（WebM 或 MP4）。也可以把多张图编排进同一个舞台页面或视频。[Story 编写说明](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/references/story-authoring.md)
+- **PR 导览。** 让 Agent 讲解一个 PR 或分支：Archify 直接在图上标出改动，还能把深浅两版图附到 GitHub PR 或 GitLab MR。默认安装已包含 `archify-pr` Skill，它会在你准备 PR 时主动询问，且只针对实质性改动。[PR 审阅说明](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/references/pr-review.md)
+
+```text
+用 archify 给这张图加一段导览故事，并导出成视频。
+```
 
 ### 易于扩展，社区还在不断创造新用法
 
@@ -159,7 +197,7 @@ Archify 追踪 [`mco-org/mco`](https://github.com/mco-org/mco) 的 `9f1a1cf` 版
 
 **[▶ 点击体验上海 CityWalk 交互版](https://archify.si/cases/community/shanghai-citywalk.html)**
 
-[![社区用户创作的上海 CityWalk 四天行程图](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/shanghai-citywalk.png)](https://archify.si/cases/community/shanghai-citywalk.html)
+[![社区用户创作的上海 CityWalk 四天行程图](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/shanghai-citywalk.png)](https://archify.si/cases/community/shanghai-citywalk.html)
 
 **[▶ 点击体验交互版](https://archify.si/cases/community/shanghai-citywalk.html)** · 切换 D1–D4 行程，点击地点查看详情。
 
@@ -190,42 +228,56 @@ Archify 追踪 [`mco-org/mco`](https://github.com/mco-org/mco) 的 `9f1a1cf` 版
 
 | 深色 | 浅色 |
 |---|---|
-| ![深色主题](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-dark.png) | ![浅色主题](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-light.png) |
+| ![深色主题](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-dark.png) | ![浅色主题](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-light.png) |
 
 Export 菜单支持复制 PNG，并下载静态或动态格式：
 
-![导出菜单](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-menu.png)
+![导出菜单](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-menu.png)
 
 路径解析后，**Export → Route Share Card** 会把真实路径下载为 1200×630 PNG，并保留完整拓扑上下文。
 
-![Route Share Card：突出 Users 到 API Server 的精确路径，同时保留完整架构作为上下文](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-route-share-card.png)
+![Route Share Card：突出 Users 到 API Server 的精确路径，同时保留完整架构作为上下文](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-route-share-card.png)
 
 完成 authored `Upstream` 或 `Downstream` reach 后，**Export → Reach Share Card** 会捕获这次阅读结果，但不冒充运行时影响分析。
 
-![MCO downstream Reach Share Card：展示从 Command Router 出发的已创作关系](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/mco-runtime-reach-share-card.png)
+![MCO downstream Reach Share Card：展示从 Command Router 出发的已创作关系](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/mco-runtime-reach-share-card.png)
 
-在本地打开 [`examples/web-app.html`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/web-app.html)，即可体验完整 Viewer。
+在本地打开 [`examples/web-app.html`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/web-app.html)，即可体验完整 Viewer。
 
 </details>
 
 ## 快速开始
 
-**当前稳定版本：** `v3.2.0`。详见[版本历史](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/CHANGELOG.md#320--2026-10-18)。
+**当前稳定版本：** `v3.3.2`。详见[版本历史](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/CHANGELOG.md#332--2026-11-25)。
 
 ### 1. 安装
+
+**让 AI Agent 安装**
+
+把下面这句原样发给 Agent：
 
 ```text
 Install Archify for me by reading https://raw.githubusercontent.com/tt-a1i/archify/main/llms.txt
 ```
 
-<details>
-<summary>更多安装方式与更新检查说明</summary>
+也可以直接非交互安装。`--agent` 写一个，或为每个切换器目标各写一次（`cursor`、`codex`、`claude-code`、`opencode`、`github-copilot`）。`--copy` 会复制 Skill，而不是创建符号链接：
 
-显式、非交互地安装到 Cursor：
+只安装到 Cursor：
 
 ```bash
-npx -y skills@latest add https://archify.si --skill archify --agent cursor --global --copy --yes
+npx -y skills@latest add https://archify.si --skill archify --skill archify-pr --agent cursor --global --copy --yes
 ```
+
+或者，仅在需要全部五个 Agent 时运行：
+
+```bash
+npx -y skills@latest add https://archify.si --skill archify --skill archify-pr --agent cursor --agent codex --agent claude-code --agent opencode --agent github-copilot --global --copy --yes
+```
+
+默认安装已包含 `archify-pr` 同伴 Skill。它对文档、锁文件、格式化等小改动保持静默，只在你准备 PR 且存在实质性 diff 时询问是否加图。在 Agent 全局规则文件写入 `[archify pr: on-demand]` 可关闭这些主动询问。若只想保留 `/archify`，可运行 `npx -y skills@latest remove archify-pr --agent cursor --global --yes` 移除同伴 Skill（项目级安装去掉 `--global`）。如果目前只安装了 `/archify`，可执行 `npx -y skills@latest add https://archify.si --skill archify-pr --agent cursor --global --copy --yes` 补上同伴 Skill。
+
+<details>
+<summary>更多安装方式与更新检查说明</summary>
 
 如果只想临时体验：
 
@@ -233,9 +285,9 @@ npx -y skills@latest add https://archify.si --skill archify --agent cursor --glo
 npx skills use tt-a1i/archify@archify --agent codex
 ```
 
-DeepSeek Harness（社区集成、显式启用）：运行 `dsh plugin --profile web add @tt-a1i/archify-dsh@1.1.0`；参见[兼容范围、限制与安全说明](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/integrations/deepseek-harness/README.md)。[Agent 切换器](https://archify.si/zh/start?agent=cursor&type=architecture)只为 `cursor`、`codex`、`claude-code` 和 `opencode` 生成命令。
+DeepSeek Harness（社区集成、显式启用）：运行 `dsh plugin --profile web add @tt-a1i/archify-dsh@1.2.0`；参见[兼容范围、限制与安全说明](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/integrations/deepseek-harness/README.md)。[Agent 切换器](https://archify.si/zh/start?agent=cursor&type=architecture)为 `cursor`、`codex`、`claude-code`、`opencode` 和 `github-copilot` 生成命令。
 
-安装后的 Skill 包含一个低频、失败静默的发布检查，它最多只显示可选更新提醒，绝不会自行下载或安装更新。一次成功检查后，下次网络请求通常约在 24 小时（±20%）后发出；检查失败后，活跃使用可能在首次 6 小时、后续 24 小时退避到期时重试。请求只访问 `https://archify.si/skill-updates/archify/stable.json`。服务端会自然获得 IP、请求时间和常规 HTTP 元数据；检查器不会发送本地版本、Agent、项目数据、用户输入、账户/设备标识，也不会保存或回传 ETag。是否更新以及何时更新始终由你决定。如需完全关闭检查（包括网络请求和提醒状态写入），请在 Agent 环境中设置 `ARCHIFY_UPDATE_CHECK_DISABLED=1`。
+安装后的 Skill 包含一个低频、失败静默的发布检查，它最多只显示可选更新提醒，绝不会自行下载或安装更新。一次成功检查后，下次网络请求通常约在 24 小时（±20%）后发出；检查失败后，活跃使用可能在首次 6 小时、后续 24 小时退避到期时重试。请求只访问 `https://archify.si/skill-updates/archify/stable.json`。服务端会自然获得 IP、请求时间和常规 HTTP 元数据；检查器不会发送本地版本、Agent、项目数据、用户输入、账户/设备标识，也不会保存或回传 ETag。是否更新以及何时更新始终由你决定。如需完全关闭检查（包括网络请求和提醒状态写入），请在 Agent 环境中设置 `ARCHIFY_UPDATE_CHECK_DISABLED=1`。网络较慢时，检查可在后台完成，并在下次交付时显示提醒。已知有新版本时，如果图表页面够宽且顶部有足够空间，提醒会显示在顶部栏中央，其他情况则显示在页脚。提醒可以关闭，支持离线使用，不发出任何网络请求。你可以一键复制发给 Agent 的更新指令，或打开发布说明。传 `--no-update-notice` 或设置 `ARCHIFY_UPDATE_NOTICE_DISABLED=1` 可让页面保持不变。
 
 </details>
 
@@ -261,9 +313,31 @@ DeepSeek Harness（社区集成、显式启用）：运行 `dsh plugin --profile
 辅助信息放进说明卡片，不要继续增加连线。
 ```
 
+Archify 自带**架构诊断**，可以把仓库的依赖关系画成环形星图和可旋转的 3D 模型，还能在架构图上标出每个组件的问题数。循环依赖、图中遗漏的依赖等发现都能点开查看源码。交付基于仓库源码的架构图后，Archify 会在总结末尾列出架构诊断能做什么，架构图右上角也有「架构诊断」按钮可以随时查看介绍。得到你的同意后才会启动。无需额外安装。详见 [Code Analysis 使用指南](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/modules/code-analysis/docs/USAGE.md)。
+
+```text
+用 archify 的 Code Analysis 分析这个仓库：看模块耦合、循环依赖和复杂度热点。
+```
+
 ### 3. 在对话中细调
 
 继续说：`增加 Redis`、`把鉴权移到左侧`、`突出回滚路径`。Archify 会保留 Typed Source，只修改相关部分。
+
+## 在 DeepSeek Harness 里试试
+
+<p align="center"><a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/integrations/deepseek-harness/README.md"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-dsh-lockup.svg" alt="Archify × DSH" width="440" /></a></p>
+
+Archify 也能在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）里使用，通过社区插件 **`@tt-a1i/archify-dsh`** 接入。1.2.0 版内置 Archify 3.3.0 Skill，一条命令就能在 dsh 会话里画图、生成一页式解答和做代码分析：
+
+```bash
+dsh plugin --profile web add @tt-a1i/archify-dsh@1.2.0
+```
+
+然后直接说：`Use the archify skill to map this repository's runtime architecture.`
+
+<p align="center"><a href="https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/integrations/deepseek-harness/README.md#install"><img src="https://img.shields.io/badge/%E8%AF%95%E7%94%A8_Archify_%C3%97_DSH-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97_%E2%86%92-0856F5?style=for-the-badge" alt="试用 Archify × DSH：安装指南" /></a></p>
+
+<sub>社区集成，面向开发者预览版 `@deepseek-ai/dsh@0.2.2-rc.5`，Node `^22.19.0 || >=24.0.0`。不是 DeepSeek 官方产品。兼容范围、升级和卸载见[安装指南](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/integrations/deepseek-harness/README.md)。</sub>
 
 ## 选择合适的图表
 
@@ -293,7 +367,7 @@ DeepSeek Harness（社区集成、显式启用）：运行 `dsh plugin --profile
 
 `node archify/bin/archify.mjs compare architecture base.json head.json architecture-delta.html --json`
 
-[![Architecture Delta：展示作者明确写出的新增、删除、变化和移动](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/architecture-delta-proof.jpg)](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/checkout-platform-delta.html)
+[![Architecture Delta：展示作者明确写出的新增、删除、变化和移动](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/architecture-delta-proof.jpg)](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/checkout-platform-delta.html)
 
 不知道选哪一种？打开[交互式场景指南](https://archify.si/zh/guide)，或直接询问零依赖 CLI：
 
@@ -304,45 +378,45 @@ node archify/bin/archify.mjs guide "梳理 Kafka Topic、消费者组、重放�
 
 Workflow 用泳道保持主路径清晰：
 
-![Workflow 示例](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-workflow.png)
+![Workflow 示例](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-workflow.png)
 
 Sequence 解释一次交互随时间如何推进：
 
-![Sequence 示例](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-sequence.png)
+![Sequence 示例](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-sequence.png)
 
 Data Flow 突出数据移动和敏感边界：
 
-![Data Flow 示例](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-dataflow.png)
+![Data Flow 示例](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-dataflow.png)
 
 Lifecycle 区分正常进展、等待、重试和终态：
 
-![Lifecycle 示例](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-lifecycle.png)
+![Lifecycle 示例](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-lifecycle.png)
 
 3.1 新增 ERD、Class、Tree、Timeline 和 Waterfall。
 
 ERD 把表、每个字段与键，以及关系基数放在一起：
 
-![ERD 示例：订单管理库，customer、order、payment、inventory、product 和 order_item 表按业务域分组](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-erd.png)
+![ERD 示例：订单管理库，customer、order、payment、inventory、product 和 order_item 表按业务域分组](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-erd.png)
 
 Class 展示接口契约、关键成员，以及哪些类型依赖或实现它们：
 
-![Class 示例：OrderService 依赖 PaymentGateway 接口，由银行卡和钱包网关实现](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-class.png)
+![Class 示例：OrderService 依赖 PaymentGateway 接口，由银行卡和钱包网关实现](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-class.png)
 
 Tree 展示单一父级的包含关系，例如能力拆解：
 
-![Tree 示例：支付平台拆解为订单、支付和运营能力](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-tree.png)
+![Tree 示例：支付平台拆解为订单、支付和运营能力](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-tree.png)
 
 Timeline 把事件放在同一条按比例的时间轴上，每个来源一条泳道：
 
-![Timeline 示例：一次示意性的支付故障，发布、监控和响应事件位于同一时间轴](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-timeline.png)
+![Timeline 示例：一次示意性的支付故障，发布、监控和响应事件位于同一时间轴](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-timeline.png)
 
 Waterfall 展示嵌套、重叠的 Span 中时间花在了哪里：
 
-![Waterfall 示例：一次结账请求的示意耗时，库存查询与折扣计算并发执行](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/archify-waterfall.png)
+![Waterfall 示例：一次结账请求的示意耗时，库存查询与折扣计算并发执行](https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/archify-waterfall.png)
 
-打开这些示例：[`ERD`](https://archify.si/gallery/artifacts/orders.erd.html) · [`Class`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/class-payments-rendered.html) · [`Tree`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/tree-payment-platform-rendered.html) · [`Timeline`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/timeline-payment-incident-rendered.html) · [`Waterfall`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/waterfall-checkout-request-rendered.html)。其中 Timeline 和 Waterfall 示例使用示意数据；只有来自日志或链路追踪的时间和耗时，才能当作真实数据。
+打开这些示例：[`ERD`](https://archify.si/gallery/artifacts/orders.erd.html) · [`Class`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/class-payments-rendered.html) · [`Tree`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/tree-payment-platform-rendered.html) · [`Timeline`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/timeline-payment-incident-rendered.html) · [`Waterfall`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/waterfall-checkout-request-rendered.html)。其中 Timeline 和 Waterfall 示例使用示意数据；只有来自日志或链路追踪的时间和耗时，才能当作真实数据。
 
-Architecture 示例：[`Web App`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/web-app.html) · [`Archify Pipeline`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/archify-repo.html) · [`Grid 布局`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/archify-repo-grid.html) · [`桌面 Agent`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/examples/maka-architecture.html)
+Architecture 示例：[`Web App`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/web-app.html) · [`Archify Pipeline`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/archify-repo.html) · [`Grid 布局`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/archify-repo-grid.html) · [`桌面 Agent`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/examples/maka-architecture.html)
 
 </details>
 
@@ -358,7 +432,7 @@ Architecture 示例：[`Web App`](https://github.com/tt-a1i/archify/blob/a7ed6fd
 <summary>这些体验背后的工程能力</summary>
 
 
-- **用布局判断代替通用自动布局** —— Agent 根据故事选择层级、留白、线路和强调关系；共享的自动端点会确定性展开，不再让多支箭头堆在同一个中点。
+- **布局判断为主，按需自动摆放** —— Agent 根据故事选择层级、留白、线路和强调关系。架构图可以开启 `layout.mode: "auto"`，按组件关系自动摆放，你写定的位置和线路保持不变。共享的自动端点会确定性展开，不再让多支箭头堆在同一个中点。
 - **Typed JSON IR** —— 每种 Renderer 模式都有 Schema 和可复现的源文件。
 - **原子交付前校验** —— Schema、布局、HTML/SVG、线路和标签到其他路径的净空检查必须全部通过，Showcase 成品才会替换上一份可信结果。
 - **失败也有结构化修复回执** —— `validate --json` 和 `deliver --json` 会返回稳定规则码、准确对象、测量证据和真正支持的修复旋钮，不再让 Agent 从 Node 堆栈或自由文本里猜。
@@ -414,7 +488,7 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 }
 ```
 
-不设置 `animation` 时结果完全静态；`classic` 始终是默认视觉预设。设计评审、发布说明和技术文档可以显式选择 `editorial`，获得暖纸张与深墨色的编辑风格，同时保持几何完全不变。将 `meta.locale` 设为任意合法语言标签，可选择 `<html lang>`、默认图例、无障碍文案和所有固定 Viewer UI。`en`、`zh-CN`、`zh-TW`、`es`、`ko` 与 `ar` 已内置，只需设置 `meta.locale`；`meta.translations`（规范消息键到译文字符串的映射）可逐键覆盖，其余文案保持所选语言。其他语言需在该字段中提供完整目录（参见 `archify/examples/locales/`），否则渲染器回退为英文并在 stderr 中说明。作者编写的标题、节点、关系和卡片不会被机器翻译。未带该字段的旧文件仍然有效，并默认使用英文。对于既未内置也未提供 `meta.translations` 的创作语言，应省略 `meta.locale`、保持 authored content 使用用户要求的语言，并主动告知用户固定 Viewer UI 与 `<html lang>` 回退为英文，因此该成品不属于完整本地化。
+不设置 `animation` 时结果完全静态；`classic` 始终是默认视觉预设。设计评审、发布说明和技术文档可以显式选择 `editorial`，获得暖纸张与深墨色的编辑风格，同时保持几何完全不变。将 `meta.locale` 设为任意合法语言标签，可选择 `<html lang>`、默认图例、无障碍文案和所有固定 Viewer UI。`en`、`zh-CN`、`zh-TW`、`es`、`ko`、`ar` 与 `ru` 已内置，只需设置 `meta.locale`；`meta.translations`（规范消息键到译文字符串的映射）可逐键覆盖，其余文案保持所选语言。其他语言需在该字段中提供完整目录（参见 `archify/examples/locales/`），否则渲染器回退为英文并在 stderr 中说明。作者编写的标题、节点、关系和卡片不会被机器翻译。未带该字段的旧文件仍然有效，并默认使用英文。对于既未内置也未提供 `meta.translations` 的创作语言，应省略 `meta.locale`、保持 authored content 使用用户要求的语言，并主动告知用户固定 Viewer UI 与 `<html lang>` 回退为英文，因此该成品不属于完整本地化。
 
 </details>
 
@@ -429,12 +503,13 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 | 对比一种或两种语义角色 | <kbd>L</kbd> 或“透镜” |
 | 打开实时全局雷达 | <kbd>M</kbd> 或“地图” |
 | 进入 Presentation Stage | <kbd>F</kbd> |
+| 播放导览故事或导出视频（带故事的图） | 动效控件 → `Story` · 导出 → `Story video` |
 | 选择视觉风格（<kbd>S</kbd> 循环）/ 切换主题 / 打开 Export | <kbd>S</kbd> / <kbd>T</kbd> / <kbd>E</kbd> |
 | 缩放或复位 | <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> |
 
 稳定链接可以恢复 `#focus=<id>`、`#focus=<id>&reach=upstream|downstream`、`#relation=<id>`、`#route=<source>~<target>` 和 `#lens=<kind>~<kind>`。动态模式持续播放连线流动，直到读者暂停；语义预览仍有限运行。动效遵守 `prefers-reduced-motion`，并且不会进入标准导出。
 
-完整生成与 Viewer 契约请查看 [`archify/SKILL.md`](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/archify/SKILL.md)。
+完整生成与 Viewer 契约请查看 [`archify/SKILL.md`](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/SKILL.md)。
 
 ## 安装方式
 
@@ -445,20 +520,20 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 | **opencode** | `~/.config/opencode/skills/`、`.opencode/skills/` 或 `.agents/skills/` | 完整 Renderer + Validation 工作流 |
 | **Claude.ai** | Settings → Capabilities → Skills 中上传 `archify.zip` | 取决于沙箱是否提供 Node.js |
 | **Project Knowledge** | 把 `archify.zip` 上传到项目 | Prompt 驱动的 Architecture Fallback |
-| **Hermes Agent** | 显式启用：`hermes skills install skills-sh/tt-a1i/archify/archify -y` | 社区 Skill-only；Node `>=18`；不是 Nous 官方产品。没有遥测。非切换器目标。[详情](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/integrations/hermes-agent/README.md)。 |
-| **DeepSeek Harness** | 显式启用：`dsh plugin --profile web add @tt-a1i/archify-dsh@1.1.0`；调用：`Use the archify skill to map this repository's runtime architecture.`；卸载：`dsh plugin --profile web remove @tt-a1i/archify-dsh`。 | 面向开发者预览版 `@deepseek-ai/dsh@0.2.1-rc.2` 的社区集成；Node `^22.19.0 \|\| >=24.0.0`；不是 DeepSeek 官方产品。没有遥测；shell 文件不会自动进入 Web Produced Files，请返回精确工作区路径。[详情](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/integrations/deepseek-harness/README.md)。 |
+| **Hermes Agent** | 显式启用：`hermes skills install skills-sh/tt-a1i/archify/archify -y` | 社区 Skill-only；Node `>=18`；不是 Nous 官方产品。没有遥测。非切换器目标。[详情](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/integrations/hermes-agent/README.md)。 |
+| **DeepSeek Harness** | 显式启用：`dsh plugin --profile web add @tt-a1i/archify-dsh@1.2.0`；调用：`Use the archify skill to map this repository's runtime architecture.`；卸载：`dsh plugin --profile web remove @tt-a1i/archify-dsh`。 | 面向开发者预览版 `@deepseek-ai/dsh@0.2.2-rc.5` 的社区集成；Node `^22.19.0 \|\| >=24.0.0`；不是 DeepSeek 官方产品。没有遥测；shell 文件不会自动进入 Web Produced Files，请返回精确工作区路径。[详情](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/integrations/deepseek-harness/README.md)。 |
 
 ## 参考与边界
 
-- [Schema 说明](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/archify/schemas/README.md)
-- [Skill 与 Renderer 契约](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/archify/SKILL.md)
-- [示例](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/archify/examples/)
-- [Agent 编图手册](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/authoring-cookbook.zh-CN.md) · [English](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/authoring-cookbook.md)
-- [版本历史](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/CHANGELOG.md)
-- [路线图](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/ROADMAP.md)
+- [Schema 说明](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/schemas/README.md)
+- [Skill 与 Renderer 契约](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/SKILL.md)
+- [示例](https://github.com/tt-a1i/archify/tree/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/archify/examples)
+- [Agent 编图手册](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/authoring-cookbook.zh-CN.md) · [English](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/authoring-cookbook.md)
+- [版本历史](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/CHANGELOG.md)
+- [路线图](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/ROADMAP.md)
 - [自动生成的 Proof Lab](https://archify.si/zh/gallery)
 
-自动 Mermaid Parser、通用自动布局、托管分享服务和 WYSIWYG 编辑器目前都不在产品范围内。
+自动 Mermaid Parser、托管分享服务和 WYSIWYG 编辑器目前都不在产品范围内。架构图可以通过 `layout.mode: "auto"` 启用自动摆放。其他图型遵循各自渲染器的布局规则，例如树状图根据你定义的父子关系计算节点位置。
 
 ## 社区交流
 
@@ -466,14 +541,14 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 
 与其他用户和开发者交流、分享想法、提出功能建议、报告问题、讨论开发，并一起让 Archify 变得更好。
 
-- <img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/discord.svg" alt="" width="18" /> [加入 Discord](https://discord.gg/6xWMjgCeUq)
-- <img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/wechat.svg" alt="" width="18" /> 微信群：扫描下方二维码。微信群二维码会定期失效；如二维码已过期，请通过 Discord 或 QQ 联系管理员获取最新二维码。
-- <img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/qq.svg" alt="" width="18" /> QQ 群：`1121948602`
+- <img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/discord.svg" alt="" width="18" /> [加入 Discord](https://discord.gg/6xWMjgCeUq)
+- <img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/wechat.svg" alt="" width="18" /> 微信群：扫描下方二维码。微信群二维码会定期失效；如二维码已过期，请通过 Discord 或 QQ 联系管理员获取最新二维码。
+- <img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/qq.svg" alt="" width="18" /> QQ 群：`1121948602`
 
 <table>
 <tr>
-  <td align="center"><strong><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/wechat.svg" alt="" width="18" /> 微信群</strong><br/><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/wechat-qr.png" alt="Archify Official 微信群二维码" width="300" height="318" /></td>
-  <td align="center"><strong><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/qq.svg" alt="" width="18" /> QQ 群</strong><br/><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/community/qq-qr.png" alt="Archify Official QQ 群二维码" width="300" height="300" /></td>
+  <td align="center"><strong><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/wechat.svg" alt="" width="18" /> 微信群</strong><br/><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/wechat-qr.png" alt="Archify Official 微信群二维码" width="300" height="300" /></td>
+  <td align="center"><strong><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/qq.svg" alt="" width="18" /> QQ 群</strong><br/><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/community/qq-qr.png" alt="Archify Official QQ 群二维码" width="300" height="300" /></td>
 </tr>
 </table>
 
@@ -481,21 +556,21 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 
 ## 官方入口与第三方服务
 
-- **开源项目：** 当前源码及由其构建的安装包可按 [Apache-2.0 协议](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/LICENSE)使用；历史发行版保留原有许可。
+- **开源项目：** 当前源码及由其构建的安装包可按 [Apache-2.0 协议](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/LICENSE)使用；历史发行版保留原有许可。
 - **官方网站：** [archify.si](https://archify.si) 目前提供项目介绍、示例和安装指引。
 - **第三方服务：** 是否收费、如何处理数据、提供什么支持，由第三方运营方决定。名称或域名相似不代表官方合作。
 
 ## License
 
-[Apache-2.0](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/LICENSE) —— 可以自由使用、修改和分发。
+[Apache-2.0](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/LICENSE) —— 可以自由使用、修改和分发。
 
-历史 MIT 授权继续有效，见 [NOTICE](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/NOTICE) 和 [LICENSE-MIT](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/LICENSE-MIT)。第三方组件保留各自许可；软件许可不改变用户原创内容的权属，也不授予一般性的 Archify 商标使用权。
+历史 MIT 授权继续有效，见 [NOTICE](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/NOTICE) 和 [LICENSE-MIT](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/LICENSE-MIT)。第三方组件保留各自许可；软件许可不改变用户原创内容的权属，也不授予一般性的 Archify 商标使用权。
 
 ## 参与贡献
 
-基于 Archify 做了独立包？[提交到社区目录](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/community/README.md#%E4%B8%AD%E6%96%87%E6%91%98%E8%A6%81)。详细步骤和 JSON 示例默认折叠，按需展开即可。
+基于 Archify 做了独立包？[提交到社区目录](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/community/README.md#中文摘要)。详细步骤和 JSON 示例默认折叠，按需展开即可。
 
-欢迎提交 Issue、Pull Request 和真实场景图。请先阅读[贡献指南](https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/CONTRIBUTING.md)；遇到问题时使用可复现 Bug 表单，也可以通过[社区 Showcase 表单](https://github.com/tt-a1i/archify/issues/new?template=showcase.yml)提交已验证成品。
+欢迎提交 Issue、Pull Request 和真实场景图。请先阅读[贡献指南](https://github.com/tt-a1i/archify/blob/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/CONTRIBUTING.md)；遇到问题时使用可复现 Bug 表单，也可以通过[社区 Showcase 表单](https://github.com/tt-a1i/archify/issues/new?template=showcase.yml)提交已验证成品。
 
 较大的功能或行为调整请先通过 Issue 对齐价值、兼容边界和非目标，再基于最新 `main` 开发。一个 PR 尽量只解决一个问题；核心代码和回归测试先行，生成物最后统一重建。Archify 坚持 Agent-first，优先完善稳定的机器可读诊断和现有权威合同，避免新增容易与 CLI 漂移的重复说明。&nbsp;·&nbsp;[LINUX&nbsp;DO](https://linux.do)
 
@@ -508,7 +583,7 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 
 使用微信扫描下方二维码，或保存图片后在微信中识别。
 
-<p align="center"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/support/wechat-pay.png" alt="支持 Archify 作者的微信收款码" width="240" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/support/wechat-pay.png" alt="支持 Archify 作者的微信收款码" width="240" /></p>
 
 </details>
 
@@ -517,7 +592,7 @@ node bin/archify.mjs deliver workflow examples/agent-tool-call.workflow.json /tm
 
 使用支付宝扫描下方二维码，或保存图片后在支付宝中识别。
 
-<p align="center"><img src="https://github.com/tt-a1i/archify/blob/a7ed6fd6657da90414831d1d42cf95987188750c/docs/assets/support/alipay.png" alt="支持 Archify 作者的支付宝收款码（姓名已遮挡）" width="240" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/tt-a1i/archify/fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd/docs/assets/support/alipay.png" alt="支持 Archify 作者的支付宝收款码（姓名已遮挡）" width="240" /></p>
 
 </details>
 

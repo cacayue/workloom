@@ -1,11 +1,14 @@
+import { useTranslation } from "react-i18next";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import {
   ArrowUp, Check, ChevronDown, ChevronUp, Folder, GitBranch, LoaderCircle, Paperclip, Shield, Square, Terminal,
 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import type { ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadSummary, WorktreeSlotView } from "@workloom/contracts";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
+import { restoreModelOptions } from "./draft-store";
+import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { readyModels, slotLabel, usableSlot } from "./composer-options";
@@ -13,6 +16,14 @@ import { readyModels, slotLabel, usableSlot } from "./composer-options";
 const popupStyle = "max-h-[var(--available-height)] overflow-auto rounded-lg border border-hairline bg-surface text-primary shadow-[var(--popover-shadow)]";
 const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
 const triggerStyle = "h-6 min-w-0 rounded-md px-1.5 font-normal [&_svg]:size-3.5";
+
+const permissionCopy = {
+  "read-only": ["runtimeRead", "runtimeReadHint"],
+  "approval-required": ["runtimeAsk", "runtimeAskHint"],
+  "auto-accept-edits": ["runtimeEdit", "runtimeEditHint"],
+  auto: ["runtimeAuto", "runtimeAutoHint"],
+  "full-access": ["runtimeFull", "runtimeFullHint"],
+} as const;
 
 function ContextMenu({ label, trigger, children, disabled, describedBy }: {
   label: string; trigger: ReactNode; children: ReactNode; disabled: boolean; describedBy?: string | undefined;
@@ -46,6 +57,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   disabled: boolean;
   loading: boolean;
 }) {
+  const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(false);
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
@@ -60,23 +72,43 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   const models = viewed ? readyModels(viewed).filter(model =>
     `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
 
+  function changeOption(id: string, value: string | boolean) {
+    if (selection && !disabled) onChange(normalizeModelSelection({
+      ...selection, options: mergeModelOptionSelection(selection.options, id, value),
+    }, selectedModel));
+  }
+  useEffect(() => {
+    function cycle(event: KeyboardEvent) {
+      const mac = /Mac/i.test(navigator.platform);
+      if (disabled || !selection || !descriptor?.options.length || event.isComposing || event.keyCode === 229 ||
+        event.repeat || event.altKey || !event.shiftKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) ||
+        event.key.toLowerCase() !== "e") return;
+      event.preventDefault();
+      const index = descriptor.options.findIndex(option => option.id === reasoning?.id);
+      const next = descriptor.options[(index + 1) % descriptor.options.length];
+      if (next) changeOption(descriptor.id, next.id);
+    }
+    window.addEventListener("keydown", cycle);
+    return () => window.removeEventListener("keydown", cycle);
+  });
   return (
     <Popover.Root open={open} onOpenChange={value => {
       if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
       setOpen(value);
     }}>
-      <Popover.Trigger aria-label="选择 Provider 与模型" render={<Button size="xs" disabled={disabled}
+      <Popover.Trigger aria-label={t("modelPicker")} render={<Button size="xs" disabled={disabled}
         className="h-7 min-w-0 rounded-full border border-hairline bg-elevated px-2.5 font-mono-code text-[11px] [&_svg]:size-3" />}>
         <Terminal aria-hidden="true" />
         <span className="truncate text-primary">{selectedModel && selectedProvider
-          ? modelDisplay(selectedModel) : loading ? "读取模型…" : selection ? "模型不可用" : "无就绪模型"}</span>
-        {descriptor && <span className="shrink-0">· {reasoning?.label ?? "默认"}</span>}
+          ? modelDisplay(selectedModel) : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}</span>
+        <span className="sr-only" aria-live="polite">{reasoning?.label}</span>
+        {descriptor && <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0">· {reasoning?.label ?? t("optionDefault")}</span>}
         <ChevronUp aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="end" sideOffset={8} className="z-20">
           <Popover.Popup initialFocus={input} className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}>
-            <Popover.Title className="sr-only">选择 Provider 与模型</Popover.Title>
+            <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
             {viewed ? (
               <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline sm:grid-cols-[100px_minmax(0,1fr)_122px]">
                 <div className="space-y-0.5 p-1.5">
@@ -85,44 +117,45 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                     <Button key={provider.instanceId} size="xs" aria-pressed={provider === viewed}
                       className="w-full justify-start aria-pressed:bg-active aria-pressed:text-primary"
                       onClick={() => { setProviderId(provider.instanceId); setSearch(""); }}>
-                      <Terminal aria-hidden="true" /><span className="truncate">{provider.displayName ?? provider.instanceId}</span>
+                      <Terminal aria-hidden="true" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
                     </Button>
                   ))}
                 </div>
                 <div className="min-w-0 space-y-1.5 border-l border-hairline p-2">
-                  <Input ref={input} aria-label="搜索模型" placeholder="搜索模型" value={search} onValueChange={setSearch}
+                  <Input ref={input} aria-label={t("searchModels")} placeholder={t("searchModels")} value={search} onValueChange={setSearch}
                     className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs placeholder:text-secondary" />
-                  <div className="max-h-52 overflow-y-auto" aria-label="可用模型">
+                  <div className="max-h-52 overflow-y-auto" aria-label={t("availableModels")}>
                     {models.map(model => {
                       const selected = selectedProvider === viewed && selectedModel === model;
                       return <Button key={model.slug} size="sm" aria-pressed={selected}
                         className="w-full justify-between px-2 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                         onClick={() => {
-                          if (!selected) onChange({ instanceId: viewed.instanceId, model: model.slug });
-                          if (!reasoningFor(model)?.options.length) setOpen(false);
+                          if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
+                          if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
                         }}>
-                        <span className="min-w-0 truncate">{modelDisplay(model)}</span>
+                        <span data-i18n-preserve className="min-w-0 truncate">{modelDisplay(model)}</span>
                         {selected && <Check aria-hidden="true" />}
                       </Button>;
                     })}
-                    {!models.length && <p className="px-2 py-1 text-xs text-secondary">无匹配模型</p>}
+                    {!models.length && <p className="px-2 py-1 text-xs text-secondary">{t("noModelMatch")}</p>}
                   </div>
                 </div>
                 <div className="col-span-2 border-t border-hairline p-2 sm:col-span-1 sm:border-t-0 sm:border-l">
-                  {selectedProvider === viewed && descriptor && descriptor.options.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 sm:flex-col sm:items-stretch" aria-label="推理档位">
-                      <span className="px-2 pb-0.5 text-[11px] text-secondary">推理档位</span>
-                      {descriptor.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={reasoning?.id === choice.id}
-                        className="justify-start aria-pressed:bg-active aria-pressed:text-primary" onClick={() => {
-                          if (selectedModel) onChange({ instanceId: viewed.instanceId, model: selectedModel.slug,
-                            options: [{ id: descriptor.id, value: choice.id }] });
-                          setOpen(false);
-                        }}>{choice.label}</Button>)}
-                    </div>
-                  )}
+                  {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
+                    const value = selection?.options?.find(entry => entry.id === option.id)?.value;
+                    return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={option.label}>
+                      {option.type === "boolean"
+                        ? <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
+                            <span data-i18n-preserve>{option.label}</span> · {value ? t("optionOn") : t("optionOff")}</Button>
+                        : <><span data-i18n-preserve className="px-2 text-[11px] text-secondary">{option.label}</span>
+                          {option.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
+                            className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
+                            <span data-i18n-preserve>{choice.label}</span></Button>)}</>}
+                    </div>;
+                  })}
                 </div>
               </div>
-            ) : <p className="px-3 py-2 text-[12px] text-secondary">没有可用于对话的 Provider，请检查 Provider 状态。</p>}
+            ) : <p className="px-3 py-2 text-[12px] text-secondary">{t("noChatProvider")}</p>}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -131,8 +164,8 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
 }
 
 export function UnifiedComposer({ thread, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, canSend, contextDisabled, sending, runState, stopping, onCancel, onSubmit, message, worktreeIssue, readOnly, inputRef }: {
-  thread: ThreadSummary | undefined;
+  prompt, onPrompt, canSend, contextDisabled, sending, inputLocked, runState, stopping, onCancel, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, inputRef }: {
+  thread: ThreadBinding | undefined;
   projects: readonly Project[];
   project: Project | undefined;
   slots: readonly WorktreeSlotView[];
@@ -148,15 +181,21 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   canSend: boolean;
   contextDisabled: boolean;
   sending: boolean;
+  inputLocked: boolean;
   runState: "queued" | "running" | undefined;
   stopping: boolean;
   onCancel: () => void;
   onSubmit: () => void;
-  message: string;
+  message: ReactNode;
   worktreeIssue: string;
-  readOnly: boolean;
+  mode: RuntimeMode;
+  supported: readonly RuntimeMode[];
+  allowed: readonly RuntimeMode[];
+  onMode: (mode: RuntimeMode) => void;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
+  const { t } = useTranslation("workbench");
+  const [policyOpen, setPolicyOpen] = useState(false);
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
   function submit(event: FormEvent) {
@@ -168,31 +207,34 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
     <div className="mx-auto w-full max-w-[760px]">
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
-      <form aria-label="统一对话输入框" onSubmit={submit}
+      {!allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
+        ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
+      <form aria-label={t("composer")} onSubmit={submit}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea ref={inputRef} aria-label="消息" placeholder={project ? "输入开发指令或问题…" : "输入任何问题或需求…"} rows={2} value={prompt} readOnly={sending}
+        <textarea data-i18n-preserve id="message-input" ref={inputRef} aria-label={t("message")} placeholder={project ? t("projectPrompt") : t("generalPrompt")} rows={1} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
             if (!event.repeat) event.currentTarget.form?.requestSubmit();
           }}
-          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted focus-visible:outline-none"
+          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-7 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
         />
-        <div className="flex items-center justify-between gap-2 px-0.5 pt-1.5">
-          <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件暂未开放" aria-label="附件暂未开放" role="img">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
+          <span className="grid size-7 shrink-0 place-items-center text-muted" title={t("noAttachments")}>
+            <span className="sr-only">{t("noAttachments")}</span>
             <Paperclip className="size-[15px]" aria-hidden="true" />
           </span>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending} loading={providersLoading} />
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
             {runState ? (
               <Button type="button" variant="ink" size="icon" disabled={stopping || runState === "queued"}
-                className="size-7 rounded-full [&_svg]:size-3.5" aria-label={stopping ? "正在停止" : runState === "queued" ? "排队中" : "停止运行"}
+                className="size-7 rounded-full [&_svg]:size-3.5" aria-label={stopping ? t("stopping") : runState === "queued" ? t("queued") : t("stopRun")}
                 onClick={onCancel}>
                 {stopping || runState === "queued" ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Square className="fill-current" aria-hidden="true" />}
               </Button>
             ) : (
-              <Button type="submit" variant={canSend ? "ink" : "ghost"} size="icon" aria-label="发送" title="发送（Enter）"
+              <Button type="submit" variant={canSend ? "ink" : "ghost"} size="icon" aria-label={t("send")} title={t("sendEnter")}
                 className={cn("size-7 rounded-full [&_svg]:size-4", !canSend && "bg-elevated")} disabled={!canSend}>
                 {sending ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
               </Button>
@@ -200,50 +242,70 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
           </div>
         </div>
       </form>
-      <div className="flex min-h-8 items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <ContextMenu label="切换项目" disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{project?.name ?? (thread?.projectId ? "项目不可用" : "无项目")}</span></>}>
-            <Menu.Item className={itemStyle} onClick={() => onProject(null)}>
-              自由对话 {!thread?.projectId && <Check className="size-3.5" aria-label="已选中" />}
-            </Menu.Item>
-            {projects.filter(project => project.status === "active").map(option => (
-              <Menu.Item key={option.id} className={itemStyle} onClick={() => onProject(option.id)}>
-                <span className="truncate">{option.name}</span>
-                {thread?.projectId === option.id && <Check className="size-3.5 shrink-0" aria-label="已选中" />}
-              </Menu.Item>
-            ))}
-            {!projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">暂无已登记项目</p>}
+      <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
+            <span data-i18n-preserve={project ? true : undefined} className="truncate">{project?.name ?? (thread?.projectId ? t("projectMissing") : t("chooseProject"))}</span></>}>
+            <Menu.RadioGroup value={thread?.projectId ?? ""} onValueChange={value => onProject(value || null)}>
+              <Menu.RadioItem className={itemStyle} value="">
+                {t("noProject")} {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}
+              </Menu.RadioItem>
+              {projects.filter(project => project.status === "active").map(option => (
+                <Menu.RadioItem key={option.id} className={itemStyle} value={option.id}>
+                  <span data-i18n-preserve className="truncate">{option.name}</span>
+                  {thread?.projectId === option.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+            {!projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>}
           </ContextMenu>
-          {project && <ContextMenu label="切换 Worktree" disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
+          {project && <ContextMenu label={t("switchWorktree")} disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
             trigger={<><GitBranch className="shrink-0" aria-hidden="true" /><span className="truncate font-mono-code">
-              {worktreeIssue ? "重新选择 Worktree" : chosen ? slotLabel(chosen) : thread?.worktreeId ? "核对 Worktree…" : "项目目录"}</span></>}>
-            <Menu.Item className={itemStyle} onClick={() => onSlot(null)}>
-              <span className="min-w-0">
-                <span className="block">项目目录</span>
-                <span className="block truncate font-mono-code text-[11px] text-secondary" title={project.workspaceRoot}>{project.workspaceRoot}</span>
-              </span>
-              {!thread?.worktreeId && <Check className="size-3.5 shrink-0" aria-label="已选中" />}
-            </Menu.Item>
-            {slots.map(slot => {
-              const usable = usableSlot(slot, project);
-              return <Menu.Item key={slot.id} className={cn(itemStyle, "data-disabled:text-secondary")}
-                disabled={!usable} onClick={() => onSlot(slot.id)}>
+              {worktreeIssue ? t("reselectWorktree") : chosen ? slotLabel(chosen, t) : thread?.worktreeId ? t("checkingWorktree") : t("directory")}</span></>}>
+            <Menu.RadioGroup value={thread?.worktreeId ?? ""} onValueChange={value => onSlot(value || null)}>
+              <Menu.RadioItem className={itemStyle} value="">
                 <span className="min-w-0">
-                  <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot)}</span>
-                  <span className="block truncate font-mono-code text-[11px] text-secondary" title={slot.checkoutPath}>
-                    {!usable ? "槽位已失效 · " : slot.readonly ? "只读 · " : ""}…/{slot.checkoutPath.split(/[\\/]/).at(-1)}
-                  </span>
+                  <span className="block">{t("directory")}</span>
+                  <span className="block truncate font-mono-code text-[11px] text-secondary" title={project.workspaceRoot}>{project.workspaceRoot}</span>
                 </span>
-                {thread?.worktreeId === slot.id && <Check className="size-3.5 shrink-0" aria-label="已选中" />}
-              </Menu.Item>;
-            })}
-            {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">正在读取 Worktree…</p>}
+                {!thread?.worktreeId && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+              </Menu.RadioItem>
+              {slots.map(slot => {
+                const usable = usableSlot(slot, project);
+                const path = `…/${slot.checkoutPath.split(/[\\/]/).at(-1)}`;
+                return <Menu.RadioItem key={slot.id} className={cn(itemStyle, "data-disabled:text-secondary")}
+                  disabled={!usable} value={slot.id}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot, t)}</span>
+                    <span className="block truncate font-mono-code text-[11px] text-secondary" title={slot.checkoutPath}>
+                      {!usable ? t("invalidSlotPath", { path }) : slot.readonly ? t("readOnlySlotPath", { path }) : path}
+                    </span>
+                  </span>
+                  {thread?.worktreeId === slot.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                </Menu.RadioItem>;
+              })}
+            </Menu.RadioGroup>
+            {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">{t("worktreesLoading")}</p>}
           </ContextMenu>}
         </div>
-        {readOnly && <span className="flex shrink-0 items-center gap-1 px-1.5 font-mono-code">
-          <Shield className="size-3" aria-hidden="true" /> Read only
-        </span>}
+        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
+          <Popover.Trigger disabled={contextDisabled || sending} render={<Button size="xs" className={triggerStyle} />}>
+            <Shield aria-hidden="true" /> {t("selectedPermission", { mode: t(permissionCopy[mode][0]) })} <ChevronDown aria-hidden="true" />
+          </Popover.Trigger>
+          <Popover.Portal><Popover.Positioner side="top" align="end" sideOffset={6} className="z-20">
+            <Popover.Popup className={cn(popupStyle, "w-[min(280px,calc(100vw-24px))] p-2")}>
+              <Popover.Title className="px-2 py-1 text-xs text-secondary">{t("runPermissions")}</Popover.Title>
+              {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">{t("readOnlySlot")}</p>}
+              {supported.map(option => <Button key={option} disabled={!allowed.includes(option)}
+                aria-pressed={mode === option} className="h-auto w-full justify-between px-2 py-1.5 text-left aria-pressed:bg-active"
+                onClick={() => { if (!chosen?.readonly) onMode(option); setPolicyOpen(false); }}>
+                <span><span className="block">{t(permissionCopy[option][0])}</span>
+                  <span className="block text-xs font-normal text-secondary">{t(permissionCopy[option][1])}</span></span>
+                {mode === option && <Check aria-hidden="true" />}
+              </Button>)}
+            </Popover.Popup>
+          </Popover.Positioner></Popover.Portal>
+        </Popover.Root>
       </div>
     </div>
   );

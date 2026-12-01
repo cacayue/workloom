@@ -1,6 +1,6 @@
 ---
 name: workloom-guide
-description: Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks.
+description: Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。desktop 固定走 4A，核心写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks.
 ---
 
 # Workloom Guide · 技能自动导引总入口
@@ -10,7 +10,8 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 ## 1. 直通逃生阀（何时直接跳过）
 
 以下情况直接处理，**不触发**本导引，避免多余仪式感：
-- 纯概念问答、单行/单点小修改；
+- 主仓 `pnpm flow` 判为 `DIRECT_FIX`：修改 → `pnpm run check:fast` → 按授权提交，不拆票、不做双轴审查、不逐项评论；
+- 纯概念问答、单行/单点小修改；仅改文案、间距等且不改变布局结构、交互或状态矩阵的 UI 微调，可直通 Dev 和 4A；
 - 用户已显式指定具体 Skill 名称；
 - 被派发执行单一窄任务的子 Agent。
 
@@ -24,10 +25,12 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 ## 3. 两条红线门禁（高于一切下游 Skill）
 
-1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权，见 [根 AGENTS](../../../AGENTS.md)。
-2. **默认不写测试**：按[测试编写边界](../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)，默认走 4A，只运行已有验证并如实汇报。仅当任务合同或用户本轮明确授权写测试，才进入 4B。运行已有测试不授予新增、修改或删除测试文件的权限。
+1. **开发写入先绑 Issue**：讨论、调研和任务拆分建议只在对话交付；除上述直修外，任何代码、文档、配置或 Skill 写入前，必须先经 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 绑定覆盖范围的本仓 Issue 并核对授权；Track B 先运行 `pnpm delivery start` 进入独立工作树，再写 ADR、计划或代码，禁止在主仓切分支，见 [根 AGENTS](../../../AGENTS.md)。
+2. **默认不写测试**：按[测试编写边界](../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)，默认走 4A，只运行已有验证并如实汇报。desktop 不设自动化断言套件，前端修复也固定走 4A。仅核心包及治理脚本的确定性边界可在明确授权后进入 4B。运行已有测试不授予新增、修改或删除测试文件的权限。
 
 ## 4. 意图判定与 Skill 组合纪律
+
+可用 `pnpm router route "<用户请求摘要>"` 快筛。路由器只加速选路；仍须读取目标 `SKILL.md` 原文并核对人工授权。
 
 ### 问路 vs 干活
 - **复杂或含混任务**：开头用一句话复述本轮交付什么、做到哪就停。
@@ -44,19 +47,23 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 
 ## 5. 全流程导航总图（按需读取对应剧本）
 
+前端新功能走 **Plan → UI → Dev**：流 1 明确业务规格与状态矩阵 → [workloom-ui-design](../workloom/workloom-ui-design/SKILL.md) 交付同构 TSX 和页面 Story，停在 UI 人工审查签字闸门 → 签字后由流 3 [workloom-frontend](../workloom/workloom-frontend/SKILL.md) 接入真实业务。显式指定技能或直修轨道不免除新页面、新面板、复杂弹窗及布局重构的签字要求。
+
 | 场景 / 阶段 | 目标与主链路 | 细化剧本（命中再读） |
 | --- | --- | --- |
-| **流 1 · 方案设计** | 摸底 → 头脑风暴与追问（`grill-with-docs` / `grilling` / `domain-modeling`）→ 骨架完善（`architect` + `codebase-design`）→ 细节收敛与挑刺（`to-spec` / `interrogate`） | [design-and-plan.md](flows/design-and-plan.md) |
+| **流 1 · 方案设计** | 跨会话且未决问题相互依赖时，直接用 `wayfinder` 梳理决策地图；存在 2+ 条独立证据链或需异构视角交叉核验时，先输出并行分析草案，获派发授权后再执行；其余设计任务：摸底 → 头脑风暴与追问（`grill-with-docs` / `grilling` / `domain-modeling`）→ 骨架完善（`architect` + `codebase-design`）→ 细节收敛与挑刺（`to-spec` / `interrogate`） | [design-and-plan.md](flows/design-and-plan.md) |
 | **流 2 · 计划拆分与可视化** | 垂直切片拆票（`to-tickets`）→ 依赖/路线图可视化（`visual-answer`）→ 按阶段边界决策树选下一步 | [design-and-plan.md](flows/design-and-plan.md) |
 | **流 3 · 规范执行与 Review** | Issue 与 worktree 接入 → 按域实现 → 构建与波及面自查（`blast-radius`）→ 双轴审查（`code-review` + `review-goal-progress`）→ 按授权提交与回写 | [execute-and-review.md](flows/execute-and-review.md) |
-| **流 4 · 验证与独立测试** | **4A** 默认只跑已有验证，不改测试文件；**4B** 仅在明确授权写测试后，用 `workloom-test` 与专项技能编写和取证 | [testing-and-verify.md](flows/testing-and-verify.md) |
+| **流 4 · 验证与独立测试** | **4A** 默认只跑已有验证，不改测试文件；**4B** 仅核心边界获明确写测授权后，用 `workloom-test` 与专项技能编写和取证 | [testing-and-verify.md](flows/testing-and-verify.md) |
 | **旁路 · 排障 / 摸底 / 交接 / 资产维护** | 复杂排障、源码与设计理由、状态速览、恢复或暂停、按需复盘、资产维护 | [side-flows.md](flows/side-flows.md) |
 
 > 长尾技能与完整登记表不在此重复列举，按需查 [核心白名单索引](../SKILLS_INDEX.md) 与 [全量活动目录](../CATALOG.md)。
 
 ## 6. 阶段收尾：下一步罗盘（Next-Step Compass）
 
-收尾时，若本轮发生建单、合入、计划归档或实机验收，确认已按需运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../PROGRESS.md)。
+可用 `pnpm router next --stage <阶段> "<结论与授权状态>"` 复核收尾动作。建议不能替代人工授权；证据不足时停在当前边界。
+
+仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../PROGRESS.md)。
 
 子阶段完成时，按[阶段边界决策树](flows/design-and-plan.md#23-阶段边界决策树)选择下一步。需要交接或用户决策时，用 2–3 行说明已完成事项、下一步和待确认项；已授权的下一步可直接推进，不必逐阶段等一句“继续”。
 

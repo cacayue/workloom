@@ -1,7 +1,7 @@
 ---
 type: dashboard
-milestone: M1.2
-updated_at: 2026-11-27
+milestone: M1.3
+updated_at: 2026-12-01
 ---
 
 # Workloom 进度
@@ -10,28 +10,28 @@ updated_at: 2026-11-27
 
 ## 手动聚焦
 
-M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳与统一对话体验，隐藏未上线空间入口，并完成项目/Worktree 槽位隔离与运行中取消），可并行开工 #54 与 #55，随后联调 #56。
+当前处于 M1.3（对话核心硬化与实时交互闭环）收口阶段：核对剩余待验记录与归档计划，盘点并清理已合入的本地附加工作树，随后启动 M1.4（对话输入跃升与流控）拆票。
 
 <!-- auto:start -->
 
 ## 本地现场
 
-分支：`docs/issue-53-m1-2-ui-plan` · dev：`63972605` · 工作树：`MyAgent (dev)`、`docs-issue-53-m1-2-ui-p-9a325012a94f4a78 (docs/issue-53-m1-2-ui-plan)`、`t3-bad296b9-e3be2984dd67ebae (detached HEAD)`
+主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 0 · 归档 5
+计划：活动 0 · 归档 26
 
+## M1.3: 对话核心硬化与实时交互闭环
 
-## M1.2: 工作台对话体验与项目 Worktree 隔离
-
-总进度：0 / 3 已关闭
+总进度：17 / 17 已关闭
+架构能力槽：8 / 8 已验落地（待拆票 0 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-0 / 2 已关闭；未关闭：[#55](https://github.com/cacayue/workloom/issues/55) [Task] 实现 Project / WorktreeSlot 持久化、槽位失效校验、运行中取消与线程标题接口、[#54](https://github.com/cacayue/workloom/issues/54) [Task] 按 DESIGN.md 重构桌面端工作台外壳、可折叠线程侧栏与多标签顶栏
+6 / 6 已关闭；未关闭：无
 
 ### Step 2 · 核心体验链路（track:flow）
 
-0 / 1 已关闭；未关闭：[#56](https://github.com/cacayue/workloom/issues/56) [Task] 按设计稿重写统一对话页与 Unified Composer 并联调项目/Worktree 与运行取消
+11 / 11 已关闭；未关闭：无
 
 
 ### 待我验收（state:pending-verify）
@@ -40,31 +40,40 @@ M1.1 已达成闭环；当前聚焦 M1.2（按 DESIGN.md 重构工作台外壳�
 
 ### 进行中（state:in-progress）
 
-- [#53](https://github.com/cacayue/workloom/issues/53) [Task] 调整 M1.2 里程碑纳入工作台对话 UI 对齐设计稿并拆分实施 Issue · docs-issue-53-m1-2-ui-p-9a325012a94f4a78
+暂无。
 
 ### 前沿可开工（state:ready）
 
-- [#54](https://github.com/cacayue/workloom/issues/54) [Task] 按 DESIGN.md 重构桌面端工作台外壳、可折叠线程侧栏与多标签顶栏
-- [#55](https://github.com/cacayue/workloom/issues/55) [Task] 实现 Project / WorktreeSlot 持久化、槽位失效校验、运行中取消与线程标题接口
-- [#56](https://github.com/cacayue/workloom/issues/56) [Task] 按设计稿重写统一对话页与 Unified Composer 并联调项目/Worktree 与运行取消
-- [#24](https://github.com/cacayue/workloom/issues/24) 更新根 AGENTS.md 的沟通、推进与代码准则
-- [#41](https://github.com/cacayue/workloom/issues/41) [Task] 建立重构量化质量指标脚本与工程约束
+暂无。
+
+## Engineering Health / 工程治理轨道
+
+Governance 开放事项：0
+
+### 治理主题索引
+
+- 体验里程碑进度投影、一键归档与二维 Roadmap 账本：[#50](https://github.com/cacayue/workloom/issues/50) [#70](https://github.com/cacayue/workloom/issues/70) [#72](https://github.com/cacayue/workloom/issues/72)
+- pnpm flow 轨道探针、增量快检、Git Hooks 与四层 Agent 协议：[#64](https://github.com/cacayue/workloom/issues/64) [#65](https://github.com/cacayue/workloom/issues/65)
+- 根 AGENTS 推进准则与重构量化质量指标约束：[#24](https://github.com/cacayue/workloom/issues/24) [#41](https://github.com/cacayue/workloom/issues/41)
+- 切片交付工具链：[#84](https://github.com/cacayue/workloom/issues/84)
+- 路线图周期校准：[#114](https://github.com/cacayue/workloom/issues/114)
 
 ## 漂移检查
 
-未发现漂移。
+> [!warning]
+> - 本地附加工作树 6 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 0/2"] --> S_M1_2
-  E["核心体验链路 0/1"] --> S_M1_2
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 0/3"] --> S_M1_3["M1.3"] --> S_M2["M2"] --> S_M3["M3"]
+  F["基础代码架构 6/6"] --> S_M1_3
+  E["核心体验链路 11/11"] --> S_M1_3
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 17/17 · 槽位 8/8"] --> S_M1_4["M1.4"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
-开放事项：Governance 3 · state:parked 3
+挂起事项（state:parked）：3
 
 <!-- auto:end -->
 
-[架构路线](docs/architecture/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)
+[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/dev-plan/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)

@@ -18,7 +18,7 @@
     "apps/desktop": {
       "entry": [
         "src/main.tsx",
-        "src/styles/globals.css",
+        "src/styles/{globals,workbench}.css",
         "vite.config.ts"
       ],
       "project": [
@@ -36,19 +36,12 @@
       "project": [
         "src/**/*.ts"
       ],
-      // Slice 2 lands these modules before the Host wires them into src/main.ts.
-      // Delete an entry when its consumer appears.
+      // Issue #121 / Slice E: `mock-app-server-peer.ts` 由 stdio 子进程测试按路径动态拉起，待改为静态导入或声明测试入口后销账。
+      // Issue #121 / Slice E: `meta.gen.ts` 与 `schema.gen.ts` 为上游 Codex 协议全量生成产物（已参与运行时解码），待生成器支持按消费者裁剪时销账。
       "ignoreIssues": {
-        "src/providers/codex/protocol.ts": ["exports", "types"],
-        "src/providers/codex/_internal/stdio.ts": ["exports"],
         "src/providers/codex/_internal/mock-app-server-peer.ts": ["files"],
-        "src/providers/codex/_generated/meta.gen.ts": ["exports"],
-        "src/providers/codex/_generated/namespaces.gen.ts": ["files"],
-        "src/providers/codex/_generated/schema.gen.ts": ["exports", "types"],
-        "src/providers/codex/codex-adapter.ts": ["files"],
-        "src/providers/codex/codex-driver.ts": ["files"],
-        "src/runtime/session-manager.ts": ["files"],
-        "src/runtime/run-executor.ts": ["files"]
+        "src/providers/codex/_generated/meta.gen.ts": ["exports", "types"],
+        "src/providers/codex/_generated/schema.gen.ts": ["exports", "types"]
       }
     },
     "packages/*": {

@@ -1,16 +1,20 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { CodexAppServerProtocolError } from "./errors.ts";
 import {
+  CLIENT_REQUEST_RESPONSES,
   SERVER_NOTIFICATION_PARAMS,
   SERVER_REQUEST_PARAMS,
   type ClientNotificationMethod,
   type ClientNotificationParamsByMethod,
   type ClientRequestMethod,
-  type ClientRequestParamsByMethod,
+  type ClientRequestParamsByMethod as GeneratedRequestParams,
   type ClientRequestResponsesByMethod,
   type ServerNotificationMethod,
   type ServerNotificationParamsByMethod,
   type ServerRequestMethod,
   type ServerRequestParamsByMethod,
-  type ServerRequestResponsesByMethod,
 } from "./_generated/meta.gen.ts";
 
 // ============================================================================
@@ -18,6 +22,13 @@ import {
 // 来源：T3 `_internal/shared.ts:6-18`、`protocol.ts:85-102`
 // 注意：codex app-server 的 JSONL 帧不带 `"jsonrpc": "2.0"` 字段
 // ============================================================================
+
+// The generated schema omits this application-owned turn context.
+export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start"> & {
+  readonly "turn/start": GeneratedRequestParams["turn/start"] & {
+    readonly additionalContext?: Record<string, { readonly kind: "application"; readonly value: string }>;
+  };
+};
 
 export type JsonRpcId = string | number | null;
 
@@ -27,13 +38,13 @@ export interface JsonRpcError {
   readonly data?: unknown;
 }
 
-export interface JsonRpcIncomingRequest {
+interface JsonRpcIncomingRequest {
   readonly id: JsonRpcId;
   readonly method: string;
   readonly params?: unknown;
 }
 
-export interface JsonRpcIncomingNotification {
+interface JsonRpcIncomingNotification {
   readonly method: string;
   readonly params?: unknown;
 }
@@ -48,7 +59,7 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isJsonRpcId(value: unknown): value is JsonRpcId {
+function isJsonRpcId(value: unknown): value is JsonRpcId {
   return (
     typeof value === "string" ||
     value === null ||
@@ -56,7 +67,7 @@ export function isJsonRpcId(value: unknown): value is JsonRpcId {
   );
 }
 
-export function isJsonRpcError(value: unknown): value is JsonRpcError {
+function isJsonRpcError(value: unknown): value is JsonRpcError {
   return isObject(value) && typeof value.code === "number" && typeof value.message === "string";
 }
 
@@ -68,11 +79,20 @@ export function isIncomingNotification(value: unknown): value is JsonRpcIncoming
   return isObject(value) && typeof value.method === "string" && !("id" in value);
 }
 
+// Protocol decision: a JSON-RPC response frame must carry exclusively one of `result`
+// (own property, value !== undefined) or a valid `error` object. Frames omitting both
+// (or carrying both) fail this guard and terminate the wire stream via `route-wire-message`
+// rather than resolving a pending request with `undefined`.
 export function isIncomingResponse(value: unknown): value is JsonRpcIncomingResponse {
   if (!isObject(value) || !isJsonRpcId(value.id) || "method" in value) {
     return false;
   }
-  return value.error === undefined || isJsonRpcError(value.error);
+  const hasResult = Object.hasOwn(value, "result") && value.result !== undefined;
+  const hasError = Object.hasOwn(value, "error") && value.error !== undefined;
+  if (hasResult === hasError) {
+    return false;
+  }
+  return !hasError || isJsonRpcError(value.error);
 }
 
 // ============================================================================
@@ -83,20 +103,14 @@ export type {
   ClientNotificationMethod,
   ClientNotificationParamsByMethod,
   ClientRequestMethod,
-  ClientRequestParamsByMethod,
   ClientRequestResponsesByMethod,
-  ServerNotificationMethod,
-  ServerNotificationParamsByMethod,
-  ServerRequestMethod,
-  ServerRequestParamsByMethod,
-  ServerRequestResponsesByMethod,
 };
 
 // ============================================================================
 // 3. 自动派生服务端请求 & 服务端通知判别联合（含未知分支兜底）
 // ============================================================================
 
-export type CodexKnownServerRequest = {
+type CodexKnownServerRequest = {
   readonly [M in ServerRequestMethod]: {
     readonly id: JsonRpcId;
     readonly method: M;
@@ -104,7 +118,7 @@ export type CodexKnownServerRequest = {
   };
 }[ServerRequestMethod];
 
-export interface CodexUnknownServerRequest {
+interface CodexUnknownServerRequest {
   readonly id: JsonRpcId;
   readonly method: string;
   readonly params: unknown;
@@ -113,30 +127,14 @@ export interface CodexUnknownServerRequest {
 
 export type CodexServerRequest = CodexKnownServerRequest | CodexUnknownServerRequest;
 
-export function toServerRequest(raw: JsonRpcIncomingRequest): CodexServerRequest {
-  if (raw.method in SERVER_REQUEST_PARAMS && isObject(raw.params)) {
-    return {
-      id: raw.id,
-      method: raw.method as ServerRequestMethod,
-      params: raw.params,
-    } as CodexKnownServerRequest;
-  }
-  return {
-    id: raw.id,
-    method: raw.method,
-    params: raw.params,
-    unknown: true,
-  };
-}
-
-export type CodexKnownServerNotification = {
+type CodexKnownServerNotification = {
   readonly [M in ServerNotificationMethod]: {
     readonly method: M;
     readonly params: ServerNotificationParamsByMethod[M];
   };
 }[ServerNotificationMethod];
 
-export interface CodexUnknownServerNotification {
+interface CodexUnknownServerNotification {
   readonly method: string;
   readonly params: unknown;
   readonly unknown: true;
@@ -152,16 +150,95 @@ export function isUnknownServerNotification(
   return "unknown" in notification && notification.unknown === true;
 }
 
-export function toServerNotification(raw: JsonRpcIncomingNotification): CodexServerNotification {
-  if (raw.method in SERVER_NOTIFICATION_PARAMS && isObject(raw.params)) {
-    return {
-      method: raw.method as ServerNotificationMethod,
+// ============================================================================
+// 4. 已知方法载荷运行时解码（复用 `_generated/meta.gen.ts` 方法表）
+// ============================================================================
+
+const decodePayloadWithSchema = (
+  schema: Schema.Top,
+  raw: unknown,
+  context: {
+    readonly operation:
+      | "decode-response-payload"
+      | "decode-request-payload"
+      | "decode-notification-payload";
+    readonly method: string;
+    readonly requestId?: string;
+  },
+): Effect.Effect<unknown, CodexAppServerProtocolError> =>
+  Schema.decodeUnknownEffect(schema as Schema.Codec<unknown, unknown>)(raw).pipe(
+    Effect.mapError(
+      (cause) =>
+        new CodexAppServerProtocolError({
+          operation: context.operation,
+          method: context.method,
+          ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
+          cause,
+        }),
+    ),
+  );
+
+export function decodeClientRequestResponse<M extends ClientRequestMethod>(
+  method: M,
+  raw: unknown,
+  requestId?: string,
+): Effect.Effect<ClientRequestResponsesByMethod[M], CodexAppServerProtocolError> {
+  return decodePayloadWithSchema(CLIENT_REQUEST_RESPONSES[method], raw, {
+    operation: "decode-response-payload",
+    method,
+    ...(requestId === undefined ? {} : { requestId }),
+  }) as Effect.Effect<ClientRequestResponsesByMethod[M], CodexAppServerProtocolError>;
+}
+
+export function decodeServerRequest(
+  raw: JsonRpcIncomingRequest,
+): Effect.Effect<CodexServerRequest, CodexAppServerProtocolError> {
+  if (!Object.hasOwn(SERVER_REQUEST_PARAMS, raw.method)) {
+    return Effect.succeed({
+      id: raw.id,
+      method: raw.method,
       params: raw.params,
-    } as CodexKnownServerNotification;
+      unknown: true,
+    });
   }
-  return {
-    method: raw.method,
-    params: raw.params,
-    unknown: true,
-  };
+  const method = raw.method as ServerRequestMethod;
+  return decodePayloadWithSchema(SERVER_REQUEST_PARAMS[method], raw.params, {
+    operation: "decode-request-payload",
+    method,
+    requestId: String(raw.id),
+  }).pipe(
+    Effect.map(
+      (params) =>
+        ({
+          id: raw.id,
+          method,
+          params,
+        }) as CodexKnownServerRequest,
+    ),
+  );
+}
+
+export function decodeServerNotification(
+  raw: JsonRpcIncomingNotification,
+): Effect.Effect<CodexServerNotification, CodexAppServerProtocolError> {
+  if (!Object.hasOwn(SERVER_NOTIFICATION_PARAMS, raw.method)) {
+    return Effect.succeed({
+      method: raw.method,
+      params: raw.params,
+      unknown: true,
+    });
+  }
+  const method = raw.method as ServerNotificationMethod;
+  return decodePayloadWithSchema(SERVER_NOTIFICATION_PARAMS[method], raw.params, {
+    operation: "decode-notification-payload",
+    method,
+  }).pipe(
+    Effect.map(
+      (params) =>
+        ({
+          method,
+          params,
+        }) as CodexKnownServerNotification,
+    ),
+  );
 }

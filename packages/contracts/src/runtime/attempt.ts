@@ -35,7 +35,6 @@ const attemptNativeSchema = z.discriminatedUnion("kind", [
   nativeTerminalObservationSchema,
 ]);
 
-export const attemptReleaseSchema = z.object({ at: timestamp, actorId: z.string() });
 
 export const attemptSchema = z.object({
   id: z.string(),
@@ -46,8 +45,6 @@ export const attemptSchema = z.object({
   dispatchedAt: timestamp,
   dispatch: attemptDispatchSchema,
   native: attemptNativeSchema,
-  // Manual release clears the send block without changing dispatch or native facts.
-  release: attemptReleaseSchema.nullable(),
   cancellation: z.object({
     requestedAt: timestamp,
     delivery: z.enum(["pending", "acknowledged", "rejected", "unconfirmed"]),
@@ -61,6 +58,5 @@ export type AttemptDispatch = DeepReadonly<z.infer<typeof attemptDispatchSchema>
 export type NativeTerminalObservation = DeepReadonly<z.infer<typeof nativeTerminalObservationSchema>>;
 /** Which native turn, if any, this dispatch has been attributed to. */
 export type AttemptNative = DeepReadonly<z.infer<typeof attemptNativeSchema>>;
-export type AttemptRelease = DeepReadonly<z.infer<typeof attemptReleaseSchema>>;
 /** One Provider dispatch: Host intent, channel outcome, and native turn attribution. */
 export type Attempt = DeepReadonly<z.infer<typeof attemptSchema>>;

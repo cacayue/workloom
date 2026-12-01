@@ -1,0 +1,44 @@
+import { i18n } from "@/i18n/start";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { userEvent, within } from "storybook/test";
+import { StoryWorkspace } from "@/stories/workbench/story-workspace";
+import { providersByState } from "@/stories/workbench/story-data";
+import { storyTransport, type Scene } from "@/stories/workbench/story-transport";
+
+const meta = {
+  title: "Workbench/Workspace", component: StoryWorkspace, parameters: { layout: "fullscreen" },
+  beforeEach: ({ parameters, id }) => storyTransport(id, parameters.scene as Scene ?? "sidebar", parameters),
+} satisfies Meta<typeof StoryWorkspace>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+async function showSidebar() {
+  const ui = within(document.body);
+  const toggle = await ui.findByRole("button", { name: i18n.t("sidebar") });
+  if (toggle.getAttribute("aria-expanded") === "false") await userEvent.click(toggle);
+  return ui;
+}
+export const GroupedSidebar: Story = { play: async () => { const ui = await showSidebar(); await ui.findByRole("region", { name: i18n.t("pins") }); } };
+export const FlatSidebar: Story = { play: async () => {
+  const ui = await showSidebar();
+  await userEvent.click(ui.getByRole("button", { name: i18n.t("menu") }));
+  await userEvent.click(await ui.findByRole("menuitemradio", { name: i18n.t("byTime") }));
+} };
+export const SettledDrawer: Story = { play: async () => {
+  const ui = await showSidebar(); await userEvent.click(await ui.findByRole("button", { name: name => name.startsWith(i18n.t("settled")) }));
+} };
+export const SearchNoResults: Story = { play: async () => {
+  const ui = await showSidebar(); await userEvent.type(ui.getByRole("searchbox"), "找不到的会话"); await ui.findByText(i18n.t("noMatches"));
+} };
+export const EmptySidebar: Story = { parameters: { scene: "draft" }, play: async () => { const ui = await showSidebar(); await ui.findByText(i18n.t("noThreads")); } };
+export const SidebarCollapsed: Story = { play: async ({ canvas }) => {
+  const toggle = await canvas.findByRole("button", { name: i18n.t("sidebar") });
+  if (toggle.getAttribute("aria-expanded") === "true") await userEvent.click(toggle);
+  await canvas.findByRole("textbox", { name: i18n.t("message") });
+} };
+export const SurfaceOpen: Story = { parameters: { surface: true }, play: async ({ canvas }) => { await canvas.findByRole("separator"); } };
+export const SettingsOpen: Story = { parameters: { settings: true, providers: providersByState }, play: async () => { await within(document.body).findByText(i18n.t("registered", { count: 4 })); } };
+export const NotFound: Story = { args: { path: "/missing" }, play: async ({ canvas }) => { await canvas.findByRole("link", { name: i18n.t("backHome") }); } };
+export const KeyboardResize: Story = { parameters: { surface: true }, play: async ({ canvas }) => {
+  const separator = await canvas.findByRole("separator");
+  separator.focus(); await userEvent.keyboard("{ArrowLeft}");
+} };

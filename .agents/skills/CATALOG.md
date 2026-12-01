@@ -6,7 +6,7 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `workloom-guide` | Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、实现与审查、验证、排障或交接。默认只跑已有验证，写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks. | [入口](workloom-guide/SKILL.md) |
+| `workloom-guide` | Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。desktop 固定走 4A，核心写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks. | [入口](workloom-guide/SKILL.md) |
 
 ## workloom
 
@@ -14,10 +14,11 @@
 | --- | --- | --- |
 | `workloom-build` | 构建 Workloom Web 与 Host，排查工作区、打包和产物启动问题。 | [入口](workloom/workloom-build/SKILL.md) |
 | `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
-| `workloom-frontend` | Workloom 客户端界面、路由、状态与内容编辑的实现、审查和排障。 | [入口](workloom/workloom-frontend/SKILL.md) |
+| `workloom-frontend` | Workloom 前端 Dev 接线、审查与排障：复用已签字的页面 TSX，接入真实路由、状态与 Host API。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
-| `workloom-test` | 仅在任务合同或用户明确授权编写、补全或修改测试时，为 Workloom 交付测试用例、协议回放、浏览器验证和独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
+| `workloom-test` | 仅在核心包或治理脚本的确定性边界获明确写测授权时，交付 Vitest 用例、协议回放及独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
 | `workloom-toolchain` | Workloom 前端、Host 与共享包的工程工具链。新增工作区包、跨包导入、调整依赖版本或 TSConfig、排查 TypeScript 错误、编辑器与 CI 检查范围不一致时使用。 | [入口](workloom/workloom-toolchain/SKILL.md) |
+| `workloom-ui-design` | Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 设计。用真实原语和契约 fixture 生成页面级 Story，供人工签字后接线。 | [入口](workloom/workloom-ui-design/SKILL.md) |
 
 ## delivery-operations
 
@@ -36,17 +37,18 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `qiushi::arming-thought` | 求是方法论的入口与总原则。在每次新的顶层会话开始时加载一次，用「实事求是」约束全部判断，并只在明确适用时把任务路由到对应的方法论 skill；被派遣执行单一具体任务的子 agent 直接跳过。 English: Entry point and governing principle of the Qiushi methodology. Load once at the start of a top-level session to enforce "seek truth from facts" and route to a downstream skill only when it clearly helps. Delegated sub-agents on narrow tasks should skip it. | [入口](thinking-and-planning/arming-thought/SKILL.md) |
 | `qiushi::contradiction-analysis` | 矛盾分析法：把复杂问题拆成若干对立面，找出规定其他矛盾的主要矛盾及其主要方面，判定对抗性 / 非对抗性，并据此选择处理方式。当问题头绪多、多个因素互相牵制、优先级不清、根因不明、反复修不好、trade-off 说不清时触发；直接执行类任务或用户已定方案时不触发。 English: Contradiction analysis. Decompose a tangled problem into opposing forces, isolate the principal contradiction and its dominant side, classify it as antagonistic or non-antagonistic, and choose the response accordingly. Trigger on unclear priorities, unknown root causes, recurring failures, or trade-offs that resist explanation; skip for direct execution or when the user has already chosen the solution. | [入口](thinking-and-planning/contradiction-analysis/SKILL.md) |
 | `mattpocock::domain-modeling` | Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR. | [入口](thinking-and-planning/domain-modeling/SKILL.md) |
 | `mattpocock::grill-with-docs` | A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go. | [入口](thinking-and-planning/grill-with-docs/SKILL.md) |
 | `mattpocock::grilling` | Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases. | [入口](thinking-and-planning/grilling/SKILL.md) |
 | `qiushi::investigation-first` | 调查研究：在下判断、做决策、给建议之前，先用第一手材料弄清现状，产出「事实 / 推断 / 未知」三栏调查结论。当上下文不完整、证据薄弱、领域陌生、用户说"先别动手"、或你发现自己在凭印象作答时触发；已充分调查后的执行阶段不要重复触发。 English: Investigate before judging. Gather firsthand facts and produce a fact / inference / unknown ledger before any recommendation. Trigger when context is incomplete, evidence is thin, the domain is unfamiliar, the user says "look first", or you notice yourself answering from impression; skip when investigation is already done and the task is pure execution. | [入口](thinking-and-planning/investigation-first/SKILL.md) |
 | `qiushi::overall-planning` | 统筹兼顾：当多个目标、指标或利益方相互制约、优化一项会伤害另一项时，识别全部辩证关系对，检查片面性，为每对关系定出当前阶段的侧重与底线，评估系统性影响，并设失衡预警。触发信号包括 trade-off、目标冲突、速度 vs 质量、短期 vs 长期、"顾此失彼"；只有单一目标、用户已定取舍、或属硬性二选一时不触发。 English: Overall planning. When several goals, metrics, or stakeholders constrain each other and optimizing one harms another, map every dialectical pair, check for one-sidedness, set the current emphasis and floor for each pair, assess system-wide effects, and define imbalance alarms. Triggers include trade-offs, goal conflicts, speed vs quality, short vs long term; skip for single-goal work, decisions the user already made, or hard either/or constraints. | [入口](thinking-and-planning/overall-planning/SKILL.md) |
+| `mattpocock::prototype` | Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like. | [入口](thinking-and-planning/prototype/SKILL.md) |
 | `mattpocock::research` | Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent. | [入口](thinking-and-planning/research/SKILL.md) |
 | `mattpocock::to-spec` | "Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed." | [入口](thinking-and-planning/to-spec/SKILL.md) |
 | `mattpocock::to-tickets` | Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker). | [入口](thinking-and-planning/to-tickets/SKILL.md) |
 | `visual-answer` | Coordinate visual explanations and diagram deliverables using HTML explainers, Mermaid, stack diagrams, or editable Excalidraw. Use for architecture, relationships, processes, lifecycle, data models, comparisons, reviews, and read-only PostgreSQL DDL documentation, or when visual-answer always-on is configured. Respect explicit plain-text and source-only requests. | [入口](thinking-and-planning/visual-answer/SKILL.md) |
+| `mattpocock::wayfinder` | Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear. | [入口](thinking-and-planning/wayfinder/SKILL.md) |
 
 ## architecture-and-engineering
 
@@ -103,7 +105,6 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `darwin-skill` | "Darwin Skill 2.0 (达尔文.skill 2.0): autonomous skill optimizer, v2.0 integrates Microsoft Research SkillLens (arXiv 2605.23899) 9-dim rubric + SkillOpt (arXiv 2605.23904) validation-gated design + human-in-the-loop checkpoints. Evaluates SKILL.md files using a 9-dimension rubric (structure + effectiveness + meta-skill blacklists), runs hill-climbing with git version control, spawns independent judge agents for blind evaluation, validates improvements through test prompts with auto-break on diminishing returns, and generates visual result cards. Use when user mentions \"优化skill\", \"skill评分\", \"自动优化\", \"auto optimize\", \"skill质量检查\", \"达尔文\", \"darwin\", \"帮我改改skill\", \"skill怎么样\", \"提升skill质量\", \"skill review\", \"skill打分\"." | [入口](skill-maintenance/darwin-skill/SKILL.md) |
 | `external-skill-updater` | Investigate, update, document, and verify external or vendored project skills. Use for upstream syncs and source/ref matrices; preserve project adapters and distinguish project skills from global installations. | [入口](skill-maintenance/external-skill-updater/SKILL.md) |
 | `humanizer-zh` | 去除文本中的 AI 生成痕迹，使其听起来更自然、更像人类书写。 | [入口](skill-maintenance/humanizer-zh/SKILL.md) |
 | `skill-creator` | Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy. | [入口](skill-maintenance/skill-creator/SKILL.md) |
