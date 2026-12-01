@@ -10,6 +10,7 @@ PLAN.md 是短命施工图，仅用于宽重构、复杂迁移或跨面治理，
 
 ## 已归档计划
 
+- [#161 Workloom 测试与验证架构完善实施计划（方案 A）](archive/2026-12-01-issue-161-testing-architecture/PLAN.md)
 - [#149 / #156 工作台简中与英语切换](archive/2026-11-30-issue-149-workbench-i18n/PLAN.md)
 - [#143 UI 工程化彻底重构五票施工计划](archive/2026-11-30-issue-143-ui-engineering-refactor/PLAN.md)
 - [#151 对标 T3 重构重启恢复与进程清场机制，彻底废除 needsReconciliation 与人工解除](archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)

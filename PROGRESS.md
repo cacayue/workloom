@@ -18,7 +18,9 @@ updated_at: 2026-12-01
 
 主工作区：MyAgent (milestone/m1.3) · dev：82ae37a3
 
-计划：活动 0 · 归档 23
+计划：活动 1 · 归档 24
+
+- [#150](docs/dev-plan/active/2026-11-30-issue-150-thread-stream-replay/PLAN.md) · implemented / passed
 
 ## M1.3: 对话核心硬化与实时交互闭环
 
@@ -61,7 +63,7 @@ Governance 开放事项：0
 ## 漂移检查
 
 > [!warning]
-> - 本地附加工作树 5 个，超过盘点阈值 3；请核对活跃与已合入切片。
+> - 本地附加工作树 6 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 
