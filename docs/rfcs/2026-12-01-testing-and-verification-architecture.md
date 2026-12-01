@@ -1,3 +1,15 @@
+---
+type: rfc
+created_at: 2026-12-01
+updated_at: 2026-12-01
+status: implementing
+issue: 161
+related_issues: [150, 160]
+milestone: M1.3
+adrs: ["0012"]
+plans: ["docs/dev-plan/archive/2026-12-01-issue-161-testing-architecture/PLAN.md"]
+prs: [159, 163, 164, 166, 167]
+---
 # Workloom 测试与验证架构
 **方案 A：Desktop 不设自动化断言套件 + 后端精简确定性核心** · 2026-12-01 · 后续立单依据（已合入独立审查修正）
 
