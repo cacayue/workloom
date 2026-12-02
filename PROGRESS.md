@@ -51,15 +51,15 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 ### 进行中（state:in-progress）
 
-暂无。
+- [#186](https://github.com/cacayue/workloom/issues/186) [Chore][Governance] 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒
 
 ### 前沿可开工（state:ready）
 
-- [#186](https://github.com/cacayue/workloom/issues/186) [Chore][Governance] 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒
+暂无。
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：2
+Governance 开放事项：3
 
 ### 治理主题索引
 

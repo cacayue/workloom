@@ -1,6 +1,6 @@
 ---
 type: roadmap
-milestone: M1.3
+milestone: M1.4
 updated_at: 2026-12-02
 ---
 
@@ -16,8 +16,8 @@ updated_at: 2026-12-02
 | --- | --- | --- | --- | --- | --- |
 | [M1.1 · 用 Codex 完成可恢复对话](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 3 / 3 | 0 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | 项目绑定、取消与设计稿工作台重构留 M1.2；插件配置面板、多人实时协作与画布 |
 | [M1.2 · 工作台对话体验与项目 Worktree 隔离](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 4 / 4 | 0 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | 工具时间线留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
-| [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Current (Now) | 8 / 10 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
-| [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Next | 0 / 8 | 8 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、长回复阅读体验、侧边栏悬停卡与右键菜单、项目/Worktree/重命名闭环及全局工作台微动效，为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入 |
+| [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 8 / 10 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
+| [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Current (Now) | 0 / 8 | 8 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、长回复阅读体验、侧边栏悬停卡与右键菜单、项目/Worktree/重命名闭环及全局工作台微动效，为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入 |
 | [M1.5 · Pi 多驱动与工作台内建工具](docs/architecture/README.md#分阶段交付路线图m1m4) | Next | 0 / 3 | 3 | 用 Pi 完成对话，在工作台查看终端与文件结果 | 插件装配留 M3 |
 | [M2.1 · 领域知识库与中文检索反链](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | Forward Looking | 0 / 2 | 1 | 点亮领域知识库入口，在三栏面板读写文档，以中文检索找回正文并核对反链 | 画像与图谱留 M2.2；不做知识文档富文本往返 |
 | [M2.2 · 项目画像与代码图谱感知](docs/architecture/06-code-intelligence.md#接入验收) | Forward Looking | 0 / 3 | 2 | 查看带来源的项目画像，从 Graphify 关系定位源码 | 不引入向量检索；实时协作与插件装配留待 M3 |
@@ -25,87 +25,87 @@ updated_at: 2026-12-02
 | [M4.1 · UX/UI 批注画布与测试验收](docs/architecture/03-workbench-and-tools.md#测试与验收视图) | Forward Looking | 0 / 2 | 2 | 点亮顶部 [对话 \| 画布] 分屏与组件抽屉，从设计批注定位修改，以快照和浏览器证据完成人工验收 | 多人协作留在 M5；多人实时同步房间、在线状态协同、多用户权限体系与分布式运行拆分 |
 | [TBD · 待讨论里程碑（桌面体验延伸）](ui-design/DESIGN.md) | Forward Looking | 0 / 2 | 2 | 收录尚未锁定版本的桌面效率与工作台体验延伸项，待后续按真实使用痛点排入正式里程碑 | 不阻塞当前发布里程碑收口；未锁定具体排期前不提前建设专用后端契约 |
 
-## 2. 按版本波次查看能力
+## 2. 按里程碑查看功能路线
 
 ### Current (Now)
 
-#### Agent 运行与多驱动
+#### M1.4 · 对话底座重构与完整交互闭环
 
-- **可靠首发与收尾** · M1.3 · Beta · ✅ 已验落地 — 首条消息只受理一次，结束后可继续输入。 [#62](https://github.com/cacayue/workloom/issues/62) [#63](https://github.com/cacayue/workloom/issues/63)
-- **独立临时对话** · M1.3 · Beta · ✅ 已验落地 — 临时对话不会写入项目目录。 [#63](https://github.com/cacayue/workloom/issues/63)
-- **操作审批** · M1.3 · Beta · ✅ 已验落地 — 确认敏感操作后再继续运行。 [#76](https://github.com/cacayue/workloom/issues/76) [#77](https://github.com/cacayue/workloom/issues/77) [#78](https://github.com/cacayue/workloom/issues/78) [#79](https://github.com/cacayue/workloom/issues/79)
-- **实时回复** · M1.3 · Beta · ✅ 已验落地 — 边生成边阅读回复、推理与通知。 [#76](https://github.com/cacayue/workloom/issues/76) [#80](https://github.com/cacayue/workloom/issues/80) [#81](https://github.com/cacayue/workloom/issues/81)
-- **对话中调整推理** · M1.3 · Beta · ✅ 已验落地 — 切换思考强度，在时间线内回答结构化问题。 [#92](https://github.com/cacayue/workloom/issues/92) [#93](https://github.com/cacayue/workloom/issues/93) [#94](https://github.com/cacayue/workloom/issues/94) [#95](https://github.com/cacayue/workloom/issues/95)
-- **无锁重启恢复与进程清场** · M1.3 · Beta · 🔵 待验收 — 启动屏障自动清场遗留进程，废除待核对硬锁，重启后立即可续聊。 [#151](https://github.com/cacayue/workloom/issues/151) [#152](https://github.com/cacayue/workloom/issues/152) [#153](https://github.com/cacayue/workloom/issues/153) [#154](https://github.com/cacayue/workloom/issues/154) [#181](https://github.com/cacayue/workloom/issues/181) [#182](https://github.com/cacayue/workloom/issues/182) [#183](https://github.com/cacayue/workloom/issues/183)
-
-#### 统一对话与工作台
-
-- **项目内草稿** · M1.3 · Beta · ✅ 已验落地 — 在项目下找回草稿，发送后原位进入会话。 [#63](https://github.com/cacayue/workloom/issues/63) [#73](https://github.com/cacayue/workloom/issues/73)
-- **工作台双语切换** · M1.3 · Beta · 🔵 待验收 — 无刷新热切简体中文与英语，不丢失活跃会话、草稿与焦点。 [#149](https://github.com/cacayue/workloom/issues/149) [#156](https://github.com/cacayue/workloom/issues/156)
-- **工具时间线** · M1.3 · Beta · ✅ 已验落地 — 展开工具记录，查看执行结果。 [#76](https://github.com/cacayue/workloom/issues/76) [#82](https://github.com/cacayue/workloom/issues/82)
-- **跨项目导航与线程布局** · M1.3 · Beta · ✅ 已验落地 — 从顶栏确认当前位置，在侧栏切换项目并继续对话。 [#87](https://github.com/cacayue/workloom/issues/87) [#88](https://github.com/cacayue/workloom/issues/88) [#89](https://github.com/cacayue/workloom/issues/89) [#110](https://github.com/cacayue/workloom/issues/110)
+- **[底座] 输入信箱、统一续跑与因果时间线** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 清理旧测试 DB，拆分待发输入信箱（thread_inputs）与单车道 Run（含 queue_state 挂起与出队二次校验），统一 continuation 续跑原语并升级因果时间线账本。
+- **[底座] 单通道增量同步与前端归约层** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer 与终态尾帧平滑交接消除闪屏。
+- **[底座] 图片与文本附件及消息图片渲染** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 两阶段上传图片或文本后随消息发送（支持预览条与未绑定回收），放开消息流受控白名单图片渲染。
+- **[功能] 文件与指令胶囊** · 统一对话与工作台 · Experimental · 🟠 待拆票 — Tiptap 富输入支持 @文件 引用、/ 斜杠命令（明确 /clear 等本地命令分流），并将大段粘贴转为文本附件。
+- **[功能] 6 态主按钮、队列流控与一键续跑** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 单状态机主按钮（含停止落地 500ms 防误触与 ▶ 一键续跑/放行队列）；运行中支持 Steer 与待发队列（编辑、重排、取消、提升），按 Stop 挂起队列不偷跑。
+- **[功能] 阅读、复制长回复与运行态扫光** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 一键复制消息或代码块、折叠长输出、未读提示与一键回底，运行态改用柔和扫光替代生硬脉冲。
+- **[功能] 侧边栏交互升级与项目/Worktree/重命名** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 新增侧边栏单例共享悬停详情卡与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、按项目筛选、复制、归档/删除），补齐接入项目与内联登记/新建 Worktree。
+- **[功能] 全局工作台微动效原语层** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 在 tokens 与 Base UI 浮层/折叠/按钮原语层统一 150–200ms 缓动曲线、原点微缩放出入场、真实折叠高度过渡与按钮物理触感反馈。
 
 ### Next
 
-#### Agent 运行与多驱动
+#### M1.5 · Pi 多驱动与工作台内建工具
 
-- **输入信箱、统一续跑与因果时间线** · M1.4 · Experimental · 🟠 待拆票 — 清理旧测试 DB，拆分待发输入信箱（thread_inputs）与单车道 Run（含 queue_state 挂起与出队二次校验），统一 continuation 续跑原语并升级因果时间线账本。
-- **单通道增量同步与前端归约层** · M1.4 · Experimental · 🟠 待拆票 — 合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer 与终态尾帧平滑交接消除闪屏。
-- **图片与文本附件及消息图片渲染** · M1.4 · Experimental · 🟠 待拆票 — 两阶段上传图片或文本后随消息发送（支持预览条与未绑定回收），放开消息流受控白名单图片渲染。
-- **6 态主按钮、队列流控与一键续跑** · M1.4 · Experimental · 🟠 待拆票 — 单状态机主按钮（含停止落地 500ms 防误触与 ▶ 一键续跑/放行队列）；运行中支持 Steer 与待发队列（编辑、重排、取消、提升），按 Stop 挂起队列不偷跑。
-- **使用 Pi 对话** · M1.5 · Experimental · 🟠 待拆票 — 用 Pi 完成真实对话回合。
-- **跨实例上下文交接** · M1.5 · Experimental · 🟠 待拆票 — 跨 Provider 切换时由 Runtime 记录交接状态与回执，在对话流中准确展示待处理、进行中、已交接与失败原因（Phase 2，待后续讨论）。
-
-#### 统一对话与工作台
-
-- **文件与指令胶囊** · M1.4 · Experimental · 🟠 待拆票 — Tiptap 富输入支持 @文件 引用、/ 斜杠命令（明确 /clear 等本地命令分流），并将大段粘贴转为文本附件。
-- **阅读、复制长回复与运行态扫光** · M1.4 · Experimental · 🟠 待拆票 — 一键复制消息或代码块、折叠长输出、未读提示与一键回底，运行态改用柔和扫光替代生硬脉冲。
-- **侧边栏交互升级与项目/Worktree/重命名** · M1.4 · Experimental · 🟠 待拆票 — 新增侧边栏单例共享悬停详情卡与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、按项目筛选、复制、归档/删除），补齐接入项目与内联登记/新建 Worktree。
-- **全局工作台微动效原语层** · M1.4 · Experimental · 🟠 待拆票 — 在 tokens 与 Base UI 浮层/折叠/按钮原语层统一 150–200ms 缓动曲线、原点微缩放出入场、真实折叠高度过渡与按钮物理触感反馈。
-- **终端与文件结果** · M1.5 · Experimental · 🟠 待拆票 — 在工作台内查看终端输出和文件变动。
+- **[底座] 使用 Pi 对话** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 用 Pi 完成真实对话回合。
+- **[底座] 跨实例上下文交接** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 跨 Provider 切换时由 Runtime 记录交接状态与回执，在对话流中准确展示待处理、进行中、已交接与失败原因（Phase 2，待后续讨论）。
+- **[功能] 终端与文件结果** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 在工作台内查看终端输出和文件变动。
 
 ### Forward Looking
 
-#### Agent 运行与多驱动
+#### M2.1 · 领域知识库与中文检索反链
 
-- **任务采用记录** · M2.2 · Forward Looking · 🟠 待拆票 — 查看本次任务采用的技能和规则。
-- **并行开发隔离** · M3.1 · Forward Looking · 🟠 待拆票 — 同时推进写任务而不覆盖彼此修改。
+- **[底座] 中文检索与反链** · 知识记忆与代码感知 · Forward Looking · ⏸ 已挂起 — 用中文查找正文并追溯引用。 [#6](https://github.com/cacayue/workloom/issues/6)
+- **[功能] 知识库面板** · 知识记忆与代码感知 · Forward Looking · 🟠 待拆票 — 并排浏览目录、文档和引用关系。
 
-#### 统一对话与工作台
+#### M2.2 · 项目画像与代码图谱感知
 
-- **按需启用工作台** · M3.1 · Forward Looking · 🟠 待拆票 — 按项目需要开启额外工具。
-- **全局命令面板（⌘K）** · TBD · Forward Looking · 🟠 待拆票 — 聚合活跃/已收尾对话、项目、新建对话与主题/侧栏/Surface 切换，并为后续知识库与待办预留扩展数据源。
-- **双栏设置弹窗与偏好持久化** · TBD · Forward Looking · 🟠 待拆票 — 将设置弹窗升级为通用、外观、提供方、快捷键四分区双栏，并在本地持久化侧栏默认分组等工作台偏好。
+- **[底座] 任务采用记录** · Agent 运行与多驱动 · Forward Looking · 🟠 待拆票 — 查看本次任务采用的技能和规则。
+- **[底座] 代码关系导航** · 知识记忆与代码感知 · Forward Looking · ⏸ 已挂起 — 沿代码关系定位相关源码。 [#8](https://github.com/cacayue/workloom/issues/8)
+- **[功能] 识别并启动项目** · 知识记忆与代码感知 · Forward Looking · 🟠 待拆票 — 查看画像来源并一键启动项目。
 
-#### 知识记忆与代码感知
+#### M3.1 · 可选研发流与项目管理工作台
 
-- **知识库面板** · M2.1 · Forward Looking · 🟠 待拆票 — 并排浏览目录、文档和引用关系。
-- **中文检索与反链** · M2.1 · Forward Looking · ⏸ 已挂起 — 用中文查找正文并追溯引用。 [#6](https://github.com/cacayue/workloom/issues/6)
-- **识别并启动项目** · M2.2 · Forward Looking · 🟠 待拆票 — 查看画像来源并一键启动项目。
-- **代码关系导航** · M2.2 · Forward Looking · ⏸ 已挂起 — 沿代码关系定位相关源码。 [#8](https://github.com/cacayue/workloom/issues/8)
-- **按项目匹配经验** · M3.1 · Forward Looking · 🟠 待拆票 — 在项目中找到相关知识与全局经验。
+- **[底座] 按需启用工作台** · 统一对话与工作台 · Forward Looking · 🟠 待拆票 — 按项目需要开启额外工具。
+- **[底座] 并行开发隔离** · Agent 运行与多驱动 · Forward Looking · 🟠 待拆票 — 同时推进写任务而不覆盖彼此修改。
+- **[功能] 阶段决策与验收** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 在对话内确认阶段决策并核对证据。
+- **[功能] 按项目匹配经验** · 知识记忆与代码感知 · Forward Looking · 🟠 待拆票 — 在项目中找到相关知识与全局经验。
+- **[功能] 待办聚合** · 研发流程与视觉验收 · Forward Looking · ⏸ 已挂起 — 集中处理需要自己行动的事项。 [#7](https://github.com/cacayue/workloom/issues/7)
 
-#### 研发流程与视觉验收
+#### M4.1 · UX/UI 批注画布与测试验收
 
-- **阶段决策与验收** · M3.1 · Forward Looking · 🟠 待拆票 — 在对话内确认阶段决策并核对证据。
-- **待办聚合** · M3.1 · Forward Looking · ⏸ 已挂起 — 集中处理需要自己行动的事项。 [#7](https://github.com/cacayue/workloom/issues/7)
-- **对话与画布切换** · M4.1 · Forward Looking · 🟠 待拆票 — 从选中的组件直接回到对话。
-- **多来源视觉验收** · M4.1 · Forward Looking · 🟠 待拆票 — 在原型、组件样例或实页留下批注并核对结果。
+- **[功能] 对话与画布切换** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 从选中的组件直接回到对话。
+- **[功能] 多来源视觉验收** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 在原型、组件样例或实页留下批注并核对结果。
+
+#### TBD · 待讨论里程碑（桌面体验延伸）
+
+- **[功能] 全局命令面板（⌘K）** · 统一对话与工作台 · Forward Looking · 🟠 待拆票 — 聚合活跃/已收尾对话、项目、新建对话与主题/侧栏/Surface 切换，并为后续知识库与待办预留扩展数据源。
+- **[功能] 双栏设置弹窗与偏好持久化** · 统一对话与工作台 · Forward Looking · 🟠 待拆票 — 将设置弹窗升级为通用、外观、提供方、快捷键四分区双栏，并在本地持久化侧栏默认分组等工作台偏好。
 
 ### Shipped
 
-#### Agent 运行与多驱动
+#### M1.1 · 用 Codex 完成可恢复对话
 
-- **恢复运行现场** · M1.1 · Production-Ready · ✅ 已验落地 — 刷新后接续已有运行，无需重新发起。 [#5](https://github.com/cacayue/workloom/issues/5) [#22](https://github.com/cacayue/workloom/issues/22) [#36](https://github.com/cacayue/workloom/issues/36)
-- **使用 Codex 对话** · M1.1 · Production-Ready · ✅ 已验落地 — 在桌面启动或恢复 Codex 会话。 [#5](https://github.com/cacayue/workloom/issues/5) [#37](https://github.com/cacayue/workloom/issues/37) [#46](https://github.com/cacayue/workloom/issues/46) [#48](https://github.com/cacayue/workloom/issues/48)
-- **项目隔离** · M1.2 · Production-Ready · ✅ 已验落地 — 在项目内选择有效的隔离工作区。 [#55](https://github.com/cacayue/workloom/issues/55)
-- **中止与命名** · M1.2 · Production-Ready · ✅ 已验落地 — 取消进行中的回复，按名称找回线程。 [#55](https://github.com/cacayue/workloom/issues/55)
+- **[底座] 恢复运行现场** · Agent 运行与多驱动 · Production-Ready · ✅ 已验落地 — 刷新后接续已有运行，无需重新发起。 [#5](https://github.com/cacayue/workloom/issues/5) [#22](https://github.com/cacayue/workloom/issues/22) [#36](https://github.com/cacayue/workloom/issues/36)
+- **[底座] 桌面连接** · 统一对话与工作台 · Production-Ready · ✅ 已验落地 — 从桌面连接宿主并查看会话。 [#35](https://github.com/cacayue/workloom/issues/35) [#43](https://github.com/cacayue/workloom/issues/43)
+- **[功能] 使用 Codex 对话** · Agent 运行与多驱动 · Production-Ready · ✅ 已验落地 — 在桌面启动或恢复 Codex 会话。 [#5](https://github.com/cacayue/workloom/issues/5) [#37](https://github.com/cacayue/workloom/issues/37) [#46](https://github.com/cacayue/workloom/issues/46) [#48](https://github.com/cacayue/workloom/issues/48)
 
-#### 统一对话与工作台
+#### M1.2 · 工作台对话体验与项目 Worktree 隔离
 
-- **桌面连接** · M1.1 · Production-Ready · ✅ 已验落地 — 从桌面连接宿主并查看会话。 [#35](https://github.com/cacayue/workloom/issues/35) [#43](https://github.com/cacayue/workloom/issues/43)
-- **双主题工作台** · M1.2 · Production-Ready · ✅ 已验落地 — 切换主题、折叠侧栏并管理标签。 [#53](https://github.com/cacayue/workloom/issues/53) [#54](https://github.com/cacayue/workloom/issues/54)
-- **统一对话输入** · M1.2 · Production-Ready · ✅ 已验落地 — 在同一个输入区发起和继续对话。 [#56](https://github.com/cacayue/workloom/issues/56) [#61](https://github.com/cacayue/workloom/issues/61)
+- **[底座] 双主题工作台** · 统一对话与工作台 · Production-Ready · ✅ 已验落地 — 切换主题、折叠侧栏并管理标签。 [#53](https://github.com/cacayue/workloom/issues/53) [#54](https://github.com/cacayue/workloom/issues/54)
+- **[底座] 项目隔离** · Agent 运行与多驱动 · Production-Ready · ✅ 已验落地 — 在项目内选择有效的隔离工作区。 [#55](https://github.com/cacayue/workloom/issues/55)
+- **[底座] 中止与命名** · Agent 运行与多驱动 · Production-Ready · ✅ 已验落地 — 取消进行中的回复，按名称找回线程。 [#55](https://github.com/cacayue/workloom/issues/55)
+- **[功能] 统一对话输入** · 统一对话与工作台 · Production-Ready · ✅ 已验落地 — 在同一个输入区发起和继续对话。 [#56](https://github.com/cacayue/workloom/issues/56) [#61](https://github.com/cacayue/workloom/issues/61)
+
+#### M1.3 · 对话核心硬化与实时交互闭环
+
+- **[底座] 独立临时对话** · Agent 运行与多驱动 · Beta · ✅ 已验落地 — 临时对话不会写入项目目录。 [#63](https://github.com/cacayue/workloom/issues/63)
+- **[底座] 操作审批** · Agent 运行与多驱动 · Beta · ✅ 已验落地 — 确认敏感操作后再继续运行。 [#76](https://github.com/cacayue/workloom/issues/76) [#77](https://github.com/cacayue/workloom/issues/77) [#78](https://github.com/cacayue/workloom/issues/78) [#79](https://github.com/cacayue/workloom/issues/79)
+- **[底座] 实时回复** · Agent 运行与多驱动 · Beta · ✅ 已验落地 — 边生成边阅读回复、推理与通知。 [#76](https://github.com/cacayue/workloom/issues/76) [#80](https://github.com/cacayue/workloom/issues/80) [#81](https://github.com/cacayue/workloom/issues/81)
+- **[底座] 对话中调整推理** · Agent 运行与多驱动 · Beta · ✅ 已验落地 — 切换思考强度，在时间线内回答结构化问题。 [#92](https://github.com/cacayue/workloom/issues/92) [#93](https://github.com/cacayue/workloom/issues/93) [#94](https://github.com/cacayue/workloom/issues/94) [#95](https://github.com/cacayue/workloom/issues/95)
+- **[底座] 无锁重启恢复与进程清场** · Agent 运行与多驱动 · Beta · 🔵 待验收 — 启动屏障自动清场遗留进程，废除待核对硬锁，重启后立即可续聊。 [#151](https://github.com/cacayue/workloom/issues/151) [#152](https://github.com/cacayue/workloom/issues/152) [#153](https://github.com/cacayue/workloom/issues/153) [#154](https://github.com/cacayue/workloom/issues/154) [#181](https://github.com/cacayue/workloom/issues/181) [#182](https://github.com/cacayue/workloom/issues/182) [#183](https://github.com/cacayue/workloom/issues/183)
+- **[功能] 可靠首发与收尾** · Agent 运行与多驱动 · Beta · ✅ 已验落地 — 首条消息只受理一次，结束后可继续输入。 [#62](https://github.com/cacayue/workloom/issues/62) [#63](https://github.com/cacayue/workloom/issues/63)
+- **[功能] 项目内草稿** · 统一对话与工作台 · Beta · ✅ 已验落地 — 在项目下找回草稿，发送后原位进入会话。 [#63](https://github.com/cacayue/workloom/issues/63) [#73](https://github.com/cacayue/workloom/issues/73)
+- **[功能] 工作台双语切换** · 统一对话与工作台 · Beta · 🔵 待验收 — 无刷新热切简体中文与英语，不丢失活跃会话、草稿与焦点。 [#149](https://github.com/cacayue/workloom/issues/149) [#156](https://github.com/cacayue/workloom/issues/156)
+- **[功能] 工具时间线** · 统一对话与工作台 · Beta · ✅ 已验落地 — 展开工具记录，查看执行结果。 [#76](https://github.com/cacayue/workloom/issues/76) [#82](https://github.com/cacayue/workloom/issues/82)
+- **[功能] 跨项目导航与线程布局** · 统一对话与工作台 · Beta · ✅ 已验落地 — 从顶栏确认当前位置，在侧栏切换项目并继续对话。 [#87](https://github.com/cacayue/workloom/issues/87) [#88](https://github.com/cacayue/workloom/issues/88) [#89](https://github.com/cacayue/workloom/issues/89) [#110](https://github.com/cacayue/workloom/issues/110)
 
 <!-- auto:end -->
 
