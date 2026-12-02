@@ -179,6 +179,12 @@ function hasExactOpenIssues(stageCode: string, remote: StageRemote | null) {
   return remote.open.some(i => i.milestone?.title === rm.title && !hasLabel(i, 'state:parked'))
 }
 
+function isExactClosedMilestone(stageCode: string, remote: StageRemote | null) {
+  if (!remote) return false
+  const rm = matchRemoteMilestone(stageCode, remote.expMiles)
+  return !!rm && codeOfMilestone(rm) === stageCode && rm.state === 'closed'
+}
+
 export function resolveActiveStageCode(enrichedCaps: Pick<Cap, 'milestone' | 'status'>[], remote: StageRemote | null) {
   if (!remote) {
     const branch = collectLocalTrees().trees[0]?.branch
@@ -186,6 +192,7 @@ export function resolveActiveStageCode(enrichedCaps: Pick<Cap, 'milestone' | 'st
     if (code && stageOrder.includes(code)) return code
   }
   const incomplete = stageOrder.find(code => {
+    if (isExactClosedMilestone(code, remote)) return false
     const stageCaps = enrichedCaps.filter(c => c.milestone === code)
     return stageCaps.some(c => c.status !== 'verified') || hasExactOpenIssues(code, remote)
   })
@@ -219,18 +226,23 @@ function renderStageSummaryTable(roadmap: Roadmap, enrichedCaps: Cap[], horizonM
 }
 
 function renderWaves(enrichedCaps: Cap[], horizonMap: Map<string, string>) {
-  const stageRank = new Map(stageOrder.map((code, idx) => [code, idx]))
-  const lines = ['## 2. 按版本波次查看能力']
+  const laneNames = new Map(roadmap.lanes.map(lane => [lane.id, lane.name]))
+  const trackRank = (track: string) => (track === 'foundation' ? 0 : 1)
+  const trackTag = (track: string) => (track === 'foundation' ? '底座' : '功能')
+  const lines = ['## 2. 按里程碑查看功能路线']
   for (const wave of ['Current (Now)', 'Next', 'Forward Looking', 'Shipped']) {
+    const waveStages = roadmap.milestones.filter(m => horizonMap.get(m.code) === wave)
+    if (!waveStages.length) continue
     lines.push('', '### ' + wave)
-    for (const lane of roadmap.lanes) {
+    for (const stage of waveStages) {
       const cards = enrichedCaps
-        .filter(c => c.lane === lane.id && horizonMap.get(c.milestone) === wave)
-        .sort((a, b) => (stageRank.get(a.milestone) ?? 999) - (stageRank.get(b.milestone) ?? 999))
+        .filter(c => c.milestone === stage.code)
+        .sort((a, b) => trackRank(a.track) - trackRank(b.track))
       if (!cards.length) continue
-      lines.push('', '#### ' + lane.name, '')
+      lines.push('', `#### ${stage.code} · ${stage.title}`, '')
       for (const c of cards) {
-        lines.push(`- **${c.title}** · ${c.milestone} · ${maturityLabels[c.maturity]} · ${STATUS_META[c.status].label} — ${c.summary} ${c.issues.map(issueChip).join(' ')}`.trimEnd())
+        const lane = laneNames.get(c.lane) ?? c.lane
+        lines.push(`- **[${trackTag(c.track)}] ${c.title}** · ${lane} · ${maturityLabels[c.maturity]} · ${STATUS_META[c.status].label} — ${c.summary} ${c.issues.map(issueChip).join(' ')}`.trimEnd())
       }
     }
   }
