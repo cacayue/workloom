@@ -19,7 +19,7 @@
 
 3. **全链路废除 `needsReconciliation` 与人工解除（Amends ADR 0009 / 0010 / 0011）**
    - 跨端契约删除 `confirmRelease*`、`POST /api/threads/{threadId}/attempts/{attemptId}/release`、`ThreadSendBlock.needsReconciliation` 与 `Attempt.release`；`ThreadSendBlock` 仅保留 `threadBusy`；[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md) 中运行中发送的最高阻塞优先级收敛为未决 `pendingRequests` 与常规并发守卫。
-   - 后端删除 `ReconciliationStore` 与 `reconciliation.ts`；SQLite `attempts` 表历史列 `released_at` / `released_by` 保留可空、读写层忽略，不做破坏性表重建。
+   - 后端删除 `ReconciliationStore` 与 `reconciliation.ts`；SQLite `attempts` 表历史列 `released_at` / `released_by` 保留可空、读写层忽略，不做破坏性表重建（M1.4 Baseline Schema 重建时已按 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 彻底移除）。
    - 桌面端移除 `<Reconciliation />` 交互、侧栏「待核对」状态及收尾拦截；对重启中断的 `cancelled` Run 在时间线展示轻量中性提示，输入框立即可用并沿用原 Provider 会话。
 
 ## 真实备选对比

@@ -12,7 +12,7 @@
    - 首版通过 Host 配置文件启用，不在本期新增桌面端设置面板开关 UI（后续按独立 UI 切片接入并走签字闸门）。
 
 2. **续跑链留痕与幂等派发**
-   - SQLite `runs` 表（[schema.ts](../../apps/server/src/persistence/runtime/schema.ts)）新增可空外键列 `restart_continuation_of_run_id TEXT REFERENCES runs(id)`，`@workloom/contracts` 的 `Run` 类型同步暴露可选字段 `restartContinuationOfRunId`。
+   - SQLite `runs` 表（[schema.ts](../../apps/server/src/persistence/runtime/schema.ts)）新增可空外键列 `restart_continuation_of_run_id TEXT REFERENCES runs(id)`，`@workloom/contracts` 的 `Run` 类型同步暴露可选字段 `restartContinuationOfRunId`（后续经 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 升格并迁入输入驱动的 `thread_inputs` 统一续跑原语，保留默认关闭与 5 分钟 3 次熔断底线）。
    - 续跑命令复用 `command_receipts`，固定 `commandId = "restart-continuation:" + sourceRunId`，确保同一中断 Run 最多只派发一次续跑回合。
 
 3. **统一启动恢复链（不设停机前预写双轨）**
