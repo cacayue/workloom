@@ -13,7 +13,7 @@ export function ResizeHandle() {
   };
   return (
     <div
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A focusable splitter adjusts width; a native hr is not an interactive control.
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"

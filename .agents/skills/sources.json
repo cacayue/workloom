@@ -112,6 +112,10 @@
       {
         "from": "skills/engineering/code-review",
         "to": "quality-and-rigor/code-review"
+      },
+      {
+        "from": "skills/engineering/improve-codebase-architecture",
+        "to": "architecture-and-engineering/improve-codebase-architecture"
       }
     ]
   },
@@ -144,6 +148,10 @@
       {
         "from": "skills/poteto-mode",
         "to": "quality-and-rigor/poteto-mode"
+      },
+      {
+        "from": "skills/why",
+        "to": "architecture-and-engineering/why"
       }
     ]
   },

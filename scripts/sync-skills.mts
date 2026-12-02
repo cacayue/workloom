@@ -14,7 +14,7 @@ const themes = new Map(Object.entries({
   workloom: 7,
   'delivery-operations': 8,
   'thinking-and-planning': 12,
-  'architecture-and-engineering': 14,
+  'architecture-and-engineering': 16,
   'frontend-and-design': 6,
   'quality-and-rigor': 16,
   'skill-maintenance': 4,
@@ -141,9 +141,11 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         const destination = join(candidate, to)
         const entry = join(destination, 'SKILL.md')
         const name = read(entry).match(/^name:[ \t]*[^\r\n]+/m)?.[0]
+        const improve = to === 'architecture-and-engineering/improve-codebase-architecture'
         cpSync(origin, destination, {
           recursive: true,
           filter: (path) => {
+            if (improve && path !== origin && !['SKILL.md', 'HTML-REPORT.md'].includes(relative(origin, path))) return false
             if (['.git', '.github'].includes(basename(path)) || basename(path).endsWith('-adapter.md')) return false
             if (lstatSync(path).isSymbolicLink()) throw new Error(`Unexpected upstream symlink: ${path}`)
             return true
@@ -151,6 +153,7 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         })
         const upstream = read(entry)
         let adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
+        if (improve) adapted = adapted.replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, use the [read-only review workflow](../../thinking-and-planning/mattpocock-adapter.md#只读架构体检) in place of the upstream delegation, HTML and editing steps below.\n')
         if (to === 'thinking-and-planning/wayfinder') {
           adapted = adapted.replace(/^disable-model-invocation: true\r?\n/m, '')
             .replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, follow the [local adapter](../mattpocock-adapter.md#wayfinding-与-prototype-适配) before charting or resuming a map. Routing grants no authority to write or delegate.\n')
