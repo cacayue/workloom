@@ -145,10 +145,12 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 | M1.2 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer（隐藏未上线空间入口，聚焦对话）；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约)、[DESIGN.md](../../ui-design/DESIGN.md) | 工具时间轴留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
 | M1.3 | 对话核心硬化与实时交互闭环：可靠首发、实时回复、审批与项目导航 | [执行与恢复](02-runtime-and-providers.md) | 附件与流控留 M1.4 |
 | M1.4 | 对话输入跃升与流控：文件胶囊、两阶段附件、Steer 与 Queue、流内复制与回底 | [对话决策](../decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | 不包含多驱动 |
-| M1.5 | Pi 多驱动与工作台内建工具：用 Pi 完成回合，在统一对话工作台读回单行工具时间轴与底部终端/文件结果 | [02 多驱动](02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
-| M2.1 | 点亮领域知识库入口，在三栏面板读写文档，以中文检索找回正文并核对反链 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 画像与图谱留 M2.2 |
-| M2.2 | 查看带来源的项目画像，从 Graphify 关系定位源码 | [03 Bootstrap](03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[06 图谱接入验收](06-code-intelligence.md#接入验收) | 不引入向量检索 |
-| M3.1 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
+| M1.5 | Pi 多驱动、同线程往返切换与终态证据内核：同一线程同 checkout 内 Codex ↔ Pi 往返完成任务，两种驱动终态均产出可核验 `CandidateRef`/`EvidenceRef`，读回工具时间轴与底部终端/文件结果 | [02 多驱动与证据](02-runtime-and-providers.md#候选检查与证据契约)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
+| M2.1 | 点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 `knowledge-index.db`（FTS5 中文全文、显式术语别名、反链与文件监听）与 0 Token 最小载荷召回，建立 20–30 题检索基线 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 决定持久化、Lint、对账与回滚留 M2.2；画像与图谱留 M2.3 |
+| M2.2 | 在线记忆维护、对账与安全回滚：普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原话及普通 Thread 规则 Diff 与安全 Git 回滚 | [07 召回与对账](07-knowledge-memory.md#先筛选上下文再调用-agent)、[07 Diff 与回滚](07-knowledge-memory.md#变更观测规则-diff-与-git-回滚) | 画像与图谱留 M2.3；可控 Dream 留 M2.4 |
+| M2.3 | 查看带来源的项目画像与一键绑定，从 Graphify 关系定位源码并查看预期规则 vs 当前实现偏差 | [03 Bootstrap](03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[06 图谱接入验收](06-code-intelligence.md#接入验收) | 不引入向量检索 |
+| M2.4 | 可控离线整理试点（Controlled Dream）：显式开启后由手动或 Thread 收尾触发，按 checkout 幂等检查点消费终态 Run 与批注，输出晨报 Diff、回滚入口与可选 ADR 回填检查 | [07 可控离线整理](07-knowledge-memory.md#可控离线整理controlled-dream) | 独立验收，不反向阻断 M2.1–M2.3；夜间定时调度留 M3.1 |
+| M3.1 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收，并复用 Dream 路径接入夜间定时调度 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
 | M4.1 | 点亮顶部 `[对话 \| 画布]` 分屏与组件抽屉，从设计批注定位修改，以快照和浏览器证据完成人工验收 | [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界)、[03 验收视图](03-workbench-and-tools.md#测试与验收视图) | [04 多人协作](04-collaboration.md#个人--局域网)留在 M5 |
 
 | 里程碑 | 交付范围 | 独立验收与 Dogfooding | 本阶段不做 |

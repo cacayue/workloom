@@ -50,8 +50,8 @@
     },
     {
       "code": "M1.5",
-      "title": "Pi 多驱动与工作台内建工具",
-      "goal": "用 Pi 完成对话，在工作台查看终端与文件结果",
+      "title": "Pi 多驱动、往返切换与终态证据内核",
+      "goal": "同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果",
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
         "插件装配留 M3"
@@ -60,19 +60,33 @@
     },
     {
       "code": "M2.1",
-      "title": "领域知识库与中文检索反链",
-      "goal": "点亮领域知识库入口，在三栏面板读写文档，以中文检索找回正文并核对反链",
+      "title": "领域知识库与在线召回底座",
+      "goal": "点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 knowledge-index.db（FTS5 中文全文、显式术语别名锚点、反链与文件监听刷新）与 0 Token 最小载荷召回，建立 20–30 题真实检索基线",
       "archRef": "docs/architecture/07-knowledge-memory.md#索引双链与按需检索",
       "nonGoals": [
-        "画像与图谱留 M2.2",
+        "人类决定持久化、在线 Lint、对账与回滚留 M2.2",
+        "画像与图谱留 M2.3",
+        "可控离线整理（Dream）留 M2.4",
         "不做知识文档富文本往返"
       ],
       "horizonMode": "forward-looking"
     },
     {
       "code": "M2.2",
+      "title": "在线记忆维护、对账与安全回滚",
+      "goal": "普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原生原话，并在普通 Thread 与知识库复用规则 Diff 与安全 Git 原生回滚",
+      "archRef": "docs/architecture/07-knowledge-memory.md#先筛选上下文再调用-agent",
+      "nonGoals": [
+        "画像与图谱偏差视图留 M2.3",
+        "可控离线整理（Dream）留 M2.4",
+        "不引入文档保存审批状态机"
+      ],
+      "horizonMode": "forward-looking"
+    },
+    {
+      "code": "M2.3",
       "title": "项目画像与代码图谱感知",
-      "goal": "查看带来源的项目画像，从 Graphify 关系定位源码",
+      "goal": "查看带来源的项目画像与一键绑定，从 Graphify 关系定位源码并查看预期规则 vs 当前实现偏差",
       "archRef": "docs/architecture/06-code-intelligence.md#接入验收",
       "nonGoals": [
         "不引入向量检索",
@@ -81,9 +95,21 @@
       "horizonMode": "forward-looking"
     },
     {
+      "code": "M2.4",
+      "title": "可控离线整理试点（Controlled Dream）",
+      "goal": "显式开启后，由手动或 Thread 收尾（Settled）触发受限离线整理，按 checkout 幂等检查点消费终态 Run 与批注，输出晨报 Diff、回滚入口与可选 ADR 回填检查",
+      "archRef": "docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream",
+      "nonGoals": [
+        "独立验收，不反向阻断 M2.1 至 M2.3",
+        "夜间定时调度与研发验收卡联动留 M3.1",
+        "禁用通配删除与全库无人值守自动删改"
+      ],
+      "horizonMode": "forward-looking"
+    },
+    {
       "code": "M3.1",
       "title": "可选研发流与项目管理工作台",
-      "goal": "点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收",
+      "goal": "点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收，并复用 Dream 路径接入夜间定时调度",
       "archRef": "docs/architecture/05-project-management.md#目标清单与待我处理",
       "nonGoals": [
         "画布留 M4",
@@ -339,11 +365,11 @@
       "id": "m1.5-pi-driver",
       "milestone": "M1.5",
       "track": "foundation",
-      "title": "使用 Pi 对话",
-      "archRef": "docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线",
+      "title": "Pi 驱动、同线程往返切换与终态证据",
+      "archRef": "docs/architecture/02-runtime-and-providers.md#候选检查与证据契约",
       "issues": [],
       "lane": "L1",
-      "summary": "用 Pi 完成真实对话回合。",
+      "summary": "同一 Thread 同 checkout 支持 Codex ↔ Pi 往返切换并区分各自绑定与历史 Attempt；两种驱动终态均产出带来源与覆盖范围的 CandidateRef/EvidenceRef。",
       "maturity": "experimental"
     },
     {
@@ -462,7 +488,7 @@
       "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
       "issues": [],
       "lane": "L2",
-      "summary": "空项目常驻侧栏（彩色徽标、折叠态本地持久化、项目右键菜单与顶部接入入口）及顶栏项目面包屑；侧栏浮起选中态、单例共享悬停详情卡、悬停意图预取、收尾/归档底部可撤回提示（Undo）与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、筛选、复制、归档/删除），补齐 Composer 内联登记/新建 Worktree。",
+      "summary": "空项目常驻侧栏（彩色徽标、折叠态本地持久化、项目右键菜单与顶部接入入口）及顶栏项目面包屑；侧栏浮起选中态、单例共享悬停详情卡、悬停意图预取、收尾/归档底部可撤回提示（Undo）与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、筛选、复制、归档/删除；收尾回收空闲会话并保留历史决定与 Attempt 轻引用），补齐 Composer 内联登记/新建 Worktree。",
       "maturity": "experimental"
     },
     {
@@ -480,29 +506,51 @@
       "id": "m2.1-doc-panel",
       "milestone": "M2.1",
       "track": "flow",
-      "title": "知识库面板",
+      "title": "知识库三栏面板与工作区读写",
       "archRef": "docs/architecture/03-workbench-and-tools.md#文档编辑与索引面板",
       "issues": [],
       "lane": "L3",
-      "summary": "并排浏览目录、文档和引用关系。",
+      "summary": "并排浏览目录、文档源码/预览与出链反链；顶部标示 checkout、dirty 状态与索引新鲜度。",
       "maturity": "forward-looking"
     },
     {
       "id": "m2.1-fts5-backlinks",
       "milestone": "M2.1",
       "track": "foundation",
-      "title": "中文检索与反链",
+      "title": "双库中文检索、反链与 0 Token 最小载荷召回",
       "archRef": "docs/architecture/07-knowledge-memory.md#索引双链与按需检索",
       "issues": [
         6
       ],
       "lane": "L3",
-      "summary": "用中文查找正文并追溯引用。",
+      "summary": "按 checkout 维护 knowledge-index.db（FTS5 中文全文、显式术语别名锚点、反链、文件监听与损坏自愈），提供 0 Token 权限过滤与最小命中载荷召回并建立 20–30 题检索基线。",
       "maturity": "forward-looking"
     },
     {
-      "id": "m2.2-project-bootstrap",
+      "id": "m2.2-decisions-and-reconcile",
       "milestone": "M2.2",
+      "track": "foundation",
+      "title": "决定持久化、原位维护与原文/原话对账",
+      "archRef": "docs/architecture/07-knowledge-memory.md#先筛选上下文再调用-agent",
+      "issues": [],
+      "lane": "L3",
+      "summary": "普通对话持久化人类业务决定（重建索引不损主库）；支持两级正文原位维护、原文/Git 对账与按 Attempt 回查原生原话（缺失诚实标缺口）。",
+      "maturity": "forward-looking"
+    },
+    {
+      "id": "m2.2-lint-diff-rollback",
+      "milestone": "M2.2",
+      "track": "flow",
+      "title": "在线 0 Token Lint、规则 Diff 与安全 Git 回滚",
+      "archRef": "docs/architecture/07-knowledge-memory.md#变更观测规则-diff-与-git-回滚",
+      "issues": [],
+      "lane": "L3",
+      "summary": "索引刷新时执行在线 0 Token Lint（断链、孤页、显式超 2 跳与带期限超期）；普通 Thread 与知识库复用规则变更 Diff 与安全 Git 原生回滚入口。",
+      "maturity": "forward-looking"
+    },
+    {
+      "id": "m2.3-project-bootstrap",
+      "milestone": "M2.3",
       "track": "flow",
       "title": "识别并启动项目",
       "archRef": "docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap",
@@ -512,8 +560,8 @@
       "maturity": "forward-looking"
     },
     {
-      "id": "m2.2-run-adoption",
-      "milestone": "M2.2",
+      "id": "m2.3-run-adoption",
+      "milestone": "M2.3",
       "track": "foundation",
       "title": "任务采用记录",
       "archRef": "docs/architecture/02-runtime-and-providers.md#本次任务采用记录",
@@ -523,16 +571,27 @@
       "maturity": "forward-looking"
     },
     {
-      "id": "m2.2-graphify-intel",
-      "milestone": "M2.2",
+      "id": "m2.3-graphify-intel",
+      "milestone": "M2.3",
       "track": "foundation",
-      "title": "代码关系导航",
+      "title": "代码关系导航与规则偏差并列视图",
       "archRef": "docs/architecture/06-code-intelligence.md#接入验收",
       "issues": [
         8
       ],
       "lane": "L3",
-      "summary": "沿代码关系定位相关源码。",
+      "summary": "沿代码关系定位相关源码，并在知识页并列展示预期规则与当前实现偏差。",
+      "maturity": "forward-looking"
+    },
+    {
+      "id": "m2.4-controlled-dream",
+      "milestone": "M2.4",
+      "track": "flow",
+      "title": "可控离线整理试点与晨报复核",
+      "archRef": "docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream",
+      "issues": [],
+      "lane": "L3",
+      "summary": "显式开启后由手动或 Thread 收尾触发；Host 维护按 checkout 的幂等检查点消费终态 Run 与批注，禁通配删、限改页额，输出晨报 Diff、回滚入口与可选 ADR 回填检查。",
       "maturity": "forward-looking"
     },
     {
