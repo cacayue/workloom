@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#171 统一仓库自维护工具与脚本为 TypeScript（.mts）实施计划](archive/2026-12-01-issue-171-unify-scripts-ts/PLAN.md)
 - [#178 建立长期架构维护机制：现行决策表、核心模块说明、开发前复用检查与领域扫描](archive/2026-12-01-issue-178-architecture-maintenance/PLAN.md)
 - [#165 研发期本地可插拔 0.8B 决策路由服务与 Skill 增强子计划](archive/2026-12-01-issue-165-local-decision-router/PLAN.md)
 - [#150 线程断线重连与切换隔离回放](archive/2026-11-30-issue-150-thread-stream-replay/PLAN.md)

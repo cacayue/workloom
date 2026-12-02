@@ -1,15 +1,15 @@
 ---
 type: dev-plan
 created_at: 2026-12-01
-updated_at: 2026-12-01
+updated_at: 2026-12-02
 task_type: 工具链重构
-status: active
+status: archived
 issue: 171
 milestone: Governance
 track: foundation
-code_status: in-progress
+code_status: merged
 verify_status: pending
-prs: []
+prs: [175]
 ---
 # 统一仓库自维护工具与脚本为 TypeScript（`.mts`）实施计划
 
