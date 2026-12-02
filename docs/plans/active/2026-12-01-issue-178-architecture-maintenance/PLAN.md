@@ -22,6 +22,7 @@ updated_at: 2026-12-02
 - [分析：源码耦合、门禁盲区与技能盘点](analysis.md)
 - [方案：五项维护取舍与零测试验收边界](options.md)
 - [设计：三道防线、规则落点与切片 3A/3B 规范](design.md)
+- [体检报告：服务端跨域只读审查（切片 3B）](runtime-audit-report.md)
 
 ## 实施步骤
 
@@ -42,4 +43,4 @@ updated_at: 2026-12-02
 - [run-executor.test.ts](../../../../apps/server/src/runtime/__tests__/run-executor.test.ts)：调用 `executor.interrupt`，未直接走生产 `host.cancelRun`。
 - [runtime-store.test.ts](../../../../apps/server/src/persistence/runtime/__tests__/runtime-store.test.ts) 与 [execution-store.test.ts](../../../../apps/server/src/persistence/runtime/__tests__/execution-store.test.ts)：提供重复受理与重启读回证据入口。
 
-待确认：切片 0.5 与切片 1 的开工授权；是否一并接入 `pstack::reflect`；附加 worktree 清理责任与 `#160` 归属（清理不在本计划授权内）。
+待确认：`#179` PR 人工审阅与合入授权；3B 体检报告产出的 4 项后续独立决策（优先：projects 是否需主体授权）；是否一并接入 `pstack::reflect`；附加 worktree 清理责任与 `#160` 归属（清理不在本计划授权内）。
