@@ -11,20 +11,34 @@ import { resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
+const MAX_CONTINUATION_CHAIN = 3;
+const CONTINUATION_LOOP_WINDOW_MS = 5 * 60_000;
+const CONTINUE_PROMPT = "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
+
 type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["authorizeThreadAccess"];
 
 type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise<string>;
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory) {
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false) {
   return Effect.gen(function* () {
     const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
     const workspace = createWorkspace(workspaceStore);
     const now = () => new Date().toISOString();
-    yield* Effect.try(() => store.recoverPreviousProcess(now()));
+    const at = now();
+    const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
+    const wake = yield* Queue.dropping<void>(1);
+    if (continueThreadsAfterRestart) {
+      const cutoff = new Date(Date.parse(at) - CONTINUATION_LOOP_WINDOW_MS).toISOString();
+      for (const source of candidates) {
+        const result = yield* Effect.try(() => store.enqueueRestart(source, CONTINUE_PROMPT, cutoff, MAX_CONTINUATION_CHAIN));
+        if (result === "queued") Queue.offerUnsafe(wake, undefined);
+        if (result === "limited") yield* Effect.logWarning("Restart continuation limit reached", { threadId: source.threadId, runId: source.runId });
+      }
+    }
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
-    yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
+    if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub })),
       executor => Effect.orDie(executor.closeAll),
@@ -33,7 +47,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       return live ?? readHistory(binding, threadId, signal);
     }, executor.listPendingRequests);
-    const wake = yield* Queue.dropping<void>(1);
     let accepting = true;
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -144,6 +157,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart));
 }

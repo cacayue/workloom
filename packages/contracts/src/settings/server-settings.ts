@@ -24,6 +24,7 @@ export interface SecretProviderConfig {
 }
 
 export interface ServerSettings {
+  readonly continueThreadsAfterRestart: boolean;
   readonly worktreesDirectory: string;
   readonly defaultModelSelection: ModelSelection | null;
   readonly defaultRuntimeMode: RuntimeMode;

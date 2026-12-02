@@ -292,6 +292,9 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         if (index < 0) messages.push(item);
         else messages[index] = item;
       }
+      const sourceRunId = run.restartContinuationOfRunId;
+      const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
+      const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
       const firstReply = messages.findIndex(message => message.role === "assistant");
       const split = firstReply < 0 ? messages.length : firstReply;
       const order = new Map<string, number>();
@@ -330,8 +333,18 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       }
       return <Fragment key={run.id}>
         <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
+        {sourceRunId !== undefined && <Collapsible.Root>
+          <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
+            {t("hostRestartAutoResumed")}
+            <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          </Collapsible.Trigger>
+          <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline pl-3 text-xs text-secondary">
+            <p>{t("restartSourceRun")} <code className="break-all">{sourceRunId}</code></p>
+            {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
+          </Collapsible.Panel>
+        </Collapsible.Root>}
         {messages.slice(0, split).map(m => renderMessage(m))}
-        {pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
+        {sourceRunId === undefined && pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
         {content}
       </Fragment>;

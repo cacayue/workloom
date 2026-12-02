@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `restart_continuation_of_run_id` text REFERENCES runs(id);

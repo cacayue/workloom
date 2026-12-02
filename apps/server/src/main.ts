@@ -38,7 +38,7 @@ const program = Effect.scoped(
     const stateDbLayer = makeHostStateDbLayer(join(providerHost.paths.stateDir, "host-state.db"));
     const runtimeHostLayer = makeRuntimeHostLayer(scope => {
       if (scope !== "local") throw new Error("非法本地主体");
-    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected)).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
     return yield* Layer.launch(HttpTransportLive.pipe(
       Layer.provide(runtimeHostLayer),
