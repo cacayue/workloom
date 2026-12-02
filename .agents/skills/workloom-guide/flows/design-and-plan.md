@@ -3,8 +3,6 @@
 > 本剧本供 [workloom-guide](../SKILL.md) 按需加载。选中目标 Skill 后，**必须先读取其 `SKILL.md` 原文再执行**。
 > 使用所有 `mattpocock::*` 技能前先读 [Matt Pocock Workloom 适配](../../thinking-and-planning/mattpocock-adapter.md)。
 
----
-
 ## 流 1：方案设计（摸底 → 头脑风暴 → 骨架完善 → 细节定稿）
 
 ### 1.1 现状摸底（上下文清楚时可直接跳过）
@@ -35,11 +33,11 @@
 **原型验证（按需）**：追问仍无法区分方案（如状态机手感、UI 交互形态）时，只选一个待决问题，可调用 [mattpocock::prototype](../../thinking-and-planning/prototype/SKILL.md) 制作最小丢弃型原型验证，优先运行已有入口。需新建原型文件时，先核对 Issue 覆盖范围与写入授权，不自动推送丢弃分支。把证据和取舍带回设计讨论，获授权后再更新原设计。原型证据不计作生产验收。
 
 ### 1.3 骨架完善（类型、模块边界、数据与界面形状）
+- 涉及旧路径退役、重复归属、回退清理或持久化边界时，先运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard` 做只读分级。读卡不授予破坏性操作权限。
 - **二选一，不叠跑**：定类型与签名选 [pstack::architect](../../architecture-and-engineering/architect/SKILL.md)；分析深模块与接缝选 [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)。
 - **正交叠加（按需 0~2 个）**：
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
   - REST 接口 / 数据迁移 → [ecc::api-design](../../architecture-and-engineering/api-design/SKILL.md) / [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md)
-  - 旧路径退役 / 重复归属收口 / 回退清理 / 持久化边界 → 先运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard`（仅作只读识别与分级，不授予破坏性执行权限）
   - 视觉方向未定 → 按 [ADR 0005](../../../../docs/decisions/0005-code-as-canvas.md) 用一次性草图区分方案，不作为签字稿。
   - 架构/状态机/数据流图解 → [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
 
@@ -60,8 +58,6 @@
 
 流 1 交付业务规格与状态矩阵，说明每个状态的入口、可用操作与预期结果。新页面、新面板、复杂弹窗或布局重构由 [workloom-ui-design](../../workloom/workloom-ui-design/SKILL.md) 生成同构 TSX 与页面 Story。等人类在离线包或 Storybook 审查签字后，再由 [流 3 · Dev](execute-and-review.md) 接线。仅改既有文案、间距且不改变结构、交互或状态时，可跳过 UI 直接进 Dev。
 
----
-
 ## 流 2：计划拆分与可视化（拆票 → 依赖图 → 上下文切换）
 
 ### 阻塞决策清单与跨会话探索（Wayfinder）
@@ -80,7 +76,7 @@
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；
   - 取得建单授权后，经 [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md) 与 [gh](../../delivery-operations/gh/SKILL.md) 建单/挂父子关系；
-  - 切片涉及删旧路径、schema/迁移或持久化清理时，按 `retirement-and-fallback-boundaries` 标明 5 类分级与撤旧条件；读卡只授权规划分析，不授予破坏性执行权限；
+  - 切片涉及删旧路径、schema/迁移或持久化清理时，运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard`，逐项注明所属类别和撤旧条件；此步仅作规划；
   - 获计划写入授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 落盘，不与 Issue 维护两套状态。
 
 ### 2.2 呈现可视化（推荐同轮叠加或紧接执行）
