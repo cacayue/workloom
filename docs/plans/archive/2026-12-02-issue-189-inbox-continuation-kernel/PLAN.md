@@ -3,12 +3,12 @@ type: dev-plan
 issue: 189
 milestone: M1.4
 track: foundation
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending-e2e
-prs: []
+prs: [195]
 created_at: 2026-12-02
-updated_at: 2026-12-03
+updated_at: 2026-12-02
 ---
 
 # M1.4 输入信箱、统一续跑原语与因果时间线底座

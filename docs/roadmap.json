@@ -387,11 +387,17 @@
       "milestone": "M1.4",
       "track": "foundation",
       "title": "输入信箱、统一续跑与因果时间线",
-      "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
-      "issues": [],
+      "archRef": "docs/decisions/0018-inbox-continuation-and-causal-timeline-kernel.md",
+      "issues": [
+        189,
+        191,
+        192,
+        193,
+        194
+      ],
       "lane": "L1",
       "summary": "清理旧测试 DB，拆分待发输入信箱（thread_inputs）与单车道 Run（含 queue_state 挂起与出队二次校验），统一 continuation 续跑原语并升级因果时间线账本。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m1.4-single-stream-sync",
