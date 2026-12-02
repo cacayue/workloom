@@ -24,6 +24,8 @@ PLAN.md 的机器字段全部必填：
 
 ## 当前计划
 
+- [#178 建立长期架构维护机制：现行决策表、核心模块说明、开发前复用检查与领域扫描](active/2026-12-01-issue-178-architecture-maintenance/PLAN.md)
+
 ## 已归档计划
 
 - [#165 研发期本地可插拔 0.8B 决策路由服务与 Skill 增强子计划](archive/2026-12-01-issue-165-local-decision-router/PLAN.md)
