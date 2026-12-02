@@ -60,4 +60,4 @@ SQLite 与单 Host 降低首版运维量，但不是多 Host 高可用方案。
 
 [架构总览](../architecture/README.md)维护结构。
 各专题维护接口与数据约束。
-[文档落地计划](../work-items/issue-4/plan.md)维护本次实施步骤。
+[文档落地计划](../plans/archive/legacy-work-items/issue-4/plan.md)维护本次实施步骤。

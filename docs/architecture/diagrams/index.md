@@ -69,7 +69,7 @@ Markdown 保存当前正文，Git 保存提交历史。
 
 [架构 HTML](stack.html) · [深色 PNG](stack-dark.png) · [可编辑源](stack-draft.html) · [架构总览](../README.md)
 
-[源文件与更新方法](README.md) · [本轮验证](../../work-items/issue-23/verification.md) · [原图验证](../../work-items/issue-4/verification.md)
+[源文件与更新方法](README.md) · [本轮验证](../../plans/archive/legacy-work-items/issue-23/verification.md) · [原图验证](../../plans/archive/legacy-work-items/issue-4/verification.md)
 
 ```html
 <style>

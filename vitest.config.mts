@@ -10,7 +10,7 @@ export default defineConfig({
         test: {
           name: "scripts",
           environment: "node",
-          include: ["scripts/__tests__/**/*.test.mjs"],
+          include: ["scripts/__tests__/**/*.test.mts"],
           passWithNoTests: false,
         },
       },

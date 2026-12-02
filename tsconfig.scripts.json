@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "nodenext",
+    "target": "es2023",
+    "types": [
+      "node"
+    ],
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": [
+    "scripts/**/*.mts"
+  ]
+}

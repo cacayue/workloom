@@ -12,6 +12,7 @@ interface Options {
   settings?: boolean;
   providers?: readonly ServerProvider[];
   history?: boolean;
+  restartContinuation?: boolean;
   loadingProviders?: boolean;
   attempts?: readonly (readonly Attempt[])[];
   fault?: { path: string; kind: Fault };
@@ -154,19 +155,20 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     const thread = rows.find(item => path === "/api/threads/" + item.id);
     if (method === "GET" && thread) {
       const running = thread.id === activeId;
-      const extended = options.history && thread.id === row.id;
-      const run = { id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...(extended && { firstContext: context("gpt-5.4") }) };
+      const resumed = options.restartContinuation && thread.id === row.id;
+      const extended = (resumed || options.history) && thread.id === row.id;
+      const run = { ...(resumed && { restartContinuationOfRunId: "run-1" }), id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...(extended && { firstContext: context("gpt-5.4") }) };
       const steps = options.attempts ?? [];
       const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, block: running ? busy : thread.block }, throughSeq: 2,
         pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
-        runs: [...(extended ? [{ id: "run-1", threadId: thread.id, status: "succeeded" as const, createdAt: earlier, startedAt: earlier, finishedAt: earlier, result: null, firstContext: context("gpt-5.3") }] : []),
+        runs: [...(extended ? [{ id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed ? "gpt-5.4" : "gpt-5.3") }] : []),
           ...(failed && thread.id === row.id ? [{ ...run, status: "failed" as const, finishedAt: at, error: { code: "Provider:Unavailable", message: storyRunError } }]
             : running ? [{ ...run, status: "running" as const }] : [])],
         history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId, capturedAt: at,
           title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages: thread.id === row.id ? [
             { providerTurnId: "turn-1", messageId: "u1", role: "user", text: "部分退款的金额如何校验？" },
             { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```" },
-            { providerTurnId: "turn-2", messageId: "u2", role: "user", text: "请对照入账凭证复核这条规则。" },
+            { providerTurnId: "turn-2", messageId: "u2", role: "user", text: resumed ? "Continue where you left off. Check the previous action before repeating it." : "请对照入账凭证复核这条规则。" },
           ] : [] } }] };
       return json(threadsContract.snapshot["~orpc"].outputSchema, snapshot);
     }

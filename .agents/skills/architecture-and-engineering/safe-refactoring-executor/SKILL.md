@@ -22,7 +22,7 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Outputs
 
-- For Workloom, save the stepwise plan with checkpoints using the [development plan directory and format](../../../../docs/dev-plan/README.md). Return the repository link to the executor.
+- For Workloom, save the stepwise plan with checkpoints using the [development plan directory and format](../../../../docs/plans/README.md). Return the repository link to the executor.
 - Test and verification points after each step
 - Manual rollback strategy and stop conditions; the bundled scripts do not auto-revert code for you
 
@@ -46,10 +46,10 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Bundled Scripts
 
-- Use `scripts/parse-refactoring-goal.py` to turn a natural-language refactoring goal into a structured micro-step plan.
-- Use `scripts/execute-step.py` to run explicitly declared argv-style step commands with fail-closed safety checks; only approved entrypoints, approved targets, and repo-local helper artifacts (`--step-file`, `--output`) are accepted, and refusals are written as structured JSON when the output path itself is valid.
-- Use `scripts/run-tests.py` to run argv-style verification commands from approved developer entrypoints only: readonly `git` checks with repo-local scope, repo-local `dotnet build/test/format`, approved package-manager scripts with repo-local directory overrides, approved bundled Python entrypoints or modules plus repo-local path arguments, and repo-local helper artifacts (`--output-json`, `--output-log`).
-- Use `scripts/safe-refactor.py` to orchestrate baseline tests, optional step execution, post-step verification, and a final Markdown report; it rejects repo-local path escapes for plan/state/report artifacts, and failed steps still require manual restoration to the last known good state.
+- Use `node scripts/parse-refactoring-goal.mts` to turn a natural-language refactoring goal into a structured micro-step plan.
+- Use `node scripts/execute-step.mts` to run explicitly declared argv-style step commands with fail-closed safety checks; only approved entrypoints, approved targets, and repo-local helper artifacts (`--step-file`, `--output`) are accepted, and refusals are written as structured JSON when the output path itself is valid.
+- Use `node scripts/run-tests.mts` to run argv-style verification commands from approved developer entrypoints only: readonly `git` checks with repo-local scope, repo-local `dotnet build/test/format`, approved package-manager scripts with repo-local directory overrides, legacy allowlisted Python script paths or approved Python modules plus repo-local path arguments, and repo-local helper artifacts (`--output-json`, `--output-log`).
+- Use `node scripts/safe-refactor.mts` to orchestrate baseline tests, optional step execution, post-step verification, and a final Markdown report; it rejects repo-local path escapes for plan/state/report artifacts, and failed steps still require manual restoration to the last known good state.
 
 ## Follow-ups
 

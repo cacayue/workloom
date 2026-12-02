@@ -1,7 +1,7 @@
 # ADR 0013：对标 T3 重启恢复、进程清场并废除 needsReconciliation 与人工解除
 
 日期：2026-12-01。所属任务：[Issue #151](https://github.com/cacayue/workloom/issues/151)（垂直切片：[S1 #152](https://github.com/cacayue/workloom/issues/152) · [S2 #153](https://github.com/cacayue/workloom/issues/153) · [S3 #154](https://github.com/cacayue/workloom/issues/154)）。
-状态：已接受并已合入（[PR #155](https://github.com/cacayue/workloom/pull/155) 合入 `milestone/m1.3`，详见[实施计划](../dev-plan/archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)）。
+状态：已接受并已合入（[PR #155](https://github.com/cacayue/workloom/pull/155) 合入 `milestone/m1.3`，详见[实施计划](../plans/archive/2026-11-30-issue-151-t3-restart-recovery/PLAN.md)）。
 
 本决定**修订（Amends）**[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)、[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md) 与 [ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md) 中关于 `needsReconciliation` 阻塞态、人工确认解除（`confirmRelease` / `release`）及重启兜底的条款，并同步反映于 [运行核心与可选研发流程](../architecture/02-runtime-and-providers.md)。Host 对运行身份、权限裁决和原生历史回读的所有权不变。
 

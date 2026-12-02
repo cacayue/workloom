@@ -26,7 +26,7 @@
     {
       "code": "M1.3",
       "title": "对话核心硬化与实时交互闭环",
-      "goal": "在项目间切换对话，实时查看回复、审批请求和工具执行结果",
+      "goal": "在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾",
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
         "输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口",
@@ -297,6 +297,39 @@
       ],
       "lane": "L1",
       "summary": "切换思考强度，在时间线内回答结构化问题。",
+      "maturity": "beta"
+    },
+    {
+      "id": "m1.3-restart-recovery",
+      "milestone": "M1.3",
+      "track": "foundation",
+      "title": "无锁重启恢复与进程清场",
+      "archRef": "docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md",
+      "issues": [
+        151,
+        152,
+        153,
+        154,
+        181,
+        182,
+        183
+      ],
+      "lane": "L1",
+      "summary": "启动屏障自动清场遗留进程，废除待核对硬锁，重启后立即可续聊。",
+      "maturity": "beta"
+    },
+    {
+      "id": "m1.3-workbench-i18n",
+      "milestone": "M1.3",
+      "track": "flow",
+      "title": "工作台双语切换",
+      "archRef": "docs/decisions/0016-desktop-bilingual-i18n-architecture.md",
+      "issues": [
+        149,
+        156
+      ],
+      "lane": "L2",
+      "summary": "无刷新热切简体中文与英语，不丢失活跃会话、草稿与焦点。",
       "maturity": "beta"
     },
     {
@@ -639,6 +672,66 @@
       "archRef": "docs/handbook/workflows/issue-driven-development.md",
       "issues": [
         114
+      ]
+    },
+    {
+      "id": "gov-a11y",
+      "title": "桌面无障碍（WCAG AA）治理与四层门禁",
+      "archRef": "docs/handbook/standards/engineering-and-writing.md",
+      "issues": [
+        91,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109
+      ]
+    },
+    {
+      "id": "gov-anti-slop",
+      "title": "反 AI Slop 体检、Knip 阻断门禁与运行时稳健性治理",
+      "archRef": "docs/plans/archive/legacy-work-items/issue-90/proposal.md",
+      "issues": [
+        90,
+        102,
+        117,
+        118,
+        119,
+        120,
+        121
+      ]
+    },
+    {
+      "id": "gov-ui-engineering",
+      "title": "可执行设计契约、离线同构 Storybook、逻辑预审剧本与 ui:inspect",
+      "archRef": "docs/decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md",
+      "issues": [
+        126,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148
+      ]
+    },
+    {
+      "id": "gov-testing-architecture",
+      "title": "测试与验证架构定型（Desktop 4A 单一观测入口与后端 4B 确定性边界）",
+      "archRef": "docs/decisions/0012-desktop-verification-without-test-suite.md",
+      "issues": [
+        150,
+        161
+      ]
+    },
+    {
+      "id": "gov-decision-router",
+      "title": "研发期本地可插拔 0.8B 决策路由服务与技能路由增强",
+      "archRef": ".agents/servers/decision-router/README.md",
+      "issues": [
+        140,
+        165
       ]
     }
   ]

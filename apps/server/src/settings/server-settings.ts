@@ -36,6 +36,7 @@ const DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL = 30_000;
 const DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL = 5 * 60_000;
 
 const DEFAULT_SERVER_SETTINGS = {
+  continueThreadsAfterRestart: false,
   worktreesDirectory: "",
   defaultModelSelection: null,
   defaultRuntimeMode: DEFAULT_RUNTIME_MODE,
@@ -118,6 +119,7 @@ const secretProvider = Schema.Struct({
 
 const intervalMillis = Schema.Int.check(Schema.isGreaterThan(0));
 const settingsFile = Schema.Struct({
+  continueThreadsAfterRestart: Schema.optionalKey(Schema.Boolean),
   worktreesDirectory: Schema.optionalKey(trimmedString),
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(modelSelection)),
   defaultRuntimeMode: Schema.optionalKey(Schema.Literals(RUNTIME_MODES)),

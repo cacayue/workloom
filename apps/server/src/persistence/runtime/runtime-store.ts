@@ -11,6 +11,15 @@ import { readWorkspaceBinding } from "./workspace-store.ts";
 import { readThreadSendBlock, threadSummary } from "./thread-read-store.ts";
 import { commandReceipts, outboxDispatches, runs, threads } from "./schema.ts";
 
+export function queueRun(db: SqliteDb, { scope, commandId, threadId, prompt }: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt">, firstContext: FirstExecutionContext, payloadHash: string, at: string, restartContinuationOfRunId?: string) {
+  const run = { ...(restartContinuationOfRunId !== undefined && { restartContinuationOfRunId }), id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
+  const receipt = { scope, commandId, threadId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
+  db.insert(runs).values({ restartContinuationOfRunId: restartContinuationOfRunId ?? null, id: run.id, status: run.status, threadId, firstContextJson: firstContext, createdAt: at }).run();
+  db.insert(commandReceipts).values({ scope, commandId, threadId, runId: run.id, payloadHash, createdAt: at }).run();
+  db.insert(outboxDispatches).values({ runId: run.id, prompt, status: "pending", createdAt: at, updatedAt: at }).run();
+  return { run, receipt };
+}
+
 export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   const lookup: SendCommandStore["lookup"] = ({ scope, commandId }) => {
     const row = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
@@ -27,14 +36,6 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
     if (!row) throw new RuntimeError("Thread:NotFound");
     return { ...result, thread: threadSummary(db, row) };
   };
-  function queue({ scope, commandId, threadId, prompt }: SendCommandInput, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
-    const run = { id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
-    const receipt = { scope, commandId, threadId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
-    db.insert(runs).values({ id: run.id, status: run.status, threadId, firstContextJson: firstContext, createdAt: at }).run();
-    db.insert(commandReceipts).values({ scope, commandId, threadId, runId: run.id, payloadHash, createdAt: at }).run();
-    db.insert(outboxDispatches).values({ runId: run.id, prompt, status: "pending", createdAt: at, updatedAt: at }).run();
-    return { run, receipt };
-  }
   return {
     lookup,
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
@@ -47,7 +48,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
 
       const row = { id: threadId, ...binding, title: deriveThreadTitle(prompt), settledAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
-      const { run, receipt } = queue(command, firstContext, payloadFingerprint, at);
+      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
@@ -68,7 +69,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       }
 
-      const { run, receipt } = queue(command, firstContext, payloadFingerprint, at);
+      const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       const updated = db.update(threads).set({ settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
       if (thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);

@@ -59,21 +59,30 @@ Track B 即使只有一个线程，流 1 的 ADR、计划落盘和流 3 的编�
 4. 宿主管理工作区时，使用宿主入口。不要另建未绑定到宿主的 checkout。
 5. 使用仓库内目录时，先确认目标路径已被忽略。不要为创建 worktree 顺手修改忽略规则。
 
-Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `PROGRESS.md`、`docs/dev-plan/README.md`，不启动占用主仓端口的 `pnpm dev`。
+Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `PROGRESS.md`、`docs/plans/README.md`，不启动占用主仓端口的 `pnpm dev`。
 
 ## 按复杂度实施
 
-有界修复使用 Issue 和简短验证记录。复杂任务在 docs/work-items/issue-N 维护 proposal.md，按需补 review.md、verification.md。开发实施计划按[计划目录与格式](../../dev-plan/README.md)落盘，由任务材料引用。
+讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
 
 计划记录输入版本、范围、调用方、配置、实施步骤、验证和恢复条件。Issue 正文维护当前状态，仓内计划不建立另一套任务状态。
 
 重构先确定行为不变量，执行前后同组检查。业务调整先确认规则差异、边界、历史数据与验收，再同步实现、接口、UI、[已授权的测试](../standards/engineering-and-writing.md#测试编写边界)和必要迁移。目标已接受与实现已验证分别记录。
 
+### 开发前四项检查
+
+普通切片在 Issue 中审阅；有计划包时链接计划里的答案，不重复填写。
+
+1. **归属**：跨模块或共享规则写出归属目录、唯一入口和直接调用方。
+2. **实现选择**：从复用、扩展、外部适配、自建中选一项并说明理由。采用外部工具须说明版本兼容、故障可诊断性和退出成本。
+3. **多阶段状态**：只有阶段互斥且存在非法转换风险时，才列判别字段、允许和拒绝的转换。
+4. **旧入口退役**：替换旧实现时列已迁调用方、暂留调用方、撤旧责任人和删除判据。
+
 ## 提交与回写
 
 完成可解释、可检查的语义变更即 commit。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
 
-授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。
 
 commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
 

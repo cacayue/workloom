@@ -9,4 +9,4 @@
 - **有效处理**：
   1. **委派前**：UI 子任务 Prompt 只给目标、参考图与必读规范入口（`workloom-frontend` + `DESIGN.md §6.5`），避免拍脑袋指定未经视觉推演的图标叠加细节。
   2. **交付前**：主代理接收子代理结果后，必须快扫核心 TSX/CSS diff（重点查原语误用、CSS 优先级覆盖、硬描边与主题变量），再向用户汇报；若未看真实画面，显式标注「未做视觉核对」。
-- **验证**：已在 `button.tsx` 降权 `[&_svg:not([class*='size-'])]:size-4`，在 `scripts/check-repo-conventions.mjs` 增加 C13 拦截 `[&_svg]:size-auto`，并沉淀 `desktop-ui-primitives-and-overrides` 指引卡。
+- **验证**：已在 `button.tsx` 降权 `[&_svg:not([class*='size-'])]:size-4`，在 `scripts/check-repo-conventions.mts` 增加 C13 拦截 `[&_svg]:size-auto`，并沉淀 `desktop-ui-primitives-and-overrides` 指引卡。

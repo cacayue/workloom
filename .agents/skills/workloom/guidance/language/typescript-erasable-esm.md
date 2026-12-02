@@ -2,19 +2,19 @@
 id: typescript-erasable-esm
 domain: language
 baseline: Workloom / Node 24 / TypeScript 6
-triggers: typescript esm 枚举 类型 导入
-enforced_by: C6 consistent-type-imports
+triggers: typescript esm 枚举 类型 导入 scripts mts
+enforced_by: C6 C20 consistent-type-imports
 ---
 
 # 运行原生 TypeScript 时只用可擦除语法
 
 ## ❌ 禁止
 
-不要让类型导入产生运行时模块依赖。
+不要让类型导入产生运行时模块依赖。不要在根 `scripts/`（含 `scripts/__tests__/`）新增或保留 `.mjs` / `.js` / `.cjs` / `.py` 脚本。
 
 ## ✅ 现代做法
 
-类型专用引用使用 import type，值使用普通导入。
+类型专用引用使用 import type，值使用普通导入。仓库自维护工具与技能脚本统一使用 Node 24 原生 `.mts`（零额外加载器、遵循 `tsconfig.base.json` 的 `erasableSyntaxOnly`），并通过 `tsconfig.scripts.json` 接受 `typecheck:scripts` 校验。
 
 示例：
 
@@ -24,7 +24,7 @@ import type { ProviderDriverKind } from "@workloom/contracts";
 
 ## 例外边界
 
-需要值的 Schema 解码器不能改为类型导入。
+需要值的 Schema 解码器不能改为类型导入。非 TS 脚本仅限三类例外：强依赖 Python/ML 运行时的研发服务（`.agents/servers/decision-router`）、`.agents/skills/sources.json` 外部上游同步技能，以及极薄平台原生入口外壳（`.githooks/*`、`.sh` / `.ps1` 包装）。
 
 ## A→B→C 验证与字典指针
 

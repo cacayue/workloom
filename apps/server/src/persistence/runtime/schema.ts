@@ -1,6 +1,6 @@
 import { TIMELINE_ITEM_KINDS, type FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),
@@ -46,6 +46,7 @@ export const threadProviderBindings = sqliteTable("thread_provider_bindings", {
 ]);
 
 export const runs = sqliteTable("runs", {
+  restartContinuationOfRunId: text("restart_continuation_of_run_id").references((): AnySQLiteColumn => runs.id),
   id: text("id").notNull().primaryKey(),
   threadId: text("thread_id").notNull().references(() => threads.id),
   status: text("status", { enum: ["queued", "running", "succeeded", "failed", "cancelled"] }).notNull(),

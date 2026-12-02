@@ -1,7 +1,7 @@
 # ADR 0014：线程延迟持久化、草稿复用、收尾时间戳与通用对话目录隔离
 
 日期：2026-12-01。所属任务：[Issue #62](https://github.com/cacayue/workloom/issues/62)（[PR #66](https://github.com/cacayue/workloom/pull/66)）· [Issue #63](https://github.com/cacayue/workloom/issues/63)（[PR #69](https://github.com/cacayue/workloom/pull/69)）。
-状态：已接受并已合入（均已合入 `milestone/m1.3` 并验收归档，见 [#62 计划](../dev-plan/archive/2026-11-29-issue-62-thread-settle/PLAN.md) 与 [#63 计划](../dev-plan/archive/2026-11-29-issue-63-draft-thread-launch/PLAN.md)）。
+状态：已接受并已合入（均已合入 `milestone/m1.3` 并验收归档，见 [#62 计划](../plans/archive/2026-11-29-issue-62-thread-settle/PLAN.md) 与 [#63 计划](../plans/archive/2026-11-29-issue-63-draft-thread-launch/PLAN.md)）。
 
 本决定**修订（Amends）**[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md) 与 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 中关于线程表状态列、空线程建单路由与通用对话执行目录的初始约定，不改变物理双 SQLite 库边界与 oRPC/Zod 单源协议原则。
 

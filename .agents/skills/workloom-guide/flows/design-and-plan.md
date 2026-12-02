@@ -9,6 +9,7 @@
 
 ### 1.1 现状摸底（上下文清楚时可直接跳过）
 - **查本仓实现与分层落点** → [pstack::how](../../architecture-and-engineering/how/SKILL.md)
+- 查历史决策理由，提示 [pstack::why](../../architecture-and-engineering/why/SKILL.md)；审视现有边界，提示 [mattpocock::improve-codebase-architecture](../../architecture-and-engineering/improve-codebase-architecture/SKILL.md) 做只读体检。
 - **证据薄弱、避免凭印象拍脑袋** → [qiushi::investigation-first](../../thinking-and-planning/investigation-first/SKILL.md)
 - **查外部一手文档 / API** → [mattpocock::research](../../thinking-and-planning/research/SKILL.md)（查外部仓库先遵守 `Reference/AGENTS.md`）
 - **追踪 `Reference/` 源码链路并落档** → [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md)
@@ -34,9 +35,8 @@
 **原型验证（按需）**：追问仍无法区分方案（如状态机手感、UI 交互形态）时，只选一个待决问题，可调用 [mattpocock::prototype](../../thinking-and-planning/prototype/SKILL.md) 制作最小丢弃型原型验证，优先运行已有入口。需新建原型文件时，先核对 Issue 覆盖范围与写入授权，不自动推送丢弃分支。把证据和取舍带回设计讨论，获授权后再更新原设计。原型证据不计作生产验收。
 
 ### 1.3 骨架完善（类型、模块边界、数据与界面形状）
-- **主流程**：[pstack::architect](../../architecture-and-engineering/architect/SKILL.md)（先定类型、签名与模块骨架，再填实现）
+- **二选一，不叠跑**：定类型与签名选 [pstack::architect](../../architecture-and-engineering/architect/SKILL.md)；分析深模块与接缝选 [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)。
 - **正交叠加（按需 0~2 个）**：
-  - 深模块与接缝词汇 → [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
   - REST 接口 / 数据迁移 → [ecc::api-design](../../architecture-and-engineering/api-design/SKILL.md) / [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md)
   - 视觉方向未定 → 按 [ADR 0005](../../../../docs/decisions/0005-code-as-canvas.md) 用一次性草图区分方案，不作为签字稿。
@@ -44,10 +44,15 @@
 
 ### 1.4 填充细节与定稿挑刺
 
-获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR、PLAN.md 或 proposal.md。
+获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR 或任务工作包（`PLAN.md` 及按需伴随文档）。
 - **收敛讨论为结构化方案**：[mattpocock::to-spec](../../thinking-and-planning/to-spec/SKILL.md)
   - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单与跨会话探索（Wayfinder）](#阻塞决策清单与跨会话探索wayfinder)，暂不定规格。
-  - 讨论稿在对话确认；获得授权落盘时，按 Workloom 规范落到 `docs/work-items/issue-N/proposal.md` 或 [开发实施计划目录](../../../../docs/dev-plan/README.md)（`docs/dev-plan/active/YYYY-MM-DD-issue-N-<topic>/PLAN.md`）。
+  - 讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 在 `docs/plans/active/YYYY-MM-DD-issue-N-<topic>/` 落盘，直接从模板复制起稿：
+    - `PLAN.md`（必选，[模板](../../../../docs/plans/_templates/PLAN.md)）：目标、执行切片、验证与验收；
+    - `options.md`（按需，[模板](../../../../docs/plans/_templates/options.md)）：方案对比、权衡矩阵与取舍结论；
+    - `design.md`（按需，[模板](../../../../docs/plans/_templates/design.md)）：架构边界、接口契约、数据流与状态机；
+    - `analysis.md`（按需，[模板](../../../../docs/plans/_templates/analysis.md)）：现状摸底、原理分析与代码解析。
+    - 外部源码导读归 `Reference/catalog/`；拍板后提炼回正式架构/ADR 正文，合入后整包归档至 `docs/plans/archive/`。
 - **高风险或有争议方案对抗挑刺**（可选；需派发授权）：[pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
 
 ### 前端新功能：从 Plan 交给 UI
@@ -62,7 +67,7 @@
 
 跨会话的大需求若路线未明，按规模二选一，路线明确后才进入 `to-spec` 或 `to-tickets`，不把猜测写成依赖边：
 
-- **轻量清单（默认）**：先列出会改变后续方向的未决问题，每次解决一个；默认在对话交付清单，获写入授权后再更新原 `proposal.md`。
+- **轻量清单（默认）**：先列出会改变后续方向的未决问题，每次解决一个；默认在对话交付清单，获写入授权后再更新对应任务工作包（如 `PLAN.md` / `options.md`）。
 - **跨会话决策地图**：用户要推进设计、预计一次会话谈不完，且前一个未决问题的答案会改变后续选择时，Guide 直接选用 [mattpocock::wayfinder](../../thinking-and-planning/wayfinder/SKILL.md)，无需用户再次点名。先读技能原文和 [Workloom 适配](../../thinking-and-planning/mattpocock-adapter.md#wayfinding-与-prototype-适配)，在对话中确认目标、梳理依赖、给出地图草案。用户只是问路时只推荐，不开图。写文件、建单、认领、回写、关单或派发仍须相应授权；地图清空后转回 `to-spec` → `to-tickets`。
 
 ### 2.1 垂直切片拆票与依赖边
@@ -74,7 +79,7 @@
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；
   - 取得建单授权后，经 [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md) 与 [gh](../../delivery-operations/gh/SKILL.md) 建单/挂父子关系；
-  - 获计划写入授权后，按 [docs/dev-plan/README.md](../../../../docs/dev-plan/README.md) 落盘，不与 Issue 维护两套状态。
+  - 获计划写入授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 落盘，不与 Issue 维护两套状态。
 
 ### 2.2 呈现可视化（推荐同轮叠加或紧接执行）
 - **表达挂件**：[visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)

@@ -262,7 +262,7 @@ try {
     Select-Object -First 1
   if ($null -eq $node) { throw "Node.js command is unavailable for the Pi SDK runner." }
   $nodePath = if (![string]::IsNullOrWhiteSpace($node.Path)) { $node.Path } else { $node.Source }
-  $sdkRunnerPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "run-pi-agent-sdk.mjs")).Path
+  $sdkRunnerPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "run-pi-agent-sdk.mts")).Path
 
   $runDirectory = Join-Path $targetRoot ".local\runs\pi-agent\$RunId"
   if ($ContinueRun) {

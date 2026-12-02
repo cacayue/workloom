@@ -50,7 +50,7 @@ grep -n 'const commitCommandEffect' apps/server/src/orchestration-v2/EventSink.t
 注意 shell 引号：模式里含 `!` 时会触发历史展开，用单引号包裹，或改用
 不会命中的替代写法。
 
-批量：[verify-anchors.py](../scripts/verify-anchors.py)。
+批量：[verify-anchors.mts](../scripts/verify-anchors.mts)。
 ## 行号漂移了怎么办
 
 - 先按符号名重新定位。

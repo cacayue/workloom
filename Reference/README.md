@@ -180,6 +180,6 @@ Agent 先读 [Reference 维护规则](AGENTS.md)。
 - 归属：一个项目只属于一个领域目录；新增项目先决定领域，再放入对应目录。
 - 描述：按项目 README 提炼一句话、≤50 字，说明「它是什么 / 解决什么问题」，不写安装步骤与营销语。
 - 同步：新增、移动、删除或重命名项目后，更新分组表、明细表与项目总数。
-- 校验：运行 `python3 Reference/check-index.py`。默认严格检查本地源码。无源码时运行 `python3 Reference/check-index.py --catalog`。两种模式均校验索引与 catalog；退出码 0 表示所选检查通过。
+- 校验：运行 `node Reference/check-index.mts`。默认严格检查本地源码。无源码时运行 `node Reference/check-index.mts --catalog`。两种模式均校验索引与 catalog；退出码 0 表示所选检查通过。
 - GitHub 列取自各仓库 `remote.origin.url`；目录名与上游仓库名不一定一致，以该列为准。
 - 索引仅反映本地目录，不代表上游版本、安装状态或可运行性。

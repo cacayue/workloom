@@ -13,7 +13,7 @@ function requireRunField(value: string | null, runId: string, status: Run["statu
 
 function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
-  const base = { id, threadId, createdAt, firstContext: row.firstContextJson };
+  const base = { ...(row.restartContinuationOfRunId !== null && { restartContinuationOfRunId: row.restartContinuationOfRunId }), id, threadId, createdAt, firstContext: row.firstContextJson };
   const start = startedAt === null ? {} : { startedAt };
   switch (status) {
     case "queued": return { ...base, status };
