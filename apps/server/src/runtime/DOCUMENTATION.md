@@ -14,7 +14,7 @@ Run/Attempt 的状态变更通过 [RuntimeStores](runtime-ports.ts) 写入。命
 
 ## 依赖方向与外部契约
 
-launch 和 send 共用 [prepare](runtime-host.ts)。目前它从 ProviderRegistry 取得首次执行上下文；Registry 调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在派发前拒绝。
+launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
 ## 不能破坏的约束
 

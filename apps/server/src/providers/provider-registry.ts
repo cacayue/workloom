@@ -1,13 +1,11 @@
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
-  type FirstExecutionContext, type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
-  type SendCommandInput, type ThreadId, type ThreadProviderBinding,
+  type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
+  type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import type { ProviderInstance } from "@workloom/provider-core";
 import { Context, Effect, Fiber, Layer } from "effect";
-import { resolveExecutionPolicy } from "../runtime/policy-resolver.ts";
-import { RunExecutorError } from "../runtime/run-executor.ts";
-import { RuntimeError } from "../runtime/runtime-errors.ts";
+import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
 type Options = {
@@ -69,14 +67,11 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveFirstExecutionContext({ selection: requested, policy: request }: SendCommandInput, slotReadonly: boolean): Promise<FirstExecutionContext> {
-        const policyFor = async (instance: ProviderInstance) => resolveExecutionPolicy({
-          requestedMode: request?.runtimeMode, requestedInteraction: request?.interactionMode,
-          supportedModes: (await Effect.runPromise(instance.adapter.getCapabilities())).supportedRuntimeModes,
-          slotReadonly, cwd,
-        });
+      async resolveModel(requested: ModelSelection | undefined) {
+        let instance: ProviderInstance | undefined;
+        let selection: ModelSelection;
         if (requested) {
-          const instance = findEnabled(requested.instanceId);
+          instance = findEnabled(requested.instanceId);
           const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
           if (!instance) throw unavailable();
           const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
@@ -90,14 +85,16 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
               : typeof value === "boolean")) throw unavailable();
             seen.add(id);
           }
-          return { projectId: null, worktreeId: null, checkout: null, selection: normalizeModelSelection(requested, model), policy: await policyFor(instance) };
+          selection = normalizeModelSelection(requested, model);
+        } else {
+          const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
+          instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")
+            ?? instances.find(i => i.enabled);
+          if (!instance) throw new Error("没有启用的 Provider 实例");
+          selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout("15 seconds")));
         }
-        const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
-        const instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")
-          ?? instances.find(i => i.enabled);
-        if (!instance) throw new Error("没有启用的 Provider 实例");
-        const selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout("15 seconds")));
-        return { projectId: null, worktreeId: null, checkout: null, selection, policy: await policyFor(instance) };
+        const { supportedRuntimeModes } = await Effect.runPromise(instance.adapter.getCapabilities());
+        return { selection, supportedRuntimeModes };
       },
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) {
         if (signal?.aborted) return null;

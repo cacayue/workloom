@@ -373,6 +373,10 @@ for (const file of ownedFiles.split('\0')) {
     const spec = importSpecifier(node)
     if (spec && ts.isStringLiteralLike(spec) && /^\.{1,2}(?:\/|$)/.test(spec.text)) {
       const target = join(dirname(file), spec.text)
+      if (file.startsWith('apps/server/src/providers/') && (target === 'apps/server/src/runtime' || target.startsWith('apps/server/src/runtime/'))) {
+        const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1
+        fail(file + ':' + line, 'C25', 'Provider 不得反向导入 runtime：' + spec.text, 'package-dag-and-ssot')
+      }
       const targetOwner = dirs.find(dir => target === dir || target.startsWith(dir + sep))
       if (targetOwner && targetOwner !== owner) {
         const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1

@@ -7,6 +7,7 @@ import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";
 import { createLaunchThreadUseCase } from "./launch-thread.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
+import { resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
@@ -17,7 +18,7 @@ type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory) {
   return Effect.gen(function* () {
     const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
-    const { resolveAdapter, resolveFirstExecutionContext, readHistory } = yield* ProviderRegistry;
+    const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
     const workspace = createWorkspace(workspaceStore);
     const now = () => new Date().toISOString();
     yield* Effect.try(() => store.recoverPreviousProcess(now()));
@@ -38,16 +39,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!accepting) throw new Error("Runtime host is closed");
     };
     async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
-      const context = await resolveFirstExecutionContext(command, checkedBinding.slot?.readonly === true);
-      const mode = context.policy.runtimeMode;
-      const checkout = await workspace.prepare(checkedBinding, mode);
+      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection);
+      const policy = resolveExecutionPolicy({
+        requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
+        supportedModes, slotReadonly: checkedBinding.slot?.readonly === true,
+      });
       const { binding } = checkedBinding;
+      const checkout = await workspace.prepare(checkedBinding, policy.runtimeMode);
       if (binding.projectId === null) {
-        const cwd = await resolveScratchDirectory(mode);
-        return { checkedBinding, firstContext: { ...binding, selection: context.selection, checkout: null, policy: { ...context.policy, cwd } } };
+        const cwd = await resolveScratchDirectory(policy.runtimeMode);
+        return { checkedBinding, firstContext: { ...binding, selection, checkout: null, policy: { ...policy, cwd } } };
       }
       if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
-      return { checkedBinding, firstContext: { ...binding, selection: context.selection, checkout, policy: { ...context.policy, cwd: checkout.root } } };
+      return { checkedBinding, firstContext: { ...binding, selection, checkout, policy: { ...policy, cwd: checkout.root } } };
     }
     const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {

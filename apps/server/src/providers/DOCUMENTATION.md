@@ -14,7 +14,7 @@ recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts
 
 ## 依赖方向与外部契约
 
-[createCodexAdapter](codex/codex-adapter.ts) 实现 provider-core 的适配器契约。调用方从 getCapabilities 读取支持的模式；当前 resolveFirstExecutionContext 在返回模型前调用 runtime 的策略裁决。
+[createCodexAdapter](codex/codex-adapter.ts) 实现 provider-core 的适配器契约。[resolveModel](provider-registry.ts) 读取 getCapabilities，返回模型选择和 supportedRuntimeModes。launch 与 send 的权限裁决归 [runtime 的 prepare](../runtime/runtime-host.ts)。
 
 ## 不能破坏的约束
 
