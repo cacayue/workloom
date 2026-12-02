@@ -46,7 +46,7 @@ export function useConversationRead(id: string | undefined, active: boolean, onS
       try {
         const page = cursor === undefined ? undefined : await threads.changes(threadId, cursor, signal);
         const full = !page || page.resyncRequired || page.events.length > 0;
-        if (full || last?.thread.block?.kind === "threadBusy" || (last?.pendingRequests.length ?? 0) > 0) {
+        if (full || last?.thread.activeRun || (last?.pendingRequests.length ?? 0) > 0) {
           let value = await threads.snapshot(threadId, signal, full);
           if (!full && last && last.throughSeq !== value.throughSeq) value = await threads.snapshot(threadId, signal);
           else if (!full && last) value = { ...value, history: last.history };

@@ -5,7 +5,6 @@ export type ThreadFailureKind =
   | "respondUnconfirmed"
   | "bindContext"
   | "sendCommandConflict"
-  | "runInProgress"
   | "sendRejected"
   | "sendUnconfirmed"
   | "stopUnconfirmed"

@@ -55,9 +55,9 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
     const matches = [threadTitle(row), context?.projectName, context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
-    if (row.settledAt !== null && !row.block) {
+    if (row.settledAt !== null && !row.activeRun) {
       settled.push(row);
-    } else if (!onlyRunning || row.block) {
+    } else if (!onlyRunning || row.activeRun) {
       if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
       else unpinnedRows.push(row);
     }

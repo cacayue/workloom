@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection, policy }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt], selection, policy);
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments?.map(ref => ref.id) ?? []], selection, policy);
 }
 
 export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"]): string {
@@ -15,19 +15,20 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
 }
 
 export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lookup"]>>, threadId: ThreadId, fingerprint: string): AcceptSendResult {
-  return stored.receipt.threadId === threadId && stored.payloadFingerprint === fingerprint
-    ? { kind: "accepted", receipt: stored.receipt }
-    : { kind: "commandConflict" };
+  if (stored.receipt.threadId !== threadId || stored.payloadFingerprint !== fingerprint) return { kind: "commandConflict" };
+  if (stored.steerFailed) throw new RuntimeError("Runtime:SteerUnavailable");
+  return { kind: "accepted", receipt: stored.receipt };
 }
 
 export function createSendMessageUseCase(deps: {
+  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
-  return async (command: SendCommandInput): Promise<AcceptSendResult> => {
+  return async (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const payloadFingerprint = computeSendPayloadFingerprint(command);
     const replay = () => {
@@ -51,6 +52,9 @@ export function createSendMessageUseCase(deps: {
     }
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
-    return deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
+    const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
+    if (result.kind !== "accepted") return result;
+    if (result.steerRunId) await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal);
+    return { kind: "accepted", receipt: result.receipt };
   };
 }

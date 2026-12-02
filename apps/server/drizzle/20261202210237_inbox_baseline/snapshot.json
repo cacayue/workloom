@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "13461d09-e2f2-4522-8087-82431f8cb849",
+  "id": "07a4082c-e210-40f3-8992-2f1a330de4ad",
   "prevIds": [
-    "51ad3c98-ef6d-41b8-a091-ad1b6f1ce38e"
+    "00000000-0000-0000-0000-000000000000"
   ],
   "ddl": [
     {
@@ -12,10 +12,6 @@
     },
     {
       "name": "command_receipts",
-      "entityType": "tables"
-    },
-    {
-      "name": "outbox_dispatches",
       "entityType": "tables"
     },
     {
@@ -28,6 +24,10 @@
     },
     {
       "name": "thread_events",
+      "entityType": "tables"
+    },
+    {
+      "name": "thread_inputs",
       "entityType": "tables"
     },
     {
@@ -244,26 +244,6 @@
     },
     {
       "table": "attempts",
-      "name": "released_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "attempts",
-      "name": "released_by",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "attempts",
       "name": "cancel_requested_at",
       "type": "text",
       "notNull": false,
@@ -314,6 +294,16 @@
     },
     {
       "table": "command_receipts",
+      "name": "input_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "command_receipts",
       "name": "payload_hash",
       "type": "text",
       "notNull": true,
@@ -326,7 +316,7 @@
       "table": "command_receipts",
       "name": "run_id",
       "type": "text",
-      "notNull": true,
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -335,56 +325,6 @@
     {
       "table": "command_receipts",
       "name": "created_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "outbox_dispatches",
-      "name": "run_id",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "outbox_dispatches",
-      "name": "prompt",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "outbox_dispatches",
-      "name": "status",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "outbox_dispatches",
-      "name": "created_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "outbox_dispatches",
-      "name": "updated_at",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -435,6 +375,16 @@
     {
       "table": "projects",
       "name": "status",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "runs",
+      "name": "input_id",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -543,6 +493,16 @@
       "entityType": "columns"
     },
     {
+      "table": "runs",
+      "name": "awaiting_request",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "thread_events",
       "name": "thread_id",
       "type": "text",
@@ -607,6 +567,166 @@
       "name": "created_at",
       "type": "text",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "thread_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "source_kind",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "continuation_json",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "delivery_mode",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "status",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "created_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "updated_at",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "position",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "prompt",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "selection_json",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "policy_json",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "attachments_json",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "target_run_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "expected_binding_json",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "last_preflight_error_json",
+      "type": "text",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -685,6 +805,26 @@
     {
       "table": "threads",
       "name": "title",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "threads",
+      "name": "queue_state",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'active'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "threads",
+      "name": "queue_pause_reason",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -785,28 +925,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "outbox_dispatches",
-      "name": "outbox_status_created",
-      "columns": [
-        {
-          "value": "status",
-          "isExpression": false
-        },
-        {
-          "value": "created_at",
-          "isExpression": false
-        },
-        {
-          "value": "run_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": false,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "runs",
       "name": "runs_thread_created",
       "columns": [
@@ -839,6 +957,36 @@
       ],
       "isUnique": true,
       "where": "status IN ('queued', 'running')",
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "thread_input_queue",
+      "columns": [
+        {
+          "value": "thread_id",
+          "isExpression": false
+        },
+        {
+          "value": "status",
+          "isExpression": false
+        },
+        {
+          "value": "position",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        },
+        {
+          "value": "id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
       "origin": "manual",
       "entityType": "indexes"
     },
@@ -914,6 +1062,21 @@
     },
     {
       "table": "command_receipts",
+      "name": "fk_command_receipts_input_id_thread_inputs_id_fk",
+      "columns": [
+        "input_id"
+      ],
+      "tableTo": "thread_inputs",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "command_receipts",
       "name": "fk_command_receipts_run_id_runs_id_fk",
       "columns": [
         "run_id"
@@ -928,12 +1091,12 @@
       "entityType": "fks"
     },
     {
-      "table": "outbox_dispatches",
-      "name": "fk_outbox_dispatches_run_id_runs_id_fk",
+      "table": "runs",
+      "name": "fk_runs_input_id_thread_inputs_id_fk",
       "columns": [
-        "run_id"
+        "input_id"
       ],
-      "tableTo": "runs",
+      "tableTo": "thread_inputs",
       "columnsTo": [
         "id"
       ],
@@ -994,6 +1157,36 @@
         "attempt_id"
       ],
       "tableTo": "attempts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "fk_thread_inputs_thread_id_threads_id_fk",
+      "columns": [
+        "thread_id"
+      ],
+      "tableTo": "threads",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "fk_thread_inputs_target_run_id_runs_id_fk",
+      "columns": [
+        "target_run_id"
+      ],
+      "tableTo": "runs",
       "columnsTo": [
         "id"
       ],
@@ -1072,15 +1265,6 @@
       "entityType": "pks"
     },
     {
-      "table": "outbox_dispatches",
-      "name": "outbox_dispatches_pk",
-      "columns": [
-        "run_id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
       "table": "projects",
       "name": "projects_pk",
       "columns": [
@@ -1092,6 +1276,15 @@
     {
       "table": "runs",
       "name": "runs_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "thread_inputs_pk",
       "columns": [
         "id"
       ],
@@ -1157,18 +1350,6 @@
     },
     {
       "table": "attempts",
-      "name": "release_pair",
-      "value": "(released_at IS NULL) = (released_by IS NULL)",
-      "entityType": "checks"
-    },
-    {
-      "table": "attempts",
-      "name": "release_after_loss",
-      "value": "released_at IS NULL OR lost_at IS NOT NULL",
-      "entityType": "checks"
-    },
-    {
-      "table": "attempts",
       "name": "dispatch_evidence",
       "value": "(dispatch_kind = 'possiblyDelivered' AND dispatch_decided_at IS NULL AND dispatch_error_code IS NULL AND dispatch_error_message IS NULL) OR (dispatch_kind IN ('notSent', 'rejected') AND dispatch_decided_at IS NOT NULL AND dispatch_error_message IS NOT NULL AND lost_at IS NULL AND provider_turn_id IS NULL)",
       "entityType": "checks"
@@ -1204,18 +1385,6 @@
       "entityType": "checks"
     },
     {
-      "table": "outbox_dispatches",
-      "name": "outbox_dispatches_key_present",
-      "value": "run_id IS NOT NULL",
-      "entityType": "checks"
-    },
-    {
-      "table": "outbox_dispatches",
-      "name": "outbox_status",
-      "value": "status IN ('pending', 'claimed', 'done', 'cancelled')",
-      "entityType": "checks"
-    },
-    {
       "table": "projects",
       "name": "project_status",
       "value": "status IN ('active', 'archived')",
@@ -1234,9 +1403,63 @@
       "entityType": "checks"
     },
     {
+      "table": "runs",
+      "name": "run_started",
+      "value": "(status = 'queued' AND started_at IS NULL) OR (status IN ('running', 'succeeded') AND started_at IS NOT NULL) OR status IN ('failed', 'cancelled')",
+      "entityType": "checks"
+    },
+    {
+      "table": "runs",
+      "name": "run_finished",
+      "value": "(status IN ('queued', 'running')) = (finished_at IS NULL)",
+      "entityType": "checks"
+    },
+    {
+      "table": "runs",
+      "name": "run_result",
+      "value": "result_json IS NULL OR status = 'succeeded'",
+      "entityType": "checks"
+    },
+    {
+      "table": "runs",
+      "name": "run_error",
+      "value": "(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)",
+      "entityType": "checks"
+    },
+    {
+      "table": "runs",
+      "name": "run_awaiting_request",
+      "value": "awaiting_request IN (0, 1) AND (status IN ('queued', 'running') OR awaiting_request = 0)",
+      "entityType": "checks"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "input_status",
+      "value": "status IN ('queued','dispatched','cancelled')",
+      "entityType": "checks"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "input_mode",
+      "value": "delivery_mode IN ('auto','steer','queue')",
+      "entityType": "checks"
+    },
+    {
+      "table": "thread_inputs",
+      "name": "input_source",
+      "value": "(source_kind = 'user' AND continuation_json IS NULL) OR (source_kind = 'continuation' AND continuation_json IS NOT NULL)",
+      "entityType": "checks"
+    },
+    {
       "table": "threads",
       "name": "threads_key_present",
       "value": "id IS NOT NULL",
+      "entityType": "checks"
+    },
+    {
+      "table": "threads",
+      "name": "queue_flow",
+      "value": "queue_state IN ('active','paused') AND (queue_pause_reason IS NULL OR (queue_state = 'paused' AND queue_pause_reason IN ('user_stop','preflight_failed')))",
       "entityType": "checks"
     },
     {

@@ -175,7 +175,7 @@ export function WorkbenchShell() {
   }, [index.loading, index.error, index.rows]);
   const activeThread = activeThreadId ? index.byId.get(activeThreadId) : undefined;
   useEffect(() => {
-    if (activeThread && activeThread.block?.kind !== "threadBusy") {
+    if (activeThread && !activeThread.activeRun) {
       useUiStore.getState().markThreadVisited(activeThread.id, activeThread.updatedAt);
     }
   }, [activeThread]);
@@ -296,7 +296,7 @@ export function WorkbenchShell() {
   }
 
   const { projectId } = bindingOf(activeId);
-  const running = index.rows.some(row => row.block?.kind === "threadBusy" && row.block.status === "running");
+  const running = index.rows.some(row => row.activeRun?.status === "running");
   return (
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>

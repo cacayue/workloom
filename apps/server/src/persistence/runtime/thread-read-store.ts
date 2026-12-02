@@ -1,10 +1,10 @@
-import type { RunTimelineEntry, Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
+import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import type { Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
-import { evaluateThreadSendBlock } from "../../runtime/send-eligibility.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, runTimelineItems as items, runs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -13,7 +13,7 @@ function requireRunField(value: string | null, runId: string, status: Run["statu
 
 function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
-  const base = { ...(row.restartContinuationOfRunId !== null && { restartContinuationOfRunId: row.restartContinuationOfRunId }), id, threadId, createdAt, firstContext: row.firstContextJson };
+  const base = { inputId: row.inputId, id, threadId, createdAt, firstContext: row.firstContextJson };
   const start = startedAt === null ? {} : { startedAt };
   switch (status) {
     case "queued": return { ...base, status };
@@ -42,12 +42,11 @@ function readAttempts(db: SqliteDb, threadId: string) {
     .orderBy(attempts.dispatchedAt, attempts.id).all().map(({ attempt }) => rowToAttempt(attempt));
 }
 
-export function readThreadSendBlock(db: SqliteDb, threadId: string) {
+export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["activeRun"] {
   const active = db.select({ id: runs.id, status: runs.status }).from(runs)
     .where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get();
-  const activeRun = active && (active.status === "queued" || active.status === "running")
-    ? { id: active.id, status: active.status } : null;
-  return evaluateThreadSendBlock(activeRun);
+  return active && (active.status === "queued" || active.status === "running")
+    ? { runId: active.id, status: active.status } : null;
 }
 
 export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
@@ -59,7 +58,12 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): T
       .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).get()?.instanceId
     ?? null;
   return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-    latestProvider, block: readThreadSendBlock(db, row.id) };
+    latestProvider, activeRun: readActiveRun(db, row.id) };
+}
+
+export function publishThreadState(db: SqliteDb, threadId: string, at: string) {
+  const row = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
+  appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, row) }, at);
 }
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
@@ -72,13 +76,14 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;
       const evidence = readAttempts(db, threadId);
-      const timelineByRun: Record<string, RunTimelineEntry[]> = Object.create(null);
-      for (const { item } of db.select({ item: items }).from(items).innerJoin(runs, eq(items.runId, runs.id))
-        .where(eq(runs.threadId, threadId)).orderBy(items.runId, items.seq).all()) {
-        const { runId, finishedAt, ...entry } = item;
-        (timelineByRun[runId] ??= []).push({ ...entry, ...(finishedAt && { finishedAt }) });
-      }
+      const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
       return {
+        inputs: db.select({ threadId: threadInputs.threadId, sourceKind: threadInputs.sourceKind, continuation: threadInputs.continuationJson,
+          createdAt: threadInputs.createdAt, prompt: threadInputs.prompt, attachments: threadInputs.attachmentsJson,
+          selection: threadInputs.selectionJson, policy: threadInputs.policyJson, lastPreflightError: threadInputs.lastPreflightErrorJson, id: threadInputs.id, status: threadInputs.status, position: threadInputs.position, deliveryMode: threadInputs.deliveryMode,
+          updatedAt: threadInputs.updatedAt, targetRunId: threadInputs.targetRunId }).from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all(),
+        systemMarkers: db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
+          .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker })),
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
@@ -96,11 +101,6 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
           threadId, seq: row.seq, at: row.createdAt, change: JSON.parse(row.payloadJson) as ThreadChange,
         }));
-      // Older persisted summaries lack fields required by the current wire contract.
-      if (events.some(({ change }) => change.kind === "threadUpdated" &&
-        (change.thread.latestProvider === undefined || change.thread.settledAt === undefined))) {
-        return { resyncRequired: true };
-      }
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),
   };

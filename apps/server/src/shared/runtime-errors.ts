@@ -1,4 +1,6 @@
 const errors = {
+  "Runtime:QueueConflict": [409, "该输入已离开待发队列，请刷新。"],
+  "Runtime:SteerUnavailable": [409, "当前回合无法接收插话。"],
   "Runtime:PolicyNotAllowed": [409, "当前工作区或 Provider 不允许所选权限模式。"],
   "Runtime:RequestNotFound": [404, "该请求已结束或会话已关闭。"],
   "Runtime:InvalidResponse": [409, "请选择允许的决策，或完整回答所列问题。"],

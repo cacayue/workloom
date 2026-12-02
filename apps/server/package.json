@@ -9,7 +9,7 @@
     "start": "node dist/main.js",
     "generate:codex": "node --use-env-proxy src/providers/codex/script/generate.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --tsBuildInfoFile ./dist/.tsbuildinfo && node --input-type=module -e \"import { cpSync } from 'node:fs'; cpSync('drizzle', 'dist/drizzle', { recursive: true })\"",
+    "build": "tsc --tsBuildInfoFile ./dist/.tsbuildinfo && node --input-type=module -e \"import { cpSync, rmSync } from 'node:fs'; rmSync('dist/drizzle', { recursive: true, force: true }); cpSync('drizzle', 'dist/drizzle', { recursive: true })\"",
     "release": "pnpm run typecheck && pnpm run build && pnpm start"
   },
   "dependencies": {
