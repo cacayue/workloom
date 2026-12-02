@@ -1,9 +1,10 @@
-import { globSync, readFileSync, existsSync } from 'node:fs'
-import { dirname, resolve, basename } from 'node:path'
+import { globSync, readFileSync, existsSync, lstatSync } from 'node:fs'
+import { dirname, resolve, basename, join, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 import { parseArgs } from 'node:util'
 import { collectFlowContext } from './flow-context.mts'
+import { relativeMarkdownLinks } from './markdown-links.mts'
 
 const cards = new Map<string, {id:string; domain:string; title:string; triggers:string; body:string}>()
 for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
@@ -13,8 +14,10 @@ for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
   const meta = Object.fromEntries([...header[1]!.matchAll(/^([a-z_]+): (.+)$/gm)].map(m=>m.slice(1)))
   const {id,domain,baseline,triggers,enforced_by} = meta
   if (!id || !domain || !baseline || !triggers || !enforced_by || cards.has(id) || basename(file,'.md') !== id || basename(dirname(file)) !== domain) throw Error(file + ': invalid metadata')
-  for (const [,link] of body.matchAll(/\]\(([^)]+)\)/g))
-    if (!existsSync(resolve(dirname(file),link!))) throw Error(file + ': missing ' + link)
+  for (const link of relativeMarkdownLinks(body)) {
+    const target = decodeURIComponent(link.split(/[?#]/)[0]!)
+    if (!existsSync(resolve(dirname(file), target))) throw Error(file + ': missing ' + link)
+  }
   cards.set(id,{...meta,id,domain,triggers,title:body.match(/^# (.+)$/m)![1]!,body})
 }
 const [cmd,...args] = process.argv.slice(2)
@@ -76,5 +79,22 @@ else if (cmd === 'search' && args.length) {
         printed.add(id)
         if (!output.includes('pnpm guidance retrieve '+id)) console.log('pnpm guidance retrieve '+id)
       }
+  }
+  const scopes = args.map(path => resolve(path))
+  const id = 'refactor-quality-metrics'
+  for (const file of collectFlowContext().lintFiles) {
+    if (!file.startsWith('apps/server/') && !file.startsWith('packages/')) continue
+    if (file.includes('/__tests__/') || /\.(?:test|testkit|spec)\./.test(basename(file))) continue
+    const path = resolve(file)
+    if (scopes.length && !scopes.some(scope => path === scope || path.startsWith(join(scope, sep)))) continue
+    if (!lstatSync(path).isFile()) continue
+    const source = readFileSync(path, 'utf8')
+    const lines = source.split('\n').length - Number(source.endsWith('\n'))
+    if (lines <= 400) continue
+    console.log(`advisory: ${file}（${lines} 行）超过 400 行，修改前先核对职责。`)
+    if (!printed.has(id)) {
+      printed.add(id)
+      console.log('pnpm guidance retrieve ' + id)
+    }
   }
 } else { console.error('guidance search <query> | retrieve <id[,id]> | scan [path] | validate');process.exitCode=2 }
