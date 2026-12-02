@@ -48,7 +48,7 @@ M1.3（对话核心硬化与实时交互闭环）已合并至 `dev` 并补全 AD
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：3
+Governance 开放事项：2
 
 ### 治理主题索引
 
