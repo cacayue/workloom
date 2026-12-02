@@ -40,7 +40,7 @@
 
 先确认审查对象是**已提交范围、暂存区，还是当前工作树 WIP**，并核对基线和目标路径。审 WIP 时，分别盘点范围内的已暂存、未暂存和未跟踪改动，直接读取新增文件。两轴都以这份盘点为输入：`code-review` 默认的 `git diff <base>...HEAD` 不包含未提交和未跟踪改动。不要为评审要求先提交。
 
-按开发前的约定逐项核对：旧入口是否已退役？新增回退是否写明撤旧条件？过载热点是否又承担了新职责？
+按开发前的约定逐项核对：旧入口是否按 5 类分级推进退役（先分职责再分载体）？新增回退是否写明撤旧条件？触及持久态删除是否经过 `Data Destruction Guard` 定向确认？过载热点是否又承担了新职责？
 
 1. **双轴审查（Standards + Spec）** → [mattpocock::code-review](../../quality-and-rigor/code-review/SKILL.md)。仅在获派发授权时使用独立子 Agent；否则由当前会话分别给出 Standards 与 Spec 结论，标明是同一会话核验。
 2. **真实进度与证据核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)（以代码与运行证据为准，缺项保持未完成）

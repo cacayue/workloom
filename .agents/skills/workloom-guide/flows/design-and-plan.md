@@ -39,6 +39,7 @@
 - **正交叠加（按需 0~2 个）**：
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
   - REST 接口 / 数据迁移 → [ecc::api-design](../../architecture-and-engineering/api-design/SKILL.md) / [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md)
+  - 旧路径退役 / 重复归属收口 / 回退清理 / 持久化边界 → 先运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard`（仅作只读识别与分级，不授予破坏性执行权限）
   - 视觉方向未定 → 按 [ADR 0005](../../../../docs/decisions/0005-code-as-canvas.md) 用一次性草图区分方案，不作为签字稿。
   - 架构/状态机/数据流图解 → [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
 
@@ -79,6 +80,7 @@
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；
   - 取得建单授权后，经 [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md) 与 [gh](../../delivery-operations/gh/SKILL.md) 建单/挂父子关系；
+  - 切片涉及删旧路径、schema/迁移或持久化清理时，按 `retirement-and-fallback-boundaries` 标明 5 类分级与撤旧条件；读卡只授权规划分析，不授予破坏性执行权限；
   - 获计划写入授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 落盘，不与 Issue 维护两套状态。
 
 ### 2.2 呈现可视化（推荐同轮叠加或紧接执行）

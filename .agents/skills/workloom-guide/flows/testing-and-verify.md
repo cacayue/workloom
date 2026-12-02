@@ -43,4 +43,5 @@
 - **进度与验收核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)
 - **UI 对齐设计稿核验**：凡涉及前端交互或布局交付的里程碑与功能单，在主仓集成后，浏览器验证须在 **Orca Dark** 与 **T3 Light** 双主题下对照 [DESIGN.md](../../../../ui-design/DESIGN.md) 与该场景已签字的页面 Story 核验；从[离线评审包](../../../../ui-design/README.md)选择场景，用 `pnpm ui:inspect --story <id> --snap --tree` 留存双主题组件证据；不得以临时调试壳替代结单，也不得渲染未上线功能的假入口或假数据。
 - 分别报告四类证据：**源码检查 / 运行验证 / 浏览器验证 / 人工验收**；缺失、失败与豁免保持原状，不以计划或提交代替验收。
+- 涉及旧路径退役、回退清理或迁移时，一并核对 [retirement-and-fallback-boundaries.md](../../workloom/guidance/engineering/retirement-and-fallback-boundaries.md) 的 A→B→C 负向验证，并确认未将代码退役与未授权持久态删除混为一谈。
 - 涉及多轮复盘或跨会话交接，按需转 [development-handoff](../../delivery-operations/development-handoff/SKILL.md) 或按授权回写 Issue。

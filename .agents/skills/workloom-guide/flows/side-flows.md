@@ -10,6 +10,7 @@
 
 1. **诊断循环（先找可观察复现再提假设）** → [mattpocock::diagnosing-bugs](../../quality-and-rigor/diagnosing-bugs/SKILL.md)
    - 优先复用已有检查、入口或回放，沿调用链追到负责该行为的层，不在调用方加兜底。连续三次修复失败就停手，重新检查这项职责是否放错了层。
+   - 若候选修法在“叠 fallback 兜底”与“删旧路径”间摇摆，或触及持久化边界，先运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard` 分级裁决。
    - 若多因素互相牵制、反复修不好，可先用 [qiushi::contradiction-analysis](../../thinking-and-planning/contradiction-analysis/SKILL.md) 抓主要矛盾。
 2. **确认修复范围与波及面** → [pstack::blast-radius](../../quality-and-rigor/blast-radius/SKILL.md)
 3. **获授权修复时** → 合回 [流 3 · 规范执行与 Review](execute-and-review.md)。
