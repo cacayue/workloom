@@ -1,3 +1,4 @@
+import { relativeMarkdownLinks } from './markdown-links.mts'
 import type * as TS from 'typescript'
 import { readdirSync, existsSync, readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -315,5 +316,17 @@ for (const hook of globSync('.githooks/*')) {
   const body = read(hook)
   for (const [, rel] of body.matchAll(/\$ROOT\/(scripts\/[^\s"']+)/g)) {
     if (rel && !existsSync(rel)) fail(hook, 'C21', 'Git Hook 引用了不存在的脚本路径：' + rel, 'branch-and-fast-verify')
+  }
+}
+
+const documentation = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'docs/*.md', '**/DOCUMENTATION.md'], { encoding: 'utf8' })
+for (const file of documentation.split('\0')) {
+  // Archived plans cite the source tree at their original revision.
+  if (!file || file.startsWith('docs/plans/archive/') || !existsSync(file)) continue
+  for (const url of relativeMarkdownLinks(read(file))) {
+    const target = decodeURIComponent(url.split(/[?#]/)[0]!)
+    if (!existsSync(join(dirname(file), target))) {
+      fail(file, 'DOC-LINK', '相对链接目标不存在：' + url, 'branch-and-fast-verify')
+    }
   }
 }

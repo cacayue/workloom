@@ -22,9 +22,9 @@ prs: []
   - 根 [package.json](../../../../package.json) 未声明 `"type": "module"`，根 `scripts/` 统一使用 **`.mts`** 后缀以保持显式 ESM；
   - 严格遵循 [tsconfig.base.json](../../../../tsconfig.base.json) 的 `erasableSyntaxOnly`、`verbatimModuleSyntax`、`strict`、`exactOptionalPropertyTypes`，相对导入写真实 `.mts` 扩展名、类型导入使用 `import type`。
 - **明确不包含**：
-  - **必须保留 Python**：[.agents/servers/decision-router/](../../../../.agents/servers/decision-router/server.py) 及其 `drivers/hf_seq_cls.py`、`setup.py`、`drivers/base.py` 与 `uv` 运行环境（强依赖 PyTorch、`transformers`、`huggingface_hub`）；仅迁移其 Node 编排入口 [workloom-router.mjs](../../../../scripts/workloom-router.mjs)。
+  - **必须保留 Python**：[.agents/servers/decision-router/](../../../../.agents/servers/decision-router/server.py) 及其 `drivers/hf_seq_cls.py`、`setup.py`、`drivers/base.py` 与 `uv` 运行环境（强依赖 PyTorch、`transformers`、`huggingface_hub`）；仅迁移其 Node 编排入口 [workloom-router.mjs](../../../../scripts/workloom-router.mts)。
   - **保留极薄 Shell 入口**：[.githooks/](../../../../.githooks/pre-commit)（`pre-commit`、`commit-msg`、`pre-push`）保留 `#!/bin/sh` 外壳，只更新其存在性检查与 `exec node` 路径。
-  - **不私改上游同步技能**：[.agents/skills/sources.json](../../../../.agents/skills/sources.json) 映射的外部技能（如 `unslop`、`diagnosing-bugs`、`poteto-mode`）受 [sync-skills.mjs](../../../../scripts/sync-skills.mjs) 同步覆盖，不在落地目录单改。
+  - **不私改上游同步技能**：[.agents/skills/sources.json](../../../../.agents/skills/sources.json) 映射的外部技能（如 `unslop`、`diagnosing-bugs`、`poteto-mode`）受 [sync-skills.mjs](../../../../scripts/sync-skills.mts) 同步覆盖，不在落地目录单改。
   - **保留平台原生外壳**：`pi-agent-cli` 的 POSIX `.sh` / Windows `.ps1` 启动与入口测试、[external-skill-updater](../../../../.agents/skills/skill-maintenance/external-skill-updater/scripts) 的 `.ps1` 维护脚本。
   - **不批量回改历史证据与本地临时目录**：[artifacts/](../../../../artifacts) 与 `.local/` 保持原样。
 - **授权闸门**：
@@ -67,10 +67,10 @@ prs: []
      - 按依赖自底向上改名为 `.mts`，补齐函数参数、返回值与外部命令/JSON 解析类型，显式区分 `import type`；
      - 同步更新模块间相对导入（`./test-policy.mts`、`./flow-context.mts`、`./design-tokens.mts`、`./storyboard-governance.mts`、`./ui-inspect-state.mts`、`./workloom-router.mts`）；
      - 同步更新脚本内部硬编码路径与正则：
-       - [flow-context.mjs](../../../../scripts/flow-context.mjs) 第 8 行高影响正则纳入 `tsconfig.scripts.json`，第 10 行 `TOPOLOGY_FILE_RE` 从 `scripts\/[^/]+\.mjs` 更新为 `scripts\/[^/]+\.mts`；
-       - [check-fast.mjs](../../../../scripts/check-fast.mjs) 第 36 行 `scripts/workloom-guidance.mts`、第 37 行 `f.startsWith("scripts/") && f.endsWith(".mts")`（并增加 `scripts/*.mts` / `tsconfig.scripts.json` 变动时执行 `typecheck:scripts`）；
-       - [archive-plan.mjs](../../../../scripts/archive-plan.mjs) 第 75 行子进程路径改为 `scripts/sync-progress.mts`；
-       - [workloom-guidance.mjs](../../../../scripts/workloom-guidance.mjs) 第 46 行动态导入 `./workloom-router.mts` 及第 74 行 `flow-context\.mts` 匹配模式；
+       - [flow-context.mjs](../../../../scripts/flow-context.mts) 第 8 行高影响正则纳入 `tsconfig.scripts.json`，第 10 行 `TOPOLOGY_FILE_RE` 从 `scripts\/[^/]+\.mjs` 更新为 `scripts\/[^/]+\.mts`；
+       - [check-fast.mjs](../../../../scripts/check-fast.mts) 第 36 行 `scripts/workloom-guidance.mts`、第 37 行 `f.startsWith("scripts/") && f.endsWith(".mts")`（并增加 `scripts/*.mts` / `tsconfig.scripts.json` 变动时执行 `typecheck:scripts`）；
+       - [archive-plan.mjs](../../../../scripts/archive-plan.mts) 第 75 行子进程路径改为 `scripts/sync-progress.mts`；
+       - [workloom-guidance.mjs](../../../../scripts/workloom-guidance.mts) 第 46 行动态导入 `./workloom-router.mts` 及第 74 行 `flow-context\.mts` 匹配模式；
        - `sync-skills.mts`、`check-refactor-metrics.mts`、`design-tokens.mts` 的 CLI 用法提示文案。
    - **验证命令**：`pnpm run typecheck:scripts && pnpm run lint`。
    - **预期结果**：18 个 `.mts` 全部通过 `tsc --noEmit` 与 `oxlint` 检查，且 `rg "\.mjs" scripts/` 除测试/MIME 映射等合理保留项外无残留脚本路径。
@@ -92,7 +92,7 @@ prs: []
 
 ### 阶段 1B：迁移 `scripts/__tests__/`（须明确 4B 测试授权）
 
-- **改动对象**：[flow-and-delivery.test.mjs](../../../../scripts/__tests__/flow-and-delivery.test.mjs)、[sync-progress.test.mjs](../../../../scripts/__tests__/sync-progress.test.mjs)、[test-policy.test.mjs](../../../../scripts/__tests__/test-policy.test.mjs)、[vitest.config.mts](../../../../vitest.config.mts)、[.oxlintrc.json](../../../../.oxlintrc.json)。
+- **改动对象**：[flow-and-delivery.test.mjs](../../../../scripts/__tests__/flow-and-delivery.test.mts)、[sync-progress.test.mjs](../../../../scripts/__tests__/sync-progress.test.mts)、[test-policy.test.mjs](../../../../scripts/__tests__/test-policy.test.mts)、[vitest.config.mts](../../../../vitest.config.mts)、[.oxlintrc.json](../../../../.oxlintrc.json)。
 - **动作**：
   - 将 3 个测试文件迁为 `.test.mts`，更新相对导入为 `../flow-context.mts`、`../delivery.mts`、`../sync-progress.mts`、`../test-policy.mts` 及对应测试样例路径（如 `scripts/example.mts`）；
   - [vitest.config.mts](../../../../vitest.config.mts) 的 `scripts` 项目 `include` 更新为 `["scripts/__tests__/**/*.test.mts"]`。
@@ -108,7 +108,7 @@ prs: []
    - **改动对象**：`sdk/runtime/*.mjs`、`sdk/scripts/run-pi-agent-sdk.mjs`、`scripts/read-pi-role.py`（保留 `.sh` / `.ps1` 平台外壳及测试；已有 `sdk/extensions/task-result.ts` 无需重写）。
    - **前提**：确认独立使用该技能的宿主均满足 Node 24 基线；保留角色配置、事件与结果契约一致。
    - **验证**：运行 `pi-runtime` 测试与 `pnpm run skills:check`。
-2. **切片 2B · `Reference/check-index.py`**（[Reference/check-index.py](../../../../Reference/check-index.py)）
+2. **切片 2B · `Reference/check-index.py`**（[Reference/check-index.py](../../../../Reference/check-index.mts)）
    - **改动对象**：迁为 TS 校验脚本并同步 [Reference/AGENTS.md](../../../../Reference/AGENTS.md) 调用说明（测试须获 4B 授权同步迁移）。
    - **前提**：人工确认 `Reference/` 无需脱离 Node 仅凭 Python 独立运行；须完整保留严格模式、`--catalog` 模式、URL 解码、中文描述长度规则与退出码。
 3. **切片 2C · 其余自维护技能脚本**（低优先级，按需）
@@ -130,4 +130,4 @@ prs: []
 - 所属 Issue：[Issue #171](https://github.com/cacayue/workloom/issues/171)
 - 交付分支与基线：`refactor/issue-171-unify-scripts-ts`（基于 `milestone/m1.3 @ a370379d`）
 - 关键配置基线：[package.json](../../../../package.json) · [tsconfig.base.json](../../../../tsconfig.base.json) · [pnpm-workspace.yaml](../../../../pnpm-workspace.yaml) · [knip.jsonc](../../../../knip.jsonc) · [vitest.config.mts](../../../../vitest.config.mts) · [.oxlintrc.json](../../../../.oxlintrc.json) · [.github/workflows/ci.yml](../../../../.github/workflows/ci.yml)
-- 核心关联脚本：[flow-context.mjs](../../../../scripts/flow-context.mjs) · [check-fast.mjs](../../../../scripts/check-fast.mjs) · [check-repo-conventions.mjs](../../../../scripts/check-repo-conventions.mjs) · [archive-plan.mjs](../../../../scripts/archive-plan.mjs) · [workloom-guidance.mjs](../../../../scripts/workloom-guidance.mjs) · [sync-skills.mjs](../../../../scripts/sync-skills.mjs)
+- 核心关联脚本：[flow-context.mjs](../../../../scripts/flow-context.mts) · [check-fast.mjs](../../../../scripts/check-fast.mts) · [check-repo-conventions.mjs](../../../../scripts/check-repo-conventions.mts) · [archive-plan.mjs](../../../../scripts/archive-plan.mts) · [workloom-guidance.mjs](../../../../scripts/workloom-guidance.mts) · [sync-skills.mjs](../../../../scripts/sync-skills.mts)

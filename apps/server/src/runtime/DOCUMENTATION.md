@@ -1,0 +1,21 @@
+---
+owner: apps/server/src/runtime
+last_verified_at: 2026-12-02
+recheck_when: runtime-host.ts、run-executor.ts、policy-resolver.ts 或 ADR 0013 变更
+---
+
+## 职责与非职责
+
+[startRuntimeHost](runtime-host.ts) 装配 launch、send、读取和取消用例。[makeRunExecutor](run-executor.ts) 把已受理的执行派发给适配器。这里不实现 Provider 原生协议。
+
+## 拥有的状态与唯一写入入口
+
+Run/Attempt 的状态变更通过 [RuntimeStores](runtime-ports.ts) 写入。命令受理由 [createSendCommandStore](../persistence/runtime/runtime-store.ts) 入库，执行事实由 [createRuntimeExecutionStore](../persistence/runtime/execution-store.ts) 入库。实时快照由内存中的 [LiveStreamHub](live-stream-hub.ts) 发布。
+
+## 依赖方向与外部契约
+
+launch 和 send 共用 [prepare](runtime-host.ts)。目前它从 ProviderRegistry 取得首次执行上下文；Registry 调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在派发前拒绝。
+
+## 不能破坏的约束
+
+取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。

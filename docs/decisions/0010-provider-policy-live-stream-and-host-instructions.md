@@ -47,7 +47,7 @@
 
 - **原因**：现状 `provider-registry.ts` 硬编码 `read-only`、前端 `composer.tsx` 静态展示只读、`conversation-stream.tsx` 未渲染思考/工具/审批/实时计时、`codex-adapter.ts` 仅透传原始 `prompt` 且静默忽略 MCP 通知。若按单点修补而不先收口抽象边界，随后在 M1.3 接入 Pi 时将立刻产生双份状态机与前端特判。
 - **代价**：
-  - Codex `turn/start` 的 `additionalContext` 已经本地 `codex-cli 0.172.0` 实测确认线协议接受并校验 `kind`（`application` / `untrusted`），但上游生成的 JSON schema 暂未显式导出该字段，需在 [protocol.ts](../../apps/server/src/providers/codex/protocol.ts) 维护受控扩展；按 [#90 裁决 1](../plans/archive/legacy-plans/archive/legacy-work-items/issue-90/proposal.md) 与 [#117](https://github.com/cacayue/workloom/issues/117) 不再保留 `developerInstructions` 回退，若上游拒绝该字段则显式报错。
+  - Codex `turn/start` 的 `additionalContext` 已经本地 `codex-cli 0.172.0` 实测确认线协议接受并校验 `kind`（`application` / `untrusted`），但上游生成的 JSON schema 暂未显式导出该字段，需在 [protocol.ts](../../apps/server/src/providers/codex/protocol.ts) 维护受控扩展；按 [#90 裁决 1](../plans/archive/legacy-work-items/issue-90/proposal.md) 与 [#117](https://github.com/cacayue/workloom/issues/117) 不再保留 `developerInstructions` 回退，若上游拒绝该字段则显式报错。
   - 引入内存态 SSE 热投影意味着 Host 重启瞬间正在进行的未落盘思考片段不会补放，依赖既有 `needsReconciliation` 与原生历史回读兜底。
   - 放开可写权限必须连带交付 P0 审批卡片，首期工作量高于单纯改一个下拉菜单，但消除了运行时卡死风险。
 - **重议条件**：

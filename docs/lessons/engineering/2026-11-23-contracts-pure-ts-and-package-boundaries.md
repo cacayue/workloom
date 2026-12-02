@@ -42,6 +42,6 @@
 ## 预防与恢复
 
 - **预防（已升级至规范与门禁）**：
-  - 机器门禁：已在 [scripts/check-repo-conventions.mjs](../../../scripts/check-repo-conventions.mjs) 新增 `C7`（共享包禁引 `@types/node`、`contracts` 禁引 `effect`）和 `C8`（`contracts/src/` 禁止根目录平铺业务文件且文件名强制 `kebab-case`）。
+  - 机器门禁：已在 [scripts/check-repo-conventions.mjs](../../../scripts/check-repo-conventions.mts) 新增 `C7`（共享包禁引 `@types/node`、`contracts` 禁引 `effect`）和 `C8`（`contracts/src/` 禁止根目录平铺业务文件且文件名强制 `kebab-case`）。
   - 规则与检索：已精简 [packages/AGENTS.md](../../../packages/AGENTS.md) 并更新 [package-dag-and-ssot.md](../../../.agents/skills/workloom/guidance/engineering/package-dag-and-ssot.md)，后续通过 `pnpm guidance search <关键词>` / `pnpm guidance retrieve <id>` 按需获取细则。
 - **恢复**：若后续误将运行时依赖或平铺文件引入 `packages/`，运行 `pnpm run check` 会按 `C5`/`C7`/`C8` 或 `check:knip` 精准定位，按报错提示执行 `pnpm guidance retrieve <id>` 修复即可。
