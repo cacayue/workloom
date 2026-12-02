@@ -1,7 +1,7 @@
 # ADR 0017：可选的 Host 重启后自动续跑与连环崩溃熔断
 
 日期：2026-12-02。所属任务：[Issue #181](https://github.com/cacayue/workloom/issues/181)（垂直切片：[S1 #182](https://github.com/cacayue/workloom/issues/182) · [S2 #183](https://github.com/cacayue/workloom/issues/183)）。
-状态：已接受（待实现，详见[实施计划](../plans/active/2026-12-02-issue-181-restart-continuation/PLAN.md)）。
+状态：已实现（[PR #184](https://github.com/cacayue/workloom/pull/184)，详见[归档计划](../plans/archive/2026-12-02-issue-181-restart-continuation/PLAN.md)）。
 
 本决定响应 [ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md) 的重议条件，**增补（Amends）** ADR 0013 与 [运行核心与可选研发流程](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) 中关于“首跑不实现 T3 可选重启续接策略”的条款。ADR 0013 确立的进程登记、启动屏障清场与无锁收敛底座保持不变，不恢复 `needsReconciliation` 人工解除锁。
 

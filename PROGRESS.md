@@ -10,7 +10,7 @@ updated_at: 2026-12-02
 
 ## 手动聚焦
 
-M1.3（对话核心硬化与实时交互闭环）已合并至 `dev` 并补全 ADR 0013–0016 与 Milestone 台账；当前暂保持 M1.3 开放，结合第一性原理复盘讨论并修复剩余问题后，再重新排布 M1.4。
+M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并清理台账漂移，收口合并至 `dev` 后将开启 `milestone/m1.4`，按第一性原理重构完整对话功能与交互底座。
 
 <!-- auto:start -->
 
@@ -65,10 +65,7 @@ Governance 开放事项：2
 
 ## 漂移检查
 
-> [!warning]
-> - [#183](https://github.com/cacayue/workloom/issues/183) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
-> - [#182](https://github.com/cacayue/workloom/issues/182) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
-> - [#181](https://github.com/cacayue/workloom/issues/181) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
+未发现漂移。
 
 ## 体验路线
 

@@ -1,7 +1,7 @@
 ---
 type: roadmap
 milestone: M1.3
-updated_at: 2026-12-01
+updated_at: 2026-12-02
 ---
 
 # Workloom 全局路线图（领域 × 体验里程碑）
@@ -36,7 +36,7 @@ updated_at: 2026-12-01
 - **操作审批** · M1.3 · Beta · ✅ 已验落地 — 确认敏感操作后再继续运行。 [#76](https://github.com/cacayue/workloom/issues/76) [#77](https://github.com/cacayue/workloom/issues/77) [#78](https://github.com/cacayue/workloom/issues/78) [#79](https://github.com/cacayue/workloom/issues/79)
 - **实时回复** · M1.3 · Beta · ✅ 已验落地 — 边生成边阅读回复、推理与通知。 [#76](https://github.com/cacayue/workloom/issues/76) [#80](https://github.com/cacayue/workloom/issues/80) [#81](https://github.com/cacayue/workloom/issues/81)
 - **对话中调整推理** · M1.3 · Beta · ✅ 已验落地 — 切换思考强度，在时间线内回答结构化问题。 [#92](https://github.com/cacayue/workloom/issues/92) [#93](https://github.com/cacayue/workloom/issues/93) [#94](https://github.com/cacayue/workloom/issues/94) [#95](https://github.com/cacayue/workloom/issues/95)
-- **无锁重启恢复与进程清场** · M1.3 · Beta · 🔵 待验收 — 启动屏障自动清场遗留进程，废除待核对硬锁，重启后立即可续聊。 [#151](https://github.com/cacayue/workloom/issues/151) [#152](https://github.com/cacayue/workloom/issues/152) [#153](https://github.com/cacayue/workloom/issues/153) [#154](https://github.com/cacayue/workloom/issues/154)
+- **无锁重启恢复与进程清场** · M1.3 · Beta · 🔵 待验收 — 启动屏障自动清场遗留进程，废除待核对硬锁，重启后立即可续聊。 [#151](https://github.com/cacayue/workloom/issues/151) [#152](https://github.com/cacayue/workloom/issues/152) [#153](https://github.com/cacayue/workloom/issues/153) [#154](https://github.com/cacayue/workloom/issues/154) [#181](https://github.com/cacayue/workloom/issues/181) [#182](https://github.com/cacayue/workloom/issues/182) [#183](https://github.com/cacayue/workloom/issues/183)
 
 #### 统一对话与工作台
 
