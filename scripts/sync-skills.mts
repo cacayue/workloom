@@ -11,7 +11,7 @@ const skillRoot = join(root, '.agents/skills')
 const archive = join(root, 'SourceProject/skills/README.md')
 const rootSkills = new Set(['workloom-guide'])
 const themes = new Map(Object.entries({
-  workloom: 7,
+  workloom: 8,
   'delivery-operations': 8,
   'thinking-and-planning': 12,
   'architecture-and-engineering': 16,

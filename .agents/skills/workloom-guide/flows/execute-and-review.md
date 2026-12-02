@@ -42,9 +42,10 @@
 
 按开发前的约定逐项核对：旧入口是否按 5 类分级推进退役（先分职责再分载体）？新增回退是否写明撤旧条件？触及持久态删除是否经过 `Data Destruction Guard` 定向确认？过载热点是否又承担了新职责？触及跨层概念、i18n 文案或 ADR 修订时，核对术语表、旧 ADR 条款的双向反链与模块 `DOCUMENTATION.md`。
 
-1. **双轴审查（Standards + Spec）** → [mattpocock::code-review](../../quality-and-rigor/code-review/SKILL.md)。仅在获派发授权时使用独立子 Agent；否则由当前会话分别给出 Standards 与 Spec 结论，标明是同一会话核验。
-2. **真实进度与证据核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)（以代码与运行证据为准，缺项保持未完成）
-3. **高风险改动对抗挑战**（可选；需派发授权）→ [pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
+1. **双轴审查（Standards + Spec）** → [mattpocock::code-review](../../quality-and-rigor/code-review/SKILL.md)（按固定基线、PR 或当前 WIP diff 审查）。仅在获派发授权时使用独立子 Agent；否则由当前会话分别给出 Standards 与 Spec 结论，标明是同一会话核验。
+2. **按模块/领域只读审查**（不依赖非空 diff，沿职责、契约与真实消费者排查）→ [workloom-review](../../workloom/workloom-review/SKILL.md)
+3. **真实进度与证据核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)（以代码与运行证据为准，缺项保持未完成）
+4. **高风险改动对抗挑战**（可选；需派发授权）→ [pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
 
 ## 3.5 提交、回写与收尾（逐项遵守授权）
 
