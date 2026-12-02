@@ -18,20 +18,20 @@ M1.3（对话核心硬化与实时交互闭环）已合并至 `dev` 并补全 AD
 
 主工作区：MyAgent (milestone/m1.3) · dev：235aa3dc
 
-计划：活动 0 · 归档 28
+计划：活动 0 · 归档 29
 
 ## M1.3: 对话核心硬化与实时交互闭环
 
-总进度：24 / 24 已关闭
+总进度：27 / 27 已关闭
 架构能力槽：8 / 10 已验落地（待拆票 0 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-10 / 10 已关闭；未关闭：无
+11 / 11 已关闭；未关闭：无
 
 ### Step 2 · 核心体验链路（track:flow）
 
-13 / 13 已关闭；未关闭：无
+15 / 15 已关闭；未关闭：无
 
 
 ### 待我验收（state:pending-verify）
@@ -66,15 +66,18 @@ Governance 开放事项：3
 ## 漂移检查
 
 > [!warning]
+> - [#183](https://github.com/cacayue/workloom/issues/183) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
+> - [#182](https://github.com/cacayue/workloom/issues/182) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
+> - [#181](https://github.com/cacayue/workloom/issues/181) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - 本地附加工作树 4 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 10/10"] --> S_M1_3
-  E["核心体验链路 13/13"] --> S_M1_3
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 24/24 · 槽位 8/10"] --> S_M1_4["M1.4"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
+  F["基础代码架构 11/11"] --> S_M1_3
+  E["核心体验链路 15/15"] --> S_M1_3
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 27/27 · 槽位 8/10"] --> S_M1_4["M1.4"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
 挂起事项（state:parked）：3
