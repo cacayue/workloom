@@ -1,6 +1,6 @@
 import { Context } from "effect";
 import type {
-  AcceptSendResult,
+  AcceptSendResult, QueueAction, ThreadInput,
   AttemptDispatch,
   AttemptId,
   Project,
@@ -43,11 +43,13 @@ export interface SendCommandStore {
     readonly at: IsoDateTime;
   }) => LaunchThreadResult;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
+    readonly steerFailed?: boolean;
     readonly receipt: CommandReceipt;
     readonly payloadFingerprint: string;
   } | null;
   /** Recheck the receipt and send block in the same transaction as the acceptance writes. */
   readonly accept: (input: {
+    readonly steerRunId?: string;
     readonly command: SendCommandInput;
     /** Fingerprint of the user-controlled send payload. */
     readonly payloadFingerprint: string;
@@ -126,6 +128,10 @@ export interface RestartCandidate {
 }
 
 export interface HostExecutionStore extends RuntimeExecutionStore {
+  readonly nextInput: () => ThreadInput | null;
+  readonly finishPreflight: (head: ThreadInput, result: { firstContext: FirstExecutionContext; binding: WorkspaceBinding } | { error: ErrorInfo }, at: string) => ReturnType<RuntimeExecutionStore["claimNext"]>;
+  readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
+  readonly finishSteer: (id: string, ok: boolean, at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
   readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number) => "queued" | "skipped" | "limited";
 }

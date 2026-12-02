@@ -50,6 +50,8 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.settle(params.threadId))),
       unsettle: threads.unsettle.handler(({ input: { params } }) =>
         runtimeResponse(() => host.unsettle(params.threadId))),
+      queueAction: threads.queueAction.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
     },

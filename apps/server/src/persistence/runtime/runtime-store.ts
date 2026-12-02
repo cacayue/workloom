@@ -1,8 +1,9 @@
+import { waitingInput } from "./queue-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { deriveThreadTitle, type CommandReceipt, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import type { SendCommandStore } from "../../runtime/runtime-ports.ts";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import { matchReceipt } from "../../runtime/send-message.ts";
@@ -29,7 +30,10 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   const lookup: SendCommandStore["lookup"] = ({ scope, commandId }) => {
     const row = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
     if (!row) return null;
-    return { receipt: { scope, commandId, threadId: row.threadId, inputId: row.inputId, runId: row.runId, acceptedAt: row.createdAt }, payloadFingerprint: row.payloadHash };
+    const steerFailed = row.runId !== null && db.select({ id: threadInputs.id }).from(threadInputs)
+      .where(and(eq(threadInputs.id, row.inputId), eq(threadInputs.deliveryMode, "steer"),
+        eq(threadInputs.targetRunId, row.runId), eq(threadInputs.status, "cancelled"))).get() !== undefined;
+    return { ...(steerFailed && { steerFailed }), receipt: { scope, commandId, threadId: row.threadId, inputId: row.inputId, runId: row.runId, acceptedAt: row.createdAt }, payloadFingerprint: row.payloadHash };
   };
   const findThread = (id: string) => db.select().from(threads).where(eq(threads.id, id)).get();
   const readLaunch: SendCommandStore["replayLaunch"] = (key, fingerprint) => {
@@ -59,14 +63,13 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       return { kind: "accepted", receipt, thread } as const;
     }),
-    accept: ({ command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db.$client, () => {
+    accept: ({ steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db.$client, () => {
       const { threadId } = command;
       const stored = lookup(command);
       if (stored) return matchReceipt(stored, threadId, payloadFingerprint);
       const thread = findThread(threadId);
       if (!thread) throw new RuntimeError("Thread:NotFound");
       const block = readThreadSendBlock(db, threadId);
-      if (block) return block;
 
       if (checkedBinding && !isDeepStrictEqual(readWorkspaceBinding(db, thread.projectId === null
         ? { projectId: null, worktreeId: null }
@@ -74,6 +77,21 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       }
 
+      const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
+        .where(and(eq(threadInputs.threadId, threadId), waitingInput(db))).get()?.position;
+      if (block || tail != null) {
+        const active = steerRunId && block?.runId === steerRunId && thread.queueState !== "paused"
+          ? db.select().from(runs).where(eq(runs.id, steerRunId)).get() : null;
+        const target = active && isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) ? active.id : undefined;
+        const inputId = randomUUID();
+        const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: target ?? null, acceptedAt: at };
+        db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, sourceKind: "user",
+          deliveryMode: target ? "steer" : "queue", status: "queued", targetRunId: target ?? null, position: (tail ?? -1) + 1,
+          selectionJson: command.selection, policyJson: command.policy, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
+        db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
+        db.update(threads).set({ updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
+        return { kind: "accepted", receipt } as const;
+      }
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       const updated = db.update(threads).set({ settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;

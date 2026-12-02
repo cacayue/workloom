@@ -258,6 +258,7 @@ interface FakeSessionHarness {
 }
 
 function makeFakeAdapter(options?: {
+  readonly steerTurn?: NonNullable<ProviderSessionRuntime["steerTurn"]>;
   readonly onStartTurn?: (
     input: ProviderTurnInput,
     emit: (event: ProviderSessionEvent) => Effect.Effect<void>,
@@ -283,7 +284,7 @@ function makeFakeAdapter(options?: {
         Effect.succeed({
           supportsResume: true,
           supportsInterrupt: true,
-          supportsSteer: false,
+          supportsSteer: !!options?.steerTurn,
           supportsRollback: false,
           supportsFork: false,
           supportsModelSelection: false,
@@ -305,6 +306,7 @@ function makeFakeAdapter(options?: {
               }),
             ensureThread: () => Effect.succeed(providerThreadId),
             resumeThread: () => Effect.void,
+            ...(options?.steerTurn && { steerTurn: options.steerTurn }),
             startTurn: (input) => {
               if (options?.onStartTurn) {
                 return options.onStartTurn(input, emit);
@@ -353,6 +355,18 @@ function makeFakeAdapter(options?: {
 }
 
 describe("RunExecutor", () => {
+  it.effect("steers the identified turn of the matching provider only", () =>
+    Effect.gen(function* () {
+      const prompts: string[] = [];
+      const harness = yield* makeFakeAdapter({ steerTurn: input => Effect.sync(() => { prompts.push(input.prompt); }) });
+      const executor = makeRunExecutor({ store: makeMemoryStore().store, resolveAdapter: () => Effect.succeed(harness.adapter) });
+      yield* executor.dispatch({ threadId: "t", runId: "r", prompt: "start", selection: TEST_SELECTION, policy: TEST_POLICY });
+      expect(executor.steerTarget("t", "different")).toBeUndefined();
+      expect(executor.steerTarget("t", TEST_INSTANCE_ID)).toBe("r");
+      yield* Effect.promise(() => executor.steer("r", "adjust"));
+      expect(prompts).toEqual(["adjust"]);
+      yield* executor.closeAll;
+    }));
   it.effect("completes a run, releases the lease, and reuses the native session for the next run", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();

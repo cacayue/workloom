@@ -1,5 +1,6 @@
+import { createQueueStore } from "./queue-store.ts";
 import type { ErrorInfo, Run, Attempt } from "@workloom/contracts";
-import { and, desc, eq, sql, max, inArray, isNull } from "drizzle-orm";
+import { and, or, desc, eq, sql, max, inArray, isNull } from "drizzle-orm";
 import { fingerprintCommand } from "../../runtime/send-message.ts";
 import { queueRun } from "./runtime-store.ts";
 import type { HostExecutionStore, RestartCandidate } from "../../runtime/runtime-ports.ts";
@@ -28,7 +29,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const settleActiveRuns = (at: string) => withWriteTx(db.$client, () => {
     recoverPendingCancellations(db, at);
     db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
-      .where(eq(threadInputs.status, "queued")).run();
+      .where(and(eq(threadInputs.status, "queued"), or(
+        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, ["queued", "running"]))),
+        and(eq(threadInputs.deliveryMode, "steer"), sql`${threadInputs.targetRunId} IS NOT NULL`)))).run();
     const affected = new Set<string>();
     const unresolved = db.select({ attempt: attempts, run: runs }).from(attempts)
       .innerJoin(runs, eq(attempts.runId, runs.id)).where(and(eq(attempts.dispatchKind, "possiblyDelivered"),
@@ -52,6 +55,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return candidates;
   });
   return {
+    ...createQueueStore(db),
     recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
       const key = and(eq(items.runId, runId), eq(items.kind, entry.kind), eq(items.refId, entry.refId));
       const old = db.select().from(items).where(key).get();
@@ -68,7 +72,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .from(threadInputs).innerJoin(runs, eq(runs.inputId, threadInputs.id)).where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued")))
         .orderBy(runs.createdAt, runs.id).get();
       if (!next) return null;
-      const claimed = db.update(threadInputs).set({ status: "dispatched", updatedAt: at })
+      const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
         .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
       return claimed.changes ? next : null;
     }),
@@ -129,7 +133,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
       const attempt = db.select().from(attempts).where(eq(attempts.runId, runId))
         .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
-      if (thread?.settledAt !== null || latest?.id !== runId || latest.status !== "cancelled" ||
+      if (thread?.queueState !== "active" || db.select({ id: threadInputs.id }).from(threadInputs)
+        .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
+      if (thread.settledAt !== null || latest?.id !== runId || latest.status !== "cancelled" ||
         attempt?.cancelRequestedAt !== null || db.select().from(items).where(and(eq(items.runId, runId),
           eq(items.kind, "request"), isNull(items.finishedAt))).get() ||
         db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "skipped";

@@ -66,7 +66,7 @@ export { launchRecovery, matchesLaunchReceipt } from "./runtime/thread-promotion
 export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./runtime/thread.ts";
 export type * from "./runtime/thread.ts";
 export { TIMELINE_ITEM_KINDS, runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, TOOL_ACTION_KINDS, threadToolCallSchema, toolCallDetailSchema } from "./runtime/thread-read.ts";
-export { launchThreadBodySchema, respondRuntimeRequestBodySchema, type RespondRuntimeRequestBody, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
+export { queueActionSchema, type QueueAction, launchThreadBodySchema, respondRuntimeRequestBodySchema, type RespondRuntimeRequestBody, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
 
 export type * from "./settings/secret-reference.ts";
 export type * from "./settings/server-settings.ts";

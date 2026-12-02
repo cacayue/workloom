@@ -86,6 +86,15 @@ const renameInput = z.object({ params, body: z.object({
 }) });
 // oRPC's detailed decoder represents an absent HTTP body as undefined.
 const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
+export const queueActionSchema = z.discriminatedUnion("kind", [
+  sendCommandBodySchema.pick({ prompt: true, selection: true, policy: true, attachments: true }).partial().extend({ kind: z.literal("edit") }),
+  z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
+  z.object({ kind: z.literal("cancel") }),
+  z.object({ kind: z.literal("promote_to_steer") }),
+]);
+export type QueueAction = z.infer<typeof queueActionSchema>;
+const queueInput = z.object({ params: params.extend({ inputId: nonBlank }), body: queueActionSchema });
+const queueResult = z.object({ inputId: nonBlank });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
 export type CancelRunResult = z.infer<typeof cancelResult>;
@@ -105,6 +114,7 @@ export const threadsContract: {
   readonly rename: ThreadProcedure<z.infer<typeof renameInput>, ThreadSummary>;
   readonly settle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
   readonly unsettle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
+  readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
 } = {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
@@ -117,5 +127,6 @@ export const threadsContract: {
   rename: threadProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/title" }).input(renameInput).output(threadSummarySchema),
   settle: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/settle" }).input(lifecycleInput).output(threadSummarySchema),
   unsettle: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/unsettle" }).input(lifecycleInput).output(threadSummarySchema),
+  queueAction: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/inputs/{inputId}" }).input(queueInput).output(queueResult),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
 };

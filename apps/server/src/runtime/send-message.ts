@@ -15,12 +15,13 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
 }
 
 export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lookup"]>>, threadId: ThreadId, fingerprint: string): AcceptSendResult {
-  return stored.receipt.threadId === threadId && stored.payloadFingerprint === fingerprint
-    ? { kind: "accepted", receipt: stored.receipt }
-    : { kind: "commandConflict" };
+  if (stored.receipt.threadId !== threadId || stored.payloadFingerprint !== fingerprint) return { kind: "commandConflict" };
+  if (stored.steerFailed) throw new RuntimeError("Runtime:SteerUnavailable");
+  return { kind: "accepted", receipt: stored.receipt };
 }
 
 export function createSendMessageUseCase(deps: {
+  afterAccept?: (command: SendCommandInput, result: AcceptSendResult) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
@@ -51,6 +52,8 @@ export function createSendMessageUseCase(deps: {
     }
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
-    return deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
+    const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
+    await deps.afterAccept?.(command, result);
+    return result;
   };
 }

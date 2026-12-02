@@ -67,6 +67,7 @@ interface DispatchRunResult {
 }
 
 export interface RunExecutorOptions {
+  readonly onSettled?: () => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
@@ -84,6 +85,8 @@ export interface RunExecutorOptions {
 }
 
 export interface RunExecutorShape {
+  readonly steerTarget: (threadId: string, instanceId?: string) => string | undefined;
+  readonly steer: (runId: string, prompt: string) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
@@ -111,6 +114,7 @@ export interface RunExecutorShape {
 }
 
 interface ActiveAttempt {
+  readonly supportsSteer: boolean;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
   readonly threadId: ThreadId;
@@ -204,6 +208,7 @@ function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: 
     state.options.liveHub?.onAttemptSettled(active);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
+    state.options.onSettled?.();
   });
 }
 
@@ -372,6 +377,12 @@ function dispatchRun(
       ),
     );
 
+    const capabilities = yield* adapter.getCapabilities().pipe(
+      Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")),
+      Effect.tapError(error => Effect.sync(() => state.options.store.failPreparation({
+        runId: input.runId, at: state.now(), error: toErrorInfo(error),
+      }))),
+    );
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
@@ -402,6 +413,7 @@ function dispatchRun(
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "unobserved" } };
     const active: ActiveAttempt = {
+      supportsSteer: !!lease.runtime.steerTurn && capabilities.supportsSteer,
       timeline: new Map(),
       threadId: input.threadId,
       runId: input.runId,
@@ -679,6 +691,16 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
+    steerTarget: (threadId, instanceId) => [...state.activeAttempts.values()].find(a => a.threadId === threadId &&
+      (!instanceId || a.providerId === instanceId) && a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId,
+    async steer(runId, prompt) {
+      const active = [...state.activeAttempts.values()].find(a => a.runId === runId);
+      const turn = active?.providerTurnId;
+      if (!active || !turn || active.requests.size || !active.lease.runtime.steerTurn) throw new RuntimeError("Runtime:SteerUnavailable");
+      await Effect.runPromise(active.lease.runtime.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
+        runId, attemptId: active.attemptId, providerTurnId: turn, prompt }).pipe(Effect.timeout("15 seconds")))
+        .catch(() => { throw new RuntimeError("Runtime:SteerUnavailable"); });
+    },
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     async respondToRuntimeRequest(threadId, requestId, body, signal) {
       const active = [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId));

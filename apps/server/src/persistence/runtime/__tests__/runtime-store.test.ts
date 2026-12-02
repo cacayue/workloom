@@ -1,3 +1,4 @@
+import { createCancellationStore } from "../cancellation-store.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -155,16 +156,6 @@ describe("SQLite runtime-store transactional receipt replay", () => {
       if (launched.kind !== "accepted" || !launched.receipt.runId) throw new Error("Expected accepted");
       expect(launched.thread.title).toBe(DEFAULT_THREAD_TITLE);
 
-      // While first run is still queued, a new commandId is blocked as threadBusy.
-      const busy = commands.accept({
-        command: { scope: "local", commandId: "cmd-2", threadId: "thread-blank", prompt: "follow up" },
-        payloadFingerprint: "fp-2",
-        firstContext,
-        checkedBinding: checkedGeneral,
-        at: "2026-11-29T10:00:01.000Z",
-      });
-      expect(busy).toEqual({ kind: "threadBusy", runId: launched.receipt.runId, status: "queued" });
-
       // Finish run 1 and settle the thread so follow-up send can proceed and unsettle it.
       execution.failPreparation({
         runId: launched.receipt.runId,
@@ -208,5 +199,73 @@ describe("SQLite runtime-store transactional receipt replay", () => {
       expect(snapshot?.runs).toHaveLength(2);
       expect(db.select().from(threadInputs).all()).toHaveLength(2);
     });
+  });
+});
+
+it("preserves busy input across restart and pauses a rejected head until the last input is removed", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const commands = createSendCommandStore(db);
+    const store = createRuntimeExecutionStore(db);
+    const at = "2026-12-02T00:00:00.000Z";
+    const threadId = "queue";
+    const base = { checkedBinding: checkedGeneral, firstContext, at };
+    commands.acceptLaunch({ ...base, payloadFingerprint: "launch", command: { threadId, commandId: "start",
+      scope: "local", prompt: "start", binding: generalBinding } });
+    const send = (id: string) => {
+      const result = commands.accept({ ...base, payloadFingerprint: id, command: { threadId, commandId: id, scope: "local", prompt: id } });
+      if (result.kind !== "accepted") throw Error(result.kind);
+      expect(result.receipt.runId).toBeNull();
+      return result.receipt.inputId;
+    };
+    const first = send("first");
+    expect(send("first")).toBe(first);
+    store.recoverPreviousProcess(at);
+    const head = store.nextInput()!;
+    expect(head.id).toBe(first);
+    store.mutateInput(threadId, first, { kind: "edit", prompt: "updated" }, undefined, at);
+    expect(store.finishPreflight(head, { firstContext, binding: checkedGeneral }, at)).toBeNull();
+    store.finishPreflight(store.nextInput()!, { error: { message: "unavailable" } }, at);
+    const second = send("second");
+    expect(store.nextInput()).toBeNull();
+    expect(db.select().from(runs).all()).toHaveLength(1);
+    store.mutateInput(threadId, second, { kind: "edit", prompt: "changed" }, undefined, at);
+    store.mutateInput(threadId, second, { kind: "reorder", position: 0 }, undefined, at);
+    expect(db.select().from(threadInputs).all().find(row => row.id === second)).toMatchObject({ prompt: "changed", position: 0 });
+    for (const id of [first, second]) store.mutateInput(threadId, id, { kind: "cancel" }, undefined, at);
+    expect(db.select().from(threads).get()).toMatchObject({ queueState: "active", queuePauseReason: null });
+    expect(() => store.mutateInput(threadId, second, { kind: "cancel" }, undefined, at)).toThrow("该输入已离开待发队列");
+  });
+});
+
+it("claims a validated head once and records Stop and promotion atomically", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const commands = createSendCommandStore(db);
+    const store = createRuntimeExecutionStore(db);
+    const at = "2026-12-02T00:00:00.000Z";
+    const base = { at, firstContext, checkedBinding: checkedGeneral };
+    const command = { threadId: "t", scope: "local", prompt: "start", commandId: "launch" };
+    commands.acceptLaunch({ ...base, command: { ...command, binding: generalBinding }, payloadFingerprint: "launch" });
+    commands.accept({ ...base, command: { ...command, prompt: "drain", commandId: "queue" }, payloadFingerprint: "queue" });
+    store.recoverPreviousProcess(at);
+    const head = store.nextInput()!;
+    const checked = { firstContext, binding: checkedGeneral };
+    const claimed = store.finishPreflight(head, checked, at)!;
+    expect(claimed.prompt).toBe("drain");
+    expect(store.finishPreflight(head, checked, at)).toBeNull();
+    expect(db.select().from(runs).all()).toHaveLength(2);
+    const target = { runId: claimed.runId, threadId: "t", attemptId: "a", providerThreadId: "pt", providerTurnId: "turn", providerSessionId: "ps" };
+    store.recordIntent({ threadId: "t", providerSessionId: "ps", attempt: { id: "a", runId: claimed.runId,
+      instanceId: firstContext.selection.instanceId, providerThreadId: "pt", dispatchedAt: at,
+      dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" } } });
+    store.recordFact({ runId: claimed.runId, attemptId: "a", at, fact: { kind: "identified", turnId: "turn", startedAt: at } });
+    const accepted = commands.accept({ ...base, command: { ...command, commandId: "next" }, payloadFingerprint: "next" });
+    if (accepted.kind !== "accepted") throw Error(accepted.kind);
+    expect(createCancellationStore(db).request(target, at)).toBe(true);
+    expect(db.select().from(threads).get()).toMatchObject({ queueState: "paused", queuePauseReason: "user_stop" });
+    store.mutateInput("t", accepted.receipt.inputId, { kind: "promote_to_steer" }, claimed.runId, at);
+    store.finishSteer(accepted.receipt.inputId, true, at);
+    expect(db.select().from(threads).get()).toMatchObject({ queueState: "active", queuePauseReason: null });
+    for (const action of [{ kind: "edit" }, { kind: "cancel" }, { kind: "reorder", position: 0 }, { kind: "promote_to_steer" }] as const)
+      expect(() => store.mutateInput("t", accepted.receipt.inputId, action, claimed.runId, at)).toThrow("该输入已离开待发队列");
   });
 });
