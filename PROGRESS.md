@@ -69,7 +69,6 @@ Governance 开放事项：3
 > - [#183](https://github.com/cacayue/workloom/issues/183) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#182](https://github.com/cacayue/workloom/issues/182) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#181](https://github.com/cacayue/workloom/issues/181) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
-> - 本地附加工作树 4 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 
