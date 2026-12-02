@@ -1,10 +1,11 @@
-import { continuationMetaSchema } from "./thread-input.ts";
+import { modelSelectionSchema } from "../provider/model-selection.ts";
+import { attachmentRefSchema, continuationMetaSchema } from "./thread-input.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
 import { runSchema } from "./run.ts";
-import { threadSendBlockSchema } from "./send-command.ts";
+import { requestedPolicySchema, threadSendBlockSchema } from "./send-command.ts";
 import { threadSchema } from "./thread.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
@@ -67,11 +68,26 @@ export const runTimelineEntrySchema = z.object({
 });
 export type RunTimelineEntry = DeepReadonly<z.infer<typeof runTimelineEntrySchema>>;
 
+const inputState = z.object({
+  id: z.string(), status: z.enum(["queued", "dispatched", "cancelled"]), position: sequence,
+  deliveryMode: z.enum(["auto", "queue", "steer"]), targetRunId: z.string().nullable(), updatedAt: timestamp,
+});
+const marker = z.discriminatedUnion("markerKind", [
+  z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
+  z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
+  z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+]);
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
   thread: threadSummarySchema,
   // Last per-Thread sequence in this read view; zero before any changes.
   throughSeq: sequence,
+  inputs: z.array(inputState.extend({
+    threadId: z.string(), sourceKind: z.enum(["user", "continuation"]), continuation: continuationMetaSchema.nullable(),
+    createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
+    policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
+  })).exactOptional(),
+  systemMarkers: z.array(z.object({ seq: sequence, marker })).exactOptional(),
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),
   continuationsByInput: z.record(z.string(), continuationMetaSchema).exactOptional(),
@@ -130,6 +146,9 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
 
 const threadChangeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),
+  z.object({ kind: z.literal("inputUpdated"), input: inputState }),
+  z.object({ kind: z.literal("timelineItemRecorded"), runId: z.string(), item: runTimelineEntrySchema }),
+  z.object({ kind: z.literal("systemMarkerRecorded"), marker }),
   z.object({ kind: z.literal("bindingUpdated"), binding: threadProviderBindingSchema }),
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),
   z.object({ kind: z.literal("attemptUpdated"), attempt: attemptSchema }),

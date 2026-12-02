@@ -1,3 +1,4 @@
+import { publishThreadState } from "./thread-read-store.ts";
 import { allowsSteer } from "../../runtime/send-eligibility.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -6,8 +7,8 @@ import type { Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../runtime/runtime-ports.ts";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { runs, threads, runTimelineItems, threadInputs as inputs } from "./schema.ts";
-import { appendThreadEvent } from "./thread-events.ts";
+import { runs, threads, threadInputs as inputs } from "./schema.ts";
+import { appendThreadEvent, hasPendingRequest } from "./thread-events.ts";
 import { readWorkspaceBinding } from "./workspace-store.ts";
 
 export function waitingInput(db: SqliteDb) {
@@ -34,8 +35,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (!isDeepStrictEqual(nextInput(), head)) return null;
       const { threadId, prompt } = head;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
-      if (db.select({ id: runs.id }).from(runTimelineItems).innerJoin(runs, eq(runTimelineItems.runId, runs.id))
-        .where(and(eq(runs.threadId, threadId), eq(runTimelineItems.kind, "request"), isNull(runTimelineItems.finishedAt))).get()) {
+      if (hasPendingRequest(db, threadId)) {
         const { code, message } = new RuntimeError("Runtime:PendingRequestBlocksAction");
         result = { error: { code, message } };
       }
@@ -47,6 +47,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if ("error" in result) {
         db.update(inputs).set({ lastPreflightErrorJson: result.error, updatedAt: at }).where(eq(inputs.id, head.id)).run();
         db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
+        publishThreadState(db, threadId, at);
         return null;
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
@@ -80,7 +81,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         rows.forEach((entry, position) => {
           if (position !== entry.position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
         });
-        if (!rows.length) db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+        if (!rows.length) {
+          db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+          publishThreadState(db, threadId, at);
+        }
       }
       return row.prompt;
     }),

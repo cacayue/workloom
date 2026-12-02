@@ -1,6 +1,7 @@
+import { publishThreadState } from "./thread-read-store.ts";
 import { createQueueStore } from "./queue-store.ts";
 import type { ErrorInfo, Run, Attempt } from "@workloom/contracts";
-import { and, or, desc, eq, sql, max, inArray, isNull } from "drizzle-orm";
+import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isMaintenanceCommand } from "../../runtime/send-eligibility.ts";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
@@ -8,8 +9,8 @@ import type { HostExecutionStore, RestartCandidate } from "../../runtime/runtime
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
-import { appendThreadEvent } from "./thread-events.ts";
-import { commandReceipts, attempts, runTimelineItems as items, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { appendThreadEvent, hasPendingRequest, timelineProjection } from "./thread-events.ts";
+import { commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -62,8 +63,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     if (!thread) throw new RuntimeError("Thread:NotFound");
     if (thread.settledAt !== null) return "settled";
     if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy";
-    if (pending || db.select({ id: items.runId }).from(items).innerJoin(runs, eq(items.runId, runs.id))
-      .where(and(eq(runs.threadId, threadId), eq(items.kind, "request"), isNull(items.finishedAt))).get()) return "pending_request";
+    if (pending || hasPendingRequest(db, threadId)) return "pending_request";
     return null;
   }
   function continuation(run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
@@ -72,6 +72,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
       deliveryMode: "queue", status: "queued", position: 0, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
+    appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
+      inputId: id, continuation: { kind, sourceRunId: run.id } } }, at);
     return id;
   }
   return {
@@ -98,20 +100,20 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         inputId = continuation(latest, "manual_resume", prompt, at);
       }
       db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+      publishThreadState(db, threadId, at);
       db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, payloadHash: kind, createdAt: at }).run();
       return { kind, inputId };
     }),
     ...createQueueStore(db),
     recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
-      const key = and(eq(items.runId, runId), eq(items.kind, entry.kind), eq(items.refId, entry.refId));
-      const old = db.select().from(items).where(key).get();
-      if (!old) {
-        const seq = (db.select({ n: max(items.seq) }).from(items).where(eq(items.runId, runId)).get()?.n ?? 0) + 1;
-        db.insert(items).values({ ...entry, runId, seq }).run();
-        return { ...entry, seq };
-      }
-      if (!old.finishedAt && entry.finishedAt) db.update(items).set({ finishedAt: entry.finishedAt }).where(key).run();
-      return { ...entry, seq: old.seq, startedAt: old.startedAt, ...(old.finishedAt && { finishedAt: old.finishedAt }) };
+      const threadId = getRun(runId)!.threadId;
+      const items = timelineProjection(db, threadId, runId)[runId];
+      const old = items?.get(entry.kind + ":" + entry.refId);
+      if (old && (!entry.finishedAt || old.finishedAt)) return old;
+      const item = { kind: entry.kind, refId: entry.refId, seq: old?.seq ?? (items?.size ?? 0) + 1,
+        startedAt: old?.startedAt ?? entry.startedAt, ...(entry.finishedAt && { finishedAt: entry.finishedAt }) };
+      appendThreadEvent(db, threadId, { kind: "timelineItemRecorded", runId, item }, item.finishedAt ?? item.startedAt);
+      return item;
     }),
     claimNext: at => withWriteTx(db.$client, () => {
       const next = db.select({ inputId: threadInputs.id, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, firstContext: runs.firstContextJson })

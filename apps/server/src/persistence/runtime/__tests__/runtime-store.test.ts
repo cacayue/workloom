@@ -115,7 +115,8 @@ describe("SQLite runtime-store transactional receipt replay", () => {
       expect(db.select().from(runs).all()).toHaveLength(1);
       expect(db.select().from(commandReceipts).all()).toHaveLength(1);
       expect(db.select().from(threadInputs).all()).toHaveLength(1);
-      expect(db.select().from(threadEvents).all()).toHaveLength(2);
+      expect(db.select().from(threadEvents).orderBy(threadEvents.seq).all().map(row => row.eventType))
+        .toEqual(["inputUpdated", "threadUpdated", "runUpdated"]);
       return accepted;
     });
 

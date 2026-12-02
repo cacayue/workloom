@@ -292,7 +292,8 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         if (index < 0) messages.push(item);
         else messages[index] = item;
       }
-      const sourceRunId = snapshot.continuationsByInput?.[run.inputId]?.sourceRunId;
+      const notice = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "continuation_notice" && marker.inputId === run.inputId)?.marker;
+      const sourceRunId = notice?.markerKind === "continuation_notice" ? notice.continuation.sourceRunId : snapshot.continuationsByInput?.[run.inputId]?.sourceRunId;
       const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
       const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
       const firstReply = messages.findIndex(message => message.role === "assistant");

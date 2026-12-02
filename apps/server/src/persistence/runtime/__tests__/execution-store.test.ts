@@ -111,7 +111,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
     );
   });
 
-  it("advances run state machine and recovers crashed runs while preserving run_timeline_items order", async () => {
+  it("advances run state machine and recovers crashed runs while preserving causal timeline order", async () => {
     const dir = createTempDir("workloom-recovery-");
     const dbPath = join(dir, "host-state.sqlite");
 
@@ -367,5 +367,20 @@ it("releases paused input once and limits only consecutive automatic continuatio
       }
       claim = exec.finishPreflight(exec.nextInput()!, { firstContext, binding: checkedGeneral }, at)!;
     }
+    const store = createThreadReadStore(db);
+    const { throughSeq } = store.snapshot(threadId)!;
+    const events = [];
+    let cursor = 0;
+    while (cursor < throughSeq) {
+      const page = store.changes({ threadId, afterSeq: cursor, limit: 3 });
+      if (page.resyncRequired || page.nextAfterSeq <= cursor) throw new Error("cursor did not advance");
+      events.push(...page.events);
+      cursor = page.nextAfterSeq;
+    }
+    expect(events.map(event => event.seq)).toEqual(Array.from({ length: throughSeq }, (_, i) => i + 1));
+    expect(new Set(events.map(event => event.change.kind))).toEqual(new Set(["threadUpdated", "inputUpdated", "runUpdated",
+      "bindingUpdated", "attemptUpdated", "timelineItemRecorded", "systemMarkerRecorded"]));
+    expect(JSON.stringify(events)).not.toContain("/compact now");
+    expect(store.changes({ threadId, afterSeq: throughSeq, limit: 1 })).toEqual({ resyncRequired: false, events: [], nextAfterSeq: throughSeq });
   });
 });

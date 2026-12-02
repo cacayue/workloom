@@ -9,7 +9,7 @@ import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import { matchReceipt } from "../../runtime/send-message.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { readWorkspaceBinding } from "./workspace-store.ts";
-import { readThreadSendBlock, threadSummary } from "./thread-read-store.ts";
+import { publishThreadState, readThreadSendBlock, threadSummary } from "./thread-read-store.ts";
 import { commandReceipts, threadInputs, runs, threads } from "./schema.ts";
 
 function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
@@ -90,6 +90,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           selectionJson: command.selection, policyJson: command.policy, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
+        if (thread.settledAt !== null) publishThreadState(db, threadId, at);
         return { kind: "accepted", receipt } as const;
       }
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);

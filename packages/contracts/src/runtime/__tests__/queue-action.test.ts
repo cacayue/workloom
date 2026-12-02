@@ -1,3 +1,4 @@
+import { threadChangesPageSchema } from "../thread-read.ts";
 import { expect, it } from "vitest";
 import { queueActionSchema, resumeResultSchema } from "../thread-contract.ts";
 
@@ -14,4 +15,14 @@ it("distinguishes released input, new continuation and refusal", () => {
     expect(resumeResultSchema.safeParse({ kind }).success).toBe(false);
   }
   expect(resumeResultSchema.safeParse({ kind: "blocked", reason: "busy" }).success).toBe(true);
+});
+
+it("exposes only causal metadata for timeline anchors", () => {
+  const at = "2026-12-02T00:00:00Z";
+  const item = { seq: 1, kind: "tool_call", refId: "tool", startedAt: at };
+  const change = { kind: "timelineItemRecorded", runId: "run", item };
+  const event = { threadId: "thread", seq: 5, at, change };
+  expect(threadChangesPageSchema.parse({ resyncRequired: false, nextAfterSeq: 5,
+    events: [{ ...event, change: { ...change, item: { ...item, output: "private" } } }] }))
+    .toEqual({ resyncRequired: false, nextAfterSeq: 5, events: [event] });
 });
