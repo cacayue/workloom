@@ -33,6 +33,13 @@ import type {
 export type LaunchCommand = LaunchThreadBody & { readonly scope: string };
 type LaunchKey = Pick<LaunchCommand, "scope" | "commandId" | "threadId">;
 
+type AcceptSendStoreResult =
+  | Exclude<AcceptSendResult, { kind: "accepted" }>
+  | (Extract<AcceptSendResult, { kind: "accepted" }> & {
+      /** Present only when this transaction newly persisted a `delivery_mode = 'steer'` input. */
+      readonly steerRunId?: RunId;
+    });
+
 export interface SendCommandStore {
   readonly replayLaunch: (key: LaunchKey, fingerprint: string) => LaunchThreadResult | null;
   readonly acceptLaunch: (input: {
@@ -56,7 +63,7 @@ export interface SendCommandStore {
     readonly firstContext: FirstExecutionContext;
     readonly checkedBinding?: WorkspaceBinding;
     readonly at: IsoDateTime;
-  }) => AcceptSendResult;
+  }) => AcceptSendStoreResult;
 }
 
 export interface ThreadReadStore {

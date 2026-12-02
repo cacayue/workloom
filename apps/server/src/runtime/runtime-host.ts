@@ -71,11 +71,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       store.finishSteer(id, true, now());
     }
     const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
-      afterAccept: async (command, result, signal) => {
-        if (result.kind !== "accepted" || !result.receipt.runId) return;
-        if (result.receipt.runId === executor.steerTarget(command.threadId))
-          await deliverSteer(result.receipt.inputId, result.receipt.runId, command.prompt, signal);
-      },
+      deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {

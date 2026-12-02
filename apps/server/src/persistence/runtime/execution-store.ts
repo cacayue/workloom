@@ -10,6 +10,7 @@ import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { normalizeThreadBinding } from "./workspace-store.ts";
 import { commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
@@ -70,7 +71,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   function continuation(run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
     const id = randomUUID();
     const { projectId, worktreeId, selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
-    const expectedBindingJson = projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
+    const expectedBindingJson = normalizeThreadBinding({ projectId, worktreeId });
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
       deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
@@ -99,9 +100,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
         if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
         inputId = head.id;
-        const currentBinding = thread.projectId === null
-          ? { projectId: null, worktreeId: null }
-          : { projectId: thread.projectId, worktreeId: thread.worktreeId };
+        const currentBinding = normalizeThreadBinding(thread);
         db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
           .where(eq(threadInputs.id, inputId)).run();
       } else {

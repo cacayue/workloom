@@ -709,7 +709,9 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     async steer(runId, prompt, signal) {
       const active = [...state.activeAttempts.values()].find(a => a.runId === runId);
       const turn = active?.providerTurnId;
-      if (!active || !turn || active.requests.size || !active.lease.runtime.steerTurn) throw new RuntimeError("Runtime:SteerUnavailable");
+      if (!active || active.status !== "running" || active.cancelRequested || !active.supportsSteer || !turn || active.requests.size || !active.lease.runtime.steerTurn) {
+        throw new RuntimeError("Runtime:SteerUnavailable");
+      }
       await Effect.runPromise(
         active.lease.runtime.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
           runId, attemptId: active.attemptId, providerTurnId: turn, prompt }).pipe(Effect.timeout("15 seconds")),

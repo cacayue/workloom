@@ -8,6 +8,12 @@ import { projects, threads, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
 
+export function normalizeThreadBinding(
+  { projectId, worktreeId }: Pick<ThreadBinding, "projectId" | "worktreeId">,
+): ThreadBinding {
+  return projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
+}
+
 export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
   const project = binding.projectId === null ? null :
     db.select().from(projects).where(eq(projects.id, binding.projectId)).get() ?? null;
@@ -60,7 +66,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     resolveBinding: binding => withReadTx(db.$client, () => readWorkspaceBinding(db, binding)),
     readBinding: id => withReadTx(db.$client, () => {
       const { projectId, worktreeId } = getThread(id);
-      return readWorkspaceBinding(db, projectId === null ? { projectId, worktreeId: null } : { projectId, worktreeId });
+      return readWorkspaceBinding(db, normalizeThreadBinding({ projectId, worktreeId }));
     }),
     setBinding: (id, binding, at) => withWriteTx(db.$client, () => {
       getThread(id);

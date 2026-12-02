@@ -9,7 +9,7 @@ import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { readWorkspaceBinding } from "./workspace-store.ts";
+import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
 /** Filter for inputs sitting in the pending queue (not targeting a steer Run and not yet claimed by a Run). */
 export function pendingQueuedInput(db: SqliteDb) {
@@ -37,9 +37,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       const { threadId, prompt } = head;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
       const headRow = db.select({ expectedBindingJson: inputs.expectedBindingJson }).from(inputs).where(eq(inputs.id, head.id)).get();
-      const currentBinding = thread.projectId === null
-        ? { projectId: null, worktreeId: null }
-        : { projectId: thread.projectId, worktreeId: thread.worktreeId };
+      const currentBinding = normalizeThreadBinding(thread);
       if (pending) {
         const { code, message } = new RuntimeError("Runtime:PendingRequestBlocksAction");
         result = { error: { code, message } };
@@ -70,9 +68,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (action.kind === "edit") {
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
-        const expectedBindingJson = thread
-          ? (thread.projectId === null ? { projectId: null, worktreeId: null } : { projectId: thread.projectId, worktreeId: thread.worktreeId })
-          : null;
+        const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
         db.update(inputs).set({ prompt: action.prompt, attachmentsJson: action.attachments, selectionJson: action.selection,
           policyJson: action.policy, expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
       } else {

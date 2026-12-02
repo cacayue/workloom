@@ -11,7 +11,8 @@ import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
 import { commandReceipts, threadInputs, runs, threadEvents, threads } from "../schema.ts";
 import { createThreadReadStore } from "../thread-read-store.ts";
-import { createWorkspaceStore } from "../workspace-store.ts";
+import { createWorkspaceStore, normalizeThreadBinding } from "../workspace-store.ts";
+import { createSendMessageUseCase } from "../../../runtime/send-message.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
 const generalBinding = { projectId: null, worktreeId: null } as const;
@@ -33,12 +34,12 @@ function createTempDbPath() {
   return join(dir, "host-state.sqlite");
 }
 
-function withTempDb<T>(dbPath: string, fn: (db: SqliteDb) => T): Promise<T> {
+function withTempDb<T>(dbPath: string, fn: (db: SqliteDb) => T | Promise<T>): Promise<T> {
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
-        return fn(db);
+        return yield* Effect.promise(() => Promise.resolve(fn(db)));
       }),
     ),
   );
@@ -304,8 +305,13 @@ it("keeps steer position separate from queued inputs and pauses when thread bind
 
     const queued1 = commands.accept({ ...base, command: { threadId: "t", scope: "local", prompt: "q1", commandId: "q1", deliveryMode: "queue" }, payloadFingerprint: "q1" });
     const steer1 = commands.accept({ ...base, steerRunId: activeRunId, command: { threadId: "t", scope: "local", prompt: "s1", commandId: "s1", deliveryMode: "steer" }, payloadFingerprint: "s1" });
+    const steer1Replay = commands.accept({ ...base, steerRunId: activeRunId, command: { threadId: "t", scope: "local", prompt: "s1", commandId: "s1", deliveryMode: "steer" }, payloadFingerprint: "s1" });
     const queued2 = commands.accept({ ...base, command: { threadId: "t", scope: "local", prompt: "q2", commandId: "q2", deliveryMode: "queue" }, payloadFingerprint: "q2" });
-    if (queued1.kind !== "accepted" || steer1.kind !== "accepted" || queued2.kind !== "accepted") throw Error("Expected accepted");
+    if (queued1.kind !== "accepted" || steer1.kind !== "accepted" || steer1Replay.kind !== "accepted" || queued2.kind !== "accepted") throw Error("Expected accepted");
+    expect(queued1.steerRunId).toBeUndefined();
+    expect(steer1.steerRunId).toBe(activeRunId);
+    expect(steer1Replay.steerRunId).toBeUndefined();
+    expect(steer1Replay.receipt).toEqual(steer1.receipt);
 
     const rows = new Map(db.select().from(threadInputs).all().map(r => [r.id, r]));
     expect(rows.get(queued1.receipt.inputId)?.position).toBe(0);
@@ -340,5 +346,48 @@ it("keeps steer position separate from queued inputs and pauses when thread bind
     // Manual resume acknowledges the new binding and unpauses the queue.
     expect(store.resumeThread("t", "resume-1", "continue", at, false)).toEqual({ kind: "resumed_queue", inputId: head.id });
     expect(store.finishPreflight(store.nextInput()!, { firstContext: { ...firstContext, projectId: project.id }, binding: updatedBinding }, at)).not.toBeNull();
+  });
+});
+
+it("delivers steer only on initial acceptance and normalizes thread bindings", async () => {
+  expect(normalizeThreadBinding({ projectId: null, worktreeId: "stale-slot" })).toEqual({ projectId: null, worktreeId: null });
+  expect(normalizeThreadBinding({ projectId: "proj-1", worktreeId: null })).toEqual({ projectId: "proj-1", worktreeId: null });
+  expect(normalizeThreadBinding({ projectId: "proj-1", worktreeId: "slot-1" })).toEqual({ projectId: "proj-1", worktreeId: "slot-1" });
+
+  await withTempDb(createTempDbPath(), async db => {
+    const commands = createSendCommandStore(db);
+    const store = createRuntimeExecutionStore(db);
+    const at = "2026-12-03T00:00:00.000Z";
+    const launched = commands.acceptLaunch({
+      checkedBinding: checkedGeneral,
+      firstContext,
+      at,
+      payloadFingerprint: "launch",
+      command: { threadId: "t-replay", commandId: "launch", scope: "local", prompt: "start", binding: generalBinding },
+    });
+    if (launched.kind !== "accepted" || !launched.receipt.runId) throw Error("Expected launch");
+    const activeRunId = launched.receipt.runId;
+    store.claimNext(at);
+
+    let deliverCount = 0;
+    const send = createSendMessageUseCase({
+      authorizeThreadAccess: () => undefined,
+      prepare: async () => ({ checkedBinding: checkedGeneral, firstContext }),
+      now: () => at,
+      deliverSteer: async () => { deliverCount += 1; },
+      store: {
+        // Force outer lookup miss to exercise the in-transaction replay branch.
+        lookup: () => null,
+        accept: input => commands.accept({ ...input, steerRunId: activeRunId }),
+      },
+    });
+
+    const command = { scope: "local" as const, commandId: "cmd-steer-once", threadId: "t-replay", prompt: "adjust", deliveryMode: "steer" as const };
+    const first = await send(command);
+    const replay = await send(command);
+    expect(first.kind).toBe("accepted");
+    expect(replay).toEqual(first);
+    expect("steerRunId" in first).toBe(false);
+    expect(deliverCount).toBe(1);
   });
 });

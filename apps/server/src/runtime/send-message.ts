@@ -21,7 +21,7 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 }
 
 export function createSendMessageUseCase(deps: {
-  afterAccept?: (command: SendCommandInput, result: AcceptSendResult, signal?: AbortSignal) => Promise<void>;
+  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
@@ -53,7 +53,8 @@ export function createSendMessageUseCase(deps: {
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
-    await deps.afterAccept?.(command, result, signal);
-    return result;
+    if (result.kind !== "accepted") return result;
+    if (result.steerRunId) await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal);
+    return { kind: "accepted", receipt: result.receipt };
   };
 }
