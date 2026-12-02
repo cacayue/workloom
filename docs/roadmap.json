@@ -37,13 +37,14 @@
     {
       "code": "M1.4",
       "title": "对话底座重构与完整交互闭环",
-      "goal": "清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻展示与侧边栏悬停卡/右键菜单及全局三层微动效，为后续多 Agent 打牢基础",
+      "goal": "清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
       "nonGoals": [
         "不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）",
         "不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）",
         "不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）",
-        "不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入"
+        "不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入",
+        "不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题）"
       ],
       "horizonMode": "release"
     },
@@ -400,7 +401,7 @@
       "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
       "issues": [],
       "lane": "L1",
-      "summary": "合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer 与终态尾帧平滑交接消除闪屏。",
+      "summary": "合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer、发送后乐观用户消息即时上屏与终态尾帧平滑交接消除闪屏。",
       "maturity": "experimental"
     },
     {
@@ -444,7 +445,7 @@
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
       "issues": [],
       "lane": "L2",
-      "summary": "一键复制消息或代码块、折叠长输出、未读提示与回底；正文内联文件渲染为带类型图标的胶囊芯片，回复底部展示本轮已更改文件 +N/-N 折叠卡，左侧提供长对话轮次进度刻度轨。",
+      "summary": "一键复制消息或代码块、折叠长输出、未读提示、一键回底与切回线程恢复上次滚动位置；正文内联文件渲染为带类型图标的胶囊芯片，回复底部展示本轮已更改文件 +N/-N 折叠卡，左侧提供长对话轮次进度刻度轨。",
       "maturity": "experimental"
     },
     {
@@ -455,7 +456,7 @@
       "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
       "issues": [],
       "lane": "L2",
-      "summary": "空项目常驻侧栏（彩色徽标、项目右键菜单与顶部接入入口）及顶栏项目面包屑；侧栏浮起选中态、单例共享悬停详情卡与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、筛选、复制、归档/删除），补齐 Composer 内联登记/新建 Worktree。",
+      "summary": "空项目常驻侧栏（彩色徽标、折叠态本地持久化、项目右键菜单与顶部接入入口）及顶栏项目面包屑；侧栏浮起选中态、单例共享悬停详情卡、悬停意图预取、收尾/归档底部可撤回提示（Undo）与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、筛选、复制、归档/删除），补齐 Composer 内联登记/新建 Worktree。",
       "maturity": "experimental"
     },
     {
@@ -466,7 +467,7 @@
       "archRef": "ui-design/DESIGN.md",
       "issues": [],
       "lane": "L2",
-      "summary": "原语层（150–200ms 缓动、Base UI 浮层原点微缩放、grid-template-rows 折叠高度过渡）、反馈层（主按钮触感缩放、侧栏悬停交叉淡入）与流式内容层（@starting-style 轻上浮入场、运行态柔和扫光）。",
+      "summary": "原语层（150–200ms 缓动、Base UI 浮层原点微缩放、grid-template-rows 折叠高度过渡、AnimatedHeight/AnimatedWidth 尺寸平滑原语消除队列条/附件条/主按钮形态切换硬跳与切主题防闪烁 .no-transitions 护栏）、反馈层（主按钮触感缩放、侧栏悬停交叉淡入、完成态微关键帧）与流式内容层（@starting-style 轻上浮入场、运行态柔和扫光）。",
       "maturity": "experimental"
     },
     {
