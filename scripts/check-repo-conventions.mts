@@ -1,3 +1,4 @@
+import { relativeMarkdownLinks } from './markdown-links.mts'
 import type * as TS from 'typescript'
 import { readdirSync, existsSync, readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -94,6 +95,14 @@ function checkStyleExpression(node: TS.Node | undefined, kind: string, tree: TS.
     ts.forEachChild(node, child => checkStyleExpression(child, kind, tree, seen))
   }
 }
+function importSpecifier(node: TS.Node) {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier
+  if (ts.isExternalModuleReference(node)) return node.expression
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return node.argument.literal
+  if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      ts.isIdentifier(node.expression) && node.expression.text === 'require')) return node.arguments[0]
+}
+
 function checkImports(p: string, root: string, dir: string, inTests: boolean) {
   const [layer, feature] = relative(root, p).split(sep)
   const desktopTree = desktopTsx.getSourceFile(p)
@@ -138,12 +147,7 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
     }
     const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
       : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined
-    const boundarySpec = spec ?? (
-      ts.isExternalModuleReference(node) ? node.expression
-        : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal
-        : ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require' ? node.arguments[0]
-        : undefined
-    )
+    const boundarySpec = importSpecifier(node)
     if (boundarySpec && ts.isStringLiteralLike(boundarySpec)) {
       const id = boundarySpec.text
       if (dir === 'apps/desktop' && p !== join(root, 'components/ui/dialog.tsx') && /^@base-ui\/react\/dialog(?:\/|$)/.test(id)) {
@@ -316,4 +320,70 @@ for (const hook of globSync('.githooks/*')) {
   for (const [, rel] of body.matchAll(/\$ROOT\/(scripts\/[^\s"']+)/g)) {
     if (rel && !existsSync(rel)) fail(hook, 'C21', 'Git Hook 引用了不存在的脚本路径：' + rel, 'branch-and-fast-verify')
   }
+}
+
+const documentation = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'docs/*.md', '**/DOCUMENTATION.md'], { encoding: 'utf8' })
+for (const file of documentation.split('\0')) {
+  // Archived plans cite the source tree at their original revision.
+  if (!file || file.startsWith('docs/plans/archive/') || !existsSync(file)) continue
+  for (const url of relativeMarkdownLinks(read(file))) {
+    const target = decodeURIComponent(url.split(/[?#]/)[0]!)
+    if (!existsSync(join(dirname(file), target))) {
+      fail(file, 'DOC-LINK', '相对链接目标不存在：' + url, 'branch-and-fast-verify')
+    }
+  }
+}
+
+function checkDirectives(tree: TS.SourceFile) {
+  const seen = new Set<number>()
+  function comment(start: number, end: number) {
+    if (seen.has(start)) return
+    seen.add(start)
+    const lines = tree.text.slice(start, end).replace(/^\/\/\/?|^\/\*|\*\/$/g, '').split(/\r?\n/)
+    for (const [index, raw] of lines.entries()) {
+      const line = raw.trim().replace(/^\*\s*/, '')
+      const at = tree.fileName + ':' + (tree.getLineAndCharacterOfPosition(start).line + index + 1)
+      if (/^@ts-ignore\b/.test(line) || /^@ts-expect-error\b/.test(line) && !/^@ts-expect-error\b[\s:-]*[^\s:-]/.test(line)) {
+        fail(at, 'C23', '移除 @ts-ignore；确需 @ts-expect-error 时说明原因', 'typescript-erasable-esm')
+      }
+      if (/^oxlint-disable(?:-next-line|-line)?\b/.test(line) &&
+          !/^oxlint-disable(?:-next-line|-line)?\s+[\w@/-]+(?:\s*,\s*[\w@/-]+)*\s+--\s+\S/.test(line)) {
+        fail(at, 'C24', '限定 oxlint 规则并在 -- 后说明原因', 'typescript-erasable-esm')
+      }
+    }
+  }
+  function tokens(node: TS.Node) {
+    if (node.kind >= ts.SyntaxKind.FirstToken && node.kind <= ts.SyntaxKind.LastToken) {
+      ts.forEachLeadingCommentRange(tree.text, node.pos, comment)
+      ts.forEachTrailingCommentRange(tree.text, node.end, comment)
+    } else {
+      for (const child of node.getChildren(tree)) tokens(child)
+    }
+  }
+  tokens(tree)
+}
+
+const ownedFiles = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'apps', 'packages', 'scripts'], { encoding: 'utf8' })
+for (const file of ownedFiles.split('\0')) {
+  if (!/\.[cm]?[jt]sx?$/.test(file) || !existsSync(file)) continue
+  const tree = desktopTsx.getSourceFile(file) ?? ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
+  if (/@ts-(ignore|expect-error)|oxlint-disable/.test(tree.text)) checkDirectives(tree)
+  const owner = dirs.find(dir => file.startsWith(dir + sep))
+  function visitImport(node: TS.Node) {
+    const spec = importSpecifier(node)
+    if (spec && ts.isStringLiteralLike(spec) && /^\.{1,2}(?:\/|$)/.test(spec.text)) {
+      const target = join(dirname(file), spec.text)
+      if (file.startsWith('apps/server/src/providers/') && (target === 'apps/server/src/runtime' || target.startsWith('apps/server/src/runtime/'))) {
+        const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1
+        fail(file + ':' + line, 'C25', 'Provider 不得反向导入 runtime：' + spec.text, 'package-dag-and-ssot')
+      }
+      const targetOwner = dirs.find(dir => target === dir || target.startsWith(dir + sep))
+      if (targetOwner && targetOwner !== owner) {
+        const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1
+        fail(file + ':' + line, 'C22', '跨包导入须使用包入口：' + spec.text, 'package-dag-and-ssot')
+      }
+    }
+    ts.forEachChild(node, visitImport)
+  }
+  visitImport(tree)
 }

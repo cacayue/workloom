@@ -2,6 +2,19 @@
 
 重要且长期有效的取舍使用稳定文件名，例如 0001-task-coordination.md。记录结论、范围、约束、真实备选、理由、代价、重议条件和 Issue 批准来源。
 
+## 现行决策速查
+
+修订 ADR 时同步更新受影响的一行；实现进度见各 ADR。
+
+| 领域 | 生效条款 |
+| --- | --- |
+| 存储 | Host 状态与知识索引分库存放（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）。 |
+| 协议 | 跨进程请求和响应以 contracts 的 oRPC/Zod 契约为准（[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)），创建线程使用原子 `threads.launch`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）。 |
+| 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)）。 |
+| 恢复与进程 | Provider 原生历史提供对话内容（[ADR 0007](0007-knowledge-and-native-session-ownership.md)），Host 在启动屏障内清理旧进程并结算中断执行，不设人工解锁（[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)）。 |
+| UI 与验证 | desktop 按 4A 检验真实页面（[ADR 0012](0012-desktop-verification-without-test-suite.md)），使用同构 Story 和设计令牌（[ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)），在构建时校验双语词典（[ADR 0016](0016-desktop-bilingual-i18n-architecture.md)）。 |
+| 治理 | 开发流程可选，阶段动作留在同一 Thread（[ADR 0002](0002-optional-flow-and-document-source.md)、[ADR 0006](0006-thread-stage-actions.md)）；知识保存后可读，但未决业务取舍由人决定（[ADR 0007](0007-knowledge-and-native-session-ownership.md)）。 |
+
 ## 当前记录
 - [ADR 0016：桌面工作台静态双语 i18n 架构与构建期词典校验](0016-desktop-bilingual-i18n-architecture.md)：确立 `apps/desktop` 简中/英语静态包内词典、偏好与生效语言分离热切、`Intl.Locale` 精确脚本协商、渲染层错误码映射与 `vite buildStart` 词典校验门禁。
 - [ADR 0015：可执行设计契约、离线同构 Storybook 与极简离屏视觉闭环](0015-ui-engineering-contract-and-isomorphic-storybook.md)：修订细化 ADR 0005，确立单一 `ui-design/DESIGN.md` 令牌编译管线与 C15–C18 静态护栏、退役单体 `workloom.html` 迁入离线同构 Storybook，并以 `ui:inspect` 承接无断言离屏观测。

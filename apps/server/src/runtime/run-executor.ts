@@ -1,6 +1,7 @@
 import { buildRuntimeInfoBlock, selectionReasoningEffort } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
+export { RunExecutorError } from "../shared/runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
 import type {
   RunTimelineEntry, PendingRequest, RespondRuntimeRequestBody,
@@ -46,20 +47,6 @@ type RunExecutorErrorCode =
   | "Runtime:ControlRejected"
   | "Runtime:DispatchFailed"
   | "Runtime:OutcomeUnknown";
-
-export class RunExecutorError extends Error {
-  readonly code: string;
-
-  constructor(input: {
-    readonly code: string;
-    readonly message: string;
-    readonly cause?: unknown;
-  }) {
-    super(input.message, input.cause !== undefined ? { cause: input.cause } : undefined);
-    this.name = "RunExecutorError";
-    this.code = input.code;
-  }
-}
 
 interface DispatchRunInput {
   readonly threadId: ThreadId;

@@ -9,6 +9,7 @@
 
 ### 1.1 现状摸底（上下文清楚时可直接跳过）
 - **查本仓实现与分层落点** → [pstack::how](../../architecture-and-engineering/how/SKILL.md)
+- 查历史决策理由，提示 [pstack::why](../../architecture-and-engineering/why/SKILL.md)；审视现有边界，提示 [mattpocock::improve-codebase-architecture](../../architecture-and-engineering/improve-codebase-architecture/SKILL.md) 做只读体检。
 - **证据薄弱、避免凭印象拍脑袋** → [qiushi::investigation-first](../../thinking-and-planning/investigation-first/SKILL.md)
 - **查外部一手文档 / API** → [mattpocock::research](../../thinking-and-planning/research/SKILL.md)（查外部仓库先遵守 `Reference/AGENTS.md`）
 - **追踪 `Reference/` 源码链路并落档** → [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md)
@@ -34,9 +35,8 @@
 **原型验证（按需）**：追问仍无法区分方案（如状态机手感、UI 交互形态）时，只选一个待决问题，可调用 [mattpocock::prototype](../../thinking-and-planning/prototype/SKILL.md) 制作最小丢弃型原型验证，优先运行已有入口。需新建原型文件时，先核对 Issue 覆盖范围与写入授权，不自动推送丢弃分支。把证据和取舍带回设计讨论，获授权后再更新原设计。原型证据不计作生产验收。
 
 ### 1.3 骨架完善（类型、模块边界、数据与界面形状）
-- **主流程**：[pstack::architect](../../architecture-and-engineering/architect/SKILL.md)（先定类型、签名与模块骨架，再填实现）
+- **二选一，不叠跑**：定类型与签名选 [pstack::architect](../../architecture-and-engineering/architect/SKILL.md)；分析深模块与接缝选 [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)。
 - **正交叠加（按需 0~2 个）**：
-  - 深模块与接缝词汇 → [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
   - REST 接口 / 数据迁移 → [ecc::api-design](../../architecture-and-engineering/api-design/SKILL.md) / [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md)
   - 视觉方向未定 → 按 [ADR 0005](../../../../docs/decisions/0005-code-as-canvas.md) 用一次性草图区分方案，不作为签字稿。

@@ -1,3 +1,4 @@
+import { relativeMarkdownLinks } from './markdown-links.mts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,7 +14,7 @@ const themes = new Map(Object.entries({
   workloom: 7,
   'delivery-operations': 8,
   'thinking-and-planning': 12,
-  'architecture-and-engineering': 14,
+  'architecture-and-engineering': 16,
   'frontend-and-design': 6,
   'quality-and-rigor': 16,
   'skill-maintenance': 4,
@@ -54,17 +55,6 @@ function catalog(paths: string[], directory: string) {
     }),
   ]
   return '# Workloom 活动技能目录\n\n按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。\n\n' + sections.join('\n\n') + '\n'
-}
-
-function links(markdown: string) {
-  const prose = markdown
-    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[`~]*[ \t]*$/gm, '')
-    .replace(/<!--[^]*?-->/g, '')
-    .replace(/(`+)[^\n]*?\1/g, "")
-    .replace(/^ {4}.*$/gm, '')
-  const inline = Array.from(prose.matchAll(/\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^()\n]*\))+))/g), (match) => match[1] ?? match[2]!)
-  const references = Array.from(prose.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm), (match) => match[1] ?? match[2]!)
-  return [...inline, ...references].filter((url) => !/^(?:[a-z][\w+.-]*:|\/|#)/i.test(url))
 }
 
 type Source = { id: string; repo: string; ref: string; license: string; mappings: { from: string; to: string }[] }
@@ -118,7 +108,7 @@ function check(directory: string, writeCatalog: boolean) {
     if (file !== archive && basename(file) !== 'LICENSE' && legacy.test(content)) errors.push(`Legacy term: ${file}`)
     if (!file.endsWith('.md')) continue
     const logical = file === archive ? file : join(skillRoot, relative(directory, file))
-    for (const url of links(content)) {
+    for (const url of relativeMarkdownLinks(content)) {
       const path = resolve(dirname(logical), decodeURIComponent(url.split(/[?#]/)[0]!))
       const candidate = path === skillRoot || path.startsWith(skillRoot + sep)
         ? join(directory, relative(skillRoot, path)) : path
@@ -151,9 +141,11 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         const destination = join(candidate, to)
         const entry = join(destination, 'SKILL.md')
         const name = read(entry).match(/^name:[ \t]*[^\r\n]+/m)?.[0]
+        const improve = to === 'architecture-and-engineering/improve-codebase-architecture'
         cpSync(origin, destination, {
           recursive: true,
           filter: (path) => {
+            if (improve && path !== origin && !['SKILL.md', 'HTML-REPORT.md'].includes(relative(origin, path))) return false
             if (['.git', '.github'].includes(basename(path)) || basename(path).endsWith('-adapter.md')) return false
             if (lstatSync(path).isSymbolicLink()) throw new Error(`Unexpected upstream symlink: ${path}`)
             return true
@@ -161,6 +153,7 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         })
         const upstream = read(entry)
         let adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
+        if (improve) adapted = adapted.replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, use the [read-only review workflow](../../thinking-and-planning/mattpocock-adapter.md#只读架构体检) in place of the upstream delegation, HTML and editing steps below.\n')
         if (to === 'thinking-and-planning/wayfinder') {
           adapted = adapted.replace(/^disable-model-invocation: true\r?\n/m, '')
             .replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, follow the [local adapter](../mattpocock-adapter.md#wayfinding-与-prototype-适配) before charting or resuming a map. Routing grants no authority to write or delegate.\n')
