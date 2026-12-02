@@ -7,7 +7,7 @@ const at = "2026-11-30T08:00:00Z";
 const accepted = {
   kind: "accepted", receipt: { ...pending, scope: "local", inputId: "input", runId: "run", acceptedAt: at },
   thread: { id: pending.threadId, projectId: null, worktreeId: null, title: "Title", queueState: "active", queuePauseReason: null, settledAt: null,
-    createdAt: at, updatedAt: at, latestProvider: null, block: null },
+    createdAt: at, updatedAt: at, latestProvider: null, activeRun: null },
 } satisfies LaunchThreadResult;
 
 it("accepts the receipt for this command and reserved thread", () => {

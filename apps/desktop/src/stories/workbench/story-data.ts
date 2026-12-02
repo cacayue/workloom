@@ -16,9 +16,9 @@ export const provider: ServerProvider = {
   ] } }],
 };
 export const binding = { instanceId: "codex", providerThreadId: "review" };
-export const busy = { kind: "threadBusy", runId: "run-2", status: "running" } as const;
+export const busy = { runId: "run-2", status: "running" } as const;
 export const row: ThreadSummary = { id: "refund", projectId: project.id, worktreeId: slot.id, title: "核对部分退款的入账规则",
-  queueState: "active", queuePauseReason: null, settledAt: null, createdAt: at, updatedAt: at, latestProvider: "codex", block: null };
+  queueState: "active", queuePauseReason: null, settledAt: null, createdAt: at, updatedAt: at, latestProvider: "codex", activeRun: null };
 const requestFields = { id: "request", providerSessionId: "review", providerTurnId: "turn-2", status: "pending" } as const;
 export const approval: PendingRequest = { ...requestFields, kind: "approval", prompt: "允许读取退款规则与结算凭证吗？", allowedDecisions: ["accept", "acceptForSession", "decline"] };
 export const question: PendingRequest = { ...requestFields, kind: "user_input", questions: [

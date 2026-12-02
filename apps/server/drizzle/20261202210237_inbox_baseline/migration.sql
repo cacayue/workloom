@@ -58,18 +58,6 @@ CREATE TABLE `projects` (
 	CONSTRAINT "project_status" CHECK(status IN ('active', 'archived'))
 );
 --> statement-breakpoint
-CREATE TABLE `run_timeline_items` (
-	`run_id` text NOT NULL,
-	`seq` integer NOT NULL,
-	`item_kind` text NOT NULL,
-	`item_ref_id` text NOT NULL,
-	`started_at` text NOT NULL,
-	`finished_at` text,
-	CONSTRAINT `run_timeline_items_pk` PRIMARY KEY(`run_id`, `seq`),
-	CONSTRAINT `fk_run_timeline_items_run_id_runs_id_fk` FOREIGN KEY (`run_id`) REFERENCES `runs`(`id`),
-	CONSTRAINT "timeline_item_kind" CHECK(item_kind IN ('reasoning', 'tool_call', 'request', 'assistant_message'))
-);
---> statement-breakpoint
 CREATE TABLE `runs` (
 	`input_id` text NOT NULL,
 	`id` text PRIMARY KEY,
@@ -82,6 +70,7 @@ CREATE TABLE `runs` (
 	`result_json` text,
 	`error_code` text,
 	`error_message` text,
+	`awaiting_request` integer DEFAULT false NOT NULL,
 	CONSTRAINT `fk_runs_input_id_thread_inputs_id_fk` FOREIGN KEY (`input_id`) REFERENCES `thread_inputs`(`id`),
 	CONSTRAINT `fk_runs_thread_id_threads_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `threads`(`id`),
 	CONSTRAINT "runs_key_present" CHECK(id IS NOT NULL),
@@ -89,7 +78,8 @@ CREATE TABLE `runs` (
 	CONSTRAINT "run_started" CHECK((status = 'queued' AND started_at IS NULL) OR (status IN ('running', 'succeeded') AND started_at IS NOT NULL) OR status IN ('failed', 'cancelled')),
 	CONSTRAINT "run_finished" CHECK((status IN ('queued', 'running')) = (finished_at IS NULL)),
 	CONSTRAINT "run_result" CHECK(result_json IS NULL OR status = 'succeeded'),
-	CONSTRAINT "run_error" CHECK((status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL))
+	CONSTRAINT "run_error" CHECK((status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)),
+	CONSTRAINT "run_awaiting_request" CHECK(awaiting_request IN (0, 1) AND (status IN ('queued', 'running') OR awaiting_request = 0))
 );
 --> statement-breakpoint
 CREATE TABLE `thread_events` (
@@ -121,6 +111,7 @@ CREATE TABLE `thread_inputs` (
 	`policy_json` text,
 	`attachments_json` text NOT NULL,
 	`target_run_id` text,
+	`expected_binding_json` text,
 	`last_preflight_error_json` text,
 	CONSTRAINT `fk_thread_inputs_thread_id_threads_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `threads`(`id`),
 	CONSTRAINT `fk_thread_inputs_target_run_id_runs_id_fk` FOREIGN KEY (`target_run_id`) REFERENCES `runs`(`id`),
@@ -163,11 +154,26 @@ CREATE TABLE `worktree_slots` (
 );
 --> statement-breakpoint
 CREATE INDEX `attempts_run_dispatched` ON `attempts` (`run_id`,`dispatched_at`,`id`);--> statement-breakpoint
-CREATE UNIQUE INDEX `run_timeline_item_ref` ON `run_timeline_items` (`run_id`,`item_kind`,`item_ref_id`);--> statement-breakpoint
 CREATE INDEX `runs_thread_created` ON `runs` (`thread_id`,`created_at`,`id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `runs_active_thread` ON `runs` (`thread_id`) WHERE status IN ('queued', 'running');--> statement-breakpoint
 CREATE INDEX `thread_input_queue` ON `thread_inputs` (`thread_id`,`status`,`position`,`created_at`,`id`);--> statement-breakpoint
 CREATE INDEX `threads_list` ON `threads` (`settled_at`,updated_at DESC,id DESC);--> statement-breakpoint
 CREATE UNIQUE INDEX `slot_project_checkout` ON `worktree_slots` (`project_id`,`checkout_path`);
 --> statement-breakpoint
-PRAGMA user_version = 1;
+CREATE TRIGGER ledger_input_insert AFTER INSERT ON thread_inputs BEGIN
+ INSERT INTO thread_events(thread_id,seq,event_type,created_at,payload_json)
+ SELECT NEW.thread_id,COALESCE(MAX(seq),0)+1,'inputUpdated',NEW.updated_at,
+ json_object('kind','inputUpdated','input',json_object('id',NEW.id,'status',NEW.status,'position',NEW.position,
+ 'deliveryMode',NEW.delivery_mode,'targetRunId',NEW.target_run_id,'updatedAt',NEW.updated_at))
+ FROM thread_events WHERE thread_id=NEW.thread_id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER ledger_input_update AFTER UPDATE ON thread_inputs BEGIN
+ INSERT INTO thread_events(thread_id,seq,event_type,created_at,payload_json)
+ SELECT NEW.thread_id,COALESCE(MAX(seq),0)+1,'inputUpdated',NEW.updated_at,
+ json_object('kind','inputUpdated','input',json_object('id',NEW.id,'status',NEW.status,'position',NEW.position,
+ 'deliveryMode',NEW.delivery_mode,'targetRunId',NEW.target_run_id,'updatedAt',NEW.updated_at))
+ FROM thread_events WHERE thread_id=NEW.thread_id;
+END;
+--> statement-breakpoint
+PRAGMA user_version = 2;

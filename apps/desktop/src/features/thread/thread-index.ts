@@ -31,8 +31,8 @@ function resolveThreadContext(
 
 export function threadStatus(thread?: ThreadSummary) {
   if (!thread) return { tone: "muted", label: "状态未知", key: "unknown" } as const;
-  if (thread.block?.kind === "threadBusy") {
-    return thread.block.status === "running"
+  if (thread.activeRun) {
+    return thread.activeRun.status === "running"
       ? { tone: "sage", label: "运行中", key: "running" } as const
       : { tone: "sage", label: "排队中", key: "queued" } as const;
   }

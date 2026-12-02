@@ -1,4 +1,4 @@
-import { allowsSteer } from "./send-eligibility.ts";
+import { canSteerPrompt } from "./send-eligibility.ts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
@@ -65,23 +65,23 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
       return { checkedBinding, firstContext: { ...binding, selection, checkout, policy: { ...policy, cwd: checkout.root } } };
     }
-    async function deliverSteer(id: string, runId: string, prompt: string) {
-      try { await executor.steer(runId, prompt); }
+    async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal) {
+      try { await executor.steer(runId, prompt, signal); }
       catch (error) { store.finishSteer(id, false, now()); throw error; }
       store.finishSteer(id, true, now());
     }
     const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
-      afterAccept: async (command, result) => {
+      afterAccept: async (command, result, signal) => {
         if (result.kind !== "accepted" || !result.receipt.runId) return;
         if (result.receipt.runId === executor.steerTarget(command.threadId))
-          await deliverSteer(result.receipt.inputId, result.receipt.runId, command.prompt);
+          await deliverSteer(result.receipt.inputId, result.receipt.runId, command.prompt, signal);
       },
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = allowsSteer(command.prompt, command.deliveryMode)
+        const target = canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
         return commands.accept(target ? { ...input, steerRunId: target } : input);
       },
@@ -99,21 +99,30 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (!claim) {
           const head = store.nextInput();
           if (!head) break;
-          const prepared = yield* Effect.result(Effect.tryPromise(async () => {
-            const checked = await prepare({ scope: "local", commandId: head.id, threadId: head.threadId, prompt: head.prompt,
-              ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, workspaceStore.readBinding(head.threadId));
-            if (executor.listPendingRequests(head.threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
-            return checked;
+          const prepared = yield* Effect.result(Effect.tryPromise({
+            try: async () => {
+              const checked = await prepare({ scope: "local", commandId: head.id, threadId: head.threadId, prompt: head.prompt,
+                ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, workspaceStore.readBinding(head.threadId));
+              if (executor.listPendingRequests(head.threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+              return checked;
+            },
+            catch: cause => cause,
           }));
-          const cause = prepared._tag === "Failure" ? prepared.failure.cause : null;
+          const cause = prepared._tag === "Failure" ? prepared.failure : null;
           claim = store.finishPreflight(head, prepared._tag === "Success"
             ? { firstContext: prepared.success.firstContext, binding: prepared.success.checkedBinding }
-            : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } }, now());
+            : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
+            now(), executor.listPendingRequests(head.threadId).length > 0);
           if (!claim) continue;
         } else {
-          const context = claim.firstContext;
+          const claimed = claim;
+          const context = claimed.firstContext;
           const checked = yield* Effect.result(Effect.tryPromise({
             try: async () => {
+              const current = workspaceStore.readBinding(claimed.threadId);
+              if (current.binding.projectId !== context.projectId || current.binding.worktreeId !== context.worktreeId) {
+                throw new RuntimeError("Runtime:ThreadBindingChanged");
+              }
               if (context.projectId === null) await resolveScratchDirectory(context.policy.runtimeMode, context.policy.cwd);
               else await workspace.recheck(context);
             },
@@ -121,8 +130,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           }));
           if (checked._tag === "Failure") {
             if (!(checked.failure instanceof RuntimeError)) yield* Effect.logError(checked.failure);
-            const error = new RuntimeError("Runtime:WorktreeUnavailable");
-            store.failPreparation({ runId: claim.runId, at: now(), error: { code: error.code, message: error.message } });
+            const error = checked.failure instanceof RuntimeError ? checked.failure : new RuntimeError("Runtime:WorktreeUnavailable");
+            store.failPreparation({ runId: claimed.runId, at: now(), error: { code: error.code, message: error.message } });
             continue;
           }
         }
@@ -172,12 +181,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (result.kind !== "blocked") Queue.offerUnsafe(wake, undefined);
         return result;
       },
-      async queueAction(threadId: string, inputId: string, action: QueueAction) {
+      async queueAction(threadId: string, inputId: string, action: QueueAction, signal?: AbortSignal) {
         await authorizeMutation(threadId);
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
         const prompt = store.mutateInput(threadId, inputId, action, target, now());
-        if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt);
+        if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal);
         Queue.offerUnsafe(wake, undefined);
         return { inputId };
       },
@@ -192,9 +201,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
-      async sendMessage(command: Parameters<typeof send>[0]) {
+      async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal) {
         requireOpen();
-        const result = await send(command);
+        const result = await send(command, signal);
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },

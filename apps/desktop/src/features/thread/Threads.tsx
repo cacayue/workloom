@@ -92,9 +92,9 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const thread = threadUpdate && (!serverThread || threadUpdate.updatedAt > serverThread.updatedAt) ? threadUpdate : serverThread;
   const binding = localDraft?.binding ?? thread;
   const requests = live?.pendingRequests ?? (snapshot?.thread.id === id ? snapshot?.pendingRequests ?? [] : []);
-  const block = thread?.block;
-  const runState = block?.kind === "threadBusy" ? block.status : draft.acceptedRun ? "queued" : undefined;
-  const runId = block?.kind === "threadBusy" ? block.runId : undefined;
+  const activeRun = thread?.activeRun;
+  const runState = activeRun ? activeRun.status : draft.acceptedRun ? "queued" : undefined;
+  const runId = activeRun?.runId;
   const lastRun = snapshot?.runs.at(-1);
   const lastContextRun = snapshot?.runs.findLast(run => run.firstContext !== undefined);
   const { data: projects = [], isSuccess: projectsRead } = useQuery(projectsQuery());
@@ -136,7 +136,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const running = snapshot?.runs.find(run => run.id === runId);
   const canSend = localDraft
     ? !sending && draftHasUserContent(localDraft) && (!!localDraft.pending || (!slotInvalid && !slotUnknown && modeAllowed && !!currentModel))
-    : !!snapshot && !requests.length && !block && !error && !pending && !sending && !settling &&
+    : !!snapshot && !requests.length && !activeRun && !error && !pending && !sending && !settling &&
       !slotInvalid && !slotUnknown && modeAllowed && !!currentModel && /\S/.test(draft.prompt);
 
   async function bind(next: ThreadBinding) {
@@ -189,11 +189,9 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
       if (result.kind === "accepted") {
         updateThreadInput(id, draft => ({ ...draft, ...(result.receipt.runId ? { acceptedRun: result.receipt.runId } : { prompt: "" }) }));
         onSendAccepted();
-      } else if (result.kind === "commandConflict") {
+      } else {
         updateThreadInput(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));
         setFailure({ kind: "sendCommandConflict" });
-      } else {
-        setFailure({ kind: "runInProgress" });
       }
     } catch (error) {
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
@@ -225,7 +223,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   }
 
   const isSettled = !!thread && thread.settledAt !== null;
-  const settleBlocked = !!(block || runState);
+  const settleBlocked = !!(activeRun || runState);
   async function changeLifecycle() {
     if (!id) return;
     const updated = await (isSettled ? onUnsettle(id) : onSettle(id));

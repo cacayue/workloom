@@ -44,15 +44,15 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.setBinding(params.threadId, body))),
       rename: threads.rename.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.rename(params.threadId, body.title))),
-      send: threads.send.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: "local" }))),
+      send: threads.send.handler(({ input: { params, body }, context }) =>
+        runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: "local" }, context.signal))),
       settle: threads.settle.handler(({ input: { params } }) =>
         runtimeResponse(() => host.settle(params.threadId))),
       unsettle: threads.unsettle.handler(({ input: { params } }) =>
         runtimeResponse(() => host.unsettle(params.threadId))),
       resumeThread: threads.resumeThread.handler(({ input: { params, body } }) => runtimeResponse(() => host.resumeThread(params.threadId, body.commandId))),
-      queueAction: threads.queueAction.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body))),
+      queueAction: threads.queueAction.handler(({ input: { params, body }, context }) =>
+        runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
     },

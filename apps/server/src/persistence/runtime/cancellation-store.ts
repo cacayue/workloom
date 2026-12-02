@@ -1,5 +1,5 @@
 import { publishThreadState } from "./thread-read-store.ts";
-import { waitingInput } from "./queue-store.ts";
+import { pendingQueuedInput } from "./queue-store.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { CancelTarget, CancellationStore } from "../../runtime/runtime-ports.ts";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
@@ -46,7 +46,7 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
           isNull(attempts.nativeOutcome), isNull(attempts.cancelDelivery))).returning().get();
       if (!row) return false;
       const queued = db.select({ id: threadInputs.id }).from(threadInputs)
-        .where(and(eq(threadInputs.threadId, target.threadId), waitingInput(db))).get();
+        .where(and(eq(threadInputs.threadId, target.threadId), pendingQueuedInput(db))).get();
       if (queued) db.update(threads).set({ queueState: "paused", queuePauseReason: "user_stop" })
         .where(eq(threads.id, target.threadId)).run();
       if (queued) publishThreadState(db, target.threadId, at);

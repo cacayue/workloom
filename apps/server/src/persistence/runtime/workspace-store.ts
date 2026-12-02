@@ -6,7 +6,7 @@ import type { WorkspaceStore } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { projects, threads, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { readThreadSendBlock, threadSummary } from "./thread-read-store.ts";
+import { readActiveRun, threadSummary } from "./thread-read-store.ts";
 
 export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
   const project = binding.projectId === null ? null :
@@ -74,7 +74,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     rename: (id, title, at) => withWriteTx(db.$client, () => changeThread(id, { title: title.trim() }, at)),
     settle: (id, at) => withWriteTx(db.$client, () => {
       const row = getThread(id);
-      if (readThreadSendBlock(db, id)) throw new RuntimeError("Thread:BusyCannotSettle");
+      if (readActiveRun(db, id)) throw new RuntimeError("Thread:BusyCannotSettle");
       return row.settledAt !== null ? threadSummary(db, row) : changeThread(id, { settledAt: at }, at);
     }),
     unsettle: (id, at) => withWriteTx(db.$client, () => {

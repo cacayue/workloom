@@ -149,7 +149,7 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
             {!active && kind === "running" && <Shimmer title={title} />}
             {title}
           </span>
-          <ThreadRightStatus kind={kind} thread={thread} canSettle={!thread.block} />
+          <ThreadRightStatus kind={kind} thread={thread} canSettle={!thread.activeRun} />
         </span>
         <span className="flex w-full min-w-0 items-center justify-between gap-2 text-[11px]/4 text-muted">
           {pinned && <ProjectBadge projectId={thread.projectId} name={project} compact />}
@@ -170,7 +170,7 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
             <PinIcon className="size-3" aria-hidden="true" />
           </Button>
         </Tooltip>
-        {!thread.block && (
+        {!thread.activeRun && (
           <Tooltip content={t("settle")} side="right">
             <Button
               size="iconSm"

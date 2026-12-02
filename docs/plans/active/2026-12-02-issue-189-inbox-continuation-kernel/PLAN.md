@@ -4,11 +4,11 @@ issue: 189
 milestone: M1.4
 track: foundation
 status: active
-code_status: planning
-verify_status: pending
+code_status: in-progress
+verify_status: pending-e2e
 prs: []
 created_at: 2026-12-02
-updated_at: 2026-12-02
+updated_at: 2026-12-03
 ---
 
 # M1.4 输入信箱、统一续跑原语与因果时间线底座
@@ -19,7 +19,7 @@ updated_at: 2026-12-02
 - **决策依据**：[ADR 0018](../../../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md)（修订 ADR 0011 / 0013 / 0017）
 - **纳入范围**：Baseline SQLite Schema 重建与旧测试库自动备份归档、`thread_inputs` 全套仓储与队列用例、单车道 `runs` 出队调度与二次校验、`threads.queue_state` 流控与统一 `resumeThread` / `restart_auto` 续跑原语、7 类低频因果时间线 `thread_events` 账本及跨端契约、`apps/desktop` 最小编译与运行适配。
 - **非目标**：单通道增量推送与前端 Reducer（`m1.4-single-stream-sync`）、6 态主按钮与队列 UI（`m1.4-steer-and-queue`）、两阶段附件 HTTP 上传端点（`m1.4-attachments-v1`）、多 Agent / Subagent / Snooze（M2+）。
-- **当前授权**：已获建单、工作树与计划/ADR 落盘授权；代码实施与 4B 写测须另行确认授权。
+- **当前授权**：已获建单、工作树、计划/ADR 落盘、S1–S4 代码实施与后端 4B 确定性测试更新授权；`apps/desktop` 遵守 ADR 0012 不设自动化断言套件；`push` / PR 合并 / 实页验收须按流程推进。
 
 ## 设计与分析索引
 
@@ -55,6 +55,5 @@ updated_at: 2026-12-02
 ## 验收与坐标
 
 - **代码基线**：`milestone/m1.4` @ `1b95b057`，分支 `feat/issue-189-inbox-continuation-kernel`。
-- **计划与决策门禁**：待运行 `pnpm run check:fast`。
-- **实现阶段全量验收**：`pnpm run check && pnpm test`（4B 后端持久化/状态机单测增改须先获写测授权）。
-- **未决事项**：无（Q1–Q12 已全部收敛，待确认编码实施与 4B 写测授权）。
+- **实现阶段全量验收**：S1–S4（`#191`–`#194`）及双轴 code-review 修复已完成；全仓执行 `pnpm run check && pnpm test` 验证通过，待合并 PR 与实页人工验收（`verify_status: pending-e2e`）。
+- **未决事项**：无（Q1–Q12 与双轴 review 问题已全部收敛；实页端到端验收随后续交接完成）。

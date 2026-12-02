@@ -270,3 +270,75 @@ it("claims a validated head once and records Stop and promotion atomically", asy
       expect(() => store.mutateInput("t", accepted.receipt.inputId, action, claimed.runId, at)).toThrow("该输入已离开待发队列");
   });
 });
+
+it("keeps steer position separate from queued inputs and pauses when thread binding changes while queued", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const commands = createSendCommandStore(db);
+    const store = createRuntimeExecutionStore(db);
+    const workspace = createWorkspaceStore(db);
+    const at = "2026-12-02T00:00:00.000Z";
+    const project = workspace.registerProject({ name: "P1", workspaceRoot: "/tmp/p1", repositoryIdentity: null });
+    const base = { at, firstContext, checkedBinding: checkedGeneral };
+    const launched = commands.acceptLaunch({
+      ...base,
+      command: { threadId: "t", scope: "local", prompt: "start", commandId: "launch", binding: generalBinding },
+      payloadFingerprint: "launch",
+    });
+    if (launched.kind !== "accepted" || !launched.receipt.runId) throw Error("Expected accepted");
+    const activeRunId = launched.receipt.runId;
+    store.claimNext(at);
+    store.recordIntent({
+      threadId: "t",
+      providerSessionId: "ps",
+      attempt: {
+        id: "a",
+        runId: activeRunId,
+        instanceId: firstContext.selection.instanceId,
+        providerThreadId: "pt",
+        dispatchedAt: at,
+        dispatch: { kind: "possiblyDelivered", loss: null },
+        native: { kind: "unobserved" },
+      },
+    });
+    store.recordFact({ runId: activeRunId, attemptId: "a", at, fact: { kind: "identified", turnId: "turn", startedAt: at } });
+
+    const queued1 = commands.accept({ ...base, command: { threadId: "t", scope: "local", prompt: "q1", commandId: "q1", deliveryMode: "queue" }, payloadFingerprint: "q1" });
+    const steer1 = commands.accept({ ...base, steerRunId: activeRunId, command: { threadId: "t", scope: "local", prompt: "s1", commandId: "s1", deliveryMode: "steer" }, payloadFingerprint: "s1" });
+    const queued2 = commands.accept({ ...base, command: { threadId: "t", scope: "local", prompt: "q2", commandId: "q2", deliveryMode: "queue" }, payloadFingerprint: "q2" });
+    if (queued1.kind !== "accepted" || steer1.kind !== "accepted" || queued2.kind !== "accepted") throw Error("Expected accepted");
+
+    const rows = new Map(db.select().from(threadInputs).all().map(r => [r.id, r]));
+    expect(rows.get(queued1.receipt.inputId)?.position).toBe(0);
+    expect(rows.get(steer1.receipt.inputId)?.position).toBe(0);
+    expect(rows.get(steer1.receipt.inputId)?.targetRunId).toBe(activeRunId);
+    expect(rows.get(queued2.receipt.inputId)?.position).toBe(1);
+
+    // Explicit steer without an active steerable run fails loudly instead of silently queueing.
+    expect(() => commands.accept({ ...base, command: { threadId: "t", scope: "local", prompt: "s2", commandId: "s2", deliveryMode: "steer" }, payloadFingerprint: "s2" }))
+      .toThrow("当前回合无法接收插话");
+
+    // Finish active run, then change thread binding while queued1 is waiting.
+    store.finishSteer(steer1.receipt.inputId, true, at);
+    store.recordFact({
+      runId: activeRunId,
+      attemptId: "a",
+      at,
+      fact: { kind: "terminal", turnId: "turn", startedAt: at, observedAt: at, endedAt: at, outcome: "completed" },
+    });
+    workspace.setBinding("t", { projectId: project.id, worktreeId: null }, at);
+
+    const head = store.nextInput()!;
+    expect(head.id).toBe(queued1.receipt.inputId);
+    const updatedBinding = workspace.readBinding("t");
+    expect(store.finishPreflight(head, { firstContext: { ...firstContext, projectId: project.id }, binding: updatedBinding }, at)).toBeNull();
+    expect(db.select().from(threads).get()).toMatchObject({ queueState: "paused", queuePauseReason: "preflight_failed" });
+    expect(db.select().from(threadInputs).all().find(r => r.id === head.id)).toMatchObject({
+      status: "queued",
+      lastPreflightErrorJson: expect.objectContaining({ code: "Runtime:ThreadBindingChanged" }),
+    });
+
+    // Manual resume acknowledges the new binding and unpauses the queue.
+    expect(store.resumeThread("t", "resume-1", "continue", at, false)).toEqual({ kind: "resumed_queue", inputId: head.id });
+    expect(store.finishPreflight(store.nextInput()!, { firstContext: { ...firstContext, projectId: project.id }, binding: updatedBinding }, at)).not.toBeNull();
+  });
+});

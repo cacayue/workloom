@@ -355,16 +355,27 @@ function makeFakeAdapter(options?: {
 }
 
 describe("RunExecutor", () => {
-  it.effect("steers the identified turn of the matching provider only", () =>
+  it.effect("steers the identified turn of the matching provider only and forwards AbortSignal", () =>
     Effect.gen(function* () {
       const prompts: string[] = [];
-      const harness = yield* makeFakeAdapter({ steerTurn: input => Effect.sync(() => { prompts.push(input.prompt); }) });
+      const gate = yield* Deferred.make<void>();
+      const harness = yield* makeFakeAdapter({
+        steerTurn: input => Effect.gen(function* () {
+          if (input.prompt === "hang") yield* Deferred.await(gate);
+          prompts.push(input.prompt);
+        }),
+      });
       const executor = makeRunExecutor({ store: makeMemoryStore().store, resolveAdapter: () => Effect.succeed(harness.adapter) });
       yield* executor.dispatch({ threadId: "t", runId: "r", prompt: "start", selection: TEST_SELECTION, policy: TEST_POLICY });
       expect(executor.steerTarget("t", "different")).toBeUndefined();
       expect(executor.steerTarget("t", TEST_INSTANCE_ID)).toBe("r");
       yield* Effect.promise(() => executor.steer("r", "adjust"));
       expect(prompts).toEqual(["adjust"]);
+
+      const controller = new AbortController();
+      const pendingSteer = executor.steer("r", "hang", controller.signal);
+      controller.abort();
+      yield* Effect.promise(() => expect(pendingSteer).rejects.toThrow("当前回合无法接收插话"));
       yield* executor.closeAll;
     }));
   it.effect("completes a run, releases the lease, and reuses the native session for the next run", () =>
@@ -769,7 +780,14 @@ describe("RunExecutor", () => {
           return Effect.succeed("pturn-v2");
         },
       });
+      const timeline: Array<{ kind: string; refId: string; finishedAt?: string }> = [];
+      const awaitingUpdates: boolean[] = [];
       const { store } = makeMemoryStore();
+      store.recordTimelineItem = (_runId, entry) => {
+        timeline.push({ kind: entry.kind, refId: entry.refId, ...(entry.finishedAt ? { finishedAt: entry.finishedAt } : {}) });
+        return entry;
+      };
+      store.setAwaitingRequest = ({ awaiting }) => { awaitingUpdates.push(awaiting); };
       const liveHub = new LiveStreamHub();
       const liveEvents: Array<{ readonly type: string }> = [];
       const requestSeen = yield* Deferred.make<void>();
@@ -847,6 +865,7 @@ describe("RunExecutor", () => {
       yield* Deferred.await(requestSeen);
 
       expect(executor.listPendingRequests("thread-1")).toHaveLength(1);
+      expect(awaitingUpdates).toEqual([true]);
       expect(liveEvents.some((e) => e.type === "live.notice")).toBe(true);
       expect(liveEvents.some((e) => e.type === "live.request")).toBe(true);
 
@@ -864,6 +883,7 @@ describe("RunExecutor", () => {
 
       yield* Deferred.await(terminalSeen);
       expect(executor.listPendingRequests("thread-1")).toStrictEqual([]);
+      expect(timeline.some(item => item.kind === "request" && item.refId === "req-approve" && item.finishedAt === "2026-11-29T08:00:03.000Z")).toBe(true);
       yield* executor.closeAll;
       liveHub.closeAll();
     }),

@@ -21,14 +21,14 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 }
 
 export function createSendMessageUseCase(deps: {
-  afterAccept?: (command: SendCommandInput, result: AcceptSendResult) => Promise<void>;
+  afterAccept?: (command: SendCommandInput, result: AcceptSendResult, signal?: AbortSignal) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {
-  return async (command: SendCommandInput): Promise<AcceptSendResult> => {
+  return async (command: SendCommandInput, signal?: AbortSignal): Promise<AcceptSendResult> => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const payloadFingerprint = computeSendPayloadFingerprint(command);
     const replay = () => {
@@ -53,7 +53,7 @@ export function createSendMessageUseCase(deps: {
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
-    await deps.afterAccept?.(command, result);
+    await deps.afterAccept?.(command, result, signal);
     return result;
   };
 }

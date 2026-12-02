@@ -41,14 +41,10 @@ export const commandReceiptSchema = z.object({
   acceptedAt: z.iso.datetime({ offset: true }),
 });
 
-export const threadSendBlockSchema = z.object({ kind: z.literal("threadBusy"), runId: z.string(), status: z.enum(["queued", "running"]) });
-
 export const acceptSendResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema }),
   z.object({ kind: z.literal("commandConflict") }),
-  threadSendBlockSchema,
 ]);
 
 export type CommandReceipt = DeepReadonly<z.infer<typeof commandReceiptSchema>>;
-export type ThreadSendBlock = DeepReadonly<z.infer<typeof threadSendBlockSchema>>;
 export type AcceptSendResult = DeepReadonly<z.infer<typeof acceptSendResultSchema>>;

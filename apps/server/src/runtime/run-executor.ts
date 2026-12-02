@@ -3,20 +3,21 @@ import type { LiveStreamHub } from "./live-stream-hub.ts";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 export { RunExecutorError } from "../shared/runtime-errors.ts";
 import type { CancellationStore, CancelTarget, DispatchIntent, ExecutionFact, RuntimeExecutionStore } from "./runtime-ports.ts";
-import type {
-  RunTimelineEntry, PendingRequest, RespondRuntimeRequestBody,
-  AttemptId,
-  CancelRunResult,
-  ErrorInfo,
-  IsoDateTime,
-  ModelSelection,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+import {
+  timelineItemKey,
+  type RunTimelineEntry, type PendingRequest, type RespondRuntimeRequestBody,
+  type AttemptId,
+  type CancelRunResult,
+  type ErrorInfo,
+  type IsoDateTime,
+  type ModelSelection,
+  type ProviderInstanceId,
+  type ProviderSessionId,
+  type ProviderThreadId,
+  type ProviderTurnId,
 
-  RunId,
-  ThreadId,
+  type RunId,
+  type ThreadId,
 } from "@workloom/contracts";
 import type {
   ProviderAdapter,
@@ -86,7 +87,7 @@ export interface RunExecutorOptions {
 
 export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, instanceId?: string) => string | undefined;
-  readonly steer: (runId: string, prompt: string) => Promise<void>;
+  readonly steer: (runId: string, prompt: string, signal?: AbortSignal) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
@@ -117,6 +118,7 @@ interface ActiveAttempt {
   readonly supportsSteer: boolean;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
+  awaitingRequest: boolean;
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly attemptId: AttemptId;
@@ -189,7 +191,7 @@ function promoteToRunningLocked(state: ExecutorState, active: ActiveAttempt, tur
 }
 
 function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimelineEntry["kind"], refId: string, at: string, done: boolean) {
-  const key = kind + ":" + refId;
+  const key = timelineItemKey({ kind, refId });
   const old = active.timeline.get(key);
   if (old && (!done || old.finishedAt)) return;
   const entry = { ...(old ?? { kind, refId, seq: active.timeline.size + 1, startedAt: at }), ...(done && { finishedAt: at }) };
@@ -197,11 +199,20 @@ function projectItem(state: ExecutorState, active: ActiveAttempt, kind: RunTimel
   state.options.liveHub?.updateTimeline(active, [...active.timeline.values()]);
 }
 
+function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt) {
+  const awaiting = active.requests.size > 0;
+  if (active.awaitingRequest === awaiting) return;
+  active.awaitingRequest = awaiting;
+  state.options.store.setAwaitingRequest?.({ runId: active.runId, awaiting });
+}
+
 function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
   return Effect.gen(function* () {
     if (active.status === "terminal") return;
-    for (const e of active.timeline.values()) if (e.kind !== "request" && !e.finishedAt)
+    for (const e of active.timeline.values()) if (!e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
+    active.requests.clear();
+    active.awaitingRequest = false;
     state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
@@ -263,6 +274,7 @@ function handleSessionEvent(
       projectItem(state, active, "request", request.id, event.at, request.status !== "pending");
       if (request.status === "pending") active.requests.set(request.id, { ...request, status: "pending" });
       else active.requests.delete(request.id);
+      syncAwaitingRequest(state, active);
       state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [...active.requests.values()] });
     }
   }
@@ -426,6 +438,7 @@ function dispatchRun(
       interruptReady: yield* Deferred.make<boolean>(),
       status: "dispatching",
       requests: new Map(),
+      awaitingRequest: false,
       cancelRequested: false,
       interruptSent: false,
     };
@@ -693,13 +706,15 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   return {
     steerTarget: (threadId, instanceId) => [...state.activeAttempts.values()].find(a => a.threadId === threadId &&
       (!instanceId || a.providerId === instanceId) && a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId,
-    async steer(runId, prompt) {
+    async steer(runId, prompt, signal) {
       const active = [...state.activeAttempts.values()].find(a => a.runId === runId);
       const turn = active?.providerTurnId;
       if (!active || !turn || active.requests.size || !active.lease.runtime.steerTurn) throw new RuntimeError("Runtime:SteerUnavailable");
-      await Effect.runPromise(active.lease.runtime.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
-        runId, attemptId: active.attemptId, providerTurnId: turn, prompt }).pipe(Effect.timeout("15 seconds")))
-        .catch(() => { throw new RuntimeError("Runtime:SteerUnavailable"); });
+      await Effect.runPromise(
+        active.lease.runtime.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
+          runId, attemptId: active.attemptId, providerTurnId: turn, prompt }).pipe(Effect.timeout("15 seconds")),
+        signal ? { signal } : undefined,
+      ).catch(() => { throw new RuntimeError("Runtime:SteerUnavailable"); });
     },
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     async respondToRuntimeRequest(threadId, requestId, body, signal) {
@@ -722,6 +737,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
         if (active.requests.get(requestId) !== request) return;
         projectItem(state, active, "request", requestId, state.now(), true);
         active.requests.delete(requestId);
+        syncAwaitingRequest(state, active);
         state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
       };
       if (result._tag === "Failure") {

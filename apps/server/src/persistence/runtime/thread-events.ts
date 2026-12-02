@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { RunTimelineEntry, IsoDateTime, ThreadChange, ThreadId } from "@workloom/contracts";
+import { timelineItemKey, type RunTimelineEntry, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
 import { and, desc, ne, eq, sql } from "drizzle-orm";
 import type { SqliteDb } from "../sqlite.ts";
 import { runs, threadEvents } from "./schema.ts";
@@ -23,15 +23,13 @@ export function appendThreadEvent(db: SqliteDb, threadId: ThreadId, change: Thre
   }).run();
 }
 
+/** Project timeline item anchors for snapshot/dedup read views only; never use thread_events as a state-machine guard. */
 export function timelineProjection(db: SqliteDb, threadId: string, runId?: string) {
   const byRun: Record<string, Map<string, RunTimelineEntry>> = Object.create(null);
   for (const row of db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId),
     eq(threadEvents.eventType, "timelineItemRecorded"), runId === undefined ? undefined : eq(threadEvents.runId, runId))).orderBy(threadEvents.seq).all()) {
     const { item } = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "timelineItemRecorded" }>;
-    (byRun[row.runId!] ??= new Map()).set(item.kind + ":" + item.refId, item);
+    (byRun[row.runId!] ??= new Map()).set(timelineItemKey(item), item);
   }
   return byRun;
-}
-export function hasPendingRequest(db: SqliteDb, threadId: string) {
-  return Object.values(timelineProjection(db, threadId)).some(items => [...items.values()].some(item => item.kind === "request" && !item.finishedAt));
 }

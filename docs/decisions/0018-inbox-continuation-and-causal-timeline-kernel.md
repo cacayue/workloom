@@ -1,7 +1,7 @@
 # ADR 0018：输入信箱解耦、统一续跑原语与单一因果时间线账本
 
 日期：2026-12-02。所属任务：[Issue #189](https://github.com/cacayue/workloom/issues/189)（能力槽：`m1.4-inbox-continuation-kernel`）。
-状态：已接受的目标架构（方案已拍板，待编码实施，详见[实施计划](../plans/active/2026-12-02-issue-189-inbox-continuation-kernel/PLAN.md)）。
+状态：已实现（待实页验收）（方案已随 `#189` 实施，详见[实施计划](../plans/active/2026-12-02-issue-189-inbox-continuation-kernel/PLAN.md)）。
 
 本决定不推翻 [ADR 0007](0007-knowledge-and-native-session-ownership.md)（原生会话为对话正文事实源）、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)（物理双 SQLite 库）、[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)（oRPC/Zod 契约）与 [ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)（零逐 token 写 SQLite），在其既有边界上**修订（Amends）**：
 - [ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)：将独立表 `run_timeline_items` 并入 `thread_events` 线程级单一单调因果账本；将运行中 `steer` / `queue` 受理统一归口至 `thread_inputs`；

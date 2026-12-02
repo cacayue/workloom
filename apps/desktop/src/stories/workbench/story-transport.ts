@@ -52,9 +52,9 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   let failed = scene === "failure";
   let healthChecks = 0;
   let attemptStep = 0;
-  const rows: ThreadSummary[] = scene === "draft" ? [] : [{ ...row, block: activeId ? busy : null },
+  const rows: ThreadSummary[] = scene === "draft" ? [] : [{ ...row, activeRun: activeId ? busy : null },
     { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
-    { ...row, id: "worker", title: "排查重复记账", block: busy }, { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
+    { ...row, id: "worker", title: "排查重复记账", activeRun: busy }, { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
   function live(threadId: string): ThreadLiveSnapshot {
     return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: at, phase: pending.length ? "waiting_request" : "responding",
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
@@ -144,7 +144,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const schema = threadsContract[launch ? "launch" : "send"]["~orpc"].outputSchema;
       if (fault === "commandConflict") return json(schema, { kind: "commandConflict" });
       const threadId = launch ? body.threadId : decodeURIComponent(path.split("/")[3]!);
-      const thread = { ...row, ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), block: busy };
+      const thread = { ...row, ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), activeRun: busy };
       const receipt = { scope: "local", commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         if (launch && !rows.some(r => r.id === threadId)) rows.unshift(thread);
@@ -159,9 +159,9 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const extended = (resumed || options.history) && thread.id === row.id;
       const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...(extended && { firstContext: context("gpt-5.4") }) };
       const steps = options.attempts ?? [];
-      const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, block: running ? busy : thread.block }, throughSeq: 2,
+      const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, activeRun: running ? busy : thread.activeRun }, throughSeq: 2,
         pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
-        ...(resumed && { continuationsByInput: { "input-2": { kind: "restart_auto", sourceRunId: "run-1" } } }),
+        ...(resumed && { systemMarkers: [{ seq: 2, marker: { markerKind: "continuation_notice", inputId: "input-2", continuation: { kind: "restart_auto", sourceRunId: "run-1" } } }] }),
         runs: [...(extended ? [{ inputId: "input-1", id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed ? "gpt-5.4" : "gpt-5.3") }] : []),
           ...(failed && thread.id === row.id ? [{ ...run, status: "failed" as const, finishedAt: at, error: { code: "Provider:Unavailable", message: storyRunError } }]
             : running ? [{ ...run, status: "running" as const }] : [])],

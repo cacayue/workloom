@@ -1,6 +1,6 @@
 import { publishThreadState } from "./thread-read-store.ts";
-import { createQueueStore } from "./queue-store.ts";
-import type { ErrorInfo, Run, Attempt } from "@workloom/contracts";
+import { createQueueStore, pendingQueuedInput } from "./queue-store.ts";
+import { timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isMaintenanceCommand } from "../../runtime/send-eligibility.ts";
@@ -9,7 +9,7 @@ import type { HostExecutionStore, RestartCandidate } from "../../runtime/runtime
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
-import { appendThreadEvent, hasPendingRequest, timelineProjection } from "./thread-events.ts";
+import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
@@ -24,6 +24,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       : status === "failed" ? { ...base, status, ...timing, finishedAt: at, error: error ?? { message: "Provider turn failed" } }
       : { ...base, status, ...timing, finishedAt: at };
     db.update(runs).set({ status, startedAt: run.startedAt ?? null, finishedAt: status === "running" ? null : at,
+      ...(status !== "running" && { awaitingRequest: false }),
       resultJson: status === "succeeded" ? "null" : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
       errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
@@ -49,7 +50,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     for (const run of db.select().from(runs).where(inArray(runs.status, ["queued", "running"])).orderBy(runs.createdAt, runs.id).all()) {
       if (run.status === "running" && db.select().from(bindings).where(and(eq(bindings.threadId, run.threadId),
         eq(bindings.instanceId, run.firstContextJson.selection.instanceId))).get()?.providerThreadId) {
-        candidates.push({ runId: run.id, threadId: run.threadId, firstContext: run.firstContextJson, createdAt: run.createdAt, finishedAt: at });
+        candidates.push({ runId: run.id, threadId: run.threadId, firstContext: run.firstContextJson, createdAt: run.createdAt, finishedAt: at, awaitingRequest: run.awaitingRequest });
       }
       updateRun(run, "cancelled", at);
       affected.add(run.threadId);
@@ -61,16 +62,17 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   function blocked(threadId: string, pending: boolean) {
     const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
     if (!thread) throw new RuntimeError("Thread:NotFound");
-    if (thread.settledAt !== null) return "settled";
-    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy";
-    if (pending || hasPendingRequest(db, threadId)) return "pending_request";
+    if (thread.settledAt !== null) return "settled" as const;
+    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy" as const;
+    if (pending) return "pending_request" as const;
     return null;
   }
   function continuation(run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
     const id = randomUUID();
-    const { selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
+    const { projectId, worktreeId, selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
+    const expectedBindingJson = projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
     db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
-      deliveryMode: "queue", status: "queued", position: 0, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
+      deliveryMode: "queue", status: "queued", position: 0, expectedBindingJson, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
       attachmentsJson: [], createdAt: at, updatedAt: at }).run();
     appendThreadEvent(db, run.threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "continuation_notice",
       inputId: id, continuation: { kind, sourceRunId: run.id } } }, at);
@@ -81,19 +83,27 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       const scope = "resume";
       const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
       if (receipt) {
-        if (receipt.threadId !== threadId) return { kind: "blocked", reason: "command_conflict" };
-        return { kind: receipt.payloadHash === "resumed_queue" ? "resumed_queue" : "manual_resume", inputId: receipt.inputId };
+        if (receipt.threadId !== threadId) return { kind: "commandConflict" };
+        if (receipt.payloadHash === "resumed_queue" || receipt.payloadHash === "manual_resume") {
+          return { kind: receipt.payloadHash, inputId: receipt.inputId };
+        }
+        return { kind: "commandConflict" };
       }
       const reason = blocked(threadId, pending);
       if (reason) return { kind: "blocked", reason };
-      const head = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued")))
+      const head = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db)))
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).get();
       const kind = head ? "resumed_queue" : "manual_resume";
       let inputId;
       if (head) {
-        if (db.select().from(threads).where(eq(threads.id, threadId)).get()?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
+        const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
+        if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
         inputId = head.id;
-        db.update(threadInputs).set({ lastPreflightErrorJson: null, updatedAt: at }).where(eq(threadInputs.id, inputId)).run();
+        const currentBinding = thread.projectId === null
+          ? { projectId: null, worktreeId: null }
+          : { projectId: thread.projectId, worktreeId: thread.worktreeId };
+        db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
+          .where(eq(threadInputs.id, inputId)).run();
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
@@ -105,10 +115,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return { kind, inputId };
     }),
     ...createQueueStore(db),
+    setAwaitingRequest: ({ runId, awaiting }) => withWriteTx(db.$client, () => {
+      db.update(runs).set({ awaitingRequest: awaiting })
+        .where(and(eq(runs.id, runId), inArray(runs.status, ["queued", "running"]))).run();
+    }),
     recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];
-      const old = items?.get(entry.kind + ":" + entry.refId);
+      const old = items?.get(timelineItemKey(entry));
       if (old && (!entry.finishedAt || old.finishedAt)) return old;
       const item = { kind: entry.kind, refId: entry.refId, seq: old?.seq ?? (items?.size ?? 0) + 1,
         startedAt: old?.startedAt ?? entry.startedAt, ...(entry.finishedAt && { finishedAt: entry.finishedAt }) };
@@ -117,7 +131,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     }),
     claimNext: at => withWriteTx(db.$client, () => {
       const next = db.select({ inputId: threadInputs.id, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, firstContext: runs.firstContextJson })
-        .from(threadInputs).innerJoin(runs, eq(runs.inputId, threadInputs.id)).where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued")))
+        .from(threadInputs)
+        .innerJoin(runs, eq(runs.inputId, threadInputs.id))
+        .innerJoin(threads, eq(threadInputs.threadId, threads.id))
+        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active")))
         .orderBy(runs.createdAt, runs.id).get();
       if (!next) return null;
       const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
@@ -183,7 +200,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
       if (thread?.queueState !== "active" || db.select({ id: threadInputs.id }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
-      if (blocked(threadId, false) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
+      if (source.awaitingRequest || blocked(threadId, false) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
       let ancestor = latest;

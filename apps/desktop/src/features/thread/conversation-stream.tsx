@@ -5,7 +5,7 @@ import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "re
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ModelSelection, Attempt, Run, ServerProvider, SessionNotice, ThreadHistoryReasoning, ThreadToolCall, ThreadLiveSnapshot, ThreadHistoryMessage, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadHistoryMessage, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { SelectionDivider } from "./selection-divider";
@@ -293,14 +293,14 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         else messages[index] = item;
       }
       const notice = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "continuation_notice" && marker.inputId === run.inputId)?.marker;
-      const sourceRunId = notice?.markerKind === "continuation_notice" ? notice.continuation.sourceRunId : snapshot.continuationsByInput?.[run.inputId]?.sourceRunId;
+      const sourceRunId = notice?.markerKind === "continuation_notice" ? notice.continuation.sourceRunId : undefined;
       const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
       const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
       const firstReply = messages.findIndex(message => message.role === "assistant");
       const split = firstReply < 0 ? messages.length : firstReply;
       const order = new Map<string, number>();
       for (const entry of [...(snapshot.timelineByRun?.[run.id] ?? []), ...(current?.timelineOrder ?? [])])
-        order.set(entry.kind + ":" + entry.refId, entry.seq);
+        order.set(timelineItemKey(entry), entry.seq);
       const rows: { id: string; process: boolean; node: ReactNode }[] = [];
       for (const item of reasoningsByRun.get(run.id)?.values() ?? []) rows.push({
         id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>

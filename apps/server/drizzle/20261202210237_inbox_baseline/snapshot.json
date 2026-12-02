@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "e3cf60f2-9f3d-4206-b506-150683b9b46b",
+  "id": "07a4082c-e210-40f3-8992-2f1a330de4ad",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -16,10 +16,6 @@
     },
     {
       "name": "projects",
-      "entityType": "tables"
-    },
-    {
-      "name": "run_timeline_items",
       "entityType": "tables"
     },
     {
@@ -387,66 +383,6 @@
       "entityType": "columns"
     },
     {
-      "table": "run_timeline_items",
-      "name": "run_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "run_timeline_items",
-      "name": "seq",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "run_timeline_items",
-      "name": "item_kind",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "run_timeline_items",
-      "name": "item_ref_id",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "run_timeline_items",
-      "name": "started_at",
-      "type": "text",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "run_timeline_items",
-      "name": "finished_at",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
       "table": "runs",
       "name": "input_id",
       "type": "text",
@@ -553,6 +489,16 @@
       "notNull": false,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "runs",
+      "name": "awaiting_request",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
       "generated": null,
       "entityType": "columns"
     },
@@ -768,6 +714,16 @@
     },
     {
       "table": "thread_inputs",
+      "name": "expected_binding_json",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "thread_inputs",
       "name": "last_preflight_error_json",
       "type": "text",
       "notNull": false,
@@ -969,28 +925,6 @@
       "entityType": "indexes"
     },
     {
-      "table": "run_timeline_items",
-      "name": "run_timeline_item_ref",
-      "columns": [
-        {
-          "value": "run_id",
-          "isExpression": false
-        },
-        {
-          "value": "item_kind",
-          "isExpression": false
-        },
-        {
-          "value": "item_ref_id",
-          "isExpression": false
-        }
-      ],
-      "isUnique": true,
-      "where": null,
-      "origin": "manual",
-      "entityType": "indexes"
-    },
-    {
       "table": "runs",
       "name": "runs_thread_created",
       "columns": [
@@ -1157,21 +1091,6 @@
       "entityType": "fks"
     },
     {
-      "table": "run_timeline_items",
-      "name": "fk_run_timeline_items_run_id_runs_id_fk",
-      "columns": [
-        "run_id"
-      ],
-      "tableTo": "runs",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "NO ACTION",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "runs",
       "name": "fk_runs_input_id_thread_inputs_id_fk",
       "columns": [
@@ -1312,16 +1231,6 @@
       "columns": [
         "scope",
         "command_id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "run_timeline_items",
-      "name": "run_timeline_items_pk",
-      "columns": [
-        "run_id",
-        "seq"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -1482,12 +1391,6 @@
       "entityType": "checks"
     },
     {
-      "table": "run_timeline_items",
-      "name": "timeline_item_kind",
-      "value": "item_kind IN ('reasoning', 'tool_call', 'request', 'assistant_message')",
-      "entityType": "checks"
-    },
-    {
       "table": "runs",
       "name": "runs_key_present",
       "value": "id IS NOT NULL",
@@ -1521,6 +1424,12 @@
       "table": "runs",
       "name": "run_error",
       "value": "(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)",
+      "entityType": "checks"
+    },
+    {
+      "table": "runs",
+      "name": "run_awaiting_request",
+      "value": "awaiting_request IN (0, 1) AND (status IN ('queued', 'running') OR awaiting_request = 0)",
       "entityType": "checks"
     },
     {

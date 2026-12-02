@@ -1,4 +1,4 @@
-import type { ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -63,6 +63,7 @@ export const threadInputs = sqliteTable("thread_inputs", {
   policyJson: text("policy_json", { mode: "json" }).$type<ThreadInput["policy"]>(),
   attachmentsJson: text("attachments_json", { mode: "json" }).$type<ThreadInput["attachments"]>().notNull(),
   targetRunId: text("target_run_id").references((): AnySQLiteColumn => runs.id),
+  expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<ThreadBinding | null>(),
   lastPreflightErrorJson: text("last_preflight_error_json", { mode: "json" }).$type<ThreadInput["lastPreflightError"]>(),
 }, t => [
   index("thread_input_queue").on(t.threadId, t.status, t.position, t.createdAt, t.id),
@@ -83,6 +84,7 @@ export const runs = sqliteTable("runs", {
   resultJson: text("result_json"),
   errorCode: text("error_code"),
   errorMessage: text("error_message"),
+  awaitingRequest: integer("awaiting_request", { mode: "boolean" }).notNull().default(false),
 }, (t) => [
   check("runs_key_present", sql`id IS NOT NULL`),
   check("run_status", sql`status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')`),
@@ -90,6 +92,7 @@ export const runs = sqliteTable("runs", {
   check("run_finished", sql`(status IN ('queued', 'running')) = (finished_at IS NULL)`),
   check("run_result", sql`result_json IS NULL OR status = 'succeeded'`),
   check("run_error", sql`(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)`),
+  check("run_awaiting_request", sql`awaiting_request IN (0, 1) AND (status IN ('queued', 'running') OR awaiting_request = 0)`),
   index("runs_thread_created").on(t.threadId, t.createdAt, t.id),
   uniqueIndex("runs_active_thread").on(t.threadId).where(sql`status IN ('queued', 'running')`),
 ]);

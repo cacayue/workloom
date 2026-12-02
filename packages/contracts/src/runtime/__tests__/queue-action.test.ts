@@ -9,12 +9,14 @@ it("accepts editable input fields and only nonnegative integral queue positions"
   for (const kind of ["cancel", "promote_to_steer"]) expect(queueActionSchema.parse({ kind })).toEqual({ kind });
 });
 
-it("distinguishes released input, new continuation and refusal", () => {
+it("distinguishes released input, new continuation, refusal, and command conflict", () => {
   for (const kind of ["manual_resume", "resumed_queue"]) {
     expect(resumeResultSchema.safeParse({ kind, inputId: "i" }).success).toBe(true);
     expect(resumeResultSchema.safeParse({ kind }).success).toBe(false);
   }
   expect(resumeResultSchema.safeParse({ kind: "blocked", reason: "busy" }).success).toBe(true);
+  expect(resumeResultSchema.safeParse({ kind: "commandConflict" }).success).toBe(true);
+  expect(resumeResultSchema.safeParse({ kind: "blocked", reason: "command_conflict" }).success).toBe(false);
 });
 
 it("exposes only causal metadata for timeline anchors", () => {

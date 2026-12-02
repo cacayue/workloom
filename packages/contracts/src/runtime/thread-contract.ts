@@ -97,7 +97,8 @@ const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) }
 export const resumeResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("resumed_queue"), inputId: nonBlank }),
   z.object({ kind: z.literal("manual_resume"), inputId: nonBlank }),
-  z.object({ kind: z.literal("blocked"), reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run", "command_conflict"]) }),
+  z.object({ kind: z.literal("blocked"), reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run"]) }),
+  z.object({ kind: z.literal("commandConflict") }),
 ]);
 export type ResumeResult = z.infer<typeof resumeResultSchema>;
 const queueInput = z.object({ params: params.extend({ inputId: nonBlank }), body: queueActionSchema });
