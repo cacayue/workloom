@@ -40,9 +40,9 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 - `m1.4-tiptap-composer`（L2 · track:flow）：文件与指令胶囊 · [架构参考](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md)
 - `m1.4-attachments-v1`（L1 · track:foundation）：图片与文本附件及消息图片渲染 · [架构参考](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md)
 - `m1.4-steer-and-queue`（L1 · track:flow）：6 态主按钮、队列流控与一键续跑 · [架构参考](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md)
-- `m1.4-stream-ergonomics`（L2 · track:flow）：阅读、复制长回复与运行态扫光 · [架构参考](docs/architecture/03-workbench-and-tools.md#工具结果契约)
-- `m1.4-project-worktree-rename-ui`（L2 · track:flow）：侧边栏交互升级与项目/Worktree/重命名 · [架构参考](docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定)
-- `m1.4-workbench-motion`（L2 · track:flow）：全局工作台微动效原语层 · [架构参考](ui-design/DESIGN.md)
+- `m1.4-stream-ergonomics`（L2 · track:flow）：长回复阅读、文件芯片、更改文件卡与进度轨 · [架构参考](docs/architecture/03-workbench-and-tools.md#工具结果契约)
+- `m1.4-project-worktree-rename-ui`（L2 · track:flow）：项目常驻展示、侧边栏交互与 Worktree 管理 · [架构参考](docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定)
+- `m1.4-workbench-motion`（L2 · track:flow）：全局工作台三层微动效原语层 · [架构参考](ui-design/DESIGN.md)
 
 
 ### 待我验收（state:pending-verify）

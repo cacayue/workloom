@@ -37,7 +37,7 @@
     {
       "code": "M1.4",
       "title": "对话底座重构与完整交互闭环",
-      "goal": "清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、长回复阅读体验、侧边栏悬停卡与右键菜单、项目/Worktree/重命名闭环及全局工作台微动效，为后续多 Agent 打牢基础",
+      "goal": "清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻展示与侧边栏悬停卡/右键菜单及全局三层微动效，为后续多 Agent 打牢基础",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
       "nonGoals": [
         "不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）",
@@ -440,33 +440,33 @@
       "id": "m1.4-stream-ergonomics",
       "milestone": "M1.4",
       "track": "flow",
-      "title": "阅读、复制长回复与运行态扫光",
+      "title": "长回复阅读、文件芯片、更改文件卡与进度轨",
       "archRef": "docs/architecture/03-workbench-and-tools.md#工具结果契约",
       "issues": [],
       "lane": "L2",
-      "summary": "一键复制消息或代码块、折叠长输出、未读提示与一键回底，运行态改用柔和扫光替代生硬脉冲。",
+      "summary": "一键复制消息或代码块、折叠长输出、未读提示与回底；正文内联文件渲染为带类型图标的胶囊芯片，回复底部展示本轮已更改文件 +N/-N 折叠卡，左侧提供长对话轮次进度刻度轨。",
       "maturity": "experimental"
     },
     {
       "id": "m1.4-project-worktree-rename-ui",
       "milestone": "M1.4",
       "track": "flow",
-      "title": "侧边栏交互升级与项目/Worktree/重命名",
+      "title": "项目常驻展示、侧边栏交互与 Worktree 管理",
       "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
       "issues": [],
       "lane": "L2",
-      "summary": "新增侧边栏单例共享悬停详情卡与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、按项目筛选、复制、归档/删除），补齐接入项目与内联登记/新建 Worktree。",
+      "summary": "空项目常驻侧栏（彩色徽标、项目右键菜单与顶部接入入口）及顶栏项目面包屑；侧栏浮起选中态、单例共享悬停详情卡与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、筛选、复制、归档/删除），补齐 Composer 内联登记/新建 Worktree。",
       "maturity": "experimental"
     },
     {
       "id": "m1.4-workbench-motion",
       "milestone": "M1.4",
       "track": "flow",
-      "title": "全局工作台微动效原语层",
+      "title": "全局工作台三层微动效原语层",
       "archRef": "ui-design/DESIGN.md",
       "issues": [],
       "lane": "L2",
-      "summary": "在 tokens 与 Base UI 浮层/折叠/按钮原语层统一 150–200ms 缓动曲线、原点微缩放出入场、真实折叠高度过渡与按钮物理触感反馈。",
+      "summary": "原语层（150–200ms 缓动、Base UI 浮层原点微缩放、grid-template-rows 折叠高度过渡）、反馈层（主按钮触感缩放、侧栏悬停交叉淡入）与流式内容层（@starting-style 轻上浮入场、运行态柔和扫光）。",
       "maturity": "experimental"
     },
     {
