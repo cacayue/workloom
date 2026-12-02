@@ -3,10 +3,10 @@ type: dev-plan
 issue: 178
 milestone: Governance
 track: foundation
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending
-prs: []
+prs: [180]
 created_at: 2026-12-01
 updated_at: 2026-12-02
 ---

@@ -1,7 +1,7 @@
 ---
 type: dashboard
 milestone: M1.3
-updated_at: 2026-12-01
+updated_at: 2026-12-02
 ---
 
 # Workloom 进度
@@ -18,7 +18,9 @@ M1.3（对话核心硬化与实时交互闭环）已合并至 `dev` 并补全 AD
 
 主工作区：MyAgent (milestone/m1.3) · dev：235aa3dc
 
-计划：活动 0 · 归档 26
+计划：活动 1 · 归档 27
+
+- [#171](docs/plans/active/2026-12-01-issue-171-unify-scripts-ts/PLAN.md) · in-progress / pending
 
 ## M1.3: 对话核心硬化与实时交互闭环
 
