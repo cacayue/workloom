@@ -145,6 +145,8 @@ observed:
 limits:
 ```
 
+Grade each claim as directly run (直接运行), static evidence only (间接静态), or unverified (未验证). Do not mark a claim complete if the evidence covers only part of it. Summarize long logs with the command, result and source location; reopen the relevant raw excerpt when needed. See the [engineering standard](../../../../docs/handbook/standards/engineering-and-writing.md#工程变更).
+
 Use reports as navigation aids. Promote a report claim to evidence only after finding the underlying source, code, git commit, test, or artifact.
 
 ## Step 5: Judge Progress

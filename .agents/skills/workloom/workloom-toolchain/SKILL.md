@@ -5,7 +5,9 @@ description: Workloom 前端、Host 与共享包的工程工具链。新增工�
 
 # Workloom 工程工具链
 
-动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve monorepo-package-exports`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
+动手前核对[共享契约的归属与包入口](../../../../packages/contracts/DOCUMENTATION.md)。新增共享抽象或包前做[删除测试](../guidance/engineering/retirement-and-fallback-boundaries.md)：去掉它，没有规则散回调用方就不建。
+
+用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve monorepo-package-exports`。交付依次核对 A 静态基线（`pnpm run check` 的覆盖包）、B 实际入口、C 目标行为读回。
 
 按当前问题选读一个专题。
 
