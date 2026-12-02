@@ -1,7 +1,7 @@
 # ADR 0010：统一 Provider 权限裁决、SSE 实时对话流、标准化活动模型与宿主指令注入边界
 
 日期：2026-11-29。所属任务：[Issue #76](https://github.com/cacayue/workloom/issues/76)。
-状态：已接受的目标架构（规划落盘，代码按后续授权随 #76 分阶段实施，见[实施计划](../plans/archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)）。
+状态：已接受的目标架构（策略裁决、Codex 宿主指令与 SSE 热流已落地；后续 ACP 接入仍属目标，见[实施计划](../plans/archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)）。
 
 本决定不推翻 [ADR 0007](0007-knowledge-and-native-session-ownership.md)、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md) 与 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)，在其既有边界之上细化面向多 Provider（Codex、Pi 及后续 ACP）的**策略裁决、人机审批回路、高频实时对话流分流、标准化活动项与可信宿主指令通道**，避免“直接透传原始文本”和“每接一个 Provider 在前端与编排层维护多套逻辑”。
 
@@ -19,7 +19,7 @@
    - 存在未决 `RuntimeRequest` 期间，禁止切换权限或发送普通新消息，避免会话重开导致原生待审批请求丢失。
 
 3. **高频实时对话流走单向 SSE 内存热投影，不镜像聊天主库**
-   - 严格承接 [ADR 0007](0007-knowledge-and-native-session-ownership.md) 与 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)：Provider 原生会话始终是对话正文事实源，SQLite 只持久化 `Thread / Run / Attempt` 协调记录、有效策略快照、待核对状态与低频游标事件（`thread_events`），**绝不逐 token 将流式输出写入 SQLite**。
+   - 严格承接 [ADR 0007](0007-knowledge-and-native-session-ownership.md) 与 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)：Provider 原生会话始终是对话正文事实源，SQLite 只持久化 `Thread / Run / Attempt` 协调记录、有效策略快照、待核对状态与低频游标事件（`thread_events`），**绝不逐 token 将流式输出写入 SQLite**。 按[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)，`needsReconciliation` 硬锁与人工解除已全链路废除；未决 `pendingRequests` 与常规并发守卫继续有效。
    - 运行中的实时工作计时（`startedAt` + 阶段态）、思考链路 delta、语义化工具调用进度、流式正文、未决请求与系统通知（如 MCP 启动失败），通过服务端内存热投影器（`LiveStreamHub`）经单向 **SSE**（`GET /api/threads/:threadId/stream`）推送至订阅客户端；写命令（发送、取消、响应审批）继续走现有 oRPC HTTP。
    - 客户端断线重连或刷新页面后，通过现有 `snapshot + afterSeq` 与 Provider 原生历史回读对账，不重发执行命令。
 
@@ -48,7 +48,7 @@
 - **原因**：现状 `provider-registry.ts` 硬编码 `read-only`、前端 `composer.tsx` 静态展示只读、`conversation-stream.tsx` 未渲染思考/工具/审批/实时计时、`codex-adapter.ts` 仅透传原始 `prompt` 且静默忽略 MCP 通知。若按单点修补而不先收口抽象边界，随后在 M1.3 接入 Pi 时将立刻产生双份状态机与前端特判。
 - **代价**：
   - Codex `turn/start` 的 `additionalContext` 已经本地 `codex-cli 0.172.0` 实测确认线协议接受并校验 `kind`（`application` / `untrusted`），但上游生成的 JSON schema 暂未显式导出该字段，需在 [protocol.ts](../../apps/server/src/providers/codex/protocol.ts) 维护受控扩展；按 [#90 裁决 1](../plans/archive/legacy-work-items/issue-90/proposal.md) 与 [#117](https://github.com/cacayue/workloom/issues/117) 不再保留 `developerInstructions` 回退，若上游拒绝该字段则显式报错。
-  - 引入内存态 SSE 热投影意味着 Host 重启瞬间正在进行的未落盘思考片段不会补放，依赖既有 `needsReconciliation` 与原生历史回读兜底。
+  - 引入内存态 SSE 热投影意味着 Host 重启瞬间正在进行的未落盘思考片段不会补放，依赖既有 `needsReconciliation` 与原生历史回读兜底。 此处的硬锁兜底已由[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)的中断结算与恢复机制取代。
   - 放开可写权限必须连带交付 P0 审批卡片，首期工作量高于单纯改一个下拉菜单，但消除了运行时卡死风险。
 - **重议条件**：
   - 若实测某些 Provider（如 Pi 或特定 ACP Agent）原生历史无法可靠回读思考链路或工具输出，且用户明确需要跨重启审阅历史工具详情，再在独立 ADR 中评估“受控只读展示缓存”的边界与清理策略（仍不改写 ADR 0007 的原生会话所有权）；

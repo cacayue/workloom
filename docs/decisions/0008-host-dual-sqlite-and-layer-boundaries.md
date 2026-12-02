@@ -1,14 +1,14 @@
 # ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界
 
 日期：2026-11-26。所属任务：[Issue #5](https://github.com/cacayue/workloom/issues/5)。
-状态：已接受的目标架构（Phase 1 随 #5 在切片 `08` 前实施；Phase 2/3 另建子任务）。
+状态：目标架构已接受。Phase 1 的 Host 主库与 Layer 装配已落地；Phase 2、Phase 3 仍按独立任务实施，不能据主库实现认定派生索引库已交付。
 
 本决定细化（amends）[ADR 0007](0007-knowledge-and-native-session-ownership.md) 的 SQLite 持久表与派生表边界，并修订[技术栈 · Host 数据库与领域仓储](../architecture/01-technology-stack.md#host-数据库与领域仓储)中关于知识索引先同库逻辑隔离的约定。
 
 ## 决定与范围
 
 - **按恢复语义分物理双库（不按模块数量分库）**：
-  - 主状态库 **`host-state.db`**（服务键 `HostStateDb`）：存放所有不可靠扫盘恢复的持久状态（Runtime、Workspace `Project`/`WorktreeSlot`，及后续 `Decision`/`Review`/`CheckExecution`/`ThreadChecklist` 等），由唯一有序迁移链 `drizzle/` 管理；迁移失败阻断 Host 启动。首版前直接定名，不保留 `runtime.db` 兼容搬迁逻辑。
+  - 主状态库 **`host-state.db`**（服务键 `HostStateDb`）：存放所有不可靠扫盘恢复的持久状态（Runtime、Workspace `Project`/`WorktreeSlot`，及后续 `Decision`/`Review`/`CheckExecution`/`ThreadChecklist` 等），由唯一有序迁移链 `drizzle/` 管理；迁移失败阻断 Host 启动。首版前直接定名，不保留 `runtime.db` 兼容搬迁逻辑。 线程收尾按[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)使用可空时间戳 `settled_at`，不使用 `threads.status` 枚举。
   - 派生索引库 **`knowledge-index.db`**：仅存放可由工作区 Markdown 确定性重建的 FTS5 全文与正反向链接索引，采用平级独立迁移目录 `drizzle-knowledge-index/`（不嵌套于 `drizzle/` 下），打包随 Host 分别复制两套迁移目录。主库持久表严禁外键依赖派生索引表。
 - **Effect Layer 组合根装配与故障隔离**：
   - `HostStateDb`、各领域 `*Stores`（`RuntimeStores` / `WorkspaceStores` 等）及 `RuntimeHost` 在 Server 启动入口通过 Effect `Context.Service` + `Layer` 统一装配；同库多模块通过 `Layer.mergeAll(...).pipe(Layer.provide(hostStateDbLayer))` 共享唯一连接与单次迁移；HTTP/WS 路由经 `yield* RuntimeHost` 消费，停机按依赖逆序先停入口与执行器再关库。

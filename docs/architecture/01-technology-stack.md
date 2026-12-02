@@ -127,7 +127,13 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 
 优先接通项目已有编译器、Lint、测试与 CI，不统一接入项目的语言或构建工具。Workloom 自身先把“Web 不直接执行 Provider”“运行核心不依赖 rd-core”等边界落实到模块接口和适用的依赖检查；再以状态测试、Provider 回放和真实浏览器场景验证恢复与资源释放。规则引用、检查入口与实际证据分开记录，未建立检查不显示为已落实。
 
-当前实现（2026-12-01 核对）已包含 `apps/desktop`、`apps/server` 与 `packages/contracts`、`packages/provider-core`；根[清单](../../package.json)已接通 `dev`、`typecheck`、`build`、`check` 与 `test`（核心包采用 Vitest，Effect 代码配合 `@effect/vitest`；按 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 裁决，`apps/desktop` 将经 A1/A2 分阶段退出 Vitest 套件，当前切换实施前既有 3 份前端旧用例仍随基线运行）。项目绑定解析器尚未实现，不据本节创建未接入的空目录或占位配置。实施时重新核对路径、脚本与版本，按真实消费者提取共享包，不为目录对齐迁移已有代码。
+当前实现使用 `apps/desktop` 与 `apps/server`。跨端契约在 `packages/contracts`，执行器共享接口在 `packages/provider-core`；具体驱动留在 `apps/server/src/providers/`。等到多个宿主需要复用具体驱动时，再按真实消费者提取到目标目录 `packages/providers/`。
+
+[仓库约定检查](../../scripts/check-repo-conventions.mts)执行以下依赖限制，不覆盖完整的服务端依赖图：
+
+- C7 按包限制依赖，例如 contracts 的运行时依赖只允许 `zod` 与 `@orpc/contract`。
+- C11 禁止桌面 api 导入 features、components 或 stores；feature 不得导入其他 feature 或 workbench，components/ui 不得导入 workbench、features、api 或 stores。
+- C22 要求跨包导入走包入口；C25 禁止服务端 providers 反向导入 runtime。
 
 ## 协作编辑选型与边界
 

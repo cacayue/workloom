@@ -7,9 +7,18 @@
 | 项目（Project） | 用户在 Workloom 登记的工作范围，可以关联多个工作树槽位。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
 | 工作树槽位（WorktreeSlot） | 项目下登记的一个可供线程绑定的检出目录。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
 | 线程（Thread） | 可持续进行的一段对话，可以包含多次执行，同一时间最多绑定一个工作树槽位。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |
-| 执行（Run） | Host 在某个线程中受理的一次执行意图。 | [Run 契约](../../packages/contracts/src/runtime/run.ts) · [发送、原生回合与待核对](../architecture/02-runtime-and-providers.md#发送原生回合与待核对) |
-| 派发尝试（Attempt） | Host 为一次 Run 发起的一次具体派发。 | [Attempt 契约](../../packages/contracts/src/runtime/attempt.ts) · [发送、原生回合与待核对](../architecture/02-runtime-and-providers.md#发送原生回合与待核对) |
+| 执行（Run） | Host 在某个线程中受理的一次执行意图。 | [Run 契约](../../packages/contracts/src/runtime/run.ts) · [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
+| 派发尝试（Attempt） | Host 为一次 Run 发起的一次具体派发。 | [Attempt 契约](../../packages/contracts/src/runtime/attempt.ts) · [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
 | 已收尾（Settled） | 用户将空闲线程移出主列表并回收空闲 Provider 会话。可取消收尾，或发送新消息自动恢复活跃。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
+| 宿主（Host） | 协调线程执行、持久化运行状态并管理执行器生命周期的服务。 | [执行与恢复契约](../architecture/02-runtime-and-providers.md#执行与恢复契约) |
+| Provider 驱动（ProviderDriver） | 对接一种 Agent 执行器原生协议的适配器；选择驱动不等于切换模型服务商。 | [Agent 接入采用 T3 Code 的多驱动路线](../architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线) |
+| Provider 实例（ProviderInstance） | 同一驱动下可独立配置和选择的执行器实例。 | [Agent 接入采用 T3 Code 的多驱动路线](../architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线) |
+| 原生会话（Native Session） | 执行器维护的对话历史与恢复上下文，与 Host 的线程分别标识。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |
+| 原生回合（Native Turn） | 执行器在原生会话中处理的一轮交互，回合结束不等于 Host 的 Run 结束，也不标识一次 Attempt。 | [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
+| 待处理请求（PendingRequest） | 执行器等待用户审批（`approval`）或补充输入（`user_input`）的请求。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
+| 草稿（Draft） | 首发前留在客户端的对话状态，首发成功受理后才原位晋升为原子创建的线程。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
+| 通用对话（General） | 未绑定项目的自由对话，在独立的非 Git 目录 `<stateDir>/scratch` 中执行。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
+| 工作台（Workbench） | 按任务需要启用的一组工具与流程，不是运行线程的前提。 | [默认直接执行，工作台按需启用](../architecture/02-runtime-and-providers.md#默认直接执行工作台按需启用) |
 
 ## 如何收录
 

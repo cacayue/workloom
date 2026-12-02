@@ -8,7 +8,7 @@
 
 | 领域 | 生效条款 |
 | --- | --- |
-| 存储 | Host 状态与知识索引分库存放（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）。 |
+| 存储 | Host 主库已落地，知识索引按目标架构独立分库（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）。 |
 | 协议 | 跨进程请求和响应以 contracts 的 oRPC/Zod 契约为准（[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)），创建线程使用原子 `threads.launch`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）。 |
 | 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)）。 |
 | 恢复与进程 | Provider 原生历史提供对话内容（[ADR 0007](0007-knowledge-and-native-session-ownership.md)），Host 在启动屏障内清理旧进程并结算中断执行，不设人工解锁（[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)）；可选的重启后自动续跑默认关闭并带 5 分钟 3 次熔断（[ADR 0017](0017-optional-restart-continuation.md)）。 |
