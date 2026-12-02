@@ -18,16 +18,16 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 主工作区：MyAgent (milestone/m1.4) · dev：c77e5711
 
-计划：活动 0 · 归档 29
+计划：活动 0 · 归档 30
 
 ## M1.4: 对话底座重构与完整交互闭环
 
-总进度：0 / 1 已关闭
+总进度：1 / 2 已关闭
 架构能力槽：0 / 8 已验落地（待拆票 8 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-0 / 1 已关闭；未关闭：[#186](https://github.com/cacayue/workloom/issues/186) [Chore][Governance] 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒
+1 / 2 已关闭；未关闭：[#189](https://github.com/cacayue/workloom/issues/189) [Feature][Runtime] M1.4 输入信箱、统一续跑原语与因果时间线底座（m1.4-inbox-continuation-kernel）
 
 ### Step 2 · 核心体验链路（track:flow）
 
@@ -51,7 +51,7 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 ### 进行中（state:in-progress）
 
-- [#186](https://github.com/cacayue/workloom/issues/186) [Chore][Governance] 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒
+- [#189](https://github.com/cacayue/workloom/issues/189) [Feature][Runtime] M1.4 输入信箱、统一续跑原语与因果时间线底座（m1.4-inbox-continuation-kernel）
 
 ### 前沿可开工（state:ready）
 
@@ -77,15 +77,16 @@ Governance 开放事项：3
 ## 漂移检查
 
 > [!warning]
+> - [#189](https://github.com/cacayue/workloom/issues/189) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 > - [#186](https://github.com/cacayue/workloom/issues/186) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 
 ## 体验路线
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 0/1"] --> S_M1_4
+  F["基础代码架构 1/2"] --> S_M1_4
   E["核心体验链路 0/0"] --> S_M1_4
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 0/1 · 槽位 0/8"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 1/2 · 槽位 0/8"] --> S_M1_5["M1.5"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
 挂起事项（state:parked）：3

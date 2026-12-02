@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#186 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒](archive/2026-12-02-issue-186-aegis-governance-integration/PLAN.md)
 - [#181 可选的 Host 重启后自动续跑（对标 T3 RestartContinuation）](archive/2026-12-02-issue-181-restart-continuation/PLAN.md)
 - [#171 统一仓库自维护工具与脚本为 TypeScript（.mts）实施计划](archive/2026-12-01-issue-171-unify-scripts-ts/PLAN.md)
 - [#178 建立长期架构维护机制：现行决策表、核心模块说明、开发前复用检查与领域扫描](archive/2026-12-01-issue-178-architecture-maintenance/PLAN.md)
