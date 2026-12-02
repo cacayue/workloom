@@ -4,8 +4,9 @@ import { spawnSync } from 'node:child_process'
 
 import { parseArgs } from 'node:util'
 import { collectFlowContext } from './flow-context.mts'
-import { relativeMarkdownLinks } from './markdown-links.mts'
+import { createAnchorChecker, relativeMarkdownLinks, sameFileMarkdownAnchors } from './markdown-links.mts'
 
+const hasAnchor = createAnchorChecker(path => readFileSync(path, 'utf8'))
 const cards = new Map<string, {id:string; domain:string; title:string; triggers:string; body:string}>()
 for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
   const body = readFileSync(file,'utf8')
@@ -15,8 +16,15 @@ for (const file of globSync('.agents/skills/workloom/guidance/*/*.md')) {
   const {id,domain,baseline,triggers,enforced_by} = meta
   if (!id || !domain || !baseline || !triggers || !enforced_by || cards.has(id) || basename(file,'.md') !== id || basename(dirname(file)) !== domain) throw Error(file + ': invalid metadata')
   for (const link of relativeMarkdownLinks(body)) {
-    const target = decodeURIComponent(link.split(/[?#]/)[0]!)
-    if (!existsSync(resolve(dirname(file), target))) throw Error(file + ': missing ' + link)
+    const hashIndex = link.indexOf('#')
+    const rawPath = hashIndex === -1 ? link : link.slice(0, hashIndex)
+    const fragment = hashIndex === -1 ? '' : link.slice(hashIndex + 1)
+    const target = resolve(dirname(file), decodeURIComponent(rawPath.split('?')[0]!))
+    if (!existsSync(target)) throw Error(file + ': missing ' + link)
+    if (fragment && target.endsWith('.md') && !hasAnchor(target, fragment)) throw Error(file + ': missing anchor ' + link)
+  }
+  for (const fragment of sameFileMarkdownAnchors(body)) {
+    if (!hasAnchor(resolve(file), fragment)) throw Error(file + ': missing anchor #' + fragment)
   }
   cards.set(id,{...meta,id,domain,triggers,title:body.match(/^# (.+)$/m)![1]!,body})
 }
@@ -80,13 +88,19 @@ else if (cmd === 'search' && args.length) {
         if (!output.includes('pnpm guidance retrieve '+id)) console.log('pnpm guidance retrieve '+id)
       }
   }
+  const flow = collectFlowContext()
   const scopes = args.map(path => resolve(path))
+  const inScope = (file: string) => {
+    if (!scopes.length) return true
+    const path = resolve(file)
+    return scopes.some(scope => path === scope || path.startsWith(join(scope, sep)))
+  }
   const id = 'refactor-quality-metrics'
-  for (const file of collectFlowContext().lintFiles) {
+  for (const file of flow.lintFiles) {
     if (!file.startsWith('apps/server/') && !file.startsWith('packages/')) continue
     if (file.includes('/__tests__/') || /\.(?:test|testkit|spec)\./.test(basename(file))) continue
+    if (!inScope(file)) continue
     const path = resolve(file)
-    if (scopes.length && !scopes.some(scope => path === scope || path.startsWith(join(scope, sep)))) continue
     if (!lstatSync(path).isFile()) continue
     const source = readFileSync(path, 'utf8')
     const lines = source.split('\n').length - Number(source.endsWith('\n'))
@@ -95,6 +109,21 @@ else if (cmd === 'search' && args.length) {
     if (!printed.has(id)) {
       printed.add(id)
       console.log('pnpm guidance retrieve ' + id)
+    }
+  }
+  const truthFiles = flow.files.filter(file =>
+    (file.startsWith('packages/contracts/src/') ||
+      /^apps\/server\/src\/persistence\/[^/]+\/schema\.ts$/.test(file) ||
+      file.startsWith('apps/desktop/src/i18n/') ||
+      file.startsWith('docs/decisions/')) &&
+    inScope(file),
+  )
+  if (truthFiles.length) {
+    console.log(`advisory: 本次改动触及真值边界（${truthFiles.slice(0, 5).join(', ')}），请核对术语表、ADR 双向反链与受影响文档。`)
+    const truthId = 'truth-sync-and-adr-hygiene'
+    if (!printed.has(truthId)) {
+      printed.add(truthId)
+      console.log('pnpm guidance retrieve ' + truthId)
     }
   }
 } else { console.error('guidance search <query> | retrieve <id[,id]> | scan [path] | validate');process.exitCode=2 }

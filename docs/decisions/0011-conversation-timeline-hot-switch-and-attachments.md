@@ -9,7 +9,7 @@
 
 1. **轻量时间线元数据投影（Amends ADR 0007 / ADR 0010）**
    - 严守 [ADR 0007](0007-knowledge-and-native-session-ownership.md)（Provider 原生会话持有对话正文事实源）与 [ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)（高频流式 delta 走内存 SSE、绝不逐 token 写 SQLite）。
-   - 为解决刷新页面后「思考 → 工具 → 思考 → 回复」多步穿插顺序丢失的问题，在 `host-state.db`（[schema.ts](../../apps/server/src/persistence/runtime/schema.ts)）增补轻量结构表 `run_timeline_items`，仅记录节点首次出现与终结边界的低频元数据：`run_id`、`seq`、`item_kind`（`reasoning | tool_call | request | assistant_message`）、`item_ref_id`、`started_at`、`finished_at`。
+   - 为解决刷新页面后「思考 → 工具 → 思考 → 回复」多步穿插顺序丢失的问题，在 `host-state.db`（[schema.ts](../../apps/server/src/persistence/runtime/schema.ts)）增补轻量结构表 `run_timeline_items`，仅记录节点首次出现与终结边界的低频元数据：`run_id`、`seq`、`item_kind`（`reasoning | tool_call | request | assistant_message`）、`item_ref_id`、`started_at`、`finished_at`。后续按 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 并入 `thread_events` 线程级单一单调因果账本，运行中 `steer` / `queue` 受理亦统一归口至 `thread_inputs`。
    - **硬约束**：`run_timeline_items` 绝不保存任何消息正文、思考文本、命令输出或 diff 文本，绝不随流式 delta 写入；无元数据记录的旧历史回合由前端回退既有顺序兼容渲染。
 
 2. **Turn 级配置热切、显式默认归一化与 Per-Model 记忆（Amends ADR 0010）**

@@ -1,4 +1,4 @@
-import { relativeMarkdownLinks } from './markdown-links.mts'
+import { createAnchorChecker, relativeMarkdownLinks, sameFileMarkdownAnchors } from './markdown-links.mts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -103,19 +103,38 @@ function check(directory: string, writeCatalog: boolean) {
   const expected = catalog(paths, directory)
   const catalogPath = join(directory, 'CATALOG.md')
   if (!writeCatalog && read(catalogPath) !== expected) errors.push('CATALOG.md is stale; run pnpm skills:check --write-catalog')
+  const sources = loadSources(directory)
+  const externalPrefixes = sources.flatMap((source) => source.mappings.map((mapping) => mapping.to + '/'))
+  const hasAnchor = createAnchorChecker(read)
   for (const file of [...all, archive]) {
     const content = file === catalogPath && writeCatalog ? expected : read(file)
     if (file !== archive && basename(file) !== 'LICENSE' && legacy.test(content)) errors.push(`Legacy term: ${file}`)
     if (!file.endsWith('.md')) continue
     const logical = file === archive ? file : join(skillRoot, relative(directory, file))
+    const relSkill = file === archive ? '' : relative(directory, file).split(sep).join('/')
+    const checkAnchors = file !== archive &&
+      !relSkill.includes('/resources/upstream/') &&
+      !relSkill.includes('/resources/standards/') &&
+      !externalPrefixes.some((prefix) => relSkill.startsWith(prefix))
     for (const url of relativeMarkdownLinks(content)) {
-      const path = resolve(dirname(logical), decodeURIComponent(url.split(/[?#]/)[0]!))
+      const hashIndex = url.indexOf('#')
+      const rawPath = hashIndex === -1 ? url : url.slice(0, hashIndex)
+      const fragment = hashIndex === -1 ? '' : url.slice(hashIndex + 1)
+      const path = resolve(dirname(logical), decodeURIComponent(rawPath.split('?')[0]!))
       const candidate = path === skillRoot || path.startsWith(skillRoot + sep)
         ? join(directory, relative(skillRoot, path)) : path
-      if (!existsSync(candidate)) errors.push(`Broken link: ${relative(root, logical)} → ${url}`)
+      if (!existsSync(candidate)) {
+        errors.push(`Broken link: ${relative(root, logical)} → ${url}`)
+      } else if (checkAnchors && fragment && candidate.endsWith('.md') && !hasAnchor(candidate, fragment)) {
+        errors.push(`Broken anchor: ${relative(root, logical)} → ${url}`)
+      }
+    }
+    if (checkAnchors) {
+      for (const fragment of sameFileMarkdownAnchors(content)) {
+        if (!hasAnchor(file, fragment)) errors.push(`Broken anchor: ${relative(root, logical)} → #${fragment}`)
+      }
     }
   }
-  const sources = loadSources(directory)
   if (errors.length) throw new Error(errors.join('\n'))
   if (writeCatalog) writeFileSync(catalogPath, expected)
   const mappings = sources.reduce((total, source) => total + source.mappings.length, 0)

@@ -10,4 +10,4 @@
 
 **取舍与重议**：不采用保存后自动赋予业务效力，也不新增文档批准队列。保留原生会话主库避免双写，但追溯覆盖取决于执行器；若真实试点证明关键记录无法稳定重读，再评估适配或归档范围，不以缓存冒充完整历史。
 
-现行约定见[知识专题](../architecture/07-knowledge-memory.md)和[运行恢复](../architecture/02-runtime-and-providers.md#执行与恢复契约)。
+现行约定见[知识专题](../architecture/07-knowledge-memory.md)和[运行恢复](../architecture/02-runtime-and-providers.md#执行与恢复契约)。SQLite 物理双库边界经 [ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md) 细化，轻量时间线元数据投影经 [ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md) 增补。
