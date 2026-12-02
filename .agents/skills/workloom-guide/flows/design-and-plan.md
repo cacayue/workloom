@@ -42,8 +42,8 @@
   - 架构/状态机/数据流图解 → [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
 
 ### 1.4 填充细节与定稿挑刺
-
 获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR 或任务工作包（`PLAN.md` 及按需伴随文档）。
+- 写 ADR 前查活跃 worktree 与未合入分支，避免撞号；修订旧 ADR 时补双向反链。按需运行 `pnpm guidance retrieve truth-sync-and-adr-hygiene`，同步核对 `docs/product/glossary.md` 与受影响架构正文。
 - **收敛讨论为结构化方案**：[mattpocock::to-spec](../../thinking-and-planning/to-spec/SKILL.md)
   - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单与跨会话探索（Wayfinder）](#阻塞决策清单与跨会话探索wayfinder)，暂不定规格。
   - 讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 在 `docs/plans/active/YYYY-MM-DD-issue-N-<topic>/` 落盘，直接从模板复制起稿：

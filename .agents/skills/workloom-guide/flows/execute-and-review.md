@@ -40,7 +40,7 @@
 
 先确认审查对象是**已提交范围、暂存区，还是当前工作树 WIP**，并核对基线和目标路径。审 WIP 时，分别盘点范围内的已暂存、未暂存和未跟踪改动，直接读取新增文件。两轴都以这份盘点为输入：`code-review` 默认的 `git diff <base>...HEAD` 不包含未提交和未跟踪改动。不要为评审要求先提交。
 
-按开发前的约定逐项核对：旧入口是否按 5 类分级推进退役（先分职责再分载体）？新增回退是否写明撤旧条件？触及持久态删除是否经过 `Data Destruction Guard` 定向确认？过载热点是否又承担了新职责？
+按开发前的约定逐项核对：旧入口是否按 5 类分级推进退役（先分职责再分载体）？新增回退是否写明撤旧条件？触及持久态删除是否经过 `Data Destruction Guard` 定向确认？过载热点是否又承担了新职责？触及跨层概念、i18n 文案或 ADR 修订时，核对术语表、旧 ADR 条款的双向反链与模块 `DOCUMENTATION.md`。
 
 1. **双轴审查（Standards + Spec）** → [mattpocock::code-review](../../quality-and-rigor/code-review/SKILL.md)。仅在获派发授权时使用独立子 Agent；否则由当前会话分别给出 Standards 与 Spec 结论，标明是同一会话核验。
 2. **真实进度与证据核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)（以代码与运行证据为准，缺项保持未完成）
@@ -48,7 +48,7 @@
 
 ## 3.5 提交、回写与收尾（逐项遵守授权）
 
-按各步授权执行 `pnpm delivery push` → `pnpm delivery pr create|status|merge` → `pnpm delivery sync [--cleanup]`。
+实现合入前，按实际实现与验收范围校准 ADR 状态栏、受影响架构正文和用户配置入口，再按各步授权执行 `pnpm delivery push` → `pnpm delivery pr create|status|merge` → `pnpm delivery sync [--cleanup]`。
 
 **进度状态与投影同步**：获授权开工时标 `state:in-progress`。合并后按 `close_policy` 处理：`auto-on-merge` 工程、Bug、重构或文档单可按授权随合并关单；`human-verify` 产品体验单转 `state:pending-verify`，附最小人工验收清单。同步短命 `PLAN.md` 的代码与验收状态；合入或实机验收完成后移入 `docs/plans/archive/`。范围外小债记入 [TODOS.md](../../../../TODOS.md)，仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync` 刷新根目录 [PROGRESS.md](../../../../PROGRESS.md)。
 

@@ -9,6 +9,8 @@ description: Workloom 前端 Dev 接线、审查与排障：复用已签字的�
 
 桌面端依赖方向为 `components/workbench → features/* → api/`。不同 feature 互不引用，由工作台组合；`components/ui` 不读取业务数据或工作台状态。`pnpm run check:conventions` 的 C11 强制检查这些边界。不要往过载容器或 `components/ui` 塞新业务状态，也不要用 UI 兜底掩盖后端缺陷。
 
+新增或修改中英文动作、分组或状态文案前，对照 `docs/product/glossary.md` 与 `apps/desktop/src/i18n/resources.ts`，沿用同一概念的既有译法。
+
 新增 API 请求函数、调整响应校验或读取新的服务端字段时，先按[新增或变更跨端 HTTP 接口](../../../../docs/handbook/workflows/cross-end-http-api.md)核对 Host 和共享契约。
 
 改线程页面前先核对[线程模块说明](../../../../apps/desktop/src/features/thread/DOCUMENTATION.md)：输入和草稿归本地，受理回执与最终状态以 Host 读回为准。动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve react-19-state-ownership`。
