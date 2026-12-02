@@ -2,6 +2,7 @@
 
 日期：2026-11-17。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
 状态：用户要求落地的目标架构；尚未实现。
+后续修订：无审批维护与业务效力边界经 [ADR 0007](0007-knowledge-and-native-session-ownership.md) 修订。
 
 ## 替代范围
 

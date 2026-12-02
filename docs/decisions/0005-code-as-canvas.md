@@ -10,4 +10,4 @@
 
 **代价与重议**：组件目录、开发态源码映射和适配项目的检查规则需要维护。映射缺失时显示未知，检查不可用时阻止交付；若目标项目无法表达组件或 Token 契约，先重议适配器覆盖范围。
 
-三层职责、隔离和验收见[设计编辑器边界](../architecture/03-workbench-and-tools.md#设计编辑器边界)。
+三层职责、隔离和验收见[设计编辑器边界](../architecture/03-workbench-and-tools.md#设计编辑器边界)。可执行设计契约、离线同构 Storybook 与 `ui:inspect` 落地形态见后续修订 [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)。

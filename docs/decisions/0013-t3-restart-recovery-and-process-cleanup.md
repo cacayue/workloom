@@ -38,4 +38,4 @@
   - 强杀重启时未落盘的内存态思考流片段仍会丢失，仅依赖原生历史回读与 `lossReason: "hostRestart"` 提示。
 - **重议条件**：
   - 若未来引入远程/跨机托管 Provider（无法由本地 Host 进程树或 systemd slice 物理清场），须在独立 ADR 中为远程 Provider 定义租约失效与隔离收口协议；
-  - 若需支持“重启后自动注入续跑提示词（对标 T3 `RestartContinuation`）”，作为默认关闭且带连环崩溃熔断的可选能力单独立项，不恢复人工解除锁。
+  - 若需支持“重启后自动注入续跑提示词（对标 T3 `RestartContinuation`）”，作为默认关闭且带连环崩溃熔断的可选能力单独立项，不恢复人工解除锁（已按本条件由 [ADR 0017](0017-optional-restart-continuation.md) 增补实现）。
