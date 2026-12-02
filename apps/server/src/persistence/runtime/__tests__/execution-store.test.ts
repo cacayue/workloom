@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
-import { outboxDispatches, runs } from "../schema.ts";
+import { threadInputs, runs } from "../schema.ts";
 import { createThreadReadStore } from "../thread-read-store.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 describe("SQLite execution-store claims, crash recovery, timeline order, and schema invariants", () => {
-  it("allows only one competitor to claim a pending outbox row across separate SQLite connections", async () => {
+  it("allows only one competitor to claim a queued input across separate SQLite connections", async () => {
     const dir = createTempDir("workloom-claim-");
     const dbPath = join(dir, "host-state.sqlite");
 
@@ -78,7 +78,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
             checkedBinding: checkedGeneral,
             at: "2026-11-29T10:00:01.000Z",
           });
-          if (launch1.kind !== "accepted" || launch2.kind !== "accepted") throw new Error("Expected accepted");
+          if (launch1.kind !== "accepted" || !launch1.receipt.runId || launch2.kind !== "accepted") throw new Error("Expected accepted");
 
           // Competing claims on two connections never claim the same runId.
           const claimA = execA.claimNext("2026-11-29T10:00:02.000Z");
@@ -89,7 +89,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
           expect(claimB?.runId).toBe(launch2.receipt.runId);
           expect(claimNone).toBeNull();
 
-          // Only the first recordIntent transitions outbox claimed -> done; a competing second attempt fails.
+          // Only one attempt may take the dispatch intent.
           const intent = {
             id: "att-1",
             runId: launch1.receipt.runId,
@@ -143,7 +143,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
         checkedBinding: checkedGeneral,
         at: "2026-11-29T10:00:02.000Z",
       });
-      if (t1.kind !== "accepted" || t2.kind !== "accepted" || t3.kind !== "accepted") throw new Error("Expected accepted");
+      if (t1.kind !== "accepted" || !t1.receipt.runId || t2.kind !== "accepted" || !t2.receipt.runId || t3.kind !== "accepted" || !t3.receipt.runId) throw new Error("Expected accepted");
 
       // Claim t1 and dispatch it to running state.
       const claimed1 = execution.claimNext("2026-11-29T10:00:03.000Z");
@@ -270,7 +270,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
           finishedAt: restartAt,
         }),
       ]);
-      expect(db.select().from(outboxDispatches).where(eq(outboxDispatches.runId, ids.run2)).get()?.status).toBe("cancelled");
+      expect(db.select().from(threadInputs).where(eq(threadInputs.id, snap2!.runs[0]!.inputId)).get()?.status).toBe("dispatched");
 
       const snap3 = readStore.snapshot("t-done");
       expect(snap3?.runs).toEqual([
@@ -287,15 +287,9 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
 
   it("throws a clear error instead of leaking null when reading a corrupt run row", async () => {
     const dir = createTempDir("workloom-corrupt-");
-    const legacyMigrations = join(dir, "legacy-drizzle");
     const dbPath = join(dir, "corrupt.sqlite");
 
-    for (const entry of readdirSync(migrationsFolder).sort()) {
-      if (entry.includes("runs_status_invariants")) continue;
-      cpSync(join(migrationsFolder, entry), join(legacyMigrations, entry), { recursive: true });
-    }
-
-    await withDb(dbPath, legacyMigrations, db => {
+    await withDb(dbPath, migrationsFolder, db => {
       const commands = createSendCommandStore(db);
       const readStore = createThreadReadStore(db);
       const res = commands.acceptLaunch({
@@ -305,9 +299,9 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
         checkedBinding: checkedGeneral,
         at: "2026-11-29T09:00:00.000Z",
       });
-      if (res.kind !== "accepted") throw new Error("Expected accepted");
+      if (res.kind !== "accepted" || !res.receipt.runId) throw new Error("Expected accepted");
 
-      // Corrupt row: running with null started_at on an unconstrained legacy schema.
+      db.$client.exec("PRAGMA ignore_check_constraints = ON");
       db.update(runs).set({ status: "running", startedAt: null }).where(eq(runs.id, res.receipt.runId)).run();
       expect(() => readStore.snapshot("t-bad")).toThrow(/Corrupt run row .* missing started_at/);
     });

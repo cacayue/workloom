@@ -187,7 +187,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     try {
       const result = await threads.send(id, commandId, draft.prompt, selection, { runtimeMode: mode });
       if (result.kind === "accepted") {
-        updateThreadInput(id, draft => ({ ...draft, acceptedRun: result.receipt.runId }));
+        updateThreadInput(id, draft => ({ ...draft, ...(result.receipt.runId ? { acceptedRun: result.receipt.runId } : { prompt: "" }) }));
         onSendAccepted();
       } else if (result.kind === "commandConflict") {
         updateThreadInput(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));

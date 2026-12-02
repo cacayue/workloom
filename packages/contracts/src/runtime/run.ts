@@ -7,7 +7,7 @@ export type RunId = string;
 
 const timestamp = z.iso.datetime({ offset: true });
 const runFields = {
-  restartContinuationOfRunId: z.string().exactOptional(),
+  inputId: z.string(),
   id: z.string(),
   threadId: z.string(),
   createdAt: timestamp,

@@ -1,3 +1,4 @@
+import { queueStateSchema, queuePauseReasonSchema } from "./thread-input.ts";
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
 
@@ -11,6 +12,8 @@ export function deriveThreadTitle(prompt: string): string {
 }
 
 const threadFields = {
+  queueState: queueStateSchema,
+  queuePauseReason: queuePauseReasonSchema,
   id: z.string(),
   title: z.string().min(1),
   settledAt: z.iso.datetime({ offset: true }).nullable(),

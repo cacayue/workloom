@@ -31,7 +31,7 @@ export function rowToAttempt(row: Row): Attempt {
   };
 }
 
-export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessionId" | "correlationKey">): Omit<Row, "releasedAt" | "releasedBy"> {
+export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessionId" | "correlationKey">): Row {
   const { dispatch, native, cancellation, ...identity } = attempt;
   const decision = dispatch.kind === "possiblyDelivered" ? null : dispatch;
   const loss = dispatch.kind === "possiblyDelivered" ? dispatch.loss : null;

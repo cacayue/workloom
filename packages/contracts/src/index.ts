@@ -57,6 +57,7 @@ export * from "./provider/provider-session.ts";
 export type * from "./runtime/attempt.ts";
 export type * from "./runtime/first-execution-context.ts";
 export type * from "./runtime/run.ts";
+export type * from "./runtime/thread-input.ts";
 export { requestedPolicySchema } from "./runtime/send-command.ts";
 export type * from "./runtime/send-command.ts";
 export * from "./runtime/thread-live.ts";

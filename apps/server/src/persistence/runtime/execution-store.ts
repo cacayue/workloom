@@ -7,13 +7,13 @@ import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { commandReceipts, attempts, runTimelineItems as items, outboxDispatches as outbox, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { commandReceipts, attempts, runTimelineItems as items, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
   function updateRun(row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo) {
-    const base = { ...(row.restartContinuationOfRunId !== null && { restartContinuationOfRunId: row.restartContinuationOfRunId }), id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: row.firstContextJson };
+    const base = { inputId: row.inputId, id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: row.firstContextJson };
     const startedAt = row.startedAt ?? at;
     const timing = row.startedAt === null ? {} : { startedAt };
     const run: Run = status === "running" ? { ...base, status, startedAt }
@@ -27,8 +27,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   }
   const settleActiveRuns = (at: string) => withWriteTx(db.$client, () => {
     recoverPendingCancellations(db, at);
-    db.update(outbox).set({ status: "cancelled", updatedAt: at })
-      .where(inArray(outbox.status, ["pending", "claimed"])).run();
+    db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
+      .where(eq(threadInputs.status, "queued")).run();
     const affected = new Set<string>();
     const unresolved = db.select({ attempt: attempts, run: runs }).from(attempts)
       .innerJoin(runs, eq(attempts.runId, runs.id)).where(and(eq(attempts.dispatchKind, "possiblyDelivered"),
@@ -64,12 +64,12 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return { ...entry, seq: old.seq, startedAt: old.startedAt, ...(old.finishedAt && { finishedAt: old.finishedAt }) };
     }),
     claimNext: at => withWriteTx(db.$client, () => {
-      const next = db.select({ runId: runs.id, threadId: runs.threadId, prompt: outbox.prompt, firstContext: runs.firstContextJson })
-        .from(outbox).innerJoin(runs, eq(runs.id, outbox.runId)).where(eq(outbox.status, "pending"))
-        .orderBy(outbox.createdAt, outbox.runId).get();
+      const next = db.select({ inputId: threadInputs.id, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, firstContext: runs.firstContextJson })
+        .from(threadInputs).innerJoin(runs, eq(runs.inputId, threadInputs.id)).where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued")))
+        .orderBy(runs.createdAt, runs.id).get();
       if (!next) return null;
-      const claimed = db.update(outbox).set({ status: "claimed", updatedAt: at })
-        .where(and(eq(outbox.runId, next.runId), eq(outbox.status, "pending"))).run();
+      const claimed = db.update(threadInputs).set({ status: "dispatched", updatedAt: at })
+        .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
       return claimed.changes ? next : null;
     }),
     failPreparation: ({ runId, at, error }) => withWriteTx(db.$client, () => {
@@ -77,15 +77,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
         eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
       updateRun(run, "failed", at, error);
-      db.update(outbox).set({ status: "cancelled", updatedAt: at }).where(eq(outbox.runId, runId)).run();
       touch(run.threadId, at);
     }),
     recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db.$client, () => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
       const at = attempt.dispatchedAt;
-      if (!db.update(outbox).set({ status: "done", updatedAt: at }).where(and(eq(outbox.runId, run.id),
-        eq(outbox.status, "claimed"))).run().changes) return false;
+      if (!db.select().from(threadInputs).where(and(eq(threadInputs.id, run.inputId), eq(threadInputs.status, "dispatched"))).get() ||
+        db.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
       const binding = { instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId };
       db.insert(bindings).values({ threadId, ...binding, updatedAt: at }).onConflictDoUpdate({
         target: [bindings.threadId, bindings.instanceId], set: { providerThreadId: binding.providerThreadId, updatedAt: at },
@@ -135,9 +134,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           eq(items.kind, "request"), isNull(items.finishedAt))).get() ||
         db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "skipped";
       let ancestor = latest;
-      for (let count = 1; ancestor.restartContinuationOfRunId !== null && ancestor.createdAt >= cutoff; count++) {
+      for (let count = 1; ancestor.createdAt >= cutoff; count++) {
+        const source = db.select().from(threadInputs).where(eq(threadInputs.id, ancestor.inputId)).get()?.continuationJson;
+        if (!source) break;
         if (count >= limit) return "limited";
-        ancestor = getRun(ancestor.restartContinuationOfRunId)!;
+        ancestor = getRun(source.sourceRunId)!;
       }
       const { run } = queueRun(db, command, firstContext, fingerprintCommand([threadId, prompt], firstContext.selection), at, runId);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);

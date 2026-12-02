@@ -180,7 +180,7 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
     threadInputs: { ...threadInputs, [thread.id]: {
       ...input,
       ...(selection && { selection }),
-      pendingMessage: { runId: receipt.runId, text: pending.prompt },
+      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, text: pending.prompt } }),
     } },
     drafts: removeDraft(drafts, id),
   });

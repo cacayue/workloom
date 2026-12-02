@@ -4,7 +4,7 @@ import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
 import { evaluateThreadSendBlock } from "../../runtime/send-eligibility.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, runTimelineItems as items, runs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, runTimelineItems as items, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
@@ -13,7 +13,7 @@ function requireRunField(value: string | null, runId: string, status: Run["statu
 
 function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
-  const base = { ...(row.restartContinuationOfRunId !== null && { restartContinuationOfRunId: row.restartContinuationOfRunId }), id, threadId, createdAt, firstContext: row.firstContextJson };
+  const base = { inputId: row.inputId, id, threadId, createdAt, firstContext: row.firstContextJson };
   const start = startedAt === null ? {} : { startedAt };
   switch (status) {
     case "queued": return { ...base, status };
@@ -83,6 +83,8 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
+        continuationsByInput: Object.fromEntries(db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId),
+          eq(threadInputs.sourceKind, "continuation"))).all().map(input => [input.id, input.continuationJson!])),
         runs: db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun),
         throughSeq: db.select({ seq: sql<number>`coalesce(max(${threadEvents.seq}), 0)`.mapWith(Number) }).from(threadEvents)
           .where(eq(threadEvents.threadId, threadId)).get()?.seq ?? 0,

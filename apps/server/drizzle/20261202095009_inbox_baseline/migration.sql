@@ -19,15 +19,14 @@ CREATE TABLE `attempts` (
 	`native_ended_at` text,
 	`native_error_code` text,
 	`native_error_message` text,
-	`released_at` text,
-	`released_by` text,
+	`cancel_requested_at` text,
+	`cancel_delivery` text,
 	CONSTRAINT `fk_attempts_run_id_runs_id_fk` FOREIGN KEY (`run_id`) REFERENCES `runs`(`id`),
 	CONSTRAINT "attempts_key_present" CHECK(id IS NOT NULL),
 	CONSTRAINT "dispatch_kind_valid" CHECK(dispatch_kind IN ('possiblyDelivered', 'notSent', 'rejected')),
 	CONSTRAINT "loss_reason_valid" CHECK(loss_reason IN ('ackLost', 'streamLost', 'hostRestart')),
 	CONSTRAINT "loss_pair" CHECK((loss_reason IS NULL) = (lost_at IS NULL)),
-	CONSTRAINT "release_pair" CHECK((released_at IS NULL) = (released_by IS NULL)),
-	CONSTRAINT "release_after_loss" CHECK(released_at IS NULL OR lost_at IS NOT NULL),
+	CONSTRAINT "cancel_evidence" CHECK((cancel_requested_at IS NULL) = (cancel_delivery IS NULL) AND cancel_delivery IN ('pending', 'acknowledged', 'rejected', 'unconfirmed')),
 	CONSTRAINT "dispatch_evidence" CHECK((dispatch_kind = 'possiblyDelivered' AND dispatch_decided_at IS NULL AND dispatch_error_code IS NULL AND dispatch_error_message IS NULL) OR (dispatch_kind IN ('notSent', 'rejected') AND dispatch_decided_at IS NOT NULL AND dispatch_error_message IS NOT NULL AND lost_at IS NULL AND provider_turn_id IS NULL)),
 	CONSTRAINT "native_turn" CHECK(provider_turn_id IS NOT NULL OR (native_started_at IS NULL AND native_outcome IS NULL)),
 	CONSTRAINT "native_outcome_valid" CHECK(native_outcome IN ('completed', 'failed', 'cancelled', 'interrupted')),
@@ -40,26 +39,39 @@ CREATE TABLE `command_receipts` (
 	`scope` text NOT NULL,
 	`command_id` text NOT NULL,
 	`thread_id` text NOT NULL,
+	`input_id` text NOT NULL,
 	`payload_hash` text NOT NULL,
-	`run_id` text NOT NULL,
+	`run_id` text,
 	`created_at` text NOT NULL,
 	CONSTRAINT `command_receipts_pk` PRIMARY KEY(`scope`, `command_id`),
 	CONSTRAINT `fk_command_receipts_thread_id_threads_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `threads`(`id`),
+	CONSTRAINT `fk_command_receipts_input_id_thread_inputs_id_fk` FOREIGN KEY (`input_id`) REFERENCES `thread_inputs`(`id`),
 	CONSTRAINT `fk_command_receipts_run_id_runs_id_fk` FOREIGN KEY (`run_id`) REFERENCES `runs`(`id`)
 );
 --> statement-breakpoint
-CREATE TABLE `outbox_dispatches` (
-	`run_id` text PRIMARY KEY,
-	`prompt` text NOT NULL,
+CREATE TABLE `projects` (
+	`id` text PRIMARY KEY,
+	`name` text NOT NULL,
+	`workspace_root` text NOT NULL UNIQUE,
+	`repository_identity` text,
 	`status` text NOT NULL,
-	`created_at` text NOT NULL,
-	`updated_at` text NOT NULL,
-	CONSTRAINT `fk_outbox_dispatches_run_id_runs_id_fk` FOREIGN KEY (`run_id`) REFERENCES `runs`(`id`),
-	CONSTRAINT "outbox_dispatches_key_present" CHECK(run_id IS NOT NULL),
-	CONSTRAINT "outbox_status" CHECK(status IN ('pending', 'claimed', 'done', 'cancelled'))
+	CONSTRAINT "project_status" CHECK(status IN ('active', 'archived'))
+);
+--> statement-breakpoint
+CREATE TABLE `run_timeline_items` (
+	`run_id` text NOT NULL,
+	`seq` integer NOT NULL,
+	`item_kind` text NOT NULL,
+	`item_ref_id` text NOT NULL,
+	`started_at` text NOT NULL,
+	`finished_at` text,
+	CONSTRAINT `run_timeline_items_pk` PRIMARY KEY(`run_id`, `seq`),
+	CONSTRAINT `fk_run_timeline_items_run_id_runs_id_fk` FOREIGN KEY (`run_id`) REFERENCES `runs`(`id`),
+	CONSTRAINT "timeline_item_kind" CHECK(item_kind IN ('reasoning', 'tool_call', 'request', 'assistant_message'))
 );
 --> statement-breakpoint
 CREATE TABLE `runs` (
+	`input_id` text NOT NULL,
 	`id` text PRIMARY KEY,
 	`thread_id` text NOT NULL,
 	`status` text NOT NULL,
@@ -70,9 +82,14 @@ CREATE TABLE `runs` (
 	`result_json` text,
 	`error_code` text,
 	`error_message` text,
+	CONSTRAINT `fk_runs_input_id_thread_inputs_id_fk` FOREIGN KEY (`input_id`) REFERENCES `thread_inputs`(`id`),
 	CONSTRAINT `fk_runs_thread_id_threads_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `threads`(`id`),
 	CONSTRAINT "runs_key_present" CHECK(id IS NOT NULL),
-	CONSTRAINT "run_status" CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled'))
+	CONSTRAINT "run_status" CHECK(status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
+	CONSTRAINT "run_started" CHECK((status = 'queued' AND started_at IS NULL) OR (status IN ('running', 'succeeded') AND started_at IS NOT NULL) OR status IN ('failed', 'cancelled')),
+	CONSTRAINT "run_finished" CHECK((status IN ('queued', 'running')) = (finished_at IS NULL)),
+	CONSTRAINT "run_result" CHECK(result_json IS NULL OR status = 'succeeded'),
+	CONSTRAINT "run_error" CHECK((status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL))
 );
 --> statement-breakpoint
 CREATE TABLE `thread_events` (
@@ -89,6 +106,29 @@ CREATE TABLE `thread_events` (
 	CONSTRAINT `fk_thread_events_attempt_id_attempts_id_fk` FOREIGN KEY (`attempt_id`) REFERENCES `attempts`(`id`)
 );
 --> statement-breakpoint
+CREATE TABLE `thread_inputs` (
+	`id` text PRIMARY KEY,
+	`thread_id` text NOT NULL,
+	`source_kind` text NOT NULL,
+	`continuation_json` text,
+	`delivery_mode` text NOT NULL,
+	`status` text NOT NULL,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL,
+	`position` integer NOT NULL,
+	`prompt` text NOT NULL,
+	`selection_json` text,
+	`policy_json` text,
+	`attachments_json` text NOT NULL,
+	`target_run_id` text,
+	`last_preflight_error_json` text,
+	CONSTRAINT `fk_thread_inputs_thread_id_threads_id_fk` FOREIGN KEY (`thread_id`) REFERENCES `threads`(`id`),
+	CONSTRAINT `fk_thread_inputs_target_run_id_runs_id_fk` FOREIGN KEY (`target_run_id`) REFERENCES `runs`(`id`),
+	CONSTRAINT "input_status" CHECK(status IN ('queued','dispatched','cancelled')),
+	CONSTRAINT "input_mode" CHECK(delivery_mode IN ('auto','steer','queue')),
+	CONSTRAINT "input_source" CHECK((source_kind = 'user' AND continuation_json IS NULL) OR (source_kind = 'continuation' AND continuation_json IS NOT NULL))
+);
+--> statement-breakpoint
 CREATE TABLE `thread_provider_bindings` (
 	`thread_id` text NOT NULL,
 	`instance_id` text NOT NULL,
@@ -102,17 +142,32 @@ CREATE TABLE `threads` (
 	`id` text PRIMARY KEY,
 	`project_id` text,
 	`worktree_id` text,
-	`title` text,
-	`status` text NOT NULL,
+	`title` text NOT NULL,
+	`queue_state` text DEFAULT 'active' NOT NULL,
+	`queue_pause_reason` text,
+	`settled_at` text,
 	`created_at` text NOT NULL,
 	`updated_at` text NOT NULL,
 	CONSTRAINT "threads_key_present" CHECK(id IS NOT NULL),
-	CONSTRAINT "thread_status" CHECK(status IN ('active', 'archived')),
+	CONSTRAINT "queue_flow" CHECK(queue_state IN ('active','paused') AND (queue_pause_reason IS NULL OR (queue_state = 'paused' AND queue_pause_reason IN ('user_stop','preflight_failed')))),
 	CONSTRAINT "thread_scope" CHECK(project_id IS NOT NULL OR worktree_id IS NULL)
 );
 --> statement-breakpoint
+CREATE TABLE `worktree_slots` (
+	`id` text PRIMARY KEY,
+	`project_id` text NOT NULL,
+	`checkout_path` text NOT NULL,
+	`readonly` integer NOT NULL,
+	CONSTRAINT `fk_worktree_slots_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`),
+	CONSTRAINT "slot_readonly" CHECK(readonly IN (0, 1))
+);
+--> statement-breakpoint
 CREATE INDEX `attempts_run_dispatched` ON `attempts` (`run_id`,`dispatched_at`,`id`);--> statement-breakpoint
-CREATE INDEX `outbox_status_created` ON `outbox_dispatches` (`status`,`created_at`,`run_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `run_timeline_item_ref` ON `run_timeline_items` (`run_id`,`item_kind`,`item_ref_id`);--> statement-breakpoint
 CREATE INDEX `runs_thread_created` ON `runs` (`thread_id`,`created_at`,`id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `runs_active_thread` ON `runs` (`thread_id`) WHERE status IN ('queued', 'running');--> statement-breakpoint
-CREATE INDEX `threads_list` ON `threads` (`status`,updated_at DESC,id DESC);
+CREATE INDEX `thread_input_queue` ON `thread_inputs` (`thread_id`,`status`,`position`,`created_at`,`id`);--> statement-breakpoint
+CREATE INDEX `threads_list` ON `threads` (`settled_at`,updated_at DESC,id DESC);--> statement-breakpoint
+CREATE UNIQUE INDEX `slot_project_checkout` ON `worktree_slots` (`project_id`,`checkout_path`);
+--> statement-breakpoint
+PRAGMA user_version = 1;

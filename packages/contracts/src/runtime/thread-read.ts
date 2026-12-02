@@ -1,3 +1,4 @@
+import { continuationMetaSchema } from "./thread-input.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -73,6 +74,7 @@ const threadSnapshotSchema = z.object({
   throughSeq: sequence,
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),
+  continuationsByInput: z.record(z.string(), continuationMetaSchema).exactOptional(),
   timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
   attempts: z.array(attemptSchema),
 });

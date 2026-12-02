@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
-import { commandReceipts, outboxDispatches, runs, threadEvents, threads } from "../schema.ts";
+import { commandReceipts, threadInputs, runs, threadEvents, threads } from "../schema.ts";
 import { createThreadReadStore } from "../thread-read-store.ts";
 import { createWorkspaceStore } from "../workspace-store.ts";
 
@@ -113,7 +113,7 @@ describe("SQLite runtime-store transactional receipt replay", () => {
       expect(db.select().from(threads).all()).toHaveLength(1);
       expect(db.select().from(runs).all()).toHaveLength(1);
       expect(db.select().from(commandReceipts).all()).toHaveLength(1);
-      expect(db.select().from(outboxDispatches).all()).toHaveLength(1);
+      expect(db.select().from(threadInputs).all()).toHaveLength(1);
       expect(db.select().from(threadEvents).all()).toHaveLength(2);
       return accepted;
     });
@@ -152,7 +152,7 @@ describe("SQLite runtime-store transactional receipt replay", () => {
         at: "2026-11-29T10:00:00.000Z",
       });
       expect(launched.kind).toBe("accepted");
-      if (launched.kind !== "accepted") throw new Error("Expected accepted");
+      if (launched.kind !== "accepted" || !launched.receipt.runId) throw new Error("Expected accepted");
       expect(launched.thread.title).toBe(DEFAULT_THREAD_TITLE);
 
       // While first run is still queued, a new commandId is blocked as threadBusy.
@@ -183,7 +183,7 @@ describe("SQLite runtime-store transactional receipt replay", () => {
       expect(second.kind).toBe("accepted");
       if (second.kind !== "accepted") throw new Error("Expected accepted");
 
-      // Replaying cmd-2 does not insert a third run or outbox entry.
+      // Replaying cmd-2 does not insert a third run or input.
       const replaySecond = commands.accept({
         command: { scope: "local", commandId: "cmd-2", threadId: "thread-blank", prompt: "follow up" },
         payloadFingerprint: "fp-2",
@@ -206,7 +206,7 @@ describe("SQLite runtime-store transactional receipt replay", () => {
       const snapshot = readStore.snapshot("thread-blank");
       expect(snapshot?.thread.settledAt).toBeNull();
       expect(snapshot?.runs).toHaveLength(2);
-      expect(db.select().from(outboxDispatches).all()).toHaveLength(2);
+      expect(db.select().from(threadInputs).all()).toHaveLength(2);
     });
   });
 });

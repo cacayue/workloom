@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection, policy }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt], selection, policy);
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments?.map(ref => ref.id) ?? []], selection, policy);
 }
 
 export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"]): string {

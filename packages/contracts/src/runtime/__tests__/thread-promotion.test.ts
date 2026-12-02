@@ -5,8 +5,8 @@ import type { LaunchThreadResult } from "../thread-contract.ts";
 const pending = { threadId: "reserved", commandId: "command" };
 const at = "2026-11-30T08:00:00Z";
 const accepted = {
-  kind: "accepted", receipt: { ...pending, scope: "local", runId: "run", acceptedAt: at },
-  thread: { id: pending.threadId, projectId: null, worktreeId: null, title: "Title", settledAt: null,
+  kind: "accepted", receipt: { ...pending, scope: "local", inputId: "input", runId: "run", acceptedAt: at },
+  thread: { id: pending.threadId, projectId: null, worktreeId: null, title: "Title", queueState: "active", queuePauseReason: null, settledAt: null,
     createdAt: at, updatedAt: at, latestProvider: null, block: null },
 } satisfies LaunchThreadResult;
 
