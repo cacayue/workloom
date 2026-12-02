@@ -117,9 +117,22 @@ export interface RuntimeExecutionStore {
 }
 
 
+export interface RestartCandidate {
+  runId: RunId;
+  threadId: ThreadId;
+  firstContext: FirstExecutionContext;
+  createdAt: IsoDateTime;
+  finishedAt: IsoDateTime;
+}
+
+export interface HostExecutionStore extends RuntimeExecutionStore {
+  readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
+  readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number) => "queued" | "skipped" | "limited";
+}
+
 export interface RuntimeStores {
   commands: SendCommandStore;
-  execution: RuntimeExecutionStore;
+  execution: HostExecutionStore;
   threads: ThreadReadStore;
   workspace: WorkspaceStore;
   cancellation: CancellationStore;

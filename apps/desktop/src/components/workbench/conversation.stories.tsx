@@ -1,4 +1,4 @@
-import { storyOption, storyQuestion, storyReply, storyRunError, providersByState, historyAttempts } from "@/stories/workbench/story-data";
+import { at, storyOption, storyQuestion, storyReply, storyRunError, providersByState, historyAttempts } from "@/stories/workbench/story-data";
 import { i18n } from "@/i18n/start";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within, waitForElementToBeRemoved } from "storybook/test";
@@ -29,6 +29,11 @@ export const StreamingTimeline: Story = { parameters: { scene: "conversation", f
   window.workbenchFixture!.pushEvent("refund", { type: "live.message", threadId: "refund", runId: "run-2", attemptId: "attempt-2",
     message: { providerTurnId: "turn-2", messageId: "reply", role: "assistant", text } });
   await canvas.findByText(text);
+} };
+export const RestartContinuation: Story = { args: { path: "/?threadId=refund" }, parameters: {
+  scene: "conversation", fixture: { restartContinuation: true, attempts: [[
+    { ...historyAttempts[0], dispatch: { kind: "possiblyDelivered", loss: { at, reason: "hostRestart" } } }, historyAttempts[1],
+  ]] },
 } };
 export const Approval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("approvalRequest")); } };
 export const RequiredInput: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("answerAll")); } };

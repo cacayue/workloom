@@ -26,15 +26,17 @@ export interface ProviderBackgroundScope {
   readonly instanceId?: ProviderInstanceId;
 }
 
+type ProviderSettings = Omit<ServerSettings, "continueThreadsAfterRestart">;
+
 export interface ProviderHost {
   readonly paths: ProviderHostPaths;
   readonly settings: {
-    readonly get: Effect.Effect<ServerSettings, ErrorInfo>;
+    readonly get: Effect.Effect<ProviderSettings, ErrorInfo>;
     readonly withSnapshot: <A, E, R>(
-      use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
+      use: (settings: ProviderSettings) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ErrorInfo, R>;
-    readonly changes: Stream.Stream<ServerSettings>;
-    readonly subscribe: Effect.Effect<Stream.Stream<ServerSettings>, never, Scope.Scope>;
+    readonly changes: Stream.Stream<ProviderSettings>;
+    readonly subscribe: Effect.Effect<Stream.Stream<ProviderSettings>, never, Scope.Scope>;
   };
   readonly shouldRunBackgroundWork: (
     scope: ProviderBackgroundScope,
