@@ -1,8 +1,9 @@
 import { createQueueStore } from "./queue-store.ts";
 import type { ErrorInfo, Run, Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, max, inArray, isNull } from "drizzle-orm";
-import { fingerprintCommand } from "../../runtime/send-message.ts";
-import { queueRun } from "./runtime-store.ts";
+import { randomUUID } from "node:crypto";
+import { isMaintenanceCommand } from "../../runtime/send-eligibility.ts";
+import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import type { HostExecutionStore, RestartCandidate } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
@@ -30,6 +31,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     recoverPendingCancellations(db, at);
     db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
       .where(and(eq(threadInputs.status, "queued"), or(
+        sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
         inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, ["queued", "running"]))),
         and(eq(threadInputs.deliveryMode, "steer"), sql`${threadInputs.targetRunId} IS NOT NULL`)))).run();
     const affected = new Set<string>();
@@ -54,7 +56,51 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     for (const threadId of affected) touch(threadId, at);
     return candidates;
   });
+  const latestRun = (threadId: string) => db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
+  function blocked(threadId: string, pending: boolean) {
+    const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
+    if (!thread) throw new RuntimeError("Thread:NotFound");
+    if (thread.settledAt !== null) return "settled";
+    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy";
+    if (pending || db.select({ id: items.runId }).from(items).innerJoin(runs, eq(items.runId, runs.id))
+      .where(and(eq(runs.threadId, threadId), eq(items.kind, "request"), isNull(items.finishedAt))).get()) return "pending_request";
+    return null;
+  }
+  function continuation(run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
+    const id = randomUUID();
+    const { selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
+    db.insert(threadInputs).values({ id, threadId: run.threadId, prompt, sourceKind: "continuation", continuationJson: { kind, sourceRunId: run.id },
+      deliveryMode: "queue", status: "queued", position: 0, selectionJson: selection, policyJson: { runtimeMode, interactionMode },
+      attachmentsJson: [], createdAt: at, updatedAt: at }).run();
+    return id;
+  }
   return {
+    resumeThread: (threadId, commandId, prompt, at, pending) => withWriteTx(db.$client, () => {
+      const scope = "resume";
+      const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
+      if (receipt) {
+        if (receipt.threadId !== threadId) return { kind: "blocked", reason: "command_conflict" };
+        return { kind: receipt.payloadHash === "resumed_queue" ? "resumed_queue" : "manual_resume", inputId: receipt.inputId };
+      }
+      const reason = blocked(threadId, pending);
+      if (reason) return { kind: "blocked", reason };
+      const head = db.select().from(threadInputs).where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued")))
+        .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).get();
+      const kind = head ? "resumed_queue" : "manual_resume";
+      let inputId;
+      if (head) {
+        if (db.select().from(threads).where(eq(threads.id, threadId)).get()?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
+        inputId = head.id;
+        db.update(threadInputs).set({ lastPreflightErrorJson: null, updatedAt: at }).where(eq(threadInputs.id, inputId)).run();
+      } else {
+        const latest = latestRun(threadId);
+        if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
+        inputId = continuation(latest, "manual_resume", prompt, at);
+      }
+      db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
+      db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, payloadHash: kind, createdAt: at }).run();
+      return { kind, inputId };
+    }),
     ...createQueueStore(db),
     recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
       const key = and(eq(items.runId, runId), eq(items.kind, entry.kind), eq(items.refId, entry.refId));
@@ -123,31 +169,30 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(run, status, at, error);
       touch(run.threadId, at);
     }),
-    enqueueRestart: (source, prompt, cutoff, limit) => withWriteTx(db.$client, () => {
-      const { runId, threadId, firstContext, finishedAt: at } = source;
-      const command = { scope: "system", commandId: "restart-continuation:" + runId, threadId, prompt };
+    enqueueRestart: (source, prompt, cutoff, limit, enabled) => withWriteTx(db.$client, () => {
+      if (!enabled) return "skipped";
+      const { runId, threadId, finishedAt: at } = source;
+      const command = { scope: "system", commandId: "restart-continuation:" + runId, threadId };
       if (db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, command.scope),
         eq(commandReceipts.commandId, command.commandId))).get()) return "skipped";
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
-      const latest = db.select().from(runs).where(eq(runs.threadId, threadId))
-        .orderBy(desc(runs.createdAt), sql`rowid DESC`).get();
+      const latest = latestRun(threadId);
       const attempt = db.select().from(attempts).where(eq(attempts.runId, runId))
         .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
       if (thread?.queueState !== "active" || db.select({ id: threadInputs.id }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
-      if (thread.settledAt !== null || latest?.id !== runId || latest.status !== "cancelled" ||
-        attempt?.cancelRequestedAt !== null || db.select().from(items).where(and(eq(items.runId, runId),
-          eq(items.kind, "request"), isNull(items.finishedAt))).get() ||
-        db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "skipped";
+      if (blocked(threadId, false) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
+      const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
+      if (isMaintenanceCommand(input.prompt)) return "skipped";
       let ancestor = latest;
       for (let count = 1; ancestor.createdAt >= cutoff; count++) {
         const source = db.select().from(threadInputs).where(eq(threadInputs.id, ancestor.inputId)).get()?.continuationJson;
-        if (!source) break;
+        if (source?.kind !== "restart_auto") break;
         if (count >= limit) return "limited";
         ancestor = getRun(source.sourceRunId)!;
       }
-      const { run } = queueRun(db, command, firstContext, fingerprintCommand([threadId, prompt], firstContext.selection), at, runId);
-      appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      const inputId = continuation(latest, "restart_auto", prompt, at);
+      db.insert(commandReceipts).values({ ...command, inputId, payloadHash: "restart_auto", createdAt: at }).run();
       touch(threadId, at);
       return "queued";
     }),

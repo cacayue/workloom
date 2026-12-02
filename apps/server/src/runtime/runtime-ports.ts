@@ -1,6 +1,6 @@
 import { Context } from "effect";
 import type {
-  AcceptSendResult, QueueAction, ThreadInput,
+  AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
   AttemptDispatch,
   AttemptId,
   Project,
@@ -133,7 +133,8 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
   readonly finishSteer: (id: string, ok: boolean, at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
-  readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number) => "queued" | "skipped" | "limited";
+  readonly resumeThread: (threadId: string, commandId: string, prompt: string, at: string, pending: boolean) => ResumeResult;
+  readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number, enabled: boolean) => "queued" | "skipped" | "limited";
 }
 
 export interface RuntimeStores {

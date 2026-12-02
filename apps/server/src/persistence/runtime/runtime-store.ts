@@ -12,11 +12,11 @@ import { readWorkspaceBinding } from "./workspace-store.ts";
 import { readThreadSendBlock, threadSummary } from "./thread-read-store.ts";
 import { commandReceipts, threadInputs, runs, threads } from "./schema.ts";
 
-export function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string, sourceRunId?: string) {
+function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
-  db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: sourceRunId ? "continuation" : "user",
-    continuationJson: sourceRunId ? { kind: "restart_auto", sourceRunId } : null, deliveryMode: command.deliveryMode ?? "auto",
+  db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: "user",
+    continuationJson: null, deliveryMode: command.deliveryMode ?? "auto",
     attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;

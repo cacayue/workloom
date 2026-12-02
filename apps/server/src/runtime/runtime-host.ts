@@ -29,13 +29,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const at = now();
     const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
     const wake = yield* Queue.dropping<void>(1);
-    if (continueThreadsAfterRestart) {
-      const cutoff = new Date(Date.parse(at) - CONTINUATION_LOOP_WINDOW_MS).toISOString();
-      for (const source of candidates) {
-        const result = yield* Effect.try(() => store.enqueueRestart(source, CONTINUE_PROMPT, cutoff, MAX_CONTINUATION_CHAIN));
-        if (result === "queued") Queue.offerUnsafe(wake, undefined);
-        if (result === "limited") yield* Effect.logWarning("Restart continuation limit reached", { threadId: source.threadId, runId: source.runId });
-      }
+    const cutoff = new Date(Date.parse(at) - CONTINUATION_LOOP_WINDOW_MS).toISOString();
+    for (const source of candidates) {
+      const result = yield* Effect.try(() => store.enqueueRestart(source, CONTINUE_PROMPT, cutoff, MAX_CONTINUATION_CHAIN, continueThreadsAfterRestart));
+      if (result === "queued") Queue.offerUnsafe(wake, undefined);
+      if (result === "limited") yield* Effect.logWarning("Restart continuation limit reached", { threadId: source.threadId, runId: source.runId });
     }
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
@@ -167,6 +165,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         await executor.respondToRuntimeRequest(threadId, requestId, input, signal);
         return { status: "resolved" as const };
+      },
+      async resumeThread(threadId: string, commandId: string) {
+        await authorizeMutation(threadId);
+        const result = store.resumeThread(threadId, commandId, CONTINUE_PROMPT, now(), executor.listPendingRequests(threadId).length > 0);
+        if (result.kind !== "blocked") Queue.offerUnsafe(wake, undefined);
+        return result;
       },
       async queueAction(threadId: string, inputId: string, action: QueueAction) {
         await authorizeMutation(threadId);

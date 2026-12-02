@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
-import { threadInputs, runs } from "../schema.ts";
+import { attempts, threads, threadInputs, runs } from "../schema.ts";
 import { createThreadReadStore } from "../thread-read-store.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
@@ -305,5 +305,67 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
       db.update(runs).set({ status: "running", startedAt: null }).where(eq(runs.id, res.receipt.runId)).run();
       expect(() => readStore.snapshot("t-bad")).toThrow(/Corrupt run row .* missing started_at/);
     });
+  });
+});
+
+it("releases paused input once and limits only consecutive automatic continuations", async () => {
+  await withDb(join(createTempDir("workloom-resume-"), "host.sqlite"), migrationsFolder, db => {
+    const exec = createRuntimeExecutionStore(db);
+    const at = "2026-11-29T10:05:00.000Z";
+    const cutoff = "2026-11-29T10:00:00.000Z";
+    const threadId = "resume";
+    createSendCommandStore(db).acceptLaunch({ command: { scope: "local", commandId: "launch", threadId, binding: generalBinding, prompt: "/clear" },
+      firstContext, checkedBinding: checkedGeneral, payloadFingerprint: "launch", at });
+    let claim = exec.claimNext(at)!;
+    const resume = (commandId: string, pending = false) => exec.resumeThread(threadId, commandId, "continue", at, pending);
+    expect(resume("m")).toEqual({ kind: "blocked", reason: "busy" });
+    for (let i = 0; i < 8; i++) {
+      const id = "attempt-" + i;
+      exec.recordIntent({ threadId, providerSessionId: "session", attempt: { id, runId: claim.runId, instanceId: firstContext.selection.instanceId,
+        providerThreadId: "provider", dispatchedAt: at, dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" } } });
+      exec.recordFact({ runId: claim.runId, attemptId: id, fact: { kind: "identified", turnId: id, startedAt: at }, at });
+      const [candidate] = exec.recoverPreviousProcess(at);
+      const restart = (window = cutoff, enabled = true) => exec.enqueueRestart(candidate!, "continue", window, 3, enabled);
+      if (i === 0) {
+        expect(restart()).toBe("skipped"); // /clear
+        db.update(threadInputs).set({ prompt: "/compact now" }).run();
+        expect(restart()).toBe("skipped");
+        db.update(threadInputs).set({ prompt: "work" }).run();
+        expect(restart(cutoff, false)).toBe("skipped");
+        db.update(attempts).set({ cancelRequestedAt: at, cancelDelivery: "acknowledged" }).run();
+        expect(restart()).toBe("skipped");
+        db.update(attempts).set({ cancelRequestedAt: null, cancelDelivery: null }).run();
+        db.update(threads).set({ settledAt: at }).run();
+        expect(restart()).toBe("skipped");
+        expect(resume("m").kind).toBe("blocked");
+        db.update(threads).set({ settledAt: null }).run();
+        expect(resume("m", true)).toEqual({ kind: "blocked", reason: "pending_request" });
+        const request = { kind: "request" as const, refId: "approval", startedAt: at, seq: 1 };
+        exec.recordTimelineItem!(claim.runId, request);
+        expect(restart()).toBe("skipped");
+        expect(resume("m").kind).toBe("blocked");
+        exec.recordTimelineItem!(claim.runId, { ...request, finishedAt: at });
+      }
+      if (i === 3) {
+        expect(restart()).toBe("limited");
+        const manual = resume("m");
+        expect(manual.kind).toBe("manual_resume");
+        expect(resume("m")).toEqual(manual);
+      } else if (i === 7) {
+        expect(restart()).toBe("limited");
+        expect(restart("2026-11-29T10:05:00.001Z")).toBe("queued");
+      } else expect(restart()).toBe("queued");
+      const head = exec.nextInput()!;
+      expect(head.continuation).toEqual({ sourceRunId: claim.runId, kind: i === 3 ? "manual_resume" : "restart_auto" });
+      if (i === 1) {
+        expect(resume("release")).toEqual({ kind: "blocked", reason: "queue_active" });
+        exec.finishPreflight(head, { error: { message: "unavailable" } }, at);
+        expect(exec.nextInput()).toBeNull();
+        expect(resume("release")).toEqual({ kind: "resumed_queue", inputId: head.id });
+        expect(resume("release")).toEqual({ kind: "resumed_queue", inputId: head.id });
+        expect(exec.nextInput()?.lastPreflightError).toBeNull();
+      }
+      claim = exec.finishPreflight(exec.nextInput()!, { firstContext, binding: checkedGeneral }, at)!;
+    }
   });
 });

@@ -93,6 +93,13 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("promote_to_steer") }),
 ]);
 export type QueueAction = z.infer<typeof queueActionSchema>;
+const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) });
+export const resumeResultSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("resumed_queue"), inputId: nonBlank }),
+  z.object({ kind: z.literal("manual_resume"), inputId: nonBlank }),
+  z.object({ kind: z.literal("blocked"), reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run", "command_conflict"]) }),
+]);
+export type ResumeResult = z.infer<typeof resumeResultSchema>;
 const queueInput = z.object({ params: params.extend({ inputId: nonBlank }), body: queueActionSchema });
 const queueResult = z.object({ inputId: nonBlank });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
@@ -114,6 +121,7 @@ export const threadsContract: {
   readonly rename: ThreadProcedure<z.infer<typeof renameInput>, ThreadSummary>;
   readonly settle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
   readonly unsettle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
+  readonly resumeThread: ThreadProcedure<z.infer<typeof resumeInput>, ResumeResult, ConflictErrors>;
   readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
 } = {
@@ -127,6 +135,7 @@ export const threadsContract: {
   rename: threadProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/title" }).input(renameInput).output(threadSummarySchema),
   settle: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/settle" }).input(lifecycleInput).output(threadSummarySchema),
   unsettle: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/unsettle" }).input(lifecycleInput).output(threadSummarySchema),
+  resumeThread: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/resume" }).input(resumeInput).output(resumeResultSchema),
   queueAction: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/inputs/{inputId}" }).input(queueInput).output(queueResult),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
 };
