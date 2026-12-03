@@ -10,11 +10,13 @@
 
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
-| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现 | Workloom 的可选研发流程是自身选择，不宣称 T3 没有权限限制 |
+| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现；编排层借鉴隐藏 `childThreadId`、Host MCP 委派入口、Outbox 车道 FIFO 与父取消不可逆降级护栏 | Workloom 的可选研发流程与同功能串行自动接棒是自身选择，不宣称 T3 没有权限限制 |
 | [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
 | [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) | 启动发现与统一生命周期 | 不引入 .NET、DLL 扫描或动态程序集加载 |
 | [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖声明、资源作用域和卸载清理 | 不引入 Cordis 容器、动态重装配或第二套完整运行循环 |
-| [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现 | 不因此增加 Rust 后端 |
+| [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现；编排层借鉴 `plan_create` 一次提交多步自动推进、`worktree_fingerprint` 指纹门控与 `card_acts` 一次性幂等消费 | 不因此增加 Rust 后端；不引入可能引发异步取消误复活的自动 `revive_step` |
+| [Orca](../../Reference/catalog/agent-runtimes/orca/README.md) | 源码微调与 Design Mode 交互参考；对外部 Provider 原生子代理采用被动 Hook/RPC 观测与用量归并到父 Run | 不引入第二套运行时或重复调度原生子代理 |
+| [claw-code](../../Reference/catalog/agent-runtimes/claw-code/README.md) | 编排子代理借鉴按角色做工具白名单硬裁剪（默认剥离递归派生工具）与心跳新鲜度分类（`Healthy`/`Stalled`/`TransportDead`） | 不采用其进程内裸线程 + JSON/MD 文件状态存储与 `DangerFullAccess` 粗放权限 |
 | 豆包 | 专业能力发现与工作台入口 | 仅作产品交互参考 |
 | [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的能力协商 | 不替代任务协调或 MCP |
 

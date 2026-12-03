@@ -40,7 +40,7 @@
       "goal": "清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
       "nonGoals": [
-        "不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）",
+        "不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M1.6）",
         "不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）",
         "不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）",
         "不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入",
@@ -57,6 +57,18 @@
         "插件装配留 M3"
       ],
       "horizonMode": "release"
+    },
+    {
+      "code": "M1.6",
+      "title": "可选父子 Agent 步骤编排器与三域聚焦卡闭环",
+      "goal": "在 M1.4 单车道内核与 M1.5 终态证据之上，提供显式启用的同功能纯串行多步编排器：SQLite 单一编排真源（无 plan.md 每步回写）、verifying 最多 2 次自动回炉与第 3 次保现场挂起、三道执行期看门狗、父取消不可逆级联与 ask/approve/gate 三域正交聚焦卡",
+      "archRef": "docs/architecture/09-orchestrator.md",
+      "nonGoals": [
+        "不引入同功能 Wave 并行、targetPaths 静态白名单与共享目录并发文件锁",
+        "不宣称完成知识渐进披露（留 M2 接入知识索引与 Host MCP）",
+        "项目级插件装配、待办聚合与业务验收留 M3.1；多人协作留 M5"
+      ],
+      "horizonMode": "forward-looking"
     },
     {
       "code": "M2.1",
@@ -407,6 +419,39 @@
       "lane": "L2",
       "summary": "在工作台内查看终端输出和文件变动。",
       "maturity": "experimental"
+    },
+    {
+      "id": "m1.6-serial-step-orchestration",
+      "milestone": "M1.6",
+      "track": "flow",
+      "title": "显式发起、验证并串行交付",
+      "archRef": "docs/architecture/09-orchestrator.md#单步状态机与自动接棒",
+      "issues": [],
+      "lane": "L4",
+      "summary": "普通对话不进队列；显式发起后按单 Worktree 互斥（maxConcurrency = 1）串行推进，每步经 verifying 通过才写 SQLite 回执与 git diff 摘要并自动接棒；父取消保留已完成产物，迟到回执强制降级 disposed 不复活步骤，子代理工具白名单默认剥离递归派生能力；附最小步骤抽屉。",
+      "maturity": "forward-looking"
+    },
+    {
+      "id": "m1.6-failure-recovery-and-takeover",
+      "milestone": "M1.6",
+      "track": "flow",
+      "title": "失败收敛、执行期看门狗与人工接管",
+      "archRef": "docs/architecture/09-orchestrator.md#核心机制设计",
+      "issues": [],
+      "lane": "L4",
+      "summary": "verifying 前 2 次失败自动回炉，第 3 次保现场挂起；60s 空闲、非只读工具循环 >= 4 次与 25 Turns 上限均触发挂起；支持抽屉热编辑 queued 步骤及人工手改后携 diff 恢复或跳过推理直跑校验，锁内 worktree_fingerprint 或序号失配返回 409 重签。",
+      "maturity": "forward-looking"
+    },
+    {
+      "id": "m1.6-three-domain-focused-cards",
+      "milestone": "M1.6",
+      "track": "flow",
+      "title": "业务问答与单笔高危审批（ask / approve）",
+      "archRef": "docs/decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md",
+      "issues": [],
+      "lane": "L4",
+      "summary": "业务疑问由父代理优先自解，无法自解发 ask 聚焦卡（零工具放行效力）；工作区外写盘、破坏性 Git/DB 与高危外部副作用执行前拦截发 approve 卡，仅本人对绑定请求一次批准有效、禁 Agent 代答且断线不重放；父取消撤卡，gate 不得替代高危审批。",
+      "maturity": "forward-looking"
     },
     {
       "id": "m1.4-inbox-continuation-kernel",

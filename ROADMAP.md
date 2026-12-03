@@ -17,8 +17,9 @@ updated_at: 2026-12-03
 | [M1.1 · 用 Codex 完成可恢复对话](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 3 / 3 | 0 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | 项目绑定、取消与设计稿工作台重构留 M1.2；插件配置面板、多人实时协作与画布 |
 | [M1.2 · 工作台对话体验与项目 Worktree 隔离](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 4 / 4 | 0 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | 工具时间线留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
 | [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 8 / 10 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
-| [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Current (Now) | 1 / 8 | 5 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入；不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题） |
+| [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Current (Now) | 1 / 8 | 5 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M1.6）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入；不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题） |
 | [M1.5 · Pi 多驱动、往返切换与终态证据内核](docs/architecture/README.md#分阶段交付路线图m1m4) | Next | 0 / 3 | 3 | 同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果 | 插件装配留 M3 |
+| [M1.6 · 可选父子 Agent 步骤编排器与三域聚焦卡闭环](docs/architecture/09-orchestrator.md) | Forward Looking | 0 / 3 | 3 | 在 M1.4 单车道内核与 M1.5 终态证据之上，提供显式启用的同功能纯串行多步编排器：SQLite 单一编排真源（无 plan.md 每步回写）、verifying 最多 2 次自动回炉与第 3 次保现场挂起、三道执行期看门狗、父取消不可逆级联与 ask/approve/gate 三域正交聚焦卡 | 不引入同功能 Wave 并行、targetPaths 静态白名单与共享目录并发文件锁；不宣称完成知识渐进披露（留 M2 接入知识索引与 Host MCP）；项目级插件装配、待办聚合与业务验收留 M3.1；多人协作留 M5 |
 | [M2.1 · 领域知识库与在线召回底座](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | Forward Looking | 0 / 2 | 1 | 点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 knowledge-index.db（FTS5 中文全文、显式术语别名锚点、反链与文件监听刷新）与 0 Token 最小载荷召回，建立 20–30 题真实检索基线 | 人类决定持久化、在线 Lint、对账与回滚留 M2.2；画像与图谱留 M2.3；可控离线整理（Dream）留 M2.4；不做知识文档富文本往返 |
 | [M2.2 · 在线记忆维护、对账与安全回滚](docs/architecture/07-knowledge-memory.md#先筛选上下文再调用-agent) | Forward Looking | 0 / 2 | 2 | 普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原生原话，并在普通 Thread 与知识库复用规则 Diff 与安全 Git 原生回滚 | 画像与图谱偏差视图留 M2.3；可控离线整理（Dream）留 M2.4；不引入文档保存审批状态机 |
 | [M2.3 · 项目画像与代码图谱感知](docs/architecture/06-code-intelligence.md#接入验收) | Forward Looking | 0 / 3 | 2 | 查看带来源的项目画像与一键绑定，从 Graphify 关系定位源码并查看预期规则 vs 当前实现偏差 | 不引入向量检索；实时协作与插件装配留待 M3 |
@@ -51,6 +52,12 @@ updated_at: 2026-12-03
 - **[功能] 终端与文件结果** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 在工作台内查看终端输出和文件变动。
 
 ### Forward Looking
+
+#### M1.6 · 可选父子 Agent 步骤编排器与三域聚焦卡闭环
+
+- **[功能] 显式发起、验证并串行交付** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 普通对话不进队列；显式发起后按单 Worktree 互斥（maxConcurrency = 1）串行推进，每步经 verifying 通过才写 SQLite 回执与 git diff 摘要并自动接棒；父取消保留已完成产物，迟到回执强制降级 disposed 不复活步骤，子代理工具白名单默认剥离递归派生能力；附最小步骤抽屉。
+- **[功能] 失败收敛、执行期看门狗与人工接管** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — verifying 前 2 次失败自动回炉，第 3 次保现场挂起；60s 空闲、非只读工具循环 >= 4 次与 25 Turns 上限均触发挂起；支持抽屉热编辑 queued 步骤及人工手改后携 diff 恢复或跳过推理直跑校验，锁内 worktree_fingerprint 或序号失配返回 409 重签。
+- **[功能] 业务问答与单笔高危审批（ask / approve）** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 业务疑问由父代理优先自解，无法自解发 ask 聚焦卡（零工具放行效力）；工作区外写盘、破坏性 Git/DB 与高危外部副作用执行前拦截发 approve 卡，仅本人对绑定请求一次批准有效、禁 Agent 代答且断线不重放；父取消撤卡，gate 不得替代高危审批。
 
 #### M2.1 · 领域知识库与在线召回底座
 

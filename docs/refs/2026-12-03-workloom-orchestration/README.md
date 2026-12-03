@@ -1,19 +1,18 @@
 ---
 title: Workloom 多代理任务编排讨论专题（2026-12-03）
-status: distilled
+status: graduated
 non_normative: true
 source: Gemini Chat & Canvas (2026-12-03)
 domains: [orchestration, runtime, workspace, verification]
-open_questions:
-  - 正式落地前需核对仓库现行测试边界（ADR 0012 与核心包写测试授权规则）
-  - 需通过正式 ADR 固化同功能纯串行 vs. 按需 isolation worktree、verifying 超限挂起等核心取舍
-  - SQLite 持久化表结构、单一 plan 锁粒度与进程重启悬挂态恢复需在立项后细化
-adopted_by: []
+open_questions: []
+adopted_by:
+  - docs/architecture/09-orchestrator.md
+  - docs/decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md
 ---
 
 # Workloom 多代理任务编排讨论专题
 
-> **非规范声明**：本专题整理自 2026-12-03 的 Gemini 外部讨论与 Canvas 导出，仅供后续编写 `docs/architecture/`、`docs/decisions/` 与 `docs/plans/` 时作背景参考，**不构成现行规范或实现依据**。  
+> **已毕业声明（`graduated`）**：本专题核心讨论已对齐本仓现行架构并沉淀至正式正文 [09 研发工作台可选步骤编排器](../../architecture/09-orchestrator.md) 与 [ADR 0020](../../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)（正式定稿已取消“每步反向回写 `plan.md`”，收敛为 SQLite 单一编排真源 + Git 工作区唯一代码真源，并按 ADR 0012 / 0015 裁掉 `ariaSnapshot` 断言门禁）。本目录此后仅作历史溯源，冲突时以正式正文为准。  
 > **原文件名勘误**：原始导出因沿用旧聊天窗口标题被命名为 `Gemini-AI黑话解析-2026-12-03.md` 与 `Gemini-Canvas_AI黑话解析-2026-12-03.md`，实际全文均为 Workloom 多代理任务编排架构讨论，不包含 AI 黑话词典。
 
 ---
