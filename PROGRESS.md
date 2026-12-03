@@ -18,7 +18,7 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 主工作区：MyAgent (milestone/m1.4) · dev：c77e5711
 
-计划：活动 0 · 归档 33
+计划：活动 0 · 归档 34
 
 ## M1.4: 对话底座重构与完整交互闭环
 
@@ -56,7 +56,7 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：3
+Governance 开放事项：1
 
 ### 治理主题索引
 
@@ -76,7 +76,6 @@ Governance 开放事项：3
 > [!warning]
 > - 当前里程碑存在 5 项未拆票能力槽（m1.4-tiptap-composer、m1.4-attachments-v1、m1.4-stream-ergonomics、m1.4-project-worktree-rename-ui、m1.4-workbench-motion），请对照 ROADMAP.md 拆票后再判定收口。
 > - [#186](https://github.com/cacayue/workloom/issues/186) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
-> - 本地附加工作树 8 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 

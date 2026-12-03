@@ -3,10 +3,10 @@ type: dev-plan
 issue: 203
 milestone: M1.4
 track: foundation
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending
-prs: []
+prs: [215]
 created_at: 2026-12-03
 updated_at: 2026-12-03
 ---

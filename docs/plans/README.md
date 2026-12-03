@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#203 全仓只读审查问题收敛与分片修复计划](archive/2026-12-03-issue-203-review-remediation/PLAN.md)
 - [#206 M1.4 6 态主按钮、队列流控与一键续跑（m1.4-steer-and-queue）](archive/2026-12-03-issue-206-steer-and-queue/PLAN.md)
 - [#199 M1.4 单通道增量同步与前端归约层](archive/2026-12-03-issue-199-single-stream-sync/PLAN.md)
 - [#189 M1.4 输入信箱、统一续跑原语与因果时间线底座](archive/2026-12-02-issue-189-inbox-continuation-kernel/PLAN.md)
