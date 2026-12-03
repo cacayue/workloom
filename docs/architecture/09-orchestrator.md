@@ -86,9 +86,14 @@ stateDiagram-v2
 - **同功能 Worktree 内部**：由控制面写死单 Worktree 互斥锁（`maxConcurrency = 1`），纯串行推进，**不采用静态 `targetPaths` 白名单与共享目录并发文件锁**；子代理可自由修改工作区内任意必要文件，单步结束时的 `git diff` 100% 归属明确。
 - **按需临时隔离扩展位**：步骤契约预留 `isolation?: "shared" | "worktree"`（默认 `"shared"`）。高污染步骤显式启用 `"worktree"` 时，强制从当前 `HEAD` 切出临时分支，退出裁决经串行锁与 `.git` 为文件硬断言保护：无改动自动清理，有改动保留分支路径交由父代理或用户裁决。
 
-### 2. Step 与 Run 绑定及取消竞态裁决
+### 2. 隐藏子线程、Host MCP 拉起链路与取消竞态裁决
 
-- **复用单车道内核**：每个 Step（含递增 `attempt`）通过 `thread_inputs` 绑定到底层单车道 `Run` / 子线程，记录 `(bound_thread_id, bound_run_id, attempt, cancelled_at, cancelled_run_id)`，派发与唤醒统一携带幂等键 `(step_id, attempt)`。
+- **隐藏子线程载体（`childThreadId`）**：每个 Step 绑定一条真实但默认**在左侧主侧栏隐藏**的子线程 `childThreadId`（带 `parentThreadId` 与 `kind: "subagent"` 标记），复用 M1.4/M1.5 全部单车道底座（`thread_inputs`、`runs`、`thread_events.seq`、SSE、进程清场与 `EvidenceRef`），不在 Host 内另建第二套子代理 Runtime；前端右侧抽屉展开某一步时直接按需订阅该 `childThreadId` 的实时流。
+- **Host MCP 拉起指定 Agent 链路**：
+  1. 父代理在主对话中查询当前项目可用能力（`orchestrator_capabilities`），待用户显式确认多步方案后，调用 **Host 内置本地 MCP Server** 暴露的 `submit_serial_steps(steps[])`（可为每步指定 `target: { providerInstanceId, model, options }` 与幂等键 `clientRequestId`）。
+  2. Host 控制面在单个 SQLite 事务内完成权限裁决（`PolicyResolver`，权限只缩不扩并剥离递归派生工具）、落盘 `steps` 队列、为 Step 1 创建/绑定 `childThreadId`，并同事务入队 `outbox_effects`（`provider-turn.start`），随即向父代理返回 `stepId` / `childThreadId` 令父代理结束本轮 Turn 休眠。
+  3. 后台 `OutboxWorker` 按 `childThreadId` 车道 FIFO 认领，路由到目标 `ProviderAdapter` 真正启动/复用对应 CLI/RPC 进程；Step 1 通过 `verifying` 后，由控制面直接为 Step 2 建/绑 `childThreadId` 并入队 `provider-turn.start` 自动接棒，无需唤醒父代理。
+- **Step 与 Run 绑定**：每个 Step（含递增 `attempt`）通过 `thread_inputs` 绑定到底层单车道 `Run` / 子线程，记录 `(bound_thread_id, bound_run_id, attempt, cancelled_at, cancelled_run_id)`，派发与唤醒统一携带幂等键 `(step_id, attempt)`。
 - **父取消绝对优先**：父线程取消或重规划时，严格按 **`parentThreadLock → childThreadLock`** 固定锁序原子写入取消锚点与终态 `cancelled`，撤回全部待决聚焦卡，**保留已 `completed` 步骤及其工作区/落盘产物**。
 - **迟到回执降级护栏**：取消后迟到的子任务成功回执到达时，对照 `cancelled_run_id` 与 `thread_events.seq` 因果序，强制降级结算为 `interrupted / disposed`，仅留审计，绝不复活步骤或唤醒父线程；同时由 `thread_inputs` 出队二次校验作废残留的 `subagent_wake`。
 
@@ -116,8 +121,28 @@ stateDiagram-v2
 ### 5. 协议、同步、模型路由与验证对齐
 
 - **协议与同步**：跨进程快照、聚焦卡与命令统一定义在 `packages/contracts` 的 **oRPC + Zod**（[ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)），`Effect` 仅用于 Host 内部组合根与状态机（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）。控制态走 `Snapshot + 单向 SSE (seq) + 带 version 乐观锁命令`；高频日志仅按需订阅当前展开步骤（100ms 批渲染 + 虚拟列表，不逐 token 写库）。
-- **两层外置路由与渐进披露**：父代理（强推理模型）与实现子代理（主力编码模型）采用外置路由配置，先经权限/槽位/预算过滤再选模型；单步启动仅注入目标、前序 SQLite 回执摘要与 Skill/知识索引，正文经 Host 本地 MCP（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)）按需读取。
+- **两层外置路由与 M1.6/M2 上下文边界**：父代理（强推理模型）与实现子代理（主力编码模型）采用外置路由配置，先经权限/槽位/预算过滤再选模型。**M1.6 前置落地时不依赖 M2 知识库**，单步启动仅注入本步目标、前序 SQLite 回执摘要与当前工作区事实（不造临时索引）；待 M2 知识索引与 Host 本地 MCP（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)）落地后平滑接入知识渐进披露。
 - **验证边界**：Desktop 抽屉与聚焦卡严格遵循 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 与 [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 的 **4A 流程**（静态检查 → 同构 Story → `ui:inspect` 无断言离屏观测 → 实页验收）；后端编排控制面与 SQLite 恢复逻辑保留精简确定性核心测试能力（具体编写按任务授权）。
+
+---
+
+## 端到端用户之旅（目标体验）
+
+### 三区 UI 职责分工
+
+| 界面区域 | 承载内容 | 交互与防噪音原则 |
+| --- | --- | --- |
+| **主对话流（父线程）** | 需求讨论、显式发起多步交付、最终汇总与 Diff 验收入口 | 队列顺利推进时父代理休眠，不把子步日志刷进主对话；左侧主侧栏仅显示父线程，隐藏子线程。 |
+| **右侧步骤抽屉** | 有序 `Step 1..N` 卡片（状态灯、`attempt`、耗时、改动文件数） | 仅在展开某步时按需订阅其 `childThreadId` 的实时工具时间线与终端日志（100ms 批渲染 + 虚拟列表）；未启动 `queued` 步骤支持抽屉内直接热编辑/增删。 |
+| **主对话框底部聚焦区** | 固定悬浮在输入框上方的 `1/N` 待决卡片队列 | 顶栏带归属徽章（点击定位并展开右侧抽屉对应 `childThreadId`）+ `1/N` 切换器；按 `ask` / `approve` / `gate` 三域区分视觉样式与授权边界，提交带 `version` 乐观锁。 |
+
+### 主路径与四条关键支线
+
+- **主路径（手动显式发起 → 自动串行接棒）**：普通小改（1–2 文件）直接对话完成；3–5 模块功能显式确认发起后，步骤落 `host-state.db` 且父代理休眠 → 控制面依次为各步拉起隐藏 `childThreadId` 并在同功能 Worktree 串行推进 → 每步经 `verifying` 通过后写入 `git diff --stat` 与 `<= 200` 字回执并自动接棒下一步 → 全部 `completed` 后汇合唤醒父代理输出交付汇总与 Diff 验收入口。
+- **支线 A（队列中途热编辑）**：Step 2 运行中，用户可在右侧抽屉直接编辑/增删尚未启动的 `queued` 后续步骤（带 `version` 乐观锁落库），不打断当前步骤。
+- **支线 B（业务问答 `ask` vs 高危审批 `approve`）**：业务疑问由父代理先自解，解不了弹 `ask` 卡（提交答案零权限放行效力）；命中三类硬红线前硬拦截弹 `approve` 卡（禁 Agent 代答，仅本人单次批准有效，断线/重启作废不重放）。
+- **支线 C（熔断挂起 → IDE 手改 → `gate` 续跑）**：`verifying` 第 3 次失败或触发看门狗后保现场挂起弹 `gate` 卡 → 用户在 IDE 手改代码后可选“携人工 diff 恢复推理”或“跳过推理直跑 `verifying`”（服务端锁内重算 `worktree_fingerprint`，失配返 `409` 重签；直跑校验不顺带重试此前被拦截的高危动作）。
+- **支线 D（父取消与重规划）**：用户停止或改方案时，所有非终态步骤级联置 `cancelled`、底部待决卡自动撤回、已 `completed` 产物保留；迟到的子任务成功回执强制降级 `disposed`，不复活步骤。
 
 ---
 
