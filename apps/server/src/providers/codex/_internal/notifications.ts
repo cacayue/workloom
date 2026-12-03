@@ -1,0 +1,136 @@
+import type { ProviderSessionId } from "@workloom/contracts";
+import type { ProviderTurnRef } from "@workloom/provider-core";
+import * as Effect from "effect/Effect";
+import { type CodexServerNotification, isUnknownServerNotification } from "../protocol.ts";
+import type { RuntimeRequests } from "./runtime-requests.ts";
+import { nowIso, type SessionEvents } from "./session-events.ts";
+import { mapCodexTurnTerminalOutcome, mapItemToToolCall, mapTurnErrorToErrorInfo, reasoningText } from "./transcript.ts";
+import type { TurnRegistry } from "./turn-registry.ts";
+
+type Known = Exclude<CodexServerNotification, { unknown: true }>;
+type Params<M extends Known["method"]> = Extract<Known, { method: M }>["params"];
+type ItemEvent = Extract<Known, { method: "item/started" | "item/completed" | "item/agentMessage/delta" |
+  "item/commandExecution/outputDelta" | "item/reasoning/summaryPartAdded" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" }>;
+type TurnText = { reasoning: Map<string, { summary: string[]; content: string[] }>; messages: Map<string, string> };
+interface Options {
+  readonly providerSessionId: ProviderSessionId;
+  readonly turnRegistry: TurnRegistry;
+  readonly runtimeRequests: RuntimeRequests;
+  readonly events: SessionEvents;
+}
+
+function applyReasoningDelta(text: TurnText, p: Params<"item/reasoning/summaryPartAdded" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta">) {
+  const parts = text.reasoning.get(p.itemId) ?? { summary: [], content: [] };
+  text.reasoning.set(p.itemId, parts);
+  if ("delta" in p) {
+    const [array, index] = "summaryIndex" in p ? [parts.summary, p.summaryIndex] as const : [parts.content, p.contentIndex] as const;
+    array[index] = (array[index] ?? "") + p.delta;
+  }
+  return { reasoningId: p.itemId, providerTurnId: p.turnId, text: reasoningText(parts), streaming: true };
+}
+
+function publishItem(options: Options, ref: ProviderTurnRef, text: TurnText, event: ItemEvent) {
+  const base = { ...ref, at: nowIso(), providerSessionId: options.providerSessionId };
+  const publish = options.events.publish;
+  switch (event.method) {
+    case "item/reasoning/summaryPartAdded":
+    case "item/reasoning/summaryTextDelta":
+    case "item/reasoning/textDelta":
+      return publish({ ...base, type: "reasoning.updated", reasoning: applyReasoningDelta(text, event.params) });
+    case "item/commandExecution/outputDelta":
+      return publish({ ...base, type: "command_output.delta", toolCallId: event.params.itemId, stream: "stdout", delta: event.params.delta });
+    case "item/agentMessage/delta": {
+      const { itemId, delta } = event.params;
+      const next = (text.messages.get(itemId) ?? "") + delta;
+      text.messages.set(itemId, next);
+      return publish({ ...base, type: "message.updated", message: { messageId: itemId, providerTurnId: ref.providerTurnId, role: "assistant", text: next } });
+    }
+    default: return publishItemLifecycle(options, base, text, event.params.item, event.method === "item/started");
+  }
+}
+
+function publishItemLifecycle(options: Options, base: ProviderTurnRef & { at: string; providerSessionId: string },
+  text: TurnText, item: Params<"item/started">["item"], started: boolean) {
+  const providerTurnId = base.providerTurnId;
+  if (item.type === "reasoning") {
+    const previous = text.reasoning.get(item.id);
+    const parts = { summary: [...(item.summary?.length ? item.summary : previous?.summary ?? [])],
+      content: [...(item.content?.length ? item.content : previous?.content ?? [])] };
+    text.reasoning.set(item.id, parts);
+    return options.events.publish({ ...base, type: "reasoning.updated",
+      reasoning: { reasoningId: item.id, providerTurnId, text: reasoningText(parts), streaming: started } });
+  }
+  if (item.type === "agentMessage") {
+    text.messages.set(item.id, item.text);
+    return options.events.publish({ ...base, type: "message.updated", message: { messageId: item.id, providerTurnId, role: "assistant", text: item.text } });
+  }
+  const toolCall = mapItemToToolCall(item, providerTurnId, started ? "running" : "completed");
+  return toolCall ? options.events.publish({ ...base, type: "tool_call.updated", toolCall }) : Effect.void;
+}
+
+function publishNotice(options: Options, { name, error, failureReason, status, threadId }: Params<"mcpServer/startupStatus/updated">) {
+  if (status !== "failed" && !error && !failureReason) return Effect.void;
+  const message = name + "：" + (error || failureReason || "未提供失败原因");
+  return options.events.publish({ type: "session.notice", at: nowIso(), providerSessionId: options.providerSessionId,
+    ...(threadId ? { providerThreadId: threadId } : {}),
+    notice: { noticeId: JSON.stringify([threadId ?? "", name, message]), source: "mcp", level: "warning", title: "MCP 服务启动失败", message } });
+}
+
+function turnTime(seconds: number | null | undefined) {
+  return seconds == null ? null : new Date(seconds * 1000).toISOString();
+}
+
+function finishTurn(options: Options, texts: Map<string, TurnText>, event: Extract<Known, { method: "turn/completed" | "error" }>) {
+  const { threadId } = event.params;
+  const terminal = event.method === "turn/completed" ? mapCodexTurnTerminalOutcome(event.params.turn)
+    : event.params.willRetry ? null : { status: "failed" as const, error: mapTurnErrorToErrorInfo(event.params.error) };
+  if (!terminal) return Effect.void;
+  const turnId = event.method === "turn/completed" ? event.params.turn.id : event.params.turnId;
+  return Effect.gen(function* () {
+    const ref = yield* options.turnRegistry.finish(threadId, turnId);
+    if (!ref) return;
+    texts.delete(ref.providerTurnId);
+    yield* options.events.publish({ ...ref, type: "turn.terminal", ...terminal, at: nowIso(), providerSessionId: options.providerSessionId,
+      ...(event.method === "turn/completed" && { startedAt: turnTime(event.params.turn.startedAt), endedAt: turnTime(event.params.turn.completedAt) }) });
+  });
+}
+
+function handleItem(options: Options, texts: Map<string, TurnText>, event: Known) {
+  switch (event.method) {
+    case "item/started":
+    case "item/completed":
+    case "item/commandExecution/outputDelta":
+    case "item/agentMessage/delta":
+    case "item/reasoning/summaryPartAdded":
+    case "item/reasoning/summaryTextDelta":
+    case "item/reasoning/textDelta":
+      return Effect.gen(function* () {
+        const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turnId);
+        if (!ref) return;
+        const text = texts.get(ref.providerTurnId) ?? { messages: new Map(), reasoning: new Map() };
+        texts.set(ref.providerTurnId, text);
+        yield* publishItem(options, ref, text, event);
+      });
+    default: return Effect.void;
+  }
+}
+
+export function makeNotificationHandler(options: Options) {
+  const texts = new Map<string, TurnText>();
+  return (event: CodexServerNotification) => {
+    if (isUnknownServerNotification(event)) return Effect.void;
+    switch (event.method) {
+      case "turn/started":
+        return Effect.gen(function* () {
+          const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turn.id);
+          if (ref) yield* options.events.publish({ ...ref, type: "turn.started", providerSessionId: options.providerSessionId,
+            at: nowIso(), startedAt: turnTime(event.params.turn.startedAt) });
+        });
+      case "turn/completed":
+      case "error": return finishTurn(options, texts, event);
+      case "mcpServer/startupStatus/updated": return publishNotice(options, event.params);
+      case "serverRequest/resolved": return options.runtimeRequests.resolveRemote(String(event.params.requestId));
+      default: return handleItem(options, texts, event);
+    }
+  };
+}

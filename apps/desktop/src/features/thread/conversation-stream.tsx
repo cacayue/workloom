@@ -95,6 +95,12 @@ function RunRow({ live, run, attempts, stopping }: {
 
 const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
 
+function toolLabel(call: ThreadToolCall, t: TFunction<"workbench">) {
+  if (!call.actionKind || (call.title && (!call.target || call.actionKind === "other"))) return call.title ?? call.name;
+  const target = call.target ?? (call.name === "commandExecution" ? t("commandTarget") : call.name === "fileChange" ? t("fileTarget") : call.name);
+  return t(`${call.actionKind}Action${call.status === "completed" ? "Completed" : "Active"}`, { target });
+}
+
 function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   const { t } = useTranslation("workbench");
   if (!calls.length) return null;
@@ -104,10 +110,10 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
     const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
       detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
       detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
-    const summary = (call.title ?? call.name).replace(/\s+/g, " ");
+    const summary = toolLabel(call, t).replace(/\s+/g, " ");
     const content = <>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
-      <span data-i18n-preserve className="min-w-0 truncate" title={call.title ?? call.name}>{summary}</span>
+      <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
       {call.status === "running" && <span className="sr-only">{t("running")}</span>}
       {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
     </>;

@@ -109,19 +109,19 @@ describe("PolicyResolver, RuntimeInfo, and ToolNormalizer", () => {
     );
   });
 
-  it("normalizes semantic tool action kinds, Chinese verbs, and structured details", () => {
+  it("normalizes semantic tool action kinds, targets, and structured details", () => {
     const cases = [
-      ["commandExecution", "running", "pnpm test", "command", "执行 pnpm test"],
-      ["bash", "completed", "git status", "command", "已执行 git status"],
-      ["fileChange", "completed", "src/a.ts", "edit", "已编辑 src/a.ts"],
-      ["fileRead", "running", "README.md", "read", "读取 README.md"],
-      ["grep", "completed", "LiveStreamHub", "search", "已搜索 LiveStreamHub"],
-      ["webSearch", "running", "effect v4", "web", "联网搜索 effect v4"],
-      ["mcpToolCall", "completed", "github/get_pr", "mcp", "已调用 github/get_pr"],
-      ["customTool", "running", "mystery", "other", "调用 mystery"],
+      ["commandExecution", "running", "pnpm test", "command"],
+      ["bash", "completed", "git status", "command"],
+      ["fileChange", "completed", "src/a.ts", "edit"],
+      ["fileRead", "running", "README.md", "read"],
+      ["grep", "completed", "LiveStreamHub", "search"],
+      ["webSearch", "running", "effect v4", "web"],
+      ["mcpToolCall", "completed", "github/get_pr", "mcp"],
+      ["customTool", "running", "mystery", "other"],
     ] as const;
 
-    for (const [nativeType, status, target, actionKind, title] of cases) {
+    for (const [nativeType, status, target, actionKind] of cases) {
       const normalized = normalizeToolCall(
         nativeType,
         { toolCallId: "tc-1", providerTurnId: "turn-1", name: nativeType, status },
@@ -134,7 +134,6 @@ describe("PolicyResolver, RuntimeInfo, and ToolNormalizer", () => {
         name: nativeType,
         status,
         actionKind,
-        title,
         target,
         detail: { exitCode: 0 },
       });

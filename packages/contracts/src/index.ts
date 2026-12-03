@@ -45,7 +45,7 @@ export type * from "./runtime/thread-read.ts";
 export { launchRecovery, matchesLaunchReceipt } from "./runtime/thread-promotion.ts";
 export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./runtime/thread.ts";
 export type * from "./runtime/thread.ts";
-export { timelineItemKey } from "./runtime/thread-read.ts";
+export { threadChangeSchema, timelineItemKey } from "./runtime/thread-read.ts";
 export { type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
 
 export type * from "./settings/secret-reference.ts";

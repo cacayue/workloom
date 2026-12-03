@@ -110,7 +110,7 @@ export class LiveStreamHub {
       const index = calls.findIndex(call => call.toolCallId === id);
       const old = calls[index];
       const call = event.type === "tool_call.updated" ? event.toolCall : old ?? {
-        toolCallId: id, providerTurnId: event.providerTurnId, name: "执行命令", actionKind: "command", status: "running",
+        toolCallId: id, providerTurnId: event.providerTurnId, name: "commandExecution", actionKind: "command", status: "running",
       } as const;
       const streamed = old?.detail?.output;
       const aggregate = call.detail?.output;
