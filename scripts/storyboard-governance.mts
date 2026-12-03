@@ -1,6 +1,6 @@
 import type * as TypeScript from 'typescript'
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, resolve, relative } from 'node:path'
+import { posix, sep } from 'node:path'
 import { createRequire } from 'node:module'
 
 type Stage = {id?:string; code?:string; horizonMode?:string;goal?:string;archRef?:string}
@@ -39,7 +39,7 @@ function scan() {
   }
 
   for (const [pkg, root] of Object.entries(roots)) {
-    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" }).sort()) {
+    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" }).map(p => p.split(sep).join('/')).sort()) {
       if (!/\.tsx?$/.test(name) || /(^|\/)__tests__\/|\.(test|spec)\./.test(name)) continue
       const file = root + '/' + name
       const src = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
@@ -57,10 +57,10 @@ function scan() {
       for (const st of src.statements) {
         if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) || !st.moduleSpecifier) continue
         const spec = (st.moduleSpecifier as TypeScript.StringLiteral).text
-        const p = relative('.', resolve(dirname(file), spec))
+        const p = posix.join(posix.dirname(file), spec)
         const dest = spec.startsWith('.')
           ? Object.keys(roots).find(
-              k => p.startsWith(roots[k as keyof typeof roots] + '/') || p === roots[k as keyof typeof roots] || p === dirname(roots[k as keyof typeof roots]),
+              k => p.startsWith(roots[k as keyof typeof roots] + '/') || p === roots[k as keyof typeof roots] || p === posix.dirname(roots[k as keyof typeof roots]),
             )
           : spec.match(/^@workloom\/(contracts|provider-core|server|desktop)(?:\/|$)/)?.[1]
         const sample = st.getText(src).replace(/\s+/g, ' ')
@@ -93,11 +93,11 @@ function scan() {
 
 function parseRoadmapMarkdown(roadmapText: string) {
   const stageMeta = new Map()
-  const capStatus = new Map()
+  const capStatus = new Map<string, string>()
   if (!roadmapText) return { stageMeta, capStatus }
 
   for (const m of roadmapText.matchAll(
-    /^\|\s*\[(M[\d.]+)\s*·[^\]]+\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|/gm,
+    /^\|\s*\[([^\s\]]+)\s*·[^\]]+\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|/gm,
   )) {
     stageMeta.set(m[1], {
       waveLabel: m[2]!.trim(),
@@ -106,14 +106,12 @@ function parseRoadmapMarkdown(roadmapText: string) {
     })
   }
 
-  for (const m of roadmapText.matchAll(
-    /^- \*\*([^*]+)\*\*\s*·\s*(M[\d.]+)\s*·\s*([^·]+?)\s*·\s*([^—\n]+?)\s*—/gm,
-  )) {
-    const key = m[2]!.trim() + '::' + m[1]!.trim()
-    capStatus.set(key, {
-      maturityLabel: m[3]!.trim(),
-      deliveryStatus: m[4]!.trim(),
-    })
+  let stage: string | undefined
+  for (const line of roadmapText.split(/\r?\n/)) {
+    if (line.startsWith('#')) stage = /^#### (\S+) · /.exec(line)?.[1]
+    if (!stage) continue
+    const card = /^- \*\*\[(?:底座|功能)\] (.+?)\*\* · [^·]+ · [^·]+ · (.+?) — /.exec(line)
+    if (card) capStatus.set(stage + '::' + card[1]!, card[2]!)
   }
 
   return { stageMeta, capStatus }
@@ -191,9 +189,8 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     const stageInfo = stageByCode.get(stage)
     const horizonMode =
       stage === 'Governance' ? 'governance' : (stageInfo?.horizonMode ?? 'release')
-    const matched = capStatus.get(stage + '::' + (c.title ?? ''))
     const deliveryStatus =
-      matched?.deliveryStatus ??
+      capStatus.get(stage + '::' + (c.title ?? '')) ??
       (stage === 'Governance'
         ? c.issues?.length
           ? '🛠 持续治理'

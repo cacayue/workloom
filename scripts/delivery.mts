@@ -1,3 +1,4 @@
+import { pnpmCommand } from './pnpm-command.mts'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { existsSync, readdirSync, rmdirSync, lstatSync } from 'node:fs'
@@ -221,7 +222,7 @@ async function main() {
       if (v.exec) {
         path = resolve(root, '.worktrees', v.slug!)
         git('worktree', 'add', '-b', plan.branch, path, base)
-        execFileSync('pnpm', ['run', 'worktree:setup'], { cwd: path, stdio: ['ignore', 2, 2] })
+        execFileSync(...pnpmCommand(['run', 'worktree:setup']), { cwd: path, stdio: ['ignore', 2, 2] })
       }
     }
     return {
@@ -301,11 +302,12 @@ async function main() {
         fail('REMOTE_DIVERGED: git fetch origin')
       }
     }
+    const checkArgs = ['run', 'check:fast', '--base', base]
     if (!dry) {
-      if (!v['skip-check']) execFileSync('pnpm', ['run', 'check:fast'], { stdio: ['ignore', 2, 2] })
+      if (!v['skip-check']) execFileSync(...pnpmCommand(checkArgs), { stdio: ['ignore', 2, 2] })
       git('push', '-u', 'origin', 'HEAD')
     }
-    return { branch, head, base }
+    return { branch, head, base, checkArgs: v['skip-check'] ? null : checkArgs }
   }
   if (verb !== 'pr') fail('需要 start、push、pr 或 sync', 2)
   if (v.base && v.base !== base) fail('WRONG_BASE_BRANCH: --base ' + base)

@@ -1,3 +1,4 @@
+import { pnpmCommand } from './pnpm-command.mts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { get } from 'node:http'
@@ -7,12 +8,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 const host = '127.0.0.1'
 const port = Number(process.env.PORT ?? 3775)
 const posix = process.platform !== 'win32'
-const npmExecPath = !posix && process.env.npm_execpath ? process.env.npm_execpath : null
-const pnpmCommand = posix
-  ? { cmd: 'pnpm', prefixArgs: [] }
-  : npmExecPath && /\.[cm]?js$/i.test(npmExecPath)
-    ? { cmd: process.execPath, prefixArgs: [npmExecPath] }
-    : { cmd: npmExecPath ?? 'pnpm.exe', prefixArgs: [] }
 const children: ReturnType<typeof spawn>[] = []
 const shutdown = new AbortController()
 
@@ -24,7 +19,7 @@ function stop(code: number, message?: string) {
 }
 
 function start(workspace: string, args: string[] = []) {
-  const child = spawn(pnpmCommand.cmd, [...pnpmCommand.prefixArgs, '--filter', workspace, 'dev', ...args], {
+  const child = spawn(...pnpmCommand(['--filter', workspace, 'dev', ...args]), {
     detached: posix,
     stdio: 'inherit',
   })

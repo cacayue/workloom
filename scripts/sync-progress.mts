@@ -299,9 +299,6 @@ function planArchiveWarning(plan: Plan, remote: Remote | null) {
   if (remote?.issues.some(i => i.number === plan.issue && i.state === 'CLOSED')) {
     return `[#${plan.issue}](${plan.path}) 对应 Issue 已关闭，请运行 pnpm run plan:archive ${plan.issue} 归档。`
   }
-  if (plan.code_status === 'implemented' && isVerifiedStatus(plan.verify_status)) {
-    return `[#${plan.issue}](${plan.path}) 已实现并验证，请核对是否已合入，合入后运行 pnpm run plan:archive ${plan.issue} 归档。`
-  }
   return null
 }
 

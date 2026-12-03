@@ -1,3 +1,4 @@
+import { pnpmCommand } from './pnpm-command.mts'
 import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 
@@ -10,7 +11,7 @@ for (const [, comments] of config.matchAll(/((?:^[ \t]*\/\/[^\n]*\n)*)^[ \t]*"ig
   }
 }
 const allowed = new Set([...config.matchAll(/^\/\/ allow-export (\S+ \S+)$/gm)].map(m => m[1]))
-const run = spawnSync('pnpm', ['exec', 'knip', '--reporter', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+const run = spawnSync(...pnpmCommand(['exec', 'knip', '--reporter', 'json']), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
 if (run.error) throw run.error
 if (run.status !== 0 && run.status !== 1) process.exit(run.status ?? 1)
 const { issues } = JSON.parse(run.stdout)

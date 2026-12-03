@@ -4,7 +4,7 @@ issue: 203
 milestone: M1.4
 track: foundation
 status: active
-code_status: planning
+code_status: in-progress
 verify_status: pending
 prs: []
 created_at: 2026-12-03
@@ -50,7 +50,7 @@ updated_at: 2026-12-03
 
 ## 实施步骤
 
-1. **Slice 1 · 工具链门禁与路由器修复**（状态：`pending`）
+1. **Slice 1 · 工具链门禁与路由器修复**（状态：`done`）
    - 修复 `delivery push` 洁净工作区下 `check:fast` 空转漏洞（`scripts/delivery.mts`、`scripts/check-fast.mts`、`scripts/flow-context.mts`）。
    - 修复 `workloom-router.mts` 干净 `milestone/*` 误走 `DIRECT_FIX` 及 `bench()` 掩盖问题。
    - 统一 `check-repo-conventions.mts` / `storyboard-governance.mts` POSIX 路径与新版 `ROADMAP.md` 解析；补齐 `catalogDeps`、`ImportTypeNode`/`require`、配置文件纳管、`sync-progress.mts` 死分支、`check-refactor-metrics` 异常清理、`workloom-router` 锁回收、`ui-inspect` `realpath` 与 Windows `pnpm` shim 兼容。

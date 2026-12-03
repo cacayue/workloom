@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, posix, resolve, sep } from 'node:path'
 
 import { hasVitestTest } from './test-policy.mts'
 
@@ -113,12 +113,12 @@ export function evaluateCommitGuard(
   return buildTrackDecision(role, track, closeoutOnly, risky.length > 0 ? risky : files)
 }
 
-function parseGitRecords(records: string[], stagedOnly: boolean) {
+function parseGitRecords(records: string[], nameStatus: boolean) {
   const paths = new Set<string>()
   let topologyChanged = false
   for (let i = 0; i < records.length - 1; i++) {
-    const status = stagedOnly ? records[i]! : records[i]!.slice(0, 2)
-    const changed = [stagedOnly ? records[++i]! : records[i]!.slice(3)]
+    const status = nameStatus ? records[i]! : records[i]!.slice(0, 2)
+    const changed = [nameStatus ? records[++i]! : records[i]!.slice(3)]
     if (/[RC]/.test(status)) changed.push(records[++i]!)
     for (const path of changed) {
       paths.add(path)
@@ -143,7 +143,7 @@ function loadWorkspacePackages(root: string) {
       const deps = Object.entries(allDeps)
         .filter(([, ver]) => ver.startsWith('workspace:'))
         .map(([name]) => name)
-      return { dir: dirname(file), name: pkg.name as string, deps }
+      return { dir: posix.dirname(file.split(sep).join('/')), name: pkg.name as string, deps }
     })
 }
 
@@ -185,7 +185,7 @@ function buildFlowFlags(fullTypecheck: boolean, topologyChanged: boolean) {
   return flags
 }
 
-export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } = {}) {
+export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false, base }: { cwd?: string; stagedOnly?: boolean; base?: string | undefined } = {}) {
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
       cwd,
@@ -203,10 +203,12 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } =
     .split('\n') as [string, string, string]
   cwd = root
   const branch = git('branch', '--show-current').trimEnd() || null
-  const statusArgs = stagedOnly
-    ? ['diff', '--cached', '--name-status', '-z']
-    : ['status', '--porcelain=v1', '-z', '-uall']
-  const { files, topologyChanged } = parseGitRecords(git(...statusArgs).split('\0'), stagedOnly)
+  const statusArgs = base !== undefined
+    ? ['diff', '--name-status', '-z', '--end-of-options', base + '..HEAD', '--']
+    : stagedOnly
+      ? ['diff', '--cached', '--name-status', '-z']
+      : ['status', '--porcelain=v1', '-z', '-uall']
+  const { files, topologyChanged } = parseGitRecords(git(...statusArgs).split('\0'), stagedOnly || base !== undefined)
   const packages = loadWorkspacePackages(root)
   const directPackages = packages.filter(p => files.some(f => f.startsWith(p.dir + '/')))
   const fullTypecheck = files.some(f => FULL_TYPECHECK_FILES.has(f))
@@ -233,7 +235,7 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false } =
     files,
     existingFiles,
     deletedFiles: files.filter(f => !existingFiles.includes(f)),
-    lintFiles: existingFiles.filter(f => /^(apps|packages|scripts)\/.*\.[cm]?[jt]sx?$/.test(f)),
+    lintFiles: existingFiles.filter(f => /^(?:(?:apps|packages|scripts)\/.*|vitest\.config)\.[cm]?[jt]sx?$/.test(f)),
     testTargets: collectTestTargets(root, directPackages, existingFiles),
   }
 }
