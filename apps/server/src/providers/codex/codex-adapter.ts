@@ -72,7 +72,7 @@ export interface CreateCodexAdapterOptions {
 export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsResume: true,
   supportsInterrupt: true,
-  supportsSteer: false,
+  supportsSteer: true,
   supportsRollback: false,
   supportsFork: false,
   supportsModelSelection: true,
@@ -191,7 +191,7 @@ function toProviderSessionError(
       });
     case "CodexAppServerRequestError":
       return new ProviderSessionError({
-        code: `codex.rpc.${error.code}`,
+        code: error.method === "turn/steer" ? "codex.steer_rejected" : `codex.rpc.${error.code}`,
         ...(error.method === "turn/interrupt" ? { interruptRejected: true as const } : {}),
         ...(error.method === "turn/start" ? { dispatchDecision: "rejected" as const } : {}),
         message: error.message,
@@ -1314,6 +1314,11 @@ const makeSessionRuntime = (options: {
       resumeThread,
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
+      steerTurn: (input) => options.client.request("turn/steer", {
+        threadId: input.providerThreadId,
+        expectedTurnId: input.providerTurnId,
+        input: [{ type: "text", text: input.prompt }],
+      }).pipe(Effect.asVoid, Effect.mapError((error) => toProviderSessionError(error))),
       interruptTurn,
       respondToRuntimeRequest: runtimeRequests.respond,
       readThreadSnapshot,

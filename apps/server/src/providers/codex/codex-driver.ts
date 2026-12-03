@@ -551,6 +551,7 @@ function buildServerProviderSnapshot(options: {
         runtimePolicyEnforcement: "native",
         supportedRuntimeModes: CODEX_CAPABILITIES.supportedRuntimeModes,
         supportsConversationRollback: CODEX_CAPABILITIES.supportsRollback,
+        supportsSteer: CODEX_CAPABILITIES.supportsSteer,
         supportsTextGeneration: false,
         runtimePaths: options.runtimePaths,
         enabled: options.effectiveEnabled,
