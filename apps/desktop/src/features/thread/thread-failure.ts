@@ -20,6 +20,7 @@ export interface ThreadFailure {
 }
 
 const codeKeys = {
+  "Runtime:SteerUnavailable": "codeSteerUnavailable",
   "Server:InternalError": "codeServerInternal",
   "Http:InvalidInput": "codeHttpInvalidInput",
   "Http:ForbiddenCrossSite": "codeHttpForbiddenCrossSite",

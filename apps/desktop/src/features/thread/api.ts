@@ -1,4 +1,4 @@
-import type { RequestedPolicy, LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding } from "@workloom/contracts";
+import type { DeliveryMode, QueueAction, RequestedPolicy, LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding } from "@workloom/contracts";
 import { api, apiQuery } from "@/api/orpc-client.ts";
 
 function wireSelection({ instanceId, model, options }: ModelSelection) {
@@ -10,8 +10,10 @@ export const threads = {
     body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true) => api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false" } }, { signal }),
-  send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy) =>
-    api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(policy && { policy }), selection: wireSelection(selection) } }),
+  send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy, deliveryMode?: DeliveryMode) =>
+    api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(deliveryMode && { deliveryMode }), ...(policy && { policy }), selection: wireSelection(selection) } }),
+  queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
+  resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
   bind: (id: string, body: ThreadBinding) =>
     api.threads.setBinding({ params: { threadId: id }, body }),
