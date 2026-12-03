@@ -9,7 +9,7 @@
 
 | 专题目录 | 讨论日期 | 涉及域 | 状态 | 沉淀去向 (`adopted_by`) | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| [2026-12-03-workloom-orchestration](2026-12-03-workloom-orchestration/README.md) | 2026-12-03 | `orchestration`, `runtime`, `workspace`, `verification` | `distilled` | 待立项沉淀 | Workloom 多代理任务编排 11 项讨论结论与 Effect 契约构想（含 Gemini 对话与 Canvas 原稿） |
+| [2026-12-03-workloom-orchestration](2026-12-03-workloom-orchestration/README.md) | 2026-12-03 | `orchestration`, `runtime`, `workspace`, `verification` | `graduated` | [09-orchestrator.md](../architecture/09-orchestrator.md) · [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md) | Workloom 多代理任务编排讨论专题（正式沉淀时已取消 `plan.md` 每步回写，改为 SQLite 单一真源） |
 
 ---
 
