@@ -50,6 +50,10 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.CancelUnconfirmed]: "codeCancelUnconfirmed",
 } as const satisfies Record<RuntimeErrorCode | `Client:${string}` | `Http:${string}` | "Server:InternalError", string>;
 
+export function isThreadNotFound(error: unknown) {
+  return error instanceof ApiClientError && error.status === 404 && error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadNotFound;
+}
+
 export function toThreadFailure(kind: ThreadFailureKind, error: unknown): ThreadFailure {
   if (!(error instanceof ApiClientError)) return { kind, ...(error instanceof Error && { detail: error.message }) };
   const { code, message } = error.errorInfo;

@@ -29,6 +29,7 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
       list: threads.list.handler(({ input: { query } }) => host.threadRead.list({
         ...(query.settled === undefined ? {} : { settled: query.settled === "true" }),
         limit: Number(query.limit ?? 100),
+        ...(query.afterUpdatedAt && query.afterId && { after: { updatedAt: query.afterUpdatedAt, threadId: query.afterId } }),
       })),
       launch: threads.launch.handler(({ input: { body } }) =>
         runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }))),

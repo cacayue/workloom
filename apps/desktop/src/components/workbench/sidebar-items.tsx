@@ -3,7 +3,7 @@ import { Check, CircleCheck, CircleDashed, Pin, PinOff, SquarePen, Terminal, Und
 import { useEffect, useRef } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import type { DraftSession } from "@/features/thread/draft-store";
-import { threadStatus, threadTitle, type ThreadContext } from "@/features/thread/thread-index";
+import { threadStatus, type ThreadContext } from "@/features/thread/thread-index";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
@@ -122,7 +122,7 @@ export function ThreadRow({ thread, kind, context, active, showProject, pinned, 
   onSettle: (id: string) => void;
 }) {
   const { t } = useTranslation("workbench");
-  const title = threadTitle(thread);
+  const title = thread.title;
   const project = context?.projectName ?? t("noProject");
   const branch = context?.branch;
   const pinLabel = pinned ? t("unpin") : t("pin");
@@ -197,7 +197,7 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
   onUnsettle: () => void;
 }) {
   const { t, i18n } = useTranslation("workbench");
-  const title = threadTitle(thread);
+  const title = thread.title;
   return (
     <div className="group relative">
       <button

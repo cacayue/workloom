@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { formatOptionValue } from "./composer-options";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { ChevronRight, Cpu, Terminal } from "lucide-react";
 import { isReasoningOptionId, normalizeModelSelection, type ModelSelection, type ProviderDriverKind, type ProviderOptionDescriptor, type ProviderOptionSelectionValue, type ServerProvider, type ServerProviderModel } from "@workloom/contracts";
 
 type Translate = TFunction<"workbench">;
-const reasoningLabels = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" } as const;
 
 interface ResolvedEndpoint {
   readonly driver: ProviderDriverKind | undefined;
@@ -35,13 +35,6 @@ type SelectionTransition =
     readonly primaryLabel: string;
     readonly extraChanges: readonly OptionDiff[];
   };
-
-function formatOptionValue(id: string, value: ProviderOptionSelectionValue, descriptor: ProviderOptionDescriptor | undefined, t: Translate) {
-  if (typeof value === "boolean") return t(value ? "optionOn" : "optionOff");
-  if (isReasoningOptionId(id) && Object.hasOwn(reasoningLabels, value)) return t(reasoningLabels[value as keyof typeof reasoningLabels]);
-  if (id === "serviceTier" && (value === "default" || value === "priority")) return t(value === "default" ? "optionDefault" : "priorityTier");
-  return descriptor?.type === "select" ? descriptor.options.find(option => option.id === value)?.label ?? value : value;
-}
 
 function findReasoningDescriptor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.find(

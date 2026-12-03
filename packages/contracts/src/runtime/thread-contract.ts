@@ -39,7 +39,9 @@ const params = z.object({ threadId });
 const listInput = z.object({ query: z.object({
   settled: z.enum(["true", "false"]).exactOptional(),
   limit,
-}) });
+  afterUpdatedAt: z.iso.datetime({ offset: true }).exactOptional(),
+  afterId: threadId.exactOptional(),
+}).refine(query => (query.afterUpdatedAt === undefined) === (query.afterId === undefined), "Provide both cursor fields") });
 const threadBindingBodySchema = z.union([
   z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable() }),
   z.object({ projectId: z.null(), worktreeId: z.null() }),

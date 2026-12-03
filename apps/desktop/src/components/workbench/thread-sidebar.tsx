@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, PanelLeft, Check, ChevronDown, ChevronRight, Lis
 import { useState } from "react";
 import type { ThreadSummary } from "@workloom/contracts";
 import { draftHasUserContent, draftTitle, type DraftSession } from "@/features/thread/draft-store";
-import { threadTitle, type useThreadIndex } from "@/features/thread/thread-index";
+import type { useThreadIndex } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
@@ -20,7 +20,9 @@ import type { WorkbenchTabId } from "./use-thread-tabs";
 const menuPopupStyle = "max-h-[var(--available-height)] min-w-[164px] overflow-auto rounded-lg border border-hairline bg-surface p-1 text-primary shadow-[var(--popover-shadow)]";
 const menuItemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-primary data-highlighted:bg-hover";
 
-export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onSettle }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onSettle }: {
+  modal: boolean;
+  blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
   activeId: WorkbenchTabId | null;
   open: (id: WorkbenchTabId) => void;
@@ -52,7 +54,7 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
     const context = index.contexts[row.id];
-    const matches = [threadTitle(row), context?.projectName, context?.branch, row.latestProvider]
+    const matches = [row.title, context?.projectName, context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
     if (row.settledAt !== null && !row.activeRun) {
@@ -133,12 +135,13 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
     <aside
       id="thread-sidebar"
       aria-label={t("list")}
-      inert={!expanded}
+      role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
+      inert={!expanded || blocked}
       className={cn("w-[228px] shrink-0 flex-col border-r border-hairline bg-surface max-md:absolute max-md:top-10 max-md:bottom-0 max-md:left-11 max-md:z-20", expanded ? "flex" : "hidden")}
     >
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
-          <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
+          <Button data-overlay-close id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
             aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />
           </Button>

@@ -1,16 +1,15 @@
 import { useTranslation } from "react-i18next";
-import { threadTitle } from "./thread-index";
 import { createPortal } from "react-dom";
 import { optimisticMessage } from "./thread-reducer";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useThreadStream } from "./use-thread-stream";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, isMaintenanceCommand, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, isMaintenanceCommand, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { projectsQuery, slotsQuery, threads } from "./api";
-import { useThreadStream } from "./use-thread-stream";
-import { setQueueEdit, restoreModelOptions, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
+import { slotsQuery, threads } from "./api";
+import { setQueueEdit, restoreModelOptions, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
 import { ConversationStream, DraftConversation, PendingConversationMessage } from "./conversation-stream";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard } from "./runtime-request-card";
@@ -19,7 +18,7 @@ import { QueueTray } from "./queue-tray";
 import { UnifiedComposer } from "./composer";
 import { readyModels, usableSlot } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
-import { toThreadFailure, type ThreadFailure } from "./thread-failure";
+import { isThreadNotFound, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -47,8 +46,14 @@ function ServerConversation({ providers, notices, live, snapshot, isStopping, pe
   return !error && <output className="block my-auto text-center text-secondary">{t("loading")}</output>;
 }
 
+function withoutCommand(input: ThreadInput) {
+  const next = { ...input };
+  delete next.commandId;
+  return next;
+}
+
 export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
-  settling, onPromoted, onDraftsRemoved, providers, providersLoading, renderReconnectError }: {
+  settling, onPromoted, onDraftsRemoved, projectList, providers, providersLoading, renderReconnectError }: {
   lifecycleTarget: HTMLDivElement | null;
   threadId: string | undefined;
   draftId: string | undefined;
@@ -59,6 +64,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   onSettle: (id: string) => Promise<ThreadSummary | undefined>;
   onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
   settling: boolean;
+  projectList: UseQueryResult<readonly Project[]>;
   onPromoted: (draftId: string, thread: ThreadSummary) => void;
   onDraftsRemoved: (ids: readonly string[]) => void;
   providers: readonly ServerProvider[];
@@ -69,6 +75,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
   const { snapshot, error, refresh, live, notices } = useThreadStream(id, active, onSnapshot);
+  const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
@@ -97,7 +104,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const runId = activeRun?.runId;
   const lastRun = snapshot?.runs.at(-1);
   const lastContextRun = snapshot?.runs.findLast(run => run.firstContext !== undefined);
-  const { data: projects = [], isSuccess: projectsRead } = useQuery(projectsQuery());
+  const { data: projects = [], isSuccess: projectsRead, isError: projectsFailed } = projectList;
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
@@ -127,7 +134,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && normalizeModelSelection(rawSelection, currentModel);
-  const sending = localDraft ? localDraft.phase === "promoting" : pending === "send" || !!draft.acceptedRun;
+  const sending = localDraft ? localDraft.phase === "promoting" : pending === "send";
   function isStopping(run: Run) {
     return run.status === "running" &&
       (run.id === runId && pending === "stop" || requestedStop === run.id || !!snapshot?.attempts.some(attempt =>
@@ -201,7 +208,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     const { projectId, worktreeId } = next;
     if (localDraft) {
       if (localDraft.pending || sending) return;
-      onDraftsRemoved(editDraft(localDraft.id, { binding: next }));
+      editDraft(localDraft.id, { binding: next });
       if (projectId) rememberWorktree(projectId, worktreeId);
       return;
     }
@@ -246,20 +253,24 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     setFailure(null);
     followsTail.current = true;
     const commandId = draft.commandId ?? crypto.randomUUID();
-    updateThreadInput(id, draft => ({ ...draft, selection, commandId, ...(!deliveryMode && { pendingMessage: optimisticMessage(commandId, draft.prompt) }) }));
+    const text = draft.prompt;
+    updateThreadInput(id, draft => ({ ...draft, selection, commandId, ...(!deliveryMode && { pendingMessage: optimisticMessage(commandId, text) }) }));
     try {
-      const result = await threads.send(id, commandId, draft.prompt, selection, { runtimeMode: mode }, deliveryMode);
+      const result = await threads.send(id, commandId, text, selection, { runtimeMode: mode }, deliveryMode);
       if (result.kind === "accepted") {
-        updateThreadInput(id, ({ pendingMessage: _pending, commandId: _command, ...draft }) => ({ ...draft, ...(!deliveryMode && result.receipt.runId ? { acceptedRun: result.receipt.runId, pendingMessage: optimisticMessage(result.receipt.runId, draft.prompt) } : { prompt: "" }) }));
+        const { runId } = result.receipt;
+        updateThreadInput(id, ({ pendingMessage: _pending, ...input }) => ({
+          ...withoutCommand(input),
+          prompt: "",
+          ...(!deliveryMode && runId !== null && { acceptedRun: runId, pendingMessage: optimisticMessage(runId, text) }),
+        }));
       } else {
-        updateThreadInput(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));
+        updateThreadInput(id, withoutCommand);
         setFailure({ kind: "sendCommandConflict" });
       }
     } catch (error) {
-      const rejected = error instanceof ApiClientError && error.status === 409;
-      updateThreadInput(id, ({ pendingMessage: _message, commandId, ...input }) => ({
-        ...input, ...(!rejected && commandId && { commandId }),
-      }));
+      const rejected = error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 408;
+      updateThreadInput(id, ({ pendingMessage: _message, ...input }) => (rejected ? withoutCommand(input) : input));
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
         setBlockedSlot({ projectId: thread.projectId, worktreeId: thread.worktreeId });
         if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
@@ -299,24 +310,23 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const contextDisabled = localDraft ? !!localDraft.pending : !!requests.length || !thread || !!error || !!runState || !!pending || settling;
   function setPrompt(prompt: string) {
     if (id && edit) setQueueEdit(id, { ...edit, prompt });
-    else if (localDraft) onDraftsRemoved(editDraft(localDraft.id, { prompt }));
-    else if (id) updateThreadInput(id, ({ selection, pendingMessage }) => ({
-      prompt, ...(selection && { selection }), ...(pendingMessage && { pendingMessage }),
-    }));
+    else if (localDraft) editDraft(localDraft.id, { prompt });
+    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), prompt }));
   }
   function setSelection(selection: ModelSelection) {
     rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
-    else if (id) updateThreadInput(id, ({ prompt, pendingMessage }) => ({ prompt, selection, ...(pendingMessage && { pendingMessage }) }));
+    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), selection }));
   }
-  const pendingMessage = draft.acceptedRun ? { runId: draft.acceptedRun, text: draft.prompt } : draft.pendingMessage;
+  const pendingMessage = draft.pendingMessage;
   const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
   const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
 
+  if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   return (
     <article className="flex h-full min-h-0 min-w-0 flex-col">
-      {!localDraft && <h1 className="sr-only">{threadTitle(thread ?? undefined)}</h1>}
-      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: threadTitle(thread) })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
+      {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
+      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               onClick={() => void changeLifecycle()}>
               {isSettled ? t("unsettle") : t("settle")}
             </Button>, lifecycleTarget)}
@@ -334,6 +344,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
       }} className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
         <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
           {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
+          {projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
           {localDraft ? (
             <DraftConversation projectName={project?.name} fallbackProject={fallbackProject}
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
@@ -344,7 +355,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
         <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
-        <UnifiedComposer inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+        <UnifiedComposer projectsRead={projectsRead} inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
           onSelection={setSelection} inputLocked={!!localDraft?.pending}

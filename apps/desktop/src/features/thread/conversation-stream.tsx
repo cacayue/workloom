@@ -219,6 +219,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
 }) {
   const { t } = useTranslation("workbench");
   const { runs, attempts, history } = snapshot;
+  const userInputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
   const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
   const runsByTurn = new Map<string, string>();
   const attemptsByRun = new Map<string, Attempt[]>();
@@ -294,6 +295,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       }
       const notice = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "continuation_notice" && marker.inputId === run.inputId)?.marker;
       const sourceRunId = notice?.markerKind === "continuation_notice" ? notice.continuation.sourceRunId : undefined;
+      const sentText = userInputs.get(run.inputId) ?? (pendingMessage?.runId === run.id ? pendingMessage.text : undefined);
       const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
       const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
       const firstReply = messages.findIndex(message => message.role === "assistant");
@@ -354,7 +356,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
           </Collapsible.Panel>
         </Collapsible.Root>}
         {messages.slice(0, split).map(m => renderMessage(m))}
-        {sourceRunId === undefined && pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
+        {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
         {content}
         {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} />)}

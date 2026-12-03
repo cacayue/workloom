@@ -64,7 +64,7 @@ updated_at: 2026-12-03
    - Scope / 进程 / Adapter：`ProviderProcessRegistry` 同 Scope 清理、`CodexAppServerClient` 中断透传、`CodexAdapter` `awaitTermination` vs `notifications` 竞态、`startRuntimeHost` 停机时序。
    - Run / Queue / Request / Provider 状态机：`finishSteer` 事务与守卫、`promote_to_steer` 校验 `queueState !== "paused"` 与 `!cancelRequested` 且失败保留队列消息、`dispatchClaimed` 失败回退、`cancelRun` 与 `interruptReady` 超时、`runtime_request` 锁与校验、`ProviderRegistry` 与 `resolveModel` 错误映射、SSE 早退清理、`LiveStreamHub` 广播隔离与 `cancellation-store` 时序。
    - 验收：`pnpm run check && pnpm test`。
-4. **Slice 4A · Desktop 既有流程修复与 4A 加固**（状态：`pending`）
+4. **Slice 4A · Desktop 既有流程修复与 4A 加固**（状态：`done`）
    - 修复 `Threads.tsx` 排队受理、`commandId`、早夭 Run 与错误分类、`reconcilePromotedDrafts` 瞬态失败、`workbench-shell.tsx` URL 双向同步、`404 Thread:NotFound` 与 `projectsQuery` 显式错误、`queries.ts` 轮询/权限/limit、`composer.tsx` 键盘监听/i18n/`workloom-theme`/窄屏 `inert`/a11y 与 Story 有效断言替换空转。
    - 验收：4A 门禁（`pnpm tokens:check`、`pnpm run check:fast`、`pnpm ui:inspect` 与 Story 检查，严禁任何测试文件）。
 5. **Slice 4B / Slice 5 · 队列新 UI（需签字）与结构热点治理**（状态：`pending`）
