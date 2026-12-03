@@ -14,7 +14,7 @@ recheck_when: draft-store.ts、conversation-state.ts、api.ts 或 ADR 0014 变�
 
 ## 依赖方向与外部契约
 
-[threads](api.ts) 调用共享 oRPC 契约。[useConversationRead](conversation-state.ts) 读回 Host 快照和变更；[useThreadStream](use-thread-stream.ts) 消费实时快照。工作台在上层组合页面。
+[threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后交接原生历史。工作台在上层组合页面。
 
 ## 不能破坏的约束
 

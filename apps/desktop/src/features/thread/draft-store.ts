@@ -1,3 +1,4 @@
+import { putView } from "./thread-store";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
@@ -184,6 +185,7 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
     } },
     drafts: removeDraft(drafts, id),
   });
+  putView({ seeded: true, snapshot: { thread, throughSeq: 0, history: null, pendingRequests: [], attempts: [], runs: [], bindings: [] } });
   onPromoted(id, thread);
 }
 

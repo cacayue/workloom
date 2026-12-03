@@ -1,5 +1,6 @@
-import { deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadLiveStreamEventSchema,
-  type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadLiveStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
+  type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { useThreadStore } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
 import { approval, at, binding, busy, context, earlier, project, provider, question, row, slot, storyReply, storyRunError } from "./story-data";
@@ -20,7 +21,7 @@ interface Options {
 interface WorkbenchFixture {
   readonly requests: readonly { method: string; path: string; status: number | null; payload: unknown }[];
   failNext(path: string, kind: Fault): void;
-  pushEvent(threadId: string, event: ThreadLiveStreamEvent): void;
+  pushEvent(threadId: string, event: ThreadStreamEvent | ThreadIndexStreamEvent): void;
 }
 declare global { interface Window { workbenchFixture?: WorkbenchFixture } }
 
@@ -35,6 +36,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   if (window.workbenchFixture) return; // Storybook runs beforeEach again on toolbar changes.
   const originalFetch = window.fetch;
   const nativeSource = window.EventSource;
+  const previousViews = useThreadStore.getState();
+  useThreadStore.setState({ views: new Map() });
   const ui = useUiStore.getState();
   const storageKeys = ["workloom:draft-sessions:v1", "workloom:thread-visited:v1", "workloom:pinned-threads:v1", "workloom-theme"];
   const backupKey = "workloom-story:" + id;
@@ -62,6 +65,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };
   }
 
+  const cursors = new Map<string, number>();
   const sources = new Map<string, FixtureSource>();
   class FixtureSource extends EventTarget {
     readonly threadId: string;
@@ -73,12 +77,15 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       sources.set(this.threadId, this);
       queueMicrotask(() => this.publish());
     }
-    send(event: ThreadLiveStreamEvent) {
-      const data = checked(threadLiveStreamEventSchema, event, `${scene} GET ${this.url}`);
+    send(event: ThreadStreamEvent | ThreadIndexStreamEvent) {
+      const data = checked(event.type.startsWith("threads.") || event.type === "thread.upserted" ? threadIndexStreamEventSchema : threadStreamEventSchema, event, `${scene} GET ${this.url}`);
       this.dispatchEvent(new MessageEvent(event.type, { data: JSON.stringify(data) }));
     }
     publish() {
-      if (!this.closed) this.send({ type: "live.snapshot", snapshot: this.threadId === activeId ? live(this.threadId) : null });
+      if (this.closed) return;
+      if (this.url === "/api/threads/stream") { this.send({ type: "threads.snapshot", threads: rows }); return; }
+      this.send({ type: "sync.ready", throughSeq: cursors.get(this.threadId) ?? 2 });
+      this.send({ type: "live.snapshot", snapshot: this.threadId === activeId ? live(this.threadId) : null });
     }
     close() { this.closed = true; } // Retain the last source so a story can deliver a queued late frame.
   }
@@ -148,7 +155,13 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const receipt = { scope: "local", commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         if (launch && !rows.some(r => r.id === threadId)) rows.unshift(thread);
-        failed = false; activeId = threadId; sources.get(threadId)?.publish();
+        sources.get("threads")?.send({ type: "thread.upserted", thread });
+        failed = false; activeId = threadId;
+        const seq = (cursors.get(threadId) ?? 2) + 1;
+        cursors.set(threadId, seq);
+        sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "runUpdated",
+          run: { id: receipt.runId, inputId: receipt.inputId, threadId, status: "running", createdAt: at, startedAt: at } } } });
+        sources.get(threadId)?.send({ type: "live.snapshot", snapshot: live(threadId) });
       }
       return json(schema, { kind: "accepted", ...(launch && { thread }), receipt });
     }
@@ -159,7 +172,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const extended = (resumed || options.history) && thread.id === row.id;
       const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...(extended && { firstContext: context("gpt-5.4") }) };
       const steps = options.attempts ?? [];
-      const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, activeRun: running ? busy : thread.activeRun }, throughSeq: 2,
+      const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, activeRun: running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,
         pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
         ...(resumed && { systemMarkers: [{ seq: 2, marker: { markerKind: "continuation_notice", inputId: "input-2", continuation: { kind: "restart_auto", sourceRunId: "run-1" } } }] }),
         runs: [...(extended ? [{ inputId: "input-1", id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed ? "gpt-5.4" : "gpt-5.3") }] : []),
@@ -179,6 +192,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     delete window.workbenchFixture;
     window.fetch = originalFetch; window.EventSource = nativeSource;
     useUiStore.setState(ui);
+    useThreadStore.setState(previousViews);
     useDraftStore.setState(useDraftStore.getInitialState(), true);
     storageKeys.forEach((key, i) => { const value = storage[i]; if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
     void useDraftStore.persist.rehydrate();

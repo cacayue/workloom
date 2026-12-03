@@ -1,4 +1,4 @@
-import type { ThreadLiveStreamEvent } from "@workloom/contracts";
+import type { ThreadStreamEvent, ThreadIndexStreamEvent, ThreadSummary } from "@workloom/contracts";
 import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
@@ -9,7 +9,14 @@ import { errorEnvelope, notFound } from "./error-mapper.ts";
 import { createRouter } from "./routers.ts";
 import { guardWrite } from "./write-guard.ts";
 
+import { HostStateDb } from "../../persistence/host-state-db.ts";
+import { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
+import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
+
 export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
+  const db = yield* HostStateDb;
+  const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(db)), bus => Effect.sync(() => bus.close()));
+  const reads = createThreadReadStore(db);
   const host = yield* RuntimeHost;
   const registry = yield* ProviderRegistry;
   const handler = new OpenAPIHandler(createRouter(host, registry), {
@@ -26,20 +33,46 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
           try {
             guardWrite(req);
             const stream = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/stream$/.exec((req.url ?? "").split("?")[0] ?? "");
-            if (stream && stream[1]) {
-              const id = decodeURIComponent(stream[1]);
-              if (!await host.threadRead.snapshot(id)) throw notFound();
+            const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";
+            if (index || stream && stream[1]) {
+              const id = stream && decodeURIComponent(stream[1]!);
+              const cursor = Number(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? 0);
+              if (!Number.isSafeInteger(cursor) || cursor < 0) throw new ORPCError("BAD_REQUEST");
+              if (id && !db.$client.prepare("SELECT 1 FROM threads WHERE id=?").get(id)) throw notFound();
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
               streams.add(res);
-              const send = (event: ThreadLiveStreamEvent) => {
+              const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
                 if (res.destroyed) return;
                 if (res.writableLength > 1024 * 1024) { res.destroy(); return; }
                 res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
               };
-              const unsubscribe = host.subscribeLiveStream(id, send);
-              const heartbeat = setInterval(() => send({ type: "live.heartbeat", at: new Date().toISOString() }), 15_000);
+              let unsubscribe: () => void;
+              if (id) {
+                const sinks = bus.listeners.get(id) ?? new Set();
+                sinks.add(send);
+                bus.listeners.set(id, sinks);
+                const unbind = () => { sinks.delete(send); if (!sinks.size) bus.listeners.delete(id); };
+                const highWater = Number(db.$client.prepare("SELECT coalesce(max(seq),0) AS seq FROM thread_events WHERE thread_id=?").get(id)!.seq);
+                const gap = highWater - cursor;
+                if (gap < 0 || gap > 500) send({ type: "sync.resync_required", reason: gap < 0 ? "cursor_ahead" : "replay_limit_exceeded" });
+                else {
+                  const page = reads.changes({ threadId: id, afterSeq: cursor, limit: 500 });
+                  const frames = page.resyncRequired ? null : bus.frames(page.events);
+                  const unavailable = frames?.find(frame => frame.type === "sync.resync_required");
+                  if (!frames || unavailable) send(unavailable ?? { type: "sync.resync_required", reason: "replay_limit_exceeded" });
+                  else { for (const frame of frames) send(frame); send({ type: "sync.ready", throughSeq: highWater }); }
+                }
+                const off = host.subscribeLiveStream(id, send);
+                unsubscribe = () => { unbind(); off(); };
+              } else {
+                const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread });
+                bus.index.add(upsert);
+                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }) });
+                unsubscribe = () => bus.index.delete(upsert);
+              }
+              const heartbeat = setInterval(() => send({ type: id ? "live.heartbeat" : "threads.heartbeat", at: new Date().toISOString() }), 15_000);
               const cleanup = () => { clearInterval(heartbeat); unsubscribe(); streams.delete(res); };
               req.once("close", cleanup);
               res.once("close", cleanup);
