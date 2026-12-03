@@ -18,6 +18,7 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
       refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll, { signal: context.signal }) })),
     },
     projects: {
+      searchFiles: projects.searchFiles.handler(({ input: { params, query } }) => runtimeResponse(() => host.projects.searchFiles(params.projectId, query))),
       list: projects.list.handler(() => host.projects.list()),
       register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),
       listWorktreeSlots: projects.listWorktreeSlots.handler(({ input: { params } }) =>

@@ -1,11 +1,14 @@
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
+import { filesQuery } from "./api";
+import { TiptapComposer } from "./tiptap-composer";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import {
-  Check, ChevronDown, ChevronUp, Folder, GitBranch, Paperclip, Shield, Terminal,
+  Check, ChevronDown, ChevronUp, Folder, GitBranch, Shield, Terminal,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-store";
@@ -51,7 +54,9 @@ function reasoningFor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
-function ModelPicker({ providers, selection, onChange, disabled, loading }: {
+function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, loading }: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
   providers: readonly ServerProvider[];
   selection: ModelSelection | undefined;
   onChange: (value: ModelSelection) => void;
@@ -59,7 +64,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   loading: boolean;
 }) {
   const { t } = useTranslation("workbench");
-  const [open, setOpen] = useState(false);
+
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -168,7 +173,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
 }
 
 export function UnifiedComposer({ thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, inputRef }: {
+  prompt, onPrompt, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode }: {
   thread: ThreadBinding | undefined;
   projectsRead: boolean;
   projects: readonly Project[];
@@ -189,17 +194,20 @@ export function UnifiedComposer({ thread, projectsRead, projects, project, slots
   sending: boolean;
   inputLocked: boolean;
   onEscape: () => void;
-  onSubmit: (invert: boolean) => void;
+  onSubmit: (invert: boolean, text?: string) => void;
   message: ReactNode;
   worktreeIssue: string;
   mode: RuntimeMode;
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
   onMode: (mode: RuntimeMode) => void;
-  inputRef?: RefObject<HTMLTextAreaElement | null>;
+
 }) {
   const { t } = useTranslation("workbench");
   const [policyOpen, setPolicyOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [query, setQuery] = useState<string | null>(null);
+  const files = useQuery({ ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""), enabled: !!project && query !== null });
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
   const preference = useDraftStore(state => state.followUpBehavior);
@@ -223,31 +231,15 @@ export function UnifiedComposer({ thread, projectsRead, projects, project, slots
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
         ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
-      {tray}
-      <form aria-label={t("composer")} onSubmit={e => { e.preventDefault(); onSubmit(invert); }}
-        className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
-        <textarea data-i18n-preserve id="message-input" ref={inputRef} aria-label={t("message")} placeholder={project ? t("projectPrompt") : t("generalPrompt")} rows={1} value={prompt} readOnly={sending || inputLocked}
-          onChange={event => onPrompt(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === "Escape") onEscape();
-            if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            event.preventDefault();
-            if (!event.repeat) onSubmit(event.ctrlKey || event.metaKey);
-          }}
-          className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-7 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
-        />
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
-          <span className="grid size-7 shrink-0 place-items-center text-muted" title={t("noAttachments")}>
-            <span className="sr-only">{t("noAttachments")}</span>
-            <Paperclip className="size-[15px]" aria-hidden="true" />
-          </span>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
-            <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button>
-            <ComposerPrimaryAction {...action(invert)} type="button" onAction={onSubmit} />
-          </div>
-        </div>
-      </form>
+      <TiptapComposer value={prompt} onChange={onPrompt} placeholder={project ? t("projectPrompt") : t("generalPrompt")}
+        projectName={project?.name} queueTray={tray} disabled={sending || inputLocked} onEscape={onEscape}
+        onSubmit={(_, inverted) => onSubmit(!!inverted)} onQueryFiles={setQuery} onRetryFiles={() => void files.refetch()}
+        fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
+          files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
+        onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") onSubmit(false, command.name); }}
+        footerRight={<><ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
+          <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button></>}
+        primaryAction={<ComposerPrimaryAction {...action(invert)} type="button" onAction={onSubmit} />} />
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />

@@ -146,7 +146,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     return {
       projects: {
-        list: workspace.listProjects, register: workspace.registerProject, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
+        searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
       },
       async setBinding(threadId: ThreadId, binding: ThreadBinding) {
         await authorizeMutation(threadId);

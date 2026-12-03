@@ -25,3 +25,6 @@ export const threads = {
 
 export const projectsQuery = () => apiQuery.projects.list.queryOptions();
 export const slotsQuery = (projectId: string) => apiQuery.projects.listWorktreeSlots.queryOptions({ input: { params: { projectId } } });
+
+export const filesQuery = (projectId: string, worktreeId: string | null, query: string) =>
+  apiQuery.projects.searchFiles.queryOptions({ input: { params: { projectId }, query: { query, ...(worktreeId && { worktreeId }) } } });

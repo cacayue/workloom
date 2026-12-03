@@ -188,7 +188,7 @@ export function WorkbenchShell() {
   });
 
   const focusActiveComposer = useCallback(() => {
-    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main textarea')?.focus());
+    requestAnimationFrame(() => document.getElementById('message-input')?.focus());
   }, []);
 
   const openNewDraft = useCallback((binding: ThreadBinding = generalBinding) => {

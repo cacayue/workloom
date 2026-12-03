@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, lstat, realpath, stat } from "node:fs/promises";
+import { access, readdir, lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { FirstExecutionContext, GitWorktreeState, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
@@ -108,6 +108,35 @@ export function createWorkspace(store: WorkspaceStore) {
       const repositoryIdentity = await checkoutIdentity(root);
       if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
       return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
+    },
+    async searchFiles(projectId: string, query: { worktreeId?: string; query?: string; limit?: string }) {
+      const project = store.getProject(projectId);
+      const slot = query.worktreeId && store.listSlots(projectId).find(item => item.id === query.worktreeId);
+      if (project.status !== "active" || (query.worktreeId && !slot)) throw unavailable();
+      const root = slot ? slot.checkoutPath : project.workspaceRoot;
+      const state = await inspectCheckout(root, project, "read-only");
+      const needle = (query.query ?? "").toLowerCase();
+      const limit = Math.min(50, Number(query.limit ?? 20));
+      const items: { path: string; directory?: string }[] = [];
+      function add(path: string) {
+        if (path && path.toLowerCase().includes(needle)) items.push({ path, ...(path.includes("/") && { directory: dirname(path) }) });
+      }
+      async function scan(prefix: string, depth: number) {
+        for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
+          if (items.length >= limit) break;
+          if (entry.name === ".git" || entry.name === "node_modules") continue;
+          const path = prefix + entry.name;
+          if (entry.isDirectory() && depth < 4) await scan(path + "/", depth + 1);
+          else if (entry.isFile()) add(path);
+        }
+      }
+      if (state) {
+        for (const path of (await git(["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"])).split("\0")) {
+          add(path);
+          if (items.length >= limit) break;
+        }
+      } else await scan("", 0);
+      return { items };
     },
     async listSlots(projectId: string): Promise<WorktreeSlotView[]> {
       const slots = store.listSlots(projectId);
