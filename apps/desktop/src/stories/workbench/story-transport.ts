@@ -78,7 +78,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };
   }
 
-  const inputs: ThreadInput[] = [];
+  const inputs: { -readonly [K in keyof ThreadInput]: ThreadInput[K] }[] = [];
   const cursors = new Map<string, number>();
   const sources = new Map<string, FixtureSource>();
   class FixtureSource extends EventTarget {

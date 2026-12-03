@@ -213,7 +213,7 @@ export const resources = {
       "codeClientInvalidResponse": "响应格式无效",
       "codeClientHttp": "HTTP 请求失败",
       "codeQueueConflict": "这条消息已不在待发队列中，请刷新。",
-      "codeSteerUnavailable": "当前回合无法接收插话。",
+      "codeSteerUnavailable": "当前运行无法插话，可改为加入队列。",
       "codePolicyNotAllowed": "当前工作区或 Provider 不允许所选权限模式。",
       "codeRequestNotFound": "该请求已结束或会话已关闭。",
       "codeRuntimeInvalidResponse": "请选择允许的决策，或完整回答所列问题。",
@@ -230,7 +230,6 @@ export const resources = {
       "codeThreadBindingChanged": "线程的项目或槽位已变更，请核对后重试。",
       "codeModelUnavailable": "所选 Provider、模型或模型选项已不可用，请重新选择。",
       "codeRunNotCancellable": "当前没有可中断的运行回合。",
-      "codeSteerUnavailable": "当前运行无法插话，可改为加入队列。",
       "codeCancelRejected": "Provider 拒绝了中断请求。",
       "codeCancelUnconfirmed": "尚不能确认中断请求是否送达。"
     }
@@ -456,7 +455,7 @@ export const resources = {
       "codeClientInvalidResponse": "Invalid server response",
       "codeClientHttp": "HTTP request failed",
       "codeQueueConflict": "This message is no longer in the queue. Refresh the conversation.",
-      "codeSteerUnavailable": "The current turn cannot accept a follow-up message.",
+      "codeSteerUnavailable": "Cannot steer this run. Add the message to the queue instead.",
       "codePolicyNotAllowed": "The selected permission mode is not allowed by this workspace or Provider.",
       "codeRequestNotFound": "This request has ended or the session is closed.",
       "codeRuntimeInvalidResponse": "Select an allowed decision or answer all listed questions.",
@@ -473,7 +472,6 @@ export const resources = {
       "codeThreadBindingChanged": "The conversation's project or worktree changed. Check and try again.",
       "codeModelUnavailable": "The selected Provider, model, or model option is unavailable. Select another one.",
       "codeRunNotCancellable": "No active run can be interrupted right now.",
-      "codeSteerUnavailable": "Cannot steer this run. Add the message to the queue instead.",
       "codeCancelRejected": "The Provider rejected the stop request.",
       "codeCancelUnconfirmed": "Could not confirm whether the stop request was delivered."
     }

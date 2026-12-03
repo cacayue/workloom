@@ -5,7 +5,7 @@ import { Popover } from "@base-ui/react/popover";
 import {
   Check, ChevronDown, ChevronUp, Folder, GitBranch, Paperclip, Shield, Terminal,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-store";
