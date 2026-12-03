@@ -69,8 +69,9 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
-        db.update(inputs).set({ prompt: action.prompt, attachmentsJson: action.attachments, selectionJson: action.selection,
-          policyJson: action.policy, expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
+        db.update(inputs).set({ prompt: action.prompt, attachmentsJson: action.attachments,
+          ...(action.selection !== undefined && { selectionJson: action.selection }),
+          ...(action.policy !== undefined && { policyJson: action.policy }), expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
       } else {
         rows.splice(index, 1);
         if (action.kind === "reorder") rows.splice(action.position, 0, row);

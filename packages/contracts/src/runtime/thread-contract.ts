@@ -1,3 +1,4 @@
+import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
@@ -26,7 +27,7 @@ const conflictErrors = {
 type ThreadErrors = Record<keyof typeof errors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
 type ConflictErrors = Record<keyof typeof conflictErrors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
 type ThreadProcedure<I, O, E extends Record<string, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }> = ThreadErrors> =
-  ContractProcedure<z.ZodType<I, I>, z.ZodType<O, O>, E, Record<never, never>>;
+  ContractProcedure<z.ZodType<DeepReadonly<I>, DeepReadonly<I>>, z.ZodType<O, O>, E, Record<never, never>>;
 
 // Query values stay in their URL form; the transport applies numeric conversion and defaults after validation.
 const decimal = (min: number, max: number) => z.string().regex(/^\d+$/)
@@ -44,7 +45,7 @@ const threadBindingBodySchema = z.union([
   z.object({ projectId: z.null(), worktreeId: z.null() }),
 ]);
 const nonBlank = z.string().regex(/\S/);
-export const launchThreadBodySchema = z.object({
+const launchThreadBodySchema = z.object({
   commandId: nonBlank,
   threadId: nonBlank,
   binding: threadBindingBodySchema,
@@ -69,11 +70,6 @@ const changesInput = z.object({ params, query: z.object({
 }) });
 const sendInput = z.object({ params, body: sendCommandBodySchema });
 
-export const respondRuntimeRequestBodySchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("approval"), decision: z.enum(["accept", "acceptForSession", "acceptAlways", "decline", "cancel"]) }),
-  z.object({ kind: z.literal("user_input"), answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }),
-]);
-export type RespondRuntimeRequestBody = z.infer<typeof respondRuntimeRequestBodySchema>;
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
 const respondResult = z.object({ status: z.literal("resolved") });
 
@@ -87,12 +83,19 @@ const renameInput = z.object({ params, body: z.object({
 // oRPC's detailed decoder represents an absent HTTP body as undefined.
 const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
 export const queueActionSchema = z.discriminatedUnion("kind", [
-  sendCommandBodySchema.pick({ prompt: true, selection: true, policy: true, attachments: true }).partial().extend({ kind: z.literal("edit") }),
+  z.object({
+    kind: z.literal("edit"),
+    // Omitted fields retain their queued values; an empty attachments list clears attachments.
+    prompt: sendCommandBodySchema.shape.prompt.exactOptional(),
+    selection: sendCommandBodySchema.shape.selection,
+    policy: sendCommandBodySchema.shape.policy,
+    attachments: sendCommandBodySchema.shape.attachments,
+  }),
   z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("cancel") }),
   z.object({ kind: z.literal("promote_to_steer") }),
 ]);
-export type QueueAction = z.infer<typeof queueActionSchema>;
+export type QueueAction = DeepReadonly<z.infer<typeof queueActionSchema>>;
 const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) });
 export const resumeResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("resumed_queue"), inputId: nonBlank }),
@@ -100,12 +103,12 @@ export const resumeResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("blocked"), reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run"]) }),
   z.object({ kind: z.literal("commandConflict") }),
 ]);
-export type ResumeResult = z.infer<typeof resumeResultSchema>;
+export type ResumeResult = DeepReadonly<z.infer<typeof resumeResultSchema>>;
 const queueInput = z.object({ params: params.extend({ inputId: nonBlank }), body: queueActionSchema });
 const queueResult = z.object({ inputId: nonBlank });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
-export type CancelRunResult = z.infer<typeof cancelResult>;
+export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 

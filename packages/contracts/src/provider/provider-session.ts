@@ -1,3 +1,4 @@
+import type { PendingRequest } from "../runtime/runtime-request.ts";
 import type { RuntimeMode } from "./provider-policy.ts";
 
 export type ProviderSessionId = string;
@@ -17,44 +18,7 @@ export interface ProviderCapabilities {
   readonly supportedRuntimeModes: readonly RuntimeMode[];
 }
 
-export type ProviderApprovalDecision =
-  | "accept"
-  | "acceptForSession"
-  | "acceptAlways"
-  | "decline"
-  | "cancel";
-
-export type ProviderUserInputOption = {
-  readonly id: string;
-  readonly label: string;
-  readonly description?: string;
-};
-
-export type ProviderUserInputQuestion = {
-  readonly id: string;
-  readonly prompt: string;
-  readonly header?: string;
-  readonly options?: readonly ProviderUserInputOption[];
-  readonly multiSelect?: boolean;
-  readonly allowCustomInput?: boolean;
-  readonly isSecret?: boolean;
-};
-
-export type ProviderUserInputAnswers = Readonly<Record<string, string | readonly string[]>>;
-
-export type RuntimeRequest = {
-  readonly id: RuntimeRequestId;
-  readonly providerSessionId: ProviderSessionId;
-  readonly providerTurnId: ProviderTurnId | null;
-  readonly status: "pending" | "resolved" | "expired" | "cancelled";
-} & (
-  | {
-      readonly kind: "approval";
-      readonly prompt: string;
-      readonly allowedDecisions: readonly ProviderApprovalDecision[];
-    }
-  | {
-      readonly kind: "user_input";
-      readonly questions: readonly ProviderUserInputQuestion[];
-    }
-);
+type ClosedRequest<T> = T extends PendingRequest
+  ? Omit<T, "status"> & { readonly status: "resolved" | "expired" | "cancelled" }
+  : never;
+export type RuntimeRequest = PendingRequest | ClosedRequest<PendingRequest>;

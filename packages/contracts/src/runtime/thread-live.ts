@@ -1,17 +1,18 @@
+import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { streamChangeEntrySchema, threadSummarySchema, runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
+import { streamChangeEntrySchema, threadSummarySchema, runTimelineEntrySchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
 
-export const THREAD_LIVE_PHASES = ["preparing", "thinking", "tool", "responding", "waiting_request"] as const;
+const THREAD_LIVE_PHASES = ["preparing", "thinking", "tool", "responding", "waiting_request"] as const;
 const phase = z.enum(THREAD_LIVE_PHASES);
 export type ThreadLivePhase = z.infer<typeof phase>;
 const startedAt = z.iso.datetime({ offset: true });
 const ids = { threadId: z.string(), runId: z.string(), attemptId: z.string() };
 const pendingRequests = z.array(pendingRequestSchema);
-export const threadLiveMessageSchema = z.object({
+const threadLiveMessageSchema = z.object({
   messageId: z.string(), providerTurnId: z.string(), role: z.literal("assistant"), text: z.string(),
 });
-export const threadLiveSnapshotSchema = z.object({
+const threadLiveSnapshotSchema = z.object({
   ...ids, providerId: z.string(), startedAt, phase,
   timelineOrder: z.array(runTimelineEntrySchema).exactOptional(),
   reasonings: z.array(threadReasoningSchema).exactOptional(),

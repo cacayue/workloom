@@ -1,5 +1,5 @@
 import { implement } from "@orpc/server";
-import { healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
@@ -31,7 +31,7 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         limit: Number(query.limit ?? 100),
       })),
       launch: threads.launch.handler(({ input: { body } }) =>
-        runtimeResponse(() => host.launchThread({ ...body, scope: "local" }))),
+        runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }))),
       snapshot: threads.snapshot.handler(async ({ input: { params, query }, context }) => {
         const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal);
         if (!snapshot) throw notFound();
@@ -45,7 +45,7 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
       rename: threads.rename.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.rename(params.threadId, body.title))),
       send: threads.send.handler(({ input: { params, body }, context }) =>
-        runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: "local" }, context.signal))),
+        runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: LOCAL_COMMAND_SCOPE }, context.signal))),
       settle: threads.settle.handler(({ input: { params } }) =>
         runtimeResponse(() => host.settle(params.threadId))),
       unsettle: threads.unsettle.handler(({ input: { params } }) =>

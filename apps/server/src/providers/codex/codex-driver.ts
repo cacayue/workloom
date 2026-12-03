@@ -1,3 +1,4 @@
+import { CODEX_REASONING_OPTION_ID } from "@workloom/contracts";
 import type { CodexSettings, CustomModelSetting, IsoDateTime, ProviderOptionDescriptor, ProviderDriverKind, ProviderInstanceId, ServerProvider, ServerProviderAuth, ServerProviderModel, ServerProviderState, ServerProviderUsageLimits, ServerProviderUsageWindow } from "@workloom/contracts";
 import { defaultProviderContinuationIdentity, ProviderDriverError,type ManagedServerProvider,type ProviderDriver,type ProviderDriverCreateInput,type ProviderHost,type ProviderInstance,type ProviderUsageLimitsReport,type ResolvedProviderInstanceEnvironment } from "@workloom/provider-core";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -342,7 +343,7 @@ function mapCodexModel(model: typeof probeModelSchema.Type): ServerProviderModel
     const defaultEffort = model.defaultReasoningEffort;
     const optionDescriptors: ProviderOptionDescriptor[] = [];
     if (efforts.length) optionDescriptors.push({
-        id: "reasoningEffort",
+        id: CODEX_REASONING_OPTION_ID,
         label: "Reasoning",
         type: "select",
         role: "reasoning",

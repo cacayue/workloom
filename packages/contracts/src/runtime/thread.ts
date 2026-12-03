@@ -1,6 +1,5 @@
 import { queueStateSchema, queuePauseReasonSchema } from "./thread-input.ts";
 import { z } from "zod";
-import type { DeepReadonly } from "../shared/primitives.ts";
 
 export type ThreadId = string;
 
@@ -25,5 +24,3 @@ export const threadSchema = z.union([
   z.object({ ...threadFields, projectId: z.null(), worktreeId: z.null() }),
   z.object({ ...threadFields, projectId: z.string(), worktreeId: z.string().nullable() }),
 ]);
-
-export type Thread = DeepReadonly<z.infer<typeof threadSchema>>;

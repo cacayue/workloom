@@ -4,7 +4,7 @@ import type { DeepReadonly } from "./primitives.ts";
 
 const healthStatusResponseSchema = z.object({ status: z.string() });
 
-export type HealthStatusResponse = DeepReadonly<z.infer<typeof healthStatusResponseSchema>>;
+type HealthStatusResponse = DeepReadonly<z.infer<typeof healthStatusResponseSchema>>;
 
 export const healthContract: ContractProcedure<
   Schema<unknown, unknown>,

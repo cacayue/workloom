@@ -1,7 +1,7 @@
 import { putView } from "./thread-store";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -41,13 +41,13 @@ export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
     onRehydrateStorage: () => state => {
       if (state) state.optionsByModel ??= {};
-      if (state && !state.lastRuntimeMode) state.lastRuntimeMode = "auto";
+      if (state && !state.lastRuntimeMode) state.lastRuntimeMode = DEFAULT_DRAFT_RUNTIME_MODE;
       // Reload cannot know whether an in-flight request committed. Keep the frozen payload.
       for (const draft of Object.values(state?.drafts ?? {})) {
         if (draft.phase === "promoting") draft.phase = "editing";

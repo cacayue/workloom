@@ -1,3 +1,4 @@
+import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { canSteerPrompt } from "./send-eligibility.ts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
@@ -97,7 +98,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (!head) break;
           const prepared = yield* Effect.result(Effect.tryPromise({
             try: async () => {
-              const checked = await prepare({ scope: "local", commandId: head.id, threadId: head.threadId, prompt: head.prompt,
+              const checked = await prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
                 ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, workspaceStore.readBinding(head.threadId));
               if (executor.listPendingRequests(head.threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
               return checked;
@@ -140,7 +141,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
     async function authorizeMutation(threadId: ThreadId) {
       requireOpen();
-      await authorizeThreadAccess("local", threadId);
+      await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, threadId);
       requireOpen();
     }
     return {

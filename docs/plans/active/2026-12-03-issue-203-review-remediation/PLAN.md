@@ -55,7 +55,7 @@ updated_at: 2026-12-03
    - 修复 `workloom-router.mts` 干净 `milestone/*` 误走 `DIRECT_FIX` 及 `bench()` 掩盖问题。
    - 统一 `check-repo-conventions.mts` / `storyboard-governance.mts` POSIX 路径与新版 `ROADMAP.md` 解析；补齐 `catalogDeps`、`ImportTypeNode`/`require`、配置文件纳管、`sync-progress.mts` 死分支、`check-refactor-metrics` 异常清理、`workloom-router` 锁回收、`ui-inspect` `realpath` 与 Windows `pnpm` shim 兼容。
    - 验收：`pnpm run check && pnpm test`，并验证洁净工作区 `delivery push` 能真实校验 `base..HEAD` 差量。
-2. **Slice 2 · Shared 共享契约收口与 SSOT 底座**（状态：`pending`）
+2. **Slice 2 · Shared 共享契约收口与 SSOT 底座**（状态：`done`）
    - 重构 `packages/contracts/src/runtime/thread-contract.ts` `queueActionSchema`（`edit`）为显式 `.exactOptional()` 定义，省略 `selection` / `policy` 保留原值。
    - 补齐 `runs` / `threadInputs` / `threads` / `attempts` / `scope` / 错误码常量导出与 `DeepReadonly` 推导，并同步 `apps/desktop/src/features/thread/thread-failure.ts` 中的 `Runtime:QueueConflict`、`Runtime:SteerUnavailable`。
    - 消除 `ThreadInput`、`PendingRequest` / `RespondRuntimeRequestBody` 双份定义；统一推理选项 ID 与默认权限常量；清理 `contracts` 与 `provider-core` 孤立无消费导出。

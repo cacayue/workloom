@@ -1,4 +1,4 @@
-import { deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
+import { LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
   type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { useThreadStore } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
@@ -203,7 +203,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       if (fault === "commandConflict") return json(schema, { kind: "commandConflict" });
       const threadId = launch ? body.threadId : decodeURIComponent(path.split("/")[3]!);
       const thread = { ...row, ...body.binding, id: threadId, title: deriveThreadTitle(body.prompt), activeRun: busy };
-      const receipt = { scope: "local", commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: "run-2", acceptedAt: at };
+      const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         if (launch && !rows.some(r => r.id === threadId)) rows.unshift(thread);
         sources.get("threads")?.send({ type: "thread.upserted", thread });

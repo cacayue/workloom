@@ -1,3 +1,4 @@
+import { CODEX_REASONING_OPTION_ID } from "@workloom/contracts";
 import type { Attempt, FirstExecutionContext, PendingRequest, ServerProvider, ThreadSummary } from "@workloom/contracts";
 
 export const storyOption = "实付金额";
@@ -12,7 +13,7 @@ export const provider: ServerProvider = {
   instanceId: "codex", displayName: "Codex", driver: "codex", enabled: true, installed: true, version: "1.0",
   status: "ready", auth: { status: "authenticated" }, checkedAt: at, skills: [], slashCommands: [], supportedRuntimeModes: ["read-only", "approval-required", "auto"],
   models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, isDefault: true, capabilities: { optionDescriptors: [
-    { type: "select", role: "reasoning", id: "effort", label: "推理强度", options: [{ id: "medium", label: "中", isDefault: true }, { id: "high", label: "高" }] },
+    { type: "select", role: "reasoning", id: CODEX_REASONING_OPTION_ID, label: "推理强度", options: [{ id: "medium", label: "中", isDefault: true }, { id: "high", label: "高" }] },
   ] } }],
 };
 export const binding = { instanceId: "codex", providerThreadId: "review" };

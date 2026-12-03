@@ -12,7 +12,7 @@ import type {
   ProviderTurnId,
   ProviderUserInputAnswers,
   RuntimeMode,
-  RuntimeRequest,
+  PendingRequest,
   RuntimeRequestId,
 } from "@workloom/contracts";
 import {
@@ -158,7 +158,7 @@ interface PendingServerRequest {
   readonly method: SupportedServerRequestMethod;
   readonly providerThreadId: ProviderThreadId;
   readonly providerTurnId: ProviderTurnId;
-  readonly request: RuntimeRequest & { readonly status: "pending" };
+  readonly request: PendingRequest;
   readonly turnRef?: ProviderTurnRef;
 }
 
@@ -439,7 +439,7 @@ function reasoningText(parts: ReasoningParts) {
 function mapThreadSnapshot(
   input: ProviderReadThreadSnapshotInput,
   thread: ClientRequestResponsesByMethod["thread/read"]["thread"],
-  pendingRequests: readonly (RuntimeRequest & { readonly status: "pending" })[],
+  pendingRequests: readonly PendingRequest[],
 ): ProviderThreadSnapshot {
   const reasonings: ProviderSessionReasoning[] = [];
   const messages: Array<ProviderSessionMessage> = [];
@@ -771,7 +771,7 @@ interface RuntimeRequests {
   ) => Effect.Effect<void, ProviderSessionError>;
   readonly listForThread: (
     providerThreadId: ProviderThreadId,
-  ) => Effect.Effect<readonly (RuntimeRequest & { readonly status: "pending" })[]>;
+  ) => Effect.Effect<readonly PendingRequest[]>;
 }
 
 const makeRuntimeRequests = (options: {

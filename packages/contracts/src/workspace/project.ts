@@ -10,5 +10,4 @@ export const projectSchema = z.object({
   repositoryIdentity: z.string().nullable(),
 });
 
-export type ProjectStatus = z.infer<typeof projectSchema>["status"];
 export type Project = DeepReadonly<z.infer<typeof projectSchema>>;
