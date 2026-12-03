@@ -53,7 +53,7 @@ function withoutCommand(input: ThreadInput) {
 }
 
 export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
-  settling, onPromoted, onDraftsRemoved, projectList, providers, providersLoading, renderReconnectError }: {
+  settling, onPromoted, projectList, providers, providersLoading, renderReconnectError }: {
   lifecycleTarget: HTMLDivElement | null;
   threadId: string | undefined;
   draftId: string | undefined;
@@ -66,7 +66,6 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   settling: boolean;
   projectList: UseQueryResult<readonly Project[]>;
   onPromoted: (draftId: string, thread: ThreadSummary) => void;
-  onDraftsRemoved: (ids: readonly string[]) => void;
   providers: readonly ServerProvider[];
   providersLoading: boolean;
   renderReconnectError?: (error: unknown) => ReactNode;

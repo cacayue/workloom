@@ -1,8 +1,8 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { threadIndexStreamEventSchema, DEFAULT_THREAD_TITLE, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
+import { threadIndexStreamEventSchema, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
-import { reconcilePromotedDrafts } from "./draft-store";
+import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
 export interface ThreadContext {
@@ -72,9 +72,25 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     onPromoted(draftId, thread);
   }, [onPromoted, recordThread]);
 
+  const drafts = useDraftStore(state => state.drafts);
+  const reclaimKeys = listedThreads
+    ? Object.values(drafts)
+      .filter(draft => draft.pending && draft.phase === "editing" && listedThreads.some(row => row.id === draft.reservedThreadId))
+      .map(draft => `${draft.id}:${draft.pending!.commandId}`)
+      .sort()
+      .join(",")
+    : "";
+  const lastImmediateReclaim = useRef("");
   useEffect(() => {
-    if (listedThreads) reconcilePromotedDrafts(listedThreads, recordPromotion);
-  }, [listedThreads, recordPromotion]);
+    if (!listedThreads || !reclaimKeys) return;
+    if (lastImmediateReclaim.current !== reclaimKeys) {
+      lastImmediateReclaim.current = reclaimKeys;
+      reconcilePromotedDrafts(listedThreads, recordPromotion);
+      return;
+    }
+    const timer = setTimeout(() => reconcilePromotedDrafts(listedThreads, recordPromotion), 3000);
+    return () => clearTimeout(timer);
+  }, [listedThreads, reclaimKeys, recordPromotion]);
 
   async function changeLifecycle(id: string, action: "settle" | "unsettle") {
     const pending = pendingLifecycle.current;

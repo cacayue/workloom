@@ -69,7 +69,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   let attemptStep = 0;
   const rows: ThreadSummary[] = scene === "draft" ? [] : [{ ...row, activeRun: activeId ? busy : null },
     { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
-    { ...row, id: "worker", title: "排查重复记账", activeRun: busy }, { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
+    { ...row, id: "worker", title: "排查重复记账", createdAt: "2026-11-29T08:00:00Z", updatedAt: "2026-11-29T08:00:00Z", activeRun: busy },
+    { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
   function live(threadId: string): ThreadLiveSnapshot {
     return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: at, phase: pending.length ? "waiting_request" : "responding",
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],

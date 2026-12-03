@@ -34,7 +34,7 @@ export { canSteerPrompt, isMaintenanceCommand } from "./runtime/index.ts";
 export type * from "./runtime/attempt.ts";
 export type * from "./runtime/first-execution-context.ts";
 export type * from "./runtime/run.ts";
-export { type DeliveryMode, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS } from "./runtime/thread-input.ts";
+export { type ContinuationMeta, type DeliveryMode, type InputSourceKind, type QueuePauseReason, type QueueState, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS } from "./runtime/thread-input.ts";
 export { RUN_STATUSES } from "./runtime/run.ts";
 export { ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES } from "./runtime/attempt.ts";
 export type * from "./runtime/runtime-request.ts";

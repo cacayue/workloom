@@ -159,6 +159,7 @@ export type ThreadHistoryMessage = DeepReadonly<z.infer<typeof threadHistoryMess
 export type ThreadHistoryEntry = DeepReadonly<z.infer<typeof threadHistoryEntrySchema>>;
 export type ThreadSnapshotWithHistory = DeepReadonly<z.infer<typeof threadSnapshotWithHistorySchema>>;
 export type ThreadChange = DeepReadonly<z.infer<typeof threadChangeSchema>>;
+export type ThreadChangeEntry = DeepReadonly<z.infer<typeof threadChangeEntrySchema>>;
 export type ThreadChangesPage = DeepReadonly<z.infer<typeof threadChangesPageSchema>>;
 
 export const streamChangeEntrySchema = threadChangeEntrySchema.extend({

@@ -73,6 +73,6 @@ updated_at: 2026-12-03
 
 ## 验收与坐标
 
-- **基线坐标**：原基线 `4231aeb8`，按计划 rebase 至最新 `origin/milestone/m1.4`（含 `#199`、`#207`、`#208`）；分支 `chore/issue-203-review-remediation`。
+- **基线坐标**：已从 `4231aeb8` rebase 至 `origin/milestone/m1.4` @ `de790b1d`（含 `#199`、`#207`、`#208`）；分支 `chore/issue-203-review-remediation`。
 - **索引备注**：因 `scripts/flow-context.mts:48` 禁止切片分支暂存 `docs/plans/README.md`，本计划入口登记将在合入 `milestone/m1.4` 时随 `pnpm run plan:archive` 一并同步。
-- **提交记录**：`9ec85369`（Plan）→ `3fa728ad`（Slice 1）→ `7da04c42`（Slice 2）→ `a6a7af88`（Slice 3）→ `030727f3`（Slice 4A）→ `78eb9159`（Slice 5 非 UI）。
+- **提交记录**：`d53c3045`（Plan）→ `598685f3`（Slice 1）→ `5a9ca80d`（Slice 2）→ `12534c10`（Slice 3）→ `10a6fbc4`（Slice 4A）→ `1b58e422`（Slice 5 非 UI）→ `e15d0913`（Plan 交接调整）→ 本次集成对齐提交。

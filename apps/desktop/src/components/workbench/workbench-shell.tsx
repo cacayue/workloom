@@ -298,7 +298,7 @@ export function WorkbenchShell() {
                   initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
                   onSettle={handleSettle} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
-                  onPromoted={index.recordPromotion} onDraftsRemoved={removeDraftTabs} projectList={index.projectList}
+                  onPromoted={index.recordPromotion} projectList={index.projectList}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending}
                   renderReconnectError={error => <DiagnosticError error={error} action="reconnect" />} />}
           </main>
