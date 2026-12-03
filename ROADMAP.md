@@ -1,7 +1,7 @@
 ---
 type: roadmap
 milestone: M1.4
-updated_at: 2026-12-02
+updated_at: 2026-12-03
 ---
 
 # Workloom 全局路线图（领域 × 体验里程碑）
@@ -17,7 +17,7 @@ updated_at: 2026-12-02
 | [M1.1 · 用 Codex 完成可恢复对话](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 3 / 3 | 0 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | 项目绑定、取消与设计稿工作台重构留 M1.2；插件配置面板、多人实时协作与画布 |
 | [M1.2 · 工作台对话体验与项目 Worktree 隔离](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 4 / 4 | 0 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | 工具时间线留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
 | [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 8 / 10 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
-| [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Current (Now) | 0 / 8 | 7 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入；不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题） |
+| [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Current (Now) | 0 / 8 | 6 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（文件芯片、本轮更改文件 +N/-N 折叠卡、轮次进度轨）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M2+）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入；不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题） |
 | [M1.5 · Pi 多驱动、往返切换与终态证据内核](docs/architecture/README.md#分阶段交付路线图m1m4) | Next | 0 / 3 | 3 | 同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果 | 插件装配留 M3 |
 | [M2.1 · 领域知识库与在线召回底座](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | Forward Looking | 0 / 2 | 1 | 点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 knowledge-index.db（FTS5 中文全文、显式术语别名锚点、反链与文件监听刷新）与 0 Token 最小载荷召回，建立 20–30 题真实检索基线 | 人类决定持久化、在线 Lint、对账与回滚留 M2.2；画像与图谱留 M2.3；可控离线整理（Dream）留 M2.4；不做知识文档富文本往返 |
 | [M2.2 · 在线记忆维护、对账与安全回滚](docs/architecture/07-knowledge-memory.md#先筛选上下文再调用-agent) | Forward Looking | 0 / 2 | 2 | 普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原生原话，并在普通 Thread 与知识库复用规则 Diff 与安全 Git 原生回滚 | 画像与图谱偏差视图留 M2.3；可控离线整理（Dream）留 M2.4；不引入文档保存审批状态机 |
@@ -34,7 +34,7 @@ updated_at: 2026-12-02
 #### M1.4 · 对话底座重构与完整交互闭环
 
 - **[底座] 输入信箱、统一续跑与因果时间线** · Agent 运行与多驱动 · Beta · 🔵 待验收 — 清理旧测试 DB，拆分待发输入信箱（thread_inputs）与单车道 Run（含 queue_state 挂起与出队二次校验），统一 continuation 续跑原语并升级因果时间线账本。 [#189](https://github.com/cacayue/workloom/issues/189) [#191](https://github.com/cacayue/workloom/issues/191) [#192](https://github.com/cacayue/workloom/issues/192) [#193](https://github.com/cacayue/workloom/issues/193) [#194](https://github.com/cacayue/workloom/issues/194)
-- **[底座] 单通道增量同步与前端归约层** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer、发送后乐观用户消息即时上屏与终态尾帧平滑交接消除闪屏。
+- **[底座] 单通道增量同步与前端归约层** · Agent 运行与多驱动 · Beta · 🔵 待验收 — 合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer、发送后乐观用户消息即时上屏与终态尾帧平滑交接消除闪屏。 [#199](https://github.com/cacayue/workloom/issues/199) [#200](https://github.com/cacayue/workloom/issues/200) [#201](https://github.com/cacayue/workloom/issues/201) [#202](https://github.com/cacayue/workloom/issues/202)
 - **[底座] 图片与文本附件及消息图片渲染** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 两阶段上传图片或文本后随消息发送（支持预览条与未绑定回收），放开消息流受控白名单图片渲染。
 - **[功能] 文件与指令胶囊** · 统一对话与工作台 · Experimental · 🟠 待拆票 — Tiptap 富输入支持 @文件 引用、/ 斜杠命令（明确 /clear 等本地命令分流），并将大段粘贴转为文本附件。
 - **[功能] 6 态主按钮、队列流控与一键续跑** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 单状态机主按钮（含停止落地 500ms 防误触与 ▶ 一键续跑/放行队列）；运行中支持 Steer 与待发队列（编辑、重排、取消、提升），按 Stop 挂起队列不偷跑。

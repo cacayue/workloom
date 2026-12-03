@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#199 M1.4 单通道增量同步与前端归约层](archive/2026-12-03-issue-199-single-stream-sync/PLAN.md)
 - [#189 M1.4 输入信箱、统一续跑原语与因果时间线底座](archive/2026-12-02-issue-189-inbox-continuation-kernel/PLAN.md)
 - [#186 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒](archive/2026-12-02-issue-186-aegis-governance-integration/PLAN.md)
 - [#181 可选的 Host 重启后自动续跑（对标 T3 RestartContinuation）](archive/2026-12-02-issue-181-restart-continuation/PLAN.md)

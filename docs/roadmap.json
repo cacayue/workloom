@@ -431,10 +431,15 @@
       "track": "foundation",
       "title": "单通道增量同步与前端归约层",
       "archRef": "docs/architecture/02-runtime-and-providers.md#执行与恢复契约",
-      "issues": [],
+      "issues": [
+        199,
+        200,
+        201,
+        202
+      ],
       "lane": "L1",
       "summary": "合并线程热流与低频状态变更，取消 1s/4s 多路轮询与无效全量历史重读；前端统一纯函数 Reducer、发送后乐观用户消息即时上屏与终态尾帧平滑交接消除闪屏。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m1.4-tiptap-composer",
