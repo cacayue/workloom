@@ -1,0 +1,29 @@
+# hermes-agent
+
+Nous Research 开源自进化智能体，支持轨迹压缩与技能迭代。
+
+- 上游：https://github.com/NousResearch/hermes-agent
+- 参考提交：`fe1a9214e75b161928833c87f5582286c504837d`
+- 采集日期：2026-12-03
+- 本地源码：`Reference/agent-runtimes/hermes-agent/`
+- README 来源：`README.md`；本地修改：无。
+- 快照：[上游 README](upstream-README.md)。
+- 原文：[README.md](https://github.com/NousResearch/hermes-agent/blob/fe1a9214e75b161928833c87f5582286c504837d/README.md)。
+- 许可：[LICENSE](upstream-LICENSE)
+
+## 使用方式
+
+1. 阅读快照，确认能力与限制。
+2. 按研究目标阅读本地源码，不自动执行其脚本。
+3. 进入源码前读取项目自身规则。
+
+## 恢复本地源码
+
+```bash
+git clone -- https://github.com/NousResearch/hermes-agent.git "Reference/agent-runtimes/hermes-agent"
+git -C "Reference/agent-runtimes/hermes-agent" checkout --detach fe1a9214e75b161928833c87f5582286c504837d
+```
+
+恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。
+本地修改不由提交号恢复；如需复现改动，另行保全原工作区。
+阅读入口不证明项目已安装、可运行或已被本项目采用。
