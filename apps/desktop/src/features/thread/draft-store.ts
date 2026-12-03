@@ -27,6 +27,8 @@ export interface ThreadInput {
 }
 
 interface DraftState {
+  followUpBehavior: "steer" | "queue";
+  edits: Record<string, { inputId: string; prompt: string; originalPrompt: string } | undefined>;
   optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
@@ -39,7 +41,7 @@ export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ optionsByModel: {}, lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
@@ -217,4 +219,12 @@ export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromot
     reconciledCommands.add(pending.commandId);
     void promoteDraft(draft.id, onPromoted);
   }
+}
+
+export function setQueueEdit(id: string, edit?: DraftState["edits"][string]) {
+  setState(state => ({ edits: { ...state.edits, [id]: edit } }));
+}
+
+export function toggleFollowUp() {
+  setState(state => ({ followUpBehavior: state.followUpBehavior === "steer" ? "queue" : "steer" }));
 }

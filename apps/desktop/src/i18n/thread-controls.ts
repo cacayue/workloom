@@ -1,5 +1,11 @@
 export const threadControls = {
   "zh-Hans": {
+    "followUpDefault": "默认：{{mode}}",
+    "editRecovered": "队列项已开始处理，修改已转入线程草稿。",
+    "queueChanged": "该消息已开始处理。",
+    "resumeUnavailable": "当前无法继续执行。",
+    "editOccupied": "原草稿已保留。请复制修改后按 Esc 返回。",
+
     "runtimeRead": "只读",
     "runtimeReadHint": "可以查看工作区，不允许写入。",
     "runtimeAsk": "每次询问",
@@ -100,6 +106,12 @@ export const threadControls = {
     "extraChanges_other": "+{{count}} 项"
   },
   "en": {
+    "followUpDefault": "Default: {{mode}}",
+    "editRecovered": "Queue item changed. Your edits are now in the thread draft.",
+    "queueChanged": "This item is already being processed.",
+    "resumeUnavailable": "Cannot resume this thread now.",
+    "editOccupied": "Your thread draft is preserved. Copy these edits before pressing Esc.",
+
     "runtimeRead": "Read only",
     "runtimeReadHint": "Can view the workspace but cannot make changes.",
     "runtimeAsk": "Ask every time",

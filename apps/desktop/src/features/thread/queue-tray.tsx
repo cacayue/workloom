@@ -24,6 +24,7 @@ import { cn } from "@/lib/cn";
 export interface QueueTrayItem {
   readonly id: string;
   readonly prompt: string;
+  readonly steerDisabledReason?: string;
   readonly sourceKind: InputSourceKind;
   readonly continuation?: ContinuationMeta | null;
   readonly position?: number;
@@ -311,8 +312,8 @@ export function QueueTray({
                 <div className="flex shrink-0 items-center gap-0.5">
                   <ActionIconButton
                     label={t("queueSendNow")}
-                    tooltip={steerTooltip}
-                    disabled={busy || !canSteer}
+                    tooltip={item.steerDisabledReason ?? steerTooltip}
+                    disabled={busy || !canSteer || !!item.steerDisabledReason}
                     onClick={() => onPromoteToSteer?.(item.id)}
                   >
                     <ArrowUp aria-hidden="true" />
@@ -320,7 +321,7 @@ export function QueueTray({
                   <ActionIconButton
                     label={t("queueEdit")}
                     tooltip={t("queueEdit")}
-                    disabled={busy}
+                    disabled={busy || !!editingInputId}
                     onClick={() => onEdit?.(item.id)}
                   >
                     <Pencil aria-hidden="true" />

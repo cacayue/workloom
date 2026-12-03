@@ -332,6 +332,15 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
           </Collapsible.Panel>
         </Collapsible.Root>);
       }
+      // Provider history can arrive after the Host confirms a steer. Match each echo only once.
+      const userEchoes = messages.filter(message => message.role === "user").slice(1).map(message => message.text);
+      const confirmedSteers = snapshot.inputs?.filter(input => {
+        if (input.deliveryMode !== "steer" || input.status !== "dispatched" || input.targetRunId !== run.id) return false;
+        const echo = userEchoes.indexOf(input.prompt);
+        if (echo < 0) return true;
+        userEchoes.splice(echo, 1);
+        return false;
+      });
       return <Fragment key={run.id}>
         <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
         {sourceRunId !== undefined && <Collapsible.Root>
@@ -348,6 +357,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         {sourceRunId === undefined && pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
         {content}
+        {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} />)}
       </Fragment>;
     })}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}

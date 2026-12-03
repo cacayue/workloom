@@ -3,11 +3,12 @@ import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import {
-  ArrowUp, Check, ChevronDown, ChevronUp, Folder, GitBranch, LoaderCircle, Paperclip, Shield, Square, Terminal,
+  Check, ChevronDown, ChevronUp, Folder, GitBranch, Paperclip, Shield, Terminal,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
-import { restoreModelOptions } from "./draft-store";
+import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
+import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-store";
 import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -164,7 +165,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
 }
 
 export function UnifiedComposer({ thread, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, canSend, contextDisabled, sending, inputLocked, runState, stopping, onCancel, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, inputRef }: {
+  prompt, onPrompt, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, inputRef }: {
   thread: ThreadBinding | undefined;
   projects: readonly Project[];
   project: Project | undefined;
@@ -178,14 +179,13 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   onSelection: (selection: ModelSelection) => void;
   prompt: string;
   onPrompt: (prompt: string) => void;
-  canSend: boolean;
+  action: (invert: boolean) => ComposerPrimaryActionProps;
+  tray: ReactNode;
   contextDisabled: boolean;
   sending: boolean;
   inputLocked: boolean;
-  runState: "queued" | "running" | undefined;
-  stopping: boolean;
-  onCancel: () => void;
-  onSubmit: () => void;
+  onEscape: () => void;
+  onSubmit: (invert: boolean) => void;
   message: ReactNode;
   worktreeIssue: string;
   mode: RuntimeMode;
@@ -198,10 +198,20 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
   const [policyOpen, setPolicyOpen] = useState(false);
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (canSend) onSubmit();
-  }
+  const preference = useDraftStore(state => state.followUpBehavior);
+  const [invert, setInvert] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => setInvert(e.ctrlKey || e.metaKey);
+    const reset = () => setInvert(false);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", reset);
+    };
+  }, []);
 
   return (
     <div className="mx-auto w-full max-w-[760px]">
@@ -209,14 +219,16 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
         ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
-      <form aria-label={t("composer")} onSubmit={submit}
+      {tray}
+      <form aria-label={t("composer")} onSubmit={e => { e.preventDefault(); onSubmit(invert); }}
         className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors">
         <textarea data-i18n-preserve id="message-input" ref={inputRef} aria-label={t("message")} placeholder={project ? t("projectPrompt") : t("generalPrompt")} rows={1} value={prompt} readOnly={sending || inputLocked}
           onChange={event => onPrompt(event.target.value)}
           onKeyDown={event => {
+            if (event.key === "Escape") onEscape();
             if (event.key !== "Enter" || event.shiftKey || event.altKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             event.preventDefault();
-            if (!event.repeat) event.currentTarget.form?.requestSubmit();
+            if (!event.repeat) onSubmit(event.ctrlKey || event.metaKey);
           }}
           className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-7 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
         />
@@ -227,18 +239,8 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
           </span>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <ModelPicker providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
-            {runState ? (
-              <Button type="button" variant="ink" size="icon" disabled={stopping || runState === "queued"}
-                className="size-7 rounded-full [&_svg]:size-3.5" aria-label={stopping ? t("stopping") : runState === "queued" ? t("queued") : t("stopRun")}
-                onClick={onCancel}>
-                {stopping || runState === "queued" ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Square className="fill-current" aria-hidden="true" />}
-              </Button>
-            ) : (
-              <Button type="submit" variant={canSend ? "ink" : "ghost"} size="icon" aria-label={t("send")} title={t("sendEnter")}
-                className={cn("size-7 rounded-full [&_svg]:size-4", !canSend && "bg-elevated")} disabled={!canSend}>
-                {sending ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
-              </Button>
-            )}
+            <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button>
+            <ComposerPrimaryAction {...action(invert)} type="button" onAction={onSubmit} />
           </div>
         </div>
       </form>

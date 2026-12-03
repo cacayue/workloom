@@ -41,7 +41,7 @@ export interface ComposerPrimaryActionProps {
   /** Explicit button type; defaults to `submit` for form-submission modes and `button` otherwise. */
   type?: "button" | "submit" | undefined;
   /** Click handler for non-submit modes or standalone controlled usage. */
-  onAction?: (() => void) | undefined;
+  onAction?: ((inverted: boolean) => void) | undefined;
   className?: string | undefined;
 }
 
@@ -164,7 +164,7 @@ export function ComposerPrimaryAction({
       disabled={disabled}
       aria-label={meta.label}
       data-action-mode={mode}
-      onClick={resolvedType === "button" ? onAction : undefined}
+      onClick={resolvedType === "button" ? event => onAction?.(event.ctrlKey || event.metaKey) : undefined}
       className={cn(
         "size-7 rounded-full",
         (mode === "blocked" || mode === "stop_cooldown") && "bg-elevated text-muted",

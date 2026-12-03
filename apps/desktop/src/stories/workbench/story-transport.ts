@@ -1,5 +1,5 @@
 import { deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
-  type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+  type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { useThreadStore } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
@@ -65,6 +65,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };
   }
 
+  const inputs: ThreadInput[] = [];
   const cursors = new Map<string, number>();
   const sources = new Map<string, FixtureSource>();
   class FixtureSource extends EventTarget {
@@ -88,6 +89,12 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       this.send({ type: "live.snapshot", snapshot: this.threadId === activeId ? live(this.threadId) : null });
     }
     close() { this.closed = true; } // Retain the last source so a story can deliver a queued late frame.
+  }
+  function publishInput(input: ThreadInput) {
+    const threadId = input.threadId;
+    const seq = (cursors.get(threadId) ?? 2) + 1;
+    cursors.set(threadId, seq);
+    sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "inputUpdated", input } } });
   }
   const faults = new Map<string, Fault>();
   if (options.fault && !sessionStorage.getItem(backupKey + ":fault")) faults.set(options.fault.path, options.fault.kind);
@@ -137,7 +144,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     });
     if ((method === "GET" && path === "/api/providers") || (method === "POST" && path === "/api/providers/refresh"))
       return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
-        { providers: options.providers ?? [{ ...provider, status: scene === "degraded" ? "warning" : "ready" }] });
+        { providers: options.providers ?? [{ ...provider, supportsSteer: true, status: scene === "degraded" ? "warning" : "ready" }] });
     if (method === "GET" && path === "/api/projects") return json(projectsContract.list["~orpc"].outputSchema, [project]);
     if (method === "GET" && path === `/api/projects/${project.id}/worktree-slots`) return json(projectsContract.listWorktreeSlots["~orpc"].outputSchema, [slot]);
     if (method === "GET" && path === "/api/threads") return json(threadsContract.list["~orpc"].outputSchema, rows);
@@ -145,6 +152,50 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     if (method === "POST" && path.endsWith("/respond")) {
       pending = []; sources.get(row.id)?.publish();
       return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
+    }
+    const threadId = decodeURIComponent(path.split("/")[3] ?? "");
+    const threadInputs = inputs.filter(item => item.threadId === threadId);
+    const queue = threadInputs.filter(item => item.status === "queued").sort((a, b) => a.position - b.position);
+    if (method === "POST" && path.includes("/inputs/")) {
+      const item = queue.find(input => input.id === decodeURIComponent(path.split("/").at(-1)!));
+      if (!item) return json(errorEnvelopeSchema, { error: { code: "Runtime:QueueConflict", message: "Not queued" } }, 409);
+      if (body.kind === "edit") item.prompt = body.prompt;
+      if (body.kind === "cancel") item.status = "cancelled";
+      if (body.kind === "promote_to_steer") { item.status = "dispatched"; item.targetRunId = busy.runId; }
+      if (body.kind === "reorder") {
+        queue.splice(queue.indexOf(item), 1);
+        queue.splice(body.position, 0, item);
+        queue.forEach((input, index) => { input.position = index; });
+      }
+      if (body.kind === "reorder") queue.forEach(publishInput);
+      else publishInput(item);
+      return json(threadsContract.queueAction["~orpc"].outputSchema, { inputId: item.id });
+    }
+    if (method === "POST" && path.endsWith("/resume")) {
+      const head = queue[0];
+      if (activeId === threadId || (!head && !failed)) return json(threadsContract.resumeThread["~orpc"].outputSchema,
+        { kind: "blocked", reason: activeId === threadId ? "busy" : "no_interrupted_run" });
+      if (head) { head.status = "dispatched"; publishInput(head); }
+      activeId = threadId; failed = false;
+      const seq = (cursors.get(threadId) ?? 2) + 1;
+      cursors.set(threadId, seq);
+      sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "runUpdated",
+        run: { id: busy.runId, inputId: head?.id ?? "input-2", threadId, status: "running", createdAt: at, startedAt: at, firstContext: context("gpt-5.4") } } } });
+      sources.get(threadId)?.send({ type: "live.snapshot", snapshot: live(threadId) });
+      return json(threadsContract.resumeThread["~orpc"].outputSchema, head ? { kind: "resumed_queue", inputId: head.id }
+        : { kind: "manual_resume", inputId: "input-2" });
+    }
+    if (method === "POST" && path.endsWith("/send") && body.deliveryMode && body.deliveryMode !== "auto") {
+      const id = crypto.randomUUID();
+      const steer = body.deliveryMode === "steer";
+      inputs.push({ id, threadId, prompt: body.prompt, deliveryMode: body.deliveryMode, createdAt: at, updatedAt: at,
+        targetRunId: steer ? busy.runId : null, position: queue.length, sourceKind: "user", continuation: null,
+        policy: body.policy ?? null, selection: body.selection ?? null, attachments: [], lastPreflightError: null,
+        status: steer ? "dispatched" : "queued" });
+      publishInput(inputs.at(-1)!);
+      return json(threadsContract.send["~orpc"].outputSchema, { kind: "accepted", receipt: {
+        scope: "local", commandId: body.commandId, threadId, inputId: id, runId: steer ? busy.runId : null, acceptedAt: at,
+      } });
     }
     if (method === "POST" && (path.endsWith("/send") || path === "/api/threads/launch")) {
       const launch = path.endsWith("/launch");
@@ -170,9 +221,9 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const running = thread.id === activeId;
       const resumed = options.restartContinuation && thread.id === row.id;
       const extended = (resumed || options.history) && thread.id === row.id;
-      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...(extended && { firstContext: context("gpt-5.4") }) };
+      const run = { inputId: "input-2", id: "run-2", threadId: thread.id, createdAt: at, startedAt: at, ...((extended || running) && { firstContext: context("gpt-5.4") }) };
       const steps = options.attempts ?? [];
-      const snapshot: ThreadSnapshotWithHistory = { thread: { ...thread, activeRun: running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,
+      const snapshot: ThreadSnapshotWithHistory = { inputs: threadInputs, thread: { ...thread, activeRun: running ? busy : thread.activeRun }, throughSeq: cursors.get(thread.id) ?? 2,
         pendingRequests: running ? pending : [], bindings: [binding], attempts: thread.id === row.id ? steps[Math.min(attemptStep++, steps.length - 1)] ?? [] : [],
         ...(resumed && { systemMarkers: [{ seq: 2, marker: { markerKind: "continuation_notice", inputId: "input-2", continuation: { kind: "restart_auto", sourceRunId: "run-1" } } }] }),
         runs: [...(extended ? [{ inputId: "input-1", id: "run-1", threadId: thread.id, ...(resumed ? { status: "cancelled" as const } : { status: "succeeded" as const, result: null }), createdAt: earlier, startedAt: earlier, finishedAt: earlier, firstContext: context(resumed ? "gpt-5.4" : "gpt-5.3") }] : []),

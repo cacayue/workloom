@@ -211,6 +211,7 @@ export const resources = {
       "codeThreadBindingChanged": "线程的项目或槽位已变更，请核对后重试。",
       "codeModelUnavailable": "所选 Provider、模型或模型选项已不可用，请重新选择。",
       "codeRunNotCancellable": "当前没有可中断的运行回合。",
+      "codeSteerUnavailable": "当前运行无法插话，可改为加入队列。",
       "codeCancelRejected": "Provider 拒绝了中断请求。",
       "codeCancelUnconfirmed": "尚不能确认中断请求是否送达。"
     }
@@ -434,6 +435,7 @@ export const resources = {
       "codeThreadBindingChanged": "The conversation's project or worktree changed. Check and try again.",
       "codeModelUnavailable": "The selected Provider, model, or model option is unavailable. Select another one.",
       "codeRunNotCancellable": "No active run can be interrupted right now.",
+      "codeSteerUnavailable": "Cannot steer this run. Add the message to the queue instead.",
       "codeCancelRejected": "The Provider rejected the stop request.",
       "codeCancelUnconfirmed": "Could not confirm whether the stop request was delivered."
     }
