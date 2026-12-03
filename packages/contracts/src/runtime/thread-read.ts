@@ -81,6 +81,11 @@ const inputState = z.object({
   id: z.string(), status: inputStatusSchema, position: sequence,
   deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
 });
+const threadInputSchema = inputState.extend({
+    threadId: z.string(), sourceKind: inputSourceKindSchema, continuation: continuationMetaSchema.nullable(),
+    createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
+    policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
+  });
 const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
@@ -91,11 +96,7 @@ const threadSnapshotSchema = z.object({
   thread: threadSummarySchema,
   // Last per-Thread sequence in this read view; zero before any changes.
   throughSeq: sequence,
-  inputs: z.array(inputState.extend({
-    threadId: z.string(), sourceKind: inputSourceKindSchema, continuation: continuationMetaSchema.nullable(),
-    createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
-    policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
-  })).exactOptional(),
+  inputs: z.array(threadInputSchema).exactOptional(),
   systemMarkers: z.array(z.object({ seq: sequence, marker })).exactOptional(),
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),
@@ -152,15 +153,15 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
   history: z.array(threadHistoryEntrySchema).nullable(),
 });
 
-const threadChangeSchema = z.discriminatedUnion("kind", [
+const sharedChanges = [
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),
-  z.object({ kind: z.literal("inputUpdated"), input: inputState }),
   z.object({ kind: z.literal("timelineItemRecorded"), runId: z.string(), item: runTimelineEntrySchema }),
   z.object({ kind: z.literal("systemMarkerRecorded"), marker }),
   z.object({ kind: z.literal("bindingUpdated"), binding: threadProviderBindingSchema }),
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),
   z.object({ kind: z.literal("attemptUpdated"), attempt: attemptSchema }),
-]);
+] as const;
+const threadChangeSchema = z.discriminatedUnion("kind", [...sharedChanges, z.object({ kind: z.literal("inputUpdated"), input: inputState })]);
 const threadChangeEntrySchema = z.object({
   threadId: z.string(),
   seq: sequence,
@@ -186,3 +187,8 @@ export type ThreadSnapshotWithHistory = DeepReadonly<z.infer<typeof threadSnapsh
 export type ThreadChange = DeepReadonly<z.infer<typeof threadChangeSchema>>;
 export type ThreadChangeEntry = DeepReadonly<z.infer<typeof threadChangeEntrySchema>>;
 export type ThreadChangesPage = DeepReadonly<z.infer<typeof threadChangesPageSchema>>;
+
+export const streamChangeEntrySchema = threadChangeEntrySchema.extend({
+  change: z.union([z.object({ kind: z.literal("inputUpdated"), input: threadInputSchema }),
+    ...sharedChanges]),
+});

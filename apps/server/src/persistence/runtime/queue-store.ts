@@ -95,6 +95,6 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       return row.prompt;
     }),
-    finishSteer: (id, ok, at) => db.update(inputs).set({ status: ok ? "dispatched" : "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run(),
+    finishSteer: (id, ok, at) => withWriteTx(db.$client, () => db.update(inputs).set({ status: ok ? "dispatched" : "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run()),
   };
 }

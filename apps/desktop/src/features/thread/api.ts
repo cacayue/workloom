@@ -6,13 +6,10 @@ function wireSelection({ instanceId, model, options }: ModelSelection) {
 }
 
 export const threads = {
-  // shortcut: Host exposes no cursor here; paginate when the HTTP contract supports it.
-  list: (signal: AbortSignal) => api.threads.list({ query: { limit: "500" } }, { signal }),
   launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
     body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true) => api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false" } }, { signal }),
-  changes: (id: string, seq: number, signal: AbortSignal) => api.threads.changes({ params: { threadId: id }, query: { afterSeq: String(seq) } }, { signal }),
   send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy) =>
     api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(policy && { policy }), selection: wireSelection(selection) } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),

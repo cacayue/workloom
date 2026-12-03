@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { threadTitle } from "./thread-index";
 import { createPortal } from "react-dom";
-import { useThreadStream } from "./use-thread-stream";
+import { optimisticMessage } from "./thread-reducer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { normalizeModelSelection, allowedRuntimeModes, type ModelSelection, type Run, type SessionNotice, type ServerProvider, type ThreadBinding, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
@@ -9,7 +9,7 @@ import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { projectsQuery, slotsQuery, threads } from "./api";
-import { useConversationRead } from "./conversation-state";
+import { useThreadStream } from "./use-thread-stream";
 import { restoreModelOptions, rememberModelOptions, draftHasUserContent, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore } from "./draft-store";
 import { ConversationStream, DraftConversation, PendingConversationMessage } from "./conversation-stream";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
@@ -46,7 +46,7 @@ function ServerConversation({ providers, notices, live, snapshot, isStopping, pe
 }
 
 export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
-  settling, onSendAccepted, onPromoted, onDraftsRemoved, providers, providersLoading, renderReconnectError }: {
+  settling, onPromoted, onDraftsRemoved, providers, providersLoading, renderReconnectError }: {
   lifecycleTarget: HTMLDivElement | null;
   threadId: string | undefined;
   draftId: string | undefined;
@@ -57,7 +57,6 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   onSettle: (id: string) => Promise<ThreadSummary | undefined>;
   onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
   settling: boolean;
-  onSendAccepted: () => void;
   onPromoted: (draftId: string, thread: ThreadSummary) => void;
   onDraftsRemoved: (ids: readonly string[]) => void;
   providers: readonly ServerProvider[];
@@ -67,8 +66,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
-  const { snapshot, error, refresh } = useConversationRead(id, active, onSnapshot);
-  const { live, notices } = useThreadStream(id, active, refresh);
+  const { snapshot, error, refresh, live, notices } = useThreadStream(id, active, onSnapshot);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
@@ -86,7 +84,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
 
   useLayoutEffect(() => {
     if (active && followsTail.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [active, snapshot, id, live]);
+  }, [active, snapshot, id, live, pending]);
 
   const serverThread = snapshot?.thread ?? initialThread;
   const thread = threadUpdate && (!serverThread || threadUpdate.updatedAt > serverThread.updatedAt) ? threadUpdate : serverThread;
@@ -183,17 +181,17 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     setFailure(null);
     followsTail.current = true;
     const commandId = draft.commandId ?? crypto.randomUUID();
-    updateThreadInput(id, draft => ({ ...draft, selection, commandId }));
+    updateThreadInput(id, draft => ({ ...draft, selection, commandId, pendingMessage: optimisticMessage(commandId, draft.prompt) }));
     try {
       const result = await threads.send(id, commandId, draft.prompt, selection, { runtimeMode: mode });
       if (result.kind === "accepted") {
-        updateThreadInput(id, draft => ({ ...draft, ...(result.receipt.runId ? { acceptedRun: result.receipt.runId } : { prompt: "" }) }));
-        onSendAccepted();
+        updateThreadInput(id, ({ pendingMessage: _pending, ...draft }) => ({ ...draft, ...(result.receipt.runId ? { acceptedRun: result.receipt.runId, pendingMessage: optimisticMessage(result.receipt.runId, draft.prompt) } : { prompt: "" }) }));
       } else {
         updateThreadInput(id, ({ selection, prompt }) => ({ prompt, ...(selection && { selection }) }));
         setFailure({ kind: "sendCommandConflict" });
       }
     } catch (error) {
+      updateThreadInput(id, ({ pendingMessage: _message, ...input }) => input);
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
         setBlockedSlot({ projectId: thread.projectId, worktreeId: thread.worktreeId });
         if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });

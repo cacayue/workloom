@@ -1,6 +1,6 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_THREAD_TITLE, type Project, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
+import { threadIndexStreamEventSchema, DEFAULT_THREAD_TITLE, type Project, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { reconcilePromotedDrafts } from "./draft-store";
 import { projectsQuery, slotsQuery, threads } from "./api";
@@ -39,7 +39,6 @@ export function threadStatus(thread?: ThreadSummary) {
   return { tone: "muted", key: thread.settledAt !== null ? "settled" : "idle", label: thread.settledAt !== null ? "已收尾" : "空闲" } as const;
 }
 
-const listKey = ["threads", "index"] as const;
 function mergeThreads(rows: readonly ThreadSummary[]) {
   const sorted = [...rows].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
   const unique = new Map<string, ThreadSummary>();
@@ -49,36 +48,40 @@ function mergeThreads(rows: readonly ThreadSummary[]) {
 
 export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSummary) => void) {
   const { t } = useTranslation("workbench");
-  const client = useQueryClient();
+  const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
+  const [error, setError] = useState<Error | null>(null);
   const [snapshots, setSnapshots] = useState<Record<string, Pick<ThreadSnapshotWithHistory, "runs">>>({});
   const pendingLifecycle = useRef(new Set<string>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycleError, setLifecycleError] = useState<{ action: "settle" | "unsettle"; error: unknown } | null>(null);
   const { data: projects = [] } = useQuery(projectsQuery());
-  const list = useQuery({
-    queryKey: listKey,
-    queryFn: ({ signal }) => threads.list(signal),
-    refetchInterval: 4000,
-  });
   const recordThread = useCallback((thread: ThreadSummary) => {
-    client.setQueryData<readonly ThreadSummary[]>(listKey, rows => mergeThreads([thread, ...(rows ?? [])]));
-  }, [client]);
+    setThreads(rows => mergeThreads([thread, ...(rows ?? []).filter(row => row.id !== thread.id)]));
+  }, []);
 
-  const refreshList = useCallback(() => {
-    void client.invalidateQueries({ queryKey: listKey });
-  }, [client]);
+  useEffect(() => {
+    const source = new EventSource("/api/threads/stream");
+    let active = true;
+    source.onerror = () => { if (active) setError(new Error("Thread index disconnected")); };
+    const receive = (frame: MessageEvent<string>) => {
+      if (!active) return;
+      const event = threadIndexStreamEventSchema.parse(JSON.parse(frame.data));
+      if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
+      if (event.type === "thread.upserted") recordThread(event.thread);
+    };
+    source.addEventListener("threads.snapshot", receive);
+    source.addEventListener("thread.upserted", receive);
+    return () => { active = false; source.close(); };
+  }, [recordThread]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
-    void client.cancelQueries({ queryKey: listKey });
     recordThread(thread);
     onPromoted(draftId, thread);
-    refreshList();
-  }, [client, onPromoted, recordThread, refreshList]);
+  }, [onPromoted, recordThread]);
 
-  const { data: listedThreads, dataUpdatedAt, isSuccess } = list;
   useEffect(() => {
-    if (isSuccess && listedThreads) reconcilePromotedDrafts(listedThreads, recordPromotion);
-  }, [dataUpdatedAt, isSuccess, listedThreads, recordPromotion]);
+    if (listedThreads) reconcilePromotedDrafts(listedThreads, recordPromotion);
+  }, [listedThreads, recordPromotion]);
 
   async function changeLifecycle(id: string, action: "settle" | "unsettle") {
     const pending = pendingLifecycle.current;
@@ -88,13 +91,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     setLifecycleError(null);
     try {
       const updated = await threads[action](id);
-      void client.cancelQueries({ queryKey: listKey });
       recordThread(updated);
-      refreshList();
       return updated;
     } catch (error) {
       setLifecycleError({ action, error });
-      refreshList();
     } finally {
       pending.delete(id);
       setSettlingIds(new Set(pending));
@@ -104,11 +104,9 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const recordSnapshot = useCallback((snapshot: ThreadSnapshotWithHistory) => {
     const { thread, runs } = snapshot;
     setSnapshots(current => ({ ...current, [thread.id]: { runs } }));
-    const latestRun = runs.findLast(run => run.firstContext?.selection.instanceId !== undefined);
-    recordThread({ ...thread, latestProvider: latestRun?.firstContext?.selection.instanceId ?? thread.latestProvider });
-  }, [recordThread]);
+  }, []);
 
-  const rows = list.data ?? [];
+  const rows = listedThreads ?? [];
   const projectsById = new Map(projects.map(project => [project.id, project]));
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
   const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
@@ -126,12 +124,11 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     recordPromotion,
     recordSnapshot,
     recordThread,
-    refreshList,
     settle: (id: string) => changeLifecycle(id, "settle"),
     unsettle: (id: string) => changeLifecycle(id, "unsettle"),
     settlingIds,
     lifecycleError,
-    loading: list.isPending,
-    error: list.error,
+    loading: !listedThreads && !error,
+    error,
   };
 }

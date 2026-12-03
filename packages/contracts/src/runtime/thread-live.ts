@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
-import { runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
+import { streamChangeEntrySchema, threadSummarySchema, runTimelineEntrySchema, pendingRequestSchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
 
 export const THREAD_LIVE_PHASES = ["preparing", "thinking", "tool", "responding", "waiting_request"] as const;
 const phase = z.enum(THREAD_LIVE_PHASES);
@@ -33,3 +33,17 @@ export const threadLiveStreamEventSchema = z.discriminatedUnion("type", [
 ]);
 export type ThreadLiveSnapshot = DeepReadonly<z.infer<typeof threadLiveSnapshotSchema>>;
 export type ThreadLiveStreamEvent = DeepReadonly<z.infer<typeof threadLiveStreamEventSchema>>;
+
+export const threadStreamEventSchema = z.discriminatedUnion("type", [
+  ...threadLiveStreamEventSchema.options,
+  z.object({ type: z.literal("sync.event"), entry: streamChangeEntrySchema }),
+  z.object({ type: z.literal("sync.ready"), throughSeq: z.int().nonnegative() }),
+  z.object({ type: z.literal("sync.resync_required"), reason: z.enum(["cursor_ahead", "replay_limit_exceeded", "input_hydration_unavailable"]) }),
+]);
+export type ThreadStreamEvent = DeepReadonly<z.infer<typeof threadStreamEventSchema>>;
+export const threadIndexStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("threads.snapshot"), threads: z.array(threadSummarySchema) }),
+  z.object({ type: z.literal("thread.upserted"), thread: threadSummarySchema }),
+  z.object({ type: z.literal("threads.heartbeat"), at: startedAt }),
+]);
+export type ThreadIndexStreamEvent = DeepReadonly<z.infer<typeof threadIndexStreamEventSchema>>;
