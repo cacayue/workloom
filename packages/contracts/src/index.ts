@@ -54,6 +54,7 @@ export type {
 export * from "./provider/usage.ts";
 export * from "./provider/provider-session.ts";
 
+export { canSteerPrompt, isMaintenanceCommand } from "./runtime/index.ts";
 export type * from "./runtime/attempt.ts";
 export type * from "./runtime/first-execution-context.ts";
 export type * from "./runtime/run.ts";

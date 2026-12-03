@@ -62,6 +62,7 @@ export const serverProviderSchema = z.object({
   runtimePolicyEnforcement: z.enum(RUNTIME_POLICY_ENFORCEMENTS).exactOptional(),
   supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)).exactOptional(),
   supportsConversationRollback: optionalFlag,
+  supportsSteer: optionalFlag,
   // Application text generation is separate from running a conversation turn.
   supportsTextGeneration: optionalFlag,
   setup: z.object({
