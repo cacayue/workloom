@@ -17,6 +17,7 @@
 | docs/lessons/ | 产品、开发、测试和发布经验 |
 | docs/handbook/ | 已采用的流程和规范 |
 | [docs/plans/](../plans/README.md) | 开发与重构实施计划 |
+| [docs/refs/](../refs/README.md) | 非规范性外部讨论与预研参考区（按专题 MECE 提炼，`raw/` 只读溯源，不作现行规范） |
 | ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |

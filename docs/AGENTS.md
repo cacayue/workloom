@@ -12,7 +12,8 @@
 | 产品与工程经验 (`lessons/`) | [目录说明](lessons/README.md) | 区分已证实原因与推断，只链接脱敏证据；升级为规范时更新目标文档，不隐式增设门禁 |
 | 开发手册 (`handbook/`) | [目录职责](handbook/repository-layout.md) · [生命周期](handbook/standards/document-lifecycle.md) · [写作规范](handbook/standards/engineering-and-writing.md#技术写作) · [交付流程](handbook/workflows/issue-driven-development.md) | 仅维护已采用规范（研究材料留 `SourceProject/`）；修改时同步检查受影响的 `AGENTS.md` 与 Skill |
 | 开发实施计划 (`plans/`) | [目录与格式](plans/README.md) | 新计划写入日期与 Issue 命名的活动目录，复用原路径修订 |
+| 外部讨论与预研参考 (`refs/`) | [目录与规范](refs/README.md) | 非现行规范，不得作实现依据或门禁；按专题与 MECE 提炼，`raw/` 只读溯源，沉淀后回填 `adopted_by` |
 
 上述合并管理的子域产生复杂独立约束时，再按需拆分局部 `AGENTS.md`。
 
-讨论默认留在对话；获授权后按[任务工作包规范](plans/README.md)选择 PLAN、options、design 或 analysis。外部源码导读归 Reference/catalog/。拍板后提炼正式正文，合入后整包归档。
+讨论默认留在对话；未立项的外部长讨论与预研导出可按[参考区规范](refs/README.md)暂存并提炼到 `docs/refs/`；获授权立项后按[任务工作包规范](plans/README.md)选择 PLAN、options、design 或 analysis。外部源码导读归 Reference/catalog/。拍板后提炼正式正文，合入后整包归档并更新对应 `refs/` 状态。
