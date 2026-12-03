@@ -1,5 +1,4 @@
 # 流 1（方案设计）与流 2（计划拆分与可视化）
-
 > 本剧本供 [workloom-guide](../SKILL.md) 按需加载。选中目标 Skill 后，**必须先读取其 `SKILL.md` 原文再执行**。
 > 使用所有 `mattpocock::*` 技能前先读 [Matt Pocock Workloom 适配](../../thinking-and-planning/mattpocock-adapter.md)。
 
@@ -34,6 +33,7 @@
 
 ### 1.3 骨架完善（类型、模块边界、数据与界面形状）
 - 涉及旧路径退役、重复归属、回退清理或持久化边界时，先运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard` 做只读分级。读卡不授予破坏性操作权限。
+- 涉及跨进程通信、异步队列或事件流、多执行器路由、重试幂等、大载荷传输或长程人工审批编排时，先运行 `pnpm guidance retrieve integration-pattern-selection`。
 - **二选一，不叠跑**：定类型与签名选 [pstack::architect](../../architecture-and-engineering/architect/SKILL.md)；分析深模块与接缝选 [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)。
 - **正交叠加（按需 0~2 个）**：
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
