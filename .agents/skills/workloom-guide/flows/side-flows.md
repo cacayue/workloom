@@ -30,7 +30,7 @@
 | **分析 `Reference/` 参考项目调用链并落档** | [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md) |
 | **图解复杂流程、架构、数据模型或对比** | [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md) |
 | **把当前上下文交接给其他 Agent 或新会话** | [development-handoff](../../delivery-operations/development-handoff/SKILL.md) |
-| **清理已合并的本地分支与过期 worktree** | [clean-branches-and-worktrees](../../delivery-operations/clean-branches-and-worktrees/SKILL.md) |
+| **盘点待提交/未关单/未归档，或清理已合并分支与 worktree** | [clean-branches-and-worktrees](../../delivery-operations/clean-branches-and-worktrees/SKILL.md) |
 | **调用 GitHub CLI（查 Issue / PR / 分页）** | [gh](../../delivery-operations/gh/SKILL.md) |
 | **写入超长 Markdown / 代码防参数截断** | [safe-file-write](../../delivery-operations/safe-file-write/SKILL.md) |
 | **去除文档或说明里的 AI 生成腔** | [humanizer-zh](../../skill-maintenance/humanizer-zh/SKILL.md) |
