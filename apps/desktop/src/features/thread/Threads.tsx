@@ -84,7 +84,6 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "projectId" | "worktreeId">>();
   const scroll = useRef<HTMLDivElement>(null);
-  const composerInput = useRef<HTMLTextAreaElement>(null);
   const followsTail = useRef(true);
   const currentTarget = id ?? draftId;
   const setFailure = (failure: ThreadFailure | null) =>
@@ -171,8 +170,8 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running";
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
   const stopping = !!running && isStopping(running);
-  const action = (invert: boolean) => composerAction({
-    runState, stopping, cooldown, prompt, preference, editing: !!edit,
+  const action = (invert: boolean, text = prompt) => composerAction({
+    runState, stopping, cooldown, prompt: text, preference, editing: !!edit,
     blocked: !!(sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
       (!localDraft?.pending && (slotInvalid || slotUnknown || !modeAllowed || !currentModel))),
     steerCompatible: steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
@@ -235,11 +234,11 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     await bind({ projectId, worktreeId });
   }
 
-  async function send(invert: boolean) {
-    const operation = action(invert).mode;
+  async function send(invert: boolean, text = prompt) {
+    const operation = action(invert, text).mode;
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt });
+    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text });
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
@@ -252,7 +251,6 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     setFailure(null);
     followsTail.current = true;
     const commandId = draft.commandId ?? crypto.randomUUID();
-    const text = draft.prompt;
     updateThreadInput(id, draft => ({ ...draft, selection, commandId, ...(!deliveryMode && { pendingMessage: optimisticMessage(commandId, text) }) }));
     try {
       const result = await threads.send(id, commandId, text, selection, { runtimeMode: mode }, deliveryMode);
@@ -347,14 +345,14 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           {localDraft ? (
             <DraftConversation projectName={project?.name} fallbackProject={fallbackProject}
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
-              onStarterPrompt={text => { setPrompt(text); composerInput.current?.focus(); }} />
+              onStarterPrompt={text => { setPrompt(text); document.getElementById("message-input")?.focus(); }} />
           ) : <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
           {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
         <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
-        <UnifiedComposer projectsRead={projectsRead} inputRef={composerInput} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+        <UnifiedComposer key={id ?? localDraft?.id} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
           onSelection={setSelection} inputLocked={!!localDraft?.pending}
@@ -371,12 +369,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
             onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
             onEdit={key => {
               const item = queued.find(i => i.id === key);
-              if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, originalPrompt: item.prompt }); composerInput.current?.focus(); }
+              if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, originalPrompt: item.prompt }); document.getElementById("message-input")?.focus(); }
             }}
             onCancelEdit={() => id && setQueueEdit(id)}
             onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
             onCancel={key => void mutate(key, { kind: "cancel" })} />} contextDisabled={contextDisabled}
-          sending={sending} onEscape={() => id && setQueueEdit(id)} onSubmit={invert => void send(invert)}
+          sending={sending} onEscape={() => id && setQueueEdit(id)} onSubmit={(invert, text) => void send(invert, text)}
           message={composerMessage || (staleEdit && draft.prompt ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
           mode={mode} supported={supported} allowed={allowed} onMode={setLastRuntimeMode} />
       </div>

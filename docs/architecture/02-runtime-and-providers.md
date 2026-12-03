@@ -158,6 +158,14 @@ Host 仅在所有必要检查有匹配当前候选的通过证据时，允许将
 
 轻量工作台复用目标、范围、设计、计划与检查方法，不继承标准流程的前置合同。标准工作台参考 [RD Harness 的阶段与交付方法](../../SourceProject/skills/rd-harness-auto.source.md)，不加载旧仓技能，也不依赖旧工程路径。
 
+### Skill 发现与多级目录对齐
+
+前端统一消费结构化的 Skill 元数据列表，后端则由各 Provider 驱动**严格对齐对应执行器的原生加载规则**，不做跨驱动“一刀切递归扫描”，避免对话框 `$` 菜单列出一批目标执行器无法识别的幽灵 Skill：
+
+1. **分驱动镜像真实目录深度**：Codex、Pi、OpenCode 等原生支持递归或协议上报的运行时直接消费其原生结果；Antigravity（Gemini）、Claude Code 等默认仅自动扫描单层 `<root>/<skill>/SKILL.md` 的运行时，驱动须忠实镜像单层边界，不私自递归伪造可用性。
+2. **多级分类目录的清单投影**：针对默认仅扫单层但仓库采用多级领域目录（如 `.agents/skills/<domain>/<skill>/SKILL.md`）的场景，支持项目级清单文件（如 Antigravity/Gemini 的 `.agents/skills.json` / `.agent/skills.json`）通过 `entries`、`inherits` 与 `include_only` / `exclude` 显式暴露所需二级目录或精选高频 Skill，既不压平仓库目录结构，也避免把全量 Skill 描述塞爆系统提示词。
+3. **流式 Frontmatter 预算保护**：文件系统扫描须设定总条目、单文件与总字节预算，读取 `SKILL.md` 时流式读至第二个 `---` Frontmatter 结束即止，不读取完整正文。
+
 ## Agent 接入采用 T3 Code 的多驱动路线
 
 Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通过 Agent Provider 接口统一处理回合启动、事件接收与停止请求，各驱动将这些操作映射到对应执行器的原生协议。ACP 是用于 Client 与 Agent 通信的接入协议，而非执行器或所有驱动的必经层。

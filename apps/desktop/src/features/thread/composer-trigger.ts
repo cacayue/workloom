@@ -1,0 +1,121 @@
+type ComposerTriggerKind = "file" | "command" | "skill";
+
+export interface ComposerTriggerMatch {
+  readonly kind: ComposerTriggerKind;
+  readonly query: string;
+  /** Document position where the trigger token (`@`, `/`, or `$`) begins. */
+  readonly from: number;
+  /** Current cursor document position. */
+  readonly to: number;
+}
+
+export interface ComposerFileCandidate {
+  readonly path: string;
+  readonly directory?: string;
+}
+
+export type ComposerFileSearchState =
+  | { readonly status: "unbound" }
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly items: readonly ComposerFileCandidate[] }
+  | { readonly status: "empty" }
+  | { readonly status: "error"; readonly message: string };
+
+export interface ComposerSlashCommand {
+  readonly id: "clear" | "model" | "compact";
+  readonly name: string;
+  readonly description: string;
+  readonly routing: "local" | "provider";
+}
+
+export interface ComposerSkillCandidate {
+  readonly name: string;
+  readonly description: string;
+  readonly scope: "project" | "user";
+  readonly path?: string;
+}
+
+export const DEFAULT_SLASH_COMMANDS: readonly ComposerSlashCommand[] = [
+  { id: "clear", name: "/clear", description: "清空当前输入草稿", routing: "local" },
+  { id: "model", name: "/model", description: "打开模型、推理强度与选项浮层", routing: "local" },
+  { id: "compact", name: "/compact", description: "压缩当前对话上下文（运行中自动入队）", routing: "provider" },
+];
+
+/**
+ * Detects an active `@` file mention, leading `/` command+skill menu, or `$` skill mention.
+ * - `/` only triggers at the start of the entire document (optional leading spaces).
+ * - `@` triggers at line start or after whitespace.
+ * - `$` triggers at line start or after whitespace when not followed by a digit (avoids `$100`).
+ */
+export function detectComposerTrigger(
+  textBeforeCursor: string,
+  cursorPos: number,
+  isAtDocumentStartLine: boolean,
+): ComposerTriggerMatch | null {
+  if (isAtDocumentStartLine) {
+    const commandMatch = /^\s*(\/[^\s]*)$/.exec(textBeforeCursor);
+    if (commandMatch?.[1]) {
+      const token = commandMatch[1];
+      return {
+        kind: "command",
+        query: token.slice(1),
+        from: cursorPos - token.length,
+        to: cursorPos,
+      };
+    }
+  }
+
+  const skillMatch = /(?:^|\s)(\$(?!\d)[^\s]*)$/.exec(textBeforeCursor);
+  if (skillMatch?.[1]) {
+    const token = skillMatch[1];
+    return {
+      kind: "skill",
+      query: token.slice(1),
+      from: cursorPos - token.length,
+      to: cursorPos,
+    };
+  }
+
+  const fileMatch = /(?:^|\s)(@[^\s]*)$/.exec(textBeforeCursor);
+  if (fileMatch?.[1]) {
+    const token = fileMatch[1];
+    return {
+      kind: "file",
+      query: token.slice(1),
+      from: cursorPos - token.length,
+      to: cursorPos,
+    };
+  }
+
+  return null;
+}
+
+export function formatFileMentionToken(filePath: string): string {
+  return /\s/.test(filePath) ? `@"${filePath}"` : `@${filePath}`;
+}
+
+export function filterSlashCommands(
+  query: string,
+  commands: readonly ComposerSlashCommand[] = DEFAULT_SLASH_COMMANDS,
+): readonly ComposerSlashCommand[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return commands;
+  return commands.filter(
+    command =>
+      command.name.slice(1).toLowerCase().includes(normalized) ||
+      command.description.toLowerCase().includes(normalized),
+  );
+}
+
+export function filterComposerSkills(
+  query: string,
+  skills: readonly ComposerSkillCandidate[],
+): readonly ComposerSkillCandidate[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return skills;
+  return skills.filter(
+    skill =>
+      skill.name.toLowerCase().includes(normalized) ||
+      skill.description.toLowerCase().includes(normalized),
+  );
+}

@@ -15,6 +15,10 @@ const procedure = oc.errors({
 const params = z.object({ projectId: z.string().min(1) });
 
 export const projectsContract = {
+  searchFiles: procedure.route({ method: "GET", path: "/api/projects/{projectId}/files" })
+    .input(z.object({ params, query: z.object({ worktreeId: z.string().min(1).exactOptional(),
+      query: z.string().exactOptional(), limit: z.string().regex(/^[1-9]\d*$/).exactOptional() }) }))
+    .output(z.object({ items: z.array(z.object({ path: z.string(), directory: z.string().exactOptional() })) })),
   list: procedure.route({ method: "GET", path: "/api/projects" }).output(z.array(projectSchema)),
   register: procedure.route({ method: "POST", path: "/api/projects" }).input(z.object({
     body: z.object({ name: z.string().regex(/\S/), workspaceRoot: z.string() }),
