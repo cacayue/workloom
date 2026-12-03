@@ -24,6 +24,8 @@ PLAN.md 的机器字段全部必填：
 
 ## 当前计划
 
+- [#206 M1.4 6 态主按钮、队列流控与一键续跑（m1.4-steer-and-queue）](active/2026-12-03-issue-206-steer-and-queue/PLAN.md)
+
 ## 已归档计划
 
 - [#199 M1.4 单通道增量同步与前端归约层](archive/2026-12-03-issue-199-single-stream-sync/PLAN.md)
