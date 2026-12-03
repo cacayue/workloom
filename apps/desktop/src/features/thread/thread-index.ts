@@ -1,8 +1,8 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { threadIndexStreamEventSchema, DEFAULT_THREAD_TITLE, type Project, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
+import { threadIndexStreamEventSchema, type Run, type ThreadSnapshotWithHistory, type ThreadSummary, type WorktreeSlotView } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
-import { reconcilePromotedDrafts } from "./draft-store";
+import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
 export interface ThreadContext {
@@ -10,33 +10,25 @@ export interface ThreadContext {
   branch: string | null;
 }
 
-export function threadTitle(thread?: ThreadSummary) {
-  return thread?.title ?? DEFAULT_THREAD_TITLE;
-}
-
-function resolveThreadContext(
+function resolveBranch(
   row: Pick<ThreadSummary, "projectId" | "worktreeId">,
-  projectsById: ReadonlyMap<string, Pick<Project, "name">>,
   slotsByProject: ReadonlyMap<string, readonly WorktreeSlotView[] | undefined>,
   runs?: readonly Run[],
-): ThreadContext {
+) {
   const firstContext = runs?.findLast(({ firstContext }) =>
     firstContext?.projectId === row.projectId && firstContext?.worktreeId === row.worktreeId)?.firstContext;
   const slot = row.projectId ? slotsByProject.get(row.projectId)?.find(slot => slot.id === row.worktreeId) : undefined;
-  return {
-    projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? "项目不可用" : "无项目",
-    branch: slot?.git ? slot.git.branch : (firstContext?.checkout?.branch ?? null),
-  };
+  return slot?.git ? slot.git.branch : (firstContext?.checkout?.branch ?? null);
 }
 
 export function threadStatus(thread?: ThreadSummary) {
-  if (!thread) return { tone: "muted", label: "状态未知", key: "unknown" } as const;
+  if (!thread) return { tone: "muted", key: "unknown" } as const;
   if (thread.activeRun) {
     return thread.activeRun.status === "running"
-      ? { tone: "sage", label: "运行中", key: "running" } as const
-      : { tone: "sage", label: "排队中", key: "queued" } as const;
+      ? { tone: "sage", key: "running" } as const
+      : { tone: "sage", key: "queued" } as const;
   }
-  return { tone: "muted", key: thread.settledAt !== null ? "settled" : "idle", label: thread.settledAt !== null ? "已收尾" : "空闲" } as const;
+  return { tone: "muted", key: thread.settledAt !== null ? "settled" : "idle" } as const;
 }
 
 function mergeThreads(rows: readonly ThreadSummary[]) {
@@ -54,7 +46,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const pendingLifecycle = useRef(new Set<string>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycleError, setLifecycleError] = useState<{ action: "settle" | "unsettle"; error: unknown } | null>(null);
-  const { data: projects = [] } = useQuery(projectsQuery());
+  const projectList = useQuery(projectsQuery());
+  const projects = projectList.data ?? [];
   const recordThread = useCallback((thread: ThreadSummary) => {
     setThreads(rows => mergeThreads([thread, ...(rows ?? []).filter(row => row.id !== thread.id)]));
   }, []);
@@ -79,9 +72,25 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     onPromoted(draftId, thread);
   }, [onPromoted, recordThread]);
 
+  const drafts = useDraftStore(state => state.drafts);
+  const reclaimKeys = listedThreads
+    ? Object.values(drafts)
+      .filter(draft => draft.pending && draft.phase === "editing" && listedThreads.some(row => row.id === draft.reservedThreadId))
+      .map(draft => `${draft.id}:${draft.pending!.commandId}`)
+      .sort()
+      .join(",")
+    : "";
+  const lastImmediateReclaim = useRef("");
   useEffect(() => {
-    if (listedThreads) reconcilePromotedDrafts(listedThreads, recordPromotion);
-  }, [listedThreads, recordPromotion]);
+    if (!listedThreads || !reclaimKeys) return;
+    if (lastImmediateReclaim.current !== reclaimKeys) {
+      lastImmediateReclaim.current = reclaimKeys;
+      reconcilePromotedDrafts(listedThreads, recordPromotion);
+      return;
+    }
+    const timer = setTimeout(() => reconcilePromotedDrafts(listedThreads, recordPromotion), 3000);
+    return () => clearTimeout(timer);
+  }, [listedThreads, reclaimKeys, recordPromotion]);
 
   async function changeLifecycle(id: string, action: "settle" | "unsettle") {
     const pending = pendingLifecycle.current;
@@ -113,14 +122,14 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
   const contexts: Record<string, ThreadContext> = {};
   for (const row of rows) {
-    const context = resolveThreadContext(row, projectsById, byProject, snapshots[row.id]?.runs);
-    contexts[row.id] = { ...context, projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? t("projectMissing") : t("noProject") };
+    const branch = resolveBranch(row, byProject, snapshots[row.id]?.runs);
+    contexts[row.id] = { branch, projectName: row.projectId ? projectsById.get(row.projectId)?.name ?? t("projectMissing") : t("noProject") };
   }
   return {
     rows,
     byId: new Map(rows.map(row => [row.id, row])),
     contexts,
-    projectsById,
+    projectList, projectsById,
     recordPromotion,
     recordSnapshot,
     recordThread,

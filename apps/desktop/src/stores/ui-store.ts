@@ -1,3 +1,4 @@
+import { themeStorageKey } from "./theme-key";
 import type { LocalePreference } from "@/i18n/locale";
 import { create } from "zustand";
 
@@ -73,7 +74,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setTheme(theme) {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
-    try { localStorage.setItem("workloom-theme", theme); } catch { /* Storage may be unavailable. */ }
+    try { localStorage.setItem(themeStorageKey, theme); } catch { /* Storage may be unavailable. */ }
     set({ theme });
   },
   toggleTheme: () => get().setTheme(get().theme === "dark" ? "light" : "dark"),

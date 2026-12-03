@@ -1,5 +1,6 @@
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputSourceKindSchema, inputStatusSchema } from "./thread-input.ts";
+import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -37,36 +38,7 @@ const threadHistoryMessageSchema = z.object({
   text: z.string(),
 });
 
-const pendingRequestFields = {
-  id: z.string(),
-  providerSessionId: z.string(),
-  providerTurnId: z.string().nullable(),
-  status: z.literal("pending"),
-};
-export const pendingRequestSchema = z.discriminatedUnion("kind", [
-  z.object({
-    ...pendingRequestFields,
-    kind: z.literal("approval"),
-    prompt: z.string(),
-    allowedDecisions: z.array(z.enum(["accept", "acceptForSession", "acceptAlways", "decline", "cancel"])),
-  }),
-  z.object({
-    ...pendingRequestFields,
-    kind: z.literal("user_input"),
-    questions: z.array(z.object({
-      id: z.string(), prompt: z.string(), header: z.string().exactOptional(),
-      options: z.array(z.object({
-        id: z.string(), label: z.string(), description: z.string().exactOptional(),
-      })).exactOptional(),
-      multiSelect: z.boolean().exactOptional(), allowCustomInput: z.boolean().exactOptional(),
-      isSecret: z.boolean().exactOptional(),
-    })),
-  }),
-]);
-
-export type PendingRequest = DeepReadonly<z.infer<typeof pendingRequestSchema>>;
-
-export const TIMELINE_ITEM_KINDS = ["reasoning", "tool_call", "request", "assistant_message"] as const;
+const TIMELINE_ITEM_KINDS = ["reasoning", "tool_call", "request", "assistant_message"] as const;
 export const runTimelineEntrySchema = z.object({
   seq: sequence, kind: z.enum(TIMELINE_ITEM_KINDS), refId: z.string(), startedAt: timestamp,
   finishedAt: timestamp.exactOptional(),
@@ -82,10 +54,12 @@ const inputState = z.object({
   deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
 });
 const threadInputSchema = inputState.extend({
-    threadId: z.string(), sourceKind: inputSourceKindSchema, continuation: continuationMetaSchema.nullable(),
-    createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
-    policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
-  });
+  threadId: z.string(), sourceKind: inputSourceKindSchema, continuation: continuationMetaSchema.nullable(),
+  createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
+  policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
+});
+export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
+
 const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
@@ -104,9 +78,9 @@ const threadSnapshotSchema = z.object({
   attempts: z.array(attemptSchema),
 });
 
-export const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
+const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
 export type ToolActionKind = typeof TOOL_ACTION_KINDS[number];
-export const toolCallDetailSchema = z.object({
+const toolCallDetailSchema = z.object({
   command: z.string().exactOptional(), output: z.string().exactOptional(), exitCode: z.int().exactOptional(),
   diff: z.string().exactOptional(), additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
   inputSummary: z.string().exactOptional(),
@@ -161,7 +135,7 @@ const sharedChanges = [
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),
   z.object({ kind: z.literal("attemptUpdated"), attempt: attemptSchema }),
 ] as const;
-const threadChangeSchema = z.discriminatedUnion("kind", [...sharedChanges, z.object({ kind: z.literal("inputUpdated"), input: inputState })]);
+export const threadChangeSchema = z.discriminatedUnion("kind", [...sharedChanges, z.object({ kind: z.literal("inputUpdated"), input: inputState })]);
 const threadChangeEntrySchema = z.object({
   threadId: z.string(),
   seq: sequence,

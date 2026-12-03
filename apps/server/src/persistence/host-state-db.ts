@@ -7,7 +7,7 @@ import { openSqliteDatabaseScoped, type SqliteDb } from "./sqlite.ts";
 
 export class HostStateDb extends Context.Service<HostStateDb, SqliteDb>()("HostStateDb") {}
 const defaultFolder = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../../drizzle/" : "../drizzle/", import.meta.url));
-export const HOST_STATE_BASELINE_USER_VERSION = 2;
+export const HOST_STATE_BASELINE_USER_VERSION = 3;
 
 /**
  * Archive pre-baseline test databases before Drizzle opens and recreates the clean M1.4 baseline.
@@ -16,7 +16,7 @@ export const HOST_STATE_BASELINE_USER_VERSION = 2;
  * and any `-wal` / `-shm` sidecars.
  *
  * Boundaries:
- * - `:memory:`, non-existent files, empty databases, and databases already at `HOST_STATE_BASELINE_USER_VERSION`
+ * - `:memory:`, non-existent files, empty databases, and databases at v2 or later supported versions
  *   are left untouched.
  * - Only pre-M1.4 databases (`user_version = 0` with `outbox_dispatches`) or pre-consolidation M1.4 dev
  *   databases (`user_version = 1` with `thread_inputs`) are archived and unlinked for rebuild.
@@ -29,7 +29,7 @@ function archiveLegacyDatabase(path: string) {
   let archive: string | undefined;
   try {
     const version = db.prepare("PRAGMA user_version").get()?.user_version;
-    if (version === HOST_STATE_BASELINE_USER_VERSION) return;
+    if (version === 2 || version === HOST_STATE_BASELINE_USER_VERSION) return;
     if (version !== 0 && version !== 1) throw new Error(`Unsupported host database version: ${version}`);
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table'").get()) return;
     const expectedTable = version === 0 ? "outbox_dispatches" : "thread_inputs";

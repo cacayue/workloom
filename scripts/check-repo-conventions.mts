@@ -1,23 +1,22 @@
+import { pnpmCommand } from './pnpm-command.mts'
 import { createAnchorChecker, relativeMarkdownLinks, sameFileMarkdownAnchors } from './markdown-links.mts'
 import type * as TS from 'typescript'
 import { readdirSync, existsSync, readFileSync, globSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, dirname, join, relative, sep } from 'node:path'
+import { basename, posix, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { checkTokens } from './design-tokens.mts'
 import { checkDesktopFile, checkTestManifest } from './test-policy.mts'
 
+const { dirname, join, relative } = posix
 const read = (p: string) => readFileSync(p, 'utf8')
 const manifest = (dir: string) => JSON.parse(read(join(dir,'package.json')))
 const dirs = ['apps','packages'].flatMap(parent => readdirSync(parent).map(name => join(parent,name))).filter(d => existsSync(join(d,'package.json')))
-const members = new Set(JSON.parse(execFileSync('pnpm',['list','-r','--depth','-1','--json'], {encoding: 'utf8'})).map((p: {path: string})=>p.path))
+const members = new Set(JSON.parse(execFileSync(...pnpmCommand(['list','-r','--depth','-1','--json']), {encoding: 'utf8'})).map((p: {path: string})=>resolve(p.path)))
 const packages = new Map(dirs.map(d=>[manifest(d).name,d]))
 const forbidden: Record<string, Set<string>> = { contracts: new Set(['*']) }
 const isForbiddenDep = (from: string, to: string) => forbidden[from]?.has('*') || forbidden[from]?.has(to)
-const catalogDeps = new Set([
-  'effect', 'typescript', '@types/node', 'oxlint', 'knip', 'vitest', '@effect/vitest', 'zod',
-  '@orpc/contract', '@orpc/server', '@orpc/openapi', '@orpc/openapi-client', '@orpc/client', '@orpc/tanstack-query',
-])
+const catalogDeps = new Set(Object.keys(JSON.parse(execFileSync(...pnpmCommand(['config', 'get', 'catalog', '--json']), { encoding: 'utf8' }))))
 const contractsRuntimeDeps = new Set(['zod', '@orpc/contract'])
 const effectRuntimeImportRe = /(?:^|[^\w$])(?:(?:import|export)\s+(?!type\b)(?:\*\s+as\s+\w+|\{[^}]*\}|\w+(?:\s*,\s*\{[^}]*\})?)\s+from\s+|import\s+|(?:import|require)\s*\(\s*)['"]effect\/(?:Schema|Context)(?:\/[^'"]*)?['"]/
 const hasForbiddenEffectRuntimeImport = (source: string) => {
@@ -104,7 +103,7 @@ function importSpecifier(node: TS.Node) {
 }
 
 function checkImports(p: string, root: string, dir: string, inTests: boolean) {
-  const [layer, feature] = relative(root, p).split(sep)
+  const [layer, feature] = relative(root, p).split('/')
   const desktopTree = desktopTsx.getSourceFile(p)
   const tree = desktopTree ?? ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest)
   const seen = { className: new Set<TS.Node>(), style: new Set<TS.Node>() }
@@ -145,11 +144,9 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
         ['transform', 'default', 'readonly', 'optional'].includes(node.expression.name.text)) {
       fail(p, 'C12', `禁止 .${node.expression.name.text}()；可选键改用 .exactOptional()，移除线协议变换、默认值或运行期冻结`, 'protocol-contract-boundaries')
     }
-    const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
-      : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined
-    const boundarySpec = importSpecifier(node)
-    if (boundarySpec && ts.isStringLiteralLike(boundarySpec)) {
-      const id = boundarySpec.text
+    const spec = importSpecifier(node)
+    if (spec && ts.isStringLiteralLike(spec)) {
+      const id = spec.text
       if (dir === 'apps/desktop' && p !== join(root, 'components/ui/dialog.tsx') && /^@base-ui\/react\/dialog(?:\/|$)/.test(id)) {
         fail(p, 'C17', '改从 components/ui/dialog 导入 Dialog 并使用 size 预设', 'desktop-design-tokens-and-stories')
       }
@@ -162,7 +159,7 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
       const path = id.startsWith('@/') ? join(root, id.slice(2))
         : /^\.{1,2}(?:\/|$)/.test(id) ? join(dirname(p), id) : undefined
       if (path) {
-        const [target = '', sub] = relative(root, path).split(sep)
+        const [target = '', sub] = relative(root, path).split('/')
         const workbench = target === 'components' && sub === 'workbench'
         const forbidden = (layer === 'api' && ['features', 'components', 'stores'].includes(target))
           || (layer === 'features' && (workbench || (target === 'features' && sub !== feature)))
@@ -174,10 +171,20 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
   }
   visit(tree)
 }
+const dependencyFields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+for (const dir of ['.', ...dirs]) {
+  const pkg = manifest(dir)
+  for (const field of dependencyFields) {
+    for (const [dep, version] of Object.entries(pkg[field] ?? {})) {
+      if (catalogDeps.has(dep) && version !== 'catalog:') fail(dir, 'C3', dep+' 改用 catalog:', 'workspace-catalog-deps')
+    }
+  }
+}
+
 for (const dir of dirs) {
   const pkg = manifest(dir)
   const name = dir.split('/')[1]!
-  if (!members.has(join(process.cwd(),dir))) fail(dir,'C1','把包加入 pnpm-workspace.yaml','workspace-catalog-deps')
+  if (!members.has(resolve(dir))) fail(dir,'C1','把包加入 pnpm-workspace.yaml','workspace-catalog-deps')
   if (dir.startsWith('packages/')) {
     const allowedExports: Record<string, string> = { '.': './src/index.ts' }
     if (pkg.exports?.['.'] !== allowedExports['.'] || Object.entries(pkg.exports ?? {}).some(([key, target]) => !Object.hasOwn(allowedExports, key) || allowedExports[key] !== target)) {
@@ -185,9 +192,8 @@ for (const dir of dirs) {
     }
   }
   const guardImports = dir === 'apps/desktop' || dir === 'packages/contracts'
-  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
-    for (const [dep, version] of Object.entries(pkg[field] ?? {})) {
-      if (catalogDeps.has(dep) && version !== 'catalog:') fail(dir, 'C3', dep+' 改用 catalog:', 'workspace-catalog-deps')
+  for (const field of dependencyFields) {
+    for (const dep of Object.keys(pkg[field] ?? {})) {
       if (dir.startsWith('packages/') && dep === '@types/node') fail(dir, 'C7', '共享包禁止依赖 @types/node，改用标准 TS 类型', 'package-dag-and-ssot')
       if (dir === 'packages/contracts' && field !== 'devDependencies' && !contractsRuntimeDeps.has(dep)) {
         fail(dir, 'C7', `contracts 运行时依赖仅允许 zod 与 @orpc/contract；移除 ${dep}`, 'package-dag-and-ssot')
@@ -429,12 +435,12 @@ function checkDirectives(tree: TS.SourceFile) {
   tokens(tree)
 }
 
-const ownedFiles = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'apps', 'packages', 'scripts'], { encoding: 'utf8' })
+const ownedFiles = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'apps', 'packages', 'scripts', ':(top,glob)vitest.config.*'], { encoding: 'utf8' })
 for (const file of ownedFiles.split('\0')) {
   if (!/\.[cm]?[jt]sx?$/.test(file) || !existsSync(file)) continue
   const tree = desktopTsx.getSourceFile(file) ?? ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
   if (/@ts-(ignore|expect-error)|oxlint-disable/.test(tree.text)) checkDirectives(tree)
-  const owner = dirs.find(dir => file.startsWith(dir + sep))
+  const owner = dirs.find(dir => file.startsWith(dir + '/'))
   function visitImport(node: TS.Node) {
     const spec = importSpecifier(node)
     if (spec && ts.isStringLiteralLike(spec) && /^\.{1,2}(?:\/|$)/.test(spec.text)) {
@@ -443,7 +449,7 @@ for (const file of ownedFiles.split('\0')) {
         const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1
         fail(file + ':' + line, 'C25', 'Provider 不得反向导入 runtime：' + spec.text, 'package-dag-and-ssot')
       }
-      const targetOwner = dirs.find(dir => target === dir || target.startsWith(dir + sep))
+      const targetOwner = dirs.find(dir => target === dir || target.startsWith(dir + '/'))
       if (targetOwner && targetOwner !== owner) {
         const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1
         fail(file + ':' + line, 'C22', '跨包导入须使用包入口：' + spec.text, 'package-dag-and-ssot')

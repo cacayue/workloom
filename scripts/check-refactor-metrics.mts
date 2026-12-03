@@ -31,13 +31,11 @@ function hasExistingLcov(cwd: string) {
   return existsSync(join(cwd, 'coverage', 'lcov.info')) || existsSync(join(cwd, 'target', 'coverage', 'lcov.info'))
 }
 
-function createSymlinkWorkspace(cwd: string) {
-  const tempRoot = mkdtempSync(join(tmpdir(), 'workloom-metrics-'))
+function populateSymlinkWorkspace(cwd: string, tempRoot: string) {
   for (const name of readdirSync(cwd)) {
     if (name === '.metrics' || name === 'target') continue
     symlinkSync(resolve(cwd, name), join(tempRoot, name))
   }
-  return tempRoot
 }
 
 function copyWorkspaceArea(srcRoot: string, destRoot: string) {
@@ -55,8 +53,7 @@ function copyWorkspaceArea(srcRoot: string, destRoot: string) {
   }
 }
 
-function createMutateWorkspace(cwd: string) {
-  const tempRoot = mkdtempSync(join(tmpdir(), 'workloom-mutate-'))
+function populateMutateWorkspace(cwd: string, tempRoot: string) {
   const skip = new Set(['.metrics', 'target', '.worktrees', '.local', 'Reference', 'SourceProject', 'artifacts'])
   for (const entry of readdirSync(cwd, { withFileTypes: true })) {
     if (skip.has(entry.name)) continue
@@ -70,7 +67,6 @@ function createMutateWorkspace(cwd: string) {
       cpSync(srcPath, destPath)
     }
   }
-  return tempRoot
 }
 
 function buildToolArgs(mode: string, rawArgs: string[], tempRoot: string, cwd: string) {
@@ -120,7 +116,7 @@ if (!toolBin) {
   process.exit(1)
 }
 
-const tempRoot = mode === 'mutate' ? createMutateWorkspace(cwd) : createSymlinkWorkspace(cwd)
+const tempRoot = mkdtempSync(join(tmpdir(), mode === 'mutate' ? 'workloom-mutate-' : 'workloom-metrics-'))
 const cleanup = () => rmSync(tempRoot, { recursive: true, force: true })
 process.on('SIGINT', () => {
   cleanup()
@@ -132,6 +128,8 @@ process.on('SIGTERM', () => {
 })
 
 try {
+  if (mode === 'mutate') populateMutateWorkspace(cwd, tempRoot)
+  else populateSymlinkWorkspace(cwd, tempRoot)
   const finalArgs = buildToolArgs(mode, restArgs, tempRoot, cwd)
   const result = spawnSync(toolBin, finalArgs, {
     cwd: mode === 'mutate' ? tempRoot : cwd,

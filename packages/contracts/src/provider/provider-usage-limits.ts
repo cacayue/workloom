@@ -50,10 +50,7 @@ export const serverProviderUsageLimitsSchema = z.object({
   }).exactOptional(),
 });
 
-export type ProviderUsageWindowKind = z.infer<typeof providerUsageWindowKindSchema>;
 export type ServerProviderUsageWindow = DeepReadonly<z.infer<typeof serverProviderUsageWindowSchema>>;
-export type ServerProviderResetCreditOption = DeepReadonly<z.infer<typeof serverProviderResetCreditOptionSchema>>;
-export type ServerProviderResetCredits = DeepReadonly<z.infer<typeof serverProviderResetCreditsSchema>>;
 export type ServerProviderUsageLimits = DeepReadonly<z.infer<typeof serverProviderUsageLimitsSchema>>;
 
 /** Partial updates merge windows by id; omitted windows remain unchanged. */

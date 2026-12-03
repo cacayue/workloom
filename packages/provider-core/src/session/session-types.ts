@@ -1,8 +1,8 @@
 import type { HostInstructionBlock } from "./runtime-instructions.ts";
 import type {
-  ThreadHistoryReasoning, SessionNotice, AttemptId, ErrorInfo, IsoDateTime, ModelSelection, ProviderApprovalDecision,
+  ThreadHistoryReasoning, SessionNotice, AttemptId, ErrorInfo, IsoDateTime, ModelSelection, PendingRequest,
   ProviderInteractionMode, ProviderThreadId, ProviderTurnId,
-  ProviderUserInputAnswers, RunId, RuntimeMode, RuntimeRequest,
+  RespondRuntimeRequestBody, RunId, RuntimeMode,
   RuntimeRequestId, ThreadId, ThreadToolCall,
 } from "@workloom/contracts";
 
@@ -56,12 +56,7 @@ export interface ProviderSteerInput extends ProviderTurnRef {
   readonly prompt: string;
 }
 
-export type ProviderRuntimeRequestResponseInput = {
-  readonly requestId: RuntimeRequestId;
-} & (
-  | { readonly kind: "approval"; readonly decision: ProviderApprovalDecision }
-  | { readonly kind: "user_input"; readonly answers: ProviderUserInputAnswers }
-);
+export type ProviderRuntimeRequestResponseInput = RespondRuntimeRequestBody & { readonly requestId: RuntimeRequestId };
 
 export type ProviderTurnTerminalOutcome =
   | { readonly status: "completed" | "interrupted" | "cancelled" }
@@ -88,5 +83,5 @@ export interface ProviderThreadSnapshot extends ProviderResumeThreadInput {
   readonly reasonings?: readonly ProviderSessionReasoning[];
   readonly messages: readonly ProviderSessionMessage[];
   readonly toolCalls: readonly ProviderSessionToolCall[];
-  readonly pendingRequests: readonly (RuntimeRequest & { readonly status: "pending" })[];
+  readonly pendingRequests: readonly PendingRequest[];
 }

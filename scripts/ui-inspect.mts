@@ -45,8 +45,9 @@ const supplied = opts.url || opts['base-url']
 if (supplied && !localHttp(new URL(supplied))) throw new Error('仅允许 localhost 或 127.0.0.1 的 HTTP(S) 地址')
 
 async function hostStorybook() {
-  const root = resolve('apps/desktop/storybook-static')
-  if (!existsSync(join(root, 'iframe.html'))) throw new Error('请先运行 pnpm storybook:build')
+  const output = resolve('apps/desktop/storybook-static')
+  if (!existsSync(join(output, 'iframe.html'))) throw new Error('请先运行 pnpm storybook:build')
+  const root = await realpath(output)
   const mime: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
   const server = createServer(async (req, res) => {

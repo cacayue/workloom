@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
 
-export type WorktreeId = string;
 
 const worktreeSlotSchema = z.object({
   id: z.string(),

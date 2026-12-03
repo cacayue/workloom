@@ -1,3 +1,4 @@
+import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { canSteerPrompt } from "./send-eligibility.ts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
@@ -38,15 +39,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
+    let accepting = true;
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
       executor => Effect.orDie(executor.closeAll),
     );
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       return live ?? readHistory(binding, threadId, signal);
     }, executor.listPendingRequests);
-    let accepting = true;
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
@@ -97,7 +98,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (!head) break;
           const prepared = yield* Effect.result(Effect.tryPromise({
             try: async () => {
-              const checked = await prepare({ scope: "local", commandId: head.id, threadId: head.threadId, prompt: head.prompt,
+              const checked = await prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
                 ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, workspaceStore.readBinding(head.threadId));
               if (executor.listPendingRequests(head.threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
               return checked;
@@ -140,7 +141,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
     async function authorizeMutation(threadId: ThreadId) {
       requireOpen();
-      await authorizeThreadAccess("local", threadId);
+      await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, threadId);
       requireOpen();
     }
     return {
@@ -182,8 +183,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
         const prompt = store.mutateInput(threadId, inputId, action, target, now());
-        if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal);
-        Queue.offerUnsafe(wake, undefined);
+        try {
+          if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal);
+        } finally { Queue.offerUnsafe(wake, undefined); }
         return { inputId };
       },
       async cancelRun(threadId: ThreadId, runId: RunId) {

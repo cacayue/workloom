@@ -6,14 +6,14 @@ import type * as Scope from "effect/Scope";
 import type { ProviderCredentialError } from "./errors.ts";
 import type { ErrorInfo,ProviderInstanceId, ServerSettings } from "@workloom/contracts";
 
-export interface ProviderCredentials {
+interface ProviderCredentials {
   readonly binding: { readonly owner: "workloom"; readonly key: string };
   readonly get: Effect.Effect<Option.Option<Uint8Array>, ProviderCredentialError>;
   readonly set: (credentials: Uint8Array) => Effect.Effect<void, ProviderCredentialError>;
   readonly remove: Effect.Effect<void, ProviderCredentialError>;
 }
 
-export interface ProviderHostPaths {
+interface ProviderHostPaths {
   readonly cwd: string;
   readonly baseDir: string;
   readonly stateDir: string;
@@ -21,7 +21,7 @@ export interface ProviderHostPaths {
   readonly attachmentsDir: string;
 }
 
-export interface ProviderBackgroundScope {
+interface ProviderBackgroundScope {
   readonly type: "provider-status";
   readonly instanceId?: ProviderInstanceId;
 }

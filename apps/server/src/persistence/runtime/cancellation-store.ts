@@ -47,7 +47,7 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
       if (!row) return false;
       const queued = db.select({ id: threadInputs.id }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, target.threadId), pendingQueuedInput(db))).get();
-      if (queued) db.update(threads).set({ queueState: "paused", queuePauseReason: "user_stop" })
+      if (queued) db.update(threads).set({ queueState: "paused", queuePauseReason: "user_stop", updatedAt: at })
         .where(eq(threads.id, target.threadId)).run();
       if (queued) publishThreadState(db, target.threadId, at);
       publish(db, target.threadId, row, at);

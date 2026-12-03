@@ -14,6 +14,8 @@ type Story = StoryObj<typeof meta>;
 export const Empty: Story = { play: async ({ canvas }) => { await canvas.findByRole("heading", { name: i18n.t("draftHeading") }); } };
 export const ReadyToSend: Story = { play: async ({ canvas }) => {
   await userEvent.type(await canvas.findByRole("textbox", { name: i18n.t("message") }), "核对退款凭证");
+  await canvas.findByLabelText(i18n.t("send"), { selector: "button:enabled" });
+  await canvas.findByDisplayValue("核对退款凭证");
 } };
 export const ModelAndReasoning: Story = { play: async ({ canvas }) => {
   await userEvent.click(await canvas.findByRole("button", { name: i18n.t("modelPicker") }));
@@ -34,6 +36,9 @@ export const RestartContinuation: Story = { args: { path: "/?threadId=refund" },
   scene: "conversation", fixture: { restartContinuation: true, attempts: [[
     { ...historyAttempts[0], dispatch: { kind: "possiblyDelivered", loss: { at, reason: "hostRestart" } } }, historyAttempts[1],
   ]] },
+}, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByRole("button", { name: i18n.t("hostRestartAutoResumed") }));
+  await canvas.findByText("run-1", { selector: "code" });
 } };
 export const Approval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("approvalRequest")); } };
 export const RequiredInput: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("answerAll")); } };
@@ -60,4 +65,44 @@ export const AnswerSubmitted: Story = { parameters: { scene: "question" }, play:
 } };
 
 export const RetryLaunch: Story = { parameters: { fixture: { fault: { path: "/api/threads/launch", kind: "http500" } } },
-  play: async ({ canvas }) => { await canvas.findByRole("textbox", { name: i18n.t("message") }); } };
+  play: async ({ canvas }) => {
+    const prompt = "Review the refund";
+    const input = await canvas.findByRole("textbox", { name: i18n.t("message") });
+    await userEvent.type(input, prompt + "{Enter}");
+    await canvas.findByText(text => text.includes(i18n.t("errors:promoteUnconfirmed")));
+    await userEvent.click(canvas.getByRole("button", { name: i18n.t("send") }));
+    await canvas.findByRole("heading", { name: prompt });
+    await canvas.findByRole("button", { name: i18n.t("stopRun") });
+  } };
+
+export const QueuedThenFailed: Story = { args: { path: "/?threadId=refund" }, parameters: { scene: "sidebar", fixture: { sendOutcomes: ["queuedInput", "failedRun"] } },
+  play: async ({ canvas }) => {
+    const input = await canvas.findByRole("textbox", { name: i18n.t("message") });
+    await userEvent.type(input, "First message{Enter}");
+    await canvas.findByDisplayValue((value, element) => value === "" && element === input && input.matches(":read-write"));
+    await userEvent.type(input, "Second message{Enter}");
+    await canvas.findByText("Second message", { selector: "p" });
+    await canvas.findByText(storyRunError);
+  } };
+
+export const MissingThread: Story = { args: { path: "/?threadId=missing" },
+  play: async ({ canvas }) => { await canvas.findByText(i18n.t("errors:codeThreadNotFound")); } };
+
+export const ProjectsUnavailable: Story = { parameters: { fixture: { fault: { path: "/api/projects", kind: "http500" } } },
+  play: async ({ canvas }) => { await canvas.findByText(i18n.t("projectsReadFailed")); } };
+
+export const EditWhileQueued: Story = { args: { path: "/?threadId=refund" }, parameters: { scene: "sidebar", fixture: { queuedRun: true } },
+  play: async ({ canvas }) => {
+    await canvas.findByRole("button", { name: i18n.t("queued") });
+    await userEvent.type(canvas.getByRole("textbox", { name: i18n.t("message") }), "Next draft");
+    window.workbenchFixture!.pushEvent("refund", { type: "live.terminal", threadId: "refund", runId: "run-2", attemptId: "attempt-2" });
+    await canvas.findByText(storyRunError);
+    await canvas.findByText("Already accepted", { selector: "p" });
+    await canvas.findByDisplayValue("Next draft");
+  } };
+
+export const ReclaimAfterDisconnect: Story = { args: { path: "/?threadId=refund" }, parameters: { scene: "sidebar", fixture: {
+  pendingClaim: true, fault: { path: "/api/threads/launch", kind: "http500" },
+} }, play: async ({ canvas }) => {
+  await canvas.findByRole("button", { name: i18n.t("stopRun") }, { timeout: 8000 });
+} };

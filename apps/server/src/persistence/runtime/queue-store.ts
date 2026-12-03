@@ -2,27 +2,31 @@ import { publishThreadState } from "./thread-read-store.ts";
 import { canSteerPrompt } from "../../runtime/send-eligibility.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, inArray, isNull, notExists } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
 import type { Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../runtime/runtime-ports.ts";
 import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { runs, threads, threadInputs as inputs } from "./schema.ts";
+import { attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
-/** Filter for inputs sitting in the pending queue (not targeting a steer Run and not yet claimed by a Run). */
+/** Includes queued inbox messages reserved for an in-flight promotion; excludes direct steer commands. */
 export function pendingQueuedInput(db: SqliteDb) {
-  return and(eq(inputs.status, "queued"), isNull(inputs.targetRunId),
+  return and(eq(inputs.status, "queued"), ne(inputs.deliveryMode, "steer"),
     notExists(db.select().from(runs).where(eq(runs.inputId, inputs.id))));
 }
 
 export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextInput" | "finishPreflight" | "mutateInput" | "finishSteer"> {
   const queued = pendingQueuedInput(db);
   const order = [inputs.position, inputs.createdAt, inputs.id] as const;
+  const inbox = (threadId: string) => db.select().from(inputs).where(and(queued, eq(inputs.threadId, threadId))).orderBy(...order).all();
+  const updatePositions = (rows: ReturnType<typeof inbox>, at: string) => rows.forEach((entry, position) => {
+    if (entry.position !== position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
+  });
   const nextInput = (): ThreadInput | null => {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
-      .where(and(queued, eq(threads.queueState, "active"), notExists(db.select().from(runs)
+      .where(and(queued, isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
         .where(and(eq(runs.threadId, threads.id), inArray(runs.status, ["queued", "running"]))))))
       .orderBy(...order).get()?.input;
     return row ? { id: row.id, threadId: row.threadId, sourceKind: row.sourceKind, continuation: row.continuationJson,
@@ -61,33 +65,34 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       return { runId: run.id, threadId, prompt, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db.$client, () => {
-      const rows = db.select().from(inputs).where(and(queued, eq(inputs.threadId, threadId))).orderBy(...order).all();
+      const rows = inbox(threadId);
       const index = rows.findIndex(r => r.id === id);
       const row = rows[index];
-      if (!row) throw new RuntimeError("Runtime:QueueConflict");
+      if (!row || row.targetRunId !== null) throw new RuntimeError("Runtime:QueueConflict");
       if (action.kind === "edit") {
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
-        db.update(inputs).set({ prompt: action.prompt, attachmentsJson: action.attachments, selectionJson: action.selection,
-          policyJson: action.policy, expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
+        db.update(inputs).set({ prompt: action.prompt, attachmentsJson: action.attachments,
+          ...(action.selection !== undefined && { selectionJson: action.selection }),
+          ...(action.policy !== undefined && { policyJson: action.policy }), expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
+      } else if (action.kind === "promote_to_steer") {
+        const target = steerRunId && db.select({ context: runs.firstContextJson }).from(runs)
+          .innerJoin(threads, eq(threads.id, runs.threadId))
+          .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
+            eq(threads.queueState, "active"), notExists(db.select().from(attempts)
+              .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
+        if (!target || !canSteerPrompt(row.prompt) ||
+          (row.selectionJson && row.selectionJson.instanceId !== target.context.selection.instanceId) ||
+          (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
+          (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))
+          throw new RuntimeError("Runtime:SteerUnavailable");
+        db.update(inputs).set({ targetRunId: steerRunId, updatedAt: at }).where(eq(inputs.id, id)).run();
       } else {
         rows.splice(index, 1);
         if (action.kind === "reorder") rows.splice(action.position, 0, row);
-        else if (action.kind === "cancel") db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run();
-        else {
-          const target = steerRunId && db.select().from(runs)
-            .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"))).get();
-          if (!target || !canSteerPrompt(row.prompt) ||
-            (row.selectionJson && row.selectionJson.instanceId !== target.firstContextJson.selection.instanceId) ||
-            (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.firstContextJson.policy.runtimeMode) ||
-            (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.firstContextJson.policy.interactionMode))
-            throw new RuntimeError("Runtime:SteerUnavailable");
-          db.update(inputs).set({ deliveryMode: "steer", targetRunId: steerRunId, position: 0, updatedAt: at }).where(eq(inputs.id, id)).run();
-        }
-        rows.forEach((entry, position) => {
-          if (position !== entry.position) db.update(inputs).set({ position, updatedAt: at }).where(eq(inputs.id, entry.id)).run();
-        });
+        else db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run();
+        updatePositions(rows, at);
         if (!rows.length) {
           db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
           publishThreadState(db, threadId, at);
@@ -95,6 +100,21 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       return row.prompt;
     }),
-    finishSteer: (id, ok, at) => withWriteTx(db.$client, () => db.update(inputs).set({ status: ok ? "dispatched" : "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run()),
+    finishSteer: (id, ok, at) => withWriteTx(db.$client, () => {
+      const reserved = and(eq(inputs.id, id), eq(inputs.status, "queued"), isNotNull(inputs.targetRunId));
+      const row = db.select().from(inputs).where(reserved).get();
+      if (!row) return;
+      const outcome = ok ? { status: "dispatched", deliveryMode: "steer", position: 0 } as const
+        : row.deliveryMode === "steer" ? { status: "cancelled" } as const : { targetRunId: null };
+      db.update(inputs).set({ ...outcome, updatedAt: at }).where(reserved).run();
+      if (!ok || row.deliveryMode === "steer") return;
+      const remaining = inbox(row.threadId);
+      updatePositions(remaining, at);
+      if (!remaining.length) {
+        const cleared = db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at })
+          .where(and(eq(threads.id, row.threadId), eq(threads.queueState, "paused"))).run();
+        if (cleared.changes) publishThreadState(db, row.threadId, at);
+      }
+    }),
   };
 }

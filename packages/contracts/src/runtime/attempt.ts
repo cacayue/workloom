@@ -4,16 +4,24 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 
 export type AttemptId = string;
 
+export const ATTEMPT_DISPATCH_KINDS = ["possiblyDelivered", "notSent", "rejected"] as const;
+const dispatchKind = z.enum(ATTEMPT_DISPATCH_KINDS).enum;
+export const DISPATCH_LOSS_REASONS = ["ackLost", "streamLost", "hostRestart"] as const;
+const nonFailedOutcomes = ["completed", "cancelled", "interrupted"] as const;
+const failedOutcome = "failed";
+export const NATIVE_TERMINAL_OUTCOMES = [...nonFailedOutcomes, failedOutcome] as const;
+export const CANCEL_DELIVERIES = ["pending", "acknowledged", "rejected", "unconfirmed"] as const;
+
 const timestamp = z.iso.datetime({ offset: true });
-export const dispatchLossSchema = z.object({
+const dispatchLossSchema = z.object({
   at: timestamp,
-  reason: z.enum(["ackLost", "streamLost", "hostRestart"]),
+  reason: z.enum(DISPATCH_LOSS_REASONS),
 });
 
 const attemptDispatchSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("notSent"), at: timestamp, error: errorInfoSchema }),
-  z.object({ kind: z.literal("rejected"), at: timestamp, error: errorInfoSchema }),
-  z.object({ kind: z.literal("possiblyDelivered"), loss: dispatchLossSchema.nullable() }),
+  z.object({ kind: z.literal(dispatchKind.notSent), at: timestamp, error: errorInfoSchema }),
+  z.object({ kind: z.literal(dispatchKind.rejected), at: timestamp, error: errorInfoSchema }),
+  z.object({ kind: z.literal(dispatchKind.possiblyDelivered), loss: dispatchLossSchema.nullable() }),
 ]);
 
 const nativeTerminalFields = {
@@ -25,8 +33,8 @@ const nativeTerminalFields = {
   endedAt: timestamp.nullable(),
 };
 const nativeTerminalObservationSchema = z.discriminatedUnion("outcome", [
-  z.object({ ...nativeTerminalFields, outcome: z.literal("failed"), error: errorInfoSchema.exactOptional() }),
-  z.object({ ...nativeTerminalFields, outcome: z.enum(["completed", "cancelled", "interrupted"]), error: z.never().exactOptional() }),
+  z.object({ ...nativeTerminalFields, outcome: z.literal(failedOutcome), error: errorInfoSchema.exactOptional() }),
+  z.object({ ...nativeTerminalFields, outcome: z.enum(nonFailedOutcomes), error: z.never().exactOptional() }),
 ]);
 
 const attemptNativeSchema = z.discriminatedUnion("kind", [
@@ -47,7 +55,7 @@ export const attemptSchema = z.object({
   native: attemptNativeSchema,
   cancellation: z.object({
     requestedAt: timestamp,
-    delivery: z.enum(["pending", "acknowledged", "rejected", "unconfirmed"]),
+    delivery: z.enum(CANCEL_DELIVERIES),
   }).exactOptional(),
 });
 

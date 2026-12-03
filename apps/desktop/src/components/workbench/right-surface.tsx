@@ -13,16 +13,17 @@ import { X } from "lucide-react";
 import { DiagnosticError } from "./diagnostic-error";
 import { HostOverview } from "./host-overview";
 
-export function RightSurface({ providerId, selectProvider, restoreFocus }: {
+export function RightSurface({ modal, providerId, selectProvider, restoreFocus }: {
+  modal?: boolean | undefined;
   restoreFocus: () => void;
   providerId: string | null;
   selectProvider: (id: string | null) => void;
 }) {
   const open = useUiStore(s => s.rightSurfaceOpen);
-  return open ? <SurfaceContent restoreFocus={restoreFocus} providerId={providerId} selectProvider={selectProvider} /> : null;
+  return open ? <SurfaceContent modal={modal} restoreFocus={restoreFocus} providerId={providerId} selectProvider={selectProvider} /> : null;
 }
 
-function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters<typeof RightSurface>[0]) {
+function SurfaceContent({ modal, providerId, selectProvider, restoreFocus }: Parameters<typeof RightSurface>[0]) {
   const { t } = useTranslation("workbench");
   const { data } = useQuery(providersQueryOptions());
   const selectedProvider = data?.providers.find(provider => provider.instanceId === providerId);
@@ -43,6 +44,7 @@ function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters
   return (
     <aside
       id="right-surface"
+      role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
       aria-label={t("rightPanel")}
       style={{ width }}
       className="relative z-10 flex min-h-0 max-w-full shrink-0 flex-col border-l border-hairline bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
@@ -52,7 +54,7 @@ function SurfaceContent({ providerId, selectProvider, restoreFocus }: Parameters
         <h2 className="flex-1 text-[13px] font-semibold">{selectedProvider ? t("detail") : t("overview")}</h2>
         <Kbd>⌘\</Kbd>
         <Tooltip content={t("closePanel")} side="bottom">
-          <Button size="iconSm" aria-label={t("closePanel")} onClick={() => {
+          <Button data-overlay-close size="iconSm" aria-label={t("closePanel")} onClick={() => {
             restoreFocus();
             close(false);
           }}>

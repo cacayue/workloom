@@ -95,6 +95,12 @@ function RunRow({ live, run, attempts, stopping }: {
 
 const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
 
+function toolLabel(call: ThreadToolCall, t: TFunction<"workbench">) {
+  if (!call.actionKind || (call.title && (!call.target || call.actionKind === "other"))) return call.title ?? call.name;
+  const target = call.target ?? (call.name === "commandExecution" ? t("commandTarget") : call.name === "fileChange" ? t("fileTarget") : call.name);
+  return t(`${call.actionKind}Action${call.status === "completed" ? "Completed" : "Active"}`, { target });
+}
+
 function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   const { t } = useTranslation("workbench");
   if (!calls.length) return null;
@@ -104,10 +110,10 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
     const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
       detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
       detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
-    const summary = (call.title ?? call.name).replace(/\s+/g, " ");
+    const summary = toolLabel(call, t).replace(/\s+/g, " ");
     const content = <>
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
-      <span data-i18n-preserve className="min-w-0 truncate" title={call.title ?? call.name}>{summary}</span>
+      <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
       {call.status === "running" && <span className="sr-only">{t("running")}</span>}
       {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
     </>;
@@ -219,6 +225,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
 }) {
   const { t } = useTranslation("workbench");
   const { runs, attempts, history } = snapshot;
+  const userInputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
   const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
   const runsByTurn = new Map<string, string>();
   const attemptsByRun = new Map<string, Attempt[]>();
@@ -294,6 +301,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       }
       const notice = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "continuation_notice" && marker.inputId === run.inputId)?.marker;
       const sourceRunId = notice?.markerKind === "continuation_notice" ? notice.continuation.sourceRunId : undefined;
+      const sentText = userInputs.get(run.inputId) ?? (pendingMessage?.runId === run.id ? pendingMessage.text : undefined);
       const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
       const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
       const firstReply = messages.findIndex(message => message.role === "assistant");
@@ -354,7 +362,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
           </Collapsible.Panel>
         </Collapsible.Root>}
         {messages.slice(0, split).map(m => renderMessage(m))}
-        {sourceRunId === undefined && pendingMessage?.runId === run.id && !messages.some(message => message.role === "user") && <PendingConversationMessage {...pendingMessage} />}
+        {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
         {content}
         {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} />)}

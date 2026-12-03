@@ -1,5 +1,5 @@
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
-import type { Run, ThreadChange, ThreadSummary } from "@workloom/contracts";
+import { threadChangeSchema, type Run, type ThreadChange, type ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
@@ -99,7 +99,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
       const events = db.select().from(threadEvents).where(and(scope, gt(threadEvents.seq, afterSeq)))
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
-          threadId, seq: row.seq, at: row.createdAt, change: JSON.parse(row.payloadJson) as ThreadChange,
+          threadId, seq: row.seq, at: row.createdAt, change: threadChangeSchema.parse(JSON.parse(row.payloadJson)),
         }));
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),

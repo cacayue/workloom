@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-02
-recheck_when: draft-store.ts、conversation-state.ts、api.ts 或 ADR 0014 变更
+last_verified_at: 2026-12-03
+recheck_when: draft-store.ts、use-thread-stream.ts、api.ts 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -18,4 +18,6 @@ recheck_when: draft-store.ts、conversation-state.ts、api.ts 或 ADR 0014 变�
 
 ## 不能破坏的约束
 
-启动结果未知时保留冻结的请求，重试沿用 commandId。只有受理回执与原请求匹配才移除草稿。取消请求不等于执行已结束，最终状态以 Host 读回为准，见 [ADR 0014](../../../../../docs/decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)。
+启动结果未知时保留冻结的请求，重试沿用 commandId。只有受理回执与原请求匹配才移除草稿。续发收到受理回执即清除本次 commandId，包括尚未分配 Run 的排队输入。已有 Run 的正文与下一条未发输入分开保存。
+
+取消请求不等于执行已结束，最终状态以 Host 读回为准，见 [ADR 0014](../../../../../docs/decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)。

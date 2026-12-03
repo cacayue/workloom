@@ -1,12 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { collectFlowContext } from "./flow-context.mts";
+import { collectFlowContext, evaluateCommitGuard } from "./flow-context.mts";
 
 type Options = { model?: string | undefined; slot?: string; idleTimeout?: number }
 type Model = {id:string; identity:string; driver:string; managed:boolean; repo?:string; base_url?:string; revision:string; dtype:string; input_format:string; entailment_index:number; min_vram_mb:number; thresholds?: Partial<Record<'conf'|'margin'|'test_auth_yes',number>>}
@@ -109,32 +110,48 @@ function freeMemory() {
   );
 }
 
+async function recoverStaleLock(file: string) {
+  const stale = () => Date.now() - fs.statSync(file).mtimeMs > 20000;
+  // On Linux an abstract socket serializes reclaimers and disappears even on SIGKILL.
+  const reaper = createServer(socket => socket.destroy());
+  try {
+    if (!stale()) return;
+    const address = "\0workloom-router-reap-" + hash(fs.realpathSync(home));
+    await new Promise<void>((ok, fail) => reaper.once("error", fail).listen(address, ok));
+    if (!stale()) return;
+    const pid = Number(fs.readFileSync(file, "utf8"));
+    if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff || !isPidAlive(pid)) fs.unlinkSync(file);
+  } catch (err) {
+    if (!["ENOENT", "EADDRINUSE", "EPERM"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
+  } finally {
+    if (reaper.listening) reaper.close();
+  }
+}
+
 async function lock() {
   fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const file = local("router.lock");
   const end = Date.now() + 21000;
   while (Date.now() < end) {
+    let fd;
     try {
-      const fd = fs.openSync(file, "wx", 0o600);
-      fs.writeFileSync(fd, String(process.pid));
-      fs.closeSync(fd);
-      return () => fs.rmSync(file, { force: true });
+      fd = fs.openSync(file, "wx", 0o600);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      try {
-        if (Date.now() - fs.statSync(file).mtimeMs > 20000) {
-          const pid = Number(fs.readFileSync(file, "utf8"));
-          try {
-            process.kill(pid, 0);
-          } catch (probeErr) {
-            if ((probeErr as NodeJS.ErrnoException).code === "ESRCH") fs.rmSync(file, { force: true });
-          }
-        }
-      } catch (statErr) {
-        if ((statErr as NodeJS.ErrnoException).code !== "ENOENT") throw statErr;
-      }
+      await recoverStaleLock(file);
       await sleep(100);
+      continue;
     }
+    const release = () => fs.rmSync(file, { force: true });
+    try {
+      fs.writeFileSync(fd, String(process.pid));
+    } catch (err) {
+      release();
+      throw err;
+    } finally {
+      fs.closeSync(fd);
+    }
+    return release;
   }
   throw Error("router.lock busy");
 }
@@ -340,7 +357,7 @@ export async function route(text: string, { model, context = collectFlowContext(
 
   if (/wait-what|等等|没听懂|太抽象|重讲一下|跳太快/.test(text)) return finish("wait_what");
   const named = findExplicitSkillInvocation(text);
-  if (!uiSignal && (named || context.track === "DIRECT_FIX")) {
+  if (!uiSignal && (named || (context.track === "DIRECT_FIX" && context.files?.length))) {
     return finish("direct_bypass", null, named ? { skill: named.skill, primary_path: named.primary_path } : null);
   }
 
@@ -435,10 +452,13 @@ async function bench(model?: string) {
   let high = 0;
   let highCorrect = 0;
   let redViolations = 0;
+  const workspace = collectFlowContext();
   for (const item of cases) {
     const res: Decision = item.stage
       ? await next(item.stage, item.text, { model })
-      : await route(item.text, { model, context: { track: item.track ?? "TRACK_B", files: [] } });
+      : await route(item.text, { model, context: item.context
+          ? { ...item.context, ...evaluateCommitGuard(item.context.branch, item.context.files, []) }
+          : workspace });
     let ok = true;
     for (const [key, want] of Object.entries(item.expect)) {
       const got = key === "addon" ? res.route?.addons?.find(x => x === want) : (res[key] ?? res.gates?.[key] ?? res.route?.[key]);

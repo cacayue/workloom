@@ -12,6 +12,10 @@
     "rewriteRelativeImportExtensions": true
   },
   "include": [
-    "scripts/**/*.mts"
+    "scripts/**/*.mts",
+    "vitest.config.*",
+    "apps/*/vitest.config.*",
+    "packages/*/vitest.config.*",
+    "apps/server/drizzle.config.ts"
   ]
 }

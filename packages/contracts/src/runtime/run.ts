@@ -5,6 +5,9 @@ import { firstExecutionContextSchema } from "./first-execution-context.ts";
 
 export type RunId = string;
 
+export const RUN_STATUSES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
+const runStatus = z.enum(RUN_STATUSES).enum;
+
 const timestamp = z.iso.datetime({ offset: true });
 const runFields = {
   inputId: z.string(),
@@ -16,15 +19,14 @@ const runFields = {
 };
 
 export const runSchema = z.discriminatedUnion("status", [
-  z.object({ ...runFields, status: z.literal("queued") }),
-  z.object({ ...runFields, status: z.literal("running"), startedAt: timestamp }),
-  z.object({ ...runFields, status: z.literal("succeeded"), startedAt: timestamp, finishedAt: timestamp, result: z.unknown() }),
-  z.object({ ...runFields, status: z.literal("failed"), startedAt: timestamp.exactOptional(), finishedAt: timestamp, error: errorInfoSchema }),
-  z.object({ ...runFields, status: z.literal("cancelled"), startedAt: timestamp.exactOptional(), finishedAt: timestamp }),
+  z.object({ ...runFields, status: z.literal(runStatus.queued) }),
+  z.object({ ...runFields, status: z.literal(runStatus.running), startedAt: timestamp }),
+  z.object({ ...runFields, status: z.literal(runStatus.succeeded), startedAt: timestamp, finishedAt: timestamp, result: z.unknown() }),
+  z.object({ ...runFields, status: z.literal(runStatus.failed), startedAt: timestamp.exactOptional(), finishedAt: timestamp, error: errorInfoSchema }),
+  z.object({ ...runFields, status: z.literal(runStatus.cancelled), startedAt: timestamp.exactOptional(), finishedAt: timestamp }),
 ]);
 
 type RunRecord = DeepReadonly<z.infer<typeof runSchema>>;
 type SucceededRun = Extract<RunRecord, { status: "succeeded" }>;
 export type Run<TResult = unknown> = Exclude<RunRecord, SucceededRun>
   | (Omit<SucceededRun, "result"> & { readonly result: TResult });
-export type RunStatus = Run["status"];

@@ -9,11 +9,13 @@ export const requestedPolicySchema = z.object({
   runtimeMode: z.enum(RUNTIME_MODES).exactOptional(),
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
 });
-export type RequestedPolicy = z.infer<typeof requestedPolicySchema>;
+export type RequestedPolicy = DeepReadonly<z.infer<typeof requestedPolicySchema>>;
+
+export const LOCAL_COMMAND_SCOPE = "local";
 
 const nonBlank = z.string().regex(/\S/);
 export const sendCommandBodySchema = z.object({
-  scope: z.literal("local").exactOptional(),
+  scope: z.literal(LOCAL_COMMAND_SCOPE).exactOptional(),
   commandId: nonBlank,
   // The receipt fingerprints the original prompt, including whitespace.
   prompt: nonBlank,

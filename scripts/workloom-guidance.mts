@@ -1,3 +1,4 @@
+import { pnpmCommand } from './pnpm-command.mts'
 import { globSync, readFileSync, existsSync, lstatSync } from 'node:fs'
 import { dirname, resolve, basename, join, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -77,7 +78,7 @@ else if (cmd === 'search' && args.length) {
 } else if (cmd === 'scan') {
   const printed = new Set()
   for (const argv of [['run','check:conventions'],['exec','oxlint',...(args.length?args:['apps','packages','scripts'])],['run','check:knip']]) {
-    const r=spawnSync('pnpm',argv,{encoding:'utf8'})
+    const r=spawnSync(...pnpmCommand(argv),{encoding:'utf8'})
     if (r.error) throw r.error
     const output=r.stdout+r.stderr
     process.stdout.write(output)

@@ -3,10 +3,12 @@ import {
   type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
   type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
-import type { ProviderInstance } from "@workloom/provider-core";
+import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
 import { Context, Effect, Fiber, Layer } from "effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
+
+const PROBE_TIMEOUT = "30 seconds";
 
 type Options = {
   readonly providerDrivers: ProviderDriverRegistry;
@@ -29,12 +31,10 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
         instanceId,
         displayName: config.displayName,
         ...(config.accentColor === undefined ? {} : { accentColor: config.accentColor }),
-        environment: (config.environment ?? []).map((entry) => ({
-          name: entry.name,
-          value: typeof entry.value === "string" ? entry.value : "",
-          sensitive: entry.sensitive,
-          ...(entry.valueRedacted === undefined ? {} : { valueRedacted: entry.valueRedacted }),
-        })),
+        environment: yield* Effect.forEach(config.environment ?? [], entry =>
+          typeof entry.value === "string" ? Effect.succeed({ ...entry, value: entry.value }) : Effect.fail(
+            new ProviderDriverError({ driver: config.driver, instanceId, detail: `No secret resolver for environment variable '${entry.name}'.` }),
+          )),
         enabled: config.enabled ?? true,
         config: config.config,
       });
@@ -60,7 +60,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
 
     return {
       listSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" }),
-      refreshAll: Effect.forEach(instances, i => i.snapshot.refresh, { concurrency: "unbounded" }),
+      refreshAll: Effect.forEach(instances, i => i.snapshot.refresh, { concurrency: "unbounded" }).pipe(Effect.timeout(PROBE_TIMEOUT)),
       resolveAdapter(id: ProviderInstanceId) {
         const instance = findEnabled(id);
         return instance ? Effect.succeed(instance.adapter) : Effect.fail(new RunExecutorError({
@@ -70,9 +70,9 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
       async resolveModel(requested: ModelSelection | undefined) {
         let instance: ProviderInstance | undefined;
         let selection: ModelSelection;
+        const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
         if (requested) {
           instance = findEnabled(requested.instanceId);
-          const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
           if (!instance) throw unavailable();
           const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
           const model = snapshot.models.find(model => model.slug === requested.model);
@@ -90,10 +90,10 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
           instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")
             ?? instances.find(i => i.enabled);
-          if (!instance) throw new Error("没有启用的 Provider 实例");
-          selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout("15 seconds")));
+          if (!instance) throw unavailable();
+          selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout(PROBE_TIMEOUT), Effect.mapError(unavailable)));
         }
-        const { supportedRuntimeModes } = await Effect.runPromise(instance.adapter.getCapabilities());
+        const { supportedRuntimeModes } = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         return { selection, supportedRuntimeModes };
       },
       async readHistory(binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) {
@@ -101,10 +101,12 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
         const instance = findEnabled(binding.instanceId);
         if (!instance) return null;
         const read = Effect.scoped(Effect.gen(function* () {
-          const selection = yield* selectionFor(instance);
-          const session = yield* instance.adapter.openSession({ selection, policy: historyPolicy });
-          return yield* session.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId });
-        })).pipe(Effect.timeout("15 seconds"));
+          const selection = yield* selectionFor(instance).pipe(Effect.timeout(PROBE_TIMEOUT));
+          return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(
+            Effect.flatMap(session => session.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })),
+            Effect.timeout("15 seconds"),
+          );
+        }));
         return Effect.runPromise(read, { signal });
       },
     };

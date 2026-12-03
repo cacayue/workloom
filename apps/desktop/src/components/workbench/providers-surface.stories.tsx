@@ -1,3 +1,4 @@
+import { userEvent } from "storybook/test";
 import { storyTransport } from "@/stories/workbench/story-transport";
 import { useTranslation } from "react-i18next";
 import { i18n } from "@/i18n/start";
@@ -75,8 +76,13 @@ export const RefreshErrorKeepsList: Story = {
   args: { scenario: "refresh-error" },
   play: async ({ canvas }) => {
     await canvas.findByRole("button", { name: "Codex" });
-    canvas.getByRole("button", { name: i18n.t("providerRecheck") }).click();
+    await userEvent.click(canvas.getByRole("button", { name: i18n.t("providerRecheck") }));
     await canvas.findByRole("alert");
+    await canvas.findByRole("button", { name: "Codex" });
   },
 };
-export const DetailReturnFocus: Story = { args: { scenario: "detail-return" } };
+export const DetailReturnFocus: Story = { args: { scenario: "detail-return" }, play: async ({ canvas }) => {
+  await userEvent.click(await canvas.findByRole("button", { name: "Codex" }));
+  await userEvent.click(await canvas.findByRole("button", { name: i18n.t("backToOverview") }));
+  await canvas.findByText("Codex", { selector: "#provider-card-codex:focus, #provider-card-codex:focus *" });
+} };

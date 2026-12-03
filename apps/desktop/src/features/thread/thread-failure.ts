@@ -1,3 +1,4 @@
+import { RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
 
@@ -20,32 +21,37 @@ export interface ThreadFailure {
 }
 
 const codeKeys = {
-  "Runtime:SteerUnavailable": "codeSteerUnavailable",
   "Server:InternalError": "codeServerInternal",
   "Http:InvalidInput": "codeHttpInvalidInput",
   "Http:ForbiddenCrossSite": "codeHttpForbiddenCrossSite",
   "Client:NetworkError": "codeClientNetwork",
   "Client:InvalidResponse": "codeClientInvalidResponse",
   "Client:HttpError": "codeClientHttp",
-  "Runtime:PolicyNotAllowed": "codePolicyNotAllowed",
-  "Runtime:RequestNotFound": "codeRequestNotFound",
-  "Runtime:InvalidResponse": "codeRuntimeInvalidResponse",
-  "Runtime:ResponseRejected": "codeResponseRejected",
-  "Runtime:PendingRequestBlocksAction": "codePendingRequestBlocks",
-  "Project:NotFound": "codeProjectNotFound",
-  "Thread:AlreadyExists": "codeThreadAlreadyExists",
-  "Thread:NotFound": "codeThreadNotFound",
-  "Thread:BusyCannotSettle": "codeThreadBusyCannotSettle",
-  "Run:NotFound": "codeRunNotFound",
-  "Project:AlreadyRegistered": "codeProjectAlreadyRegistered",
-  "WorktreeSlot:AlreadyRegistered": "codeWorktreeAlreadyRegistered",
-  "Runtime:WorktreeUnavailable": "codeWorktreeUnavailable",
-  "Runtime:ThreadBindingChanged": "codeThreadBindingChanged",
-  "Runtime:ModelUnavailable": "codeModelUnavailable",
-  "Runtime:RunNotCancellable": "codeRunNotCancellable",
-  "Runtime:CancelRejected": "codeCancelRejected",
-  "Runtime:CancelUnconfirmed": "codeCancelUnconfirmed",
-} as const;
+  [RUNTIME_ERROR_CODES.QueueConflict]: "codeQueueConflict",
+  [RUNTIME_ERROR_CODES.SteerUnavailable]: "codeSteerUnavailable",
+  [RUNTIME_ERROR_CODES.PolicyNotAllowed]: "codePolicyNotAllowed",
+  [RUNTIME_ERROR_CODES.RequestNotFound]: "codeRequestNotFound",
+  [RUNTIME_ERROR_CODES.InvalidResponse]: "codeRuntimeInvalidResponse",
+  [RUNTIME_ERROR_CODES.ResponseRejected]: "codeResponseRejected",
+  [RUNTIME_ERROR_CODES.PendingRequestBlocksAction]: "codePendingRequestBlocks",
+  [RUNTIME_ERROR_CODES.ProjectNotFound]: "codeProjectNotFound",
+  [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: "codeThreadAlreadyExists",
+  [RUNTIME_ERROR_CODES.ThreadNotFound]: "codeThreadNotFound",
+  [RUNTIME_ERROR_CODES.ThreadBusyCannotSettle]: "codeThreadBusyCannotSettle",
+  [RUNTIME_ERROR_CODES.RunNotFound]: "codeRunNotFound",
+  [RUNTIME_ERROR_CODES.ProjectAlreadyRegistered]: "codeProjectAlreadyRegistered",
+  [RUNTIME_ERROR_CODES.WorktreeSlotAlreadyRegistered]: "codeWorktreeAlreadyRegistered",
+  [RUNTIME_ERROR_CODES.WorktreeUnavailable]: "codeWorktreeUnavailable",
+  [RUNTIME_ERROR_CODES.ThreadBindingChanged]: "codeThreadBindingChanged",
+  [RUNTIME_ERROR_CODES.ModelUnavailable]: "codeModelUnavailable",
+  [RUNTIME_ERROR_CODES.RunNotCancellable]: "codeRunNotCancellable",
+  [RUNTIME_ERROR_CODES.CancelRejected]: "codeCancelRejected",
+  [RUNTIME_ERROR_CODES.CancelUnconfirmed]: "codeCancelUnconfirmed",
+} as const satisfies Record<RuntimeErrorCode | `Client:${string}` | `Http:${string}` | "Server:InternalError", string>;
+
+export function isThreadNotFound(error: unknown) {
+  return error instanceof ApiClientError && error.status === 404 && error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadNotFound;
+}
 
 export function toThreadFailure(kind: ThreadFailureKind, error: unknown): ThreadFailure {
   if (!(error instanceof ApiClientError)) return { kind, ...(error instanceof Error && { detail: error.message }) };

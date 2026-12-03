@@ -5,14 +5,14 @@ import { Popover } from "@base-ui/react/popover";
 import {
   Check, ChevronDown, ChevronUp, Folder, GitBranch, Paperclip, Shield, Terminal,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-store";
 import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { readyModels, slotLabel, usableSlot } from "./composer-options";
+import { formatOptionValue, readyModels, slotLabel, usableSlot } from "./composer-options";
 
 const popupStyle = "max-h-[var(--available-height)] overflow-auto rounded-lg border border-hairline bg-surface text-primary shadow-[var(--popover-shadow)]";
 const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
@@ -70,6 +70,7 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   const descriptor = reasoningFor(selectedModel);
   const reasoning = descriptor?.options.find(choice => choice.id === selection?.options?.find(option => option.id === descriptor.id)?.value)
     ?? descriptor?.options.find(choice => choice.isDefault);
+  const reasoningLabel = descriptor && reasoning && formatOptionValue(descriptor.id, reasoning.id, descriptor, t);
   const models = viewed ? readyModels(viewed).filter(model =>
     `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
 
@@ -78,20 +79,21 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
       ...selection, options: mergeModelOptionSelection(selection.options, id, value),
     }, selectedModel));
   }
+  const cycle = useEffectEvent((event: KeyboardEvent) => {
+    const mac = /Mac/i.test(navigator.platform);
+    if (document.getElementById("message-input")?.closest("[inert]") || document.querySelector('[aria-modal="true"]')) return;
+    if (disabled || !selection || !descriptor?.options.length || event.isComposing || event.keyCode === 229 ||
+      event.repeat || event.altKey || !event.shiftKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) ||
+      event.key.toLowerCase() !== "e") return;
+    event.preventDefault();
+    const index = descriptor.options.findIndex(option => option.id === reasoning?.id);
+    const next = descriptor.options[(index + 1) % descriptor.options.length];
+    if (next) changeOption(descriptor.id, next.id);
+  });
   useEffect(() => {
-    function cycle(event: KeyboardEvent) {
-      const mac = /Mac/i.test(navigator.platform);
-      if (disabled || !selection || !descriptor?.options.length || event.isComposing || event.keyCode === 229 ||
-        event.repeat || event.altKey || !event.shiftKey || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) ||
-        event.key.toLowerCase() !== "e") return;
-      event.preventDefault();
-      const index = descriptor.options.findIndex(option => option.id === reasoning?.id);
-      const next = descriptor.options[(index + 1) % descriptor.options.length];
-      if (next) changeOption(descriptor.id, next.id);
-    }
     window.addEventListener("keydown", cycle);
     return () => window.removeEventListener("keydown", cycle);
-  });
+  }, []);
   return (
     <Popover.Root open={open} onOpenChange={value => {
       if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
@@ -102,8 +104,8 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
         <Terminal aria-hidden="true" />
         <span className="truncate text-primary">{selectedModel && selectedProvider
           ? modelDisplay(selectedModel) : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}</span>
-        <span className="sr-only" aria-live="polite">{reasoning?.label}</span>
-        {descriptor && <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0">· {reasoning?.label ?? t("optionDefault")}</span>}
+        <span className="sr-only" aria-live="polite">{reasoningLabel}</span>
+        {descriptor && <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0">· {reasoningLabel ?? t("optionDefault")}</span>}
         <ChevronUp aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
@@ -144,14 +146,15 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
                 <div className="col-span-2 border-t border-hairline p-2 sm:col-span-1 sm:border-t-0 sm:border-l">
                   {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
                     const value = selection?.options?.find(entry => entry.id === option.id)?.value;
-                    return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={option.label}>
+                    const label = option.type === "select" && option.role === "reasoning" ? t("reasoningEffort") : option.label;
+                    return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={label}>
                       {option.type === "boolean"
                         ? <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
-                            <span data-i18n-preserve>{option.label}</span> · {value ? t("optionOn") : t("optionOff")}</Button>
-                        : <><span data-i18n-preserve className="px-2 text-[11px] text-secondary">{option.label}</span>
+                            <span data-i18n-preserve>{label}</span> · {value ? t("optionOn") : t("optionOff")}</Button>
+                        : <><span data-i18n-preserve className="px-2 text-[11px] text-secondary">{label}</span>
                           {option.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
                             className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
-                            <span data-i18n-preserve>{choice.label}</span></Button>)}</>}
+                            <span data-i18n-preserve>{formatOptionValue(option.id, choice.id, option, t)}</span></Button>)}</>}
                     </div>;
                   })}
                 </div>
@@ -164,9 +167,10 @@ function ModelPicker({ providers, selection, onChange, disabled, loading }: {
   );
 }
 
-export function UnifiedComposer({ thread, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
+export function UnifiedComposer({ thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
   prompt, onPrompt, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, inputRef }: {
   thread: ThreadBinding | undefined;
+  projectsRead: boolean;
   projects: readonly Project[];
   project: Project | undefined;
   slots: readonly WorktreeSlotView[];
@@ -217,7 +221,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
     <div className="mx-auto w-full max-w-[760px]">
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
-      {!allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
+      {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
         ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
       {tray}
       <form aria-label={t("composer")} onSubmit={e => { e.preventDefault(); onSubmit(invert); }}
@@ -259,7 +263,7 @@ export function UnifiedComposer({ thread, projects, project, slots, slotsLoading
                 </Menu.RadioItem>
               ))}
             </Menu.RadioGroup>
-            {!projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>}
+            {projectsRead && !projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>}
           </ContextMenu>
           {project && <ContextMenu label={t("switchWorktree")} disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
             trigger={<><GitBranch className="shrink-0" aria-hidden="true" /><span className="truncate font-mono-code">

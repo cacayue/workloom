@@ -1,7 +1,7 @@
 import { putView } from "./thread-store";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -41,13 +41,20 @@ export const generalBinding = { projectId: null, worktreeId: null } as const;
 export const emptyThreadInput: ThreadInput = { prompt: "" };
 
 export const useDraftStore = create<DraftState>()(persist(
-  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: "auto", drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
+  (): DraftState => ({ followUpBehavior: "steer", edits: {}, optionsByModel: {}, lastRuntimeMode: DEFAULT_DRAFT_RUNTIME_MODE, drafts: {}, threadInputs: {}, lastWorktreeByProject: {}, lastUsedProjectId: null }),
   {
     name: "workloom:draft-sessions:v1",
     storage: createJSONStorage(() => localStorage),
     onRehydrateStorage: () => state => {
       if (state) state.optionsByModel ??= {};
-      if (state && !state.lastRuntimeMode) state.lastRuntimeMode = "auto";
+      if (state && !state.lastRuntimeMode) state.lastRuntimeMode = DEFAULT_DRAFT_RUNTIME_MODE;
+      for (const input of Object.values(state?.threadInputs ?? {})) {
+        if (input.acceptedRun && input.pendingMessage?.runId !== input.acceptedRun) {
+          input.pendingMessage = { runId: input.acceptedRun, text: input.prompt };
+          input.prompt = "";
+          delete input.commandId;
+        }
+      }
       // Reload cannot know whether an in-flight request committed. Keep the frozen payload.
       for (const draft of Object.values(state?.drafts ?? {})) {
         if (draft.phase === "promoting") draft.phase = "editing";
@@ -106,7 +113,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
 export function editDraft(id: string, patch: Partial<Pick<DraftSession, "prompt" | "binding" | "selection">>) {
   const { drafts } = getState();
   const current = drafts[id];
-  if (!current || !editable(current)) return [];
+  if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
   delete draft.error;
   delete draft.failure;
@@ -115,7 +122,6 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "prompt"
   const next = { ...drafts, [id]: draft };
   for (const other of removed) delete next[other];
   setState({ drafts: next });
-  return removed;
 }
 
 export function discardDraft(id: string) {
@@ -210,13 +216,11 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
   finalizePromotion(id, payload, result, onPromoted);
 }
 
-const reconciledCommands = new Set<string>();
 export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted) {
   const ids = new Set(rows.map(row => row.id));
   for (const draft of Object.values(getState().drafts)) {
     const pending = draft.pending;
-    if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId) || reconciledCommands.has(pending.commandId)) continue;
-    reconciledCommands.add(pending.commandId);
+    if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId)) continue;
     void promoteDraft(draft.id, onPromoted);
   }
 }
