@@ -477,7 +477,7 @@
       ],
       "lane": "L1",
       "summary": "单状态机主按钮（含停止落地 500ms 防误触与 ▶ 一键续跑/放行队列）；运行中支持 Steer 与待发队列（编辑、重排、取消、提升），按 Stop 挂起队列不偷跑。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m1.4-stream-ergonomics",
