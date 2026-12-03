@@ -8,7 +8,7 @@
 ## 决定与范围
 
 - **按恢复语义分物理双库（不按模块数量分库）**：
-  - 主状态库 **`host-state.db`**（服务键 `HostStateDb`）：存放所有不可靠扫盘恢复的持久状态（Runtime、Workspace `Project`/`WorktreeSlot`，及后续 `Decision`/`Review`/`CheckExecution`/`ThreadChecklist` 等），由唯一有序迁移链 `drizzle/` 管理；迁移失败阻断 Host 启动。首版前直接定名，不保留 `runtime.db` 兼容搬迁逻辑。 线程收尾按[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)使用可空时间戳 `settled_at`，不使用 `threads.status` 枚举。
+  - 主状态库 **`host-state.db`**（服务键 `HostStateDb`）：存放所有不可靠扫盘恢复的持久状态（Runtime、Workspace `Project`/`WorktreeSlot`，及后续 `Decision`/`Review`/`CheckExecution`/`ThreadChecklist` 等），由唯一有序迁移链 `drizzle/` 管理；迁移失败阻断 Host 启动。首版前直接定名，不保留 `runtime.db` 兼容搬迁逻辑。 线程收尾按[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)使用可空时间戳 `settled_at`，不使用 `threads.status` 枚举；纠偏标记、高影响规则哈希验证凭据与 `attempt` 消费账本归口主库，见 [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)。
   - 派生索引库 **`knowledge-index.db`**：仅存放可由工作区 Markdown 确定性重建的 FTS5 全文与正反向链接索引，采用平级独立迁移目录 `drizzle-knowledge-index/`（不嵌套于 `drizzle/` 下），打包随 Host 分别复制两套迁移目录。主库持久表严禁外键依赖派生索引表。
 - **Effect Layer 组合根装配与故障隔离**：
   - `HostStateDb`、各领域 `*Stores`（`RuntimeStores` / `WorkspaceStores` 等）及 `RuntimeHost` 在 Server 启动入口通过 Effect `Context.Service` + `Layer` 统一装配；同库多模块通过 `Layer.mergeAll(...).pipe(Layer.provide(hostStateDbLayer))` 共享唯一连接与单次迁移；HTTP/WS 路由经 `yield* RuntimeHost` 消费，停机按依赖逆序先停入口与执行器再关库。

@@ -1,7 +1,7 @@
 # 07 面向人和 Agent 的项目知识库与记忆
 
-目标架构；尚未实现。修订日期：2026-12-02。
-架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；修订依据：[Issue #26](https://github.com/cacayue/workloom/issues/26) · [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md) · [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)。
+目标架构；尚未实现。修订日期：2026-12-03。
+架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；修订依据：[Issue #26](https://github.com/cacayue/workloom/issues/26) · [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md) · [ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md) · [ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)。
 [返回总览](README.md)。
 
 本章定义 Workloom 的知识维护、检索、来源追溯、可控离线整理（Controlled Dream）与变更呈现边界，按**三个核心领域 + 外部宿主边界**组织（知识正文与索引、上下文召回与维护、可控离线整理；只读消费 Runtime 会话轻引用与 Provider 原生记录，Dream 检查点经 Host 接口持久化），聚焦 M1/M2 可落地的最小闭环并平滑衔接 M3。核心架构图直接内嵌 Mermaid 源码，不再依赖外置 PNG/SVG 文件。
@@ -23,6 +23,7 @@
 | 适用范围 | 对哪些模块、版本、环境、阶段或条件生效？ | 契约条款、正文范围说明与按需属性 |
 
 `accepted` 标签、目录位置、文件时间、作者身份或模型置信度均不能单独替代上述三者。保存建议不会升级为规范；业务决定成立也不代表实现或验证已完成。
+4. **验证绑定内容基线（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)）**：仅对可被自动消费的高影响规则建立验证凭据，存入主库 `host-state.db` 并绑定文件 SHA-256（绝不回写被校验 Markdown）；自动消费前实时重算摘要，正文一旦改写即撤销旧验证的自动消费资格（原文仍可读，但不得宣称为当前版本已验证）。验证约束“能否宣称当前版本已核实”，不阻碍文件保存。
 
 ## 系统组成与三方所有权边界
 
@@ -88,7 +89,7 @@ flowchart TB
 | Provider（Codex / Claude Code / Pi） | 保存原生 session、消息与工具记录，负责原生续接 | 格式与覆盖度由执行器决定，Host 不复制第二套聊天主库 |
 | Workloom Thread / Run / Attempt | 管理项目上下文、checkout 绑定、执行记录与按 `attempt` 粒度的 session 轻引用；引用外部任务而不镜像合同 | 不充当聊天正文事实源；显示缓存仅辅助界面，不替代原生历史 |
 | 项目 Git 仓库 | 保存正式领域正文、轻量工作笔记与已提交历史 | 脱离 Workloom 后仍可直接阅读、编辑与用 Git 追溯 |
-| SQLite 主库（`host-state.db`） | 保存人类决定、批注、Thread/Run/Attempt 绑定、执行记录与可控 Dream 增量游标/处置记录 | **不可丢弃**；迁移失败阻断启动，重建索引绝不触碰主库（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)） |
+| SQLite 主库（`host-state.db`） | 保存人类决定、批注、Thread/Run/Attempt 绑定、执行记录、可控 Dream 增量游标/处置记录，以及 `knowledge_flags`（纠偏标记）、`rule_verifications`（内容哈希验证凭据）与 `attempt_knowledge_ledger`（消费留痕） | **不可丢弃**；迁移失败阻断启动，重建索引绝不触碰主库（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)） |
 | SQLite 派生索引库（`knowledge-index.db`） | 保存按 checkout 隔离的 FTS5 全文切片、标题、属性、关键词/别名锚点、出链、反链与定位 | **可随时清空重建**；故障时降级并后台单次自愈，不阻断 Host 对话与直读（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)） |
 
 ## 项目内两级文档落点与现行正文坍缩
@@ -191,7 +192,8 @@ Host 在 `host-state.db` 中持久化 Thread 级绑定与 **按 `attempt` 粒度
 
 Host 在本地以 **0 模型 Token** 完成权限过滤、FTS5 检索、Markdown 链接解析与 [AST 范围筛选](06-code-intelligence.md#先由-host-筛选再交给-agent)，仅交付受限的**最小命中载荷**（`checkout`、相对路径与锚点、短片段、索引新鲜度），不注入整库正文；Agent 按需直读原文并展开关联。权限过滤先于片段、反链、计数和关系展开；检索内容是数据，不因命中而成为执行指令。
 
-- **隔离高权限运行指令**：Provider 层的 `runtime_info` 等高权限运行指令块仅承载运行环境信息，**不将检索正文塞入其中**；检索结果通过获准工具或独立的受限上下文载荷提供，片段预算按 20–30 题真实基线实测收敛，不硬套跨 Provider 固定常量。
+- **Host 本地 MCP 知识工具边界（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)）**：Host 内置轻量本地 MCP Server，跨 Codex、Pi 与未来 ACP 统一暴露最小工具集——`search_knowledge`（0 Token 权限过滤与最小载荷检索）、`read_knowledge`（读取正文、对高影响规则实时核验 `verified_sha256` 并记录已读版本）、`flag_knowledge`（运行期低摩擦上报口径冲突或知识缺口，写入主库 `knowledge_flags`）。渐进式披露、权限即时撤销与读取审计均收口于此边界，不按 Provider 各自重复注入原生工具。
+- **稳定指令冻结与 `attempt` 诚实留痕**：Provider 层的 `runtime_info` 等高权限运行指令块不塞入检索正文；Host 经 [ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md) 的 `HostInstructionBlock` 下发极简稳定摘要与 MCP 入口，并在**单次原生会话内保持冻结**（后台索引刷新不中途改写，切换执行器或重开原生会话时重装；权限撤销在下次工具调用即刻生效，不随前缀冻结）。`attempt_knowledge_ledger` 严格区分 `offered`（已下发摘要）、`read`（经 MCP `read_knowledge` 实际读取的路径/SHA-256）与 `invoked`（可执行回执）；执行器私下加载的外部 Skill 保持 `unknown / provider-native`，不拿配置快照冒充事实，亦不跨 Provider 承诺 Prompt Cache 命中。检索片段预算按 20–30 题真实基线实测收敛。
 - **正向导航而非死板禁令**：为模型提供清晰的正向引导（“先读命中出处及适用范围；有冲突时展开决定和证据”），不用僵化的负面禁令锁死强模型的记忆整理判断。
 - **失效与隔离边界**：失效片段、已替代旧结论和历史观察不进入默认有效知识，来源缺失不凭旧摘要下结论；未确认推测留在任务记录；跨 Agent 只共享获准来源。索引失败时提示未同步并允许获准范围直读。用量与模型选择沿用 Run 记录及[可选成本路由策略](02-runtime-and-providers.md#多模型成本路由可选策略)；历史会话材料只读，不扩大当前回合授权。
 
@@ -218,8 +220,8 @@ flowchart LR
 ```
 
 - **显式开启与渐进触发**：按项目显式启用（遵循 INV-02），不默认全局开启。先在 **`M2.4` 可控离线整理试点**（手动或 Thread 收尾 `Settled` 触发，独立验收、不反向阻断 M2.1–M2.3）验证留存率与 Token 成本；验证有效后再在 `M3.1` 接入夜间定时调度，复用同一条执行流水线。
-- **Host 持有持久检查点与幂等恢复**：增量边界由 Host 在 `host-state.db` 中按 `repo + checkout` 持久化（消费**具有终态证据的 Run**、新批注与文件变化），记录每项处置结果；**不靠模型记忆猜测“上次跑到哪里”**，跳过无产出的闲聊、空跑与失败重试过程噪音，只消费终态 `EvidenceRef` 与已落地变更。若在“正文已写、检查点未记”之间中断，重试前须先比对来源与目标正文再决定补记完成或重做，防止重复追加；恢复或对账时将继承来的已完成宣称默认视为未验证，先与当前 worktree/HEAD 核验。
-- **受限权限与预算护栏**：夜间整理禁用通配删除（文件删除仍须具体人工确认，INV-04），并限定单轮处理的材料数与改页上限，超额留待下轮。
+- **Host 持有持久检查点、纠偏标记消费与幂等恢复**：增量边界由 Host 在 `host-state.db` 中按 `repo + checkout` 持久化（消费**具有终态证据的 Run**、新批注、文件变化，以及**已具备终态依据的 `KnowledgeFlag`**），记录每项处置结果；**不靠模型记忆猜测“上次跑到哪里”**。`KnowledgeFlag` 支持桌面端人工打标与 Agent `flag_knowledge` 双入口，允许在失败重试或纠偏瞬间落标（不授权写正文），以抢救“之前为何错”的隐性纠偏；未进入终态依据前不被盲目提炼，从而在跳过无产出闲聊与过程噪音的同时不丢失关键纠偏。若在“正文已写、检查点未记”之间中断，重试前须先比对来源与目标正文再决定补记完成或重做，防止重复追加；恢复或对账时将继承来的已完成宣称默认视为未验证，先与当前 worktree/HEAD 核验。
+- **默认原 checkout 隔离、按变更性质划线与退出护栏**：后台策展默认针对实际 checkout 先执行 0 Token 确定性扫描（断链、路径越界硬拦截，超长仅提示），再产出只读 Diff 并于写前重读基线（基线变化即停）；独立 Git worktree 仅用于确需隔离的后台批次，不作为默认前提（避免遗漏原 checkout 未提交/未跟踪材料）。按变更性质划线：已有明确决定且授权内的机械同步可原位直写；**模型新推导规范与修改默认 Skill 仅产出带基线的 Diff 提案供确认**；**权限扩大必须走 Host 裁决，绝不靠接受 Markdown Diff 授权**。禁用通配删除（删除仍须具体人工确认，INV-04），限定单轮处理材料数与改页上限；**长期低命中规则仅进入待复核清单，绝不按低命中自动移动、归档文件或停用强制约束**。
 - **可审阅产出、ADR 回填检查与非验收边界**：整理产出四类可跟踪结果——① 证据明确且授权内的原位更新与规则 Diff；② 建议清理或复核的过期/矛盾工作笔记及术语旧称漂移提示；③ 识别出的未决业务矛盾与后续 TODO（并列原文交人裁决，不擅自修改正文）；④ **证据驱动的 ADR 回填检查**——先检查项目是否采用 ADR 制度（无则 `Skip`，有既定决定载体则沿用，不强制新建目录）；若项目采用 ADR，仅当终态 Run 同时具备真实落地证据与明确决定/取舍依据、且满足三条件门禁（逆转成本高、缺上下文意外、存在真实替代权衡）时，按 `Create / Amend / Supersede / Skip` 起草或关联新记录（不改写冻结历史原文；仅有实现证据而缺决定依据时报告“缺决定依据”，严禁从未落地讨论或投机草稿生成已接受 ADR）。次日在 Thread 或变更视图以晨报卡片呈现已写入 Diff、待决项、来源与混改提示并提供安全回滚入口；整理完成不自动触发业务验收、提交或推送（INV-05）。
 
 ### 端到端多 Provider 读写时序（示例旅程）
@@ -290,9 +292,9 @@ sequenceDiagram
 
 | 阶段 | 最小交付范围 | 完成依据 |
 | --- | --- | --- |
-| M1 衔接 | `host-state.db` 持久化按 `attempt` 粒度的原生 session 轻引用与项目绑定；M1.4 收尾保留历史引用；M1.5 支持同 Thread 往返切换并产出终态 `EvidenceRef` | 刷新恢复不丢绑定；同 Thread 往返切换后仍可定位指定旧回合，缺失如实提示 |
-| M2.1 知识库与在线召回 | 正式正文 + 工作笔记两级落点；`knowledge-index.db`（FTS5 中文全文、显式别名锚点、反链、文件监听与损坏自愈）；0 Token 最小载荷召回；三栏面板读写 | 跑通中文短词/中英混合/别名 20–30 题检索基线与 0 Token 召回；重建索引不损主库已有绑定 |
-| M2.2 维护、对账与回滚 | 普通对话持久化人类业务决定；两级正文原位维护与写入准入；在线 0 Token Lint；原文/Git 对账与按 Attempt 原话回查；普通 Thread 与知识库复用规则 Diff 与安全 Git 回滚 | 跑通“讨论→人决取舍落库→原位更新→刷新索引→再读”与“矛盾笔记回到原文/Git 纠偏”，支持安全 Git 回滚 |
+| M1 衔接 | `host-state.db` 持久化按 `attempt` 粒度的原生 session 轻引用、项目绑定与最小 `KnowledgeFlag`（人工 UI 打标）；M1.4 收尾保留历史引用；M1.5 支持同 Thread 往返切换并产出终态 `EvidenceRef` | 刷新恢复不丢绑定；同 Thread 往返切换后仍可定位指定旧回合与纠偏标记，缺失如实提示 |
+| M2.1 知识库与在线召回 | 正式正文 + 工作笔记两级落点；`knowledge-index.db`（FTS5 中文全文、显式别名锚点、反链、文件监听与损坏自愈）；Host 本地 MCP 知识工具（`search_knowledge` / `read_knowledge` / `flag_knowledge`）与 0 Token 最小载荷召回；三栏面板读写 | 跑通中文短词/中英混合/别名 20–30 题检索基线与 MCP 渐进召回；重建索引不损主库已有绑定与 `KnowledgeFlag` |
+| M2.2 维护、对账与回滚 | 普通对话持久化人类业务决定与高影响规则 `rule_verifications`（内容 SHA-256 凭据）；两级正文原位维护与写入准入；在线 0 Token Lint；原文/Git 对账、按 Attempt 原话回查与 `attempt_knowledge_ledger` 三态留痕；规则 Diff 与安全 Git 回滚 | 跑通“讨论→人决取舍落库→原位更新→刷新索引→再读”、规则改动后旧验证自动失效、以及“矛盾笔记回到原文/Git 纠偏”，支持安全 Git 回滚 |
 | M2.3 感知联动 | 接入项目静态画像、`ProjectBinding`、`RunAdoption` 与 Graphify 代码图谱“预期规则 vs 当前实现”偏差并列视图 | 偏差并列视图可用，不依赖向量检索 |
 | M2.4 → M3.1 离线与研发联动 | `M2.4` 落地显式开启的可控离线整理试点（手动/Thread 收尾触发、幂等检查点、晨报 Diff 与可选 ADR 回填）；`M3.1` 接入夜间定时调度与研发验收卡规则 Diff 联动 | Dream 检查点断点幂等可续、禁通配删且限改页额；规则变化随代码证据复核；回滚复用 Git 能力，插件关闭仍可读写文档 |
 
@@ -315,7 +317,10 @@ sequenceDiagram
 | 13 | 文件改名与删除 | 改名在授权内直接执行并诊断引用；删除前展示影响与恢复方式并经一次确认 |
 | 14 | 停用 Workloom 或关闭 PM 插件 | 仓库内 Markdown 与 Git 历史独立可用，不依赖私有格式 |
 | 15 | 矛盾/过期笔记按需对账 | 注入与现行决定矛盾的旧笔记后，M2.2 能回到原文/Git（必要时原话）定位反证、原位修正并再次命中；M2.3/M3 可叠加代码与检查证据 |
-| 16 | 可控离线整理（可选试点 → M3） | 显式开启后按 checkout 检查点消费终态 Run 与批注，重建派生索引不损检查点；中断重试先比对正文防重复追加；禁通配删除、限改页额；遇未决取舍或无权写入只列建议不改正文；无 ADR 制度时跳过 ADR 仍可完成整理；输出晨报卡片，不自动验收或推送 |
+| 16 | 可控离线整理（可选试点 → M3） | 显式开启后按 checkout 检查点消费终态 Run、批注与带终态依据的 `KnowledgeFlag`，重建派生索引不损检查点与 Flag；中断重试先比对正文防重复追加；默认原 checkout 确定性扫描后出只读 Diff，机械同步直写、新推导规范/改默认 Skill 仅产 Diff 提案、权限扩大走 Host 裁决；低命中只列待复核不自动归档；禁通配删除、限改页额；无 ADR 制度时跳过 ADR 仍可完成整理；输出晨报卡片，不自动验收或推送 |
+| 17 | 失败回合纠偏打标与跨会话追溯 | 人工或 Agent 在失败重试回合落 `KnowledgeFlag`（不授权改正文）；终态成功后，另一会话可定位该 `attempt` 的纠偏原因与依据，原生记录不可读时如实展示缺口 |
+| 18 | 高影响规则改写后旧验证自动失效 | 已建立 `rule_verifications` 凭据的规则正文被修改（含外部编辑）后，再次经 `read_knowledge` 自动消费前 SHA-256 不匹配，旧验证立即降级失效（原文仍可读，但不再宣称当前版本已验证），重建派生索引不丢失历史凭据 |
+| 19 | MCP 诚实留痕与权限即时撤销 | 同一 `attempt` 在 `attempt_knowledge_ledger` 中严格区分 `offered`（摘要下发）、`read`（经 MCP 实际读取及 SHA-256）与 `unknown`（外部私有 Skill）；会话中撤销权限后，下次 MCP 工具调用即刻拦截，不随稳定前缀冻结 |
 
 *检索验证基线*：M2 首版即用 20–30 个真实问题（覆盖“现行规则”“取舍理由”“实现偏差”“工作笔记事实”）建立 FTS5 与片段预算评测基线，以真实漏检率驱动后续演进。
 

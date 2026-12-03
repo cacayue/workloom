@@ -71,7 +71,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维�
 现有图形保留原版本；本轮新增契约与分期尚未绘入，阅读时以正文及[待更新项](diagrams/README.md#待更新项)为准。
 
 知识专题另提供[图 04–06：知识架构、维护流程与生命周期](diagrams/knowledge.html)。
-正文保存后立即可读，历史只显式追溯；旧片段与摘要停止默认召回。知识效力与原生会话恢复见 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)。
+正文保存后立即可读，历史只显式追溯；旧片段与摘要停止默认召回。知识效力与原生会话恢复见 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)，纠偏标记、内容哈希验证凭据与 Host 本地 MCP 知识边界见 [ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)。
 
 ## 系统边界与架构堆叠
 
