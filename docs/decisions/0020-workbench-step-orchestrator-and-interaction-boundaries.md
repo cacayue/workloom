@@ -1,7 +1,7 @@
 # ADR 0020：研发工作台可选步骤编排器、SQLite 单一真源与三域交互授权边界
 
 日期：2026-12-03。
-状态：已接受的目标架构（尚未实现，随 M3 研发工作台编排能力分阶段落地）。
+状态：已接受的目标架构（尚未实现，随 M1.6 可选父子 Agent 步骤编排器分阶段落地）。
 
 本决定增补（amends）[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md) 与 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)，并严格对齐 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)（oRPC + Zod 线协议）、[ADR 0012](0012-desktop-verification-without-test-suite.md) 与 [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)（Desktop 4A 无断言闭环）。不推翻单协调中心 Host、单车道执行内核与可选研发流程边界，在其之上确立 **研发工作台可选步骤编排器** 的四项长期架构边界：**SQLite 单一编排真源（取消 `plan.md` 每步回写）、同功能纯串行自动接棒与不可逆终态竞态裁决、三域正交聚焦卡授权边界、以及执行期看门狗与工具裁剪护栏**。
 
