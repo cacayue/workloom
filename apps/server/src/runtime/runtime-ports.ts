@@ -67,6 +67,7 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly threadIds: () => readonly string[];
   /** Order by updatedAt DESC, id DESC. Omit settled to include all threads. */
   readonly list: (input: {
     readonly settled?: boolean;
@@ -103,6 +104,7 @@ export interface RuntimeExecutionStore {
     readonly runId: RunId;
     readonly threadId: ThreadId;
     readonly prompt: string;
+    readonly attachmentRefs?: ThreadInput["attachments"];
     readonly firstContext: FirstExecutionContext;
   } | null;
   readonly failPreparation: (input: {

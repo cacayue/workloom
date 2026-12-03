@@ -33,6 +33,7 @@ export const threadSummarySchema = z.union([
 
 const threadHistoryMessageSchema = z.object({
   messageId: z.string(),
+  attachments: z.array(attachmentRefSchema).exactOptional(),
   providerTurnId: z.string(),
   role: z.enum(["user", "assistant"]),
   text: z.string(),

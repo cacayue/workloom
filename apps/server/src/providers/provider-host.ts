@@ -4,18 +4,22 @@ import type { ServerSettings } from "@workloom/contracts";
 import { ProviderCredentialError, type ProviderHost } from "@workloom/provider-core";
 import { Effect, Stream } from "effect";
 
-export function createProviderHost(initialSettings: ServerSettings): ProviderHost {
+export function providerPaths() {
   const baseDir = process.env.WORKLOOM_HOME ?? join(homedir(), ".workloom");
   const stateDir = resolve(process.env.WORKLOOM_STATE_DIR ?? join(baseDir, "state"));
 
   return {
-    paths: {
       cwd: process.cwd(),
       baseDir,
       stateDir,
       providerStatusCacheDir: join(stateDir, "provider-status"),
       attachmentsDir: join(stateDir, "attachments"),
-    },
+  };
+}
+
+export function createProviderHost(initialSettings: ServerSettings): ProviderHost {
+  return {
+    paths: providerPaths(),
     settings: {
       get: Effect.succeed(initialSettings),
       withSnapshot: (use) => Effect.suspend(() => use(initialSettings)),

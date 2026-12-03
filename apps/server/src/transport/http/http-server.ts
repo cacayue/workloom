@@ -5,9 +5,10 @@ import { ORPCError } from "@orpc/server";
 import { Effect, Layer } from "effect";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
-import { errorEnvelope, notFound } from "./error-mapper.ts";
+import { errorEnvelope, notFound, runtimeResponse } from "./error-mapper.ts";
 import { createRouter } from "./routers.ts";
 import { guardWrite } from "./write-guard.ts";
+import { serveAttachment } from "./attachments.ts";
 
 import { HostStateDb } from "../../persistence/host-state-db.ts";
 import { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
@@ -32,6 +33,7 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
         void (async () => {
           try {
             guardWrite(req);
+            if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/stream$/.exec((req.url ?? "").split("?")[0] ?? "");
             const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";
             if (index || stream && stream[1]) {

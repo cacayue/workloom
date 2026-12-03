@@ -62,7 +62,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
-      return { runId: run.id, threadId, prompt, firstContext: run.firstContext };
+      return { runId: run.id, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db.$client, () => {
       const rows = inbox(threadId);
@@ -70,6 +70,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       const row = rows[index];
       if (!row || row.targetRunId !== null) throw new RuntimeError("Runtime:QueueConflict");
       if (action.kind === "edit") {
+        if (!(action.prompt ?? row.prompt).trim() && !(action.attachments ?? row.attachmentsJson).length) throw new RuntimeError("Runtime:QueueConflict");
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;

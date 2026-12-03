@@ -1,3 +1,4 @@
+import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
   ProviderInstanceId,
@@ -50,11 +51,11 @@ export interface RunExecutorOptions {
 
 export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, instanceId?: string) => string | undefined;
-  readonly steer: (runId: string, prompt: string, signal?: AbortSignal) => Promise<void>;
+  readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
-  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId) => Effect.Effect<DispatchRunResult, RunExecutorError>;
+  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly dispatch: (
     input: DispatchRunInput,
   ) => Effect.Effect<DispatchRunResult, RunExecutorError>;
@@ -121,11 +122,11 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
 
   return {
     steerTarget: (threadId, instanceId) => steerTarget(state, threadId, instanceId),
-    steer: (runId, prompt, signal) => steer(state, runId, prompt, signal),
+    steer: (runId, prompt, signal, attachments) => steer(state, runId, prompt, signal, attachments),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     respondToRuntimeRequest: (threadId, requestId, body, signal) => respondToPendingRequest(state, threadId, requestId, body, signal),
     readLiveHistory: state.sessionManager.readLiveHistory,
-    dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }, true),
+    dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }, true),
     dispatch: (input) => dispatchRun(state, input),
     interrupt: (input) => interruptAttempt(state, input),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),

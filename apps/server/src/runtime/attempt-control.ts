@@ -1,3 +1,4 @@
+import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { type ExecutorState, type ActiveAttempt, mapSessionError, projectItem, syncAwaitingRequest } from "./attempt-state.ts";
@@ -164,7 +165,7 @@ export function steerTarget(state: ExecutorState, threadId: ThreadId, instanceId
       (!instanceId || a.providerId === instanceId) && a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId;
 }
 
-export async function steer(state: ExecutorState, runId: RunId, prompt: string, signal?: AbortSignal) {
+export async function steer(state: ExecutorState, runId: RunId, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) {
   const active = [...state.activeAttempts.values()].find(a => a.runId === runId);
   const turn = active?.providerTurnId;
   if (!active || active.status !== "running" || active.cancelRequested || !active.supportsSteer || !turn || active.requests.size || !active.lease.runtime.steerTurn) {
@@ -172,7 +173,7 @@ export async function steer(state: ExecutorState, runId: RunId, prompt: string, 
   }
   await Effect.runPromise(
     active.lease.runtime.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
-      runId, attemptId: active.attemptId, providerTurnId: turn, prompt }).pipe(Effect.timeout("15 seconds")),
+      runId, attemptId: active.attemptId, providerTurnId: turn, prompt, ...(attachments?.length && { attachments }) }).pipe(Effect.timeout("15 seconds")),
     signal ? { signal } : undefined,
   ).catch(() => { throw new RuntimeError("Runtime:SteerUnavailable"); });
 }
