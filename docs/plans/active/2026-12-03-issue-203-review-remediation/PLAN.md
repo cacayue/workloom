@@ -67,12 +67,12 @@ updated_at: 2026-12-03
 4. **Slice 4A · Desktop 既有流程修复与 4A 加固**（状态：`done`）
    - 修复 `Threads.tsx` 排队受理、`commandId`、早夭 Run 与错误分类、`reconcilePromotedDrafts` 瞬态失败、`workbench-shell.tsx` URL 双向同步、`404 Thread:NotFound` 与 `projectsQuery` 显式错误、`queries.ts` 轮询/权限/limit、`composer.tsx` 键盘监听/i18n/`workloom-theme`/窄屏 `inert`/a11y 与 Story 有效断言替换空转。
    - 验收：4A 门禁（`pnpm tokens:check`、`pnpm run check:fast`、`pnpm ui:inspect` 与 Story 检查，严禁任何测试文件）。
-5. **Slice 4B / Slice 5 · 队列新 UI（需签字）与结构热点治理**（Slice 5 非 UI：`done`；Slice 4B UI 设计：`in-progress`）
-   - Slice 4B：到达前暂停并完成流 1 状态矩阵与 `workloom-ui-design` 人工签字，再接线 `snapshot.inputs`、`paused` 横幅、`resumeThread` / `queueAction` UI。
+5. **Slice 4B / Slice 5 · 队列新 UI（移交 `#208`/`#209`）与结构热点治理**（Slice 5 非 UI：`done`；Slice 4B：`handed-off`）
+   - Slice 4B：经对比确认，M1.4 `m1.4-steer-and-queue` 已于 `#208`（PR `#213` `QueueTray`）完成 UI 签字并合入 `milestone/m1.4`，由 `#209` 负责桌面端接线。本分支不再另建第二套队列 UI，仅保留后端契约守卫与错误码底座供 `#209` 消费。
    - Slice 5：`tool-normalizer` / `live-stream-hub` 结构化交前端 i18n、`ledger_input_*` SQLite 触发器对齐、分步拆解 Host 5 个 >400 行热点文件（须附 `metrics:crap` / `metrics:dry` / `metrics:mutate` 前后对比）。
 
 ## 验收与坐标
 
-- **基线坐标**：`milestone/m1.4` @ `4231aeb8`；分支 `chore/issue-203-review-remediation`。
+- **基线坐标**：原基线 `4231aeb8`，按计划 rebase 至最新 `origin/milestone/m1.4`（含 `#199`、`#207`、`#208`）；分支 `chore/issue-203-review-remediation`。
 - **索引备注**：因 `scripts/flow-context.mts:48` 禁止切片分支暂存 `docs/plans/README.md`，本计划入口登记将在合入 `milestone/m1.4` 时随 `pnpm run plan:archive` 一并同步。
-- **提交记录**：待初始化提交。
+- **提交记录**：`9ec85369`（Plan）→ `3fa728ad`（Slice 1）→ `7da04c42`（Slice 2）→ `a6a7af88`（Slice 3）→ `030727f3`（Slice 4A）→ `78eb9159`（Slice 5 非 UI）。
