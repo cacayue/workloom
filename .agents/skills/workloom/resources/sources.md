@@ -34,6 +34,7 @@
 
 | 本地资料 | 维护来源 |
 | --- | --- |
+| [集成模式对照](standards/integration-patterns-map.md) | Enterprise Integration Patterns 概念对照与现代分布式、Agent 工程实践；本地自编速查，无外部依赖 |
 | [Node.js 24](../workloom-host/references/nodejs.md) | Node.js 24 官方文档与[本地 mcollina Node 专题](upstream/mcollina-node/upstream-SKILL.md)；不采用上游默认依赖 |
 | [SQLite 日常开发](../workloom-host/references/sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](../workloom-host/references/sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
