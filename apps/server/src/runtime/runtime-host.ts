@@ -39,15 +39,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
+    let accepting = true;
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
       executor => Effect.orDie(executor.closeAll),
     );
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       return live ?? readHistory(binding, threadId, signal);
     }, executor.listPendingRequests);
-    let accepting = true;
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
@@ -183,8 +183,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
         const prompt = store.mutateInput(threadId, inputId, action, target, now());
-        if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal);
-        Queue.offerUnsafe(wake, undefined);
+        try {
+          if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal);
+        } finally { Queue.offerUnsafe(wake, undefined); }
         return { inputId };
       },
       async cancelRun(threadId: ThreadId, runId: RunId) {

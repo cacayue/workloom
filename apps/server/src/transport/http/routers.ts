@@ -15,7 +15,7 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
     health: implement(healthContract).handler(() => ({ status: "ok" })),
     providers: {
       list: providers.list.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.listSnapshots.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
-      refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
+      refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll, { signal: context.signal }) })),
     },
     projects: {
       list: projects.list.handler(() => host.projects.list()),

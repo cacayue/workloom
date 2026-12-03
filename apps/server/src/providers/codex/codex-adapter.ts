@@ -1192,16 +1192,13 @@ const makeSessionRuntime = (options: {
 
     yield* options.client.notifications.pipe(
       Stream.runForEach(handleNotification),
+      Effect.andThen(options.client.awaitTermination),
+      Effect.catch((error) => sessionEvents.fail(toProviderSessionError(error))),
       Effect.forkScoped,
     );
 
     yield* options.client.serverRequests.pipe(
       Stream.runForEach(runtimeRequests.handleServerRequest),
-      Effect.forkScoped,
-    );
-
-    yield* options.client.awaitTermination.pipe(
-      Effect.catch((error) => sessionEvents.fail(toProviderSessionError(error))),
       Effect.forkScoped,
     );
 

@@ -37,6 +37,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
         inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, ["queued", "running"]))),
         and(eq(threadInputs.deliveryMode, "steer"), sql`${threadInputs.targetRunId} IS NOT NULL`)))).run();
+    const interruptedPromotions = db.update(threadInputs).set({ targetRunId: null, updatedAt: at,
+      lastPreflightErrorJson: { code: "Runtime:OutcomeUnknown", message: "Host 重启前未能确认插话是否送达，请核对后再恢复队列。" },
+    }).where(and(pendingQueuedInput(db), sql`${threadInputs.targetRunId} IS NOT NULL`)).returning({ threadId: threadInputs.threadId }).all();
+    for (const threadId of new Set(interruptedPromotions.map(row => row.threadId))) {
+      const paused = db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at })
+        .where(and(eq(threads.id, threadId), eq(threads.queueState, "active"))).run();
+      if (paused.changes) publishThreadState(db, threadId, at);
+    }
     const affected = new Set<string>();
     const unresolved = db.select({ attempt: attempts, run: runs }).from(attempts)
       .innerJoin(runs, eq(attempts.runId, runs.id)).where(and(eq(attempts.dispatchKind, "possiblyDelivered"),

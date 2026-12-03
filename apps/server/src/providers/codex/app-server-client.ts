@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Semaphore from "effect/Semaphore";
 import * as Sink from "effect/Sink";
 
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -178,7 +179,6 @@ interface ClientTermination {
     readonly terminate: (classify: TerminationClassify) => Effect.Effect<void>;
 }
 
-// Ref.modify 保证终止清理仅执行一次（来源：T3 `protocol.ts:208-230`）
 const makeTermination = (options: {
     readonly failAllPending: (error: CodexAppServerError) => Effect.Effect<void>;
     readonly outgoing: Queue.Queue<string, Cause.Done<void>>;
@@ -186,30 +186,25 @@ const makeTermination = (options: {
     readonly serverRequests: Queue.Queue<CodexServerRequest, Cause.Done<void>>;
 }): Effect.Effect<ClientTermination> =>
     Effect.gen(function* () {
-        const handled = yield* Ref.make(false);
+        const lock = yield* Semaphore.make(1);
         const errorRef = yield* Ref.make(Option.none<CodexAppServerError>());
         const signal = yield* Deferred.make<void>();
         const deferred = yield* Deferred.make<never, CodexAppServerError>();
 
         const terminate: ClientTermination["terminate"] = (classify) =>
-            Ref.modify(handled, (alreadyHandled) => {
-                if (alreadyHandled) {
-                    return [Effect.void, true] as const;
-                }
-                return [
-                    Effect.gen(function* () {
-                        const error = yield* classify();
-                        yield* Ref.set(errorRef, Option.some(error));
-                        yield* options.failAllPending(error);
-                        yield* Queue.end(options.outgoing);
-                        yield* Queue.end(options.notifications);
-                        yield* Queue.end(options.serverRequests);
-                        yield* Deferred.fail(deferred, error).pipe(Effect.ignore);
-                        yield* Deferred.succeed(signal, undefined).pipe(Effect.ignore);
-                    }),
-                    true,
-                ] as const;
-            }).pipe(Effect.flatten);
+            Semaphore.withPermit(lock, Effect.gen(function* () {
+                if (Option.isSome(yield* Ref.get(errorRef))) return;
+                const error = yield* classify();
+                yield* Effect.uninterruptible(Effect.gen(function* () {
+                    yield* Ref.set(errorRef, Option.some(error));
+                    yield* options.failAllPending(error);
+                    yield* Queue.end(options.outgoing);
+                    yield* Queue.end(options.notifications);
+                    yield* Queue.end(options.serverRequests);
+                    yield* Deferred.fail(deferred, error);
+                    yield* Deferred.succeed(signal, undefined);
+                }));
+            }));
 
         return {
             getError: Ref.get(errorRef),
@@ -273,7 +268,7 @@ const runStdoutReader = <R>(options: {
                     }),
                 ),
         }),
-        Effect.catchCause((cause) =>
+        Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) ? Effect.interrupt :
             options.onTerminate(() =>
                 Effect.succeed(
                     new CodexAppServerProtocolError({
@@ -295,7 +290,7 @@ const runStdinWriter = (options: {
         Stream.run(
             Sink.mapInput(options.stdin, (chunk: string) => textEncoder.encode(chunk)),
         ),
-        Effect.catchCause((cause) =>
+        Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause) ? Effect.interrupt :
             options.onTerminate(() =>
                 options.exitStatusOr(
                     new CodexAppServerProtocolError({

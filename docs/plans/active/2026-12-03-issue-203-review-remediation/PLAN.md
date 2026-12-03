@@ -60,7 +60,7 @@ updated_at: 2026-12-03
    - 补齐 `runs` / `threadInputs` / `threads` / `attempts` / `scope` / 错误码常量导出与 `DeepReadonly` 推导，并同步 `apps/desktop/src/features/thread/thread-failure.ts` 中的 `Runtime:QueueConflict`、`Runtime:SteerUnavailable`。
    - 消除 `ThreadInput`、`PendingRequest` / `RespondRuntimeRequestBody` 双份定义；统一推理选项 ID 与默认权限常量；清理 `contracts` 与 `provider-core` 孤立无消费导出。
    - 验收：`pnpm run check && pnpm test`。
-3. **Slice 3 · Host 运行时并发状态机与 Scope 析构修复**（状态：`pending`）
+3. **Slice 3 · Host 运行时并发状态机与 Scope 析构修复**（状态：`done`）
    - Scope / 进程 / Adapter：`ProviderProcessRegistry` 同 Scope 清理、`CodexAppServerClient` 中断透传、`CodexAdapter` `awaitTermination` vs `notifications` 竞态、`startRuntimeHost` 停机时序。
    - Run / Queue / Request / Provider 状态机：`finishSteer` 事务与守卫、`promote_to_steer` 校验 `queueState !== "paused"` 与 `!cancelRequested` 且失败保留队列消息、`dispatchClaimed` 失败回退、`cancelRun` 与 `interruptReady` 超时、`runtime_request` 锁与校验、`ProviderRegistry` 与 `resolveModel` 错误映射、SSE 早退清理、`LiveStreamHub` 广播隔离与 `cancellation-store` 时序。
    - 验收：`pnpm run check && pnpm test`。

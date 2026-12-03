@@ -84,15 +84,20 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
       "-c", 'n=0; while [ ! -f "$1" ]; do [ "$n" -lt 250 ] && kill -0 "$2" 2>/dev/null || exit 1; n=$((n+1)); sleep 0.02; done; rm -f "$1"; shift 2; exec "$@"',
       "workloom-provider", gate, String(process.pid), wrapped.command, ...wrapped.args,
     ], wrapped.options) : wrapped;
+    let afterProcessRelease = Effect.void;
+    // Registered before spawn so the spawner releases the child first (LIFO).
+    yield* Effect.addFinalizer(() => afterProcessRelease);
     const handle = yield* base.spawn(launch);
     const child = { ...identify(handle.pid), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
     own.children.push(child);
     save();
-    if (gate) writeFileSync(gate, "", { mode: 0o600 });
-    yield* handle.exitCode.pipe(Effect.tap(() => Effect.sync(() => {
+    afterProcessRelease = handle.isRunning.pipe(Effect.flatMap(running => Effect.sync(() => {
+      if (running || !own.children.includes(child)) return;
       own.children = own.children.filter(entry => entry !== child);
       save();
-    })), Effect.forkScoped);
+    })), Effect.ignore);
+    if (gate) writeFileSync(gate, "", { mode: 0o600 });
+    yield* handle.exitCode.pipe(Effect.ignore, Effect.andThen(afterProcessRelease), Effect.forkScoped);
     return handle;
   }));
 }

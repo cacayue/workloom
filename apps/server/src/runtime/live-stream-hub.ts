@@ -30,15 +30,21 @@ export class LiveStreamHub {
   }>();
 
   private emit(threadId: string, event: ThreadLiveStreamEvent) {
-    for (const listener of this.listeners.get(threadId) ?? []) listener(event);
+    const set = this.listeners.get(threadId);
+    if (!set) return;
+    for (const listener of set) {
+      try { listener(event); }
+      catch (error) { set.delete(listener); console.warn("Live stream subscriber failed", error); }
+    }
+    if (!set.size) this.listeners.delete(threadId);
   }
 
   subscribe(threadId: string, listener: Listener) {
     const set = this.listeners.get(threadId) ?? new Set<Listener>();
-    this.listeners.set(threadId, set);
-    set.add(listener);
     listener({ type: "live.snapshot", snapshot: this.turns.get(threadId)?.snapshot ?? null });
     if (!this.turns.has(threadId)) for (const notice of this.notices.get(threadId) ?? []) listener({ type: "live.notice", threadId, notice });
+    this.listeners.set(threadId, set);
+    set.add(listener);
     return () => {
       if (set.delete(listener) && !set.size) this.listeners.delete(threadId);
     };

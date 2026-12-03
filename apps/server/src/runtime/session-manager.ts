@@ -27,6 +27,7 @@ type AcquireInput = ProviderOpenSessionInput & {
 export type AttemptOwner = Pick<AcquireInput, "runId" | "attemptId">;
 
 export interface AttemptLease {
+  readonly scope: Scope.Scope;
   readonly runtime: ProviderSessionRuntime;
   readonly providerSessionId: ProviderSessionId;
   readonly providerThreadId: ProviderThreadId;
@@ -357,6 +358,7 @@ function acquireForAttempt(
       state.entries.set(threadId, entry);
 
       return {
+        scope: entry.scope,
         runtime: entry.runtime,
         providerSessionId: entry.runtime.providerSessionId,
         providerThreadId: entry.providerThreadId,

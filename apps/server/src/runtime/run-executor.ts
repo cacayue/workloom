@@ -31,6 +31,7 @@ import type {
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Exit from "effect/Exit";
 import * as Semaphore from "effect/Semaphore";
 import { randomUUID } from "node:crypto";
@@ -68,6 +69,7 @@ interface DispatchRunResult {
 }
 
 export interface RunExecutorOptions {
+  readonly isHostClosing?: () => boolean;
   readonly onSettled?: () => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
@@ -264,19 +266,26 @@ function handleSessionEvent(
         })
       : Effect.void;
 
-  if (event.type === "runtime_request.updated" && input.owner) {
-    const active = state.activeAttempts.get(input.owner.attemptId);
-    if (active && active.threadId === threadId && active.providerSessionId === event.providerSessionId &&
-      event.request.providerSessionId === active.providerSessionId && (event.scope === "session" ||
-        (event.attemptId === active.attemptId && event.runId === active.runId &&
-        (!active.providerTurnId || active.providerTurnId === event.providerTurnId)))) {
+  if (event.type === "runtime_request.updated") {
+    const active = input.owner && state.activeAttempts.get(input.owner.attemptId);
+    if (!active || active.threadId !== threadId || active.runId !== input.owner?.runId ||
+      active.providerSessionId !== input.providerSessionId || active.providerSessionId !== event.providerSessionId) return notifyStore();
+    return Semaphore.withPermit(active.lock, Effect.gen(function* () {
       const request = event.request;
+      if (active.status === "terminal" || request.providerSessionId !== active.providerSessionId) return;
+      if (event.scope === "turn") {
+        if (event.threadId !== threadId || event.providerThreadId !== active.providerThreadId ||
+          event.runId !== active.runId || event.attemptId !== active.attemptId || request.providerTurnId !== event.providerTurnId ||
+          (active.providerTurnId !== undefined && active.providerTurnId !== event.providerTurnId)) return;
+        yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at);
+        yield* Deferred.succeed(active.interruptReady, true);
+      } else if (request.providerTurnId !== null && request.providerTurnId !== active.providerTurnId) return;
       projectItem(state, active, "request", request.id, event.at, request.status !== "pending");
       if (request.status === "pending") active.requests.set(request.id, { ...request, status: "pending" });
       else active.requests.delete(request.id);
       syncAwaitingRequest(state, active);
-      state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [...active.requests.values()] });
-    }
+      state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
+    })).pipe(Effect.andThen(notifyStore(event.scope === "turn" ? { runId: event.runId, attemptId: event.attemptId } : undefined)));
   }
   if (event.type === "session.notice") state.options.liveHub?.onNotice(threadId, event.notice);
   if (!isTurnScopedEvent(event)) {
@@ -309,7 +318,7 @@ function handleSessionEvent(
         if (event.type === "tool_call.updated") projectItem(state, active, "tool_call", event.toolCall.toolCallId, event.at, event.toolCall.status !== "running");
         if (event.type === "command_output.delta") projectItem(state, active, "tool_call", event.toolCallId, event.at, false);
         if (event.type === "message.updated" && event.message.role === "assistant") projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
-        if (event.type !== "runtime_request.updated") state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
+        state.options.liveHub?.onSessionEvent({ threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
         if (event.type === "turn.started") {
           yield* promoteToRunningLocked(state, active, event.providerTurnId, event.at, event.startedAt ?? null);
           yield* Deferred.succeed(active.interruptReady, true);
@@ -360,9 +369,7 @@ function handleSessionBroken(
   return Semaphore.withPermit(
     active.lock,
     Effect.gen(function* () {
-      if (active.status === "terminal") {
-        return;
-      }
+      if (active.status === "terminal" || state.options.isHostClosing?.()) return;
 
       const finishedAt = state.now();
       yield* Effect.orDie(state.sessionManager.closeSession(active.threadId));
@@ -375,25 +382,16 @@ function handleSessionBroken(
 function dispatchRun(
   state: ExecutorState,
   input: DispatchRunInput,
+  claimed = false,
 ): Effect.Effect<DispatchRunResult, RunExecutorError> {
   return Effect.gen(function* () {
     const attemptId = input.attemptId ?? state.makeAttemptId();
 
-    const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => state.options.store.failPreparation({
-          runId: input.runId,
-          at: state.now(),
-          error: toErrorInfo(error),
-        })),
-      ),
-    );
-
+    const failPreparation = (error: RunExecutorError) => Effect.sync(() =>
+      state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) }));
+    const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
     const capabilities = yield* adapter.getCapabilities().pipe(
-      Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")),
-      Effect.tapError(error => Effect.sync(() => state.options.store.failPreparation({
-        runId: input.runId, at: state.now(), error: toErrorInfo(error),
-      }))),
+      Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
     const lease = yield* state.sessionManager
       .acquireForAttempt({
@@ -407,18 +405,8 @@ function dispatchRun(
           ? { providerThreadId: input.providerThreadId }
           : {}),
       })
-      .pipe(
-        Effect.mapError((error) => mapSessionError(error, "Runtime:DispatchFailed")),
-        Effect.tapError((error) =>
-          error.code === "Runtime:SessionBusy"
-            ? Effect.void
-            : Effect.sync(() => state.options.store.failPreparation({
-                runId: input.runId,
-                at: state.now(),
-                error: toErrorInfo(error),
-              })),
-        ),
-      );
+      .pipe(Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")),
+        Effect.tapError(error => error.code === "Runtime:SessionBusy" && !claimed ? Effect.void : failPreparation(error)));
 
     const dispatchedAt = state.now();
     const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
@@ -453,6 +441,7 @@ function dispatchRun(
     });
 
     yield* recordIntent.pipe(
+      Effect.tapError(failPreparation),
       Effect.onExit((exit) => (Exit.isFailure(exit) ? lease.release : Effect.void)),
     );
 
@@ -478,6 +467,7 @@ function dispatchRun(
     );
 
     if (Exit.isFailure(startTurnResult)) {
+      if (state.options.isHostClosing?.()) return yield* Effect.failCause(startTurnResult.cause);
       const error = Cause.hasInterruptsOnly(startTurnResult.cause)
         ? new RunExecutorError({
             code: "Runtime:DispatchFailed",
@@ -608,34 +598,33 @@ async function cancelRun(state: ExecutorState, store: CancellationStore, threadI
   if (!active || active.runId !== runId || active.threadId !== threadId) {
     throw new RuntimeError("Runtime:RunNotCancellable");
   }
-  // Codex can ACK turn/start before the turn is active enough to interrupt.
-  const ready = await Effect.runPromise(Deferred.await(active.interruptReady).pipe(
-    Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.succeed(false) }),
-  ));
-  const target = ready ? await Effect.runPromise(Semaphore.withPermit(active.lock, Effect.gen(function* () {
+  const delivery = await Effect.runPromise(Semaphore.withPermit(active.lock, Effect.gen(function* () {
     if (active.status !== "running" || active.providerTurnId === undefined || active.interruptSent) return;
     const target: CancelTarget = {
       threadId, runId, attemptId: active.attemptId, providerSessionId: active.providerSessionId,
       providerThreadId: active.providerThreadId, providerTurnId: active.providerTurnId,
     };
-    const lease = yield* Effect.result(state.sessionManager.getActiveForControl(threadId, active.attemptId, target));
-    if (lease._tag === "Failure" || !store.request(target, state.now())) return;
+    const control = state.sessionManager.getActiveForControl(threadId, active.attemptId, target);
+    if ((yield* Effect.result(control))._tag === "Failure" || !store.request(target, state.now())) return;
+    active.cancelRequested = true;
     active.interruptSent = true;
-    return target;
-  }))) : undefined;
-  if (target) {
-    const delivery = await Effect.runPromise(
-      state.sessionManager.getActiveForControl(threadId, target.attemptId, target).pipe(
+    // Codex can ACK turn/start before it accepts interrupts. Keep the intent across that gap.
+    const fiber = yield* Deferred.await(active.interruptReady).pipe(
+      Effect.flatMap(ready => ready ? control.pipe(
         Effect.flatMap(runtime => runtime.interruptTurn(target)),
         Effect.timeout("10 seconds"),
         Effect.match({
           onSuccess: () => "acknowledged" as const,
           onFailure: error => "interruptRejected" in error && error.interruptRejected ? "rejected" as const : "unconfirmed" as const,
         }),
-      ),
+      ) : Effect.succeed("unconfirmed" as const)),
+      Effect.tap(result => Effect.sync(() => store.recordDelivery(target, result, state.now()))),
+      Effect.onInterrupt(() => Effect.sync(() => store.recordDelivery(target, "unconfirmed", state.now()))),
+      Effect.forkIn(active.lease.scope),
     );
-    store.recordDelivery(target, delivery, state.now());
-  }
+    return Deferred.isDoneUnsafe(active.interruptReady) ? fiber : undefined;
+  })));
+  if (delivery) await Effect.runPromise(Fiber.await(delivery));
   const result = cancelResult(runId, store.read(threadId, runId));
   if (!result) throw new RuntimeError("Runtime:RunNotCancellable");
   return result;
@@ -721,39 +710,47 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     async respondToRuntimeRequest(threadId, requestId, body, signal) {
       const active = [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId));
-      const request = active?.requests.get(requestId);
-      if (!active || !request) throw new RuntimeError("Runtime:RequestNotFound");
-      const valid = request.kind === "approval"
-        ? body.kind === "approval" && request.allowedDecisions.includes(body.decision)
-        : body.kind === "user_input" && Object.keys(body.answers).length === request.questions.length &&
-          request.questions.every(q => {
-            if (!Object.hasOwn(body.answers, q.id)) return false;
-            const answer = body.answers[q.id];
-            return typeof answer === "string" ? !!answer.trim() : answer?.some(value => value.trim());
-          });
-      if (!valid) throw new RuntimeError("Runtime:InvalidResponse");
-      const result = await Effect.runPromise(Effect.result(respondToRuntimeRequest(state, {
-        threadId, attemptId: active.attemptId, response: { requestId, ...body },
-      }).pipe(Effect.timeout("15 seconds"))), signal ? { signal } : undefined);
-      const removeRequest = () => {
-        if (active.requests.get(requestId) !== request) return;
-        projectItem(state, active, "request", requestId, state.now(), true);
-        active.requests.delete(requestId);
-        syncAwaitingRequest(state, active);
-        state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
-      };
-      if (result._tag === "Failure") {
-        const failureCode = "code" in result.failure ? result.failure.code : undefined;
-        const gone = ["SESSION_NOT_FOUND", "SESSION_OWNER_MISMATCH", "codex.request_not_found"]
-          .some(code => failureCode === `Runtime:ControlRejected:${code}`);
-        if (!gone) throw new RuntimeError("Runtime:ResponseRejected");
+      if (!active) throw new RuntimeError("Runtime:RequestNotFound");
+      const response = Semaphore.withPermit(active.lock, Effect.gen(function* () {
+        const request = active.requests.get(requestId);
+        if (active.status === "terminal" || !request) return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));
+        const valid = request.kind === "approval"
+          ? body.kind === "approval" && request.allowedDecisions.includes(body.decision)
+          : body.kind === "user_input" && Object.keys(body.answers).length === request.questions.length &&
+            request.questions.every(q => {
+              if (!Object.hasOwn(body.answers, q.id)) return false;
+              const answer = body.answers[q.id];
+              return typeof answer === "string" ? !!answer.trim() : answer?.some(value => value.trim());
+            });
+        if (!valid) return yield* Effect.fail(new RuntimeError("Runtime:InvalidResponse"));
+        const result = yield* Effect.result(respondToRuntimeRequest(state, {
+          threadId, attemptId: active.attemptId, response: { requestId, ...body },
+        }).pipe(Effect.timeout("15 seconds")));
+        const removeRequest = () => {
+          if (active.requests.get(requestId) !== request) return;
+          projectItem(state, active, "request", requestId, state.now(), true);
+          active.requests.delete(requestId);
+          syncAwaitingRequest(state, active);
+          state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
+        };
+        if (result._tag === "Failure") {
+          const failureCode = "code" in result.failure ? result.failure.code : undefined;
+          const gone = ["SESSION_NOT_FOUND", "SESSION_OWNER_MISMATCH", "codex.request_not_found"]
+            .some(code => failureCode === `Runtime:ControlRejected:${code}`);
+          if (!gone) return yield* Effect.fail(new RuntimeError("Runtime:ResponseRejected"));
+          removeRequest();
+          return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));
+        }
         removeRequest();
-        throw new RuntimeError("Runtime:RequestNotFound");
+      }));
+      const exit = await Effect.runPromiseExit(response, { signal });
+      if (Exit.isFailure(exit)) {
+        if (Cause.hasInterruptsOnly(exit.cause)) throw new RuntimeError("Runtime:ResponseRejected");
+        throw Cause.squash(exit.cause);
       }
-      removeRequest();
     },
     readLiveHistory: state.sessionManager.readLiveHistory,
-    dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
+    dispatchClaimed: (claim, providerThreadId) => dispatchRun(state, { ...claim, selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }, true),
     dispatch: (input) => dispatchRun(state, input),
     interrupt: (input) => interruptAttempt(state, input),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),

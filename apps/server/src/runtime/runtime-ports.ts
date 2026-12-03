@@ -150,7 +150,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
-  /** Mark an in-flight `steer` input `dispatched` on delivery success or `cancelled` on failure. */
+  /** Mark an in-flight `steer` input `dispatched` on ACK. Failure cancels a direct steer, but returns a promoted inbox message to its queue. */
   readonly finishSteer: (id: string, ok: boolean, at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
   /**
