@@ -3,12 +3,12 @@ type: dev-plan
 issue: 221
 milestone: M1.4
 track: foundation
-status: active
-code_status: planning
+status: archived
+code_status: merged
 verify_status: pending
 prs: []
 created_at: 2026-12-03
-updated_at: 2026-12-03
+updated_at: 2026-12-04
 ---
 
 # #221 M1.4 图片与文本附件及消息流受控白名单图片渲染（m1.4-attachments-v1）
