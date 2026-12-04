@@ -544,7 +544,7 @@
       ],
       "lane": "L2",
       "summary": "复用现有 GFM 正文与横滚表格，支持复制消息原文与代码块、折叠长输出、识别正文内联文件芯片；按 Run 折叠展示成功工具调用报告的逐文件 +N/-N 增删摘要（缺项明示）；左侧提供轮次进度刻度轨，离底后提示新内容，支持一键回底与切回线程恢复阅读锚点。同步预留 7 类对话内容扩展插槽并分票交付代码语法高亮、Mermaid 围栏图与惰性静态 HTML 围栏预览（sandbox=\"\" 零脚本）。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m1.4-project-worktree-rename-ui",
