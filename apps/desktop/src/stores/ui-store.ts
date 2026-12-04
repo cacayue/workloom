@@ -17,22 +17,31 @@ function saveVisits(threadLastVisitedAt: Visits) {
   return { threadLastVisitedAt };
 }
 const pinsKey = "workloom:pinned-threads:v1";
-function readPins(): string[] {
+const collapsedKey = "workloom:collapsed-projects:v1";
+const pinnedProjectsKey = "workloom:pinned-projects:v1";
+function readIds(key: string): string[] {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(pinsKey) ?? "[]");
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === "string"))] : [];
   } catch { return []; }
 }
-function savePins(pinnedThreadIds: readonly string[]) {
-  try { localStorage.setItem(pinsKey, JSON.stringify(pinnedThreadIds)); } catch { /* Keep in-memory pins. */ }
-  return { pinnedThreadIds };
+function saveId(key: string, ids: readonly string[], id: string, include: boolean) {
+  if (ids.includes(id) === include) return ids;
+  const next = include ? [id, ...ids] : ids.filter(value => value !== id);
+  try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Keep the in-memory state. */ }
+  return next;
 }
 interface UiState {
   localePreference: LocalePreference;
   pinnedThreadIds: readonly string[];
+  collapsedProjectIds: readonly string[];
+  pinnedProjectIds: readonly string[];
+  setProjectCollapsed(id: string, collapsed: boolean): void;
+  setProjectPinned(id: string, pinned: boolean): void;
   togglePinThread(id: string): void;
   unpinThread(id: string): void;
   threadLastVisitedAt: Visits;
+  markThreadUnread(threadId: string, completedAt: string): void;
   markThreadVisited(threadId: string, visitedAt?: string): void;
   seedVisitedThreads(threads: readonly { id: string; updatedAt: string }[]): void;
   theme: Theme;
@@ -49,17 +58,20 @@ interface UiState {
 
 export const useUiStore = create<UiState>((set, get) => ({
   localePreference: "system",
-  pinnedThreadIds: readPins(),
+  pinnedThreadIds: readIds(pinsKey),
   togglePinThread(id) {
     const pins = get().pinnedThreadIds;
-    if (pins.includes(id)) get().unpinThread(id);
-    else set(savePins([id, ...pins]));
+    set({ pinnedThreadIds: saveId(pinsKey, pins, id, !pins.includes(id)) });
   },
-  unpinThread(id) {
-    const pins = get().pinnedThreadIds;
-    if (pins.includes(id)) set(savePins(pins.filter(pin => pin !== id)));
-  },
+  unpinThread: id => set(state => ({ pinnedThreadIds: saveId(pinsKey, state.pinnedThreadIds, id, false) })),
+  collapsedProjectIds: readIds(collapsedKey),
+  pinnedProjectIds: readIds(pinnedProjectsKey),
+  setProjectCollapsed: (id, collapsed) => set(state => ({ collapsedProjectIds: saveId(collapsedKey, state.collapsedProjectIds, id, collapsed) })),
+  setProjectPinned: (id, pinned) => set(state => ({ pinnedProjectIds: saveId(pinnedProjectsKey, state.pinnedProjectIds, id, pinned) })),
   threadLastVisitedAt: readVisits(),
+  markThreadUnread(id, completedAt) {
+    set(saveVisits({ ...get().threadLastVisitedAt, [id]: new Date(Date.parse(completedAt) - 1).toISOString() }));
+  },
   markThreadVisited(id, next = new Date().toISOString()) {
     const visits = get().threadLastVisitedAt;
     if (!Number.isFinite(Date.parse(next)) || Date.parse(visits[id]) >= Date.parse(next)) return;

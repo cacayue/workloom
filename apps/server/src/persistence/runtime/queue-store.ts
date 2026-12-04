@@ -26,7 +26,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   });
   const nextInput = (): ThreadInput | null => {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
-      .where(and(queued, isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
+      .where(and(queued, isNull(threads.archivedAt), isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
         .where(and(eq(runs.threadId, threads.id), inArray(runs.status, ["queued", "running"]))))))
       .orderBy(...order).get()?.input;
     return row ? { id: row.id, threadId: row.threadId, sourceKind: row.sourceKind, continuation: row.continuationJson,

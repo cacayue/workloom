@@ -70,7 +70,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
     list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => db.select().from(threads)
-      .where(and(settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
+      .where(and(isNull(threads.archivedAt), settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
         after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
       .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all().map(row => threadSummary(db, row))),
     snapshot: threadId => withReadTx(db.$client, () => {

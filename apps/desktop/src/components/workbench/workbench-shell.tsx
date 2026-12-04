@@ -18,6 +18,7 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { SettingsDialog } from "./settings-dialog";
 import { RightSurface } from "./right-surface";
+import type { SidebarUndo } from "./sidebar-undo-notice";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
 import { WorkbenchTopBar } from "./workbench-top-bar";
@@ -119,6 +120,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
 export function WorkbenchShell() {
   const { t } = useTranslation("workbench");
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
+  const [notice, setNotice] = useState<SidebarUndo | null>(null);
   const tabs = useThreadTabs();
   const { activeId, open: openTab, replace: replaceTab, promoteTab } = tabs;
   const onPromoted = useCallback((draftId: string, thread: ThreadSummary) => {
@@ -149,12 +151,10 @@ export function WorkbenchShell() {
     seeded.current = true;
     useUiStore.getState().seedVisitedThreads(index.rows);
   }, [index.loading, index.error, index.rows]);
-  const activeThread = activeThreadId ? index.byId.get(activeThreadId) : undefined;
+  const completedAt = activeThreadId ? index.contexts[activeThreadId]?.completedAt : null;
   useEffect(() => {
-    if (activeThread && !activeThread.activeRun) {
-      useUiStore.getState().markThreadVisited(activeThread.id, activeThread.updatedAt);
-    }
-  }, [activeThread]);
+    if (activeThreadId && completedAt) useUiStore.getState().markThreadVisited(activeThreadId, completedAt);
+  }, [activeThreadId, completedAt]);
 
   const toggleSidebar = useCallback(() => {
     const focusInSidebar = document.getElementById("thread-sidebar")?.contains(document.activeElement);
@@ -222,6 +222,14 @@ export function WorkbenchShell() {
       : index.byId.get(parsed.value) ?? generalBinding;
   }
 
+  function selectFromSidebar(id: WorkbenchTabId) {
+    const target = parseTabId(id);
+    const at = target.kind === "thread" && index.contexts[target.value]?.completedAt;
+    if (at) useUiStore.getState().markThreadVisited(target.value, at);
+    openTab(id);
+    if (drawerOpen) { setSidebarOpen(false); focusActiveComposer(); }
+  }
+
   function openFromSidebar(withProject: boolean) {
     if (drawerOpen) setSidebarOpen(false);
     if (!withProject) { openGeneral(); return; }
@@ -248,11 +256,12 @@ export function WorkbenchShell() {
     if (draft && discardDraft(id)) leaveConversation(`draft:${id}`, draft.binding);
   }
 
-  async function handleSettle(id: string) {
-    const updated = await index.settle(id);
+  async function finishThread(id: string, action: "settle" | "archive") {
+    const updated = await index[action](id);
     if (updated) {
       useUiStore.getState().unpinThread(id);
       leaveConversation(`thread:${id}`, updated);
+      setNotice({ threadId: id, title: updated.title, action });
     }
     return updated;
   }
@@ -273,12 +282,21 @@ export function WorkbenchShell() {
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
-      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={id => { openTab(id); if (drawerOpen) { setSidebarOpen(false); focusActiveComposer(); } }} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onSettle={id => void handleSettle(id)} />
+      <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
+        openSameBranch={({ projectId, worktreeId }) => {
+          if (drawerOpen) setSidebarOpen(false);
+          openNewDraft(projectId ? { projectId, worktreeId } : generalBinding);
+          focusActiveComposer();
+        }}
+        notice={notice} onExpire={() => setNotice(null)} onUndo={async n => {
+          const updated = await index[n.action === "settle" ? "unsettle" : "restore"](n.threadId);
+          if (updated) setNotice(current => current === n ? null : current);
+        }} />
       <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
         <div inert={surfaceModal}><WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftTitle(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
-        {index.lifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError {...index.lifecycleError} /></Banner></div>}
+        {!drawerOpen && index.lifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError {...index.lifecycleError} /></Banner></div>}
         <div className="relative flex min-h-0 flex-1">
           <main inert={surfaceModal} aria-label={t("workspace")} className="relative min-w-0 flex-1 bg-canvas">
             {tabs.activeId === null && (
@@ -297,7 +315,7 @@ export function WorkbenchShell() {
                   draftId={activeParsed?.kind === "draft" ? activeParsed.value : undefined}
                   initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
-                  onSettle={handleSettle} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
+                  onSettle={id => finishThread(id, "settle")} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
                   onPromoted={index.recordPromotion} projectList={index.projectList}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending}
                   renderReconnectError={error => <DiagnosticError error={error} action="reconnect" />} />}

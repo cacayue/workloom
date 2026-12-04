@@ -8,6 +8,12 @@ const errors = {
   [RUNTIME_ERROR_CODES.InvalidResponse]: [409, "请选择允许的决策，或完整回答所列问题。"],
   [RUNTIME_ERROR_CODES.ResponseRejected]: [409, "Provider 未确认该响应，请刷新后重试。"],
   [RUNTIME_ERROR_CODES.PendingRequestBlocksAction]: [409, "请先处理待确认请求。"],
+  [RUNTIME_ERROR_CODES.ProjectArchived]: [409, "该项目已归档，请先恢复项目。"],
+  [RUNTIME_ERROR_CODES.ProjectDirectoryExists]: [409, "目标目录已存在，请选择其他名称或接入已有目录。"],
+  [RUNTIME_ERROR_CODES.InvalidWorkspacePath]: [400, "请选择非根目录的绝对路径。"],
+  [RUNTIME_ERROR_CODES.WorkspaceBusy]: [409, "项目或槽位中仍有排队或运行中的回合。"],
+  [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: [409, "当前对话仍有排队或运行中的回合，暂时无法归档。"],
+  [RUNTIME_ERROR_CODES.ThreadArchived]: [409, "对话已归档，请先恢复再发送消息。"],
   [RUNTIME_ERROR_CODES.ProjectNotFound]: [404, "项目不存在。"],
   [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: [409, "该线程 ID 已被占用。"],
   [RUNTIME_ERROR_CODES.ThreadNotFound]: [404, "Thread 不存在"],
@@ -21,11 +27,11 @@ const errors = {
   [RUNTIME_ERROR_CODES.RunNotCancellable]: [409, "当前没有可中断的运行回合。"],
   [RUNTIME_ERROR_CODES.CancelRejected]: [409, "Provider 拒绝了中断请求。"],
   [RUNTIME_ERROR_CODES.CancelUnconfirmed]: [409, "尚不能确认中断请求是否送达。"],
-} as const satisfies Record<RuntimeErrorCode, readonly [404 | 409, string]>;
+} as const satisfies Record<RuntimeErrorCode, readonly [400 | 404 | 409, string]>;
 
 export class RuntimeError extends Error {
   readonly code: RuntimeErrorCode;
-  readonly status: 404 | 409;
+  readonly status: 400 | 404 | 409;
 
   constructor(code: RuntimeErrorCode) {
     super(errors[code][1]);

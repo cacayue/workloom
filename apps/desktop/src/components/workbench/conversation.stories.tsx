@@ -53,8 +53,8 @@ export const ProjectPicker: Story = { parameters: { scene: "sidebar" }, play: as
   await within(document.body).findByRole("menuitemradio", { name: "66Cafe" });
 } };
 export const WorktreePicker: Story = { parameters: { scene: "sidebar" }, play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByRole("button", { name: i18n.t("switchWorktree") }));
-  await within(document.body).findByRole("menuitemradio", { name: /wt-1/ });
+  const select = await canvas.findByRole("combobox", { name: i18n.t("workingDirectory") });
+  await within(select).findByRole("option", { name: /wt-1/ });
 } };
 export const AnswerSubmitted: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => {
   await userEvent.click(await canvas.findByRole("button", { name: storyOption }));

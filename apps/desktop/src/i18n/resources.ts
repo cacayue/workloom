@@ -1,3 +1,4 @@
+import { projectResources } from "./project-resources.ts";
 import { providerResources } from "./provider-resources.ts";
 import { threadControls } from "./thread-controls.ts";
 
@@ -5,6 +6,7 @@ export const resources = {
   "zh-Hans": {
     "workbench": {
       ...threadControls["zh-Hans"],
+      ...projectResources["zh-Hans"],
       attRemove: "移除",
       attRetry: "重试",
       attFailed: "上传失败",
@@ -208,6 +210,8 @@ export const resources = {
       "threads": "读取对话失败",
       "settle": "收尾会话失败",
       "unsettle": "取消收尾失败",
+      "archive": "归档线程失败",
+      "restore": "恢复线程失败",
       "reconnect": "连接已断开，正在重连",
       "reconnectInternal": "连接已断开，正在重连：Host 内部错误",
       "respondUnconfirmed": "响应未确认",
@@ -236,6 +240,12 @@ export const resources = {
       "codeRuntimeInvalidResponse": "请选择允许的决策，或完整回答所列问题。",
       "codeResponseRejected": "Provider 未确认该响应，请刷新后重试。",
       "codePendingRequestBlocks": "请先处理待确认请求。",
+      "codeProjectArchived": "该项目已归档，请先恢复后再操作。",
+      "codeProjectDirectoryExists": "目标项目目录已存在，请换一个名称或改用接入已有目录。",
+      "codeInvalidWorkspacePath": "工作区路径无效，请提供非根目录的合法绝对路径。",
+      "codeWorkspaceBusy": "该项目或工作树下仍有运行中的对话，请先停止后再操作。",
+      "codeThreadBusyCannotArchive": "当前对话仍在运行，请先停止后再归档。",
+      "codeThreadArchived": "该对话已归档，请先恢复后再发送消息。",
       "codeProjectNotFound": "项目不存在。",
       "codeThreadAlreadyExists": "该线程 ID 已被占用。",
       "codeThreadNotFound": "对话不存在。",
@@ -254,6 +264,7 @@ export const resources = {
   "en": {
     "workbench": {
       ...threadControls["en"],
+      ...projectResources["en"],
       attRemove: "Remove",
       attRetry: "Retry",
       attFailed: "Upload failed",
@@ -467,6 +478,8 @@ export const resources = {
       "threads": "Could not load conversations",
       "settle": "Could not settle conversation",
       "unsettle": "Could not reopen conversation",
+      "archive": "Could not archive conversation",
+      "restore": "Could not restore conversation",
       "reconnect": "Connection lost, reconnecting",
       "reconnectInternal": "Connection lost, reconnecting: internal Host error",
       "respondUnconfirmed": "Response not confirmed",
@@ -495,6 +508,12 @@ export const resources = {
       "codeRuntimeInvalidResponse": "Select an allowed decision or answer all listed questions.",
       "codeResponseRejected": "The Provider did not confirm this response. Refresh and try again.",
       "codePendingRequestBlocks": "Resolve the pending request first.",
+      "codeProjectArchived": "This project is archived. Restore it before continuing.",
+      "codeProjectDirectoryExists": "Target project directory already exists. Choose another name or register the existing folder.",
+      "codeInvalidWorkspacePath": "Workspace path is invalid. Provide a valid non-root absolute path.",
+      "codeWorkspaceBusy": "This project or worktree still has a running conversation. Stop it first.",
+      "codeThreadBusyCannotArchive": "This conversation is still running. Stop it before archiving.",
+      "codeThreadArchived": "This conversation is archived. Restore it before sending a message.",
       "codeProjectNotFound": "Project not found.",
       "codeThreadAlreadyExists": "This conversation ID already exists.",
       "codeThreadNotFound": "Conversation not found.",

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { threadStreamEventSchema, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
 import { updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
-import { putView, useThreadStore } from "./thread-store";
+import { holdThreadView, putView, useThreadStore } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
 function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory): ThreadInput {
@@ -44,6 +45,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
   const refreshRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!active || !id) return;
+    const release = holdThreadView(id);
     const controller = new AbortController();
     const signal = controller.signal;
     const current = () => useThreadStore.getState().views.get(id);
@@ -61,7 +63,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
       const request = ++session.generation;
       session.source?.close(); delete session.source;
       try {
-        const value = await threads.snapshot(id!, signal);
+        const value = await (claimThreadPrefetch(id!) ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
         const previous = current();
         const target = previous?.settling;
@@ -129,8 +131,8 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
     refreshRef.current = () => { if (current()?.settling || !current()) void read(); };
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
-    else { putView(cached); connect(); }
-    return () => { controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
+    else { putView(cached); accept(cached.snapshot); connect(); }
+    return () => { release(); controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
   }, [id, active, onSnapshot]);
   return { snapshot: view?.snapshot, live: view?.live ?? null, notices: view?.notices ?? [], error, refresh: useCallback(() => refreshRef.current(), []) };
 }

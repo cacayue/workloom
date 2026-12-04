@@ -55,7 +55,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
-      const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, title: deriveThreadTitle(prompt), settledAt: null, createdAt: at, updatedAt: at };
+      const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       const thread = threadSummary(db, row);
@@ -69,6 +69,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (stored) return matchReceipt(stored, threadId, payloadFingerprint);
       const thread = findThread(threadId);
       if (!thread) throw new RuntimeError("Thread:NotFound");
+      if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
       const activeRun = readActiveRun(db, threadId);
 
       if (checkedBinding && !isDeepStrictEqual(readWorkspaceBinding(db, normalizeThreadBinding(thread)), checkedBinding)) {

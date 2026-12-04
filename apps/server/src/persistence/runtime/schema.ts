@@ -33,6 +33,7 @@ export const threads = sqliteTable("threads", {
   title: text("title").notNull(),
   queueState: text("queue_state", { enum: QUEUE_STATES }).notNull().default("active"),
   queuePauseReason: text("queue_pause_reason", { enum: QUEUE_PAUSE_REASONS }),
+  archivedAt: text("archived_at"),
   settledAt: text("settled_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
@@ -40,6 +41,7 @@ export const threads = sqliteTable("threads", {
   check("threads_key_present", sql`id IS NOT NULL`),
   check("queue_flow", sql`queue_state IN ('active','paused') AND (queue_pause_reason IS NULL OR (queue_state = 'paused' AND queue_pause_reason IN ('user_stop','preflight_failed')))`),
   check("thread_scope", sql`project_id IS NOT NULL OR worktree_id IS NULL`),
+  index("threads_visible_list").on(sql`updated_at DESC`, sql`id DESC`).where(sql`archived_at IS NULL`),
   index("threads_list").on(t.settledAt, sql`updated_at DESC`, sql`id DESC`),
 ]);
 
