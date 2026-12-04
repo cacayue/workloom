@@ -18,24 +18,25 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 主工作区：MyAgent (milestone/m1.4) · dev：c77e5711
 
-计划：活动 0 · 归档 36
+计划：活动 1 · 归档 36
+
+- [#226](docs/plans/active/2026-12-04-issue-226-stream-ergonomics/PLAN.md) · planning / pending
 
 ## M1.4: 对话底座重构与完整交互闭环
 
-总进度：18 / 18 已关闭
-架构能力槽：2 / 8 已验落地（待拆票 3 项）
+总进度：18 / 26 已关闭
+架构能力槽：2 / 8 已验落地（待拆票 2 项）
 
 ### Step 1 · 基础代码架构（track:foundation）
 
-12 / 12 已关闭；未关闭：无
+12 / 13 已关闭；未关闭：[#227](https://github.com/cacayue/workloom/issues/227) [Task][Runtime] S1：逐文件 fileChange 明细契约与 Codex live/history 同构映射
 
 ### Step 2 · 核心体验链路（track:flow）
 
-6 / 6 已关闭；未关闭：无
+6 / 13 已关闭；未关闭：[#233](https://github.com/cacayue/workloom/issues/233) [Task][Desktop] S4c：惰性静态 HTML 围栏预览（DOMPurify + sandbox="" 零脚本隔离）、[#232](https://github.com/cacayue/workloom/issues/232) [Task][Desktop] S4b：Mermaid 围栏图表渲染（终态按需绘图与图/码切换）、[#231](https://github.com/cacayue/workloom/issues/231) [Task][Desktop] S4a：围栏代码块语法高亮（明暗双主题按需着色）、[#230](https://github.com/cacayue/workloom/issues/230) [Task][Desktop] S3b：左侧轮次进度轨、离底未读提示、一键回底与切线程恢复阅读锚点、[#229](https://github.com/cacayue/workloom/issues/229) [Task][Desktop] S3a：对话正文复制、长输出折叠、文件芯片与本轮更改文件折叠卡接线、[#228](https://github.com/cacayue/workloom/issues/228) [Task][UI] S2：长回复复制折叠、正文文件芯片、更改文件卡与进度轨同构 TSX 及 Storybook 签字稿、[#226](https://github.com/cacayue/workloom/issues/226) [Feature][Desktop] M1.4 长回复阅读、文件芯片、更改文件卡、进度轨与分片富内容预览（m1.4-stream-ergonomics）
 
 ### 待拆票能力槽（docs/roadmap.json）
 
-- `m1.4-stream-ergonomics`（L2 · track:flow）：长回复阅读、文件芯片、更改文件卡与进度轨 · [架构参考](docs/architecture/03-workbench-and-tools.md#工具结果契约)
 - `m1.4-project-worktree-rename-ui`（L2 · track:flow）：项目常驻展示、侧边栏交互与 Worktree 管理 · [架构参考](docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定)
 - `m1.4-workbench-motion`（L2 · track:flow）：全局工作台三层微动效原语层 · [架构参考](ui-design/DESIGN.md)
 
@@ -50,7 +51,8 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 ### 前沿可开工（state:ready）
 
-暂无。
+- [#227](https://github.com/cacayue/workloom/issues/227) [Task][Runtime] S1：逐文件 fileChange 明细契约与 Codex live/history 同构映射
+- [#228](https://github.com/cacayue/workloom/issues/228) [Task][UI] S2：长回复复制折叠、正文文件芯片、更改文件卡与进度轨同构 TSX 及 Storybook 签字稿
 
 ## Engineering Health / 工程治理轨道
 
@@ -72,16 +74,21 @@ Governance 开放事项：1
 ## 漂移检查
 
 > [!warning]
-> - 当前里程碑存在 3 项未拆票能力槽（m1.4-stream-ergonomics、m1.4-project-worktree-rename-ui、m1.4-workbench-motion），请对照 ROADMAP.md 拆票后再判定收口。
+> - [#233](https://github.com/cacayue/workloom/issues/233) [Task][Desktop] S4c：惰性静态 HTML 围栏预览（DOMPurify + sandbox="" 零脚本隔离） 缺少 state:* 标签。
+> - [#232](https://github.com/cacayue/workloom/issues/232) [Task][Desktop] S4b：Mermaid 围栏图表渲染（终态按需绘图与图/码切换） 缺少 state:* 标签。
+> - [#231](https://github.com/cacayue/workloom/issues/231) [Task][Desktop] S4a：围栏代码块语法高亮（明暗双主题按需着色） 缺少 state:* 标签。
+> - [#230](https://github.com/cacayue/workloom/issues/230) [Task][Desktop] S3b：左侧轮次进度轨、离底未读提示、一键回底与切线程恢复阅读锚点 缺少 state:* 标签。
+> - [#229](https://github.com/cacayue/workloom/issues/229) [Task][Desktop] S3a：对话正文复制、长输出折叠、文件芯片与本轮更改文件折叠卡接线 缺少 state:* 标签。
+> - [#226](https://github.com/cacayue/workloom/issues/226) [Feature][Desktop] M1.4 长回复阅读、文件芯片、更改文件卡、进度轨与分片富内容预览（m1.4-stream-ergonomics） 缺少 state:* 标签。
 > - [#186](https://github.com/cacayue/workloom/issues/186) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。
 
 ## 体验路线
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 12/12"] --> S_M1_4
-  E["核心体验链路 6/6"] --> S_M1_4
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 18/18 · 槽位 2/8"] --> S_M1_5["M1.5"] --> S_M1_6["M1.6"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M2_3["M2.3"] --> S_M2_4["M2.4"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
+  F["基础代码架构 12/13"] --> S_M1_4
+  E["核心体验链路 6/13"] --> S_M1_4
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 18/26 · 槽位 2/8"] --> S_M1_5["M1.5"] --> S_M1_6["M1.6"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M2_3["M2.3"] --> S_M2_4["M2.4"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
 挂起事项（state:parked）：3
