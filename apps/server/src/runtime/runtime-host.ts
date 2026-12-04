@@ -1,3 +1,5 @@
+import { AttachmentStore } from "./attachment-store.ts";
+import { providerPaths } from "../providers/provider-host.ts";
 import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { canSteerPrompt } from "./send-eligibility.ts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
@@ -25,6 +27,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
   return Effect.gen(function* () {
     const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
+    const attachments = new AttachmentStore(providerPaths().attachmentsDir, readStore.threadIds);
+    const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore);
     const now = () => new Date().toISOString();
     const at = now();
@@ -66,12 +70,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
       return { checkedBinding, firstContext: { ...binding, selection, checkout, policy: { ...policy, cwd: checkout.root } } };
     }
-    async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal) {
-      try { await executor.steer(runId, prompt, signal); }
+    async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal, refs?: SendCommandInput["attachments"]) {
+      try { await executor.steer(runId, prompt, signal, resolveRefs(refs)); }
       catch (error) { store.finishSteer(id, false, now()); throw error; }
       store.finishSteer(id, true, now());
     }
-    const send = createSendMessageUseCase({ hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    const send = createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
@@ -83,7 +87,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return commands.accept(target ? { ...input, steerRunId: target } : input);
       },
     } });
-    const launch = createLaunchThreadUseCase({ now, authorizeThreadAccess, prepare: command =>
+    const launch = createLaunchThreadUseCase({ claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
       prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => { requireOpen(); return commands.acceptLaunch(input); },
@@ -135,7 +139,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const providerThreadId = readStore.snapshot(claim.threadId)?.bindings.find(
           binding => binding.instanceId === claim.firstContext.selection.instanceId,
         )?.providerThreadId;
-        yield* executor.dispatchClaimed(claim, providerThreadId).pipe(Effect.catch(error => Effect.logError(error)));
+        yield* executor.dispatchClaimed(claim, providerThreadId, resolveRefs(claim.attachmentRefs)).pipe(Effect.catch(error => Effect.logError(error)));
       }
     }).pipe(Effect.forever, Effect.forkScoped);
     yield* Effect.addFinalizer(() => Effect.sync(() => { accepting = false; }));
@@ -145,6 +149,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       requireOpen();
     }
     return {
+      attachments,
+      async workspaceImageRoot(id: string) {
+        await authorizeMutation(id);
+        return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
+      },
       projects: {
         searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
       },
@@ -182,9 +191,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
+        if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };
         const prompt = store.mutateInput(threadId, inputId, action, target, now());
         try {
-          if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal);
+          if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal, readStore.snapshot(threadId)?.inputs?.find(row => row.id === inputId)?.attachments);
         } finally { Queue.offerUnsafe(wake, undefined); }
         return { inputId };
       },

@@ -1,3 +1,4 @@
+import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { ThreadId, RunId, ModelSelection, ProviderThreadId, AttemptId, ProviderSessionId, ProviderTurnId } from "@workloom/contracts";
 import { type ProviderRuntimePolicy, buildRuntimeInfoBlock, selectionReasoningEffort, type ProviderSessionError } from "@workloom/provider-core";
 import {
@@ -21,6 +22,7 @@ export interface DispatchRunInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly prompt: string;
+  readonly attachments?: readonly ResolvedProviderAttachment[];
   readonly selection: ModelSelection;
   readonly policy: ProviderRuntimePolicy;
   readonly providerThreadId?: ProviderThreadId;
@@ -170,6 +172,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput, claim
           runId: input.runId,
           attemptId,
           prompt: input.prompt,
+          ...(input.attachments && { attachments: input.attachments }),
           hostInstructions: [buildRuntimeInfoBlock({
             harness: lease.runtime.driverKind === "codex" ? "Codex" : lease.runtime.driverKind === "pi" ? "Pi" : lease.runtime.driverKind,
             modelSlug: input.selection.model,

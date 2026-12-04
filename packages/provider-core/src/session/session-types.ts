@@ -45,8 +45,19 @@ export interface ProviderTurnRef extends ProviderResumeThreadInput {
   readonly providerTurnId: ProviderTurnId;
 }
 
+export interface ResolvedProviderAttachment {
+  readonly id: string;
+  readonly kind: "image" | "file";
+  readonly source?: "pasted-text";
+  readonly name: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly absPath: string;
+}
+
 export interface ProviderTurnInput extends Omit<ProviderTurnRef, "providerTurnId"> {
   readonly prompt: string;
+  readonly attachments?: readonly ResolvedProviderAttachment[];
   readonly hostInstructions?: readonly HostInstructionBlock[];
 }
 
@@ -54,6 +65,7 @@ export type ProviderInterruptInput = ProviderTurnRef;
 
 export interface ProviderSteerInput extends ProviderTurnRef {
   readonly prompt: string;
+  readonly attachments?: readonly ResolvedProviderAttachment[];
 }
 
 export type ProviderRuntimeRequestResponseInput = RespondRuntimeRequestBody & { readonly requestId: RuntimeRequestId };

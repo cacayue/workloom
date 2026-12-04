@@ -34,6 +34,19 @@ import { mapThreadSnapshot } from "./_internal/transcript.ts";
 import { randomUUID } from "node:crypto";
 import { buildCodexClientOptions, initializeCodexClient } from "./_internal/launch.ts";
 
+import type { ClientRequest__UserInput } from "./_generated/schema.gen.ts";
+
+function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments">) {
+  const items: ClientRequest__UserInput[] = [];
+  const text = input.prompt ? [input.prompt] : [];
+  for (const ref of input.attachments ?? []) {
+    if (ref.kind === "image") items.push({ type: "localImage", path: ref.absPath });
+    else text.push(`[Attached file ${JSON.stringify(ref.name)} is saved at: ${ref.absPath}]`);
+  }
+  if (text.length) items.unshift({ type: "text", text: text.join("\n\n") });
+  return Effect.succeed(items);
+}
+
 export interface CreateCodexAdapterOptions {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind?: ProviderDriverKind;
@@ -156,11 +169,11 @@ const makeSessionRuntime = (options: {
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
-        (ticket) =>
+        (ticket) => turnItems(input).pipe(Effect.flatMap(items =>
           options.client
             .request("turn/start", {
               threadId: input.providerThreadId,
-              input: [{ type: "text", text: input.prompt }],
+              input: items,
               model: activeSelection.model,
               cwd: options.openInput.policy.cwd,
               approvalPolicy: options.policy.approvalPolicy,
@@ -177,7 +190,7 @@ const makeSessionRuntime = (options: {
               Effect.mapError((error) => toProviderSessionError(error)),
               Effect.tap((res) => turnRegistry.completeStart(ticket, res.turn.id)),
               Effect.map((res): ProviderTurnId => res.turn.id),
-            ),
+            ))),
         (ticket) => turnRegistry.cancelStart(ticket),
       );
     };
@@ -219,11 +232,11 @@ const makeSessionRuntime = (options: {
       resumeThread,
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
-      steerTurn: (input) => options.client.request("turn/steer", {
+      steerTurn: (input) => turnItems(input).pipe(Effect.flatMap(items => options.client.request("turn/steer", {
         threadId: input.providerThreadId,
         expectedTurnId: input.providerTurnId,
-        input: [{ type: "text", text: input.prompt }],
-      }).pipe(Effect.asVoid, Effect.mapError((error) => toProviderSessionError(error))),
+        input: items,
+      }).pipe(Effect.asVoid, Effect.mapError((error) => toProviderSessionError(error))))),
       interruptTurn,
       respondToRuntimeRequest: runtimeRequests.respond,
       readThreadSnapshot,

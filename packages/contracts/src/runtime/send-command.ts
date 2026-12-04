@@ -1,4 +1,4 @@
-import { attachmentRefSchema, deliveryModeSchema } from "./thread-input.ts";
+import { attachmentListSchema, hasMessageContent, deliveryModeSchema } from "./thread-input.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -18,12 +18,12 @@ export const sendCommandBodySchema = z.object({
   scope: z.literal(LOCAL_COMMAND_SCOPE).exactOptional(),
   commandId: nonBlank,
   // The receipt fingerprints the original prompt, including whitespace.
-  prompt: nonBlank,
+  prompt: z.string(),
   deliveryMode: deliveryModeSchema.exactOptional(),
-  attachments: z.array(attachmentRefSchema).exactOptional(),
+  attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
-});
+}).refine(hasMessageContent);
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
 export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection" | "policy" | "deliveryMode" | "attachments"> & { threadId: string }>;

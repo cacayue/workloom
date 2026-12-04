@@ -1,3 +1,4 @@
+import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
 import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
@@ -51,10 +52,11 @@ const launchThreadBodySchema = z.object({
   commandId: nonBlank,
   threadId: nonBlank,
   binding: threadBindingBodySchema,
-  prompt: nonBlank,
+  prompt: z.string(),
+  attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
-});
+}).refine(hasMessageContent);
 const launchInput = z.object({ body: launchThreadBodySchema });
 const launchResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema, thread: threadSummarySchema }),

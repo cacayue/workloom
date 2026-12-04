@@ -1,10 +1,11 @@
+import type { AttachmentRef } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
 
 function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments?.map(ref => ref.id) ?? []], selection, policy);
+  return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments ?? []], selection, policy);
 }
 
 export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"]): string {
@@ -21,8 +22,9 @@ export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lo
 }
 
 export function createSendMessageUseCase(deps: {
-  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal) => Promise<void>;
+  deliverSteer?: (inputId: string, runId: string, prompt: string, signal?: AbortSignal, attachments?: SendCommandInput["attachments"]) => Promise<void>;
   hasPendingRequests?: (id: ThreadId) => boolean;
+  claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
@@ -45,6 +47,7 @@ export function createSendMessageUseCase(deps: {
     let workspace: Awaited<ReturnType<typeof deps.prepare>>;
     try {
       workspace = await deps.prepare(command);
+      if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
     } catch (error) {
       const concurrent = replay();
       if (concurrent) return concurrent;
@@ -54,7 +57,7 @@ export function createSendMessageUseCase(deps: {
     if (concurrent) return concurrent;
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
-    if (result.steerRunId) await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal);
+    if (result.steerRunId) await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments);
     return { kind: "accepted", receipt: result.receipt };
   };
 }
