@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#237 M1.4 项目生命周期、常驻侧边栏交互与 Worktree 管理（m1.4-project-worktree-rename-ui）](archive/2026-12-04-issue-237-project-lifecycle-sidebar-worktree/PLAN.md)
 - [#226 M1.4 长回复阅读、文件芯片、更改文件卡、进度轨与分片富内容预览（m1.4-stream-ergonomics）](archive/2026-12-04-issue-226-stream-ergonomics/PLAN.md)
 - [#218 M1.4 Tiptap 受限纯文本对话框、@文件与/指令胶囊及 motion/react 原语层](archive/2026-12-03-issue-218-tiptap-composer/PLAN.md)
 - [#221 M1.4 图片与文本附件及消息流受控白名单图片渲染（m1.4-attachments-v1）](archive/2026-12-03-issue-221-attachments-v1/PLAN.md)
