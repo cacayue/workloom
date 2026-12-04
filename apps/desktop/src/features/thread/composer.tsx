@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { filesQuery } from "./api";
+import { useAttachmentInput } from "./use-attachment-input";
+import type { AttachmentRef } from "@workloom/contracts";
 import { TiptapComposer } from "./tiptap-composer";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
@@ -172,8 +174,10 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
   );
 }
 
-export function UnifiedComposer({ thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
+export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
   prompt, onPrompt, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode }: {
+  attachments: AttachmentRef[];
+  changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
   projectsRead: boolean;
   projects: readonly Project[];
@@ -204,6 +208,8 @@ export function UnifiedComposer({ thread, projectsRead, projects, project, slots
 
 }) {
   const { t } = useTranslation("workbench");
+  const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
+  const submit = (invert: boolean, text?: string) => { if (!upload.busy) onSubmit(invert, text); };
   const [policyOpen, setPolicyOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
@@ -226,20 +232,20 @@ export function UnifiedComposer({ thread, projectsRead, projects, project, slots
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-[760px]">
+    <div {...upload.drag} className="mx-auto w-full max-w-[760px]">{upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
         ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
-      <TiptapComposer value={prompt} onChange={onPrompt} placeholder={project ? t("projectPrompt") : t("generalPrompt")}
+      <TiptapComposer {...upload.props} value={prompt} onChange={onPrompt} placeholder={project ? t("projectPrompt") : t("generalPrompt")}
         projectName={project?.name} queueTray={tray} disabled={sending || inputLocked} onEscape={onEscape}
-        onSubmit={(_, inverted) => onSubmit(!!inverted)} onQueryFiles={setQuery} onRetryFiles={() => void files.refetch()}
+        onSubmit={(_, inverted) => submit(!!inverted)} onQueryFiles={setQuery} onRetryFiles={() => void files.refetch()}
         fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
           files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
-        onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") onSubmit(false, command.name); }}
+        onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
         footerRight={<><ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
           <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button></>}
-        primaryAction={<ComposerPrimaryAction {...action(invert)} type="button" onAction={onSubmit} />} />
+        primaryAction={<ComposerPrimaryAction {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />} />
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />

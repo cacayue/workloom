@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
+import { releaseAttachment } from "./attachment-client";
+import type { AttachmentRef } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
@@ -37,7 +39,7 @@ function ServerConversation({ providers, notices, live, snapshot, isStopping, pe
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
   isStopping: (run: Run) => boolean;
-  pendingMessage: { runId: string; text: string } | undefined;
+  pendingMessage: { runId: string; text: string; attachments?: AttachmentRef[] } | undefined;
   error: unknown;
 }) {
   const { t } = useTranslation("workbench");
@@ -158,20 +160,28 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId);
   useLayoutEffect(() => {
     if (!id || !edit || !staleEdit || pending) return;
-    if (edit.prompt !== edit.originalPrompt) {
-      if (draft.prompt) return;
-      updateThreadInput(id, input => ({ ...input, prompt: edit.prompt }));
+    if (edit.prompt !== edit.originalPrompt || (edit.attachments ?? []).map(ref => ref.id).join(",") !== (edit.originalAttachmentIds ?? []).join(",")) {
+      if (draft.prompt || draft.attachments?.length) return;
+      updateThreadInput(id, input => ({ ...input, prompt: edit.prompt, attachments: edit.attachments ?? [] }));
       queueMicrotask(() => setNotice({ id, text: t("editRecovered") }));
     }
     setQueueEdit(id);
-  }, [id, edit, staleEdit, pending, draft.prompt, t]);
+  }, [id, edit, staleEdit, pending, draft.prompt, draft.attachments, t]);
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
   const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running";
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
+  const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
+  function changeAttachments(change: (items: AttachmentRef[]) => AttachmentRef[]) {
+    const state = useDraftStore.getState();
+    if (id && edit) { const current = state.edits[id]; if (current?.inputId === edit.inputId) setQueueEdit(id, { ...current, attachments: change(current.attachments ?? []) }); }
+    else if (localDraft) editDraft(localDraft.id, { attachments: change(state.drafts[localDraft.id]?.attachments ?? []) });
+    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), attachments: change(input.attachments ?? []) }));
+  }
+  function cancelEdit() { if (id && edit) { for (const ref of attachments) void releaseAttachment(ref.id).catch(error => setNotice({ id, text: String(error) })); setQueueEdit(id); } }
   const stopping = !!running && isStopping(running);
   const action = (invert: boolean, text = prompt) => composerAction({
-    runState, stopping, cooldown, prompt: text, preference, editing: !!edit,
+    runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
     blocked: !!(sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
       (!localDraft?.pending && (slotInvalid || slotUnknown || !modeAllowed || !currentModel))),
     steerCompatible: steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
@@ -238,7 +248,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     const operation = action(invert, text).mode;
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text });
+    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text, attachments });
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
@@ -251,15 +261,15 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     setFailure(null);
     followsTail.current = true;
     const commandId = draft.commandId ?? crypto.randomUUID();
-    updateThreadInput(id, draft => ({ ...draft, selection, commandId, ...(!deliveryMode && { pendingMessage: optimisticMessage(commandId, text) }) }));
+    updateThreadInput(id, draft => ({ ...draft, selection, commandId, ...(!deliveryMode && { pendingMessage: { ...optimisticMessage(commandId, text), attachments } }) }));
     try {
-      const result = await threads.send(id, commandId, text, selection, { runtimeMode: mode }, deliveryMode);
+      const result = await threads.send(id, commandId, text, selection, { runtimeMode: mode }, deliveryMode, attachments);
       if (result.kind === "accepted") {
         const { runId } = result.receipt;
         updateThreadInput(id, ({ pendingMessage: _pending, ...input }) => ({
           ...withoutCommand(input),
-          prompt: "",
-          ...(!deliveryMode && runId !== null && { acceptedRun: runId, pendingMessage: optimisticMessage(runId, text) }),
+          prompt: "", attachments: [],
+          ...(!deliveryMode && runId !== null && { acceptedRun: runId, pendingMessage: { ...optimisticMessage(runId, text), attachments } }),
         }));
       } else {
         updateThreadInput(id, withoutCommand);
@@ -345,14 +355,14 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           {localDraft ? (
             <DraftConversation projectName={project?.name} fallbackProject={fallbackProject}
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
-              onStarterPrompt={text => { setPrompt(text); document.getElementById("message-input")?.focus(); }} />
+              onStarterPrompt={text => { setPrompt(text); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }} />
           ) : <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
           {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
         <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
-        <UnifiedComposer key={id ?? localDraft?.id} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+        <UnifiedComposer key={edit?.inputId ?? id ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
           providers={providers} providersLoading={providersLoading} selection={selection}
           onSelection={setSelection} inputLocked={!!localDraft?.pending}
@@ -369,13 +379,13 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
             onPromoteToSteer={key => void mutate(key, { kind: "promote_to_steer" })}
             onEdit={key => {
               const item = queued.find(i => i.id === key);
-              if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, originalPrompt: item.prompt }); document.getElementById("message-input")?.focus(); }
+              if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, attachments: [...item.attachments], originalAttachmentIds: item.attachments.map(ref => ref.id), originalPrompt: item.prompt }); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }
             }}
-            onCancelEdit={() => id && setQueueEdit(id)}
+            onCancelEdit={cancelEdit}
             onReorder={(key, position) => void mutate(key, { kind: "reorder", position })}
             onCancel={key => void mutate(key, { kind: "cancel" })} />} contextDisabled={contextDisabled}
-          sending={sending} onEscape={() => id && setQueueEdit(id)} onSubmit={(invert, text) => void send(invert, text)}
-          message={composerMessage || (staleEdit && draft.prompt ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
+          sending={sending} onEscape={cancelEdit} onSubmit={(invert, text) => void send(invert, text)}
+          message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
           mode={mode} supported={supported} allowed={allowed} onMode={setLastRuntimeMode} />
       </div>
     </article>

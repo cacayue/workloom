@@ -3,6 +3,10 @@ import type { TFunction } from "i18next";
 import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { previewAttachment } from "./attachment-client";
+import { MessageAttachments } from "./message-attachments";
+import { SafeMarkdownImage } from "./safe-markdown-image";
+import type { AttachmentRef } from "@workloom/contracts";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadHistoryMessage, type ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -141,23 +145,24 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   </section>;
 }
 
-function MessageBody({ text }: { text: string }) {
+function MessageBody({ text, threadId }: { text: string; threadId: string }) {
   return <div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
     [&_h1]:text-lg [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5
     [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5
     [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-subtle [&_pre]:p-2.5 [&_pre_code]:px-0
     [&_table]:block [&_table]:overflow-x-auto [&_:is(th,td)]:border [&_:is(th,td)]:border-hairline [&_:is(th,td)]:px-2">
-    <Markdown components={{ h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6" }} skipHtml remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>{text}</Markdown>
+    <Markdown components={{ img: ({ src, alt }) => <SafeMarkdownImage threadId={threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />, h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6" }} skipHtml remarkPlugins={[remarkGfm]}>{text}</Markdown>
   </div>;
 }
 
-type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { instance: string };
+type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-function renderMessage({ messageId, instance, role, text }: DisplayMessage, modelName?: string) {
+function renderMessage({ messageId, instance, role, text, attachments, threadId = "" }: DisplayMessage, modelName?: string) {
   return <div key={`${instance}:${messageId}`} className={role === "user" ? "ml-auto w-fit max-w-[80%] rounded-xl bg-subtle px-3 py-2" : "space-y-1.5"}>
     {role === "assistant" && modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
-    <MessageBody text={text} />
+    <MessageBody text={text} threadId={threadId} />
+    {role === "user" && !!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}
   </div>;
 }
 
@@ -211,8 +216,8 @@ export function DraftConversation({ projectName, fallbackProject, contextDisable
   );
 }
 
-export function PendingConversationMessage({ runId, text }: { runId: string; text: string }) {
-  return renderMessage({ instance: "", messageId: runId, role: "user", text });
+export function PendingConversationMessage({ runId, text, attachments = [] }: { runId: string; text: string; attachments?: readonly AttachmentRef[] | undefined }) {
+  return renderMessage({ instance: "", messageId: runId, role: "user", text, attachments });
 }
 
 export function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage }: {
@@ -221,7 +226,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
   notices: readonly SessionNotice[];
   snapshot: ThreadSnapshotWithHistory;
   isStopping: (run: Run) => boolean;
-  pendingMessage: { runId: string; text: string } | undefined;
+  pendingMessage: { runId: string; text: string; attachments?: readonly AttachmentRef[] } | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const { runs, attempts, history } = snapshot;
@@ -265,7 +270,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
     }
     for (const message of entry.value.messages) {
       const runId = runsByTurn.get(turnKey(instance, message.providerTurnId));
-      const item = { ...message, instance };
+      const item = { ...message, threadId: snapshot.thread.id, instance };
       if (!runId) withoutRun.push(item);
       else {
         const group = messagesByRun.get(runId);
@@ -295,7 +300,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       for (const message of current?.streamingMessages ?? []) {
         if (!current) continue;
         const index = messages.findIndex(m => m.instance === current.providerId && m.role === "assistant" && m.messageId === message.messageId);
-        const item = { ...message, instance: current.providerId };
+        const item = { ...message, threadId: snapshot.thread.id, instance: current.providerId };
         if (index < 0) messages.push(item);
         else messages[index] = item;
       }
@@ -362,10 +367,10 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
           </Collapsible.Panel>
         </Collapsible.Root>}
         {messages.slice(0, split).map(m => renderMessage(m))}
-        {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} />}
+        {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} attachments={snapshot.inputs?.find(i => i.id === run.inputId)?.attachments ?? pendingMessage?.attachments} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
         {content}
-        {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} />)}
+        {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
       </Fragment>;
     })}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
