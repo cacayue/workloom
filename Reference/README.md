@@ -1,15 +1,15 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 95 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 97 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-12-03。
+更新日期：2026-12-04。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 16 | 编码 Agent 的宿主、客户端与桌面交互参考 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 33 | Agent 技能及其按需查阅的上游工程资料 |
+| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 17 | 编码 Agent 的宿主、客户端与桌面交互参考 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 34 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 16 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 6 | 设计工具、设计系统与前端审美约束 |
@@ -30,7 +30,7 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时、客户端与桌面应用（16）
+## Agent 运行时、客户端与桌面应用（17）
 
 包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。
 
@@ -52,8 +52,9 @@
 | [deepagents](agent-runtimes/deepagents/) | LangChain 开源 Agent 框架，支持规划、子智能体与技能渐进加载 | [langchain-ai/deepagents](https://github.com/langchain-ai/deepagents) | [参考说明](catalog/agent-runtimes/deepagents/README.md) | [AGENTS.md](agent-runtimes/deepagents/AGENTS.md) |
 | [hermes-agent](agent-runtimes/hermes-agent/) | Nous Research 开源自进化智能体，支持轨迹压缩与技能迭代 | [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | [参考说明](catalog/agent-runtimes/hermes-agent/README.md) | [AGENTS.md](agent-runtimes/hermes-agent/AGENTS.md) |
 | [claw-code](agent-runtimes/claw-code/) | Rust 实现的 claw CLI 编码 Agent harness，含运行时与对齐测试台 | [instructkr/claw-code](https://github.com/instructkr/claw-code) | [参考说明](catalog/agent-runtimes/claw-code/README.md) | [AGENTS.md](agent-runtimes/claw-code/AGENTS.md) |
+| [openchamber](agent-runtimes/openchamber/) | 跨桌面、Web、VS Code 与移动端的开源 AI 编码 Agent 工作空间 | [openchamber/openchamber](https://github.com/openchamber/openchamber) | [参考说明](catalog/agent-runtimes/openchamber/README.md) | [AGENTS.md](agent-runtimes/openchamber/AGENTS.md) |
 
-## 编码技能与方法论（33）
+## 编码技能与方法论（34）
 
 Agent 技能及其按需查阅的上游工程资料。
 
@@ -92,6 +93,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [modern-web-guidance-src](agent-skills/modern-web-guidance-src/) | 现代 Web 平台指南的生成与维护来源 | [GoogleChrome/modern-web-guidance-src](https://github.com/GoogleChrome/modern-web-guidance-src) | [参考说明](catalog/agent-skills/modern-web-guidance-src/README.md) | [AGENTS.md](agent-skills/modern-web-guidance-src/AGENTS.md) |
 | [pstack](agent-skills/pstack/) | Cursor pstack 工程技能与工作流的独立镜像 | [backnotprop/pstack](https://github.com/backnotprop/pstack) | [参考说明](catalog/agent-skills/pstack/README.md) | — |
 | [stitch-skills](agent-skills/stitch-skills/) | 面向 Google Stitch 的 Agent 技能与插件集合 | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | [参考说明](catalog/agent-skills/stitch-skills/README.md) | — |
+| [Aegis](agent-skills/Aegis/) | 面向编码 Agent 的可靠工程方法包，强调先规划、低返工与证据验收 | [GanyuanRan/Aegis](https://github.com/GanyuanRan/Aegis) | [参考说明](catalog/agent-skills/Aegis/README.md) | [AGENTS.md](agent-skills/Aegis/AGENTS.md) |
 
 ## 记忆与知识管理（16）
 

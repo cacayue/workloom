@@ -1,0 +1,811 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-04",
+  "groups": [
+    {
+      "dir": "agent-runtimes",
+      "label": "Agent 运行时、客户端与桌面应用",
+      "scope": "编码 Agent 的宿主、客户端与桌面交互参考",
+      "sectionOrder": 2,
+      "intro": "包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。"
+    },
+    {
+      "dir": "agent-skills",
+      "label": "编码技能与方法论",
+      "scope": "Agent 技能及其按需查阅的上游工程资料",
+      "sectionOrder": 3,
+      "intro": "Agent 技能及其按需查阅的上游工程资料。"
+    },
+    {
+      "dir": "memory-knowledge",
+      "label": "记忆与知识管理",
+      "scope": "跨会话记忆、笔记与个人知识库",
+      "sectionOrder": 4,
+      "intro": "跨会话记忆、笔记与个人知识库。"
+    },
+    {
+      "dir": "browser-computer",
+      "label": "浏览器与计算机操作",
+      "scope": "让 Agent 操作浏览器、桌面与图形界面",
+      "sectionOrder": 5,
+      "intro": "让 Agent 操作浏览器、桌面与图形界面。"
+    },
+    {
+      "dir": "design-frontend",
+      "label": "设计与前端体验",
+      "scope": "设计工具、设计系统与前端审美约束",
+      "sectionOrder": 6,
+      "intro": "设计工具、设计系统与前端审美约束。"
+    },
+    {
+      "dir": "protocols-tools",
+      "label": "协议、架构与工程工具",
+      "scope": "协议标准、架构可视化与项目协作工具",
+      "sectionOrder": 7,
+      "intro": "协议标准、架构可视化与项目协作工具。"
+    },
+    {
+      "dir": "Yjs",
+      "label": "Yjs 协作编辑",
+      "scope": "协作数据、编辑器绑定、持久化与应用参考",
+      "sectionOrder": 1,
+      "intro": "目录导读：[Yjs README](Yjs/README.md)。"
+    },
+    {
+      "dir": "backend",
+      "label": "后端框架",
+      "scope": ".NET Web 与企业应用框架",
+      "sectionOrder": 8
+    },
+    {
+      "dir": ".",
+      "label": "独立参考项目",
+      "scope": "保留原路径的独立项目",
+      "sectionOrder": 9,
+      "intro": "保留原路径。openpencil 与 open-pencil 是不同上游项目。"
+    }
+  ],
+  "projects": [
+    {
+      "group": "Yjs",
+      "name": "yjs",
+      "description": "提供共享数据类型与并发合并的 CRDT 框架",
+      "repo": "yjs/yjs",
+      "url": "https://github.com/yjs/yjs"
+    },
+    {
+      "group": "Yjs",
+      "name": "y-prosemirror",
+      "description": "连接 ProseMirror 与 Yjs 的协作编辑器绑定",
+      "repo": "yjs/y-prosemirror",
+      "url": "https://github.com/yjs/y-prosemirror"
+    },
+    {
+      "group": "Yjs",
+      "name": "y-indexeddb",
+      "description": "将 Yjs 数据持久化到浏览器 IndexedDB",
+      "repo": "yjs/y-indexeddb",
+      "url": "https://github.com/yjs/y-indexeddb"
+    },
+    {
+      "group": "Yjs",
+      "name": "yjs-demos",
+      "description": "展示多种编辑器接入 Yjs 的协作示例",
+      "repo": "yjs/yjs-demos",
+      "url": "https://github.com/yjs/yjs-demos"
+    },
+    {
+      "group": "Yjs",
+      "name": "AFFiNE",
+      "description": "融合文档、白板与数据库的本地优先协作工作区",
+      "repo": "toeverything/AFFiNE",
+      "url": "https://github.com/toeverything/AFFiNE"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "caveman",
+      "description": "让编码 Agent 少说少读、节省 token 的提效工具",
+      "repo": "JuliusBrussee/caveman",
+      "url": "https://github.com/JuliusBrussee/caveman",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "codeg",
+      "description": "多 Agent 编码工作台，在一个界面运行并协作多个 Agent",
+      "repo": "spacering-net/codeg",
+      "url": "https://github.com/spacering-net/codeg",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "codex",
+      "description": "OpenAI Codex 官方仓库，含 CLI 与 IDE 集成",
+      "repo": "openai/codex",
+      "url": "https://github.com/openai/codex"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "deepseek-harness",
+      "description": "DeepSeek 开源 Agent 框架 dsh，一切皆插件",
+      "repo": "deepseek-ai/deepseek-harness",
+      "url": "https://github.com/deepseek-ai/deepseek-harness",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "opencode",
+      "description": "开源的终端编码 Agent",
+      "repo": "anomalyco/opencode",
+      "url": "https://github.com/anomalyco/opencode",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "orca",
+      "description": "支持工作树隔离、结构化聊天和终端会话的编码 Agent 工作台",
+      "repo": "stablyai/orca",
+      "url": "https://github.com/stablyai/orca",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "pi",
+      "description": "极简可扩展的 Agent harness，用扩展与技能定制",
+      "repo": "earendil-works/pi",
+      "url": "https://github.com/earendil-works/pi",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "t3code",
+      "description": "在本机运行编码 Agent 的统一界面，可跨设备审批",
+      "repo": "pingdotgg/t3code",
+      "url": "https://github.com/pingdotgg/t3code",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "dsh-superagent-prototype",
+      "description": "面向单个 GitHub 仓库、基于 DeepSeek Harness 的主动编码研究原型",
+      "repo": "deepseek-ai/dsh-superagent-prototype",
+      "url": "https://github.com/deepseek-ai/dsh-superagent-prototype"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "multica",
+      "description": "通过看板向编码 Agent 分派任务并跟踪执行的协作工作区",
+      "repo": "multica-ai/multica",
+      "url": "https://github.com/multica-ai/multica",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "paseo",
+      "description": "从移动端或浏览器远程查看、控制本地编码 Agent",
+      "repo": "getpaseo/paseo",
+      "url": "https://github.com/getpaseo/paseo",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "Arke",
+      "description": "使用 Rust 和 GPU 渲染的 Windows 文件管理器",
+      "repo": "Koimsurai/Arke",
+      "url": "https://github.com/Koimsurai/Arke"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "opencode-rune",
+      "description": "用 Rust 和 Rune GPU 引擎重写的跨平台 OpenCode 桌面客户端",
+      "repo": "anomalyco/opencode-rune",
+      "url": "https://github.com/anomalyco/opencode-rune",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "deepagents",
+      "description": "LangChain 开源 Agent 框架，支持规划、子智能体与技能渐进加载",
+      "repo": "langchain-ai/deepagents",
+      "url": "https://github.com/langchain-ai/deepagents",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "hermes-agent",
+      "description": "Nous Research 开源自进化智能体，支持轨迹压缩与技能迭代",
+      "repo": "NousResearch/hermes-agent",
+      "url": "https://github.com/NousResearch/hermes-agent",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "claw-code",
+      "description": "Rust 实现的 claw CLI 编码 Agent harness，含运行时与对齐测试台",
+      "repo": "instructkr/claw-code",
+      "url": "https://github.com/instructkr/claw-code",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "addy-agent-skills",
+      "description": "AI 编程代理的生产级工程技能集，覆盖定义到交付全流程",
+      "repo": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "andrej-karpathy-skills",
+      "description": "受 Karpathy 启发的 CLAUDE.md，规避 LLM 编码陷阱",
+      "repo": "multica-ai/andrej-karpathy-skills",
+      "url": "https://github.com/multica-ai/andrej-karpathy-skills"
+    },
+    {
+      "group": "agent-skills",
+      "name": "claude -skills",
+      "description": "Anthropic 官方 Agent Skills 集合与示例",
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills"
+    },
+    {
+      "group": "agent-skills",
+      "name": "ECC",
+      "description": "面向多种 Agent 的技能、本能、记忆与安全一体化工程系统",
+      "repo": "affaan-m/ECC",
+      "url": "https://github.com/affaan-m/ECC",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "effect-ts-skills",
+      "description": "Effect 官方 Agent 技能和版本迁移指南",
+      "repo": "Effect-TS/skills",
+      "url": "https://github.com/Effect-TS/skills"
+    },
+    {
+      "group": "agent-skills",
+      "name": "gstack",
+      "description": "把编码 Agent 变成虚拟工程团队的角色化工作流",
+      "repo": "garrytan/gstack",
+      "url": "https://github.com/garrytan/gstack",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "matt-skills",
+      "description": "Matt Pocock 的日常工程技能集，拒绝 vibe coding",
+      "repo": "mattpocock/skills",
+      "url": "https://github.com/mattpocock/skills",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "mcollina-skills",
+      "description": "Matteo Collina 的 Node.js 与 TypeScript 技能集",
+      "repo": "mcollina/skills",
+      "url": "https://github.com/mcollina/skills",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "paulrberg-agent-skills",
+      "description": "含 Effect 4 专题的编码与交付技能集",
+      "repo": "PaulRBerg/agent-skills",
+      "url": "https://github.com/PaulRBerg/agent-skills",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "pm-skills",
+      "description": "面向产品经理的 72 个技能与 42 条链式工作流",
+      "repo": "phuryn/pm-skills",
+      "url": "https://github.com/phuryn/pm-skills",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "ponytail",
+      "description": "让 Agent 少写代码、一行解决问题的技能",
+      "repo": "DietrichGebert/ponytail",
+      "url": "https://github.com/DietrichGebert/ponytail",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "superpowers",
+      "description": "基于可组合技能的完整 Agent 软件开发方法论",
+      "repo": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "vercel-agent-skills",
+      "description": "Vercel 官方 Agent Skills 集合",
+      "repo": "vercel-labs/agent-skills",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "vite-plus",
+      "description": "Vite Plus 构建与测试命令",
+      "repo": "voidzero-dev/vite-plus",
+      "url": "https://github.com/voidzero-dev/vite-plus",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "tanstack-router",
+      "description": "类型安全路由与 React Router 技能",
+      "repo": "TanStack/router",
+      "url": "https://github.com/TanStack/router",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "tailwindcss",
+      "description": "Tailwind 样式与主题变量",
+      "repo": "tailwindlabs/tailwindcss",
+      "url": "https://github.com/tailwindlabs/tailwindcss"
+    },
+    {
+      "group": "agent-skills",
+      "name": "base-ui",
+      "description": "无样式可访问 React 控件",
+      "repo": "mui/base-ui",
+      "url": "https://github.com/mui/base-ui",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "shadcn-ui",
+      "description": "项目本地控件与 shadcn 技能",
+      "repo": "shadcn-ui/ui",
+      "url": "https://github.com/shadcn-ui/ui"
+    },
+    {
+      "group": "agent-skills",
+      "name": "cva",
+      "description": "类型化样式变体",
+      "repo": "joe-bell/cva",
+      "url": "https://github.com/joe-bell/cva",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "tailwind-merge",
+      "description": "Tailwind 类名冲突合并",
+      "repo": "dcastil/tailwind-merge",
+      "url": "https://github.com/dcastil/tailwind-merge",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "lucide",
+      "description": "图标与 React 组件",
+      "repo": "lucide-icons/lucide",
+      "url": "https://github.com/lucide-icons/lucide"
+    },
+    {
+      "group": "agent-skills",
+      "name": "zustand",
+      "description": "React 外部状态与选择器",
+      "repo": "pmndrs/zustand",
+      "url": "https://github.com/pmndrs/zustand"
+    },
+    {
+      "group": "agent-skills",
+      "name": "effect-smol",
+      "description": "Effect 4 与 React Atom 绑定",
+      "repo": "Effect-TS/effect-smol",
+      "url": "https://github.com/Effect-TS/effect-smol",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "tiptap",
+      "description": "基于 ProseMirror 的编辑器与扩展",
+      "repo": "ueberdosis/tiptap",
+      "url": "https://github.com/ueberdosis/tiptap",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "prosemirror",
+      "description": "ProseMirror 官方指南与示例",
+      "repo": "ProseMirror/website",
+      "url": "https://github.com/ProseMirror/website"
+    },
+    {
+      "group": "agent-skills",
+      "name": "react-markdown",
+      "description": "在 React 中渲染 Markdown",
+      "repo": "remarkjs/react-markdown",
+      "url": "https://github.com/remarkjs/react-markdown"
+    },
+    {
+      "group": "agent-skills",
+      "name": "remark-gfm",
+      "description": "GFM 语法扩展",
+      "repo": "remarkjs/remark-gfm",
+      "url": "https://github.com/remarkjs/remark-gfm"
+    },
+    {
+      "group": "agent-skills",
+      "name": "katex",
+      "description": "数学公式排版",
+      "repo": "KaTeX/KaTeX",
+      "url": "https://github.com/KaTeX/KaTeX"
+    },
+    {
+      "group": "agent-skills",
+      "name": "playwright-cli",
+      "description": "Playwright 浏览器操作技能",
+      "repo": "microsoft/playwright-cli",
+      "url": "https://github.com/microsoft/playwright-cli",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "react-docs",
+      "description": "React 官方文档与交互范例",
+      "repo": "reactjs/react.dev",
+      "url": "https://github.com/reactjs/react.dev"
+    },
+    {
+      "group": "agent-skills",
+      "name": "modern-web-guidance-src",
+      "description": "现代 Web 平台指南的生成与维护来源",
+      "repo": "GoogleChrome/modern-web-guidance-src",
+      "url": "https://github.com/GoogleChrome/modern-web-guidance-src",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "pstack",
+      "description": "Cursor pstack 工程技能与工作流的独立镜像",
+      "repo": "backnotprop/pstack",
+      "url": "https://github.com/backnotprop/pstack"
+    },
+    {
+      "group": "agent-skills",
+      "name": "stitch-skills",
+      "description": "面向 Google Stitch 的 Agent 技能与插件集合",
+      "repo": "google-labs-code/stitch-skills",
+      "url": "https://github.com/google-labs-code/stitch-skills"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "claude-mem",
+      "description": "为编码 Agent 提供跨会话持久记忆",
+      "repo": "thedotmack/claude-mem",
+      "url": "https://github.com/thedotmack/claude-mem",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "cross-agent-memory",
+      "description": "让不同编码 Agent 共享同一份可验证的项目记忆",
+      "repo": "VladimirGutuev/cross-agent-memory",
+      "url": "https://github.com/VladimirGutuev/cross-agent-memory"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "llmwiki",
+      "description": "由 AI 自主维护的个人维基与第二大脑",
+      "repo": "lucasastorian/llmwiki",
+      "url": "https://github.com/lucasastorian/llmwiki"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "mem0",
+      "description": "为个性化 AI 提供记忆层，兼顾检索的 token 效率",
+      "repo": "mem0ai/mem0",
+      "url": "https://github.com/mem0ai/mem0",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "memos",
+      "description": "开源可自托管的轻量笔记应用，按时间线记录想法",
+      "repo": "usememos/memos",
+      "url": "https://github.com/usememos/memos",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "memsearch",
+      "description": "面向编码 Agent 的跨平台语义记忆",
+      "repo": "zilliztech/memsearch",
+      "url": "https://github.com/zilliztech/memsearch"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "obsidian-releases",
+      "description": "Obsidian 公开发布与社区插件、主题目录，不含源码",
+      "repo": "obsidianmd/obsidian-releases",
+      "url": "https://github.com/obsidianmd/obsidian-releases"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "TencentDB-Agent-Memory",
+      "description": "腾讯云 Agent 记忆服务，多 Agent 共享 Memory Server",
+      "repo": "TencentCloud/TencentDB-Agent-Memory",
+      "url": "https://github.com/TencentCloud/TencentDB-Agent-Memory"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "logseq",
+      "description": "注重隐私的知识管理与协作笔记工具",
+      "repo": "logseq/logseq",
+      "url": "https://github.com/logseq/logseq",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "langmem",
+      "description": "LangChain 长期记忆 SDK，后台提取语义、情景与程序性记忆",
+      "repo": "langchain-ai/langmem",
+      "url": "https://github.com/langchain-ai/langmem"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "open-knowledge-format",
+      "description": "面向人与 Agent 的开放知识格式规范，用 Markdown+YAML 封装知识包",
+      "repo": "open-knowledge-format/open-knowledge-format",
+      "url": "https://github.com/open-knowledge-format/open-knowledge-format"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "letta-code",
+      "description": "Letta 活跃开源编码 Agent，支持持久化记忆块与 Git 上下文仓",
+      "repo": "letta-ai/letta-code",
+      "url": "https://github.com/letta-ai/letta-code",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "graphiti",
+      "description": "面向 AI Agent 的实时双时态知识图谱引擎，支持事实版本与失效管理",
+      "repo": "getzep/graphiti",
+      "url": "https://github.com/getzep/graphiti",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "cognee",
+      "description": "为 AI Agent 构建向量与知识图谱记忆流水线的开源平台",
+      "repo": "topoteretes/cognee",
+      "url": "https://github.com/topoteretes/cognee",
+      "agentsMd": true
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "MemSkill",
+      "description": "让长时智能体从任务反馈闭环中学习并演进记忆技能的框架",
+      "repo": "ViktorAxelsen/MemSkill",
+      "url": "https://github.com/ViktorAxelsen/MemSkill"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "karpathy-wiki",
+      "description": "基于多智能体编译与巡检实现 Karpathy LLM Wiki 模式的参考项目",
+      "repo": "danvega/karpathy-wiki",
+      "url": "https://github.com/danvega/karpathy-wiki"
+    },
+    {
+      "group": "browser-computer",
+      "name": "browser",
+      "description": "Lightpanda，用 Zig 从零为 AI Agent 打造的无头浏览器",
+      "repo": "lightpanda-io/browser",
+      "url": "https://github.com/lightpanda-io/browser",
+      "agentsMd": true
+    },
+    {
+      "group": "browser-computer",
+      "name": "browser-use",
+      "description": "开源浏览器 Agent，让模型在真实浏览器中写代码完成任务",
+      "repo": "browser-use/browser-use",
+      "url": "https://github.com/browser-use/browser-use",
+      "agentsMd": true
+    },
+    {
+      "group": "browser-computer",
+      "name": "cua",
+      "description": "为 Agent 提供完整桌面与计算机操作能力的工具集",
+      "repo": "trycua/cua",
+      "url": "https://github.com/trycua/cua",
+      "agentsMd": true
+    },
+    {
+      "group": "browser-computer",
+      "name": "ego-lite",
+      "description": "让人与 Agent 共用、互不抢控制权的浏览器",
+      "repo": "citrolabs/ego-lite",
+      "url": "https://github.com/citrolabs/ego-lite",
+      "agentsMd": true
+    },
+    {
+      "group": "browser-computer",
+      "name": "jev-ultrafast",
+      "description": "Browser Use × TypeSafe 的极速网页操作实验，已并入主项目",
+      "repo": "browser-use/jev-ultrafast",
+      "url": "https://github.com/browser-use/jev-ultrafast",
+      "agentsMd": true
+    },
+    {
+      "group": "design-frontend",
+      "name": "impeccable",
+      "description": "给编码 Agent 的设计词汇与审美审查工具，拦截 AI 味",
+      "repo": "pbakaus/impeccable",
+      "url": "https://github.com/pbakaus/impeccable",
+      "agentsMd": true
+    },
+    {
+      "group": "design-frontend",
+      "name": "json-render",
+      "description": "生成式 UI 框架，用预定义组件安全渲染提示生成的界面",
+      "repo": "vercel-labs/json-render",
+      "url": "https://github.com/vercel-labs/json-render",
+      "agentsMd": true
+    },
+    {
+      "group": "design-frontend",
+      "name": "open-design",
+      "description": "协作式 AI 设计 Agent 工作台，按设计系统产出原型",
+      "repo": "nexu-io/open-design",
+      "url": "https://github.com/nexu-io/open-design",
+      "agentsMd": true
+    },
+    {
+      "group": "design-frontend",
+      "name": "open-pencil",
+      "description": "开源设计编辑器，支持 .fig/.pen 与可编程 SDK",
+      "repo": "open-pencil/open-pencil",
+      "url": "https://github.com/open-pencil/open-pencil",
+      "agentsMd": true
+    },
+    {
+      "group": "design-frontend",
+      "name": "penpot",
+      "description": "开源设计平台，支持自托管与 SVG/CSS 等开放标准",
+      "repo": "penpot/penpot",
+      "url": "https://github.com/penpot/penpot",
+      "agentsMd": true
+    },
+    {
+      "group": "design-frontend",
+      "name": "taste-skill",
+      "description": "提升前端设计品味、避免模板感的设计技能",
+      "repo": "Leonxlnx/taste-skill",
+      "url": "https://github.com/Leonxlnx/taste-skill"
+    },
+    {
+      "group": "protocols-tools",
+      "name": "adrkit",
+      "description": "面向人和 Agent 的架构决策记录工具，可在 CI 中校验",
+      "repo": "mbeacom/adrkit",
+      "url": "https://github.com/mbeacom/adrkit",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "agent-client-protocol",
+      "description": "编辑器与编码 Agent 之间的通信协议标准（ACP）",
+      "repo": "agentclientprotocol/agent-client-protocol",
+      "url": "https://github.com/agentclientprotocol/agent-client-protocol",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "archify",
+      "description": "把想法变成可交互可视化的架构与规划工具",
+      "repo": "tt-a1i/archify",
+      "url": "https://github.com/tt-a1i/archify",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "Backlog.md",
+      "description": "在任意文件夹生成自包含项目看板，供 Agent 管理任务",
+      "repo": "MrLesk/Backlog.md",
+      "url": "https://github.com/MrLesk/Backlog.md",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "easy-data-x-ai",
+      "description": "面向 AI 爱好者的 Data 与 AI 基础知识入门教程",
+      "repo": "datawhalechina/easy-data-x-ai",
+      "url": "https://github.com/datawhalechina/easy-data-x-ai"
+    },
+    {
+      "group": "protocols-tools",
+      "name": "graphify",
+      "description": "把代码、文档等映射为可查询知识图谱的 Agent 技能",
+      "repo": "Graphify-Labs/graphify",
+      "url": "https://github.com/Graphify-Labs/graphify",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "groma.md",
+      "description": "把仓库扫描成可维护的 C4 架构地图，以 Markdown 存入 Git",
+      "repo": "MrLesk/groma.md",
+      "url": "https://github.com/MrLesk/groma.md",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "magpie",
+      "description": "菜单栏工具，为所有 Agent 统一模型网关与账号切换",
+      "repo": "yetone/magpie",
+      "url": "https://github.com/yetone/magpie",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "plane",
+      "description": "开源项目管理工具，跟踪 issue、周期与路线图",
+      "repo": "makeplane/plane",
+      "url": "https://github.com/makeplane/plane",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "gepa",
+      "description": "基于执行轨迹反思与帕累托进化搜索的提示词与智能体优化引擎",
+      "repo": "gepa-ai/gepa",
+      "url": "https://github.com/gepa-ai/gepa",
+      "agentsMd": true
+    },
+    {
+      "group": "protocols-tools",
+      "name": "WrenAI",
+      "description": "开源语义层与 GenBI 引擎，为 Agent 提供可信数据访问指引与取数能力",
+      "repo": "Canner/WrenAI",
+      "url": "https://github.com/Canner/WrenAI",
+      "agentsMd": true
+    },
+    {
+      "group": "backend",
+      "name": "abp",
+      "description": "在 ASP.NET Core 上构建模块化企业应用的 .NET 框架",
+      "repo": "abpframework/abp",
+      "url": "https://github.com/abpframework/abp"
+    },
+    {
+      "group": "backend",
+      "name": "aspnetcore",
+      "description": "用于构建 Web 应用、API 和实时服务的跨平台 .NET 框架",
+      "repo": "dotnet/aspnetcore",
+      "url": "https://github.com/dotnet/aspnetcore"
+    },
+    {
+      "group": ".",
+      "name": "openpencil",
+      "description": "支持多 Agent 协作的 AI 原生矢量设计工具",
+      "repo": "ZSeven-W/openpencil",
+      "url": "https://github.com/ZSeven-W/openpencil",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "openchamber",
+      "description": "跨桌面、Web、VS Code 与移动端的开源 AI 编码 Agent 工作空间",
+      "repo": "openchamber/openchamber",
+      "url": "https://github.com/openchamber/openchamber",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "Aegis",
+      "description": "面向编码 Agent 的可靠工程方法包，强调先规划、低返工与证据验收",
+      "repo": "GanyuanRan/Aegis",
+      "url": "https://github.com/GanyuanRan/Aegis",
+      "agentsMd": true
+    }
+  ]
+}

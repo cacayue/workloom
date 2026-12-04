@@ -26,6 +26,7 @@
     "guidance": "node scripts/workloom-guidance.mts",
     "skills:check": "node scripts/sync-skills.mts check",
     "skills:sync": "node scripts/sync-skills.mts sync",
+    "reference": "node scripts/reference.mts",
     "metrics:crap": "node scripts/check-refactor-metrics.mts crap",
     "metrics:dry": "node scripts/check-refactor-metrics.mts dry",
     "metrics:mutate": "node scripts/check-refactor-metrics.mts mutate",
