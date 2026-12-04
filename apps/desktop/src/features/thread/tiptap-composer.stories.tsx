@@ -88,13 +88,7 @@ function ComposerHarness({
           <Button size="xs" variant="outline" onClick={() => setShowQueue(v => !v)}>
             {showQueue ? "隐藏队列条" : "展开队列条"}
           </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setChips(list => [...list, `clip-${list.length + 1}.png`])}
-          >
-            模拟添加附件芯片
-          </Button>
+
         </div>
       )}
 
@@ -103,6 +97,7 @@ function ComposerHarness({
       </output>
 
       <TiptapComposer
+        {...(showDemoTrays && { onAddAttachment: () => setChips(list => [...list, `clip-${list.length + 1}.png`]) })}
         initialText={initialText}
         projectName={projectName}
         fileState={resolvedFileState}
