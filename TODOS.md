@@ -7,7 +7,7 @@
 | M1.3（待拆票） | Pi 原生驱动（`m1.3-pi-driver`）与工作台基础工具（`m1.3-workbench-tools`，底部终端/文件结果入口） |
 | M1.5 / M2 前候选（安全网与时间线回溯） | 回合自动 Git Checkpoint、Turn Diff 核对面板、Edit from here / Revert & Rollback（纯对话回退 vs 连文件回滚）、Fork from response & Context Merge Back、会话内一键新建 Worktree Handoff |
 | M2–M4 合建候选（批注与伴生工作台回流） | AI 回复划词引用批注（`Cite in composer`）、Diff 行级评注回流当前草稿、线程内 Git/PR/Issue 伴生操作与 `runOnWorktreeCreate` Project Scripts、后台阻塞明细卡与 Worktree 准备失败现场恢复 |
-| P2/P3 按需捡入（多媒体与高频阅读效率） | 语音输入（`Mod+Shift+D`）、图片发送前涂鸦标注与截屏飞入、视频附件转码、表格一键复制 PNG、旁路子聊（`/side`·`/btw`）与 `/goal`、线程内 `Cmd+F` 搜索 / `TimelineMinimap` / Zen 模式 / Snooze 与失焦原生通知、专用 `SecretRequestCard`（接入需凭据 MCP/工具时按需单补） |
+| P2/P3 按需捡入（多媒体与高频阅读效率） | 语音输入（`Mod+Shift+D`）、图片发送前涂鸦标注与截屏飞入、视频附件转码、表格一键复制 PNG、旁路子聊（`/side`·`/btw`）与 `/goal`、线程内 `Cmd+F` 搜索 / `TimelineMinimap` / Zen 模式 / Snooze 与失焦原生通知、专用 `SecretRequestCard`（接入需凭据 MCP/工具时按需单补）；对话流延后富内容：KaTeX 数学公式排版、音视频/录屏播放器、PDF/Office/Notebook 内联文档预览、PlantUML 与 JSON 声明式数据图表（M1.4 `m1.4-stream-ergonomics` 已预留扩展插槽） |
 | TBD（待讨论里程碑，已登记 `docs/roadmap.json`） | 全局命令面板（`⌘K`，聚合对话/项目/快捷动作并预留知识库与待办扩展口）；双栏设置弹窗升级（`通用 / 外观 / 提供方 / 快捷键` 四分区与侧栏默认分组等偏好持久化） |
 | Governance 残余风险（[#119](https://github.com/cacayue/workloom/issues/119)） | 保留在 `.agents/skills/` 活跃目录的 5 个上游 Skill（`to-spec`、`to-tickets`、`diagnosing-bugs`、`correct`、`research`）仍自带越权写盘、建单或改测试的原文指令；当前由 `workloom-guide` 与根 `AGENTS.md` 红线兜底，护栏头自动注入引擎留作次选（仅在红线失灵或同步冲突复发时再启用） |
 | 桌面对话流技术债（[#119](https://github.com/cacayue/workloom/issues/119) 延后） | `apps/desktop/src/features/thread/use-thread-stream.ts` 畸形 SSE 帧的低噪声诊断（替代静默 `return`）；`apps/desktop/src/features/thread/conversation-stream.tsx` 历史与流消息合并逻辑提取独立纯函数并优化复杂度（避开 M1.4 高返工期，按需随流式体验切片一并收敛） |
