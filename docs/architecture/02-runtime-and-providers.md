@@ -43,6 +43,8 @@ Composer、项目管理、项目知识共享 activeProject，按项目记忆 las
 
 project = null 可直接对话。中途绑定项目与 Worktree 保留原 Thread 和历史；Host 从下一回合起按绑定组装 adoptedContext（规则来源、Skill 修订、必要检查与缺项），不把新增上下文追记到旧 Attempt。
 
+项目支持接入已有目录、新建本地目录（可选 `git init`）、改名、软归档（`status = 'archived'`，不删除磁盘目录）与恢复；线程与项目均采用软归档（线程以 `archived_at` 标记），不做物理硬删除，保留历史决定与 Attempt 轻引用并支持恢复撤回。存在排队或运行中 `activeRun` 时，禁止收尾或软归档该线程，并禁止软归档所属项目（返回 `409`）。Worktree 槽位在桌面 UI 仅提供主目录与已有槽位的切换及只读概览，不在界面强制手工建删，复杂创建与清理编排留给后续 CLI 与工作流组合。
+
 ## 本次任务采用记录
 
 Host 的上下文装配器解析[项目绑定](03-workbench-and-tools.md#项目绑定配置)，随 Run 保存本次实际采用的依据。普通任务使用简短清单；只有显式研发流程才由 Plan/Dev 消费阶段数据，不另建上下文正文库。
