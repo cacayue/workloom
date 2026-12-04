@@ -121,7 +121,7 @@ stateDiagram-v2
 ### 5. 协议、同步、模型路由与验证对齐
 
 - **协议与同步**：跨进程快照、聚焦卡与命令统一定义在 `packages/contracts` 的 **oRPC + Zod**（[ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)），`Effect` 仅用于 Host 内部组合根与状态机（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）。控制态走 `Snapshot + 单向 SSE (seq) + 带 version 乐观锁命令`；高频日志仅按需订阅当前展开步骤（100ms 批渲染 + 虚拟列表，不逐 token 写库）。
-- **两层外置路由与 M1.6/M2 上下文边界**：父代理（强推理模型）与实现子代理（主力编码模型）采用外置路由配置，先经权限/槽位/预算过滤再选模型。**M1.6 前置落地时不依赖 M2 知识库**，单步启动仅注入本步目标、前序 SQLite 回执摘要与当前工作区事实（不造临时索引）；待 M2 知识索引与 Host 本地 MCP（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)）落地后平滑接入知识渐进披露。
+- **两层外置路由与 M1.6/M2 上下文边界**：父代理（强推理模型）与实现子代理（主力编码模型）采用外置路由配置，先经权限/槽位/预算过滤再选模型。**M1.6 前置落地时不依赖 M2 知识库**，单步启动仅注入本步目标、前序 SQLite 回执摘要与当前工作区事实（不造临时索引）；交接摘要可携带原始 `EvidenceRef` 供下一步定位，但摘要与界面显示缓存本身不证明检查通过，原件不可读时须如实标明缺口，且原生会话丢失与检查回执缺口分别判断（历史恢复遵循 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)）。待 M2 知识索引与 Host 本地 MCP（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)）落地后平滑接入知识渐进披露。
 - **验证边界**：Desktop 抽屉与聚焦卡严格遵循 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 与 [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 的 **4A 流程**（静态检查 → 同构 Story → `ui:inspect` 无断言离屏观测 → 实页验收）；后端编排控制面与 SQLite 恢复逻辑保留精简确定性核心测试能力（具体编写按任务授权）。
 
 ---
@@ -149,7 +149,7 @@ stateDiagram-v2
 ## 实施验收场景（目标）
 
 1. 普通对话不触发编排队列或 `verifying` 门禁；显式启用研发工作台多步任务后进入单 Worktree 串行队列。
-2. 同功能内连续 3 步自动接棒，前一步 `git diff --stat` 与回执摘要准确落入 `host-state.db` 并供下一步消费，期间父代理保持静默。
+2. 同功能内连续 3 步自动接棒，前一步 `git diff --stat`、回执摘要与原始 `EvidenceRef` 准确落入 `host-state.db` 并供下一步定位消费，期间父代理保持静默；原件不可读或原生会话丢失时分别标明缺口，不以交接摘要或显示缓存冒充检查通过。
 3. 某步 `verifying` 连续失败 2 次自动回炉、第 3 次挂起保留现场推聚焦卡；用户在 IDE 手改代码后点击“直接校验”，若提交瞬间再次改盘则返回 `409` 重签，指纹一致则直接跑检查并通过接棒。
 4. 父线程取消后，非终态步骤级联置 `cancelled`、待决卡片撤回、已 `completed` 产物保留；迟到的子任务成功回执强制降级为 `disposed`，不复活步骤、不唤醒父线程。
 5. 高危动作命中硬红线前被拦截并弹出 `approve` 卡片，Agent 侧工具无法代答；Host 重启后该未决审批标为 `not_resumable`，绝不自动重试。
