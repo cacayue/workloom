@@ -3,12 +3,12 @@ type: dev-plan
 issue: 218
 milestone: M1.4
 track: flow
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending
-prs: []
+prs: [220]
 created_at: 2026-12-03
-updated_at: 2026-12-03
+updated_at: 2026-12-04
 ---
 
 # #218 M1.4 Tiptap 受限纯文本对话框、@文件与/指令胶囊及 motion/react 原语层
