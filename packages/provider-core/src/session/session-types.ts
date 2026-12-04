@@ -47,7 +47,8 @@ export interface ProviderTurnRef extends ProviderResumeThreadInput {
 
 export interface ResolvedProviderAttachment {
   readonly id: string;
-  readonly kind: "image" | "pasted-text";
+  readonly kind: "image" | "file";
+  readonly source?: "pasted-text";
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;

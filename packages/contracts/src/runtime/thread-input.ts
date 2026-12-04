@@ -15,16 +15,16 @@ export const QUEUE_PAUSE_REASONS = ["user_stop", "preflight_failed"] as const;
 export const queuePauseReasonSchema = z.enum(QUEUE_PAUSE_REASONS).nullable();
 export type QueuePauseReason = z.infer<typeof queuePauseReasonSchema>;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-export const MAX_PASTED_TEXT_BYTES = 2 * 1024 * 1024;
-export const MAX_MESSAGE_ATTACHMENTS = 10;
-export const MAX_MESSAGE_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_MESSAGE_ATTACHMENTS = 100;
+export const MAX_TOTAL_IMAGE_BYTES = 80 * 1024 * 1024;
 export const attachmentRefSchema = z.object({
-  id: z.string().min(1), kind: z.enum(["image", "pasted-text"]), name: z.string().min(1).max(255),
+  id: z.string().min(1), kind: z.enum(["image", "file"]), source: z.literal("pasted-text").exactOptional(), name: z.string().min(1).max(255),
   mimeType: z.string().min(1), sizeBytes: z.number().int().nonnegative(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
-}).refine(ref => ref.sizeBytes <= (ref.kind === "image" ? MAX_IMAGE_BYTES : MAX_PASTED_TEXT_BYTES));
+}).refine(ref => ref.sizeBytes <= (ref.kind === "image" ? MAX_IMAGE_BYTES : MAX_FILE_BYTES));
 export type AttachmentRef = z.infer<typeof attachmentRefSchema>;
 export const attachmentListSchema = z.array(attachmentRefSchema).max(MAX_MESSAGE_ATTACHMENTS)
-  .refine(refs => refs.reduce((total, ref) => total + ref.sizeBytes, 0) <= MAX_MESSAGE_ATTACHMENT_BYTES);
+  .refine(refs => refs.reduce((total, ref) => total + (ref.kind === "image" ? ref.sizeBytes : 0), 0) <= MAX_TOTAL_IMAGE_BYTES);
 export const hasMessageContent = (body: { prompt: string; attachments?: readonly AttachmentRef[] }) =>
   body.prompt.trim().length > 0 || !!body.attachments?.length;
 export const continuationMetaSchema = z.object({ kind: z.enum(["restart_auto", "manual_resume"]), sourceRunId: z.string() });

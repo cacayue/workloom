@@ -34,25 +34,17 @@ import { mapThreadSnapshot } from "./_internal/transcript.ts";
 import { randomUUID } from "node:crypto";
 import { buildCodexClientOptions, initializeCodexClient } from "./_internal/launch.ts";
 
-import { readFile } from "node:fs/promises";
-import { ProviderSessionError } from "@workloom/provider-core";
 import type { ClientRequest__UserInput } from "./_generated/schema.gen.ts";
 
 function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments">) {
-  return Effect.tryPromise({
-    try: async () => {
-      const items: ClientRequest__UserInput[] = input.prompt ? [{ type: "text", text: input.prompt }] : [];
-      for (const ref of input.attachments ?? []) {
-        if (ref.kind === "image") items.push({ type: "localImage", path: ref.absPath });
-        else {
-          const name = ref.name.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-          items.push({ type: "text", text: `<pasted_text name="${name}">\n${await readFile(ref.absPath, "utf8")}\n</pasted_text>` });
-        }
-      }
-      return items;
-    },
-    catch: cause => new ProviderSessionError({ code: "attachment.read_failed", message: "Could not read attachment", cause }),
-  });
+  const items: ClientRequest__UserInput[] = [];
+  const text = input.prompt ? [input.prompt] : [];
+  for (const ref of input.attachments ?? []) {
+    if (ref.kind === "image") items.push({ type: "localImage", path: ref.absPath });
+    else text.push(`[Attached file ${JSON.stringify(ref.name)} is saved at: ${ref.absPath}]`);
+  }
+  if (text.length) items.unshift({ type: "text", text: text.join("\n\n") });
+  return Effect.succeed(items);
 }
 
 export interface CreateCodexAdapterOptions {

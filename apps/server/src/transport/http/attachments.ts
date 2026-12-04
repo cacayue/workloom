@@ -21,8 +21,10 @@ export async function serveAttachment(req: IncomingMessage, res: ServerResponse,
   try {
     await store.sweep();
     if (upload) {
+      const origin = req.headers["x-attachment-source"];
+      if (origin !== undefined && origin !== "pasted-text") throw new ORPCError("BAD_REQUEST");
       const ref = await store.upload(req.iterator({ destroyOnReturn: false }), String(req.headers["x-attachment-kind"] ?? ""),
-        decoded(String(req.headers["x-attachment-name"] ?? "")), String(req.headers["content-type"] ?? "").split(";")[0]!.toLowerCase());
+        decoded(String(req.headers["x-attachment-name"] ?? "")), String(req.headers["content-type"] ?? "application/octet-stream").split(";")[0]!.toLowerCase(), origin);
       res.writeHead(201, { "Content-Type": "application/json" }).end(JSON.stringify(ref));
     } else if (remove) {
       await store.remove(decoded(remove[1]!));
