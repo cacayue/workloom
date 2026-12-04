@@ -1,0 +1,37 @@
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CardFrame } from "./card-frame";
+
+export function CopyText({ text, label }: { text: string; label: string }) {
+  const { t } = useTranslation("workbench");
+  const [result, setResult] = useState("");
+  return <span className="inline-flex items-center gap-1"><Button size="iconSm" title={label} aria-label={label} onClick={async () => {
+    try { await navigator.clipboard.writeText(text); setResult(t("streamCopied")); }
+    catch { setResult(t("streamCopyFailed")); }
+  }}><Copy /></Button><output>{result}</output></span>;
+}
+
+export function CodeBlock({ source, language, viewToggle, children, expanded, onExpandedChange }: {
+  source: string; language?: string; viewToggle?: ReactNode; children?: ReactNode; expanded?: boolean; onExpandedChange?: (value: boolean) => void;
+}) {
+  const { t } = useTranslation("workbench");
+  const [local, setLocal] = useState(false);
+  const open = expanded ?? local;
+  const long = source.split("\n").length > 12;
+  return <CardFrame title={<code>{language || t("streamCode")}</code>} actions={<div className="flex items-center gap-2">{viewToggle}
+    <CopyText text={source} label={t("streamCopyCode")} />
+    {long && <Button size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
+  </div>}>{children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{long && !open ? source.split("\n").slice(0, 6).join("\n") : source}</code></pre>}</CardFrame>;
+}
+
+export function MessageOutput({ markdown, preview, children, expanded, onExpandedChange }: {
+  markdown: string; preview?: ReactNode; children: ReactNode; expanded: boolean; onExpandedChange: (value: boolean) => void;
+}) {
+  const { t } = useTranslation("workbench");
+  return <div className="min-w-0 space-y-2">{preview && !expanded ? preview : children}
+    <div className="flex items-center gap-2"><CopyText text={markdown} label={t("streamCopyMessage")} />
+      {preview && <Button size="xs" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>{t(expanded ? "streamLess" : "streamMore")}</Button>}</div>
+  </div>;
+}
