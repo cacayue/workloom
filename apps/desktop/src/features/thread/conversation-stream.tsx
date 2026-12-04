@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { TurnChangedFilesCard } from "./turn-changed-files-card";
 import { aggregateChanges } from "./aggregate-changes";
+import { useThreadExpansion } from "./viewport-scroll-store";
 import type { AttachmentRef } from "@workloom/contracts";
 import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { StatusDot } from "@/components/ui/badge";
@@ -206,8 +207,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
   pendingMessage: { runId: string; text: string; attachments?: readonly AttachmentRef[] } | undefined;
 }) {
   const { t } = useTranslation("workbench");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const expansion = { expanded, change: (key: string, value: boolean) => setExpanded(old => ({ ...old, [key]: value })) };
+  const expansion = useThreadExpansion(snapshot.thread.id);
   const { runs, attempts, history } = snapshot;
   const userInputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
   const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
@@ -276,7 +276,9 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       const tools = toolsByRun.get(run.id) ?? new Map<string, ThreadToolCall>();
       for (const call of current?.toolCalls ?? []) tools.set(call.toolCallId, call);
       const entries = Array.from(tools.values(), call => ({ runId: run.id, call }));
-      const paths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
+      const rootPrefix = run.firstContext?.checkout?.root ? `${run.firstContext.checkout.root.replace(/\/+$/, "")}/` : "";
+      const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
+      const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
       const messages = [...(messagesByRun.get(run.id) ?? [])];
       for (const message of current?.streamingMessages ?? []) {
         if (!current) continue;

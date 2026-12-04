@@ -344,7 +344,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
-        {turns.length >= 2 && <div className="max-h-full shrink-0 overflow-y-auto"><TurnProgressRail turns={turns} active={reading.anchorRunId ?? ""} onSelect={select} /></div>}
+        {turns.length >= 2 && <div className="max-h-full shrink-0 overflow-y-auto"><TurnProgressRail turns={turns} active={reading.activeRunId ?? reading.anchorRunId ?? ""} onSelect={select} /></div>}
         <div ref={scroll} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
         <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
           {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
