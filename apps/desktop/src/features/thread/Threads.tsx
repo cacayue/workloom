@@ -22,6 +22,9 @@ import { readyModels, usableSlot } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { isThreadNotFound, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
+import { useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
+import { TurnProgressRail, ReturnToBottom } from "./turn-progress-rail";
+
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
 function selectDefault(providers: readonly ServerProvider[]): ModelSelection | undefined {
@@ -86,14 +89,11 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "projectId" | "worktreeId">>();
   const scroll = useRef<HTMLDivElement>(null);
-  const followsTail = useRef(true);
+  const { reading, record, select, toBottom } = useReadingViewport(scroll, id, active && !!snapshot, snapshot, live, draft.pendingMessage?.runId);
+  const turns = useTurnSummaries(snapshot);
   const currentTarget = id ?? draftId;
   const setFailure = (failure: ThreadFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
-
-  useLayoutEffect(() => {
-    if (active && followsTail.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [active, snapshot, id, live, pending]);
 
   const serverThread = snapshot?.thread ?? initialThread;
   const thread = threadUpdate && (!serverThread || threadUpdate.updatedAt > serverThread.updatedAt) ? threadUpdate : serverThread;
@@ -252,14 +252,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
-      followsTail.current = true;
       await promoteDraft(localDraft.id, onPromoted, selection, mode);
       return;
     }
     if (!selection || !thread || !id) return;
     setPending("send");
     setFailure(null);
-    followsTail.current = true;
     const commandId = draft.commandId ?? crypto.randomUUID();
     updateThreadInput(id, draft => ({ ...draft, selection, commandId, ...(!deliveryMode && { pendingMessage: { ...optimisticMessage(commandId, text), attachments } }) }));
     try {
@@ -345,10 +343,9 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           </div>
         </div>
       )}
-      <div ref={scroll} onScroll={event => {
-        const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
-        followsTail.current = scrollHeight - clientHeight - scrollTop < 50;
-      }} className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
+      <div className="relative flex min-h-0 flex-1">
+        {turns.length >= 2 && <div className="max-h-full shrink-0 overflow-y-auto"><TurnProgressRail turns={turns} active={reading.anchorRunId ?? ""} onSelect={select} /></div>}
+        <div ref={scroll} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
         <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-6 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
           {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
           {projectsFailed && <Banner role="alert" tone="amber">{t("projectsReadFailed")}</Banner>}
@@ -358,6 +355,8 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
               onStarterPrompt={text => { setPrompt(text); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }} />
           ) : <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
         </div>
+        </div>
+        {id && !reading.pinnedToBottom && <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><div className="pointer-events-auto"><ReturnToBottom unread={reading.hasUnreadBelow} onReturn={toBottom} /></div></div>}
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
         {requests.length > 0 && <div className="mx-auto mb-2 max-h-[35dvh] max-w-[760px] space-y-2 overflow-y-auto">

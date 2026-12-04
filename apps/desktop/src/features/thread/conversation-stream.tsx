@@ -335,7 +335,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         userEchoes.splice(echo, 1);
         return false;
       });
-      return <Fragment key={run.id}>
+      return <section key={run.id} data-run-id={run.id} className="space-y-5">
         <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
         {sourceRunId !== undefined && <Collapsible.Root>
           <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -353,7 +353,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         {content}
         {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
         <TurnChangedFilesCard {...aggregateChanges(run.id, entries)} />
-      </Fragment>;
+      </section>;
     })}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </>;
