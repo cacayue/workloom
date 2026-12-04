@@ -492,10 +492,10 @@
       "track": "flow",
       "title": "文件与指令胶囊",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": [],
+      "issues": [218],
       "lane": "L2",
       "summary": "Tiptap 富输入支持 @文件 引用、/ 斜杠命令（明确 /clear 等本地命令分流），并将大段粘贴转为文本附件。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m1.4-attachments-v1",
