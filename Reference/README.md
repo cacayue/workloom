@@ -1,14 +1,14 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 95 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 96 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-12-03。
+更新日期：2026-12-04。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 16 | 编码 Agent 的宿主、客户端与桌面交互参考 |
+| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 17 | 编码 Agent 的宿主、客户端与桌面交互参考 |
 | 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 33 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 16 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
@@ -30,7 +30,7 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时、客户端与桌面应用（16）
+## Agent 运行时、客户端与桌面应用（17）
 
 包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。
 
@@ -45,6 +45,7 @@
 | [pi](agent-runtimes/pi/) | 极简可扩展的 Agent harness，用扩展与技能定制 | [earendil-works/pi](https://github.com/earendil-works/pi) | [参考说明](catalog/agent-runtimes/pi/README.md) | [AGENTS.md](agent-runtimes/pi/AGENTS.md) |
 | [t3code](agent-runtimes/t3code/) | 在本机运行编码 Agent 的统一界面，可跨设备审批 | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | [参考说明](catalog/agent-runtimes/t3code/README.md) | [AGENTS.md](agent-runtimes/t3code/AGENTS.md) |
 | [dsh-superagent-prototype](agent-runtimes/dsh-superagent-prototype/) | 面向单个 GitHub 仓库、基于 DeepSeek Harness 的主动编码研究原型 | [deepseek-ai/dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) | [参考说明](catalog/agent-runtimes/dsh-superagent-prototype/README.md) | — |
+| [dsh-superagent-fleet](agent-runtimes/dsh-superagent-fleet/) | 面向多仓库的 DeepSeek Harness 总控台插件与跨工具 `.memory/` 记忆协议 | [geyonder/dsh-superagent-fleet](https://github.com/geyonder/dsh-superagent-fleet) | [参考说明](catalog/agent-runtimes/dsh-superagent-fleet/README.md) | — |
 | [multica](agent-runtimes/multica/) | 通过看板向编码 Agent 分派任务并跟踪执行的协作工作区 | [multica-ai/multica](https://github.com/multica-ai/multica) | [参考说明](catalog/agent-runtimes/multica/README.md) | [AGENTS.md](agent-runtimes/multica/AGENTS.md) |
 | [paseo](agent-runtimes/paseo/) | 从移动端或浏览器远程查看、控制本地编码 Agent | [getpaseo/paseo](https://github.com/getpaseo/paseo) | [参考说明](catalog/agent-runtimes/paseo/README.md) | [AGENTS.md](agent-runtimes/paseo/AGENTS.md) |
 | [Arke](agent-runtimes/Arke/) | 使用 Rust 和 GPU 渲染的 Windows 文件管理器 | [Koimsurai/Arke](https://github.com/Koimsurai/Arke) | [参考说明](catalog/agent-runtimes/Arke/README.md) | — |
