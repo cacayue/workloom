@@ -14,16 +14,18 @@ export function CopyText({ text, label }: { text: string; label: string }) {
 }
 
 export function CodeBlock({ source, language, viewToggle, children, expanded, onExpandedChange }: {
-  source: string; language?: string; viewToggle?: ReactNode; children?: ReactNode; expanded?: boolean; onExpandedChange?: (value: boolean) => void;
+  source: string; language?: string; viewToggle?: ReactNode; children?: ReactNode | ((visible: string) => ReactNode); expanded?: boolean; onExpandedChange?: (value: boolean) => void;
 }) {
   const { t } = useTranslation("workbench");
   const [local, setLocal] = useState(false);
   const open = expanded ?? local;
-  const long = source.split("\n").length > 12;
+  const lines = source.split("\n", 13);
+  const long = lines.length > 12;
+  const visible = long && !open ? lines.slice(0, 6).join("\n") : source;
   return <CardFrame title={<code>{language || t("streamCode")}</code>} actions={<div className="flex items-center gap-2">{viewToggle}
     <CopyText text={source} label={t("streamCopyCode")} />
     {long && <Button size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
-  </div>}>{children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{long && !open ? source.split("\n").slice(0, 6).join("\n") : source}</code></pre>}</CardFrame>;
+  </div>}>{typeof children === "function" ? children(visible) : children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{visible}</code></pre>}</CardFrame>;
 }
 
 export function MessageOutput({ markdown, preview, children, expanded, onExpandedChange }: {

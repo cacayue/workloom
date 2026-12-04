@@ -6,6 +6,7 @@ import { previewAttachment } from "./attachment-client";
 import { MessageAttachments } from "./message-attachments";
 import { SafeMarkdownImage } from "./safe-markdown-image";
 import { CodeBlock, MessageOutput } from "./code-block";
+import { FenceCode } from "./fence-code";
 import { MarkdownTable } from "./markdown-table";
 import { InlineFileChip } from "./inline-file-chip";
 
@@ -20,7 +21,9 @@ const components: Components = {
     if (code?.type !== "element" || code.tagName !== "code") return <pre>{children}</pre>;
     const source = code.children.map(child => child.type === "text" ? child.value : "").join("").replace(/\n$/, "");
     const language = /(?:^| )language-(\S+)/.exec(String(code.properties.className ?? ""))?.[1];
-    return <CodeBlock source={source} {...(language && { language })} />;
+    return <CodeBlock source={source} {...(language && { language })}>
+      {visible => <FenceCode source={visible} language={language ?? ""} />}
+    </CodeBlock>;
   },
   table: function Table({ node, children }) {
     const { text } = useContext(BodyContext);
