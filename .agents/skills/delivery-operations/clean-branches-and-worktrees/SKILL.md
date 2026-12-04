@@ -1,6 +1,6 @@
 ---
 name: clean-branches-and-worktrees
-description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue、未归档计划包与残留 worktree/分支，并在明确授权后按安全顺序完成批量收口与清理。适用于“分析还有哪些需要提交/已合并未关闭/未清理”、合并后清理分支与 worktree（含 squash merge 核验）、归档已合入计划包及核验远端分支。
+description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue、未归档计划包、滞后的里程碑进度台账与残留 worktree/分支，并在明确授权后按安全顺序完成批量收口与清理。适用于“分析还有哪些需要提交/已合并未关闭/未清理”、合并后清理分支与 worktree（含 squash merge 核验）、归档已合入计划包、同步里程碑与进度视图及核验远端分支。
 ---
 
 # Clean Branches and Worktrees（交付收口与清理）
@@ -27,8 +27,9 @@ description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue�
      - **待合并 PR**：状态为 `open` 的 PR 及其 CI 状态。
      - **已合入但未关闭的 Issue**：本仓切片 PR 合入 `milestone/<id>`（非仓库默认分支），GitHub **不会**自动触发 `Closes #N`，须核对 open Issue 是否已有对应已合入 PR 或提交。
      - **未开工 / 搁置 Issue**：明确区分无提交项与 `state:parked` 项，不列入关闭建议。
-3. **活跃计划包核对**
+3. **活跃计划包与里程碑台账核对**
    - 检查 `docs/plans/active/`，识别对应 Issue/PR 已合入但尚未归档至 `docs/plans/archive/` 的计划包。
+   - 检查 `docs/roadmap.json` 中当前里程碑已合入能力槽的 `maturity`（如已合入验收仍为 `experimental`）以及 `ROADMAP.md`、`PROGRESS.md` 是否滞后。
 
 ## 阶段 2：安全性核实（Squash Merge 与基线判定）
 
@@ -39,7 +40,7 @@ description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue�
   ```
 - **盘点汇报与授权确认**：向用户输出结构化清单并停下来等待授权：
   1. 待提交 / 待推送 / 待合并 PR（附未开工或 `state:parked` Issue 说明）
-  2. 已合并但未关闭的 Issue 及未归档的 `docs/plans/active/` 计划包
+  2. 已合并但未关闭的 Issue、未归档的 `docs/plans/active/` 计划包及滞后的 `docs/roadmap.json` / `ROADMAP.md` / `PROGRESS.md` 台账
   3. 可安全清理的 Worktree、本地分支与远端分支状态
   4. 列出拟执行动作，请用户确认授权范围。
 
@@ -53,9 +54,10 @@ description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue�
    - 常规已合并分支用 `git branch -d <branch>`；已通过阶段 2 PR merged + diff 一致核验的 squash merge 分支用 `git branch -D <branch>`。
    - 默认不删除远端分支；仅在合并/清理后运行 `git fetch --prune origin` 同步远端引用并检查 `git branch -r`。
 3. **合并已授权的就绪 PR**：先读取 PR 确认 `mergeability`、`checks` 与 `headSha`，再合并；合并后手动关闭对应 Issue，并按第 2 步安全规则处理其 worktree 与本地分支。
-4. **同步主仓并归档计划包**：
+4. **同步主仓、归档计划包并更新里程碑进度台账**：
    - 在主仓 `milestone/<id>` 执行 `git pull --ff-only origin milestone/<id>`。
    - 对已合入仍在 `docs/plans/active/` 的计划包，运行 `pnpm run plan:archive <issue> [pr...]`（若 `docs/plans/README.md` 的 `## 当前计划` 漏登记，先补齐索引行再运行归档脚本）。
+   - 若对应能力槽已合入验收，更新 `docs/roadmap.json` 中的 `maturity`（如 `experimental` → `beta`），并运行 `pnpm run progress:sync` 刷新 `ROADMAP.md` 与 `PROGRESS.md`（若遇 GitHub API 瞬断报错，必须重试并核对 diff 完整后再继续）。
    - 运行 `pnpm flow` 与 `pnpm run check:fast`（禁止 `--no-verify`），通过后提交并推送主仓。
 
 ## 阶段 4：终态核验与汇报
