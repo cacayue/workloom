@@ -20,11 +20,21 @@ export const threads = {
   rename: (id: string, title: string) => api.threads.rename({ params: { threadId: id }, body: { title } }),
   settle: (id: string) => api.threads.settle({ params: { threadId: id } }),
   unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
+  archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
+  restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
 };
 
 export const projectsQuery = () => apiQuery.projects.list.queryOptions();
 export const slotsQuery = (projectId: string) => apiQuery.projects.listWorktreeSlots.queryOptions({ input: { params: { projectId } } });
+
+export const projectCommands = {
+  register: (body: { name: string; workspaceRoot: string }) => api.projects.register({ body }),
+  create: (body: { name: string; parentDir: string; initGit: boolean }) => api.projects.create({ body }),
+  rename: (projectId: string, name: string) => api.projects.update({ params: { projectId }, body: { name } }),
+  archive: (projectId: string) => api.projects.archive({ params: { projectId } }),
+  restore: (projectId: string) => api.projects.restore({ params: { projectId } }),
+};
 
 export const filesQuery = (projectId: string, worktreeId: string | null, query: string) =>
   apiQuery.projects.searchFiles.queryOptions({ input: { params: { projectId }, query: { query, ...(worktreeId && { worktreeId }) } } });

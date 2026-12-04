@@ -15,6 +15,8 @@ const threadFields = {
   queuePauseReason: queuePauseReasonSchema,
   id: z.string(),
   title: z.string().min(1),
+  // Historical threadUpdated events predate archiving; current Host summaries always include this field.
+  archivedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   settledAt: z.iso.datetime({ offset: true }).nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

@@ -21,6 +21,10 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
       searchFiles: projects.searchFiles.handler(({ input: { params, query } }) => runtimeResponse(() => host.projects.searchFiles(params.projectId, query))),
       list: projects.list.handler(() => host.projects.list()),
       register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),
+      create: projects.create.handler(({ input: { body } }) => runtimeResponse(() => host.projects.create(body))),
+      update: projects.update.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.update(params.projectId, body.name))),
+      archive: projects.archive.handler(({ input: { params } }) => runtimeResponse(() => host.projects.archive(params.projectId))),
+      restore: projects.restore.handler(({ input: { params } }) => runtimeResponse(() => host.projects.restore(params.projectId))),
       listWorktreeSlots: projects.listWorktreeSlots.handler(({ input: { params } }) =>
         runtimeResponse(() => host.projects.listSlots(params.projectId))),
       registerWorktreeSlot: projects.registerWorktreeSlot.handler(({ input: { params, body } }) =>
@@ -48,6 +52,8 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.rename(params.threadId, body.title))),
       send: threads.send.handler(({ input: { params, body }, context }) =>
         runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: LOCAL_COMMAND_SCOPE }, context.signal))),
+      archive: threads.archive.handler(({ input: { params } }) => runtimeResponse(() => host.archive(params.threadId))),
+      restore: threads.restore.handler(({ input: { params } }) => runtimeResponse(() => host.restore(params.threadId))),
       settle: threads.settle.handler(({ input: { params } }) =>
         runtimeResponse(() => host.settle(params.threadId))),
       unsettle: threads.unsettle.handler(({ input: { params } }) =>

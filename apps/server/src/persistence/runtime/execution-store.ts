@@ -71,6 +71,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   function blocked(threadId: string, pending: boolean) {
     const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
     if (!thread) throw new RuntimeError("Thread:NotFound");
+    if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
     if (thread.settledAt !== null) return "settled" as const;
     if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy" as const;
     if (pending) return "pending_request" as const;
@@ -205,7 +206,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       const latest = latestRun(threadId);
       const attempt = db.select().from(attempts).where(eq(attempts.runId, runId))
         .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
-      if (thread?.queueState !== "active" || db.select({ id: threadInputs.id }).from(threadInputs)
+      if (thread?.queueState !== "active" || thread.archivedAt !== null || db.select({ id: threadInputs.id }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
       if (source.awaitingRequest || blocked(threadId, false) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;

@@ -68,7 +68,7 @@ export interface SendCommandStore {
 
 export interface ThreadReadStore {
   readonly threadIds: () => readonly string[];
-  /** Order by updatedAt DESC, id DESC. Omit settled to include all threads. */
+  /** Order by updatedAt DESC, id DESC. Omit settled to include all non-archived threads. */
   readonly list: (input: {
     readonly settled?: boolean;
     readonly limit: number;
@@ -183,14 +183,18 @@ export interface WorkspaceBinding {
 export interface WorkspaceStore {
   readonly listProjects: () => Project[];
   readonly getProject: (id: ProjectId) => Project;
+  readonly renameProject: (id: ProjectId, name: string) => Project;
+  readonly setProjectStatus: (id: ProjectId, status: Project["status"]) => Project;
   readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
   readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
   readonly registerSlot: (input: Omit<WorktreeSlot, "id">) => WorktreeSlot;
   readonly resolveBinding: (binding: ThreadBinding) => WorkspaceBinding;
-  readonly readBinding: (threadId: ThreadId) => WorkspaceBinding;
+  readonly readBinding: (threadId: ThreadId, purpose?: "send") => WorkspaceBinding;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
   readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly restore: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
   readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
 }
 

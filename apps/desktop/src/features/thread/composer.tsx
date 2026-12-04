@@ -8,7 +8,7 @@ import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import {
-  Check, ChevronDown, ChevronUp, Folder, GitBranch, Shield, Terminal,
+  Check, ChevronDown, ChevronUp, Folder, Shield, Terminal,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
@@ -17,7 +17,9 @@ import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-stor
 import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { formatOptionValue, readyModels, slotLabel, usableSlot } from "./composer-options";
+import { formatOptionValue, readyModels } from "./composer-options";
+
+import { ComposerWorktreePanel } from "./worktree-panel";
 
 const popupStyle = "max-h-[var(--available-height)] overflow-auto rounded-lg border border-hairline bg-surface text-primary shadow-[var(--popover-shadow)]";
 const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
@@ -31,12 +33,12 @@ const permissionCopy = {
   "full-access": ["runtimeFull", "runtimeFullHint"],
 } as const;
 
-function ContextMenu({ label, trigger, children, disabled, describedBy }: {
-  label: string; trigger: ReactNode; children: ReactNode; disabled: boolean; describedBy?: string | undefined;
+function ContextMenu({ label, trigger, children, disabled }: {
+  label: string; trigger: ReactNode; children: ReactNode; disabled: boolean;
 }) {
   return (
     <Menu.Root>
-      <Menu.Trigger aria-label={label} aria-describedby={describedBy} render={<Button size="xs" className={triggerStyle} disabled={disabled} />}>
+      <Menu.Trigger aria-label={label} render={<Button size="xs" className={triggerStyle} disabled={disabled} />}>
         {trigger}<ChevronDown className="shrink-0" aria-hidden="true" />
       </Menu.Trigger>
       <Menu.Portal>
@@ -246,6 +248,8 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         footerRight={<><ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
           <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button></>}
         primaryAction={<ComposerPrimaryAction {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />} />
+      {project && <ComposerWorktreePanel project={project} slots={slots} selected={thread?.worktreeId ?? null}
+        onSelect={onSlot} disabled={contextDisabled || project.status !== "active"} loading={slotsLoading} describedBy={worktreeIssue ? issueId : undefined} />}
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
@@ -263,34 +267,6 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
             </Menu.RadioGroup>
             {projectsRead && !projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>}
           </ContextMenu>
-          {project && <ContextMenu label={t("switchWorktree")} disabled={contextDisabled} describedBy={worktreeIssue ? issueId : undefined}
-            trigger={<><GitBranch className="shrink-0" aria-hidden="true" /><span className="truncate font-mono-code">
-              {worktreeIssue ? t("reselectWorktree") : chosen ? slotLabel(chosen, t) : thread?.worktreeId ? t("checkingWorktree") : t("directory")}</span></>}>
-            <Menu.RadioGroup value={thread?.worktreeId ?? ""} onValueChange={value => onSlot(value || null)}>
-              <Menu.RadioItem className={itemStyle} value="">
-                <span className="min-w-0">
-                  <span className="block">{t("directory")}</span>
-                  <span className="block truncate font-mono-code text-[11px] text-secondary" title={project.workspaceRoot}>{project.workspaceRoot}</span>
-                </span>
-                {!thread?.worktreeId && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
-              </Menu.RadioItem>
-              {slots.map(slot => {
-                const usable = usableSlot(slot, project);
-                const path = `…/${slot.checkoutPath.split(/[\\/]/).at(-1)}`;
-                return <Menu.RadioItem key={slot.id} className={cn(itemStyle, "data-disabled:text-secondary")}
-                  disabled={!usable} value={slot.id}>
-                  <span className="min-w-0">
-                    <span className="block truncate font-mono-code" title={slot.id}>{slot.id.slice(0, 8)} · {slotLabel(slot, t)}</span>
-                    <span className="block truncate font-mono-code text-[11px] text-secondary" title={slot.checkoutPath}>
-                      {!usable ? t("invalidSlotPath", { path }) : slot.readonly ? t("readOnlySlotPath", { path }) : path}
-                    </span>
-                  </span>
-                  {thread?.worktreeId === slot.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
-                </Menu.RadioItem>;
-              })}
-            </Menu.RadioGroup>
-            {slotsLoading && <p className="px-2.5 py-1 text-xs text-secondary">{t("worktreesLoading")}</p>}
-          </ContextMenu>}
         </div>
         <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
           <Popover.Trigger disabled={contextDisabled || sending} render={<Button size="xs" className={triggerStyle} />}>

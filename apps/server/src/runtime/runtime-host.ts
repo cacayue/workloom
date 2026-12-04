@@ -77,7 +77,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     const send = createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
-      prepare: command => prepare(command, workspaceStore.readBinding(command.threadId)), store: {
+      prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
@@ -148,6 +148,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await authorizeThreadAccess(LOCAL_COMMAND_SCOPE, threadId);
       requireOpen();
     }
+    async function closeIdleSession(threadId: ThreadId) {
+      await Effect.runPromise(executor.closeIdleSession(threadId)).catch(error =>
+        Effect.runPromise(Effect.logError("Could not close the idle thread session", { threadId, error })));
+    }
     return {
       attachments,
       async workspaceImageRoot(id: string) {
@@ -155,7 +159,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
       },
       projects: {
-        searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
+        searchFiles: workspace.searchFiles, list: workspace.listProjects, register: workspace.registerProject,
+        create: workspace.createProject, update: workspaceStore.renameProject,
+        archive: (id: string) => workspaceStore.setProjectStatus(id, "archived"),
+        restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
+        listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
       },
       async setBinding(threadId: ThreadId, binding: ThreadBinding) {
         await authorizeMutation(threadId);
@@ -168,8 +176,19 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async settle(threadId: ThreadId) {
         await authorizeMutation(threadId);
         const thread = workspaceStore.settle(threadId, now());
-        await Effect.runPromise(executor.closeIdleSession(threadId)).catch(error =>
-          Effect.runPromise(Effect.logError("Could not close the settled thread's idle session", { threadId, error })));
+        await closeIdleSession(threadId);
+        return thread;
+      },
+      async archive(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        const thread = workspaceStore.archive(threadId, now());
+        await closeIdleSession(threadId);
+        return thread;
+      },
+      async restore(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        const thread = workspaceStore.restore(threadId, now());
+        Queue.offerUnsafe(wake, undefined);
         return thread;
       },
       async unsettle(threadId: ThreadId) {

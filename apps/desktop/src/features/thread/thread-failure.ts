@@ -34,6 +34,12 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.InvalidResponse]: "codeRuntimeInvalidResponse",
   [RUNTIME_ERROR_CODES.ResponseRejected]: "codeResponseRejected",
   [RUNTIME_ERROR_CODES.PendingRequestBlocksAction]: "codePendingRequestBlocks",
+  [RUNTIME_ERROR_CODES.ProjectArchived]: "codeProjectArchived",
+  [RUNTIME_ERROR_CODES.ProjectDirectoryExists]: "codeProjectDirectoryExists",
+  [RUNTIME_ERROR_CODES.InvalidWorkspacePath]: "codeInvalidWorkspacePath",
+  [RUNTIME_ERROR_CODES.WorkspaceBusy]: "codeWorkspaceBusy",
+  [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: "codeThreadBusyCannotArchive",
+  [RUNTIME_ERROR_CODES.ThreadArchived]: "codeThreadArchived",
   [RUNTIME_ERROR_CODES.ProjectNotFound]: "codeProjectNotFound",
   [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: "codeThreadAlreadyExists",
   [RUNTIME_ERROR_CODES.ThreadNotFound]: "codeThreadNotFound",
@@ -48,6 +54,14 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.CancelRejected]: "codeCancelRejected",
   [RUNTIME_ERROR_CODES.CancelUnconfirmed]: "codeCancelUnconfirmed",
 } as const satisfies Record<RuntimeErrorCode | `Client:${string}` | `Http:${string}` | "Server:InternalError", string>;
+
+export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
+  if (!(error instanceof ApiClientError)) return error.message;
+  const { code, message } = error.errorInfo;
+  if (!code) return message;
+  const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys]) : message;
+  return `${reason} (${code})`;
+}
 
 export function isThreadNotFound(error: unknown) {
   return error instanceof ApiClientError && error.status === 404 && error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadNotFound;

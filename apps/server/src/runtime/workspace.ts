@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, readdir, lstat, realpath, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { FirstExecutionContext, GitWorktreeState, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
@@ -18,6 +18,12 @@ const gitEnv = {
 async function git(args: string[]) {
   const { stdout } = await exec("git", args, { env: gitEnv, timeout: 5000, windowsHide: true });
   return stdout;
+}
+
+function nonRootPath(path: string) {
+  const normalized = resolve(path);
+  if (!isAbsolute(path) || normalized === dirname(normalized)) throw new RuntimeError("Workspace:InvalidPath");
+  return normalized;
 }
 
 async function directory(path: string, mode: RuntimeMode) {
@@ -101,13 +107,26 @@ export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
 }
 
 export function createWorkspace(store: WorkspaceStore) {
+  async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
+    const root = await directory(workspaceRoot, "read-only");
+    const repositoryIdentity = await checkoutIdentity(root);
+    if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
+    return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
+  }
   return {
     listProjects: store.listProjects,
-    async registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
-      const root = await directory(workspaceRoot, "read-only");
-      const repositoryIdentity = await checkoutIdentity(root);
-      if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
-      return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
+    registerProject,
+    async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
+      const parent = nonRootPath(await directory(nonRootPath(parentDir), "full-access"));
+      const workspaceRoot = join(parent, name.trim());
+      if (!initGit && await hasGitMarker(parent)) throw unavailable();
+      try { await mkdir(workspaceRoot); }
+      catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "EEXIST") throw new RuntimeError("Project:DirectoryExists");
+        throw error;
+      }
+      if (initGit) await git(["init", "--", workspaceRoot]);
+      return registerProject({ name, workspaceRoot });
     },
     async searchFiles(projectId: string, query: { worktreeId?: string; query?: string; limit?: string }) {
       const project = store.getProject(projectId);
