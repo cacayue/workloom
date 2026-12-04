@@ -16,8 +16,8 @@ updated_at: 2026-12-03
 ## 目标边界与授权
 
 - **绑定 Issue**：父 Issue [#221](https://github.com/cacayue/workloom/issues/221)，子切片 [#222](https://github.com/cacayue/workloom/issues/222)（S1 后端基建）、[#223](https://github.com/cacayue/workloom/issues/223)（S2 UI 签字稿）、[#224](https://github.com/cacayue/workloom/issues/224)（S3 前端接线），归属 `M1.4` 能力槽 `m1.4-attachments-v1`。
-- **范围**：图片（PNG/JPEG/WebP/GIF ≤ 10 MiB）与文本附件（≥ 32 KiB 粘贴自动转 `pasted-text` 或纯文本文件 ≤ 2 MiB，单条消息 ≤ 10 个且 ≤ 25 MiB）；原生 HTTP 二进制两阶段上传、T3 风格 `stateDir/attachments` 零新表存储与 Claim 生命周期；Codex `localImage` 与运行时 `pasted-text` 展开；纯附件发送、Queue 编辑附件（移除+新增）、历史回显投影；消息流受控白名单图片渲染。
-- **非目标**：PDF / Office / 音视频 / 任意二进制文件；多机分片断点续传；队列条内窄小行内附件编辑。
+- **范围**：本地桌面端对齐 ChatGPT / T3 的通用附件模型——**图片**（PNG/JPEG/WebP/GIF ≤ 10 MiB）与**任意文件**（PDF、文档、代码、压缩包、音视频及 ≥ 32 KiB 粘贴自动生成的 `source: "pasted-text"` 文本文件，单件 ≤ 50 MiB，单条消息 ≤ 100 个）；原生 HTTP 二进制两阶段上传、T3 风格 `stateDir/attachments` 零新表存储与 Claim 生命周期；Codex 图片走 `localImage`、通用文件（含 PDF 与大粘贴文本）附本机绝对路径供模型按需读取；纯附件发送、Queue 编辑附件（移除+新增）、历史回显投影；消息流放开 Host 附件、工作区相对路径图片与 `https://` 公网图片渲染（仅拦危险协议）。
+- **非目标**：公网 Web 多租户隔离与对象存储；多机分片断点续传；队列条内窄小行内附件编辑。
 - **授权状态**：已获人工批准方案、创建父子 Issue 并落盘计划包；后续代码实施、写测试、提交与推送须按切片另行确认授权。
 
 ## 设计与分析索引

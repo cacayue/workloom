@@ -5,20 +5,20 @@
 1. **禁止 base64 内嵌命令体（ADR 0011）**：所有图片与大文本附件一律先走独立 HTTP 二进制流上传，oRPC `launch` / `send` / `queue.edit` 仅传 `AttachmentRef[]` 引用，并纳入命令幂等指纹。
 2. **禁止落盘至 OS `/tmp`**：全部附件持久化保存在既有 `stateDir/attachments`（`ProviderHost.attachmentsDir`），防止机器重启或 `systemd-tmpfiles` 清场导致历史消息裂图或 Codex 历史回放失效。
 3. **零 SQLite 新表、零正文双写（ADR 0007）**：采用 T3 Code 文件名前缀状态机表达未绑定/已绑定归属；用户消息历史附件元数据复用已有 `thread_inputs.attachments_json` 投影至 `ThreadSnapshot`。
-4. **安全与隐私底线**：上传端强制魔数与体积校验、原子 `.part` 写盘防半截文件与路径穿越；Markdown 图片渲染仅放行 Host 同源附件与绑定工作区内相对路径栅格图，禁止自动请求任意公网外链与内联 SVG 脚本执行。
+4. **安全与协议底线**：上传端强制路径安全与体积校验、原子 `.part` 写盘防半截文件与路径穿越；图片走魔数校验，通用文件不卡死 MIME 白名单（支持 PDF/文档/代码/压缩包等各种本地文件）；Markdown 图片渲染放行 Host 同源附件、绑定工作区相对路径安全栅格图及 `https://` 公网图片（`referrerPolicy="no-referrer"`），仅拦截 `file://`、`javascript:` 等危险协议。
 
 ## 架构与模块边界
 
 - **`packages/contracts`**：
-  - 扩展 `attachmentRefSchema`：`{ id, kind: "image" | "pasted-text", name, mimeType, sizeBytes, sha256 }`；
-  - 放开 `sendCommandBodySchema` / `launchThreadBodySchema` / `queueAction` 的纯附件校验（`prompt.trim().length > 0 || (attachments?.length ?? 0) > 0`），并统一导出附件数量（≤ 10）与体积上限（图片 ≤ 10 MiB、文本 ≤ 2 MiB、单条总计 ≤ 25 MiB）常量。
+  - 扩展 `attachmentRefSchema`：`{ id, kind: "image" | "file", source?: "pasted-text", name, mimeType, sizeBytes, sha256 }`；
+  - 放开 `sendCommandBodySchema` / `launchThreadBodySchema` / `queueAction` 的纯附件校验（`prompt.trim().length > 0 || (attachments?.length ?? 0) > 0`），并统一导出上限常量：图片 ≤ 10 MiB（单条图片总计 ≤ 80 MiB）、通用文件 ≤ 50 MiB、单条消息最多 100 个附件。
 - **`packages/provider-core`**：
-  - 定义 `ResolvedProviderAttachment`（`id, kind, name, mimeType, sizeBytes, absPath`），扩展 `ProviderTurnInput` 与 `ProviderSteerInput` 的可选 `attachments?: readonly ResolvedProviderAttachment[]`。
+  - 定义 `ResolvedProviderAttachment`（`id, kind, source?, name, mimeType, sizeBytes, absPath`），扩展 `ProviderTurnInput` 与 `ProviderSteerInput` 的可选 `attachments?: readonly ResolvedProviderAttachment[]`。
 - **`apps/server`**：
-  - **存储与生命周期（`runtime/attachment-store.ts`）**：封装安全文件名校验、`.part` 原子写入、`pending-<uuid>.<ext>` → `<threadSegment>-<uuid>.<ext>` claim 复制、每 15 分钟懒扫（清理 >24h `pending-*` 与 >1h `.part`）及删线程按前缀级联清理。
+  - **存储与生命周期（`runtime/attachment-store.ts`）**：封装安全文件名校验（保留安全扩展名或回退 `.bin`）、`.part` 原子写入、`pending-<uuid>.<ext>` → `<threadSegment>-<uuid>.<ext>` claim 复制、每 15 分钟懒扫（清理 >24h `pending-*` 与 >1h `.part`）及失去所有者线程的绑定文件清理。
   - **HTTP 通道（`transport/http/`）**：挂载原生 `node:http` 流式上传/下载/删除路由与工作区安全栅格图代理路由，复用既有 Host 鉴权。
   - **运行与队列（`runtime/` & `persistence/runtime/`）**：在 `launch`、`send`、`queue.edit` 执行 claim 与上限校验；dispatch / steer 前解析 `ResolvedProviderAttachment[]`；`thread-read-store` 将 `thread_inputs.attachments_json` 投影到 `ThreadSnapshot` 用户消息上。
-  - **Codex 适配（`providers/codex/codex-adapter.ts`）**：`turn/start` 与 `turn/steer` 的 `input[]` 将图片映射为 `{ type: "localImage", path }`，将 `pasted-text` 运行时读取并在 `input[]` 追加独立 `{ type: "text", text: "<pasted_text name=...>\n...\n</pasted_text>" }`（不改写 `thread_inputs.prompt`）。
+  - **Codex 适配（`providers/codex/codex-adapter.ts`）**：`turn/start` 与 `turn/steer` 的 `input[]` 将 `image` 映射为 `{ type: "localImage", path }`，将 `file`（含 PDF、文档、代码、`pasted-text`）在发给模型的文本后追加本机路径引用 `[Attached file "<name>" is saved at: <absPath>]`，让本机 Codex 按需读取（不污染 `thread_inputs.prompt` 原文）。
 - **`apps/desktop`**：
   - **UI 组件层（S2 签字）**：`AttachmentTray`（挂入 `tiptap-composer.tsx` 既有 `attachmentTray` 插槽）、图片灯箱、`pasted-text` 只读全文弹层、用户消息附件区、受控白名单 Markdown `img` 渲染器。
   - **状态与接线层（S3）**：`draft-store.ts` 持久化未发送 `pending` 附件并放开 `draftHasUserContent` 纯附件判定；接入粘贴/拖拽/选图与 ≥ 32 KiB 粘贴；队列编辑复用主 Composer `AttachmentTray` 同时支持移除已有附件与新增附件。
