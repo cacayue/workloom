@@ -3,13 +3,12 @@ import type { TFunction } from "i18next";
 import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { previewAttachment } from "./attachment-client";
-import { MessageAttachments } from "./message-attachments";
-import { SafeMarkdownImage } from "./safe-markdown-image";
+import { renderMessage, type DisplayMessage } from "./message-markdown";
+import { TurnChangedFilesCard } from "./turn-changed-files-card";
+import { aggregateChanges } from "./aggregate-changes";
+import { useThreadExpansion } from "./viewport-scroll-store";
 import type { AttachmentRef } from "@workloom/contracts";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadHistoryMessage, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { SelectionDivider } from "./selection-divider";
@@ -145,27 +144,6 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   </section>;
 }
 
-function MessageBody({ text, threadId }: { text: string; threadId: string }) {
-  return <div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
-    [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
-    [&_h1]:text-lg [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5
-    [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5
-    [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-subtle [&_pre]:p-2.5 [&_pre_code]:px-0
-    [&_table]:block [&_table]:overflow-x-auto [&_:is(th,td)]:border [&_:is(th,td)]:border-hairline [&_:is(th,td)]:px-2">
-    <Markdown components={{ img: ({ src, alt }) => <SafeMarkdownImage threadId={threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />, h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6" }} skipHtml remarkPlugins={[remarkGfm]}>{text}</Markdown>
-  </div>;
-}
-
-type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
-
-function renderMessage({ messageId, instance, role, text, attachments, threadId = "" }: DisplayMessage, modelName?: string) {
-  return <div key={`${instance}:${messageId}`} className={role === "user" ? "ml-auto w-fit max-w-[80%] rounded-xl bg-subtle px-3 py-2" : "space-y-1.5"}>
-    {role === "assistant" && modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
-    <MessageBody text={text} threadId={threadId} />
-    {role === "user" && !!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}
-  </div>;
-}
-
 export function DraftConversation({ projectName, fallbackProject, contextDisabled, onSelectProject, onStarterPrompt }: {
   projectName: string | undefined;
   fallbackProject: { id: string; name: string } | undefined;
@@ -229,6 +207,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
   pendingMessage: { runId: string; text: string; attachments?: readonly AttachmentRef[] } | undefined;
 }) {
   const { t } = useTranslation("workbench");
+  const expansion = useThreadExpansion(snapshot.thread.id);
   const { runs, attempts, history } = snapshot;
   const userInputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
   const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
@@ -270,7 +249,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
     }
     for (const message of entry.value.messages) {
       const runId = runsByTurn.get(turnKey(instance, message.providerTurnId));
-      const item = { ...message, threadId: snapshot.thread.id, instance };
+      const item = { ...message, streaming: false, threadId: snapshot.thread.id, instance };
       if (!runId) withoutRun.push(item);
       else {
         const group = messagesByRun.get(runId);
@@ -290,17 +269,21 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
       </Banner>
     ))}
-    {withoutRun.map(m => renderMessage(m))}
+    {withoutRun.map(m => renderMessage(m, [], expansion))}
     {runs.map((run, index) => {
       const previousSelection = runs.slice(0, index).findLast(item => item.firstContext !== undefined)?.firstContext?.selection;
       const current = live?.runId === run.id ? live : null;
       const tools = toolsByRun.get(run.id) ?? new Map<string, ThreadToolCall>();
       for (const call of current?.toolCalls ?? []) tools.set(call.toolCallId, call);
+      const entries = Array.from(tools.values(), call => ({ runId: run.id, call }));
+      const rootPrefix = run.firstContext?.checkout?.root ? `${run.firstContext.checkout.root.replace(/\/+$/, "")}/` : "";
+      const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
+      const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
       const messages = [...(messagesByRun.get(run.id) ?? [])];
       for (const message of current?.streamingMessages ?? []) {
         if (!current) continue;
         const index = messages.findIndex(m => m.instance === current.providerId && m.role === "assistant" && m.messageId === message.messageId);
-        const item = { ...message, threadId: snapshot.thread.id, instance: current.providerId };
+        const item = { ...message, streaming: true, threadId: snapshot.thread.id, instance: current.providerId };
         if (index < 0) messages.push(item);
         else messages[index] = item;
       }
@@ -326,7 +309,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         </Collapsible.Root>
       });
       for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline calls={[call]} /> });
-      for (const message of messages.slice(split)) rows.push({ id: message.role + "_message:" + message.messageId, process: false, node: renderMessage(message, multiple && run.firstContext ? recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model : undefined) });
+      for (const message of messages.slice(split)) rows.push({ id: message.role + "_message:" + message.messageId, process: false, node: renderMessage(message, paths, expansion, multiple && run.firstContext ? recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model : undefined) });
       rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
       const content: ReactNode[] = [];
       for (let i = 0; i < rows.length;) {
@@ -354,7 +337,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         userEchoes.splice(echo, 1);
         return false;
       });
-      return <Fragment key={run.id}>
+      return <section key={run.id} data-run-id={run.id} className="space-y-5">
         <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
         {sourceRunId !== undefined && <Collapsible.Root>
           <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -366,12 +349,13 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
             {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
           </Collapsible.Panel>
         </Collapsible.Root>}
-        {messages.slice(0, split).map(m => renderMessage(m))}
+        {messages.slice(0, split).map(m => renderMessage(m, paths, expansion))}
         {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} attachments={snapshot.inputs?.find(i => i.id === run.inputId)?.attachments ?? pendingMessage?.attachments} />}
         <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
         {content}
         {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-      </Fragment>;
+        <TurnChangedFilesCard {...aggregateChanges(run.id, entries)} />
+      </section>;
     })}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </>;
