@@ -1,7 +1,7 @@
 import { putView } from "./thread-store";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -10,6 +10,7 @@ export interface DraftSession {
   id: string;
   reservedThreadId: string;
   binding: ThreadBinding;
+  attachments?: AttachmentRef[];
   prompt: string;
   selection?: ModelSelection;
   phase: "editing" | "promoting";
@@ -19,16 +20,17 @@ export interface DraftSession {
 }
 
 export interface ThreadInput {
+  attachments?: AttachmentRef[];
   prompt: string;
   selection?: ModelSelection;
   commandId?: string;
   acceptedRun?: string;
-  pendingMessage?: { runId: string; text: string };
+  pendingMessage?: { runId: string; text: string; attachments?: AttachmentRef[] };
 }
 
 interface DraftState {
   followUpBehavior: "steer" | "queue";
-  edits: Record<string, { inputId: string; prompt: string; originalPrompt: string } | undefined>;
+  edits: Record<string, { inputId: string; prompt: string; attachments?: AttachmentRef[]; originalAttachmentIds?: string[]; originalPrompt: string } | undefined>;
   optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
@@ -50,7 +52,8 @@ export const useDraftStore = create<DraftState>()(persist(
       if (state && !state.lastRuntimeMode) state.lastRuntimeMode = DEFAULT_DRAFT_RUNTIME_MODE;
       for (const input of Object.values(state?.threadInputs ?? {})) {
         if (input.acceptedRun && input.pendingMessage?.runId !== input.acceptedRun) {
-          input.pendingMessage = { runId: input.acceptedRun, text: input.prompt };
+          input.pendingMessage = { runId: input.acceptedRun, text: input.prompt, attachments: input.attachments ?? [] };
+          delete input.attachments;
           input.prompt = "";
           delete input.commandId;
         }
@@ -75,7 +78,7 @@ export function rememberModelOptions(selection: ModelSelection) {
 
 export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ lastRuntimeMode });
 
-export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt);
+export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt) || !!draft.attachments?.length;
 export function draftTitle(draft: DraftSession | undefined) {
   return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
 }
@@ -110,7 +113,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "prompt" | "binding" | "selection">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "attachments" | "prompt" | "binding" | "selection">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -152,6 +155,7 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
     threadId: draft.reservedThreadId,
     binding: draft.binding,
     prompt: draft.prompt,
+    attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),
   };
@@ -189,7 +193,7 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
     threadInputs: { ...threadInputs, [thread.id]: {
       ...input,
       ...(selection && { selection }),
-      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, text: pending.prompt } }),
+      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
     } },
     drafts: removeDraft(drafts, id),
   });

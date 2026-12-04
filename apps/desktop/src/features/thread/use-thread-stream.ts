@@ -29,7 +29,10 @@ function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory): T
   const next = { ...draft };
   if (clearingAccepted) {
     delete next.acceptedRun;
-    if (!next.prompt && run.status === "failed" && run.error.code === "Runtime:WorktreeUnavailable") next.prompt = message.text;
+    if (!next.prompt && !next.attachments?.length && run.status === "failed" && run.error.code === "Runtime:WorktreeUnavailable") {
+      next.prompt = message.text;
+      next.attachments = message.attachments ?? [];
+    }
   }
   if (recorded || hasHistory) delete next.pendingMessage;
   return next;

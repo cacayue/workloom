@@ -503,10 +503,10 @@
       "track": "foundation",
       "title": "图片与文本附件及消息图片渲染",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": [],
+      "issues": [221, 222, 223, 224],
       "lane": "L1",
       "summary": "两阶段上传图片或文本后随消息发送（支持预览条与未绑定回收），放开消息流受控白名单图片渲染。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m1.4-steer-and-queue",
