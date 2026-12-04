@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Code2, Eye, ShieldCheck, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "./code-block";
+
+import { FenceCode } from "./fence-code";
 
 const TOKEN_RE =
   /(\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:const|let|type|export|function|return|if|else|import|from|async|await|readonly|for|of)\b|\b\d+(?:\.\d+)?\b|--?[a-zA-Z0-9-]+)/g;
@@ -98,7 +100,7 @@ export function MermaidCodeBlock({
   );
 }
 
-const STATIC_HTML_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;">`;
+const StaticHtmlPreview = lazy(() => import("./static-html-preview"));
 
 export function StaticHtmlCodeBlock({
   source,
@@ -109,7 +111,6 @@ export function StaticHtmlCodeBlock({
 }) {
   const { t } = useTranslation("workbench");
   const [previewing, setPreviewing] = useState(initialPreview);
-  const inertDoc = `<!doctype html><html><head><meta charset="utf-8">${STATIC_HTML_CSP}</head><body>${source}</body></html>`;
 
   return (
     <CodeBlock
@@ -134,18 +135,11 @@ export function StaticHtmlCodeBlock({
         </div>
       }
     >
-      {previewing ? (
-        <iframe
-          title={t("streamStaticPreview")}
-          sandbox=""
-          referrerPolicy="no-referrer"
-          srcDoc={inertDoc}
-          className="block h-52 w-full border-0 border-t border-hairline bg-white"
-          style={{ colorScheme: "light" }}
-        />
-      ) : (
-        <HighlightedCode source={source} />
-      )}
+      {visible => previewing ? (
+        <Suspense fallback={<FenceCode source={visible} language="html" />}>
+          <StaticHtmlPreview source={source} />
+        </Suspense>
+      ) : <FenceCode source={visible} language="html" />}
     </CodeBlock>
   );
 }

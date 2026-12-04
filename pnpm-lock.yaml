@@ -337,6 +337,9 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
+      dompurify:
+        specifier: ^3.5.1
+        version: 3.5.1
       i18next:
         specifier: ^27.2.10
         version: 27.2.10(typescript@6.0.3)

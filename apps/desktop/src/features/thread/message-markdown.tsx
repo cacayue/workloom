@@ -7,6 +7,7 @@ import { MessageAttachments } from "./message-attachments";
 import { SafeMarkdownImage } from "./safe-markdown-image";
 import { CodeBlock, MessageOutput } from "./code-block";
 import { MermaidDiagram } from "./mermaid-diagram";
+import { StaticHtmlCodeBlock } from "./rich-code-previews";
 import { FenceCode } from "./fence-code";
 import { MarkdownTable } from "./markdown-table";
 import { InlineFileChip } from "./inline-file-chip";
@@ -24,6 +25,7 @@ const components: Components = {
     const source = code.children.map(child => child.type === "text" ? child.value : "").join("").replace(/\n$/, "");
     const language = /(?:^| )language-(\S+)/.exec(String(code.properties.className ?? ""))?.[1];
     if (language?.toLowerCase() === "mermaid" && !streaming && source.trim()) return <MermaidDiagram key={source} source={source} />;
+    if (!streaming && /^(html|htm)$/i.test(language ?? "")) return <StaticHtmlCodeBlock source={source} />;
     return <CodeBlock source={source} {...(language && { language })}>
       {visible => <FenceCode source={visible} language={language ?? ""} />}
     </CodeBlock>;

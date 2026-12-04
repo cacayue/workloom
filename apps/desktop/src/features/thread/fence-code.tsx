@@ -3,7 +3,7 @@ import type { ThemedToken } from "shiki/types";
 import { useUiStore } from "@/stores/ui-store";
 
 const aliases = new Map(Object.entries({
-  ts: "typescript", js: "javascript", bash: "shellscript", sh: "shellscript",
+  htm: "html", ts: "typescript", js: "javascript", bash: "shellscript", sh: "shellscript",
   shell: "shellscript", md: "markdown", py: "python", rs: "rust", yml: "yaml",
 }));
 
