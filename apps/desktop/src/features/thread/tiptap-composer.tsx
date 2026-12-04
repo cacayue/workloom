@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
 import { m } from "motion/react";
@@ -30,6 +31,7 @@ export interface TiptapComposerProps {
   commands?: readonly ComposerSlashCommand[];
   skills?: readonly ComposerSkillCandidate[];
   disabled?: boolean;
+  onAddAttachment?: () => void;
   attachmentTray?: ReactNode;
   queueTray?: ReactNode;
   footerRight?: ReactNode;
@@ -64,6 +66,7 @@ export function TiptapComposer({
   commands = DEFAULT_SLASH_COMMANDS,
   skills = [],
   disabled = false,
+  onAddAttachment,
   attachmentTray,
   queueTray,
   footerRight,
@@ -324,6 +327,7 @@ export function TiptapComposer({
     };
   }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleSelectCommand, handleSelectFile, handleSelectSkill, handleSubmit, optionCount, trigger]);
 
+  const { t } = useTranslation("workbench");
   const canSend = !disabled && serialized.trim().length > 0;
 
   return (
@@ -367,10 +371,9 @@ export function TiptapComposer({
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
-          <span className="grid size-7 shrink-0 place-items-center text-muted" title="附件上传将于下一切片开放">
-            <span className="sr-only">附件上传将于下一切片开放</span>
+          <Button size="iconSm" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
             <Paperclip className="size-[15px]" aria-hidden="true" />
-          </span>
+          </Button>
 
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {footerRight}
