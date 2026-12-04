@@ -84,6 +84,11 @@ export type ToolActionKind = typeof TOOL_ACTION_KINDS[number];
 const toolCallDetailSchema = z.object({
   command: z.string().exactOptional(), output: z.string().exactOptional(), exitCode: z.int().exactOptional(),
   diff: z.string().exactOptional(), additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
+  files: z.array(z.object({
+    path: z.string(),
+    kind: z.enum(["add", "modify", "delete", "rename"]).exactOptional(),
+    additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
+  })).exactOptional(),
   inputSummary: z.string().exactOptional(),
 });
 export const threadToolCallSchema = z.object({

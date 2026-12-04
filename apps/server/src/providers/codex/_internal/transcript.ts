@@ -57,12 +57,30 @@ function commandCall(item: Extract<NativeToolItem, { type: "commandExecution" }>
     ...(item.aggregatedOutput != null && { output: item.aggregatedOutput }), ...(item.exitCode != null && { exitCode: item.exitCode }) });
 }
 
+type FileChange = Extract<NativeToolItem, { type: "fileChange" }>["changes"][number];
+
+function fileKind(kind: FileChange["kind"]): "add" | "delete" | "modify" | "rename" | undefined {
+  switch (kind?.type) {
+    case "add": case "delete": return kind.type;
+    case "update": return kind.move_path ? "rename" : "modify";
+  }
+}
+
+function diffCounts(diff: string) {
+  return {
+    additions: (diff.match(/^\+(?!\+\+ )/gm) ?? []).length,
+    deletions: (diff.match(/^-(?!-- )/gm) ?? []).length,
+  };
+}
+
 function fileCall(item: Extract<NativeToolItem, { type: "fileChange" }>, call: ProviderSessionToolCall, history: boolean) {
   if (!item.changes?.length) return history ? call : { ...call, actionKind: "edit" as const };
-  const diff = item.changes.map(change => change.diff).join("\n");
-  return normalizeToolCall(item.type, call, item.changes.map(change => change.path).join(", "), {
-    diff, additions: (diff.match(/^\+(?!\+\+ )/gm) ?? []).length, deletions: (diff.match(/^-(?!-- )/gm) ?? []).length,
+  const files = item.changes.map(change => {
+    const kind = fileKind(change.kind);
+    return { path: change.path, ...(kind && { kind }), ...(change.diff && diffCounts(change.diff)) };
   });
+  const diff = item.changes.map(change => change.diff).join("\n");
+  return normalizeToolCall(item.type, call, files.map(file => file.path).join(", "), { files, diff, ...diffCounts(diff) });
 }
 
 function mcpCall(item: Extract<NativeToolItem, { type: "mcpToolCall" }>, call: ProviderSessionToolCall) {
