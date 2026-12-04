@@ -6,21 +6,24 @@ import { previewAttachment } from "./attachment-client";
 import { MessageAttachments } from "./message-attachments";
 import { SafeMarkdownImage } from "./safe-markdown-image";
 import { CodeBlock, MessageOutput } from "./code-block";
+import { MermaidDiagram } from "./mermaid-diagram";
 import { FenceCode } from "./fence-code";
 import { MarkdownTable } from "./markdown-table";
 import { InlineFileChip } from "./inline-file-chip";
 
-type BodyProps = { text: string; threadId: string; files: readonly string[] };
+type BodyProps = { streaming?: boolean; text: string; threadId: string; files: readonly string[] };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
 const components: Components = {
   img: function Image({ src, alt }) {
     return <SafeMarkdownImage threadId={useContext(BodyContext).threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
   },
-  pre: ({ node, children }) => {
+  pre: function Fence({ node, children }) {
+    const { streaming } = useContext(BodyContext);
     const code = node?.children[0];
     if (code?.type !== "element" || code.tagName !== "code") return <pre>{children}</pre>;
     const source = code.children.map(child => child.type === "text" ? child.value : "").join("").replace(/\n$/, "");
     const language = /(?:^| )language-(\S+)/.exec(String(code.properties.className ?? ""))?.[1];
+    if (language?.toLowerCase() === "mermaid" && !streaming && source.trim()) return <MermaidDiagram key={source} source={source} />;
     return <CodeBlock source={source} {...(language && { language })}>
       {visible => <FenceCode source={visible} language={language ?? ""} />}
     </CodeBlock>;
@@ -43,11 +46,11 @@ function MessageBody(props: BodyProps) {
   </div></BodyContext.Provider>;
 }
 
-export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
+export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, instance, role, text, attachments, threadId = "" }: DisplayMessage, files: readonly string[] = [], expansion?: { expanded: Record<string, boolean>; change: (key: string, value: boolean) => void }, modelName?: string) {
+export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = [], expansion?: { expanded: Record<string, boolean>; change: (key: string, value: boolean) => void }, modelName?: string) {
   const key = JSON.stringify([threadId, instance, messageId]);
-  const body = <MessageBody text={text} threadId={threadId} files={files} />;
+  const body = <MessageBody streaming={streaming} text={text} threadId={threadId} files={files} />;
   const lines = text.split("\n", 25);
   const preview = text.length > 2400 || lines.length > 24 ? <p data-i18n-preserve className="whitespace-pre-wrap">{lines.slice(0, 6).join("\n").slice(0, 480)}…</p> : undefined;
   return <div key={`${instance}:${messageId}`} className={role === "user" ? "ml-auto w-fit max-w-[80%] rounded-xl bg-subtle px-3 py-2" : "space-y-1.5"}>

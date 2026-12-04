@@ -249,7 +249,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
     }
     for (const message of entry.value.messages) {
       const runId = runsByTurn.get(turnKey(instance, message.providerTurnId));
-      const item = { ...message, threadId: snapshot.thread.id, instance };
+      const item = { ...message, streaming: false, threadId: snapshot.thread.id, instance };
       if (!runId) withoutRun.push(item);
       else {
         const group = messagesByRun.get(runId);
@@ -281,7 +281,7 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
       for (const message of current?.streamingMessages ?? []) {
         if (!current) continue;
         const index = messages.findIndex(m => m.instance === current.providerId && m.role === "assistant" && m.messageId === message.messageId);
-        const item = { ...message, threadId: snapshot.thread.id, instance: current.providerId };
+        const item = { ...message, streaming: true, threadId: snapshot.thread.id, instance: current.providerId };
         if (index < 0) messages.push(item);
         else messages[index] = item;
       }
