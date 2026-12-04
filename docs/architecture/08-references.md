@@ -118,8 +118,13 @@ Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选�
 | mem0 | 去重与检索实现候选 | 后续与全文基线比较，不管理正式文档或批准 |
 | claude-mem | 执行观察、摘要到详情的渐进读取 | 优先消费已有 Run，不重复部署采集器 |
 | TencentDB-Agent-Memory | 团队可见性和资产配装经验 | 团队需求形成后再评估，不提前部署完整平台 |
+| [ai-memory](https://github.com/akitaonrails/ai-memory) | 启发 CJK unigram/bigram 辅助 FTS5 中文短词检索、覆盖优先预算装配、可选源码漂移提示（`code_stale`）与跨宿主只提供摘要不伪称已读（Offer, Not Claim） | 不引入独立于业务代码仓的外置 Wiki 主库，不采用无分支/checkout 隔离的项目级混存，不按访问时间衰减自动清理强制规范 |
+| [OpenViking](https://github.com/volcengine/OpenViking) | 启发跨轮次同版本召回冷却去重（`RecallLedger`，仅降自动推荐噪音、不拦显式重读且不跨 `attempt` 继承 `read`）与检索基线统计维度；L0/L1/L2 分层仅作远期演进参考 | 不引入 Python+Rust+C++ 重型常驻服务、自建 `viking://` 虚拟文件系统、外部 VLM/Embedding 异步强依赖及 AGPL-3.0 传递依赖 |
+| [Claude Code Memory](https://docs.anthropic.com/en/docs/claude-code/memory) | 启发纵向四层加载金字塔、单次会话受双预算约束的启动目录导航快照、闭合四桶准入（禁写代码可推导事实）与有真实时间/记录依据时的 Dream 相对时间绝对化 | 正式项目规则落盘业务 Git 仓库而非 `~/.claude` 私有目录；动态导航数据与可信宿主指令严格隔离；离线整理受 Host 持久检查点、成本熔断与变更性质护栏约束 |
+| [dsh-superagent-fleet](https://github.com/geyonder/dsh-superagent-fleet)（同系原型见 [dsh-superagent-prototype](../../Reference/catalog/agent-runtimes/dsh-superagent-prototype/README.md)） | 启发多工作区接入与记忆启用解耦（脏工作区零侵入）、工作区本地 Markdown 为唯一事实源、热入口防膨胀（不将 `AGENTS.md` 充当临时笔记）、源头密钥筛查及按需轻指针读取与写回分离；`KnowledgeFlag`、`rule_verifications`、Host 本地 MCP 与三态留痕属 Workloom 本地契约决定（[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)） | 不绑定单一 DeepSeek Harness 运行时，不照搬其逐次落盘确认弹窗或强制新建 `.memory/` 目录约定，不将验证哈希回写污染 Markdown frontmatter，亦不因精简控制面而放弃面向 1–3 人协作的可选编排与决定持久化 |
+| [Anthropic Knowledge Wiki](https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/knowledge-wiki) | 启发超长规范顶部摘要建议与 `read_knowledge` 按行/段渐进试读、「禁止局部阅读后下全局不存在断言」纪律、0-Token Lint 显式别名冲突（`shared_aliases`）/异常拆分别名检查，以及 Dream 启动前成本预估熔断、上游失败熔断与受控合并改名/基线核验删档 | 不照搬全量语料双遍重编译管线与模型动态生成/执行 JS 编排脚本，不脱离业务仓库另建独立编译产物 Wiki；物理删除仍由 Host 核验写前基线并经人类一次明确确认（INV-04） |
 
-本方案采用原始记录、正式知识和派生视图分离，不沿用上述研究记录中的全部治理与数据库建议。
+本方案采用原始记录、正式知识和派生视图分离，严格区分上述外部方案的启发价值与 Workloom 本地边界决定，不沿用研究记录中的全部治理与数据库建议。
 
 ## 文档维护与可组合 Skill
 
