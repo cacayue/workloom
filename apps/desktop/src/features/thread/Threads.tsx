@@ -357,10 +357,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
               contextDisabled={contextDisabled} onSelectProject={projectId => void selectProject(projectId)}
               onStarterPrompt={text => { setPrompt(text); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }} />
           ) : <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />}
-          {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
         </div>
       </div>
       <div className="shrink-0 px-4 pt-1 pb-3.5 sm:px-6">
+        {requests.length > 0 && <div className="mx-auto mb-2 max-h-[35dvh] max-w-[760px] space-y-2 overflow-y-auto">
+          {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
+        </div>}
         <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
         <UnifiedComposer key={edit?.inputId ?? id ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
           onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}

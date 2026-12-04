@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Table2 } from "lucide-react";
 import { CardFrame } from "./card-frame";
 import { CopyText } from "./code-block";
 
-export function MarkdownTable({ headers, rows, markdown }: {
+export function MarkdownTable(props: {
   headers: readonly string[];
   rows: readonly (readonly string[])[];
-  markdown: string;
-}) {
+  markdown: string; children?: never;
+} | { children: ReactNode; markdown: string; headers?: never; rows?: never }) {
+  const { headers, rows, markdown, children } = props;
   const { t } = useTranslation("workbench");
   const scroller = useRef<HTMLDivElement>(null);
   const [hasMoreRight, setHasMoreRight] = useState(false);
@@ -25,7 +26,7 @@ export function MarkdownTable({ headers, rows, markdown }: {
       observer.disconnect();
       el.removeEventListener("scroll", sync);
     };
-  }, [headers, rows]);
+  }, [markdown, headers, rows]);
 
   return (
     <CardFrame
@@ -33,9 +34,9 @@ export function MarkdownTable({ headers, rows, markdown }: {
         <span className="inline-flex items-center gap-1.5 font-medium text-primary">
           <Table2 className="size-3.5 text-secondary" aria-hidden="true" />
           <span>{t("streamTable")}</span>
-          <span className="font-mono text-[11px] font-normal text-muted tabular-nums">
+          {rows && <span className="font-mono text-[11px] font-normal text-muted tabular-nums">
             {rows.length} × {headers.length}
-          </span>
+          </span>}
         </span>
       }
       actions={
@@ -47,8 +48,8 @@ export function MarkdownTable({ headers, rows, markdown }: {
     >
       <div className="relative">
         <div ref={scroller} className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs tabular-nums">
-            <thead>
+          <table className="w-full border-collapse text-left text-xs tabular-nums [&_:is(th,td)]:whitespace-nowrap [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-2 [&_thead]:bg-subtle [&_tr]:border-b [&_tr]:border-hairline">
+            {rows ? <><thead>
               <tr className="border-b border-hairline bg-subtle/60 text-secondary">
                 {headers.map(header => (
                   <th key={header} className="whitespace-nowrap px-3 py-2 font-mono text-[11px] font-medium">
@@ -67,7 +68,7 @@ export function MarkdownTable({ headers, rows, markdown }: {
                   ))}
                 </tr>
               ))}
-            </tbody>
+            </tbody></> : children}
           </table>
         </div>
         {hasMoreRight && (
