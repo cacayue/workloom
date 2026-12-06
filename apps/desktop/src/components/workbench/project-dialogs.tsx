@@ -5,7 +5,7 @@ import type { Project, ThreadSummary } from "@workloom/contracts";
 import { projectCommands, projectsQuery, slotsQuery } from "@/features/thread/api";
 import { formatApiFailure } from "@/features/thread/thread-failure";
 import { useUiStore } from "@/stores/ui-store";
-import { AddProjectDialog } from "./add-project-dialog";
+import { AddProjectPalette } from "./add-project-palette";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
 
 export type ProjectDialogTarget = { kind: "add" } | { kind: "settings"; projectId: string };
@@ -31,8 +31,8 @@ export function ProjectDialogs({ target, projects, rows, onSettings, onClose, on
   const error = mutation.error ? formatApiFailure(mutation.error, errors) : copyError ? t("attCopyFailed") : "";
   function close() { if (!mutation.isPending) onClose(); }
   if (target.kind === "add") {
-    return <AddProjectDialog onClose={close} pending={mutation.isPending} error={error}
-      archived={projects.filter(p => p.status === "archived")} onSettings={onSettings}
+    return <AddProjectPalette open projects={projects} onBrowse={projectCommands.browseDirectories} onClose={close} pending={mutation.isPending} error={error}
+      onSettings={onSettings}
       onSubmit={request => mutation.mutate(() => request.mode === "create"
         ? projectCommands.create({ parentDir: request.parentDir, name: request.name, initGit: request.initGit })
         : projectCommands.register({ name: request.name, workspaceRoot: request.workspaceRoot }), { onSuccess: result => onAdded(result.id) })} />;

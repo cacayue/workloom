@@ -4,6 +4,7 @@ import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { FirstExecutionContext, GitWorktreeState, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
+import { expandHomePath } from "./filesystem.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { WorkspaceBinding, WorkspaceStore } from "./runtime-ports.ts";
 
@@ -108,7 +109,8 @@ export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
 
 export function createWorkspace(store: WorkspaceStore) {
   async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
-    const root = await directory(workspaceRoot, "read-only");
+    const expanded = nonRootPath(expandHomePath(workspaceRoot));
+    const root = nonRootPath(await directory(expanded, "read-only"));
     const repositoryIdentity = await checkoutIdentity(root);
     if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
     return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
@@ -117,7 +119,7 @@ export function createWorkspace(store: WorkspaceStore) {
     listProjects: store.listProjects,
     registerProject,
     async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
-      const parent = nonRootPath(await directory(nonRootPath(parentDir), "full-access"));
+      const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));
       const workspaceRoot = join(parent, name.trim());
       if (!initGit && await hasGitMarker(parent)) throw unavailable();
       try { await mkdir(workspaceRoot); }
