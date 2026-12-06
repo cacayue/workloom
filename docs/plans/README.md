@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#246 M1.4 添加项目命令面板与宿主目录选择器](archive/2026-12-06-issue-246-add-project-palette/PLAN.md)
 - [#244 M1.4 全局工作台三层微动效原语层（m1.4-workbench-motion）](archive/2026-12-05-issue-244-workbench-motion/PLAN.md)
 - [#237 M1.4 项目生命周期、常驻侧边栏交互与 Worktree 管理（m1.4-project-worktree-rename-ui）](archive/2026-12-04-issue-237-project-lifecycle-sidebar-worktree/PLAN.md)
 - [#226 M1.4 长回复阅读、文件芯片、更改文件卡、进度轨与分片富内容预览（m1.4-stream-ergonomics）](archive/2026-12-04-issue-226-stream-ergonomics/PLAN.md)
