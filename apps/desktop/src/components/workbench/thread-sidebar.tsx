@@ -20,6 +20,7 @@ import type { useThreadIndex } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
+import { CollapsiblePanel } from "../ui/collapsible-panel";
 import { Tooltip } from "../ui/tooltip";
 import { SidebarProjectGroup } from "./sidebar-project-group";
 import { ProjectDialogs, type ProjectDialogTarget } from "./project-dialogs";
@@ -266,15 +267,15 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           <span>{t("settled")}</span>
           <span className="ml-auto flex items-center gap-1.5 font-mono-code text-[11px] text-muted">
             <span>{settled.length}</span>
-            <ChevronRight className="size-3.5 transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            <ChevronRight className="size-3.5 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </span>
         </Collapsible.Trigger>
         </SidebarUndoNotice>
-        <Collapsible.Panel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
+        <CollapsiblePanel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
           {settled.length > 0
             ? settled.map(thread => renderThreadRow(thread, true))
             : <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
-        </Collapsible.Panel>
+        </CollapsiblePanel>
       </Collapsible.Root>
       <ThreadHoverCard handle={hover} />
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}

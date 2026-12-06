@@ -4,6 +4,7 @@ import { Check, GitBranch, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
+import { anchorToDocumentClock } from "@/components/ui/motion";
 import type { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { cn } from "@/lib/cn";
 import { SettledRow, SidebarTime } from "./sidebar-items";
@@ -34,15 +35,22 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
       renderButton={button => <PreviewCard.Trigger {...trigger} render={button} />} /> : <div className="group relative">
       <PreviewCard.Trigger {...trigger} render={<button type="button" aria-current={active || undefined}
-        onClick={() => onOpen(thread.id)} className={cn("w-full min-w-0 space-y-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-hover",
+        onClick={() => onOpen(thread.id)} className={cn("motion-interactive w-full min-w-0 space-y-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-hover",
           quickActions && "group-hover:pr-14 group-focus-within:pr-14 [@media(hover:none)]:pr-14",
-          active ? "border-hairline bg-elevated text-primary shadow-[var(--popover-shadow)]" : state === "idle" || state === "working" ? "text-secondary" : "text-primary")}>
-        <span className="flex min-w-0 items-center gap-1.5"><span data-i18n-preserve className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{thread.title}</span>
+          active ? "border-hairline bg-elevated text-primary shadow-popover" : state === "idle" || state === "working" ? "text-secondary" : "text-primary")}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            data-i18n-preserve
+            onAnimationStart={!active && state === "working" ? event => anchorToDocumentClock(event, "motion-shimmer") : undefined}
+            className={cn("min-w-0 flex-1 truncate text-[12.5px] font-medium", !active && state === "working" && "motion-shimmer")}
+          >
+            {thread.title}
+          </span>
           <span className={ink} title={status}><span className="sr-only">{status}</span>{state === "idle" && quickActions ? <SidebarTime value={thread.updatedAt} /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
         <span className="flex min-w-0 items-center gap-1.5 text-muted">{pinned ? <ProjectBadge compact projectId={thread.projectId} name={name} /> : <GitBranch className="size-3 shrink-0" />}
           <span data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span></span>
       </button>} />
-      {quickActions && <div className="absolute top-1 right-1 hidden items-center rounded-sm bg-hover group-hover:flex group-focus-within:flex [@media(hover:none)]:flex">
+      {quickActions && <div className="motion-crossfade pointer-events-none absolute top-1 right-1 flex items-center rounded-sm bg-hover opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
         <Button size="iconSm" aria-label={t(pinned ? "unpin" : "pin")} onClick={() => onAction("pin")}><Pin className="size-3" /></Button>
         {!thread.activeRun && <Button size="iconSm" disabled={pending} aria-label={t("namedAction", { action: t(thread.settledAt ? "unsettle" : "settle"), title: thread.title })} onClick={() => onAction("settle")}><Check className="size-3" /></Button>}
       </div>}

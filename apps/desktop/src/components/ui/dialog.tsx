@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { PropsWithChildren, RefObject } from "react";
 import { Button } from "./button";
 
-const popup = cva("fixed left-1/2 top-1/2 z-30 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-auto rounded-[10px] border border-strong bg-surface p-5 text-primary shadow-[var(--popover-shadow)]", {
+const popup = cva("motion-popover fixed left-1/2 top-1/2 z-30 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-auto rounded-[10px] border border-strong bg-surface p-5 text-primary shadow-popover", {
   variants: { size: { sm: "w-[min(440px,92vw)]", md: "w-[min(580px,92vw)]", lg: "w-[min(760px,94vw)]" } },
   defaultVariants: { size: "sm" },
 });
@@ -22,7 +22,7 @@ export function Dialog({ open, onOpenChange, title, description, closeLabel = "å
   return (
     <Base.Root open={open} onOpenChange={onOpenChange}>
       <Base.Portal>
-        <Base.Backdrop className="fixed inset-0 z-20 bg-overlay" />
+        <Base.Backdrop className="motion-backdrop fixed inset-0 z-20 bg-overlay" />
         <Base.Popup
           initialFocus={initialFocus}
           finalFocus

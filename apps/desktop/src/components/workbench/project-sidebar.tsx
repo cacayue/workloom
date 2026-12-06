@@ -5,6 +5,7 @@ import { ChevronRight, FolderPlus, Pin } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { cn } from "@/lib/cn";
 import { SettledRow } from "./sidebar-items";
 import { groupPriority, indicators } from "./sidebar-status";
@@ -65,12 +66,12 @@ export function ProjectSidebar({ groups, selected, collapsed, pinnedProjects, pi
     <Collapsible.Root className="shrink-0">
       <SidebarUndoNotice notice={notice} onUndo={onUndo} onExpire={onExpire}>
         <Collapsible.Trigger className="group flex h-full w-full items-center gap-2 px-3 text-secondary hover:bg-hover">
-          已收尾<span className="ml-auto font-mono-code">{settled.length}</span><ChevronRight className="size-3 group-data-[panel-open]:rotate-90" />
+          已收尾<span className="ml-auto font-mono-code">{settled.length}</span><ChevronRight className="size-3 motion-chevron group-data-[panel-open]:rotate-90" />
         </Collapsible.Trigger>
       </SidebarUndoNotice>
-      <Collapsible.Panel className="max-h-[26dvh] overflow-auto px-2 pb-2">{settled.length ? settled.map(({ project, row }) =>
+      <CollapsiblePanel className="max-h-[26dvh] overflow-auto px-2 pb-2">{settled.length ? settled.map(({ project, row }) =>
         <SettledRow key={row.thread.id} thread={row.thread} project={project.name} active={selected === row.thread.id} settling={false}
-          onOpen={() => onOpen(row.thread.id)} onUnsettle={() => onUnsettle(row.thread.id)} />) : <p className="px-1 py-1.5 text-xs text-muted">暂无已收尾会话</p>}</Collapsible.Panel>
+          onOpen={() => onOpen(row.thread.id)} onUnsettle={() => onUnsettle(row.thread.id)} />) : <p className="px-1 py-1.5 text-xs text-muted">暂无已收尾会话</p>}</CollapsiblePanel>
     </Collapsible.Root>
     <ThreadHoverCard handle={hover} />
   </aside>;

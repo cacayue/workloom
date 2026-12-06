@@ -1,16 +1,27 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardFrame } from "./card-frame";
 
 export function CopyText({ text, label }: { text: string; label: string }) {
   const { t } = useTranslation("workbench");
   const [result, setResult] = useState("");
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   return <span className="inline-flex items-center gap-1"><Button size="iconSm" title={label} aria-label={label} onClick={async () => {
-    try { await navigator.clipboard.writeText(text); setResult(t("streamCopied")); }
-    catch { setResult(t("streamCopyFailed")); }
-  }}><Copy /></Button><output>{result}</output></span>;
+    window.clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      setResult(t("streamCopied"));
+      setCopied(true);
+      timer.current = window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+      setResult(t("streamCopyFailed"));
+    }
+  }}>{copied ? <Check className="motion-pop text-sage" aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button><output>{result}</output></span>;
 }
 
 export function CodeBlock({ source, language, viewToggle, children, expanded, onExpandedChange }: {

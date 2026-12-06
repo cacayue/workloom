@@ -3,6 +3,7 @@ import type { LocalePreference } from "@/i18n/locale";
 import { create } from "zustand";
 
 type Theme = "dark" | "light";
+let themeTransitionFrame = 0;
 const visitedKey = "workloom:thread-visited:v1";
 type Visits = Readonly<Record<string, string>>;
 function readVisits(): Visits {
@@ -84,9 +85,20 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
   setTheme(theme) {
-    document.documentElement.dataset.theme = theme;
+    if (themeTransitionFrame) {
+      window.cancelAnimationFrame(themeTransitionFrame);
+      themeTransitionFrame = 0;
+    }
+    const root = document.documentElement;
+    root.classList.add("no-transitions");
+    root.dataset.theme = theme;
     document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
     try { localStorage.setItem(themeStorageKey, theme); } catch { /* Storage may be unavailable. */ }
+    void root.offsetHeight;
+    themeTransitionFrame = window.requestAnimationFrame(() => {
+      themeTransitionFrame = 0;
+      root.classList.remove("no-transitions");
+    });
     set({ theme });
   },
   toggleTheme: () => get().setTheme(get().theme === "dark" ? "light" : "dark"),

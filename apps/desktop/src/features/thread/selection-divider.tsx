@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { formatOptionValue } from "./composer-options";
 import { Collapsible } from "@base-ui/react/collapsible";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { ChevronRight, Cpu, Terminal } from "lucide-react";
 import { isReasoningOptionId, normalizeModelSelection, type ModelSelection, type ProviderDriverKind, type ProviderOptionDescriptor, type ProviderOptionSelectionValue, type ServerProvider, type ServerProviderModel } from "@workloom/contracts";
 
@@ -210,14 +211,14 @@ export function SelectionDivider({ providers, before, after }: {
         <span>{transition.primaryLabel}</span>
         <Collapsible.Trigger className="group inline-flex min-h-6 items-center gap-0.5 rounded-sm px-1 text-muted hover:text-primary">
           <span>{t("extraChanges", { count: transition.extraChanges.length })}</span>
-          <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>
       </HairlineDivider>
-      <Collapsible.Panel className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
+      <CollapsiblePanel className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
         {transition.extraChanges.map(item => (
           <span key={item.id}>{t("changedOption", { ...item })}</span>
         ))}
-      </Collapsible.Panel>
+      </CollapsiblePanel>
     </Collapsible.Root>
   );
 }

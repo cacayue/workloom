@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowUp,
@@ -24,6 +25,7 @@ export type ComposerPrimaryActionMode =
 
 export interface ComposerPrimaryActionProps {
   mode: ComposerPrimaryActionMode;
+  motionSuppressed?: boolean;
   /** When true in `send` mode, tooltip indicates appending to the tail of a paused queue. */
   pausedQueueAppend?: boolean;
   /** When true, `queue` mode tooltip advertises modifier inversion to Steer. */
@@ -55,6 +57,7 @@ function isSubmitMode(mode: ComposerPrimaryActionMode) {
 
 export function ComposerPrimaryAction({
   mode,
+  motionSuppressed = false,
   pausedQueueAppend = false,
   canSteer = false,
   stopping = true,
@@ -156,6 +159,11 @@ export function ComposerPrimaryAction({
     }
   })();
 
+  const iconKey = `${mode}:${mode === "stop_cooldown" ? stopping : submitting}`;
+  const [iconMotion, setIconMotion] = useState({ key: iconKey, pop: false });
+  if (iconMotion.key !== iconKey || (motionSuppressed && iconMotion.pop)) {
+    setIconMotion({ key: iconKey, pop: !motionSuppressed });
+  }
   const button = (
     <Button
       type={resolvedType}
@@ -171,7 +179,13 @@ export function ComposerPrimaryAction({
         className,
       )}
     >
-      {meta.icon}
+      <span key={iconKey}
+        className={cn("inline-flex size-4 items-center justify-center", iconMotion.pop && "motion-pop")}
+        onAnimationEnd={event => {
+          if (event.target === event.currentTarget) setIconMotion({ key: iconKey, pop: false });
+        }}>
+        {meta.icon}
+      </span>
     </Button>
   );
 

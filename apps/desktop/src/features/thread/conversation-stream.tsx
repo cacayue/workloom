@@ -11,6 +11,7 @@ import type { AttachmentRef } from "@workloom/contracts";
 import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { SelectionDivider } from "./selection-divider";
 
 const runLabelKeys = { queued: "queued", running: "running", succeeded: "completed", failed: "runFailed", cancelled: "cancelled" } as const;
@@ -79,11 +80,11 @@ function RunRow({ live, run, attempts, stopping }: {
           </span>
         </span>
         <Collapsible.Trigger className="group inline-flex min-h-6 min-w-6 shrink-0 items-center gap-0.5 whitespace-nowrap text-muted hover:text-primary">{t("runDetails")}
-          <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>
       </div>
       {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
-      <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
+      <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
         <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
           {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
@@ -91,7 +92,7 @@ function RunRow({ live, run, attempts, stopping }: {
         {attempts.map(attempt => <p key={attempt.id}>
           {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}
-      </Collapsible.Panel>
+      </CollapsiblePanel>
     </Collapsible.Root>
   );
 }
@@ -123,11 +124,11 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
     return body ? <Collapsible.Root key={call.toolCallId}>
       <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
         {content}
-        <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+        <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
-      <Collapsible.Panel>
+      <CollapsiblePanel>
         <pre data-i18n-preserve className="my-1 max-h-64 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[12px]">{body}</pre>
-      </Collapsible.Panel>
+      </CollapsiblePanel>
     </Collapsible.Root> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
   });
   const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
@@ -136,9 +137,9 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
       ? <Collapsible.Root>
           <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
             <span>{t("toolsSummary", { count: calls.length })}{failed > 0 && t("toolsFailed", { count: failed })}</span>
-            <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
-          <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline pl-3">{rows}</Collapsible.Panel>
+          <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline pl-3">{rows}</CollapsiblePanel>
         </Collapsible.Root>
       : rows}
   </section>;
@@ -302,10 +303,10 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>
           <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
             <Brain className="size-4 shrink-0" aria-hidden="true" /><span className="shrink-0">{item.streaming ? t("thinkingNow") : t("thinkingProcess")}</span>
-            <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
             {item.text.trim() && <span data-i18n-preserve className="truncate">{item.text.trimStart().split("\n", 1)[0]}</span>}
           </Collapsible.Trigger>
-          <Collapsible.Panel data-i18n-preserve className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</Collapsible.Panel>
+          <CollapsiblePanel data-i18n-preserve className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</CollapsiblePanel>
         </Collapsible.Root>
       });
       for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline calls={[call]} /> });
@@ -321,11 +322,11 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         const active = !("finishedAt" in run);
         content.push(<Collapsible.Root key={first.id + active} defaultOpen={active}>
           <Collapsible.Trigger className="group min-h-6 min-w-6 flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
-            {t("processSteps", { count: group.length })} <ChevronRight className="size-3 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            {t("processSteps", { count: group.length })} <ChevronRight className="size-3 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
-          <Collapsible.Panel className="mt-2 space-y-2 border-l border-hairline pl-3">
+          <CollapsiblePanel className="mt-2 space-y-2 border-l border-hairline pl-3">
             {group.map(row => <Fragment key={row.id}>{row.node}</Fragment>)}
-          </Collapsible.Panel>
+          </CollapsiblePanel>
         </Collapsible.Root>);
       }
       // Provider history can arrive after the Host confirms a steer. Match each echo only once.
@@ -342,12 +343,12 @@ export function ConversationStream({ providers, notices, live, snapshot, isStopp
         {sourceRunId !== undefined && <Collapsible.Root>
           <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
             {t("hostRestartAutoResumed")}
-            <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </Collapsible.Trigger>
-          <Collapsible.Panel className="mt-1 space-y-1 border-l border-hairline pl-3 text-xs text-secondary">
+          <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline pl-3 text-xs text-secondary">
             <p>{t("restartSourceRun")} <code className="break-all">{sourceRunId}</code></p>
             {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
-          </Collapsible.Panel>
+          </CollapsiblePanel>
         </Collapsible.Root>}
         {messages.slice(0, split).map(m => renderMessage(m, paths, expansion))}
         {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} attachments={snapshot.inputs?.find(i => i.id === run.inputId)?.attachments ?? pendingMessage?.attachments} />}

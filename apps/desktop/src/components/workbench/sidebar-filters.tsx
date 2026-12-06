@@ -3,9 +3,10 @@ import { Menu } from "@base-ui/react/menu";
 import { Check, ListFilter, Search, SquarePen, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/button";
+import { popoverSurfaceClass } from "../ui/popover-surface";
 import { Tooltip } from "../ui/tooltip";
 
-const menuPopupStyle = "max-h-[var(--available-height)] min-w-[164px] overflow-auto rounded-lg border border-hairline bg-surface p-1 text-primary shadow-[var(--popover-shadow)]";
+const menuPopupStyle = popoverSurfaceClass("max-h-[var(--available-height)] min-w-[164px] overflow-auto p-1");
 const menuItemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-primary data-highlighted:bg-hover";
 
 export function SidebarFilters({ search, setSearch, groupByProject, setGroupByProject, onlyRunning, setOnlyRunning, openNew }: {

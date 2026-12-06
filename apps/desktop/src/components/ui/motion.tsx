@@ -6,10 +6,17 @@ import {
   m,
   type Transition,
 } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type ReactNode,
+} from "react";
 import { cn } from "@/lib/cn";
 
-/** High-damping spring for tactile layout shifts without bouncy overshoot. */
+/** High-damping spring for shared menu highlight transitions without overshoot. */
 const MOTION_SPRING: Transition = {
   type: "spring",
   stiffness: 520,
@@ -17,11 +24,13 @@ const MOTION_SPRING: Transition = {
   mass: 0.8,
 };
 
-/** Fast ease-out curve for popups and micro-feedback. */
+/** Fast ease-out curve for popups and chip arrivals. */
 export const MOTION_FAST: Transition = {
-  duration: 0.16,
+  duration: 0.15,
   ease: [0.2, 0, 0, 1],
 };
+
+const HEIGHT_TRANSITION_FALLBACK_MS = 250;
 
 export function MotionProvider({ children }: { children: ReactNode }) {
   return (
@@ -31,7 +40,7 @@ export function MotionProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Smoothly animates container height for trays (queue, attachments, notices). */
+/** Smoothly animates container height with ResizeObserver; clips only mid-transition so focus rings are never clipped at rest. */
 export function AnimatedHeight({
   open = true,
   className,
@@ -42,36 +51,123 @@ export function AnimatedHeight({
   children: ReactNode;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number | "auto">("auto");
+  const frameRef = useRef(0);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [heightState, setHeightState] = useState<{
+    readonly height: number | null;
+    readonly isClipping: boolean;
+  }>(() => ({ height: open ? null : 0, isClipping: false }));
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) {
+      setHeightState(current =>
+        current.height === 0 ? current : { height: 0, isClipping: current.height !== null && current.height > 0 },
+      );
+    }
+  }
 
   useEffect(() => {
-    const node = contentRef.current;
-    if (!node || !open) return;
-    const measure = () => setHeight(node.getBoundingClientRect().height);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
+    if (!heightState.isClipping) return;
+    const timeoutId = window.setTimeout(() => {
+      setHeightState(current => (current.isClipping ? { ...current, isClipping: false } : current));
+    }, HEIGHT_TRANSITION_FALLBACK_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [heightState.height, heightState.isClipping]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const element = contentRef.current;
+    if (!element) return;
+
+    const updateHeight = () => {
+      const nextHeight = Math.ceil(element.scrollHeight || element.getBoundingClientRect().height);
+      setHeightState(current => {
+        if (current.height === nextHeight) return current;
+        return { height: nextHeight, isClipping: current.height !== null };
+      });
+    };
+
+    const scheduleUpdate = () => {
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = window.requestAnimationFrame(updateHeight);
+    };
+
+    scheduleUpdate();
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.cancelAnimationFrame(frameRef.current);
+    }
+    const observer = new ResizeObserver(scheduleUpdate);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(frameRef.current);
+    };
   }, [open]);
 
   return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <m.div
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height, opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={MOTION_SPRING}
-          className={cn("overflow-hidden", className)}
-        >
-          <div ref={contentRef}>{children}</div>
-        </m.div>
-      )}
-    </AnimatePresence>
+    <div
+      data-slot="animated-height"
+      inert={!open || undefined}
+      className={cn("motion-height [overflow-clip-margin:2px]", className)}
+      style={
+        !open
+          ? { height: 0, overflow: "clip" }
+          : heightState.height === null
+            ? undefined
+            : {
+                height: heightState.height,
+                overflow: heightState.isClipping ? "clip" : "visible",
+              }
+      }
+      onTransitionEnd={event => {
+        if (event.target !== event.currentTarget || event.propertyName !== "height") return;
+        setHeightState(current => (current.isClipping ? { ...current, isClipping: false } : current));
+      }}
+    >
+      <div ref={contentRef}>{children}</div>
+    </div>
   );
 }
 
-/** Animated floating popup container for composer menus and overlays. */
+/** Smoothly animates inline width when a compact control changes its label or icon. */
+export function AnimatedWidth({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  const contentRef = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const element = contentRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const nextWidth = Math.ceil(element.getBoundingClientRect().width);
+      setWidth(nextWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <span
+      data-slot="animated-width"
+      className={cn("motion-width inline-block overflow-hidden", className)}
+      style={width === null ? undefined : { width }}
+    >
+      <span ref={contentRef} className="inline-flex w-max items-center whitespace-nowrap">
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** Animated floating popup container for inline composer trigger menus. */
 export function MotionPopup({
   open,
   className,
@@ -85,9 +181,9 @@ export function MotionPopup({
     <AnimatePresence>
       {open && (
         <m.div
-          initial={{ opacity: 0, y: 4, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 4, scale: 0.985 }}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 4 }}
           transition={MOTION_FAST}
           className={className}
         >
@@ -116,24 +212,38 @@ export function MotionMenuHighlight({
   );
 }
 
-/** Animated pill/chip with subtle enter/exit scaling and layout reflow. */
-export function MotionChip({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <m.span
-      layout
-      initial={{ opacity: 0, scale: 0.94 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.94 }}
-      transition={MOTION_FAST}
-      className={className}
-    >
-      {children}
-    </m.span>
-  );
+/** Anchors a CSS animation on animationstart to the document timeline so concurrent shimmers share one beat. */
+export function anchorToDocumentClock(
+  event: AnimationEvent<HTMLElement>,
+  animationName?: string,
+): void {
+  if (animationName !== undefined && event.animationName !== animationName) return;
+  const el = event.target;
+  if (!(el instanceof Element) || typeof el.getAnimations !== "function") return;
+  const animation = el
+    .getAnimations()
+    .find(candidate => "animationName" in candidate && candidate.animationName === event.animationName);
+  if (animation !== undefined) {
+    animation.startTime = 0;
+  }
+}
+
+/** Suppresses panel/message entry animations for the first two frames after switching threads. */
+export function usePanelNavigationSuppression(navigationKey: string): boolean {
+  const [paintedKey, setPaintedKey] = useState<string | null>(null);
+  const suppressed = paintedKey !== navigationKey;
+
+  useEffect(() => {
+    if (!suppressed) return;
+    let releaseFrame = 0;
+    const paintFrame = window.requestAnimationFrame(() => {
+      releaseFrame = window.requestAnimationFrame(() => setPaintedKey(navigationKey));
+    });
+    return () => {
+      window.cancelAnimationFrame(paintFrame);
+      window.cancelAnimationFrame(releaseFrame);
+    };
+  }, [navigationKey, suppressed]);
+
+  return suppressed;
 }

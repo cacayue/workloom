@@ -1,15 +1,21 @@
 import { useTranslation } from "react-i18next";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useUiStore } from "@/stores/ui-store";
+import { setDocumentResizing } from "./resize-state";
+
 export function ResizeHandle() {
   const { t } = useTranslation("workbench");
   const width = useUiStore((s) => s.rightSurfaceWidth);
   const resize = useUiStore((s) => s.setRightSurfaceWidth);
   const origin = useRef(0);
+
+  useEffect(() => () => setDocumentResizing("pointer", false), []);
+
   const release = (target: HTMLDivElement, pointerId: number) => {
     if (target.hasPointerCapture(pointerId)) {
       target.releasePointerCapture(pointerId);
     }
+    setDocumentResizing("pointer", false);
   };
   return (
     <div
@@ -26,6 +32,7 @@ export function ResizeHandle() {
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         origin.current = width + e.clientX;
+        setDocumentResizing("pointer", true);
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -35,6 +42,7 @@ export function ResizeHandle() {
       }}
       onPointerUp={(e) => release(e.currentTarget, e.pointerId)}
       onPointerCancel={(e) => release(e.currentTarget, e.pointerId)}
+      onLostPointerCapture={() => setDocumentResizing("pointer", false)}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();

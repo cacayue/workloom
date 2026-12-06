@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 
-const rowActionStyle = "absolute pointer-events-none transition-opacity group-hover:pointer-events-auto group-focus-within:pointer-events-auto [@media(hover:none)]:pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+const rowActionStyle = "motion-crossfade absolute pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto [@media(hover:none)]:pointer-events-auto opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
 
 export function SidebarTime({ value }: { value: string }) {
   const { t, i18n } = useTranslation("workbench");
@@ -45,7 +45,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
         title={title}
         onClick={onOpen}
         className={cn(
-          "grid w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-[10px] border border-draft-border bg-draft px-2.5 py-2 text-left transition-colors",
+          "motion-interactive grid w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-[10px] border border-draft-border bg-draft px-2.5 py-2 text-left",
           "hover:bg-draft-hover",
           "aria-[current=true]:border-draft-border-active aria-[current=true]:bg-draft-active",
         )}
@@ -92,7 +92,7 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
     aria-current={active ? "true" : undefined}
     title={title}
     onClick={onOpen}
-    className="flex h-8 w-full items-center gap-1.5 rounded-sm px-2 pr-7 text-left text-xs text-secondary transition-colors hover:bg-hover aria-[current=true]:bg-active"
+    className="motion-interactive flex h-8 w-full items-center gap-1.5 rounded-sm px-2 pr-7 text-left text-xs text-secondary hover:bg-hover aria-[current=true]:bg-active"
   >
     <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[12px] text-primary">{title}</span>
     {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}

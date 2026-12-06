@@ -18,32 +18,246 @@
   @apply font-mono tabular-nums;
 }
 
+/* ============================================================================
+ * L2 Motion Traits (MECE 5 categories) + L1 Suppression Gates
+ * ========================================================================== */
+
 @keyframes quietPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .dot-pulse { animation: quietPulse 2s ease-in-out infinite; }
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
-@keyframes sidebar-sweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+@keyframes motion-pop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.sidebar-shimmer {
-  -webkit-mask-image: linear-gradient(90deg, transparent 20%, black 50%, transparent 80%);
-  mask-image: linear-gradient(90deg, transparent 20%, black 50%, transparent 80%);
+
+@keyframes motion-shimmer {
+  from {
+    background-position: -4.5rem 0, 0 0;
+  }
+  to {
+    background-position: calc(100% + 4.5rem) 0, 0 0;
+  }
 }
-.sidebar-shimmer, .sidebar-shimmer > span {
-  animation: sidebar-sweep 2.2s steps(30) infinite;
-  animation-play-state: var(--visible-animation-state, running);
+
+@layer components {
+  /* 1. Feedback */
+  .motion-interactive {
+    transition-property: color, background-color, border-color, opacity;
+    transition-duration: var(--motion-instant);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-crossfade {
+    transition-property: opacity;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-chevron {
+    transition-property: transform, rotate;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* 2. Overlay */
+  .motion-popover {
+    transform-origin: var(--transform-origin, center);
+    transition-property: opacity, scale;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      scale: 0.98;
+    }
+  }
+
+  .motion-popover[data-starting-style],
+  .motion-popover[data-ending-style] {
+    opacity: 0;
+    scale: 0.98;
+  }
+
+  .motion-backdrop {
+    transition-property: opacity;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .motion-backdrop[data-starting-style],
+  .motion-backdrop[data-ending-style] {
+    opacity: 0;
+  }
+
+  /* 3. Geometry */
+  .motion-collapse {
+    overflow: clip;
+    height: var(--collapsible-panel-height);
+    transition-property: height, opacity, padding-top, padding-bottom;
+    transition-duration: var(--motion-normal);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-collapse[data-open]:not([data-starting-style]):not([data-ending-style]) {
+    overflow: visible;
+    transition: height var(--motion-normal) var(--ease-out),
+      opacity var(--motion-normal) var(--ease-out),
+      padding-top var(--motion-normal) var(--ease-out),
+      padding-bottom var(--motion-normal) var(--ease-out),
+      overflow var(--motion-normal) step-end allow-discrete;
+  }
+
+  .motion-collapse[data-starting-style],
+  .motion-collapse[data-ending-style] {
+    height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .motion-collapse[data-open][data-ending-style] {
+    height: var(--collapsible-panel-height);
+  }
+
+  .motion-height {
+    transition-property: height;
+    transition-duration: var(--motion-normal);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-width {
+    transition-property: width;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* 4. Presence */
+  .motion-enter {
+    transition-property: opacity, translate;
+    transition-duration: var(--motion-normal);
+    transition-timing-function: var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+
+  .motion-pop {
+    animation: motion-pop-in 180ms var(--ease-out) both;
+  }
 }
-@keyframes sidebar-counter-sweep {
-  from { transform: translateX(100%); }
-  to { transform: translateX(-100%); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-press {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: var(--motion-instant);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .motion-press:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  .motion-pulse,
+  .dot-pulse {
+    animation: quietPulse 2s var(--ease-in-out) infinite;
+    animation-play-state: var(--visible-animation-state, running);
+  }
 }
-.sidebar-shimmer > span { animation-name: sidebar-counter-sweep; }
-@media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .sidebar-shimmer, .sidebar-shimmer > span { display: none; animation: none; }
+
+/* 5. Ambient (shimmer synced via anchorToDocumentClock, paused when offscreen or in forced-colors) */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .motion-shimmer {
+    color: transparent;
+    background-image:
+      linear-gradient(to right, transparent, var(--text-primary), transparent),
+      linear-gradient(var(--text-secondary), var(--text-secondary));
+    background-size: 4.5rem 100%, 100% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: motion-shimmer 2.2s steps(30) infinite;
+    animation-play-state: var(--visible-animation-state, running);
+  }
+}
+
+/* Gate 1: prefers-reduced-motion gentle degradation */
+@media (prefers-reduced-motion: reduce) {
+  .motion-popover {
+    transition-property: opacity;
+    transition-duration: var(--motion-instant);
+
+    @starting-style {
+      opacity: 0;
+      scale: 1;
+    }
+  }
+
+  .motion-popover[data-starting-style],
+  .motion-popover[data-ending-style] {
+    scale: 1;
+  }
+
+  .motion-collapse,
+  .motion-height,
+  .motion-width,
+  .motion-chevron {
+    transition: none;
+  }
+
+  .motion-enter {
+    transition-property: opacity;
+    transition-duration: var(--motion-instant);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 0;
+    }
+  }
+
+  .motion-pop {
+    animation: motion-pop-fade var(--motion-instant) var(--ease-out) both;
+  }
+}
+
+/* Gate 2: suppress all transitions during theme switching */
+html.no-transitions,
+html.no-transitions *,
+html.no-transitions *::before,
+html.no-transitions *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+/* Gate 3: suppress layout transitions while dragging resize handles or resizing window */
+[data-resizing="true"],
+[data-resizing="true"] * {
+  transition-duration: 0s !important;
+}
+
+/* Gate 4: suppress entrance/collapse animations for the first 2 frames of a thread switch */
+[data-motion-suppressed="true"] .motion-enter,
+[data-motion-suppressed="true"] .motion-collapse,
+[data-motion-suppressed="true"] .motion-height,
+[data-motion-suppressed="true"] .motion-pop {
+  transition: none !important;
+  animation: none !important;
 }
