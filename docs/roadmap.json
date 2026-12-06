@@ -569,10 +569,12 @@
       "track": "flow",
       "title": "全局工作台三层微动效原语层",
       "archRef": "ui-design/DESIGN.md",
-      "issues": [],
+      "issues": [
+        244
+      ],
       "lane": "L2",
       "summary": "原语层（150–200ms 缓动、Base UI 浮层原点微缩放、grid-template-rows 折叠高度过渡、AnimatedHeight/AnimatedWidth 尺寸平滑原语消除队列条/附件条/主按钮形态切换硬跳与切主题防闪烁 .no-transitions 护栏）、反馈层（主按钮触感缩放、侧栏悬停交叉淡入、完成态微关键帧）与流式内容层（@starting-style 轻上浮入场、运行态柔和扫光）。",
-      "maturity": "experimental"
+      "maturity": "beta"
     },
     {
       "id": "m2.1-doc-panel",
