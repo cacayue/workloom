@@ -16,12 +16,13 @@ import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./compos
 import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-store";
 import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { formatOptionValue, readyModels } from "./composer-options";
 
 import { ComposerWorktreePanel } from "./worktree-panel";
 
-const popupStyle = "max-h-[var(--available-height)] overflow-auto rounded-lg border border-hairline bg-surface text-primary shadow-[var(--popover-shadow)]";
+const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
 const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
 const triggerStyle = "h-6 min-w-0 rounded-md px-1.5 font-normal [&_svg]:size-3.5";
 
@@ -177,7 +178,7 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
 }
 
 export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, action, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode }: {
+  prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode }: {
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -195,6 +196,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   prompt: string;
   onPrompt: (prompt: string) => void;
   action: (invert: boolean) => ComposerPrimaryActionProps;
+  motionSuppressed: boolean;
   tray: ReactNode;
   contextDisabled: boolean;
   sending: boolean;
@@ -247,7 +249,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
         footerRight={<><ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
           <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button></>}
-        primaryAction={<ComposerPrimaryAction {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />} />
+        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />} />
       {project && <ComposerWorktreePanel project={project} slots={slots} selected={thread?.worktreeId ?? null}
         onSelect={onSlot} disabled={contextDisabled || project.status !== "active"} loading={slotsLoading} describedBy={worktreeIssue ? issueId : undefined} />}
       <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">

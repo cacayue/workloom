@@ -10,6 +10,7 @@ import { THREAD_RUNTIME_MODE, isMaintenanceCommand, type QueueAction, normalizeM
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setQueueEdit, restoreModelOptions, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
 import { ConversationStream, DraftConversation, PendingConversationMessage } from "./conversation-stream";
@@ -326,10 +327,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const pendingMessage = draft.pendingMessage;
   const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
   const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
+  const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
+  const motionSuppressed = usePanelNavigationSuppression(navigationKey);
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   return (
-    <article className="flex h-full min-h-0 min-w-0 flex-col">
+    <article data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               onClick={() => void changeLifecycle()}>
@@ -368,7 +371,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           providers={providers} providersLoading={providersLoading} selection={selection}
           onSelection={setSelection} inputLocked={!!localDraft?.pending}
           prompt={prompt} onPrompt={setPrompt}
-          action={action} tray={thread && <QueueTray items={queued.map(item => ({
+          action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={queued.map(item => ({
             ...item, attachmentCount: item.attachments.length,
             ...(isMaintenanceCommand(item.prompt) || (item.selection && item.selection.instanceId !== ctx?.selection.instanceId)
               || (item.policy?.runtimeMode && item.policy.runtimeMode !== ctx?.policy.runtimeMode)

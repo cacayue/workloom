@@ -25,9 +25,13 @@ const hex = String.raw`#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})`
 const color = new RegExp(`^(?:${hex}|transparent|${rgba})$`, 'i')
 const layer = String.raw`(?:0|-?\d+px) (?:0|-?\d+px) (?:0|\d+px) ${rgba}`
 const shadow = new RegExp(`^${layer}(?:, ${layer})*$`)
+const duration = /^(?:0|[1-9]\d*)(?:\.\d+)?m?s$/
+const easing = /^cubic-bezier\((?:0(?:\.\d+)?|1(?:\.0+)?), *-?\d+(?:\.\d+)?, *(?:0(?:\.\d+)?|1(?:\.0+)?), *-?\d+(?:\.\d+)?\)$/
 
 function valueFormat(key: string, group: string) {
-  if (key === '--popover-shadow') return shadow
+  if (key === '--popover-shadow' || (group === 'themeInline' && key === '--shadow-popover')) return shadow
+  if (group === 'themeInline' && key.startsWith('--motion-')) return duration
+  if (group === 'themeInline' && key.startsWith('--ease-')) return easing
   if (key.startsWith('--font-')) return fontStack
   if (key.endsWith('--font-weight')) return /^[1-9]00$/
   if (key.startsWith('--radius-') || (group === 'themeInline' && key.startsWith('--text-'))) return pixels
@@ -86,7 +90,20 @@ export function parseDesignTokens(markdown: string) {
     validateMap(theme, name)
     validateMap(spec.themeInline, 'themeInline', theme)
   }
-  for (const key of ['--font-sans', '--font-mono', '--radius-sm', '--radius-md', '--radius-lg', '--radius-composer']) {
+  for (const key of [
+    '--font-sans',
+    '--font-mono',
+    '--radius-sm',
+    '--radius-md',
+    '--radius-lg',
+    '--radius-composer',
+    '--shadow-popover',
+    '--motion-instant',
+    '--motion-fast',
+    '--motion-normal',
+    '--ease-out',
+    '--ease-in-out',
+  ]) {
     requireToken(Object.hasOwn(spec.themeInline, key), `themeInline 缺少 ${key}`)
   }
   expectKeys(spec.themes.light, Object.keys(spec.themes.dark), 'themes.light')

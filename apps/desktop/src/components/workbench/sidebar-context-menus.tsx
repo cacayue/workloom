@@ -3,8 +3,9 @@ import { Archive, Check, ChevronRight, Copy, Filter, GitBranch, Mail, Pencil, Pi
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/cn";
+import { popoverSurfaceClass } from "../ui/popover-surface";
 
-const popup = "z-40 min-w-44 max-w-[calc(100vw-16px)] max-h-[var(--available-height)] overflow-auto rounded-lg border border-hairline bg-surface p-1 text-primary shadow-[var(--popover-shadow)]";
+const popup = popoverSurfaceClass("z-40 min-w-44 max-w-[calc(100vw-16px)] max-h-[var(--available-height)] overflow-auto p-1");
 const item = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs data-highlighted:bg-hover data-disabled:text-muted [&_svg]:size-3.5";
 function Action({ children, onClick, disabled, danger }: { children: ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return <Menu.Item className={cn(item, danger && "text-danger")} disabled={!!disabled} onClick={onClick}>{children}</Menu.Item>;

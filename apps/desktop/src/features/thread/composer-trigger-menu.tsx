@@ -1,6 +1,7 @@
 import { AlertCircle, FileCode2, FolderOpen, Loader2, RefreshCw, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MotionMenuHighlight, MotionPopup } from "@/components/ui/motion";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import type {
   ComposerFileCandidate,
   ComposerFileSearchState,
@@ -42,7 +43,7 @@ export function ComposerTriggerMenu({
   return (
     <MotionPopup
       open={open}
-      className="mb-2 rounded-lg border border-hairline bg-surface p-1 shadow-[var(--popover-shadow)]"
+      className={popoverSurfaceClass("mb-2 p-1")}
     >
       {isCommand || isSkillOnly ? (
         <div aria-label={isSkillOnly ? "可用 Skill" : "斜杠命令与 Skill"} className="max-h-64 space-y-1 overflow-y-auto">

@@ -1,8 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AnimatePresence } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MotionChip } from "@/components/ui/motion";
 import type {
   ComposerFileCandidate,
   ComposerFileSearchState,
@@ -120,24 +118,22 @@ function ComposerHarness({
         attachmentTray={
           chips.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
-              <AnimatePresence initial={false}>
-                {chips.map(chip => (
-                  <MotionChip
-                    key={chip}
-                    className="inline-flex items-center gap-1 rounded border border-hairline bg-subtle px-2 py-0.5 font-mono-code text-[11px] text-primary"
+              {chips.map(chip => (
+                <span
+                  key={chip}
+                  className="motion-pop inline-flex items-center gap-1 rounded border border-hairline bg-subtle px-2 py-0.5 font-mono-code text-[11px] text-primary"
+                >
+                  <span>{chip}</span>
+                  <button
+                    type="button"
+                    aria-label={`移除 ${chip}`}
+                    onClick={() => setChips(list => list.filter(item => item !== chip))}
+                    className="inline-grid size-4 place-items-center rounded text-muted hover:text-primary"
                   >
-                    <span>{chip}</span>
-                    <button
-                      type="button"
-                      aria-label={`移除 ${chip}`}
-                      onClick={() => setChips(list => list.filter(item => item !== chip))}
-                      className="inline-grid size-4 place-items-center rounded text-muted hover:text-primary"
-                    >
-                      ×
-                    </button>
-                  </MotionChip>
-                ))}
-              </AnimatePresence>
+                    ×
+                  </button>
+                </span>
+              ))}
             </div>
           ) : undefined
         }

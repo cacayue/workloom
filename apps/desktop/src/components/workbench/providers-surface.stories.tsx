@@ -38,7 +38,8 @@ function ProvidersScene({ scenario }: { scenario: Scenario }) {
       <TooltipProvider>
         <div className="flex h-dvh flex-col bg-canvas text-primary">
           <div className="relative flex min-h-0 flex-1 justify-end">
-            {open ? <RightSurface providerId={id} selectProvider={select} restoreFocus={() => requestAnimationFrame(() => opener.current?.focus())} /> :
+            <RightSurface providerId={id} selectProvider={select} restoreFocus={() => requestAnimationFrame(() => opener.current?.focus())} />
+            {!open &&
               <Button ref={opener} onClick={() => useUiStore.getState().setRightSurfaceOpen(true)}>{language.language === "en" ? "Open panel" : "打开面板"}</Button>}
           </div>
           {scenario === "detail-return" && id && (

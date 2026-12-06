@@ -80,7 +80,13 @@ function checkStyleExpression(node: TS.Node | undefined, kind: string, tree: TS.
         fail(location, 'C15', `${token} 使用默认色板或字面色值；改用语义 Token`, 'desktop-design-tokens-and-stories')
       }
       if (guards.forbiddenUtilities.some((rule) => rule.endsWith('-') ? base.startsWith(rule) : base === rule)) {
-        fail(location, 'C16', `${token} 属于视觉禁区；移除渐变或使用语义阴影`, 'desktop-design-tokens-and-stories')
+        fail(location, 'C16', `${token} 属于视觉禁区；移除渐变、transition-all 或使用语义阴影`, 'desktop-design-tokens-and-stories')
+      }
+      if (utility === 'shadow-[var(--popover-shadow)]') {
+        fail(location, 'C16', `${token} 属于散写阴影；改用 shadow-popover 或 popoverSurfaceClass`, 'desktop-design-tokens-and-stories')
+      }
+      if (!tree.fileName.includes('/components/ui/') && (base.startsWith('duration-[') || base.startsWith('ease-['))) {
+        fail(location, 'C19', `${token} 禁止在业务层散写任意时长/缓动；改用 L2 动效 Trait 或 components/ui 原语`, 'desktop-design-tokens-and-stories')
       }
     }
     return
@@ -264,6 +270,9 @@ for (const dir of dirs) {
     const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', dir], { encoding: 'utf8' })
     for (const path of files.split('\0').filter(p => p && existsSync(p))) {
       const source = /\.[cm]?[jt]sx?$/.test(path) ? read(path) : ''
+      if (path.endsWith('.css') && path !== 'apps/desktop/src/styles/workbench.css' && /@(?:-webkit-)?keyframes\b/i.test(read(path).replace(/\/\*[\s\S]*?\*\//g, ''))) {
+        fail(path, 'C19', '禁止在 styles/workbench.css 之外定义 @keyframes', 'desktop-design-tokens-and-stories')
+      }
       for (const { rule, message } of checkDesktopFile(path, source)) {
         fail(path, rule, message, rule === 'C9' ? 'deterministic-tests' : testOrganizationGuide)
       }

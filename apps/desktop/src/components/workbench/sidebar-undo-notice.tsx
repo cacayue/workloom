@@ -19,7 +19,7 @@ export function SidebarUndoNotice({ notice, onUndo, onExpire, pending = false, c
   return <div className="relative h-9 shrink-0 border-t border-hairline text-xs">
     {!notice && children}
     <AnimatePresence initial={false}>{notice && <m.div key={notice.threadId + notice.action} exit={{ opacity: 0 }} transition={MOTION_FAST}
-      className="absolute inset-0 flex items-center gap-1 bg-surface px-2">
+      className="motion-pop absolute inset-0 flex items-center gap-1 bg-surface px-2">
       <output className="min-w-0 flex-1 truncate text-secondary" title={notice.title}>{t(notice.action === "settle" ? "settled" : "archivedProject")} · {notice.title}</output>
       <Button size="xs" disabled={pending} onClick={() => onUndo(notice)}><Undo2 className="size-3" />{t("undoThread")}</Button>
     </m.div>}</AnimatePresence>

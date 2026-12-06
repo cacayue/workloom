@@ -18,6 +18,7 @@ import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { SettingsDialog } from "./settings-dialog";
 import { RightSurface } from "./right-surface";
+import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
 import { ThreadSidebar } from "./thread-sidebar";
 import { parseTabId, useThreadTabs, type WorkbenchTabId } from "./use-thread-tabs";
@@ -140,6 +141,21 @@ export function WorkbenchShell() {
   const surfaceModal = surfaceOpen && overlayWidth;
   const drawerOpen = narrow && sidebarOpen && !surfaceModal;
   const [providerId, setProviderId] = useState<string | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    function onResize() {
+      setDocumentResizing("window", true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setDocumentResizing("window", false), 150);
+    }
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(timer);
+      setDocumentResizing("window", false);
+    };
+  }, []);
+
   const focusTarget = useRef<HTMLElement>(null);
   const onFocusTarget = useCallback((node: HTMLElement | null) => { focusTarget.current = node; }, []);
   const toggleRightSurface = useUiStore(s => s.toggleRightSurface);

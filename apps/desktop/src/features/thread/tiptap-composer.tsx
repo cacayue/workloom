@@ -1,10 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
-import { m } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { AnimatedHeight, MOTION_FAST } from "@/components/ui/motion";
+import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
 import {
@@ -377,7 +376,7 @@ export function TiptapComposer({
 
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {footerRight}
-            {primaryAction ?? <m.div {...(canSend ? { whileTap: { scale: 0.96 } } : {})} transition={MOTION_FAST}>
+            {primaryAction ?? (
               <Button
                 type="button"
                 variant="ink"
@@ -389,7 +388,7 @@ export function TiptapComposer({
               >
                 <ArrowUp className="size-4" aria-hidden="true" />
               </Button>
-            </m.div>}
+            )}
           </div>
         </div>
       </div>

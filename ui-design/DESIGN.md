@@ -255,6 +255,22 @@
 - 工具断开时提供重连或替换入口；同步冲突不得静默覆盖。记忆候选经用户确认后才进入检索，保留来源、作用域和确认状态。
 - 原型、组件与实页的预览边界，以及编号批注、候选检查和按 Revision 交付的条件，见[设计编辑器边界](../docs/architecture/03-workbench-and-tools.md#设计编辑器边界)。
 
+### 动效与微交互规范
+
+全局动效服务于工程生产力：消除布局硬跳、交代层级归属、确认操作反馈并表达异步运行。全部交互收敛在 `100–200ms`，桌面端无弹跳过冲（`bounce = 0`），绝不阻塞连续输入；可打断交互统一使用 CSS `transition`，`@keyframes` 仅用于单次事件提示与循环运行态。
+
+- **物理 Token**：
+  - 时长：`--motion-instant: 100ms`（hover/按压/边框微反馈）、`--motion-fast: 150ms`（浮层进出/交叉淡入/箭头旋转/宽度微调）、`--motion-normal: 200ms`（面板折叠/高度展开/流式新块入场）。
+  - 缓动：`--ease-out: cubic-bezier(0.2, 0, 0, 1)`（交互与空间减速）、`--ease-in-out: cubic-bezier(0.4, 0, 0.2, 1)`（仅用于往返循环呼吸）。
+  - 阴影：`--shadow-popover` 映射 `--popover-shadow`，浮层统一消费 `popoverSurfaceClass` 或 `shadow-popover`。
+- **控件三档分级（注意力预算）**：
+  - **Tier 0 · 静默区（0ms）**：正文阅读、代码块、滚动条、拖拽分割条期间、切主题瞬间、历史消息加载。
+  - **Tier 1 · 高频微反馈（~80% · 100ms Effects 零位移）**：顶栏按钮、图标轨、侧栏线程行/项目头、菜单项与普通操作按钮。通过 `Button` 或 `motion-interactive` / `motion-press` / `motion-crossfade` 继承，严禁位移或弹跳。
+  - **Tier 2 · 结构与层级变化（~15% · 150–200ms 零过冲）**：浮层、弹窗、Tooltip、折叠区（`CollapsiblePanel` 使用 Base UI 实测高度，过渡中裁剪、稳定展开后恢复可见溢出，关闭即禁止后代交互和聚焦）、队列/附件托盘（`AnimatedHeight`）与右侧 Surface 宽度过渡。
+  - **Tier 3 · 核心主焦点与生命体征（~5%）**：Composer 主按钮（`AnimatedWidth` + 图标切换 `motion-pop`）、流式新块（`motion-enter`）、完成勾选/撤回条（`motion-pop`）、运行态扫光/呼吸点（`motion-shimmer` / `motion-pulse` + `anchorToDocumentClock`）。同屏同时最多 1 处主动入场或关键帧反馈。
+- **3 秒判定法**：新增界面或交互时依次核对——(1) 控件归属哪个 Tier；(2) 能否直接复用 `components/ui/` 原语或 L2 CSS Trait（`motion-*`），不在业务层散写 `transition-all`、`duration-[...]`、`ease-[...]` 或自定义 `@keyframes`；(3) 在四道抑制闸门下均保持零闪烁、零粘滞、零重播与柔和降级。
+- **四道全局抑制闸门**：(1) `prefers-reduced-motion: reduce` 清除位移/缩放与循环扫光，降级为柔和透明过渡或瞬间切换；(2) 切主题前挂载 `html.no-transitions` 并在强制 reflow 后下一帧移除，消除主题切换色值闪烁；(3) 拖拽分割条或窗口 `resize` 防抖窗口期挂载 `[data-resizing="true"]`，禁用尺寸过渡杜绝粘滞；(4) 切线程首 2 帧（双 `requestAnimationFrame`）挂载 `[data-motion-suppressed="true"]`，防止历史对话与折叠面板重播入场动效。
+
 ---
 
 ## 8. 视觉禁区（Anti-Patterns / Non-Goals）
@@ -381,6 +397,12 @@ themeInline:
   --color-overlay: "var(--overlay)"
   --color-scrollbar-thumb: "var(--scrollbar-thumb)"
   --color-scrollbar-track: "var(--scrollbar-track)"
+  --shadow-popover: "var(--popover-shadow)"
+  --motion-instant: "100ms"
+  --motion-fast: "150ms"
+  --motion-normal: "200ms"
+  --ease-out: "cubic-bezier(0.2, 0, 0, 1)"
+  --ease-in-out: "cubic-bezier(0.4, 0, 0.2, 1)"
   --font-sans: "\"Inter Variable\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
   --font-mono: "\"JetBrains Mono Variable\", ui-monospace, monospace"
   --radius-sm: "4px"
@@ -407,5 +429,5 @@ themeInline:
   --text-micro--font-weight: "500"
 guards:
   forbiddenTailwindPalettes: ["slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "green", "blue", "indigo", "purple", "pink"]
-  forbiddenUtilities: ["bg-gradient-", "bg-linear-", "shadow-md", "shadow-lg", "shadow-xl", "shadow-2xl"]
+  forbiddenUtilities: ["bg-gradient-", "bg-linear-", "shadow-md", "shadow-lg", "shadow-xl", "shadow-2xl", "transition-all"]
 ```
