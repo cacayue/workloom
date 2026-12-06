@@ -52,6 +52,13 @@ export type * from "./settings/secret-reference.ts";
 export type * from "./settings/server-settings.ts";
 
 export * from "./workspace/environment.ts";
+export {
+  filesystemContract,
+  directoryBrowseEntrySchema,
+  directoryBrowseResultSchema,
+  type DirectoryBrowseEntry,
+  type DirectoryBrowseResult,
+} from "./workspace/filesystem-contract.ts";
 export * from "./workspace/project-settings.ts";
 export type * from "./workspace/project.ts";
 export { projectsContract } from "./workspace/projects-contract.ts";

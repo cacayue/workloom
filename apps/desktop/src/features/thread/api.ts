@@ -29,6 +29,7 @@ export const projectsQuery = () => apiQuery.projects.list.queryOptions();
 export const slotsQuery = (projectId: string) => apiQuery.projects.listWorktreeSlots.queryOptions({ input: { params: { projectId } } });
 
 export const projectCommands = {
+  browseDirectories: (path?: string) => api.filesystem.browseDirectories({ query: path ? { path } : {} }),
   register: (body: { name: string; workspaceRoot: string }) => api.projects.register({ body }),
   create: (body: { name: string; parentDir: string; initGit: boolean }) => api.projects.create({ body }),
   rename: (projectId: string, name: string) => api.projects.update({ params: { projectId }, body: { name } }),

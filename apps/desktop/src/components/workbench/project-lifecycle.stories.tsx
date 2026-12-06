@@ -2,11 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { useState } from "react";
 import { i18n } from "@/i18n/start";
-import { projectsContract, threadsContract, type Project } from "@workloom/contracts";
+import { directoryBrowseResultSchema, projectsContract, threadsContract, type Project } from "@workloom/contracts";
 import { at, project as sampleProject, row as sampleThread, slot as sampleSlot } from "@/stories/workbench/story-data";
 import { TiptapComposer } from "@/features/thread/tiptap-composer";
 import { ComposerWorktreePanel } from "@/features/thread/worktree-panel";
-import { AddProjectDialog, type AddProjectRequest, type DirectoryCheck } from "./add-project-dialog";
+import { AddProjectPalette } from "./add-project-palette";
+import type { AddProjectRequest } from "./add-project-palette-logic";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
 import { ProjectSidebar } from "./project-sidebar";
 import { RenameThreadDialog } from "./rename-thread-dialog";
@@ -56,7 +57,6 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
   const [error, setError] = useState(scene === "error" ? "读取项目失败" : "");
   const [filter, setFilter] = useState<string | null>(null);
   const [add, setAdd] = useState(scene === "add");
-  const [check, setCheck] = useState<DirectoryCheck>();
   const [settings, setSettings] = useState<string | null>(["settings", "archive", "archived"].includes(scene) ? cafe.id : null);
   const [rename, setRename] = useState<SidebarThread | null>(null);
   const [message, setMessage] = useState("");
@@ -108,9 +108,24 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
   function addProject(request: AddProjectRequest) {
     const root = request.mode === "create" ? request.parentDir.replace(/\/$/, "") + "/" + request.name : request.workspaceRoot;
     if (projectList.some(p => p.workspaceRoot === root)) { setFormError("此目录已登记，请选择其他目录。"); return; }
-    const git = request.mode === "create" ? request.initGit : check?.state === "git";
+    const git = request.mode === "create" ? request.initGit : true;
     setProjects(current => [...current, projectsContract.register["~orpc"].outputSchema!.parse({ id: crypto.randomUUID(), name: request.name, workspaceRoot: root, status: "active", repositoryIdentity: git ? root + "/.git" : null })]);
     setAdd(false); setFilter(null);
+  }
+  async function browseStoryDirectories(path?: string) {
+    const target = !path || path === "~" ? "/workspace" : path;
+    return directoryBrowseResultSchema.parse({
+      status: "ready",
+      currentPath: target,
+      canonicalPath: target,
+      parentPath: target === "/workspace" ? "/" : "/workspace",
+      separator: "/",
+      defaultRoot: "/workspace",
+      projectsRoot: "/workspace",
+      entries: target === "/workspace"
+        ? [{ name: "cafe", fullPath: "/workspace/cafe" }, { name: "notes", fullPath: "/workspace/notes" }, { name: "project", fullPath: "/workspace/project" }]
+        : [],
+    });
   }
   function updateProject(update: Partial<Project>) {
     setProjects(current => current.map(p => p.id === settings ? { ...p, ...update } : p));
@@ -127,13 +142,11 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
         loading={scene === "loading"} error={error} onRetry={() => setError("")} filterName={projectList.find(p => p.id === filter)?.name} onClearFilter={() => setFilter(null)}
         onUnsettle={id => updateThread(id, r => ({ ...r, thread: { ...r.thread, settledAt: null } }))}
         onToggle={id => setCollapsed(current => toggle(current, id))} onOpen={setRead} onProjectAction={projectAction} onThreadAction={threadAction}
-        onAdd={() => { setCheck(undefined); setAdd(true); setFormError(""); }} notice={notice} onExpire={() => setNotice(null)}
+        onAdd={() => { setAdd(true); setFormError(""); }} notice={notice} onExpire={() => setNotice(null)}
         onUndo={n => { updateThread(n.threadId, r => ({ ...r, thread: { ...r.thread, ...(n.action === "settle" ? { settledAt: null } : { archivedAt: null }) } })); setNotice(null); }} />
     </div>}
     {message && <output className="fixed right-2 bottom-2 max-w-[70vw] break-all rounded bg-elevated px-2 py-1 text-xs">{message}</output>}
-    {add && <AddProjectDialog onClose={() => setAdd(false)} onSubmit={addProject} check={check} error={formError} onCheckDirectory={path => {
-      setFormError(""); setCheck(!path ? undefined : { path, state: path === "/workspace/project" ? "git" : path === "/workspace/notes" ? "directory" : "invalid" });
-    }} />}
+    {add && <AddProjectPalette open projects={projectList} onBrowse={browseStoryDirectories} onClose={() => setAdd(false)} onSettings={id => { setAdd(false); setSettings(id); }} onSubmit={addProject} error={formError} />}
     {currentProject && <ProjectSettingsDialog key={currentProject.id} project={currentProject} slots={slots.filter(s => s.projectId === currentProject.id)}
       pinned={pinnedProjects.has(currentProject.id)} busy={threads.some(r => r.thread.projectId === currentProject.id && r.thread.activeRun)}
       busySlots={new Set(threads.flatMap(r => r.thread.activeRun && r.thread.worktreeId ? [r.thread.worktreeId] : []))}
@@ -184,12 +197,12 @@ export const RenameThread: Story = { play: async () => { await threadCommand(i18
 export const UndoSettle: Story = { play: async () => { await threadCommand(i18n.t("settle")); await ui().findByRole("button", { name: i18n.t("undoThread") }); } };
 export const UndoArchive: Story = { play: async () => { await threadCommand(i18n.t("archiveThread")); await ui().findByRole("button", { name: i18n.t("undoThread") }); } };
 export const RegisterProject: Story = { args: { scene: "add" }, play: async () => {
-  await userEvent.type(await ui().findByLabelText(i18n.t("localDirectory")), "/workspace/project");
+  await userEvent.click(await ui().findByRole("button", { name: new RegExp(i18n.t("paletteLocalFolder")) }));
+  await ui().findByText("project");
 } };
 export const CreateProject: Story = { args: { scene: "add" }, play: async () => {
-  await userEvent.click(await ui().findByRole("tab", { name: i18n.t("createNewProject") }));
-  await userEvent.type(await ui().findByLabelText(i18n.t("parentDirectory")), "/workspace");
-  await userEvent.type(await ui().findByLabelText(i18n.t("projectName")), "ledger");
+  await userEvent.click(await ui().findByRole("button", { name: new RegExp(i18n.t("createNewProject")) }));
+  await userEvent.type(await ui().findByLabelText(i18n.t("addProject")), "ledger");
 } };
 export const Settings: Story = { args: { scene: "settings" } };
 export const ArchiveProject: Story = { args: { scene: "archive" } };

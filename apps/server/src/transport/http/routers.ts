@@ -1,7 +1,8 @@
 import { implement } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
+import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { notFound, runtimeResponse } from "./error-mapper.ts";
 
@@ -9,10 +10,15 @@ type RequestContext = { signal: AbortSignal };
 
 export function createRouter(host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service) {
   const providers = implement(providersContract).$context<RequestContext>();
+  const filesystem = implement(filesystemContract).$context<RequestContext>();
   const projects = implement(projectsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
   return {
     health: implement(healthContract).handler(() => ({ status: "ok" })),
+    filesystem: {
+      browseDirectories: filesystem.browseDirectories.handler(({ input: { query }, context }) =>
+        runtimeResponse(() => browseDirectories(query.path, context.signal))),
+    },
     providers: {
       list: providers.list.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.listSnapshots.pipe(Effect.timeout("15 seconds")), { signal: context.signal }) })),
       refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll, { signal: context.signal }) })),
