@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useRightPanelStore } from "@/stores/right-panel-store";
+import { keepPreviousData, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Run, ThreadInput, ThreadSummary } from "@workloom/contracts";
@@ -114,6 +115,14 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
     document.addEventListener("selectionchange", selection);
     return () => document.removeEventListener("selectionchange", selection);
   }, []);
+  const client = useQueryClient();
+  const lastFinished = tail?.runs.findLast(r => "finishedAt" in r)?.id;
+  const observed = useRef({ threadId, lastFinished });
+  useEffect(() => {
+    if (observed.current.threadId === threadId && lastFinished && observed.current.lastFinished !== lastFinished)
+      void client.invalidateQueries({ queryKey: ["inspector-diff", threadId] });
+    observed.current = { threadId, lastFinished };
+  }, [client, threadId, lastFinished]);
   return <>
     {threadId && <ThreadFind threadId={threadId} tail={tail} live={props.live} view={view} onHit={found} />}
     <ProgressiveOutlineRail turns={turns} sideGutter={sideGutter} activeRunId={reading.activeRunId ?? ""} onSelect={jump} />
@@ -123,7 +132,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
-        <ServerConversation {...props} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
+        <ServerConversation {...props} onOpenDiff={(runId, path) => threadId && useRightPanelStore.getState().openDiffTab(threadId, "turn", runId, path)} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
           onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         {offset !== undefined && <Button size="xs" disabled={page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>

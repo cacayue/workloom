@@ -1,3 +1,4 @@
+import { gitDiffSummary, gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { implement } from "@orpc/server";
 import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
@@ -57,6 +58,8 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     threads: {
+      gitDiffPatch: threads.gitDiffPatch.handler(({ input: { params, query } }) => runtimeResponse(async () => gitDiffPatch(await host.workspaceImageRoot(params.threadId), query, params.threadId))),
+      gitDiffSummary: threads.gitDiffSummary.handler(({ input: { params, query } }) => runtimeResponse(async () => gitDiffSummary(await host.workspaceImageRoot(params.threadId), query, params.threadId))),
       list: threads.list.handler(({ input: { query } }) => runtimeResponse(() => host.threadRead.list({
         ...(query.settled === undefined ? {} : { settled: booleanQuery(query.settled) }),
         limit: integerQuery(query.limit, 100),

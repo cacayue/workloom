@@ -113,7 +113,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     respondToRuntimeRequest: (threadId, requestId, body, signal) => respondToPendingRequest(state, threadId, requestId, body, signal),
     readLiveHistory: state.sessionManager.readLiveHistory,
-    dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
+    dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(claim.firstContext.checkout && claim.firstContext.policy.runtimeMode !== "read-only" && { checkpointRoot: claim.firstContext.checkout.root }), ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {

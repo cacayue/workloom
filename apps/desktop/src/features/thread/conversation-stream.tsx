@@ -8,7 +8,7 @@ import { Fragment, memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CopyText } from "./code-block";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
-import { TurnChangedFilesCard } from "./turn-changed-files-card";
+import { RunChangedFilesCard } from "./turn-changed-files-card";
 import { aggregateChanges } from "./aggregate-changes";
 import { AssistantTurnFooter, TurnProcessFold, RevealFold } from "./assistant-turn-footer";
 import type { AttachmentRef, ThreadInput } from "@workloom/contracts";
@@ -27,6 +27,7 @@ function PendingConversationMessage({ runId, text, attachments = [] }: { runId: 
 }
 
 type ConversationProps = {
+  onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
   onRetry?: ((input: ThreadInput) => void) | undefined;
   providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
@@ -47,7 +48,7 @@ export function ServerConversation(props: ConversationProps) {
   return !error && <output className="block my-auto text-center text-secondary">{t("loading")}</output>;
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
+function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t } = useTranslation("workbench");
   const { history, runs } = snapshot;
   const groups = useMemo(() => groupRuns(snapshot), [snapshot]);
@@ -72,15 +73,15 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     {runs.map((run, index) => <ConversationTurn key={run.id} snapshot={snapshot} groups={groups} index={index}
       current={live?.runId === run.id ? live : null} stopping={isStopping(run)} providers={providers}
       pendingMessage={pendingMessage?.runId === run.id ? pendingMessage : undefined}
-      onRetry={onRetry} onFork={onFork} hit={hit?.runId === run.id ? hit : undefined} />)}
+      onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === run.id ? hit : undefined} />)}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </>;
 }
 
-const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, index, current, stopping, providers, pendingMessage, onRetry, onFork, hit }: {
+const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, index, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
   snapshot: ThreadSnapshotWithHistory; groups: ReturnType<typeof groupRuns>; index: number; current: ThreadLiveSnapshot | null;
   stopping: boolean; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
-  onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
+  onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 }) {
   const { t, i18n } = useTranslation("workbench");
   const { runs } = snapshot;
@@ -181,6 +182,6 @@ const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, inde
     {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
     {content}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-    <TurnChangedFilesCard {...aggregateChanges(run.id, entries)} />
+    {"finishedAt" in run && <RunChangedFilesCard threadId={snapshot.thread.id} runId={run.id} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
   </section>;
 });

@@ -1,3 +1,4 @@
+import type { DiffScope, DiffViewMode } from "@/lib/diff-tree";
 import type { InspectorFileFormat } from "@/lib/workspace-links";
 export { inferInspectorFileFormat, type InspectorFileFormat } from "@/lib/workspace-links";
 
@@ -34,7 +35,18 @@ export interface InspectorBrowserTab {
   readonly previewHtml?: string;
 }
 
-export type InspectorTab = InspectorFileTab | InspectorBrowserTab;
+export interface InspectorDiffTab {
+  readonly id: `diff:${string}`;
+  readonly kind: "diff";
+  readonly title: string;
+  readonly scope: DiffScope;
+  readonly runId?: string | undefined;
+  readonly focusPath?: string | undefined;
+  readonly revealRequestId: number;
+  readonly viewMode: DiffViewMode;
+}
+
+export type InspectorTab = InspectorFileTab | InspectorBrowserTab | InspectorDiffTab;
 
 export function supportsPreviewToggle(format: InspectorFileFormat): boolean {
   return format === "html" || format === "markdown";

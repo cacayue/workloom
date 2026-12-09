@@ -1,3 +1,4 @@
+import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
 import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
 import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
@@ -37,6 +38,7 @@ const limit = decimal(1, 500).exactOptional();
 const threadId = z.string().min(1);
 const params = z.object({ threadId });
 
+const diffInput = z.object({ params, query: diffQuerySchema });
 const listInput = z.object({ query: z.object({
   settled: z.enum(["true", "false"]).exactOptional(),
   limit,
@@ -132,6 +134,8 @@ const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 const conflictProcedure = oc.errors(conflictErrors).route({ inputStructure: "detailed" });
 
 export const threadsContract: {
+  readonly gitDiffSummary: ThreadProcedure<z.infer<typeof diffInput>, z.infer<typeof diffSummaryResultSchema>>;
+  readonly gitDiffPatch: ThreadProcedure<z.infer<typeof diffInput>, z.infer<typeof diffPatchResponseSchema>>;
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
   readonly forkFromRun: ThreadProcedure<z.infer<typeof forkInput>, DeepReadonly<z.infer<typeof forkResult>>, ConflictErrors>;
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
@@ -149,6 +153,8 @@ export const threadsContract: {
   readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
 } = {
+  gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
+  gitDiffPatch: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/patch" }).input(diffInput).output(diffPatchResponseSchema),
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
   forkFromRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/fork" }).input(forkInput).output(forkResult),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),

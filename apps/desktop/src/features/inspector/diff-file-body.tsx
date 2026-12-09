@@ -1,0 +1,202 @@
+import { useTranslation } from "react-i18next";
+import { AlertTriangle, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
+import {
+  parseUnifiedDiff,
+  toSplitDiffRows,
+  type DiffFileStat,
+  type DiffPatchPayload,
+  type DiffViewMode,
+} from "@/lib/diff-tree";
+
+export interface DiffFileBodyProps {
+  readonly file: DiffFileStat;
+  readonly payload?: DiffPatchPayload | undefined;
+  readonly viewMode: DiffViewMode;
+  readonly onOpenSourceFile: (path: string) => void;
+  readonly onRetryPatch?: ((path: string) => void) | undefined;
+}
+
+export function DiffFileBody({
+  file,
+  payload,
+  viewMode,
+  onOpenSourceFile,
+  onRetryPatch,
+}: DiffFileBodyProps) {
+  const { t } = useTranslation("workbench");
+  if (!payload || payload.status === "idle" || payload.status === "loading") {
+    return (
+      <div className="space-y-2 p-3">
+        <div className="h-3 w-1/3 animate-pulse rounded-xs bg-subtle" />
+        <div className="h-3 w-full animate-pulse rounded-xs bg-subtle" />
+        <div className="h-3 w-5/6 animate-pulse rounded-xs bg-subtle" />
+      </div>
+    );
+  }
+
+  if (payload.status === "error") {
+    return (
+      <div className="flex items-center justify-between gap-3 bg-danger-soft/40 px-3 py-2.5 text-xs">
+        <span className="flex items-center gap-2 text-danger">
+          <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
+          {payload.errorMessage ?? t("diffFileError")}
+        </span>
+        {onRetryPatch && (
+          <Button size="sm" variant="outline" onClick={() => onRetryPatch(file.path)}>
+            <RefreshCw aria-hidden="true" className="size-3" />
+            {t("diffRetry")}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (payload.skipReason === "not_found" || payload.skipReason === "not_git") {
+    return <p className="px-3 py-2 text-xs text-secondary">{t(payload.skipReason === "not_git" ? "diffNotGit" : "diffPatchMissing")}</p>;
+  }
+
+  if (payload.skipReason === "binary" || file.isBinary) {
+    return (
+      <div className="flex items-center justify-between gap-3 bg-subtle/50 px-3 py-3 text-xs text-secondary">
+        <span>{t("diffBinaryHint")}</span>
+        <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
+          {t("diffOpenFile")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (payload.skipReason === "too_large") {
+    return (
+      <div className="flex items-center justify-between gap-3 bg-amber-soft/50 px-3 py-3 text-xs text-secondary">
+        <span>{t("diffLarge")}</span>
+        <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
+          {t("diffSource")}
+        </Button>
+      </div>
+    );
+  }
+
+  const lines = parseUnifiedDiff(payload.patch ?? "");
+  if (lines.length === 0) {
+    return (
+      <div className="px-3 py-2.5 text-xs text-muted">
+        {t("diffNoLines")}
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto bg-surface font-mono text-[11px] leading-5">
+      {payload.truncated && (
+        <div className="flex items-center justify-between gap-2 border-b border-hairline bg-amber-soft/50 px-3 py-1.5 text-[11px] text-secondary">
+          <span>{t("diffTruncated")}</span>
+          <Button size="sm" variant="ghost" onClick={() => onOpenSourceFile(file.path)}>
+            {t("diffFullFile")}
+          </Button>
+        </div>
+      )}
+
+      {viewMode === "unified" ? (
+        <table className="w-full border-collapse">
+          <tbody>
+            {lines.map((line, idx) => {
+              if (line.kind === "hunk") {
+                return (
+                  <tr key={idx} className="bg-subtle/80 text-muted">
+                    <td colSpan={3} className="px-3 py-1 text-[11px]">
+                      {line.text}
+                    </td>
+                  </tr>
+                );
+              }
+              return (
+                <tr
+                  key={idx}
+                  className={cn(
+                    line.kind === "add" && "bg-sage-soft/60",
+                    line.kind === "del" && "bg-danger-soft/60",
+                  )}
+                >
+                  <td className="w-10 select-none border-r border-hairline/60 px-2 text-right text-muted tabular-nums">
+                    {line.oldLine ?? ""}
+                  </td>
+                  <td className="w-10 select-none border-r border-hairline/60 px-2 text-right text-muted tabular-nums">
+                    {line.newLine ?? ""}
+                  </td>
+                  <td className="whitespace-pre px-2.5 text-primary">
+                    <span
+                      className={cn(
+                        "mr-1.5 inline-block w-2.5 select-none",
+                        line.kind === "add" && "text-sage",
+                        line.kind === "del" && "text-danger",
+                        line.kind === "context" && "text-muted",
+                      )}
+                    >
+                      {line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
+                    </span>
+                    {line.text || " "}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <table className="w-full table-fixed border-collapse">
+          <tbody>
+            {toSplitDiffRows(lines).map((row, idx) => {
+              if (row.kind === "hunk") {
+                return (
+                  <tr key={idx} className="bg-subtle/80 text-muted">
+                    <td colSpan={4} className="px-3 py-1 text-[11px]">
+                      {row.hunkText}
+                    </td>
+                  </tr>
+                );
+              }
+              return (
+                <tr key={idx}>
+                  <td
+                    className={cn(
+                      "w-9 select-none border-r border-hairline/60 px-1.5 text-right text-muted tabular-nums",
+                      row.left?.kind === "del" && "bg-danger-soft/60",
+                    )}
+                  >
+                    {row.left?.line ?? ""}
+                  </td>
+                  <td
+                    className={cn(
+                      "w-1/2 overflow-hidden whitespace-pre border-r border-hairline px-2 text-primary",
+                      row.left?.kind === "del" && "bg-danger-soft/60",
+                    )}
+                  >
+                    {row.left?.text ?? ""}
+                  </td>
+                  <td
+                    className={cn(
+                      "w-9 select-none border-r border-hairline/60 px-1.5 text-right text-muted tabular-nums",
+                      row.right?.kind === "add" && "bg-sage-soft/60",
+                    )}
+                  >
+                    {row.right?.line ?? ""}
+                  </td>
+                  <td
+                    className={cn(
+                      "w-1/2 overflow-hidden whitespace-pre px-2 text-primary",
+                      row.right?.kind === "add" && "bg-sage-soft/60",
+                    )}
+                  >
+                    {row.right?.text ?? ""}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
