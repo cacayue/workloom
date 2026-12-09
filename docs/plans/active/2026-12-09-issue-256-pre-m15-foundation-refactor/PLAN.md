@@ -5,7 +5,7 @@ milestone: Governance
 track: foundation
 status: active
 code_status: in-progress
-verify_status: pending
+verify_status: pending-e2e
 prs: []
 created_at: 2026-12-09
 updated_at: 2026-12-09
@@ -50,6 +50,10 @@ updated_at: 2026-12-09
 
 ## 验收与坐标
 
-- **基线**：`milestone/m1.5` @ `45d7c896`，分支 `refactor/issue-256-pre-m15-foundation-refactor`，工作区 `.worktrees/pre-m15-foundation-refactor`。
-- **方案阶段门禁**：`pnpm run check:fast`。
-- **未决事项**：[options.md](options.md#待人工拍板的决策清单) 中的 7 项决策门（建议优先拍板 1–4 项）及 Step 3 后端测试迁移的 4B 写测授权。
+- **基线与分支**：`milestone/m1.5` @ `45d7c896`，分支 `refactor/issue-256-pre-m15-foundation-refactor`，工作区 `.worktrees/pre-m15-foundation-refactor`。
+- **L2 与专项验收（截至 `9ebf8037`，全部通过）**：
+  - `pnpm run check`（含 `check:conventions`、`oxlint` 0 errors、`check:knip`、`typecheck`、`build`、`storybook:build`、`guidance validate`、`skills:check`）通过；
+  - `pnpm test`：24 个测试文件、195 项测试全部通过（已完成 4B 旧测试迁移并彻底清零 `RunExecutorShape` 旧入口与两个转发文件）；
+  - `pnpm run db:verify-migration`：SQLite v2 → v4 3 个迁移通过，0 FK 违例，二次启动幂等；
+  - 隔离真实 Host + Desktop 实页验收（1440×900）：中文首屏、32 条长历史滚动（`2400 → 1700 px`）、线程切换无串台、英文切换均通过，0 Console/Page Error、0 HTTP ≥ 400。
+- **未决事项**：因隔离环境 Codex 未认证，`ui-inspect.mts live-thread` 如实输出 `BLOCKED`；实时推流期间向上翻阅不跳动与最终运行终态对账待已认证本机环境补验后即可转 `verified`。
