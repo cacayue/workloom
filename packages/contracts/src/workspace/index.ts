@@ -10,3 +10,4 @@ export * from "./project-settings.ts";
 export type * from "./project.ts";
 export { projectsContract, type ProjectGitState, type BranchItem, type CleanWorktreeRequest } from "./projects-contract.ts";
 export type * from "./worktree-slot.ts";
+export * from "./workspace-file.ts";

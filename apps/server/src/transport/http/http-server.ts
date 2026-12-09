@@ -11,6 +11,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
 import { guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
+import { serveWorkspaceFile } from "./workspace-files.ts";
 import { serveAttachment } from "./attachments.ts";
 
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
@@ -33,6 +34,7 @@ export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadSto
           try {
             guardWrite(req);
             guardLocalFilesystemRead(req);
+            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/stream$/.exec((req.url ?? "").split("?")[0] ?? "");
             const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";

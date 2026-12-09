@@ -18,10 +18,17 @@ import { InlineFileChip } from "./inline-file-chip";
 
 import { splitMarkdown } from "./markdown-stream-blocks";
 
+import { MarkdownLinks } from "./markdown-links";
+
 const noFiles: readonly string[] = [];
-type BodyProps = { reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[] };
+type BodyProps = { basePath?: string; reveal?: boolean; streaming?: boolean; text: string; threadId: string; files: readonly string[] };
 const BodyContext = createContext<BodyProps>({ text: "", threadId: "", files: [] });
 const components: Components = {
+  a: function Link({ href, children }) {
+    const { threadId, basePath } = useContext(BodyContext);
+    const links = useContext(MarkdownLinks);
+    return links.render(href ?? "", children, threadId || links.threadKey, basePath);
+  },
   img: function Image({ src, alt }) {
     return <SafeMarkdownImage threadId={useContext(BodyContext).threadId} src={typeof src === "string" ? src : ""} alt={alt ?? ""} />;
   },
@@ -47,13 +54,14 @@ const components: Components = {
   },
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
 };
-const MarkdownBlock = memo(function MarkdownBlock(props: BodyProps) {
+export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
+  const links = useContext(MarkdownLinks);
   return <BodyContext.Provider value={props}><div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
     [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
-    <Markdown components={components} skipHtml remarkPlugins={[remarkGfm]}>{props.text}</Markdown>
+    <Markdown urlTransform={links.transform} components={components} skipHtml remarkPlugins={[remarkGfm]}>{props.text}</Markdown>
   </div></BodyContext.Provider>;
-}, (a, b) => a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
+}, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
 function MessageBody({ text, streaming, threadId, files, reveal }: BodyProps) {
@@ -61,7 +69,7 @@ function MessageBody({ text, streaming, threadId, files, reveal }: BodyProps) {
   const parts = previous.source === text ? previous : splitMarkdown(text, previous);
   if (parts !== previous) setPrevious(parts);
   return <div className="space-y-2">{parts.blocks.map((block, index) =>
-    <MarkdownBlock key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
+    <MessageMarkdown key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
 }
 
 function LongReply(props: BodyProps) {

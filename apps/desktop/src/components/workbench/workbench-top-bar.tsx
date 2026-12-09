@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { PanelLeft, PanelRight } from "lucide-react";
-import { useUiStore } from "@/stores/ui-store";
+import { useRightPanelStore } from "@/stores/right-panel-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 
-export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+export function WorkbenchTopBar({ threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+  threadKey: string;
   onLifecycleTarget: (node: HTMLDivElement | null) => void;
   title: string | null;
   projectId: string | null;
@@ -15,8 +16,8 @@ export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectNa
   onFocusTarget: (node: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation("workbench");
-  const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
-  const toggleSurface = useUiStore(s => s.toggleRightSurface);
+  const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
+  const toggleSurface = useRightPanelStore(s => s.togglePanel);
   return (
     <header className="flex h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface">
       {!sidebarOpen && <div className="flex h-full shrink-0 items-center border-r border-hairline px-2">
@@ -42,8 +43,8 @@ export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectNa
       <div className="flex h-full shrink-0 items-center border-l border-hairline px-2">
         <Tooltip content={t("surface")} side="bottom" shortcut="⌘\">
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
-            aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "right-surface" : undefined}
-            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={toggleSurface}>
+            aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "thread-inspector-panel" : undefined}
+            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={() => toggleSurface(threadKey)}>
             <PanelRight aria-hidden="true" />
           </Button>
         </Tooltip>

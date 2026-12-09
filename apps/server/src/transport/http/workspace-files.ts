@@ -1,0 +1,42 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { extname } from "node:path";
+import { WORKSPACE_FILE_MAX_BYTES, type WorkspaceFileErrorResponse, type WorkspaceFileReadResponse } from "@workloom/contracts";
+import { openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
+
+const types: Record<string, string> = { ".html": "text/html", ".htm": "text/html", ".md": "text/markdown", ".markdown": "text/markdown", ".json": "application/json" };
+
+export async function serveWorkspaceFile(req: IncomingMessage, res: ServerResponse, workspaceRoot: (id: string) => Promise<string | undefined>) {
+  const match = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/workspace-file$/.exec(req.url?.split("?")[0] ?? "");
+  if (!match) return false;
+  const send = (status: number, body: WorkspaceFileReadResponse | WorkspaceFileErrorResponse) => {
+    res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache" }).end(JSON.stringify(body));
+    return true;
+  };
+  const missing = () => send(404, { code: "NOT_FOUND", message: "线程或文件不存在" });
+  const tooLarge = () => send(413, { code: "TOO_LARGE", message: "文件超过 2 MiB" });
+  try {
+    const root = await workspaceRoot(decodeURIComponent(match[1]!));
+    if (!root) return missing();
+    const path = new URL(req.url!, "http://localhost").searchParams.get("path") ?? "";
+    const file = await openWorkspaceFile(root, path);
+    try {
+      if (file.info.size > WORKSPACE_FILE_MAX_BYTES) return tooLarge();
+      const chunks: Buffer[] = [];
+      let sizeBytes = 0;
+      for await (const chunk of file.handle.createReadStream({ end: WORKSPACE_FILE_MAX_BYTES, autoClose: false })) {
+        sizeBytes += chunk.length;
+        if (sizeBytes > WORKSPACE_FILE_MAX_BYTES) return tooLarge();
+        chunks.push(chunk);
+      }
+      const data = Buffer.concat(chunks);
+      if (data.subarray(0, 8192).includes(0)) return send(415, { code: "BINARY", message: "文件包含二进制内容" });
+      return send(200, { path: file.path, content: data.toString("utf8"), sizeBytes, mimeType: types[extname(file.path).toLowerCase()] ?? "text/plain" });
+    } finally { await file.handle.close(); }
+  } catch (error) {
+    if (error instanceof Error && "code" in error) {
+      if (["ENOENT", "ENOTDIR", "ENXIO", "NOT_FOUND"].includes(String(error.code))) return missing();
+      if (["FORBIDDEN", "ELOOP"].includes(String(error.code))) return send(403, { code: "OUT_OF_SCOPE", message: "路径超出工作区范围" });
+    }
+    throw error;
+  }
+}

@@ -12,4 +12,4 @@
 
 [Host 路由](../../../apps/server/src/main.ts)中，`GET /api/providers` 读取快照，`POST /api/providers/refresh` 重新检测，两者都返回 `{ providers }`。空列表的成功响应为 `{"providers":[]}`。两处共同遵循[列表响应契约](../../../packages/contracts/src/provider/provider-protocol.ts)。
 
-桌面端的[刷新请求函数](../../../apps/desktop/src/features/providers/api/requests.ts)与[查询/刷新 Hook](../../../apps/desktop/src/features/providers/api/queries.ts)共用 [oRPC 客户端](../../../apps/desktop/src/api/orpc-client.ts)，后者依据 `providersContract` 的 Zod `outputSchema` 执行边界校验；[Provider 页面](../../../apps/desktop/src/features/providers/providers-view.tsx)读取查询结果，刷新成功后写回同一列表缓存。调整列表响应时，分别验证首次加载和手动刷新，以覆盖两个生产路径。
+桌面端的[列表查询](../../../apps/desktop/src/features/providers/api/queries.ts)复用 [oRPC 客户端](../../../apps/desktop/src/api/orpc-client.ts)，由契约校验响应。
