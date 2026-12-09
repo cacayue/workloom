@@ -1,3 +1,4 @@
+import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
   type RunTimelineEntry,
   type PendingRequest,
@@ -30,6 +31,7 @@ type RunExecutorErrorCode =
   | "Runtime:OutcomeUnknown";
 
 export interface ActiveAttempt {
+  checkpointRoot?: string;
   readonly supportsSteer: boolean;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
@@ -114,6 +116,7 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     if (active.status === "terminal") return;
     for (const e of active.timeline.values()) if (!e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
+    if (active.checkpointRoot) yield* Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after"));
     active.requests.clear();
     active.awaitingRequest = false;
     state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });

@@ -1,3 +1,4 @@
+import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { ThreadId, RunId, ModelSelection, ProviderThreadId, AttemptId, ProviderSessionId, ProviderTurnId } from "@workloom/contracts";
 import { type ProviderRuntimePolicy, buildRuntimeInfoBlock, selectionReasoningEffort, type ProviderSessionError } from "@workloom/provider-core";
@@ -18,6 +19,7 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 
 interface DispatchRunInput {
+  readonly checkpointRoot?: string;
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly prompt: string;
@@ -42,8 +44,12 @@ function prepareAttempt(
   return Effect.gen(function* () {
     const attemptId = state.makeAttemptId();
 
-    const failPreparation = (error: RunExecutorError) => Effect.sync(() =>
-      state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) }));
+    const root = input.checkpointRoot;
+    const checkpoint = root && (yield* Effect.promise(() => captureCheckpoint(root, input.threadId, input.runId, "before"))) ? root : undefined;
+    const failPreparation = (error: RunExecutorError) => Effect.gen(function* () {
+      if (checkpoint) yield* Effect.promise(() => captureCheckpoint(checkpoint, input.threadId, input.runId, "after"));
+      state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) });
+    });
     const adapter = yield* state.options.resolveAdapter(input.selection.instanceId).pipe(Effect.tapError(failPreparation));
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
@@ -68,6 +74,7 @@ function prepareAttempt(
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
       native: { kind: "unobserved" } };
     const active: ActiveAttempt = {
+      ...(checkpoint && { checkpointRoot: checkpoint }),
       supportsSteer: !!lease.runtime.steerTurn && capabilities.supportsSteer,
       timeline: new Map(),
       threadId: input.threadId,

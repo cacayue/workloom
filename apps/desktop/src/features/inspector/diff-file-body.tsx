@@ -53,6 +53,10 @@ export function DiffFileBody({
     );
   }
 
+  if (payload.skipReason === "not_found" || payload.skipReason === "not_git") {
+    return <p className="px-3 py-2 text-xs text-secondary">{t(payload.skipReason === "not_git" ? "diffNotGit" : "diffPatchMissing")}</p>;
+  }
+
   if (payload.skipReason === "binary" || file.isBinary) {
     return (
       <div className="flex items-center justify-between gap-3 bg-subtle/50 px-3 py-3 text-xs text-secondary">

@@ -1,5 +1,6 @@
 export const inspectorResources = {
   "zh-Hans": {
+    diffPatchMissing: "当前比较中找不到该文件的补丁。",
     diffFullFile: "查看完整文件",
     diffTruncated: "差异内容过长，已截断尾部显示。",
     diffNoLines: "无文本行差异（仅文件权限或空变更）。",
@@ -85,6 +86,7 @@ export const inspectorResources = {
     inspectorErrorLoadFailedDetail: "读取工作区文件时发生异常，请重试。",
   },
   en: {
+    diffPatchMissing: "No patch is available for this file in this comparison.",
     diffFiles_one: "{{count}} file",
     diffCount_one: "{{count}} changed file",
     diffFullFile: "Open complete file",

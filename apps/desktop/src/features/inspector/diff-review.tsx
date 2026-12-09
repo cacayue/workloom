@@ -46,11 +46,12 @@ export function DiffReview({ threadId, tab, narrow }: { threadId: string; tab: I
     queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: tab.scope, ...(tab.runId && { runId: tab.runId }) } }, { signal }) });
   const { patches, request } = useDiffPatches(threadId, tab, result.dataUpdatedAt);
   const summary = result.data?.kind === "ready" ? result.data.summary : undefined;
-  return <DiffTabView key={result.dataUpdatedAt} scope={tab.scope} allowTurn={!!tab.runId} viewMode={tab.viewMode} narrow={narrow}
+  return <>{result.isError && summary && <p role="alert" className="px-3 py-2 text-xs text-danger">{result.error.message}</p>}
+    <DiffTabView key={result.dataUpdatedAt} scope={tab.scope} allowTurn={!!tab.runId} viewMode={tab.viewMode} narrow={narrow}
     focusPath={tab.focusPath} revealRequestId={tab.revealRequestId} summary={summary} patches={patches}
-    summaryStatus={result.isError || result.data?.kind === "unavailable" ? "error" : result.isPending ? "loading" : result.data?.kind === "not_git" ? "not_git" : "ready"}
+    summaryStatus={result.isError && !summary || result.data?.kind === "unavailable" ? "error" : result.isPending ? "loading" : result.data?.kind === "not_git" ? "not_git" : "ready"}
     errorMessage={result.error?.message ?? (result.data?.kind === "unavailable" ? t("diffUnavailable") : undefined)}
     onRequestPatch={request} onRefresh={() => void result.refetch()} onOpenSourceFile={p => actions.openFileTab(threadId, p)}
     onCopyPath={p => void navigator.clipboard.writeText(p)} onChangeScope={s => actions.setDiffScope(threadId, tab.id, s)}
-    onChangeViewMode={m => actions.setDiffViewMode(threadId, tab.id, m)} />;
+    onChangeViewMode={m => actions.setDiffViewMode(threadId, tab.id, m)} /></>;
 }
