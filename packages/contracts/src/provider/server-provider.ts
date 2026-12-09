@@ -60,6 +60,7 @@ export const serverProviderSchema = z.object({
   showInteractionModeToggle: optionalFlag,
   reportsContextWindow: optionalFlag,
   runtimePolicyEnforcement: z.enum(RUNTIME_POLICY_ENFORCEMENTS).exactOptional(),
+  supportsFork: z.boolean().exactOptional(),
   supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)).exactOptional(),
   supportsConversationRollback: optionalFlag,
   supportsSteer: optionalFlag,

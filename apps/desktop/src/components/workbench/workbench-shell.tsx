@@ -332,7 +332,7 @@ export function WorkbenchShell() {
                   initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
                   onSettle={id => finishThread(id, "settle")} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
-                  onPromoted={index.recordPromotion} projectList={index.projectList}
+                  onForked={thread => { index.recordThread(thread); openTab(`thread:${thread.id}`); }} onPromoted={index.recordPromotion} projectList={index.projectList}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending}
                   renderReconnectError={error => <DiagnosticError error={error} action="reconnect" />} />}
           </main>

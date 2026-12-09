@@ -152,6 +152,40 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await Effect.runPromise(executor.closeIdleSession(threadId)).catch(error =>
         Effect.runPromise(Effect.logError("Could not close the idle thread session", { threadId, error })));
     }
+    async function createFork(threadId: string, runId: string, targetThreadId: string) {
+      const source = readStore.snapshot(threadId);
+      if (!source) throw new RuntimeError("Thread:NotFound");
+      const existing = readStore.snapshot(targetThreadId);
+      if (existing) {
+        if (existing.systemMarkers?.some(({ marker }) => marker.markerKind === "branchOrigin" && marker.threadId === threadId && marker.runId === runId))
+          return { kind: "created", thread: existing.thread } as const;
+        throw new RuntimeError("Thread:AlreadyExists");
+      }
+      const run = source.runs.find(r => r.id === runId);
+      if (!run) throw new RuntimeError("Run:NotFound");
+      const attempt = source.attempts.findLast(a => a.runId === runId);
+      if (!("finishedAt" in run) || attempt?.native.kind !== "terminal" || !attempt.providerThreadId || !run.firstContext)
+        return { kind: "blocked", reason: "no_terminal_turn" } as const;
+      const context = run.firstContext;
+      const binding = workspaceStore.readBinding(threadId, "send");
+      if (binding.binding.projectId !== context.projectId || binding.binding.worktreeId !== context.worktreeId) throw new RuntimeError("Runtime:ThreadBindingChanged");
+      if (context.projectId === null) await resolveScratchDirectory(context.policy.runtimeMode, context.policy.cwd);
+      else {
+        if (binding.slot?.readonly && context.policy.runtimeMode !== "read-only") throw new RuntimeError("Runtime:PolicyNotAllowed");
+        if ((await workspace.prepare(binding, context.policy.runtimeMode))?.root !== context.policy.cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      }
+      const adapter = await Effect.runPromise(resolveAdapter(attempt.instanceId));
+      if (!(await Effect.runPromise(adapter.getCapabilities())).supportsFork) return { kind: "blocked", reason: "unsupported" } as const;
+      const input = { threadId, targetThreadId, providerThreadId: attempt.providerThreadId, keepThroughTurnId: attempt.native.turnId };
+      const nativeId = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const session = yield* adapter.openSession(context);
+        return session.forkThread ? yield* session.forkThread(input) : null;
+      })).pipe(Effect.timeout("30 seconds")));
+      if (!nativeId) return { kind: "blocked", reason: "unsupported" } as const;
+      requireOpen();
+      return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
+    }
+    const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       attachments,
       async workspaceImageRoot(id: string) {
@@ -164,6 +198,18 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         archive: (id: string) => workspaceStore.setProjectStatus(id, "archived"),
         restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
         listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
+      },
+      async forkFromRun(threadId: string, runId: string, targetThreadId: string) {
+        await authorizeMutation(threadId);
+        await authorizeMutation(targetThreadId);
+        const pending = forks.get(targetThreadId);
+        if (pending) {
+          if (pending.threadId !== threadId || pending.runId !== runId) throw new RuntimeError("Thread:AlreadyExists");
+          return pending.result;
+        }
+        const result = createFork(threadId, runId, targetThreadId);
+        forks.set(targetThreadId, { threadId, runId, result });
+        try { return await result; } finally { forks.delete(targetThreadId); }
       },
       async setBinding(threadId: ThreadId, binding: ThreadBinding) {
         await authorizeMutation(threadId);

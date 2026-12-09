@@ -4,7 +4,7 @@ import { RuntimeError } from "../../runtime/runtime-errors.ts";
 import type { ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../runtime/runtime-ports.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { projects, runs, threads, worktreeSlots } from "./schema.ts";
+import { projects, runs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
 
@@ -48,6 +48,22 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (active) throw new RuntimeError("Workspace:Busy");
   }
   return {
+    recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db.$client, () => {
+      const source = getThread(sourceId);
+      if (source.archivedAt) throw new RuntimeError("Thread:Archived");
+      if (source.projectId !== context.projectId || source.worktreeId !== context.worktreeId) throw new RuntimeError("Runtime:ThreadBindingChanged");
+      const row = db.insert(threads).values({ ...normalizeThreadBinding(context), id: childId, title: source.title,
+        createdAt: at, updatedAt: at }).returning().get()!;
+      const binding = { instanceId: context.selection.instanceId, providerThreadId };
+      db.insert(threadProviderBindings).values({ ...binding, threadId: childId, updatedAt: at }).run();
+      const thread = threadSummary(db, row);
+      appendThreadEvent(db, childId, { kind: "threadUpdated", thread }, at);
+      appendThreadEvent(db, childId, { kind: "bindingUpdated", binding }, at);
+      appendThreadEvent(db, childId, { kind: "systemMarkerRecorded", marker: { markerKind: "branchOrigin",
+        threadId: sourceId, runId, turnNumber, title: source.title, selection: context.selection, policy: { runtimeMode: context.policy.runtimeMode } } }, at);
+      appendThreadEvent(db, sourceId, { kind: "systemMarkerRecorded", marker: { markerKind: "branchCreated", runId, childThreadId: childId } }, at);
+      return thread;
+    }),
     getProject,
     renameProject: (id, name) => {
       const project = db.update(projects).set({ name: name.trim() }).where(eq(projects.id, id)).returning().get();

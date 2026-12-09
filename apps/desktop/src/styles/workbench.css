@@ -261,3 +261,5 @@ html.no-transitions *::after {
   transition: none !important;
   animation: none !important;
 }
+
+::highlight(thread-find) { background-color: var(--accent-amber-soft); color: var(--accent-amber); }

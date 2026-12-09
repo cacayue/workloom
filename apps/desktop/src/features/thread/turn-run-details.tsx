@@ -1,0 +1,142 @@
+import { RevealFold } from "./assistant-turn-footer";
+import { Collapsible } from "@base-ui/react/collapsible";
+import type { TFunction } from "i18next";
+import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
+import { memo, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Attempt, Run, ThreadToolCall, ThreadLiveSnapshot } from "@workloom/contracts";
+import { StatusDot } from "@/components/ui/badge";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
+
+const runLabelKeys = { queued: "queued", running: "running", succeeded: "completed", failed: "runFailed", cancelled: "cancelled" } as const;
+const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", cancelled: "cancelled", failed: "runFailed" } as const;
+const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
+const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding", waiting_request: "phaseWaitingRequest" } as const;
+
+function attemptLabel(attempt: Attempt, t: TFunction<"workbench">) {
+  if (attempt.native.kind === "terminal") return t(nativeLabelKeys[attempt.native.outcome]);
+  if (attempt.dispatch.kind === "notSent") return t("attemptNotSent");
+  if (attempt.dispatch.kind === "rejected") return t("attemptRejected");
+  if (attempt.dispatch.loss) return t(lossLabelKeys[attempt.dispatch.loss.reason]);
+  if (attempt.cancellation?.delivery === "rejected") return t("attemptStopRejected");
+  if (attempt.cancellation?.delivery === "unconfirmed") return t("attemptStopUnconfirmed");
+  return attempt.native.kind === "identified" ? t("attemptIdentified") : t("attemptWaitingAck");
+}
+
+function formatDuration(seconds: number, t: TFunction<"workbench">) {
+  if (seconds < 60) return t("durationSeconds", { count: seconds });
+  return t("durationMinutesSeconds", {
+    minutes: t("durationMinutes", { count: Math.floor(seconds / 60) }),
+    seconds: t("durationSeconds", { count: seconds % 60 }),
+  });
+}
+
+export function runElapsed(run: Run, t: TFunction<"workbench">) {
+  if (!("finishedAt" in run) || !run.startedAt) return null;
+  const seconds = Math.max(0, Math.round((Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000));
+  return formatDuration(seconds, t);
+}
+
+const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
+  const { t } = useTranslation("workbench");
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
+  return <span className="whitespace-nowrap tabular-nums">{t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
+});
+
+export function RunDetails({ run, attempts }: { run: Run; attempts: readonly Attempt[] }) {
+  const { t, i18n } = useTranslation("workbench");
+  const context = run.firstContext;
+  const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
+  return <>
+        <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
+        {context && <p>{context.selection.instanceId} · {context.selection.model}
+          {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
+        {context?.checkout && <p>{context.checkout.root}</p>}
+        {attempts.map(attempt => <p key={attempt.id}>
+          {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
+        </p>)}
+  </>;
+}
+
+export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
+  live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
+}) {
+  const { t } = useTranslation("workbench");
+  const hostRestarted = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
+  const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(runLabelKeys[run.status]);
+  const elapsed = runElapsed(run, t);
+  return (
+    <Collapsible.Root>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <StatusDot tone={run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
+          <span className="min-w-0">
+            {live && !stopping && !elapsed ? t(phaseKeys[live.phase]) : label}
+            {elapsed && <span className="whitespace-nowrap">{t("runDuration", { duration: elapsed })}</span>}
+            {!elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}
+          </span>
+        </span>
+        {!hasAnswer && <Collapsible.Trigger className="group inline-flex min-h-6 min-w-6 shrink-0 items-center gap-0.5 whitespace-nowrap text-muted hover:text-primary">{t("runDetails")}
+          <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
+        </Collapsible.Trigger>}
+      </div>
+      {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
+      <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
+        <RunDetails run={run} attempts={attempts} />
+      </CollapsiblePanel>
+    </Collapsible.Root>
+  );
+}
+
+const toolIcons = { read: Eye, edit: FilePenLine, command: Terminal, search: Search, web: Globe, mcp: Wrench, other: Wrench };
+
+function toolLabel(call: ThreadToolCall, t: TFunction<"workbench">) {
+  if (!call.actionKind || (call.title && (!call.target || call.actionKind === "other"))) return call.title ?? call.name;
+  const target = call.target ?? (call.name === "commandExecution" ? t("commandTarget") : call.name === "fileChange" ? t("fileTarget") : call.name);
+  return t(`${call.actionKind}Action${call.status === "completed" ? "Completed" : "Active"}`, { target });
+}
+
+export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; reveal?: boolean }) {
+  const { t } = useTranslation("workbench");
+  if (!calls.length) return null;
+  const rows = calls.map(call => {
+    const Icon = toolIcons[call.actionKind ?? "other"];
+    const detail = call.detail;
+    const body = [detail?.command, detail?.inputSummary, detail?.output, detail?.diff,
+      detail?.additions !== undefined && `+${detail.additions}`, detail?.deletions !== undefined && `−${detail.deletions}`,
+      detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
+    const summary = toolLabel(call, t).replace(/\s+/g, " ");
+    const content = <>
+      <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
+      <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
+      {call.status === "running" && <span className="sr-only">{t("running")}</span>}
+      {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
+    </>;
+    return body ? <RevealFold key={call.toolCallId} reveal={!!reveal}>
+      <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm py-0.5 text-left hover:text-primary">
+        {content}
+        <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
+      </Collapsible.Trigger>
+      <CollapsiblePanel>
+        <pre data-i18n-preserve className="my-1 max-h-64 overflow-auto rounded-md bg-subtle p-2 font-mono-code text-[12px]">{body}</pre>
+      </CollapsiblePanel>
+    </RevealFold> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
+  });
+  const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
+  return <section aria-label={t("toolOperations")} className="space-y-1 text-[13px] text-secondary">
+    {calls.length > 3 && calls.every(call => call.status !== "running")
+      ? <Collapsible.Root>
+          <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">
+            <span>{t("toolsSummary", { count: calls.length })}{failed > 0 && t("toolsFailed", { count: failed })}</span>
+            <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          </Collapsible.Trigger>
+          <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline pl-3">{rows}</CollapsiblePanel>
+        </Collapsible.Root>
+      : rows}
+  </section>;
+}

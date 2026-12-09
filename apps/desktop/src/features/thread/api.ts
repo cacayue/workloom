@@ -5,11 +5,17 @@ function wireSelection({ instanceId, model, options }: ModelSelection) {
   return { instanceId, model, ...(options && { options: [...options] }) };
 }
 
+export const HISTORY_PAGE = 24;
 export const threads = {
   launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
     body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),
-  snapshot: (id: string, signal: AbortSignal, includeHistory = true) => api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false" } }, { signal }),
+  snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
+    api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
+      ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
+  sidebarSnapshot: (threadId: string, signal: AbortSignal) => api.threads.snapshot({ params: { threadId },
+    query: { includeHistory: "false", includeInputs: "false" } }, { signal }),
+  fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
   send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy, deliveryMode?: DeliveryMode, attachments?: AttachmentRef[]) =>
     api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(attachments && { attachments }), ...(deliveryMode && { deliveryMode }), ...(policy && { policy }), selection: wireSelection(selection) } }),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),

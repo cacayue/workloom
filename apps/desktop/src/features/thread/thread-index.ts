@@ -107,7 +107,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const rows = (listedThreads ?? []).filter(row => !row.archivedAt);
   const facts = useQueries({ queries: rows.map(row => ({
     queryKey: factsKey(row),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => sidebarFacts(await threads.snapshot(row.id, signal, false)),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => sidebarFacts(await threads.sidebarSnapshot(row.id, signal)),
     staleTime: Infinity,
     // Pending requests change independently of the index watermark.
     refetchInterval: row.activeRun ? 3000 : false as const,

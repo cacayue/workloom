@@ -188,7 +188,7 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
 }
 
 export function UnifiedComposer({ showContext, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory }: {
+  prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   showContext: boolean;
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
@@ -222,6 +222,7 @@ export function UnifiedComposer({ showContext, attachments, changeAttachments, t
   onMode: (mode: RuntimeMode) => void;
   historyKey?: string | undefined;
   promptHistory?: readonly string[] | undefined;
+  olderPrompts?: (() => Promise<readonly string[]>) | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
@@ -270,7 +271,7 @@ export function UnifiedComposer({ showContext, attachments, changeAttachments, t
           files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
         onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
         historyKey={historyKey}
-        promptHistory={promptHistory}
+        promptHistory={promptHistory} olderPrompts={olderPrompts}
         footerRight={<ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
         primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />}
       />

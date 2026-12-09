@@ -20,6 +20,10 @@ const initial: Reading = {
 
 const useReadings = create(() => new Map<string, Reading>());
 
+export function savedReading(id: string | undefined) {
+  return id ? useReadings.getState().get(id) : undefined;
+}
+
 function runs(view: HTMLElement) {
   return Array.from(view.querySelectorAll<HTMLElement>("[data-run-id]"));
 }
@@ -37,6 +41,7 @@ export function useReadingViewport(
   snapshot: ThreadSnapshotWithHistory | undefined,
   live: ThreadLiveSnapshot | null,
   pending: string | undefined,
+  tail = true,
 ) {
   const history = useMemo(() => snapshot?.history?.map(entry => {
     if (entry.status !== "available") return entry.status;
@@ -50,13 +55,17 @@ export function useReadingViewport(
   const previous = useRef<{ id: string; revision: typeof revision } | null>(null);
   const selectedRef = useRef<{ threadId: string; runId: string; scrollTop: number; scrolling: boolean } | null>(null);
 
+  const released = useRef(false);
+  const touchY = useRef(0);
   const record = useCallback(() => {
     const view = scroll.current;
     if (!view || !id || !ready) return;
     const top = view.getBoundingClientRect().top;
     const allRuns = runs(view);
     const anchor = allRuns.find(run => run.getBoundingClientRect().bottom > top + 1);
-    const pinnedToBottom = view.scrollHeight - view.clientHeight - view.scrollTop < 50;
+    const gap = view.scrollHeight - view.clientHeight - view.scrollTop;
+    const pinnedToBottom = tail && (released.current ? gap <= 1 : gap < 50);
+    if (pinnedToBottom) released.current = false;
 
     let activeRunId = anchor?.dataset.runId ?? null;
     const picked = selectedRef.current;
@@ -78,7 +87,7 @@ export function useReadingViewport(
       hasUnreadBelow: !pinnedToBottom && !!useReadings.getState().get(id)?.hasUnreadBelow,
     };
     useReadings.setState(states => new Map(states).set(id, state), true);
-  }, [id, ready, scroll]);
+  }, [id, ready, scroll, tail]);
 
   useLayoutEffect(() => {
     const view = scroll.current;
@@ -87,7 +96,7 @@ export function useReadingViewport(
       return;
     }
     const saved = useReadings.getState().get(id) ?? initial;
-    if (saved.pinnedToBottom) {
+    if (tail && saved.pinnedToBottom) {
       view.scrollTo(0, view.scrollHeight);
     } else if (previous.current?.id !== id) {
       const anchor = runs(view).find(run => run.dataset.runId === saved.anchorRunId);
@@ -101,13 +110,25 @@ export function useReadingViewport(
     }
     previous.current = { id, revision };
     record();
-  }, [id, ready, revision, record, scroll]);
+  }, [id, ready, revision, record, scroll, tail]);
 
   useLayoutEffect(() => {
     const view = scroll.current;
     if (!id || !ready || !view?.firstElementChild) return;
+    const fold: { anchor: HTMLElement | null; top: number } = { anchor: null, top: 0 };
+    const unlock = () => { fold.anchor = null; };
+    const keepTrigger = (event: MouseEvent) => {
+      const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>("button[aria-expanded]") : null;
+      if (!trigger || !view.contains(trigger)) return;
+      fold.anchor = trigger;
+      fold.top = trigger.getBoundingClientRect().top;
+      release();
+    };
     const observer = new ResizeObserver(() => {
-      if (useReadings.getState().get(id)?.pinnedToBottom) view.scrollTo(0, view.scrollHeight);
+      if (fold.anchor?.isConnected) {
+        const delta = fold.anchor.getBoundingClientRect().top - fold.top;
+        if (Math.abs(delta) > 0.5) view.scrollBy(0, delta);
+      } else if (tail && useReadings.getState().get(id)?.pinnedToBottom) view.scrollTo(0, view.scrollHeight);
     });
     const finishScroll = () => {
       const picked = selectedRef.current;
@@ -116,11 +137,29 @@ export function useReadingViewport(
         record();
       }
     };
+    function release() {
+      released.current = true;
+      const saved = useReadings.getState().get(id!);
+      if (saved?.pinnedToBottom) useReadings.setState(states => new Map(states).set(id!, { ...saved, pinnedToBottom: false }), true);
+    }
+    const wheel = (event: WheelEvent) => { unlock(); if (event.deltaY < 0) release(); };
+    const start = (event: TouchEvent) => { unlock(); touchY.current = event.touches[0]?.clientY ?? 0; };
+    const move = (event: TouchEvent) => { if ((event.touches[0]?.clientY ?? 0) > touchY.current) release(); start(event); };
+    const key = (event: KeyboardEvent) => { if (["ArrowUp", "PageUp", "Home"].includes(event.key)) release(); };
+    view.addEventListener("click", keepTrigger, true);
+    view.addEventListener("pointerdown", unlock, true);
+    view.addEventListener("wheel", wheel, { passive: true });
+    view.addEventListener("touchstart", start, { passive: true });
+    view.addEventListener("touchmove", move, { passive: true });
+    view.addEventListener("keydown", key);
     view.addEventListener("scrollend", finishScroll);
     observer.observe(view);
     observer.observe(view.firstElementChild);
-    return () => { observer.disconnect(); view.removeEventListener("scrollend", finishScroll); };
-  }, [id, ready, scroll, record]);
+    return () => { observer.disconnect(); view.removeEventListener("scrollend", finishScroll);
+      view.removeEventListener("click", keepTrigger, true); view.removeEventListener("pointerdown", unlock, true);
+      view.removeEventListener("wheel", wheel); view.removeEventListener("touchstart", start);
+      view.removeEventListener("touchmove", move); view.removeEventListener("keydown", key); };
+  }, [id, ready, scroll, record, tail]);
 
   const select = useCallback((runId: string) => {
     const view = scroll.current;
@@ -172,11 +211,15 @@ export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined
         else if (!echoes.has(runId)) echoes.set(runId, message.text);
       }
     }
-    return snapshot.runs.map((run, index) => ({
-      runId: run.id, index: index + 1, status: run.status === "running" || run.status === "queued" ? "running" as const : "completed" as const,
+    const loaded = snapshot.runs.map((run, index) => ({
+      runId: run.id, index: (snapshot.runsOffset ?? 0) + index + 1, status: run.status === "running" || run.status === "queued" ? "running" as const : "completed" as const,
       promptSummary: (prompts.get(run.inputId) ?? echoes.get(run.id))?.trimStart().slice(0, 100).split(/[。！？!?\n]/u, 1)[0] || run.id,
       answerSnippet: answers.get(run.id)?.trimStart().slice(0, 180) ?? "",
     }));
+    if (!snapshot.outline) return loaded;
+    const items = new Map(snapshot.outline.map((item, i) => [item.runId, { runId: item.runId, index: i + 1, status: item.status, promptSummary: item.promptSummary || item.runId, answerSnippet: item.answerSnippet }]));
+    return [...items.values()].map(item => loaded.find(r => r.runId === item.runId) ?? item)
+      .concat(loaded.filter(item => !items.has(item.runId)));
   }, [snapshot]);
   const latest = live?.streamingMessages.at(-1);
   return useMemo(() => latest ? turns.map(turn => turn.runId === live?.runId ? { ...turn, answerSnippet: latest.text.trimStart().slice(0, 180) } : turn) : turns, [turns, latest, live?.runId]);

@@ -13,8 +13,8 @@ import { cn } from "@/lib/cn";
 const USER_COLLAPSE_THRESHOLD_PX = 216;
 
 export function CollapsibleUserBubble({
-  children, attachments,
-}: { children: ReactNode; attachments?: ReactNode }) {
+  children, attachments, reveal,
+}: { children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
   const { t } = useTranslation("workbench");
   const contentRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -30,7 +30,7 @@ export function CollapsibleUserBubble({
     return () => observer.disconnect();
   }, []);
 
-  const clipped = overflowing && !expanded;
+  const clipped = overflowing && !expanded && !reveal;
 
   return (
     <div className="ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
@@ -59,13 +59,20 @@ export function CollapsibleUserBubble({
   );
 }
 
-export function TurnProcessFold({ running, count, duration, children }: {
-  running: boolean; count: number; duration?: string | null; children: ReactNode;
+export function RevealFold({ reveal = false, initial = false, onToggle, children }: {
+  reveal?: boolean; initial?: boolean; onToggle?: ((open: boolean) => void) | undefined; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(initial);
+  return <Collapsible.Root open={open || reveal} onOpenChange={value => { setOpen(value); onToggle?.(value); }}>{children}</Collapsible.Root>;
+}
+
+export function TurnProcessFold({ running, count, duration, children, onOpenChange, reveal }: {
+  onOpenChange?: (open: boolean) => void; reveal?: boolean; running: boolean; count: number; duration?: string | null; children: ReactNode;
 }) {
   const { t } = useTranslation("workbench");
   if (!count) return null;
   return (
-    <Collapsible.Root key={String(running)} defaultOpen={running}>
+    <RevealFold key={String(running)} initial={running} reveal={!!reveal} onToggle={onOpenChange}>
       <div className="border-b border-hairline/70 pb-2">
         <Collapsible.Trigger className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm text-xs text-secondary transition-colors hover:text-primary">
           <StatusDot tone={running ? "sage" : "muted"} pulse={running} />
@@ -81,7 +88,7 @@ export function TurnProcessFold({ running, count, duration, children }: {
           {children}
         </CollapsiblePanel>
       </div>
-    </Collapsible.Root>
+    </RevealFold>
   );
 }
 

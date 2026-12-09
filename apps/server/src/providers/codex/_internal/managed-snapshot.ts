@@ -118,6 +118,7 @@ function buildServerProviderSnapshot(options: {
             : { accentColor: options.input.accentColor }),
         continuation: { groupKey: options.continuationKey },
         runtimePolicyEnforcement: "native",
+        supportsFork: CODEX_CAPABILITIES.supportsFork,
         supportedRuntimeModes: CODEX_CAPABILITIES.supportedRuntimeModes,
         supportsConversationRollback: CODEX_CAPABILITIES.supportsRollback,
         supportsSteer: CODEX_CAPABILITIES.supportsSteer,

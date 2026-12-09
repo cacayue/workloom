@@ -62,6 +62,8 @@ const threadInputSchema = inputState.extend({
 export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
 
 const marker = z.discriminatedUnion("markerKind", [
+  z.object({ markerKind: z.literal("branchOrigin"), threadId: z.string(), runId: z.string(), turnNumber: z.int().positive().exactOptional(), title: z.string(), selection: modelSelectionSchema, policy: requestedPolicySchema }),
+  z.object({ markerKind: z.literal("branchCreated"), runId: z.string(), childThreadId: z.string() }),
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
@@ -131,6 +133,13 @@ const threadHistoryEntrySchema = z.discriminatedUnion("status", [
 
 export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
   history: z.array(threadHistoryEntrySchema).nullable(),
+  deferredProcess: z.array(z.string()).exactOptional(),
+  runsOffset: sequence.exactOptional(),
+  totalRuns: sequence.exactOptional(),
+  outline: z.array(z.object({
+    runId: z.string(), promptSummary: z.string(), answerSnippet: z.string(), createdAt: timestamp,
+    steps: sequence, status: z.enum(["running", "completed"]),
+  })).exactOptional(),
 });
 
 const sharedChanges = [

@@ -54,7 +54,7 @@ export interface ProviderSessionRuntime {
     input: ProviderResumeThreadInput & { readonly keepThroughTurnId: ProviderTurnId },
   ) => Effect.Effect<void, ProviderSessionError>;
   readonly forkThread?: (
-    input: ProviderResumeThreadInput & { readonly targetThreadId: ThreadId },
+    input: ProviderResumeThreadInput & { readonly targetThreadId: ThreadId; readonly keepThroughTurnId?: ProviderTurnId },
   ) => Effect.Effect<ProviderThreadId, ProviderSessionError>;
   readonly unloadThread?: (
     input: ProviderResumeThreadInput,
