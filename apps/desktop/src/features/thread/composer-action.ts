@@ -7,7 +7,8 @@ export function composerAction(s: {
   preference: "steer" | "queue"; pausedQueue: boolean; interrupted: boolean; settled: boolean;
 }, inverted: boolean): ComposerPrimaryActionProps {
   const hasContent = !!s.prompt.trim() || !!s.hasAttachments;
-  if (s.stopping || s.runState === "queued" || s.cooldown) return { mode: "stop_cooldown", stopping: s.stopping || s.runState === "queued" };
+  if (s.runState === "queued" && !s.stopping) return { mode: "queued" };
+  if (s.stopping || s.cooldown) return { mode: "stop_cooldown", stopping: s.stopping };
   if (s.blocked || (s.editing && !hasContent)) return { mode: "blocked" };
   if (s.editing) return { mode: "edit_save" };
   if (s.runState) {

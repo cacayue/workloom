@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { useState } from "react";
 import { i18n } from "@/i18n/start";
-import { directoryBrowseResultSchema, projectsContract, threadsContract, type Project } from "@workloom/contracts";
+import { allowedRuntimeModes, directoryBrowseResultSchema, projectsContract, threadsContract, type Project, type RuntimeMode } from "@workloom/contracts";
 import { at, project as sampleProject, row as sampleThread, slot as sampleSlot } from "@/stories/workbench/story-data";
+import { ComposerContextStrip } from "@/features/thread/composer-context-strip";
 import { TiptapComposer } from "@/features/thread/tiptap-composer";
-import { ComposerWorktreePanel } from "@/features/thread/worktree-panel";
 import { AddProjectPalette } from "./add-project-palette";
 import type { AddProjectRequest } from "./add-project-palette-logic";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
@@ -48,6 +48,7 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
     if (scene === "emptyProject" || scene === "empty" || scene === "loading" || scene === "archive" || scene === "archived") return [];
     return scene === "collapsed" ? rows.slice(rows.findIndex(row => row.state === aggregate)) : rows;
   });
+  const [permission, setPermission] = useState<RuntimeMode>("auto");
   const [selectedSlot, setSelectedSlot] = useState<string | null>(slots[0]!.id);
   const [selected, setSelected] = useState<string | null>("idle");
   const [collapsed, setCollapsed] = useState(new Set(scene === "collapsed" ? [cafe.id] : []));
@@ -131,11 +132,33 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
     setProjects(current => current.map(p => p.id === settings ? { ...p, ...update } : p));
   }
   return <main className="min-h-dvh bg-canvas text-primary">
-    {scene === "composer" ? <div className="mx-auto max-w-2xl px-3 py-8">
-      <h2 className="mb-3 text-sm font-semibold">{cafe.name} <span className="font-normal text-muted">/ 新对话</span></h2>
-      <TiptapComposer projectName={cafe.name} fileState={{ status: "empty" }} />
-      <ComposerWorktreePanel project={cafe} slots={slots} selected={selectedSlot} onSelect={setSelectedSlot} />
-    </div> : <div className="h-dvh">
+    {scene === "composer" ? (() => {
+      const supportedModes: readonly RuntimeMode[] = ["read-only", "approval-required", "auto"];
+      const activeSlot = slots.find(slot => slot.id === selectedSlot);
+      const allowedModes = allowedRuntimeModes(supportedModes, activeSlot?.readonly ? "read-only" : undefined);
+      const effectiveMode: RuntimeMode = activeSlot?.readonly ? "read-only" : permission;
+      return <div className="mx-auto max-w-2xl px-3 py-8">
+        <h2 className="mb-3 text-sm font-semibold">{cafe.name} <span className="font-normal text-muted">/ 新对话</span></h2>
+        <TiptapComposer projectName={cafe.name} fileState={{ status: "empty" }} />
+        <ComposerContextStrip
+          project={cafe}
+          projects={projectList}
+          projectsRead
+          selectedProjectId={cafe.id}
+          slots={slots}
+          slotsLoading={false}
+          selectedSlotId={selectedSlot}
+          contextDisabled={false}
+          sending={false}
+          mode={effectiveMode}
+          supported={supportedModes}
+          allowed={allowedModes}
+          onProject={() => {}}
+          onSlot={setSelectedSlot}
+          onMode={setPermission}
+        />
+      </div>;
+    })() : <div className="h-dvh">
       <ProjectSidebar groups={projectList.filter(p => !filter || p.id === filter).map(project => ({
         project, rows: threads.filter(r => r.thread.projectId === project.id),
       }))} selected={selected} collapsed={collapsed} pinnedProjects={pinnedProjects} pinnedThreads={pinnedThreads}
