@@ -18,9 +18,11 @@ M1.5 已调整为两段推进：前期已完成对话流重构、目录导航与
 
 主工作区：MyAgent (milestone/m1.5) · dev：0184f01e
 
-计划：活动 1 · 归档 42
+计划：活动 3 · 归档 43
 
 - [#252](docs/plans/active/2026-12-09-issue-252-workspace-branch-management/PLAN.md) · in-progress / pending
+- [#255](docs/plans/active/2026-12-09-issue-255-settings-page-refactor/PLAN.md) · in-progress / pending
+- [#256](docs/plans/active/2026-12-09-issue-256-pre-m15-foundation-refactor/PLAN.md) · in-progress / pending-e2e
 
 ## M1.5: 对话流与工作区管理、设置重构及 Pi 多驱动内核
 
@@ -44,11 +46,11 @@ M1.5 已调整为两段推进：前期已完成对话流重构、目录导航与
 
 ### 前沿可开工（state:ready）
 
-暂无。
+- [#256](https://github.com/cacayue/workloom/issues/256) [Refactor][Foundation] Pre-M1.5 根基重构：交付与门禁真源、4A 实页取证闭环、Server 分层与 Desktop 状态收口
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：1
+Governance 开放事项：2
 
 ### 治理主题索引
 
@@ -67,6 +69,7 @@ Governance 开放事项：1
 
 > [!warning]
 > - 当前里程碑存在 4 项未拆票能力槽（m1.5-settings-page-refactor、m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
+> - 本地附加工作树 4 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 
