@@ -235,7 +235,7 @@ it("preserves busy input across restart and pauses a rejected head until the las
     expect(db.select().from(threadInputs).all().find(row => row.id === second)).toMatchObject({ prompt: "changed", position: 0 });
     for (const id of [first, second]) store.mutateInput(threadId, id, { kind: "cancel" }, undefined, at);
     expect(db.select().from(threads).get()).toMatchObject({ queueState: "active", queuePauseReason: null });
-    expect(() => store.mutateInput(threadId, second, { kind: "cancel" }, undefined, at)).toThrow("该输入已离开待发队列");
+    expect(() => store.mutateInput(threadId, second, { kind: "cancel" }, undefined, at)).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
   });
 });
 
@@ -266,10 +266,10 @@ it("claims a validated head once and records Stop and promotion atomically", asy
     store.mutateInput("t", promoted.receipt.inputId, { kind: "promote_to_steer" }, claimed.runId, at);
     store.finishSteer(promoted.receipt.inputId, true, at);
     for (const action of [{ kind: "edit" }, { kind: "cancel" }, { kind: "reorder", position: 0 }, { kind: "promote_to_steer" }] as const)
-      expect(() => store.mutateInput("t", promoted.receipt.inputId, action, claimed.runId, at)).toThrow("该输入已离开待发队列");
+      expect(() => store.mutateInput("t", promoted.receipt.inputId, action, claimed.runId, at)).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
     expect(createCancellationStore(db).request(target, at)).toBe(true);
     expect(db.select().from(threads).get()).toMatchObject({ queueState: "paused", queuePauseReason: "user_stop" });
-    expect(() => store.mutateInput("t", accepted.receipt.inputId, { kind: "promote_to_steer" }, claimed.runId, at)).toThrow("当前回合无法接收插话");
+    expect(() => store.mutateInput("t", accepted.receipt.inputId, { kind: "promote_to_steer" }, claimed.runId, at)).toThrow(expect.objectContaining({ code: "Runtime:SteerUnavailable" }));
     expect(db.select().from(threadInputs).all().find(row => row.id === accepted.receipt.inputId)).toMatchObject({
       status: "queued",
       targetRunId: null,
@@ -327,7 +327,7 @@ it("keeps steer position separate from queued inputs and pauses when thread bind
 
     // Explicit steer without an active steerable run fails loudly instead of silently queueing.
     expect(() => commands.accept({ ...base, command: { threadId: "t", scope: "local", prompt: "s2", commandId: "s2", deliveryMode: "steer" }, payloadFingerprint: "s2" }))
-      .toThrow("当前回合无法接收插话");
+      .toThrow(expect.objectContaining({ code: "Runtime:SteerUnavailable" }));
 
     // Finish active run, then change thread binding while queued1 is waiting.
     store.finishSteer(steer1.receipt.inputId, true, at);
