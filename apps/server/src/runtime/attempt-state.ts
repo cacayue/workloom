@@ -19,7 +19,7 @@ import type { RunExecutorOptions } from "./run-executor.ts";
 import type { ProviderSessionError } from "@workloom/provider-core";
 import { RunExecutorError } from "../shared/runtime-errors.ts";
 import * as Effect from "effect/Effect";
-import type { ExecutionFact } from "./runtime-ports.ts";
+import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 type RunExecutorErrorCode =
   | "Runtime:ProviderNotFound"

@@ -9,7 +9,7 @@ import {
 import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import type * as Cause from "effect/Cause";
-import type { CancelTarget } from "./runtime-ports.ts";
+import type { CancelTarget } from "../shared/ports/runtime-stores.ts";
 import * as Exit from "effect/Exit";
 
 export type AttemptOwner = Pick<AcquireInput, "runId" | "attemptId">;

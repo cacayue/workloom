@@ -1,7 +1,7 @@
 import { themeStorageKey } from "@/stores/theme-key";
 import { defaultServerSettings, settingsContract, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
   type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
-import { useThreadStore } from "@/features/thread/thread-store";
+import { threadViews } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
 import { approval, at, binding, busy, context, earlier, project, provider, question, row, slot, storyReply, storyRunError } from "./story-data";
@@ -40,8 +40,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   if (window.workbenchFixture) return; // Storybook runs beforeEach again on toolbar changes.
   const originalFetch = window.fetch;
   const nativeSource = window.EventSource;
-  const previousViews = useThreadStore.getState();
-  useThreadStore.setState({ views: new Map() });
+  const previousViews = threadViews.getQueriesData({});
+  threadViews.clear();
   const ui = useUiStore.getState();
   const storageKeys = ["workloom:draft-sessions:v1", "workloom:thread-visited:v1", "workloom:pinned-threads:v1", themeStorageKey];
   const backupKey = "workloom-story:" + id;
@@ -273,7 +273,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     delete window.workbenchFixture;
     window.fetch = originalFetch; window.EventSource = nativeSource;
     useUiStore.setState(ui);
-    useThreadStore.setState(previousViews);
+    threadViews.clear();
+    for (const [key, view] of previousViews) threadViews.setQueryData(key, view);
     useDraftStore.setState(useDraftStore.getInitialState(), true);
     storageKeys.forEach((key, i) => { const value = storage[i]; if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
     void useDraftStore.persist.rehydrate();

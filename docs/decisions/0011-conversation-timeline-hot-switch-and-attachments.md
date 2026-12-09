@@ -20,7 +20,7 @@
 
 3. **附件两阶段上传通道与运行中默认 Steer 边界（Amends ADR 0009 / ADR 0010，供 M1.4 实施）**
    - 遵循 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 异构通道分流原则：图片与大文本/文件附件不以 base64 内嵌进 JSON 命令体，而是先经独立 HTTP 二进制上传端点写入托管临时/会话资产区并返回 `attachmentId` 与内容摘要，再由 oRPC `launch`/`send` 仅携带 `attachments[]` 引用并将其摘要纳入幂等载荷指纹。
-   - 运行中发送以 **Steer** 为默认语义，并在 [send-eligibility.ts](../../apps/server/src/runtime/send-eligibility.ts) 固化三条边界规则：
+   - 运行中发送以 **Steer** 为默认语义，并在 [send-eligibility.ts](../../packages/contracts/src/runtime/send-eligibility.ts) 固化三条边界规则：
      1. 存在 `needsReconciliation` 或未决 `pendingRequests` 时始终具有最高阻塞优先级，必须先人工解除或响应请求； 按[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)，`needsReconciliation` 硬锁与人工解除已全链路废除；未决 `pendingRequests` 与常规并发守卫继续有效。
      2. 仅在活跃运行且目标 Provider 声明 `supportsSteer: true`、且消息非会话控制命令（如 `/clear`、`/compact`）时，`Enter` 默认走 `Steer`，`Cmd/Ctrl+Enter` 强制入 `Queue`；
      3. 不支持 `Steer` 的 Provider 或 `/clear`、`/compact` 等控制命令自动回落入 `Queue` 并向用户明示队列状态。

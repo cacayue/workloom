@@ -12,6 +12,7 @@ function archivedPlan(text: string, issue: string, prs: string[]) {
   const eol = text.startsWith('---\r\n') ? '\r\n' : '\n'
   const fields = match[1]!.split(eol)
   if (!fields.some(line => line.trimEnd() === 'issue: '+issue)) throw Error('计划 frontmatter 的 issue 与目录不符')
+  if (!fields.some(line => /^verify_status: (?:pending-e2e|verified(?:-[a-z0-9-]+)?)\s*$/.test(line))) throw Error('归档需要非 pending 的有效 verify_status')
   const updates: Record<string, string> = {code_status:'merged', status:'archived', updated_at:new Date().toISOString().slice(0,10)}
   if (prs.length) {
     const old = fields.find(line => line.startsWith('prs:'))
@@ -36,19 +37,20 @@ function archivedIndex(text: string, folder: string) {
     const end = lines.findIndex((line: string,i: number) => i > at && line.startsWith('## '))
     return [at+1, end < 0 ? lines.length : end]
   }
-  const active = '(active/'+folder+'/PLAN.md)'
-  const archive = '(archive/'+folder+'/PLAN.md)'
-  const [start,end] = section('当前计划')
-  const i = lines.findIndex((line: string,j: number) => j >= start && j < end && line.startsWith('- [') && line.endsWith(']'+active))
-  if (i < 0) throw Error('当前计划索引缺少 '+active)
-  const [entry] = lines.splice(i,1)
-  if (lines[i-1] === '' && lines[i] === '') lines.splice(i,1)
-  const [from,to] = section('已归档计划')
-  const entries = lines.slice(from,to)
-  if (!entries.some((line) => line.startsWith('- [') && line.endsWith(']'+archive))) {
-    const first = entries.findIndex((line) => line.startsWith('- '))
-    const insert = first < 0 ? to - Number(lines[to-1] === '') : from+first
-    lines.splice(insert,0,entry!.slice(0,-active.length)+archive)
+  const base = resolve(root,'docs/plans')
+  const paths = globSync('{active,archive}/*/PLAN.md', {cwd:base})
+  for (const [area,title] of [['active','当前计划'],['archive','已归档计划']] as const) {
+    const entries = paths.sort().map(path => {
+      const dest = path === 'active/'+folder+'/PLAN.md' ? 'archive/'+folder+'/PLAN.md' : path
+      if (!dest.startsWith(area+'/')) return ''
+      const body = readFileSync(resolve(base,path),'utf8')
+      const issue = body.match(/^issue: (\d+)\s*$/m)?.[1]
+      const heading = body.match(/^# (.+)$/m)?.[1]
+      if (!issue || !heading) throw Error('计划缺少 issue 或标题：'+path)
+      return '- [#'+issue+' '+heading+']('+dest+')'
+    }).filter(Boolean)
+    const [from,to] = section(title)
+    lines.splice(from,to-from,'',...entries.reverse(),...(entries.length ? [''] : []))
   }
   return lines.join(eol)
 }

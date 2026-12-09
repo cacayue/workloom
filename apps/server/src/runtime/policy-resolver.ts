@@ -1,5 +1,5 @@
 import { THREAD_RUNTIME_MODE, isRuntimeModeAbove, type FirstExecutionContext, type RuntimeMode, type RequestedPolicy } from "@workloom/contracts";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 
 interface PolicyInput {
   requestedMode?: RuntimeMode | undefined;

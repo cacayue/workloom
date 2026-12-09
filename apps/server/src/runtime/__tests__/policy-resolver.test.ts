@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { buildRuntimeInfoBlock, normalizeToolCall, selectionReasoningEffort } from "@workloom/provider-core";
 import { resolveExecutionPolicy } from "../policy-resolver.ts";
-import { RuntimeError } from "../runtime-errors.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 
 describe("PolicyResolver, RuntimeInfo, and ToolNormalizer", () => {
   const codexModes = ["read-only", "approval-required", "auto", "full-access"] as const;

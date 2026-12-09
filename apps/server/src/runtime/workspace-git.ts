@@ -3,10 +3,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { providerPaths } from "../providers/provider-host.ts";
 import type { ServerSettings } from "@workloom/contracts";
 import { basename, join } from "node:path";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 import { mkdir, realpath, lstat } from "node:fs/promises";
 import { promisify } from "node:util";
-import type { WorkspaceStore } from "./runtime-ports.ts";
+import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import type { GitWorktreeState, Project, RuntimeMode } from "@workloom/contracts";
 
 const exec = promisify(execFile);

@@ -8,7 +8,7 @@
 
 适用于一眼看不出根因的 Bug、偶现问题、性能回退：
 
-1. **诊断循环（先找可观察复现再提假设）** → [mattpocock::diagnosing-bugs](../../quality-and-rigor/diagnosing-bugs/SKILL.md)
+1. **诊断循环（先找可观察复现再提假设）** → 从可观察的复现开始
    - 优先复用已有检查、入口或回放，沿调用链追到负责该行为的层，不在调用方加兜底。连续三次修复失败就停手，重新检查这项职责是否放错了层。
    - 若候选修法在“叠 fallback 兜底”与“删旧路径”间摇摆，或触及持久化边界，先运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard` 分级裁决。
    - 若多因素互相牵制、反复修不好，可先用 [qiushi::contradiction-analysis](../../thinking-and-planning/contradiction-analysis/SKILL.md) 抓主要矛盾。
@@ -44,7 +44,7 @@
 | 证据指向 | 建议改哪里 |
 | --- | --- |
 | 漏路由或选错入口 | 修正已有导引入口或链接。 |
-| 可机械判定的错误 | 优先查已有架构约束、类型、Lint 或脚本，再建议补最靠近根因的一层。参考 [pstack::correct](../../quality-and-rigor/correct/SKILL.md) 的顺序；完整流程仅由用户调用 `/correct`。 |
+| 可机械判定的错误 | 优先查已有架构约束、类型、Lint 或脚本，再建议补最靠近根因的一层。参考 现有治理规范 的顺序；完整流程仅由用户调用 `/correct`。 |
 | 编码前可纠正的错误先验 | 更新 [Workloom 指引卡](../../workloom/guidance/)，运行 `node scripts/workloom-guidance.mts validate`。 |
 | 可复用经验 | 产品或工程经验进 [docs/lessons/](../../../../docs/lessons/README.md)，Agent 工具经验进 [.agents/notes/](../../../notes/README.md)。 |
 | 已批准的重大长期取舍 | 进 [docs/decisions/](../../../../docs/decisions/README.md)。修订标明 `amends` / `supersedes` 及原条款。 |

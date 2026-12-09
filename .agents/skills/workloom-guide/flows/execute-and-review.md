@@ -45,7 +45,7 @@
 1. **双轴审查（Standards + Spec）** → [mattpocock::code-review](../../quality-and-rigor/code-review/SKILL.md)（按固定基线、PR 或当前 WIP diff 审查）。仅在获派发授权时使用独立子 Agent；否则由当前会话分别给出 Standards 与 Spec 结论，标明是同一会话核验。
 2. **按模块/领域只读审查**（不依赖非空 diff，沿职责、契约与真实消费者排查）→ [workloom-review](../../workloom/workloom-review/SKILL.md)
 3. **真实进度与证据核对** → [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)（以代码与运行证据为准，缺项保持未完成）
-4. **高风险改动对抗挑战**（可选；需派发授权）→ [pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
+4. **高风险改动对抗挑战**（可选；需派发授权）→ 按授权审查
 
 ## 3.5 提交、回写与收尾（逐项遵守授权）
 

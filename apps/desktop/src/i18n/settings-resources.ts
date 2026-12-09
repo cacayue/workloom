@@ -1,5 +1,13 @@
 export const settingsResources = {
   "zh-Hans": {
+    "title": "工作台设置",
+    "language": "界面语言",
+    "currentLanguage": "当前语言：{{language}}",
+    "description": "外观、本机 Host 与键盘快捷键。",
+    "theme": "外观主题",
+    "shortcuts": "快捷键",
+    "close": "关闭",
+    "closeDialog": "关闭弹窗",
     "automaticModel": "自动选择",
     "inheritGlobal": "继承全局",
     "providerModel": "提供方默认模型与推理强度",
@@ -139,6 +147,14 @@ export const settingsResources = {
     "diagnosticConfirmReset": "确认覆盖重置"
   },
   "en": {
+    "title": "Workbench settings",
+    "language": "Interface language",
+    "currentLanguage": "Current language: {{language}}",
+    "description": "Appearance, local Host, and keyboard shortcuts.",
+    "theme": "Theme",
+    "shortcuts": "Keyboard shortcuts",
+    "close": "Close",
+    "closeDialog": "Close dialog",
     "automaticModel": "Automatic",
     "inheritGlobal": "Inherit global",
     "providerModel": "Provider model and reasoning",

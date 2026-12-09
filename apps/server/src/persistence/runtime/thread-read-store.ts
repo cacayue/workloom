@@ -1,7 +1,7 @@
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { threadChangeSchema, type Run, type ThreadChange, type ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
-import type { ThreadReadStore } from "../../runtime/runtime-ports.ts";
+import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";

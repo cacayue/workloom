@@ -8,7 +8,7 @@
 - **查本仓实现与分层落点** → [pstack::how](../../architecture-and-engineering/how/SKILL.md)
 - 查历史决策理由，提示 [pstack::why](../../architecture-and-engineering/why/SKILL.md)；审视现有边界，提示 [mattpocock::improve-codebase-architecture](../../architecture-and-engineering/improve-codebase-architecture/SKILL.md) 做只读体检。
 - **证据薄弱、避免凭印象拍脑袋** → [qiushi::investigation-first](../../thinking-and-planning/investigation-first/SKILL.md)
-- **查外部一手文档 / API** → [mattpocock::research](../../thinking-and-planning/research/SKILL.md)（查外部仓库先遵守 `Reference/AGENTS.md`）
+- **查外部一手文档 / API** → 核对一手资料（查外部仓库先遵守 `Reference/AGENTS.md`）
 - **追踪 `Reference/` 源码链路并落档** → [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md)
 
 **多 Agent / 多 CLI 并行分析判断（自动评估、授权后派发）**：
@@ -44,7 +44,7 @@
 ### 1.4 填充细节与定稿挑刺
 获建单与落盘授权后，绑定 Issue → `pnpm delivery start` → 按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)进入工作树，再写 ADR 或任务工作包（`PLAN.md` 及按需伴随文档）。
 - 写 ADR 前查活跃 worktree 与未合入分支，避免撞号；修订旧 ADR 时补双向反链。按需运行 `pnpm guidance retrieve truth-sync-and-adr-hygiene`，同步核对 `docs/product/glossary.md` 与受影响架构正文。
-- **收敛讨论为结构化方案**：[mattpocock::to-spec](../../thinking-and-planning/to-spec/SKILL.md)
+- **收敛讨论为结构化方案**：按本仓计划模板整理
   - 跨会话的大需求若路线仍不明，先收敛下方的[阻塞决策清单与跨会话探索（Wayfinder）](#阻塞决策清单与跨会话探索wayfinder)，暂不定规格。
   - 讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 在 `docs/plans/active/YYYY-MM-DD-issue-N-<topic>/` 落盘，直接从模板复制起稿：
     - `PLAN.md`（必选，[模板](../../../../docs/plans/_templates/PLAN.md)）：目标、执行切片、验证与验收；
@@ -52,7 +52,7 @@
     - `design.md`（按需，[模板](../../../../docs/plans/_templates/design.md)）：架构边界、接口契约、数据流与状态机；
     - `analysis.md`（按需，[模板](../../../../docs/plans/_templates/analysis.md)）：现状摸底、原理分析与代码解析。
     - 外部源码导读归 `Reference/catalog/`；拍板后提炼回正式架构/ADR 正文，合入后整包归档至 `docs/plans/archive/`。
-- **高风险或有争议方案对抗挑刺**（可选；需派发授权）：[pstack::interrogate](../../quality-and-rigor/interrogate/SKILL.md)
+- **高风险或有争议方案对抗挑刺**（可选；需派发授权）：按授权审查
 
 ### 前端新功能：从 Plan 交给 UI
 
@@ -62,17 +62,17 @@
 
 ### 阻塞决策清单与跨会话探索（Wayfinder）
 
-跨会话的大需求若路线未明，按规模二选一，路线明确后才进入 `to-spec` 或 `to-tickets`，不把猜测写成依赖边：
+跨会话的大需求若路线未明，按规模二选一，路线明确后才整理方案或拆票，不把猜测写成依赖边：
 
 - **轻量清单（默认）**：先列出会改变后续方向的未决问题，每次解决一个；默认在对话交付清单，获写入授权后再更新对应任务工作包（如 `PLAN.md` / `options.md`）。
-- **跨会话决策地图**：用户要推进设计、预计一次会话谈不完，且前一个未决问题的答案会改变后续选择时，Guide 直接选用 [mattpocock::wayfinder](../../thinking-and-planning/wayfinder/SKILL.md)，无需用户再次点名。先读技能原文和 [Workloom 适配](../../thinking-and-planning/mattpocock-adapter.md#wayfinding-与-prototype-适配)，在对话中确认目标、梳理依赖、给出地图草案。用户只是问路时只推荐，不开图。写文件、建单、认领、回写、关单或派发仍须相应授权；地图清空后转回 `to-spec` → `to-tickets`。
+- **跨会话决策地图**：用户要推进设计、预计一次会话谈不完，且前一个未决问题的答案会改变后续选择时，Guide 直接选用 [mattpocock::wayfinder](../../thinking-and-planning/wayfinder/SKILL.md)，无需用户再次点名。先读技能原文和 [Workloom 适配](../../thinking-and-planning/mattpocock-adapter.md#wayfinding-与-prototype-适配)，在对话中确认目标、梳理依赖、给出地图草案。用户只是问路时只推荐，不开图。写文件、建单、认领、回写、关单或派发仍须相应授权；地图清空后再整理方案、按授权拆票。
 
 ### 2.1 垂直切片拆票与依赖边
 
 常规垂直切片优先独立建 Issue，挂体验 Milestone、对应的 `track:foundation` 或 `track:flow` 及 `close_policy`。不把 Story 堆进长期计划；仅宽重构、复杂迁移或跨面治理建短命 `PLAN.md`。
 
 突发扩展按影响分流：A · 阻塞 Bug 获授权即开同里程碑小单；B · 独立基建或重构开 `track:foundation` Task，按授权合完即关；C · 非阻塞延伸项入 [TODOS.md](../../../../TODOS.md)，不扩容老单。仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync`。
-- **主流程**：[mattpocock::to-tickets](../../thinking-and-planning/to-tickets/SKILL.md)（拆为可独立验收的垂直切片，显式声明阻塞依赖）
+- **主流程**：Issue 驱动交付（拆为可独立验收的垂直切片，显式声明阻塞依赖）
 - **Workloom 门禁**：
   - 默认**先在对话呈现拆分建议**；
   - 取得建单授权后，经 [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md) 与 [gh](../../delivery-operations/gh/SKILL.md) 建单/挂父子关系；

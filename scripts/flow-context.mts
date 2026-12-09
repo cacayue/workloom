@@ -203,19 +203,27 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false, ba
     .split('\n') as [string, string, string]
   cwd = root
   const branch = git('branch', '--show-current').trimEnd() || null
-  const statusArgs = base !== undefined
-    ? ['diff', '--name-status', '-z', '--end-of-options', base + '..HEAD', '--']
-    : stagedOnly
-      ? ['diff', '--cached', '--name-status', '-z']
-      : ['status', '--porcelain=v1', '-z', '-uall']
-  const { files, topologyChanged } = parseGitRecords(git(...statusArgs).split('\0'), stagedOnly || base !== undefined)
+  let target = base
+  if (!stagedOnly && !target && classifyBranch(branch).role === 'slice') {
+    target = git('worktree', 'list', '--porcelain').split('\n\n')[0]?.match(/^branch refs\/heads\/(milestone\/[^\n]+)$/m)?.[1]
+    if (!target) throw Error('无法确定切片目标里程碑，请指定 --base')
+  }
+  const baseline = !stagedOnly && target ? git('merge-base', '--', target, 'HEAD').trim() : null
+  const local = stagedOnly
+    ? parseGitRecords(git('diff', '--cached', '--name-status', '-z').split('\0'), true)
+    : parseGitRecords(git('status', '--porcelain=v1', '-z', '-uall').split('\0'), false)
+  const committed = baseline
+    ? parseGitRecords(git('diff', '--name-status', '-z', baseline, 'HEAD', '--').split('\0'), true)
+    : { files: [], topologyChanged: false }
+  const files = [...new Set([...local.files, ...committed.files])].sort()
+  const topologyChanged = local.topologyChanged || committed.topologyChanged
   const packages = loadWorkspacePackages(root)
   const directPackages = packages.filter(p => files.some(f => f.startsWith(p.dir + '/')))
   const fullTypecheck = files.some(f => FULL_TYPECHECK_FILES.has(f))
   const cascadePackages = resolveCascadePackages(packages, directPackages, fullTypecheck)
   const existingFiles = files.filter(f => existsSync(resolve(root, f)))
   return {
-    schemaVersion: 1,
+    schemaVersion: 1, baseline, target,
     branch,
     isWorktree: dir !== common,
     worktreeName: basename(root),

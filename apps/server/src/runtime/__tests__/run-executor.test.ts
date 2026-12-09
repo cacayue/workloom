@@ -2,15 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import type {
   Attempt,
   AttemptId,
-  ErrorInfo,
-  IsoDateTime,
+  FirstExecutionContext,
   ModelSelection,
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
-  RunId,
-  ThreadId,
 } from "@workloom/contracts";
 import {
   ProviderSessionError,
@@ -30,7 +27,13 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { LiveStreamHub } from "../live-stream-hub.ts";
 import { makeRunExecutor, RunExecutorError } from "../run-executor.ts";
-import type { RuntimeExecutionStore } from "../runtime-ports.ts";
+import { eq } from "drizzle-orm";
+import { fileURLToPath } from "node:url";
+import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
+import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
+import { createCancellationStore } from "../../persistence/runtime/cancellation-store.ts";
+import { rowToAttempt } from "../../persistence/runtime/attempt-row.ts";
+import { attempts, runs, threadInputs, threads, threadProviderBindings } from "../../persistence/runtime/schema.ts";
 import { makeProviderSessionManager } from "../session-manager.ts";
 
 const TEST_INSTANCE_ID: ProviderInstanceId = "codex";
@@ -44,21 +47,6 @@ const TEST_POLICY: ProviderRuntimePolicy = {
   interactionMode: "default",
   cwd: "/tmp/workloom-test",
 };
-
-interface MemoryStoreState {
-  readonly attempts: Map<AttemptId, Attempt>;
-  readonly runStates: Map<
-    RunId,
-    { readonly status: string; readonly startedAt?: IsoDateTime; readonly error?: ErrorInfo }
-  >;
-  readonly threadBindings: Map<ThreadId, ProviderThreadId>;
-  readonly events: Array<{
-    readonly threadId: ThreadId;
-    readonly runId?: RunId;
-    readonly attemptId?: AttemptId;
-    readonly event: ProviderSessionEvent;
-  }>;
-}
 
 function isSettledAttempt(attempt: Attempt | undefined): attempt is Attempt {
   return (
@@ -114,137 +102,48 @@ function makeLeaseReleaseTracker() {
   return { createSessionManager, awaitLeaseRelease };
 }
 
-function makeMemoryStore(): {
-  readonly store: RuntimeExecutionStore;
-  readonly onSessionEvent: (input: {
-    readonly threadId: ThreadId;
-    readonly runId?: RunId;
-    readonly attemptId?: AttemptId;
-    readonly event: ProviderSessionEvent;
-  }) => Effect.Effect<void>;
-  readonly awaitAttemptSettled: (attemptId: AttemptId) => Effect.Effect<Attempt>;
-  readonly state: MemoryStoreState;
-} {
-  const state: MemoryStoreState = {
-    attempts: new Map(),
-    runStates: new Map(),
-    threadBindings: new Map(),
-    events: [],
-  };
-  const settledWaiters = new Map<AttemptId, Deferred.Deferred<Attempt>>();
-
-  const notifyIfSettled = (attemptId: AttemptId, attempt: Attempt) => {
-    if (!isSettledAttempt(attempt)) {
-      return;
-    }
-    const waiter = settledWaiters.get(attemptId);
-    if (waiter) {
-      Effect.runSync(Deferred.succeed(waiter, attempt));
-      settledWaiters.delete(attemptId);
-    }
-  };
-
-  const isTerminalRun = (status: string | undefined) =>
-    status === "succeeded" || status === "failed" || status === "cancelled";
-
-  const store: RuntimeExecutionStore = {
-    claimNext: () => null,
-    failPreparation: ({ runId, error }) => {
-      state.runStates.set(runId, { status: "failed", error });
-    },
-    recordIntent: ({ threadId, attempt }) => {
-      state.threadBindings.set(threadId, attempt.providerThreadId);
-      state.attempts.set(attempt.id, attempt);
-      return true;
-    },
-    recordFact: ({ runId, attemptId, at, fact }) => {
-      const existing = state.attempts.get(attemptId);
-      if (
-        !existing ||
-        existing.runId !== runId ||
-        existing.dispatch.kind !== "possiblyDelivered" ||
-        existing.native.kind === "terminal"
-      ) {
-        return;
-      }
-
-      const existingRun = state.runStates.get(runId);
-      const existingStartedAt =
-        existing.native.kind === "identified" ? existing.native.startedAt : null;
-
-      if (fact.kind === "identified" || fact.kind === "terminal") {
-        const nextNative = {
-          ...fact,
-          startedAt: existingStartedAt ?? fact.startedAt,
-        };
-        const updated: Attempt = { ...existing, native: nextNative };
-        state.attempts.set(attemptId, updated);
-        if (!isTerminalRun(existingRun?.status)) {
-          const nextStatus =
-            fact.kind === "identified"
-              ? "running"
-              : fact.outcome === "completed"
-                ? "succeeded"
-                : fact.outcome === "failed"
-                  ? "failed"
-                  : "cancelled";
-          const startedAt =
-            existingRun?.startedAt ?? nextNative.startedAt ?? (nextStatus === "running" ? at : undefined);
-          state.runStates.set(runId, {
-            status: nextStatus,
-            ...(startedAt !== undefined ? { startedAt } : {}),
-            ...(fact.kind === "terminal" && fact.error !== undefined ? { error: fact.error } : {}),
-          });
-        }
-        notifyIfSettled(attemptId, updated);
-        return;
-      }
-
-      const updated: Attempt = { ...existing, dispatch: fact };
-      state.attempts.set(attemptId, updated);
-      if (!isTerminalRun(existingRun?.status)) {
-        const error: ErrorInfo =
-          fact.kind === "possiblyDelivered"
-            ? { code: fact.loss.reason, message: "Provider 回合结果待核对" }
-            : fact.error;
-        state.runStates.set(runId, {
-          status: "failed",
-          ...(existingRun?.startedAt !== undefined ? { startedAt: existingRun.startedAt } : {}),
-          error,
-        });
-      }
-      notifyIfSettled(attemptId, updated);
-    },
-    recoverPreviousProcess: () => {},
-    shutdownActiveRuns: () => {},
-  };
-
-  const onSessionEvent = (eventInput: {
-    readonly threadId: ThreadId;
-    readonly runId?: RunId;
-    readonly attemptId?: AttemptId;
-    readonly event: ProviderSessionEvent;
-  }) =>
-    Effect.sync(() => {
-      state.events.push(eventInput);
-    });
-
-  const awaitAttemptSettled = (attemptId: AttemptId): Effect.Effect<Attempt> =>
-    Effect.gen(function* () {
-      const existing = state.attempts.get(attemptId);
-      if (isSettledAttempt(existing)) {
-        return existing;
-      }
-      let waiter = settledWaiters.get(attemptId);
-      if (!waiter) {
-        waiter = yield* Deferred.make<Attempt>();
-        settledWaiters.set(attemptId, waiter);
-      }
+const makeStore = Effect.gen(function* () {
+  const db = yield* openSqliteDatabaseScoped({
+    dbPath: ":memory:",
+    migrationsFolder: fileURLToPath(new URL("../../../drizzle/", import.meta.url)),
+  });
+  const store = createRuntimeExecutionStore(db);
+  const at = "2026-11-26T00:00:00.000Z";
+  function claim(threadId: string, runId: string, prompt: string, selection = TEST_SELECTION) {
+    const firstContext: FirstExecutionContext = { projectId: null, worktreeId: null, checkout: null, selection, policy: TEST_POLICY };
+    db.insert(threads).values({ id: threadId, title: threadId, createdAt: at, updatedAt: at }).onConflictDoNothing().run();
+    db.insert(threadInputs).values({ id: runId, threadId, sourceKind: "user", deliveryMode: "auto", status: "queued",
+      createdAt: at, updatedAt: at, position: 0, prompt, attachmentsJson: [] }).run();
+    db.insert(runs).values({ id: runId, inputId: runId, threadId, status: "queued", firstContextJson: firstContext, createdAt: at }).run();
+    const claimed = store.claimNext(at);
+    if (claimed?.runId !== runId) throw new Error("Expected queued run to be claimed");
+    return claimed;
+  }
+  function attempt(id: string) {
+    const row = db.select().from(attempts).where(eq(attempts.id, id)).get();
+    return row && rowToAttempt(row);
+  }
+  const waiters = new Map<string, Deferred.Deferred<Attempt>>();
+  const recordFact = store.recordFact;
+  const observedStore = { ...store, recordFact(input: Parameters<typeof recordFact>[0]) {
+    recordFact(input);
+    const waiter = waiters.get(input.attemptId);
+    const current = attempt(input.attemptId);
+    if (waiter && isSettledAttempt(current)) Effect.runSync(Deferred.succeed(waiter, current));
+  }};
+  function awaitAttemptSettled(id: string) {
+    return Effect.gen(function* () {
+      const current = attempt(id);
+      if (isSettledAttempt(current)) return current;
+      const waiter = yield* Deferred.make<Attempt>();
+      waiters.set(id, waiter);
       return yield* Deferred.await(waiter);
     });
-
-  return { store, onSessionEvent, awaitAttemptSettled, state };
-}
+  }
+  return { store: observedStore, claim, attempt, awaitAttemptSettled, cancellation: createCancellationStore(db),
+    run: (id: string) => db.select().from(runs).where(eq(runs.id, id)).get(),
+    binding: (id: string) => db.select().from(threadProviderBindings).where(eq(threadProviderBindings.threadId, id)).get()?.providerThreadId };
+});
 
 interface FakeSessionHarness {
   readonly adapter: ProviderAdapter;
@@ -365,8 +264,9 @@ describe("RunExecutor", () => {
           prompts.push(input.prompt);
         }),
       });
-      const executor = makeRunExecutor({ store: makeMemoryStore().store, resolveAdapter: () => Effect.succeed(harness.adapter) });
-      yield* executor.dispatch({ threadId: "t", runId: "r", prompt: "start", selection: TEST_SELECTION, policy: TEST_POLICY });
+      const { store, claim } = yield* makeStore;
+      const executor = makeRunExecutor({ store, resolveAdapter: () => Effect.succeed(harness.adapter) });
+      yield* executor.dispatchClaimed(claim("t", "r", "start"));
       expect(executor.steerTarget("t", "different")).toBeUndefined();
       expect(executor.steerTarget("t", TEST_INSTANCE_ID)).toBe("r");
       yield* Effect.promise(() => executor.steer("r", "adjust"));
@@ -375,38 +275,32 @@ describe("RunExecutor", () => {
       const controller = new AbortController();
       const pendingSteer = executor.steer("r", "hang", controller.signal);
       controller.abort();
-      yield* Effect.promise(() => expect(pendingSteer).rejects.toThrow("当前回合无法接收插话"));
+      yield* Effect.promise(() => expect(pendingSteer).rejects.toMatchObject({ code: "Runtime:SteerUnavailable" }));
       yield* executor.closeAll;
     }));
   it.effect("completes a run, releases the lease, and reuses the native session for the next run", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, onSessionEvent, awaitAttemptSettled, state } = makeMemoryStore();
+      const { store, claim, awaitAttemptSettled, attempt, run, binding } = yield* makeStore;
       const { createSessionManager, awaitLeaseRelease } = makeLeaseReleaseTracker();
+      const attemptIds = ["att-1", "att-2"];
       const executor = makeRunExecutor({
+        makeAttemptId: () => attemptIds.shift()!,
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
-        onSessionEvent,
         createSessionManager,
         now: () => "2026-11-26T00:00:00.000Z",
       });
 
-      const first = yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-1",
-        attemptId: "att-1",
-        prompt: "hello",
-        selection: TEST_SELECTION,
-        policy: TEST_POLICY,
-      });
+      const first = yield* executor.dispatchClaimed(claim("thread-1", "run-1", "hello"));
 
       expect(first.providerThreadId).toBe(harness.providerThreadId);
-      expect(state.attempts.get("att-1")?.native).toStrictEqual({
+      expect(attempt("att-1")?.native).toStrictEqual({
         kind: "identified",
         turnId: first.providerTurnId,
         startedAt: null,
       });
-      expect(state.runStates.get("run-1")?.status).toBe("running");
+      expect(run("run-1")?.status).toBe("running");
 
       yield* harness.emit({
         type: "turn.terminal",
@@ -428,20 +322,10 @@ describe("RunExecutor", () => {
         outcome: "completed",
         endedAt: null,
       });
-      expect(state.runStates.get("run-1")?.status).toBe("succeeded");
+      expect(run("run-1")?.status).toBe("succeeded");
 
-      const boundProviderThreadId = state.threadBindings.get("thread-1");
-      const second = yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-2",
-        attemptId: "att-2",
-        prompt: "follow-up",
-        selection: TEST_SELECTION,
-        policy: TEST_POLICY,
-        ...(boundProviderThreadId !== undefined
-          ? { providerThreadId: boundProviderThreadId }
-          : {}),
-      });
+      const boundProviderThreadId = binding("thread-1");
+      const second = yield* executor.dispatchClaimed(claim("thread-1", "run-2", "follow-up"), boundProviderThreadId);
 
       expect(second.providerThreadId).toBe(harness.providerThreadId);
       expect(second.providerTurnId).not.toBe(first.providerTurnId);
@@ -483,22 +367,16 @@ describe("RunExecutor", () => {
             return turnId;
           }),
       });
-      const { store, awaitAttemptSettled, state } = makeMemoryStore();
+      const { store, claim, awaitAttemptSettled, attempt, run } = yield* makeStore;
       const executor = makeRunExecutor({
+        makeAttemptId: () => "att-fast",
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
         now: () => "2026-11-26T00:00:00.000Z",
       });
 
       const dispatchFiber = yield* Effect.forkChild(
-        executor.dispatch({
-          threadId: "thread-1",
-          runId: "run-fast",
-          attemptId: "att-fast",
-          prompt: "fast",
-          selection: TEST_SELECTION,
-          policy: TEST_POLICY,
-        }),
+        executor.dispatchClaimed(claim("thread-1", "run-fast", "fast")),
       );
 
       yield* Effect.yieldNow;
@@ -512,22 +390,27 @@ describe("RunExecutor", () => {
         turnId: "pturn-fast",
         outcome: "completed",
       });
-      expect(state.attempts.get("att-fast")?.native).toMatchObject({
+      expect(attempt("att-fast")?.native).toMatchObject({
         kind: "terminal",
         turnId: "pturn-fast",
         outcome: "completed",
       });
-      expect(state.runStates.get("run-fast")?.status).toBe("succeeded");
+      expect(run("run-fast")?.status).toBe("succeeded");
 
       yield* executor.closeAll;
     }),
   );
 
-  it.effect("keeps Run queued on SESSION_BUSY and marks prepare failure on missing provider", () =>
+  it.effect("fails a claimed run on SESSION_BUSY and marks prepare failure on missing provider", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, state } = makeMemoryStore();
+      const { store, claim, run, attempt } = yield* makeStore;
+      const attemptIds = ["att-b", "att-missing"];
       const executor = makeRunExecutor({
+        makeAttemptId: () => attemptIds.shift()!,
+        createSessionManager: options => ({ ...makeProviderSessionManager(options),
+          acquireForAttempt: () => Effect.fail(new ProviderSessionError({ code: "SESSION_BUSY", message: "busy" })),
+        }),
         resolveAdapter: (instanceId) =>
           instanceId === TEST_INSTANCE_ID
             ? Effect.succeed(harness.adapter)
@@ -540,41 +423,19 @@ describe("RunExecutor", () => {
         store,
       });
 
-      yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-a",
-        attemptId: "att-a",
-        prompt: "first",
-        selection: TEST_SELECTION,
-        policy: TEST_POLICY,
-      });
-
       const busyExit = yield* Effect.exit(
-        executor.dispatch({
-          threadId: "thread-1",
-          runId: "run-b",
-          attemptId: "att-b",
-          prompt: "concurrent",
-          selection: TEST_SELECTION,
-          policy: TEST_POLICY,
-        }),
+        executor.dispatchClaimed(claim("thread-1", "run-b", "concurrent")),
       );
       expect(Exit.isFailure(busyExit)).toBe(true);
-      expect(state.runStates.get("run-b")).toBeUndefined();
-      expect(state.attempts.get("att-b")).toBeUndefined();
+      expect(run("run-b")).toMatchObject({ status: "failed", errorCode: "Runtime:SessionBusy" });
+      expect(attempt("att-b")).toBeUndefined();
 
       const missingExit = yield* Effect.exit(
-        executor.dispatch({
-          threadId: "thread-2",
-          runId: "run-missing",
-          prompt: "missing provider",
-          selection: { instanceId: "unknown", model: "x", options: [] },
-          policy: TEST_POLICY,
-        }),
+        executor.dispatchClaimed(claim("thread-2", "run-missing", "missing provider", { instanceId: "unknown", model: "x", options: [] })),
       );
       expect(Exit.isFailure(missingExit)).toBe(true);
-      expect(state.runStates.get("run-missing")?.status).toBe("failed");
-      expect(state.runStates.get("run-missing")?.startedAt).toBeUndefined();
+      expect(run("run-missing")?.status).toBe("failed");
+      expect(run("run-missing")?.startedAt).toBeNull();
 
       yield* executor.closeAll;
     }),
@@ -583,22 +444,17 @@ describe("RunExecutor", () => {
   it.effect("isolates late events from a settled attempt so they never affect the next attempt", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, awaitAttemptSettled, state } = makeMemoryStore();
+      const { store, claim, awaitAttemptSettled, attempt, run } = yield* makeStore;
       const { createSessionManager, awaitLeaseRelease } = makeLeaseReleaseTracker();
+      const attemptIds = ["att-a", "att-b"];
       const executor = makeRunExecutor({
+        makeAttemptId: () => attemptIds.shift()!,
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
         createSessionManager,
       });
 
-      const first = yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-a",
-        attemptId: "att-a",
-        prompt: "A",
-        selection: TEST_SELECTION,
-        policy: TEST_POLICY,
-      });
+      const first = yield* executor.dispatchClaimed(claim("thread-1", "run-a", "A"));
 
       yield* harness.emit({
         type: "turn.terminal",
@@ -614,14 +470,7 @@ describe("RunExecutor", () => {
       yield* awaitAttemptSettled("att-a");
       yield* awaitLeaseRelease("att-a");
 
-      yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-b",
-        attemptId: "att-b",
-        prompt: "B",
-        selection: TEST_SELECTION,
-        policy: TEST_POLICY,
-      });
+      yield* executor.dispatchClaimed(claim("thread-1", "run-b", "B"));
 
       // Late terminal failure belonging to attempt A must not touch attempt B.
       yield* harness.emit({
@@ -638,18 +487,18 @@ describe("RunExecutor", () => {
       });
 
       yield* Effect.yieldNow;
-      expect(state.attempts.get("att-a")?.native).toMatchObject({
+      expect(attempt("att-a")?.native).toMatchObject({
         kind: "terminal",
         outcome: "completed",
       });
-      expect(state.attempts.get("att-b")?.native.kind).toBe("identified");
-      expect(state.runStates.get("run-b")?.status).toBe("running");
+      expect(attempt("att-b")?.native.kind).toBe("identified");
+      expect(run("run-b")?.status).toBe("running");
 
       yield* executor.closeAll;
     }),
   );
 
-  it.effect("defers interrupt requested during dispatching and cancels only upon turn.terminal", () =>
+  it.effect("rejects cancellation before identification and cancels only upon turn.terminal", () =>
     Effect.gen(function* () {
       const startTurnGate = yield* Deferred.make<void>();
       const startTurnEntered = yield* Deferred.make<void>();
@@ -661,39 +510,38 @@ describe("RunExecutor", () => {
             return "pturn-cancel";
           }),
       });
-      const { store, awaitAttemptSettled, state } = makeMemoryStore();
+      const { store, claim, awaitAttemptSettled, attempt, run, cancellation } = yield* makeStore;
       const executor = makeRunExecutor({
+        makeAttemptId: () => "att-cancel",
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
       });
 
       const dispatchFiber = yield* Effect.forkChild(
-        executor.dispatch({
-          threadId: "thread-1",
-          runId: "run-cancel",
-          attemptId: "att-cancel",
-          prompt: "cancel me",
-          selection: TEST_SELECTION,
-          policy: TEST_POLICY,
-        }),
+        executor.dispatchClaimed(claim("thread-1", "run-cancel", "cancel me")),
       );
 
       yield* Deferred.await(startTurnEntered);
-      yield* executor.interrupt({ threadId: "thread-1", attemptId: "att-cancel" });
+      yield* Effect.promise(() => expect(executor.cancelRun(cancellation, "thread-1", "run-cancel")).rejects.toMatchObject({ code: "Runtime:RunNotCancellable" }));
       expect(harness.interrupts).toHaveLength(0);
-      expect(state.attempts.get("att-cancel")?.dispatch).toStrictEqual({
+      expect(attempt("att-cancel")?.dispatch).toStrictEqual({
         kind: "possiblyDelivered",
         loss: null,
       });
-      expect(state.attempts.get("att-cancel")?.native).toStrictEqual({ kind: "unobserved" });
+      expect(attempt("att-cancel")?.native).toStrictEqual({ kind: "unobserved" });
 
       yield* Deferred.succeed(startTurnGate, undefined);
       yield* Fiber.join(dispatchFiber);
+      yield* Effect.promise(() => executor.cancelRun(cancellation, "thread-1", "run-cancel"));
 
+      yield* harness.emit({ type: "turn.started", providerSessionId: harness.providerSessionId,
+        at: "2026-11-26T00:00:03.000Z", threadId: "thread-1", providerThreadId: harness.providerThreadId,
+        runId: "run-cancel", attemptId: "att-cancel", providerTurnId: "pturn-cancel" });
+      yield* Effect.yieldNow;
       expect(harness.interrupts).toStrictEqual([
         { attemptId: "att-cancel", providerTurnId: "pturn-cancel" },
       ]);
-      expect(state.attempts.get("att-cancel")?.native).toStrictEqual({
+      expect(attempt("att-cancel")?.native).toStrictEqual({
         kind: "identified",
         turnId: "pturn-cancel",
         startedAt: null,
@@ -717,36 +565,23 @@ describe("RunExecutor", () => {
         turnId: "pturn-cancel",
         outcome: "interrupted",
       });
-      expect(state.runStates.get("run-cancel")?.status).toBe("cancelled");
+      expect(run("run-cancel")?.status).toBe("cancelled");
 
       yield* executor.closeAll;
     }),
   );
 
-  it.effect("marks running attempt with streamLost and forwards approval/snapshot on active lease", () =>
+  it.effect("marks running attempt with streamLost and reads snapshot on active lease", () =>
     Effect.gen(function* () {
       const harness = yield* makeFakeAdapter();
-      const { store, awaitAttemptSettled, state } = makeMemoryStore();
+      const { store, claim, awaitAttemptSettled, run } = yield* makeStore;
       const executor = makeRunExecutor({
+        makeAttemptId: () => "att-live",
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
       });
 
-      yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-live",
-        attemptId: "att-live",
-        prompt: "live",
-        selection: TEST_SELECTION,
-        policy: TEST_POLICY,
-      });
-
-      yield* executor.respondToRequest({
-        threadId: "thread-1",
-        attemptId: "att-live",
-        response: { requestId: "req-1", kind: "approval", decision: "accept" },
-      });
-      expect(harness.responses).toHaveLength(1);
+      yield* executor.dispatchClaimed(claim("thread-1", "run-live", "live"));
 
       const snapshot = yield* executor.readThreadSnapshot({
         threadId: "thread-1",
@@ -764,8 +599,8 @@ describe("RunExecutor", () => {
         loss: { reason: "streamLost" },
       });
       expect(settled.native.kind).toBe("identified");
-      expect(state.runStates.get("run-live")?.status).toBe("failed");
-      expect(state.runStates.get("run-live")?.error?.code).toBe("streamLost");
+      expect(run("run-live")?.status).toBe("failed");
+      expect(run("run-live")?.errorCode).toBe("streamLost");
 
       yield* executor.closeAll;
     }),
@@ -782,7 +617,7 @@ describe("RunExecutor", () => {
       });
       const timeline: Array<{ kind: string; refId: string; finishedAt?: string }> = [];
       const awaitingUpdates: boolean[] = [];
-      const { store } = makeMemoryStore();
+      const { store, claim } = yield* makeStore;
       store.recordTimelineItem = (_runId, entry) => {
         timeline.push({ kind: entry.kind, refId: entry.refId, ...(entry.finishedAt ? { finishedAt: entry.finishedAt } : {}) });
         return entry;
@@ -803,24 +638,18 @@ describe("RunExecutor", () => {
       });
 
       const executor = makeRunExecutor({
+        makeAttemptId: () => "att-v2",
         resolveAdapter: () => Effect.succeed(harness.adapter),
         store,
         liveHub,
         now: () => "2026-11-29T08:00:00.000Z",
       });
 
-      yield* executor.dispatch({
-        threadId: "thread-1",
-        runId: "run-v2",
-        attemptId: "att-v2",
-        prompt: "check runtime",
-        selection: {
+      yield* executor.dispatchClaimed(claim("thread-1", "run-v2", "check runtime", {
           instanceId: TEST_INSTANCE_ID,
           model: "gpt-6.2-astra",
           options: [{ id: "reasoningEffort", value: "medium" }],
-        },
-        policy: TEST_POLICY,
-      });
+        }));
 
       expect(capturedTurnInput?.prompt).toBe("check runtime");
       expect(capturedTurnInput?.hostInstructions).toHaveLength(1);
@@ -869,6 +698,8 @@ describe("RunExecutor", () => {
       expect(liveEvents.some((e) => e.type === "live.notice")).toBe(true);
       expect(liveEvents.some((e) => e.type === "live.request")).toBe(true);
 
+      yield* Effect.promise(() => executor.respondToRuntimeRequest("thread-1", "req-approve", { kind: "approval", decision: "accept" }));
+      expect(harness.responses).toEqual([{ requestId: "req-approve", kind: "approval", decision: "accept" }]);
       yield* harness.emit({
         type: "turn.terminal",
         providerSessionId: harness.providerSessionId,
@@ -883,7 +714,7 @@ describe("RunExecutor", () => {
 
       yield* Deferred.await(terminalSeen);
       expect(executor.listPendingRequests("thread-1")).toStrictEqual([]);
-      expect(timeline.some(item => item.kind === "request" && item.refId === "req-approve" && item.finishedAt === "2026-11-29T08:00:03.000Z")).toBe(true);
+      expect(timeline.some(item => item.kind === "request" && item.refId === "req-approve" && item.finishedAt === "2026-11-29T08:00:00.000Z")).toBe(true);
       yield* executor.closeAll;
       liveHub.closeAll();
     }),

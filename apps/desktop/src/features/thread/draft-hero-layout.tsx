@@ -30,7 +30,6 @@ export function DraftHeroLayout({
   onStarterPrompt,
 }: DraftHeroLayoutProps) {
   const { t } = useTranslation("workbench");
-  const layoutRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const prevRef = useRef<{ active: boolean; top: number } | null>(null);
 
@@ -49,18 +48,11 @@ export function DraftHeroLayout({
       viewport.addEventListener("scroll", measure);
       return () => { observer.disconnect(); viewport.removeEventListener("scroll", measure); };
     }
-    const layout = layoutRef.current;
-    if (!layout) return;
-    const measure = () => layout.style.setProperty("--composer-inset", `${el.offsetHeight + 24}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
     const deltaY = prev?.active ? prev.top - nextTop : 0;
     if (Math.abs(deltaY) >= 2 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       el.animate?.([{ transform: `translate3d(0, ${deltaY}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
         { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     }
-    return () => observer.disconnect();
   }, [active]);
   const starterPrompts = projectName
     ? [
@@ -75,7 +67,7 @@ export function DraftHeroLayout({
       ];
 
   return (
-    <div ref={layoutRef} className="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div className={active && banners ? "shrink-0 px-4 pt-4 sm:px-6" : "hidden"}>
         <div className="mx-auto max-w-[760px] space-y-2">{active ? banners : null}</div>
       </div>
@@ -88,10 +80,10 @@ export function DraftHeroLayout({
         className={cn(
           active
             ? "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-6 pb-6 sm:px-6 before:block before:min-h-[4.5rem] before:shrink before:grow-0 before:basis-[max(0px,calc(50%-6rem))] [@media(max-height:34rem)]:before:min-h-[3.5rem] [@media(max-height:34rem)]:before:basis-0"
-            : "pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pt-1 pb-3.5 sm:px-6",
+            : "relative z-20 shrink-0 bg-canvas px-4 pt-2 pb-3 sm:px-6",
         )}
       >
-        <div ref={anchorRef} className={cn("pointer-events-auto relative mx-auto w-full max-w-[760px]", active && "shrink-0")}>
+        <div ref={anchorRef} className={cn("relative mx-auto w-full max-w-[760px]", active && "shrink-0")}>
           {active ? (
             <header className="absolute inset-x-0 bottom-full pb-5 text-center">
               <h1 className="text-[20px]/7 font-semibold tracking-tight text-primary">

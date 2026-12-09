@@ -1,7 +1,7 @@
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import type { RuntimeMode } from "@workloom/contracts";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 import { verifyNonGitDirectory } from "./workspace.ts";
 
 export async function resolveScratchDirectory(stateDir: string, mode: RuntimeMode, expected?: string) {

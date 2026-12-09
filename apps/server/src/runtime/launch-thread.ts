@@ -1,6 +1,6 @@
 import type { AttachmentRef } from "@workloom/contracts";
 import type { FirstExecutionContext, IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
-import type { LaunchCommand, SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
+import type { LaunchCommand, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 import { fingerprintCommand } from "./send-message.ts";
 
 export function createLaunchThreadUseCase(deps: {

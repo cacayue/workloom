@@ -5,7 +5,7 @@ import { createSendCommandStore } from "./runtime-store.ts";
 import { createThreadReadStore } from "./thread-read-store.ts";
 import { Effect, Layer } from "effect";
 import { HostStateDb } from "../host-state-db.ts";
-import { RuntimeStores } from "../../runtime/runtime-ports.ts";
+import { RuntimeStores } from "../../shared/ports/runtime-stores.ts";
 
 export const sqliteRuntimeStoresLayer = Layer.effect(RuntimeStores, Effect.gen(function* () {
   const db = yield* HostStateDb;

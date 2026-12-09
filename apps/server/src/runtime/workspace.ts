@@ -5,8 +5,8 @@ import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises"
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { FirstExecutionContext, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
 import { expandHomePath } from "./filesystem.ts";
-import { RuntimeError } from "./runtime-errors.ts";
-import type { WorkspaceBinding, WorkspaceStore } from "./runtime-ports.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
+import type { WorkspaceBinding, WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 
 const unavailable = () => new RuntimeError("Runtime:WorktreeUnavailable");
 function nonRootPath(path: string) {
