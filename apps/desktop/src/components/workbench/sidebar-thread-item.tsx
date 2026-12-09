@@ -1,6 +1,6 @@
 import type { PointerEvent } from "react";
 import { PreviewCard } from "@base-ui/react/preview-card";
-import { Check, GitBranch, Pin } from "lucide-react";
+import { Check, FolderGit, GitBranch, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
@@ -47,8 +47,16 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
             {thread.title}
           </span>
           <span className={ink} title={status}><span className="sr-only">{status}</span>{state === "idle" && quickActions ? <SidebarTime value={thread.updatedAt} /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
-        <span className="flex min-w-0 items-center gap-1.5 text-muted">{pinned ? <ProjectBadge compact projectId={thread.projectId} name={name} /> : <GitBranch className="size-3 shrink-0" />}
-          <span data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5 text-muted">
+          {pinned ? (
+            <ProjectBadge compact projectId={thread.projectId} name={name} />
+          ) : thread.worktreeId ? (
+            <FolderGit className="size-3 shrink-0" aria-hidden="true" />
+          ) : (
+            <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+          )}
+          <span data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span>
+        </span>
       </button>} />
       {quickActions && <div className="motion-crossfade pointer-events-none absolute top-1 right-1 flex items-center rounded-sm bg-hover opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
         <Button size="iconSm" aria-label={t(pinned ? "unpin" : "pin")} onClick={() => onAction("pin")}><Pin className="size-3" /></Button>
