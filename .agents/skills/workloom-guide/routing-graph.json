@@ -22,9 +22,9 @@
     "flow2": {
       "rubric": "把方案拆成可交付的垂直切片并梳理依赖。",
       "skills": {
-        "to-tickets": {
-          "primary_path": ".agents/skills/thinking-and-planning/to-tickets/SKILL.md",
-          "rubric": "要拆分工单。"
+        "github-issue-first-delivery": {
+          "primary_path": ".agents/skills/delivery-operations/github-issue-first-delivery/SKILL.md",
+          "rubric": "按授权拆分工单。"
         }
       }
     },
@@ -82,10 +82,6 @@
     "side_ops": {
       "rubric": "排查故障或准备交接。",
       "skills": {
-        "diagnosing-bugs": {
-          "primary_path": ".agents/skills/quality-and-rigor/diagnosing-bugs/SKILL.md",
-          "rubric": "要查找故障原因。"
-        },
         "development-handoff": {
           "primary_path": ".agents/skills/delivery-operations/development-handoff/SKILL.md",
           "rubric": "要准备交接。"
