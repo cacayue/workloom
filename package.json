@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.21.0",
   "scripts": {
+    "db:verify-migration": "node apps/server/scripts/verify-sqlite-migration.mts",
     "storyboards:build": "node scripts/storyboard-build.mts",
     "storyboards:check": "node scripts/storyboard-build.mts --check",
     "flow": "node scripts/flow-context.mts",
