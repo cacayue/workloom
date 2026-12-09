@@ -52,10 +52,11 @@
     },
     {
       "code": "M1.5",
-      "title": "Pi 多驱动、往返切换与终态证据内核",
-      "goal": "同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果",
+      "title": "对话流与工作区管理、设置重构及 Pi 多驱动内核",
+      "goal": "前期补齐对话流分界重构、左侧渐进目录、40 万字分页与真实对话分支，落地项目/主目录分支切换、占用感知与隔离 Worktree 全链路管理，并完成设置页面重构与工作台偏好持久化；随后在同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果",
       "archRef": "docs/architecture/README.md#分阶段交付路线图m1m4",
       "nonGoals": [
+        "图形化推送、开 PR、本地一键合并与冲突解决面板留二期",
         "插件装配留 M3"
       ],
       "horizonMode": "release"
@@ -374,6 +375,43 @@
       "lane": "L2",
       "summary": "无刷新热切简体中文与英语，不丢失活跃会话、草稿与焦点。",
       "maturity": "beta"
+    },
+    {
+      "id": "m1.5-thread-stream-nav-branch",
+      "milestone": "M1.5",
+      "track": "flow",
+      "title": "对话流重构、目录导航与对话分支",
+      "archRef": "ui-design/DESIGN.md",
+      "issues": [
+        251
+      ],
+      "lane": "L2",
+      "summary": "统一对话展示与四层轮次分界、左侧自然空位渐进目录、40 万字窗口分页、⌘F 线程检索、划词引用与真实对话分支（forkFromRun）。",
+      "maturity": "beta"
+    },
+    {
+      "id": "m1.5-workspace-branch-management",
+      "milestone": "M1.5",
+      "track": "flow",
+      "title": "项目、分支与 Worktree 管理",
+      "archRef": "docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定",
+      "issues": [
+        252
+      ],
+      "lane": "L2",
+      "summary": "主目录 Git 分支探测与占用感知切分支、新建对话一键隔离 Worktree 惰性创建，以及项目设置中的安全 Worktree 清理与分支回收。",
+      "maturity": "beta"
+    },
+    {
+      "id": "m1.5-settings-page-refactor",
+      "milestone": "M1.5",
+      "track": "flow",
+      "title": "设置页面重构与工作台偏好管理",
+      "archRef": "ui-design/DESIGN.md",
+      "issues": [],
+      "lane": "L2",
+      "summary": "重构工作台设置页面架构与分区导航（通用、外观、提供方、项目与工作区默认策略、快捷键），支持本地偏好持久化，为多驱动配置与工作区管理提供统一承载。",
+      "maturity": "experimental"
     },
     {
       "id": "m1.5-pi-driver",
@@ -773,17 +811,6 @@
       "issues": [],
       "lane": "L2",
       "summary": "聚合活跃/已收尾对话、项目、新建对话与主题/侧栏/Surface 切换，并为后续知识库与待办预留扩展数据源。",
-      "maturity": "forward-looking"
-    },
-    {
-      "id": "tbd-settings-dialog-v2",
-      "milestone": "TBD",
-      "track": "flow",
-      "title": "双栏设置弹窗与偏好持久化",
-      "archRef": "ui-design/DESIGN.md",
-      "issues": [],
-      "lane": "L2",
-      "summary": "将设置弹窗升级为通用、外观、提供方、快捷键四分区双栏，并在本地持久化侧栏默认分组等工作台偏好。",
       "maturity": "forward-looking"
     }
   ],

@@ -18,7 +18,7 @@ updated_at: 2026-12-09
 | [M1.2 · 工作台对话体验与项目 Worktree 隔离](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 4 / 4 | 0 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | 工具时间线留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
 | [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 8 / 10 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
 | [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Shipped | 8 / 8 | 0 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（复制与折叠、正文文件芯片、本轮工具报告的逐文件增删折叠卡、轮次进度轨、离底未读与按线程恢复阅读位置；并在不改变正文安全边界下分片交付代码高亮、Mermaid 围栏图与惰性静态 HTML 围栏预览）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M1.6）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；本轮更改摘要不是 Git 净差、回滚入口或终态 EvidenceRef，不为摘要扫描工作区或持久化第二份会话正文；不执行消息正文 HTML/脚本，静态 HTML 围栏预览仅限 sandbox="" 零脚本隔离、禁网络、禁 Host 桥；不在消息流实现知识文档编辑与规则回滚（M2.x）、插件业务验收（M3.1）或可交互批注画布（M4.1）；不做 KaTeX 数学公式、音视频/PDF/Office/Notebook 富文档预览与 PlantUML/JSON 数据图表（已登记 TODOS.md / TBD 延后）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入；不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题） |
-| [M1.5 · Pi 多驱动、往返切换与终态证据内核](docs/architecture/README.md#分阶段交付路线图m1m4) | Current (Now) | 0 / 3 | 3 | 同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果 | 插件装配留 M3 |
+| [M1.5 · 对话流与工作区管理、设置重构及 Pi 多驱动内核](docs/architecture/README.md#分阶段交付路线图m1m4) | Current (Now) | 1 / 6 | 4 | 前期补齐对话流分界重构、左侧渐进目录、40 万字分页与真实对话分支，落地项目/主目录分支切换、占用感知与隔离 Worktree 全链路管理，并完成设置页面重构与工作台偏好持久化；随后在同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果 | 图形化推送、开 PR、本地一键合并与冲突解决面板留二期；插件装配留 M3 |
 | [M1.6 · 可选父子 Agent 步骤编排器与三域聚焦卡闭环](docs/architecture/09-orchestrator.md) | Forward Looking | 0 / 3 | 3 | 在 M1.4 单车道内核与 M1.5 终态证据之上，提供显式启用的同功能纯串行多步编排器：SQLite 单一编排真源（无 plan.md 每步回写）、verifying 最多 2 次自动回炉与第 3 次保现场挂起、三道执行期看门狗、父取消不可逆级联与 ask/approve/gate 三域正交聚焦卡 | 不引入同功能 Wave 并行、targetPaths 静态白名单与共享目录并发文件锁；不宣称完成知识渐进披露（留 M2 接入知识索引与 Host MCP）；项目级插件装配、待办聚合与业务验收留 M3.1；多人协作留 M5 |
 | [M2.1 · 领域知识库与在线召回底座](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | Forward Looking | 0 / 2 | 1 | 点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 knowledge-index.db（FTS5 中文全文、显式术语别名锚点、反链与文件监听刷新）与 0 Token 最小载荷召回，建立 20–30 题真实检索基线 | 人类决定持久化、在线 Lint、对账与回滚留 M2.2；画像与图谱留 M2.3；可控离线整理（Dream）留 M2.4；不做知识文档富文本往返 |
 | [M2.2 · 在线记忆维护、对账与安全回滚](docs/architecture/07-knowledge-memory.md#先筛选上下文再调用-agent) | Forward Looking | 0 / 2 | 2 | 普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原生原话，并在普通 Thread 与知识库复用规则 Diff 与安全 Git 原生回滚 | 画像与图谱偏差视图留 M2.3；可控离线整理（Dream）留 M2.4；不引入文档保存审批状态机 |
@@ -26,16 +26,19 @@ updated_at: 2026-12-09
 | [M2.4 · 可控离线整理试点（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream) | Forward Looking | 0 / 1 | 1 | 显式开启后，由手动或 Thread 收尾（Settled）触发受限离线整理，按 checkout 幂等检查点消费终态 Run 与批注，输出晨报 Diff、回滚入口与可选 ADR 回填检查 | 独立验收，不反向阻断 M2.1 至 M2.3；夜间定时调度与研发验收卡联动留 M3.1；禁用通配删除与全库无人值守自动删改 |
 | [M3.1 · 可选研发流与项目管理工作台](docs/architecture/05-project-management.md#目标清单与待我处理) | Forward Looking | 0 / 5 | 4 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收，并复用 Dream 路径接入夜间定时调度 | 画布留 M4；强制外置任务文件、插件市场、全局研发门禁 |
 | [M4.1 · UX/UI 批注画布与测试验收](docs/architecture/03-workbench-and-tools.md#测试与验收视图) | Forward Looking | 0 / 2 | 2 | 点亮顶部 [对话 \| 画布] 分屏与组件抽屉，从设计批注定位修改，以快照和浏览器证据完成人工验收 | 多人协作留在 M5；多人实时同步房间、在线状态协同、多用户权限体系与分布式运行拆分 |
-| [TBD · 待讨论里程碑（桌面体验延伸）](ui-design/DESIGN.md) | Forward Looking | 0 / 2 | 2 | 收录尚未锁定版本的桌面效率与工作台体验延伸项，待后续按真实使用痛点排入正式里程碑 | 不阻塞当前发布里程碑收口；未锁定具体排期前不提前建设专用后端契约 |
+| [TBD · 待讨论里程碑（桌面体验延伸）](ui-design/DESIGN.md) | Forward Looking | 0 / 1 | 1 | 收录尚未锁定版本的桌面效率与工作台体验延伸项，待后续按真实使用痛点排入正式里程碑 | 不阻塞当前发布里程碑收口；未锁定具体排期前不提前建设专用后端契约 |
 
 ## 2. 按里程碑查看功能路线
 
 ### Current (Now)
 
-#### M1.5 · Pi 多驱动、往返切换与终态证据内核
+#### M1.5 · 对话流与工作区管理、设置重构及 Pi 多驱动内核
 
 - **[底座] Pi 驱动、同线程往返切换与终态证据** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 同一 Thread 同 checkout 支持 Codex ↔ Pi 往返切换并区分各自绑定与历史 Attempt；两种驱动终态均产出带来源与覆盖范围的 CandidateRef/EvidenceRef。
 - **[底座] 跨实例上下文交接** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 跨 Provider 切换时由 Runtime 记录交接状态与回执，在对话流中准确展示待处理、进行中、已交接与失败原因（Phase 2，待后续讨论）。
+- **[功能] 对话流重构、目录导航与对话分支** · 统一对话与工作台 · Beta · ✅ 已验落地 — 统一对话展示与四层轮次分界、左侧自然空位渐进目录、40 万字窗口分页、⌘F 线程检索、划词引用与真实对话分支（forkFromRun）。 [#251](https://github.com/cacayue/workloom/issues/251)
+- **[功能] 项目、分支与 Worktree 管理** · 统一对话与工作台 · Beta · 🔄 进行中 — 主目录 Git 分支探测与占用感知切分支、新建对话一键隔离 Worktree 惰性创建，以及项目设置中的安全 Worktree 清理与分支回收。 [#252](https://github.com/cacayue/workloom/issues/252)
+- **[功能] 设置页面重构与工作台偏好管理** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 重构工作台设置页面架构与分区导航（通用、外观、提供方、项目与工作区默认策略、快捷键），支持本地偏好持久化，为多驱动配置与工作区管理提供统一承载。
 - **[功能] 终端与文件结果** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 在工作台内查看终端输出和文件变动。
 
 ### Forward Looking
@@ -82,7 +85,6 @@ updated_at: 2026-12-09
 #### TBD · 待讨论里程碑（桌面体验延伸）
 
 - **[功能] 全局命令面板（⌘K）** · 统一对话与工作台 · Forward Looking · 🟠 待拆票 — 聚合活跃/已收尾对话、项目、新建对话与主题/侧栏/Surface 切换，并为后续知识库与待办预留扩展数据源。
-- **[功能] 双栏设置弹窗与偏好持久化** · 统一对话与工作台 · Forward Looking · 🟠 待拆票 — 将设置弹窗升级为通用、外观、提供方、快捷键四分区双栏，并在本地持久化侧栏默认分组等工作台偏好。
 
 ### Shipped
 

@@ -10,7 +10,7 @@ updated_at: 2026-12-09
 
 ## 手动聚焦
 
-M1.4（对话底座重构与完整交互闭环）全部 8/8 架构能力槽与体验对齐切片（#246、#248）已完成实现、实页与 4A 离屏验收及 L2 全量门禁，准备合入 `dev` 收口并开启 `milestone/m1.5`。
+M1.5 已调整为两段推进：前期已完成对话流重构、目录导航与对话分支（#251）及项目/分支/Worktree 管理一期（#252，待实页验收），下一项优先重构设置页面与工作台偏好管理；随后推进 Pi 多驱动往返切换、跨实例上下文交接与工作台终端/文件结果。
 
 <!-- auto:start -->
 
@@ -18,14 +18,17 @@ M1.4（对话底座重构与完整交互闭环）全部 8/8 架构能力槽与�
 
 主工作区：MyAgent (milestone/m1.5) · dev：0184f01e
 
-计划：活动 0 · 归档 42
+计划：活动 1 · 归档 42
 
-## M1.5: Pi 多驱动、往返切换与终态证据内核
+- [#252](docs/plans/active/2026-12-09-issue-252-workspace-branch-management/PLAN.md) · in-progress / pending
 
-架构能力槽：0 / 3 已验落地（待拆票 3 项）
+## M1.5: 对话流与工作区管理、设置重构及 Pi 多驱动内核
+
+架构能力槽：1 / 6 已验落地（待拆票 4 项）
 
 ### 待拆票能力槽（docs/roadmap.json）
 
+- `m1.5-settings-page-refactor`（L2 · track:flow）：设置页面重构与工作台偏好管理 · [架构参考](ui-design/DESIGN.md)
 - `m1.5-pi-driver`（L1 · track:foundation）：Pi 驱动、同线程往返切换与终态证据 · [架构参考](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
 - `m1.5-context-handoff`（L1 · track:foundation）：跨实例上下文交接 · [架构参考](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)
 - `m1.5-workbench-tools`（L2 · track:flow）：终端与文件结果 · [架构参考](docs/architecture/03-workbench-and-tools.md#工具结果契约)
@@ -63,7 +66,7 @@ Governance 开放事项：1
 ## 漂移检查
 
 > [!warning]
-> - 当前里程碑存在 3 项未拆票能力槽（m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
+> - 当前里程碑存在 4 项未拆票能力槽（m1.5-settings-page-refactor、m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
 
 ## 体验路线
 
@@ -71,7 +74,7 @@ Governance 开放事项：1
 flowchart LR
   F["基础代码架构 -"] --> S_M1_5
   E["核心体验链路 -"] --> S_M1_5
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 已达成"] --> S_M1_5["M1.5 · 0/0 · 槽位 0/3"] --> S_M1_6["M1.6"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M2_3["M2.3"] --> S_M2_4["M2.4"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 已达成"] --> S_M1_5["M1.5 · 0/0 · 槽位 1/6"] --> S_M1_6["M1.6"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M2_3["M2.3"] --> S_M2_4["M2.4"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
 挂起事项（state:parked）：3
