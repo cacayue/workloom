@@ -2,10 +2,10 @@ import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 import { mkdir, realpath, lstat } from "node:fs/promises";
 import { promisify } from "node:util";
-import type { WorkspaceStore } from "./runtime-ports.ts";
+import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import type { GitWorktreeState, Project, RuntimeMode } from "@workloom/contracts";
 
 const exec = promisify(execFile);

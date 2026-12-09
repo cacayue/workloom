@@ -15,18 +15,17 @@ import * as Effect from "effect/Effect";
 import type {
   ProviderAdapter,
   ProviderSessionEvent,
-  ProviderRuntimeRequestResponseInput,
   ProviderThreadSnapshot,
   ProviderSessionError,
 } from "@workloom/provider-core";
 import { RunExecutorError } from "../shared/runtime-errors.ts";
-import type { RuntimeExecutionStore, CancellationStore } from "./runtime-ports.ts";
+import type { RuntimeExecutionStore, CancellationStore } from "../shared/ports/runtime-stores.ts";
 import { makeProviderSessionManager, type ProviderSessionManagerShape } from "./session-manager.ts";
-import { type DispatchRunResult, type DispatchRunInput, dispatchRun } from "./run-dispatch.ts";
+import { type DispatchRunResult, dispatchRun } from "./run-dispatch.ts";
 import { type ExecutorState, mapSessionError } from "./attempt-state.ts";
 import { randomUUID } from "node:crypto";
 import { handleSessionEvent, handleSessionBroken } from "./attempt-events.ts";
-import { respondToRuntimeRequest, interruptAttempt, cancelRun, respondToPendingRequest, steer, steerTarget } from "./attempt-control.ts";
+import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attempt-control.ts";
 
 export { RunExecutorError } from "../shared/runtime-errors.ts";
 
@@ -56,19 +55,7 @@ export interface RunExecutorShape {
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
-  readonly dispatch: (
-    input: DispatchRunInput,
-  ) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
-  readonly interrupt: (input: {
-    readonly threadId: ThreadId;
-    readonly attemptId: AttemptId;
-  }) => Effect.Effect<void, RunExecutorError>;
-  readonly respondToRequest: (input: {
-    readonly threadId: ThreadId;
-    readonly attemptId: AttemptId;
-    readonly response: ProviderRuntimeRequestResponseInput;
-  }) => Effect.Effect<void, RunExecutorError>;
   readonly readThreadSnapshot: (input: {
     readonly threadId: ThreadId;
     readonly attemptId: AttemptId;
@@ -126,11 +113,8 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     respondToRuntimeRequest: (threadId, requestId, body, signal) => respondToPendingRequest(state, threadId, requestId, body, signal),
     readLiveHistory: state.sessionManager.readLiveHistory,
-    dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }, true),
-    dispatch: (input) => dispatchRun(state, input),
-    interrupt: (input) => interruptAttempt(state, input),
+    dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
-    respondToRequest: (input) => respondToRuntimeRequest(state, input),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {
       for (const a of state.activeAttempts.values()) if (a.threadId === threadId) a.requests.clear();

@@ -2,7 +2,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { DirectoryBrowseEntry, DirectoryBrowseResult } from "@workloom/contracts";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 
 const SYMLINK_STAT_TIMEOUT_MS = 1_000;
 const MAX_PENDING_SYMLINK_STATS = 2;

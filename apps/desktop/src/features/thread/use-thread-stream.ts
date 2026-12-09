@@ -5,7 +5,7 @@ import { threads } from "./api";
 import { updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
-import { holdThreadView, putView, useThreadStore } from "./thread-store";
+import { getView, putView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
 function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory): ThreadInput {
@@ -40,15 +40,14 @@ function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory): T
 }
 
 export function useThreadStream(id: string | undefined, active: boolean, onSnapshot: (snapshot: ThreadSnapshotWithHistory) => void) {
-  const view = useThreadStore(s => id ? s.views.get(id) : undefined);
+  const view = useThreadView(id);
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const refreshRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!active || !id) return;
-    const release = holdThreadView(id);
     const controller = new AbortController();
     const signal = controller.signal;
-    const current = () => useThreadStore.getState().views.get(id);
+    const current = () => getView(id);
     const session: { generation: number; source?: EventSource; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory) {
@@ -76,7 +75,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
           const native = attempt?.native;
           if (!attempt || !native || native.kind === "unobserved" || !value.history?.some(h => h.status === "available" &&
             h.binding.instanceId === attempt.instanceId && h.binding.providerThreadId === attempt.providerThreadId &&
-            (previous.live?.streamingMessages.filter(m => m.providerTurnId === native.turnId) ?? []).every(m => h.value.messages.some(saved => saved.providerTurnId === native.turnId && saved.messageId === m.messageId && saved.text.startsWith(m.text))) && (h.value.latestTurn?.providerTurnId === native.turnId ||
+            (previous.live?.streamingMessages.filter(m => m.providerTurnId === native.turnId) ?? []).every(m => h.value.messages.some(saved => saved.providerTurnId === native.turnId && saved.messageId === m.messageId)) && (h.value.latestTurn?.providerTurnId === native.turnId ||
             h.value.messages.some(m => m.providerTurnId === native.turnId)))) {
             session.settlingRetries += 1;
             retry(read);
@@ -108,6 +107,9 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
         try { event = threadStreamEventSchema.parse(JSON.parse(frame.data)); }
         catch (cause) { setError({ cause }); void read(); return; }
         if ("threadId" in event && event.threadId !== id || event.type === "live.snapshot" && event.snapshot && event.snapshot.threadId !== id) return;
+        const activeRunId = previous.snapshot.thread.activeRun?.runId;
+        const incomingRunId = event.type === "live.snapshot" ? event.snapshot?.runId : "runId" in event ? event.runId : undefined;
+        if (activeRunId && incomingRunId && activeRunId !== incomingRunId) return;
         if (event.type === "sync.resync_required") { void read(); return; }
         if (event.type === "sync.ready") {
           ready = true; setError(null);
@@ -115,6 +117,8 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
           return;
         }
         if (event.type === "sync.event") {
+          if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
+          if (event.entry.seq > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
           if (!ready && change.kind === "attemptUpdated" && change.attempt.native.kind === "terminal") missedTerminal = { runId: change.attempt.runId, attemptId: change.attempt.id };
           const snapshot = reduceChange(previous.snapshot, event.entry);
@@ -132,7 +136,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
     else { putView(cached); accept(cached.snapshot); connect(); }
-    return () => { release(); controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
+    return () => { controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
   }, [id, active, onSnapshot]);
   return { snapshot: view?.snapshot, live: view?.live ?? null, notices: view?.notices ?? [], error, refresh: useCallback(() => refreshRef.current(), []) };
 }

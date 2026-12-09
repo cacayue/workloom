@@ -10,7 +10,7 @@ recheck_when: runtime-host.ts、run-executor.ts、policy-resolver.ts 或 ADR 001
 
 ## 拥有的状态与唯一写入入口
 
-Run/Attempt 的状态变更通过 [RuntimeStores](runtime-ports.ts) 写入。命令受理由 [createSendCommandStore](../persistence/runtime/runtime-store.ts) 入库，执行事实由 [createRuntimeExecutionStore](../persistence/runtime/execution-store.ts) 入库。实时快照由内存中的 [LiveStreamHub](live-stream-hub.ts) 发布。
+Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores.ts) 写入。命令受理由 [createSendCommandStore](../persistence/runtime/runtime-store.ts) 入库，执行事实由 [createRuntimeExecutionStore](../persistence/runtime/execution-store.ts) 入库。实时快照由内存中的 [LiveStreamHub](live-stream-hub.ts) 发布。
 
 ## 依赖方向与外部契约
 

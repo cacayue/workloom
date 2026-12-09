@@ -1,11 +1,11 @@
 import { AttachmentStore } from "./attachment-store.ts";
 import { providerPaths } from "../providers/provider-host.ts";
 import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
-import { canSteerPrompt } from "./send-eligibility.ts";
+import { canSteerPrompt } from "@workloom/contracts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
-import { RuntimeError } from "./runtime-errors.ts";
-import { type WorkspaceBinding, RuntimeStores } from "./runtime-ports.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
+import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";

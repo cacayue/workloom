@@ -2,81 +2,14 @@ import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { type ExecutorState, type ActiveAttempt, mapSessionError, projectItem, syncAwaitingRequest } from "./attempt-state.ts";
-import type { ProviderTurnId, ThreadId, AttemptId, RunId, CancelRunResult, PendingRequest, RespondRuntimeRequestBody } from "@workloom/contracts";
+import type { ThreadId, AttemptId, RunId, CancelRunResult, PendingRequest, RespondRuntimeRequestBody } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
-import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
+import { type RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Semaphore from "effect/Semaphore";
-import type { CancellationStore, CancelTarget } from "./runtime-ports.ts";
+import type { CancellationStore, CancelTarget } from "../shared/ports/runtime-stores.ts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import type { ProviderRuntimeRequestResponseInput } from "@workloom/provider-core";
-
-export function sendInterruptRpc(
-  state: ExecutorState,
-  active: ActiveAttempt,
-  providerTurnId: ProviderTurnId,
-): Effect.Effect<void, RunExecutorError> {
-  return Effect.gen(function* () {
-    const runtime = yield* state.sessionManager
-      .getActiveForControl(active.threadId, active.attemptId)
-      .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:ControlRejected")));
-
-    yield* runtime
-      .interruptTurn({
-        threadId: active.threadId,
-        providerThreadId: active.providerThreadId,
-        runId: active.runId,
-        attemptId: active.attemptId,
-        providerTurnId,
-      })
-      .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:ControlRejected")));
-  });
-}
-
-export function interruptAttempt(
-  state: ExecutorState,
-  input: { readonly threadId: ThreadId; readonly attemptId: AttemptId },
-): Effect.Effect<void, RunExecutorError> {
-  return Effect.gen(function* () {
-    const active = state.activeAttempts.get(input.attemptId);
-    if (!active || active.threadId !== input.threadId) {
-      return yield* Effect.fail(
-        new RunExecutorError({
-          code: "Runtime:AttemptNotActive",
-          message: `Attempt ${input.attemptId} 当前不在活动状态，无法中断`,
-        }),
-      );
-    }
-
-    const turnIdToInterrupt = yield* Semaphore.withPermit(
-      active.lock,
-      Effect.gen(function* () {
-        if (active.status === "terminal") {
-          return yield* Effect.fail(
-            new RunExecutorError({
-              code: "Runtime:AttemptNotActive",
-              message: `Attempt ${input.attemptId} 已结束，无法中断`,
-            }),
-          );
-        }
-
-        active.cancelRequested = true;
-        if (active.providerTurnId === undefined || active.interruptSent) {
-          return undefined;
-        }
-
-        active.interruptSent = true;
-        return active.providerTurnId;
-      }),
-    );
-
-    if (turnIdToInterrupt === undefined) {
-      return;
-    }
-
-    yield* sendInterruptRpc(state, active, turnIdToInterrupt);
-  });
-}
 
 function cancelResult(runId: RunId, state: ReturnType<CancellationStore["read"]>): CancelRunResult | undefined {
   if (state.status === "cancelled") return { runId, status: "cancelled" };
@@ -141,7 +74,7 @@ export async function cancelRun(state: ExecutorState, store: CancellationStore, 
   return result;
 }
 
-export function respondToRuntimeRequest(
+function respondToRuntimeRequest(
   state: ExecutorState,
   input: {
     readonly threadId: ThreadId;

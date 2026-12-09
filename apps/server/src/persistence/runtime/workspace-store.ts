@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { RuntimeError } from "../../runtime/runtime-errors.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 import type { ThreadBinding } from "@workloom/contracts";
-import type { WorkspaceStore } from "../../runtime/runtime-ports.ts";
+import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { projects, runs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";

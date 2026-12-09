@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { browseDirectories, expandHomePath } from "../filesystem.ts";
-import { RuntimeError } from "../runtime-errors.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { guardLocalFilesystemRead } from "../../transport/http/write-guard.ts";
 
 const tempDirs: string[] = [];

@@ -11,14 +11,13 @@ import {
 } from "./attempt-state.ts";
 import * as Effect from "effect/Effect";
 import { RunExecutorError } from "../shared/runtime-errors.ts";
-import type { DispatchIntent } from "./runtime-ports.ts";
+import type { DispatchIntent } from "../shared/ports/runtime-stores.ts";
 import * as Semaphore from "effect/Semaphore";
 import * as Deferred from "effect/Deferred";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
-import { sendInterruptRpc } from "./attempt-control.ts";
 
-export interface DispatchRunInput {
+interface DispatchRunInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly prompt: string;
@@ -26,7 +25,6 @@ export interface DispatchRunInput {
   readonly selection: ModelSelection;
   readonly policy: ProviderRuntimePolicy;
   readonly providerThreadId?: ProviderThreadId;
-  readonly attemptId?: AttemptId;
 }
 
 export interface DispatchRunResult {
@@ -40,10 +38,9 @@ export interface DispatchRunResult {
 function prepareAttempt(
   state: ExecutorState,
   input: DispatchRunInput,
-  claimed = false,
 ) {
   return Effect.gen(function* () {
-    const attemptId = input.attemptId ?? state.makeAttemptId();
+    const attemptId = state.makeAttemptId();
 
     const failPreparation = (error: RunExecutorError) => Effect.sync(() =>
       state.options.store.failPreparation({ runId: input.runId, at: state.now(), error: toErrorInfo(error) }));
@@ -64,7 +61,7 @@ function prepareAttempt(
           : {}),
       })
       .pipe(Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")),
-        Effect.tapError(error => error.code === "Runtime:SessionBusy" && !claimed ? Effect.void : failPreparation(error)));
+        Effect.tapError(failPreparation));
 
     const dispatchedAt = state.now();
     const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
@@ -138,31 +135,9 @@ function rejectStart(state: ExecutorState, active: ActiveAttempt, cause: Cause.C
   ).pipe(Effect.andThen(Effect.fail(error)));
 }
 
-function acknowledgeStart(state: ExecutorState, active: ActiveAttempt, providerTurnId: ProviderTurnId) {
+export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effect.Effect<DispatchRunResult, RunExecutorError> {
   return Effect.gen(function* () {
-    let shouldInterruptNow = false;
-
-    yield* Semaphore.withPermit(
-      active.lock,
-      Effect.gen(function* () {
-        yield* promoteToRunningLocked(state, active, providerTurnId, state.now());
-        if (active.cancelRequested && !active.interruptSent && active.status !== "terminal") {
-          active.interruptSent = true;
-          shouldInterruptNow = true;
-        }
-      }),
-    );
-
-    if (shouldInterruptNow) {
-      yield* sendInterruptRpc(state, active, providerTurnId).pipe(Effect.ignore);
-    }
-
-  });
-}
-
-export function dispatchRun(state: ExecutorState, input: DispatchRunInput, claimed = false): Effect.Effect<DispatchRunResult, RunExecutorError> {
-  return Effect.gen(function* () {
-    const active = yield* prepareAttempt(state, input, claimed);
+    const active = yield* prepareAttempt(state, input);
     const { attemptId, lease } = active;
     const startTurnResult = yield* Effect.exit(
       lease.runtime
@@ -186,7 +161,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput, claim
     if (Exit.isFailure(startTurnResult)) return yield* rejectStart(state, active, startTurnResult.cause);
 
     const providerTurnId = startTurnResult.value;
-    yield* acknowledgeStart(state, active, providerTurnId);
+    yield* Semaphore.withPermit(active.lock, promoteToRunningLocked(state, active, providerTurnId, state.now()));
 
     return {
       runId: input.runId,
