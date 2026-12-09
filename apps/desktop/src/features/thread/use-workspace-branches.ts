@@ -1,3 +1,5 @@
+import { useThreadSettings } from "./thread-settings";
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { CleanWorktreeRequest, Project } from "@workloom/contracts";
@@ -14,6 +16,13 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
   const enabled = active && !!project;
   const overview = useQuery({ ...apiQuery.projects.gitOverview.queryOptions({ input: { params } }), enabled, refetchInterval: 3000 });
   const branches = useQuery({ ...apiQuery.projects.listBranches.queryOptions({ input: { params } }), enabled: enabled && !!project.repositoryIdentity });
+  const settings = useThreadSettings();
+  useEffect(() => {
+    if (!draft || draft.phase !== "editing" || draft.environmentInitialized || draft.isolateInWorktree || !settings || !project || !overview.data) return;
+    const isolated = !draft.binding.worktreeId && overview.data.isGit && !!overview.data.branch &&
+      (settings.projectOverrides[projectId]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree";
+    editDraft(draft.id, { environmentInitialized: true, isolateInWorktree: isolated, isolateBaseBranch: isolated ? overview.data.branch : null });
+  }, [draft, settings, project, projectId, overview.data]);
   const slots = useQuery({ ...slotsQuery(projectId), enabled, refetchInterval: 3000 });
   async function refresh() {
     await Promise.all([apiQuery.projects.gitOverview.key({ input: { params } }), apiQuery.projects.listBranches.key({ input: { params } }),
@@ -30,7 +39,7 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
     branches: branches.data?.items ?? [], isolateInWorktree: !!draft?.isolateInWorktree, isolateBaseBranch: draft?.isolateBaseBranch ?? null,
     loading: branches.isFetching || checkout.isPending, error: error ? formatApiFailure(error, t) : undefined,
     onSetIsolate: (isolated: boolean, base?: string) => {
-      if (draft && project) editDraft(draft.id, { isolateInWorktree: isolated, isolateBaseBranch: isolated ? base ?? null : null,
+      if (draft && project) editDraft(draft.id, { environmentInitialized: true, isolateInWorktree: isolated, isolateBaseBranch: isolated ? base ?? null : null,
         ...(isolated && { binding: { projectId, worktreeId: null } }) });
     },
     onSelectBranch: (branch: string) => checkout.mutate({ branch }),

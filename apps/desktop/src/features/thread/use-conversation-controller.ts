@@ -1,3 +1,4 @@
+import { useThreadSettings } from "./thread-settings";
 import { useTranslation } from "react-i18next";
 import { releaseAttachment } from "./attachment-client";
 import type { AttachmentRef } from "@workloom/contracts";
@@ -98,13 +99,14 @@ export function useConversationController({ model, actions }: {
 
   const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
   const inherited = origin?.markerKind === "branchOrigin" ? origin : undefined;
+  const settings = useThreadSettings();
   const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.selection
-    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? selectDefaultModel(providers);
+    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? selectDefaultModel(providers, settings, binding?.projectId);
   const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
-  const mode = localDraft?.pending ? localDraft.pending.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || rememberedMode;
+  const mode = localDraft?.pending ? localDraft.pending.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode : undefined) || rememberedMode;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && normalizeModelSelection(rawSelection, currentModel);
@@ -154,7 +156,8 @@ export function useConversationController({ model, actions }: {
   }
   function cancelEdit() { if (id && edit) { for (const ref of attachments) void releaseAttachment(ref.id).catch(error => setNotice({ id, text: String(error) })); setQueueEdit(id); } }
   const stopping = !!running && isStopping(running);
-  const sendBlocked = !!(sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
+  const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
+  const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
       (!localDraft?.pending && (slotInvalid || slotUnknown || !modeAllowed || !currentModel)));
   const action = (invert: boolean, text = prompt) => composerAction({
     runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,

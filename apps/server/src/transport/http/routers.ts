@@ -1,6 +1,7 @@
 import { implement } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
+import type { SettingsService } from "../../settings/settings-service.ts";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
@@ -10,13 +11,25 @@ import { runtimeResponse } from "./error-mapper.ts";
 
 type RequestContext = { signal: AbortSignal };
 
-export function createRouter(host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service) {
+export function createRouter(host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service) {
+  const settings = implement(settingsContract).$context<RequestContext>();
   const providers = implement(providersContract).$context<RequestContext>();
   const filesystem = implement(filesystemContract).$context<RequestContext>();
   // The loopback Host serves one local user; guardWrite checks project mutations before routing.
   const projects = implement(projectsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
   return {
+    settings: {
+      get: settings.get.handler(() => service.get()),
+      update: settings.update.handler(async ({ input }) => {
+        const result = await service.update(input.body);
+        if (input.body.providerInstances) await Effect.runPromise(registry.refreshAll);
+        return result;
+      }),
+      resetWorkbench: settings.resetWorkbench.handler(() => service.update({workbench: defaultServerSettings.workbench})),
+      reload: settings.reload.handler(() => service.reload()),
+      overwriteDefaults: settings.overwriteDefaults.handler(() => service.overwriteDefaults()),
+    },
     health: implement(healthContract).handler(() => ({ status: "ok" })),
     filesystem: {
       browseDirectories: filesystem.browseDirectories.handler(({ input: { query }, context }) =>

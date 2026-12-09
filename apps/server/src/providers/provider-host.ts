@@ -17,15 +17,15 @@ export function providerPaths() {
   };
 }
 
-export function createProviderHost(initialSettings: ServerSettings): ProviderHost {
+export function createProviderHost(source: ServerSettings | (() => ServerSettings), changes: Stream.Stream<ServerSettings> = Stream.never): ProviderHost {
+  const current = typeof source === "function" ? source : () => source;
   return {
     paths: providerPaths(),
     settings: {
-      get: Effect.succeed(initialSettings),
-      withSnapshot: (use) => Effect.suspend(() => use(initialSettings)),
-      // shortcut: Settings are fixed at startup; replace when reload is introduced.
-      changes: Stream.never,
-      subscribe: Effect.succeed(Stream.never),
+      get: Effect.sync(current),
+      withSnapshot: (use) => Effect.suspend(() => use(current())),
+      changes,
+      subscribe: Effect.succeed(changes),
     },
     shouldRunBackgroundWork: () => Effect.succeed(false),
     credentials: (_namespace, bindingId) => Effect.succeed({

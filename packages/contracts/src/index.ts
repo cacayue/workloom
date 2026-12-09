@@ -6,6 +6,7 @@ export type { IsoDateTime, NonNegativeInt, ProjectId } from "./shared/primitives
 export * from "./runtime/index.ts";
 
 export type * from "./settings/secret-reference.ts";
-export type * from "./settings/server-settings.ts";
+export * from "./settings/server-settings.ts";
 
 export * from "./workspace/index.ts";
+export * from "./settings/settings-contract.ts";

@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { setLastRuntimeMode } from "./draft-store";
+import { editDraft, setLastRuntimeMode } from "./draft-store";
 import { TranscriptReader } from "./transcript-reader";
 import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
@@ -80,7 +80,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
               onCancel={key => void mutate(key, { kind: "cancel" })} />} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={(invert, text) => void send(invert, text)}
             message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
-            mode={mode} supported={supported} allowed={allowed} onMode={setLastRuntimeMode} />
+            mode={mode} supported={supported} allowed={allowed} onMode={value => localDraft ? editDraft(localDraft.id, { runtimeMode: value }) : setLastRuntimeMode(value)} />
         }
       />
     </article>

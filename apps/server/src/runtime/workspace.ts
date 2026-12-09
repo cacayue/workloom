@@ -1,3 +1,4 @@
+import type { ServerSettings } from "@workloom/contracts";
 import { git, readGitWorktrees, isDirty, workspaceGit } from "./workspace-git.ts";
 import { constants } from "node:fs";
 import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises";
@@ -77,7 +78,7 @@ export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
   return root;
 }
 
-export function createWorkspace(store: WorkspaceStore) {
+export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSettings) {
   async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
     const expanded = nonRootPath(expandHomePath(workspaceRoot));
     const root = nonRootPath(await directory(expanded, "read-only"));
@@ -87,7 +88,7 @@ export function createWorkspace(store: WorkspaceStore) {
   }
   return {
     listProjects: store.listProjects,
-    ...workspaceGit(store, inspectCheckout),
+    ...workspaceGit(store, inspectCheckout, settings),
     registerProject,
     async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
       const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));

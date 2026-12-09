@@ -1,3 +1,6 @@
+import { useThreadSettings } from "./thread-settings";
+import { Button } from "@/components/ui/button";
+import { useTranslation } from "react-i18next";
 import { createContext, memo, useContext, useState } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
 import Markdown, { type Components } from "react-markdown";
@@ -61,11 +64,21 @@ function MessageBody({ text, streaming, threadId, files, reveal }: BodyProps) {
     <MarkdownBlock key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
 }
 
+function LongReply(props: BodyProps) {
+  const collapse = useThreadSettings()?.workbench.collapseLongReplies;
+  const [manual, setManual] = useState<boolean>();
+  const open = props.reveal || (manual ?? !collapse);
+  const { t } = useTranslation("workbench");
+  return <><div className={open ? "" : "max-h-64 overflow-hidden"}><MessageBody {...props} /></div>
+    <Button size="xs" aria-expanded={open} onClick={() => setManual(!open)}>{t(open ? "streamLess" : "streamMore")}</Button></>;
+}
+
 export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
 export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = noFiles, modelName?: string, reveal = false) {
   const key = `${instance}:${messageId}`;
-  const body = <MessageBody reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} />;
+  const Body = role === "assistant" && (text.length > 2000 || text.split("\n", 25).length >= 25) ? LongReply : MessageBody;
+  const body = <Body reveal={reveal} streaming={streaming} text={text} threadId={threadId} files={files} />;
   if (role === "user") return <CollapsibleUserBubble reveal={reveal} key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
   return <div key={key} className="motion-enter min-w-0 space-y-1.5">
     {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}

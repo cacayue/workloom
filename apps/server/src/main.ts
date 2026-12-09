@@ -2,7 +2,7 @@ import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { join } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
-import { Cause, Effect, Exit, Layer, Runtime } from "effect";
+import { Cause, Effect, Exit, Layer, Runtime, Stream } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { prepareProviderSpawner } from "./process/provider-process-registry.ts";
 import { createThreadEventSource } from "./persistence/runtime/thread-event-source.ts";
@@ -16,7 +16,7 @@ import { createProviderHost } from "./providers/provider-host.ts";
 import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
 import { resolveScratchDirectory } from "./runtime/scratch-directory.ts";
 import { makeRuntimeHostLayer } from "./runtime/runtime-host.ts";
-import { loadServerSettings } from "./settings/server-settings.ts";
+import { SettingsService, settingsLayer } from "./settings/settings-service.ts";
 import { makeHttpTransport } from "./transport/http/http-server.ts";
 
 const DEFAULT_PROVIDER_INSTANCES: ReadonlyArray<
@@ -25,8 +25,9 @@ const DEFAULT_PROVIDER_INSTANCES: ReadonlyArray<
 
 const program = Effect.scoped(
   Effect.gen(function* () {
-    const settings = yield* Effect.promise(() => loadServerSettings());
-    const providerHost = createProviderHost(settings);
+    const service = yield* SettingsService;
+    const settings = service.snapshot();
+    const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)));
     const base = yield* ChildProcessSpawner.ChildProcessSpawner;
     const spawner = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
     const providerDrivers = new ProviderDriverRegistry(providerHost);
@@ -35,6 +36,7 @@ const program = Effect.scoped(
     const configuredInstances = Object.entries(settings.providerInstances);
     const providerLayer = makeProviderRegistryLayer({
       providerDrivers,
+      settings: service.snapshot,
       instanceEntries: configuredInstances.length > 0 ? configuredInstances : DEFAULT_PROVIDER_INSTANCES,
       cwd: providerHost.paths.cwd,
       defaultModelSelection: settings.defaultModelSelection,
@@ -42,7 +44,7 @@ const program = Effect.scoped(
     const stateDbLayer = makeHostStateDbLayer(join(providerHost.paths.stateDir, "host-state.db"));
     const runtimeHostLayer = makeRuntimeHostLayer(scope => {
       if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
-    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
     return yield* Layer.launch(Layer.unwrap(Effect.gen(function* () {
       const db = yield* HostStateDb;
@@ -58,7 +60,7 @@ const program = Effect.scoped(
       Layer.provide(stateDbLayer),
     ));
   }),
-).pipe(Effect.provide(NodeServices.layer));
+).pipe(Effect.provide(settingsLayer), Effect.provide(NodeServices.layer));
 
 NodeRuntime.runMain(program, {
   teardown: (exit, onExit) => {

@@ -1,3 +1,6 @@
+import { ThreadSettings } from "@/features/thread/thread-settings";
+import { WorkbenchSettings } from "./workbench-settings";
+import { useSettings } from "@/features/settings/use-settings";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
@@ -16,7 +19,7 @@ import { StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
-import { SettingsDialog } from "./settings-dialog";
+import { SettingsContainer } from "@/features/settings/settings-container";
 import { RightSurface } from "./right-surface";
 import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
@@ -47,7 +50,15 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
   const { t } = useTranslation("workbench");
   const diagnostics = useProviderSignal();
   const theme = useUiStore(s => s.theme);
-  const toggleTheme = useUiStore(s => s.toggleTheme);
+  const settings = useSettings();
+  const workbench = settings.snapshot.data?.settings.workbench;
+  useEffect(() => {
+    if (!workbench) return;
+    const ui = useUiStore.getState();
+    if (ui.theme !== workbench.theme) ui.setTheme(workbench.theme);
+    useUiStore.setState({ localePreference: workbench.localePreference });
+    useDraftStore.setState({ followUpBehavior: workbench.followUpBehavior });
+  }, [workbench]);
   const settingsOpen = useUiStore(s => s.settingsOpen);
   const setSettingsOpen = useUiStore(s => s.setSettingsOpen);
   const themeLabel = theme === "dark" ? t("light") : t("dark");
@@ -78,7 +89,7 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
           </Button>
         </Tooltip>
         <Tooltip content={themeLabel}>
-          <Button size="icon" aria-label={themeLabel} onClick={toggleTheme}>
+          <Button size="icon" aria-label={themeLabel} disabled={!workbench || settings.change.isPending} onClick={() => settings.change.mutate({ workbench: { theme: theme === "dark" ? "light" : "dark" } })}>
             {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </Button>
         </Tooltip>
@@ -103,6 +114,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
       if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
       const dialog = event.target instanceof Element && event.target.closest('[role="dialog"]');
       const actions: Readonly<Record<string, () => void>> = {
+        ",": () => useUiStore.getState().setSettingsOpen(true),
         b: toggleSidebar,
         n: openNew,
         "\\": toggleSurface,
@@ -119,6 +131,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
 }
 
 export function WorkbenchShell() {
+  const settings = useSettings().snapshot.data?.settings;
   const { t } = useTranslation("workbench");
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
@@ -327,7 +340,7 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {activeId && <Conversation key={tabs.handoffKey}
+            {activeId && <ThreadSettings.Provider value={settings}><Conversation key={tabs.handoffKey}
               model={{ lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
@@ -335,12 +348,12 @@ export function WorkbenchShell() {
               actions={{ onSnapshot: index.recordSnapshot, onThreadChange: index.recordThread,
                 onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
                 onForked: thread => { index.recordThread(thread); openTab(`thread:${thread.id}`); },
-                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} />}
+                renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
           <RightSurface modal={surfaceModal} restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
         </div>
       </div>
-      <SettingsDialog />
+      <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />
     </div>
   );
 }

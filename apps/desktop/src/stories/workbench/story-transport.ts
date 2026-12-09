@@ -1,5 +1,5 @@
 import { themeStorageKey } from "@/stores/theme-key";
-import { LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
+import { defaultServerSettings, settingsContract, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
   type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { threadViews } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
@@ -59,6 +59,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     } : scene === "failure" ? { refund: { prompt: "重新核对退款上限" } } : {} });
   }
   useUiStore.setState({ pinnedThreadIds: ["pinned"], threadLastVisitedAt: backup ? ui.threadLastVisitedAt : {}, rightSurfaceOpen: !!options.surface, rightSurfaceWidth: 400, settingsOpen: !!options.settings });
+  let settings = structuredClone(defaultServerSettings);
   let throughSeq = 2;
   let pending: PendingRequest[] = scene === "question" ? [question] : scene === "approval" ? [approval] : [];
   let activeId: string | undefined = ["conversation", "approval", "question"].includes(scene) ? row.id : undefined;
@@ -147,6 +148,12 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         return json(errorEnvelopeSchema, { error: { ...(code && { code }), message: fault === "providerUnavailable" ? "检测服务暂不可用，请重试。" : "Fixture diagnostic" } }, fault === "AlreadyExists" ? 409 : fault === "providerUnavailable" ? 503 : 500);
       }
       if (method !== "POST" || !(path.endsWith("/send") || path.endsWith("/launch"))) throw new Error(`${where}: unsupported ${fault}`);
+    }
+    if (path === "/api/settings" || path.startsWith("/api/settings/")) {
+      if (method === "PATCH") settings = { ...settings, ...body, workbench: { ...settings.workbench, ...body.workbench } };
+      if (path.endsWith("/reset-workbench")) settings.workbench = structuredClone(defaultServerSettings.workbench);
+      if (path.endsWith("/overwrite-defaults")) settings = structuredClone(defaultServerSettings);
+      return json(settingsContract.get["~orpc"].outputSchema, { settings, diagnostics: [], storage: [], meta: { settingsPath: "/fixture/settings.json", schemaVersion: 1, envLocks: {} } });
     }
     if (method === "GET" && path === "/healthz") {
       if (scene === "offline" || (scene === "reconnect" && healthChecks++ === 0)) throw new Error(`${where}: offline`);
