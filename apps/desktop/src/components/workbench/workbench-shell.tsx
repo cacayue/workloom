@@ -199,7 +199,7 @@ export function WorkbenchShell() {
     }
   }, []);
   function openDiagnostics() {
-    useUiStore.getState().setSettingsOpen(true);
+    useUiStore.getState().openSettings({ section: "system" });
   }
   const restoreSurfaceFocus = useCallback(() => {
     requestAnimationFrame(() => document.getElementById("right-surface-toggle")?.focus());
