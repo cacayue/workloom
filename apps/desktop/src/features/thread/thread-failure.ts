@@ -32,6 +32,7 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.QueueConflict]: "codeQueueConflict",
   [RUNTIME_ERROR_CODES.SteerUnavailable]: "codeSteerUnavailable",
   [RUNTIME_ERROR_CODES.PolicyNotAllowed]: "codePolicyNotAllowed",
+  [RUNTIME_ERROR_CODES.RequestExpired]: "codeRequestNotFound",
   [RUNTIME_ERROR_CODES.RequestNotFound]: "codeRequestNotFound",
   [RUNTIME_ERROR_CODES.InvalidResponse]: "codeRuntimeInvalidResponse",
   [RUNTIME_ERROR_CODES.ResponseRejected]: "codeResponseRejected",

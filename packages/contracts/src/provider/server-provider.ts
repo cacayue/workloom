@@ -157,6 +157,5 @@ export const serverProviderSchema = z.object({
 
 export type ServerProvider = DeepReadonly<z.infer<typeof serverProviderSchema>>;
 export type ServerProviderModel = ServerProvider["models"][number];
-export type ServerProviderWorkspaceSnapshot = NonNullable<ServerProvider["workspaceSnapshots"]>[number];
 export type ServerProviderState = ServerProvider["status"];
 export type ServerProviderAuth = ServerProvider["auth"];

@@ -1,6 +1,5 @@
 export * from "./driver/provider-driver.ts";
 export * from "./driver/provider-instance.ts";
-export * from "./driver/text-generation.ts";
 export * from "./driver/snapshot.ts";
 
 export * from "./host/provider-host.ts";

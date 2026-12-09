@@ -1,5 +1,6 @@
+import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { canSteerPrompt } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, canSteerPrompt } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
@@ -27,12 +28,9 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   const nextInput = (): ThreadInput | null => {
     const row = db.select({ input: inputs }).from(inputs).innerJoin(threads, eq(inputs.threadId, threads.id))
       .where(and(queued, isNull(threads.archivedAt), isNull(inputs.targetRunId), eq(threads.queueState, "active"), notExists(db.select().from(runs)
-        .where(and(eq(runs.threadId, threads.id), inArray(runs.status, ["queued", "running"]))))))
+        .where(and(eq(runs.threadId, threads.id), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))))))
       .orderBy(...order).get()?.input;
-    return row ? { id: row.id, threadId: row.threadId, sourceKind: row.sourceKind, continuation: row.continuationJson,
-      deliveryMode: row.deliveryMode, status: row.status, position: row.position, prompt: row.prompt,
-      selection: row.selectionJson, policy: row.policyJson, attachments: row.attachmentsJson, createdAt: row.createdAt,
-      updatedAt: row.updatedAt, targetRunId: row.targetRunId, lastPreflightError: row.lastPreflightErrorJson } : null;
+    return row ? toThreadInput(row) : null;
   };
   return {
     nextInput,

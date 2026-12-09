@@ -4,6 +4,7 @@ const statuses = {
   [RUNTIME_ERROR_CODES.QueueConflict]: 409,
   [RUNTIME_ERROR_CODES.SteerUnavailable]: 409,
   [RUNTIME_ERROR_CODES.PolicyNotAllowed]: 409,
+  [RUNTIME_ERROR_CODES.RequestExpired]: 409,
   [RUNTIME_ERROR_CODES.RequestNotFound]: 404,
   [RUNTIME_ERROR_CODES.InvalidResponse]: 409,
   [RUNTIME_ERROR_CODES.ResponseRejected]: 409,

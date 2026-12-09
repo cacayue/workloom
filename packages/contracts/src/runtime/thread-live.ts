@@ -3,6 +3,9 @@ import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { streamChangeEntrySchema, threadSummarySchema, runTimelineEntrySchema, sessionNoticeSchema, threadReasoningSchema, threadToolCallSchema } from "./thread-read.ts";
 
+export const THREAD_INDEX_STREAM_PATH = "/api/threads/stream";
+export const THREAD_STREAM_PATH = "/api/threads/:threadId/stream";
+
 const THREAD_LIVE_PHASES = ["preparing", "thinking", "tool", "responding", "waiting_request"] as const;
 const phase = z.enum(THREAD_LIVE_PHASES);
 export type ThreadLivePhase = z.infer<typeof phase>;
@@ -37,7 +40,8 @@ export type ThreadLiveStreamEvent = DeepReadonly<z.infer<typeof threadLiveStream
 
 export const threadStreamEventSchema = z.discriminatedUnion("type", [
   ...threadLiveStreamEventSchema.options,
-  z.object({ type: z.literal("sync.event"), entry: streamChangeEntrySchema }),
+  // Inclusive start when successive revisions of one input are sent as its final state.
+  z.object({ type: z.literal("sync.event"), fromSeq: z.int().positive().exactOptional(), entry: streamChangeEntrySchema }),
   z.object({ type: z.literal("sync.ready"), throughSeq: z.int().nonnegative() }),
   z.object({ type: z.literal("sync.resync_required"), reason: z.enum(["cursor_ahead", "replay_limit_exceeded", "input_hydration_unavailable"]) }),
 ]);

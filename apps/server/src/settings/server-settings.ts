@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultServerSettings, serverSettingsSchema, type SettingsSnapshot } from "@workloom/contracts";
+import { defaultServerSettings, serverSettingsSchema, type DiskSettings, type SettingsSnapshot } from "@workloom/contracts";
 import { providerPaths } from "../providers/provider-host.ts";
 import { ServerSettingsError } from "./errors.ts";
 
@@ -9,7 +9,7 @@ export function settingsFilePath() {
 }
 
 async function readSettings(settingsPath: string) {
-  const settings: SettingsSnapshot["settings"] = structuredClone(defaultServerSettings);
+  const settings: DiskSettings = structuredClone(defaultServerSettings);
   const diagnostics: SettingsSnapshot["diagnostics"] = [];
   let contents: string;
   try { contents = await readFile(settingsPath, "utf8"); }
@@ -48,7 +48,7 @@ async function readSettings(settingsPath: string) {
   return { settings, diagnostics, corrupt: false };
 }
 
-export function loadServerSettings(path?: string): Promise<SettingsSnapshot["settings"]>;
+export function loadServerSettings(path?: string): Promise<DiskSettings>;
 export function loadServerSettings(path: string, diagnostics: true): ReturnType<typeof readSettings>;
 export async function loadServerSettings(path = settingsFilePath(), diagnostics = false) {
   const state = await readSettings(path);

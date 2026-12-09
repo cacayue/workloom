@@ -1,6 +1,6 @@
 import { publishThreadState } from "./thread-read-store.ts";
 import { createQueueStore, pendingQueuedInput } from "./queue-store.ts";
-import { timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isMaintenanceCommand } from "@workloom/contracts";
@@ -35,7 +35,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
       .where(and(eq(threadInputs.status, "queued"), or(
         sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
-        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, ["queued", "running"]))),
+        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES]))),
         and(eq(threadInputs.deliveryMode, "steer"), sql`${threadInputs.targetRunId} IS NOT NULL`)))).run();
     const interruptedPromotions = db.update(threadInputs).set({ targetRunId: null, updatedAt: at,
       lastPreflightErrorJson: { code: "Runtime:OutcomeUnknown", message: "Host 重启前未能确认插话是否送达，请核对后再恢复队列。" },
@@ -56,7 +56,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       affected.add(run.threadId);
     }
     const candidates: RestartCandidate[] = [];
-    for (const run of db.select().from(runs).where(inArray(runs.status, ["queued", "running"])).orderBy(runs.createdAt, runs.id).all()) {
+    for (const run of db.select().from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])).orderBy(runs.createdAt, runs.id).all()) {
       if (run.status === "running" && db.select().from(bindings).where(and(eq(bindings.threadId, run.threadId),
         eq(bindings.instanceId, run.firstContextJson.selection.instanceId))).get()?.providerThreadId) {
         candidates.push({ runId: run.id, threadId: run.threadId, firstContext: run.firstContextJson, createdAt: run.createdAt, finishedAt: at, awaitingRequest: run.awaitingRequest });
@@ -73,7 +73,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     if (!thread) throw new RuntimeError("Thread:NotFound");
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
     if (thread.settledAt !== null) return "settled" as const;
-    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy" as const;
+    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get()) return "busy" as const;
     if (pending) return "pending_request" as const;
     return null;
   }
@@ -125,7 +125,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     ...createQueueStore(db),
     setAwaitingRequest: ({ runId, awaiting }) => withWriteTx(db.$client, () => {
       db.update(runs).set({ awaitingRequest: awaiting })
-        .where(and(eq(runs.id, runId), inArray(runs.status, ["queued", "running"]))).run();
+        .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
     recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
       const threadId = getRun(runId)!.threadId;

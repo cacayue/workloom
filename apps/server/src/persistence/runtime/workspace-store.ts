@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import type { ThreadBinding } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { projects, runs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
@@ -43,7 +43,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
   function requireProjectIdle(id: string) {
     // Rebinding a thread does not move the checkout of an already accepted Run.
     const active = db.select({ id: runs.id }).from(runs).innerJoin(threads, eq(runs.threadId, threads.id))
-      .where(and(inArray(runs.status, ["queued", "running"]),
+      .where(and(inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
         or(eq(threads.projectId, id), sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${id}`))).get();
     if (active) throw new RuntimeError("Workspace:Busy");
   }
@@ -86,7 +86,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     }),
     deleteSlot: id => { db.delete(worktreeSlots).where(eq(worktreeSlots.id, id)).run(); },
     requireCheckoutIdle: (projectId, worktreeId, path) => {
-      const active = db.select({ id: runs.id }).from(runs).where(and(inArray(runs.status, ["queued", "running"]),
+      const active = db.select({ id: runs.id }).from(runs).where(and(inArray(runs.status, [...ACTIVE_RUN_STATUSES]),
         or(sql`json_extract(${runs.firstContextJson}, '$.checkout.root') = ${path}`, and(
           sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${projectId}`,
           sql`json_extract(${runs.firstContextJson}, '$.worktreeId') IS ${worktreeId}`)))).get();

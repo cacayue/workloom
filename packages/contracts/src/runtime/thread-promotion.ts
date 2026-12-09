@@ -11,7 +11,7 @@ export function matchesLaunchReceipt(pending: Pick<LaunchThreadBody, "commandId"
 export function launchRecovery(failure: { kind: "commandConflict" } | { kind: "error"; code: string | undefined }) {
   if (failure.kind === "commandConflict" || failure.code === "Thread:AlreadyExists") return "replaceReservation";
   switch (failure.code) {
-    case "Git:BranchNotFound": case "Workspace:NotGitRepository":
+    case "Project:Archived": case "Git:BranchNotFound": case "Workspace:NotGitRepository":
     case "Http:InvalidInput": case "Http:ForbiddenCrossSite": case "Runtime:PolicyNotAllowed":
     case "Runtime:ModelUnavailable": case "Runtime:WorktreeUnavailable": return "edit";
     default: return "retryOriginal";

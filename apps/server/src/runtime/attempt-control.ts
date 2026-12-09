@@ -2,7 +2,7 @@ import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { type ExecutorState, type ActiveAttempt, mapSessionError, projectItem, syncAwaitingRequest } from "./attempt-state.ts";
-import type { ThreadId, AttemptId, RunId, CancelRunResult, PendingRequest, RespondRuntimeRequestBody } from "@workloom/contracts";
+import type { ThreadId, AttemptId, RunId, CancelRunResult, PendingRequest, RuntimeRequestAnswer } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import { type RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Semaphore from "effect/Semaphore";
@@ -111,7 +111,7 @@ export async function steer(state: ExecutorState, runId: RunId, prompt: string, 
   ).catch(() => { throw new RuntimeError("Runtime:SteerUnavailable"); });
 }
 
-function validResponse(request: PendingRequest, body: RespondRuntimeRequestBody) {
+function validResponse(request: PendingRequest, body: RuntimeRequestAnswer) {
   return request.kind === "approval"
     ? body.kind === "approval" && request.allowedDecisions.includes(body.decision)
     : body.kind === "user_input" && Object.keys(body.answers).length === request.questions.length &&
@@ -122,15 +122,24 @@ function validResponse(request: PendingRequest, body: RespondRuntimeRequestBody)
       });
 }
 
-export async function respondToPendingRequest(state: ExecutorState, threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) {
-  const active = [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId));
+export async function respondToPendingRequest(state: ExecutorState, threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal) {
+  const { attemptId, ...answer } = body;
+  const active = attemptId === undefined
+    ? [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId))
+    : state.activeAttempts.get(attemptId);
+  if (attemptId !== undefined && (!active || active.threadId !== threadId || !active.requests.has(requestId))) {
+    throw new RuntimeError("Runtime:RequestExpired");
+  }
   if (!active) throw new RuntimeError("Runtime:RequestNotFound");
   const response = Semaphore.withPermit(active.lock, Effect.gen(function* () {
     const request = active.requests.get(requestId);
     if (active.status === "terminal" || !request) return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));
+    if (request.attemptId !== active.attemptId || request.providerSessionId !== active.providerSessionId) {
+      return yield* Effect.fail(new RuntimeError("Runtime:RequestExpired"));
+    }
     if (!validResponse(request, body)) return yield* Effect.fail(new RuntimeError("Runtime:InvalidResponse"));
     const result = yield* Effect.result(respondToRuntimeRequest(state, {
-      threadId, attemptId: active.attemptId, response: { requestId, ...body },
+      threadId, attemptId: active.attemptId, response: { requestId, ...answer },
     }).pipe(Effect.timeout("15 seconds")));
     const removeRequest = () => {
       if (active.requests.get(requestId) !== request) return;

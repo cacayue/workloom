@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { threadIndexStreamEventSchema, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
@@ -44,7 +44,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
 
   useEffect(() => {
-    const source = new EventSource("/api/threads/stream");
+    const source = new EventSource(THREAD_INDEX_STREAM_PATH);
     let active = true;
     source.onerror = () => { if (active) setError(new Error("Thread index disconnected")); };
     const receive = (frame: MessageEvent<string>) => {
@@ -53,8 +53,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
       if (event.type === "thread.upserted") recordThread(event.thread);
     };
-    source.addEventListener("threads.snapshot", receive);
-    source.addEventListener("thread.upserted", receive);
+    for (const schema of threadIndexStreamEventSchema.options) source.addEventListener(schema.shape.type.value, receive);
     return () => { active = false; source.close(); };
   }, [recordThread]);
 

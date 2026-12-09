@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
-import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody } from "@workloom/contracts";
+import type { PendingRequest, ProviderUserInputQuestion, RuntimeRequestAnswer } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -32,12 +32,12 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     const values = q.options?.length ? [...selected, ...(custom && text.trim() ? [text] : [])] : [text];
     return [q.id, q.multiSelect ? values.filter(value => value.trim()) : values[0] ?? ""];
   })) as Record<string, string | string[]>;
-  async function submit(body: RespondRuntimeRequestBody) {
-    if (busy) return;
+  async function submit(body: RuntimeRequestAnswer) {
+    if (busy || !request.attemptId) return;
     setBusy(true);
     setError(undefined);
     try {
-      await threads.respondRequest(threadId, request.id, body);
+      await threads.respondRequest(threadId, request.id, { ...body, attemptId: request.attemptId });
       refresh();
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
@@ -51,7 +51,7 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     if (option) { event.preventDefault(); choose(shortcutQuestion, option.id); }
   }
   return <Banner>
-    <fieldset disabled={busy} className="min-w-0 space-y-2">
+    <fieldset disabled={busy || !request.attemptId} className="min-w-0 space-y-2">
       <legend className="font-medium">{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
       <p>{t("pendingRequestHint")}</p>
       {request.kind === "approval" ? <>

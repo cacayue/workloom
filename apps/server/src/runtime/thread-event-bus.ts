@@ -35,21 +35,27 @@ export class ThreadEventBus {
   }
 
   frames(entries: readonly ThreadChangeEntry[]): ThreadStreamEvent[] {
-    const latestInputSeq = new Map<string, number>();
-    for (const entry of entries) {
-      if (entry.change.kind === "inputUpdated") latestInputSeq.set(entry.change.input.id, entry.seq);
-    }
     const result: ThreadStreamEvent[] = [];
-    for (const entry of entries) {
-      if (entry.change.kind === "inputUpdated" && latestInputSeq.get(entry.change.input.id) !== entry.seq) continue;
-      const frame = this.frame(entry);
+    for (let i = 0; i < entries.length; i++) {
+      const first = entries[i]!;
+      let last = first;
+      if (first.change.kind === "inputUpdated") {
+        let next = entries[i + 1];
+        while (next?.change.kind === "inputUpdated" && next.change.input.id === first.change.input.id &&
+          next.threadId === first.threadId && next.seq === last.seq + 1) {
+          last = next;
+          i++;
+          next = entries[i + 1];
+        }
+      }
+      const frame = this.frame(last);
       if (frame.type === "sync.resync_required") return [frame];
-      result.push(frame);
+      result.push(last === first ? frame : { ...frame, fromSeq: first.seq });
     }
     return result;
   }
 
-  frame({ threadId, seq, at, change }: ThreadChangeEntry): ThreadStreamEvent {
+  frame({ threadId, seq, at, change }: ThreadChangeEntry): Extract<ThreadStreamEvent, { type: "sync.event" | "sync.resync_required" }> {
     if (change.kind !== "inputUpdated") return { type: "sync.event", entry: { threadId, seq, at, change } };
     const input = this.source.hydrate(threadId, seq, change.input);
     if (!input) return { type: "sync.resync_required", reason: "input_hydration_unavailable" };

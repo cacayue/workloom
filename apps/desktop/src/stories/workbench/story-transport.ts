@@ -1,5 +1,5 @@
 import { themeStorageKey } from "@/stores/theme-key";
-import { defaultServerSettings, settingsContract, workspaceFileReadResponseSchema, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
+import { THREAD_INDEX_STREAM_PATH, defaultServerSettings, settingsContract, workspaceFileReadResponseSchema, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
   type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { threadViews } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
@@ -85,7 +85,8 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };
   }
 
-  const inputs: { -readonly [K in keyof ThreadInput]: ThreadInput[K] }[] = [];
+  type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+  const inputs: Mutable<ThreadInput>[] = [];
   const cursors = new Map<string, number>();
   const sources = new Map<string, FixtureSource>();
   class FixtureSource extends EventTarget {
@@ -104,7 +105,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     }
     publish() {
       if (this.closed) return;
-      if (this.url === "/api/threads/stream") { this.send({ type: "threads.snapshot", threads: rows }); return; }
+      if (this.url === THREAD_INDEX_STREAM_PATH) { this.send({ type: "threads.snapshot", threads: rows }); return; }
       this.send({ type: "sync.ready", throughSeq: cursors.get(this.threadId) ?? 2 });
       this.send({ type: "live.snapshot", snapshot: this.threadId === activeId ? live(this.threadId) : null });
     }
@@ -182,7 +183,11 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     if (method === "GET" && path === "/api/threads") return json(threadsContract.list["~orpc"].outputSchema, rows);
     if (method === "GET" && path.endsWith("/changes")) return json(threadsContract.changes["~orpc"].outputSchema, { resyncRequired: Number(new URLSearchParams(search).get("afterSeq")) < throughSeq, events: [], nextAfterSeq: throughSeq });
     if (method === "POST" && path.endsWith("/respond")) {
-      pending = []; sources.get(row.id)?.publish();
+      const [, , , thread, , id] = path.split("/");
+      const match = pending.find(item => item.attemptId === body.attemptId && item.id === decodeURIComponent(id!));
+      if (decodeURIComponent(thread!) !== activeId || !match) return json(errorEnvelopeSchema,
+        { error: { code: "Runtime:RequestExpired", message: "Request expired" } }, 409);
+      pending = pending.filter(item => item !== match); sources.get(row.id)?.publish();
       return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
     }
     const threadId = decodeURIComponent(path.split("/")[3] ?? "");

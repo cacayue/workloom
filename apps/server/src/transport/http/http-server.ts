@@ -1,4 +1,4 @@
-import type { ThreadStreamEvent, ThreadIndexStreamEvent, ThreadSummary } from "@workloom/contracts";
+import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
@@ -16,6 +16,8 @@ import { serveAttachment } from "./attachments.ts";
 
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
+
+const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
 export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
   const host = yield* RuntimeHost;
@@ -36,8 +38,8 @@ export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadSto
             guardLocalFilesystemRead(req);
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
-            const stream = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/stream$/.exec((req.url ?? "").split("?")[0] ?? "");
-            const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";
+            const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
+            const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
               const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);

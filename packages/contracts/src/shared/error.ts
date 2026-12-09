@@ -5,6 +5,7 @@ export const RUNTIME_ERROR_CODES = {
   QueueConflict: "Runtime:QueueConflict",
   SteerUnavailable: "Runtime:SteerUnavailable",
   PolicyNotAllowed: "Runtime:PolicyNotAllowed",
+  RequestExpired: "Runtime:RequestExpired",
   RequestNotFound: "Runtime:RequestNotFound",
   InvalidResponse: "Runtime:InvalidResponse",
   ResponseRejected: "Runtime:ResponseRejected",

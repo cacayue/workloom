@@ -1,6 +1,6 @@
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
-  type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
+  type ModelSelection, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
@@ -69,7 +69,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveModel(requested: ModelSelection | undefined) {
+      async resolveModel(requested: ModelSelection | undefined, interactionMode?: ProviderInteractionMode) {
         let instance: ProviderInstance | undefined;
         let selection: ModelSelection;
         const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
@@ -96,6 +96,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           if (!instance) throw unavailable();
           selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout(PROBE_TIMEOUT), Effect.mapError(unavailable)));
         }
+        if (instance.driverKind === "codex" && interactionMode === "plan") throw new RuntimeError("Runtime:PolicyNotAllowed");
         const { supportedRuntimeModes } = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         return { selection, supportedRuntimeModes };
       },

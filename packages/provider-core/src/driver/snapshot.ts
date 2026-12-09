@@ -1,7 +1,7 @@
 
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
-import type { ErrorInfo, ProviderUsageLimitsUpdate, ServerProvider, ServerProviderWorkspaceSnapshot } from "@workloom/contracts";
+import type { ProviderUsageLimitsUpdate, ServerProvider } from "@workloom/contracts";
 
 /** authLabel names the plan, for drivers whose usage report carries it. */
 export type ProviderUsageLimitsReport = ProviderUsageLimitsUpdate & {
@@ -18,16 +18,7 @@ export interface ManagedServerProvider {
   /** Start or join the one-time startup probe; later explicit refreshes are independent. */
   readonly ensureFirstCheck?: Effect.Effect<ServerProvider>;
   readonly refresh: Effect.Effect<ServerProvider>;
-  readonly refreshUsage?: Effect.Effect<void, ErrorInfo>;
   readonly streamChanges: Stream.Stream<ServerProvider>;
   /** Merge windows by ID and set any authLabel; an update with no window leaves the snapshot untouched. */
   readonly applyUsageLimits: (update: ProviderUsageLimitsReport) => Effect.Effect<void>;
 }
-
-export type ProviderWorkspaceSnapshot = ServerProvider &
-  Pick<ServerProviderWorkspaceSnapshot, "slashCommandsPending" | "optionDescriptors"> & {
-    /** Set only when the directory's catalog differs from the machine snapshot's. */
-    readonly workspaceModels?: ServerProviderWorkspaceSnapshot["models"];
-    /** The directory's catalog could not be read, so keep the models found before. */
-    readonly workspaceModelsPending?: boolean;
-  };

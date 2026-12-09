@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from "react";
-import { threadStreamEventSchema, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { THREAD_STREAM_PATH, threadStreamEventSchema, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
 import { updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
@@ -92,7 +92,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
     function connect() {
       const cached = current();
       if (!cached || signal.aborted) return;
-      const stream = new EventSource(`/api/threads/${encodeURIComponent(id!)}/stream?afterSeq=${cached.snapshot.throughSeq}`);
+      const stream = new EventSource(`${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}`);
       session.source = stream;
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
@@ -118,7 +118,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
         }
         if (event.type === "sync.event") {
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
-          if (event.entry.seq > previous.snapshot.throughSeq + 1) { void read(); return; }
+          if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
           if (!ready && change.kind === "attemptUpdated" && change.attempt.native.kind === "terminal") missedTerminal = { runId: change.attempt.runId, attemptId: change.attempt.id };
           const snapshot = reduceChange(previous.snapshot, event.entry);

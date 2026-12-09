@@ -12,7 +12,6 @@ export type {
 export * from "./provider-instance.ts";
 export * from "./provider-policy.ts";
 export type {
-  ProviderConsumeResetCreditOutcome,
   ProviderUsageLimitsUpdate,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
@@ -22,6 +21,5 @@ export type {
   ServerProviderAuth,
   ServerProviderModel,
   ServerProviderState,
-  ServerProviderWorkspaceSnapshot,
 } from "./server-provider.ts";
 export * from "./provider-session.ts";

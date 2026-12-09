@@ -1,6 +1,6 @@
 import {
   DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
-  RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
+  ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
 import type { ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
@@ -78,6 +78,8 @@ export const threadInputs = sqliteTable("thread_inputs", {
   check("input_source", sql`(source_kind = 'user' AND continuation_json IS NULL) OR (source_kind = 'continuation' AND continuation_json IS NOT NULL)`),
 ]);
 
+const activeRun = sql`status IN (${sql.join(ACTIVE_RUN_STATUSES.map(status => sql`${status}`), sql`, `)})`.inlineParams();
+
 export const runs = sqliteTable("runs", {
   inputId: text("input_id").notNull().references(() => threadInputs.id),
   id: text("id").notNull().primaryKey(),
@@ -95,12 +97,12 @@ export const runs = sqliteTable("runs", {
   check("runs_key_present", sql`id IS NOT NULL`),
   check("run_status", sql`status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')`),
   check("run_started", sql`(status = 'queued' AND started_at IS NULL) OR (status IN ('running', 'succeeded') AND started_at IS NOT NULL) OR status IN ('failed', 'cancelled')`),
-  check("run_finished", sql`(status IN ('queued', 'running')) = (finished_at IS NULL)`),
+  check("run_finished", sql`(${activeRun}) = (finished_at IS NULL)`),
   check("run_result", sql`result_json IS NULL OR status = 'succeeded'`),
   check("run_error", sql`(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)`),
-  check("run_awaiting_request", sql`awaiting_request IN (0, 1) AND (status IN ('queued', 'running') OR awaiting_request = 0)`),
+  check("run_awaiting_request", sql`awaiting_request IN (0, 1) AND (${activeRun} OR awaiting_request = 0)`),
   index("runs_thread_created").on(t.threadId, t.createdAt, t.id),
-  uniqueIndex("runs_active_thread").on(t.threadId).where(sql`status IN ('queued', 'running')`),
+  uniqueIndex("runs_active_thread").on(t.threadId).where(activeRun),
 ]);
 
 export const commandReceipts = sqliteTable("command_receipts", {
