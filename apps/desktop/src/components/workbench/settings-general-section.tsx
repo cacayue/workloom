@@ -160,7 +160,7 @@ export function SettingsGeneralSection({
             >
               <option value="pinned-recent">{t("sortPinnedRecent")}</option>
               <option value="name">{t("sortNameAsc")}</option>
-              <option value="manual">{t("sortManual")}</option>
+              <option value="recent">{t("sortRecent")}</option>
             </select>
           }
         />

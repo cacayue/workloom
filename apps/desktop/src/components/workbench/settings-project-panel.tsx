@@ -39,7 +39,7 @@ export function SelectedProjectPanel({
   const { t } = useTranslation(["workbench", "settings"]);
   const [name, setName] = useState(asset.project.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const { modes, setModes } = useModelPreferences();
+  const { modes, mode } = useModelPreferences();
   const archived = asset.project.status === "archived";
 
   return (
@@ -146,7 +146,7 @@ export function SelectedProjectPanel({
                   aria-label={row.title}
                   className={selectClassName}
                   value={modes[key] ?? ""}
-                  onChange={(e) => setModes({ ...modes, [key]: e.target.value })}
+                  onChange={(e) => mode(key, e.target.value)}
                 >
                   <option value="">
                     {t("settings:inheritGlobal")} ·{" "}

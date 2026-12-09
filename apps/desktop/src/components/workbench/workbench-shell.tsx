@@ -1,3 +1,4 @@
+import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
@@ -17,7 +18,7 @@ import { StatusDot } from "../ui/badge";
 import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
-import { SettingsDialog } from "./settings-dialog";
+import { SettingsContainer } from "@/features/settings/settings-container";
 import { RightSurface } from "./right-surface";
 import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
@@ -349,7 +350,7 @@ export function WorkbenchShell() {
           <RightSurface modal={surfaceModal} restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
         </div>
       </div>
-      <SettingsDialog />
+      <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />
     </div>
   );
 }

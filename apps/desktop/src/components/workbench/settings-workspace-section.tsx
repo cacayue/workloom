@@ -53,9 +53,10 @@ export function SettingsWorkspaceSection({
   onCopyPath,
 }: SettingsWorkspaceSectionProps) {
   const { t } = useTranslation(["settings", "workbench"]);
-  const [filterTab, setFilterTab] = useState<"active" | "archived">("active");
+  const [filterTab, setFilterTab] = useState<"active" | "archived">(() => projects.find(p=>p.project.id===selectedProjectId)?.project.status === "archived" ? "archived" : "active");
   const [worktreesDirDraft, setWorktreesDirDraft] = useState(policy.worktreesDirectory);
   const [syncedDir, setSyncedDir] = useState(policy.worktreesDirectory);
+  const [copyFailed,setCopyFailed] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
 
   if (syncedDir !== policy.worktreesDirectory) {
@@ -179,7 +180,7 @@ export function SettingsWorkspaceSection({
               role="tab"
               aria-selected={filterTab === "active"}
               variant={filterTab === "active" ? "ink" : "ghost"}
-              onClick={() => setFilterTab("active")}
+              onClick={() => { setFilterTab("active"); if (activeProjects[0]) onSelectProject(activeProjects[0].project.id); }}
             >
               {t("workspaceActiveTab")} ({activeProjects.length})
             </Button>
@@ -188,7 +189,7 @@ export function SettingsWorkspaceSection({
               role="tab"
               aria-selected={filterTab === "archived"}
               variant={filterTab === "archived" ? "ink" : "ghost"}
-              onClick={() => setFilterTab("archived")}
+              onClick={() => { setFilterTab("archived"); if (archivedProjects[0]) onSelectProject(archivedProjects[0].project.id); }}
             >
               {t("workspaceArchivedTab")} ({archivedProjects.length})
             </Button>
@@ -227,6 +228,7 @@ export function SettingsWorkspaceSection({
           </ul>
         )}
 
+        {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
         {selectedAsset ? (
           <SelectedProjectPanel
             key={selectedAsset.project.id}
@@ -234,8 +236,8 @@ export function SettingsWorkspaceSection({
             globalEnv={policy.defaultThreadEnvMode}
             globalMode={globalMode}
             copiedPath={copiedPath}
-            onCopy={(path) => {
-              onCopyPath(path);
+            onCopy={async (path) => {
+              try { await onCopyPath(path); setCopyFailed(false); } catch {setCopyFailed(true); return;}
               setCopiedPath(true);
               window.setTimeout(() => setCopiedPath(false), 1500);
             }}

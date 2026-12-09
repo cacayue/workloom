@@ -133,7 +133,7 @@ function ProviderInstanceCard({
   const [newModelSlug, setNewModelSlug] = useState("");
   const badge = PROVIDER_STATUS_BADGE[instance.status];
 
-  const { models, favorites, setFavorites, hidden, setHidden } = useModelPreferences();
+  const { models, favorites, flag, hidden } = useModelPreferences();
   const catalog = models.filter((m) => m.instanceId === instance.instanceId);
   function submitModel() {
     const trimmed = newModelSlug.trim();
@@ -252,7 +252,7 @@ function ProviderInstanceCard({
                 className="ml-auto"
                 aria-label={t("favoriteModel") + " " + m.model}
                 aria-pressed={!!favorites[m.key]}
-                onClick={() => setFavorites((p) => ({ ...p, [m.key]: !p[m.key] }))}
+                onClick={() => flag(m.key, "favorites")}
               >
                 {favorites[m.key] ? "★" : "☆"}
               </button>
@@ -260,7 +260,7 @@ function ProviderInstanceCard({
                 <input
                   type="checkbox"
                   checked={!hidden[m.key]}
-                  onChange={() => setHidden((p) => ({ ...p, [m.key]: !p[m.key] }))}
+                  onChange={() => flag(m.key, "hidden")}
                 />{" "}
                 {t("showModel")}
               </label>

@@ -23,7 +23,7 @@ import { Button } from "../ui/button";
 import { CollapsiblePanel } from "../ui/collapsible-panel";
 import { Tooltip } from "../ui/tooltip";
 import { SidebarProjectGroup } from "./sidebar-project-group";
-import { ProjectDialogs, type ProjectDialogTarget } from "./project-dialogs";
+import { ProjectDialogs } from "./project-dialogs";
 import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
@@ -55,7 +55,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pinnedProjects = useUiStore(state => state.pinnedProjectIds);
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
   const setPinned = useUiStore(state => state.setProjectPinned);
-  const [dialog, setDialog] = useState<ProjectDialogTarget | null>(null);
+  const [dialog, setDialog] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
 
@@ -162,7 +162,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     setCopyError(false);
     switch (action) {
       case "newThread": openForProject(project.id); break;
-      case "settings": setDialog({ kind: "settings", projectId: project.id }); break;
+      case "settings": useUiStore.getState().openSettings({ section: "workspace", projectId: project.id }); break;
       case "pin": setPinned(project.id, !pinnedProjects.includes(project.id)); break;
       case "copyPath": void copyPath(project.workspaceRoot); break;
     }
@@ -189,7 +189,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         </Tooltip>
         <span className="mr-auto text-xs font-medium">Workloom</span>
         <Tooltip content={t("addProject")} side="bottom">
-          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog({ kind: "add" })}><FolderPlus /></Button>
+          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
         </Tooltip>
         <Tooltip content={t("back")} side="bottom">
           <Button size="iconSm" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
@@ -281,10 +281,10 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
         error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={() => setRename(null)}
         onRename={title => mutation.mutate({ id: rename.id, title })} />}
-      {dialog && <ProjectDialogs key={dialog.kind === "add" ? "add" : dialog.projectId} target={dialog}
-        projects={index.projectList.data ?? []} rows={index.rows} onSettings={projectId => setDialog({ kind: "settings", projectId })}
-        onClose={() => setDialog(null)} onAdded={id => {
-          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setOnlyRunning(false); setFilter(undefined); setDialog(null);
+      {dialog && <ProjectDialogs
+        projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}
+        onClose={() => setDialog(false)} onAdded={id => {
+          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setOnlyRunning(false); setFilter(undefined); setDialog(false);
         }} />}
     </aside>
   );

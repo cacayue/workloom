@@ -7,13 +7,14 @@ import { SettingsRow, SettingsSection } from "@/components/ui/settings-primitive
 import type { SettingsDiagnosticState, SystemSettingsState } from "./settings-types";
 
 export interface SettingsSystemSectionProps {
+  readonly onReload?: () => void;
   readonly state: SystemSettingsState;
   readonly diagnostic?: SettingsDiagnosticState | undefined;
   readonly onCopyPath: (path: string) => void;
 }
 
 export function SettingsSystemSection({
-  state,
+  state, onReload,
   diagnostic,
   onCopyPath,
 }: SettingsSystemSectionProps) {
@@ -29,8 +30,9 @@ export function SettingsSystemSection({
         ? t("workbench:checking")
         : t("workbench:offline");
 
-  function copy(id: string, path: string) {
-    onCopyPath(path);
+  const [copyFailed,setCopyFailed] = useState(false);
+  async function copy(id: string, path: string) {
+    try { await onCopyPath(path); setCopyFailed(false); } catch { setCopyFailed(true); return; }
     setCopiedId(id);
     window.setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500);
   }
@@ -96,6 +98,9 @@ export function SettingsSystemSection({
         />
       </SettingsSection>
 
+      {diagnostic && !diagnostic.corrupt && <div>{diagnostic.errorDetail && <p>{diagnostic.errorDetail}</p>}<Button onClick={onReload}>{t("diagnosticReload")}</Button></div>}
+      {Object.entries(state.envLocks ?? {}).map(([key,env])=><p key={key}><code>{key} · {env}</code></p>)}
+      {copyFailed && <p role="alert">{t("workbench:attCopyFailed")}</p>}
       <SettingsSection
         id="settings-system-storage"
         title={t("systemStorageGroup")}

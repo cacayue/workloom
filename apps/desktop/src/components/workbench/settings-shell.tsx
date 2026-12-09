@@ -1,4 +1,4 @@
-import {ModelPreferences} from "./settings-model-picker";
+import {ModelPreferences, type SavedPreferences} from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
 import {
   Bot,
@@ -84,6 +84,9 @@ const SETTINGS_NAV_SECTIONS = [
 interface SettingsViewProps {
   readonly activeSection: SettingsSectionId;
   readonly diagnostic?: SettingsDiagnosticState | undefined;
+  readonly pending?: boolean;
+  readonly feedback?: string | undefined;
+  readonly saved?: SavedPreferences;
   readonly general: GeneralSettingsState;
   readonly generalDefaults?: GeneralSettingsState | undefined;
   readonly generalEnvLocks?: GeneralSettingsEnvLocks | undefined;
@@ -98,7 +101,7 @@ interface SettingsViewProps {
 }
 
 function SettingsView({
-  activeSection,
+  activeSection, saved, pending, feedback,
   diagnostic,
   general,
   generalDefaults = DEFAULT_GENERAL_SETTINGS,
@@ -131,7 +134,7 @@ function SettingsView({
     SETTINGS_NAV_SECTIONS.find((section) => section.id === activeSection) ?? SETTINGS_NAV_SECTIONS[0]!;
 
   return (
-    <ModelPreferences state={providers}><div className="@container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
+    <ModelPreferences state={providers} saved={saved}><div className="@container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
       <div className="flex min-h-0 flex-1 flex-col @[640px]/settings-shell:flex-row">
         <nav
           aria-label={t("navAriaLabel")}
@@ -235,7 +238,8 @@ function SettingsView({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 @[640px]/settings-shell:px-6">
-          <div className="mx-auto max-w-2xl space-y-5">
+          <fieldset disabled={pending} className="mx-auto min-w-0 max-w-2xl space-y-5">
+            {feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner
                 title={t("diagnosticCorruptTitle")}
@@ -295,12 +299,13 @@ function SettingsView({
 
             {activeSection === "system" ? (
               <SettingsSystemSection
+                onReload={callbacks.onReloadDiagnostic}
                 state={system}
                 diagnostic={diagnostic}
                 onCopyPath={callbacks.onCopyPath}
               />
             ) : null}
-          </div>
+          </fieldset>
         </div>
       </div>
       </div>

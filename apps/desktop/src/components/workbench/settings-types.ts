@@ -23,7 +23,7 @@ type SettingsStorageDescKey =
 export type SettingsSectionId = "general" | "providers" | "workspace" | "keybindings" | "system";
 export type SettingsTheme = "dark" | "light";
 export type SettingsFollowUpBehavior = "steer" | "queue";
-export type SidebarProjectSort = "pinned-recent" | "name" | "manual";
+export type SidebarProjectSort = "pinned-recent" | "name" | "recent";
 
 export interface SettingsDiagnosticState {
   readonly corrupt: boolean;
@@ -140,6 +140,7 @@ interface StorageDirectoryEntry {
 }
 
 export interface SystemSettingsState {
+  readonly envLocks?: Record<string,string>;
   readonly hostStatus: "online" | "offline" | "checking";
   readonly hostEndpoint: string;
   readonly hostVersion: string;

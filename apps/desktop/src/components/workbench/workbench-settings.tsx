@@ -1,0 +1,347 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Dialog } from "@/components/ui/dialog";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  defaultServerSettings as defaults,
+  RUNTIME_MODES,
+  type CodexSettings,
+  type Project,
+  type ThreadSummary,
+  type SettingsSnapshot,
+  type SettingsPatch,
+} from "@workloom/contracts";
+import { api, apiQuery } from "@/api/orpc-client";
+import { SettingsModal } from "@/components/workbench/settings-shell";
+import { savedModelPreferences } from "./saved-model-preferences";
+import type {
+  GeneralSettingsState,
+  SettingsPageCallbacks,
+  SettingsSectionId,
+} from "@/components/workbench/settings-types";
+import { healthQueryOptions } from "@/features/host/api";
+import { providersQueryOptions } from "@/features/providers/api/queries";
+import { projectCommands, projectsQuery } from "@/features/thread/api";
+import { useWorkspaceBranches } from "@/features/thread/use-workspace-branches";
+import { useUiStore } from "@/stores/ui-store";
+import type { useSettings } from "@/features/settings/use-settings";
+
+type Props = { projects: readonly Project[]; rows: readonly ThreadSummary[] };
+function general(
+  s: Pick<
+    SettingsSnapshot["settings"],
+    "workbench" | "continueThreadsAfterRestart"
+  >,
+): GeneralSettingsState {
+  return {
+    localePreference: s.workbench.localePreference,
+    theme: s.workbench.theme,
+    followUpBehavior: s.workbench.followUpBehavior,
+    continueThreadsAfterRestart: s.continueThreadsAfterRestart,
+    collapseLongResponses: s.workbench.collapseLongReplies,
+    sidebarProjectSort:
+      s.workbench.sidebarProjectSort === "pinned_recent"
+        ? "pinned-recent"
+        : s.workbench.sidebarProjectSort,
+    sidebarGroupRunning: s.workbench.sidebarRunningGroup,
+  };
+}
+export function WorkbenchSettings({
+  settings,
+  ...props
+}: Props & { settings: ReturnType<typeof useSettings> }) {
+  const { t } = useTranslation(["settings", "workbench"]);
+  const open = useUiStore((s) => s.settingsOpen);
+  const { snapshot, change } = settings;
+  if (!open) return null;
+  if (!snapshot.data)
+    return (
+      <Dialog
+        open
+        onOpenChange={useUiStore.getState().setSettingsOpen}
+        title={t("title")}
+        closeLabel={t("close")}
+      >
+        <output>
+          {snapshot.error?.message ?? t("workbench:loadingInstances")}
+        </output>
+        {snapshot.error && (
+          <button onClick={() => void snapshot.refetch()}>
+            {t("diagnosticReload")}
+          </button>
+        )}
+      </Dialog>
+    );
+  return (
+    <OpenSettings
+      {...props}
+      data={snapshot.data}
+      update={change.mutate}
+      error={change.error}
+      busy={change.isPending}
+    />
+  );
+}
+function OpenSettings({
+  projects,
+  rows,
+  data,
+  update,
+  error,
+  busy,
+}: Props & {
+  data: SettingsSnapshot;
+  update(p: SettingsPatch): void;
+  error: Error | null;
+  busy: boolean;
+}) {
+  const { t } = useTranslation("workbench");
+  const ui = useUiStore();
+  const [section, setSection] = useState<SettingsSectionId>(
+    ui.settingsTarget?.section ?? "general",
+  );
+  const [selectedId, select] = useState(
+    ui.settingsTarget?.projectId ?? projects[0]?.id ?? "",
+  );
+  const id =
+    selectedId ||
+    projects.find((p) => p.status === "active")?.id ||
+    projects[0]?.id ||
+    "";
+  const branches = useWorkspaceBranches(projects.find((p) => p.id === id));
+  const client = useQueryClient();
+  const providers = useQuery(providersQueryOptions()).data?.providers ?? [];
+  const health = useQuery(healthQueryOptions());
+  const action = useMutation({
+    mutationFn: (f: () => Promise<unknown>) => f(),
+  });
+  const reset = (f: () => Promise<SettingsSnapshot>) =>
+    action.mutate(async () =>
+      client.setQueryData(apiQuery.settings.get.queryKey(), await f()),
+    );
+  const projectAction = (f: () => Promise<Project>) =>
+    action.mutate(async () => {
+      const updated = await f();
+      const previous = projects.find((p) => p.id === updated.id);
+      if (previous && previous.status !== updated.status)
+        select(
+          projects.find(
+            (p) => p.id !== updated.id && p.status === previous.status,
+          )?.id ?? updated.id,
+        );
+      await client.invalidateQueries({ queryKey: projectsQuery().queryKey });
+    });
+  const s = data.settings;
+  const ids = [
+    ...new Set([
+      ...providers.map((p) => p.instanceId),
+      ...Object.keys(s.providerInstances),
+      ...(providers.some((p) => p.driver === "pi") ? [] : ["pi"]),
+    ]),
+  ];
+  const instances = ids.map((instanceId) => {
+    const p = providers.find((item) => item.instanceId === instanceId);
+    const entry = s.providerInstances[instanceId];
+    const config = entry?.config as Partial<CodexSettings> | undefined;
+    return {
+      instanceId,
+      driver: entry?.driver ?? p?.driver ?? instanceId,
+      displayName: entry?.displayName ?? p?.displayName ?? instanceId,
+      status: p?.status ?? ("pending" as const),
+      enabled: entry?.enabled ?? p?.enabled ?? false,
+      reserved: instanceId === "pi" && !p,
+      binaryPath: config?.binaryPath ?? "",
+      homePath: config?.homePath ?? "",
+      launchArgs: config?.launchArgs ?? "",
+      customModels: config?.customModels ?? [],
+    };
+  });
+  function instance(
+    id: string,
+    fields: Record<string, unknown>,
+    enabled?: boolean,
+  ) {
+    const old = s.providerInstances[id];
+    update({
+      providerInstances: {
+        ...s.providerInstances,
+        [id]: {
+          ...old,
+          driver: instances.find((i) => i.instanceId === id)!.driver,
+          ...(enabled !== undefined && { enabled }),
+          config: { ...Object(old?.config), ...fields },
+        },
+      },
+    });
+  }
+  const saved = savedModelPreferences(s, update);
+  const onChangeGeneral: SettingsPageCallbacks["onChangeGeneral"] = (
+    key,
+    v,
+  ) => {
+    if (key === "continueThreadsAfterRestart")
+      return update({ continueThreadsAfterRestart: Boolean(v) });
+    const wire =
+      key === "collapseLongResponses"
+        ? "collapseLongReplies"
+        : key === "sidebarGroupRunning"
+          ? "sidebarRunningGroup"
+          : key;
+    update({
+      workbench: { [wire]: v === "pinned-recent" ? "pinned_recent" : v },
+    });
+  };
+  const descriptions = {
+    settings: "storageSettingsDesc",
+    stateDb: "storageStateDbDesc",
+    attachments: "storageAttachmentsDesc",
+    scratch: "storageScratchDesc",
+    worktrees: "storageWorktreesDesc",
+  } as const;
+  const message = error ?? action.error ?? branches.remove.error;
+  return (
+    <SettingsModal
+      pending={busy || action.isPending || branches.remove.isPending}
+      feedback={message?.message}
+      open
+      onOpenChange={ui.setSettingsOpen}
+      activeSection={section}
+      saved={saved}
+      general={general(s)}
+      generalDefaults={general(defaults)}
+      diagnostic={{
+        corrupt: data.diagnostics.some(
+          (d) => d.field === data.meta.settingsPath,
+        ),
+        filePath: data.meta.settingsPath,
+        schemaVersion: data.meta.schemaVersion,
+        errorDetail: data.diagnostics
+          .map((d) => d.field + ": " + d.message)
+          .join("; "),
+        pending: action.isPending,
+      }}
+      providers={{
+        instances,
+        availableModels: providers.flatMap((p) =>
+          p.models
+            .filter((m) => !m.isCustom)
+            .map((m) => ({
+              key: p.instanceId + ":" + m.slug,
+              instanceId: p.instanceId,
+              model: m.slug,
+              label: m.name,
+              descriptors: m.capabilities?.optionDescriptors ?? [],
+            })),
+        ),
+        defaultModel: s.defaultModelSelection,
+        defaultRuntimeMode: s.defaultRuntimeMode,
+        supportedRuntimeModes: RUNTIME_MODES,
+      }}
+      workspacePolicy={s}
+      selectedProjectId={id}
+      projects={projects.map((project) => {
+        const running = rows.filter(
+          (r) => r.projectId === project.id && r.activeRun,
+        );
+        return {
+          project,
+          pinned: ui.pinnedProjectIds.includes(project.id),
+          busy: !!running.length,
+          slots: project.id === id ? (branches.slots.data ?? []) : [],
+          busySlots: new Set(running.flatMap((r) => r.worktreeId ?? [])),
+          dirtySlots: new Set(
+            branches.slots.data?.filter((sl) => sl.dirty).map((sl) => sl.id),
+          ),
+          projectGit: branches.overview.data,
+          slotsStatus: branches.slots.isPending
+            ? t("worktreesLoading")
+            : (branches.slots.error?.message ??
+              (branches.remove.data?.branchPreservedReason === "unmerged"
+                ? t("workspaceKeptBranch")
+                : "")),
+          actionError: message?.message,
+        };
+      })}
+      system={{
+        envLocks: data.meta.envLocks,
+        hostStatus: health.isPending
+          ? "checking"
+          : health.data?.status === "ok"
+            ? "online"
+            : "offline",
+        hostEndpoint: location.origin,
+        hostVersion: "—",
+        providerCounts: {
+          total: providers.length,
+          ready: providers.filter((p) => p.status === "ready").length,
+          warning: providers.filter((p) => p.status === "warning").length,
+          error: providers.filter((p) => p.status === "error").length,
+          disabled: providers.filter((p) => p.status === "disabled").length,
+        },
+        storageEntries: data.storage.map((e) => ({
+          ...e,
+          title: e.path.split("/").pop() ?? e.id,
+          descriptionKey: descriptions[e.id],
+          sizeLabel: e.bytes === null ? null : e.bytes + " B",
+        })),
+      }}
+      callbacks={{
+        onChangeSection: setSection,
+        onChangeGeneral,
+        onResetGeneralField: (k) => onChangeGeneral(k, general(defaults)[k]),
+        onRestoreGeneralDefaults: () =>
+          reset(async () => {
+            const snapshot = await api.settings.resetWorkbench();
+            return snapshot.settings.continueThreadsAfterRestart ===
+              defaults.continueThreadsAfterRestart
+              ? snapshot
+              : api.settings.update({
+                  body: {
+                    continueThreadsAfterRestart:
+                      defaults.continueThreadsAfterRestart,
+                  },
+                });
+          }),
+        onReloadDiagnostic: () => reset(() => api.settings.reload()),
+        onResetDiagnosticOverwrite: () =>
+          reset(() =>
+            api.settings.overwriteDefaults({ body: { confirm: true } }),
+          ),
+        onChangeDefaultRuntimeMode: (v) => update({ defaultRuntimeMode: v }),
+        onResetDefaultRuntimeMode: () =>
+          update({ defaultRuntimeMode: defaults.defaultRuntimeMode }),
+        onToggleProviderEnabled: (id, v) => instance(id, {}, v),
+        onCommitProviderField: (id, k, v) => instance(id, { [k]: v }),
+        onAddCustomModel: (id, v) =>
+          instance(id, {
+            customModels: [
+              ...instances.find((i) => i.instanceId === id)!.customModels,
+              v,
+            ],
+          }),
+        onRemoveCustomModel: (id, v) =>
+          instance(id, {
+            customModels: instances
+              .find((i) => i.instanceId === id)!
+              .customModels.filter(
+                (m) => (typeof m === "string" ? m : m.slug) !== v,
+              ),
+          }),
+        onChangeWorkspacePolicy: (k, v) => update({ [k]: v }),
+        onResetWorkspaceField: (k) => update({ [k]: defaults[k] }),
+        onSelectProject: select,
+        onPinProject: ui.setProjectPinned,
+        onRenameProject: (id, name) =>
+          projectAction(() => projectCommands.rename(id, name)),
+        onRestoreProject: (id) =>
+          projectAction(() => projectCommands.restore(id)),
+        onArchiveProject: (id) =>
+          projectAction(() => projectCommands.archive(id)),
+        onCleanWorktree: (projectId, request) => {
+          if (projectId === id) branches.remove.mutate(request);
+        },
+        onCopyPath: (path) => navigator.clipboard.writeText(path),
+      }}
+    />
+  );
+}
