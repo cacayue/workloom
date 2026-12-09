@@ -18,7 +18,7 @@ M1.5 已调整为两段推进：前期已完成对话流重构、目录导航与
 
 主工作区：MyAgent (milestone/m1.5) · dev：0184f01e
 
-计划：活动 3 · 归档 43
+计划：活动 3 · 归档 44
 
 - [#252](docs/plans/active/2026-12-09-issue-252-workspace-branch-management/PLAN.md) · in-progress / pending
 - [#255](docs/plans/active/2026-12-09-issue-255-settings-page-refactor/PLAN.md) · in-progress / pending
@@ -69,7 +69,7 @@ Governance 开放事项：2
 
 > [!warning]
 > - 当前里程碑存在 4 项未拆票能力槽（m1.5-settings-page-refactor、m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
-> - 本地附加工作树 4 个，超过盘点阈值 3；请核对活跃与已合入切片。
+> - 本地附加工作树 5 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 

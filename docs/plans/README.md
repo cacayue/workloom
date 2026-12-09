@@ -30,6 +30,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#257 #257 右侧线程级多标签工作面与本地 HTML / Markdown / 文件预览架构](archive/2026-12-09-issue-257-right-inspector-preview/PLAN.md)
 - [#251 M1.5 统一对话展示方案：分界重构、毛玻璃浮层、自然空位目录与 40 万字性能演进](archive/2026-12-09-issue-251-thread-stream-nav-branch/PLAN.md)
 - [#248 M1.4 对齐 T3 质感重构 Unified Composer 外壳、底栏与新建会话居中布局（#248）](archive/2026-12-06-issue-248-composer-t3-polish/PLAN.md)
 - [#246 M1.4 添加项目命令面板与宿主目录选择器（#246）](archive/2026-12-06-issue-246-add-project-palette/PLAN.md)
@@ -72,4 +73,4 @@ PLAN.md 的机器字段全部必填：
 - [#5 Host 持久化、消息受理与原生回合回读](archive/2026-11-26-issue-5-runtime-persistence/PLAN.md)
 - [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界实施计划](archive/2026-11-26-issue-43-desktop-foundation/PLAN.md)
 - [#5 [重构] Codex app-server 客户端](archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)
-- [#257 #257 右侧线程级多标签工作面与本地 HTML / Markdown / 文件预览架构](archive/2026-12-09-issue-257-right-inspector-preview/PLAN.md)
+- [#261 #261 M1.5 对话文件链接全协议解析、行内代码跳转、图片预览与受控下载闭环](archive/2026-12-09-issue-261-file-links-preview-download/PLAN.md)

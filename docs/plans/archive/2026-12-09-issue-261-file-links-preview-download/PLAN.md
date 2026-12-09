@@ -3,10 +3,10 @@ type: dev-plan
 issue: 261
 milestone: M1.5
 track: flow
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending-e2e
-prs: []
+prs: [263]
 created_at: 2026-12-09
 updated_at: 2026-12-09
 ---
