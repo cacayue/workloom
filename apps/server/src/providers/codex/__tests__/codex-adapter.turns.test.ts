@@ -72,6 +72,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         expect(provThreadId).toBe("prov-thread-1");
         const startThreadReq = yield* takeOutgoingRequest(harness, "thread/start");
         expect(startThreadReq.params).toStrictEqual({
+          developerInstructions: expect.stringContaining("Do not use sandbox:/mnt/data/ links"),
           cwd: "/repo/app",
           model: "test-model-a",
           approvalPolicy,
@@ -85,6 +86,7 @@ describe("CodexAdapter: runtime policy, thread/turn lifecycle, and streaming not
         const resumeReq = yield* takeOutgoingRequest(harness, "thread/resume");
         expect(resumeReq.params).toStrictEqual({
           threadId: "prov-thread-1",
+          developerInstructions: expect.stringContaining("Do not use sandbox:/mnt/data/ links"),
           cwd: "/repo/app",
           model: "test-model-a",
           approvalPolicy,

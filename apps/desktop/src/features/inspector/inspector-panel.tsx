@@ -4,6 +4,7 @@ import {
   Check,
   Code2,
   Copy,
+  Download,
   Eye,
   FileCode2,
   FileText,
@@ -31,6 +32,7 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
   markdown: FileText,
   code: FileCode2,
   image: ImageIcon,
+  download: Download,
 };
 
 export interface InspectorPanelProps {

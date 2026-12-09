@@ -1,4 +1,4 @@
-import { Code2, FileCode2, FileText, Globe, Image as ImageIcon } from "lucide-react";
+import { Code2, Download, FileCode2, FileText, Globe, Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { inferInspectorFileFormat, type InspectorFileFormat } from "./types";
 
@@ -7,6 +7,7 @@ const FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
   markdown: FileText,
   code: FileCode2,
   image: ImageIcon,
+  download: Download,
 };
 
 export interface FileLinkChipProps {

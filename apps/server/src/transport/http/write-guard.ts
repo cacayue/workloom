@@ -26,7 +26,7 @@ export function guardWrite(req: IncomingMessage): void {
 
 export function guardLocalFilesystemRead(req: IncomingMessage): void {
   const path = req.url?.split("?")[0] ?? "";
-  if (path !== "/api/filesystem/directories" && !/^\/api\/threads\/[^/]+\/workspace-file$/.test(path)) return;
+  if (path !== "/api/filesystem/directories" && !/^\/api\/threads\/[^/]+\/workspace-file(?:\/download)?$/.test(path)) return;
   const deny = () => { throw new ORPCError("FORBIDDEN", {
     data: { error: { code: "Http:ForbiddenCrossSite", message: "拒绝跨站访问本地目录" } },
   }); };

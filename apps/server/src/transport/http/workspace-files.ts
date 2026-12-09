@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { basename, extname } from "node:path";
 import { WORKSPACE_FILE_MAX_BYTES, type WorkspaceFileErrorResponse, type WorkspaceFileReadResponse } from "@workloom/contracts";
 import { openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
 
 const types: Record<string, string> = { ".html": "text/html", ".htm": "text/html", ".md": "text/markdown", ".markdown": "text/markdown", ".json": "application/json" };
 
 export async function serveWorkspaceFile(req: IncomingMessage, res: ServerResponse, workspaceRoot: (id: string) => Promise<string | undefined>) {
-  const match = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/workspace-file$/.exec(req.url?.split("?")[0] ?? "");
+  const match = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/workspace-file(\/download)?$/.exec(req.url?.split("?")[0] ?? "");
   if (!match) return false;
   const send = (status: number, body: WorkspaceFileReadResponse | WorkspaceFileErrorResponse) => {
     res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache" }).end(JSON.stringify(body));
@@ -20,6 +21,17 @@ export async function serveWorkspaceFile(req: IncomingMessage, res: ServerRespon
     const path = new URL(req.url!, "http://localhost").searchParams.get("path") ?? "";
     const file = await openWorkspaceFile(root, path);
     try {
+      if (match[2]) {
+        if (file.info.size > 50 * 1024 * 1024) return send(413, { code: "TOO_LARGE", message: "文件超过 50 MiB" });
+        const name = basename(file.path);
+        const encoded = encodeURIComponent(name).replace(/['()*]/g, char => "%" + char.charCodeAt(0).toString(16));
+        res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": file.info.size,
+          "Content-Disposition": `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, "_")}"; filename*=UTF-8''${encoded}`,
+          "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" });
+        if (!file.info.size) res.end();
+        else await pipeline(file.handle.createReadStream({ end: file.info.size - 1 }), res);
+        return true;
+      }
       if (file.info.size > WORKSPACE_FILE_MAX_BYTES) return tooLarge();
       const chunks: Buffer[] = [];
       let sizeBytes = 0;

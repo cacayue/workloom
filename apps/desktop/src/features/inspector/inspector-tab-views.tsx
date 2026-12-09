@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -57,6 +57,8 @@ const ERROR_KEYS: Record<
 };
 
 function CodeSourceView({ content, revealLine }: { readonly content: string; readonly revealLine?: number | undefined }) {
+  const selected = useRef<HTMLTableRowElement>(null);
+  useEffect(() => { selected.current?.scrollIntoView({ block: "nearest" }); }, [content, revealLine]);
   const lines = content.split("\n");
   return (
     <div className="h-full overflow-auto bg-surface font-mono text-xs leading-6">
@@ -67,6 +69,7 @@ function CodeSourceView({ content, revealLine }: { readonly content: string; rea
             return (
               <tr
                 key={lineNumber}
+                ref={revealLine === lineNumber ? selected : undefined}
                 data-line={lineNumber}
                 className={cn(revealLine === lineNumber && "bg-blue-soft")}
               >
@@ -98,11 +101,12 @@ function FileLoadingSkeleton() {
 
 function FileErrorState({
   path,
-  code,
+  code, downloadUrl,
   onRetry,
   onCopy,
 }: {
   readonly path: string;
+  readonly downloadUrl?: string | undefined;
   readonly code: InspectorErrorCode;
   readonly onRetry?: (() => void) | undefined;
   readonly onCopy?: (() => void) | undefined;
@@ -128,6 +132,7 @@ function FileErrorState({
               {t("inspectorRetry")}
             </Button>
           )}
+          {(code === "BINARY" || code === "TOO_LARGE") && downloadUrl && <a className="underline" download href={downloadUrl}>{t("inspectorDownload")}</a>}
           {onCopy && (
             <Button size="sm" variant="outline" onClick={onCopy}>
               <Copy aria-hidden="true" className="size-3.5" />
@@ -246,6 +251,7 @@ export function FileTabBody({
     return (
       <FileErrorState
         path={tab.path}
+        downloadUrl={payload.downloadUrl}
         code={payload.errorCode ?? "LOAD_FAILED"}
         onRetry={onRetry}
         onCopy={onCopy}
@@ -253,6 +259,7 @@ export function FileTabBody({
     );
   }
 
+  if (payload.imageUrl) return <ImagePreview key={payload.imageUrl} src={payload.imageUrl} path={tab.path} />;
   const content = payload.content ?? "";
 
   if (tab.format === "html" && tab.viewMode === "preview") {
@@ -281,4 +288,11 @@ export function FileTabBody({
   }
 
   return <CodeSourceView content={content} revealLine={tab.revealLine} />;
+}
+
+function ImagePreview({ src, path }: { src: string; path: string }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <FileErrorState path={path} code="LOAD_FAILED" onRetry={() => setFailed(false)} />
+    : <figure className="grid h-full place-content-center gap-2 overflow-auto p-4"><figcaption className="break-all text-xs text-secondary">{path}</figcaption>
+      <img className="max-h-full max-w-full rounded-sm border border-hairline object-contain" src={src} alt={path} onError={() => setFailed(true)} /></figure>;
 }

@@ -124,12 +124,14 @@ const makeSessionRuntime = (options: {
       Effect.forkScoped,
     );
 
+    const developerInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
     let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
     ) =>
       options.client
         .request("thread/start", {
+          developerInstructions,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
           approvalPolicy: options.policy.approvalPolicy,
@@ -145,6 +147,7 @@ const makeSessionRuntime = (options: {
     ) =>
       options.client
         .request("thread/resume", {
+          developerInstructions,
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,

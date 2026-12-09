@@ -1,4 +1,5 @@
-export type InspectorFileFormat = "html" | "markdown" | "code" | "image";
+import type { InspectorFileFormat } from "@/lib/workspace-links";
+export { inferInspectorFileFormat, type InspectorFileFormat } from "@/lib/workspace-links";
 
 export type InspectorFileViewMode = "preview" | "source";
 
@@ -6,6 +7,8 @@ export type InspectorErrorCode = "OUT_OF_SCOPE" | "TOO_LARGE" | "BINARY" | "NOT_
 
 export interface InspectorFileContent {
   readonly status: "loading" | "ready" | "error";
+  readonly imageUrl?: string;
+  readonly downloadUrl?: string;
   readonly content?: string;
   readonly sizeBytes?: number;
   readonly mimeType?: string;
@@ -32,14 +35,6 @@ export interface InspectorBrowserTab {
 }
 
 export type InspectorTab = InspectorFileTab | InspectorBrowserTab;
-
-export function inferInspectorFileFormat(path: string): InspectorFileFormat {
-  const clean = path.split(/[?#]/, 1)[0]?.toLowerCase() ?? "";
-  if (clean.endsWith(".html") || clean.endsWith(".htm")) return "html";
-  if (clean.endsWith(".md") || clean.endsWith(".markdown")) return "markdown";
-  if (/\.(?:png|jpe?g|gif|webp|svg)$/.test(clean)) return "image";
-  return "code";
-}
 
 export function supportsPreviewToggle(format: InspectorFileFormat): boolean {
   return format === "html" || format === "markdown";
