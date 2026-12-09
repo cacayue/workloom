@@ -3,12 +3,12 @@ type: dev-plan
 issue: 248
 milestone: M1.4
 track: flow
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending
-prs: []
+prs: [249]
 created_at: 2026-12-06
-updated_at: 2026-12-08
+updated_at: 2026-12-09
 ---
 
 # M1.4 对齐 T3 质感重构 Unified Composer 外壳、底栏与新建会话居中布局（#248）

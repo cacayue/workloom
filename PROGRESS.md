@@ -1,7 +1,7 @@
 ---
 type: dashboard
 milestone: M1.4
-updated_at: 2026-12-06
+updated_at: 2026-12-09
 ---
 
 # Workloom 进度
@@ -18,7 +18,7 @@ M1.3（对话核心硬化与实时交互闭环）全部 27/27 事项已完成并
 
 主工作区：MyAgent (milestone/m1.4) · dev：c77e5711
 
-计划：活动 0 · 归档 40
+计划：活动 0 · 归档 41
 
 ## M1.4: 对话底座重构与完整交互闭环
 
