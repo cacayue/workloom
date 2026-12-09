@@ -23,10 +23,16 @@ for (const hook of globSync('.githooks/*')) {
 }
 
 const hasAnchor = createAnchorChecker(read)
-const documentation = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'docs/*.md', '**/DOCUMENTATION.md'], { encoding: 'utf8' })
+const documentation = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--',
+  'docs/*.md', '**/DOCUMENTATION.md',
+  'AGENTS.md', 'apps/AGENTS.md', 'artifacts/AGENTS.md', 'packages/AGENTS.md', 'ui-design/AGENTS.md',
+  '.agents/AGENTS.md', '.agents/README.md', '.agents/mcp/README.md', ':(glob).agents/notes/*.md',
+  '.agents/policies/README.md', '.agents/servers/README.md', ':(glob).agents/servers/*/README.md',
+  ':(exclude)docs/plans/archive/**', ':(exclude,glob)docs/refs/**/raw/**',
+  ':(exclude)Reference/**', ':(exclude)SourceProject/**',
+], { encoding: 'utf8' })
 for (const file of documentation.split('\0')) {
-  // Archived plans cite the source tree at their original revision.
-  if (!file || file.startsWith('docs/plans/archive/') || !existsSync(file)) continue
+  if (!file || !existsSync(file)) continue
   const content = read(file)
   for (const url of relativeMarkdownLinks(content)) {
     const hashIndex = url.indexOf('#')

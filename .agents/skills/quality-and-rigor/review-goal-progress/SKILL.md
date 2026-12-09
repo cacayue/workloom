@@ -1,59 +1,9 @@
 ---
 name: review-goal-progress
-description: 审查目标进度与真实实现差距的方法论。Use when the user asks to audit whether an Issue, plan, or implementation is actually complete from fresh evidence. Always use for questions like 当前进度, 是否达到目标, 距离目标还有多少, 剩余开发, 是否可人工测试, 治理状态回填, Issue closure, or avoiding report-driven conclusions.
+description: 按 Issue 或计划的验收条件审查目标进度，逐项区分已实现、已验证和仍缺少的证据，判断是否达到指定验收阶段。
 ---
 
 # Review Goal Progress
-
-## Purpose
-
-Use this skill to convert a stated goal into an evidence-backed progress verdict. The output should tell the user what the target requires, what the repo currently proves, what remains to build or verify, and which claims are supported by fresh evidence.
-
-## Core Standard
-
-Follow four rules:
-
-1. Establish the requirement before judging progress.
-2. Treat reports, summaries, and previous conclusions as pointers.
-3. Treat source documents, code, git history, tests, runtime artifacts, and run-scoped evidence as proof.
-4. Mark completion only when an acceptance item has direct implementation evidence and verification evidence.
-
-Use this evidence pyramid:
-
-```text
-                     verdict
-                        |
-              requirement coverage
-                        |
-        code + config + migrations + UI
-                        |
-        tests + runtime artifacts + git diff/log
-                        |
- source docs: Issue, plan, architecture decisions
-                        |
- reports / chat notes / generated summaries as pointers
-```
-
-Use this workflow:
-
-```text
-Goal
-  |
-  v
-Authority map
-  |
-  v
-MECE requirement matrix
-  |
-  v
-Fresh evidence collection
-  |
-  v
-Progress classification
-  |
-  v
-Gap-backed next work
-```
 
 ## Step 1: Set The Audit Question
 
@@ -71,19 +21,6 @@ Define the scope:
 - `freshness`: current working tree, current git HEAD, current runtime artifacts, and current tests in this turn.
 
 ## Step 2: Build The Authority Map
-
-Read governing sources in order of authority. Prefer exact paths and line references.
-
-```text
-Workloom rules / AGENTS
-  -> doc-map source_of_truth entries
-  -> plan and architecture decisions
-  -> active AIDLC refs; historical specifications under their original scope
-  -> Issue scope and acceptance criteria
-  -> code, config, migrations, frontend routes
-  -> tests, run artifacts, git history
-  -> reports and prior summaries
-```
 
 For Workloom, start from the active Issue and its acceptance criteria. Then follow the
 [repository layout](../../../../docs/handbook/repository-layout.md) to the governing
@@ -186,20 +123,3 @@ Keep the verdict short and put detailed reasoning in matrices. Include these sec
 Read `references/report-template.md` when drafting the final review.
 Read `references/flow-patterns.md` when the target needs an ASCII flow.
 For domain-specific reviews, derive the evidence chain from the current Issue and implementation. See the [device fulfillment example](references/device-fulfillment.md).
-
-## Anti-Contamination Checks
-
-Before finalizing, run this self-check:
-
-- Every `DONE` row has both implementation proof and verification proof.
-- Every readiness claim points to a source path, code path, command, artifact, or git ref.
-- Every report-derived claim has been traced to underlying evidence.
-- Every stale artifact is labelled with its date or run ID.
-- Every gap is mapped to a concrete Issue, plan item, code path, or verification command.
-- The final verdict follows the strictest critical unresolved item.
-
-Use this wording for uncertain areas:
-
-```text
-Current evidence supports [claim]. The missing proof is [artifact/command/path]. Until that proof exists, classify this item as [PARTIAL/BLOCKED/UNKNOWN].
-```

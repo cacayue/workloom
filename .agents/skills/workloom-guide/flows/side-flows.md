@@ -24,7 +24,7 @@
 | --- | --- |
 | **How · 怎么跑 / 放哪一层** | 用 [pstack::how](../../architecture-and-engineering/how/SKILL.md) 查代码路径、调用链和分层归属。 |
 | **Why · 为什么这样设计** | 用 [pstack::why](../../architecture-and-engineering/why/SKILL.md) 查 ADR、Issue 和提交记录中的设计理由。找不到原始说明时，把解释标为推断。 |
-| **状态速览** | 优先读根目录 [PROGRESS.md](../../../../PROGRESS.md)，全局能力闭环与领域边界读 [ROADMAP.md](../../../../ROADMAP.md)；需要最新远端状态先运行 `pnpm progress:sync`，源码与证据深审转 [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)。只报最新增量、当前状态和待决项，不恢复执行。 |
+| **状态速览** | 优先读根目录 [PROGRESS.md](../../../../PROGRESS.md)，全局能力闭环与领域边界读 [ROADMAP.md](../../../../ROADMAP.md)；需要最新远端状态时用宿主 `list_issues` 或 `gh issue list` 只读查询，不运行会改写投影的 `pnpm progress:sync`，源码与证据深审转 [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)。只报最新增量、当前状态和待决项，不恢复执行。 |
 | **恢复任务** | 按[恢复任务](../../../../docs/handbook/workflows/issue-driven-development.md#恢复任务)回读 Issue、相关评论、提交、计划和适用决定及设计。比对记录与当前工作树，差量不一致先暂停确认。 |
 | **安全暂停** | 不启动新动作，不自动做 WIP commit。只交代已完成的证据、阻塞和恢复点。 |
 | **分析 `Reference/` 参考项目调用链并落档** | [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md) |

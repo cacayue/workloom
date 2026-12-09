@@ -3,8 +3,8 @@
 ## 工程变更
 
 - 跨包共享符号只在归属包定义；消费方引用或再导出，不复制同名实现。
-- 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。核对输出覆盖目标包和消费包。
-- 跨切片未接线时，在 `knip.jsonc` 的 `ignoreIssues` 项旁注明 `// Issue #N / Slice X: <原因与销账时机>`。消费方接线时在同一 PR 移除该项；不要在入口添加假读取。
+- 按[接入任务](../workflows/issue-driven-development.md#接入任务)选择 L1 或 L2。核对输出覆盖目标包和消费包。
+- 跨切片未接线时，在 [Knip 配置](../../../knip.jsonc) 的例外项旁记录所属 Issue、切片、原因与撤除时机。消费方接线时在同一 PR 移除该项；不要在入口添加假读取。
 - **工具脚本统一 `.mts`**：仓库自维护治理脚本（`scripts/`）与自维护技能脚本统一使用 Node 24 原生 `.mts`（零额外加载器、遵循 `tsconfig.base.json` 可擦除语法，优先零第三方依赖；禁止在 `.agents/skills/` 残留 `node_modules`）。仅强依赖 Python/ML 运行时的研发服务（`.agents/servers/decision-router`）、`sources.json` 外部上游同步技能与极薄平台原生外壳（`.githooks/*`、`.sh`/`.ps1` 包装）例外。
 
 1. 修改前读取完整受影响段、调用方、测试和配置。
@@ -46,9 +46,7 @@
 
 ### Feature 验证步骤
 
-先运行 `pnpm flow` 确认轨道。日常用 `pnpm run check:fast`；PR 收口跑一次 `pnpm run check && pnpm test`。前者按包选择类型和相关用例；后者构建 Storybook 并运行全部核心项目。
-
-- **桌面（4A）**：列出「初态 → 操作 → 可见结果」，用生产 TSX 与契约 fixture 构建页面 Story。新布局先签 Story 再接线。用 `pnpm ui:inspect --story <id> --snap --tree --viewport 1440x900,400x900` 观察双主题画面、焦点与错误；需要回放时加 `--script <file>`。在已授权的真实 Host 路由完成同一操作，读回最终状态。构建或截图成功不能代替人工签字。
+- **桌面（4A）**：列出「初态 → 操作 → 可见结果」，用生产 TSX 与契约 fixture 构建页面 Story。新布局先签 Story 再接线。按 [4A 观测流程](../../../.agents/skills/workloom-guide/flows/testing-and-verify.md#4a--只跑已有验证默认)，在 1440×900 和 400×900 下观察双主题画面、焦点与错误。在已授权的真实 Host 路由完成同一操作，读回最终状态。构建或截图成功不能代替人工签字。
 - **核心**：确定实际入口、固定输入、应拒绝的反例和最终读回。按改动选已有用例，如 `pnpm exec vitest run --project scripts`。协议看响应与错误码，stdio 看握手、退出和释放，SQLite 看迁移后的指定约束及失败后状态，并发看事件顺序与租约释放。不用固定睡眠猜结果，不把空项目计作覆盖。
 - **全栈**：用同一个合成 threadId 或 commandId 串起 UI → HTTP/SSE → Host → SQLite → UI。分别记录受控场景、真实 Host 读回和人工体验，不把夹具结果当作真实集成。
 

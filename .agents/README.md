@@ -8,4 +8,4 @@
 - [mcp](mcp/README.md)：无密钥接入说明与模板。
 - [servers](servers/README.md)：自维护研发服务。
 
-后四类目前提供维护入口；未创建新策略、连接或服务。遵循 [局部规则](AGENTS.md) 和 [目录职责](../docs/handbook/repository-layout.md)。目录存在不证明宿主已加载。
+已登记的研发服务 [decision-router](servers/decision-router/README.md) 用于本地决策评分。仓内存在实现不代表服务默认运行或已被宿主加载。遵循 [局部规则](AGENTS.md) 和 [目录职责](../docs/handbook/repository-layout.md)。

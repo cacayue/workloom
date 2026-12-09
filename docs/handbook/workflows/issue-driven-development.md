@@ -15,18 +15,12 @@
 
 | `pnpm flow` 判轨 | Track A · `DIRECT_FIX` | Track B · `PR_REQUIRED` |
 | --- | --- | --- |
-| 范围 | 主仓单应用包，无共享契约、迁移、依赖或拓扑变更 | 跨包、上述高影响变更、中大型功能或并行切片 |
+| 范围 | 主仓单应用包，无共享契约、迁移、依赖或拓扑变更；治理脚本、`.agents/` 与 `docs/handbook/` 不属直修 | 跨包、上述高影响变更、中大型功能或并行切片 |
 | 交付 | 可免建 Issue，在当前里程碑按授权直修 | 绑定 Issue，从当前里程碑切独立分支，PR 合回该里程碑 |
 | 验证 | L1：`pnpm run check:fast` | 内环 L1；跨包入口、PR 合入与里程碑收口用 L2：`pnpm run check && pnpm test` |
 | 提交后缀 | `(M1.x)` 或 `(#N \| M1.x)` | `(#N)` 或 `(#N \| M1.x)` |
 
-Track B 按以下步骤接入。
-
-1. 搜索本仓已有 Issue，优先复用范围匹配的任务。
-2. 新建时先确认建单授权。正文填写目标、范围、不包含项、可观察的验收条件、当前状态和下一步。
-3. 记录适用的负责人、父子关系和执行依赖；只有可独立验收的工作才拆子 Issue。
-4. 读取相关评论、决定、准确版本和授权。
-5. 核对当前仓库、分支、HEAD 和差量。
+Track B 先查重，复用范围匹配的 Issue。获授权新建时，写清目标、范围、不包含项、验收条件、当前状态与下一步；按需登记负责人、父子关系和执行依赖，只拆可独立验收的子项。开工前按下节核对合同、版本与工作树。
 
 Track B 的所有写入均适用，包括文档、设计、配置和 Skill。纯讨论或只读调查可直接进行。Issue 无法读取或写入时，保留已完成工件和错误，停止依赖任务合同的写入；恢复后回读再继续。
 
@@ -34,18 +28,13 @@ Track B 的所有写入均适用，包括文档、设计、配置和 Skill。纯
 
 Issue 正文维护当前任务合同和进度。Issue 评论保留决定及审计。
 
-1. 回读 Issue 正文。
-2. 读取最新相关评论。
-3. 核对任务关联的 commit。
-4. 读取对应计划。
-5. 核对适用的决定和设计。
-6. **工作树漂移比对（Drift Check）**：用 `git status --short --branch`、`git rev-parse HEAD`、`git diff` 和 `git diff --cached` 逐项核对记录的分支、基线 HEAD 和预期未提交差量（含未跟踪文件）。不一致时先暂停写入，确认差异归属后再继续。
+回读 Issue 正文、最新相关评论、关联提交、计划、适用决定与设计。比对记录与当前分支、HEAD、已暂存和未暂存差量（含未跟踪文件）；不一致时暂停写入，确认归属后再继续。
 
 ## 选择 worktree
 
-活跃未合入的并行 Worktree 上限为 3 个；达到上限先收口已有切片，合入后立即运行 `pnpm delivery sync --cleanup`。
+活跃未合入的并行 worktree 上限为 3 个；达到上限先收口已有切片。合入后同步；另获清理授权且目标闲置时才加 `--cleanup`。
 
-Track B 即使只有一个线程，流 1 的 ADR、计划落盘和流 3 的编码也必须在独立工作树中。先绑定 Issue，再运行 `pnpm delivery start --issue <N> --slug <slug> --json`。分支统一为 `<type>/issue-<N>-<slug>`：type 限 feat、fix、docs、refactor、chore、test；单号为正整数；slug 用小写英文或数字组成，用单连字符分词，长 2–48。标签不能唯一确定类型时传 `--type`。同单复用既有分支，多条时先解决冲突。
+Track B 的计划与实现均须绑定独立 worktree。先确认 Issue、目标仓库、基线与目录，再用 `pnpm delivery start --issue <N> --slug <slug> --json` 选择或复用任务分支；标签不能唯一确定类型时传 `--type`。已有多条匹配分支时先解决冲突。禁止在主工作区原地切切片分支。
 
 | 宿主 | 如何接手 start 结果 |
 | --- | --- |
@@ -54,11 +43,7 @@ Track B 即使只有一个线程，流 1 的 ADR、计划落盘和流 3 的编�
 | Codex CLI / 终端 | 复用 existingWorktree；新建才用 start --exec。无原生 PR 操作用 pr --exec。 |
 | Workloom Host | 有绑定能力时消费 branch/base/head，否则使用 CLI；不假定宿主已实现绑定。 |
 
-1. 优先复用任务已分配的 worktree。核对路径、分支、HEAD、归属和未提交差量。
-2. Track B 写入（含流 1 文档落盘与流 3 编码）须先经 `pnpm delivery start` 绑定或迁入独立 worktree，禁止在主工作区原地切切片分支。创建前回读 Issue。
-3. 从任务合同确认目标仓库、起点和目录。缺少必要信息时暂停创建。
-4. 宿主管理工作区时，使用宿主入口。不要另建未绑定到宿主的 checkout。
-5. 使用仓库内目录时，先确认目标路径已被忽略。不要为创建 worktree 顺手修改忽略规则。
+优先复用已分配的工作树，核对路径、分支、HEAD、归属和差量。宿主管理的任务不得另建未绑定 checkout；使用仓内路径前确认已忽略，不顺手修改忽略规则。
 
 Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `PROGRESS.md`、`docs/plans/README.md`，不启动占用主仓端口的 `pnpm dev`。
 
@@ -81,9 +66,9 @@ Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使
 
 ## 提交与回写
 
-完成可解释、可检查的语义变更即 commit。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
+获提交授权后，按可解释、可检查的语义变更分组。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
 
-授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。已登记工作树不自动删除。
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权且目标闲置才加 `--cleanup`。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。已登记工作树不自动删除。
 
 commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
 
@@ -98,7 +83,7 @@ Issue 评论记录实现提交、证据、风险与下一步。关闭前确认�
 已封账模块冻结 UI：体验微调与批量治理转入专属治理波次，不再挤占当期产品交付。单周期横向治理事项占比目标为 <= 25%。
 
 1. 验收齐备后按授权关闭 Issue 和 Milestone。
-2. 在当前 `milestone/*` 主仓运行 `pnpm run plan:archive <issue> [pr]`，归档前须填有效且非 pending 的 verify_status。脚本从 active、archive 中的 PLAN.md 重建两段索引，再同步进度，无须预先登记活动计划。
+2. 在当前 `milestone/*` 主仓运行 `pnpm run plan:archive <issue> [pr]`，归档前须填有效且非 pending 的 verify_status。归档会更新索引并同步进度，无须手工补索引。
 3. 无计划需归档时，用 `pnpm progress:sync` 单独刷新进度。
 4. 运行 L2 全量门禁。
 5. 以 Merge Commit 将里程碑 PR 合入 `dev`。

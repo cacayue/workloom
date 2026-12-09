@@ -4,6 +4,6 @@
 
 ## 维护边界
 
-当前未新增服务实现。禁止把第三方源码复制到本目录；新增常驻服务须明确 owner 和生命周期，避免影响用户会话。
+已登记 [decision-router](decision-router/README.md)，用于研发期本地决策评分。仓内存在实现不代表服务默认运行或已被宿主加载。禁止把第三方源码复制到本目录；新增常驻服务须明确 owner 和生命周期，避免影响用户会话。
 
 遵循 [父级 AGENTS](../AGENTS.md) 和 [文档生命周期](../../docs/handbook/standards/document-lifecycle.md)。具体主题、功能或服务随真实内容建立。

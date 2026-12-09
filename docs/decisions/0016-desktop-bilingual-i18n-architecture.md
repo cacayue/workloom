@@ -5,6 +5,14 @@
 
 本决定确立 `apps/desktop` 界面多语言（`zh-Hans` / `en`）的状态归属、语言协商、错误码呈现与构建期词典校验边界，不改变 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 的跨进程 `ErrorEnvelope` 协议与服务端无状态错误分类原则。
 
+## 现行修订：语言偏好的持久化与启动顺序
+
+2026-12-09 · [Issue #265](https://github.com/cacayue/workloom/issues/265) · amends 本记录第 1 条的持久化归属。以下为现行实现，原决定保留在下节。
+
+1. **启动时**，[桌面初始化](../../apps/desktop/src/i18n/start.ts)从 `localStorage` 的 `workloom:locale-preference` 读取有效偏好，供首屏使用；缺失、无效或不可读时用 `system`。
+2. **收到 Host 设置后**，以 [Host 设置服务](../../apps/server/src/settings/settings-service.ts)持久化的 `workbench.localePreference` 为准。[工作台](../../apps/desktop/src/components/workbench/workbench-shell.tsx)将快照写入 `useUiStore`，覆盖启动偏好；偏好变化时桌面更新本地缓存。
+3. **渲染时**，i18next 持有生效语言。显式偏好直接生效；只有 `system` 才按 [语言协商规则](../../apps/desktop/src/i18n/locale.ts)从 `navigator.languages` 解析。生效值不反写为 Host 偏好。
+
 ## 决定与范围
 
 1. **偏好与生效语言分离、单实例无刷新热切**

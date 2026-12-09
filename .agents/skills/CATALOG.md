@@ -16,7 +16,7 @@
 | `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
 | `workloom-frontend` | Workloom 前端 Dev 接线、审查与排障：复用已签字的页面 TSX，接入真实路由、状态与 Host API。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
-| `workloom-review` | 按指定模块或领域执行只读代码审查（无需非空 diff），沿职责、契约与真实消费者排查缺陷、边界漏洞与反模式。 | [入口](workloom/workloom-review/SKILL.md) |
+| `workloom-review` | 只读审查指定的既有 Workloom 模块或领域，沿契约与实际消费者定位缺陷。无需差量或比较基线。 | [入口](workloom/workloom-review/SKILL.md) |
 | `workloom-test` | 仅在核心包或治理脚本的确定性边界获明确写测授权时，交付 Vitest 用例、协议回放及独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
 | `workloom-toolchain` | Workloom 前端、Host 与共享包的工程工具链。新增工作区包、跨包导入、调整依赖版本或 TSConfig、排查 TypeScript 错误、编辑器与 CI 检查范围不一致时使用。 | [入口](workloom/workloom-toolchain/SKILL.md) |
 | `workloom-ui-design` | Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 设计。用真实原语和契约 fixture 生成页面级 Story，供人工签字后接线。 | [入口](workloom/workloom-ui-design/SKILL.md) |
@@ -88,13 +88,13 @@
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
 | `pstack::blast-radius` | "Find what a change could break somewhere else before it ships, beyond the diff, and prove the one fact it's safe because of by running real code instead of writing it up. Use for 'blast radius of X', 'what could this break', or reviewing a small diff you don't trust." | [入口](quality-and-rigor/blast-radius/SKILL.md) |
-| `mattpocock::code-review` | "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"." | [入口](quality-and-rigor/code-review/SKILL.md) |
+| `mattpocock::code-review` | 审查指定基线到候选提交的非空差量，分别核对仓库工程规范与 Issue 或规格要求。适用于分支及 PR 的双轴审查。 | [入口](quality-and-rigor/code-review/SKILL.md) |
 | `pstack::correct` | 仅供显式查阅的 correct 参考资料，不参与 Workloom 自动路由。 | [入口](quality-and-rigor/correct/SKILL.md) |
 | `mattpocock::diagnosing-bugs` | 仅供显式查阅的 diagnosing-bugs 参考资料，不参与 Workloom 自动路由。 | [入口](quality-and-rigor/diagnosing-bugs/SKILL.md) |
 | `pstack::interrogate` | 仅供显式查阅的 interrogate 参考资料，不参与 Workloom 自动路由。 | [入口](quality-and-rigor/interrogate/SKILL.md) |
 | `playwright-skill` | 显式查阅 Playwright 定位、CDP 与浏览器观测资料。desktop 仅用 ui:inspect 无断言观测；4B 浏览器取证仅限获授权的核心集成任务。 | [入口](quality-and-rigor/playwright-skill/SKILL.md) |
 | `pstack::poteto-mode` | poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /poteto-mode, or requests to work in this style. | [入口](quality-and-rigor/poteto-mode/SKILL.md) |
-| `review-goal-progress` | 审查目标进度与真实实现差距的方法论。Use when the user asks to audit whether an Issue, plan, or implementation is actually complete from fresh evidence. Always use for questions like 当前进度, 是否达到目标, 距离目标还有多少, 剩余开发, 是否可人工测试, 治理状态回填, Issue closure, or avoiding report-driven conclusions. | [入口](quality-and-rigor/review-goal-progress/SKILL.md) |
+| `review-goal-progress` | 按 Issue 或计划的验收条件审查目标进度，逐项区分已实现、已验证和仍缺少的证据，判断是否达到指定验收阶段。 | [入口](quality-and-rigor/review-goal-progress/SKILL.md) |
 | `ecc::security-review` | Use this skill when adding authentication, handling user input, working with secrets, creating API endpoints, or implementing payment/sensitive features. Provides comprehensive security checklist and patterns. | [入口](quality-and-rigor/security-review/SKILL.md) |
 
 ## skill-maintenance
