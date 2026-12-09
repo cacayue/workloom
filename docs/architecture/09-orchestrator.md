@@ -1,6 +1,6 @@
 # 09 研发工作台可选步骤编排器
 
-目标架构；尚未实现。本文定义 Workloom 研发工作台显式启用的 **Host 步骤编排器（Orchestrator）**，核心取舍与内核边界见 [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)。
+目标架构：步骤编排器尚未实现，承载输入与执行的单车道内核已实现。本文定义 Workloom 研发工作台显式启用的 **Host 步骤编排器（Orchestrator）**，核心取舍与内核边界见 [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)。
 
 编排器是架在现有单车道运行内核（[ADR 0018](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md)）之上的**确定性 Host 控制面**，不是第二套运行内核：编排器只决定“哪一步有资格执行、何时门禁回炉、何时停下来问人”，输入幂等、单车道执行、续跑与因果序继续由现有内核承担。
 
@@ -40,10 +40,10 @@ flowchart TB
     end
 
     H <--> C
-    K["现有单车道运行内核：thread_inputs / runs / thread_events / Outbox"]
+    K["现有单车道运行内核：thread_inputs / runs / thread_events"]
     Q <--> K
     K <--> G
-    K <--> DB["host-state.db：steps / events / outbox_effects / interactions"]
+    C <--> DB["拟议编排表：steps / events / outbox_effects / interactions"]
     K <--> W["功能 Worktree：代码事实与 worktree_fingerprint"]
     K --> R["两层外置路由：父代理强推理 / 子代理主力编码"]
     R --> E["获准的 Agent Provider 执行器"]
@@ -88,12 +88,12 @@ stateDiagram-v2
 
 ### 2. 隐藏子线程、Host MCP 拉起链路与取消竞态裁决
 
-- **隐藏子线程载体（`childThreadId`）**：每个 Step 绑定一条真实但默认**在左侧主侧栏隐藏**的子线程 `childThreadId`（带 `parentThreadId` 与 `kind: "subagent"` 标记），复用 M1.4/M1.5 全部单车道底座（`thread_inputs`、`runs`、`thread_events.seq`、SSE、进程清场与 `EvidenceRef`），不在 Host 内另建第二套子代理 Runtime；前端右侧抽屉展开某一步时直接按需订阅该 `childThreadId` 的实时流。
+- **隐藏子线程载体（`childThreadId`）**：每个 Step 绑定一条真实但默认**在左侧主侧栏隐藏**的子线程 `childThreadId`（带 `parentThreadId` 与 `kind: "subagent"` 标记），复用现有单车道底座（`thread_inputs`、`runs`、`thread_events.seq`、SSE 与进程清场），不在 Host 内另建第二套子代理 Runtime；前端右侧抽屉展开某一步时直接按需订阅该 `childThreadId` 的实时流。
 - **Host MCP 拉起指定 Agent 链路**：
   1. 父代理在主对话中查询当前项目可用能力（`orchestrator_capabilities`），待用户显式确认多步方案后，调用 **Host 内置本地 MCP Server** 暴露的 `submit_serial_steps(steps[])`（可为每步指定 `target: { providerInstanceId, model, options }` 与幂等键 `clientRequestId`）。
   2. Host 控制面在单个 SQLite 事务内完成权限裁决（`PolicyResolver`，权限只缩不扩并剥离递归派生工具）、落盘 `steps` 队列、为 Step 1 创建/绑定 `childThreadId`，并同事务入队 `outbox_effects`（`provider-turn.start`），随即向父代理返回 `stepId` / `childThreadId` 令父代理结束本轮 Turn 休眠。
-  3. 后台 `OutboxWorker` 按 `childThreadId` 车道 FIFO 认领，路由到目标 `ProviderAdapter` 真正启动/复用对应 CLI/RPC 进程；Step 1 通过 `verifying` 后，由控制面直接为 Step 2 建/绑 `childThreadId` 并入队 `provider-turn.start` 自动接棒，无需唤醒父代理。
-- **Step 与 Run 绑定**：每个 Step（含递增 `attempt`）通过 `thread_inputs` 绑定到底层单车道 `Run` / 子线程，记录 `(bound_thread_id, bound_run_id, attempt, cancelled_at, cancelled_run_id)`，派发与唤醒统一携带幂等键 `(step_id, attempt)`。
+  3. 拟议的 `OutboxWorker` 按子线程顺序把编排意图交给现有输入内核；`outbox_effects` 仅用于将来的步骤接棒，不是现行 Provider 派发表。真正的派发由内核消费 `thread_inputs` 完成。Step 1 通过 `verifying` 后，由控制面直接为 Step 2 建/绑 `childThreadId` 并入队 `provider-turn.start` 自动接棒，无需唤醒父代理。
+- **Step 与 Run 绑定**：每个 Step（含递增 `attempt`）先绑定子线程的 `inputId`；普通排队回执允许 `runId: null`，创建 Run 后再关联。编排层记录 `(bound_thread_id, bound_run_id, attempt, cancelled_at, cancelled_run_id)`，派发与唤醒统一携带幂等键 `(step_id, attempt)`。
 - **父取消绝对优先**：父线程取消或重规划时，严格按 **`parentThreadLock → childThreadLock`** 固定锁序原子写入取消锚点与终态 `cancelled`，撤回全部待决聚焦卡，**保留已 `completed` 步骤及其工作区/落盘产物**。
 - **迟到回执降级护栏**：取消后迟到的子任务成功回执到达时，对照 `cancelled_run_id` 与 `thread_events.seq` 因果序，强制降级结算为 `interrupted / disposed`，仅留审计，绝不复活步骤或唤醒父线程；同时由 `thread_inputs` 出队二次校验作废残留的 `subagent_wake`。
 

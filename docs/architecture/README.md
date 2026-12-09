@@ -4,7 +4,7 @@
 一个 Host 承担运行协调，默认对话直接执行，研发流程显式启用。先跑通本地交付与 Git 分支协作，不提前建设多人实时服务。
 
 本文是总览，专题是各模块的唯一架构正文。
-本目录描述目标架构；尚未实现，不代表技术组合已经联调。
+本目录描述目标架构。本机对话已有可用底座：Desktop 通过 oRPC HTTP 与两条 SSE 流连接 Host；Host 以 SQLite 输入队列调度 Codex。当前只装配 Codex，能力快照的 `skills` 为空；Pi 与原生 Skill 发现属于后续接入目标。
 架构基线见已关闭的 [Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮文档优化见 [Issue #23](https://github.com/cacayue/workloom/issues/23)。产品进度与验收由下述实施 Issue 分别维护，已有局部交付不代表完整目标架构已实现。
 插件装配见 [ADR 0004](../decisions/0004-optional-plugin-composition.md)。
 其他重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)、[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md) 与 [Provider 权限裁决与实时对话流抽象 ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md)。
@@ -39,7 +39,7 @@ Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，�
 
 先跑通本机对话：发送消息后能看到执行结果，刷新页面后仍能回到原对话。
 专题编号用于引用，不表示实施顺序。
-默认对话不依赖可选工作台。多人协作后置；本机执行仍需校验权限，记录副作用。
+本机 Host 仅监听回环地址，统一检查 HTTP Host 与请求来源，首发和续发使用固定 `local` 作用域。成员认证、`actorId` 与多执行机 `Environment` 属于后续协作设计。
 
 | 优先级 | 编号 | 专题 | 回答的问题 |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维�
 | [图 03 · 架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
 
 可编辑源、PNG 和重建方法见[图示目录](diagrams/README.md)。
-现有图形保留原版本；本轮新增契约与分期尚未绘入，阅读时以正文及[待更新项](diagrams/README.md#待更新项)为准。
+堆叠图已区分现行通信与后续通道；尚未绘入的契约与分期，阅读时以正文及[待更新项](diagrams/README.md#待更新项)为准。
 
 知识专题另提供[图 04–06：知识架构、维护流程与生命周期](diagrams/knowledge.html)。
 正文保存后立即可读，历史只显式追溯；旧片段与摘要停止默认召回。知识效力与原生会话恢复见 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)，纠偏标记、内容哈希验证凭据与 Host 本地 MCP 知识边界见 [ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)。
@@ -85,7 +85,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维�
 | 层 | 职责 | 边界 |
 | --- | --- | --- |
 | 双布局前端 | 导航、持续对话、工具成果、资源配置 | 不持有 Provider 密钥，不直接执行 Shell |
-| Host 接入 | 身份、版本化命令、订阅、文件与协作房间 | 每次有副作用的操作在服务端校验 |
+| Host 接入 | 本机命令、订阅与文件访问；后续接入成员身份与协作房间 | 本机 Host/来源检查不认证成员身份 |
 | 运行核心与可选流程 | 对话、运行、恢复；工作台内的开发阶段 | 不强迫普通任务创建阶段合同 |
 | 能力端口 | Agent Provider、编辑器、浏览器、项目与检索集成 | 可替换实现，不替换核心权限和审计 |
 | 持久化 | Markdown、Git、运行记录与派生索引 | 评论、原始证据和私人记忆不是缓存 |
@@ -134,11 +134,13 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 随后保证单人/小团队接入简单、工作台连续使用及 Token 效率；不以减少上下文或模型成本牺牲权限、事实依据与必要验证。
 不为尚未出现的多 Host 需求提前建设微服务。
 
+当前桌面支持首发创建隔离 worktree、项目主目录分支切换及设置页定向清理；槽位分支来自 `WorktreeSlotView.git.branch`。Host 重启时收口旧活跃 Run，暂停送达未知的插话提拔。可选自动续跑以 `continuation: { kind: "restart_auto", sourceRunId }` 建新输入；旧进程未确认退出时阻断相应工作目录的自动续跑。详见[运行与恢复](02-runtime-and-providers.md#发送原生回合与中断恢复)。
+
 ### 分阶段交付路线图（M1–M4）
 
 每个里程碑在前序能力上形成可独立验收的增量，不等待下一阶段即可使用。每阶段都用已验收的 Workloom 能力开发下一阶段（Dogfooding），并留下真实任务与证据；不因自用成功自动替代产品验收。这里维护交付范围，不复制 Issue 的实时状态。
 
-01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题（Orca Dark / T3 Light）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md)中的已签字 Story 核验，不以临时调试壳替代结单；未上线空间入口保持隐藏，按台阶逐级挂载。
+专题 01–09 按职责组织，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题（Orca Dark / T3 Light）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md)中的已签字 Story 核验，不以临时调试壳替代结单；未上线空间入口保持隐藏，按台阶逐级挂载。
 
 | 体验台阶 | 用户可体验闭环终点 | 消费的架构小节 | 延后边界 |
 | --- | --- | --- | --- |
