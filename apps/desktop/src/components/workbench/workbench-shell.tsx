@@ -1,3 +1,4 @@
+import { useSettings } from "@/features/settings/use-settings";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
@@ -47,7 +48,15 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
   const { t } = useTranslation("workbench");
   const diagnostics = useProviderSignal();
   const theme = useUiStore(s => s.theme);
-  const toggleTheme = useUiStore(s => s.toggleTheme);
+  const settings = useSettings();
+  const workbench = settings.snapshot.data?.settings.workbench;
+  useEffect(() => {
+    if (!workbench) return;
+    const ui = useUiStore.getState();
+    if (ui.theme !== workbench.theme) ui.setTheme(workbench.theme);
+    useUiStore.setState({ localePreference: workbench.localePreference });
+    useDraftStore.setState({ followUpBehavior: workbench.followUpBehavior });
+  }, [workbench]);
   const settingsOpen = useUiStore(s => s.settingsOpen);
   const setSettingsOpen = useUiStore(s => s.setSettingsOpen);
   const themeLabel = theme === "dark" ? t("light") : t("dark");
@@ -78,7 +87,7 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
           </Button>
         </Tooltip>
         <Tooltip content={themeLabel}>
-          <Button size="icon" aria-label={themeLabel} onClick={toggleTheme}>
+          <Button size="icon" aria-label={themeLabel} disabled={!workbench || settings.change.isPending} onClick={() => settings.change.mutate({ workbench: { theme: theme === "dark" ? "light" : "dark" } })}>
             {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </Button>
         </Tooltip>
@@ -103,6 +112,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
       if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
       const dialog = event.target instanceof Element && event.target.closest('[role="dialog"]');
       const actions: Readonly<Record<string, () => void>> = {
+        ",": () => useUiStore.getState().setSettingsOpen(true),
         b: toggleSidebar,
         n: openNew,
         "\\": toggleSurface,
