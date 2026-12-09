@@ -1,3 +1,4 @@
+import { useThreadSettings } from "./thread-settings";
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
@@ -60,8 +61,12 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
   const reasoning = descriptor?.options.find(choice => choice.id === selection?.options?.find(option => option.id === descriptor.id)?.value)
     ?? descriptor?.options.find(choice => choice.isDefault);
   const reasoningLabel = descriptor && reasoning && formatOptionValue(descriptor.id, reasoning.id, descriptor, t);
+  const settings = useThreadSettings();
+  const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
+  const favorite = (slug: string) => prefs?.favoriteModels.includes(slug) ?? false;
   const models = viewed ? readyModels(viewed).filter(model =>
-    `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
+    (!prefs?.hiddenModels.includes(model.slug) || (selectedProvider === viewed && selectedModel?.slug === model.slug)) &&
+    `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
 
   function changeOption(id: string, value: string | boolean) {
     if (selection && !disabled) onChange(normalizeModelSelection({
@@ -115,7 +120,13 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
                   {available.map(provider => (
                     <Button key={provider.instanceId} size="xs" aria-pressed={provider === viewed}
                       className="w-full justify-start aria-pressed:bg-active aria-pressed:text-primary"
-                      onClick={() => { setProviderId(provider.instanceId); setSearch(""); }}>
+                      onClick={() => {
+                        setProviderId(provider.instanceId); setSearch("");
+                        if (disabled || provider === selectedProvider) return;
+                        const preferred = settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection;
+                        const model = preferred && preferred.instanceId === provider.instanceId && readyModels(provider).find(item => item.slug === preferred.model);
+                        if (model && preferred) onChange(normalizeModelSelection(preferred, model));
+                      }}>
                       <Terminal aria-hidden="true" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
                     </Button>
                   ))}
@@ -133,7 +144,7 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
                             if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
                             if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
                           }}>
-                          <span data-i18n-preserve className="min-w-0 truncate">{modelDisplay(model)}</span>
+                          <span data-i18n-preserve className="min-w-0 truncate">{favorite(model.slug) && "★ "}{modelDisplay(model)}</span>
                           {selected && <Check aria-hidden="true" />}
                         </Button>
                       );

@@ -1,3 +1,4 @@
+import { ThreadSettings } from "@/features/thread/thread-settings";
 import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
@@ -130,6 +131,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
 }
 
 export function WorkbenchShell() {
+  const settings = useSettings().snapshot.data?.settings;
   const { t } = useTranslation("workbench");
   const [lifecycleTarget, setLifecycleTarget] = useState<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<SidebarUndo | null>(null);
@@ -338,14 +340,14 @@ export function WorkbenchShell() {
                 )}
               </div>
             )}
-            {activeId && <Conversation lifecycleTarget={lifecycleTarget} key={tabs.handoffKey} threadId={activeThreadId}
+            {activeId && <ThreadSettings.Provider value={settings}><Conversation lifecycleTarget={lifecycleTarget} key={tabs.handoffKey} threadId={activeThreadId}
                   draftId={activeParsed?.kind === "draft" ? activeParsed.value : undefined}
                   initialThread={activeThreadId ? index.byId.get(activeThreadId) : undefined}
                   active={true} onSnapshot={index.recordSnapshot} onThreadChange={index.recordThread}
                   onSettle={id => finishThread(id, "settle")} onUnsettle={index.unsettle} settling={!!activeThreadId && index.settlingIds.has(activeThreadId)}
                   onForked={thread => { index.recordThread(thread); openTab(`thread:${thread.id}`); }} onPromoted={index.recordPromotion} projectList={index.projectList}
                   providers={providerList.data?.providers ?? []} providersLoading={providerList.isPending}
-                  renderReconnectError={error => <DiagnosticError error={error} action="reconnect" />} />}
+                  renderReconnectError={error => <DiagnosticError error={error} action="reconnect" />} /></ThreadSettings.Provider>}
           </main>
           <RightSurface modal={surfaceModal} restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
         </div>

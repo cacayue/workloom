@@ -1,3 +1,4 @@
+import { useSettings } from "@/features/settings/use-settings";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
@@ -48,6 +49,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
 }) {
   const { t } = useTranslation("workbench");
+  const workbench = useSettings().snapshot.data?.settings.workbench;
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
   const [onlyRunning, setOnlyRunning] = useState(false);
@@ -75,10 +77,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pins = new Set(pinnedThreadIds);
   const visiblePins = new Map<string, ThreadSummary>();
   const unpinnedRows: ThreadSummary[] = [];
+  const working: ThreadSummary[] = [];
+  const latest = new Map<string, string>();
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
     if (filter !== undefined && row.projectId !== filter) continue;
     if (groupByProject && row.projectId && index.projectsById.get(row.projectId)?.status === "archived") continue;
+    const key = row.projectId ?? "";
+    if (row.updatedAt > (latest.get(key) ?? "")) latest.set(key, row.updatedAt);
     const context = index.contexts[row.id];
     const matches = [row.title, context?.projectName, context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
@@ -86,13 +92,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     if (row.settledAt !== null && !row.activeRun) {
       settled.push(row);
     } else if (!onlyRunning || row.activeRun) {
-      if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
+      if (workbench?.sidebarRunningGroup && row.activeRun) working.push(row);
+      else if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
       else unpinnedRows.push(row);
     }
   }
 
   const pinnedRows = pinnedThreadIds.flatMap(id => visiblePins.get(id) ?? []);
-  const activeCount = pinnedRows.length + unpinnedRows.length;
+  const activeCount = working.length + pinnedRows.length + unpinnedRows.length;
 
   function renderThreadRow(thread: ThreadSummary, showProject: boolean, pinned = false) {
     const context = index.contexts[thread.id];
@@ -133,8 +140,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       else groups.set(key, [row]);
     }
   }
-  const rank = (id: string) => pinnedProjects.includes(id) ? pinnedProjects.indexOf(id) : pinnedProjects.length;
-  const orderedGroups = [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || rank(a) - rank(b));
+  const sort = workbench?.sidebarProjectSort ?? "pinned_recent";
+  const name = (id: string) => index.projectsById.get(id)?.name ?? "";
+  const orderedGroups = [...groups].sort(([a], [b]) => Number(!a) - Number(!b)
+    || (sort === "pinned_recent" ? Number(pinnedProjects.includes(b)) - Number(pinnedProjects.includes(a)) : 0)
+    || (sort === "name" ? 0 : (latest.get(b) ?? "").localeCompare(latest.get(a) ?? ""))
+    || name(a).localeCompare(name(b)));
 
   const visibleDrafts = Object.values(drafts).flatMap(draft => {
     if (draft.phase !== "editing" || !draftHasUserContent(draft)) return [];
@@ -208,6 +219,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
         {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
         {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
+        {working.length > 0 && <section><h3 className="px-2 text-xs text-secondary">{t("workingThreads")}</h3>{working.map(row => renderThreadRow(row, true, pins.has(row.id)))}</section>}
         {visibleDrafts.length > 0 && (
           <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label={t("drafts")}>
             {visibleDrafts.map(({ draft, title, project, projectId }) => {

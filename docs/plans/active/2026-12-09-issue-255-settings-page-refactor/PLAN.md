@@ -44,7 +44,7 @@ updated_at: 2026-12-09
 | --- | --- | --- | --- |
 | **Slice 1 · UI 原语与页面级 Story** | **已签字** | `dialog.tsx`（`size="xl"` / `chrome="settings"`）、`settings-primitives.tsx`、`settings-resources.ts`、`settings-types.ts`、`settings-shell.tsx`、`settings-model-picker.tsx`、`settings-project-panel.tsx`、`settings-general-section.tsx`、`settings-providers-section.tsx`、`settings-workspace-section.tsx`、`settings-keybindings-section.tsx`、`settings-system-section.tsx`、`settings-page.stories.tsx` | `pnpm tokens:check`、`pnpm run check:fast`、`pnpm storybook:build`、`pnpm ui:inspect`（14 张全量不截断截图零溢出零错）；未接线前零影响主路由 |
 | **Slice 2A · 共享契约与 Host `SettingsService`** | **已实现** | 扩展 `packages/contracts/src/settings/server-settings.ts` 并新增 `settings-contract.ts`；`apps/server/src/settings/settings-service.ts` 实现串行写队列、临时文件 `rename` 原子写盘、脱敏字段保留、逐字段容错降级与 5 处数据目录体积只读统计；挂接 `routers.ts` 与 `main.ts` | 跨包变更跑 `pnpm run check && pnpm test`（既有测试）；兼容旧 `settings.json`，损坏原文件永不静默覆写 |
-| **Slice 2B · Desktop 真实接线与 4A 实页验收** | 进行中 | `apps/desktop/src/api/orpc-client.ts` 接入 `settings`；新建 `apps/desktop/src/features/settings/` 容器复用已签字组件；替换旧 `SettingsDialog`、同步首屏 `theme`/`locale` 镜像、侧栏右键「项目设置」直达「工作区」对应项目、接入侧栏排序/运行中分组/长回复折叠与新建对话三层默认模型解析 | `pnpm tokens:check`、`pnpm run check && pnpm test`、`pnpm storybook:build`、`pnpm ui:inspect` + 真实 Host 实页全流程手测（含手改损坏 `settings.json` 告警与恢复） |
+| **Slice 2B · Desktop 真实接线与 4A 实页验收** | **已接线，待实页验收** | `apps/desktop/src/api/orpc-client.ts` 接入 `settings`；新建 `apps/desktop/src/features/settings/` 容器复用已签字组件；替换旧 `SettingsDialog`、同步首屏 `theme`/`locale` 镜像、侧栏右键「项目设置」直达「工作区」对应项目、接入侧栏排序/运行中分组/长回复折叠与新建对话三层默认模型解析 | `pnpm tokens:check`、`pnpm run check && pnpm test`、`pnpm storybook:build`、`pnpm ui:inspect` + 真实 Host 实页全流程手测（含手改损坏 `settings.json` 告警与恢复） |
 
 ## 验收与坐标
 
@@ -54,4 +54,5 @@ updated_at: 2026-12-09
   - `pnpm storybook:build`：通过
   - `pnpm ui:inspect`：7 个完整场景 × 双主题（Orca Dark / T3 Light）共 **14 张全量不截断截图**，全部 `overflowX: false`、`consoleErrors: []`、`pageErrors: []`
 - **UI 签字记录**：2026-12-09 人工逐项审阅 7 个场景全量不截断截图并确认签字通过。
-- **Slice 2 待验收项**：在真实 Host 联调 5 个分区读写落盘 `~/.workloom/settings.json`、刷新与重启 Host 保持生效、单项目模型/强度/环境覆写生效、手改损坏 JSON 弹诊断条且不覆写原文件、二次确认备份重置恢复正常。
+- **Slice 2A–2B 验证（2026-12-09）**：`pnpm tokens:check`、`pnpm run check && pnpm test`（24 个既有测试文件 / 195 项全通过，0 测试文件变动）、`pnpm storybook:build` 全部通过；临时 `WORKLOOM_HOME` 真实 HTTP 冒烟验证 5 个 settings 接口与损坏 JSON 保护通过；`pnpm ui:inspect` 5 个核心设置 Story × 双主题共 10 组零溢出零错；`Threads.tsx` 为 397 行。
+- **Slice 2 待实页验收项**：在真实 Host 联调 5 个分区读写落盘 `~/.workloom/settings.json`、刷新与重启 Host 保持生效、单项目模型/强度/环境覆写生效、手改损坏 JSON 弹诊断条且不覆写原文件、二次确认备份重置恢复正常。

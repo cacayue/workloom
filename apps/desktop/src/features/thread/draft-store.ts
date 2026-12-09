@@ -9,7 +9,9 @@ import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 export interface DraftSession {
   id: string;
   reservedThreadId: string;
+  runtimeMode?: RuntimeMode;
   isolateInWorktree: boolean;
+  environmentInitialized?: boolean;
   isolateBaseBranch: string | null;
   binding: ThreadBinding;
   attachments?: AttachmentRef[];
@@ -117,12 +119,13 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "attachments" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environmentInitialized" | "runtimeMode" | "attachments" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
   if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
+    draft.environmentInitialized = patch.binding.worktreeId !== null;
     draft.isolateInWorktree = false;
     draft.isolateBaseBranch = null;
   }

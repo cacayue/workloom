@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
+import { isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
 import { restoreModelOptions } from "./draft-store";
 
 export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecutionContext | undefined, steerUnavailableReason: string) {
@@ -26,10 +26,15 @@ export function readyModels(provider: ServerProvider) {
   return provider.status === "ready" && provider.installed && provider.enabled ? provider.models : [];
 }
 
-export function selectDefaultModel(providers: readonly ServerProvider[]): ModelSelection | undefined {
+export function selectDefaultModel(providers: readonly ServerProvider[], settings?: SettingsSnapshot["settings"], projectId?: string | null): ModelSelection | undefined {
   const ready = providers.filter(provider => readyModels(provider).length);
-  const provider = ready.find(provider => provider.driver === "codex") ?? ready[0];
+  const provider = ready[0];
   if (!provider) return;
+  for (const candidate of [projectId ? settings?.projectOverrides[projectId]?.defaultModelSelection : null,
+    settings?.defaultModelSelection, settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection]) {
+    const model = candidate && ready.find(p => p.instanceId === candidate.instanceId)?.models.find(m => m.slug === candidate.model);
+    if (model && candidate) return normalizeModelSelection(candidate, model);
+  }
   const models = readyModels(provider);
   const model = models.find(item => item.isDefault) ?? models[0];
   if (model) return normalizeModelSelection(restoreModelOptions({ instanceId: provider.instanceId, model: model.slug }), model);
