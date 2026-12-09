@@ -2,6 +2,7 @@ import { createContext, type ReactNode } from "react";
 import { defaultUrlTransform } from "react-markdown";
 
 export const MarkdownLinks = createContext({
+  open: undefined as ((path: string, threadId: string, line?: number) => void) | undefined,
   threadKey: "__draft__",
   transform: defaultUrlTransform,
   render: (href: string, children: ReactNode, _thread: string, _base?: string): ReactNode =>

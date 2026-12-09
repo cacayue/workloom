@@ -114,13 +114,15 @@ const INITIAL_CONTENTS: Record<string, InspectorFileContent> = {
     sizeBytes: 642,
     mimeType: "text/markdown",
   },
+  "images/预览.svg": { status: "ready", imageUrl: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='80'%3E%3Ccircle cx='80' cy='40' r='35' fill='teal'/%3E%3C/svg%3E" },
+  "data/sample.bin": { status: "error", errorCode: "BINARY", downloadUrl: "data:application/octet-stream;base64,AA==" },
   "/etc/passwd": {
     status: "error",
     errorCode: "OUT_OF_SCOPE",
   },
   "artifacts/dumps/trace-capture.json": {
     status: "error",
-    errorCode: "TOO_LARGE",
+    errorCode: "TOO_LARGE", downloadUrl: "data:application/json,%7B%7D",
   },
   "apps/desktop/src/features/inspector/pending.ts": {
     status: "loading",
@@ -404,5 +406,12 @@ export const NarrowViewportDrawer: Story = {
   },
   parameters: {
     viewport: { defaultViewport: "mobile1" },
+  },
+};
+
+export const ImageAndDownloads: Story = {
+  args: {
+    initialTabs: ["images/预览.svg", "data/sample.bin", "artifacts/dumps/trace-capture.json"].map(path => makeFileTab(path)),
+    initialActiveTabId: "file:images/预览.svg",
   },
 };

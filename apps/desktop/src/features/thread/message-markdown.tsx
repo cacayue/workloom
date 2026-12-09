@@ -49,8 +49,9 @@ const components: Components = {
     return <MarkdownTable markdown={text.slice(node?.position?.start.offset, node?.position?.end.offset)}>{children}</MarkdownTable>;
   },
   code: function InlineCode({ children }) {
-    const { files } = useContext(BodyContext);
-    return typeof children === "string" ? <InlineFileChip raw={children} files={files} /> : <code>{children}</code>;
+    const links = useContext(MarkdownLinks);
+    const { files, threadId } = useContext(BodyContext);
+    return typeof children === "string" ? <InlineFileChip raw={children} files={files} {...(links.open && { onOpen: (path: string, line?: number) => links.open?.(path, threadId || links.threadKey, line) })} /> : <code>{children}</code>;
   },
   h1: "h2", h2: "h3", h3: "h4", h4: "h5", h5: "h6",
 };
