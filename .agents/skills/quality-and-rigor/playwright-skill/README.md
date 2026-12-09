@@ -39,11 +39,11 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Playwright](https://img.shields.io/badge/Playwright-1.64%2B-2EAD33.svg)](https://playwright.dev)
-[![Guides](https://img.shields.io/badge/guides-79-blue.svg)](SKILL.md)
+[![Guides](https://img.shields.io/badge/guides-79-blue.svg)](REFERENCE.md)
 
 Production-tested Playwright guides for E2E, API, component, visual, accessibility, and security testing, plus CI/CD, CLI automation, trace-report debugging, page objects, and migration. **79 guides** with TypeScript examples throughout and JavaScript in most core guides.
 
-These are [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) — Markdown guides an AI coding agent loads on demand. Install them with the `skills` CLI and your agent pulls the right guide when you ask it to write, debug, or scale Playwright tests. [SKILL.md](SKILL.md) is the canonical index the agent reads, including the Golden Rules and architecture-decision guides.
+These are [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) — Markdown guides an AI coding agent loads on demand. Install them with the `skills` CLI and your agent pulls the right guide when you ask it to write, debug, or scale Playwright tests. [REFERENCE.md](REFERENCE.md) is the canonical index the agent reads, including the Golden Rules and architecture-decision guides.
 
 Playwright 1.64 coverage: `locator.within()` for combining a target and a container locator (with per-parent `nth()` for column queries), WebMCP testing via `page.webmcp.tools()` / `callTool()` in a dedicated [webmcp-testing.md](core/webmcp-testing.md) guide, `--shuffle` for exposing order-dependent tests, `default: false` projects with `--project="*"` and `config.filteredProjects`, `test.describe.configure({ lock })`, 60fps videos with CSS-styled action callouts and VP9 encoding, `toHaveScreenshot: { type: 'webp' }`, `page.getByRef()`, `APIRequestContext` cookie methods, passkey `signCount`, and `page.content({ includeShadow })`. Breaking changes flagged where they bite: device `screen` forwarding, `--update-snapshots=missing` now passing, elements in hidden iframes counting as hidden, and JSX following `tsconfig.json`.
 
@@ -86,7 +86,7 @@ npx skills add testdino-hq/playwright-skill/playwright-cli
 
 ## Golden Rules
 
-The patterns every guide assumes (full list with rationale in [SKILL.md](SKILL.md)):
+The patterns every guide assumes (full list with rationale in [REFERENCE.md](REFERENCE.md)):
 
 1. **`getByRole()` over CSS/XPath** — resilient to markup changes
 2. **Never `page.waitForTimeout()`** — use web-first assertions or `page.waitForURL()`

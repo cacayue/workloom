@@ -20,8 +20,8 @@
 
 | 改动域 | 主规范 Skill | 按需正交叠加 |
 | --- | --- | --- |
-| **Workloom 前端**（界面、路由、状态、编辑器） | [workloom-frontend](../../workloom/workloom-frontend/SKILL.md) | Web 平台特性叠加 [modern-web-guidance](../../frontend-and-design/modern-web-guidance/SKILL.md)；样式叠加 [tailwindcss](../../frontend-and-design/tailwindcss/SKILL.md)；去 AI 视觉味用 [unslop](../../frontend-and-design/unslop/SKILL.md)；Vue 边界用 [antfu::vue](../../architecture-and-engineering/vue/SKILL.md) |
-| **Workloom Host**（服务、协议、存储、执行器、协作） | [workloom-host](../../workloom/workloom-host/SKILL.md) | Node/API 模式参考 [ecc::backend-patterns](../../architecture-and-engineering/backend-patterns/SKILL.md)；数据迁移用 [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md) |
+| **Workloom 前端**（界面、路由、状态、编辑器） | [workloom-frontend](../../workloom/workloom-frontend/SKILL.md) | 新 Web API 或浏览器兼容性不明时查 [modern-web-guidance](../../frontend-and-design/modern-web-guidance/SKILL.md)；样式叠加 [tailwindcss](../../frontend-and-design/tailwindcss/SKILL.md)；去 AI 视觉味用 [unslop](../../frontend-and-design/unslop/SKILL.md) |
+| **Workloom Host**（服务、协议、存储、执行器、协作） | [workloom-host](../../workloom/workloom-host/SKILL.md) | SQLite 迁移查 [Host 存储指引](../../workloom/workloom-host/references/sqlite.md)；变更跨端接口按[跨端 HTTP API 工作流](../../../../docs/handbook/workflows/cross-end-http-api.md)核对调用方与契约 |
 | **工程工具链**（跨包导入、TSConfig、依赖、打包） | [workloom-toolchain](../../workloom/workloom-toolchain/SKILL.md) | 包管理用 [antfu::pnpm](../../architecture-and-engineering/pnpm/SKILL.md)；构建配置用 [antfu::vite](../../architecture-and-engineering/vite/SKILL.md) |
 | **高风险重构**（需分步可逆检查点） | [architecture::safe-refactoring-executor](../../architecture-and-engineering/safe-refactoring-executor/SKILL.md) | 配合深模块设计 [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md) |
 | **用户手动启用硬仗总控** | [pstack::poteto-mode](../../quality-and-rigor/poteto-mode/SKILL.md) | `disable-model-invocation: true`；仅用户显式调用 `/poteto-mode` 时启用，模型不得自动接管。 |

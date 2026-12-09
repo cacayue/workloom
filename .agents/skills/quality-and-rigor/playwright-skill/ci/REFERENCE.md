@@ -1,8 +1,3 @@
----
-name: playwright-ci
-description: Production-ready CI/CD configurations for Playwright — GitHub Actions, GitLab CI, CircleCI, Azure DevOps, Jenkins, Docker, parallel sharding, reporting, code coverage, and global setup/teardown.
----
-
 # Playwright CI/CD
 
 > Ship reliable tests in every pipeline — CI-specific patterns for speed, stability, and actionable reports.

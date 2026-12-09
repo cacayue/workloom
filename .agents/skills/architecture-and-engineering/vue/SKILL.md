@@ -1,6 +1,7 @@
 ---
 name: antfu::vue
-description: Vue 3 Composition API, script setup macros, reactivity system, and built-in components. Use when writing Vue SFCs, defineProps/defineEmits/defineModel, watchers, or using Transition/Teleport/Suspense/KeepAlive.
+description: Vue 3 组件与响应式 API；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。
+disable-model-invocation: true
 metadata:
   author: Anthony Fu
   version: "2026.9.25"

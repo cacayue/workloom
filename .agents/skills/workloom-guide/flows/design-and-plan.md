@@ -37,7 +37,7 @@
 - **二选一，不叠跑**：定类型与签名选 [pstack::architect](../../architecture-and-engineering/architect/SKILL.md)；分析深模块与接缝选 [mattpocock::codebase-design](../../architecture-and-engineering/codebase-design/SKILL.md)。
 - **正交叠加（按需 0~2 个）**：
   - 领域概念复核 → [mattpocock::domain-modeling](../../thinking-and-planning/domain-modeling/SKILL.md)
-  - REST 接口 / 数据迁移 → [ecc::api-design](../../architecture-and-engineering/api-design/SKILL.md) / [ecc::database-migrations](../../architecture-and-engineering/database-migrations/SKILL.md)
+  - 跨端接口 → [跨端 HTTP API 工作流](../../../../docs/handbook/workflows/cross-end-http-api.md)；SQLite 数据迁移 → [workloom-host](../../workloom/workloom-host/SKILL.md)
   - 视觉方向未定 → 按 [ADR 0005](../../../../docs/decisions/0005-code-as-canvas.md) 用一次性草图区分方案，不作为签字稿。
   - 架构/状态机/数据流图解 → [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
 

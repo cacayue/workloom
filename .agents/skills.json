@@ -7,13 +7,6 @@
     { "path": ".agents/skills/architecture-and-engineering" },
     { "path": ".agents/skills/frontend-and-design" },
     { "path": ".agents/skills/quality-and-rigor" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/ci" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/core" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/frontend" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/migration" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/playwright-cli" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/pom" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/qa" },
     { "path": ".agents/skills/skill-maintenance" }
   ]
 }

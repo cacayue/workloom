@@ -1,6 +1,7 @@
 ---
 name: ecc::frontend-patterns
-description: Frontend development patterns for React, Next.js, state management, performance optimization, and UI best practices. Use when building or reviewing React or Next.js components, state, or render performance.
+description: React 与 Next.js 前端模式；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。
+disable-model-invocation: true
 license: MIT
 ---
 

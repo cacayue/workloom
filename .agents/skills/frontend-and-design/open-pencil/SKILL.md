@@ -1,6 +1,7 @@
 ---
 name: open-pencil
-description: Work with Figma .fig design files and the running OpenPencil editor — inspect structure, query nodes, analyze design tokens, export PNG/SVG/PDF/JSX, and modify designs programmatically. Use when asked to open, inspect, export, analyze, or edit .fig files, or to control the running OpenPencil app.
+description: OpenPencil 的 .fig 检查、编辑与导出；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。
+disable-model-invocation: true
 ---
 
 # OpenPencil

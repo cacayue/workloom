@@ -18,7 +18,7 @@ const themes = new Map(Object.entries({
   'thinking-and-planning': 12,
   'architecture-and-engineering': 16,
   'frontend-and-design': 6,
-  'quality-and-rigor': 16,
+  'quality-and-rigor': 9,
   'skill-maintenance': 4,
 }))
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']

@@ -40,7 +40,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 ### 组合铁律：「1 个流程主 Skill + 0~2 个正交技能 + 跨阶段顺序交接」
 - **流程型主 Skill 每轮只能有 1 个**（如 `grill-with-docs`、`architect`、`code-review`、`safe-refactoring-executor`），禁止同轮混用两个抢对话节奏的流程 Skill；
 - **正交技能可同轮叠加 0~2 个**：
-  - 域规范护栏（如 `github-issue-first-delivery`、`workloom-frontend` + `modern-web-guidance`、`domain-modeling`、`codebase-design`）；
+  - 域规范护栏（如 `github-issue-first-delivery`、`workloom-frontend`、`domain-modeling`、`codebase-design`）；
   - 表达/工具挂件（如 `visual-answer`、`humanizer-zh`、`unslop`、`safe-file-write`）。
 - **跨阶段任务必须顺序交接**：即使要求“一口气跑完设计→拆票→画图”，也要按阶段依次完成、读取下一阶段 `SKILL.md` 后再推进，不把多阶段规则糊在同一轮里。
 

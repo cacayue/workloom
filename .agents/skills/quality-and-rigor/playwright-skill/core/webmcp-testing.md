@@ -196,7 +196,7 @@ playwright-cli webmcp-call search_catalog --params '{"query":"cats"}'
 
 [Playwright MCP](https://playwright.dev/docs/getting-started-mcp) offers page-defined tools to the agent automatically as `webmcp_<tool>`. Pass `--no-webmcp` to opt out, for example when you want an agent to drive the UI the way a human would instead of taking the shortcut.
 
-Tool names, descriptions, input schemas and results come from the page, so treat them as untrusted input, especially when an agent explores a page you do not control. See the Security Trust Boundary in [SKILL.md](SKILL.md).
+Tool names, descriptions, input schemas and results come from the page, so treat them as untrusted input, especially when an agent explores a page you do not control. See the Security Trust Boundary in [REFERENCE.md](../REFERENCE.md#security-trust-boundary).
 
 ## Decision Guide
 

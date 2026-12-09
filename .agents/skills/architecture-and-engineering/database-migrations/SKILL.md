@@ -1,6 +1,7 @@
 ---
 name: ecc::database-migrations
-description: "Safe, reversible database migration patterns: forward-only production changes, expand-contract zero-downtime renames, concurrent indexes, batched backfills, and per-tool workflows for PostgreSQL, Prisma, Drizzle, Kysely, Django, and golang-migrate. Use when writing a schema or data migration, adding a column or index to a large table, planning a rollback, or preparing a zero-downtime deploy."
+description: PostgreSQL 与 ORM 迁移；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。
+disable-model-invocation: true
 metadata:
   origin: ECC
 ---

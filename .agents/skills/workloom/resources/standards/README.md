@@ -11,7 +11,7 @@
 | **Agent 与工具协议** | [Codex app-server](codex-app-server/app-server.md) · [Pi RPC](pi-rpc/rpc.md) · [ACP v1](acp-v1/overview.md) · [MCP 生命周期](mcp-2025-11-25/lifecycle.md) | **已补。** Codex、Pi 查原生协议；ACP 用于 Host 与 Agent，MCP 用于工具接入。协议样例版本不代表 Workloom 协议锁定或所有能力均已选用。 |
 | **Host 工具能力** | [node-pty](node-pty/upstream-readme.md) · [Playwright 浏览器和 CDP](../../../quality-and-rigor/playwright-skill/core/browser-apis.md) · [Git worktree](../../../delivery-operations/worktree-management/SKILL.md) · [工具结果契约](../../../../../docs/architecture/03-workbench-and-tools.md#工具结果契约) | **已补 PTY，复用浏览器与 Git 资料。** 执行资源由 Host 管理；不在这里复制前端 xterm.js 或发布规则。 |
 | **协作同步** | [Yjs 13](yjs-v13/upstream-readme.md) · [y-websocket 3](y-websocket-v3/upstream-readme.md) · [Workloom 协作约束](../../../../../docs/architecture/04-collaboration.md) | **已补独立专题。** 参考与 Yjs 13 对应的资料；不混用 Yjs 14，也不把同步或在线状态当身份认证。 |
-| **工作区、构建与验证** | [pnpm](../upstream/antfu/pnpm/upstream-SKILL.md) · [Vitest](../upstream/antfu/vitest/upstream-SKILL.md) · [Playwright 测试](../../../quality-and-rigor/playwright-skill/SKILL.md) · [T3 协议回放](t3code/orchestration-v2/testing-strategy.md) | **复用已有。** 分开判断类型检查、规则测试、协议回放和真实运行。T3 构建链不代表 Workloom 选型。 |
+| **工作区、构建与验证** | [pnpm](../../../architecture-and-engineering/pnpm/SKILL.md) · [Vitest](../../../architecture-and-engineering/vitest/SKILL.md) · [Playwright 浏览器观测](../../../quality-and-rigor/playwright-skill/SKILL.md) · [T3 协议回放](t3code/orchestration-v2/testing-strategy.md) | **复用已有。** 分开判断类型检查、规则测试、协议回放和真实运行。T3 构建链不代表 Workloom 选型。 |
 
 ## T3 Code 工程参考
 

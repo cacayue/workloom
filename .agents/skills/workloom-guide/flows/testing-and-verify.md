@@ -33,7 +33,7 @@
 
 | 测试场景 | 推荐 Skill | 说明 |
 | --- | --- | --- |
-| **红-绿-重构驱动开发 / 修复** | [mattpocock::tdd](../../architecture-and-engineering/tdd/SKILL.md) | 仅核心包：一个垂直行为切片一轮红-绿-重构，测试可观察行为而非内部实现 |
+| **红-绿-重构驱动开发 / 修复** | [mattpocock::tdd](../../architecture-and-engineering/tdd/SKILL.md) | 核心包或治理脚本获明确写测授权后，一个垂直行为切片一轮红-绿-重构，测试可观察行为而非内部实现 |
 | **单元 / 集成测试编写与 Mock** | [antfu::vitest](../../architecture-and-engineering/vitest/SKILL.md) | Vitest 夹具、过滤、覆盖率与断言写法 |
 | **核心集成的独立浏览器取证** | [playwright-skill](../../quality-and-rigor/playwright-skill/SKILL.md) | 仅核心包：按授权观测真实集成；不进入 `pnpm test`。桌面操作走 4A 的 `ui:inspect`，不写 spec。 |
 

@@ -7,7 +7,8 @@
     "mappings": [
       {
         "from": ".",
-        "to": "quality-and-rigor/playwright-skill"
+        "to": "quality-and-rigor/playwright-skill",
+        "mode": "locked"
       }
     ]
   },
@@ -19,7 +20,8 @@
     "mappings": [
       {
         "from": "skills/modern-web-guidance",
-        "to": "frontend-and-design/modern-web-guidance"
+        "to": "frontend-and-design/modern-web-guidance",
+        "mode": "locked"
       }
     ]
   },
@@ -31,7 +33,8 @@
     "mappings": [
       {
         "from": "skills/open-pencil",
-        "to": "frontend-and-design/open-pencil"
+        "to": "frontend-and-design/open-pencil",
+        "mode": "locked"
       }
     ]
   },
@@ -55,7 +58,8 @@
       },
       {
         "from": "skills/vue",
-        "to": "architecture-and-engineering/vue"
+        "to": "architecture-and-engineering/vue",
+        "mode": "locked"
       }
     ]
   },
@@ -106,7 +110,8 @@
       },
       {
         "from": "skills/engineering/tdd",
-        "to": "architecture-and-engineering/tdd"
+        "to": "architecture-and-engineering/tdd",
+        "mode": "locked"
       },
       {
         "from": "skills/engineering/diagnosing-bugs",
@@ -170,7 +175,8 @@
     "mappings": [
       {
         "from": "skills/database-migrations",
-        "to": "architecture-and-engineering/database-migrations"
+        "to": "architecture-and-engineering/database-migrations",
+        "mode": "locked"
       },
       {
         "from": "skills/agent-harness-construction",
@@ -178,15 +184,18 @@
       },
       {
         "from": ".agents/skills/api-design",
-        "to": "architecture-and-engineering/api-design"
+        "to": "architecture-and-engineering/api-design",
+        "mode": "locked"
       },
       {
         "from": ".agents/skills/backend-patterns",
-        "to": "architecture-and-engineering/backend-patterns"
+        "to": "architecture-and-engineering/backend-patterns",
+        "mode": "locked"
       },
       {
         "from": ".agents/skills/frontend-patterns",
-        "to": "frontend-and-design/frontend-patterns"
+        "to": "frontend-and-design/frontend-patterns",
+        "mode": "locked"
       },
       {
         "from": ".agents/skills/security-review",
