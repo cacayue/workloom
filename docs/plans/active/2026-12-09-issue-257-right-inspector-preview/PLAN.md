@@ -44,7 +44,7 @@ updated_at: 2026-12-09
 1. **Step 1（已完成）**：方案工作包（`PLAN.md`、`options.md`、`design.md`）落盘，确立 MECE 边界、HTML 沙箱策略与目录落点。
 2. **Step 2（已签字通过）**：完成 `Design-Only/Right Inspector Panel` 同构组件与 7 态页面级 Story，通过 `pnpm tokens:check`、`pnpm run check:fast`、`pnpm storybook:build` 与双主题 `pnpm ui:inspect` 离屏校验，并获人工签字。
 3. **Step 3（Slice 1 · 委派 `codex/gpt-6.2-astra`）**：新增 `packages/contracts/src/workspace-file.ts`；抽出 `apps/server/src/runtime/workspace-file-guard.ts` 并实现 `GET /api/threads/:threadId/workspace-file`；通过校验后提交推送。
-4. **Step 4（Slice 2 · 委派 `codex/gpt-6.2-astra`）**：实现 `right-panel-store.ts`、`link-classify.ts` 与文件读取接口，改造 `message-markdown.tsx` 接入 `FileLinkChip`，**直接退役旧 `RightSurface`** 并由 `InspectorPanel` 原地接管右侧栏与 `⌘\`；通过校验后提交推送。
+4. **Step 4（Slice 2 · 已完成开发与离屏验证）**：实现 `right-panel-store.ts`、`link-classify.ts` 与文件读取接口，改造 `message-markdown.tsx` 接入 `FileLinkChip`，**直接退役旧 `RightSurface`** 并由 `InspectorPanel` 原地接管右侧栏与 `⌘\`；通过校验后提交推送。
 5. **Step 5（验证与交付）**：按 [ADR 0012](../../../decisions/0012-desktop-verification-without-test-suite.md) 完成桌面 4A 实页验收与全仓 `pnpm run check && pnpm test`。
 
 ## 验收与坐标

@@ -1,6 +1,10 @@
 import { ThreadSettings } from "@/features/thread/thread-settings";
 import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
+import { MarkdownLinks } from "@/features/thread/markdown-links";
+import { MessageMarkdown } from "@/features/thread/message-markdown";
+import { inspectorLinks } from "./inspector-links";
+import { ResizeHandle } from "./resize-handle";
 import { useBreakpoint, useOverlayFocus } from "./use-overlay-focus";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
@@ -20,7 +24,8 @@ import { Banner } from "../ui/banner";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { SettingsContainer } from "@/features/settings/settings-container";
-import { RightSurface } from "./right-surface";
+import { ThreadInspectorSurface } from "@/features/inspector/thread-inspector-surface";
+import { useRightPanelStore } from "@/stores/right-panel-store";
 import { setDocumentResizing } from "./resize-state";
 import type { SidebarUndo } from "./sidebar-undo-notice";
 import { ThreadSidebar } from "./thread-sidebar";
@@ -44,7 +49,7 @@ function useProviderSignal() {
 
 function IconRail({ running, openDiagnostics, returnToConversation }: {
   running: boolean;
-  openDiagnostics: (button: HTMLButtonElement) => void;
+  openDiagnostics: () => void;
   returnToConversation: () => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -83,7 +88,7 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
       </Tooltip>
       <div className="mt-auto flex flex-col gap-1">
         <Tooltip content={t("diagnosticStatus", { status: diagnostics.label })}>
-          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={event => openDiagnostics(event.currentTarget)}>
+          <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={openDiagnostics}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
           </Button>
@@ -121,7 +126,7 @@ function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
       };
       const action = actions[event.code === "Backslash" ? "\\" : event.key.toLowerCase()];
       if (!action || dialog && !(dialog.id === "thread-sidebar" && action === toggleSidebar ||
-        dialog.id === "right-surface" && action === toggleSurface)) return;
+        dialog.id === "thread-inspector-panel" && action === toggleSurface)) return;
       event.preventDefault();
       if (!event.repeat) action();
     }
@@ -150,10 +155,12 @@ export function WorkbenchShell() {
   const narrow = useBreakpoint(viewport);
   const overlayWidth = useBreakpoint(overlayViewport);
   const [sidebarOpen, setSidebarOpen] = useState(!viewport.matches);
-  const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
+  const activeParsed = activeId ? parseTabId(activeId) : null;
+  const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
+  const threadKey = activeThreadId ?? "__draft__";
+  const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
   const surfaceModal = surfaceOpen && overlayWidth;
   const drawerOpen = narrow && sidebarOpen && !surfaceModal;
-  const [providerId, setProviderId] = useState<string | null>(null);
   useEffect(() => {
     let timer = 0;
     function onResize() {
@@ -171,9 +178,7 @@ export function WorkbenchShell() {
 
   const focusTarget = useRef<HTMLElement>(null);
   const onFocusTarget = useCallback((node: HTMLElement | null) => { focusTarget.current = node; }, []);
-  const toggleRightSurface = useUiStore(s => s.toggleRightSurface);
-  const activeParsed = activeId ? parseTabId(activeId) : null;
-  const activeThreadId = activeParsed?.kind === "thread" ? activeParsed.value : undefined;
+  const togglePanel = useRightPanelStore(s => s.togglePanel);
   const seeded = useRef(false);
   useEffect(() => {
     if (seeded.current || index.loading || index.error) return;
@@ -193,26 +198,21 @@ export function WorkbenchShell() {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
   }, []);
-  const railOpener = useRef<HTMLButtonElement | null>(null);
-  function openDiagnostics(button: HTMLButtonElement) {
-    railOpener.current = button;
-    useUiStore.getState().setRightSurfaceOpen(true);
+  function openDiagnostics() {
+    useUiStore.getState().setSettingsOpen(true);
   }
   const restoreSurfaceFocus = useCallback(() => {
-    const target = railOpener.current;
-    railOpener.current = null;
-    requestAnimationFrame(() => (target?.isConnected && !target.closest("[inert]") ? target :
-      document.querySelector<HTMLElement>('#right-surface-toggle:not([inert] *)') ?? document.getElementById("thread-sidebar-toggle"))?.focus());
+    requestAnimationFrame(() => document.getElementById("right-surface-toggle")?.focus());
   }, []);
-  const toggleSurface = useCallback(() => {
-    if (document.getElementById("right-surface")?.contains(document.activeElement)) {
+  function toggleSurface() {
+    if (document.getElementById("thread-inspector-panel")?.contains(document.activeElement)) {
       restoreSurfaceFocus();
     }
-    toggleRightSurface();
-  }, [toggleRightSurface, restoreSurfaceFocus]);
+    togglePanel(threadKey);
+  }
 
-  useOverlayFocus(surfaceModal ? "right-surface" : drawerOpen ? "thread-sidebar" : null, () => {
-    if (surfaceModal) { toggleRightSurface(); restoreSurfaceFocus(); }
+  useOverlayFocus(surfaceModal ? "thread-inspector-panel" : drawerOpen ? "thread-sidebar" : null, () => {
+    if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
     else toggleSidebar();
   });
 
@@ -307,7 +307,7 @@ export function WorkbenchShell() {
 
   const { projectId } = bindingOf(activeId);
   const running = index.rows.some(row => row.activeRun?.status === "running");
-  return (
+  return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey }}>
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
@@ -322,7 +322,7 @@ export function WorkbenchShell() {
           if (updated) setNotice(current => current === n ? null : current);
         }} />
       <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
-        <div inert={surfaceModal}><WorkbenchTopBar onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
+        <div inert={surfaceModal}><WorkbenchTopBar threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftTitle(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
         {!drawerOpen && index.lifecycleError && <div inert={surfaceModal} className="border-b border-hairline p-2"><Banner tone="amber" role="alert"><DiagnosticError {...index.lifecycleError} /></Banner></div>}
@@ -350,10 +350,10 @@ export function WorkbenchShell() {
                 onForked: thread => { index.recordThread(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
-          <RightSurface modal={surfaceModal} restoreFocus={restoreSurfaceFocus} providerId={providerId} selectProvider={setProviderId} />
+          <ThreadInspectorSurface Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />
     </div>
-  );
+  </MarkdownLinks.Provider>);
 }

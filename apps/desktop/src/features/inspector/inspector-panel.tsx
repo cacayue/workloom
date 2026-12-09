@@ -33,6 +33,7 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
 };
 
 export interface InspectorPanelProps {
+  readonly resizeHandle?: ReactNode;
   readonly open: boolean;
   readonly width?: number | undefined;
   readonly modal?: boolean | undefined;
@@ -59,6 +60,7 @@ function TabIcon({ tab }: { readonly tab: InspectorTab }) {
 
 export function InspectorPanel({
   open,
+  resizeHandle,
   width = 480,
   modal,
   tabs,
@@ -99,6 +101,7 @@ export function InspectorPanel({
         className="relative flex min-h-0 flex-1 flex-col border-l border-hairline bg-surface"
         style={{ width, maxWidth: "100dvw" }}
       >
+        {resizeHandle}
         <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
           <div
             role="tablist"
@@ -154,7 +157,7 @@ export function InspectorPanel({
           <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
             <Kbd>⌘\</Kbd>
             <Tooltip content="收起工作面" side="bottom">
-              <Button size="iconSm" aria-label="收起工作面" onClick={onClosePanel}>
+              <Button data-overlay-close size="iconSm" aria-label="收起工作面" onClick={onClosePanel}>
                 <X aria-hidden="true" className="size-3.5" />
               </Button>
             </Tooltip>
