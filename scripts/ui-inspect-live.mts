@@ -53,16 +53,17 @@ export async function inspectLive(url: URL, out: string, executablePath: string 
       const runId = await latestRun.getAttribute('data-run-id',{timeout:3000})
       stateReadback.push({action,route,anchors,runId,streamEvents,scrollEvents,time:Date.now()})
     }
-    if (!terminal) throw Error('缺少本轮运行终态事件')
-    const response = await page.request.get(new URL('/api/threads/'+encodeURIComponent(terminal.threadId)+'?includeHistory=false&includeInputs=false',url).href)
+    const observedTerminal = terminal
+    if (!observedTerminal) throw Error('缺少本轮运行终态事件')
+    const response = await page.request.get(new URL('/api/threads/'+encodeURIComponent(observedTerminal.threadId)+'?includeHistory=false&includeInputs=false',url).href)
     const snapshot = await response.json()
-    const status = snapshot.runs?.find((r:{id:string})=>r.id === terminal.runId)?.status
-    if (!response.ok() || !['succeeded','failed','cancelled'].includes(status) || stateReadback.at(-1)?.runId !== terminal.runId)
+    const status = snapshot.runs?.find((r:{id:string})=>r.id === observedTerminal.runId)?.status
+    if (!response.ok() || !['succeeded','failed','cancelled'].includes(status) || stateReadback.at(-1)?.runId !== observedTerminal.runId)
       throw Error('Host 与返回线程未读回同一运行终态')
     if (!scrollEvents || stateReadback[2]!.streamEvents <= stateReadback[1]!.streamEvents ||
       stateReadback[4]!.route === stateReadback[0]!.route || route !== stateReadback[0]!.route)
       throw Error('缺少滚动、新流或切线程返回的事件与路由证据')
-    stateReadback.push({...terminal,status})
+    stateReadback.push({...observedTerminal,status})
   } catch (cause) { error = String(cause) }
   finally {
     cli.close()
