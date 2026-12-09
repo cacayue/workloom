@@ -1,3 +1,4 @@
+import { DiffReview } from "./diff-review";
 import type { ComponentType, ReactNode } from "react";
 import { emptyPanel, useRightPanelStore } from "@/stores/right-panel-store";
 import { useUiStore } from "@/stores/ui-store";
@@ -12,6 +13,8 @@ export function ThreadInspectorSurface({ threadKey, modal, restoreFocus, Handle,
   const path = tab?.kind === "file" && panel.open ? tab.path : undefined;
   const { content, retry } = useWorkspaceFile(threadKey, path);
   return <InspectorPanel {...panel} modal={modal} width={width} resizeHandle={panel.open && <Handle />}
+    onQuickLaunch={action => { if (action === "diff") actions.openDiffTab(threadKey, "working"); }}
+    diffContent={panel.open && tab?.kind === "diff" && <DiffReview key={threadKey + tab.id} threadId={threadKey} tab={tab} narrow={width < 560} />}
     fileContents={path ? { [path]: content } : {}} onRetryFile={retry} onCopyPath={value => void navigator.clipboard.writeText(value)}
     onClosePanel={() => { actions.setPanelOpen(threadKey, false); restoreFocus(); }}
     onCloseTab={id => actions.closeTab(threadKey, id)} onSelectTab={id => actions.selectTab(threadKey, id)}

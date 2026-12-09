@@ -36,6 +36,7 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
 };
 
 export interface InspectorPanelProps {
+  readonly diffContent?: ReactNode;
   readonly resizeHandle?: ReactNode;
   readonly open: boolean;
   readonly width?: number | undefined;
@@ -54,6 +55,7 @@ export interface InspectorPanelProps {
 }
 
 function TabIcon({ tab }: { readonly tab: InspectorTab }) {
+  if (tab.kind === "diff") return <FileCode2 aria-hidden="true" className="size-3.5 shrink-0" />;
   if (tab.kind === "browser") {
     return <Globe aria-hidden="true" className="size-3.5 shrink-0 text-blue" />;
   }
@@ -63,7 +65,7 @@ function TabIcon({ tab }: { readonly tab: InspectorTab }) {
 
 export function InspectorPanel({
   open,
-  resizeHandle,
+  resizeHandle, diffContent,
   width = 480,
   modal,
   tabs,
@@ -138,7 +140,7 @@ export function InspectorPanel({
                       type="button"
                       role="tab"
                       aria-selected={selected}
-                      title={tab.kind === "file" ? tab.path : tab.url}
+                      title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.title}
                       onClick={() => onSelectTab(tab.id)}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                     >
@@ -252,7 +254,7 @@ export function InspectorPanel({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {!activeTab ? (
             <EmptyLauncher onQuickLaunch={onQuickLaunch} />
-          ) : activeTab.kind === "browser" ? (
+          ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
             <BrowserTabBody tab={activeTab} />
           ) : (
             <FileTabBody

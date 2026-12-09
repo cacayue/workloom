@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -24,6 +25,7 @@ export function DiffFileBody({
   onOpenSourceFile,
   onRetryPatch,
 }: DiffFileBodyProps) {
+  const { t } = useTranslation("workbench");
   if (!payload || payload.status === "idle" || payload.status === "loading") {
     return (
       <div className="space-y-2 p-3">
@@ -39,12 +41,12 @@ export function DiffFileBody({
       <div className="flex items-center justify-between gap-3 bg-danger-soft/40 px-3 py-2.5 text-xs">
         <span className="flex items-center gap-2 text-danger">
           <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
-          {payload.errorMessage ?? "加载该文件差异失败"}
+          {payload.errorMessage ?? t("diffFileError")}
         </span>
         {onRetryPatch && (
           <Button size="sm" variant="outline" onClick={() => onRetryPatch(file.path)}>
             <RefreshCw aria-hidden="true" className="size-3" />
-            重试
+            {t("diffRetry")}
           </Button>
         )}
       </div>
@@ -54,9 +56,9 @@ export function DiffFileBody({
   if (payload.skipReason === "binary" || file.isBinary) {
     return (
       <div className="flex items-center justify-between gap-3 bg-subtle/50 px-3 py-3 text-xs text-secondary">
-        <span>二进制文件，无法以文本差异展示。</span>
+        <span>{t("diffBinaryHint")}</span>
         <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
-          打开文件
+          {t("diffOpenFile")}
         </Button>
       </div>
     );
@@ -65,9 +67,9 @@ export function DiffFileBody({
   if (payload.skipReason === "too_large") {
     return (
       <div className="flex items-center justify-between gap-3 bg-amber-soft/50 px-3 py-3 text-xs text-secondary">
-        <span>该文件差异超过展示上限，已跳过内联渲染。</span>
+        <span>{t("diffLarge")}</span>
         <Button size="sm" variant="outline" onClick={() => onOpenSourceFile(file.path)}>
-          在源码标签页查看
+          {t("diffSource")}
         </Button>
       </div>
     );
@@ -77,7 +79,7 @@ export function DiffFileBody({
   if (lines.length === 0) {
     return (
       <div className="px-3 py-2.5 text-xs text-muted">
-        无文本行差异（仅文件权限或空变更）。
+        {t("diffNoLines")}
       </div>
     );
   }
@@ -86,9 +88,9 @@ export function DiffFileBody({
     <div className="overflow-x-auto bg-surface font-mono text-[11px] leading-5">
       {payload.truncated && (
         <div className="flex items-center justify-between gap-2 border-b border-hairline bg-amber-soft/50 px-3 py-1.5 text-[11px] text-secondary">
-          <span>差异内容过长，已截断尾部显示。</span>
+          <span>{t("diffTruncated")}</span>
           <Button size="sm" variant="ghost" onClick={() => onOpenSourceFile(file.path)}>
-            查看完整文件
+            {t("diffFullFile")}
           </Button>
         </div>
       )}

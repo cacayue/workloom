@@ -2,10 +2,16 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { inferInspectorFileFormat, type InspectorTab, type InspectorFileViewMode } from "@/features/inspector/types";
 
+import type { DiffScope, DiffViewMode } from "@/lib/diff-tree";
+import type { InspectorDiffTab } from "@/features/inspector/types";
+
 interface Panel { open: boolean; activeTabId: string | null; tabs: readonly InspectorTab[] }
 export const emptyPanel: Panel = { open: false, activeTabId: null, tabs: [] };
 interface Store {
   byThreadId: Record<string, Panel>;
+  openDiffTab(key: string, scope: DiffScope, runId?: string, path?: string): void;
+  setDiffScope(key: string, id: string, scope: DiffScope): void;
+  setDiffViewMode(key: string, id: string, mode: DiffViewMode): void;
   openFileTab(key: string, path: string, line?: number): void;
   selectTab(key: string, id: string): void;
   closeTab(key: string, id: string): void;
@@ -19,8 +25,22 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
     const entries = Object.entries(state.byThreadId).filter(([id]) => id !== key).slice(-29);
     return { byThreadId: Object.fromEntries([...entries, [key, change(state.byThreadId[key] ?? emptyPanel)]]) };
   });
+  function openDiff(panel: Panel, scope: DiffScope, runId?: string, focusPath?: string, from?: InspectorDiffTab) {
+    const id: InspectorDiffTab["id"] = scope === "turn" ? `diff:turn:${runId}` : `diff:${scope}`;
+    const old = panel.tabs.find((t): t is InspectorDiffTab => t.kind === "diff" && t.id === id);
+    const tab: InspectorDiffTab = { id, scope, runId, focusPath, kind: "diff", title: "Diff",
+      revealRequestId: (old?.revealRequestId ?? 0) + 1, viewMode: old?.viewMode ?? from?.viewMode ?? "unified" };
+    const tabs = panel.tabs.filter(t => t.id !== from?.id || from.id === id);
+    return { open: true, activeTabId: id, tabs: old ? tabs.map(t => t.id === id ? tab : t) : [...tabs, tab] };
+  }
   return {
     byThreadId: {},
+    openDiffTab: (key, scope, runId, path) => update(key, p => openDiff(p, scope, runId, path)),
+    setDiffScope: (key, id, scope) => update(key, p => {
+      const from = p.tabs.find(t => t.id === id);
+      return from?.kind === "diff" && (scope !== "turn" || from.runId) ? openDiff(p, scope, from.runId, undefined, from) : p;
+    }),
+    setDiffViewMode: (key, id, viewMode) => update(key, p => ({ ...p, tabs: p.tabs.map(t => t.id === id && t.kind === "diff" ? { ...t, viewMode } : t) })),
     openFileTab: (key, path, line) => update(key, panel => {
       const id = `file:${path}` as const;
       const format = inferInspectorFileFormat(path);

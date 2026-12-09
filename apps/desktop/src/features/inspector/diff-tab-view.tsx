@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -22,91 +23,21 @@ import {
   buildTurnDiffTree,
   formatCompactCount,
   type DiffFileStat,
-  type DiffFileStatus,
+
   type DiffPatchPayload,
   type DiffScope,
-  type DiffTreeNode,
+
   type DiffViewMode,
   type RunDiffSummary,
 } from "@/lib/diff-tree";
+import { STATUS_BADGE } from "./diff-status";
+import { MiniTree } from "./diff-mini-tree";
 import { DiffFileBody } from "./diff-file-body";
 
 const EMPTY_FILES: readonly DiffFileStat[] = [];
 
-const STATUS_BADGE: Record<DiffFileStatus, { readonly letter: string; readonly tone: "sage" | "amber" | "danger" | "blue" | "neutral" }> = {
-  added: { letter: "A", tone: "sage" },
-  untracked: { letter: "U", tone: "sage" },
-  modified: { letter: "M", tone: "amber" },
-  deleted: { letter: "D", tone: "danger" },
-  renamed: { letter: "R", tone: "blue" },
-};
-
-const SCOPE_LABELS: Record<DiffScope, string> = {
-  turn: "本轮变更",
-  working: "工作区",
-  branch: "分支对比",
-};
-
-function MiniTree({
-  nodes,
-  depth,
-  activePath,
-  onSelectFile,
-}: {
-  readonly nodes: readonly DiffTreeNode[];
-  readonly depth: number;
-  readonly activePath?: string | undefined;
-  readonly onSelectFile: (path: string) => void;
-}) {
-  return (
-    <ul className="space-y-0.5">
-      {nodes.map(node => {
-        const paddingLeft = 8 + depth * 12;
-        if (node.kind === "directory") {
-          return (
-            <li key={node.id}>
-              <div
-                style={{ paddingLeft }}
-                className="truncate py-1 pr-2 font-mono text-[11px] text-muted"
-                title={node.id}
-              >
-                {node.label}
-              </div>
-              <MiniTree
-                nodes={node.children}
-                depth={depth + 1}
-                activePath={activePath}
-                onSelectFile={onSelectFile}
-              />
-            </li>
-          );
-        }
-        const selected = activePath === node.file.path;
-        return (
-          <li key={node.id}>
-            <button
-              type="button"
-              onClick={() => onSelectFile(node.file.path)}
-              style={{ paddingLeft }}
-              title={node.file.path}
-              className={cn(
-                "flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xs py-1 pr-2 text-left font-mono text-[11px] transition-colors",
-                selected ? "bg-active text-primary" : "text-secondary hover:bg-hover hover:text-primary",
-              )}
-            >
-              <span className="truncate">{node.label}</span>
-              <span className="shrink-0 text-[10px] tabular-nums">
-                {node.file.additions !== undefined && <span className="text-sage">+{node.file.additions}</span>}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 export interface DiffTabViewProps {
+  readonly allowTurn?: boolean;
   readonly scope: DiffScope;
   readonly viewMode: DiffViewMode;
   readonly summaryStatus: "loading" | "ready" | "error" | "not_git";
@@ -125,7 +56,7 @@ export interface DiffTabViewProps {
 }
 
 export function DiffTabView({
-  scope,
+  scope, allowTurn = true,
   viewMode,
   summaryStatus,
   summary,
@@ -141,6 +72,7 @@ export function DiffTabView({
   onOpenSourceFile,
   onCopyPath,
 }: DiffTabViewProps) {
+  const { t } = useTranslation("workbench");
   const [showTree, setShowTree] = useState(!narrow);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [collapsedAt, setCollapsedAt] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -149,6 +81,17 @@ export function DiffTabView({
 
   const files = summary?.files ?? EMPTY_FILES;
   const tree = useMemo(() => buildTurnDiffTree(files), [files]);
+  useEffect(() => {
+    if (!onRequestPatch) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        const path = (entry.target as HTMLElement).dataset.patchPath;
+        if (path) onRequestPatch(path);
+      }
+    });
+    for (const el of sectionRefs.current.values()) if (el.dataset.patchPath) observer.observe(el);
+    return () => observer.disconnect();
+  }, [files, collapsedAt, onRequestPatch, revealRequestId, focusPath]);
   const effectiveViewMode: DiffViewMode = narrow ? "unified" : viewMode;
 
   useEffect(() => {
@@ -162,7 +105,8 @@ export function DiffTabView({
 
   const isSectionCollapsed = (path: string) => {
     const marked = collapsedAt.get(path);
-    if (marked === undefined) return false;
+    if (marked === undefined) return files.length > 20 && files.findIndex(f => f.path === path) >= 3 && focusPath !== path;
+    if (marked === -1) return false;
     if (focusPath === path && revealRequestId > marked) return false;
     return true;
   };
@@ -172,7 +116,7 @@ export function DiffTabView({
     setCollapsedAt(prev => {
       const next = new Map(prev);
       if (currentlyCollapsed) {
-        next.delete(path);
+        next.set(path, -1);
       } else {
         next.set(path, revealRequestId);
       }
@@ -183,7 +127,7 @@ export function DiffTabView({
 
   const allCollapsed = files.length > 0 && files.every(f => isSectionCollapsed(f.path));
   const toggleAll = () => {
-    if (allCollapsed) setCollapsedAt(new Map());
+    if (allCollapsed) setCollapsedAt(new Map(files.map(f => [f.path, -1])));
     else setCollapsedAt(new Map(files.map(f => [f.path, revealRequestId])));
   };
 
@@ -195,9 +139,9 @@ export function DiffTabView({
 
   const revealFile = (path: string) => {
     setCollapsedAt(prev => {
-      if (!prev.has(path)) return prev;
+      if (prev.get(path) === -1) return prev;
       const next = new Map(prev);
-      next.delete(path);
+      next.set(path, -1);
       return next;
     });
     onRequestPatch?.(path);
@@ -209,7 +153,7 @@ export function DiffTabView({
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <fieldset
-            aria-label="差异范围"
+            aria-label={t("diffScope")}
             className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
           >
             {(["turn", "working", "branch"] as const).map(item => (
@@ -217,20 +161,20 @@ export function DiffTabView({
                 key={item}
                 type="button"
                 aria-pressed={scope === item}
-                onClick={() => onChangeScope(item)}
+                disabled={item === "turn" && !allowTurn} onClick={() => onChangeScope(item)}
                 className={cn(
                   "inline-flex h-5 cursor-pointer items-center rounded-xs px-1.5 text-[11px] font-medium transition-colors",
                   scope === item ? "bg-active text-primary" : "text-secondary hover:text-primary",
                 )}
               >
-                {SCOPE_LABELS[item]}
+                {t(({ turn: "diffTurn", working: "diffWorking", branch: "diffBranch" } as const)[item])}
               </button>
             ))}
           </fieldset>
 
           {summary && summaryStatus === "ready" && (
             <span className="hidden items-center gap-1.5 font-mono text-[11px] tabular-nums sm:inline-flex">
-              <span className="text-secondary">{summary.total.fileCount} 文件</span>
+              <span className="text-secondary">{t("diffFiles", { count: summary.total.fileCount })}</span>
               {summary.total.additions !== undefined && (
                 <span className="text-sage">+{formatCompactCount(summary.total.additions)}</span>
               )}
@@ -243,10 +187,10 @@ export function DiffTabView({
 
         <div className="flex shrink-0 items-center gap-1">
           {!narrow && (
-            <Tooltip content={showTree ? "隐藏文件树" : "显示文件树"} side="bottom">
+            <Tooltip content={showTree ? t("diffHideTree") : t("diffShowTree")} side="bottom">
               <Button
                 size="iconSm"
-                aria-label={showTree ? "隐藏文件树" : "显示文件树"}
+                aria-label={showTree ? t("diffHideTree") : t("diffShowTree")}
                 aria-pressed={showTree}
                 onClick={() => setShowTree(v => !v)}
               >
@@ -257,13 +201,13 @@ export function DiffTabView({
 
           {!narrow && (
             <fieldset
-              aria-label="差异布局"
+              aria-label={t("diffLayout")}
               className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
             >
               <button
                 type="button"
                 aria-pressed={effectiveViewMode === "unified"}
-                aria-label="单栏视图"
+                aria-label={t("diffUnified")}
                 onClick={() => onChangeViewMode("unified")}
                 className={cn(
                   "inline-flex size-5 cursor-pointer items-center justify-center rounded-xs transition-colors",
@@ -275,7 +219,7 @@ export function DiffTabView({
               <button
                 type="button"
                 aria-pressed={effectiveViewMode === "split"}
-                aria-label="并排视图"
+                aria-label={t("diffSplit")}
                 onClick={() => onChangeViewMode("split")}
                 className={cn(
                   "inline-flex size-5 cursor-pointer items-center justify-center rounded-xs transition-colors",
@@ -287,10 +231,10 @@ export function DiffTabView({
             </fieldset>
           )}
 
-          <Tooltip content={allCollapsed ? "全部展开" : "全部折叠"} side="bottom">
+          <Tooltip content={allCollapsed ? t("diffExpandAll") : t("diffCollapseAll")} side="bottom">
             <Button
               size="iconSm"
-              aria-label={allCollapsed ? "全部展开" : "全部折叠"}
+              aria-label={allCollapsed ? t("diffExpandAll") : t("diffCollapseAll")}
               onClick={toggleAll}
             >
               {allCollapsed ? (
@@ -301,8 +245,8 @@ export function DiffTabView({
             </Button>
           </Tooltip>
 
-          <Tooltip content="刷新差异" side="bottom">
-            <Button size="iconSm" aria-label="刷新差异" onClick={onRefresh}>
+          <Tooltip content={t("diffRefresh")} side="bottom">
+            <Button size="iconSm" aria-label={t("diffRefresh")} onClick={onRefresh}>
               <RefreshCw aria-hidden="true" className="size-3.5" />
             </Button>
           </Tooltip>
@@ -310,7 +254,7 @@ export function DiffTabView({
       </div>
 
       {summaryStatus === "loading" ? (
-        <output aria-label="正在加载差异" className="block space-y-3 p-4">
+        <output aria-label={t("diffLoading")} className="block space-y-3 p-4">
           <div className="h-7 w-full animate-pulse rounded-sm bg-subtle" />
           <div className="h-24 w-full animate-pulse rounded-sm bg-subtle" />
           <div className="h-7 w-full animate-pulse rounded-sm bg-subtle" />
@@ -320,9 +264,9 @@ export function DiffTabView({
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <div className="flex max-w-xs flex-col items-center gap-2.5 rounded-md border border-hairline bg-subtle/50 p-5">
             <GitBranch aria-hidden="true" className="size-5 text-muted" />
-            <p className="text-sm font-medium text-primary">当前目录不是 Git 仓库</p>
+            <p className="text-sm font-medium text-primary">{t("diffNotGit")}</p>
             <p className="text-xs leading-relaxed text-secondary">
-              无法计算工作区或分支差异；你仍可在对话流中查看工具回报的变更文件。
+              {t("diffToolHint")}
             </p>
           </div>
         </div>
@@ -331,12 +275,12 @@ export function DiffTabView({
           <div className="flex max-w-xs flex-col items-center gap-3 rounded-md border border-hairline bg-subtle/50 p-5">
             <AlertTriangle aria-hidden="true" className="size-5 text-danger" />
             <div className="space-y-1">
-              <p className="text-sm font-medium text-primary">读取差异失败</p>
-              <p className="text-xs text-secondary">{errorMessage ?? "Git 命令执行超时或返回异常。"}</p>
+              <p className="text-sm font-medium text-primary">{t("diffError")}</p>
+              <p className="text-xs text-secondary">{errorMessage ?? t("diffGitError")}</p>
             </div>
             <Button size="sm" variant="outline" onClick={onRefresh}>
               <RefreshCw aria-hidden="true" className="size-3.5" />
-              重新加载
+              {t("diffReload")}
             </Button>
           </div>
         </div>
@@ -344,15 +288,15 @@ export function DiffTabView({
         <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
           <div className="flex max-w-xs flex-col items-center gap-2 rounded-md border border-hairline bg-subtle/40 p-5">
             <GitCompareArrows aria-hidden="true" className="size-5 text-muted" />
-            <p className="text-sm font-medium text-primary">当前范围内无文件变更</p>
-            <p className="text-xs text-secondary">工作区与基准快照一致。</p>
+            <p className="text-sm font-medium text-primary">{t("diffEmpty")}</p>
+            <p className="text-xs text-secondary">{t("diffSame")}</p>
           </div>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {showTree && !narrow && (
             <aside
-              aria-label="变更文件树"
+              aria-label={t("diffTree")}
               className="w-44 shrink-0 overflow-y-auto border-r border-hairline bg-canvas/50 p-1.5"
             >
               <MiniTree
@@ -373,7 +317,7 @@ export function DiffTabView({
 
                 return (
                   <section
-                    key={file.path}
+                    key={file.path} data-patch-path={isCollapsed ? undefined : file.path}
                     ref={el => {
                       if (el) sectionRefs.current.set(file.path, el);
                       else sectionRefs.current.delete(file.path);
@@ -409,20 +353,20 @@ export function DiffTabView({
                           {file.deletions !== undefined && <span className="text-danger">-{file.deletions}</span>}
                         </span>
 
-                        <Tooltip content="在文件标签页打开" side="bottom">
+                        <Tooltip content={t("diffOpenSource")} side="bottom">
                           <Button
                             size="iconSm"
-                            aria-label={`打开源文件 ${file.path}`}
+                            aria-label={t("diffOpenPath", { path: file.path })}
                             onClick={() => onOpenSourceFile(file.path)}
                           >
                             <ExternalLink aria-hidden="true" className="size-3" />
                           </Button>
                         </Tooltip>
 
-                        <Tooltip content={copiedPath === file.path ? "已复制路径" : "复制路径"} side="bottom">
+                        <Tooltip content={copiedPath === file.path ? t("diffCopyDone") : t("diffCopy")} side="bottom">
                           <Button
                             size="iconSm"
-                            aria-label={`复制路径 ${file.path}`}
+                            aria-label={t("diffCopyPath", { path: file.path })}
                             onClick={() => handleCopy(file.path)}
                           >
                             {copiedPath === file.path ? (
