@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
 import {
@@ -65,6 +66,7 @@ interface TreeRowProps {
 }
 
 function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onSelectFile }: TreeRowProps) {
+  const { t } = useTranslation("workbench");
   return (
     <ul className="space-y-0.5">
       {nodes.map(node => {
@@ -123,7 +125,7 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
               <span className="flex min-w-0 items-center gap-2">
                 <FileStatusIcon path={node.file.path} status={node.file.status} />
                 <span className="truncate font-mono text-xs font-medium">{node.label}</span>
-                {node.file.isBinary && <Badge tone="neutral">二进制</Badge>}
+                {node.file.isBinary && <Badge tone="neutral">{t("diffBinary")}</Badge>}
               </span>
               <DiffCounts additions={node.file.additions} deletions={node.file.deletions} compact />
             </button>
@@ -149,6 +151,7 @@ export function TurnDiffTreeCard({
   onOpenDiff,
   onSelectFile,
 }: TurnDiffTreeCardProps) {
+  const { t } = useTranslation("workbench");
   const [open, setOpen] = useState(defaultOpen);
   const [expandedDirs, setExpandedDirs] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -170,13 +173,13 @@ export function TurnDiffTreeCard({
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <section
-        aria-label="已更改的文件摘要"
+        aria-label={t("diffCard")}
         className="overflow-hidden rounded-lg border border-hairline bg-surface"
       >
         <header className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="text-xs font-medium text-primary">
-              {summary.total.fileCount} 个已更改的文件
+              {t("diffCount", { count: summary.total.fileCount })}
             </span>
             <DiffCounts
               additions={summary.total.additions}
@@ -184,10 +187,10 @@ export function TurnDiffTreeCard({
               compact
             />
             {summary.source === "tool-report" && (
-              <Badge tone="amber">仅工具回报</Badge>
+              <Badge tone="amber">{t("diffFallback")}</Badge>
             )}
             {summary.total.truncated && (
-              <Badge tone="neutral">已截断展示</Badge>
+              <Badge tone="neutral">{t("diffPartial")}</Badge>
             )}
           </div>
 
@@ -196,7 +199,7 @@ export function TurnDiffTreeCard({
               render={
                 <Button
                   size="iconSm"
-                  aria-label={open ? "收起文件列表" : "展开文件列表"}
+                  aria-label={open ? t("diffCollapse") : t("diffExpand")}
                 />
               }
             >
@@ -204,7 +207,7 @@ export function TurnDiffTreeCard({
             </Collapsible.Trigger>
             <Button size="sm" onClick={onOpenDiff}>
               <FileDiff aria-hidden="true" className="size-3.5 text-secondary" />
-              <span>打开差异</span>
+              <span>{t("diffOpen")}</span>
             </Button>
           </div>
         </header>

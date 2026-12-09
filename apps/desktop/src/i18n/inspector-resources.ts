@@ -1,5 +1,13 @@
 export const inspectorResources = {
   "zh-Hans": {
+    diffOpen: "打开差异",
+    diffExpand: "展开文件列表",
+    diffCollapse: "收起文件列表",
+    diffPartial: "已截断展示",
+    diffFallback: "仅工具回报",
+    diffCount: "{{count}} 个已更改的文件",
+    diffCard: "已更改的文件摘要",
+    diffBinary: "二进制",
     inspectorPanelLabel: "右侧工作面",
     inspectorTabListLabel: "已打开的工作面标签",
     inspectorTitle: "工作面",
@@ -40,6 +48,14 @@ export const inspectorResources = {
     inspectorErrorLoadFailedDetail: "读取工作区文件时发生异常，请重试。",
   },
   en: {
+    diffOpen: "Open diff",
+    diffExpand: "Expand files",
+    diffCollapse: "Collapse files",
+    diffPartial: "Partial list",
+    diffFallback: "Tool report only",
+    diffCount: "{{count}} changed files",
+    diffCard: "Changed files summary",
+    diffBinary: "Binary",
     inspectorPanelLabel: "Right inspector surface",
     inspectorTabListLabel: "Open inspector tabs",
     inspectorTitle: "Inspector",

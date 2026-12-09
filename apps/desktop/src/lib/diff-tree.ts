@@ -1,28 +1,8 @@
-type DiffSource = "checkpoint" | "git-working" | "tool-report";
-export type DiffFileStatus = "added" | "modified" | "deleted" | "renamed" | "untracked";
-export type DiffScope = "turn" | "working" | "branch";
+import type { DiffFileStat, DiffQuery } from "@workloom/contracts";
+export type { DiffFileStat, RunDiffSummary } from "@workloom/contracts";
+export type DiffFileStatus = DiffFileStat["status"];
+export type DiffScope = DiffQuery["scope"];
 export type DiffViewMode = "unified" | "split";
-
-export interface DiffFileStat {
-  readonly path: string;
-  readonly oldPath?: string | undefined;
-  readonly status: DiffFileStatus;
-  readonly additions?: number | undefined;
-  readonly deletions?: number | undefined;
-  readonly isBinary?: boolean | undefined;
-}
-
-export interface RunDiffSummary {
-  readonly source: DiffSource;
-  readonly runId?: string | undefined;
-  readonly files: readonly DiffFileStat[];
-  readonly total: {
-    readonly fileCount: number;
-    readonly additions?: number | undefined;
-    readonly deletions?: number | undefined;
-    readonly truncated: boolean;
-  };
-}
 
 export interface DiffPatchPayload {
   readonly status: "idle" | "loading" | "ready" | "error";
