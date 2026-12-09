@@ -3,6 +3,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
 import { Effect, Layer } from "effect";
+import { SettingsService } from "../../settings/settings-service.ts";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { errorEnvelope, notFound, runtimeResponse } from "./error-mapper.ts";
@@ -20,7 +21,7 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
   const reads = createThreadReadStore(db);
   const host = yield* RuntimeHost;
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(host, registry), {
+  const handler = new OpenAPIHandler(createRouter(host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const streams = new Set<ServerResponse>();

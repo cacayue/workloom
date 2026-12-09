@@ -1,7 +1,7 @@
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
   type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
-  type ThreadId, type ThreadProviderBinding,
+  type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
 import { Context, Effect, Fiber, Layer } from "effect";
@@ -13,11 +13,12 @@ const PROBE_TIMEOUT = "30 seconds";
 type Options = {
   readonly providerDrivers: ProviderDriverRegistry;
   readonly instanceEntries: ReadonlyArray<readonly [ProviderInstanceId, ProviderInstanceConfig]>;
+  readonly settings?: () => ServerSettings;
   readonly cwd: string;
   readonly defaultModelSelection: ModelSelection | null;
 };
 
-function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultModelSelection }: Options) {
+function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultModelSelection, settings }: Options) {
   return Effect.gen(function* () {
     const instances: ProviderInstance[] = [];
     const firstChecks = new Map<ProviderInstanceId, Fiber.Fiber<void>>();
@@ -50,7 +51,8 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
     const selectionFor = (instance: ProviderInstance) => Effect.gen(function* () {
       const firstCheck = firstChecks.get(instance.instanceId);
       if (firstCheck) yield* Fiber.join(firstCheck);
-      const configured = defaultModelSelection?.instanceId === instance.instanceId ? defaultModelSelection : undefined;
+      const global = settings ? settings().defaultModelSelection : defaultModelSelection;
+      const configured = global?.instanceId === instance.instanceId ? global : settings?.().providerModelPreferences?.[instance.instanceId]?.defaultModelSelection;
       const { models } = yield* instance.snapshot.getSnapshot;
       const model = models.find(m => m.slug === configured?.model)
         ?? models.find(m => m.isDefault) ?? models[0];
@@ -87,7 +89,8 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           }
           selection = normalizeModelSelection(requested, model);
         } else {
-          const configured = defaultModelSelection && findEnabled(defaultModelSelection.instanceId);
+          const global = settings ? settings().defaultModelSelection : defaultModelSelection;
+          const configured = global && findEnabled(global.instanceId);
           instance = configured ?? instances.find(i => i.enabled && i.adapter.driverKind === "codex")
             ?? instances.find(i => i.enabled);
           if (!instance) throw unavailable();

@@ -1,3 +1,4 @@
+import type { ServerSettings } from "@workloom/contracts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { providerPaths } from "../providers/provider-host.ts";
 import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
@@ -23,13 +24,13 @@ type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["aut
 
 type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise<string>;
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false) {
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings) {
   return Effect.gen(function* () {
     const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(providerPaths().attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
-    const workspace = createWorkspace(workspaceStore);
+    const workspace = createWorkspace(workspaceStore, settings);
     // Git mutations exclude run admission through the DB commit; unrelated admissions can overlap.
     const exclusive = 65536;
     const checkoutGate = yield* Semaphore.make(exclusive);
@@ -63,7 +64,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!accepting) throw new Error("Runtime host is closed");
     };
     async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
-      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection);
+      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined);
       const policy = resolveExecutionPolicy({
         requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
         supportedModes, slotReadonly: checkedBinding.slot?.readonly === true,
@@ -299,6 +300,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings));
 }

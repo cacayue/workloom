@@ -49,7 +49,7 @@ export { threadChangeSchema, timelineItemKey } from "./runtime/thread-read.ts";
 export { type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./runtime/thread-contract.ts";
 
 export type * from "./settings/secret-reference.ts";
-export type * from "./settings/server-settings.ts";
+export * from "./settings/server-settings.ts";
 
 export * from "./workspace/environment.ts";
 export {
@@ -63,3 +63,4 @@ export * from "./workspace/project-settings.ts";
 export type * from "./workspace/project.ts";
 export { projectsContract, type ProjectGitState, type BranchItem, type CleanWorktreeRequest } from "./workspace/projects-contract.ts";
 export type * from "./workspace/worktree-slot.ts";
+export * from "./settings/settings-contract.ts";

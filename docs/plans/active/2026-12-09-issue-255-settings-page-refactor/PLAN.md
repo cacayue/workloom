@@ -43,8 +43,8 @@ updated_at: 2026-12-09
 | 切片 | 状态 | 改动对象与核心交付 | 验证与回退 |
 | --- | --- | --- | --- |
 | **Slice 1 · UI 原语与页面级 Story** | **已签字** | `dialog.tsx`（`size="xl"` / `chrome="settings"`）、`settings-primitives.tsx`、`settings-resources.ts`、`settings-types.ts`、`settings-shell.tsx`、`settings-model-picker.tsx`、`settings-project-panel.tsx`、`settings-general-section.tsx`、`settings-providers-section.tsx`、`settings-workspace-section.tsx`、`settings-keybindings-section.tsx`、`settings-system-section.tsx`、`settings-page.stories.tsx` | `pnpm tokens:check`、`pnpm run check:fast`、`pnpm storybook:build`、`pnpm ui:inspect`（14 张全量不截断截图零溢出零错）；未接线前零影响主路由 |
-| **Slice 2A · 共享契约与 Host `SettingsService`** | 待授权开工 | 扩展 `packages/contracts/src/settings/server-settings.ts` 并新增 `settings-contract.ts`；`apps/server/src/settings/settings-service.ts` 实现串行写队列、临时文件 `rename` 原子写盘、脱敏字段保留、逐字段容错降级与 5 处数据目录体积只读统计；挂接 `routers.ts` 与 `main.ts` | 跨包变更跑 `pnpm run check && pnpm test`（既有测试）；兼容旧 `settings.json`，损坏原文件永不静默覆写 |
-| **Slice 2B · Desktop 真实接线与 4A 实页验收** | 待授权开工 | `apps/desktop/src/api/orpc-client.ts` 接入 `settings`；新建 `apps/desktop/src/features/settings/` 容器复用已签字组件；替换旧 `SettingsDialog`、同步首屏 `theme`/`locale` 镜像、侧栏右键「项目设置」直达「工作区」对应项目、接入侧栏排序/运行中分组/长回复折叠与新建对话三层默认模型解析 | `pnpm tokens:check`、`pnpm run check && pnpm test`、`pnpm storybook:build`、`pnpm ui:inspect` + 真实 Host 实页全流程手测（含手改损坏 `settings.json` 告警与恢复） |
+| **Slice 2A · 共享契约与 Host `SettingsService`** | **已实现** | 扩展 `packages/contracts/src/settings/server-settings.ts` 并新增 `settings-contract.ts`；`apps/server/src/settings/settings-service.ts` 实现串行写队列、临时文件 `rename` 原子写盘、脱敏字段保留、逐字段容错降级与 5 处数据目录体积只读统计；挂接 `routers.ts` 与 `main.ts` | 跨包变更跑 `pnpm run check && pnpm test`（既有测试）；兼容旧 `settings.json`，损坏原文件永不静默覆写 |
+| **Slice 2B · Desktop 真实接线与 4A 实页验收** | 进行中 | `apps/desktop/src/api/orpc-client.ts` 接入 `settings`；新建 `apps/desktop/src/features/settings/` 容器复用已签字组件；替换旧 `SettingsDialog`、同步首屏 `theme`/`locale` 镜像、侧栏右键「项目设置」直达「工作区」对应项目、接入侧栏排序/运行中分组/长回复折叠与新建对话三层默认模型解析 | `pnpm tokens:check`、`pnpm run check && pnpm test`、`pnpm storybook:build`、`pnpm ui:inspect` + 真实 Host 实页全流程手测（含手改损坏 `settings.json` 告警与恢复） |
 
 ## 验收与坐标
 
