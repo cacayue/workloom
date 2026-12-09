@@ -5,7 +5,7 @@ milestone: M1.4
 track: flow
 status: archived
 code_status: merged
-verify_status: pending
+verify_status: verified-l2-and-browser
 prs: [235]
 created_at: 2026-12-04
 updated_at: 2026-12-04

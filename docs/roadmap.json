@@ -494,7 +494,7 @@
       "track": "flow",
       "title": "文件与指令胶囊",
       "archRef": "docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md",
-      "issues": [218],
+      "issues": [218, 248],
       "lane": "L2",
       "summary": "Tiptap 富输入支持 @文件 引用、/ 斜杠命令（明确 /clear 等本地命令分流），并将大段粘贴转为文本附件。",
       "maturity": "beta"
@@ -557,7 +557,8 @@
         238,
         239,
         240,
-        241
+        241,
+        246
       ],
       "lane": "L2",
       "summary": "空项目常驻侧栏（彩色徽标、折叠态本地持久化、项目右键菜单与顶部接入入口）及顶栏项目面包屑；侧栏浮起选中态、单例共享悬停详情卡、悬停意图预取、收尾/归档底部可撤回提示（Undo）与线程右键菜单（同分支新建、置顶、收尾、重命名、标为未读、筛选、复制、归档/删除；收尾回收空闲会话并保留历史决定与 Attempt 轻引用），补齐 Composer 内联登记/新建 Worktree。",

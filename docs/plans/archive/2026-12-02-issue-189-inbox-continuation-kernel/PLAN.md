@@ -5,7 +5,7 @@ milestone: M1.4
 track: foundation
 status: archived
 code_status: merged
-verify_status: pending-e2e
+verify_status: verified-l2-and-browser
 prs: [195]
 created_at: 2026-12-02
 updated_at: 2026-12-02
@@ -55,5 +55,5 @@ updated_at: 2026-12-02
 ## 验收与坐标
 
 - **代码基线**：`milestone/m1.4` @ `1b95b057`，分支 `feat/issue-189-inbox-continuation-kernel`。
-- **实现阶段全量验收**：S1–S4（`#191`–`#194`）及双轴 code-review 修复已完成；全仓执行 `pnpm run check && pnpm test` 验证通过，待合并 PR 与实页人工验收（`verify_status: pending-e2e`）。
+- **实现阶段全量验收**：S1–S4（`#191`–`#194`）及双轴 code-review 修复已完成；全仓执行 `pnpm run check && pnpm test` 与隔离实页验收通过（`verify_status: verified-l2-and-browser`）。
 - **未决事项**：无（Q1–Q12 与双轴 review 问题已全部收敛；实页端到端验收随后续交接完成）。
