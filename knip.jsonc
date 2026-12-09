@@ -9,10 +9,10 @@
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/*.mts"
+        "scripts/__tests__/**/*.test.mts"
       ],
       "project": [
-        "scripts/*.mts"
+        "scripts/**/*.mts"
       ]
     },
     "apps/desktop": {

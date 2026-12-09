@@ -1,7 +1,9 @@
+import { publishPlanOutputs } from './lib/plan-outputs.mts'
+import { parsePlan } from './lib/plan-frontmatter.mts'
 import type roadmapData from '../docs/roadmap.json'
 import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const REPO = 'cacayue/workloom'
@@ -19,14 +21,14 @@ const STATUS_META = {
 type Roadmap = typeof roadmapData
 type Stage = Roadmap['milestones'][number]
 type Cap = Roadmap['capabilities'][number] & {status: keyof typeof STATUS_META}
-type Evidence = {issue: number; status?: string; code_status?: string; verify_status?: string}
+type Evidence = {issue: number; related_issues?: number[]; status?: string; code_status?: string; verify_status?: string}
 type Plan = Evidence & {path: string; isActive: boolean; prs?: number[]}
 type Mile = {number: number; title: string; state: string; open_issues: number; closed_issues: number}
 type IssueState = {state: string; labels: {name: string}[]; milestone?: {title: string} | null}
 type Issue = IssueState & {number: number; title: string; url: string}
 type Remote = NonNullable<ReturnType<typeof fetchRemoteData>>
 type StageRemote = {expMiles: Mile[]; open: IssueState[]}
-type Scalar = number | string | Scalar[]
+
 
 const readText = (relPath: string) => readFileSync(resolve(ROOT, relPath), 'utf8')
 const runCmd = (cmd: string, ...args: string[]) =>
@@ -40,35 +42,12 @@ const roadmap: Roadmap = JSON.parse(readText('docs/roadmap.json'))
 const stageOrder = roadmap.milestones.map(m => m.code)
 const maturityLabels: Record<string, string> = { experimental: 'Experimental', beta: 'Beta', 'production-ready': 'Production-Ready', 'forward-looking': 'Forward Looking' }
 
-function parseScalar(raw: string): Scalar {
-  if (raw.startsWith('[') && raw.at(-1) === ']') {
-    return raw
-      .slice(1, -1)
-      .split(',')
-      .filter(Boolean)
-      .map((v) => parseScalar(v!.trim()))
-  }
-  return /^\d+$/.test(raw) ? Number(raw) : raw.replace(/^(['"])(.*)\1$/, '$2')
-}
-
-function loadPlans() {
-  return globSync('docs/plans/{active,archive}/*/PLAN.md', { cwd: ROOT })
-    .sort()
-    .map(path => {
-      const head = readText(path).match(/^---\r?\n([\s\S]*?)\r?\n---/u)?.[1] ?? ''
-      const meta = Object.fromEntries(
-        Array.from(head.matchAll(/^(\w+):\s*(.+)$/gm), ([, k, v]) => [k, parseScalar(v!.trim())]),
-      ) as Partial<Plan>
-      const folder = basename(dirname(path))
-      const folderMatch = folder.match(/^\d{4}-\d{2}-\d{2}-issue-(\d+)-(.+)$/)
-      return {
-        path,
-        isActive: path.includes('/active/'),
-        topic: folderMatch?.[2] ?? folder,
-        ...meta,
-        issue: meta.issue ?? Number(folderMatch?.[1] ?? 0),
-      }
-    })
+function loadPlans(projection?: {source: string; target: string; text: string}) {
+  return globSync('docs/plans/{active,archive}/*/PLAN.md', { cwd: ROOT }).map(path => path.replaceAll('\\','/')).sort().map(source => {
+    const projected = projection?.source === source ? projection : undefined
+    const path = projected?.target ?? source
+    return { ...parsePlan(projected?.text ?? readText(path), path), path, isActive: path.includes('/active/') }
+  })
 }
 
 function fetchRemoteData() {
@@ -123,17 +102,19 @@ export function isVerifiedStatus(verifyStatus: unknown) {
   )
 }
 
+const covers = (p: Evidence, issue: number) => p.issue === issue || p.related_issues?.includes(issue)
+
 function hasVerifiedPlanEvidence(slotArchived: Evidence[]) {
   return slotArchived.length > 0 && slotArchived.every(p => isVerifiedStatus(p.verify_status))
 }
 
 export function deriveOfflineSlotStatus(slot: Pick<Cap, "issues">, activePlans: Evidence[], archivedPlans: Evidence[]): keyof typeof STATUS_META {
-  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
+  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.some(n => covers(p, n)))
   if (slotActive.some(p => p.code_status === 'merged')) return 'pending-verify'
   if (slotActive.length > 0) return 'in-progress'
-  const slotArchived = archivedPlans.filter(p => slot.issues.includes(p.issue))
+  const slotArchived = archivedPlans.filter(p => slot.issues.some(n => covers(p, n)))
   if (slotArchived.length === 0) return 'planned'
-  const allArchived = slot.issues.every(n => slotArchived.some(p => p.issue === n))
+  const allArchived = slot.issues.every(n => slotArchived.some(p => covers(p, n)))
   if (allArchived && hasVerifiedPlanEvidence(slotArchived)) return 'verified'
   return allArchived || slotArchived.some(p => !isVerifiedStatus(p.verify_status))
     ? 'pending-verify'
@@ -152,15 +133,13 @@ function deriveOpenSlotStatus(openIssues: IssueState[], slotActive: Evidence[]) 
 
 export function deriveSlotStatus(slot: Pick<Cap, "issues">, remote: {issueMap: ReadonlyMap<number, IssueState>} | null, activePlans: Evidence[], archivedPlans: Evidence[]): keyof typeof STATUS_META {
   if (slot.issues.length === 0) return 'unplanned'
-  if (!remote) return deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
-  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.includes(p.issue))
+  const local = deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
+  if (!remote) return local
+  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.some(n => covers(p, n)))
   const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(i => i !== undefined)
   const openIssues = bound.filter(i => i.state === 'OPEN')
   const allClosed = bound.length === slot.issues.length && openIssues.length === 0
-  if (allClosed && slotActive.length === 0) {
-    const slotArchived = archivedPlans.filter(p => slot.issues.includes(p.issue))
-    return hasVerifiedPlanEvidence(slotArchived) ? 'verified' : 'pending-verify'
-  }
+  if (!openIssues.length) return allClosed && local === 'planned' ? 'pending-verify' : local
   return deriveOpenSlotStatus(openIssues, slotActive)
 }
 
@@ -189,11 +168,12 @@ export function resolveActiveStageCode(enrichedCaps: Pick<Cap, 'milestone' | 'st
   if (!remote) {
     const branch = collectLocalTrees().trees[0]?.branch
     const code = branch?.match(/^milestone\/(m\d+\.\d+)$/i)?.[1]?.toUpperCase()
-    if (code && stageOrder.includes(code)) return code
+    if (code && stageOrder.includes(code)) return stageOrder.slice(0,stageOrder.indexOf(code))
+      .find(stage => enrichedCaps.some(c => c.milestone === stage && c.status === 'pending-verify')) ?? code
   }
   const incomplete = stageOrder.find(code => {
-    if (isExactClosedMilestone(code, remote)) return false
     const stageCaps = enrichedCaps.filter(c => c.milestone === code)
+    if (isExactClosedMilestone(code, remote)) return stageCaps.some(c => c.status === 'pending-verify')
     return stageCaps.some(c => c.status !== 'verified') || hasExactOpenIssues(code, remote)
   })
   return incomplete ?? stageOrder.at(-1)!
@@ -249,7 +229,7 @@ function renderWaves(enrichedCaps: Cap[], horizonMap: Map<string, string>) {
   return lines
 }
 
-function writeAutoDocument(relPath: string, defaultTemplate: (today: string, code: string) => string, autoLines: string[], activeCode: string, normalizeFooter?: (tail: string) => string) {
+function prepareAutoDocument(relPath: string, defaultTemplate: (today: string, code: string) => string, autoLines: string[], activeCode: string, normalizeFooter?: (tail: string) => string) {
   const file = resolve(ROOT, relPath)
   const today = new Date().toISOString().slice(0, 10)
   const original = existsSync(file) ? readText(relPath) : defaultTemplate(today, activeCode)
@@ -267,7 +247,7 @@ function writeAutoDocument(relPath: string, defaultTemplate: (today: string, cod
     '\n\n' +
     tail
   const next = activeCode ? bodyNext.replace(/^(milestone:[^\S\n]*).+$/m, `$1${activeCode}`) : bodyNext
-  if (next !== original) writeFileSync(file, next.replace(/^(updated_at:\s*).+$/m, `$1${today}`))
+  if (next !== original) return {file, text: next.replace(/^(updated_at:\s*).+$/m, `$1${today}`) }
 }
 
 function syncRoadmapDoc(roadmap: Roadmap, enrichedCaps: Cap[], remote: Remote | null, activeStageCode: string) {
@@ -287,7 +267,7 @@ function syncRoadmapDoc(roadmap: Roadmap, enrichedCaps: Cap[], remote: Remote | 
   )
   const template = (today: string, code: string) =>
     `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/plans/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/plans/README.md) · [延迟事项](TODOS.md)\n`
-  writeAutoDocument('ROADMAP.md', template, lines, activeStageCode)
+  return prepareAutoDocument('ROADMAP.md', template, lines, activeStageCode)
 }
 
 function describeMergedVerifyHint(verifyStatus: unknown) {
@@ -478,7 +458,9 @@ function syncProgressDoc(roadmap: Roadmap, enrichedCaps: Cap[], plans: Plan[], a
   console.log('并行切片 Worktree：', trees.slice(1).map(t => `${t.name} (${t.branch})`).join('、') || '无')
   const lines = renderLocalSceneLines(trees, sha, plans.length, activePlans)
   const warnings = collectPlanWarnings(activePlans, remote)
-  const stageCode = resolveBranchStageCode(branchCode, activeStageCode)
+  const branchStage = resolveBranchStageCode(branchCode, activeStageCode)
+  const stageCode = stageOrder.slice(0,stageOrder.indexOf(branchStage))
+    .find(stage => enrichedCaps.some(c => c.milestone === stage && c.status === 'pending-verify')) ?? branchStage
   const footer = appendRemoteProgress(roadmap, enrichedCaps, stageCode, remote, lines, warnings)
   const governance = remote?.miles.find(m => m.title === 'Governance')
   lines.push('', '## Engineering Health / 工程治理轨道', '', 'Governance 开放事项：' + (governance?.open_issues ?? '未知'), '', '### 治理主题索引', '')
@@ -488,7 +470,7 @@ function syncProgressDoc(roadmap: Roadmap, enrichedCaps: Cap[], plans: Plan[], a
   if (footer) lines.push(...renderExperienceMermaid(footer))
   const template = (today: string, code: string) =>
     `---\ntype: dashboard\nmilestone: ${code ?? '待展开'}\nupdated_at: ${today}\n---\n\n# Workloom 进度\n\n派生只读视图，正式合同以 GitHub Issue 为准。\n\n## 手动聚焦\n\n先验收已合入的体验，再推进下一切片。\n\n${AUTO_START}\n${AUTO_END}\n\n[全局路线图](ROADMAP.md) · [架构路线](docs/architecture/README.md) · [计划](docs/plans/README.md) · [Obsidian 视图](docs/progress.base) · [延迟事项](TODOS.md)\n`
-  writeAutoDocument('PROGRESS.md', template, lines, footer?.stageCode ?? stageCode, ensureRoadmapInFooter)
+  return prepareAutoDocument('PROGRESS.md', template, lines, footer?.stageCode ?? stageCode, ensureRoadmapInFooter)
 }
 
 function collectMissingStateWarnings(mile: Mile | null, remote: Remote) {
@@ -528,9 +510,8 @@ function appendRemoteProgress(roadmap: Roadmap, enrichedCaps: Cap[], stageCode: 
   return buildProgressFooter(stageCode, mile, verifiedCount, stageCaps.length, mermaidTracks, remote)
 }
 
-function main(argv: string[]) {
-  const roadmapOnly = argv.includes('--roadmap-only')
-  const plans = loadPlans()
+export function prepareProgress(roadmapOnly: boolean, projection?: Parameters<typeof loadPlans>[0]) {
+  const plans = loadPlans(projection)
   const activePlans = plans.filter(p => p.isActive)
   const archivedPlans = plans.filter(p => !p.isActive)
   const remote = fetchRemoteData()
@@ -539,10 +520,10 @@ function main(argv: string[]) {
     status: deriveSlotStatus(slot, remote, activePlans, archivedPlans),
   }))
   const activeStageCode = resolveActiveStageCode(enrichedCaps, remote)
-  syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode)
-  if (!roadmapOnly) syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode)
+  return [syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode),
+    roadmapOnly ? undefined : syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode)].filter(output => output !== undefined)
 }
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {
-  main(process.argv.slice(2))
+  publishPlanOutputs(prepareProgress(process.argv.includes('--roadmap-only')))
 }

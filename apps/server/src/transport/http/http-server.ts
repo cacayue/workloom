@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type ServerResponse } from "node:http";
@@ -26,6 +28,11 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
   const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
+  const instance = randomUUID();
+  const stamp = new URL("../../build-id", import.meta.url);
+  const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
+    existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
+  const launch = process.env.WORKLOOM_DEV_LAUNCH;
   const streams = new Set<ServerResponse>();
   let closing = false;
   yield* Effect.acquireRelease(
@@ -36,6 +43,12 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
         void (async () => {
           try {
             guardLoopbackHost(req);
+            if (req.method === "GET" && req.url === "/healthz") {
+              res.setHeader("x-workloom-instance", instance);
+              if (buildId) res.setHeader("x-workloom-build", buildId);
+              if (launch) res.setHeader("x-workloom-launch", launch);
+              res.setHeader("cache-control", "no-store");
+            }
             guardWrite(req);
             guardLocalFilesystemRead(req);
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
@@ -99,6 +112,7 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
       });
       server.once("error", reject);
       server.listen(Number(process.env.PORT ?? 3775), "127.0.0.1", () => {
+        console.log("Host build:", buildId ?? "unknown", "instance:", instance);
         server.off("error", reject);
         resolve(server);
       });

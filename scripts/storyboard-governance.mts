@@ -1,3 +1,4 @@
+import { importSpecifier, forbiddenServerEdge } from './lib/import-specifier.mts'
 import type * as TypeScript from 'typescript'
 import { readFileSync, readdirSync } from 'node:fs'
 import { posix, sep } from 'node:path'
@@ -30,9 +31,10 @@ function scan() {
     if (!from || !to || from === to) return
     let e = edges.find(v => v.from === from && v.to === to)
     if (!e) {
-      e = { from, to, status: bad ? 'violation' : 'compliant', count: 0, files: [], examples: [] }
+      e = { from, to, status: bad ? 'violation' : 'observed', count: 0, files: [], examples: [] }
       edges.push(e)
     }
+    if (bad) e.status = 'violation'
     e.count++
     if (!e.files.includes(file)) e.files.push(file)
     if (e.examples.length < 4) e.examples.push(file + ' · ' + sample)
@@ -54,9 +56,11 @@ function scan() {
           n.entries.push(file)
         }
       }
-      for (const st of src.statements) {
-        if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) || !st.moduleSpecifier) continue
-        const spec = (st.moduleSpecifier as TypeScript.StringLiteral).text
+      function visit(st: TypeScript.Node) {
+        const ref = importSpecifier(st)
+        ts.forEachChild(st, visit)
+        if (!ref) return
+        const spec = ref.text
         const p = posix.join(posix.dirname(file), spec)
         const dest = spec.startsWith('.')
           ? Object.keys(roots).find(
@@ -82,10 +86,11 @@ function scan() {
             layer(p),
             file,
             sample,
-            sub === 'persistence' && ['runtime', 'transport/http'].includes(layer(p)!),
+            forbiddenServerEdge(sub?.split('/')[0], layer(p)?.split('/')[0]),
           )
         }
       }
+      visit(src)
     }
   }
   return { nodes, edges, rule }

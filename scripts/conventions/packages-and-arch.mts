@@ -1,3 +1,4 @@
+import { importSpecifier, forbiddenServerEdge } from '../lib/import-specifier.mts'
 import { read, fail } from './shared.mts'
 import { ts, desktopTsx, checker, checkStyleExpression } from './desktop-ui.mts'
 import { pnpmCommand } from '../pnpm-command.mts'
@@ -16,28 +17,9 @@ const forbidden: Record<string, Set<string>> = { contracts: new Set(['*']) }
 const isForbiddenDep = (from: string, to: string) => forbidden[from]?.has('*') || forbidden[from]?.has(to)
 const catalogDeps = new Set(Object.keys(JSON.parse(execFileSync(...pnpmCommand(['config', 'get', 'catalog', '--json']), { encoding: 'utf8' }))))
 const contractsRuntimeDeps = new Set(['zod', '@orpc/contract'])
-const effectRuntimeImportRe = /(?:^|[^\w$])(?:(?:import|export)\s+(?!type\b)(?:\*\s+as\s+\w+|\{[^}]*\}|\w+(?:\s*,\s*\{[^}]*\})?)\s+from\s+|import\s+|(?:import|require)\s*\(\s*)['"]effect\/(?:Schema|Context)(?:\/[^'"]*)?['"]/
-const hasForbiddenEffectRuntimeImport = (source: string) => {
-  if (!/['"]effect\/(?:Schema|Context)/.test(source)) return false
-  return effectRuntimeImportRe.test(source.replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, ''))
-}
 const testFileRe = /\.test\.ts$/
 const testkitFileRe = /\.testkit\.ts$/
-const importTrivia = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)*`
-const testkitImportRe = new RegExp([
-  String.raw`(?<![\w$.])(?:(?:import|export)\s+[^'";\x60]+?\bfrom|import(?:${importTrivia}\()?|require${importTrivia}\()${importTrivia}(['"\x60])[^'"\x60\r\n]+\.testkit(?:\.ts)?\1`,
-  String.raw`\/\*[\s\S]*?\*\/|\/\/[^\r\n]*`,
-  String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\x60(?:\\[\s\S]|[^\x60\\])*\x60`,
-].join('|'), 'g')
 const testOrganizationGuide = 'test-organization-and-testkits'
-function importSpecifier(node: TS.Node) {
-  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier
-  if (ts.isExternalModuleReference(node)) return node.expression
-  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return node.argument.literal
-  if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-      ts.isIdentifier(node.expression) && node.expression.text === 'require')) return node.arguments[0]
-}
-
 function checkImports(p: string, root: string, dir: string, inTests: boolean) {
   const [layer, feature] = relative(root, p).split('/')
   const desktopTree = desktopTsx.getSourceFile(p)
@@ -82,23 +64,27 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
       fail(p, 'C12', `禁止 .${node.expression.name.text}()；可选键改用 .exactOptional()，保留原始 wire 类型；转换与默认值只在 transport 解码`, 'protocol-contract-boundaries')
     }
     const spec = importSpecifier(node)
-    if (spec && ts.isStringLiteralLike(spec)) {
+    if (spec) {
       const id = spec.text
+      if (dir === 'packages/provider-core' && /^effect\/(Schema|Context)(\/|$)/.test(id) &&
+          !(ts.isImportTypeNode(node) || ts.isImportDeclaration(node) && node.importClause?.isTypeOnly || ts.isExportDeclaration(node) && node.isTypeOnly))
+        fail(p, 'C7', 'provider-core 源码禁止运行时导入 '+id, 'package-dag-and-ssot')
+      if (dir !== 'apps/desktop' && !inTests && !testFileRe.test(p) && !testkitFileRe.test(p) && /\.testkit(?:\.ts)?$/.test(id))
+        fail(p, 'C10', '生产源码不得导入 testkit；只在测试或夹具中使用', testOrganizationGuide)
       if (dir === 'apps/server' && !inTests && id.startsWith('.')) {
         const [target] = relative(root, join(dirname(p), id)).split('/')
-        if ((layer === 'persistence' && target === 'runtime') ||
-            ((layer === 'runtime' || layer === 'transport') && target === 'persistence')) {
+        if (forbiddenServerEdge(layer, target)) {
           fail(p, 'C25', `禁止 ${layer} -> ${target}：${id}；通过共享端口在入口装配`, 'package-dag-and-ssot')
         }
       }
       if (dir === 'apps/desktop' && p !== join(root, 'components/ui/dialog.tsx') && /^@base-ui\/react\/dialog(?:\/|$)/.test(id)) {
         fail(p, 'C17', '改从 components/ui/dialog 导入 Dialog 并使用 size 预设', 'desktop-design-tokens-and-stories')
       }
-      if ((dir !== 'apps/server' && (id === 'effect' || id.startsWith('effect/'))) || (dir === 'packages/contracts' && id.startsWith('node:'))) {
+      if ((dir !== 'apps/server' && dir !== 'packages/provider-core' && (id === 'effect' || id.startsWith('effect/'))) || (dir === 'packages/contracts' && id.startsWith('node:'))) {
         fail(p, 'C7', `${dir} 源码禁止导入 ${id}`, 'package-dag-and-ssot')
       }
     }
-    if (dir === 'apps/desktop' && /\.tsx?$/.test(p) && spec && ts.isStringLiteralLike(spec)) {
+    if (dir === 'apps/desktop' && /\.tsx?$/.test(p) && spec) {
       const id = spec.text
       const path = id.startsWith('@/') ? join(root, id.slice(2))
         : /^\.{1,2}(?:\/|$)/.test(id) ? join(dirname(p), id) : undefined
@@ -158,7 +144,7 @@ for (const dir of dirs) {
     }
     for (const file of files) {
       const p = join(path, file.name)
-      if (guardImports && /\.[cm]?[jt]sx?$/.test(file.name)) checkImports(p, srcRoot, dir, inTests)
+      if (/\.[cm]?[jt]sx?$/.test(file.name)) checkImports(p, srcRoot, dir, inTests)
       if (checkSharedNames && path === srcRoot && file.name !== 'index.ts') {
         fail(p, 'C8', `${name}/src 根目录除 index.ts 外不得平铺文件，请放入领域子目录`, 'monorepo-package-exports')
       }
@@ -170,9 +156,6 @@ for (const dir of dirs) {
           fail(p, 'C8', `${name}/src 文件名须使用 kebab-case`, 'monorepo-package-exports')
         }
       }
-      if (dir === 'packages/provider-core' && file.name.endsWith('.ts') && hasForbiddenEffectRuntimeImport(read(p))) {
-        fail(p, 'C7', 'provider-core 源码禁止运行时导入 effect/Schema 或 effect/Context', 'package-dag-and-ssot')
-      }
       if (inTests || testFileRe.test(file.name) || testkitFileRe.test(file.name) || !/\.[cm]?[jt]sx?$/.test(file.name)) continue
       const source = read(p)
       if (dir === 'apps/desktop' && p.endsWith('.tsx') && !p.endsWith('.stories.tsx')) {
@@ -182,9 +165,7 @@ for (const dir of dirs) {
       if (dir === 'apps/desktop' && file.name.endsWith('.tsx') && source.includes('[&_svg]:size-auto')) {
         fail(p, 'C13', '禁止 [&_svg]:size-auto（会覆盖子级 size-* 使 SVG 退回 24px）；改用原生语义按钮或在子 SVG 上显式指定尺寸', 'desktop-ui-primitives-and-overrides')
       }
-      if (dir !== 'apps/desktop' && source.includes('.testkit') && [...source.matchAll(testkitImportRe)].some(match => match[1])) {
-        fail(p, 'C10', '生产源码不得导入 testkit；只在测试或夹具中使用', testOrganizationGuide)
-      }
+
     }
     for (const entry of entries) {
       if (entry.isDirectory()) checkSrc(join(path, entry.name), inTests || entry.name === '__tests__')
@@ -255,12 +236,11 @@ for (const file of ownedFiles.split('\0')) {
   const owner = dirs.find(dir => file.startsWith(dir + '/'))
   function visitImport(node: TS.Node) {
     const spec = importSpecifier(node)
-    if (spec && ts.isStringLiteralLike(spec) && /^\.{1,2}(?:\/|$)/.test(spec.text)) {
+    if (spec && /^\.{1,2}(?:\/|$)/.test(spec.text)) {
       const target = join(dirname(file), spec.text)
-      if (file.startsWith('apps/server/src/providers/') && (target === 'apps/server/src/runtime' || target.startsWith('apps/server/src/runtime/'))) {
-        const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1
-        fail(file + ':' + line, 'C25', 'Provider 不得反向导入 runtime：' + spec.text, 'package-dag-and-ssot')
-      }
+      if (file.startsWith('apps/server/src/providers/') && file.split('/').includes('__tests__') &&
+          /^apps\/server\/src\/runtime(?:\/|$)/.test(target))
+        fail(file, 'C25', 'Provider 不得反向导入 runtime：' + spec.text, 'package-dag-and-ssot')
       const targetOwner = dirs.find(dir => target === dir || target.startsWith(dir + '/'))
       if (targetOwner && targetOwner !== owner) {
         const line = tree.getLineAndCharacterOfPosition(spec.getStart(tree)).line + 1

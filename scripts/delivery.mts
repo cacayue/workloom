@@ -1,16 +1,12 @@
 import { pnpmCommand } from './pnpm-command.mts'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { existsSync, readdirSync, rmdirSync, lstatSync } from 'node:fs'
+import { fail, git, gh, dirty, branches, worktrees, fastForward, syncMain } from './lib/delivery-git.mts'
+export { planSyncMainActions } from './lib/delivery-git.mts'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mts'
 
-function fail(message: string, code = 1): never {
-  throw Object.assign(new Error(message), { exitCode: code })
-}
-const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
-const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
 export function inferSliceTypeFromIssue(labels: (string | { name: string })[]) {
   const types: Record<string, string> = { feature: 'feat', bug: 'fix', docs: 'docs', refactor: 'refactor', chore: 'chore' }
   const found = labels
@@ -111,38 +107,8 @@ export function normalizeCheckStatus(check: { conclusion?: string; state?: strin
     return 'pending'
   return 'fail'
 }
-export function planSyncMainActions({ dirty, merged, occupied }: { dirty?: boolean; merged: string[]; occupied: string[] }) {
-  if (dirty) fail('DIRTY_MAIN: git status')
-  return merged.filter(
-    b => classifyBranch(b).role === 'slice' && classifyBranch(b).valid && !occupied.includes(b),
-  )
-}
-function worktrees() {
-  return git('worktree', 'list', '--porcelain', '-z')
-    .split('\0\0')
-    .filter(Boolean)
-    .map(record =>
-      Object.fromEntries(
-        record.split('\0').map(line => {
-          const i = line.indexOf(' ')
-          return [line.slice(0, i), line.slice(i + 1).replace(/^refs\/heads\//, '')]
-        }),
-      ),
-    )
-}
-const dirty = (path: string) => Boolean(git('-C', path, 'status', '--porcelain'))
-const branches = (...args: string[]) =>
-  git('branch', ...args, '--format=%(refname:short)')
-    .split('\n')
-    .filter(Boolean)
-function fastForward(root: string, remote: string) {
-  if (dirty(root)) fail('DIRTY_MAIN: git status')
-  try {
-    git('-C', root, 'merge', '--ff-only', remote)
-  } catch {
-    fail('NON_FAST_FORWARD: git status')
-  }
-}
+const completed: string[] = []
+const failures: string[] = []
 async function main() {
   const {
     values: v,
@@ -217,88 +183,34 @@ async function main() {
         fail('BASE_IN_USE: 核对基线工作树')
       if (base === milestone) {
         git('fetch', 'origin', base)
-        fastForward(root, 'FETCH_HEAD')
-      } else git('fetch', 'origin', base + ':refs/heads/' + base)
+        completed.push('fetch '+base)
+        completed.push(fastForward(root, git('rev-parse', 'FETCH_HEAD'))+' '+base)
+      } else {
+        git('fetch', 'origin', base + ':refs/heads/' + base)
+        completed.push('sync '+base)
+      }
       if (v.exec) {
         path = resolve(root, '.worktrees', v.slug!)
-        git('worktree', 'add', '-b', plan.branch, path, base)
+        try { git('worktree', 'add', '-b', plan.branch, path, base) }
+        catch (error) {
+          if (branches().includes(plan.branch)) completed.push('ref exists '+plan.branch)
+          if (worktrees().some(t => t.worktree === path)) completed.push('worktree registered '+path)
+          throw error
+        }
+        completed.push('worktree add '+plan.branch+' '+path)
         execFileSync(...pnpmCommand(['run', 'worktree:setup']), { cwd: path, stdio: ['ignore', 2, 2] })
+        completed.push('worktree:setup')
       }
     }
     return {
       ...plan,
+      completed,
       base,
       head: git('rev-parse', '--verify', plan.action === 'reuse' ? plan.branch : base),
       existingWorktree: path,
     }
   }
-  if (verb === 'sync') {
-    if (dirty(root)) fail('DIRTY_MAIN: git status')
-    if (!dry) {
-      git('fetch', 'origin', '--prune')
-      for (const b of ['dev', 'main']) {
-        try {
-          git('fetch', 'origin', b + ':' + b)
-        } catch {
-          console.error('未更新 ' + b)
-        }
-      }
-      if (classifyBranch(milestone).role === 'milestone') fastForward(root, 'origin/' + milestone)
-    }
-    const merged = branches('--merged', milestone)
-    const candidates = v.cleanup ? branches().filter(b => classifyBranch(b).issue && !merged.includes(b)).map(branch => {
-      const tree = trees.find(t => t.branch === branch)
-      if (tree) return { branch, state: tree.worktree?.includes('/.t3/worktrees/') ? 'host-owned-worktree' : 'occupied' }
-      const sha = git('rev-parse', branch)
-      try {
-        const pr = JSON.parse(gh('pr','view',branch,'--json','state,isCrossRepository,headRefName,headRefOid,baseRefName,mergeCommit'))
-        if (pr.state === 'MERGED' && !pr.isCrossRepository && pr.headRefName === branch && pr.baseRefName === milestone && pr.headRefOid === sha && pr.mergeCommit?.oid) {
-          git('merge-base','--is-ancestor',pr.mergeCommit.oid,milestone)
-          return { branch, sha, state: 'squashed-match' }
-        }
-        return { branch, sha, state: 'diverged' }
-      } catch { return { branch, sha, state: 'unknown' } }
-    }) : []
-    const cleanup = v.cleanup
-      ? planSyncMainActions({
-          dirty: dirty(root),
-          merged,
-          occupied: trees.flatMap(t => t.branch ? [t.branch] : []),
-        })
-      : []
-    // Only remove empty remnants of these slices; registered worktrees belong to their owners.
-    const managed = resolve(root, '.worktrees')
-    const directories =
-      v.cleanup && existsSync(managed) && lstatSync(managed).isDirectory()
-        ? cleanup
-            .map(b => resolve(managed, classifyBranch(b).slug!))
-            .filter(
-              path =>
-                !trees.some(t => t.worktree === path) &&
-                existsSync(path) &&
-                lstatSync(path).isDirectory() &&
-                !readdirSync(path).length,
-            )
-        : []
-    if (!dry && v.cleanup) {
-      for (const path of new Set(directories)) rmdirSync(path)
-      for (const b of cleanup) git('-C', root, 'branch', '-d', b)
-
-    }
-    return {
-      base: milestone,
-      dryRun: Boolean(dry),
-      fetch: 'origin --prune',
-      fastForward: [
-        'dev',
-        'main',
-        ...(classifyBranch(milestone).role === 'milestone' ? [milestone] : []),
-      ],
-      cleanup,
-      candidates,
-      directories,
-    }
-  }
+  if (verb === 'sync') return syncMain(trees, !!dry, !!v.cleanup, completed, failures)
   const base = lockedBase(branch, milestone)
   if (verb === 'push') {
     if (!ctx.commitAllowed) fail(ctx.reasons.join(' ') + ': ' + ctx.actionCmd)
@@ -435,7 +347,7 @@ async function main() {
       process.exitCode = 3
       return result
     }
-    if (previous && previous !== state) return result
+    if (previous && previous !== state) { process.exitCode = 3; return result }
     previous = state
     await sleep(Math.min(deadline - Date.now(), delay * 1000))
     delay = Math.min(delay * 2, 120)
@@ -445,6 +357,7 @@ if (import.meta.filename === resolve(process.argv[1] ?? '')) {
   try {
     console.log(JSON.stringify(await main(), null, process.argv.includes('--json') ? 0 : 2))
   } catch (error) {
+    if (process.argv.includes('--json')) console.log(JSON.stringify({error:(error as Error).message, completed, failures}))
     console.error((error as Error).message)
     process.exitCode = (error as { exitCode?: number }).exitCode ?? 2
   }

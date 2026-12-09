@@ -629,8 +629,8 @@ const each = (items, fn) => items.map(fn).join('');
 const badge = (label, tone = 'neutral') => `<span class="badge badge-${tone}">${esc(label)}</span>`;
 const btn = (label, key, value, active, cls = 'btn') => `<button type="button" class="${cls}${active ? ' on' : ''}" data-${key}="${esc(value)}"${active == null ? '' : ' aria-pressed="'+active+'"'}>${esc(label)}</button>`;
 const link = (path, label = path) => `<a href="../${esc(path)}">${esc(label)}</a>`;
-const tone = {implemented:'sage', partial:'amber', proposed:'stale', verified:'sage', planned:'stale', broken:'danger'};
-const anchorLabel = {verified:'已核验', planned:'规划锚点', broken:'断链'};
+const tone = {implemented:'sage', partial:'amber', proposed:'stale', located:'sage', planned:'stale', broken:'danger'};
+const anchorLabel = {located:'已定位', planned:'规划锚点', broken:'断链'};
 const anchors = stories.flatMap(s => s.branches.flatMap(b => b.steps.flatMap(t => t.codeRefs)));
 const tabs = ['核心链路动画', 'Roadmap 演进', '架构依赖边界'];
 let tab = 0, filter = 'all', story = stories[0], branch = 0, step = 0, speed = 1, timer = null;
@@ -677,7 +677,7 @@ function trace() {
     <aside class="pane-right"><header><div class="kicker">Step inspector　/　${step+1} OF ${b.steps.length}</div><h2 class="section-title">${esc(t.label)}</h2><p class="desc">${esc(t.summary)}</p></header>
     <section><h3 class="sub-title">语义载荷</h3><dl class="kv-list">${each(Object.entries(t.payload),([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`) || '<dd>无</dd>'}</dl></section>
     <section><h3 class="sub-title">约束 · ${esc(story.invariants.join(' / '))}</h3>${esc(t.guards.join('；') || '无附加约束')}</section>
-    <section><h3 class="sub-title">源码依据</h3>${each(t.codeRefs,r=>`<div class="ref-item"><div>${badge(anchorLabel[r.status],tone[r.status])} <b>${esc(r.symbol??'')}</b></div><span class="ref-path mono">${r.status==='verified'?link(r.path):esc(r.path)}</span></div>`)}</section>
+    <section><h3 class="sub-title">源码依据</h3>${each(t.codeRefs,r=>`<div class="ref-item"><div>${badge(anchorLabel[r.status],tone[r.status])} <b>${esc(r.symbol??'')}</b></div><span class="ref-path mono">${r.status==='located'?link(r.path):esc(r.path)}</span></div>`)}</section>
     <section><h3 class="sub-title">文档依据</h3>${each(t.docRefs,d=>`<div class="ref-item">${link(d)}</div>`)}</section></aside></main>`;
 }
 const product = model.caps.filter(c => c.stage !== 'Governance');
@@ -758,7 +758,7 @@ function topology() {
   })+each(nodes,n=>{const [x,y]=coords[n.id];return `<g class="target" tabindex="0" role="button" data-pick="${esc(n.id)}" aria-label="${esc(n.id)}"><rect class="node-box" x="${x-70}" y="${y-19}" width="140" height="38" rx="6" fill="var(--bg-elevated)" stroke="var(--${!chosen&&node===n?'sage':'border-strong'})" ${n.files?'':'stroke-dasharray="5 4"'}/><text x="${x}" y="${y+4}" text-anchor="middle">${esc(n.id)}</text></g>`});
   const samples = arr=>each(arr,s=>`<div class="code-sample">${esc(s)}</div>`);
   const evidence=chosen?.status==='proposed'||(!chosen&&!node.files)?badge('PROPOSED · 不计入实际依赖','stale'):
-    chosen?`<div class="row">${badge(chosen.status==='violation'?'越界':'合规',chosen.status==='violation'?'danger':'sage')} ${chosen.count} 次引用 / ${chosen.files.length} 个文件</div><h3 class="sub-title">引用样本</h3>${samples(chosen.examples)}`:
+    chosen?`<div class="row">${badge(chosen.status==='violation'?'越界':'已观察引用',chosen.status==='violation'?'danger':'sage')} ${chosen.count} 次引用 / ${chosen.files.length} 个文件</div><h3 class="sub-title">引用样本</h3>${samples(chosen.examples)}`:
     `<p class="desc">${node.files.length} 个源码文件</p><h3 class="sub-title">入口 / 导出模块</h3>${samples(node.entries.slice(0,4))||'未检出独立入口'}<h3 class="sub-title">代表性引用</h3>${samples(edges.filter(e=>e.from===node.id||e.to===node.id).flatMap(e=>e.examples??[]).slice(0,3))||'未检出跨层引用'}`;
   return `<main class="page-shell"><header class="page-head"><div class="kicker">G02　/　Static imports</div><h1 class="page-title">架构依赖边界</h1>
     <div class="row">${btn('包级总览','scope','package',!kernel)}${btn('Server 内核分层','scope','kernel',kernel)}
@@ -773,7 +773,7 @@ tabsEl.setAttribute('role','tablist');
 tabsEl.innerHTML=each(tabs,(label,n)=>`<button role="tab" id="tab-${n}" data-tab="${n}">${label}</button>`);
 app.setAttribute('role','tabpanel');
 const counts=status=>anchors.filter(r=>r.status===status).length;
-$('health').innerHTML=`<i class="dot dot-${counts('broken')?'danger':'sage'}"></i>${stories.length} 剧本 · 源码锚点：${counts('verified')} 已核验${counts('planned')?' · '+counts('planned')+' 规划':''} · ${counts('broken')} 断链`;
+$('health').innerHTML=`<i class="dot dot-${counts('broken')?'danger':'sage'}"></i>${stories.length} 剧本 · 源码锚点：${counts('located')} 已定位${counts('planned')?' · '+counts('planned')+' 规划':''} · ${counts('broken')} 断链`;
 $('health').title='源码锚点按引用次数统计；核验文件与符号，不代表行为验收。';
 function theme() {
   const light=document.documentElement.dataset.theme==='light';
