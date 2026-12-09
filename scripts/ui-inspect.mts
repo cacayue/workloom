@@ -1,3 +1,4 @@
+import { inspectLive } from './ui-inspect-live.mts'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -10,11 +11,24 @@ declare global { interface Window { __STORYBOOK_PREVIEW__?: { currentRender?: { 
 import { chromium } from 'playwright-core'
 
 const { values: opts } = parseArgs({ options: {
+  mode: { type: 'string' }, help: { type: 'boolean' }, 'host-version': { type: 'string' },
   story: { type: 'string' }, stories: { type: 'string' }, locale: { type: 'string' }, url: { type: 'string' }, 'base-url': { type: 'string' },
   theme: { type: 'string', default: 'both' }, viewport: { type: 'string', default: '1440x900' },
   out: { type: 'string', default: '.local/ui-inspect' }, snap: { type: 'boolean' },
   tree: { type: 'boolean' }, script: { type: 'string' },
 } })
+if (opts.help) {
+  console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <已核实运行版本>；按终端提示操作。Story 观测：--story <id> --snap')
+  process.exit(0)
+}
+if (opts.mode !== undefined) {
+  if (opts.mode !== 'live-thread' || !opts.url) throw Error('live-thread 需要 --url')
+  const url = new URL(opts.url)
+  if (!['http:', 'https:'].includes(url.protocol) || !['localhost','127.0.0.1'].includes(url.hostname)) throw Error('仅允许本机 Host')
+  const chrome = [process.env.CHROME_PATH, chromium.executablePath(), '/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p && existsSync(p))
+  await inspectLive(url,opts.out,chrome,opts['host-version'])
+  process.exit(process.exitCode ?? 0)
+}
 if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== undefined).length !== 1 || (opts.url && opts['base-url'])) {
   throw new Error('指定 --story <id>、--stories <id1,id2,...> 或 --url <url> 之一')
 }

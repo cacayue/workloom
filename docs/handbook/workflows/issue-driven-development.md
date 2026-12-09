@@ -83,7 +83,7 @@ Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使
 
 完成可解释、可检查的语义变更即 commit。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
 
-授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权再加 `--cleanup`。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。已登记工作树不自动删除。
 
 commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
 
@@ -98,7 +98,7 @@ Issue 评论记录实现提交、证据、风险与下一步。关闭前确认�
 已封账模块冻结 UI：体验微调与批量治理转入专属治理波次，不再挤占当期产品交付。单周期横向治理事项占比目标为 <= 25%。
 
 1. 验收齐备后按授权关闭 Issue 和 Milestone。
-2. 在当前 `milestone/*` 主仓运行 `pnpm run plan:archive <issue> [pr]`，归档已验计划、更新索引并同步进度。
+2. 在当前 `milestone/*` 主仓运行 `pnpm run plan:archive <issue> [pr]`，归档前须填有效且非 pending 的 verify_status。脚本从 active、archive 中的 PLAN.md 重建两段索引，再同步进度，无须预先登记活动计划。
 3. 无计划需归档时，用 `pnpm progress:sync` 单独刷新进度。
 4. 运行 L2 全量门禁。
 5. 以 Merge Commit 将里程碑 PR 合入 `dev`。

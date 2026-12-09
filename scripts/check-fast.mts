@@ -27,9 +27,10 @@ function run(step: string,args: string[],card?: string) {
 const { values: { base } } = parseArgs({ options: { base: { type: 'string' } } })
 if (base === '') throw new Error('--base 需要 Git 基线')
 const c=collectFlowContext({ base })
+console.log('比较基线:', c.target ?? 'HEAD', c.baseline ?? '', '命中:', c.files.join(', ') || '无差量')
 run('conventions',['run','check:conventions'],'workspace-catalog-deps')
 if(c.closeoutOnly) {
-  console.log('OK check:fast [closeout: conventions] '+elapsed())
+  console.log('OK check:fast [closeout: 仅计划或进度变更，跳过源码检查] '+elapsed())
   process.exit(0)
 }
 if(c.files.includes('.oxlintrc.json')) run('lint',['run','lint'])

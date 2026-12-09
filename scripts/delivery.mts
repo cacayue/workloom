@@ -245,10 +245,24 @@ async function main() {
       }
       if (classifyBranch(milestone).role === 'milestone') fastForward(root, 'origin/' + milestone)
     }
+    const merged = branches('--merged', milestone)
+    const candidates = v.cleanup ? branches().filter(b => classifyBranch(b).issue && !merged.includes(b)).map(branch => {
+      const tree = trees.find(t => t.branch === branch)
+      if (tree) return { branch, state: tree.worktree?.includes('/.t3/worktrees/') ? 'host-owned-worktree' : 'occupied' }
+      const sha = git('rev-parse', branch)
+      try {
+        const pr = JSON.parse(gh('pr','view',branch,'--json','state,isCrossRepository,headRefName,headRefOid,baseRefName,mergeCommit'))
+        if (pr.state === 'MERGED' && !pr.isCrossRepository && pr.headRefName === branch && pr.baseRefName === milestone && pr.headRefOid === sha && pr.mergeCommit?.oid) {
+          git('merge-base','--is-ancestor',pr.mergeCommit.oid,milestone)
+          return { branch, sha, state: 'squashed-match' }
+        }
+        return { branch, sha, state: 'diverged' }
+      } catch { return { branch, sha, state: 'unknown' } }
+    }) : []
     const cleanup = v.cleanup
       ? planSyncMainActions({
           dirty: dirty(root),
-          merged: branches('--merged', milestone),
+          merged,
           occupied: trees.flatMap(t => t.branch ? [t.branch] : []),
         })
       : []
@@ -269,7 +283,7 @@ async function main() {
     if (!dry && v.cleanup) {
       for (const path of new Set(directories)) rmdirSync(path)
       for (const b of cleanup) git('-C', root, 'branch', '-d', b)
-      git('worktree', 'prune')
+
     }
     return {
       base: milestone,
@@ -281,6 +295,7 @@ async function main() {
         ...(classifyBranch(milestone).role === 'milestone' ? [milestone] : []),
       ],
       cleanup,
+      candidates,
       directories,
     }
   }
