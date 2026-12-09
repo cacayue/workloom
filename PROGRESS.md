@@ -1,6 +1,6 @@
 ---
 type: dashboard
-milestone: M1.4
+milestone: M1.5
 updated_at: 2026-12-09
 ---
 
@@ -16,22 +16,19 @@ M1.4（对话底座重构与完整交互闭环）全部 8/8 架构能力槽与�
 
 ## 本地现场
 
-主工作区：MyAgent (milestone/m1.4) · dev：c77e5711
+主工作区：MyAgent (milestone/m1.5) · dev：0184f01e
 
-计划：活动 0 · 归档 41
+计划：活动 0 · 归档 42
 
-## M1.4: 对话底座重构与完整交互闭环
+## M1.5: Pi 多驱动、往返切换与终态证据内核
 
-总进度：34 / 34 已关闭
-架构能力槽：8 / 8 已验落地（待拆票 0 项）
+架构能力槽：0 / 3 已验落地（待拆票 3 项）
 
-### Step 1 · 基础代码架构（track:foundation）
+### 待拆票能力槽（docs/roadmap.json）
 
-13 / 13 已关闭；未关闭：无
-
-### Step 2 · 核心体验链路（track:flow）
-
-21 / 21 已关闭；未关闭：无
+- `m1.5-pi-driver`（L1 · track:foundation）：Pi 驱动、同线程往返切换与终态证据 · [架构参考](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
+- `m1.5-context-handoff`（L1 · track:foundation）：跨实例上下文交接 · [架构参考](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)
+- `m1.5-workbench-tools`（L2 · track:flow）：终端与文件结果 · [架构参考](docs/architecture/03-workbench-and-tools.md#工具结果契约)
 
 
 ### 待我验收（state:pending-verify）
@@ -65,15 +62,16 @@ Governance 开放事项：1
 
 ## 漂移检查
 
-未发现漂移。
+> [!warning]
+> - 当前里程碑存在 3 项未拆票能力槽（m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
 
 ## 体验路线
 
 ```mermaid
 flowchart LR
-  F["基础代码架构 13/13"] --> S_M1_4
-  E["核心体验链路 21/21"] --> S_M1_4
-  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 34/34 · 槽位 8/8"] --> S_M1_5["M1.5"] --> S_M1_6["M1.6"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M2_3["M2.3"] --> S_M2_4["M2.4"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
+  F["基础代码架构 -"] --> S_M1_5
+  E["核心体验链路 -"] --> S_M1_5
+  S_M1_1["M1.1 · 已达成"] --> S_M1_2["M1.2 · 已达成"] --> S_M1_3["M1.3 · 已达成"] --> S_M1_4["M1.4 · 已达成"] --> S_M1_5["M1.5 · 0/0 · 槽位 0/3"] --> S_M1_6["M1.6"] --> S_M2_1["M2.1"] --> S_M2_2["M2.2"] --> S_M2_3["M2.3"] --> S_M2_4["M2.4"] --> S_M3_1["M3.1"] --> S_M4_1["M4.1"] --> S_TBD["TBD"]
 ```
 
 挂起事项（state:parked）：3

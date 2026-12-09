@@ -26,6 +26,7 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#251 M1.5 统一对话展示方案：分界重构、毛玻璃浮层、自然空位目录与 40 万字性能演进](archive/2026-12-09-issue-251-thread-stream-nav-branch/PLAN.md)
 - [#248 M1.4 对齐 T3 质感重构 Unified Composer 外壳、底栏与新建会话居中布局](archive/2026-12-06-issue-248-composer-t3-polish/PLAN.md)
 - [#246 M1.4 添加项目命令面板与宿主目录选择器](archive/2026-12-06-issue-246-add-project-palette/PLAN.md)
 - [#244 M1.4 全局工作台三层微动效原语层（m1.4-workbench-motion）](archive/2026-12-05-issue-244-workbench-motion/PLAN.md)
