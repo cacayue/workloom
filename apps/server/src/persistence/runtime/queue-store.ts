@@ -1,11 +1,11 @@
 import { publishThreadState } from "./thread-read-store.ts";
-import { canSteerPrompt } from "../../runtime/send-eligibility.ts";
+import { canSteerPrompt } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
 import type { Run, ThreadInput } from "@workloom/contracts";
-import type { HostExecutionStore } from "../../runtime/runtime-ports.ts";
-import { RuntimeError } from "../../runtime/runtime-errors.ts";
+import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";

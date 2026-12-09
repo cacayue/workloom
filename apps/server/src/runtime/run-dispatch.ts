@@ -11,7 +11,7 @@ import {
 } from "./attempt-state.ts";
 import * as Effect from "effect/Effect";
 import { RunExecutorError } from "../shared/runtime-errors.ts";
-import type { DispatchIntent } from "./runtime-ports.ts";
+import type { DispatchIntent } from "../shared/ports/runtime-stores.ts";
 import * as Semaphore from "effect/Semaphore";
 import * as Deferred from "effect/Deferred";
 import * as Exit from "effect/Exit";

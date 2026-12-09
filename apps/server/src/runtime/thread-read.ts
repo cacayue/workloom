@@ -1,5 +1,5 @@
 import type { ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
-import type { ThreadReadStore } from "./runtime-ports.ts";
+import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 
 import { windowTranscript, type HistoryWindow } from "./thread-history-window.ts";
 

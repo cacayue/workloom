@@ -84,10 +84,17 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
     const spec = importSpecifier(node)
     if (spec && ts.isStringLiteralLike(spec)) {
       const id = spec.text
+      if (dir === 'apps/server' && !inTests && id.startsWith('.')) {
+        const [target] = relative(root, join(dirname(p), id)).split('/')
+        if ((layer === 'persistence' && target === 'runtime') ||
+            ((layer === 'runtime' || layer === 'transport') && target === 'persistence')) {
+          fail(p, 'C25', `禁止 ${layer} -> ${target}：${id}；通过共享端口在入口装配`, 'package-dag-and-ssot')
+        }
+      }
       if (dir === 'apps/desktop' && p !== join(root, 'components/ui/dialog.tsx') && /^@base-ui\/react\/dialog(?:\/|$)/.test(id)) {
         fail(p, 'C17', '改从 components/ui/dialog 导入 Dialog 并使用 size 预设', 'desktop-design-tokens-and-stories')
       }
-      if (id === 'effect' || id.startsWith('effect/') || (dir === 'packages/contracts' && id.startsWith('node:'))) {
+      if ((dir !== 'apps/server' && (id === 'effect' || id.startsWith('effect/'))) || (dir === 'packages/contracts' && id.startsWith('node:'))) {
         fail(p, 'C7', `${dir} 源码禁止导入 ${id}`, 'package-dag-and-ssot')
       }
     }
@@ -128,13 +135,13 @@ for (const dir of dirs) {
       fail(dir,'C2','从 src/index.ts 导出根入口，只使用已登记的子路径','monorepo-package-exports')
     }
   }
-  const guardImports = dir === 'apps/desktop' || dir === 'packages/contracts'
+  const guardImports = dir === 'apps/server' || dir === 'apps/desktop' || dir === 'packages/contracts'
   for (const field of dependencyFields) {
     for (const dep of Object.keys(pkg[field] ?? {})) {
       if (dir.startsWith('packages/') && dep === '@types/node') fail(dir, 'C7', '共享包禁止依赖 @types/node，改用标准 TS 类型', 'package-dag-and-ssot')
       if (dir === 'packages/contracts' && field !== 'devDependencies' && !contractsRuntimeDeps.has(dep)) {
         fail(dir, 'C7', `contracts 运行时依赖仅允许 zod 与 @orpc/contract；移除 ${dep}`, 'package-dag-and-ssot')
-      } else if (guardImports && dep === 'effect') {
+      } else if (guardImports && dir !== 'apps/server' && dep === 'effect') {
         fail(dir, 'C7', `${dir} 禁止依赖 effect`, 'package-dag-and-ssot')
       }
       if (packages.has(dep) && (!packages.get(dep)!.startsWith('packages/') || (dir.startsWith('packages/') && isForbiddenDep(name, packages.get(dep)!.split('/')[1]!)))) fail(dir,'C5','移除逆向依赖 '+dep,'package-dag-and-ssot')

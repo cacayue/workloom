@@ -12,14 +12,10 @@ import { createRouter } from "./routers.ts";
 import { guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
 import { serveAttachment } from "./attachments.ts";
 
-import { HostStateDb } from "../../persistence/host-state-db.ts";
-import { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
-import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
+import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
+import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 
-export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
-  const db = yield* HostStateDb;
-  const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(db)), bus => Effect.sync(() => bus.close()));
-  const reads = createThreadReadStore(db);
+export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const registry = yield* ProviderRegistry;
   const handler = new OpenAPIHandler(createRouter(host, registry), {
@@ -42,7 +38,8 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
               const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
-              if (id && !db.$client.prepare("SELECT 1 FROM threads WHERE id=?").get(id)) throw new RuntimeError("Thread:NotFound");
+              const cursorForThread = id ? threadCursor(id) : undefined;
+              if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
@@ -58,7 +55,7 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
                 sinks.add(send);
                 bus.listeners.set(id, sinks);
                 const unbind = () => { sinks.delete(send); if (!sinks.size) bus.listeners.delete(id); };
-                const highWater = Number(db.$client.prepare("SELECT coalesce(max(seq),0) AS seq FROM thread_events WHERE thread_id=?").get(id)!.seq);
+                const highWater = cursorForThread!;
                 const gap = highWater - cursor;
                 if (gap < 0 || gap > 500) send({ type: "sync.resync_required", reason: gap < 0 ? "cursor_ahead" : "replay_limit_exceeded" });
                 else {

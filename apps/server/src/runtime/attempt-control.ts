@@ -6,7 +6,7 @@ import type { ProviderTurnId, ThreadId, AttemptId, RunId, CancelRunResult, Pendi
 import * as Effect from "effect/Effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Semaphore from "effect/Semaphore";
-import type { CancellationStore, CancelTarget } from "./runtime-ports.ts";
+import type { CancellationStore, CancelTarget } from "../shared/ports/runtime-stores.ts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import type { ProviderRuntimeRequestResponseInput } from "@workloom/provider-core";

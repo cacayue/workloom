@@ -1,8 +1,9 @@
+import { matchReceipt } from "../shared/send-receipt.ts";
 import type { AttachmentRef } from "@workloom/contracts";
-import { RuntimeError } from "./runtime-errors.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
-import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
+import type { SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 
 function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments }: SendCommandPayload): string {
   return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments ?? []], selection, policy);
@@ -13,12 +14,6 @@ export function fingerprintCommand(payload: readonly unknown[], selection: Model
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");
-}
-
-export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lookup"]>>, threadId: ThreadId, fingerprint: string): AcceptSendResult {
-  if (stored.receipt.threadId !== threadId || stored.payloadFingerprint !== fingerprint) return { kind: "commandConflict" };
-  if (stored.steerFailed) throw new RuntimeError("Runtime:SteerUnavailable");
-  return { kind: "accepted", receipt: stored.receipt };
 }
 
 export function createSendMessageUseCase(deps: {

@@ -1,8 +1,8 @@
 import { publishThreadState } from "./thread-read-store.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import type { CancelTarget, CancellationStore } from "../../runtime/runtime-ports.ts";
-import { RuntimeError } from "../../runtime/runtime-errors.ts";
+import type { CancelTarget, CancellationStore } from "../../shared/ports/runtime-stores.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runs, threadInputs, threads } from "./schema.ts";

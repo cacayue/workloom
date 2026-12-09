@@ -20,7 +20,7 @@ import type {
   ProviderSessionError,
 } from "@workloom/provider-core";
 import { RunExecutorError } from "../shared/runtime-errors.ts";
-import type { RuntimeExecutionStore, CancellationStore } from "./runtime-ports.ts";
+import type { RuntimeExecutionStore, CancellationStore } from "../shared/ports/runtime-stores.ts";
 import { makeProviderSessionManager, type ProviderSessionManagerShape } from "./session-manager.ts";
 import { type DispatchRunResult, type DispatchRunInput, dispatchRun } from "./run-dispatch.ts";
 import { type ExecutorState, mapSessionError } from "./attempt-state.ts";
@@ -56,14 +56,17 @@ export interface RunExecutorShape {
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RespondRuntimeRequestBody, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
+  /** @deprecated pending 4B test-migration authorization */
   readonly dispatch: (
     input: DispatchRunInput,
   ) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
+  /** @deprecated pending 4B test-migration authorization */
   readonly interrupt: (input: {
     readonly threadId: ThreadId;
     readonly attemptId: AttemptId;
   }) => Effect.Effect<void, RunExecutorError>;
+  /** @deprecated pending 4B test-migration authorization */
   readonly respondToRequest: (input: {
     readonly threadId: ThreadId;
     readonly attemptId: AttemptId;

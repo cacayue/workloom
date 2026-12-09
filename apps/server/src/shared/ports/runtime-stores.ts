@@ -1,0 +1,224 @@
+import { Context } from "effect";
+import type {
+  AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
+  AttemptDispatch,
+  AttemptId,
+  Project,
+  ProjectId,
+  ProviderThreadId,
+  ProviderTurnId,
+  Run,
+  LaunchThreadBody,
+  LaunchThreadResult,
+  ThreadBinding,
+  WorktreeSlot,
+  AttemptNative,
+  CommandReceipt,
+  DispatchLoss,
+  ErrorInfo,
+  FirstExecutionContext,
+  IsoDateTime,
+  NativeTerminalObservation,
+  NonNegativeInt,
+  ProviderSessionId,
+  RunId,
+  Attempt,
+  SendCommandInput,
+  ThreadChangesPage,
+  ThreadId,
+  ThreadSnapshot,
+  ThreadSummary,
+} from "@workloom/contracts";
+
+export type LaunchCommand = LaunchThreadBody & { readonly scope: string };
+type LaunchKey = Pick<LaunchCommand, "scope" | "commandId" | "threadId">;
+
+type AcceptSendStoreResult =
+  | Exclude<AcceptSendResult, { kind: "accepted" }>
+  | (Extract<AcceptSendResult, { kind: "accepted" }> & {
+      /** Present only when this transaction newly persisted a `delivery_mode = 'steer'` input. */
+      readonly steerRunId?: RunId;
+    });
+
+export interface SendCommandStore {
+  readonly replayLaunch: (key: LaunchKey, fingerprint: string) => LaunchThreadResult | null;
+  readonly acceptLaunch: (input: {
+    readonly command: LaunchCommand;
+    readonly payloadFingerprint: string;
+    readonly firstContext: FirstExecutionContext;
+    readonly checkedBinding: WorkspaceBinding;
+    readonly at: IsoDateTime;
+  }) => LaunchThreadResult;
+  readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
+    readonly steerFailed?: boolean;
+    readonly receipt: CommandReceipt;
+    readonly payloadFingerprint: string;
+  } | null;
+  /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
+  readonly accept: (input: {
+    readonly steerRunId?: string;
+    readonly command: SendCommandInput;
+    /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
+    readonly payloadFingerprint: string;
+    readonly firstContext: FirstExecutionContext;
+    readonly checkedBinding?: WorkspaceBinding;
+    readonly at: IsoDateTime;
+  }) => AcceptSendStoreResult;
+}
+
+export interface ThreadReadStore {
+  readonly threadIds: () => readonly string[];
+  /** Order by updatedAt DESC, id DESC. Omit settled to include all non-archived threads. */
+  readonly list: (input: {
+    readonly settled?: boolean;
+    readonly limit: number;
+    readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
+  }) => readonly ThreadSummary[];
+  readonly snapshot: (threadId: ThreadId) => Omit<ThreadSnapshot, "pendingRequests"> | null;
+  /** Read after the cursor, or require resync outside [first retained seq - 1, last seq]. */
+  readonly changes: (input: {
+    readonly threadId: ThreadId;
+    readonly afterSeq: NonNegativeInt;
+    readonly limit: number;
+  }) => ThreadChangesPage;
+}
+
+export type DispatchIntent = Attempt & {
+  readonly dispatch: { readonly kind: "possiblyDelivered"; readonly loss: null };
+  readonly native: { readonly kind: "unobserved" };
+};
+
+export type ExecutionFact =
+  | Exclude<AttemptDispatch, { kind: "possiblyDelivered" }>
+  | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
+  | Exclude<AttemptNative, { kind: "unobserved" }>;
+
+import type { RunTimelineEntry } from "@workloom/contracts";
+
+export interface RuntimeExecutionStore {
+  recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
+  /** Persist whether an active Run is currently awaiting a live runtime request (used only for restart recovery). */
+  setAwaitingRequest?: (input: { readonly runId: RunId; readonly awaiting: boolean }) => void;
+  /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
+  readonly claimNext: (at: IsoDateTime) => {
+    readonly runId: RunId;
+    readonly threadId: ThreadId;
+    readonly prompt: string;
+    readonly attachmentRefs?: ThreadInput["attachments"];
+    readonly firstContext: FirstExecutionContext;
+  } | null;
+  readonly failPreparation: (input: {
+    readonly runId: RunId;
+    readonly at: IsoDateTime;
+    readonly error: ErrorInfo;
+  }) => void;
+  /** Commit binding and dispatch intent once; false means do not call the Provider. */
+  readonly recordIntent: (input: {
+    readonly threadId: ThreadId;
+    readonly attempt: DispatchIntent;
+    readonly providerSessionId: ProviderSessionId;
+    readonly correlationKey?: string;
+  }) => boolean;
+  readonly recordFact: (input: {
+    readonly runId: RunId;
+    readonly attemptId: AttemptId;
+    readonly at: IsoDateTime;
+    readonly fact: ExecutionFact;
+  }) => void;
+  /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
+  readonly shutdownActiveRuns: (at: IsoDateTime) => void;
+  readonly recoverPreviousProcess: (at: IsoDateTime) => void;
+}
+
+
+export interface RestartCandidate {
+  runId: RunId;
+  threadId: ThreadId;
+  firstContext: FirstExecutionContext;
+  createdAt: IsoDateTime;
+  finishedAt: IsoDateTime;
+  awaitingRequest?: boolean;
+}
+
+export interface HostExecutionStore extends RuntimeExecutionStore {
+  /** Return the head queued inbox input for an `active` thread with no active Run, or `null`. */
+  readonly nextInput: () => ThreadInput | null;
+  /** Atomically verify queue head, live pending requests, and binding; pause on error or promote to a `queued` Run. */
+  readonly finishPreflight: (
+    head: ThreadInput,
+    result: { firstContext: FirstExecutionContext; binding: WorkspaceBinding } | { error: ErrorInfo },
+    at: string,
+    pending?: boolean,
+  ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
+  /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
+  readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
+  /** Mark an in-flight `steer` input `dispatched` on ACK. Failure cancels a direct steer, but returns a promoted inbox message to its queue. */
+  readonly finishSteer: (id: string, ok: boolean, at: string) => void;
+  readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
+  /**
+   * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
+   * Receipts in `command_receipts` (`scope = 'resume'`) store the resumed kind in `payload_hash`; cross-thread `commandId` reuse returns `commandConflict`.
+   */
+  readonly resumeThread: (threadId: string, commandId: string, prompt: string, at: string, pending: boolean) => ResumeResult;
+  /** Enqueue a circuit-broken `restart_auto` continuation (`scope = 'system'`, `payload_hash = 'restart_auto'`). */
+  readonly enqueueRestart: (source: RestartCandidate, prompt: string, cutoff: string, limit: number, enabled: boolean) => "queued" | "skipped" | "limited";
+}
+
+export interface RuntimeStores {
+  commands: SendCommandStore;
+  execution: HostExecutionStore;
+  threads: ThreadReadStore;
+  workspace: WorkspaceStore;
+  cancellation: CancellationStore;
+}
+
+export const RuntimeStores = Context.Service<RuntimeStores>("RuntimeStores");
+
+export interface WorkspaceBinding {
+  readonly binding: ThreadBinding;
+  readonly project: Project | null;
+  readonly slot: WorktreeSlot | null;
+}
+
+export interface WorkspaceStore {
+  readonly recordFork: (sourceId: string, runId: string, turnNumber: number, childId: string, providerThreadId: string, context: FirstExecutionContext, at: string) => ThreadSummary;
+  readonly listProjects: () => Project[];
+  readonly getProject: (id: ProjectId) => Project;
+  readonly renameProject: (id: ProjectId, name: string) => Project;
+  readonly setProjectStatus: (id: ProjectId, status: Project["status"]) => Project;
+  readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
+  readonly deleteSlot: (id: string) => void;
+  readonly requireCheckoutIdle: (projectId: ProjectId, worktreeId: string | null, path: string) => void;
+  readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
+  readonly registerSlot: (input: Omit<WorktreeSlot, "id">, discoveredId?: string) => WorktreeSlot;
+  readonly resolveBinding: (binding: ThreadBinding) => WorkspaceBinding;
+  readonly readBinding: (threadId: ThreadId, purpose?: "send") => WorkspaceBinding;
+  readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
+  readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
+  readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly restore: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+}
+
+export interface CancelTarget {
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+  readonly attemptId: AttemptId;
+  readonly providerSessionId: ProviderSessionId;
+  readonly providerThreadId: ProviderThreadId;
+  readonly providerTurnId: ProviderTurnId;
+}
+
+type CancelDelivery = NonNullable<Attempt["cancellation"]>["delivery"];
+
+export interface CancellationStore {
+  readonly read: (threadId: ThreadId, runId: RunId) => {
+    readonly status: Run["status"];
+    readonly attemptId: AttemptId | null;
+    readonly delivery: CancelDelivery | null;
+    readonly outcome: NativeTerminalObservation["outcome"] | null;
+  };
+  readonly request: (target: CancelTarget, at: IsoDateTime) => boolean;
+  readonly recordDelivery: (target: CancelTarget, delivery: Exclude<CancelDelivery, "pending">, at: IsoDateTime) => void;
+}
