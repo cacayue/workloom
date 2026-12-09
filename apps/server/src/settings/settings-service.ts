@@ -1,5 +1,4 @@
-import { copyFile, lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { constants } from "node:fs";
+import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { Context, Effect, Layer, SubscriptionRef } from "effect";
@@ -35,7 +34,8 @@ async function createSettings() {
     return next;
   }
   async function get(): Promise<SettingsSnapshot> {
-    const { settings, diagnostics } = structuredClone(state());
+    const { settings, diagnostics, partialCorrupt } = structuredClone(state());
+    if (partialCorrupt) diagnostics.push({ field: path, message: "部分设置无效，已禁止保存。请修复文件后重新加载，或备份并重置。" });
     const providerInstances = Object.fromEntries(Object.entries(settings.providerInstances).map(([id, { config, ...instance }]) => {
       const editable = instance.driver === "codex" && config !== undefined ? editableCodexConfigSchema.safeParse(config) : undefined;
       if (editable && !editable.success) diagnostics.push({ field: "providerInstances." + id, message: "Codex 设置字段无效，请检查配置文件。" });
@@ -61,7 +61,7 @@ async function createSettings() {
     finally { await rm(temp,{force:true}); }
     await publish({ settings, diagnostics: [], corrupt: false });
   }
-  const update = (patch: SettingsPatch) => serial(async () => {
+  const update = (patch: SettingsPatch, validate: (settings: DiskSettings, previous: DiskSettings) => void) => serial(async () => {
     const disk = await loadServerSettings(path, true);
     if (disk.corrupt) { await publish(disk); throw new ORPCError("CONFLICT", { message: "设置文件损坏，请修复后重新加载或确认覆盖重置。" }); }
     if (patch.worktreesDirectory && !isAbsolute(patch.worktreesDirectory)) throw new ORPCError("BAD_REQUEST",{message:"工作树目录必须为绝对路径。"});
@@ -82,14 +82,18 @@ async function createSettings() {
       if (!old) throw new ORPCError("BAD_REQUEST",{message:"无法找到原敏感值。"});
       env.value = old.value; env.sensitive = true; delete env.valueRedacted;
     }
-    await persist(serverSettingsSchema.parse(settings));
+    const candidate = serverSettingsSchema.parse(settings);
+    try { validate(candidate, disk.settings); }
+    catch (error) { throw new ORPCError("BAD_REQUEST", { message: error instanceof Error ? error.message : "Provider 配置无效。" }); }
+    await persist(candidate);
     return get();
   });
   return { snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
     reload: () => serial(async () => { await publish(await loadServerSettings(path, true)); return get(); }),
     overwriteDefaults: () => serial(async () => {
-      if (!(await loadServerSettings(path, true)).corrupt) throw new ORPCError("CONFLICT",{message:"仅可覆盖损坏的设置文件。"});
-      await copyFile(path,path+".corrupt-"+Date.now()+".bak",constants.COPYFILE_EXCL);
+      const disk = await loadServerSettings(path, true);
+      if (!disk.corrupt || disk.originalText === undefined) throw new ORPCError("CONFLICT",{message:"仅可覆盖损坏的设置文件。"});
+      await writeFile(path + ".corrupt-" + Date.now() + ".bak", disk.originalText, { mode: 0o600, flag: "wx" });
       await persist(structuredClone(defaultServerSettings)); return get();
     }) };
 }

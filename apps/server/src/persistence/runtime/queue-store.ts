@@ -7,7 +7,7 @@ import { and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm"
 import type { Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
-import { type SqliteDb, withWriteTx } from "../sqlite.ts";
+import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
@@ -16,6 +16,14 @@ import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.
 export function pendingQueuedInput(db: SqliteDb) {
   return and(eq(inputs.status, "queued"), ne(inputs.deliveryMode, "steer"),
     notExists(db.select().from(runs).where(eq(runs.inputId, inputs.id))));
+}
+
+export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, at: string) {
+  db.update(inputs).set({ deliveryMode: "queue", updatedAt: at, lastPreflightErrorJson: {
+    code: "Runtime:OutcomeUnknown", message: "未能确认插话是否送达，请核对后再恢复队列。",
+  } }).where(eq(inputs.id, id)).run();
+  db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
+  publishThreadState(db, threadId, at);
 }
 
 export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextInput" | "finishPreflight" | "mutateInput" | "finishSteer"> {
@@ -34,7 +42,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
   };
   return {
     nextInput,
-    finishPreflight: (head, result, at, pending = false) => withWriteTx(db.$client, () => {
+    finishPreflight: (head, result, at, pending = false) => withWriteTx(db, db => {
       if (!isDeepStrictEqual(nextInput(), head)) return null;
       const { threadId, prompt } = head;
       const thread = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
@@ -62,11 +70,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       return { runId: run.id, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
-    mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db.$client, () => {
+    mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db, db => {
       const rows = inbox(threadId);
       const index = rows.findIndex(r => r.id === id);
       const row = rows[index];
-      if (!row || row.targetRunId !== null) throw new RuntimeError("Runtime:QueueConflict");
+      if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
       if (action.kind === "edit") {
         if (!(action.prompt ?? row.prompt).trim() && !(action.attachments ?? row.attachmentsJson).length) throw new RuntimeError("Runtime:QueueConflict");
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
@@ -99,10 +107,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       return row.prompt;
     }),
-    finishSteer: (id, ok, at) => withWriteTx(db.$client, () => {
+    finishSteer: (id, ok, at) => withWriteTx(db, db => {
       const reserved = and(eq(inputs.id, id), eq(inputs.status, "queued"), isNotNull(inputs.targetRunId));
       const row = db.select().from(inputs).where(reserved).get();
       if (!row) return;
+      if (ok === "unknown") return pauseUnknownSteer(db, id, row.threadId, at);
       const outcome = ok ? { status: "dispatched", deliveryMode: "steer", position: 0 } as const
         : row.deliveryMode === "steer" ? { status: "cancelled" } as const : { targetRunId: null };
       db.update(inputs).set({ ...outcome, updatedAt: at }).where(reserved).run();

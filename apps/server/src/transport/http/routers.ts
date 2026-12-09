@@ -1,3 +1,4 @@
+import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { gitDiffSummary, gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { implement } from "@orpc/server";
 import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
@@ -12,7 +13,8 @@ import { runtimeResponse } from "./error-mapper.ts";
 
 type RequestContext = { signal: AbortSignal };
 
-export function createRouter(host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service) {
+export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service) {
+  const validate = drivers.validateSettings.bind(drivers);
   const settings = implement(settingsContract).$context<RequestContext>();
   const providers = implement(providersContract).$context<RequestContext>();
   const filesystem = implement(filesystemContract).$context<RequestContext>();
@@ -23,11 +25,11 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
     settings: {
       get: settings.get.handler(() => service.get()),
       update: settings.update.handler(async ({ input }) => {
-        const result = await service.update(input.body);
+        const result = await service.update(input.body, validate);
         if (input.body.providerInstances) await Effect.runPromise(registry.refreshAll);
         return result;
       }),
-      resetWorkbench: settings.resetWorkbench.handler(() => service.update({workbench: defaultServerSettings.workbench})),
+      resetWorkbench: settings.resetWorkbench.handler(() => service.update({workbench: defaultServerSettings.workbench}, validate)),
       reload: settings.reload.handler(() => service.reload()),
       overwriteDefaults: settings.overwriteDefaults.handler(() => service.overwriteDefaults()),
     },
@@ -43,6 +45,7 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
     projects: {
       removeWorktree: projects.removeWorktree.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.removeWorktree(params.projectId, params.worktreeId, body))),
       checkoutBranch: projects.checkoutBranch.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.checkoutBranch(params.projectId, body))),
+      syncBranches: projects.syncBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.syncBranches(params.projectId))),
       listBranches: projects.listBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.listBranches(params.projectId))),
       gitOverview: projects.gitOverview.handler(({ input: { params } }) => runtimeResponse(() => host.projects.gitOverview(params.projectId))),
       searchFiles: projects.searchFiles.handler(({ input: { params, query } }) => runtimeResponse(() => host.projects.searchFiles(params.projectId, query))),

@@ -261,7 +261,7 @@ export function useConversationController({ model, actions }: {
         setFailure({ kind: "sendCommandConflict" });
       }
     } catch (error) {
-      const rejected = error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 408;
+      const rejected = error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 408 && error.errorInfo.code !== "Runtime:OutcomeUnknown";
       updateThreadInput(id, ({ pendingMessage: _message, ...input }) => (rejected ? withoutCommand(input) : input));
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
         setBlockedSlot({ projectId: thread.projectId, worktreeId: thread.worktreeId });

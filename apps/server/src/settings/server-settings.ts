@@ -22,11 +22,11 @@ async function readSettings(settingsPath: string) {
   catch { raw = null; }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     diagnostics.push({ field: settingsPath, message: "设置文件不是合法的 JSON 对象，请修复后重新加载。" });
-    return { settings, diagnostics, corrupt: true };
+    return { settings, diagnostics, corrupt: true, originalText: contents };
   }
   for (const [key, schema] of Object.entries(serverSettingsSchema.shape)) {
     if (!Object.hasOwn(raw, key)) continue;
-    if (key === "workbench" && raw.workbench && typeof raw.workbench === "object") {
+    if (key === "workbench" && raw.workbench && typeof raw.workbench === "object" && !Array.isArray(raw.workbench)) {
       for (const [field, validator] of Object.entries(serverSettingsSchema.shape.workbench.shape)) {
         if (!Object.hasOwn(raw.workbench, field)) continue;
         const parsed = validator.safeParse(raw.workbench[field]);
@@ -45,7 +45,7 @@ async function readSettings(settingsPath: string) {
     if (parsed.success) Object.assign(settings, { [key]: parsed.data });
     else diagnostics.push({ field: key, message: "字段无效，已使用默认值。" });
   }
-  return { settings, diagnostics, corrupt: false };
+  return diagnostics.length ? { settings, diagnostics, corrupt: true, partialCorrupt: true, originalText: contents } : { settings, diagnostics, corrupt: false };
 }
 
 export function loadServerSettings(path?: string): Promise<DiskSettings>;

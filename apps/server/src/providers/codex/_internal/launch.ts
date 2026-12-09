@@ -62,7 +62,10 @@ function tokenizeLaunchArgs(raw: string): readonly string[] {
 
 function buildCodexProcessEnv(settings: CodexSettings, env: InstanceEnv | undefined): InstanceEnv {
   return {
-    ...process.env,
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => [
+      "PATH", "HOME", "USER", "USERPROFILE", "SYSTEMROOT", "WINDIR", "PATHEXT", "COMSPEC", "APPDATA", "LOCALAPPDATA",
+      "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+    ].includes(key.toUpperCase()))),
     ...env,
     ...(settings.homePath.length > 0 ? { CODEX_HOME: expandHomePath(settings.homePath) } : {}),
   };

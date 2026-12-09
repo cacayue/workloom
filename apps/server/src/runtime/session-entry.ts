@@ -18,6 +18,7 @@ export type AcquireInput = ProviderOpenSessionInput & {
 };
 
 interface LiveEntry {
+  readonly adapter: ProviderAdapter;
   readonly runtime: ProviderSessionRuntime;
   readonly scope: Scope.Closeable;
   readonly providerThreadId: ProviderThreadId;
@@ -169,6 +170,7 @@ function openEntry(
 
         return {
           runtime,
+          adapter: input.adapter,
           scope,
           providerThreadId,
           policy: input.policy,
@@ -255,7 +257,7 @@ export function prepareEntry(
       return yield* fail("THREAD_MISMATCH", "请求恢复的原生对话与当前连接不一");
     }
 
-    if (isDeepStrictEqual(current.policy, policy)) {
+    if (current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
       if (isDeepStrictEqual(current.selection, selection)) return current;
       const entry = yield* transitionSelection(input, current);
       if (entry) return entry;

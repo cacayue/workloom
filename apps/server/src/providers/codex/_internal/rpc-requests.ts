@@ -1,5 +1,5 @@
 import * as Deferred from "effect/Deferred";
-import { type CodexAppServerError, CodexAppServerRequestError } from "../errors.ts";
+import { type CodexAppServerError, CodexAppServerProtocolError, CodexAppServerRequestError } from "../errors.ts";
 import { type ClientRequestMethod, type ClientRequestResponsesByMethod, type JsonRpcIncomingResponse, decodeClientRequestResponse } from "../protocol.ts";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -73,7 +73,7 @@ export const makeRequest = (options: {
             const key = String(requestId);
             const deferred = yield* Deferred.make<unknown, CodexAppServerError>();
 
-            const rawResult = yield* Effect.acquireUseRelease(
+            const request = Effect.acquireUseRelease(
                 options.pendingRequests.register(key, { deferred, method }),
                 () =>
                     Effect.gen(function* () {
@@ -86,6 +86,11 @@ export const makeRequest = (options: {
                     }),
                 () => options.pendingRequests.take(key).pipe(Effect.asVoid),
             );
+            const needsDeadline = ["initialize", "thread/start", "thread/resume", "turn/start"].includes(method);
+            const rawResult = yield* (needsDeadline ? request.pipe(Effect.timeoutOrElse({
+                duration: "30 seconds",
+                orElse: () => Effect.fail(new CodexAppServerProtocolError({ operation: "request-timeout", method, requestId: key })),
+            })) : request);
 
             return rawResult as ClientRequestResponsesByMethod[typeof method];
         });

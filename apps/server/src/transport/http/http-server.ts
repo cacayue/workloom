@@ -1,3 +1,4 @@
+import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
@@ -10,7 +11,7 @@ import { errorEnvelope, mapHttpError, runtimeResponse } from "./error-mapper.ts"
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
-import { guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
+import { guardLoopbackHost, guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
 import { serveWorkspaceFile } from "./workspace-files.ts";
 import { serveAttachment } from "./attachments.ts";
 
@@ -19,10 +20,10 @@ import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 
 const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
-export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
+export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(host, registry, yield* SettingsService), {
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const streams = new Set<ServerResponse>();
@@ -34,6 +35,7 @@ export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadSto
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
         void (async () => {
           try {
+            guardLoopbackHost(req);
             guardWrite(req);
             guardLocalFilesystemRead(req);
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;

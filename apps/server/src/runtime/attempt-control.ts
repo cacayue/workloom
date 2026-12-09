@@ -101,14 +101,22 @@ export function steerTarget(state: ExecutorState, threadId: ThreadId, instanceId
 export async function steer(state: ExecutorState, runId: RunId, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) {
   const active = [...state.activeAttempts.values()].find(a => a.runId === runId);
   const turn = active?.providerTurnId;
-  if (!active || active.status !== "running" || active.cancelRequested || !active.supportsSteer || !turn || active.requests.size || !active.lease.runtime.steerTurn) {
+  if (!active || !turn || !active.supportsSteer) {
     throw new RuntimeError("Runtime:SteerUnavailable");
   }
-  await Effect.runPromise(
-    active.lease.runtime.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
+  const control = await Effect.runPromiseExit(state.sessionManager.getActiveForControl(active.threadId, active.attemptId, active));
+  if (Exit.isFailure(control) || !control.value.steerTurn || signal?.aborted || active.status !== "running" || active.cancelRequested || active.requests.size)
+    throw new RuntimeError("Runtime:SteerUnavailable");
+  const exit = await Effect.runPromiseExit(
+    control.value.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,
       runId, attemptId: active.attemptId, providerTurnId: turn, prompt, ...(attachments?.length && { attachments }) }).pipe(Effect.timeout("15 seconds")),
     signal ? { signal } : undefined,
-  ).catch(() => { throw new RuntimeError("Runtime:SteerUnavailable"); });
+  );
+  if (Exit.isFailure(exit)) {
+    const error = Cause.squash(exit.cause);
+    if (error instanceof Error && "dispatchDecision" in error && (error.dispatchDecision === "rejected" || error.dispatchDecision === "notSent")) throw new RuntimeError("Runtime:SteerUnavailable");
+    throw new RuntimeError("Runtime:OutcomeUnknown");
+  }
 }
 
 function validResponse(request: PendingRequest, body: RuntimeRequestAnswer) {

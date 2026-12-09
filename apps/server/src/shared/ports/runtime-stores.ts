@@ -51,6 +51,7 @@ export interface SendCommandStore {
   }) => LaunchThreadResult;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
     readonly steerFailed?: boolean;
+    readonly steerUnconfirmed?: boolean;
     readonly receipt: CommandReceipt;
     readonly payloadFingerprint: string;
   } | null;
@@ -152,8 +153,8 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
-  /** Mark an in-flight `steer` input `dispatched` on ACK. Failure cancels a direct steer, but returns a promoted inbox message to its queue. */
-  readonly finishSteer: (id: string, ok: boolean, at: string) => void;
+  /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
+  readonly finishSteer: (id: string, ok: boolean | "unknown", at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
   /**
    * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).

@@ -29,28 +29,27 @@ const program = Effect.scoped(
     const settings = service.snapshot();
     const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)));
     const base = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const spawner = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
+    const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
     const providerDrivers = new ProviderDriverRegistry(providerHost);
     providerDrivers.register(createCodexDriver({ spawner }));
 
-    const configuredInstances = Object.entries(settings.providerInstances);
     const providerLayer = makeProviderRegistryLayer({
       providerDrivers,
       settings: service.snapshot,
-      instanceEntries: configuredInstances.length > 0 ? configuredInstances : DEFAULT_PROVIDER_INSTANCES,
+      instanceEntries: DEFAULT_PROVIDER_INSTANCES,
       cwd: providerHost.paths.cwd,
       defaultModelSelection: settings.defaultModelSelection,
     });
     const stateDbLayer = makeHostStateDbLayer(join(providerHost.paths.stateDir, "host-state.db"));
     const runtimeHostLayer = makeRuntimeHostLayer(scope => {
       if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
-    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
     return yield* Layer.launch(Layer.unwrap(Effect.gen(function* () {
       const db = yield* HostStateDb;
       const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
       const cursor = db.$client.prepare("SELECT (SELECT coalesce(max(seq),0) FROM thread_events WHERE thread_id=threads.id) AS seq FROM threads WHERE id=?");
-      return makeHttpTransport(bus, createThreadReadStore(db), id => {
+      return makeHttpTransport(providerDrivers, bus, createThreadReadStore(db), id => {
         const row = cursor.get(id);
         return row && Number(row.seq);
       });

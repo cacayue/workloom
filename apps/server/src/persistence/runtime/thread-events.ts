@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type RunTimelineEntry, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
 import { and, desc, ne, eq, sql } from "drizzle-orm";
-import type { SqliteDb } from "../sqlite.ts";
+import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
 import { runs, threadEvents } from "./schema.ts";
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
-export function appendThreadEvent(db: SqliteDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime) {
+export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime) {
   if (change.kind === "runUpdated" && change.run.status === "queued" && change.run.firstContext) {
     const previous = db.select().from(runs).where(and(eq(runs.threadId, threadId), ne(runs.id, change.run.id)))
       .orderBy(desc(runs.createdAt), sql`rowid DESC`).get();

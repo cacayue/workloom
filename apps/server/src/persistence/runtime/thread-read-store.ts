@@ -3,7 +3,7 @@ import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { ACTIVE_RUN_STATUSES, threadChangeSchema, type Run, type ThreadChange, type ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
-import { type SqliteDb, withReadTx } from "../sqlite.ts";
+import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -61,7 +61,7 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): T
     latestProvider, activeRun: readActiveRun(db, row.id) };
 }
 
-export function publishThreadState(db: SqliteDb, threadId: string, at: string) {
+export function publishThreadState(db: WriteTxDb, threadId: string, at: string) {
   const row = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
   appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, row) }, at);
 }

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import type { JsonRpcError } from "./protocol.ts";
 
 export const CodexAppServerProtocolOperation = Schema.Literals([
+  "request-timeout",
   "encode-wire-message",
   "decode-wire-message",
   "decode-response-payload",
