@@ -1,13 +1,15 @@
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { EditorView } from "@tiptap/pm/view";
 import { ArrowUp, Paperclip } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
+import { focusEditorAtCoords, handleComposerKeyDown, setEditorPlainContent, useComposerPromptHistory, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
-  DEFAULT_SLASH_COMMANDS,
+  defaultSlashCommands,
   detectComposerTrigger,
   filterComposerSkills,
   filterSlashCommands,
@@ -42,27 +44,16 @@ export interface TiptapComposerProps {
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
   onLongTextPaste?: (text: string) => boolean;
-}
-
-interface KeydownBridge {
-  trigger: ComposerTriggerMatch | null;
-  optionCount: number;
-  clampedIndex: number;
-  filteredCommands: readonly ComposerSlashCommand[];
-  filteredSkills: readonly ComposerSkillCandidate[];
-  fileState: ComposerFileSearchState;
-  selectFile: (file: ComposerFileCandidate) => void;
-  selectCommand: (cmd: ComposerSlashCommand) => void;
-  selectSkill: (skill: ComposerSkillCandidate) => void;
-  submit: (invert: boolean) => void;
+  historyKey?: string | undefined;
+  promptHistory?: readonly string[] | undefined;
 }
 
 export function TiptapComposer({
   value, primaryAction, onEscape, initialText = "",
-  placeholder = "输入消息，@ 引用文件，/ 命令与 Skill…",
+  placeholder,
   projectName,
   fileState,
-  commands = DEFAULT_SLASH_COMMANDS,
+  commands,
   skills = [],
   disabled = false,
   onAddAttachment,
@@ -77,15 +68,20 @@ export function TiptapComposer({
   onSelectSkill,
   onPasteFiles,
   onLongTextPaste,
+  historyKey,
+  promptHistory = [],
 }: TiptapComposerProps) {
+  const { t } = useTranslation("workbench");
+  const inputAriaLabel = t("composer");
   const [serialized, setSerialized] = useState(initialText);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
   const [suppressedFrom, setSuppressedFrom] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const { handleArrowHistory, notifyUserEdit, resetHistoryCursor } = useComposerPromptHistory(historyKey, promptHistory);
 
   const filteredCommands = useMemo(
-    () => (trigger?.kind === "command" ? filterSlashCommands(trigger.query, commands) : []),
-    [commands, trigger],
+    () => (trigger?.kind === "command" ? filterSlashCommands(trigger.query, commands ?? defaultSlashCommands(t)) : []),
+    [commands, t, trigger],
   );
 
   const filteredSkills = useMemo(
@@ -104,17 +100,10 @@ export function TiptapComposer({
 
   const clampedIndex = optionCount > 0 ? Math.min(activeIndex, optionCount - 1) : 0;
 
-  const bridgeRef = useRef<KeydownBridge>({
-    trigger: null,
-    optionCount: 0,
-    clampedIndex: 0,
-    filteredCommands: [],
-    filteredSkills: [],
-    fileState,
-    selectFile: () => {},
-    selectCommand: () => {},
-    selectSkill: () => {},
-    submit: () => {},
+  const bridgeRef = useRef<ComposerKeydownBridge>({
+    trigger: null, optionCount: 0, clampedIndex: 0, filteredCommands: [], filteredSkills: [], fileState,
+    setSuppressedFrom: () => {}, setTrigger: () => {}, setActiveIndex: () => {},
+    selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
   });
 
   const syncTrigger = useCallback(
@@ -156,8 +145,8 @@ export function TiptapComposer({
         "data-i18n-preserve": "",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "消息输入框",
-        class: "min-h-7 max-h-[min(32dvh,224px)] overflow-y-auto px-1 py-0.5 text-[13px]/relaxed text-primary",
+        "aria-label": inputAriaLabel,
+        class: "outline-none focus:outline-none focus-visible:outline-none -m-1 block min-h-[calc(2lh+0.5rem)] max-h-52 overflow-y-auto p-1 text-[14px]/relaxed text-primary",
       },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
@@ -178,57 +167,7 @@ export function TiptapComposer({
         }
         return false;
       },
-      handleKeyDown: (view, event) => {
-        if (view.composing || event.isComposing || event.keyCode === 229) {
-          return false;
-        }
-        const bridge = bridgeRef.current;
-        if (bridge.trigger) {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            setSuppressedFrom(bridge.trigger.from);
-            setTrigger(null);
-            return true;
-          }
-          if (event.key === "ArrowDown" && bridge.optionCount > 0) {
-            event.preventDefault();
-            setActiveIndex(prev => (prev + 1) % bridge.optionCount);
-            return true;
-          }
-          if (event.key === "ArrowUp" && bridge.optionCount > 0) {
-            event.preventDefault();
-            setActiveIndex(prev => (prev - 1 + bridge.optionCount) % bridge.optionCount);
-            return true;
-          }
-          if ((event.key === "Enter" || event.key === "Tab") && bridge.optionCount > 0) {
-            event.preventDefault();
-            if (bridge.trigger.kind === "command") {
-              if (bridge.clampedIndex < bridge.filteredCommands.length) {
-                const cmd = bridge.filteredCommands[bridge.clampedIndex];
-                if (cmd) bridge.selectCommand(cmd);
-              } else {
-                const skill = bridge.filteredSkills[bridge.clampedIndex - bridge.filteredCommands.length];
-                if (skill) bridge.selectSkill(skill);
-              }
-            } else if (bridge.trigger.kind === "skill") {
-              const skill = bridge.filteredSkills[bridge.clampedIndex];
-              if (skill) bridge.selectSkill(skill);
-            } else if (bridge.fileState.status === "ready") {
-              const file = bridge.fileState.items[bridge.clampedIndex];
-              if (file) bridge.selectFile(file);
-            }
-            return true;
-          }
-        }
-
-        if (event.key === "Escape") onEscape?.();
-        if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
-          event.preventDefault();
-          if (!event.repeat) bridge.submit(event.ctrlKey || event.metaKey);
-          return true;
-        }
-        return false;
-      },
+      handleKeyDown: (view, event) => handleComposerKeyDown(view, event, bridgeRef.current),
     },
     onCreate: ({ editor: instance }) => {
       if (initialText) {
@@ -238,6 +177,7 @@ export function TiptapComposer({
     },
     onUpdate: ({ editor: instance }) => {
       const nextText = instance.getText({ blockSeparator: "\n" });
+      notifyUserEdit(nextText);
       setSerialized(nextText);
       if (nextText !== value) onChange?.(nextText);
       syncTrigger(instance);
@@ -248,15 +188,34 @@ export function TiptapComposer({
   });
 
   useEffect(() => {
-    if (!editor) return;
-    editor.setEditable(!disabled, false);
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dom.setAttribute("aria-label", inputAriaLabel);
+  }, [editor, inputAriaLabel]);
+
+  const restoreFocusAfterDisableRef = useRef(false);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (disabled) {
+      if (editor.isFocused || editor.view.dom.contains(document.activeElement)) {
+        restoreFocusAfterDisableRef.current = true;
+      }
+      editor.setEditable(false, false);
+      return;
+    }
+    editor.setEditable(true, false);
+    if (restoreFocusAfterDisableRef.current) {
+      restoreFocusAfterDisableRef.current = false;
+      const active = document.activeElement;
+      if (!active || active === document.body || active === document.documentElement) {
+        editor.commands.focus("end");
+      }
+    }
   }, [disabled, editor]);
 
   useLayoutEffect(() => {
     if (!editor || value === undefined || value === editor.getText({ blockSeparator: "\n" })) return;
-    editor.commands.setContent({ type: "doc", content: value.split("\n").map(text => ({
-      type: "paragraph", content: text ? [{ type: "text", text }] : [],
-    })) }, { emitUpdate: true });
+    setEditorPlainContent(editor, value, true);
   }, [editor, value]);
 
   const handleSelectFile = useCallback(
@@ -312,21 +271,51 @@ export function TiptapComposer({
     [editor, onChange, onSlashCommand],
   );
 
+  const handleHistoryKey = useCallback((view: EditorView, direction: "up" | "down") => {
+    if (!editor || disabled) return false;
+    return handleArrowHistory(view, direction, editor.getText({ blockSeparator: "\n" }), nextText => {
+      setEditorPlainContent(editor, nextText, false);
+      editor.commands.focus("end");
+      setSerialized(nextText);
+      if (nextText !== value) onChange?.(nextText);
+      syncTrigger(editor);
+    });
+  }, [disabled, editor, handleArrowHistory, onChange, syncTrigger, value]);
+
   const handleSubmit = useCallback((invert = false) => {
     if (!editor || disabled) return;
     const text = editor.getText({ blockSeparator: "\n" }).trim();
     if (!text && !primaryAction) return;
+    resetHistoryCursor();
     onSubmit?.(text, invert);
-  }, [disabled, editor, onSubmit, primaryAction]);
+  }, [disabled, editor, onSubmit, primaryAction, resetHistoryCursor]);
+
+  const shellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const handleMouseDown = (event: globalThis.MouseEvent) => {
+      if (!editor || disabled || event.button !== 0) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target || editor.view.dom.contains(target)) return;
+      if (target.closest("button, a, input, select, textarea, [role='button'], [data-composer-chip], [data-composer-footer], [data-composer-tray]")) return;
+      event.preventDefault();
+      focusEditorAtCoords(editor, event.clientX, event.clientY);
+    };
+    shell.addEventListener("mousedown", handleMouseDown);
+    return () => shell.removeEventListener("mousedown", handleMouseDown);
+  }, [disabled, editor]);
 
   useEffect(() => {
     bridgeRef.current = {
       trigger, optionCount, clampedIndex, filteredCommands, filteredSkills, fileState,
-      selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill, submit: handleSubmit,
+      setSuppressedFrom, setTrigger, setActiveIndex,
+      selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill,
+      handleHistoryKey, onEscape, submit: handleSubmit,
     };
-  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleSelectCommand, handleSelectFile, handleSelectSkill, handleSubmit, optionCount, trigger]);
+  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectCommand, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, trigger]);
 
-  const { t } = useTranslation("workbench");
   const canSend = !disabled && serialized.trim().length > 0;
 
   return (
@@ -348,29 +337,32 @@ export function TiptapComposer({
       />
 
       <div
+        ref={shellRef}
         className={cn(
-          "rounded-composer border border-hairline bg-surface p-2.5 motion-safe:transition-colors focus-within:border-strong",
+          "rounded-composer border border-hairline bg-surface/80 shadow-composer backdrop-blur-md backdrop-saturate-[1.12] motion-interactive focus-within:border-strong",
           disabled && "opacity-70",
         )}
       >
-        <AnimatedHeight open={Boolean(attachmentTray)}>
-          <div className="mb-2">{attachmentTray}</div>
-        </AnimatedHeight>
+        <div className="px-4 pt-3.5 pb-2 sm:pt-4">
+          <AnimatedHeight open={Boolean(attachmentTray)}>
+            <div data-composer-tray="" className="mb-2.5">{attachmentTray}</div>
+          </AnimatedHeight>
 
-        <div className="relative">
-          {serialized.length === 0 && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0.5 left-1 select-none truncate text-[13px]/relaxed text-muted"
-            >
-              {placeholder}
-            </span>
-          )}
-          <EditorContent editor={editor} />
+          <div className="relative">
+            {serialized.length === 0 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 select-none truncate text-[14px]/relaxed text-muted"
+              >
+                {placeholder ?? t(projectName ? "projectPrompt" : "generalPrompt")}
+              </span>
+            )}
+            <EditorContent editor={editor} />
+          </div>
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
-          <Button size="iconSm" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
+        <div data-composer-footer="" className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
+          <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
             <Paperclip className="size-[15px]" aria-hidden="true" />
           </Button>
 
@@ -381,10 +373,10 @@ export function TiptapComposer({
                 type="button"
                 variant="ink"
                 size="iconSm"
-                aria-label="发送消息"
+                aria-label={t("send")}
                 disabled={!canSend}
                 onClick={() => handleSubmit()}
-                className="rounded-full"
+                className="size-8 rounded-full"
               >
                 <ArrowUp className="size-4" aria-hidden="true" />
               </Button>

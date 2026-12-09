@@ -145,61 +145,26 @@ function ToolTimeline({ calls }: { calls: ThreadToolCall[] }) {
   </section>;
 }
 
-export function DraftConversation({ projectName, fallbackProject, contextDisabled, onSelectProject, onStarterPrompt }: {
-  projectName: string | undefined;
-  fallbackProject: { id: string; name: string } | undefined;
-  contextDisabled: boolean;
-  onSelectProject: (projectId: string | null) => void;
-  onStarterPrompt: (text: string) => void;
-}) {
-  const { t } = useTranslation("workbench");
-  const starterPrompts = projectName
-    ? [
-        { key: "branch", text: t("starterProjectBranch", { project: projectName }) },
-        { key: "structure", text: t("starterProjectStructure", { project: projectName }) },
-        { key: "debug", text: t("starterProjectDebug") },
-      ]
-    : [
-        { key: "design", text: t("starterGeneralDesign") },
-        { key: "compare", text: t("starterGeneralCompare") },
-        { key: "error", text: t("starterGeneralError") },
-      ];
-
-  return (
-  <div className="my-auto space-y-5 py-10 text-center">
-    <div className="space-y-1.5">
-      <h1 className="text-[20px]/7 font-semibold tracking-tight text-primary">
-        {projectName ? t("draftHeadingInProject", { project: projectName }) : t("draftHeading")}
-      </h1>
-      {projectName ? (
-        <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(null)}
-          className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
-          {t("draftSwitchGeneral")}
-        </button>
-      ) : fallbackProject && (
-        <button type="button" disabled={contextDisabled} onClick={() => onSelectProject(fallbackProject.id)}
-          className="text-[12px] text-muted transition-colors hover:text-primary disabled:opacity-50">
-          {t("draftBindProject", { project: fallbackProject.name })}
-        </button>
-      )}
-    </div>
-    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-      {starterPrompts.map(({ key, text }) => (
-        <button key={key} type="button" onClick={() => onStarterPrompt(text)}
-          className="rounded-md border border-hairline bg-surface px-3 py-1.5 text-[12px] text-primary transition-colors hover:border-strong hover:bg-hover">
-          {text}
-        </button>
-      ))}
-    </div>
-  </div>
-  );
-}
-
-export function PendingConversationMessage({ runId, text, attachments = [] }: { runId: string; text: string; attachments?: readonly AttachmentRef[] | undefined }) {
+function PendingConversationMessage({ runId, text, attachments = [] }: { runId: string; text: string; attachments?: readonly AttachmentRef[] | undefined }) {
   return renderMessage({ instance: "", messageId: runId, role: "user", text, attachments });
 }
 
-export function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage }: {
+export function ServerConversation({ providers, notices, live, snapshot, isStopping, pendingMessage, error }: {
+  providers: readonly ServerProvider[];
+  notices: readonly SessionNotice[];
+  live: ThreadLiveSnapshot | null;
+  snapshot: ThreadSnapshotWithHistory | undefined;
+  isStopping: (run: Run) => boolean;
+  pendingMessage: { runId: string; text: string; attachments?: readonly AttachmentRef[] } | undefined;
+  error: unknown;
+}) {
+  const { t } = useTranslation("workbench");
+  if (snapshot) return <ConversationStream providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
+  if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
+  return !error && <output className="block my-auto text-center text-secondary">{t("loading")}</output>;
+}
+
+function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage }: {
   providers: readonly ServerProvider[];
   live: ThreadLiveSnapshot | null;
   notices: readonly SessionNotice[];

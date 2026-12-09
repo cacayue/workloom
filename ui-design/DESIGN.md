@@ -64,7 +64,7 @@
 | **Inspector Focus（克制蓝）** · `--accent-blue` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
 
 ### 2.4 辅助与 Tailwind v4 映射 Token
-`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer` → `rounded-composer`）。
+`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--composer-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、`--shadow-popover` / `--shadow-composer` → `shadow-popover` / `shadow-composer`，以及 `--radius-composer` → `rounded-composer`）。
 
 ---
 
@@ -168,16 +168,17 @@
 ## 6. 核心组件规范（Core Components）
 
 ### 6.1 按钮与圆角
-- **圆角体系**：徽章/快捷键 `4px` (`rounded`)，按钮/列表项 `6px` (`rounded-md`)，卡片/弹层 `8px` (`rounded-lg`)，统一输入框 Composer `14px`。
-- **按钮高度**：常规 `30px`，紧凑工具栏 `26px`，发送圆钮 `28px–30px`。
+- **圆角体系**：徽章/快捷键 `4px` (`rounded`)，按钮/列表项 `6px` (`rounded-md`)，卡片/弹层 `8px` (`rounded-lg`)，统一输入框 Composer `16px` (`rounded-composer` / `rounded-2xl`)。
+- **按钮高度**：常规 `30px`，紧凑工具栏 `26px`，发送圆钮 `28px–32px`（Composer 主按钮 `size-8`）。
 
 ### 6.2 统一对话框（Unified Composer — 对齐 T3 Code）
-统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“极简外壳 + 强交互浮层”：
-- **极简外壳**：`14px` 圆角，`1px` 默认边框，聚焦时仅做克制的 `--border-strong` 过渡（**去除刺眼的高亮蓝框**及底部冗余的 `[[ docs` / `@ files` 文本按钮）。输入框默认单行高度自适应增高（`rows=1`，上限 `32dvh / 224px`）。
+统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“极简外壳 + 透明底栏 + 强交互浮层”：
+- **极简外壳与悬浮磨砂**：`16px` 圆角（`rounded-composer`），`1px` 默认边框（`border-hairline`），采用克制的半透明磨砂底色（`bg-surface/80 backdrop-blur-md backdrop-saturate-[1.12]`），已有会话态以 `absolute inset-x-0 bottom-0 z-20` 悬浮于消息流之上（消息流底部预留充足滚动留白），使滚过的对话在卡片背后呈现柔和模糊；亮色采用极轻贴地阴影 `--shadow-composer`（暗色 `none`），聚焦时仅做外层 `--border-strong` 过渡，编辑器内部显式 `outline-none focus:outline-none focus-visible:outline-none`（杜绝内部直角线框及刺眼高亮蓝框）。采用双层内边距（Body `px-4 pt-3.5 sm:pt-4 pb-2` + Footer `px-2 pb-2` 使 `size-8` 圆形按钮与 `16px` 外圆角同心），编辑器默认严格 2 行起步高度（`min-h-[calc(2lh+0.5rem)] max-h-52 -m-1 p-1 text-[14px]/relaxed`），支持点击外壳空白区自动落光标与空输入框方向键翻阅本会话发送历史。
   - **顶部胶囊区（按需出现）**：展示已附加文件、文档双链、`@Node` 选区或 `@Component` 组件胶囊。
-  - **底部左侧**：仅保留附件回形针 `📎`（M1.4 开放两阶段上传前保持禁用态提示）。
-  - **底部右侧**：`[Provider 图标 + 模型名 + 推理档位]` 胶囊 + 自适应圆形按钮（空闲有内容时为高对比主色发送 `↑`，运行中切为停止 `■` 或加载态；不做语音输入图标）。
-  - **输入框下方上下文轻栏（对齐 Codex / T3 Code）**：无外框单行贴底栏，左侧提供 **项目切换**（未绑定显示 `📁 选择项目 ▾`，绑定后显示项目名）与 **分支 / Worktree 切换**（`⎇ 项目目录` 或 `id · branch`，按项目独立记忆上次使用的 Worktree `lastWorktreeByProject`；2 行紧凑排版展示分支/路径与只读或失效态，支持新建 Worktree）。右侧提供权限模式快捷切换（对齐 5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。
+  - **框内底栏左侧**：仅保留附件回形针 `📎`（透明无框，hover 出底色）。
+  - **框内底栏右侧**：统一使用无边框透明 `ComposerControl` 触发器（默认透明无边框，hover/open 浮现 `bg-hover`/`bg-active`），模型选择器呈 `[Provider 图标] [模型名 text-primary] [灰度推理档位 text-secondary]` 纯文本形态（移除外框与常驻「默认：中途插话 / 排队」按钮，`followUpBehavior` 默认偏好收口至模型浮层底部设置区与系统设置）；最右为 6 态圆形主按钮（`size-8 rounded-full`，空闲有内容时为高对比主色发送 `↑`，运行中切为停止 `■` 或加载态，通过 Tooltip 与 `⌘/Ctrl` 修饰键实时预览表达当前动作；不做语音输入图标）。
+  - **输入框下方单行透明上下文条（`ComposerContextStrip`）**：无外框单行透明条（禁止使用原生 `<select>` 与常驻说明段），左侧提供 **项目切换 Menu**（未绑定显示 `📁 选择项目 ▾`，绑定后显示项目名）与选中项目后的 **工作目录 / Worktree 切换 Menu**（`⎇ 项目主目录` 或当前分支，2 行紧凑排版展示分支/槽位与路径及只读或失效态，管理提示下沉为菜单底部轻注脚；按项目独立记忆 `lastWorktreeByProject`），右侧提供 **运行权限 Popover**（对齐 5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。异常告警（槽位失效/只读不兼容）仅按需浮现于卡片上方。
+  - **新建会话垂直居中（`DraftHeroLayout`）**：新建草稿空态采用 CSS `::before` 弹性垫片将 Composer 定位在视觉中线（矮窗口自动退让收缩），问候标题与项目切换副标题以 `absolute inset-x-0 bottom-full` 锚定在 Composer 正上方，推荐提示胶囊置上下文条下方轻区；多行输入仅向下延展不跳动，发出首条消息转为正式会话时保持同一个 `UnifiedComposer` 连续挂载并平滑落回底部停靠区。
 - **三栏模型、推理与选项浮层**（点击模型胶囊向上弹出，支持 `Cmd/Ctrl + Shift + E` 循环切换推理强度）：
   - **左栏**：切换 Provider 实例（M1.4 起可扩展 `★ 常用` 分组）。
   - **中栏**：实时搜索框 + 可用模型列表。
@@ -322,6 +323,7 @@ themes:
     --dot-grid: "rgba(255, 255, 255, 0.045)"
     --overlay: "rgba(0, 0, 0, 0.45)"
     --popover-shadow: "0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32)"
+    --composer-shadow: "none"
     --scrollbar-thumb: "#36363D"
     --scrollbar-track: "transparent"
   light:
@@ -359,6 +361,7 @@ themes:
     --dot-grid: "rgba(24, 24, 27, 0.055)"
     --overlay: "rgba(24, 24, 27, 0.28)"
     --popover-shadow: "0 10px 28px rgba(24, 24, 27, 0.10), 0 2px 6px rgba(24, 24, 27, 0.06)"
+    --composer-shadow: "0 1px 2px rgba(24, 24, 27, 0.05), 0 2px 8px rgba(24, 24, 27, 0.03)"
     --scrollbar-thumb: "#D4D4D0"
     --scrollbar-track: "transparent"
 themeInline:
@@ -398,6 +401,7 @@ themeInline:
   --color-scrollbar-thumb: "var(--scrollbar-thumb)"
   --color-scrollbar-track: "var(--scrollbar-track)"
   --shadow-popover: "var(--popover-shadow)"
+  --shadow-composer: "var(--composer-shadow)"
   --motion-instant: "100ms"
   --motion-fast: "150ms"
   --motion-normal: "200ms"
@@ -408,7 +412,7 @@ themeInline:
   --radius-sm: "4px"
   --radius-md: "6px"
   --radius-lg: "8px"
-  --radius-composer: "14px"
+  --radius-composer: "16px"
   --text-page-title: "15px"
   --text-page-title--line-height: "22px"
   --text-page-title--font-weight: "600"

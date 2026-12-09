@@ -25,11 +25,14 @@ const hex = String.raw`#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})`
 const color = new RegExp(`^(?:${hex}|transparent|${rgba})$`, 'i')
 const layer = String.raw`(?:0|-?\d+px) (?:0|-?\d+px) (?:0|\d+px) ${rgba}`
 const shadow = new RegExp(`^${layer}(?:, ${layer})*$`)
+const optionalShadow = new RegExp(`^(?:none|${layer}(?:, ${layer})*)$`)
 const duration = /^(?:0|[1-9]\d*)(?:\.\d+)?m?s$/
 const easing = /^cubic-bezier\((?:0(?:\.\d+)?|1(?:\.0+)?), *-?\d+(?:\.\d+)?, *(?:0(?:\.\d+)?|1(?:\.0+)?), *-?\d+(?:\.\d+)?\)$/
 
-function valueFormat(key: string, group: string) {
+function valueFormat(key: string, group: string, themeName?: string) {
   if (key === '--popover-shadow' || (group === 'themeInline' && key === '--shadow-popover')) return shadow
+  if (key === '--composer-shadow') return group === 'dark' ? optionalShadow : shadow
+  if (group === 'themeInline' && key === '--shadow-composer') return themeName === 'dark' ? optionalShadow : shadow
   if (group === 'themeInline' && key.startsWith('--motion-')) return duration
   if (group === 'themeInline' && key.startsWith('--ease-')) return easing
   if (key.startsWith('--font-')) return fontStack
@@ -38,7 +41,7 @@ function valueFormat(key: string, group: string) {
   return color
 }
 
-function validateMap(map: unknown, name: string, theme: TokenMap = {}): asserts map is TokenMap {
+function validateMap(map: unknown, name: string, theme: TokenMap = {}, themeName?: string): asserts map is TokenMap {
   requireToken(map && typeof map === 'object' && !Array.isArray(map) && Object.keys(map).length, `${name} 必须是非空映射`)
   const variables: TokenMap = { ...theme, ...map }
   for (const [key, value] of Object.entries(map)) {
@@ -52,7 +55,7 @@ function validateMap(map: unknown, name: string, theme: TokenMap = {}): asserts 
       path.add(ref)
       literal = variables[ref]!
     }
-    requireToken(valueFormat(key, name).test(literal), `${name}.${key} 的 CSS 值无效：${literal}`)
+    requireToken(valueFormat(key, name, themeName).test(literal), `${name}.${key} 的 CSS 值无效：${literal}`)
   }
 }
 
@@ -88,7 +91,7 @@ export function parseDesignTokens(markdown: string) {
   expectKeys(spec.themes, ['dark', 'light'], 'themes')
   for (const [name, theme] of Object.entries(spec.themes)) {
     validateMap(theme, name)
-    validateMap(spec.themeInline, 'themeInline', theme)
+    validateMap(spec.themeInline, 'themeInline', theme, name)
   }
   for (const key of [
     '--font-sans',
@@ -98,6 +101,7 @@ export function parseDesignTokens(markdown: string) {
     '--radius-lg',
     '--radius-composer',
     '--shadow-popover',
+    '--shadow-composer',
     '--motion-instant',
     '--motion-fast',
     '--motion-normal',

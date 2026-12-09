@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { isPreference } from "@/i18n/locale";
+import { toggleFollowUp, useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -12,6 +13,7 @@ export function SettingsDialog() {
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
+  const followUpBehavior = useDraftStore((s) => s.followUpBehavior);
   return (
     <Dialog
       title={t("title")}
@@ -39,6 +41,21 @@ export function SettingsDialog() {
           {(["dark", "light"] as const).map((t) => (
             <Button key={t} variant={theme === t ? "ink" : "outline"} aria-pressed={theme === t} onClick={() => setTheme(t)}>
               {t === "dark" ? "Orca Dark" : "T3 Light"}
+            </Button>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h3 className="mb-2 text-sm font-semibold">{t("workbench:followUpMode")}</h3>
+        <div className="flex gap-2">
+          {(["steer", "queue"] as const).map(option => (
+            <Button
+              key={option}
+              variant={followUpBehavior === option ? "ink" : "outline"}
+              aria-pressed={followUpBehavior === option}
+              onClick={() => { if (followUpBehavior !== option) toggleFollowUp(); }}
+            >
+              {t(option === "steer" ? "workbench:steer" : "workbench:queueAction")}
             </Button>
           ))}
         </div>

@@ -18,6 +18,7 @@ export type ComposerPrimaryActionMode =
   | "stop"
   | "stop_cooldown"
   | "steer"
+  | "queued"
   | "queue"
   | "resume"
   | "edit_save"
@@ -71,7 +72,7 @@ export function ComposerPrimaryAction({
 }: ComposerPrimaryActionProps) {
   const { t } = useTranslation("workbench");
   const mod = modifierKey ?? defaultModifierKey();
-  const disabled = mode === "stop_cooldown" || mode === "blocked" || submitting;
+  const disabled = mode === "queued" || mode === "stop_cooldown" || mode === "blocked" || submitting;
   const resolvedType = type ?? (isSubmitMode(mode) ? "submit" : "button");
 
   const meta = (() => {
@@ -94,6 +95,8 @@ export function ComposerPrimaryAction({
           variant: "ink" as const,
           icon: <Square className="size-3 fill-current" aria-hidden="true" />,
         };
+      case "queued":
+        return { label: t("queued"), tooltip: t("queued"), variant: "ghost" as const, icon: <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> };
       case "stop_cooldown":
         return {
           label: stopping ? t("stopping") : t("stopCooldown"),
@@ -174,7 +177,7 @@ export function ComposerPrimaryAction({
       data-action-mode={mode}
       onClick={resolvedType === "button" ? event => onAction?.(event.ctrlKey || event.metaKey) : undefined}
       className={cn(
-        "size-7 rounded-full",
+        "size-8 rounded-full",
         (mode === "blocked" || mode === "stop_cooldown") && "bg-elevated text-muted",
         className,
       )}

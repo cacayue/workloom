@@ -39,7 +39,7 @@ export const SidebarCollapsed: Story = { play: async ({ canvas }) => {
   if (toggle.getAttribute("aria-expanded") === "false") await userEvent.click(toggle);
   await userEvent.click(await canvas.findByRole("button", { name: i18n.t("sidebar"), expanded: true }));
   await canvas.findByRole("button", { name: i18n.t("sidebar"), expanded: false });
-  await canvas.findByRole("textbox", { name: i18n.t("message") });
+  await canvas.findByRole("textbox", { name: i18n.t("composer") });
 } };
 export const SurfaceOpen: Story = { parameters: { surface: true }, play: async ({ canvas }) => { await canvas.findByRole("separator"); } };
 export const SettingsOpen: Story = { parameters: { settings: true, providers: providersByState }, play: async () => { await within(document.body).findByText(i18n.t("registered", { count: 4 })); } };

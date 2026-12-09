@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Paperclip, Terminal } from "lucide-react";
+import { ChevronDown, Paperclip, Terminal } from "lucide-react";
 import type { ErrorInfo, QueuePauseReason, QueueState } from "@workloom/contracts";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -197,7 +197,7 @@ function ComposerWithQueuePreview({
         <form
           aria-label={t("composer")}
           onSubmit={handleSubmit}
-          className="rounded-composer border border-hairline bg-surface p-2.5 focus-within:border-strong motion-safe:transition-colors"
+          className="rounded-composer border border-hairline bg-surface px-4 pt-3.5 pb-2 shadow-composer focus-within:border-strong motion-interactive"
         >
           <textarea
             aria-label={t("message")}
@@ -211,17 +211,18 @@ function ComposerWithQueuePreview({
             onKeyUp={event => {
               if (event.key === "Meta" || event.key === "Control") setInvertModifier(false);
             }}
-            className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-7 w-full resize-none bg-transparent px-1 text-[13px]/relaxed placeholder:text-muted"
+            className="block field-sizing-content max-h-[min(32dvh,224px)] min-h-12 w-full resize-none bg-transparent py-0.5 text-[14px]/relaxed placeholder:text-muted"
           />
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-0.5 pt-1.5">
-            <span className="grid size-7 shrink-0 place-items-center text-muted" title={t("noAttachments")}>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-2">
+            <span className="-ml-1 grid size-6 shrink-0 place-items-center text-muted" title={t("noAttachments")}>
               <Paperclip className="size-[15px]" aria-hidden="true" />
             </span>
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-hairline bg-elevated px-2.5 font-mono-code text-[11px] text-secondary">
-                <Terminal className="size-3" aria-hidden="true" />
-                <span className="text-primary">GPT-5.4</span>
-                <span>· {t("effortMedium")}</span>
+              <span className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] text-secondary">
+                <Terminal className="size-3.5" aria-hidden="true" />
+                <span className="font-medium text-primary">GPT-5.4</span>
+                <span>{t("effortMedium")}</span>
+                <ChevronDown className="size-3 text-muted" aria-hidden="true" />
               </span>
               <ComposerPrimaryAction
                 mode={primaryMode}

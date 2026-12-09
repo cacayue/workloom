@@ -1,55 +1,34 @@
-import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
-import { filesQuery } from "./api";
-import { useAttachmentInput } from "./use-attachment-input";
-import type { AttachmentRef } from "@workloom/contracts";
-import { TiptapComposer } from "./tiptap-composer";
 import { Input } from "@base-ui/react/input";
-import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
+import { useQuery } from "@tanstack/react-query";
 import {
-  Check, ChevronDown, ChevronUp, Folder, Shield, Terminal,
-} from "lucide-react";
+  mergeModelOptionSelection,
+  normalizeModelSelection,
+  type AttachmentRef,
+  type ModelSelection,
+  type Project,
+  type RuntimeMode,
+  type ServerProvider,
+  type ServerProviderModel,
+  type ThreadBinding,
+  type WorktreeSlotView,
+} from "@workloom/contracts";
+import { Check, ChevronDown, Terminal } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
-import { normalizeModelSelection, mergeModelOptionSelection } from "@workloom/contracts";
-import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
-import { toggleFollowUp, useDraftStore, restoreModelOptions } from "./draft-store";
-import type { RuntimeMode, ModelSelection, Project, ServerProvider, ServerProviderModel, ThreadBinding, WorktreeSlotView } from "@workloom/contracts";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
+import { filesQuery } from "./api";
+import { ComposerContextStrip } from "./composer-context-strip";
+import { ComposerControl } from "./composer-control";
 import { formatOptionValue, readyModels } from "./composer-options";
-
-import { ComposerWorktreePanel } from "./worktree-panel";
+import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
+import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
+import { TiptapComposer } from "./tiptap-composer";
+import { useAttachmentInput } from "./use-attachment-input";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
-const itemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] data-highlighted:bg-hover";
-const triggerStyle = "h-6 min-w-0 rounded-md px-1.5 font-normal [&_svg]:size-3.5";
-
-const permissionCopy = {
-  "read-only": ["runtimeRead", "runtimeReadHint"],
-  "approval-required": ["runtimeAsk", "runtimeAskHint"],
-  "auto-accept-edits": ["runtimeEdit", "runtimeEditHint"],
-  auto: ["runtimeAuto", "runtimeAutoHint"],
-  "full-access": ["runtimeFull", "runtimeFullHint"],
-} as const;
-
-function ContextMenu({ label, trigger, children, disabled }: {
-  label: string; trigger: ReactNode; children: ReactNode; disabled: boolean;
-}) {
-  return (
-    <Menu.Root>
-      <Menu.Trigger aria-label={label} render={<Button size="xs" className={triggerStyle} disabled={disabled} />}>
-        {trigger}<ChevronDown className="shrink-0" aria-hidden="true" />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
-          <Menu.Popup aria-label={label} className={cn(popupStyle, "w-[min(304px,calc(100vw-24px))] p-1")}>{children}</Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
-  );
-}
 
 function modelDisplay(model: ServerProviderModel) {
   return model.shortName ?? model.name;
@@ -59,7 +38,7 @@ function reasoningFor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
-function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, loading }: {
+export function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, loading }: {
   open: boolean;
   setOpen: (open: boolean) => void;
   providers: readonly ServerProvider[];
@@ -69,7 +48,7 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
   loading: boolean;
 }) {
   const { t } = useTranslation("workbench");
-
+  const preference = useDraftStore(state => state.followUpBehavior);
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -104,19 +83,26 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
     window.addEventListener("keydown", cycle);
     return () => window.removeEventListener("keydown", cycle);
   }, []);
+
   return (
-    <Popover.Root open={open} onOpenChange={value => {
+    <Popover.Root open={open && !disabled} onOpenChange={value => {
       if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
       setOpen(value);
     }}>
-      <Popover.Trigger aria-label={t("modelPicker")} render={<Button size="xs" disabled={disabled}
-        className="h-7 min-w-0 rounded-full border border-hairline bg-elevated px-2.5 font-mono-code text-[11px] [&_svg]:size-3" />}>
-        <Terminal aria-hidden="true" />
-        <span className="truncate text-primary">{selectedModel && selectedProvider
-          ? modelDisplay(selectedModel) : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}</span>
+      <Popover.Trigger disabled={disabled} aria-label={t("modelPicker")} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
+        <Terminal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+        <span className="truncate font-medium text-primary">
+          {selectedModel && selectedProvider
+            ? modelDisplay(selectedModel)
+            : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}
+        </span>
         <span className="sr-only" aria-live="polite">{reasoningLabel}</span>
-        {descriptor && <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0">· {reasoningLabel ?? t("optionDefault")}</span>}
-        <ChevronUp aria-hidden="true" />
+        {descriptor && (
+          <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0 text-secondary">
+            {reasoningLabel ?? t("optionDefault")}
+          </span>
+        )}
+        <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="end" sideOffset={8} className="z-20">
@@ -140,15 +126,17 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
                   <div className="max-h-52 overflow-y-auto" aria-label={t("availableModels")}>
                     {models.map(model => {
                       const selected = selectedProvider === viewed && selectedModel === model;
-                      return <Button key={model.slug} size="sm" aria-pressed={selected}
-                        className="w-full justify-between px-2 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
-                        onClick={() => {
-                          if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
-                          if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
-                        }}>
-                        <span data-i18n-preserve className="min-w-0 truncate">{modelDisplay(model)}</span>
-                        {selected && <Check aria-hidden="true" />}
-                      </Button>;
+                      return (
+                        <Button key={model.slug} size="sm" aria-pressed={selected}
+                          className="w-full justify-between px-2 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
+                          onClick={() => {
+                            if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
+                            if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
+                          }}>
+                          <span data-i18n-preserve className="min-w-0 truncate">{modelDisplay(model)}</span>
+                          {selected && <Check aria-hidden="true" />}
+                        </Button>
+                      );
                     })}
                     {!models.length && <p className="px-2 py-1 text-xs text-secondary">{t("noModelMatch")}</p>}
                   </div>
@@ -157,19 +145,41 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
                   {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
                     const value = selection?.options?.find(entry => entry.id === option.id)?.value;
                     const label = option.type === "select" && option.role === "reasoning" ? t("reasoningEffort") : option.label;
-                    return <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={label}>
-                      {option.type === "boolean"
-                        ? <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
-                            <span data-i18n-preserve>{label}</span> · {value ? t("optionOn") : t("optionOff")}</Button>
-                        : <><span data-i18n-preserve className="px-2 text-[11px] text-secondary">{label}</span>
-                          {option.options.map(choice => <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
-                            className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
-                            <span data-i18n-preserve>{formatOptionValue(option.id, choice.id, option, t)}</span></Button>)}</>}
-                    </div>;
+                    return (
+                      <div key={option.id} className="flex flex-wrap gap-1 sm:flex-col" aria-label={label}>
+                        {option.type === "boolean" ? (
+                          <Button size="xs" role="switch" aria-checked={value === true} onClick={() => changeOption(option.id, value !== true)}>
+                            <span data-i18n-preserve>{label}</span> · {value ? t("optionOn") : t("optionOff")}
+                          </Button>
+                        ) : (
+                          <>
+                            <span data-i18n-preserve className="px-2 text-[11px] text-secondary">{label}</span>
+                            {option.options.map(choice => (
+                              <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
+                                className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
+                                <span data-i18n-preserve>{formatOptionValue(option.id, choice.id, option, t)}</span>
+                              </Button>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    );
                   })}
                 </div>
               </div>
             ) : <p className="px-3 py-2 text-[12px] text-secondary">{t("noChatProvider")}</p>}
+            <div className="flex items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-[11px] text-secondary">
+              <span>{t("followUpMode")}</span>
+              <div className="inline-flex items-center gap-1">
+                {(["steer", "queue"] as const).map(option => (
+                  <Button key={option} size="xs" aria-pressed={preference === option}
+                    className="h-5 px-1.5 text-[11px] aria-pressed:bg-active aria-pressed:text-primary"
+                    onClick={() => { if (preference !== option) toggleFollowUp(); }}>
+                    {t(option === "steer" ? "steer" : "queueAction")}
+                  </Button>
+                ))}
+              </div>
+            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -178,7 +188,7 @@ function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, 
 }
 
 export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode }: {
+  prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory }: {
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -209,19 +219,19 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   supported: readonly RuntimeMode[];
   allowed: readonly RuntimeMode[];
   onMode: (mode: RuntimeMode) => void;
-
+  historyKey?: string | undefined;
+  promptHistory?: readonly string[] | undefined;
 }) {
   const { t } = useTranslation("workbench");
   const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
   const submit = (invert: boolean, text?: string) => { if (!upload.busy) onSubmit(invert, text); };
-  const [policyOpen, setPolicyOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const files = useQuery({ ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""), enabled: !!project && query !== null });
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
-  const preference = useDraftStore(state => state.followUpBehavior);
   const [invert, setInvert] = useState(false);
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => setInvert(e.ctrlKey || e.metaKey);
     const reset = () => setInvert(false);
@@ -236,59 +246,51 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   }, []);
 
   return (
-    <div {...upload.drag} className="mx-auto w-full max-w-[760px]">{upload.picker}
+    <div {...upload.drag} className="mx-auto w-full max-w-[760px]">
+      {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
-      {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && <output className="mb-2 block text-xs text-amber">{chosen?.readonly
-        ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>}
-      <TiptapComposer {...upload.props} value={prompt} onChange={onPrompt} placeholder={project ? t("projectPrompt") : t("generalPrompt")}
-        projectName={project?.name} queueTray={tray} disabled={sending || inputLocked} onEscape={onEscape}
-        onSubmit={(_, inverted) => submit(!!inverted)} onQueryFiles={setQuery} onRetryFiles={() => void files.refetch()}
+      {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
+        <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
+      )}
+      <TiptapComposer
+        {...upload.props}
+        value={prompt}
+        onChange={onPrompt}
+        placeholder={project ? t("projectPrompt") : t("generalPrompt")}
+        projectName={project?.name}
+        queueTray={tray}
+        disabled={sending || inputLocked}
+        onEscape={onEscape}
+        onSubmit={(_, inverted) => submit(!!inverted)}
+        onQueryFiles={setQuery}
+        onRetryFiles={() => void files.refetch()}
         fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
           files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
         onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
-        footerRight={<><ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />
-          <Button type="button" size="xs" onClick={toggleFollowUp}>{t("followUpDefault", { mode: t(preference === "steer" ? "steer" : "queueAction") })}</Button></>}
-        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />} />
-      {project && <ComposerWorktreePanel project={project} slots={slots} selected={thread?.worktreeId ?? null}
-        onSelect={onSlot} disabled={contextDisabled || project.status !== "active"} loading={slotsLoading} describedBy={worktreeIssue ? issueId : undefined} />}
-      <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 px-1 pt-1.5 text-[11px] text-secondary">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <ContextMenu label={t("switchProject")} disabled={contextDisabled} trigger={<><Folder className="shrink-0" aria-hidden="true" />
-            <span data-i18n-preserve={project ? true : undefined} className="truncate">{project?.name ?? (thread?.projectId ? t("projectMissing") : t("chooseProject"))}</span></>}>
-            <Menu.RadioGroup value={thread?.projectId ?? ""} onValueChange={value => onProject(value || null)}>
-              <Menu.RadioItem className={itemStyle} value="">
-                {t("noProject")} {!thread?.projectId && <Check className="size-3.5" aria-hidden="true" />}
-              </Menu.RadioItem>
-              {projects.filter(project => project.status === "active").map(option => (
-                <Menu.RadioItem key={option.id} className={itemStyle} value={option.id}>
-                  <span data-i18n-preserve className="truncate">{option.name}</span>
-                  {thread?.projectId === option.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
-                </Menu.RadioItem>
-              ))}
-            </Menu.RadioGroup>
-            {projectsRead && !projects.some(project => project.status === "active") && <p className="px-2.5 py-1 text-xs text-secondary">{t("noRegisteredProjects")}</p>}
-          </ContextMenu>
-        </div>
-        <Popover.Root open={policyOpen && !contextDisabled && !sending} onOpenChange={setPolicyOpen}>
-          <Popover.Trigger disabled={contextDisabled || sending} render={<Button size="xs" className={triggerStyle} />}>
-            <Shield aria-hidden="true" /> {t("selectedPermission", { mode: t(permissionCopy[mode][0]) })} <ChevronDown aria-hidden="true" />
-          </Popover.Trigger>
-          <Popover.Portal><Popover.Positioner side="top" align="end" sideOffset={6} className="z-20">
-            <Popover.Popup className={cn(popupStyle, "w-[min(280px,calc(100vw-24px))] p-2")}>
-              <Popover.Title className="px-2 py-1 text-xs text-secondary">{t("runPermissions")}</Popover.Title>
-              {chosen?.readonly && <p className="px-2 py-1 text-xs text-secondary">{t("readOnlySlot")}</p>}
-              {supported.map(option => <Button key={option} disabled={!allowed.includes(option)}
-                aria-pressed={mode === option} className="h-auto w-full justify-between px-2 py-1.5 text-left aria-pressed:bg-active"
-                onClick={() => { if (!chosen?.readonly) onMode(option); setPolicyOpen(false); }}>
-                <span><span className="block">{t(permissionCopy[option][0])}</span>
-                  <span className="block text-xs font-normal text-secondary">{t(permissionCopy[option][1])}</span></span>
-                {mode === option && <Check aria-hidden="true" />}
-              </Button>)}
-            </Popover.Popup>
-          </Popover.Positioner></Popover.Portal>
-        </Popover.Root>
-      </div>
+        historyKey={historyKey}
+        promptHistory={promptHistory}
+        footerRight={<ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
+        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />}
+      />
+      <ComposerContextStrip
+        project={project}
+        projects={projects}
+        projectsRead={projectsRead}
+        selectedProjectId={thread?.projectId}
+        slots={slots}
+        slotsLoading={slotsLoading}
+        selectedSlotId={thread?.worktreeId}
+        contextDisabled={contextDisabled}
+        sending={sending}
+        describedBy={worktreeIssue ? issueId : undefined}
+        mode={mode}
+        supported={supported}
+        allowed={allowed}
+        onProject={onProject}
+        onSlot={onSlot}
+        onMode={onMode}
+      />
     </div>
   );
 }

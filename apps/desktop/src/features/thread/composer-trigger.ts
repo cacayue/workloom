@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+
 type ComposerTriggerKind = "file" | "command" | "skill";
 
 export interface ComposerTriggerMatch {
@@ -35,10 +37,10 @@ export interface ComposerSkillCandidate {
   readonly path?: string;
 }
 
-export const DEFAULT_SLASH_COMMANDS: readonly ComposerSlashCommand[] = [
-  { id: "clear", name: "/clear", description: "清空当前输入草稿", routing: "local" },
-  { id: "model", name: "/model", description: "打开模型、推理强度与选项浮层", routing: "local" },
-  { id: "compact", name: "/compact", description: "压缩当前对话上下文（运行中自动入队）", routing: "provider" },
+export const defaultSlashCommands = (t: TFunction<"workbench">): readonly ComposerSlashCommand[] => [
+  { id: "clear", name: "/clear", description: t("clearDescription"), routing: "local" },
+  { id: "model", name: "/model", description: t("modelDescription"), routing: "local" },
+  { id: "compact", name: "/compact", description: t("compactDescription"), routing: "provider" },
 ];
 
 /**
@@ -96,7 +98,7 @@ export function formatFileMentionToken(filePath: string): string {
 
 export function filterSlashCommands(
   query: string,
-  commands: readonly ComposerSlashCommand[] = DEFAULT_SLASH_COMMANDS,
+  commands: readonly ComposerSlashCommand[],
 ): readonly ComposerSlashCommand[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return commands;

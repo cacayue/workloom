@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { AlertCircle, FileCode2, FolderOpen, Loader2, RefreshCw, Sparkles, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MotionMenuHighlight, MotionPopup } from "@/components/ui/motion";
@@ -35,6 +36,7 @@ export function ComposerTriggerMenu({
   onSelectSkill: (skill: ComposerSkillCandidate) => void;
   onRetryFiles?: (() => void) | undefined;
 }) {
+  const { t } = useTranslation("workbench");
   const open = trigger !== null;
   const isCommand = trigger?.kind === "command";
   const isSkillOnly = trigger?.kind === "skill";
@@ -46,10 +48,10 @@ export function ComposerTriggerMenu({
       className={popoverSurfaceClass("mb-2 p-1")}
     >
       {isCommand || isSkillOnly ? (
-        <div aria-label={isSkillOnly ? "可用 Skill" : "斜杠命令与 Skill"} className="max-h-64 space-y-1 overflow-y-auto">
+        <div aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} className="max-h-64 space-y-1 overflow-y-auto">
           {isCommand && commands.length > 0 && (
-            <section aria-label="斜杠命令">
-              <p className="px-2.5 py-1 text-[11px] text-muted">命令</p>
+            <section aria-label={t("slashCommands")}>
+              <p className="px-2.5 py-1 text-[11px] text-muted">{t("commandsHeading")}</p>
               <ul className="space-y-0.5">
                 {commands.map((command, index) => {
                   const selected = activeIndex === index;
@@ -71,7 +73,7 @@ export function ComposerTriggerMenu({
                           <span className="min-w-0 truncate text-secondary">{command.description}</span>
                         </span>
                         <span className="relative z-10 shrink-0 rounded border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] text-secondary">
-                          {command.routing === "local" ? "本地" : "会话"}
+                          {command.routing === "local" ? t("commandLocal") : t("commandSession")}
                         </span>
                       </button>
                     </li>
@@ -82,7 +84,7 @@ export function ComposerTriggerMenu({
           )}
 
           {skills.length > 0 && (
-            <section aria-label="可用 Skill" className={isCommand && commands.length > 0 ? "border-t border-hairline pt-1" : undefined}>
+            <section aria-label={t("availableSkills")} className={isCommand && commands.length > 0 ? "border-t border-hairline pt-1" : undefined}>
               <p className="px-2.5 py-1 text-[11px] text-muted">Skills</p>
               <ul className="space-y-0.5">
                 {skills.map((skill, idx) => {
@@ -107,7 +109,7 @@ export function ComposerTriggerMenu({
                           <span className="min-w-0 truncate text-secondary">{skill.description}</span>
                         </span>
                         <span className="relative z-10 shrink-0 rounded border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] text-secondary">
-                          {skill.scope === "project" ? "项目" : "全局"}
+                          {skill.scope === "project" ? t("skillProject") : t("skillGlobal")}
                         </span>
                       </button>
                     </li>
@@ -119,29 +121,29 @@ export function ComposerTriggerMenu({
 
           {(!isCommand || commands.length === 0) && skills.length === 0 && (
             <p className="px-2.5 py-2 text-[12px] text-secondary">
-              {isSkillOnly ? "未找到匹配的 Skill" : "未找到匹配的命令或 Skill"}
+              {isSkillOnly ? t("noSkillMatch") : t("noCommandMatch")}
             </p>
           )}
         </div>
       ) : (
-        <div aria-label="工作区文件引用" className="max-h-56 space-y-0.5 overflow-y-auto">
+        <div aria-label={t("workspaceFiles")} className="max-h-56 space-y-0.5 overflow-y-auto">
           {fileState.status === "unbound" && (
             <div className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
               <FolderOpen className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-              <span>绑定项目或 Worktree 后可使用 @ 引用工作区文件</span>
+              <span>{t("bindForFiles")}</span>
             </div>
           )}
 
           {fileState.status === "loading" && (
             <output className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
               <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-              <span>正在检索 {projectName ?? "工作区"} 文件…</span>
+              <span>{projectName ? t("searchProjectFiles", { project: projectName }) : t("searchWorkspaceFiles")}</span>
             </output>
           )}
 
           {fileState.status === "empty" && (
             <p className="px-2.5 py-2 text-[12px] text-secondary">
-              {trigger?.query ? `未找到匹配「${trigger.query}」的文件` : "当前工作区无可引用文件"}
+              {trigger?.query ? t("noFileMatch", { query: trigger.query }) : t("noWorkspaceFiles")}
             </p>
           )}
 
@@ -154,14 +156,14 @@ export function ComposerTriggerMenu({
               {onRetryFiles && (
                 <Button size="xs" variant="outline" onClick={onRetryFiles}>
                   <RefreshCw className="size-3" aria-hidden="true" />
-                  重试
+                  {t("retryFiles")}
                 </Button>
               )}
             </div>
           )}
 
           {fileState.status === "ready" && (
-            <ul aria-label="匹配文件列表" className="space-y-0.5">
+            <ul aria-label={t("matchingFiles")} className="space-y-0.5">
               {fileState.items.map((file, index) => {
                 const selected = activeIndex === index;
                 const segments = file.path.split("/");
