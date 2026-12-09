@@ -46,6 +46,7 @@ export interface TiptapComposerProps {
   onLongTextPaste?: (text: string) => boolean;
   historyKey?: string | undefined;
   promptHistory?: readonly string[] | undefined;
+  olderPrompts?: (() => Promise<readonly string[]>) | undefined;
 }
 
 export function TiptapComposer({
@@ -69,7 +70,7 @@ export function TiptapComposer({
   onPasteFiles,
   onLongTextPaste,
   historyKey,
-  promptHistory = [],
+  promptHistory = [], olderPrompts,
 }: TiptapComposerProps) {
   const { t } = useTranslation("workbench");
   const inputAriaLabel = t("composer");
@@ -77,7 +78,7 @@ export function TiptapComposer({
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
   const [suppressedFrom, setSuppressedFrom] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const { handleArrowHistory, notifyUserEdit, resetHistoryCursor } = useComposerPromptHistory(historyKey, promptHistory);
+  const { handleArrowHistory, notifyUserEdit, resetHistoryCursor } = useComposerPromptHistory(historyKey, promptHistory, olderPrompts);
 
   const filteredCommands = useMemo(
     () => (trigger?.kind === "command" ? filterSlashCommands(trigger.query, commands ?? defaultSlashCommands(t)) : []),
@@ -339,7 +340,7 @@ export function TiptapComposer({
       <div
         ref={shellRef}
         className={cn(
-          "rounded-composer border border-hairline bg-surface/80 shadow-composer backdrop-blur-md backdrop-saturate-[1.12] motion-interactive focus-within:border-strong",
+          "rounded-composer border border-hairline bg-elevated/80 shadow-composer backdrop-blur-xl backdrop-saturate-150 motion-interactive focus-within:border-strong",
           disabled && "opacity-70",
         )}
       >

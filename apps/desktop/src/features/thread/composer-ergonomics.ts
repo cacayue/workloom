@@ -152,11 +152,13 @@ export function extractSessionPromptHistory(
 
 export function useComposerPromptHistory(
   threadKey: string | undefined,
-  items: readonly string[],
+  recent: readonly string[],
+  olderPrompts?: () => Promise<readonly string[]>,
 ) {
   const cursorRef = useRef<number | null>(null);
   const browsingTextRef = useRef<string | null>(null);
   const savedDraftRef = useRef("");
+  const recalled = useRef<readonly string[] | null>(null);
 
   useEffect(() => {
     cursorRef.current = null;
@@ -184,17 +186,33 @@ export function useComposerPromptHistory(
       currentText: string,
       applyText: (text: string) => void,
     ): boolean => {
-      if (view.composing || items.length === 0) return false;
+      if (view.composing) return false;
+      if (cursorRef.current === null) recalled.current = null;
+      const items = recalled.current ?? recent;
       const { selection } = view.state;
       if (!selection.empty) return false;
       const activeCursor = cursorRef.current;
 
+      const fromOlder = (nextIndex: number) => {
+        if (!olderPrompts || recalled.current) return false;
+        const state = view.state;
+        void olderPrompts().then(history => {
+          if (view.isDestroyed || !view.hasFocus() || view.state !== state || cursorRef.current !== activeCursor) return;
+          const text = history[history.length - nextIndex - 1];
+          if (text === undefined) return;
+          recalled.current = history;
+          cursorRef.current = nextIndex;
+          browsingTextRef.current = text;
+          applyText(text);
+        });
+        return true;
+      };
       if (activeCursor === null) {
         if (direction === "down" || currentText.length > 0) return false;
         savedDraftRef.current = "";
         const nextIndex = 0;
         const target = items[items.length - 1 - nextIndex];
-        if (target === undefined) return false;
+        if (target === undefined) return fromOlder(nextIndex);
         cursorRef.current = nextIndex;
         browsingTextRef.current = target;
         applyText(target);
@@ -210,9 +228,8 @@ export function useComposerPromptHistory(
 
       if (direction === "up") {
         const nextIndex = activeCursor + 1;
-        if (nextIndex >= items.length) return false;
         const target = items[items.length - 1 - nextIndex];
-        if (target === undefined) return false;
+        if (target === undefined) return fromOlder(nextIndex);
         cursorRef.current = nextIndex;
         browsingTextRef.current = target;
         applyText(target);
@@ -234,7 +251,7 @@ export function useComposerPromptHistory(
       applyText(target);
       return true;
     },
-    [items],
+    [recent, olderPrompts],
   );
 
   return { handleArrowHistory, notifyUserEdit, resetHistoryCursor };

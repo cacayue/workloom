@@ -1,0 +1,203 @@
+import { Collapsible } from "@base-ui/react/collapsible";
+import { Popover } from "@base-ui/react/popover";
+import { ChevronDown, ChevronRight, Ellipsis, GitBranch, Info, RotateCcw } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { CopyText } from "./code-block";
+import { StatusDot } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { cn } from "@/lib/cn";
+
+const USER_COLLAPSE_THRESHOLD_PX = 216;
+
+export function CollapsibleUserBubble({
+  children, attachments, reveal,
+}: { children: ReactNode; attachments?: ReactNode; reveal?: boolean }) {
+  const { t } = useTranslation("workbench");
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const measure = () => setOverflowing(el.scrollHeight > USER_COLLAPSE_THRESHOLD_PX);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const clipped = overflowing && !expanded && !reveal;
+
+  return (
+    <div className="ml-auto flex w-fit max-w-[82%] flex-col items-end gap-1.5">
+      {attachments}
+      <div className="w-full min-w-0 rounded-xl bg-subtle px-3.5 py-2.5 text-primary">
+        <div className={clipped ? "max-h-44 overflow-hidden" : ""}>
+          <div ref={contentRef} className="flow-root break-words [&_p]:whitespace-pre-wrap">{children}</div>
+        </div>
+      </div>
+      {overflowing && (
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(prev => !prev)}
+          className="text-muted hover:text-primary"
+        >
+          {t(expanded ? "collapsePrompt" : "expandPrompt")}
+          <ChevronDown
+            className={cn("size-3 motion-chevron", expanded && "rotate-180")}
+            aria-hidden="true"
+          />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function RevealFold({ reveal = false, initial = false, onToggle, children }: {
+  reveal?: boolean; initial?: boolean; onToggle?: ((open: boolean) => void) | undefined; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(initial);
+  return <Collapsible.Root open={open || reveal} onOpenChange={value => { setOpen(value); onToggle?.(value); }}>{children}</Collapsible.Root>;
+}
+
+export function TurnProcessFold({ running, count, duration, children, onOpenChange, reveal }: {
+  onOpenChange?: (open: boolean) => void; reveal?: boolean; running: boolean; count: number; duration?: string | null; children: ReactNode;
+}) {
+  const { t } = useTranslation("workbench");
+  if (!count) return null;
+  return (
+    <RevealFold key={String(running)} initial={running} reveal={!!reveal} onToggle={onOpenChange}>
+      <div className="border-b border-hairline/70 pb-2">
+        <Collapsible.Trigger className="group inline-flex min-h-6 items-center gap-1.5 rounded-sm text-xs text-secondary transition-colors hover:text-primary">
+          <StatusDot tone={running ? "sage" : "muted"} pulse={running} />
+          <span className="tabular-nums">
+            {t(running ? "turnWorking" : "turnWorked")}{duration && ` · ${duration}`} · {t("processSteps", { count })}
+          </span>
+          <ChevronRight
+            className="size-3.5 text-muted motion-chevron group-data-[panel-open]:rotate-90"
+            aria-hidden="true"
+          />
+        </Collapsible.Trigger>
+        <CollapsiblePanel className="mt-2 space-y-1.5 border-l border-hairline pl-3 text-xs text-secondary">
+          {children}
+        </CollapsiblePanel>
+      </div>
+    </RevealFold>
+  );
+}
+
+export function AssistantTurnFooter({
+  markdown, timestamp, model, duration, details, onRetry, onFork, forkReason, branchCount = 0,
+}: {
+  markdown: string; timestamp: string; model?: string | undefined; duration?: string | null;
+  details: ReactNode; onRetry?: (() => void) | undefined; onFork?: (() => void) | undefined;
+  forkReason?: string | undefined; branchCount?: number;
+}) {
+  const { t } = useTranslation("workbench");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  return (
+    <div className="space-y-2 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <div className="flex items-center gap-0.5">
+          <CopyText text={markdown} label={t("streamCopyMessage")} />
+          <Button
+            size="iconSm"
+            variant="ghost"
+            aria-label={t("retryTurn")}
+            title={t(onRetry ? "retryTurn" : "retryTurnUnavailable")}
+            disabled={!onRetry}
+            onClick={onRetry}
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+          </Button>
+          <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+            <Popover.Trigger
+              render={
+                <Button size="iconSm" variant="ghost" aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
+              }
+            >
+              <Ellipsis className="size-3.5" aria-hidden="true" />
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
+                <Popover.Popup className={popoverSurfaceClass("w-52 p-1.5 text-xs")}>
+                  <div className="px-2 py-1.5 font-mono-code text-[11px] text-muted tabular-nums">
+                    {timestamp}
+                  </div>
+                  <div className="my-1 h-px bg-hairline" />
+                  <button
+                    type="button"
+                    disabled={!onRetry}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRetry?.();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
+                  >
+                    <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
+                    <span>{t("retryTurn")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!onFork}
+                    title={!onFork ? forkReason : undefined}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onFork?.();
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <GitBranch className="size-3.5 text-secondary" aria-hidden="true" />
+                      <span>{t("forkTurn")}</span>
+                    </span>
+                    <ChevronRight className="size-3 text-muted" aria-hidden="true" />
+                  </button>
+                  {!onFork && (
+                    <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setDetailsOpen(prev => !prev);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
+                  >
+                    <Info className="size-3.5 text-secondary" aria-hidden="true" />
+                    <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
+                  </button>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
+          {branchCount > 0 && (
+            <span className="ml-1 inline-flex items-center gap-1 rounded-full border border-hairline bg-subtle px-2 py-0.5 text-[11px] text-secondary tabular-nums">
+              <GitBranch className="size-3" aria-hidden="true" />
+              {t("branchCount", { count: branchCount })}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2 font-mono-code text-[11px] text-muted tabular-nums">
+          <span>{model}</span>
+          {model && duration && <span aria-hidden="true">·</span>}
+          <span>{duration}</span>
+        </div>
+      </div>
+
+      {detailsOpen && (
+        <div className="space-y-1 rounded-lg border border-hairline bg-subtle/60 px-3 py-2 font-mono-code text-[11px]/5 text-secondary">
+          {details}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -181,6 +181,7 @@ export interface WorkspaceBinding {
 }
 
 export interface WorkspaceStore {
+  readonly recordFork: (sourceId: string, runId: string, turnNumber: number, childId: string, providerThreadId: string, context: FirstExecutionContext, at: string) => ThreadSummary;
   readonly listProjects: () => Project[];
   readonly getProject: (id: ProjectId) => Project;
   readonly renameProject: (id: ProjectId, name: string) => Project;

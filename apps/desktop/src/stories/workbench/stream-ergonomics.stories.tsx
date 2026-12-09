@@ -5,13 +5,14 @@ import { ArrowUp, CheckCircle2, FileDiff, Layers, Paperclip } from "lucide-react
 import { threadLiveStreamEventSchema } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
 import { CardFrame } from "@/features/thread/card-frame";
-import { CodeBlock, MessageOutput } from "@/features/thread/code-block";
+import { CodeBlock, CopyText } from "@/features/thread/code-block";
 import { InlineFileChip } from "@/features/thread/inline-file-chip";
 import { aggregateChanges } from "@/features/thread/aggregate-changes";
 import { MarkdownTable } from "@/features/thread/markdown-table";
 import { HighlightedCode, MermaidCodeBlock, StaticHtmlCodeBlock } from "@/features/thread/rich-code-previews";
 import { TurnChangedFilesCard } from "@/features/thread/turn-changed-files-card";
-import { ReturnToBottom, TurnProgressRail } from "@/features/thread/turn-progress-rail";
+import { ReturnToBottom } from "@/features/thread/draft-hero-layout";
+import { ProgressiveOutlineRail } from "@/features/thread/progressive-outline-rail";
 import { RuntimeRequestCard } from "@/features/thread/runtime-request-card";
 import { approval, question, row } from "./story-data";
 import { storyTransport } from "./story-transport";
@@ -175,7 +176,6 @@ function Page({
   const [offBottom, setOffBottom] = useState(incoming);
   const [arrived, setArrived] = useState(false);
   const [unread, setUnread] = useState(incoming);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [codeExpanded, setCodeExpanded] = useState(false);
   const [selected, setSelected] = useState("");
   const [dockVisible, setDockVisible] = useState(dockMode !== "none");
@@ -209,16 +209,14 @@ function Page({
       </header>
 
       <div className="relative flex min-h-0 flex-1">
-        <aside className="pt-5 pl-1">
-          <TurnProgressRail
-            turns={turns}
-            active={active}
+          <ProgressiveOutlineRail
+            turns={turns.map((turn, i) => ({ ...turn, index: i + 1, promptSummary: turn.summary, answerSnippet: turn.body, status: "completed" }))}
+            sideGutter={narrow ? 0 : 120} activeRunId={active}
             onSelect={id => {
               setActive(id);
               viewport.current?.querySelector(`#${id}`)?.scrollIntoView({ block: "start" });
             }}
           />
-        </aside>
 
         <div
           ref={viewport}
@@ -284,17 +282,13 @@ function Page({
                 return (
                   <article id={runId} key={runId} className="space-y-4 border-b border-hairline px-4 py-5 sm:px-6">
                     <p className="ml-auto w-fit rounded-xl bg-subtle px-4 py-2 text-sm">{summary}</p>
-                    <MessageOutput
-                      markdown={markdown}
-                      expanded={!!expanded[runId]}
-                      onExpandedChange={v => setExpanded({ ...expanded, [runId]: v })}
-                      preview={excerpt}
-                    >
+                    <div className="space-y-2">
                       {excerpt}
                       <div className="space-y-1 text-xs text-secondary">
                         <Markdown skipHtml>{note}</Markdown>
                       </div>
-                    </MessageOutput>
+                      <CopyText text={markdown} label="复制 Markdown 原文" />
+                    </div>
 
                     {first && (
                       <TurnChangedFilesCard

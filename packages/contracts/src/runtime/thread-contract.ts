@@ -66,12 +66,21 @@ export type ThreadBinding = DeepReadonly<z.infer<typeof threadBindingBodySchema>
 export type LaunchThreadBody = DeepReadonly<z.infer<typeof launchThreadBodySchema>>;
 export type LaunchThreadResult = DeepReadonly<z.infer<typeof launchResult>>;
 const snapshotInput = z.object({ params, query: z.object({
+  includeInputs: z.literal("false").exactOptional(),
+  details: z.literal("true").exactOptional(),
+  runsLimit: limit,
+  runsOffset: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   includeHistory: z.enum(["true", "false"]).exactOptional(),
 }) });
 const changesInput = z.object({ params, query: z.object({
   afterSeq: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   limit,
 }) });
+const forkInput = z.object({ params: params.extend({ runId: nonBlank }), body: z.object({ targetThreadId: z.uuid() }) });
+const forkResult = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created"), thread: threadSummarySchema }),
+  z.object({ kind: z.literal("blocked"), reason: z.enum(["unsupported", "no_terminal_turn"]) }),
+]);
 const sendInput = z.object({ params, body: sendCommandBodySchema });
 
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
@@ -120,6 +129,7 @@ const conflictProcedure = oc.errors(conflictErrors).route({ inputStructure: "det
 
 export const threadsContract: {
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
+  readonly forkFromRun: ThreadProcedure<z.infer<typeof forkInput>, DeepReadonly<z.infer<typeof forkResult>>, ConflictErrors>;
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
@@ -136,6 +146,7 @@ export const threadsContract: {
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
 } = {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
+  forkFromRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/fork" }).input(forkInput).output(forkResult),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),

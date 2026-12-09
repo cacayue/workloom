@@ -42,11 +42,16 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
         limit: Number(query.limit ?? 100),
         ...(query.afterUpdatedAt && query.afterId && { after: { updatedAt: query.afterUpdatedAt, threadId: query.afterId } }),
       })),
+      forkFromRun: threads.forkFromRun.handler(({ input: { params, body } }) => runtimeResponse(() => host.forkFromRun(params.threadId, params.runId, body.targetThreadId))),
       launch: threads.launch.handler(({ input: { body } }) =>
         runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }))),
       snapshot: threads.snapshot.handler(async ({ input: { params, query }, context }) => {
-        const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal);
+        const snapshot = await host.threadRead.snapshot(params.threadId, query.includeHistory === "true", context.signal, query.runsLimit ? { limit: Number(query.runsLimit), details: query.details === "true", ...(query.runsOffset !== undefined && { offset: Number(query.runsOffset) }) } : undefined);
         if (!snapshot) throw notFound();
+        if (query.includeInputs === "false") {
+          const { inputs: _inputs, ...metadata } = snapshot;
+          return metadata;
+        }
         return snapshot;
       }),
       changes: threads.changes.handler(({ input: { params, query } }) => host.threadRead.changes({ threadId: params.threadId, afterSeq: Number(query.afterSeq ?? 0), limit: Number(query.limit ?? 100) })),

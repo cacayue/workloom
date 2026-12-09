@@ -9,6 +9,7 @@ import type {
 } from "@workloom/contracts";
 import { ChildProcessSpawner } from "effect/process";
 import {
+  ProviderSessionError,
   type ProviderOpenSessionInput,
   type ProviderSessionRuntime,
   type ProviderEnsureThreadInput,
@@ -65,7 +66,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsInterrupt: true,
   supportsSteer: true,
   supportsRollback: false,
-  supportsFork: false,
+  supportsFork: true,
   supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
@@ -230,6 +231,13 @@ const makeSessionRuntime = (options: {
       providerSessionId: options.providerSessionId,
       ensureThread,
       resumeThread,
+      forkThread: ({ providerThreadId, keepThroughTurnId }) => options.client.request("thread/fork", {
+        threadId: providerThreadId, ...(keepThroughTurnId !== undefined && { lastTurnId: keepThroughTurnId }), cwd: options.openInput.policy.cwd,
+        approvalPolicy: options.policy.approvalPolicy, sandbox: options.policy.sandbox, model: activeSelection.model,
+      }).pipe(Effect.mapError(toProviderSessionError), Effect.flatMap(({ thread }) =>
+        thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
+          ? Effect.succeed(thread.id)
+          : Effect.fail(new ProviderSessionError({ code: "codex.fork_boundary", message: "Fork did not confirm the requested last turn" })))),
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
       steerTurn: (input) => turnItems(input).pipe(Effect.flatMap(items => options.client.request("turn/steer", {

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 
 export interface DraftHeroLayoutProps {
@@ -28,6 +30,7 @@ export function DraftHeroLayout({
   onStarterPrompt,
 }: DraftHeroLayoutProps) {
   const { t } = useTranslation("workbench");
+  const layoutRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const prevRef = useRef<{ active: boolean; top: number } | null>(null);
 
@@ -46,14 +49,18 @@ export function DraftHeroLayout({
       viewport.addEventListener("scroll", measure);
       return () => { observer.disconnect(); viewport.removeEventListener("scroll", measure); };
     }
-    if (!prev?.active) return;
-    const deltaY = prev.top - nextTop;
-    if (Math.abs(deltaY) < 2) return;
-    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    el.animate?.(
-      [{ transform: `translate3d(0, ${deltaY}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
-      { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-    );
+    const layout = layoutRef.current;
+    if (!layout) return;
+    const measure = () => layout.style.setProperty("--composer-inset", `${el.offsetHeight + 24}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const deltaY = prev?.active ? prev.top - nextTop : 0;
+    if (Math.abs(deltaY) >= 2 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.animate?.([{ transform: `translate3d(0, ${deltaY}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+        { duration: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    }
+    return () => observer.disconnect();
   }, [active]);
   const starterPrompts = projectName
     ? [
@@ -68,7 +75,7 @@ export function DraftHeroLayout({
       ];
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={layoutRef} className="relative flex min-h-0 flex-1 flex-col">
       <div className={active && banners ? "shrink-0 px-4 pt-4 sm:px-6" : "hidden"}>
         <div className="mx-auto max-w-[760px] space-y-2">{active ? banners : null}</div>
       </div>
@@ -137,4 +144,12 @@ export function DraftHeroLayout({
       </div>
     </div>
   );
+}
+
+
+export function ReturnToBottom({ unread, onReturn }: { unread: boolean; onReturn: () => void }) {
+  const { t } = useTranslation("workbench");
+  return <Button className="rounded-full border border-hairline bg-surface/85 px-3 shadow-popover backdrop-blur-xl hover:bg-surface" onClick={onReturn}>
+    <ChevronDown aria-hidden="true" />{unread && t("streamUnread")}{t("streamBottom")}
+  </Button>;
 }

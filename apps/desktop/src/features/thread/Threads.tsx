@@ -5,7 +5,7 @@ import type { AttachmentRef } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { useThreadStream } from "./use-thread-stream";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { THREAD_RUNTIME_MODE, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { Banner } from "@/components/ui/banner";
@@ -13,11 +13,12 @@ import { Button } from "@/components/ui/button";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, setLastRuntimeMode, rememberWorktree, updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
-import { ServerConversation } from "./conversation-stream";
+import { TranscriptReader } from "./transcript-reader";
 import { DraftHeroLayout } from "./draft-hero-layout";
 import { extractSessionPromptHistory } from "./composer-ergonomics";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard } from "./runtime-request-card";
+import { useTurnRetry } from "./use-turn-retry";
 import { composerAction } from "./composer-action";
 import { QueueTray } from "./queue-tray";
 import { UnifiedComposer } from "./composer";
@@ -25,8 +26,7 @@ import { readyModels, selectDefaultModel, toQueueTrayItems, usableSlot } from ".
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { isThreadNotFound, toThreadFailure, type ThreadFailure } from "./thread-failure";
 
-import { useReadingViewport, useTurnSummaries } from "./viewport-scroll-store";
-import { TurnProgressRail, ReturnToBottom } from "./turn-progress-rail";
+import { useOutlineGutter } from "./progressive-outline-rail";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
@@ -37,7 +37,7 @@ function withoutCommand(input: ThreadInput) {
 }
 
 export function Conversation({ lifecycleTarget, threadId: id, draftId, initialThread, active, onSnapshot, onThreadChange, onSettle, onUnsettle,
-  settling, onPromoted, projectList, providers, providersLoading, renderReconnectError }: {
+  settling, onPromoted, onForked, projectList, providers, providersLoading, renderReconnectError }: {
   lifecycleTarget: HTMLDivElement | null;
   threadId: string | undefined;
   draftId: string | undefined;
@@ -49,6 +49,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
   settling: boolean;
   projectList: UseQueryResult<readonly Project[]>;
+  onForked?: (thread: ThreadSummary) => void;
   onPromoted: (draftId: string, thread: ThreadSummary) => void;
   providers: readonly ServerProvider[];
   providersLoading: boolean;
@@ -67,9 +68,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const [requestedStop, setRequestedStop] = useState<string>();
   const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "projectId" | "worktreeId">>();
-  const scroll = useRef<HTMLDivElement>(null);
-  const { reading, record, select, toBottom } = useReadingViewport(scroll, id, active && !!snapshot, snapshot, live, draft.pendingMessage?.runId);
-  const turns = useTurnSummaries(snapshot);
+  const { paneRef, sideGutter } = useOutlineGutter();
   const currentTarget = id ?? draftId;
   const setFailure = (failure: ThreadFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
@@ -100,16 +99,18 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
     || prepareFailed
   );
   const slotUnknown = !!binding?.projectId && (!project || !!binding.worktreeId && !slotsRead.isSuccess);
-  const worktreeIssue = slotInvalid ? t("worktreeUnavailable") : slotUnknown && slotsRead.isError
+  const worktreeIssue = slotInvalid ? t(localDraft ? "worktreeUnavailable" : "boundWorktreeUnavailable") : slotUnknown && slotsRead.isError
     ? t("worktreeVerifyFailed") : "";
 
+  const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
+  const inherited = origin?.markerKind === "branchOrigin" ? origin : undefined;
   const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.selection
-    ?? lastRun?.firstContext?.selection ?? selectDefaultModel(providers);
+    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? selectDefaultModel(providers);
   const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
-  const mode = localDraft?.pending ? localDraft.pending.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : rememberedMode;
+  const mode = localDraft?.pending ? localDraft.pending.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || rememberedMode;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && normalizeModelSelection(rawSelection, currentModel);
@@ -159,14 +160,20 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   }
   function cancelEdit() { if (id && edit) { for (const ref of attachments) void releaseAttachment(ref.id).catch(error => setNotice({ id, text: String(error) })); setQueueEdit(id); } }
   const stopping = !!running && isStopping(running);
+  const sendBlocked = !!(sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
+      (!localDraft?.pending && (slotInvalid || slotUnknown || !modeAllowed || !currentModel)));
   const action = (invert: boolean, text = prompt) => composerAction({
     runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
-    blocked: !!(sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
-      (!localDraft?.pending && (slotInvalid || slotUnknown || !modeAllowed || !currentModel))),
+    blocked: sendBlocked,
     steerCompatible: steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
     pausedQueue: thread?.queueState === "paused" && queued.length > 0,
     interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
   }, invert);
+
+  const retryTurn = useTurnRetry(selection, mode, {
+    blocked: !!(sendBlocked || runState || cooldown || edit || queued.length || draft.commandId),
+    setBusy: busy => setPending(busy ? "send" : undefined), setFailure, refresh,
+  });
 
   async function mutate(inputId?: string, change?: QueueAction) {
     if (!id || pending) return;
@@ -307,7 +314,13 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
   const motionSuppressed = usePanelNavigationSuppression(navigationKey);
-  const promptHistory = extractSessionPromptHistory(snapshot);
+  const promptHistory = useMemo(() => extractSessionPromptHistory(snapshot), [snapshot]);
+  const olderPrompts = id && snapshot?.runsOffset ? async () => {
+    try {
+      return await client.fetchQuery({ queryKey: ["prompt-recall", id, snapshot.throughSeq], staleTime: Infinity,
+        queryFn: async ({ signal }) => extractSessionPromptHistory(await threads.snapshot(id, signal, false)) });
+    } catch { setNotice({ id, text: t("retryHistory") }); return []; }
+  } : undefined;
   const banners = (error || projectsFailed) ? (
     <>
       {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
@@ -317,7 +330,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
 
   if (missing) return <div className="p-4"><Banner role="alert" tone="amber">{tErr("codeThreadNotFound")}</Banner></div>;
   return (
-    <article data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
+    <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               onClick={() => void changeLifecycle()}>
@@ -340,23 +353,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
         onSelectProject={projectId => void selectProject(projectId)}
         onStarterPrompt={text => { setPrompt(text); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }}
         conversation={
-          <>
-            {turns.length >= 2 && <div className="max-h-full shrink-0 overflow-y-auto"><TurnProgressRail turns={turns} active={reading.activeRunId ?? reading.anchorRunId ?? ""} onSelect={select} /></div>}
-            <div ref={scroll} onScroll={record} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-5 sm:px-6">
-              <div className="mx-auto flex min-h-full max-w-[760px] flex-col space-y-5 pb-44 text-[13.5px]/[22px] [overflow-wrap:anywhere]">
-                {banners}
-                <ServerConversation providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
-              </div>
-            </div>
-          </>
+          <TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={banners} onForked={onForked}
+            onQuote={text => setPrompt([prompt, text.split("\n").map(line => "> " + line).join("\n") + "\n\n"].filter(Boolean).join("\n\n"))}
+            onRetry={retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
         }
         composerLead={
           <>
-            {id && !reading.pinnedToBottom && (
-              <div className="pointer-events-none mb-2 flex justify-center">
-                <div className="pointer-events-auto"><ReturnToBottom unread={reading.hasUnreadBelow} onReturn={toBottom} /></div>
-              </div>
-            )}
             {requests.length > 0 && <div className="mb-2 max-h-[35dvh] space-y-2 overflow-y-auto">
               {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
             </div>}
@@ -364,12 +366,12 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           </>
         }
         composer={
-          <UnifiedComposer key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+          <UnifiedComposer showContext={!!localDraft} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
             prompt={prompt} onPrompt={setPrompt}
-            historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory}
+            historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}
               onResumeQueue={!activeRun && !isSettled ? () => void mutate() : undefined}
