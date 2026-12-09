@@ -77,8 +77,9 @@ function checkImports(p: string, root: string, dir: string, inTests: boolean) {
     }
     if (dir === 'packages/contracts' && !inTests && p.endsWith('.ts') &&
         ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
-        ['transform', 'default', 'readonly', 'optional'].includes(node.expression.name.text)) {
-      fail(p, 'C12', `禁止 .${node.expression.name.text}()；可选键改用 .exactOptional()，移除线协议变换、默认值或运行期冻结`, 'protocol-contract-boundaries')
+        (['transform', 'preprocess', 'default', 'readonly', 'optional'].includes(node.expression.name.text) ||
+          (ts.isPropertyAccessExpression(node.expression.expression) && node.expression.expression.name.text === 'coerce'))) {
+      fail(p, 'C12', `禁止 .${node.expression.name.text}()；可选键改用 .exactOptional()，保留原始 wire 类型；转换与默认值只在 transport 解码`, 'protocol-contract-boundaries')
     }
     const spec = importSpecifier(node)
     if (spec && ts.isStringLiteralLike(spec)) {

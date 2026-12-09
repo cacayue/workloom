@@ -39,6 +39,7 @@ export type RuntimeErrorCode = typeof RUNTIME_ERROR_CODES[keyof typeof RUNTIME_E
 export const errorInfoSchema = z.object({
   // A stable, namespaced code when the failure has a known classification.
   code: z.string().exactOptional(),
+  params: z.record(z.string(), z.union([z.string(), z.number()])).exactOptional(),
   message: z.string(),
 });
 

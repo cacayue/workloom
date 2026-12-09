@@ -5,7 +5,9 @@ import { ORPCError } from "@orpc/server";
 import { Effect, Layer } from "effect";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
-import { errorEnvelope, notFound, runtimeResponse } from "./error-mapper.ts";
+import { errorEnvelope, mapHttpError, runtimeResponse } from "./error-mapper.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
 import { guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
 import { serveAttachment } from "./attachments.ts";
@@ -39,9 +41,8 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
             const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
-              const cursor = Number(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? 0);
-              if (!Number.isSafeInteger(cursor) || cursor < 0) throw new ORPCError("BAD_REQUEST");
-              if (id && !db.$client.prepare("SELECT 1 FROM threads WHERE id=?").get(id)) throw notFound();
+              const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
+              if (id && !db.$client.prepare("SELECT 1 FROM threads WHERE id=?").get(id)) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
@@ -86,7 +87,7 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
             if (!result.matched) throw new ORPCError("NOT_FOUND");
           } catch (cause) {
             if (res.headersSent || res.destroyed) { res.destroy(); return; }
-            const error = cause instanceof ORPCError ? cause : new ORPCError("INTERNAL_SERVER_ERROR");
+            const error = mapHttpError(cause);
             res.writeHead(error.status, { "content-type": "application/json" });
             res.end(JSON.stringify(errorEnvelope(error)));
           }
