@@ -226,7 +226,7 @@
               "symbol": "prepareEntry"
             },
             {
-              "path": "apps/server/src/runtime/session-manager.ts",
+              "path": "apps/server/src/runtime/session-entry.ts",
               "symbol": "openEntry"
             }
           ],
@@ -251,7 +251,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/session-manager.ts",
+              "path": "apps/server/src/runtime/session-entry.ts",
               "symbol": "resumeThread"
             }
           ],
@@ -357,7 +357,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/session-manager.ts",
+              "path": "apps/server/src/runtime/session-entry.ts",
               "symbol": "openEntry"
             }
           ],
@@ -442,8 +442,8 @@
               "symbol": "send"
             },
             {
-              "path": "apps/server/src/runtime/send-eligibility.ts",
-              "symbol": "evaluateThreadSendBlock"
+              "path": "apps/server/src/persistence/runtime/thread-read-store.ts",
+              "symbol": "readActiveRun"
             }
           ],
           "docRefs": [

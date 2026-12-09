@@ -208,7 +208,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/providers/provider-host.ts",
+              "path": "apps/server/src/runtime/scratch-directory.ts",
               "symbol": "resolveScratchDirectory"
             }
           ],

@@ -187,11 +187,11 @@
           "codeRefs": [
             {
               "path": "apps/desktop/src/features/thread/Threads.tsx",
-              "symbol": "settleBlock"
+              "symbol": "settleBlocked"
             },
             {
-              "path": "apps/server/src/runtime/send-eligibility.ts",
-              "symbol": "evaluateThreadSendBlock"
+              "path": "apps/server/src/persistence/runtime/thread-read-store.ts",
+              "symbol": "readActiveRun"
             }
           ],
           "docRefs": [
@@ -216,7 +216,7 @@
           "codeRefs": [
             {
               "path": "apps/server/src/persistence/runtime/workspace-store.ts",
-              "symbol": "readThreadSendBlock"
+              "symbol": "readActiveRun"
             }
           ],
           "docRefs": [
@@ -240,8 +240,8 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/send-eligibility.ts",
-              "symbol": "evaluateThreadSendBlock"
+              "path": "apps/server/src/persistence/runtime/thread-read-store.ts",
+              "symbol": "readActiveRun"
             },
             {
               "path": "apps/server/src/persistence/runtime/workspace-store.ts",
