@@ -1,5 +1,6 @@
 import { ListTree, PanelLeftClose } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -24,6 +25,19 @@ function topPercentOf(index: number, count: number): number {
   return (index / (count - 1)) * 100;
 }
 
+export function useOutlineGutter() {
+  const [sideGutter, setSideGutter] = useState(0);
+  const paneRef = useCallback((pane: HTMLElement | null) => {
+    if (!pane) return;
+    const measure = () => setSideGutter((pane.clientWidth - 760) / 2);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, []);
+  return { paneRef, sideGutter };
+}
+
 export function ProgressiveOutlineRail({
   turns,
   activeRunId,
@@ -39,46 +53,43 @@ export function ProgressiveOutlineRail({
   readonly initialHoverIndex?: number | null;
   readonly onSelect: (runId: string) => void;
 }) {
+  const { t } = useTranslation("workbench");
   const [hoverIndex, setHoverIndex] = useState<number | null>(initialHoverIndex);
-  const [manualOverride, setManualOverride] = useState<"bar" | "blog" | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [pointerPercent, setPointerPercent] = useState<number | null>(null);
 
   if (turns.length < 2) return null;
 
   const autoMode: "hidden" | "bar" | "blog" =
     sideGutter >= 216 ? "blog" : sideGutter >= 48 ? "bar" : "hidden";
 
-  const mode: "hidden" | "bar" | "blog" =
-    autoMode === "hidden" && forceMode !== "blog" && forceMode !== "bar"
-      ? "hidden"
-      : forceMode && forceMode !== "auto"
-        ? forceMode
-        : manualOverride ?? autoMode;
+  const mode = forceMode && forceMode !== "auto" ? forceMode : autoMode === "blog" && collapsed ? "bar" : autoMode;
 
   if (mode === "hidden") return null;
 
   if (mode === "blog") {
     return (
       <aside
-        aria-label="对话目录"
+        aria-label={t("streamTurns")}
         className="pointer-events-auto absolute top-6 left-4 z-20 flex max-h-[calc(100%-3rem)] w-48 flex-col"
       >
         <div className="mb-1.5 flex items-center justify-between px-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
             <ListTree className="size-3.5" aria-hidden="true" />
-            <span>目录</span>
+            <span>{t("turnOutline")}</span>
             <span className="font-mono-code tabular-nums">({turns.length})</span>
           </span>
           <Button
             size="iconSm"
             variant="ghost"
-            aria-label="收起为极简横杠"
-            title="收起为横杠"
-            onClick={() => setManualOverride("bar")}
+            aria-label={t("collapseOutline")}
+            title={t("collapseOutline")}
+            onClick={() => setCollapsed(true)}
           >
             <PanelLeftClose className="size-3.5" aria-hidden="true" />
           </Button>
         </div>
-        <nav aria-label="对话轮次目录" className="space-y-0.5 overflow-y-auto pr-1">
+        <nav aria-label={t("streamTurns")} className="space-y-0.5 overflow-y-auto pr-1">
           {turns.map(turn => {
             const isActive = turn.runId === activeRunId;
             return (
@@ -118,22 +129,20 @@ export function ProgressiveOutlineRail({
   const railHeightPx = Math.min(260, Math.max(28, (turns.length - 1) * 12));
 
   function updateFromPointer(event: MouseEvent<HTMLButtonElement>) {
-    const idx = resolveIndexFromPointer(
-      turns.length,
-      event.currentTarget.getBoundingClientRect(),
-      event.clientY,
-    );
-    setHoverIndex(idx);
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoverIndex(resolveIndexFromPointer(turns.length, rect, event.clientY));
+    setPointerPercent(100 * Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)));
   }
 
   return (
     <div className="pointer-events-auto absolute top-1/2 left-4 z-20 -translate-y-1/2 select-none">
+      {autoMode === "blog" && collapsed && <Button size="iconSm" title={t("turnOutline")} aria-label={t("turnOutline")} onClick={() => setCollapsed(false)}><ListTree /></Button>}
       <div className="relative w-8" style={{ height: railHeightPx }}>
         <button
           type="button"
-          aria-label={activeItem ? `跳至第 ${activeItem.index} 轮：${activeItem.promptSummary}` : "对话进度横杠导航"}
+          aria-label={activeItem ? t("jumpToTurn", { index: activeItem.index, prompt: activeItem.promptSummary }) : t("streamTurns")}
           onMouseMove={updateFromPointer}
-          onMouseLeave={() => setHoverIndex(null)}
+          onMouseLeave={() => { setHoverIndex(null); setPointerPercent(null); }}
           onMouseDown={event => event.preventDefault()}
           onFocus={() => setHoverIndex(prev => prev ?? (currentIdx >= 0 ? currentIdx : 0))}
           onBlur={() => setHoverIndex(null)}
@@ -148,6 +157,7 @@ export function ProgressiveOutlineRail({
             event.currentTarget.blur();
           }}
           onKeyDown={event => {
+            setPointerPercent(null);
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setHoverIndex(prev => Math.min(turns.length - 1, (prev ?? currentIdx) + 1));
@@ -197,7 +207,7 @@ export function ProgressiveOutlineRail({
           {activeItem && resolvedHover !== null && (
             <span
               className="pointer-events-none absolute left-8 w-72 -translate-y-1/2"
-              style={{ top: `${topPercentOf(resolvedHover, turns.length)}%` }}
+              style={{ top: `${pointerPercent ?? topPercentOf(resolvedHover, turns.length)}%` }}
             >
               <span
                 className={popoverSurfaceClass(
@@ -207,7 +217,7 @@ export function ProgressiveOutlineRail({
                 <span className="block truncate text-xs font-medium text-primary">
                   {activeItem.promptSummary}
                 </span>
-                <span className="mt-1 line-clamp-3 block text-xs/5 text-secondary">
+                <span className="mt-1 line-clamp-3 text-xs/5 text-secondary">
                   {activeItem.answerSnippet}
                 </span>
               </span>

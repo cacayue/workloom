@@ -2,11 +2,11 @@ import { createContext, useContext } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { cn } from "@/lib/cn";
+import { CollapsibleUserBubble } from "./assistant-turn-footer";
 import { previewAttachment } from "./attachment-client";
 import { MessageAttachments } from "./message-attachments";
 import { SafeMarkdownImage } from "./safe-markdown-image";
-import { CodeBlock, MessageOutput } from "./code-block";
+import { CodeBlock } from "./code-block";
 import { MermaidDiagram } from "./mermaid-diagram";
 import { StaticHtmlCodeBlock } from "./rich-code-previews";
 import { FenceCode } from "./fence-code";
@@ -51,14 +51,12 @@ function MessageBody(props: BodyProps) {
 
 export type DisplayMessage = Pick<ThreadHistoryMessage, "messageId" | "role" | "text"> & { streaming?: boolean; instance: string; attachments?: readonly AttachmentRef[]; threadId?: string };
 
-export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = [], expansion?: { expanded: Record<string, boolean>; change: (key: string, value: boolean) => void }, modelName?: string) {
-  const key = JSON.stringify([threadId, instance, messageId]);
+export function renderMessage({ messageId, instance, role, text, attachments, streaming = false, threadId = "" }: DisplayMessage, files: readonly string[] = [], modelName?: string) {
+  const key = `${instance}:${messageId}`;
   const body = <MessageBody streaming={streaming} text={text} threadId={threadId} files={files} />;
-  const lines = text.split("\n", 25);
-  const preview = text.length > 2400 || lines.length > 24 ? <p data-i18n-preserve className="whitespace-pre-wrap">{lines.slice(0, 6).join("\n").slice(0, 480)}…</p> : undefined;
-  return <div key={`${instance}:${messageId}`} className={cn("motion-enter", role === "user" ? "ml-auto w-fit max-w-[80%] rounded-xl bg-subtle px-3 py-2" : "space-y-1.5")}>
-    {role === "assistant" && modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
-    {role === "assistant" && expansion ? <MessageOutput markdown={text} preview={preview} expanded={!!expansion.expanded[key]} onExpandedChange={value => expansion.change(key, value)}>{body}</MessageOutput> : body}
-    {role === "user" && !!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}
+  if (role === "user") return <CollapsibleUserBubble key={key} attachments={!!attachments?.length && <MessageAttachments items={attachments.map(previewAttachment)} />}>{body}</CollapsibleUserBubble>;
+  return <div key={key} className="motion-enter min-w-0 space-y-1.5">
+    {modelName && <p className="font-mono-code text-[11px] text-secondary">{modelName}</p>}
+    {body}
   </div>;
 }

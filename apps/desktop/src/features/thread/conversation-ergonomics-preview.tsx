@@ -1,5 +1,5 @@
-import { ArrowUp, ChevronDown, GitBranch, Paperclip } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Brain, ChevronDown, Eye, FilePenLine, GitBranch, Image, Info, Paperclip, Terminal } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,43 @@ import {
   AssistantTurnFooter,
   CollapsibleUserBubble,
   TurnProcessFold,
-  type PreviewTurn,
 } from "./assistant-turn-footer";
-import { ProgressiveOutlineRail } from "./progressive-outline-rail";
+import { ProgressiveOutlineRail, useOutlineGutter } from "./progressive-outline-rail";
 
-export type { PreviewTurn } from "./assistant-turn-footer";
+interface PreviewProcessStep {
+  readonly id: string;
+  readonly kind: "narration" | "thinking" | "read" | "edit" | "command";
+  readonly summary: string;
+  readonly detail?: string;
+}
+
+interface PreviewUserImage {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface PreviewTurn {
+  readonly runId: string;
+  readonly index: number;
+  readonly timeDivider?: string;
+  readonly timestampLabel: string;
+  readonly userText: string;
+  readonly userImages?: readonly PreviewUserImage[];
+  readonly status: "completed" | "running";
+  readonly durationLabel: string;
+  readonly modelLabel: string;
+  readonly runMeta: {
+    readonly instanceId: string;
+    readonly branch: string;
+    readonly checkoutRoot: string;
+  };
+  readonly processSteps: readonly PreviewProcessStep[];
+  readonly assistantMarkdown: string;
+  readonly answerSnippet: string;
+  readonly forkSupported?: boolean;
+  readonly forkDisabledReason?: string;
+  readonly branchCount?: number;
+}
 
 export interface ConversationErgonomicsPreviewProps {
   readonly projectName: string;
@@ -29,7 +61,14 @@ export interface ConversationErgonomicsPreviewProps {
   readonly onRetryTurn?: (runId: string) => void;
 }
 
-const CONTENT_MAX_WIDTH = 760;
+const stepIcons = {
+  narration: Info,
+  thinking: Brain,
+  read: Eye,
+  edit: FilePenLine,
+  command: Terminal,
+} as const;
+
 
 export function ConversationErgonomicsPreview({
   projectName,
@@ -42,28 +81,14 @@ export function ConversationErgonomicsPreview({
   onForkTurn,
   onRetryTurn,
 }: ConversationErgonomicsPreviewProps) {
-  const paneRef = useRef<HTMLDivElement>(null);
+  const { paneRef, sideGutter } = useOutlineGutter();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [sideGutter, setSideGutter] = useState(120);
   const [activeRunId, setActiveRunId] = useState(initialActiveRunId ?? turns.at(-1)?.runId ?? "");
   const [atBottom, setAtBottom] = useState(false);
   const [branchCounts, setBranchCounts] = useState<Record<string, number>>(() =>
     Object.fromEntries(turns.map(t => [t.runId, t.branchCount ?? 0])),
   );
   const [feedback, setFeedback] = useState("");
-
-  useLayoutEffect(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    const measure = () => {
-      const width = el.getBoundingClientRect().width;
-      setSideGutter(Math.max(0, Math.floor((width - CONTENT_MAX_WIDTH) / 2)));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const outlineItems = useMemo(
     () =>
@@ -170,18 +195,49 @@ export function ConversationErgonomicsPreview({
                   </div>
                 )}
 
-                <CollapsibleUserBubble text={turn.userText} images={turn.userImages} />
-                <TurnProcessFold turn={turn} />
+                <CollapsibleUserBubble attachments={turn.userImages?.length ? (<div className="flex flex-wrap justify-end gap-2">
+                  {turn.userImages.map(img => (
+                    <div
+                      key={img.id}
+                      className="flex h-20 w-28 flex-col items-center justify-center gap-1 rounded-xl border border-hairline bg-subtle/80 px-2 text-center"
+                    >
+                      <Image className="size-5 text-secondary" aria-hidden="true" />
+                      <span className="max-w-full truncate font-mono-code text-[10px] text-muted">
+                        {img.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>) : null}><p className="whitespace-pre-wrap">{turn.userText}</p></CollapsibleUserBubble>
+                <TurnProcessFold running={turn.status === "running"} count={turn.processSteps.length} duration={turn.durationLabel}>
+                  {turn.processSteps.map(step => {
+                    const Icon = stepIcons[step.kind];
+                    return (
+                      <div key={step.id} className="space-y-1">
+                        <div className="flex items-start gap-2">
+                          <Icon className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden="true" />
+                          <span className="min-w-0 break-words">{step.summary}</span>
+                        </div>
+                        {step.detail && (
+                          <pre className="ml-5 overflow-x-auto rounded-md bg-subtle px-2.5 py-1.5 font-mono-code text-[11px] text-secondary">
+                            {step.detail}
+                          </pre>
+                        )}
+                      </div>
+                    );
+                  })}
+                </TurnProcessFold>
 
                 <div className="space-y-2.5 text-[13.5px]/[23px] text-primary [overflow-wrap:anywhere] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3 [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em] [&_h3]:pt-1 [&_h3]:text-[15px] [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-hairline [&_pre]:bg-subtle [&_pre]:p-3 [&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_td]:border [&_td]:border-hairline [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-hairline [&_th]:bg-subtle [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:pl-5">
                   <Markdown remarkPlugins={[remarkGfm]}>{turn.assistantMarkdown}</Markdown>
                 </div>
 
                 <AssistantTurnFooter
-                  turn={turn}
+                  markdown={turn.assistantMarkdown} timestamp={turn.timestampLabel} model={turn.modelLabel} duration={turn.durationLabel}
+                  details={<><p>Run {turn.runId} · {turn.timestampLabel}</p><p>{turn.runMeta.instanceId} · {turn.modelLabel} · {turn.runMeta.branch}</p><p>{turn.runMeta.checkoutRoot}</p></>}
+                  forkReason={turn.forkDisabledReason}
                   branchCount={branchCounts[turn.runId] ?? 0}
-                  onFork={() => handleFork(turn.runId)}
-                  onRetry={() => handleRetry(turn.runId)}
+                  onFork={turn.status !== "running" && turn.forkSupported !== false ? () => handleFork(turn.runId) : undefined}
+                  onRetry={turn.status !== "running" ? () => handleRetry(turn.runId) : undefined}
                 />
               </section>
             ))}

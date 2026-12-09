@@ -10,7 +10,7 @@ export type PreviewAttachment = { name: string } & (
   | { kind: "file"; source: "pasted-text"; text?: string; src?: string; sizeBytes: number }
 );
 
-export function AttachmentPreview({ item }: { item: PreviewAttachment }) {
+export function AttachmentPreview({ item, thumbnail = false }: { item: PreviewAttachment; thumbnail?: boolean }) {
   const { t } = useTranslation("workbench");
   const [loaded, setLoaded] = useState<string>();
   const [failed, setFailed] = useState(false);
@@ -34,9 +34,9 @@ export function AttachmentPreview({ item }: { item: PreviewAttachment }) {
         setFailed(false);
         try { const response = await fetch(item.src); if (!response.ok) throw new Error(String(response.status)); setLoaded(await response.text()); } catch { setFailed(true); }
       }
-    }} aria-label={item.name} className="flex max-w-full items-center gap-2 overflow-hidden rounded border border-hairline bg-surface px-2 py-1 text-ui">
-      {item.kind === "image" ? <img referrerPolicy="no-referrer" alt="" src={item.src} className="size-12 rounded object-cover" onError={() => setBroken(true)} onLoad={e => setDimensions(e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight)} /> : <span aria-hidden="true">¶</span>}
-      <span className="truncate">{item.name}</span>
+    }} aria-label={item.name} title={item.name} className={thumbnail ? "overflow-hidden rounded-xl border border-hairline" : "flex max-w-full items-center gap-2 overflow-hidden rounded border border-hairline bg-surface px-2 py-1 text-ui"}>
+      {item.kind === "image" ? <img referrerPolicy="no-referrer" alt="" src={item.src} className={thumbnail ? "h-20 w-28 object-cover" : "size-12 rounded object-cover"} onError={() => setBroken(true)} onLoad={e => setDimensions(e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight)} /> : <span aria-hidden="true">¶</span>}
+      {!thumbnail && <span className="truncate">{item.name}</span>}
     </button>
     <Dialog open={open} onOpenChange={value => { setOpen(value); setCopy("attCopy"); }} size="lg" title={item.name} closeLabel={t("close", { ns: "settings" })} description={item.kind === "image" ? dimensions : item.sizeBytes.toLocaleString() + " B"}>
       {item.kind === "image" ? <img referrerPolicy="no-referrer" alt={item.name} src={item.src} className="mx-auto max-h-[70vh] object-contain" /> : <>

@@ -187,8 +187,9 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
   );
 }
 
-export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
+export function UnifiedComposer({ showContext, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
   prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory }: {
+  showContext: boolean;
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -273,7 +274,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         footerRight={<ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
         primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />}
       />
-      <ComposerContextStrip
+      {showContext && <ComposerContextStrip
         project={project}
         projects={projects}
         projectsRead={projectsRead}
@@ -290,7 +291,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         onProject={onProject}
         onSlot={onSlot}
         onMode={onMode}
-      />
+      />}
     </div>
   );
 }

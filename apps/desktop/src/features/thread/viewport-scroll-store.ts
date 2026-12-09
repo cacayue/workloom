@@ -18,21 +18,7 @@ const initial: Reading = {
   hasUnreadBelow: false,
 };
 
-const emptyExpanded: Record<string, boolean> = {};
 const useReadings = create(() => new Map<string, Reading>());
-const useExpansions = create(() => new Map<string, Record<string, boolean>>());
-
-export function useThreadExpansion(threadId: string) {
-  const expanded = useExpansions(states => states.get(threadId) ?? emptyExpanded);
-  const change = useCallback((key: string, value: boolean) => {
-    useExpansions.setState(states => {
-      const next = new Map(states);
-      next.set(threadId, { ...(states.get(threadId) ?? emptyExpanded), [key]: value });
-      return next;
-    }, true);
-  }, [threadId]);
-  return useMemo(() => ({ expanded, change }), [expanded, change]);
-}
 
 function runs(view: HTMLElement) {
   return Array.from(view.querySelectorAll<HTMLElement>("[data-run-id]"));
@@ -52,21 +38,17 @@ export function useReadingViewport(
   live: ThreadLiveSnapshot | null,
   pending: string | undefined,
 ) {
-  const history = useMemo(() => JSON.stringify(snapshot?.history), [snapshot?.history]);
-  const revision = useMemo(
-    () => ({
-      history,
-      pending,
-      runs: snapshot?.runs.length,
-      messages: live?.streamingMessages,
-      tools: live?.toolCalls,
-      reasoning: live?.reasonings,
-    }),
-    [history, pending, snapshot?.runs.length, live?.streamingMessages, live?.toolCalls, live?.reasonings],
-  );
+  const history = useMemo(() => snapshot?.history?.map(entry => {
+    if (entry.status !== "available") return entry.status;
+    const { messages, toolCalls, reasonings } = entry.value;
+    return [messages.length, messages.at(-1)?.text.length, toolCalls.length, reasonings?.length].join(":");
+  }).join("|"), [snapshot?.history]);
+  const runCount = snapshot?.runs.length;
+  const lastStatus = snapshot?.runs.at(-1)?.status;
+  const revision = useMemo(() => ({ history, runCount, lastStatus, live, pending }), [history, runCount, lastStatus, live, pending]);
   const reading = useReadings(states => (id ? states.get(id) ?? initial : initial));
   const previous = useRef<{ id: string; revision: typeof revision } | null>(null);
-  const selectedRef = useRef<{ threadId: string; runId: string; scrollTop: number } | null>(null);
+  const selectedRef = useRef<{ threadId: string; runId: string; scrollTop: number; scrolling: boolean } | null>(null);
 
   const record = useCallback(() => {
     const view = scroll.current;
@@ -83,7 +65,7 @@ export function useReadingViewport(
       const userScrolledAway = Math.abs(view.scrollTop - picked.scrollTop) > 24;
       if (targetEl && isRunVisible(view, targetEl) && !userScrolledAway) {
         activeRunId = picked.runId;
-      } else if (userScrolledAway) {
+      } else if (userScrolledAway && !picked.scrolling) {
         selectedRef.current = null;
       }
     }
@@ -127,10 +109,18 @@ export function useReadingViewport(
     const observer = new ResizeObserver(() => {
       if (useReadings.getState().get(id)?.pinnedToBottom) view.scrollTo(0, view.scrollHeight);
     });
+    const finishScroll = () => {
+      const picked = selectedRef.current;
+      if (picked?.threadId === id) {
+        picked.scrolling = false;
+        record();
+      }
+    };
+    view.addEventListener("scrollend", finishScroll);
     observer.observe(view);
     observer.observe(view.firstElementChild);
-    return () => observer.disconnect();
-  }, [id, ready, scroll]);
+    return () => { observer.disconnect(); view.removeEventListener("scrollend", finishScroll); };
+  }, [id, ready, scroll, record]);
 
   const select = useCallback((runId: string) => {
     const view = scroll.current;
@@ -140,16 +130,16 @@ export function useReadingViewport(
     const delta = anchor.getBoundingClientRect().top - view.getBoundingClientRect().top;
     const maxScroll = Math.max(0, view.scrollHeight - view.clientHeight);
     const targetTop = Math.min(maxScroll, Math.max(0, view.scrollTop + delta));
-    view.scrollTo({ top: targetTop, behavior: "instant" });
-    selectedRef.current = { threadId: id, runId, scrollTop: view.scrollTop };
-    const pinnedToBottom = view.scrollHeight - view.clientHeight - view.scrollTop < 50;
+    view.scrollTo({ top: targetTop, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    selectedRef.current = { threadId: id, runId, scrollTop: targetTop, scrolling: view.scrollTop !== targetTop };
+    const pinnedToBottom = maxScroll - targetTop < 50;
     const prev = useReadings.getState().get(id) ?? initial;
     useReadings.setState(
       states => new Map(states).set(id, {
         ...prev,
         anchorRunId: runId,
         activeRunId: runId,
-        offsetTop: anchor.getBoundingClientRect().top - view.getBoundingClientRect().top,
+        offsetTop: view.scrollTop + delta - targetTop,
         pinnedToBottom,
         hasUnreadBelow: !pinnedToBottom && prev.hasUnreadBelow,
       }),
@@ -166,16 +156,28 @@ export function useReadingViewport(
   return { reading, record, select, toBottom };
 }
 
-export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined) {
-  return useMemo(() => {
-    const prompts = new Map(snapshot?.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
-    const echoes = new Map(snapshot?.history?.flatMap(entry => entry.status === "available" ? entry.value.messages.filter(m => m.role === "user").map(m => [JSON.stringify([entry.binding.instanceId, m.providerTurnId]), m.text] as const).reverse() : []));
-    const inputIds = new Map(snapshot?.runs.map(run => [run.id, run.inputId]));
-    for (const attempt of snapshot?.attempts ?? []) {
-      const inputId = inputIds.get(attempt.runId);
-      const echo = attempt.native.kind !== "unobserved" && echoes.get(JSON.stringify([attempt.instanceId, attempt.native.turnId]));
-      if (inputId && echo && !prompts.has(inputId)) prompts.set(inputId, echo);
+export function useTurnSummaries(snapshot: ThreadSnapshotWithHistory | undefined, live: ThreadLiveSnapshot | null) {
+  const turns = useMemo(() => {
+    if (!snapshot) return [];
+    const prompts = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
+    const runsByTurn = new Map(snapshot.attempts.flatMap(a => a.native.kind === "unobserved" ? [] : [[a.instanceId + "\0" + a.native.turnId, a.runId] as const]));
+    const echoes = new Map<string, string>();
+    const answers = new Map<string, string>();
+    for (const entry of snapshot.history ?? []) {
+      if (entry.status !== "available") continue;
+      for (const message of entry.value.messages) {
+        const runId = runsByTurn.get(entry.binding.instanceId + "\0" + message.providerTurnId);
+        if (!runId) continue;
+        if (message.role === "assistant") answers.set(runId, message.text);
+        else if (!echoes.has(runId)) echoes.set(runId, message.text);
+      }
     }
-    return snapshot?.runs.map(run => ({ runId: run.id, summary: prompts.get(run.inputId)?.trim().match(/^[^。！？!?\n]+/u)?.[0]?.slice(0, 100) || run.id })) ?? [];
+    return snapshot.runs.map((run, index) => ({
+      runId: run.id, index: index + 1, status: run.status === "running" || run.status === "queued" ? "running" as const : "completed" as const,
+      promptSummary: (prompts.get(run.inputId) ?? echoes.get(run.id))?.trimStart().slice(0, 100).split(/[。！？!?\n]/u, 1)[0] || run.id,
+      answerSnippet: answers.get(run.id)?.trimStart().slice(0, 180) ?? "",
+    }));
   }, [snapshot]);
+  const latest = live?.streamingMessages.at(-1);
+  return useMemo(() => latest ? turns.map(turn => turn.runId === live?.runId ? { ...turn, answerSnippet: latest.text.trimStart().slice(0, 180) } : turn) : turns, [turns, latest, live?.runId]);
 }

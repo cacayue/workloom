@@ -1,13 +1,14 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { TFunction } from "i18next";
 import { Brain, Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
-import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CopyText } from "./code-block";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { TurnChangedFilesCard } from "./turn-changed-files-card";
 import { aggregateChanges } from "./aggregate-changes";
-import { useThreadExpansion } from "./viewport-scroll-store";
-import type { AttachmentRef } from "@workloom/contracts";
+import { AssistantTurnFooter, TurnProcessFold } from "./assistant-turn-footer";
+import type { AttachmentRef, ThreadInput } from "@workloom/contracts";
 import { timelineItemKey, type ModelSelection, type Attempt, type Run, type ServerProvider, type SessionNotice, type ThreadHistoryReasoning, type ThreadToolCall, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { StatusDot } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
@@ -58,16 +59,28 @@ const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
   return <span className="whitespace-nowrap tabular-nums">{t("runElapsed", { duration: formatDuration(seconds, t) })}</span>;
 });
 
-function RunRow({ live, run, attempts, stopping }: {
-  live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean;
-}) {
+function RunDetails({ run, attempts }: { run: Run; attempts: readonly Attempt[] }) {
   const { t, i18n } = useTranslation("workbench");
+  const context = run.firstContext;
+  const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
+  return <>
+        <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
+        {context && <p>{context.selection.instanceId} · {context.selection.model}
+          {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
+        {context?.checkout && <p>{context.checkout.root}</p>}
+        {attempts.map(attempt => <p key={attempt.id}>
+          {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
+        </p>)}
+  </>;
+}
+
+function RunRow({ live, run, attempts, stopping, hasAnswer }: {
+  live: ThreadLiveSnapshot | null; run: Run; attempts: readonly Attempt[]; stopping: boolean; hasAnswer: boolean;
+}) {
+  const { t } = useTranslation("workbench");
   const hostRestarted = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
   const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(runLabelKeys[run.status]);
   const elapsed = runElapsed(run, t);
-  const context = run.firstContext;
-  const formattedCreatedAt = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" })
-    .format(new Date(run.createdAt)), [i18n.language, run.createdAt]);
   return (
     <Collapsible.Root>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">
@@ -79,19 +92,13 @@ function RunRow({ live, run, attempts, stopping }: {
             {!elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}
           </span>
         </span>
-        <Collapsible.Trigger className="group inline-flex min-h-6 min-w-6 shrink-0 items-center gap-0.5 whitespace-nowrap text-muted hover:text-primary">{t("runDetails")}
+        {!hasAnswer && <Collapsible.Trigger className="group inline-flex min-h-6 min-w-6 shrink-0 items-center gap-0.5 whitespace-nowrap text-muted hover:text-primary">{t("runDetails")}
           <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
-        </Collapsible.Trigger>
+        </Collapsible.Trigger>}
       </div>
       {run.status === "failed" && <p data-i18n-preserve className="mt-1 whitespace-pre-wrap break-words text-xs text-danger">{run.error.message}</p>}
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline py-1 pl-3 font-mono-code text-[11px]/5 text-secondary">
-        <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
-        {context && <p>{context.selection.instanceId} · {context.selection.model}
-          {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
-        {context?.checkout && <p>{context.checkout.root}</p>}
-        {attempts.map(attempt => <p key={attempt.id}>
-          {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
-        </p>)}
+        <RunDetails run={run} attempts={attempts} />
       </CollapsiblePanel>
     </Collapsible.Root>
   );
@@ -149,7 +156,8 @@ function PendingConversationMessage({ runId, text, attachments = [] }: { runId: 
   return renderMessage({ instance: "", messageId: runId, role: "user", text, attachments });
 }
 
-export function ServerConversation({ providers, notices, live, snapshot, isStopping, pendingMessage, error }: {
+export function ServerConversation({ providers, notices, live, snapshot, isStopping, pendingMessage, error, onRetry }: {
+  onRetry?: ((input: ThreadInput) => void) | undefined;
   providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
@@ -159,12 +167,13 @@ export function ServerConversation({ providers, notices, live, snapshot, isStopp
   error: unknown;
 }) {
   const { t } = useTranslation("workbench");
-  if (snapshot) return <ConversationStream providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
+  if (snapshot) return <ConversationStream onRetry={onRetry} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} />;
   if (pendingMessage) return <PendingConversationMessage {...pendingMessage} />;
   return !error && <output className="block my-auto text-center text-secondary">{t("loading")}</output>;
 }
 
-function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage }: {
+function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onRetry }: {
+  onRetry?: ((input: ThreadInput) => void) | undefined;
   providers: readonly ServerProvider[];
   live: ThreadLiveSnapshot | null;
   notices: readonly SessionNotice[];
@@ -172,8 +181,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
   isStopping: (run: Run) => boolean;
   pendingMessage: { runId: string; text: string; attachments?: readonly AttachmentRef[] } | undefined;
 }) {
-  const { t } = useTranslation("workbench");
-  const expansion = useThreadExpansion(snapshot.thread.id);
+  const { t, i18n } = useTranslation("workbench");
   const { runs, attempts, history } = snapshot;
   const userInputs = new Map(snapshot.inputs?.filter(input => input.sourceKind === "user").map(input => [input.id, input.prompt]));
   const multiple = new Set(runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
@@ -235,7 +243,9 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
         {t("historyUnavailable", { instance: entry.binding.instanceId, message: entry.message })}
       </Banner>
     ))}
-    {withoutRun.map(m => renderMessage(m, [], expansion))}
+    {withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}>{renderMessage(m)}
+      {m.role === "assistant" && <CopyText text={m.text} label={t("streamCopyMessage")} />}
+    </Fragment>)}
     {runs.map((run, index) => {
       const previousSelection = runs.slice(0, index).findLast(item => item.firstContext !== undefined)?.firstContext?.selection;
       const current = live?.runId === run.id ? live : null;
@@ -263,7 +273,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       const order = new Map<string, number>();
       for (const entry of [...(snapshot.timelineByRun?.[run.id] ?? []), ...(current?.timelineOrder ?? [])])
         order.set(timelineItemKey(entry), entry.seq);
-      const rows: { id: string; process: boolean; node: ReactNode }[] = [];
+      const rows: { id: string; process: boolean; message?: DisplayMessage; node: ReactNode }[] = [];
       for (const item of reasoningsByRun.get(run.id)?.values() ?? []) rows.push({
         id: "reasoning:" + item.reasoningId, process: true, node: <Collapsible.Root key={item.reasoningId}>
           <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -275,25 +285,34 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
         </Collapsible.Root>
       });
       for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline calls={[call]} /> });
-      for (const message of messages.slice(split)) rows.push({ id: message.role + "_message:" + message.messageId, process: false, node: renderMessage(message, paths, expansion, multiple && run.firstContext ? recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model : undefined) });
+      const model = run.firstContext && (recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model);
+      for (const message of messages.slice(split)) rows.push({
+        id: message.role + "_message:" + message.messageId, message,
+        process: message.role === "assistant" && !/(?:^|\n)\s*(?:`{3,}|~{3,})(?:mermaid|html|htm)\b/i.test(message.text),
+        node: renderMessage(message, paths, multiple ? model : undefined),
+      });
       rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
-      const content: ReactNode[] = [];
-      for (let i = 0; i < rows.length;) {
-        const first = rows[i++]!;
-        if (!first.process) { content.push(first.node); continue; }
-        const group = [first];
-        while (rows[i]?.process) group.push(rows[i++]!);
-        if (group.length === 1) { content.push(<Fragment key={first.id}>{first.node}</Fragment>); continue; }
-        const active = !("finishedAt" in run);
-        content.push(<Collapsible.Root key={first.id + active} defaultOpen={active}>
-          <Collapsible.Trigger className="group min-h-6 min-w-6 flex items-center gap-1.5 text-xs text-secondary hover:text-primary">
-            {t("processSteps", { count: group.length })} <ChevronRight className="size-3 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
-          </Collapsible.Trigger>
-          <CollapsiblePanel className="mt-2 space-y-2 border-l border-hairline pl-3">
-            {group.map(row => <Fragment key={row.id}>{row.node}</Fragment>)}
-          </CollapsiblePanel>
-        </Collapsible.Root>);
-      }
+      const answer = rows.findLast(row => row.message?.role === "assistant");
+      const process = rows.filter(row => row !== answer && row.process);
+      const duration = runElapsed(run, t);
+      const input = snapshot.inputs?.find(input => input.id === run.inputId && input.sourceKind === "user");
+      const attemptGroup = attemptsByRun.get(run.id) ?? [];
+      const content = rows.flatMap(row => {
+        if (row === process[0]) return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration}>
+          {process.map(step => <Fragment key={step.id}>{step.node}</Fragment>)}
+        </TurnProcessFold>];
+        if (row !== answer && row.process) return [];
+        return [<Fragment key={row.id}>{row.node}
+          {row === answer && row.message && <AssistantTurnFooter markdown={row.message.text} model={model} duration={duration}
+            timestamp={new Date("finishedAt" in run ? run.finishedAt : run.createdAt).toLocaleString(i18n.language)}
+            details={<RunDetails run={run} attempts={attemptGroup} />}
+            onRetry={input && onRetry && "finishedAt" in run ? () => onRetry(input) : undefined} />}
+        </Fragment>];
+      });
+      const previous = runs[index - 1];
+      const created = new Date(run.createdAt);
+      const previousTime = previous && new Date(previous.createdAt);
+      const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
       // Provider history can arrive after the Host confirms a steer. Match each echo only once.
       const userEchoes = messages.filter(message => message.role === "user").slice(1).map(message => message.text);
       const confirmedSteers = snapshot.inputs?.filter(input => {
@@ -303,7 +322,8 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
         userEchoes.splice(echo, 1);
         return false;
       });
-      return <section key={run.id} data-run-id={run.id} className="space-y-5">
+      return <section key={run.id} data-run-id={run.id} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
+        {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{created.toLocaleString(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></div>}
         <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
         {sourceRunId !== undefined && <Collapsible.Root>
           <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -315,9 +335,9 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
             {continuationPrompt && <p className="whitespace-pre-wrap break-words">{t("restartSystemPrompt")} <span data-i18n-preserve>{continuationPrompt}</span></p>}
           </CollapsiblePanel>
         </Collapsible.Root>}
-        {messages.slice(0, split).map(m => renderMessage(m, paths, expansion))}
+        {messages.slice(0, split).map(m => renderMessage(m, paths))}
         {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <PendingConversationMessage runId={run.id} text={sentText} attachments={snapshot.inputs?.find(i => i.id === run.inputId)?.attachments ?? pendingMessage?.attachments} />}
-        <RunRow live={current} run={run} attempts={attemptsByRun.get(run.id) ?? []} stopping={isStopping(run)} />
+        {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={isStopping(run)} />}
         {content}
         {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
         <TurnChangedFilesCard {...aggregateChanges(run.id, entries)} />

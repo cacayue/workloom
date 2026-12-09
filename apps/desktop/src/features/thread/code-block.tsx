@@ -38,13 +38,3 @@ export function CodeBlock({ source, language, viewToggle, children, expanded, on
     {long && <Button size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
   </div>}>{typeof children === "function" ? children(visible) : children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{visible}</code></pre>}</CardFrame>;
 }
-
-export function MessageOutput({ markdown, preview, children, expanded, onExpandedChange }: {
-  markdown: string; preview?: ReactNode; children: ReactNode; expanded: boolean; onExpandedChange: (value: boolean) => void;
-}) {
-  const { t } = useTranslation("workbench");
-  return <div className="min-w-0 space-y-2">{preview && !expanded ? preview : children}
-    <div className="flex items-center gap-2"><CopyText text={markdown} label={t("streamCopyMessage")} />
-      {preview && <Button size="xs" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>{t(expanded ? "streamLess" : "streamMore")}</Button>}</div>
-  </div>;
-}
