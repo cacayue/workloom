@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { filesQuery } from "./api";
-import { ComposerContextStrip } from "./composer-context-strip";
+import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl } from "./composer-control";
 import { formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
@@ -187,9 +187,8 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
   );
 }
 
-export function UnifiedComposer({ showContext, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, onProject, onSlot, providers, providersLoading, selection, onSelection,
+export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, selection, onSelection,
   prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
-  showContext: boolean;
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -198,6 +197,7 @@ export function UnifiedComposer({ showContext, attachments, changeAttachments, t
   project: Project | undefined;
   slots: readonly WorktreeSlotView[];
   slotsLoading: boolean;
+  branchControl?: ComposerContextStripProps["branchControl"];
   onProject: (projectId: string | null) => void;
   onSlot: (worktreeId: string | null) => void;
   providers: readonly ServerProvider[];
@@ -275,12 +275,13 @@ export function UnifiedComposer({ showContext, attachments, changeAttachments, t
         footerRight={<ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
         primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />}
       />
-      {showContext && <ComposerContextStrip
+      <ComposerContextStrip
         project={project}
         projects={projects}
         projectsRead={projectsRead}
         selectedProjectId={thread?.projectId}
         slots={slots}
+        branchControl={branchControl}
         slotsLoading={slotsLoading}
         selectedSlotId={thread?.worktreeId}
         contextDisabled={contextDisabled}
@@ -292,7 +293,7 @@ export function UnifiedComposer({ showContext, attachments, changeAttachments, t
         onProject={onProject}
         onSlot={onSlot}
         onMode={onMode}
-      />}
+      />
     </div>
   );
 }

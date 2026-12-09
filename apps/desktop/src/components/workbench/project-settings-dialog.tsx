@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, ToggleField } from "@/components/ui/form-field";
-import type { CleanWorktreeRequest, ProjectGitState } from "@/features/thread/workspace-branch-types";
+import type { CleanWorktreeRequest, ProjectGitState } from "@workloom/contracts";
 import { ProjectBadge } from "./project-badge";
 import { ProjectWorktreesSection } from "./project-worktrees-section";
 

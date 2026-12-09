@@ -10,12 +10,13 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerControl } from "./composer-control";
 import { slotLabel, usableSlot } from "./composer-options";
-import type { BranchItem, ProjectGitState } from "./workspace-branch-types";
+import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
 const popupStyle = popoverSurfaceClass("w-[min(328px,calc(100vw-24px))] overflow-hidden p-0");
 
 export interface ComposerBranchControlProps {
   readonly project: Project;
+  readonly bindOnly?: boolean | undefined;
   readonly projectGit: ProjectGitState;
   readonly slots: readonly WorktreeSlotView[];
   readonly selectedSlotId: string | null | undefined;
@@ -46,6 +47,7 @@ export function ComposerBranchControl({
   isolateInWorktree,
   isolateBaseBranch,
   locked = false,
+  bindOnly = false,
   disabled = false,
   branches,
   loading = false,
@@ -92,7 +94,7 @@ export function ComposerBranchControl({
   const freeBranches = branches.filter(item => !item.occupiedSlotId && (!needle || item.name.toLowerCase().includes(needle)));
   const allBaseBranches = branches.filter(item => !needle || item.name.toLowerCase().includes(needle));
   const exactExists = branches.some(item => item.name.toLowerCase() === needle);
-  const canCreate = !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
+  const canCreate = !bindOnly && !isolateInWorktree && !chosenSlot && validBranchName(query) && !exactExists && !!onCreateBranch;
   const dirtyInMain = !isolateInWorktree && !chosenSlot && !!projectGit.dirty;
 
   const triggerText = isolateInWorktree
@@ -144,6 +146,7 @@ export function ComposerBranchControl({
               </Button>
               <Button
                 size="xs"
+                disabled={bindOnly || !branches.length}
                 aria-pressed={isolateInWorktree}
                 className="justify-center aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-popover"
                 onClick={() => onSetIsolate(true, baseBranch)}
@@ -294,7 +297,7 @@ export function ComposerBranchControl({
                             <Button
                               key={item.name}
                               size="sm"
-                              disabled={!active && dirtyInMain}
+                              disabled={item.name !== projectGit.branch && (bindOnly || !!projectGit.dirty)}
                               aria-pressed={active}
                               className="h-auto w-full justify-between gap-2 px-2 py-1.5 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
                               onClick={() => {

@@ -24,6 +24,10 @@ export function createRouter(host: typeof RuntimeHost.Service, registry: typeof 
       refresh: providers.refresh.handler(async ({ context }) => ({ providers: await Effect.runPromise(registry.refreshAll, { signal: context.signal }) })),
     },
     projects: {
+      removeWorktree: projects.removeWorktree.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.removeWorktree(params.projectId, params.worktreeId, body))),
+      checkoutBranch: projects.checkoutBranch.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.checkoutBranch(params.projectId, body))),
+      listBranches: projects.listBranches.handler(({ input: { params } }) => runtimeResponse(() => host.projects.listBranches(params.projectId))),
+      gitOverview: projects.gitOverview.handler(({ input: { params } }) => runtimeResponse(() => host.projects.gitOverview(params.projectId))),
       searchFiles: projects.searchFiles.handler(({ input: { params, query } }) => runtimeResponse(() => host.projects.searchFiles(params.projectId, query))),
       list: projects.list.handler(() => host.projects.list()),
       register: projects.register.handler(({ input: { body } }) => runtimeResponse(() => host.projects.register(body))),

@@ -9,6 +9,8 @@ import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 export interface DraftSession {
   id: string;
   reservedThreadId: string;
+  isolateInWorktree: boolean;
+  isolateBaseBranch: string | null;
   binding: ThreadBinding;
   attachments?: AttachmentRef[];
   prompt: string;
@@ -60,6 +62,8 @@ export const useDraftStore = create<DraftState>()(persist(
       }
       // Reload cannot know whether an in-flight request committed. Keep the frozen payload.
       for (const draft of Object.values(state?.drafts ?? {})) {
+        draft.isolateInWorktree ??= false;
+        draft.isolateBaseBranch ??= null;
         if (draft.phase === "promoting") draft.phase = "editing";
       }
     },
@@ -107,17 +111,21 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   const id = reusable?.id ?? crypto.randomUUID();
   const removed = replaced && replaced.id !== id && reusableDraft(replaced) ? replaced.id : undefined;
   if (!reusable || removed) {
-    const draft: DraftSession = reusable ?? { id, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+    const draft: DraftSession = reusable ?? { id, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
     setState({ drafts: { ...(removed ? removeDraft(drafts, removed) : drafts), [id]: draft } });
   }
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "attachments" | "prompt" | "binding" | "selection">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "attachments" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
+  if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
+    draft.isolateInWorktree = false;
+    draft.isolateBaseBranch = null;
+  }
   delete draft.error;
   delete draft.failure;
   const removed = reusableDraft(draft) ? Object.values(drafts).filter(other =>
@@ -153,7 +161,8 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
   const pending = draft.pending ?? {
     commandId: crypto.randomUUID(),
     threadId: draft.reservedThreadId,
-    binding: draft.binding,
+    binding: draft.isolateInWorktree && draft.binding.projectId && draft.isolateBaseBranch
+      ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
     prompt: draft.prompt,
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },

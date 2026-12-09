@@ -61,5 +61,5 @@ export {
 } from "./workspace/filesystem-contract.ts";
 export * from "./workspace/project-settings.ts";
 export type * from "./workspace/project.ts";
-export { projectsContract } from "./workspace/projects-contract.ts";
+export { projectsContract, type ProjectGitState, type BranchItem, type CleanWorktreeRequest } from "./workspace/projects-contract.ts";
 export type * from "./workspace/worktree-slot.ts";

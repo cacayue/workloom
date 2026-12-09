@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import type { Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
-import { Check, ChevronDown, Folder, GitBranch, Shield } from "lucide-react";
+import { Check, ChevronDown, Folder, Shield } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,7 @@ import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
 import { ComposerBranchControl } from "./composer-branch-control";
 import { ComposerControl } from "./composer-control";
-import { slotLabel, usableSlot } from "./composer-options";
-import type { BranchItem, ProjectGitState } from "./workspace-branch-types";
+import type { BranchItem, ProjectGitState } from "@workloom/contracts";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
 const itemStyle =
@@ -25,6 +24,7 @@ const permissionCopy = {
 } as const;
 
 interface MinimalBranchControl {
+  readonly bindOnly?: boolean | undefined;
   readonly projectGit: ProjectGitState;
   readonly branches: readonly BranchItem[];
   readonly isolateInWorktree: boolean;
@@ -64,11 +64,9 @@ export function ComposerContextStrip({
   projectsRead,
   selectedProjectId,
   slots,
-  slotsLoading,
   selectedSlotId,
   contextDisabled,
   sending,
-  describedBy,
   mode,
   supported,
   allowed,
@@ -81,20 +79,6 @@ export function ComposerContextStrip({
   const [policyOpen, setPolicyOpen] = useState(false);
 
   const chosen = slots.find(slot => slot.id === selectedSlotId);
-  const slotDisplay = chosen
-    ? slotLabel(chosen, t)
-    : selectedSlotId
-      ? t(slotsLoading ? "checkingWorktree" : "reselectWorktree")
-      : t("mainDirectory");
-  const slotStatusTag =
-    chosen && project
-      ? chosen.readonly
-        ? t("slotReadonly")
-        : !usableSlot(chosen, project)
-          ? t("slotInvalid")
-          : undefined
-      : undefined;
-
   const projectLocked = !!branchControl?.locked && !!project;
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
@@ -150,6 +134,7 @@ export function ComposerContextStrip({
 
         {useUnifiedGitControl ? (
           <ComposerBranchControl
+            bindOnly={branchControl.bindOnly}
             project={project}
             projectGit={branchControl.projectGit}
             slots={slots}
@@ -167,71 +152,6 @@ export function ComposerContextStrip({
             onCreateBranch={branchControl.onCreateBranch}
             onRetry={branchControl.onRetry}
           />
-        ) : project ? (
-          <Menu.Root>
-            <Menu.Trigger
-              aria-label={t("workingDirectory")}
-              aria-describedby={describedBy}
-              disabled={contextDisabled || project.status !== "active" || projectLocked}
-              render={<ComposerControl size="xs" className="max-w-[240px]" />}
-            >
-              <GitBranch className="shrink-0" aria-hidden="true" />
-              <span data-i18n-preserve={chosen ? true : undefined} className={cn("truncate", chosen && "font-mono-code")}>
-                {slotDisplay}
-              </span>
-              {slotStatusTag && <span className="shrink-0 text-[11px] text-amber">· {slotStatusTag}</span>}
-              {!projectLocked && <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />}
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="top" align="start" sideOffset={5} className="z-20">
-                <Menu.Popup aria-label={t("workingDirectory")} className={cn(popupStyle, "w-[min(340px,calc(100vw-24px))] p-1")}>
-                  <Menu.RadioGroup value={selectedSlotId ?? ""} onValueChange={value => onSlot(value || null)}>
-                    <Menu.RadioItem closeOnClick className={cn(itemStyle, "items-start py-1.5")} value="">
-                      <span className="min-w-0">
-                        <span className="block truncate text-primary">{t("mainDirectory")}</span>
-                        <span data-i18n-preserve className="block truncate font-mono-code text-[11px] text-muted">
-                          {project.workspaceRoot}
-                        </span>
-                      </span>
-                      {!selectedSlotId && <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />}
-                    </Menu.RadioItem>
-                    {selectedSlotId && !chosen && (
-                      <Menu.RadioItem className={cn(itemStyle, "data-disabled:opacity-50")} value={selectedSlotId} disabled>
-                        <span className="truncate">{t(slotsLoading ? "checkingWorktree" : "reselectWorktree")}</span>
-                      </Menu.RadioItem>
-                    )}
-                    {slots.map(slot => {
-                      const usable = usableSlot(slot, project);
-                      return (
-                        <Menu.RadioItem
-                          key={slot.id}
-                          value={slot.id}
-                          closeOnClick
-                          disabled={!usable}
-                          className={cn(itemStyle, "items-start py-1.5 data-disabled:opacity-50")}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span data-i18n-preserve className="truncate font-mono-code text-primary">{slotLabel(slot, t)}</span>
-                              {slot.readonly && <span className="shrink-0 text-[11px] text-secondary">· {t("slotReadonly")}</span>}
-                              {!usable && <span className="shrink-0 text-[11px] text-amber">· {t("slotInvalid")}</span>}
-                            </span>
-                            <span data-i18n-preserve className="block truncate font-mono-code text-[11px] text-muted">
-                              {slot.id} · {slot.checkoutPath}
-                            </span>
-                          </span>
-                          {selectedSlotId === slot.id && <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />}
-                        </Menu.RadioItem>
-                      );
-                    })}
-                  </Menu.RadioGroup>
-                  <p className="mt-1 border-t border-hairline px-2.5 py-1.5 text-[11px] text-muted">
-                    {t(slotsLoading ? "worktreesLoading" : "worktreeManagementHint")}
-                  </p>
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
         ) : null}
       </div>
 

@@ -50,10 +50,10 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   if (!backup) {
     sessionStorage.setItem(backupKey, JSON.stringify(storage));
     useDraftStore.setState({ ...useDraftStore.getInitialState(), drafts: options.pendingClaim ? {
-      claim: { id: "claim", binding: row, reservedThreadId: row.id, phase: "editing", prompt: row.title,
+      claim: { id: "claim", binding: row, reservedThreadId: row.id, isolateInWorktree: false, isolateBaseBranch: null, phase: "editing", prompt: row.title,
         pending: { commandId: "launch-refund", threadId: row.id, binding: { projectId: project.id, worktreeId: slot.id }, prompt: row.title } },
     } : scene === "sidebar" ? {
-      note: { id: "note", binding: row, reservedThreadId: "reserved", phase: "editing", prompt: "整理下一轮验收清单" },
+      note: { id: "note", binding: row, reservedThreadId: "reserved", isolateInWorktree: false, isolateBaseBranch: null, phase: "editing", prompt: "整理下一轮验收清单" },
     } : {}, threadInputs: options.queuedRun ? {
       refund: { prompt: "", acceptedRun: busy.runId, pendingMessage: { runId: busy.runId, text: "Already accepted" } },
     } : scene === "failure" ? { refund: { prompt: "重新核对退款上限" } } : {} });
@@ -160,6 +160,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
         { providers: options.providers ?? [{ ...provider, supportsSteer: true, status: scene === "degraded" ? "warning" : "ready" }] });
     if (method === "GET" && path === "/api/projects") return json(projectsContract.list["~orpc"].outputSchema, [project]);
+    if (method === "GET" && path === `/api/projects/${project.id}/git-overview`) return json(projectsContract.gitOverview["~orpc"].outputSchema, { isGit: false, branch: null, head: null, dirty: false });
     if (method === "GET" && path === `/api/projects/${project.id}/worktree-slots`) return json(projectsContract.listWorktreeSlots["~orpc"].outputSchema, [slot]);
     if (method === "GET" && path === "/api/threads") return json(threadsContract.list["~orpc"].outputSchema, rows);
     if (method === "GET" && path.endsWith("/changes")) return json(threadsContract.changes["~orpc"].outputSchema, { resyncRequired: Number(new URLSearchParams(search).get("afterSeq")) < throughSeq, events: [], nextAfterSeq: throughSeq });

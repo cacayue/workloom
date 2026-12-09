@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ComposerContextStrip } from "@/features/thread/composer-context-strip";
 import { TiptapComposer } from "@/features/thread/tiptap-composer";
-import type { BranchItem, CleanWorktreeRequest, ProjectGitState } from "@/features/thread/workspace-branch-types";
+import type { BranchItem, CleanWorktreeRequest, ProjectGitState } from "@workloom/contracts";
 import { project as sampleProject, row as sampleThread, slot as sampleSlot } from "@/stories/workbench/story-data";
 import { ProjectSettingsDialog } from "./project-settings-dialog";
 import { ProjectSidebar } from "./project-sidebar";
@@ -135,8 +135,8 @@ function MinimalWorkspaceScene({ scene = "draft" }: { scene?: Scene }) {
   const [dirtySlots] = useState(() => new Set(["wt-nav-251"]));
   const [projectGit, setProjectGit] = useState<ProjectGitState>(() =>
     scene === "nonGit"
-      ? { isGit: false, branch: null }
-      : { isGit: true, branch: "milestone/m1.5", dirty: false },
+      ? { isGit: false, head: null, dirty: false, branch: null }
+      : { isGit: true, head: null, branch: "milestone/m1.5", dirty: false },
   );
   const [threads, setThreads] = useState<SidebarThread[]>(() => buildThreads(initialSlots, "milestone/m1.5"));
   const [activeThreadId, setActiveThreadId] = useState<string | null>(scene === "activeReadonly" ? "t-wt-2" : null);
@@ -162,13 +162,13 @@ function MinimalWorkspaceScene({ scene = "draft" }: { scene?: Scene }) {
   const branches: BranchItem[] = !projectGit.isGit
     ? []
     : [
-        ...(projectGit.branch ? [{ name: projectGit.branch, isCurrent: !activeSlot }] : []),
+        ...(projectGit.branch ? [{ name: projectGit.branch, occupiedSlotId: null, isCurrent: !activeSlot }] : []),
         ...slots
           .filter(slot => !!slot.git?.branch)
-          .map(slot => ({ name: slot.git!.branch!, occupiedSlotId: slot.id })),
+          .map(slot => ({ name: slot.git!.branch!, isCurrent: false, occupiedSlotId: slot.id })),
         ...extraBranches
           .filter(name => name !== projectGit.branch && !slots.some(slot => slot.git?.branch === name))
-          .map(name => ({ name })),
+          .map(name => ({ name, isCurrent: false, occupiedSlotId: null })),
       ];
 
   const busySlots = new Set(
@@ -299,7 +299,7 @@ function MinimalWorkspaceScene({ scene = "draft" }: { scene?: Scene }) {
               setSelectedProjectId(id);
               setSelectedSlotId(null);
               setIsolate(false);
-              setProjectGit(id === "notes" ? { isGit: false, branch: null } : { isGit: true, branch: "milestone/m1.5", dirty: false });
+              setProjectGit(id === "notes" ? { isGit: false, head: null, dirty: false, branch: null } : { isGit: true, head: null, branch: "milestone/m1.5", dirty: false });
             }}
             onSlot={setSelectedSlotId}
             onMode={setPermission}

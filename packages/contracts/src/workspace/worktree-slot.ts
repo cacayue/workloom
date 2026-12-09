@@ -17,7 +17,7 @@ const gitWorktreeStateSchema = z.object({
   prunable: z.boolean(),
 });
 
-export const worktreeSlotViewSchema = worktreeSlotSchema.extend({ git: gitWorktreeStateSchema.nullable() });
+export const worktreeSlotViewSchema = worktreeSlotSchema.extend({ dirty: z.boolean().exactOptional(), git: gitWorktreeStateSchema.nullable() });
 
 export type WorktreeSlot = DeepReadonly<z.infer<typeof worktreeSlotSchema>>;
 export type GitWorktreeState = DeepReadonly<z.infer<typeof gitWorktreeStateSchema>>;

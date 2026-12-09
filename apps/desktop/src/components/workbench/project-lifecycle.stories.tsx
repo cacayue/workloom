@@ -49,6 +49,8 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
     return scene === "collapsed" ? rows.slice(rows.findIndex(row => row.state === aggregate)) : rows;
   });
   const [permission, setPermission] = useState<RuntimeMode>("auto");
+  const [mainBranch, setMainBranch] = useState("main");
+  const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(slots[0]!.id);
   const [selected, setSelected] = useState<string | null>("idle");
   const [collapsed, setCollapsed] = useState(new Set(scene === "collapsed" ? [cafe.id] : []));
@@ -146,6 +148,9 @@ function Page({ scene = "sidebar", aggregate = "attention" }: { scene?: Scene; a
           projectsRead
           selectedProjectId={cafe.id}
           slots={slots}
+          branchControl={{ projectGit: { isGit: !!cafe?.repositoryIdentity, branch: mainBranch, head: null, dirty: false },
+            branches: [{ name: mainBranch, isCurrent: true, occupiedSlotId: null }], isolateInWorktree: baseBranch !== null, isolateBaseBranch: baseBranch,
+            onSetIsolate: (value, base) => setBaseBranch(value ? base ?? mainBranch : null), onSelectBranch: setMainBranch, onCreateBranch: setMainBranch }}
           slotsLoading={false}
           selectedSlotId={selectedSlot}
           contextDisabled={false}

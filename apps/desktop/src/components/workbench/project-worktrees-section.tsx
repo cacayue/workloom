@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ToggleField } from "@/components/ui/form-field";
 import { slotLabel, usableSlot } from "@/features/thread/composer-options";
-import type { CleanWorktreeRequest, ProjectGitState } from "@/features/thread/workspace-branch-types";
+import type { CleanWorktreeRequest, ProjectGitState } from "@workloom/contracts";
 import { cn } from "@/lib/cn";
 
 export interface ProjectWorktreesSectionProps {

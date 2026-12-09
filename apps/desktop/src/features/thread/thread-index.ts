@@ -4,6 +4,7 @@ import { threadIndexStreamEventSchema, type ThreadSnapshotWithHistory, type Thre
 import { useTranslation } from "react-i18next";
 import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
+import { apiQuery } from "@/api/orpc-client";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
 type Lifecycle = "settle" | "unsettle" | "archive" | "restore";
@@ -116,13 +117,17 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
   const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
   const byProject = new Map(projectIds.map((id, i) => [id, slotReads[i]?.data]));
+  const mainIds = [...new Set(rows.flatMap(row => row.projectId && !row.worktreeId ? [row.projectId] : []))];
+  const mainReads = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })) });
+  const mainByProject = new Map(mainIds.map((id, i) => [id, mainReads[i]?.data]));
   const contexts = Object.fromEntries(rows.map((row, i) => {
     const meta = facts[i]?.data;
     const project = row.projectId ? projectsById.get(row.projectId) : undefined;
     const slots = row.projectId ? byProject.get(row.projectId) : undefined;
     const slot = slots?.find(slot => slot.id === row.worktreeId);
     return [row.id, {
-      ...meta, branch: slot?.git ? slot.git.branch : meta?.branch ?? null,
+      ...meta, branch: row.worktreeId ? (slot?.git ? slot.git.branch : meta?.branch ?? null)
+        : (project && mainByProject.get(project.id) ? mainByProject.get(project.id)!.branch : meta?.branch ?? null),
       path: row.worktreeId ? slot?.checkoutPath ?? meta?.path ?? null : project?.workspaceRoot ?? meta?.path ?? null,
       warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : facts[i]?.error?.message),
       projectName: project?.name ?? t(row.projectId ? "projectMissing" : "noProject"),

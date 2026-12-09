@@ -187,8 +187,10 @@ export interface WorkspaceStore {
   readonly renameProject: (id: ProjectId, name: string) => Project;
   readonly setProjectStatus: (id: ProjectId, status: Project["status"]) => Project;
   readonly registerProject: (input: Omit<Project, "id" | "status">) => Project;
+  readonly deleteSlot: (id: string) => void;
+  readonly requireCheckoutIdle: (projectId: ProjectId, worktreeId: string | null, path: string) => void;
   readonly listSlots: (projectId: ProjectId) => WorktreeSlot[];
-  readonly registerSlot: (input: Omit<WorktreeSlot, "id">) => WorktreeSlot;
+  readonly registerSlot: (input: Omit<WorktreeSlot, "id">, discoveredId?: string) => WorktreeSlot;
   readonly resolveBinding: (binding: ThreadBinding) => WorkspaceBinding;
   readonly readBinding: (threadId: ThreadId, purpose?: "send") => WorkspaceBinding;
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;

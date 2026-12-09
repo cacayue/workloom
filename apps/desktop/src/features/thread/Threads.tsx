@@ -4,7 +4,7 @@ import { releaseAttachment } from "./attachment-client";
 import type { AttachmentRef } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { useThreadStream } from "./use-thread-stream";
-import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { THREAD_RUNTIME_MODE, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
@@ -21,6 +21,7 @@ import { RuntimeRequestCard } from "./runtime-request-card";
 import { useTurnRetry } from "./use-turn-retry";
 import { composerAction } from "./composer-action";
 import { QueueTray } from "./queue-tray";
+import { useWorkspaceBranches } from "./use-workspace-branches";
 import { UnifiedComposer } from "./composer";
 import { readyModels, selectDefaultModel, toQueueTrayItems, usableSlot } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
@@ -86,7 +87,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
   const activeProjects = projects.filter(option => option.status === "active");
   const project = projects.find(option => option.id === binding?.projectId);
   const fallbackProject = activeProjects.find(option => option.id === lastUsedProjectId) ?? activeProjects[0];
-  const slotsRead = useQuery({ ...slotsQuery(project?.id ?? ""), enabled: active && !!project, refetchInterval: 3000 });
+  const { slots: slotsRead, branchControl } = useWorkspaceBranches(project, localDraft, active);
   const slots = slotsRead.data ?? [];
   const slot = slots.find(option => option.id === binding?.worktreeId);
   const prepareFailed = lastRun?.status === "failed" && lastRun.error.code === slotErrorCode
@@ -366,7 +367,7 @@ export function Conversation({ lifecycleTarget, threadId: id, draftId, initialTh
           </>
         }
         composer={
-          <UnifiedComposer showContext={!!localDraft} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+          <UnifiedComposer branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
