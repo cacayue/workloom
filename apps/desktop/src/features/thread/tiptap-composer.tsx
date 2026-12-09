@@ -340,7 +340,7 @@ export function TiptapComposer({
       <div
         ref={shellRef}
         className={cn(
-          "rounded-composer border border-hairline bg-elevated/80 shadow-composer backdrop-blur-xl backdrop-saturate-150 motion-interactive focus-within:border-strong",
+          "rounded-composer border border-hairline bg-elevated shadow-composer motion-interactive focus-within:border-strong",
           disabled && "opacity-70",
         )}
       >

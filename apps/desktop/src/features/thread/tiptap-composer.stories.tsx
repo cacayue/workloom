@@ -223,7 +223,7 @@ function ComposerHarness({
   if (layout !== "standalone") {
     return (
       <TooltipProvider>
-        <div className="flex h-dvh flex-col bg-surface text-primary">
+        <div className="flex h-dvh flex-col bg-canvas text-primary">
           <DraftHeroLayout
             active={layout === "hero"}
             projectName={activeProject?.name}
