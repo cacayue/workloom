@@ -115,7 +115,7 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 #### Agent 如何接入一个领域
 
 1. **先定事实源和用例。** 说明谁写、谁读、哪些事实必须保留、哪些数据可以重建。接口放在使用它的业务模块；跨领域调用服务，不导入别人的表。共享契约不导出 Drizzle 行类型。
-2. **按业务动作定事务。** Runtime 通过 `SendCommandStore.accept` 受理发送。Host 先核验主体和 Thread 访问权，可先只读查回执（命中则按载荷直接返回原回执或报冲突，跳过 checkout 与执行权限重算）；仅对新命令在事务外解析 checkout、实际模型与有效权限，再进入 `BEGIN IMMEDIATE` 短写事务（配 `busy_timeout`）再次原子判重、判忙，最后一起写回执、含首次执行上下文的 queued Run、Outbox 与轻量状态变更游标事件。稳定用户载荷取 `threadId` 与用户正文/附件，不含默认模型、重算策略与 checkout；用 `runs` 上每 Thread 至多一条活跃 Run（`queued`/`running`）的部分唯一索引守住并发（未来需要移动端排队时仅放宽该索引即可）。提交后才派发，Provider 与文件/Git I/O 均不得进入写事务。读侧拆出轻列表视图与单 Thread 详情快照，均只读、不持有执行器。详见[发送与待核对契约](02-runtime-and-providers.md#发送原生回合与待核对)。
+2. **按业务动作定事务。** Runtime 通过 `SendCommandStore.accept` 受理发送。Host 先核验主体和 Thread 访问权，可先只读查回执（命中则按载荷直接返回原回执或报冲突，跳过 checkout 与执行权限重算）；仅对新命令在事务外解析 checkout、实际模型与有效权限，再进入 `BEGIN IMMEDIATE` 短写事务（配 `busy_timeout`）再次原子判重、判忙，最后一起写回执、含首次执行上下文的 queued Run、Outbox 与轻量状态变更游标事件。稳定用户载荷取 `threadId` 与用户正文/附件，不含默认模型、重算策略与 checkout；用 `runs` 上每 Thread 至多一条活跃 Run（`queued`/`running`）的部分唯一索引守住并发（未来需要移动端排队时仅放宽该索引即可）。提交后才派发，Provider 与文件/Git I/O 均不得进入写事务。读侧拆出轻列表视图与单 Thread 详情快照，均只读、不持有执行器。详见[发送、原生回合与中断恢复](02-runtime-and-providers.md#发送原生回合与中断恢复)。
 3. **按领域维护表，按物理库初始化。** 在对应的 `src/persistence/<领域>/` 修改表定义和适配器，生成并审查 SQL；检查约束、索引以及 SQL 是否随打包产物可读。每个物理库只有一条有序迁移链，由 Host 执行；仓储不自行建表或升级。主状态库 `host-state.db` 走 `drizzle/`，派生索引库 `knowledge-index.db` 走平级独立迁移目录（含 FTS5 自定义 SQL 迁移）；数据库文件位于配置的 Host 状态目录，不放进源码目录。
 4. **按失败后果验证。** 业务判定不依赖数据库；事务用真实临时文件库验证竞争、回滚和重开。未来接入 [Knowledge](07-knowledge-memory.md#三方所有权与-sqlite-存储边界) 时以独立派生库 `knowledge-index.db` 与深模块服务落地（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）：Markdown 正文归工作区，权限过滤先于返回片段和计数；索引启动失败或损坏仅降级搜索并后台单次安全自愈，不阻断 Host 与直读，重建不触碰主库持久表与写锁。`thread_events` 仅作可裁剪同步游标流，不替代长期决定或审计表。
 
@@ -127,7 +127,13 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 
 优先接通项目已有编译器、Lint、测试与 CI，不统一接入项目的语言或构建工具。Workloom 自身先把“Web 不直接执行 Provider”“运行核心不依赖 rd-core”等边界落实到模块接口和适用的依赖检查；再以状态测试、Provider 回放和真实浏览器场景验证恢复与资源释放。规则引用、检查入口与实际证据分开记录，未建立检查不显示为已落实。
 
-当前实现（2026-12-01 核对）已包含 `apps/desktop`、`apps/server` 与 `packages/contracts`、`packages/provider-core`；根[清单](../../package.json)已接通 `dev`、`typecheck`、`build`、`check` 与 `test`（核心包采用 Vitest，Effect 代码配合 `@effect/vitest`；按 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 裁决，`apps/desktop` 将经 A1/A2 分阶段退出 Vitest 套件，当前切换实施前既有 3 份前端旧用例仍随基线运行）。项目绑定解析器尚未实现，不据本节创建未接入的空目录或占位配置。实施时重新核对路径、脚本与版本，按真实消费者提取共享包，不为目录对齐迁移已有代码。
+当前实现使用 `apps/desktop` 与 `apps/server`。跨端契约在 `packages/contracts`，执行器共享接口在 `packages/provider-core`；具体驱动留在 `apps/server/src/providers/`。等到多个宿主需要复用具体驱动时，再按真实消费者提取到目标目录 `packages/providers/`。
+
+[仓库约定检查](../../scripts/check-repo-conventions.mts)执行以下依赖限制，不覆盖完整的服务端依赖图：
+
+- C7 按包限制依赖，例如 contracts 的运行时依赖只允许 `zod` 与 `@orpc/contract`。
+- C11 禁止桌面 api 导入 features、components 或 stores；feature 不得导入其他 feature 或 workbench，components/ui 不得导入 workbench、features、api 或 stores。
+- C22 要求跨包导入走包入口；C25 禁止服务端 providers 反向导入 runtime。
 
 ## 协作编辑选型与边界
 

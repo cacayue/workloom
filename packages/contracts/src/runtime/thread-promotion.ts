@@ -1,8 +1,9 @@
+import { LOCAL_COMMAND_SCOPE } from "./send-command.ts";
 import type { LaunchThreadBody, LaunchThreadResult } from "./thread-contract.ts";
 
 export function matchesLaunchReceipt(pending: Pick<LaunchThreadBody, "commandId" | "threadId">, result: Extract<LaunchThreadResult, { kind: "accepted" }>) {
   const { receipt, thread } = result;
-  return receipt.scope === "local" && receipt.commandId === pending.commandId &&
+  return receipt.scope === LOCAL_COMMAND_SCOPE && receipt.commandId === pending.commandId &&
     receipt.threadId === pending.threadId && thread.id === pending.threadId;
 }
 

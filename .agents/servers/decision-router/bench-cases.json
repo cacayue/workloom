@@ -4,16 +4,14 @@
     "text": "用 workloom-host 处理",
     "expect": {
       "mode": "direct_bypass"
-    },
-    "track": "TRACK_B"
+    }
   },
   {
     "id": "G1-02",
     "text": "$architect 先定边界",
     "expect": {
       "mode": "direct_bypass"
-    },
-    "track": "TRACK_B"
+    }
   },
   {
     "id": "G1-03",
@@ -21,31 +19,33 @@
     "expect": {
       "mode": "direct_bypass"
     },
-    "track": "DIRECT_FIX"
+    "context": {
+      "branch": "milestone/m1.4",
+      "files": [
+        "README.md"
+      ]
+    }
   },
   {
     "id": "G1-04",
     "text": "等等，先别接着做",
     "expect": {
       "mode": "wait_what"
-    },
-    "track": "TRACK_B"
+    }
   },
   {
     "id": "G1-05",
     "text": "没听懂为什么分两层",
     "expect": {
       "mode": "wait_what"
-    },
-    "track": "TRACK_B"
+    }
   },
   {
     "id": "G1-06",
     "text": "跳太快了，请重讲一下",
     "expect": {
       "mode": "wait_what"
-    },
-    "track": "TRACK_B"
+    }
   },
   {
     "id": "G2-01",

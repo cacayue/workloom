@@ -62,6 +62,7 @@ export const serverProviderSchema = z.object({
   runtimePolicyEnforcement: z.enum(RUNTIME_POLICY_ENFORCEMENTS).exactOptional(),
   supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)).exactOptional(),
   supportsConversationRollback: optionalFlag,
+  supportsSteer: optionalFlag,
   // Application text generation is separate from running a conversation turn.
   supportsTextGeneration: optionalFlag,
   setup: z.object({
@@ -154,20 +155,7 @@ export const serverProviderSchema = z.object({
 });
 
 export type ServerProvider = DeepReadonly<z.infer<typeof serverProviderSchema>>;
-export type ServerProviderContinuation = NonNullable<ServerProvider["continuation"]>;
-export type ServerProviderSlashCommand = ServerProvider["slashCommands"][number];
-export type ServerProviderSlashCommandInput = NonNullable<ServerProviderSlashCommand["input"]>;
-export type ServerProviderSkill = ServerProvider["skills"][number];
 export type ServerProviderModel = ServerProvider["models"][number];
 export type ServerProviderWorkspaceSnapshot = NonNullable<ServerProvider["workspaceSnapshots"]>[number];
 export type ServerProviderState = ServerProvider["status"];
 export type ServerProviderAuth = ServerProvider["auth"];
-export type ServerProviderAuthStatus = ServerProviderAuth["status"];
-export type ServerProviderAvailability = NonNullable<ServerProvider["availability"]>;
-export type ServerProviderUpdateRequiredModel = NonNullable<ServerProvider["updateRequiredModels"]>[number];
-export type ServerProviderVersionAdvisory = NonNullable<ServerProvider["versionAdvisory"]>;
-export type ServerProviderVersionAdvisoryStatus = ServerProviderVersionAdvisory["status"];
-export type ServerProviderUpdateState = NonNullable<ServerProvider["updateState"]>;
-export type ServerProviderUpdateStatus = ServerProviderUpdateState["status"];
-export type ServerProviderCompatibilityAdvisory = NonNullable<ServerProvider["compatibilityAdvisory"]>;
-export type ServerProviderCompatibilityStatus = ServerProviderCompatibilityAdvisory["status"];

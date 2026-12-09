@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, lstat, realpath, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { FirstExecutionContext, GitWorktreeState, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
+import { expandHomePath } from "./filesystem.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { WorkspaceBinding, WorkspaceStore } from "./runtime-ports.ts";
 
@@ -18,6 +19,12 @@ const gitEnv = {
 async function git(args: string[]) {
   const { stdout } = await exec("git", args, { env: gitEnv, timeout: 5000, windowsHide: true });
   return stdout;
+}
+
+function nonRootPath(path: string) {
+  const normalized = resolve(path);
+  if (!isAbsolute(path) || normalized === dirname(normalized)) throw new RuntimeError("Workspace:InvalidPath");
+  return normalized;
 }
 
 async function directory(path: string, mode: RuntimeMode) {
@@ -101,13 +108,56 @@ export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
 }
 
 export function createWorkspace(store: WorkspaceStore) {
+  async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
+    const expanded = nonRootPath(expandHomePath(workspaceRoot));
+    const root = nonRootPath(await directory(expanded, "read-only"));
+    const repositoryIdentity = await checkoutIdentity(root);
+    if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
+    return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
+  }
   return {
     listProjects: store.listProjects,
-    async registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
-      const root = await directory(workspaceRoot, "read-only");
-      const repositoryIdentity = await checkoutIdentity(root);
-      if (repositoryIdentity !== null) await inspectCheckout(root, { workspaceRoot: root, repositoryIdentity }, "read-only");
-      return store.registerProject({ name: name.trim(), workspaceRoot: root, repositoryIdentity });
+    registerProject,
+    async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
+      const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));
+      const workspaceRoot = join(parent, name.trim());
+      if (!initGit && await hasGitMarker(parent)) throw unavailable();
+      try { await mkdir(workspaceRoot); }
+      catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "EEXIST") throw new RuntimeError("Project:DirectoryExists");
+        throw error;
+      }
+      if (initGit) await git(["init", "--", workspaceRoot]);
+      return registerProject({ name, workspaceRoot });
+    },
+    async searchFiles(projectId: string, query: { worktreeId?: string; query?: string; limit?: string }) {
+      const project = store.getProject(projectId);
+      const slot = query.worktreeId && store.listSlots(projectId).find(item => item.id === query.worktreeId);
+      if (project.status !== "active" || (query.worktreeId && !slot)) throw unavailable();
+      const root = slot ? slot.checkoutPath : project.workspaceRoot;
+      const state = await inspectCheckout(root, project, "read-only");
+      const needle = (query.query ?? "").toLowerCase();
+      const limit = Math.min(50, Number(query.limit ?? 20));
+      const items: { path: string; directory?: string }[] = [];
+      function add(path: string) {
+        if (path && path.toLowerCase().includes(needle)) items.push({ path, ...(path.includes("/") && { directory: dirname(path) }) });
+      }
+      async function scan(prefix: string, depth: number) {
+        for (const entry of await readdir(join(root, prefix), { withFileTypes: true })) {
+          if (items.length >= limit) break;
+          if (entry.name === ".git" || entry.name === "node_modules") continue;
+          const path = prefix + entry.name;
+          if (entry.isDirectory() && depth < 4) await scan(path + "/", depth + 1);
+          else if (entry.isFile()) add(path);
+        }
+      }
+      if (state) {
+        for (const path of (await git(["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"])).split("\0")) {
+          add(path);
+          if (items.length >= limit) break;
+        }
+      } else await scan("", 0);
+      return { items };
     },
     async listSlots(projectId: string): Promise<WorktreeSlotView[]> {
       const slots = store.listSlots(projectId);

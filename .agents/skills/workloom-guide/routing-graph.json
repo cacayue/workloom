@@ -45,7 +45,11 @@
         },
         "code-review": {
           "primary_path": ".agents/skills/quality-and-rigor/code-review/SKILL.md",
-          "rubric": "要检查代码缺陷。"
+          "rubric": "要按固定基线或当前改动检查代码缺陷与规格一致性。"
+        },
+        "workloom-review": {
+          "primary_path": ".agents/skills/workloom/workloom-review/SKILL.md",
+          "rubric": "要对指定模块或领域做代码审查。"
         }
       }
     },

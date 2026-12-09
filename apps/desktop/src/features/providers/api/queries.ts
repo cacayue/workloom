@@ -6,10 +6,9 @@ const providersQueryKey = apiQuery.providers.list.queryKey();
 
 export function providersQueryOptions() {
   return apiQuery.providers.list.queryOptions({
-    // shortcut: Codex exposes pending via this placeholder; use a dedicated status when the contract allows it.
     refetchInterval: ({ state }) => state.data?.providers.some((provider) =>
       provider.enabled && provider.status === "warning" &&
-      provider.message === "Codex status check has not completed yet."
+      !provider.installed && provider.auth.status === "unknown" && provider.version === null
     ) ? 1_000 : false,
   });
 }

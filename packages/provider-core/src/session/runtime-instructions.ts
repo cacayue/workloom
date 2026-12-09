@@ -1,4 +1,4 @@
-import type { ModelSelection, RuntimeMode } from "@workloom/contracts";
+import { isReasoningOptionId, type ModelSelection, type RuntimeMode } from "@workloom/contracts";
 
 export interface HostInstructionBlock {
   readonly key: string;
@@ -7,9 +7,7 @@ export interface HostInstructionBlock {
 }
 
 export function selectionReasoningEffort(selection: ModelSelection): string | undefined {
-  const value = selection.options?.find(({ id }) =>
-    id === "reasoningEffort" || id === "effort" || id === "thinking",
-  )?.value;
+  const value = selection.options?.find(({ id }) => isReasoningOptionId(id))?.value;
   return typeof value === "string" ? value : undefined;
 }
 

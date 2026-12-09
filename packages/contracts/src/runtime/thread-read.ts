@@ -1,9 +1,12 @@
+import { modelSelectionSchema } from "../provider/model-selection.ts";
+import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputSourceKindSchema, inputStatusSchema } from "./thread-input.ts";
+import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
 import { runSchema } from "./run.ts";
-import { threadSendBlockSchema } from "./send-command.ts";
+import { requestedPolicySchema } from "./send-command.ts";
 import { threadSchema } from "./thread.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
@@ -14,8 +17,13 @@ const threadProviderBindingSchema = z.object({
   providerThreadId: z.string(),
 });
 
+const activeRunSummarySchema = z.object({
+  runId: z.string(),
+  status: z.enum(["queued", "running"]),
+});
+
 const summaryFields = {
-  block: threadSendBlockSchema.nullable(),
+  activeRun: activeRunSummarySchema.nullable(),
   latestProvider: z.string().nullable(),
 };
 export const threadSummarySchema = z.union([
@@ -25,63 +33,62 @@ export const threadSummarySchema = z.union([
 
 const threadHistoryMessageSchema = z.object({
   messageId: z.string(),
+  attachments: z.array(attachmentRefSchema).exactOptional(),
   providerTurnId: z.string(),
   role: z.enum(["user", "assistant"]),
   text: z.string(),
 });
 
-const pendingRequestFields = {
-  id: z.string(),
-  providerSessionId: z.string(),
-  providerTurnId: z.string().nullable(),
-  status: z.literal("pending"),
-};
-export const pendingRequestSchema = z.discriminatedUnion("kind", [
-  z.object({
-    ...pendingRequestFields,
-    kind: z.literal("approval"),
-    prompt: z.string(),
-    allowedDecisions: z.array(z.enum(["accept", "acceptForSession", "acceptAlways", "decline", "cancel"])),
-  }),
-  z.object({
-    ...pendingRequestFields,
-    kind: z.literal("user_input"),
-    questions: z.array(z.object({
-      id: z.string(), prompt: z.string(), header: z.string().exactOptional(),
-      options: z.array(z.object({
-        id: z.string(), label: z.string(), description: z.string().exactOptional(),
-      })).exactOptional(),
-      multiSelect: z.boolean().exactOptional(), allowCustomInput: z.boolean().exactOptional(),
-      isSecret: z.boolean().exactOptional(),
-    })),
-  }),
-]);
-
-export type PendingRequest = DeepReadonly<z.infer<typeof pendingRequestSchema>>;
-
-export const TIMELINE_ITEM_KINDS = ["reasoning", "tool_call", "request", "assistant_message"] as const;
+const TIMELINE_ITEM_KINDS = ["reasoning", "tool_call", "request", "assistant_message"] as const;
 export const runTimelineEntrySchema = z.object({
   seq: sequence, kind: z.enum(TIMELINE_ITEM_KINDS), refId: z.string(), startedAt: timestamp,
   finishedAt: timestamp.exactOptional(),
 });
 export type RunTimelineEntry = DeepReadonly<z.infer<typeof runTimelineEntrySchema>>;
 
+export function timelineItemKey(item: Pick<RunTimelineEntry, "kind" | "refId">): string {
+  return `${item.kind}:${item.refId}`;
+}
+
+const inputState = z.object({
+  id: z.string(), status: inputStatusSchema, position: sequence,
+  deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
+});
+const threadInputSchema = inputState.extend({
+  threadId: z.string(), sourceKind: inputSourceKindSchema, continuation: continuationMetaSchema.nullable(),
+  createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
+  policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
+});
+export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
+
+const marker = z.discriminatedUnion("markerKind", [
+  z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
+  z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
+  z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+]);
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
   thread: threadSummarySchema,
   // Last per-Thread sequence in this read view; zero before any changes.
   throughSeq: sequence,
+  inputs: z.array(threadInputSchema).exactOptional(),
+  systemMarkers: z.array(z.object({ seq: sequence, marker })).exactOptional(),
   bindings: z.array(threadProviderBindingSchema),
   runs: z.array(runSchema),
   timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
   attempts: z.array(attemptSchema),
 });
 
-export const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
+const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
 export type ToolActionKind = typeof TOOL_ACTION_KINDS[number];
-export const toolCallDetailSchema = z.object({
+const toolCallDetailSchema = z.object({
   command: z.string().exactOptional(), output: z.string().exactOptional(), exitCode: z.int().exactOptional(),
   diff: z.string().exactOptional(), additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
+  files: z.array(z.object({
+    path: z.string(),
+    kind: z.enum(["add", "modify", "delete", "rename"]).exactOptional(),
+    additions: sequence.exactOptional(), deletions: sequence.exactOptional(),
+  })).exactOptional(),
   inputSummary: z.string().exactOptional(),
 });
 export const threadToolCallSchema = z.object({
@@ -126,12 +133,15 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
   history: z.array(threadHistoryEntrySchema).nullable(),
 });
 
-const threadChangeSchema = z.discriminatedUnion("kind", [
+const sharedChanges = [
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),
+  z.object({ kind: z.literal("timelineItemRecorded"), runId: z.string(), item: runTimelineEntrySchema }),
+  z.object({ kind: z.literal("systemMarkerRecorded"), marker }),
   z.object({ kind: z.literal("bindingUpdated"), binding: threadProviderBindingSchema }),
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),
   z.object({ kind: z.literal("attemptUpdated"), attempt: attemptSchema }),
-]);
+] as const;
+export const threadChangeSchema = z.discriminatedUnion("kind", [...sharedChanges, z.object({ kind: z.literal("inputUpdated"), input: inputState })]);
 const threadChangeEntrySchema = z.object({
   threadId: z.string(),
   seq: sequence,
@@ -157,3 +167,8 @@ export type ThreadSnapshotWithHistory = DeepReadonly<z.infer<typeof threadSnapsh
 export type ThreadChange = DeepReadonly<z.infer<typeof threadChangeSchema>>;
 export type ThreadChangeEntry = DeepReadonly<z.infer<typeof threadChangeEntrySchema>>;
 export type ThreadChangesPage = DeepReadonly<z.infer<typeof threadChangesPageSchema>>;
+
+export const streamChangeEntrySchema = threadChangeEntrySchema.extend({
+  change: z.union([z.object({ kind: z.literal("inputUpdated"), input: threadInputSchema }),
+    ...sharedChanges]),
+});

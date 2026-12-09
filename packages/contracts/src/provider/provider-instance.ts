@@ -2,16 +2,16 @@ import type { SecretReference } from "../settings/secret-reference.ts";
 
 export type ProviderDriverKind = string;
 export type ProviderInstanceId = string;
-export type ProviderInstanceEnvironmentVariableName = string;
+type ProviderInstanceEnvironmentVariableName = string;
 
-export interface ProviderInstanceEnvironmentVariable {
+interface ProviderInstanceEnvironmentVariable {
   readonly name: ProviderInstanceEnvironmentVariableName;
   readonly value: string | SecretReference;
   readonly sensitive: boolean;
   readonly valueRedacted?: boolean;
 }
 
-export type ProviderInstanceEnvironment = ReadonlyArray<ProviderInstanceEnvironmentVariable>;
+type ProviderInstanceEnvironment = ReadonlyArray<ProviderInstanceEnvironmentVariable>;
 
 /** Drivers decode their own config; unknown-driver envelopes round-trip verbatim across versions. */
 export interface ProviderInstanceConfig {

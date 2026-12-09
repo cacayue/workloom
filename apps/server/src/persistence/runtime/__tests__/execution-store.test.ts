@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
-import { outboxDispatches, runs } from "../schema.ts";
+import { attempts, threads, threadInputs, runs } from "../schema.ts";
 import { createThreadReadStore } from "../thread-read-store.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 describe("SQLite execution-store claims, crash recovery, timeline order, and schema invariants", () => {
-  it("allows only one competitor to claim a pending outbox row across separate SQLite connections", async () => {
+  it("allows only one competitor to claim a queued input across separate SQLite connections", async () => {
     const dir = createTempDir("workloom-claim-");
     const dbPath = join(dir, "host-state.sqlite");
 
@@ -78,7 +78,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
             checkedBinding: checkedGeneral,
             at: "2026-11-29T10:00:01.000Z",
           });
-          if (launch1.kind !== "accepted" || launch2.kind !== "accepted") throw new Error("Expected accepted");
+          if (launch1.kind !== "accepted" || !launch1.receipt.runId || launch2.kind !== "accepted") throw new Error("Expected accepted");
 
           // Competing claims on two connections never claim the same runId.
           const claimA = execA.claimNext("2026-11-29T10:00:02.000Z");
@@ -89,7 +89,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
           expect(claimB?.runId).toBe(launch2.receipt.runId);
           expect(claimNone).toBeNull();
 
-          // Only the first recordIntent transitions outbox claimed -> done; a competing second attempt fails.
+          // Only one attempt may take the dispatch intent.
           const intent = {
             id: "att-1",
             runId: launch1.receipt.runId,
@@ -111,7 +111,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
     );
   });
 
-  it("advances run state machine and recovers crashed runs while preserving run_timeline_items order", async () => {
+  it("advances run state machine and recovers crashed runs while preserving causal timeline order", async () => {
     const dir = createTempDir("workloom-recovery-");
     const dbPath = join(dir, "host-state.sqlite");
 
@@ -143,7 +143,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
         checkedBinding: checkedGeneral,
         at: "2026-11-29T10:00:02.000Z",
       });
-      if (t1.kind !== "accepted" || t2.kind !== "accepted" || t3.kind !== "accepted") throw new Error("Expected accepted");
+      if (t1.kind !== "accepted" || !t1.receipt.runId || t2.kind !== "accepted" || !t2.receipt.runId || t3.kind !== "accepted" || !t3.receipt.runId) throw new Error("Expected accepted");
 
       // Claim t1 and dispatch it to running state.
       const claimed1 = execution.claimNext("2026-11-29T10:00:03.000Z");
@@ -253,7 +253,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
         kind: "possiblyDelivered",
         loss: { reason: "hostRestart", at: restartAt },
       });
-      expect(snap1?.thread.block).toBeNull();
+      expect(snap1?.thread.activeRun).toBeNull();
       // Timeline items survive restart in their exact original sequence with preserved startedAt/finishedAt.
       expect(snap1?.timelineByRun?.[ids.run1]).toEqual([
         { kind: "reasoning", refId: "r-1", seq: 1, startedAt: "2026-11-29T10:00:06.000Z", finishedAt: "2026-11-29T10:00:08.000Z" },
@@ -270,7 +270,7 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
           finishedAt: restartAt,
         }),
       ]);
-      expect(db.select().from(outboxDispatches).where(eq(outboxDispatches.runId, ids.run2)).get()?.status).toBe("cancelled");
+      expect(db.select().from(threadInputs).where(eq(threadInputs.id, snap2!.runs[0]!.inputId)).get()?.status).toBe("dispatched");
 
       const snap3 = readStore.snapshot("t-done");
       expect(snap3?.runs).toEqual([
@@ -287,15 +287,9 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
 
   it("throws a clear error instead of leaking null when reading a corrupt run row", async () => {
     const dir = createTempDir("workloom-corrupt-");
-    const legacyMigrations = join(dir, "legacy-drizzle");
     const dbPath = join(dir, "corrupt.sqlite");
 
-    for (const entry of readdirSync(migrationsFolder).sort()) {
-      if (entry.includes("runs_status_invariants")) continue;
-      cpSync(join(migrationsFolder, entry), join(legacyMigrations, entry), { recursive: true });
-    }
-
-    await withDb(dbPath, legacyMigrations, db => {
+    await withDb(dbPath, migrationsFolder, db => {
       const commands = createSendCommandStore(db);
       const readStore = createThreadReadStore(db);
       const res = commands.acceptLaunch({
@@ -305,11 +299,136 @@ describe("SQLite execution-store claims, crash recovery, timeline order, and sch
         checkedBinding: checkedGeneral,
         at: "2026-11-29T09:00:00.000Z",
       });
-      if (res.kind !== "accepted") throw new Error("Expected accepted");
+      if (res.kind !== "accepted" || !res.receipt.runId) throw new Error("Expected accepted");
 
-      // Corrupt row: running with null started_at on an unconstrained legacy schema.
+      db.$client.exec("PRAGMA ignore_check_constraints = ON");
       db.update(runs).set({ status: "running", startedAt: null }).where(eq(runs.id, res.receipt.runId)).run();
       expect(() => readStore.snapshot("t-bad")).toThrow(/Corrupt run row .* missing started_at/);
     });
+  });
+});
+
+it("releases paused input once and limits only consecutive automatic continuations", async () => {
+  await withDb(join(createTempDir("workloom-resume-"), "host.sqlite"), migrationsFolder, db => {
+    const exec = createRuntimeExecutionStore(db);
+    const at = "2026-11-29T10:05:00.000Z";
+    const cutoff = "2026-11-29T10:00:00.000Z";
+    const threadId = "resume";
+    createSendCommandStore(db).acceptLaunch({ command: { scope: "local", commandId: "launch", threadId, binding: generalBinding, prompt: "/clear" },
+      firstContext, checkedBinding: checkedGeneral, payloadFingerprint: "launch", at });
+    let claim = exec.claimNext(at)!;
+    const resume = (commandId: string, pending = false) => exec.resumeThread(threadId, commandId, "continue", at, pending);
+    expect(resume("m")).toEqual({ kind: "blocked", reason: "busy" });
+    for (let i = 0; i < 8; i++) {
+      const id = "attempt-" + i;
+      exec.recordIntent({ threadId, providerSessionId: "session", attempt: { id, runId: claim.runId, instanceId: firstContext.selection.instanceId,
+        providerThreadId: "provider", dispatchedAt: at, dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" } } });
+      exec.recordFact({ runId: claim.runId, attemptId: id, fact: { kind: "identified", turnId: id, startedAt: at }, at });
+      const [candidate] = exec.recoverPreviousProcess(at);
+      const restart = (window = cutoff, enabled = true) => exec.enqueueRestart(candidate!, "continue", window, 3, enabled);
+      if (i === 0) {
+        expect(restart()).toBe("skipped"); // /clear
+        db.update(threadInputs).set({ prompt: "/compact now" }).run();
+        expect(restart()).toBe("skipped");
+        db.update(threadInputs).set({ prompt: "work" }).run();
+        expect(restart(cutoff, false)).toBe("skipped");
+        db.update(attempts).set({ cancelRequestedAt: at, cancelDelivery: "acknowledged" }).run();
+        expect(restart()).toBe("skipped");
+        db.update(attempts).set({ cancelRequestedAt: null, cancelDelivery: null }).run();
+        db.update(threads).set({ settledAt: at }).run();
+        expect(restart()).toBe("skipped");
+        expect(resume("m").kind).toBe("blocked");
+        db.update(threads).set({ settledAt: null }).run();
+        expect(resume("m", true)).toEqual({ kind: "blocked", reason: "pending_request" });
+      }
+      if (i === 3) {
+        expect(restart()).toBe("limited");
+        // Unclosed request items in thread_events must not block manual resumeThread or preflight.
+        exec.recordTimelineItem!(claim.runId, { kind: "request", refId: "approval", startedAt: at, seq: 1 });
+        const manual = resume("m");
+        expect(manual.kind).toBe("manual_resume");
+        expect(resume("m")).toEqual(manual);
+        expect(exec.resumeThread("other-thread", "m", "continue", at, false)).toEqual({ kind: "commandConflict" });
+        exec.recordTimelineItem!(claim.runId, { kind: "request", refId: "approval", startedAt: at, finishedAt: at, seq: 1 });
+      } else if (i === 7) {
+        expect(restart()).toBe("limited");
+        expect(restart("2026-11-29T10:05:00.001Z")).toBe("queued");
+      } else expect(restart()).toBe("queued");
+      const head = exec.nextInput()!;
+      expect(head.continuation).toEqual({ sourceRunId: claim.runId, kind: i === 3 ? "manual_resume" : "restart_auto" });
+      if (i === 1) {
+        expect(resume("release")).toEqual({ kind: "blocked", reason: "queue_active" });
+        exec.finishPreflight(head, { error: { message: "unavailable" } }, at);
+        expect(exec.nextInput()).toBeNull();
+        expect(resume("release")).toEqual({ kind: "resumed_queue", inputId: head.id });
+        expect(resume("release")).toEqual({ kind: "resumed_queue", inputId: head.id });
+        expect(exec.nextInput()?.lastPreflightError).toBeNull();
+      }
+      claim = exec.finishPreflight(exec.nextInput()!, { firstContext, binding: checkedGeneral }, at)!;
+    }
+    const store = createThreadReadStore(db);
+    const { throughSeq } = store.snapshot(threadId)!;
+    const events = [];
+    let cursor = 0;
+    while (cursor < throughSeq) {
+      const page = store.changes({ threadId, afterSeq: cursor, limit: 3 });
+      if (page.resyncRequired || page.nextAfterSeq <= cursor) throw new Error("cursor did not advance");
+      events.push(...page.events);
+      cursor = page.nextAfterSeq;
+    }
+    expect(events.map(event => event.seq)).toEqual(Array.from({ length: throughSeq }, (_, i) => i + 1));
+    expect(new Set(events.map(event => event.change.kind))).toEqual(new Set(["threadUpdated", "inputUpdated", "runUpdated",
+      "bindingUpdated", "attemptUpdated", "timelineItemRecorded", "systemMarkerRecorded"]));
+    expect(JSON.stringify(events)).not.toContain("/compact now");
+    expect(store.changes({ threadId, afterSeq: throughSeq, limit: 1 })).toEqual({ resyncRequired: false, events: [], nextAfterSeq: throughSeq });
+  });
+});
+
+it("does not claim queued runs while thread queue_state is paused", async () => {
+  await withDb(join(createTempDir("workloom-claim-paused-"), "host.sqlite"), migrationsFolder, db => {
+    const commands = createSendCommandStore(db);
+    const exec = createRuntimeExecutionStore(db);
+    const at = "2026-12-02T00:00:00.000Z";
+    commands.acceptLaunch({
+      command: { scope: "local", commandId: "c1", threadId: "t-paused", binding: generalBinding, prompt: "first" },
+      payloadFingerprint: "fp1", firstContext, checkedBinding: checkedGeneral, at,
+    });
+    db.update(threads).set({ queueState: "paused", queuePauseReason: "user_stop" }).where(eq(threads.id, "t-paused")).run();
+    expect(exec.claimNext(at)).toBeNull();
+    db.update(threads).set({ queueState: "active", queuePauseReason: null }).where(eq(threads.id, "t-paused")).run();
+    expect(exec.claimNext(at)?.threadId).toBe("t-paused");
+  });
+});
+
+it("skips restart_auto when awaitingRequest was set before crash without blocking manual resumeThread", async () => {
+  await withDb(join(createTempDir("workloom-awaiting-"), "host.sqlite"), migrationsFolder, db => {
+    const commands = createSendCommandStore(db);
+    const exec = createRuntimeExecutionStore(db);
+    const at = "2026-12-02T00:00:00.000Z";
+    const cutoff = "2026-12-01T23:55:00.000Z";
+    const launched = commands.acceptLaunch({
+      command: { scope: "local", commandId: "c1", threadId: "t-await", binding: generalBinding, prompt: "work" },
+      payloadFingerprint: "fp1", firstContext, checkedBinding: checkedGeneral, at,
+    });
+    if (launched.kind !== "accepted" || !launched.receipt.runId) throw Error("Expected accepted");
+    const runId = launched.receipt.runId;
+    exec.claimNext(at);
+    exec.recordIntent({
+      threadId: "t-await",
+      providerSessionId: "ps-1",
+      attempt: {
+        id: "att-1", runId, instanceId: firstContext.selection.instanceId, providerThreadId: "pt-1",
+        dispatchedAt: at, dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" },
+      },
+    });
+    exec.recordFact({ runId, attemptId: "att-1", fact: { kind: "identified", turnId: "turn-1", startedAt: at }, at });
+    exec.setAwaitingRequest?.({ runId, awaiting: true });
+    expect(db.select().from(runs).where(eq(runs.id, runId)).get()?.awaitingRequest).toBe(true);
+
+    const [candidate] = exec.recoverPreviousProcess(at);
+    expect(candidate?.awaitingRequest).toBe(true);
+    expect(db.select().from(runs).where(eq(runs.id, runId)).get()?.awaitingRequest).toBe(false);
+    expect(exec.enqueueRestart(candidate!, "continue", cutoff, 3, true)).toBe("skipped");
+    expect(exec.resumeThread("t-await", "manual-1", "continue", at, false)).toMatchObject({ kind: "manual_resume" });
   });
 });

@@ -5,7 +5,7 @@ import type { ProviderInstance } from "./provider-instance.ts";
 import type { ProviderDriverError } from "../host/errors.ts";
 import type { ProviderHost } from "../host/provider-host.ts";
 
-export interface ProviderDriverMetadata {
+interface ProviderDriverMetadata {
   readonly displayName: string;
   /** Defaults to true; false rejects multiple instances of a global resource. */
   readonly supportsMultipleInstances?: boolean;

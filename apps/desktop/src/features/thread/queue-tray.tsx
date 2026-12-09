@@ -1,0 +1,382 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Paperclip,
+  Pencil,
+  Play,
+  X,
+} from "lucide-react";
+import type {
+  ContinuationMeta,
+  ErrorInfo,
+  InputSourceKind,
+  QueuePauseReason,
+  QueueState,
+} from "@workloom/contracts";
+import { Badge, StatusDot } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/cn";
+
+export interface QueueTrayItem {
+  readonly id: string;
+  readonly prompt: string;
+  readonly steerDisabledReason?: string;
+  readonly sourceKind: InputSourceKind;
+  readonly continuation?: ContinuationMeta | null;
+  readonly position?: number;
+  readonly lastPreflightError?: ErrorInfo | null;
+  /** Optional lightweight labels describing model/option/policy overrides for this queued item. */
+  readonly configDiffLabels?: readonly string[];
+  /** Optional attachment count for this queued item. */
+  readonly attachmentCount?: number;
+}
+
+export interface QueueTrayProps {
+  items: readonly QueueTrayItem[];
+  queueState: QueueState;
+  queuePauseReason: QueuePauseReason;
+  /** Explicit preflight error to display; falls back to the head item's `lastPreflightError`. */
+  preflightError?: ErrorInfo | null | undefined;
+  /** True when an active run accepts immediate steering. */
+  canSteer: boolean;
+  /** Tooltip explanation when "Send now (Steer)" is disabled. */
+  steerDisabledReason?: string | undefined;
+  /** ID of the queued item currently pulled back into the composer for editing. */
+  editingInputId?: string | null | undefined;
+  /** Disables queue item mutations while a request or cooldown is in flight. */
+  busy?: boolean | undefined;
+  /** Maximum items visible when collapsed (default: 3). */
+  collapseLimit?: number | undefined;
+  /** Controlled expanded state for queues longer than `collapseLimit`. */
+  expanded?: boolean | undefined;
+  onExpandedChange?: ((expanded: boolean) => void) | undefined;
+  onPromoteToSteer?: ((inputId: string) => void) | undefined;
+  onEdit?: ((inputId: string) => void) | undefined;
+  onCancelEdit?: (() => void) | undefined;
+  onReorder?: ((inputId: string, nextIndex: number) => void) | undefined;
+  onCancel?: ((inputId: string) => void) | undefined;
+  onResumeQueue?: (() => void) | undefined;
+  className?: string | undefined;
+}
+
+function ActionIconButton({
+  label,
+  tooltip,
+  disabled,
+  onClick,
+  className,
+  children,
+}: {
+  label: string;
+  tooltip: string;
+  disabled: boolean;
+  onClick?: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const button = (
+    <Button
+      size="iconSm"
+      variant="ghost"
+      disabled={disabled}
+      aria-label={label}
+      onClick={onClick}
+      className={cn("rounded-md [&_svg]:size-3.5", className)}
+    >
+      {children}
+    </Button>
+  );
+  return (
+    <Tooltip content={tooltip} side="top">
+      {disabled ? <span className="inline-flex">{button}</span> : button}
+    </Tooltip>
+  );
+}
+
+export function QueueTray({
+  items,
+  queueState,
+  queuePauseReason,
+  preflightError,
+  canSteer,
+  steerDisabledReason,
+  editingInputId = null,
+  busy = false,
+  collapseLimit = 3,
+  expanded,
+  onExpandedChange,
+  onPromoteToSteer,
+  onEdit,
+  onCancelEdit,
+  onReorder,
+  onCancel,
+  onResumeQueue,
+  className,
+}: QueueTrayProps) {
+  const { t } = useTranslation("workbench");
+  const [internalExpanded, setInternalExpanded] = useState(false);
+
+  if (items.length === 0 && queueState !== "paused") return null;
+
+  const isExpanded = expanded ?? internalExpanded;
+  const setExpanded = (next: boolean) => {
+    if (expanded === undefined) setInternalExpanded(next);
+    onExpandedChange?.(next);
+  };
+
+  const collapsible = items.length > collapseLimit;
+  const editingIndex = editingInputId ? items.findIndex(item => item.id === editingInputId) : -1;
+  const effectiveExpanded = isExpanded || editingIndex >= collapseLimit;
+  const visibleItems = effectiveExpanded ? items : items.slice(0, collapseLimit);
+  const hiddenCount = items.length - visibleItems.length;
+
+  const resolvedPreflightError = preflightError ?? items[0]?.lastPreflightError ?? null;
+  const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
+  const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
+  const steerTooltip = canSteer ? t("queueSendNow") : (steerDisabledReason ?? t("queueSteerUnavailable"));
+
+  return (
+    <section
+      aria-label={t("queueTitle")}
+      className={cn(
+        "mb-2 overflow-hidden rounded-lg border border-hairline bg-surface text-primary",
+        className,
+      )}
+    >
+      {isUserStop && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2 bg-elevated px-2.5 py-1.5 text-[12px]",
+            items.length > 0 && "border-b border-hairline",
+          )}
+        >
+          <output className="flex min-w-0 items-center gap-2">
+            <StatusDot tone="amber" />
+            <span className="truncate font-medium text-primary">
+              {items.length > 0
+                ? t("queuePausedStopped", { count: items.length })
+                : t("queuePausedStoppedEmpty")}
+            </span>
+          </output>
+          {onResumeQueue && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy || items.length === 0}
+              onClick={onResumeQueue}
+              className="rounded-md [&_svg]:size-3"
+            >
+              <Play className="fill-current" aria-hidden="true" />
+              {t("queueResume")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {isPreflightFailed && (
+        <div
+          role="alert"
+          className={cn(
+            "flex flex-wrap items-start justify-between gap-2 bg-elevated px-2.5 py-2 text-[12px]",
+            items.length > 0 && "border-b border-hairline",
+          )}
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-2">
+              <StatusDot tone="danger" />
+              <span className="font-medium text-primary">{t("queuePausedPreflight")}</span>
+            </div>
+            {resolvedPreflightError && (
+              <p className="pl-3.5 text-[12px] text-danger">
+                {resolvedPreflightError.message}
+              </p>
+            )}
+            <p className="pl-3.5 text-[11px] text-secondary">{t("queuePreflightGuide")}</p>
+          </div>
+          {onResumeQueue && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy || items.length === 0}
+              onClick={onResumeQueue}
+              className="shrink-0 rounded-md [&_svg]:size-3"
+            >
+              <Play className="fill-current" aria-hidden="true" />
+              {t("queueResume")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!isUserStop && !isPreflightFailed && items.length > 0 && (
+        <div className="flex items-center justify-between gap-2 border-b border-hairline bg-elevated px-2.5 py-1 text-[11px] text-secondary">
+          <div className="flex items-center gap-1.5">
+            <StatusDot tone="sage" />
+            <span>{t("queueTitle")}</span>
+            <span className="font-mono-code tabular-nums text-muted">{items.length}</span>
+          </div>
+        </div>
+      )}
+
+      {visibleItems.length > 0 && (
+        <ol className="divide-y divide-hairline">
+          {visibleItems.map((item, index) => {
+            const isEditing = editingInputId === item.id;
+            const isHeadError = isPreflightFailed && index === 0;
+            const isFirst = index === 0;
+            const isLast = index === items.length - 1;
+            const visibleDiffs = item.configDiffLabels?.slice(0, 2) ?? [];
+            const extraDiffCount = Math.max(0, (item.configDiffLabels?.length ?? 0) - visibleDiffs.length);
+
+            if (isEditing) {
+              return (
+                <li
+                  key={item.id}
+                  data-editing="true"
+                  className="flex items-center justify-between gap-2 bg-draft px-2.5 py-1.5 text-[12px]"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-amber">
+                      #{index + 1}
+                    </span>
+                    <StatusDot tone="amber" />
+                    <span className="shrink-0 font-medium text-amber">
+                      {t("queueEditingInComposer")}
+                    </span>
+                    <span className="hidden min-w-0 truncate text-secondary sm:inline" title={item.prompt}>
+                      · {item.prompt}
+                    </span>
+                  </div>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={onCancelEdit}
+                    className="shrink-0 rounded-md"
+                  >
+                    {t("queueCancelEdit")}
+                  </Button>
+                </li>
+              );
+            }
+
+            return (
+              <li
+                key={item.id}
+                className={cn(
+                  "flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px] hover:bg-hover/50 motion-safe:transition-colors",
+                  isHeadError && "bg-danger-soft/40",
+                )}
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span className="w-5 shrink-0 font-mono-code text-[11px] tabular-nums text-muted">
+                    #{index + 1}
+                  </span>
+                  {item.sourceKind === "continuation" && (
+                    <Badge tone="amber">{t("queueContinuationBadge")}</Badge>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-primary" title={item.prompt}>
+                    {item.prompt}
+                  </span>
+                  {item.attachmentCount != null && item.attachmentCount > 0 && (
+                    <span
+                      className="hidden shrink-0 items-center gap-0.5 font-mono-code text-[11px] text-secondary sm:inline-flex"
+                      title={t("queueAttachments", { count: item.attachmentCount })}
+                    >
+                      <Paperclip className="size-3" aria-hidden="true" />
+                      {item.attachmentCount}
+                    </span>
+                  )}
+                  {visibleDiffs.length > 0 && (
+                    <div className="hidden shrink-0 items-center gap-1 sm:flex">
+                      {visibleDiffs.map(label => (
+                        <Badge key={label} tone="neutral">
+                          <span data-i18n-preserve className="font-mono-code text-[11px]">
+                            {label}
+                          </span>
+                        </Badge>
+                      ))}
+                      {extraDiffCount > 0 && (
+                        <span className="font-mono-code text-[11px] text-muted">
+                          +{extraDiffCount}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <ActionIconButton
+                    label={t("queueSendNow")}
+                    tooltip={item.steerDisabledReason ?? steerTooltip}
+                    disabled={busy || !canSteer || !!item.steerDisabledReason}
+                    onClick={() => onPromoteToSteer?.(item.id)}
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("queueEdit")}
+                    tooltip={t("queueEdit")}
+                    disabled={busy || !!editingInputId}
+                    onClick={() => onEdit?.(item.id)}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("queueMoveUp")}
+                    tooltip={t("queueMoveUp")}
+                    disabled={busy || isFirst}
+                    onClick={() => onReorder?.(item.id, index - 1)}
+                  >
+                    <ChevronUp aria-hidden="true" />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("queueMoveDown")}
+                    tooltip={t("queueMoveDown")}
+                    disabled={busy || isLast}
+                    onClick={() => onReorder?.(item.id, index + 1)}
+                  >
+                    <ChevronDown aria-hidden="true" />
+                  </ActionIconButton>
+                  <ActionIconButton
+                    label={t("queueCancel")}
+                    tooltip={t("queueCancel")}
+                    disabled={busy}
+                    onClick={() => onCancel?.(item.id)}
+                    className="hover:text-danger"
+                  >
+                    <X aria-hidden="true" />
+                  </ActionIconButton>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {collapsible && (
+        <button
+          type="button"
+          onClick={() => setExpanded(!effectiveExpanded)}
+          className="flex w-full items-center justify-center gap-1 border-t border-hairline bg-surface px-2.5 py-1 text-[11px] text-secondary hover:bg-hover"
+        >
+          {effectiveExpanded ? (
+            <>
+              <span>{t("queueCollapse")}</span>
+              <ChevronUp className="size-3" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <span>{t("queueExpandMore", { count: hiddenCount })}</span>
+              <ChevronDown className="size-3" aria-hidden="true" />
+            </>
+          )}
+        </button>
+      )}
+    </section>
+  );
+}

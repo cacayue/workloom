@@ -1,4 +1,5 @@
 import type { Preview } from "@storybook/react-vite";
+import { MotionProvider } from "../src/components/ui/motion";
 import { initializeLocale } from "../src/i18n/start";
 import { useUiStore } from "../src/stores/ui-store";
 import "./preview.css";
@@ -34,7 +35,11 @@ const preview = {
       const theme = globals.theme === "light" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", theme);
       document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", theme);
-      return <Story />;
+      return (
+        <MotionProvider>
+          <Story />
+        </MotionProvider>
+      );
     },
   ],
   parameters: {

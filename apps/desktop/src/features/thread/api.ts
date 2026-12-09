@@ -1,4 +1,4 @@
-import type { RequestedPolicy, LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding } from "@workloom/contracts";
+import type { AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy, LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding } from "@workloom/contracts";
 import { api, apiQuery } from "@/api/orpc-client.ts";
 
 function wireSelection({ instanceId, model, options }: ModelSelection) {
@@ -6,23 +6,36 @@ function wireSelection({ instanceId, model, options }: ModelSelection) {
 }
 
 export const threads = {
-  // shortcut: Host exposes no cursor here; paginate when the HTTP contract supports it.
-  list: (signal: AbortSignal) => api.threads.list({ query: { limit: "500" } }, { signal }),
   launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
     body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),
   snapshot: (id: string, signal: AbortSignal, includeHistory = true) => api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false" } }, { signal }),
-  changes: (id: string, seq: number, signal: AbortSignal) => api.threads.changes({ params: { threadId: id }, query: { afterSeq: String(seq) } }, { signal }),
-  send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy) =>
-    api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(policy && { policy }), selection: wireSelection(selection) } }),
+  send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy, deliveryMode?: DeliveryMode, attachments?: AttachmentRef[]) =>
+    api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(attachments && { attachments }), ...(deliveryMode && { deliveryMode }), ...(policy && { policy }), selection: wireSelection(selection) } }),
+  queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
+  resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
   bind: (id: string, body: ThreadBinding) =>
     api.threads.setBinding({ params: { threadId: id }, body }),
   rename: (id: string, title: string) => api.threads.rename({ params: { threadId: id }, body: { title } }),
   settle: (id: string) => api.threads.settle({ params: { threadId: id } }),
   unsettle: (id: string) => api.threads.unsettle({ params: { threadId: id } }),
+  archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
+  restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
 };
 
 export const projectsQuery = () => apiQuery.projects.list.queryOptions();
 export const slotsQuery = (projectId: string) => apiQuery.projects.listWorktreeSlots.queryOptions({ input: { params: { projectId } } });
+
+export const projectCommands = {
+  browseDirectories: (path?: string) => api.filesystem.browseDirectories({ query: path ? { path } : {} }),
+  register: (body: { name: string; workspaceRoot: string }) => api.projects.register({ body }),
+  create: (body: { name: string; parentDir: string; initGit: boolean }) => api.projects.create({ body }),
+  rename: (projectId: string, name: string) => api.projects.update({ params: { projectId }, body: { name } }),
+  archive: (projectId: string) => api.projects.archive({ params: { projectId } }),
+  restore: (projectId: string) => api.projects.restore({ params: { projectId } }),
+};
+
+export const filesQuery = (projectId: string, worktreeId: string | null, query: string) =>
+  apiQuery.projects.searchFiles.queryOptions({ input: { params: { projectId }, query: { query, ...(worktreeId && { worktreeId }) } } });

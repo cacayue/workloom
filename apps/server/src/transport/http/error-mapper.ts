@@ -14,7 +14,7 @@ export function notFound() {
 }
 
 function mapRuntimeError(error: RuntimeError) {
-  return new ORPCError(error.status === 404 ? "NOT_FOUND" : "CONFLICT", {
+  return new ORPCError(error.status === 400 ? "BAD_REQUEST" : error.status === 404 ? "NOT_FOUND" : "CONFLICT", {
     data: { error: { code: error.code, message: error.message } },
   });
 }

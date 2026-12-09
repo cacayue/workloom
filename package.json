@@ -20,7 +20,7 @@
     "tokens:sync": "node scripts/design-tokens.mts --sync",
     "tokens:check": "node scripts/design-tokens.mts --check",
     "check:conventions": "node scripts/check-repo-conventions.mts",
-    "lint": "oxlint apps packages scripts",
+    "lint": "oxlint apps packages scripts vitest.config.mts",
     "check:knip": "node scripts/check-knip.mts",
     "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm storybook:build && pnpm guidance validate && pnpm run skills:check",
     "guidance": "node scripts/workloom-guidance.mts",

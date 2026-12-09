@@ -64,7 +64,7 @@
 | **Inspector Focus（克制蓝）** · `--accent-blue` | 仅用于 UI/UX DOM Inspector 选区框与极少数键盘焦点提示 |
 
 ### 2.4 辅助与 Tailwind v4 映射 Token
-`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、以及 `--radius-composer` → `rounded-composer`）。
+`apps/desktop/src/styles/tokens.css` 还包含草稿卡柔和层级变量（`--bg-draft`、`--bg-draft-hover`、`--bg-draft-active`、`--border-draft`、`--border-draft-active`）、弹窗遮罩（`--overlay`）以及 `--kbd-bg`、`--dot-grid`、`--popover-shadow`、`--composer-shadow`、`--scrollbar-thumb`、`--scrollbar-track`，并通过 `@theme inline` 暴露 Tailwind 语义类（`bg-canvas`/`bg-surface`/`bg-elevated`/`bg-hover`/`bg-active`/`bg-draft*`、`border-hairline`/`border-strong`/`border-draft*`、`text-primary`/`text-secondary`/`text-muted`、`bg-ink`/`text-ink-fg`、五组矿物色与 `-soft`、`--shadow-popover` / `--shadow-composer` → `shadow-popover` / `shadow-composer`，以及 `--radius-composer` → `rounded-composer`）。
 
 ---
 
@@ -102,10 +102,10 @@
 - **`228px` 可折叠上下文面板（`bg-surface`，`border-r`，受 `⌘B` 控制；`< 768px` 窄屏转为抽屉并锁定背景 `inert`，`Esc` 关闭并还焦）**：按当前激活空间动态切换两套内容，消除双侧边栏嵌套：
   - **模式 1（对话 / 待办 / PR 空间 — 对齐 T3 Code）**：
     - **顶行（高 `40px`）**：侧栏折叠开关、Workloom 品牌名与历史后退 / 前进。
-    - **操作行（高 `40px`）**：搜索、筛选与分组菜单（`按项目分组 / 按时间平铺` + `全部活跃对话 / 仅显示运行中`）、新建对话（普通点击新建通用对话，`Shift+点击` 沿用当前项目）。
+    - **操作行（高 `40px`）**：搜索、筛选与分组菜单（`按项目分组 / 按时间平铺` + `全部活跃对话 / 仅显示运行中`）、顶部「添加项目」入口（双模式弹窗：接入已有目录 / 新建本地目录含 `git init`）与新建对话（普通点击新建通用对话，`Shift+点击` 沿用当前项目）。
     - **草稿与置顶**：未发送草稿卡采用低饱和琥珀底色（`--bg-draft`，无硬描边）置顶，其下按最近钉选顺序展示跨项目工作集。置顶行带项目徽标、项目名与 Pin 图标，遵守搜索与运行态筛选，不在主列表重复。
-    - **主列表**：默认按项目分组，可切换为按时间平铺。折叠组以状态点提示待核对、未读完成或执行中；悬停或聚焦组头可在该项目新建对话。2 行紧凑线程行右侧依次呈现四类状态：运行中/排队中（旋转指示，非活跃运行行标题带离屏暂停且遵守 `prefers-reduced-motion` 的流光扫掠）、未读完成（鼠尾草绿 `完成`）、待核对（琥珀圆点）或空闲相对时间；悬停或聚焦可钉选/取消钉选，无阻塞时可收尾。
-    - **已收尾抽屉**：固定在底部，默认折叠（不再另设 `Working` 抽屉）。收尾成功同步解除钉选；取消收尾后回到普通列表。
+    - **主列表**：默认按项目分组（全部 `active` 已登记项目常驻展示，含 0 线程空项目；置顶顺序与折叠态本地持久化），可切换为按时间平铺。折叠组聚合状态点按 `待处理 > 未读失败 > 未读完成 > 执行中` 优先级提示；悬停或聚焦组头可在该项目新建对话，项目右键提供新建对话、复制路径、置顶与「项目设置」弹窗（改名、置顶、只读 Worktree 槽位列表与软归档/恢复）。2 行紧凑线程行采用浮起选中态与非活跃行视觉退让（Recede），右侧按五级优先级呈现状态（待处理 > 运行中/排队中，非活跃运行行标题带离屏暂停且遵守 `prefers-reduced-motion` 的流光扫掠 > 未读失败 > 未读完成，支持 `lastVisitedAt` 水位线回拨标为未读 > 空闲相对时间）；线程右键菜单提供同分支新建、置顶、收尾、重命名弹窗、标为未读、按项目筛选、复制子菜单（标题/ID/分支/路径）与软归档。全侧栏仅挂载单一共享悬停详情卡，配合鼠标 `150ms` 悬停 / `0ms` 按下意图预取（12 槽 LRU）。
+    - **已收尾抽屉与底栏撤回条**：固定在底部，默认折叠（不再另设 `Working` 抽屉）。收尾成功同步解除钉选；取消收尾后回到普通列表。侧栏底栏空闲区嵌入无遮挡、无高度跳动的可撤回提示条（Undo），支持收尾（`unsettle`）与软归档（`restore`）一键撤回。
   - **模式 2（领域知识库空间）**：直接挂载知识库目录（`项目知识 | 全局经验库`、FTS5 检索、`领域树 | 文件目录`、三级 DDD 树与底部 `断链` 诊断条），消灭知识库双侧边栏。
 
 ### 4.3 右侧统一工具面（Surface，默认宽 `400px`，支持 `320px–680px` 拖拽及收起，`border-l`）
@@ -168,16 +168,17 @@
 ## 6. 核心组件规范（Core Components）
 
 ### 6.1 按钮与圆角
-- **圆角体系**：徽章/快捷键 `4px` (`rounded`)，按钮/列表项 `6px` (`rounded-md`)，卡片/弹层 `8px` (`rounded-lg`)，统一输入框 Composer `14px`。
-- **按钮高度**：常规 `30px`，紧凑工具栏 `26px`，发送圆钮 `28px–30px`。
+- **圆角体系**：徽章/快捷键 `4px` (`rounded`)，按钮/列表项 `6px` (`rounded-md`)，卡片/弹层 `8px` (`rounded-lg`)，统一输入框 Composer `16px` (`rounded-composer` / `rounded-2xl`)。
+- **按钮高度**：常规 `30px`，紧凑工具栏 `26px`，发送圆钮 `28px–32px`（Composer 主按钮 `size-8`）。
 
 ### 6.2 统一对话框（Unified Composer — 对齐 T3 Code）
-统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“极简外壳 + 强交互浮层”：
-- **极简外壳**：`14px` 圆角，`1px` 默认边框，聚焦时仅做克制的 `--border-strong` 过渡（**去除刺眼的高亮蓝框**及底部冗余的 `[[ docs` / `@ files` 文本按钮）。输入框默认单行高度自适应增高（`rows=1`，上限 `32dvh / 224px`）。
+统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“极简外壳 + 透明底栏 + 强交互浮层”：
+- **极简外壳与悬浮磨砂**：`16px` 圆角（`rounded-composer`），`1px` 默认边框（`border-hairline`），采用克制的半透明磨砂底色（`bg-surface/80 backdrop-blur-md backdrop-saturate-[1.12]`），已有会话态以 `absolute inset-x-0 bottom-0 z-20` 悬浮于消息流之上（消息流底部预留充足滚动留白），使滚过的对话在卡片背后呈现柔和模糊；亮色采用极轻贴地阴影 `--shadow-composer`（暗色 `none`），聚焦时仅做外层 `--border-strong` 过渡，编辑器内部显式 `outline-none focus:outline-none focus-visible:outline-none`（杜绝内部直角线框及刺眼高亮蓝框）。采用双层内边距（Body `px-4 pt-3.5 sm:pt-4 pb-2` + Footer `px-2 pb-2` 使 `size-8` 圆形按钮与 `16px` 外圆角同心），编辑器默认严格 2 行起步高度（`min-h-[calc(2lh+0.5rem)] max-h-52 -m-1 p-1 text-[14px]/relaxed`），支持点击外壳空白区自动落光标与空输入框方向键翻阅本会话发送历史。
   - **顶部胶囊区（按需出现）**：展示已附加文件、文档双链、`@Node` 选区或 `@Component` 组件胶囊。
-  - **底部左侧**：仅保留附件回形针 `📎`（M1.4 开放两阶段上传前保持禁用态提示）。
-  - **底部右侧**：`[Provider 图标 + 模型名 + 推理档位]` 胶囊 + 自适应圆形按钮（空闲有内容时为高对比主色发送 `↑`，运行中切为停止 `■` 或加载态；不做语音输入图标）。
-  - **输入框下方上下文轻栏（对齐 Codex / T3 Code）**：无外框单行贴底栏，左侧提供 **项目切换**（未绑定显示 `📁 选择项目 ▾`，绑定后显示项目名）与 **分支 / Worktree 切换**（`⎇ 项目目录` 或 `id · branch`，按项目独立记忆上次使用的 Worktree `lastWorktreeByProject`；2 行紧凑排版展示分支/路径与只读或失效态，支持新建 Worktree）。右侧提供权限模式快捷切换（对齐 5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。
+  - **框内底栏左侧**：仅保留附件回形针 `📎`（透明无框，hover 出底色）。
+  - **框内底栏右侧**：统一使用无边框透明 `ComposerControl` 触发器（默认透明无边框，hover/open 浮现 `bg-hover`/`bg-active`），模型选择器呈 `[Provider 图标] [模型名 text-primary] [灰度推理档位 text-secondary]` 纯文本形态（移除外框与常驻「默认：中途插话 / 排队」按钮，`followUpBehavior` 默认偏好收口至模型浮层底部设置区与系统设置）；最右为 6 态圆形主按钮（`size-8 rounded-full`，空闲有内容时为高对比主色发送 `↑`，运行中切为停止 `■` 或加载态，通过 Tooltip 与 `⌘/Ctrl` 修饰键实时预览表达当前动作；不做语音输入图标）。
+  - **输入框下方单行透明上下文条（`ComposerContextStrip`）**：无外框单行透明条（禁止使用原生 `<select>` 与常驻说明段），左侧提供 **项目切换 Menu**（未绑定显示 `📁 选择项目 ▾`，绑定后显示项目名）与选中项目后的 **工作目录 / Worktree 切换 Menu**（`⎇ 项目主目录` 或当前分支，2 行紧凑排版展示分支/槽位与路径及只读或失效态，管理提示下沉为菜单底部轻注脚；按项目独立记忆 `lastWorktreeByProject`），右侧提供 **运行权限 Popover**（对齐 5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。异常告警（槽位失效/只读不兼容）仅按需浮现于卡片上方。
+  - **新建会话垂直居中（`DraftHeroLayout`）**：新建草稿空态采用 CSS `::before` 弹性垫片将 Composer 定位在视觉中线（矮窗口自动退让收缩），问候标题与项目切换副标题以 `absolute inset-x-0 bottom-full` 锚定在 Composer 正上方，推荐提示胶囊置上下文条下方轻区；多行输入仅向下延展不跳动，发出首条消息转为正式会话时保持同一个 `UnifiedComposer` 连续挂载并平滑落回底部停靠区。
 - **三栏模型、推理与选项浮层**（点击模型胶囊向上弹出，支持 `Cmd/Ctrl + Shift + E` 循环切换推理强度）：
   - **左栏**：切换 Provider 实例（M1.4 起可扩展 `★ 常用` 分组）。
   - **中栏**：实时搜索框 + 可用模型列表。
@@ -255,6 +256,22 @@
 - 工具断开时提供重连或替换入口；同步冲突不得静默覆盖。记忆候选经用户确认后才进入检索，保留来源、作用域和确认状态。
 - 原型、组件与实页的预览边界，以及编号批注、候选检查和按 Revision 交付的条件，见[设计编辑器边界](../docs/architecture/03-workbench-and-tools.md#设计编辑器边界)。
 
+### 动效与微交互规范
+
+全局动效服务于工程生产力：消除布局硬跳、交代层级归属、确认操作反馈并表达异步运行。全部交互收敛在 `100–200ms`，桌面端无弹跳过冲（`bounce = 0`），绝不阻塞连续输入；可打断交互统一使用 CSS `transition`，`@keyframes` 仅用于单次事件提示与循环运行态。
+
+- **物理 Token**：
+  - 时长：`--motion-instant: 100ms`（hover/按压/边框微反馈）、`--motion-fast: 150ms`（浮层进出/交叉淡入/箭头旋转/宽度微调）、`--motion-normal: 200ms`（面板折叠/高度展开/流式新块入场）。
+  - 缓动：`--ease-out: cubic-bezier(0.2, 0, 0, 1)`（交互与空间减速）、`--ease-in-out: cubic-bezier(0.4, 0, 0.2, 1)`（仅用于往返循环呼吸）。
+  - 阴影：`--shadow-popover` 映射 `--popover-shadow`，浮层统一消费 `popoverSurfaceClass` 或 `shadow-popover`。
+- **控件三档分级（注意力预算）**：
+  - **Tier 0 · 静默区（0ms）**：正文阅读、代码块、滚动条、拖拽分割条期间、切主题瞬间、历史消息加载。
+  - **Tier 1 · 高频微反馈（~80% · 100ms Effects 零位移）**：顶栏按钮、图标轨、侧栏线程行/项目头、菜单项与普通操作按钮。通过 `Button` 或 `motion-interactive` / `motion-press` / `motion-crossfade` 继承，严禁位移或弹跳。
+  - **Tier 2 · 结构与层级变化（~15% · 150–200ms 零过冲）**：浮层、弹窗、Tooltip、折叠区（`CollapsiblePanel` 使用 Base UI 实测高度，过渡中裁剪、稳定展开后恢复可见溢出，关闭即禁止后代交互和聚焦）、队列/附件托盘（`AnimatedHeight`）与右侧 Surface 宽度过渡。
+  - **Tier 3 · 核心主焦点与生命体征（~5%）**：Composer 主按钮（`AnimatedWidth` + 图标切换 `motion-pop`）、流式新块（`motion-enter`）、完成勾选/撤回条（`motion-pop`）、运行态扫光/呼吸点（`motion-shimmer` / `motion-pulse` + `anchorToDocumentClock`）。同屏同时最多 1 处主动入场或关键帧反馈。
+- **3 秒判定法**：新增界面或交互时依次核对——(1) 控件归属哪个 Tier；(2) 能否直接复用 `components/ui/` 原语或 L2 CSS Trait（`motion-*`），不在业务层散写 `transition-all`、`duration-[...]`、`ease-[...]` 或自定义 `@keyframes`；(3) 在四道抑制闸门下均保持零闪烁、零粘滞、零重播与柔和降级。
+- **四道全局抑制闸门**：(1) `prefers-reduced-motion: reduce` 清除位移/缩放与循环扫光，降级为柔和透明过渡或瞬间切换；(2) 切主题前挂载 `html.no-transitions` 并在强制 reflow 后下一帧移除，消除主题切换色值闪烁；(3) 拖拽分割条或窗口 `resize` 防抖窗口期挂载 `[data-resizing="true"]`，禁用尺寸过渡杜绝粘滞；(4) 切线程首 2 帧（双 `requestAnimationFrame`）挂载 `[data-motion-suppressed="true"]`，防止历史对话与折叠面板重播入场动效。
+
 ---
 
 ## 8. 视觉禁区（Anti-Patterns / Non-Goals）
@@ -306,6 +323,7 @@ themes:
     --dot-grid: "rgba(255, 255, 255, 0.045)"
     --overlay: "rgba(0, 0, 0, 0.45)"
     --popover-shadow: "0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.32)"
+    --composer-shadow: "none"
     --scrollbar-thumb: "#36363D"
     --scrollbar-track: "transparent"
   light:
@@ -343,6 +361,7 @@ themes:
     --dot-grid: "rgba(24, 24, 27, 0.055)"
     --overlay: "rgba(24, 24, 27, 0.28)"
     --popover-shadow: "0 10px 28px rgba(24, 24, 27, 0.10), 0 2px 6px rgba(24, 24, 27, 0.06)"
+    --composer-shadow: "0 1px 2px rgba(24, 24, 27, 0.05), 0 2px 8px rgba(24, 24, 27, 0.03)"
     --scrollbar-thumb: "#D4D4D0"
     --scrollbar-track: "transparent"
 themeInline:
@@ -381,12 +400,19 @@ themeInline:
   --color-overlay: "var(--overlay)"
   --color-scrollbar-thumb: "var(--scrollbar-thumb)"
   --color-scrollbar-track: "var(--scrollbar-track)"
+  --shadow-popover: "var(--popover-shadow)"
+  --shadow-composer: "var(--composer-shadow)"
+  --motion-instant: "100ms"
+  --motion-fast: "150ms"
+  --motion-normal: "200ms"
+  --ease-out: "cubic-bezier(0.2, 0, 0, 1)"
+  --ease-in-out: "cubic-bezier(0.4, 0, 0.2, 1)"
   --font-sans: "\"Inter Variable\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
   --font-mono: "\"JetBrains Mono Variable\", ui-monospace, monospace"
   --radius-sm: "4px"
   --radius-md: "6px"
   --radius-lg: "8px"
-  --radius-composer: "14px"
+  --radius-composer: "16px"
   --text-page-title: "15px"
   --text-page-title--line-height: "22px"
   --text-page-title--font-weight: "600"
@@ -407,5 +433,5 @@ themeInline:
   --text-micro--font-weight: "500"
 guards:
   forbiddenTailwindPalettes: ["slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "green", "blue", "indigo", "purple", "pink"]
-  forbiddenUtilities: ["bg-gradient-", "bg-linear-", "shadow-md", "shadow-lg", "shadow-xl", "shadow-2xl"]
+  forbiddenUtilities: ["bg-gradient-", "bg-linear-", "shadow-md", "shadow-lg", "shadow-xl", "shadow-2xl", "transition-all"]
 ```

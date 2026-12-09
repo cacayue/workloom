@@ -1,3 +1,5 @@
+import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
+import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
 import { z } from "zod";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "../shared/error.ts";
@@ -26,7 +28,7 @@ const conflictErrors = {
 type ThreadErrors = Record<keyof typeof errors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
 type ConflictErrors = Record<keyof typeof conflictErrors, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }>;
 type ThreadProcedure<I, O, E extends Record<string, { data: z.ZodType<ErrorEnvelope, ErrorEnvelope> }> = ThreadErrors> =
-  ContractProcedure<z.ZodType<I, I>, z.ZodType<O, O>, E, Record<never, never>>;
+  ContractProcedure<z.ZodType<DeepReadonly<I>, DeepReadonly<I>>, z.ZodType<O, O>, E, Record<never, never>>;
 
 // Query values stay in their URL form; the transport applies numeric conversion and defaults after validation.
 const decimal = (min: number, max: number) => z.string().regex(/^\d+$/)
@@ -38,20 +40,23 @@ const params = z.object({ threadId });
 const listInput = z.object({ query: z.object({
   settled: z.enum(["true", "false"]).exactOptional(),
   limit,
-}) });
+  afterUpdatedAt: z.iso.datetime({ offset: true }).exactOptional(),
+  afterId: threadId.exactOptional(),
+}).refine(query => (query.afterUpdatedAt === undefined) === (query.afterId === undefined), "Provide both cursor fields") });
 const threadBindingBodySchema = z.union([
   z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable() }),
   z.object({ projectId: z.null(), worktreeId: z.null() }),
 ]);
 const nonBlank = z.string().regex(/\S/);
-export const launchThreadBodySchema = z.object({
+const launchThreadBodySchema = z.object({
   commandId: nonBlank,
   threadId: nonBlank,
   binding: threadBindingBodySchema,
-  prompt: nonBlank,
+  prompt: z.string(),
+  attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
-});
+}).refine(hasMessageContent);
 const launchInput = z.object({ body: launchThreadBodySchema });
 const launchResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema, thread: threadSummarySchema }),
@@ -69,11 +74,6 @@ const changesInput = z.object({ params, query: z.object({
 }) });
 const sendInput = z.object({ params, body: sendCommandBodySchema });
 
-export const respondRuntimeRequestBodySchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("approval"), decision: z.enum(["accept", "acceptForSession", "acceptAlways", "decline", "cancel"]) }),
-  z.object({ kind: z.literal("user_input"), answers: z.record(z.string(), z.union([z.string(), z.array(z.string())])) }),
-]);
-export type RespondRuntimeRequestBody = z.infer<typeof respondRuntimeRequestBodySchema>;
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
 const respondResult = z.object({ status: z.literal("resolved") });
 
@@ -86,9 +86,33 @@ const renameInput = z.object({ params, body: z.object({
 }) });
 // oRPC's detailed decoder represents an absent HTTP body as undefined.
 const lifecycleInput = z.object({ params, body: z.undefined().exactOptional() });
+export const queueActionSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("edit"),
+    // Omitted fields retain their queued values; an empty attachments list clears attachments.
+    prompt: sendCommandBodySchema.shape.prompt.exactOptional(),
+    selection: sendCommandBodySchema.shape.selection,
+    policy: sendCommandBodySchema.shape.policy,
+    attachments: sendCommandBodySchema.shape.attachments,
+  }),
+  z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
+  z.object({ kind: z.literal("cancel") }),
+  z.object({ kind: z.literal("promote_to_steer") }),
+]);
+export type QueueAction = DeepReadonly<z.infer<typeof queueActionSchema>>;
+const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) });
+export const resumeResultSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("resumed_queue"), inputId: nonBlank }),
+  z.object({ kind: z.literal("manual_resume"), inputId: nonBlank }),
+  z.object({ kind: z.literal("blocked"), reason: z.enum(["settled", "busy", "pending_request", "queue_active", "no_interrupted_run"]) }),
+  z.object({ kind: z.literal("commandConflict") }),
+]);
+export type ResumeResult = DeepReadonly<z.infer<typeof resumeResultSchema>>;
+const queueInput = z.object({ params: params.extend({ inputId: nonBlank }), body: queueActionSchema });
+const queueResult = z.object({ inputId: nonBlank });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
-export type CancelRunResult = z.infer<typeof cancelResult>;
+export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -103,8 +127,12 @@ export const threadsContract: {
   readonly respondRequest: ThreadProcedure<z.infer<typeof respondInput>, z.infer<typeof respondResult>, ConflictErrors>;
   readonly setBinding: ThreadProcedure<z.infer<typeof bindingInput>, ThreadSummary, ConflictErrors>;
   readonly rename: ThreadProcedure<z.infer<typeof renameInput>, ThreadSummary>;
+  readonly archive: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
+  readonly restore: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
   readonly settle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
   readonly unsettle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
+  readonly resumeThread: ThreadProcedure<z.infer<typeof resumeInput>, ResumeResult, ConflictErrors>;
+  readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
 } = {
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
@@ -115,7 +143,11 @@ export const threadsContract: {
   respondRequest: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/requests/{requestId}/respond" }).input(respondInput).output(respondResult),
   setBinding: conflictProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/binding" }).input(bindingInput).output(threadSummarySchema),
   rename: threadProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/title" }).input(renameInput).output(threadSummarySchema),
+  archive: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/archive" }).input(lifecycleInput).output(threadSummarySchema),
+  restore: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/restore" }).input(lifecycleInput).output(threadSummarySchema),
   settle: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/settle" }).input(lifecycleInput).output(threadSummarySchema),
   unsettle: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/unsettle" }).input(lifecycleInput).output(threadSummarySchema),
+  resumeThread: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/resume" }).input(resumeInput).output(resumeResultSchema),
+  queueAction: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/inputs/{inputId}" }).input(queueInput).output(queueResult),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
 };

@@ -16,6 +16,7 @@
 | `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
 | `workloom-frontend` | Workloom 前端 Dev 接线、审查与排障：复用已签字的页面 TSX，接入真实路由、状态与 Host API。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
+| `workloom-review` | 按指定模块或领域执行只读代码审查（无需非空 diff），沿职责、契约与真实消费者排查缺陷、边界漏洞与反模式。 | [入口](workloom/workloom-review/SKILL.md) |
 | `workloom-test` | 仅在核心包或治理脚本的确定性边界获明确写测授权时，交付 Vitest 用例、协议回放及独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
 | `workloom-toolchain` | Workloom 前端、Host 与共享包的工程工具链。新增工作区包、跨包导入、调整依赖版本或 TSConfig、排查 TypeScript 错误、编辑器与 CI 检查范围不一致时使用。 | [入口](workloom/workloom-toolchain/SKILL.md) |
 | `workloom-ui-design` | Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 设计。用真实原语和契约 fixture 生成页面级 Story，供人工签字后接线。 | [入口](workloom/workloom-ui-design/SKILL.md) |
@@ -24,7 +25,7 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `clean-branches-and-worktrees` | Safely clean local git branches and worktree metadata after feature work lands. Use when the user asks to clean branches, clean worktrees, remove merged `wt/*` branches, remove merged temporary branches, prune stale git worktree references, or do a conservative repository hygiene pass without touching unmerged branches, remote branches, or active worktrees. | [入口](delivery-operations/clean-branches-and-worktrees/SKILL.md) |
+| `clean-branches-and-worktrees` | 盘点待提交改动、待合并 PR、已合入未关闭的 Issue、未归档计划包、滞后的里程碑进度台账与残留 worktree/分支，并在明确授权后按安全顺序完成批量收口与清理。适用于“分析还有哪些需要提交/已合并未关闭/未清理”、合并后清理分支与 worktree（含 squash merge 核验）、归档已合入计划包、同步里程碑与进度视图及核验远端分支。 | [入口](delivery-operations/clean-branches-and-worktrees/SKILL.md) |
 | `development-handoff` | "根据当前 Issue、已确认计划与源码证据，生成或更新交给其他 Agent 的开发执行提示词。用于开发接手、同范围会话恢复和阻塞交接；生成提示词本身不派发实施。" | [入口](delivery-operations/development-handoff/SKILL.md) |
 | `gh` | Patterns for invoking the GitHub CLI (gh) from agents. Covers structured output, pagination, repo targeting, search vs list, gh api fallback. | [入口](delivery-operations/gh/SKILL.md) |
 | `git-commit-pr-writer` | Generates conventional commit messages and PR title/body from git diff or changed files; suggests split commits, testing notes, and risks. | [入口](delivery-operations/git-commit-pr-writer/SKILL.md) |

@@ -1,26 +1,36 @@
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { Input } from "@base-ui/react/input";
-import { Menu } from "@base-ui/react/menu";
-import { ArrowLeft, ArrowRight, PanelLeft, Check, ChevronDown, ChevronRight, ListFilter, Search, SquarePen, X } from "lucide-react";
+import { SidebarFilters } from "./sidebar-filters";
+import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
-import type { ThreadSummary } from "@workloom/contracts";
+import { PreviewCard } from "@base-ui/react/preview-card";
+import { useMutation } from "@tanstack/react-query";
+import { threads } from "@/features/thread/api";
+import { formatApiFailure } from "@/features/thread/thread-failure";
+import { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
+import { RenameThreadDialog } from "./rename-thread-dialog";
+import { ThreadHoverCard, type HoverPayload, type SidebarThread } from "./thread-hover-card";
+import { SidebarUndoNotice, type SidebarUndo } from "./sidebar-undo-notice";
+import { groupPriority, indicators, rowKind } from "./sidebar-status";
+import { SidebarThreadItem } from "./sidebar-thread-item";
+import type { Project, ThreadSummary } from "@workloom/contracts";
 import { draftHasUserContent, draftTitle, type DraftSession } from "@/features/thread/draft-store";
-import { threadTitle, type useThreadIndex } from "@/features/thread/thread-index";
+import type { useThreadIndex } from "@/features/thread/thread-index";
 import { useUiStore } from "@/stores/ui-store";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
+import { CollapsiblePanel } from "../ui/collapsible-panel";
 import { Tooltip } from "../ui/tooltip";
-import { ProjectBadge } from "./project-badge";
-import { DraftCard, SettledRow, ThreadRow } from "./sidebar-items";
-import { rowKind } from "./sidebar-status";
+import { SidebarProjectGroup } from "./sidebar-project-group";
+import { ProjectDialogs, type ProjectDialogTarget } from "./project-dialogs";
+import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
+import { DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
-const menuPopupStyle = "max-h-[var(--available-height)] min-w-[164px] overflow-auto rounded-lg border border-hairline bg-surface p-1 text-primary shadow-[var(--popover-shadow)]";
-const menuItemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-primary data-highlighted:bg-hover";
-
-export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onSettle }: {
+export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
+  modal: boolean;
+  blocked: boolean;
   index: ReturnType<typeof useThreadIndex>;
   activeId: WorkbenchTabId | null;
   open: (id: WorkbenchTabId) => void;
@@ -33,17 +43,33 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
   canGoBack: boolean;
   canGoForward: boolean;
   travel: (offset: -1 | 1) => void;
-  onSettle: (id: string) => void;
+  onFinish: (id: string, action: "settle" | "archive") => void;
+  openSameBranch: (thread: ThreadSummary) => void;
+  notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
 }) {
   const { t } = useTranslation("workbench");
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
   const [onlyRunning, setOnlyRunning] = useState(false);
-  const [collapsedProjects, setCollapsedProjects] = useState<ReadonlySet<string>>(() => new Set());
+  const collapsedProjects = useUiStore(state => state.collapsedProjectIds);
+  const pinnedProjects = useUiStore(state => state.pinnedProjectIds);
+  const setCollapsed = useUiStore(state => state.setProjectCollapsed);
+  const setPinned = useUiStore(state => state.setProjectPinned);
+  const [dialog, setDialog] = useState<ProjectDialogTarget | null>(null);
+  const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
 
+  const [hover] = useState(() => PreviewCard.createHandle<HoverPayload>());
+  const intent = useThreadIntentPrefetch();
+  const [filter, setFilter] = useState<string | null>();
+  const [rename, setRename] = useState<ThreadSummary | null>(null);
+  const { t: errors } = useTranslation("errors");
+  const mutation = useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) => threads.rename(id, title),
+    onSuccess: updated => { index.recordThread(updated); setRename(null); },
+  });
   const visits = useUiStore(state => state.threadLastVisitedAt);
-  const kindOf = (row: ThreadSummary) => rowKind(row, activeId === `thread:${row.id}`, visits[row.id]);
+  const kindOf = (row: ThreadSummary) => rowKind(row, index.contexts[row.id], visits[row.id]);
   const pinnedThreadIds = useUiStore(state => state.pinnedThreadIds);
   const togglePinThread = useUiStore(state => state.togglePinThread);
   const pins = new Set(pinnedThreadIds);
@@ -51,13 +77,15 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
   const unpinnedRows: ThreadSummary[] = [];
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
+    if (filter !== undefined && row.projectId !== filter) continue;
+    if (groupByProject && row.projectId && index.projectsById.get(row.projectId)?.status === "archived") continue;
     const context = index.contexts[row.id];
-    const matches = [threadTitle(row), context?.projectName, context?.branch, row.latestProvider]
+    const matches = [row.title, context?.projectName, context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
     if (!matches) continue;
-    if (row.settledAt !== null && !row.block) {
+    if (row.settledAt !== null && !row.activeRun) {
       settled.push(row);
-    } else if (!onlyRunning || row.block) {
+    } else if (!onlyRunning || row.activeRun) {
       if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
       else unpinnedRows.push(row);
     }
@@ -67,83 +95,102 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
   const activeCount = pinnedRows.length + unpinnedRows.length;
 
   function renderThreadRow(thread: ThreadSummary, showProject: boolean, pinned = false) {
-    return (
-      <ThreadRow
-        key={thread.id}
-        kind={kindOf(thread)}
-        thread={thread}
-        context={index.contexts[thread.id]}
-        active={`thread:${thread.id}` === activeId}
-        pinned={pinned}
-        onTogglePin={togglePinThread}
-        showProject={showProject}
-        settling={index.settlingIds.has(thread.id)}
-        open={id => open(`thread:${id}`)}
-        onSettle={onSettle}
-      />
-    );
+    const context = index.contexts[thread.id];
+    const kind = kindOf(thread);
+    const row: SidebarThread = { thread, state: kind === "running" || kind === "queued" ? "working" : kind,
+      branch: context?.branch ?? null, path: context?.path ?? null, model: context?.model ?? null,
+      completed: !!context?.completedAt, ...(context?.warning && { warning: context.warning }) };
+    function perform(action: ThreadAction) {
+      switch (action) {
+        case "sameBranch": openSameBranch(thread); break;
+        case "pin": togglePinThread(thread.id); break;
+        case "settle": if (thread.settledAt) void index.unsettle(thread.id); else onFinish(thread.id, "settle"); break;
+        case "archive": onFinish(thread.id, "archive"); break;
+        case "rename": mutation.reset(); setRename(thread); break;
+        case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
+        case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
+        case "copyTitle": void copyPath(thread.title); break;
+        case "copyId": void copyPath(thread.id); break;
+        case "copyBranch": if (row.branch) void copyPath(row.branch); break;
+        case "copyPath": if (row.path) void copyPath(row.path); break;
+      }
+    }
+    return <SidebarThreadItem key={thread.id} row={row} project={thread.projectId ? index.projectsById.get(thread.projectId) : undefined}
+      hover={hover} intent={intent} active={activeId === `thread:${thread.id}`} pinned={pinned} showProject={showProject} quickActions
+      pending={index.settlingIds.has(thread.id)} filtered={filter !== undefined} onOpen={id => open(`thread:${id}`)} onAction={perform} />;
   }
 
   const groups = new Map<string, ThreadSummary[]>();
   if (groupByProject) {
-    for (const row of unpinnedRows) {
+    const activeProjects = (index.projectList.data ?? []).filter(project => project.status === "active" && (filter === undefined || project.id === filter));
+    for (const project of activeProjects) {
+      if (!onlyRunning && project.name.toLowerCase().includes(query)) groups.set(project.id, []);
+    }
+    for (const row of [...pinnedRows, ...unpinnedRows]) {
       const key = row.projectId ?? "";
       const group = groups.get(key);
       if (group) group.push(row);
       else groups.set(key, [row]);
     }
   }
-  const orderedGroups = [...groups.entries()].sort(([a], [b]) => {
-    if (a === "" && b !== "") return 1;
-    if (a !== "" && b === "") return -1;
-    return 0;
-  });
+  const rank = (id: string) => pinnedProjects.includes(id) ? pinnedProjects.indexOf(id) : pinnedProjects.length;
+  const orderedGroups = [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || rank(a) - rank(b));
 
   const visibleDrafts = Object.values(drafts).flatMap(draft => {
     if (draft.phase !== "editing" || !draftHasUserContent(draft)) return [];
     const title = draftTitle(draft);
     const { projectId } = draft.binding;
+    if (filter !== undefined && projectId !== filter) return [];
     const project = projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject");
     return [title, project].some(value => value.toLowerCase().includes(query))
       ? [{ draft, title, project, projectId }]
       : [];
   });
 
-  const noMatches = !!query && visibleDrafts.length + activeCount + settled.length === 0;
-  const empty = index.loading
+  const noMatches = !!query && !groups.size && visibleDrafts.length + activeCount + settled.length === 0;
+  const empty = index.loading || (groupByProject && index.projectList.isPending)
     ? t("loading")
     : noMatches
       ? t("noMatches")
       : onlyRunning && activeCount === 0
         ? t("noRunning")
-        : index.rows.length === 0 && visibleDrafts.length === 0
+        : !groups.size && !activeCount && !settled.length && visibleDrafts.length === 0
           ? t("noThreads")
           : null;
 
-  function toggleGroup(projectKey: string) {
-    setCollapsedProjects(current => {
-      const next = new Set(current);
-      if (next.has(projectKey)) next.delete(projectKey);
-      else next.add(projectKey);
-      return next;
-    });
+  function projectAction(project: Project, action: ProjectAction) {
+    setCopyError(false);
+    switch (action) {
+      case "newThread": openForProject(project.id); break;
+      case "settings": setDialog({ kind: "settings", projectId: project.id }); break;
+      case "pin": setPinned(project.id, !pinnedProjects.includes(project.id)); break;
+      case "copyPath": void copyPath(project.workspaceRoot); break;
+    }
+  }
+  async function copyPath(path: string) {
+    try { await navigator.clipboard.writeText(path); setCopyError(false); }
+    catch { setCopyError(true); }
   }
 
   return (
     <aside
       id="thread-sidebar"
       aria-label={t("list")}
-      inert={!expanded}
+      role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
+      inert={!expanded || blocked}
       className={cn("w-[228px] shrink-0 flex-col border-r border-hairline bg-surface max-md:absolute max-md:top-10 max-md:bottom-0 max-md:left-11 max-md:z-20", expanded ? "flex" : "hidden")}
     >
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
-          <Button id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
+          <Button data-overlay-close id="thread-sidebar-toggle" size="iconSm" className="size-7 aria-expanded:text-primary" aria-label={t("sidebar")}
             aria-controls="thread-sidebar" aria-expanded={true} aria-keyshortcuts="Meta+B Control+B" onClick={toggleSidebar}>
             <PanelLeft aria-hidden="true" />
           </Button>
         </Tooltip>
         <span className="mr-auto text-xs font-medium">Workloom</span>
+        <Tooltip content={t("addProject")} side="bottom">
+          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog({ kind: "add" })}><FolderPlus /></Button>
+        </Tooltip>
         <Tooltip content={t("back")} side="bottom">
           <Button size="iconSm" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
         </Tooltip>
@@ -151,75 +198,16 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
           <Button size="iconSm" aria-label={t("forward")} disabled={!canGoForward} onClick={() => travel(1)}><ArrowRight aria-hidden="true" /></Button>
         </Tooltip>
       </div>}
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2.5">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label={t("searchThreads")}
-            placeholder={t("search")}
-            value={search}
-            onValueChange={setSearch}
-            onKeyDown={event => {
-              if (event.key !== "Escape") return;
-              if (window.matchMedia("(width < 768px)").matches) return;
-              event.preventDefault();
-              if (search) setSearch("");
-              else event.currentTarget.blur();
-            }}
-            className="h-7 w-full rounded-sm bg-transparent pr-6 pl-6 text-[12px] placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
-          />
-          {search && <Button size="iconSm" aria-label={t("clearSearch")} className="absolute right-0.5 top-0.5 size-6" onClick={() => setSearch("")}><X className="size-3" /></Button>}
-        </div>
-        <Menu.Root>
-          <Menu.Trigger
-            aria-label={t("menu")}
-            title={t("menu")}
-            render={
-              <Button
-                size="iconSm"
-                data-active={onlyRunning || !groupByProject || undefined}
-                className="relative data-active:bg-active data-active:text-primary"
-              />
-            }
-          >
-            <ListFilter aria-hidden="true" />
-            {onlyRunning && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-blue" aria-hidden="true" />}
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-30">
-              <Menu.Popup aria-label={t("menu")} className={menuPopupStyle}>
-                <Menu.RadioGroup aria-label={t("group")} value={groupByProject} onValueChange={setGroupByProject}>
-                  <Menu.RadioItem className={menuItemStyle} value={true}>
-                    {t("byProject")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
-                  </Menu.RadioItem>
-                  <Menu.RadioItem className={menuItemStyle} value={false}>
-                    {t("byTime")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
-                  </Menu.RadioItem>
-                </Menu.RadioGroup>
-                <Menu.Separator className="my-1 border-t border-hairline" />
-                <Menu.RadioGroup aria-label={t("filter")} value={onlyRunning} onValueChange={setOnlyRunning}>
-                  <Menu.RadioItem className={menuItemStyle} value={false}>
-                    {t("all")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
-                  </Menu.RadioItem>
-                  <Menu.RadioItem className={menuItemStyle} value={true}>
-                    {t("runningOnly")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
-                  </Menu.RadioItem>
-                </Menu.RadioGroup>
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
-        <Tooltip content={t("newHint")} shortcut="⌘N" side="bottom">
-          <Button size="iconSm" aria-label={t("newThread")} onClick={event => openNew(event.shiftKey)}>
-            <SquarePen aria-hidden="true" />
-          </Button>
-        </Tooltip>
-      </div>
+      <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
+        onlyRunning={onlyRunning} setOnlyRunning={setOnlyRunning} openNew={openNew} />
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+        {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectsById.get(filter ?? "")?.name ?? t("noProject")}</Button>}
+        {modal && index.lifecycleError && <div role="alert" className="px-2 text-xs text-danger"><DiagnosticError {...index.lifecycleError} /></div>}
         {index.error && <div role="alert" className="px-2 py-1 text-[12px] text-danger"><DiagnosticError error={index.error} action="threads" /></div>}
 
+        {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
+        {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
         {visibleDrafts.length > 0 && (
           <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label={t("drafts")}>
             {visibleDrafts.map(({ draft, title, project, projectId }) => {
@@ -249,40 +237,19 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
         {groupByProject ? (
           <div className="space-y-1.5">
             {orderedGroups.map(([projectKey, rows]) => {
-              const groupName = projectKey
-                ? index.projectsById.get(projectKey)?.name ?? t("projectMissing")
-                : t("noProject");
-              const isOpen = !!query || !collapsedProjects.has(projectKey);
+              const project = index.projectsById.get(projectKey);
+              const name = project?.name ?? t(projectKey ? "projectMissing" : "noProject");
+              const isOpen = !!query || !collapsedProjects.includes(projectKey);
               const kinds = isOpen ? null : new Set(rows.map(kindOf));
-              const dot = kinds?.has("unread") ? ["bg-sage", t("unread")] : kinds?.has("running") || kinds?.has("queued") ? ["bg-blue", t("executing")] : null;
-              return (
-                <Collapsible.Root
-                  key={projectKey || "__no_project__"}
-                  open={isOpen}
-                  onOpenChange={() => toggleGroup(projectKey)}
-                >
-                  <div className="group/project relative">
-                  <Collapsible.Trigger className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover">
-                    <ProjectBadge projectId={projectKey || null} name={groupName} />
-                    <span data-i18n-preserve={projectKey ? true : undefined} className="min-w-0 flex-1 truncate text-[12px] font-semibold text-primary">
-                      {groupName}
-                    </span>
-                    {dot && <span className={cn("size-1.5 shrink-0 rounded-full", dot[0])}><span className="sr-only">{dot[1]}</span></span>}
-                    <span className="min-w-5 text-center font-mono-code text-[11px] text-muted group-hover/project:invisible group-focus-within/project:invisible">{!isOpen && rows.length}</span>
-                    <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", !isOpen && "-rotate-90")} aria-hidden="true" />
-                  </Collapsible.Trigger>
-                  <Tooltip content={t("newInProject", { project: groupName })} side="right">
-                    <Button size="iconSm" aria-label={t("newInProject", { project: groupName })} onClick={() => openForProject(projectKey || null)}
-                      className="absolute top-1/2 right-6 size-6 -translate-y-1/2 pointer-events-none opacity-0 transition-opacity group-hover/project:pointer-events-auto group-hover/project:opacity-100 group-focus-within/project:pointer-events-auto group-focus-within/project:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 [&_svg]:size-3">
-                      <SquarePen aria-hidden="true" />
-                    </Button>
-                  </Tooltip>
-                  </div>
-                  <Collapsible.Panel className="space-y-0.5 pt-0.5 pl-4">
-                    {rows.map(row => renderThreadRow(row, false))}
-                  </Collapsible.Panel>
-                </Collapsible.Root>
-              );
+              const dot = kinds && groupPriority.find(k => k === "working" ? kinds.has("running") || kinds.has("queued") : kinds.has(k));
+              const unpinned = rows.filter(row => !pins.has(row.id));
+              return <SidebarProjectGroup key={projectKey} projectId={projectKey || null} name={name} open={isOpen}
+                count={rows.length} pinned={pinnedProjects.includes(projectKey)} onToggle={() => setCollapsed(projectKey, isOpen)}
+                onNew={() => openForProject(projectKey || null)} onAction={project ? action => projectAction(project, action) : undefined}
+                signal={dot && <span className={cn("size-1.5 rounded-full", indicators[dot].dot)}><span className="sr-only">{t(indicators[dot].text)}</span></span>}>
+                {rows.length > 0 && !unpinned.length && <p className="px-2 py-1.5 text-xs text-muted">{t("allThreadsPinned")}</p>}
+                {unpinned.map(row => renderThreadRow(row, false))}
+              </SidebarProjectGroup>;
             })}
           </div>
         ) : (
@@ -294,30 +261,31 @@ export function ThreadSidebar({ index, activeId, open, drafts, openNew, openForP
         {!index.error && empty && <p className="px-2 py-2 text-[12px] text-secondary">{empty}</p>}
       </div>
 
-      <Collapsible.Root defaultOpen={false} className="shrink-0 border-t border-hairline">
+      <Collapsible.Root defaultOpen={false} className="shrink-0">
+        <SidebarUndoNotice notice={notice} pending={!!notice && index.settlingIds.has(notice.threadId)} onExpire={onExpire} onUndo={onUndo}>
         <Collapsible.Trigger className="group flex h-9 w-full items-center gap-1.5 px-3 text-[12px] font-medium text-secondary hover:bg-hover">
           <span>{t("settled")}</span>
           <span className="ml-auto flex items-center gap-1.5 font-mono-code text-[11px] text-muted">
             <span>{settled.length}</span>
-            <ChevronRight className="size-3.5 transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
+            <ChevronRight className="size-3.5 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
           </span>
         </Collapsible.Trigger>
-        <Collapsible.Panel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
+        </SidebarUndoNotice>
+        <CollapsiblePanel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
           {settled.length > 0
-            ? settled.map(thread => (
-              <SettledRow
-                key={thread.id}
-                thread={thread}
-                project={thread.projectId ? index.contexts[thread.id]?.projectName : undefined}
-                active={`thread:${thread.id}` === activeId}
-                settling={index.settlingIds.has(thread.id)}
-                onOpen={() => open(`thread:${thread.id}`)}
-                onUnsettle={() => void index.unsettle(thread.id)}
-              />
-            ))
+            ? settled.map(thread => renderThreadRow(thread, true))
             : <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
-        </Collapsible.Panel>
+        </CollapsiblePanel>
       </Collapsible.Root>
+      <ThreadHoverCard handle={hover} />
+      {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
+        error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={() => setRename(null)}
+        onRename={title => mutation.mutate({ id: rename.id, title })} />}
+      {dialog && <ProjectDialogs key={dialog.kind === "add" ? "add" : dialog.projectId} target={dialog}
+        projects={index.projectList.data ?? []} rows={index.rows} onSettings={projectId => setDialog({ kind: "settings", projectId })}
+        onClose={() => setDialog(null)} onAdded={id => {
+          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setOnlyRunning(false); setFilter(undefined); setDialog(null);
+        }} />}
     </aside>
   );
 }

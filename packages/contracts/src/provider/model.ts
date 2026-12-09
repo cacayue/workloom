@@ -3,6 +3,10 @@ import type { ServerProviderModel } from "./server-provider.ts";
 import { z } from "zod";
 import type { DeepReadonly } from "../shared/primitives.ts";
 
+export const CODEX_REASONING_OPTION_ID = "reasoningEffort";
+const reasoningOptionIds = new Set([CODEX_REASONING_OPTION_ID, "effort", "thought_level", "thinking"]);
+export const isReasoningOptionId = (id: string): boolean => reasoningOptionIds.has(id);
+
 const optionFields = {
   id: z.string(),
   label: z.string(),
@@ -35,13 +39,10 @@ export const modelCapabilitiesSchema = z.object({
   optionDescriptors: z.array(providerOptionDescriptorSchema).exactOptional(),
 });
 
-export type ProviderOptionChoice = DeepReadonly<z.infer<typeof providerOptionChoiceSchema>>;
 export type ProviderOptionDescriptor = DeepReadonly<z.infer<typeof providerOptionDescriptorSchema>>;
-export type SelectProviderOptionDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
-export type BooleanProviderOptionDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
-export type ModelCapabilities = DeepReadonly<z.infer<typeof modelCapabilitiesSchema>>;
+type ModelCapabilities = DeepReadonly<z.infer<typeof modelCapabilitiesSchema>>;
 
-export interface CustomModelEntry {
+interface CustomModelEntry {
   readonly slug: string;
   readonly name?: string;
   readonly capabilities?: ModelCapabilities;
@@ -57,7 +58,7 @@ const providerOptionSelectionSchema = z.object({
 export const providerOptionSelectionsSchema = z.array(providerOptionSelectionSchema);
 
 export type ProviderOptionSelectionValue = DeepReadonly<z.infer<typeof providerOptionSelectionValueSchema>>;
-export type ProviderOptionSelection = DeepReadonly<z.infer<typeof providerOptionSelectionSchema>>;
+type ProviderOptionSelection = DeepReadonly<z.infer<typeof providerOptionSelectionSchema>>;
 export type ProviderOptionSelections = DeepReadonly<z.infer<typeof providerOptionSelectionsSchema>>;
 
 export function normalizeModelSelection(selection: ModelSelection, model: ServerProviderModel | undefined): ModelSelection {

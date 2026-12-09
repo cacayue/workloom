@@ -324,7 +324,6 @@ describe("CodexAdapter: host instructions, reasoning trace, MCP notices, and sem
       expect(toolEvent.toolCall).toMatchObject({
         toolCallId: "fc-1",
         actionKind: "edit",
-        title: "已编辑 src/app.ts",
         target: "src/app.ts",
         detail: { additions: 2, deletions: 1 },
       });

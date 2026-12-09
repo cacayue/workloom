@@ -1,5 +1,5 @@
+import { queueStateSchema, queuePauseReasonSchema } from "./thread-input.ts";
 import { z } from "zod";
-import type { DeepReadonly } from "../shared/primitives.ts";
 
 export type ThreadId = string;
 
@@ -11,8 +11,12 @@ export function deriveThreadTitle(prompt: string): string {
 }
 
 const threadFields = {
+  queueState: queueStateSchema,
+  queuePauseReason: queuePauseReasonSchema,
   id: z.string(),
   title: z.string().min(1),
+  // Historical threadUpdated events predate archiving; current Host summaries always include this field.
+  archivedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   settledAt: z.iso.datetime({ offset: true }).nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
@@ -22,5 +26,3 @@ export const threadSchema = z.union([
   z.object({ ...threadFields, projectId: z.null(), worktreeId: z.null() }),
   z.object({ ...threadFields, projectId: z.string(), worktreeId: z.string().nullable() }),
 ]);
-
-export type Thread = DeepReadonly<z.infer<typeof threadSchema>>;

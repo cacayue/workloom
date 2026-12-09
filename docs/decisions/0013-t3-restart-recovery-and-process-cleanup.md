@@ -19,7 +19,7 @@
 
 3. **全链路废除 `needsReconciliation` 与人工解除（Amends ADR 0009 / 0010 / 0011）**
    - 跨端契约删除 `confirmRelease*`、`POST /api/threads/{threadId}/attempts/{attemptId}/release`、`ThreadSendBlock.needsReconciliation` 与 `Attempt.release`；`ThreadSendBlock` 仅保留 `threadBusy`；[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md) 中运行中发送的最高阻塞优先级收敛为未决 `pendingRequests` 与常规并发守卫。
-   - 后端删除 `ReconciliationStore` 与 `reconciliation.ts`；SQLite `attempts` 表历史列 `released_at` / `released_by` 保留可空、读写层忽略，不做破坏性表重建。
+   - 后端删除 `ReconciliationStore` 与 `reconciliation.ts`；SQLite `attempts` 表历史列 `released_at` / `released_by` 保留可空、读写层忽略，不做破坏性表重建（M1.4 Baseline Schema 重建时已按 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 彻底移除）。
    - 桌面端移除 `<Reconciliation />` 交互、侧栏「待核对」状态及收尾拦截；对重启中断的 `cancelled` Run 在时间线展示轻量中性提示，输入框立即可用并沿用原 Provider 会话。
 
 ## 真实备选对比
@@ -38,4 +38,4 @@
   - 强杀重启时未落盘的内存态思考流片段仍会丢失，仅依赖原生历史回读与 `lossReason: "hostRestart"` 提示。
 - **重议条件**：
   - 若未来引入远程/跨机托管 Provider（无法由本地 Host 进程树或 systemd slice 物理清场），须在独立 ADR 中为远程 Provider 定义租约失效与隔离收口协议；
-  - 若需支持“重启后自动注入续跑提示词（对标 T3 `RestartContinuation`）”，作为默认关闭且带连环崩溃熔断的可选能力单独立项，不恢复人工解除锁。
+  - 若需支持“重启后自动注入续跑提示词（对标 T3 `RestartContinuation`）”，作为默认关闭且带连环崩溃熔断的可选能力单独立项，不恢复人工解除锁（已按本条件由 [ADR 0017](0017-optional-restart-continuation.md) 增补实现）。

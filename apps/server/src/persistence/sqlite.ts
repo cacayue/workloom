@@ -1,3 +1,4 @@
+import { threadChangeSchema } from "@workloom/contracts";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -5,20 +6,32 @@ import { drizzle } from "drizzle-orm/node-sqlite";
 import { migrate } from "drizzle-orm/node-sqlite/migrator";
 import * as Effect from "effect/Effect";
 
+const commits = new WeakMap<DatabaseSync, Set<() => void>>();
+export function onWriteCommit(db: DatabaseSync, notify: () => void) {
+  const listeners = commits.get(db) ?? new Set();
+  commits.set(db, listeners);
+  listeners.add(notify);
+  return () => listeners.delete(notify);
+}
+
 function transaction(mode: "IMMEDIATE" | "DEFERRED") {
   return function <T>(db: DatabaseSync, fn: () => T & (T extends PromiseLike<unknown> ? never : unknown)): T {
     db.exec(`BEGIN ${mode}`);
+    let result: T;
     try {
-      const result = fn();
+      result = fn();
       if (result != null && typeof Reflect.get(Object(result), "then") === "function") {
         throw new TypeError("SQLite transactions require a synchronous callback");
       }
       db.exec("COMMIT");
-      return result;
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
     }
+    if (mode === "IMMEDIATE") for (const notify of commits.get(db) ?? []) {
+      try { notify(); } catch (error) { console.error("Thread commit notification failed", error); }
+    }
+    return result;
   };
 }
 
@@ -45,6 +58,8 @@ function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: 
         db.prepare("PRAGMA temp_store").get()?.temp_store !== 2) {
       throw new Error("SQLite connection settings unavailable");
     }
+    db.function("input_updated_payload", { deterministic: true }, (id, status, position, deliveryMode, targetRunId, updatedAt) =>
+      JSON.stringify(threadChangeSchema.parse({ kind: "inputUpdated", input: { id, status, position, deliveryMode, targetRunId, updatedAt } })));
     const database = drizzle({ client: db });
     migrate(database, { migrationsFolder });
     return database;

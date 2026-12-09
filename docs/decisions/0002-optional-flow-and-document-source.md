@@ -2,6 +2,7 @@
 
 日期：2026-11-17。所属任务：[Issue #4](https://github.com/cacayue/workloom/issues/4)。
 状态：本轮用户要求落地的目标架构；产品实现与运行验收未完成。
+后续修订：D7 经 [ADR 0003](0003-agent-knowledge-without-approval.md) 修订，D6 经 [ADR 0005](0005-code-as-canvas.md) 修订，D2 经 [ADR 0006](0006-thread-stage-actions.md) 修订，D3 恢复来源经 [ADR 0007](0007-knowledge-and-native-session-ownership.md) 细化。
 
 ## 替代范围
 

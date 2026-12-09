@@ -1,12 +1,12 @@
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { formatOptionValue } from "./composer-options";
 import { Collapsible } from "@base-ui/react/collapsible";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { ChevronRight, Cpu, Terminal } from "lucide-react";
-import { normalizeModelSelection, type ModelSelection, type ProviderDriverKind, type ProviderOptionDescriptor, type ProviderOptionSelectionValue, type ServerProvider, type ServerProviderModel } from "@workloom/contracts";
+import { isReasoningOptionId, normalizeModelSelection, type ModelSelection, type ProviderDriverKind, type ProviderOptionDescriptor, type ProviderOptionSelectionValue, type ServerProvider, type ServerProviderModel } from "@workloom/contracts";
 
 type Translate = TFunction<"workbench">;
-const reasoningLabels = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" } as const;
-const knownReasoningOptionIds = new Set(["reasoningEffort", "thought_level", "thinking"]);
 
 interface ResolvedEndpoint {
   readonly driver: ProviderDriverKind | undefined;
@@ -37,16 +37,9 @@ type SelectionTransition =
     readonly extraChanges: readonly OptionDiff[];
   };
 
-function formatOptionValue(id: string, value: ProviderOptionSelectionValue, descriptor: ProviderOptionDescriptor | undefined, t: Translate) {
-  if (typeof value === "boolean") return t(value ? "optionOn" : "optionOff");
-  if (id === "reasoningEffort" && Object.hasOwn(reasoningLabels, value)) return t(reasoningLabels[value as keyof typeof reasoningLabels]);
-  if (id === "serviceTier" && (value === "default" || value === "priority")) return t(value === "default" ? "optionDefault" : "priorityTier");
-  return descriptor?.type === "select" ? descriptor.options.find(option => option.id === value)?.label ?? value : value;
-}
-
 function findReasoningDescriptor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.find(
-    descriptor => descriptor.type === "select" && (descriptor.role === "reasoning" || descriptor.id === "reasoningEffort"),
+    descriptor => descriptor.type === "select" && (descriptor.role === "reasoning" || isReasoningOptionId(descriptor.id)),
   );
 }
 
@@ -58,7 +51,7 @@ function resolveReasoning(selection: ModelSelection, model: ServerProviderModel 
     return value === undefined ? undefined : { id: descriptor.id, value, label: formatOptionValue(descriptor.id, value, descriptor, t) };
   }
   // Catalog missing for a retired model: only trust explicitly recorded reasoning values.
-  const recorded = selection.options?.find(option => knownReasoningOptionIds.has(option.id));
+  const recorded = selection.options?.find(option => isReasoningOptionId(option.id));
   return recorded && { ...recorded, label: formatOptionValue(recorded.id, recorded.value, undefined, t) };
 }
 
@@ -78,7 +71,7 @@ function resolveEndpoint(providers: readonly ServerProvider[], selection: ModelS
 }
 
 function isReasoningOption(id: string, fromDesc?: ProviderOptionDescriptor, toDesc?: ProviderOptionDescriptor) {
-  if (knownReasoningOptionIds.has(id)) return true;
+  if (isReasoningOptionId(id)) return true;
   return (fromDesc?.type === "select" && fromDesc.role === "reasoning")
     || (toDesc?.type === "select" && toDesc.role === "reasoning");
 }
@@ -218,14 +211,14 @@ export function SelectionDivider({ providers, before, after }: {
         <span>{transition.primaryLabel}</span>
         <Collapsible.Trigger className="group inline-flex min-h-6 items-center gap-0.5 rounded-sm px-1 text-muted hover:text-primary">
           <span>{t("extraChanges", { count: transition.extraChanges.length })}</span>
-          <ChevronRight className="size-3 shrink-0 group-data-[panel-open]:rotate-90" aria-hidden="true" />
+          <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
         </Collapsible.Trigger>
       </HairlineDivider>
-      <Collapsible.Panel className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
+      <CollapsiblePanel className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
         {transition.extraChanges.map(item => (
           <span key={item.id}>{t("changedOption", { ...item })}</span>
         ))}
-      </Collapsible.Panel>
+      </CollapsiblePanel>
     </Collapsible.Root>
   );
 }

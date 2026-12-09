@@ -2,7 +2,9 @@
 
 ## 讨论
 
-讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
+讨论默认留在对话。未立项的外部长讨论或脑暴导出按[参考区规范](../../refs/README.md)收纳到 `docs/refs/YYYY-MM-DD-<topic-slug>/`，经 MECE 提炼后供预研与架构背景引用，原始导出留于专题内 `raw/` 只读溯源，不作现行规范。
+
+普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档，并同步更新关联 `docs/refs/` 专题的 `status` 与 `adopted_by`。
 
 Issue 分开引用当前候选与已接受提交。批准评论记录 commit、文件路径、接受范围、保留问题及下一步。方案批准不自动授予实现或发布权限。
 

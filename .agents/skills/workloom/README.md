@@ -6,6 +6,7 @@
 - [workloom-ui-design](workloom-ui-design/SKILL.md)：流 1 已定业务规格和状态矩阵后，用真实原语制作页面 Story，交人工审查签字。
 - [workloom-frontend](workloom-frontend/SKILL.md)：签字后将同一 TSX 接到真实路由、状态与 Host；既有界面微调、前端审查和排障也走此入口。
 - [workloom-host](workloom-host/SKILL.md)：Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。
+- [workloom-review](workloom-review/SKILL.md)：按指定模块或领域执行只读审查（无需非空 diff），沿职责、契约与真实消费者排查缺陷与反模式。
 - [workloom-test](workloom-test/SKILL.md)：在 4B 授权范围交付核心用例、协议回放与独立验收证据；桌面观测走前端 4A。
 - [workloom-build](workloom-build/SKILL.md)：构建 Workloom Web 与 Host，排查工作区、打包和产物启动问题。
 - [workloom-deploy](workloom-deploy/SKILL.md)：为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。
@@ -24,3 +25,5 @@
 | L4 离线字典 | 此版本具体支持什么？ | [来源与版本](resources/sources.md) |
 
 一次踩坑先用最小反例定位；可复用的修法写成指引卡，能稳定判定的违规再升为自动检查。只有改变职责或长期约束时才更新项目真值。
+
+维护时，领域入口和指引卡建议 ≤60 行，总导引和单条 flow 建议 ≤100 行；超出只触发复核。新增技能或策略前按[技能库规则](../AGENTS.md)回答四问：现有入口能否扩展、谁实际使用、谁拦违规、何时退役。

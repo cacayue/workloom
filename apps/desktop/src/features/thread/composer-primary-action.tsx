@@ -1,0 +1,200 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  ArrowUp,
+  Check,
+  CornerUpRight,
+  ListPlus,
+  LoaderCircle,
+  Play,
+  Square,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/cn";
+
+export type ComposerPrimaryActionMode =
+  | "send"
+  | "stop"
+  | "stop_cooldown"
+  | "steer"
+  | "queued"
+  | "queue"
+  | "resume"
+  | "edit_save"
+  | "blocked";
+
+export interface ComposerPrimaryActionProps {
+  mode: ComposerPrimaryActionMode;
+  motionSuppressed?: boolean;
+  /** When true in `send` mode, tooltip indicates appending to the tail of a paused queue. */
+  pausedQueueAppend?: boolean;
+  /** When true, `queue` mode tooltip advertises modifier inversion to Steer. */
+  canSteer?: boolean;
+  /** In `stop_cooldown` mode, true shows spinning LoaderCircle; false shows post-stop 500ms cooldown. */
+  stopping?: boolean;
+  /** Shows a spinner while submitting `send`, `steer`, `queue`, `resume`, or `edit_save`. */
+  submitting?: boolean;
+  /** When true in `resume` mode, label reflects manual continuation of an interrupted run. */
+  manualResume?: boolean;
+  /** Optional custom tooltip/aria reason when `mode === "blocked"`. */
+  blockedReason?: string | undefined;
+  /** Override platform modifier label (defaults to `⌘` on macOS, `Ctrl` otherwise). */
+  modifierKey?: string | undefined;
+  /** Explicit button type; defaults to `submit` for form-submission modes and `button` otherwise. */
+  type?: "button" | "submit" | undefined;
+  /** Click handler for non-submit modes or standalone controlled usage. */
+  onAction?: ((inverted: boolean) => void) | undefined;
+  className?: string | undefined;
+}
+
+function defaultModifierKey() {
+  return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
+}
+
+function isSubmitMode(mode: ComposerPrimaryActionMode) {
+  return mode === "send" || mode === "steer" || mode === "queue" || mode === "edit_save";
+}
+
+export function ComposerPrimaryAction({
+  mode,
+  motionSuppressed = false,
+  pausedQueueAppend = false,
+  canSteer = false,
+  stopping = true,
+  submitting = false,
+  manualResume = false,
+  blockedReason,
+  modifierKey,
+  type,
+  onAction,
+  className,
+}: ComposerPrimaryActionProps) {
+  const { t } = useTranslation("workbench");
+  const mod = modifierKey ?? defaultModifierKey();
+  const disabled = mode === "queued" || mode === "stop_cooldown" || mode === "blocked" || submitting;
+  const resolvedType = type ?? (isSubmitMode(mode) ? "submit" : "button");
+
+  const meta = (() => {
+    switch (mode) {
+      case "send":
+        return {
+          label: t("send"),
+          tooltip: pausedQueueAppend ? t("sendPausedQueue") : t("sendEnter"),
+          variant: "ink" as const,
+          icon: submitting ? (
+            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <ArrowUp className="size-4" aria-hidden="true" />
+          ),
+        };
+      case "stop":
+        return {
+          label: t("stopRun"),
+          tooltip: t("stopRun"),
+          variant: "ink" as const,
+          icon: <Square className="size-3 fill-current" aria-hidden="true" />,
+        };
+      case "queued":
+        return { label: t("queued"), tooltip: t("queued"), variant: "ghost" as const, icon: <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" /> };
+      case "stop_cooldown":
+        return {
+          label: stopping ? t("stopping") : t("stopCooldown"),
+          tooltip: stopping ? t("stopping") : t("stopCooldown"),
+          variant: "ghost" as const,
+          icon: stopping ? (
+            <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <Square className="size-3 fill-current" aria-hidden="true" />
+          ),
+        };
+      case "steer":
+        return {
+          label: t("steer"),
+          tooltip: t("steerHint", { mod }),
+          variant: "ink" as const,
+          icon: submitting ? (
+            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <CornerUpRight className="size-4" aria-hidden="true" />
+          ),
+        };
+      case "queue":
+        return {
+          label: t("queueAction"),
+          tooltip: canSteer ? t("queueHintSteerable", { mod }) : t("queueHint"),
+          variant: "ink" as const,
+          icon: submitting ? (
+            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <ListPlus className="size-4" aria-hidden="true" />
+          ),
+        };
+      case "resume":
+        return {
+          label: manualResume ? t("resumeRun") : t("resumeQueue"),
+          tooltip: manualResume ? t("resumeRun") : t("resumeQueue"),
+          variant: "ink" as const,
+          icon: submitting ? (
+            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <Play className="size-3.5 translate-x-[0.5px] fill-current" aria-hidden="true" />
+          ),
+        };
+      case "edit_save":
+        return {
+          label: t("editSave"),
+          tooltip: t("editSaveHint"),
+          variant: "ink" as const,
+          icon: submitting ? (
+            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <Check className="size-4" aria-hidden="true" />
+          ),
+        };
+      case "blocked":
+        return {
+          label: blockedReason ?? t("actionBlocked"),
+          tooltip: blockedReason ?? t("actionBlocked"),
+          variant: "ghost" as const,
+          icon: <ArrowUp className="size-4" aria-hidden="true" />,
+        };
+    }
+  })();
+
+  const iconKey = `${mode}:${mode === "stop_cooldown" ? stopping : submitting}`;
+  const [iconMotion, setIconMotion] = useState({ key: iconKey, pop: false });
+  if (iconMotion.key !== iconKey || (motionSuppressed && iconMotion.pop)) {
+    setIconMotion({ key: iconKey, pop: !motionSuppressed });
+  }
+  const button = (
+    <Button
+      type={resolvedType}
+      variant={meta.variant}
+      size="icon"
+      disabled={disabled}
+      aria-label={meta.label}
+      data-action-mode={mode}
+      onClick={resolvedType === "button" ? event => onAction?.(event.ctrlKey || event.metaKey) : undefined}
+      className={cn(
+        "size-8 rounded-full",
+        (mode === "blocked" || mode === "stop_cooldown") && "bg-elevated text-muted",
+        className,
+      )}
+    >
+      <span key={iconKey}
+        className={cn("inline-flex size-4 items-center justify-center", iconMotion.pop && "motion-pop")}
+        onAnimationEnd={event => {
+          if (event.target === event.currentTarget) setIconMotion({ key: iconKey, pop: false });
+        }}>
+        {meta.icon}
+      </span>
+    </Button>
+  );
+
+  return (
+    <Tooltip content={meta.tooltip} side="top">
+      {disabled ? <span className="inline-flex">{button}</span> : button}
+    </Tooltip>
+  );
+}

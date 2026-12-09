@@ -9,6 +9,7 @@ export const RUNTIME_MODES = [
 
 export type RuntimeMode = (typeof RUNTIME_MODES)[number];
 export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
+export const DEFAULT_DRAFT_RUNTIME_MODE = "auto" satisfies RuntimeMode;
 export const THREAD_RUNTIME_MODE = "read-only";
 
 const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {
@@ -24,7 +25,6 @@ export const isRuntimeModeAbove = (mode: RuntimeMode, ceiling: RuntimeMode | und
   ceiling !== undefined && RUNTIME_MODE_RANK[mode] > RUNTIME_MODE_RANK[ceiling];
 
 export const RUNTIME_POLICY_ENFORCEMENTS = ["native", "client-boundary"] as const;
-export type RuntimePolicyEnforcement = (typeof RUNTIME_POLICY_ENFORCEMENTS)[number];
 
 export const allowedRuntimeModes = (supported: readonly RuntimeMode[], ceiling?: RuntimeMode): readonly RuntimeMode[] =>
   supported.filter(mode => !isRuntimeModeAbove(mode, ceiling));

@@ -26,6 +26,18 @@ PLAN.md 的机器字段全部必填：
 
 ## 已归档计划
 
+- [#248 M1.4 对齐 T3 质感重构 Unified Composer 外壳、底栏与新建会话居中布局](archive/2026-12-06-issue-248-composer-t3-polish/PLAN.md)
+- [#246 M1.4 添加项目命令面板与宿主目录选择器](archive/2026-12-06-issue-246-add-project-palette/PLAN.md)
+- [#244 M1.4 全局工作台三层微动效原语层（m1.4-workbench-motion）](archive/2026-12-05-issue-244-workbench-motion/PLAN.md)
+- [#237 M1.4 项目生命周期、常驻侧边栏交互与 Worktree 管理（m1.4-project-worktree-rename-ui）](archive/2026-12-04-issue-237-project-lifecycle-sidebar-worktree/PLAN.md)
+- [#226 M1.4 长回复阅读、文件芯片、更改文件卡、进度轨与分片富内容预览（m1.4-stream-ergonomics）](archive/2026-12-04-issue-226-stream-ergonomics/PLAN.md)
+- [#218 M1.4 Tiptap 受限纯文本对话框、@文件与/指令胶囊及 motion/react 原语层](archive/2026-12-03-issue-218-tiptap-composer/PLAN.md)
+- [#221 M1.4 图片与文本附件及消息流受控白名单图片渲染（m1.4-attachments-v1）](archive/2026-12-03-issue-221-attachments-v1/PLAN.md)
+- [#203 全仓只读审查问题收敛与分片修复计划](archive/2026-12-03-issue-203-review-remediation/PLAN.md)
+- [#206 M1.4 6 态主按钮、队列流控与一键续跑（m1.4-steer-and-queue）](archive/2026-12-03-issue-206-steer-and-queue/PLAN.md)
+- [#199 M1.4 单通道增量同步与前端归约层](archive/2026-12-03-issue-199-single-stream-sync/PLAN.md)
+- [#189 M1.4 输入信箱、统一续跑原语与因果时间线底座](archive/2026-12-02-issue-189-inbox-continuation-kernel/PLAN.md)
+- [#186 吸收 Aegis 防腐判断形状、收口红线重复并补齐 guidance 轻提醒](archive/2026-12-02-issue-186-aegis-governance-integration/PLAN.md)
 - [#181 可选的 Host 重启后自动续跑（对标 T3 RestartContinuation）](archive/2026-12-02-issue-181-restart-continuation/PLAN.md)
 - [#171 统一仓库自维护工具与脚本为 TypeScript（.mts）实施计划](archive/2026-12-01-issue-171-unify-scripts-ts/PLAN.md)
 - [#178 建立长期架构维护机制：现行决策表、核心模块说明、开发前复用检查与领域扫描](archive/2026-12-01-issue-178-architecture-maintenance/PLAN.md)

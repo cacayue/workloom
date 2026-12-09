@@ -7,11 +7,13 @@ description: Workloom 前端 Dev 接线、审查与排障：复用已签字的�
 
 新页面、新面板、新复杂弹窗或布局重构，先取得 [workloom-ui-design](../workloom-ui-design/SKILL.md) 对应版本的同构 TSX 草稿、页面 Story 与人工签字记录。缺任一项先回 UI。Dev 直接复用这份 TSX，在路由与业务容器接入真实 TanStack Query / Store 与 Host API，不照稿重写。仅调整既有文案、间距等且不改变布局结构、交互或状态矩阵时，可直通 Dev。
 
-桌面端依赖方向为 `components/workbench → features/* → api/`。不同 feature 互不引用，由工作台组合；`components/ui` 不读取业务数据或工作台状态。`pnpm run check:conventions` 的 C11 强制检查这些边界。
+桌面端依赖方向为 `components/workbench → features/* → api/`。不同 feature 互不引用，由工作台组合；`components/ui` 不读取业务数据或工作台状态。`pnpm run check:conventions` 的 C11 强制检查这些边界。不要往过载容器或 `components/ui` 塞新业务状态，也不要用 UI 兜底掩盖后端缺陷。
+
+新增或修改中英文动作、分组或状态文案前，对照 `docs/product/glossary.md` 与 `apps/desktop/src/i18n/resources.ts`，沿用同一概念的既有译法。
 
 新增 API 请求函数、调整响应校验或读取新的服务端字段时，先按[新增或变更跨端 HTTP 接口](../../../../docs/handbook/workflows/cross-end-http-api.md)核对 Host 和共享契约。
 
-动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve react-19-state-ownership`。
+改线程页面前先核对[线程模块说明](../../../../apps/desktop/src/features/thread/DOCUMENTATION.md)：输入和草稿归本地，受理回执与最终状态以 Host 读回为准。动手前用 `pnpm guidance search "场景"` 选卡，或直接运行 `pnpm guidance retrieve react-19-state-ownership`。
 
 先从[前端指引](references/frontend-ui.md)确定组件与状态所有者，按需选读路由、样式、编辑器与可访问性专题。以目标包的实际版本和已批准设计为准。
 

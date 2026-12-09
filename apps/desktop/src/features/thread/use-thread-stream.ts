@@ -1,62 +1,138 @@
-import { useEffect, useState } from "react";
-import { threadLiveStreamEventSchema, type SessionNotice, type ThreadLiveSnapshot } from "@workloom/contracts";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { threadStreamEventSchema, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
+import { threads } from "./api";
+import { updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
+import { isThreadNotFound } from "./thread-failure";
 
-export function useThreadStream(id: string | undefined, active: boolean, refresh: () => void) {
-  const [snapshot, set] = useState<ThreadLiveSnapshot | null>(null);
-  const [recent, setRecent] = useState<{ id: string; notices: readonly SessionNotice[] }>();
+import { holdThreadView, putView, useThreadStore } from "./thread-store";
+import { reduceChange, reduceLive } from "./thread-reducer";
+
+function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory): ThreadInput {
+  const message = draft.pendingMessage;
+  if (!message) {
+    if (!draft.acceptedRun) return draft;
+    const run = snapshot.runs.find(run => run.id === draft.acceptedRun);
+    if (!run || run.status === "queued") return draft;
+    const next = { ...draft };
+    delete next.acceptedRun;
+    return next;
+  }
+  const run = snapshot.runs.find(run => run.id === message.runId);
+  if (!run || run.status === "queued") return draft;
+  const hasHistory = snapshot.attempts.some(({ runId, instanceId, native }) =>
+    runId === run.id && native.kind !== "unobserved" && snapshot.history?.some(entry =>
+      entry.status === "available" && entry.binding.instanceId === instanceId &&
+      entry.value.messages.some(m => m.role === "user" && m.providerTurnId === native.turnId)));
+  const recorded = snapshot.inputs?.some(input => input.id === run.inputId && input.sourceKind === "user");
+  const clearingAccepted = draft.acceptedRun === run.id;
+  if (!clearingAccepted && !hasHistory && !recorded) return draft;
+  const next = { ...draft };
+  if (clearingAccepted) {
+    delete next.acceptedRun;
+    if (!next.prompt && !next.attachments?.length && run.status === "failed" && run.error.code === "Runtime:WorktreeUnavailable") {
+      next.prompt = message.text;
+      next.attachments = message.attachments ?? [];
+    }
+  }
+  if (recorded || hasHistory) delete next.pendingMessage;
+  return next;
+}
+
+export function useThreadStream(id: string | undefined, active: boolean, onSnapshot: (snapshot: ThreadSnapshotWithHistory) => void) {
+  const view = useThreadStore(s => id ? s.views.get(id) : undefined);
+  const [error, setError] = useState<{ cause: unknown } | null>(null);
+  const refreshRef = useRef<() => void>(() => {});
   useEffect(() => {
-    if (!id || !active || typeof EventSource === "undefined") return;
-    const source = new EventSource(`/api/threads/${encodeURIComponent(id)}/stream`);
-    let disposed = false;
-    let opened = false;
-    source.onopen = () => { if (disposed) return; if (opened) refresh(); opened = true; };
-    source.onerror = () => { if (!disposed) set(null); };
-    const receive = (frame: MessageEvent<string>) => {
-      if (disposed) return;
-      let data: unknown;
-      try { data = JSON.parse(frame.data); } catch { return; }
-      const parsed = threadLiveStreamEventSchema.safeParse(data);
-      if (!parsed.success) return;
-      const event = parsed.data;
-      if (event.type === "live.snapshot") {
-        if (event.snapshot?.threadId === id && event.snapshot.notices) setRecent({ id, notices: event.snapshot.notices });
-        if (!event.snapshot || event.snapshot.threadId === id) set(event.snapshot);
-      } else if (event.type !== "live.heartbeat" && event.threadId === id) {
-        if (event.type === "live.notice") {
-          setRecent(prev => ({ id, notices: [...(prev?.id === id ? prev.notices : []).filter(n => n.noticeId !== event.notice.noticeId), event.notice].slice(-32) }));
+    if (!active || !id) return;
+    const release = holdThreadView(id);
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const current = () => useThreadStore.getState().views.get(id);
+    const session: { generation: number; source?: EventSource; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
+    function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
+    function accept(snapshot: ThreadSnapshotWithHistory) {
+      const input = useDraftStore.getState().threadInputs[id!];
+      if (input) {
+        const next = settleDraft(input, snapshot);
+        if (next !== input) updateThreadInput(id!, () => next);
+      }
+      onSnapshot(snapshot);
+    }
+    async function read() {
+      const request = ++session.generation;
+      session.source?.close(); delete session.source;
+      try {
+        const value = await (claimThreadPrefetch(id!) ?? threads.snapshot(id!, signal));
+        if (signal.aborted || request !== session.generation) return;
+        const previous = current();
+        const target = previous?.settling;
+        const targetRun = target ? value.runs.find(r => r.id === target.runId) : undefined;
+        const expectHistory = !!target && targetRun?.status !== "failed" && targetRun?.status !== "cancelled" &&
+          (previous.live?.streamingMessages.length || previous.live?.toolCalls.length || previous.live?.reasonings?.length ||
+            value.attempts.some(a => a.id === target.attemptId && a.native.kind !== "unobserved"));
+        if (expectHistory && session.settlingRetries < 3) {
+          const attempt = value.attempts.find(a => a.id === target.attemptId);
+          const native = attempt?.native;
+          if (!attempt || !native || native.kind === "unobserved" || !value.history?.some(h => h.status === "available" &&
+            h.binding.instanceId === attempt.instanceId && h.binding.providerThreadId === attempt.providerThreadId &&
+            (previous.live?.streamingMessages.filter(m => m.providerTurnId === native.turnId) ?? []).every(m => h.value.messages.some(saved => saved.providerTurnId === native.turnId && saved.messageId === m.messageId && saved.text.startsWith(m.text))) && (h.value.latestTurn?.providerTurnId === native.turnId ||
+            h.value.messages.some(m => m.providerTurnId === native.turnId)))) {
+            session.settlingRetries += 1;
+            retry(read);
+            return;
+          }
+        }
+        session.settlingRetries = 0;
+        putView({ snapshot: value, ...(previous?.notices && { notices: previous.notices }) });
+        accept(value);
+        setError(null);
+        connect();
+      } catch (cause) { if (!signal.aborted && request === session.generation) { setError({ cause }); if (!isThreadNotFound(cause)) retry(read); } }
+    }
+    function connect() {
+      const cached = current();
+      if (!cached || signal.aborted) return;
+      const stream = new EventSource(`/api/threads/${encodeURIComponent(id!)}/stream?afterSeq=${cached.snapshot.throughSeq}`);
+      session.source = stream;
+      stream.onerror = () => {
+        if (signal.aborted || session.source !== stream) return;
+        stream.close(); delete session.source; setError({ cause: new Error("Thread stream disconnected") }); retry(connect);
+      };
+      let ready = false;
+      let missedTerminal: { runId: string; attemptId: string } | undefined;
+      const receive = (frame: MessageEvent<string>) => {
+        const previous = current();
+        if (signal.aborted || session.source !== stream || !previous) return;
+        let event;
+        try { event = threadStreamEventSchema.parse(JSON.parse(frame.data)); }
+        catch (cause) { setError({ cause }); void read(); return; }
+        if ("threadId" in event && event.threadId !== id || event.type === "live.snapshot" && event.snapshot && event.snapshot.threadId !== id) return;
+        if (event.type === "sync.resync_required") { void read(); return; }
+        if (event.type === "sync.ready") {
+          ready = true; setError(null);
+          if (missedTerminal) { putView({ ...previous, settling: missedTerminal }); void read(); }
           return;
         }
-        if (event.type === "live.terminal") refresh();
-        set(current => {
-          if (!current || current.threadId !== id) return current;
-          if (event.type === "live.request") return { ...current, pendingRequests: event.pendingRequests };
-          if (current.runId !== event.runId || current.attemptId !== event.attemptId) return current;
-          if (event.type === "live.terminal") return null;
-          if (event.type === "live.phase") return { ...current, phase: event.phase, startedAt: event.startedAt };
-          if (event.type === "live.tool_call") {
-            const calls = [...current.toolCalls];
-            const index = calls.findIndex(call => call.toolCallId === event.toolCall.toolCallId);
-            if (index < 0) calls.push(event.toolCall);
-            else calls[index] = event.toolCall;
-            return { ...current, toolCalls: calls };
-          }
-          if (event.type === "live.reasoning") {
-            const reasonings = [...(current.reasonings ?? [])];
-            const index = reasonings.findIndex(r => r.reasoningId === event.reasoning.reasoningId);
-            if (index < 0) reasonings.push(event.reasoning);
-            else reasonings[index] = event.reasoning;
-            return { ...current, reasonings };
-          }
-          const messages = [...current.streamingMessages];
-          const index = messages.findIndex(m => m.messageId === event.message.messageId);
-          if (index < 0) messages.push(event.message);
-          else messages[index] = event.message;
-          return { ...current, streamingMessages: messages };
-        });
-      }
-    };
-    for (const type of ["live.snapshot", "live.phase", "live.request", "live.message", "live.tool_call", "live.reasoning", "live.notice", "live.terminal"]) source.addEventListener(type, receive);
-    return () => { disposed = true; source.close(); set(null); };
-  }, [id, active, refresh]);
-  return { live: active && snapshot?.threadId === id ? snapshot : null, notices: recent && recent.id === id ? recent.notices : [] };
+        if (event.type === "sync.event") {
+          const change = event.entry.change;
+          if (!ready && change.kind === "attemptUpdated" && change.attempt.native.kind === "terminal") missedTerminal = { runId: change.attempt.runId, attemptId: change.attempt.id };
+          const snapshot = reduceChange(previous.snapshot, event.entry);
+          if (snapshot !== previous.snapshot) { putView({ ...previous, snapshot }); accept(snapshot); }
+        } else if (event.type === "live.terminal") {
+          putView({ ...previous, settling: event }); void read();
+        } else if (event.type === "live.snapshot") putView({ ...previous, live: event.snapshot,
+          ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
+        else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
+        else if (event.type !== "live.heartbeat") putView({ ...previous, live: reduceLive(previous.live ?? null, event) });
+      };
+      for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
+    }
+    refreshRef.current = () => { if (current()?.settling || !current()) void read(); };
+    const cached = current();
+    if (!cached || cached.seeded || cached.settling) void read();
+    else { putView(cached); accept(cached.snapshot); connect(); }
+    return () => { release(); controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
+  }, [id, active, onSnapshot]);
+  return { snapshot: view?.snapshot, live: view?.live ?? null, notices: view?.notices ?? [], error, refresh: useCallback(() => refreshRef.current(), []) };
 }

@@ -1,4 +1,8 @@
-import { TIMELINE_ITEM_KINDS, type FirstExecutionContext } from "@workloom/contracts";
+import {
+  DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
+  RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
+} from "@workloom/contracts";
+import type { ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -27,12 +31,17 @@ export const threads = sqliteTable("threads", {
   projectId: text("project_id"),
   worktreeId: text("worktree_id"),
   title: text("title").notNull(),
+  queueState: text("queue_state", { enum: QUEUE_STATES }).notNull().default("active"),
+  queuePauseReason: text("queue_pause_reason", { enum: QUEUE_PAUSE_REASONS }),
+  archivedAt: text("archived_at"),
   settledAt: text("settled_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (t) => [
   check("threads_key_present", sql`id IS NOT NULL`),
+  check("queue_flow", sql`queue_state IN ('active','paused') AND (queue_pause_reason IS NULL OR (queue_state = 'paused' AND queue_pause_reason IN ('user_stop','preflight_failed')))`),
   check("thread_scope", sql`project_id IS NOT NULL OR worktree_id IS NULL`),
+  index("threads_visible_list").on(sql`updated_at DESC`, sql`id DESC`).where(sql`archived_at IS NULL`),
   index("threads_list").on(t.settledAt, sql`updated_at DESC`, sql`id DESC`),
 ]);
 
@@ -45,11 +54,35 @@ export const threadProviderBindings = sqliteTable("thread_provider_bindings", {
   primaryKey({ columns: [t.threadId, t.instanceId] }),
 ]);
 
+export const threadInputs = sqliteTable("thread_inputs", {
+  id: text("id").primaryKey().notNull(),
+  threadId: text("thread_id").notNull().references(() => threads.id),
+  sourceKind: text("source_kind", { enum: INPUT_SOURCE_KINDS }).notNull(),
+  continuationJson: text("continuation_json", { mode: "json" }).$type<NonNullable<ThreadInput["continuation"]>>(),
+  deliveryMode: text("delivery_mode", { enum: DELIVERY_MODES }).notNull(),
+  status: text("status", { enum: INPUT_STATUSES }).notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  position: integer("position").notNull(),
+  prompt: text("prompt").notNull(),
+  selectionJson: text("selection_json", { mode: "json" }).$type<ThreadInput["selection"]>(),
+  policyJson: text("policy_json", { mode: "json" }).$type<ThreadInput["policy"]>(),
+  attachmentsJson: text("attachments_json", { mode: "json" }).$type<ThreadInput["attachments"]>().notNull(),
+  targetRunId: text("target_run_id").references((): AnySQLiteColumn => runs.id),
+  expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<ThreadBinding | null>(),
+  lastPreflightErrorJson: text("last_preflight_error_json", { mode: "json" }).$type<ThreadInput["lastPreflightError"]>(),
+}, t => [
+  index("thread_input_queue").on(t.threadId, t.status, t.position, t.createdAt, t.id),
+  check("input_status", sql`status IN ('queued','dispatched','cancelled')`),
+  check("input_mode", sql`delivery_mode IN ('auto','steer','queue')`),
+  check("input_source", sql`(source_kind = 'user' AND continuation_json IS NULL) OR (source_kind = 'continuation' AND continuation_json IS NOT NULL)`),
+]);
+
 export const runs = sqliteTable("runs", {
-  restartContinuationOfRunId: text("restart_continuation_of_run_id").references((): AnySQLiteColumn => runs.id),
+  inputId: text("input_id").notNull().references(() => threadInputs.id),
   id: text("id").notNull().primaryKey(),
   threadId: text("thread_id").notNull().references(() => threads.id),
-  status: text("status", { enum: ["queued", "running", "succeeded", "failed", "cancelled"] }).notNull(),
+  status: text("status", { enum: RUN_STATUSES }).notNull(),
   firstContextJson: text("first_context_json", { mode: "json" }).$type<FirstExecutionContext>().notNull(),
   createdAt: text("created_at").notNull(),
   startedAt: text("started_at"),
@@ -57,6 +90,7 @@ export const runs = sqliteTable("runs", {
   resultJson: text("result_json"),
   errorCode: text("error_code"),
   errorMessage: text("error_message"),
+  awaitingRequest: integer("awaiting_request", { mode: "boolean" }).notNull().default(false),
 }, (t) => [
   check("runs_key_present", sql`id IS NOT NULL`),
   check("run_status", sql`status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')`),
@@ -64,6 +98,7 @@ export const runs = sqliteTable("runs", {
   check("run_finished", sql`(status IN ('queued', 'running')) = (finished_at IS NULL)`),
   check("run_result", sql`result_json IS NULL OR status = 'succeeded'`),
   check("run_error", sql`(status = 'failed' AND error_message IS NOT NULL) OR (status != 'failed' AND error_code IS NULL AND error_message IS NULL)`),
+  check("run_awaiting_request", sql`awaiting_request IN (0, 1) AND (status IN ('queued', 'running') OR awaiting_request = 0)`),
   index("runs_thread_created").on(t.threadId, t.createdAt, t.id),
   uniqueIndex("runs_active_thread").on(t.threadId).where(sql`status IN ('queued', 'running')`),
 ]);
@@ -72,8 +107,9 @@ export const commandReceipts = sqliteTable("command_receipts", {
   scope: text("scope").notNull(),
   commandId: text("command_id").notNull(),
   threadId: text("thread_id").notNull().references(() => threads.id),
+  inputId: text("input_id").notNull().references(() => threadInputs.id),
   payloadHash: text("payload_hash").notNull(),
-  runId: text("run_id").notNull().references(() => runs.id),
+  runId: text("run_id").references(() => runs.id),
   createdAt: text("created_at").notNull(),
 }, (t) => [
   primaryKey({ columns: [t.scope, t.commandId] }),
@@ -84,26 +120,24 @@ export const attempts = sqliteTable("attempts", {
   runId: text("run_id").notNull().references(() => runs.id),
   instanceId: text("instance_id").notNull(),
   dispatchedAt: text("dispatched_at").notNull(),
-  dispatchKind: text("dispatch_kind", { enum: ["possiblyDelivered", "notSent", "rejected"] }).notNull(),
+  dispatchKind: text("dispatch_kind", { enum: ATTEMPT_DISPATCH_KINDS }).notNull(),
   dispatchDecidedAt: text("dispatch_decided_at"),
   dispatchErrorCode: text("dispatch_error_code"),
   dispatchErrorMessage: text("dispatch_error_message"),
-  lossReason: text("loss_reason", { enum: ["ackLost", "streamLost", "hostRestart"] }),
+  lossReason: text("loss_reason", { enum: DISPATCH_LOSS_REASONS }),
   lostAt: text("lost_at"),
   providerThreadId: text("provider_thread_id").notNull(),
   providerSessionId: text("provider_session_id").notNull(),
   correlationKey: text("correlation_key"),
   providerTurnId: text("provider_turn_id"),
   nativeStartedAt: text("native_started_at"),
-  nativeOutcome: text("native_outcome", { enum: ["completed", "failed", "cancelled", "interrupted"] }),
+  nativeOutcome: text("native_outcome", { enum: NATIVE_TERMINAL_OUTCOMES }),
   nativeTerminalObservedAt: text("native_terminal_observed_at"),
   nativeEndedAt: text("native_ended_at"),
   nativeErrorCode: text("native_error_code"),
   nativeErrorMessage: text("native_error_message"),
-  releasedAt: text("released_at"),
-  releasedBy: text("released_by"),
   cancelRequestedAt: text("cancel_requested_at"),
-  cancelDelivery: text("cancel_delivery", { enum: ["pending", "acknowledged", "rejected", "unconfirmed"] }),
+  cancelDelivery: text("cancel_delivery", { enum: CANCEL_DELIVERIES }),
 }, (t) => [
   check("attempts_key_present", sql`id IS NOT NULL`),
   index("attempts_run_dispatched").on(t.runId, t.dispatchedAt, t.id),
@@ -111,26 +145,12 @@ export const attempts = sqliteTable("attempts", {
   check("loss_reason_valid", sql`loss_reason IN ('ackLost', 'streamLost', 'hostRestart')`),
   check("loss_pair", sql`(loss_reason IS NULL) = (lost_at IS NULL)`),
   check("cancel_evidence", sql`(cancel_requested_at IS NULL) = (cancel_delivery IS NULL) AND cancel_delivery IN ('pending', 'acknowledged', 'rejected', 'unconfirmed')`),
-  check("release_pair", sql`(released_at IS NULL) = (released_by IS NULL)`),
-  check("release_after_loss", sql`released_at IS NULL OR lost_at IS NOT NULL`),
   check("dispatch_evidence", sql`(dispatch_kind = 'possiblyDelivered' AND dispatch_decided_at IS NULL AND dispatch_error_code IS NULL AND dispatch_error_message IS NULL) OR (dispatch_kind IN ('notSent', 'rejected') AND dispatch_decided_at IS NOT NULL AND dispatch_error_message IS NOT NULL AND lost_at IS NULL AND provider_turn_id IS NULL)`),
   check("native_turn", sql`provider_turn_id IS NOT NULL OR (native_started_at IS NULL AND native_outcome IS NULL)`),
   check("native_outcome_valid", sql`native_outcome IN ('completed', 'failed', 'cancelled', 'interrupted')`),
   check("terminal_pair", sql`(native_outcome IS NULL) = (native_terminal_observed_at IS NULL)`),
   check("native_end", sql`native_ended_at IS NULL OR native_outcome IS NOT NULL`),
   check("native_error", sql`(native_error_code IS NULL AND native_error_message IS NULL) OR (native_outcome IS 'failed' AND native_error_message IS NOT NULL)`),
-]);
-
-export const outboxDispatches = sqliteTable("outbox_dispatches", {
-  runId: text("run_id").notNull().primaryKey().references(() => runs.id),
-  prompt: text("prompt").notNull(),
-  status: text("status", { enum: ["pending", "claimed", "done", "cancelled"] }).notNull(),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-}, (t) => [
-  check("outbox_dispatches_key_present", sql`run_id IS NOT NULL`),
-  check("outbox_status", sql`status IN ('pending', 'claimed', 'done', 'cancelled')`),
-  index("outbox_status_created").on(t.status, t.createdAt, t.runId),
 ]);
 
 export const threadEvents = sqliteTable("thread_events", {
@@ -143,17 +163,4 @@ export const threadEvents = sqliteTable("thread_events", {
   createdAt: text("created_at").notNull(),
 }, (t) => [
   primaryKey({ columns: [t.threadId, t.seq] }),
-]);
-
-export const runTimelineItems = sqliteTable("run_timeline_items", {
-  runId: text("run_id").notNull().references(() => runs.id),
-  seq: integer("seq").notNull(),
-  kind: text("item_kind", { enum: TIMELINE_ITEM_KINDS }).notNull(),
-  refId: text("item_ref_id").notNull(),
-  startedAt: text("started_at").notNull(),
-  finishedAt: text("finished_at"),
-}, t => [
-  primaryKey({ columns: [t.runId, t.seq] }),
-  uniqueIndex("run_timeline_item_ref").on(t.runId, t.kind, t.refId),
-  check("timeline_item_kind", sql`item_kind IN ('reasoning', 'tool_call', 'request', 'assistant_message')`),
 ]);

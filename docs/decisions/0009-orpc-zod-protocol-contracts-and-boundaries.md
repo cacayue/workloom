@@ -1,7 +1,7 @@
 # ADR 0009：采用 oRPC 与 Zod 作为跨进程协议单一事实源及传输边界
 
 日期：2026-11-27。所属任务：[Issue #5](https://github.com/cacayue/workloom/issues/5)。
-状态：已接受的目标架构（规划落盘，代码按后续授权随 #5 分切片实施，见[实施计划](../plans/archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)）。
+状态：已接受的目标架构（oRPC HTTP 主干及桌面客户端已落地；EventIterator 与 WebSocket Adapter 为按需扩展，见[实施计划](../plans/archive/2026-11-27-issue-5-orpc-http-transport/PLAN.md)）。
 
 本决定不推翻 [ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)（`host-state.db` / `knowledge-index.db` 物理双库、同步 Drizzle 仓储、纯 TS 领域用例与 Effect Layer 组合根均保持不变）。本决定修订（amends）[共享包纯 TS 化与反上游污染复盘](../lessons/engineering/2026-11-23-contracts-pure-ts-and-package-boundaries.md)、[共享包规则](../../packages/AGENTS.md)及门禁 `C7`（[check-repo-conventions.mjs](../../scripts/check-repo-conventions.mts)）中关于 `packages/contracts`“零第三方运行时依赖”的约定：允许在**浏览器安全、无副作用、不依赖 Host 运行时框架**的前提下，使用 `zod` 与 `@orpc/contract` 表达真实跨进程线协议；同时严格保留反上游污染红线——严禁 `effect`、`@types/node`、服务端实现、UI 表单元数据或上游兼容胶水进入 `packages/contracts`。
 
@@ -43,7 +43,9 @@
 2. **关闭服务端 `.d.ts` 生成**：`apps/server` 属于可执行应用而非被引用库，关闭 [apps/server/tsconfig.json](../../apps/server/tsconfig.json) 中的 `declaration: true` 与 `declarationMap: true`，避免 Zod/oRPC 复杂推导类型触发声明文件膨胀与 `TS2883` / `TS7056` 编译失败。
 3. **线协议 Schema 禁止值变换与默认值**：跨进程 Zod Schema 禁止使用 `.transform()`、`.default()` 与隐式强制转换，确保 `z.input<S>` 与 `z.output<S>` 恒等并保持 `z.toJSONSchema()` / OpenAPI 双向兼容。特别禁止对 `SendCommandPayload.prompt` 使用 `.trim()`，防止破坏既有 `SHA-256(JSON.stringify([threadId, prompt]))` 幂等载荷指纹。
 4. **剥离客户端本地派生字段**：仅在客户端内存存在、永不在线传输的字段（如 [server-provider.ts](../../packages/contracts/src/provider/server-provider.ts) 中的 `ServerProvider.loadedCatalogDigest`）必须从线上 Zod Schema 剥离到桌面端本地扩展类型，避免 `z.object()` 默认 `strip` 语义在解析边界静默吞掉客户端字段。
-5. **统一错误协议与结构化业务结果**：HTTP 错误响应统一收敛为 `{ error: ErrorInfo }`（复用 [error.ts](../../packages/contracts/src/shared/error.ts) 中的 `{ code?: string; message: string }`），彻底移除 [thread-routes.ts](https://github.com/cacayue/workloom/blob/05433e6f29da36cc785e60ecbf336653cd7bfc17/apps/server/src/thread-routes.ts) 中的 `{ error: string }` 旧格式与 [http-client.ts](https://github.com/cacayue/workloom/blob/05433e6f29da36cc785e60ecbf336653cd7bfc17/apps/desktop/src/api/http-client.ts) 的双形态兼容补丁。预期业务联合结果（如 `AcceptSendResult` 的 `accepted` / `commandConflict` / `threadBusy` / `needsReconciliation`）属于正常业务契约，保持结构化 200 返回而非伪装成传输异常。
+   线程首发协议经[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)修订：使用 `threads.launch` 原子受理首发，不再通过 `threads.create`（`POST /api/threads`）创建空线程。附件两阶段上传通道的异构分流边界另见[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)。
+
+5. **统一错误协议与结构化业务结果**：HTTP 错误响应统一收敛为 `{ error: ErrorInfo }`（复用 [error.ts](../../packages/contracts/src/shared/error.ts) 中的 `{ code?: string; message: string }`），彻底移除 [thread-routes.ts](https://github.com/cacayue/workloom/blob/05433e6f29da36cc785e60ecbf336653cd7bfc17/apps/server/src/thread-routes.ts) 中的 `{ error: string }` 旧格式与 [http-client.ts](https://github.com/cacayue/workloom/blob/05433e6f29da36cc785e60ecbf336653cd7bfc17/apps/desktop/src/api/http-client.ts) 的双形态兼容补丁。预期业务联合结果（如 `AcceptSendResult` 的 `accepted` / `commandConflict` / `threadBusy` / `needsReconciliation`）属于正常业务契约，保持结构化 200 返回而非伪装成传输异常。 按[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)，`needsReconciliation` 硬锁与人工解除已全链路废除；未决 `pendingRequests` 与常规并发守卫继续有效。
 6. **修正跨站写防护规则**：禁止采用旧 [thread-routes.ts](https://github.com/cacayue/workloom/blob/05433e6f29da36cc785e60ecbf336653cd7bfc17/apps/server/src/thread-routes.ts) 中 `origin && !content-type.startsWith("application/json")` 的规则，该规则会误杀无请求体的 `POST /api/providers/refresh` 或未来无 body 的 `DELETE`。统一写防护中间件改用：`Sec-Fetch-Site: cross-site` 拒绝 + 本地自定义请求头校验（如 `X-Workloom-Local: 1`，由浏览器 CORS 预检拦截跨站简单请求），或仅在存在请求体时校验 `Content-Type: application/json`。
 7. **禁止同结构双轨校验**：同一份数据结构严禁同时维护 `zod` 与 `effect/Schema` 两套运行时定义。当前仍在 `apps/server/src/settings/` 本地加载的 `ServerSettings` 暂不迁移；未来一旦开放 HTTP 读写接口，须一次性收口至共享 Zod 契约。
 

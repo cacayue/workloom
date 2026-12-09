@@ -9,7 +9,7 @@
 
 1. **轻量时间线元数据投影（Amends ADR 0007 / ADR 0010）**
    - 严守 [ADR 0007](0007-knowledge-and-native-session-ownership.md)（Provider 原生会话持有对话正文事实源）与 [ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)（高频流式 delta 走内存 SSE、绝不逐 token 写 SQLite）。
-   - 为解决刷新页面后「思考 → 工具 → 思考 → 回复」多步穿插顺序丢失的问题，在 `host-state.db`（[schema.ts](../../apps/server/src/persistence/runtime/schema.ts)）增补轻量结构表 `run_timeline_items`，仅记录节点首次出现与终结边界的低频元数据：`run_id`、`seq`、`item_kind`（`reasoning | tool_call | request | assistant_message`）、`item_ref_id`、`started_at`、`finished_at`。
+   - 为解决刷新页面后「思考 → 工具 → 思考 → 回复」多步穿插顺序丢失的问题，在 `host-state.db`（[schema.ts](../../apps/server/src/persistence/runtime/schema.ts)）增补轻量结构表 `run_timeline_items`，仅记录节点首次出现与终结边界的低频元数据：`run_id`、`seq`、`item_kind`（`reasoning | tool_call | request | assistant_message`）、`item_ref_id`、`started_at`、`finished_at`。后续按 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 并入 `thread_events` 线程级单一单调因果账本，运行中 `steer` / `queue` 受理亦统一归口至 `thread_inputs`。
    - **硬约束**：`run_timeline_items` 绝不保存任何消息正文、思考文本、命令输出或 diff 文本，绝不随流式 delta 写入；无元数据记录的旧历史回合由前端回退既有顺序兼容渲染。
 
 2. **Turn 级配置热切、显式默认归一化与 Per-Model 记忆（Amends ADR 0010）**
@@ -21,7 +21,7 @@
 3. **附件两阶段上传通道与运行中默认 Steer 边界（Amends ADR 0009 / ADR 0010，供 M1.4 实施）**
    - 遵循 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md) 异构通道分流原则：图片与大文本/文件附件不以 base64 内嵌进 JSON 命令体，而是先经独立 HTTP 二进制上传端点写入托管临时/会话资产区并返回 `attachmentId` 与内容摘要，再由 oRPC `launch`/`send` 仅携带 `attachments[]` 引用并将其摘要纳入幂等载荷指纹。
    - 运行中发送以 **Steer** 为默认语义，并在 [send-eligibility.ts](../../apps/server/src/runtime/send-eligibility.ts) 固化三条边界规则：
-     1. 存在 `needsReconciliation` 或未决 `pendingRequests` 时始终具有最高阻塞优先级，必须先人工解除或响应请求；
+     1. 存在 `needsReconciliation` 或未决 `pendingRequests` 时始终具有最高阻塞优先级，必须先人工解除或响应请求； 按[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)，`needsReconciliation` 硬锁与人工解除已全链路废除；未决 `pendingRequests` 与常规并发守卫继续有效。
      2. 仅在活跃运行且目标 Provider 声明 `supportsSteer: true`、且消息非会话控制命令（如 `/clear`、`/compact`）时，`Enter` 默认走 `Steer`，`Cmd/Ctrl+Enter` 强制入 `Queue`；
      3. 不支持 `Steer` 的 Provider 或 `/clear`、`/compact` 等控制命令自动回落入 `Queue` 并向用户明示队列状态。
 
