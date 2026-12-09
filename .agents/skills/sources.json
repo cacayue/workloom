@@ -79,15 +79,18 @@
       },
       {
         "from": "skills/engineering/to-spec",
-        "to": "thinking-and-planning/to-spec"
+        "to": "thinking-and-planning/to-spec",
+        "mode": "reference-stub"
       },
       {
         "from": "skills/engineering/to-tickets",
-        "to": "thinking-and-planning/to-tickets"
+        "to": "thinking-and-planning/to-tickets",
+        "mode": "reference-stub"
       },
       {
         "from": "skills/engineering/research",
-        "to": "thinking-and-planning/research"
+        "to": "thinking-and-planning/research",
+        "mode": "reference-stub"
       },
       {
         "from": "skills/engineering/wayfinder",
@@ -107,7 +110,8 @@
       },
       {
         "from": "skills/engineering/diagnosing-bugs",
-        "to": "quality-and-rigor/diagnosing-bugs"
+        "to": "quality-and-rigor/diagnosing-bugs",
+        "mode": "reference-stub"
       },
       {
         "from": "skills/engineering/code-review",
@@ -139,15 +143,18 @@
       },
       {
         "from": "skills/interrogate",
-        "to": "quality-and-rigor/interrogate"
+        "to": "quality-and-rigor/interrogate",
+        "mode": "reference-stub"
       },
       {
         "from": "skills/correct",
-        "to": "quality-and-rigor/correct"
+        "to": "quality-and-rigor/correct",
+        "mode": "reference-stub"
       },
       {
         "from": "skills/poteto-mode",
-        "to": "quality-and-rigor/poteto-mode"
+        "to": "quality-and-rigor/poteto-mode",
+        "mode": "locked"
       },
       {
         "from": "skills/why",

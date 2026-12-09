@@ -5,7 +5,7 @@ import { basename, posix, resolve, sep } from 'node:path'
 import { hasVitestTest } from './test-policy.mts'
 
 const RISKY_FILE_RE =
-  /^(packages\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig\.(?:base|scripts)\.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
+  /^(packages\/|\.agents\/|docs\/handbook\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig\.(?:base|scripts)\.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
 const TOPOLOGY_FILE_RE =
   /(?:^|\/)package\.json$|\/src\/index\.ts$|^(?:knip\.jsonc|pnpm-workspace\.yaml|scripts\/[^/]+\.mts)$/
 const FULL_TYPECHECK_FILES = new Set([
@@ -253,17 +253,16 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false, ba
   }
 }
 
-export function validateCommitMessage(text: string) {
+export function validateCommitMessage(text: string, issue?: number | null) {
   const subject =
     text
       .split(/^# -+ >8 -+.*$/m)[0]!
       .split(/\r?\n/)
       .find((line) => line.trim() && !line.startsWith('#')) ?? ''
-  return (
-    /^(Merge |Revert "|fixup! |squash! |amend! )/.test(subject) ||
-    /^(feat|fix|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9._,/ -]+\))?!?: .+ \((#\d+(, #\d+)*|M\d+(?:\.\d+)?|#\d+ \| M\d+(?:\.\d+)?)\)(?: \(#\d+\))?$/.test(
-      subject,
-    )
+  if (/^(Merge |Revert "|fixup! |squash! |amend! )/.test(subject)) return true
+  if (issue && !subject.endsWith(` (#${issue})`)) return false
+  return /^(feat|fix|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9._,/ -]+\))?!?: .+ \((#\d+(, #\d+)*|M\d+(?:\.\d+)?|#\d+ \| M\d+(?:\.\d+)?)\)(?: \(#\d+\))?$/.test(
+    subject,
   )
 }
 
@@ -327,9 +326,10 @@ function runCli(mode?: string, arg?: string) {
     return
   }
   if (mode === '--guard-msg') {
-    if (!validateCommitMessage(readFileSync(arg!, 'utf8'))) {
+    const { issue } = collectFlowContext({ stagedOnly: true })
+    if (!validateCommitMessage(readFileSync(arg!, 'utf8'), issue)) {
       console.error(
-        '示例：fix(server): 修正启动失败 (#64)\npnpm guidance retrieve branch-and-fast-verify',
+        `示例：fix(server): 修正启动失败 (#${issue ?? 64})\npnpm guidance retrieve branch-and-fast-verify`,
       )
       process.exitCode = 1
     }

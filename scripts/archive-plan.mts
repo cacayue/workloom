@@ -1,7 +1,7 @@
+import { collectFlowContext } from './flow-context.mts'
 import { publishPlanOutputs } from './lib/plan-outputs.mts'
 import { parsePlan } from './lib/plan-frontmatter.mts'
 import { prepareProgress } from './sync-progress.mts'
-import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 
@@ -54,10 +54,9 @@ function archivedIndex(text: string, folder: string) {
 function archivePlan(args: string[]) {
   const [issue,...prs] = args.filter((a) => a !== '--no-sync' && a !== '--allow-any-branch')
   if (!issue || !positive(issue) || !prs.every(positive)) throw Error(usage)
-  const [gitDir, common] = execFileSync('git',['rev-parse','--path-format=absolute','--git-dir','--git-common-dir'],{cwd:root,encoding:'utf8'}).trimEnd().split('\n')
-  if (gitDir !== common) throw Error('只能在主工作树归档计划')
-  const branch = execFileSync('git',['branch','--show-current'],{cwd:root,encoding:'utf8'}).trim()
-  if (!/^milestone\/[^/\s]+$/.test(branch) && !args.includes('--allow-any-branch')) throw Error('请切到当前 milestone/* 主仓执行归档')
+  const { role, isWorktree } = collectFlowContext({ cwd: root, stagedOnly: true })
+  if (isWorktree) throw Error('只能在主工作树归档计划')
+  if (role !== 'milestone' && !args.includes('--allow-any-branch')) throw Error('请切到当前 milestone/* 主仓执行归档')
 
   const base = resolve(root,'docs/plans')
   const hits = globSync('active/*-issue-'+issue+'-*/PLAN.md',{cwd:base})

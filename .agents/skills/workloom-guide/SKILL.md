@@ -51,7 +51,7 @@ description: Workloom 技能自动导引总入口。按任务阶段与当前授�
 | 场景 / 阶段 | 目标与主链路 | 细化剧本（命中再读） |
 | --- | --- | --- |
 | **流 1 · 方案设计** | 跨会话且未决问题相互依赖时，直接用 `wayfinder` 梳理决策地图；存在 2+ 条独立证据链或需异构视角交叉核验时，先输出并行分析草案，获派发授权后再执行；其余设计任务：摸底 → 头脑风暴与追问（`grill-with-docs` / `grilling` / `domain-modeling`）→ 骨架完善（`architect` + `codebase-design`）→ 细节收敛与挑刺 | [design-and-plan.md](flows/design-and-plan.md) |
-| **流 2 · 计划拆分与可视化** | 垂直切片拆票（`to-tickets`）→ 依赖/路线图可视化（`visual-answer`）→ 按阶段边界决策树选下一步 | [design-and-plan.md](flows/design-and-plan.md) |
+| **流 2 · 计划拆分与可视化** | 按已确认的计划划分垂直切片，获建单授权后用 [github-issue-first-delivery](../delivery-operations/github-issue-first-delivery/SKILL.md) 拆票→ 依赖/路线图可视化（`visual-answer`）→ 按阶段边界决策树选下一步 | [design-and-plan.md](flows/design-and-plan.md) |
 | **流 3 · 规范执行与 Review** | Issue 与 worktree 接入 → 按域实现 → 构建与波及面自查（`blast-radius`）→ 双轴审查（`code-review` + `review-goal-progress`）→ 按授权提交与回写 | [execute-and-review.md](flows/execute-and-review.md) |
 | **流 4 · 验证与独立测试** | **4A** 运行已有验证；**4B** 按授权用 `workloom-test` 编写核心用例并取证 | [testing-and-verify.md](flows/testing-and-verify.md) |
 | **旁路 · 排障 / 摸底 / 交接 / 资产维护** | 复杂排障、源码与设计理由、状态速览、恢复或暂停、按需复盘、资产维护 | [side-flows.md](flows/side-flows.md) |

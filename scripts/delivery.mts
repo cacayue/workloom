@@ -86,7 +86,9 @@ export function evaluatePrMergeReadiness({
   if (base !== lockedBase(branch, milestone)) blockers.push('WRONG_BASE_BRANCH')
   if (!expectedHeadSha || headSha !== expectedHeadSha) blockers.push('HEAD_MOVED')
   const checksStatus = summarizeChecksStatus(checks)
-  if (!Array.isArray(checks)) blockers.push('CHECKS_UNKNOWN')
+  if (checksStatus === 'none') blockers.push('CHECKS_NONE')
+  else if (checksStatus === 'skipped-only') blockers.push('CHECKS_SKIPPED_ONLY')
+  else if (!Array.isArray(checks)) blockers.push('CHECKS_UNKNOWN')
   else {
     if (checks.includes('pending')) blockers.push('CHECKS_PENDING')
     if (checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c)))
@@ -334,6 +336,7 @@ async function main() {
       result.blockers.some(
         b =>
           ![
+            'CHECKS_NONE',
             'CHECKS_PENDING',
             'UNKNOWN',
             'REVIEW_REQUIRED',

@@ -8,13 +8,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { collectFlowContext, evaluateCommitGuard } from "./flow-context.mts";
+import { classifySkillRequest, loadSkillInvocations } from "./skill-invocation.mts";
 
 type Options = { model?: string | undefined; slot?: string; idleTimeout?: number }
 type Model = {id:string; identity:string; driver:string; managed:boolean; repo?:string; base_url?:string; revision:string; dtype:string; input_format:string; entailment_index:number; min_vram_mb:number; thresholds?: Partial<Record<'conf'|'margin'|'test_auth_yes',number>>}
 type Registry = {slots:Record<string,string>; models:Record<string,Model>}
 type Context = Partial<Pick<ReturnType<typeof collectFlowContext>, 'track'|'files'|'branch'|'issue'|'isWorktree'|'directPackages'>>
 type Skill = {rubric:string; primary_path:string}
-type Graph = {lanes:Record<string,{rubric:string;skills:Record<string,Skill>}>; gates:Record<string,string>; orthogonal_addons:Record<string,{rubric:string}>;next:Record<string,string[]>}
+type Graph = {lanes:Record<string,{rubric:string;skills:Record<string,Skill>}>; gates:Record<string,string>; orthogonal_addons:Record<string,Skill>;next:Record<string,string[]>}
 type Decision = Record<string,unknown> & {mode?:string; latency_ms:number; confidence?:number; gates?:Record<string,boolean>|null; route?:(Record<string,unknown> & {addons?:string[];confidence?:number})|null}
 type Health = {ok:true; version:string; active_identity:string; pid:number; vram_mb?:number}
 const src = fileURLToPath(new URL("../.agents/servers/decision-router/", import.meta.url));
@@ -290,34 +291,10 @@ const graph: Graph = read(path.join(src, "../../skills/workloom-guide/routing-gr
 const choices = Object.entries(graph.lanes).flatMap(([lane, entry]) =>
   Object.entries(entry.skills).map(([skill, data]) => ({ lane, skill, ...data })),
 );
-const catalogSkills = Array.from(
-  fs.readFileSync(path.join(src, "../../skills/CATALOG.md"), "utf8").matchAll(/^\| `([^`]+)` .*?\[入口\]\(([^)]+)\)/gm),
-  ([, skill, file]) => ({ skill: skill!, shortName: skill!.split("::").at(-1)!, primary_path: `.agents/skills/${file}` }),
-);
+const skillRoot = path.resolve(src, "../../skills");
+const catalogSkills = loadSkillInvocations(skillRoot, fs.readFileSync(path.join(skillRoot, "CATALOG.md"), "utf8"), read(path.join(skillRoot, "sources.json")));
 
 const thresholds = (model?: string) => ({ conf: 0.85, margin: 0.35, test_auth_yes: 0.78, ...resolveSlotModel("route", model).thresholds });
-const writesTests = (text: string) =>
-  /(?:写|补|改|新增|添加|编写|修改|补充|补全)(?:一下|一组|一个|单元|回归|集成|自动化|现有|已有|这些|新的)*测试/.test(text) &&
-  !/(?:不|无|禁止|不能|别|未|没|暂缓|仅|只跑)[^，。；]{0,10}(?:写|改|补|新增|添加).*测试/.test(text);
-
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function findExplicitSkillInvocation(text: string) {
-  // Match `$skill` or `/skill`, full `ns::skill`, or explicit Chinese invocation of a hyphenated skill
-  // (e.g., `用 workloom-host`). Bare single-word nouns like `vitest`/`vite`/`how` must not bypass gates.
-  return catalogSkills.find(({ skill, shortName }) => {
-    const prefixed = new RegExp(`(?:^|[\\s，。；：(（])[$/](?:${escapeRegex(skill)}|${escapeRegex(shortName)})(?![\\w:-])`);
-    if (prefixed.test(text)) return true;
-    if (skill.includes("::") && new RegExp(`(?<![\\w:-])${escapeRegex(skill)}(?![\\w:-])`).test(text)) return true;
-    if (shortName.includes("-") && new RegExp(`(?:用|走|调用|按|使用|执行|启用)\\s*${escapeRegex(shortName)}(?![\\w:-])`).test(text)) {
-      return true;
-    }
-    return new RegExp(`(?:用|走|调用|使用)\\s*${escapeRegex(shortName)}\\s*(?:技能|skill)`, "i").test(text);
-  });
-}
-
 function compactLayer0(context: Context, toolchain: boolean) {
   return {
     branch: context.branch ?? null,
@@ -335,7 +312,6 @@ function compactLayer0(context: Context, toolchain: boolean) {
  */
 export async function route(text: string, { model, context = collectFlowContext() }: Options & {context?:Context} = {}) {
   const start = performance.now();
-  const uiSignal = /(?:新建|新增|添加|加|设计|重做|重构).{0,8}(?:页面|面板|弹窗|布局)|布局重构/.test(text);
   const topologyPattern = /(?:^|[/\s，：])(?:package\.json|tsconfig[^/\s]*\.json|pnpm-workspace\.yaml|knip\.jsonc)(?![\w.])/;
   const toolchain =
     (context.files ?? []).some(file => topologyPattern.test(file as string)) ||
@@ -350,10 +326,11 @@ export async function route(text: string, { model, context = collectFlowContext(
     ...extra,
   });
 
-  if (/wait-what|等等|没听懂|太抽象|重讲一下|跳太快/.test(text)) return finish("wait_what");
-  const named = findExplicitSkillInvocation(text);
-  if (!uiSignal && (named || (context.track === "DIRECT_FIX" && context.files?.length))) {
-    return finish("direct_bypass", null, named ? { skill: named.skill, primary_path: named.primary_path } : null);
+  const directFix = context.track === "DIRECT_FIX" && Boolean(context.files?.length);
+  const { interrupted, bypass, direct, excluded, gates: textGates } = classifySkillRequest(text, catalogSkills, directFix);
+  if (interrupted) return finish("wait_what");
+  if (bypass) {
+    return finish("direct_bypass", textGates, direct ? { skill: direct.skill, primary_path: direct.primary_path } : null);
   }
 
   const gateKeys = Object.keys(graph.gates);
@@ -369,19 +346,19 @@ export async function route(text: string, { model, context = collectFlowContext(
     groups.map(hypotheses => ({ premise: text, hypotheses })),
     { slot: "route", model },
   );
-  if (!result.ok) return finish("fallback_unavailable", null, null, { reason: result.reason });
+  if (!result.ok) return finish("fallback_unavailable", textGates, null, { reason: result.reason });
 
   const [gateRaw, laneRaw, skillRaw, addonRaw] = result.groups as [number[],number[],number[],number[]];
   const threshold = thresholds(model);
   const gateScores = Object.fromEntries(gateKeys.map((key, idx) => [key, gateRaw[idx]!]));
   const gates = Object.fromEntries(gateKeys.map(key => [key, gateScores[key]! >= threshold.conf]));
-  gates.read_only ||= /只(?:给|讨论|分析|调研)|不要修改文件|先别动手/.test(text);
-  gates.needs_issue ||= !gates.read_only && /改为|修改配置|新增页面|实现功能/.test(text);
-  gates.ui_signoff ||= uiSignal;
-  gates.test_auth = writesTests(text) && gateScores.test_auth! >= threshold.test_auth_yes;
+  gates.read_only ||= textGates.read_only;
+  gates.ui_signoff ||= textGates.ui_signoff;
+  gates.needs_issue ||= !gates.read_only && textGates.needs_issue;
+  gates.test_auth = !gates.read_only && textGates.test_auth && gateScores.test_auth! >= threshold.test_auth_yes;
 
   const ranked = choices
-    .filter(choice => choice.skill !== "workloom-test" || gates.test_auth)
+    .filter(choice => !excluded.has(choice.primary_path) && (choice.skill !== "workloom-test" || gates.test_auth))
     .map(choice => {
       const raw = skillRaw[choices.indexOf(choice)]!;
       const laneScore = laneRaw[laneKeys.indexOf(choice.lane)]!;
@@ -396,11 +373,12 @@ export async function route(text: string, { model, context = collectFlowContext(
     .sort((a, b) => b.confidence - a.confidence);
 
   const best = gates.ui_signoff ? ranked.find(item => item.skill === "workloom-ui-design") : ranked[0];
+  if (!best) return finish("uncertain", gates);
   const runnerUp = ranked.find(item => item !== best);
-  const margin = best!.confidence - (runnerUp?.confidence ?? 0);
-  const addons = addonKeys.filter((_, idx) => addonRaw[idx]! >= threshold.conf);
+  const margin = best.confidence - (runnerUp?.confidence ?? 0);
+  const addons = addonKeys.filter((key, idx) => !excluded.has(graph.orthogonal_addons[key]!.primary_path) && addonRaw[idx]! >= threshold.conf);
   gates.needs_issue ||= !gates.read_only && (gates.test_auth || gates.ui_signoff);
-  const accepted = gates.ui_signoff || (best!.confidence >= threshold.conf && margin >= threshold.margin);
+  const accepted = gates.ui_signoff || (best.confidence >= threshold.conf && margin >= threshold.margin);
   return finish(
     accepted ? "routed" : "uncertain",
     gates,
