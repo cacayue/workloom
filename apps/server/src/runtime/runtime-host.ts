@@ -6,7 +6,7 @@ import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "./runtime-errors.ts";
 import { type WorkspaceBinding, RuntimeStores } from "./runtime-ports.ts";
-import { Context, Layer, Effect, Queue } from "effect";
+import { Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";
 import { createLaunchThreadUseCase } from "./launch-thread.ts";
@@ -30,6 +30,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const attachments = new AttachmentStore(providerPaths().attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore);
+    // Git mutations exclude run admission through the DB commit; unrelated admissions can overlap.
+    const exclusive = 65536;
+    const checkoutGate = yield* Semaphore.make(exclusive);
+    async function guarded<T>(permits: number, action: () => Promise<T>) {
+      await Effect.runPromise(checkoutGate.take(permits));
+      try { return await action(); } finally { Effect.runSync(checkoutGate.release(permits)); }
+    }
     const now = () => new Date().toISOString();
     const at = now();
     const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
@@ -87,7 +94,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return commands.accept(target ? { ...input, steerRunId: target } : input);
       },
     } });
-    const launch = createLaunchThreadUseCase({ claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
+    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
       prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => { requireOpen(); return commands.acceptLaunch(input); },
@@ -100,20 +107,22 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         if (!claim) {
           const head = store.nextInput();
           if (!head) break;
-          const prepared = yield* Effect.result(Effect.tryPromise({
-            try: async () => {
-              const checked = await prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
-                ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, workspaceStore.readBinding(head.threadId));
-              if (executor.listPendingRequests(head.threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
-              return checked;
-            },
-            catch: cause => cause,
+          claim = yield* checkoutGate.withPermit(Effect.gen(function* () {
+            const prepared = yield* Effect.result(Effect.tryPromise({
+              try: async () => {
+                const checked = await prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
+                  ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, workspaceStore.readBinding(head.threadId));
+                if (executor.listPendingRequests(head.threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
+                return checked;
+              },
+              catch: cause => cause,
+            }));
+            const cause = prepared._tag === "Failure" ? prepared.failure : null;
+            return store.finishPreflight(head, prepared._tag === "Success"
+              ? { firstContext: prepared.success.firstContext, binding: prepared.success.checkedBinding }
+              : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
+              now(), executor.listPendingRequests(head.threadId).length > 0);
           }));
-          const cause = prepared._tag === "Failure" ? prepared.failure : null;
-          claim = store.finishPreflight(head, prepared._tag === "Success"
-            ? { firstContext: prepared.success.firstContext, binding: prepared.success.checkedBinding }
-            : { error: { message: cause instanceof Error ? cause.message : String(cause), ...(cause instanceof RuntimeError && { code: cause.code }) } },
-            now(), executor.listPendingRequests(head.threadId).length > 0);
           if (!claim) continue;
         } else {
           const claimed = claim;
@@ -197,7 +206,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         create: workspace.createProject, update: workspaceStore.renameProject,
         archive: (id: string) => workspaceStore.setProjectStatus(id, "archived"),
         restore: (id: string) => workspaceStore.setProjectStatus(id, "active"),
-        listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
+        removeWorktree: (...args: Parameters<typeof workspace.removeWorktree>) => guarded(exclusive, () => workspace.removeWorktree(...args)),
+        checkoutBranch: (...args: Parameters<typeof workspace.checkoutBranch>) => guarded(exclusive, () => workspace.checkoutBranch(...args)), listBranches: workspace.listBranches,
+        gitOverview: workspace.gitOverview, listSlots: workspace.listSlots, registerSlot: workspace.registerSlot,
       },
       async forkFromRun(threadId: string, runId: string, targetThreadId: string) {
         await authorizeMutation(threadId);
@@ -213,7 +224,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async setBinding(threadId: ThreadId, binding: ThreadBinding) {
         await authorizeMutation(threadId);
-        return workspace.setBinding(threadId, binding, now());
+        return guarded(exclusive, async () => {
+          if (readStore.snapshot(threadId)?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
+          return workspace.setBinding(threadId, binding, now());
+        });
       },
       async rename(threadId: ThreadId, title: string) {
         await authorizeMutation(threadId);
@@ -270,13 +284,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
-        const result = await launch(command);
+        const result = await guarded(1, () => launch(command));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
       async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal) {
         requireOpen();
-        const result = await send(command, signal);
+        const result = await guarded(1, () => send(command, signal));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },

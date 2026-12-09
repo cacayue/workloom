@@ -13,6 +13,7 @@ export interface SidebarThread {
   model: string | null;
   warning?: string;
   completed: boolean;
+  worktreeCleaned?: boolean;
 }
 export type HoverPayload = { row: SidebarThread; project: Project | undefined };
 export function ThreadHoverCard({ handle }: { handle: ReturnType<typeof PreviewCard.createHandle<HoverPayload>> }) {
@@ -28,7 +29,11 @@ export function ThreadHoverCard({ handle }: { handle: ReturnType<typeof PreviewC
         <h3 className="break-words text-sm font-semibold">{row.thread.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs [&_dt]:text-muted [&_dd]:break-all [&_dd]:font-mono-code">
           <dt>{t("branchName")}</dt><dd className="flex min-w-0" title={branch ?? undefined}>{branch && branch.length > 30 ? <><span className="truncate">{branch.slice(0, -12)}</span><span className="shrink-0">{branch.slice(-12)}</span></> : branch ?? "—"}</dd>
-          <dt>Worktree</dt><dd>{row.path ?? "—"}</dd>
+          <dt>Worktree</dt>
+          <dd>
+            {row.path ?? "—"}
+            {row.worktreeCleaned && <span className="ml-1.5 font-sans text-muted">· {t("worktreeCleaned")}</span>}
+          </dd>
           <dt>Provider</dt><dd>{row.thread.latestProvider ?? "—"}</dd><dt>Model</dt><dd>{row.model ?? "—"}</dd>
         </dl>
         {row.warning && <p className="flex gap-2 border-t border-hairline pt-2 text-xs text-amber"><AlertTriangle className="size-3.5 shrink-0" />{row.warning}</p>}

@@ -84,14 +84,22 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       }
       return project;
     }),
+    deleteSlot: id => { db.delete(worktreeSlots).where(eq(worktreeSlots.id, id)).run(); },
+    requireCheckoutIdle: (projectId, worktreeId, path) => {
+      const active = db.select({ id: runs.id }).from(runs).where(and(inArray(runs.status, ["queued", "running"]),
+        or(sql`json_extract(${runs.firstContextJson}, '$.checkout.root') = ${path}`, and(
+          sql`json_extract(${runs.firstContextJson}, '$.projectId') = ${projectId}`,
+          sql`json_extract(${runs.firstContextJson}, '$.worktreeId') IS ${worktreeId}`)))).get();
+      if (active) throw new RuntimeError("Workspace:Busy");
+    },
     listSlots: projectId => withReadTx(db.$client, () => {
       getProject(projectId);
       return db.select().from(worktreeSlots).where(eq(worktreeSlots.projectId, projectId))
         .orderBy(worktreeSlots.checkoutPath, worktreeSlots.id).all();
     }),
-    registerSlot: input => withWriteTx(db.$client, () => {
+    registerSlot: (input, discoveredId) => withWriteTx(db.$client, () => {
       if (getProject(input.projectId).status !== "active") throw new RuntimeError("Runtime:WorktreeUnavailable");
-      const slot = { ...input, id: randomUUID() };
+      const slot = { ...input, id: discoveredId ?? randomUUID() };
       if (!db.insert(worktreeSlots).values(slot).onConflictDoNothing({
         target: [worktreeSlots.projectId, worktreeSlots.checkoutPath],
       }).run().changes) throw new RuntimeError("WorktreeSlot:AlreadyRegistered");

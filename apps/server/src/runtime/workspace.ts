@@ -1,26 +1,13 @@
-import { execFile } from "node:child_process";
+import { git, readGitWorktrees, isDirty, workspaceGit } from "./workspace-git.ts";
 import { constants } from "node:fs";
 import { access, mkdir, readdir, lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { promisify } from "node:util";
-import type { FirstExecutionContext, GitWorktreeState, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
+import type { FirstExecutionContext, Project, RuntimeMode, WorktreeSlotView } from "@workloom/contracts";
 import { expandHomePath } from "./filesystem.ts";
 import { RuntimeError } from "./runtime-errors.ts";
 import type { WorkspaceBinding, WorkspaceStore } from "./runtime-ports.ts";
 
 const unavailable = () => new RuntimeError("Runtime:WorktreeUnavailable");
-const exec = promisify(execFile);
-const gitEnv = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("GIT_"))),
-  GIT_OPTIONAL_LOCKS: "0",
-  LC_ALL: "C",
-};
-
-async function git(args: string[]) {
-  const { stdout } = await exec("git", args, { env: gitEnv, timeout: 5000, windowsHide: true });
-  return stdout;
-}
-
 function nonRootPath(path: string) {
   const normalized = resolve(path);
   if (!isAbsolute(path) || normalized === dirname(normalized)) throw new RuntimeError("Workspace:InvalidPath");
@@ -72,23 +59,6 @@ async function checkoutIdentity(root: string) {
   }
 }
 
-async function readGitWorktrees(location: string[]) {
-  const data = await git([...location, "worktree", "list", "--porcelain", "-z"]);
-  const records = new Map<string, GitWorktreeState>();
-  for (const record of data.split("\0\0")) {
-    const [path, ...fields] = record.split("\0");
-    if (!path?.startsWith("worktree ") || fields.includes("bare")) continue;
-    const branch = fields.find(field => field.startsWith("branch refs/heads/"))?.slice("branch refs/heads/".length) ?? null;
-    const hash = fields.find(field => field.startsWith("HEAD "))?.slice(5);
-    const flag = (name: string) => fields.some(field => field === name || field.startsWith(name + " "));
-    const listed = path.slice("worktree ".length);
-    const canonical = await realpath(listed).catch(() => listed);
-    records.set(canonical, { branch, head: hash && !/^0+$/.test(hash) ? hash : null,
-      locked: flag("locked"), prunable: flag("prunable") });
-  }
-  return records;
-}
-
 async function inspectCheckout(root: string, project: Pick<Project, "workspaceRoot" | "repositoryIdentity">, mode: RuntimeMode) {
   if (await directory(root, mode) !== root || await checkoutIdentity(root) !== project.repositoryIdentity) throw unavailable();
   if (project.repositoryIdentity === null) {
@@ -117,6 +87,7 @@ export function createWorkspace(store: WorkspaceStore) {
   }
   return {
     listProjects: store.listProjects,
+    ...workspaceGit(store, inspectCheckout),
     registerProject,
     async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
       const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));
@@ -168,7 +139,7 @@ export function createWorkspace(store: WorkspaceStore) {
       return Promise.all(slots.map(async slot => {
         const prunable = records?.get(slot.checkoutPath);
         const git = prunable?.prunable ? prunable : await inspectCheckout(slot.checkoutPath, project, "read-only").catch(() => null);
-        return { ...slot, git };
+        return { ...slot, git, ...(git && !git.prunable && { dirty: await isDirty(slot.checkoutPath) }) };
       }));
     },
     async registerSlot(projectId: string, { checkoutPath, readonly }: { checkoutPath: string; readonly: boolean }) {
@@ -193,7 +164,17 @@ export function createWorkspace(store: WorkspaceStore) {
       if (project.status !== "active" || !context.checkout || context.checkout.root !== context.policy.cwd) throw unavailable();
       await inspectCheckout(context.checkout.root, project, context.policy.runtimeMode);
     },
-    setBinding: store.setBinding,
+    async setBinding(id: string, next: Parameters<WorkspaceStore["setBinding"]>[1], at: string) {
+      const current = store.readBinding(id);
+      if (current.binding.projectId !== null && (current.binding.projectId !== next.projectId || current.binding.worktreeId !== next.worktreeId)) {
+        const { project, slot, binding } = current;
+        if (project?.status === "active" && (!binding.worktreeId || slot)) {
+          const valid = await inspectCheckout(slot?.checkoutPath ?? project.workspaceRoot, project, "read-only").then(() => true, () => false);
+          if (valid) throw new RuntimeError("Runtime:ThreadBindingChanged");
+        }
+      }
+      return store.setBinding(id, next, at);
+    },
     rename: store.rename,
   };
 }

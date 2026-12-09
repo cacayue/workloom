@@ -51,7 +51,11 @@ const nonBlank = z.string().regex(/\S/);
 const launchThreadBodySchema = z.object({
   commandId: nonBlank,
   threadId: nonBlank,
-  binding: threadBindingBodySchema,
+  binding: z.union([
+    z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable(),
+      isolateWorktree: z.object({ baseBranch: z.string().min(1) }).exactOptional() }).refine(b => !b.isolateWorktree || b.worktreeId === null),
+    z.object({ projectId: z.null(), worktreeId: z.null(), isolateWorktree: z.never().exactOptional() }),
+  ]),
   prompt: z.string(),
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),

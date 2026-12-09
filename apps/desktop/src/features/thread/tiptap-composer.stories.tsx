@@ -92,6 +92,8 @@ function ComposerHarness({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     projectName ? (SAMPLE_PROJECTS.find(item => item.name === projectName)?.id ?? SAMPLE_PROJECTS[0]!.id) : null,
   );
+  const [mainBranch, setMainBranch] = useState("main");
+  const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>("wt-1");
   const [mode, setMode] = useState<RuntimeMode>("auto");
 
@@ -200,6 +202,9 @@ function ComposerHarness({
           projectsRead
           selectedProjectId={selectedProjectId}
           slots={slots}
+          branchControl={{ projectGit: { isGit: !!activeProject?.repositoryIdentity, branch: mainBranch, head: null, dirty: false },
+            branches: [{ name: mainBranch, isCurrent: true, occupiedSlotId: null }], isolateInWorktree: baseBranch !== null, isolateBaseBranch: baseBranch,
+            onSetIsolate: (value, base) => setBaseBranch(value ? base ?? mainBranch : null), onSelectBranch: setMainBranch, onCreateBranch: setMainBranch }}
           slotsLoading={false}
           selectedSlotId={selectedSlotId}
           contextDisabled={false}
