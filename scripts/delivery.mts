@@ -303,7 +303,7 @@ async function main() {
   if (verb === 'push') {
     if (!ctx.commitAllowed) fail(ctx.reasons.join(' ') + ': ' + ctx.actionCmd)
     if (ctx.role === 'milestone' && !v['allow-milestone']) fail('PUSH_BLOCKED: pnpm flow')
-    if (ctx.files.length) fail('DIRTY_WORKTREE: git status')
+    if (git('status', '--porcelain', '-uall').length) fail('DIRTY_WORKTREE: git status')
     const remoteSha = git('ls-remote', '--heads', 'origin', 'refs/heads/' + branch).split(/\s/)[0]
     if (!remoteSha) {
       if (!Number(git('rev-list', '--count', base + '..HEAD')))
