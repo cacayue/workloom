@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { threads } from "./api";
-import { putView, useThreadStore } from "./thread-store";
+import { getView, putView } from "./thread-store";
 
 const inFlight = new Map<string, { request: ReturnType<typeof threads.snapshot>; controller: AbortController }>();
 
@@ -21,14 +21,14 @@ function createIntent() {
   function start(id: string) {
     clearTimeout(delay);
     retain(id);
-    const cached = useThreadStore.getState().views.get(id);
+    const cached = getView(id);
     if (cached && !cached.seeded || inFlight.has(id)) return;
     const controller = new AbortController();
     const request = threads.snapshot(id, controller.signal);
     const entry = { controller, request };
     inFlight.set(id, entry);
     void request.then(snapshot => {
-      if (inFlight.get(id) === entry && useThreadStore.getState().views.get(id) === cached) putView({ snapshot });
+      if (inFlight.get(id) === entry && getView(id) === cached) putView({ snapshot });
     }, () => { /* Navigation owns visible errors and retries. */ }).finally(() => {
       if (inFlight.get(id) === entry) inFlight.delete(id);
     });
