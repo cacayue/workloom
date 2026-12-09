@@ -41,6 +41,11 @@ export const RestartContinuation: Story = { args: { path: "/?threadId=refund" },
   await canvas.findByText("run-1", { selector: "code" });
 } };
 export const Approval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("approvalRequest")); } };
+export const StopDuringApproval: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
+  await canvas.findByText(i18n.t("approvalRequest"));
+  await userEvent.click(await canvas.findByRole("button", { name: i18n.t("stopRun") }));
+  await canvas.findByRole("button", { name: i18n.t("stopping") });
+} };
 export const RequiredInput: Story = { parameters: { scene: "question" }, play: async ({ canvas }) => { await canvas.findByText(i18n.t("answerAll")); } };
 export const Responded: Story = { parameters: { scene: "approval" }, play: async ({ canvas }) => {
   const button = await canvas.findByRole("button", { name: i18n.t("approveOnce") });
@@ -84,6 +89,16 @@ export const QueuedThenFailed: Story = { args: { path: "/?threadId=refund" }, pa
     await canvas.findByText("Second message", { selector: "p" });
     await canvas.findByText(storyRunError);
   } };
+
+export const ReplayUnconfirmedSteer: Story = { args: { path: "/?threadId=refund" }, parameters: {
+  scene: "conversation", fixture: { fault: { path: "/api/threads/refund/send", kind: "outcomeUnknown" } },
+}, play: async ({ canvas }) => {
+  const input = await canvas.findByRole("textbox", { name: i18n.t("composer") });
+  await userEvent.type(input, "核对同一张凭证{Enter}");
+  await canvas.findByText(text => text.includes(i18n.t("errors:sendUnconfirmed")));
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await canvas.findByText((_, element) => element === input && input.textContent === "" && input.isContentEditable);
+} };
 
 export const MissingThread: Story = { args: { path: "/?threadId=missing" },
   play: async ({ canvas }) => { await canvas.findByText(i18n.t("errors:codeThreadNotFound")); } };

@@ -9,7 +9,10 @@ const localeReady = initializeLocale();
 const preview = {
   loaders: [async ({ globals }) => {
     await localeReady;
-    useUiStore.setState({ localePreference: globals.locale === "en" ? "en" : "zh-Hans", theme: globals.theme === "light" ? "light" : "dark" });
+    const localePreference = globals.locale === "en" ? "en" : "zh-Hans";
+    const theme = globals.theme === "light" ? "light" : "dark";
+    window.workbenchFixture?.setAppearance(theme, localePreference);
+    useUiStore.setState({ localePreference, theme });
     return {};
   }],
   globalTypes: {

@@ -72,6 +72,11 @@ export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   return `${reason} (${code})`;
 }
 
+export function isSendRejected(error: unknown) {
+  return error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500
+    && error.status !== 408 && error.errorInfo.code !== RUNTIME_ERROR_CODES.OutcomeUnknown;
+}
+
 export function isThreadNotFound(error: unknown) {
   return error instanceof ApiClientError && error.status === 404 && error.errorInfo.code === RUNTIME_ERROR_CODES.ThreadNotFound;
 }

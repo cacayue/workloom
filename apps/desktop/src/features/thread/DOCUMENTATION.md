@@ -10,7 +10,7 @@ recheck_when: draft-store.ts、use-thread-stream.ts、api.ts 或 ADR 0014 变更
 
 ## 拥有的状态与唯一写入入口
 
-[useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。编辑走 editDraft；首发走 promoteDraft。预留的 threadId 不是 Host 已建线程的证据。
+[useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。编辑走 editDraft；首发走 promoteDraft。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
 
 ## 依赖方向与外部契约
 
@@ -18,6 +18,6 @@ recheck_when: draft-store.ts、use-thread-stream.ts、api.ts 或 ADR 0014 变更
 
 ## 不能破坏的约束
 
-启动结果未知时保留冻结的请求，重试沿用 commandId。只有受理回执与原请求匹配才移除草稿。续发收到受理回执即清除本次 commandId，包括尚未分配 Run 的排队输入。已有 Run 的正文与下一条未发输入分开保存。
+启动结果未知时保留冻结的请求，重试沿用 commandId。只有受理回执与原请求匹配才移除草稿。续发结果未知时也保留完整请求，重试不按当前模型、权限或队列状态重新组装；编辑输入会解除原请求。收到受理回执后清除待确认请求，包括尚未分配 Run 的排队输入，并按最新线程快照核对已分配的 Run。已有 Run 的正文与下一条未发输入分开保存。
 
 取消请求不等于执行已结束，最终状态以 Host 读回为准，见 [ADR 0014](../../../../../docs/decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)。

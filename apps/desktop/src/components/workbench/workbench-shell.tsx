@@ -14,7 +14,7 @@ import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Conversation } from "@/features/thread/Threads";
-import { discardDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
+import { discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
@@ -228,6 +228,7 @@ export function WorkbenchShell() {
     const target = `draft:${id}` as const;
     if (removed) replaceTab(target);
     else openTab(target);
+    return id;
   }, [openTab, replaceTab]);
 
   const openGeneral = useCallback(() => {
@@ -305,7 +306,8 @@ export function WorkbenchShell() {
     else openGeneral();
   }
 
-  const { projectId } = bindingOf(activeId);
+  const binding = bindingOf(activeId);
+  const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
   return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey }}>
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
@@ -314,7 +316,8 @@ export function WorkbenchShell() {
       <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         openSameBranch={({ projectId, worktreeId }) => {
           if (drawerOpen) setSidebarOpen(false);
-          openNewDraft(projectId ? { projectId, worktreeId } : generalBinding);
+          const id = openNewDraft(projectId ? { projectId, worktreeId } : generalBinding);
+          editDraft(id, { environmentInitialized: true, isolateInWorktree: false, isolateBaseBranch: null });
           focusActiveComposer();
         }}
         notice={notice} onExpire={() => setNotice(null)} onUndo={async n => {
@@ -350,7 +353,7 @@ export function WorkbenchShell() {
                 onForked: thread => { index.recordThread(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
-          <ThreadInspectorSurface Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
+          <ThreadInspectorSurface binding={binding} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
       <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />

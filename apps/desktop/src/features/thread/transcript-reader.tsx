@@ -31,6 +31,9 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   const actions = useRef({ onRetry: props.onRetry, onForked });
   useLayoutEffect(() => { actions.current = { onRetry: props.onRetry, onForked }; }, [props.onRetry, onForked]);
   const retry = useCallback((input: ThreadInput) => actions.current.onRetry?.(input), []);
+  const openDiff = useCallback((runId: string, path?: string) => {
+    if (threadId) useRightPanelStore.getState().openDiffTab(threadId, "turn", runId, path);
+  }, [threadId]);
   const fork = useCallback(async (run: Run) => {
     if (!threadId) return;
     const target = forkIds.current.get(run.id) ?? crypto.randomUUID();
@@ -132,7 +135,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
         {!!forkError && <Banner tone="amber" role="alert">{forkError}</Banner>}
         {page.isError && <Button size="xs" onClick={() => void page.refetch()}>{t("retryHistory")}</Button>}
         {currentOffset > 0 && <Button size="xs" disabled={page.isFetching} onClick={() => slide(-1)}>{t("earlierTurns")}</Button>}
-        <ServerConversation {...props} onOpenDiff={(runId, path) => threadId && useRightPanelStore.getState().openDiffTab(threadId, "turn", runId, path)} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
+        <ServerConversation {...props} onOpenDiff={openDiff} live={live} snapshot={snapshot} pendingMessage={offset === undefined ? props.pendingMessage : undefined} hit={hit}
           onRetry={props.onRetry ? retry : undefined} onFork={onForked && !forking ? fork : undefined} />
         {offset !== undefined && <Button size="xs" disabled={page.isFetching} onClick={() => slide(1)}>{t("laterTurns")}</Button>}
       </div>

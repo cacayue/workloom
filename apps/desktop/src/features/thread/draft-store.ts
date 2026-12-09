@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
-import { threads } from "./api";
+import { threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export interface DraftSession {
@@ -27,7 +27,8 @@ export interface ThreadInput {
   attachments?: AttachmentRef[];
   prompt: string;
   selection?: ModelSelection;
-  commandId?: string;
+  commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
+  pendingCommand?: FollowUpCommand;
   acceptedRun?: string;
   pendingMessage?: { runId: string; text: string; attachments?: AttachmentRef[] };
 }
@@ -88,7 +89,6 @@ export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prom
 export function draftTitle(draft: DraftSession | undefined) {
   return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
 }
-const scopeKey = ({ projectId }: ThreadBinding) => projectId ? "project:" + projectId : "__general__";
 
 function editable(draft: DraftSession) {
   return draft.phase === "editing" && !draft.pending;
@@ -106,14 +106,16 @@ function removeDraft(drafts: DraftState["drafts"], id: string) {
 
 export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   const { drafts } = getState();
-  const scope = scopeKey(binding);
   const replaced = replacing === undefined ? undefined : drafts[replacing];
-  const reusable = (replaced && reusableDraft(replaced) && scopeKey(replaced.binding) === scope ? replaced : undefined)
-    ?? Object.values(drafts).find(draft => reusableDraft(draft) && scopeKey(draft.binding) === scope);
+  const reusable = (replaced && reusableDraft(replaced) && replaced.binding.projectId === binding.projectId ? replaced : undefined)
+    ?? Object.values(drafts).find(draft => reusableDraft(draft) && draft.binding.projectId === binding.projectId);
   const id = reusable?.id ?? crypto.randomUUID();
   const removed = replaced && replaced.id !== id && reusableDraft(replaced) ? replaced.id : undefined;
-  if (!reusable || removed) {
-    const draft: DraftSession = reusable ?? { id, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+  let draft: DraftSession = reusable ?? { id, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+  if (reusable && reusable.binding.worktreeId !== binding.worktreeId) {
+    draft = { ...reusable, binding, environmentInitialized: binding.worktreeId !== null, isolateInWorktree: false, isolateBaseBranch: null };
+  }
+  if (draft !== reusable || removed) {
     setState({ drafts: { ...(removed ? removeDraft(drafts, removed) : drafts), [id]: draft } });
   }
   return { id, removed };
@@ -132,7 +134,7 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environ
   delete draft.error;
   delete draft.failure;
   const removed = reusableDraft(draft) ? Object.values(drafts).filter(other =>
-    other.id !== id && reusableDraft(other) && scopeKey(other.binding) === scopeKey(draft.binding)).map(other => other.id) : [];
+    other.id !== id && reusableDraft(other) && other.binding.projectId === draft.binding.projectId).map(other => other.id) : [];
   const next = { ...drafts, [id]: draft };
   for (const other of removed) delete next[other];
   setState({ drafts: next });
