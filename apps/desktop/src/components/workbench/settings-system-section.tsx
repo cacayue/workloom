@@ -1,0 +1,140 @@
+import { Check, Copy, HardDrive, Server } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Badge, StatusDot } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SettingsRow, SettingsSection } from "@/components/ui/settings-primitives";
+import type { SettingsDiagnosticState, SystemSettingsState } from "./settings-types";
+
+export interface SettingsSystemSectionProps {
+  readonly state: SystemSettingsState;
+  readonly diagnostic?: SettingsDiagnosticState | undefined;
+  readonly onCopyPath: (path: string) => void;
+}
+
+export function SettingsSystemSection({
+  state,
+  diagnostic,
+  onCopyPath,
+}: SettingsSystemSectionProps) {
+  const { t } = useTranslation(["settings", "workbench"]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const hostDotTone =
+    state.hostStatus === "online" ? "sage" : state.hostStatus === "checking" ? "muted" : "danger";
+  const hostStatusText =
+    state.hostStatus === "online"
+      ? t("workbench:online")
+      : state.hostStatus === "checking"
+        ? t("workbench:checking")
+        : t("workbench:offline");
+
+  function copy(id: string, path: string) {
+    onCopyPath(path);
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500);
+  }
+
+  return (
+    <div className="space-y-6">
+      <SettingsSection
+        id="settings-system-host"
+        title={t("systemHostGroup")}
+        icon={<Server />}
+      >
+        <SettingsRow
+          title={t("systemHostStatusTitle")}
+          status={
+            <span className="font-mono-code">
+              {state.hostEndpoint} · {state.hostVersion}
+            </span>
+          }
+          inlineControl
+          control={
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-primary">
+              <StatusDot tone={hostDotTone} pulse={state.hostStatus === "checking"} />
+              <span>{hostStatusText}</span>
+            </span>
+          }
+        />
+
+        <SettingsRow
+          title={t("systemProviderHealthTitle")}
+          description={t("workbench:registered", { count: state.providerCounts.total })}
+          control={
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone="sage">{t("workbench:ready", { count: state.providerCounts.ready })}</Badge>
+              <Badge tone="amber">{t("workbench:warning", { count: state.providerCounts.warning })}</Badge>
+              <Badge tone="danger">{t("workbench:failed", { count: state.providerCounts.error })}</Badge>
+              <Badge tone="neutral">{t("workbench:disabled", { count: state.providerCounts.disabled })}</Badge>
+            </div>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection id="settings-system-config" title={t("systemConfigGroup")}>
+        <SettingsRow
+          title={diagnostic?.corrupt ? t("diagnosticCorruptTitle") : t("systemConfigHealthyTitle")}
+          description={diagnostic?.corrupt ? diagnostic.errorDetail ?? t("diagnosticCorruptDesc") : t("systemConfigHealthyDesc")}
+          status={
+            diagnostic ? (
+              <code className="block break-all font-mono-code text-xs text-secondary">{diagnostic.filePath}</code>
+            ) : undefined
+          }
+          inlineControl
+          control={
+            diagnostic?.corrupt ? (
+              <Badge tone="danger">
+                <span className="font-mono-code">INVALID</span>
+              </Badge>
+            ) : (
+              <Badge tone="sage">
+                <span className="font-mono-code">v{diagnostic?.schemaVersion ?? 1}</span>
+              </Badge>
+            )
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection
+        id="settings-system-storage"
+        title={t("systemStorageGroup")}
+        description={t("systemStorageDesc")}
+        icon={<HardDrive />}
+      >
+        {state.storageEntries.map((entry) => {
+          const copied = copiedId === entry.id;
+          return (
+            <SettingsRow
+              key={entry.id}
+              id={`settings-storage-${entry.id}`}
+              title={<span className="font-mono-code">{entry.title}</span>}
+              description={t(entry.descriptionKey)}
+              status={<code className="block break-all font-mono-code text-xs text-secondary">{entry.path}</code>}
+              inlineControl
+              control={
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-code text-xs text-secondary">
+                    {entry.sizeLabel ?? t("systemPathNotCreated")}
+                  </span>
+                  <Button
+                    size="iconSm"
+                    variant="outline"
+                    aria-label={copied ? t("systemCopiedPath") : `${t("systemCopyPath")} ${entry.path}`}
+                    onClick={() => copy(entry.id, entry.path)}
+                  >
+                    {copied ? (
+                      <Check className="size-3.5 text-sage" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </div>
+              }
+            />
+          );
+        })}
+      </SettingsSection>
+    </div>
+  );
+}

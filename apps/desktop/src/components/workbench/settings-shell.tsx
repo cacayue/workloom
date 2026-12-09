@@ -1,0 +1,333 @@
+import {ModelPreferences} from "./settings-model-picker";
+import { Input } from "@base-ui/react/input";
+import {
+  Bot,
+  ChevronRight,
+  FolderGit2,
+  HardDrive,
+  Keyboard,
+  RotateCcw,
+  Search,
+  Settings2,
+  X,
+} from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { SettingsDiagnosticBanner } from "@/components/ui/settings-primitives";
+import { cn } from "@/lib/cn";
+import { SettingsGeneralSection } from "./settings-general-section";
+import { SettingsKeybindingsSection } from "./settings-keybindings-section";
+import { SettingsProvidersSection } from "./settings-providers-section";
+import { SettingsSystemSection } from "./settings-system-section";
+import {
+  DEFAULT_GENERAL_SETTINGS,
+  type GeneralSettingsEnvLocks,
+  type GeneralSettingsState,
+  type ProvidersSettingsState,
+  type SettingsDiagnosticState,
+  type SettingsPageCallbacks,
+  type SettingsSectionId,
+  type SystemSettingsState,
+  type WorkspacePolicyState,
+  type WorkspaceProjectAsset,
+} from "./settings-types";
+import { SettingsWorkspaceSection } from "./settings-workspace-section";
+
+const SETTINGS_NAV_SECTIONS = [
+  {
+    id: "general",
+    labelKey: "sectionGeneral",
+    icon: Settings2,
+    keywords: [
+      "general", "通用", "language", "语言", "theme", "主题", "orca", "light", "dark",
+      "steer", "queue", "插话", "排队", "restart", "续跑", "collapse", "折叠", "sidebar", "侧栏", "排序",
+    ],
+  },
+  {
+    id: "providers",
+    labelKey: "sectionProviders",
+    icon: Bot,
+    keywords: [
+      "provider", "提供方", "codex", "pi", "driver", "驱动", "model", "模型", "binary", "路径",
+      "launch", "启动参数", "custom", "自定义", "permission", "权限",
+    ],
+  },
+  {
+    id: "workspace",
+    labelKey: "sectionWorkspace",
+    icon: FolderGit2,
+    keywords: [
+      "workspace", "工作区", "worktree", "local", "origin", "project", "项目", "archive", "归档", "清理", "pin", "置顶",
+    ],
+  },
+  {
+    id: "keybindings",
+    labelKey: "sectionKeybindings",
+    icon: Keyboard,
+    keywords: [
+      "keybinding", "shortcut", "快捷键", "esc", "cmd", "ctrl", "sidebar", "surface", "search",
+    ],
+  },
+  {
+    id: "system",
+    labelKey: "sectionSystem",
+    icon: HardDrive,
+    keywords: [
+      "system", "storage", "系统", "存储", "host", "诊断", "settings.json", "host-state.db",
+      "attachments", "scratch", "worktrees", "目录", "体积",
+    ],
+  },
+] as const;
+
+interface SettingsViewProps {
+  readonly activeSection: SettingsSectionId;
+  readonly diagnostic?: SettingsDiagnosticState | undefined;
+  readonly general: GeneralSettingsState;
+  readonly generalDefaults?: GeneralSettingsState | undefined;
+  readonly generalEnvLocks?: GeneralSettingsEnvLocks | undefined;
+  readonly providers: ProvidersSettingsState;
+  readonly workspacePolicy: WorkspacePolicyState;
+  readonly projects: readonly WorkspaceProjectAsset[];
+  readonly selectedProjectId: string | null;
+  readonly system: SystemSettingsState;
+  readonly callbacks: SettingsPageCallbacks;
+  readonly insideDialog?: boolean | undefined;
+  readonly onClose?: (() => void) | undefined;
+}
+
+function SettingsView({
+  activeSection,
+  diagnostic,
+  general,
+  generalDefaults = DEFAULT_GENERAL_SETTINGS,
+  generalEnvLocks,
+  providers,
+  workspacePolicy,
+  projects,
+  selectedProjectId,
+  system,
+  callbacks,
+  insideDialog = false,
+  onClose,
+}: SettingsViewProps) {
+  const { t } = useTranslation(["settings", "workbench"]);
+  const [filterQuery, setFilterQuery] = useState("");
+  const normalizedQuery = filterQuery.trim().toLowerCase();
+
+  const filteredSections = normalizedQuery
+    ? SETTINGS_NAV_SECTIONS.filter((section) => {
+        const label = t(section.labelKey).toLowerCase();
+        return label.includes(normalizedQuery) || section.keywords.some((kw) => kw.includes(normalizedQuery));
+      })
+    : SETTINGS_NAV_SECTIONS;
+
+  const hasGeneralChanges = (Object.keys(generalDefaults) as (keyof GeneralSettingsState)[]).some(
+    (key) => general[key] !== generalDefaults[key],
+  );
+
+  const currentSectionMeta =
+    SETTINGS_NAV_SECTIONS.find((section) => section.id === activeSection) ?? SETTINGS_NAV_SECTIONS[0]!;
+
+  return (
+    <ModelPreferences state={providers}><div className="@container/settings-shell flex min-h-0 flex-1 flex-col bg-canvas text-primary">
+      <div className="flex min-h-0 flex-1 flex-col @[640px]/settings-shell:flex-row">
+        <nav
+          aria-label={t("navAriaLabel")}
+          className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[220px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
+        >
+        <div className="p-2.5">
+          <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 focus-within:border-strong">
+            <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <Input
+              type="text"
+              value={filterQuery}
+              onValueChange={setFilterQuery}
+              placeholder={t("filterPlaceholder")}
+              aria-label={t("filterAriaLabel")}
+              className="min-w-0 flex-1 rounded-sm bg-transparent text-xs text-primary placeholder:text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-strong"
+            />
+            {filterQuery ? (
+              <Button
+                size="iconSm"
+                variant="ghost"
+                aria-label={t("clearFilter")}
+                onClick={() => setFilterQuery("")}
+              >
+                <X className="size-3" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-w-0 px-2 pb-2 @[640px]/settings-shell:flex-1 @[640px]/settings-shell:overflow-y-auto">
+          {filteredSections.length === 0 ? (
+            <div className="space-y-2 px-2 py-3 text-center text-xs text-muted">
+              <output className="block">{t("noFilterMatches")}</output>
+              <Button size="xs" variant="ghost" onClick={() => setFilterQuery("")}>
+                {t("clearFilter")}
+              </Button>
+            </div>
+          ) : (
+            <ul className="flex gap-1 overflow-x-auto @[640px]/settings-shell:flex-col @[640px]/settings-shell:overflow-x-visible">
+              {filteredSections.map((section) => {
+                const Icon = section.icon;
+                const active = section.id === activeSection;
+                return (
+                  <li key={section.id} className="shrink-0 @[640px]/settings-shell:shrink">
+                    <button
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => callbacks.onChangeSection(section.id)}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium whitespace-nowrap motion-interactive",
+                        active
+                          ? "bg-active text-primary"
+                          : "text-secondary hover:bg-hover hover:text-primary",
+                      )}
+                    >
+                      <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted")} aria-hidden="true" />
+                      <span className="truncate">{t(section.labelKey)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </nav>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface/60 px-4">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs">
+            <span className="shrink-0 text-secondary">{t("navRootLabel")}</span>
+            <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <h1 className="truncate text-[13px] font-semibold text-primary">{t(currentSectionMeta.labelKey)}</h1>
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={!hasGeneralChanges}
+              aria-label={t("restoreGeneralDefaults")}
+              onClick={callbacks.onRestoreGeneralDefaults}
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              <span className="max-sm:sr-only">{t("restoreGeneralDefaults")}</span>
+            </Button>
+
+            {insideDialog ? (
+              <DialogClose
+                render={
+                  <Button size="iconSm" variant="ghost" aria-label={t("close")}>
+                    <X className="size-4" aria-hidden="true" />
+                  </Button>
+                }
+              />
+            ) : onClose ? (
+              <Button size="iconSm" variant="ghost" aria-label={t("close")} onClick={onClose}>
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 @[640px]/settings-shell:px-6">
+          <div className="mx-auto max-w-2xl space-y-5">
+            {diagnostic?.corrupt ? (
+              <SettingsDiagnosticBanner
+                title={t("diagnosticCorruptTitle")}
+                description={t("diagnosticCorruptDesc")}
+                filePath={diagnostic.filePath}
+                errorDetail={diagnostic.errorDetail}
+                reloadLabel={t("diagnosticReload")}
+                resetLabel={t("diagnosticResetOverwrite")}
+                confirmResetLabel={t("diagnosticConfirmReset")}
+                cancelLabel={t("workbench:cancelArchive")}
+                pending={diagnostic.pending}
+                onReload={callbacks.onReloadDiagnostic}
+                onResetOverwrite={callbacks.onResetDiagnosticOverwrite}
+              />
+            ) : null}
+
+            {activeSection === "general" ? (
+              <SettingsGeneralSection
+                values={general}
+                defaults={generalDefaults}
+                envLocks={generalEnvLocks}
+                onChange={callbacks.onChangeGeneral}
+                onResetField={callbacks.onResetGeneralField}
+              />
+            ) : null}
+
+            {activeSection === "providers" ? (
+              <SettingsProvidersSection
+                state={providers}
+                onChangeDefaultRuntimeMode={callbacks.onChangeDefaultRuntimeMode}
+                onResetDefaultRuntimeMode={callbacks.onResetDefaultRuntimeMode}
+                onToggleProviderEnabled={callbacks.onToggleProviderEnabled}
+                onCommitProviderField={callbacks.onCommitProviderField}
+                onAddCustomModel={callbacks.onAddCustomModel}
+                onRemoveCustomModel={callbacks.onRemoveCustomModel}
+              />
+            ) : null}
+
+            {activeSection === "workspace" ? (
+              <SettingsWorkspaceSection globalMode={providers.defaultRuntimeMode}
+                policy={workspacePolicy}
+                projects={projects}
+                selectedProjectId={selectedProjectId}
+                onChangePolicy={callbacks.onChangeWorkspacePolicy}
+                onResetPolicyField={callbacks.onResetWorkspaceField}
+                onSelectProject={callbacks.onSelectProject}
+                onRenameProject={callbacks.onRenameProject}
+                onPinProject={callbacks.onPinProject}
+                onArchiveProject={callbacks.onArchiveProject}
+                onRestoreProject={callbacks.onRestoreProject}
+                onCleanWorktree={callbacks.onCleanWorktree}
+                onCopyPath={callbacks.onCopyPath}
+              />
+            ) : null}
+
+            {activeSection === "keybindings" ? <SettingsKeybindingsSection /> : null}
+
+            {activeSection === "system" ? (
+              <SettingsSystemSection
+                state={system}
+                diagnostic={diagnostic}
+                onCopyPath={callbacks.onCopyPath}
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
+      </div>
+    </div></ModelPreferences>
+  );
+}
+
+export interface SettingsModalProps extends Omit<SettingsViewProps, "insideDialog" | "onClose"> {
+  readonly fullHeightPreview?: boolean;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+export function SettingsModal({ open, onOpenChange, fullHeightPreview, ...viewProps }: SettingsModalProps) {
+  const { t } = useTranslation("settings");
+  if (fullHeightPreview) return open ? <div className="w-full max-w-5xl overflow-hidden rounded-xl border border-strong"><SettingsView {...viewProps} onClose={() => onOpenChange(false)} /></div> : null;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="xl"
+      chrome="settings"
+      title={t("title")}
+      description={t("description")}
+      closeLabel={t("close")}
+    >
+      <SettingsView {...viewProps} insideDialog />
+    </Dialog>
+  );
+}

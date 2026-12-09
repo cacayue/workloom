@@ -1,5 +1,6 @@
 import { projectResources } from "./project-resources.ts";
 import { providerResources } from "./provider-resources.ts";
+import { settingsResources } from "./settings-resources.ts";
 import { threadControls } from "./thread-controls.ts";
 
 export const resources = {
@@ -185,6 +186,7 @@ export const resources = {
       "draftRetryHint": "上次发送未确认，按 Enter 重试原消息。"
     },
     "settings": {
+      ...settingsResources["zh-Hans"],
       "title": "工作台设置",
       "language": "界面语言",
       "currentLanguage": "当前语言：{{language}}",
@@ -458,6 +460,7 @@ export const resources = {
       "draftRetryHint": "Last send was not confirmed. Press Enter to retry the original message."
     },
     "settings": {
+      ...settingsResources["en"],
       "title": "Workbench settings",
       "language": "Interface language",
       "currentLanguage": "Current language: {{language}}",
