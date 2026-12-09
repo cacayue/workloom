@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Copy,
@@ -20,30 +21,37 @@ import type {
   InspectorFileTab,
 } from "./types";
 
-const ERROR_COPY: Record<InspectorErrorCode, { title: string; detail: string; tone: "amber" | "danger" }> = {
+const ERROR_KEYS: Record<
+  InspectorErrorCode,
+  {
+    title: "inspectorErrorOutOfScopeTitle" | "inspectorErrorTooLargeTitle" | "inspectorErrorBinaryTitle" | "inspectorErrorNotFoundTitle" | "inspectorErrorLoadFailedTitle";
+    detail: "inspectorErrorOutOfScopeDetail" | "inspectorErrorTooLargeDetail" | "inspectorErrorBinaryDetail" | "inspectorErrorNotFoundDetail" | "inspectorErrorLoadFailedDetail";
+    tone: "amber" | "danger";
+  }
+> = {
   OUT_OF_SCOPE: {
-    title: "路径超出当前工作区范围",
-    detail: "仅允许预览当前线程工作区及受控产物目录内的文件。",
+    title: "inspectorErrorOutOfScopeTitle",
+    detail: "inspectorErrorOutOfScopeDetail",
     tone: "danger",
   },
   TOO_LARGE: {
-    title: "文件超过预览大小上限",
-    detail: "当前文件大于 2 MB，请复制路径后在外部编辑器中查看。",
+    title: "inspectorErrorTooLargeTitle",
+    detail: "inspectorErrorTooLargeDetail",
     tone: "amber",
   },
   BINARY: {
-    title: "暂不支持预览此二进制文件",
-    detail: "可复制路径后使用系统默认应用打开。",
+    title: "inspectorErrorBinaryTitle",
+    detail: "inspectorErrorBinaryDetail",
     tone: "amber",
   },
   NOT_FOUND: {
-    title: "未找到目标文件",
-    detail: "文件可能已被移动或删除。",
+    title: "inspectorErrorNotFoundTitle",
+    detail: "inspectorErrorNotFoundDetail",
     tone: "amber",
   },
   LOAD_FAILED: {
-    title: "文件读取失败",
-    detail: "读取工作区文件时发生异常，请重试。",
+    title: "inspectorErrorLoadFailedTitle",
+    detail: "inspectorErrorLoadFailedDetail",
     tone: "danger",
   },
 };
@@ -76,8 +84,9 @@ function CodeSourceView({ content, revealLine }: { readonly content: string; rea
 }
 
 function FileLoadingSkeleton() {
+  const { t } = useTranslation("workbench");
   return (
-    <output aria-label="正在加载文件" className="block space-y-3 p-4">
+    <output aria-label={t("inspectorLoadingFile")} className="block space-y-3 p-4">
       <div className="h-4 w-2/5 animate-pulse rounded-sm bg-subtle" />
       <div className="h-3 w-full animate-pulse rounded-sm bg-subtle" />
       <div className="h-3 w-11/12 animate-pulse rounded-sm bg-subtle" />
@@ -90,25 +99,24 @@ function FileLoadingSkeleton() {
 function FileErrorState({
   path,
   code,
-  detail,
   onRetry,
   onCopy,
 }: {
   readonly path: string;
   readonly code: InspectorErrorCode;
-  readonly detail?: string | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onCopy?: (() => void) | undefined;
 }) {
-  const meta = ERROR_COPY[code];
+  const { t } = useTranslation("workbench");
+  const meta = ERROR_KEYS[code];
   const Icon = code === "OUT_OF_SCOPE" ? ShieldAlert : AlertTriangle;
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center p-6 text-center">
       <div className="flex max-w-sm flex-col items-center gap-3 rounded-md border border-hairline bg-subtle/60 p-5">
         <Icon aria-hidden="true" className={cn("size-5", meta.tone === "danger" ? "text-danger" : "text-amber")} />
         <div className="space-y-1">
-          <p className="text-sm font-medium text-primary">{meta.title}</p>
-          <p className="text-xs leading-relaxed text-secondary">{detail || meta.detail}</p>
+          <p className="text-sm font-medium text-primary">{t(meta.title)}</p>
+          <p className="text-xs leading-relaxed text-secondary">{t(meta.detail)}</p>
         </div>
         <code className="max-w-full truncate rounded-sm border border-hairline bg-surface px-2 py-1 font-mono text-[11px] text-muted">
           {path}
@@ -117,13 +125,13 @@ function FileErrorState({
           {code === "LOAD_FAILED" && onRetry && (
             <Button size="sm" variant="ink" onClick={onRetry}>
               <RefreshCw aria-hidden="true" className="size-3.5" />
-              重试
+              {t("inspectorRetry")}
             </Button>
           )}
           {onCopy && (
             <Button size="sm" variant="outline" onClick={onCopy}>
               <Copy aria-hidden="true" className="size-3.5" />
-              复制路径
+              {t("inspectorCopyPath")}
             </Button>
           )}
         </div>
@@ -137,6 +145,7 @@ export function EmptyLauncher({
 }: {
   readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
 }) {
+  const { t } = useTranslation("workbench");
   const items: readonly {
     key: "files" | "diff" | "browser" | "terminal";
     kbd: string;
@@ -145,18 +154,18 @@ export function EmptyLauncher({
     icon: typeof FolderTree;
     badge?: string;
   }[] = [
-    { key: "files", kbd: "F", title: "工作区文件", desc: "浏览当前线程工作区文件与文档", icon: FolderTree },
-    { key: "diff", kbd: "D", title: "代码变更 Diff", desc: "查看未提交修改与逐行差异", icon: GitCompareArrows },
-    { key: "browser", kbd: "B", title: "内置预览浏览器", desc: "预览本地开发服务与网页", icon: Globe, badge: "后续" },
-    { key: "terminal", kbd: "T", title: "工作区终端", desc: "在当前 Worktree 中执行命令", icon: Terminal, badge: "后续" },
+    { key: "files", kbd: "F", title: t("inspectorLauncherFilesTitle"), desc: t("inspectorLauncherFilesDesc"), icon: FolderTree },
+    { key: "diff", kbd: "D", title: t("inspectorLauncherDiffTitle"), desc: t("inspectorLauncherDiffDesc"), icon: GitCompareArrows },
+    { key: "browser", kbd: "B", title: t("inspectorLauncherBrowserTitle"), desc: t("inspectorLauncherBrowserDesc"), icon: Globe, badge: t("inspectorLauncherSoon") },
+    { key: "terminal", kbd: "T", title: t("inspectorLauncherTerminalTitle"), desc: t("inspectorLauncherTerminalDesc"), icon: Terminal, badge: t("inspectorLauncherSoon") },
   ];
 
   return (
     <div className="flex h-full flex-col justify-center p-5">
       <div className="mx-auto w-full max-w-sm space-y-3">
         <div className="space-y-1">
-          <h3 className="text-sm font-semibold text-primary">打开工作面</h3>
-          <p className="text-xs text-secondary">点击对话中的文件链接，或选择下方入口展开辅助视图。</p>
+          <h3 className="text-sm font-semibold text-primary">{t("inspectorLauncherTitle")}</h3>
+          <p className="text-xs text-secondary">{t("inspectorLauncherHint")}</p>
         </div>
         <div className="space-y-1.5">
           {items.map(item => {
@@ -187,14 +196,15 @@ export function EmptyLauncher({
 }
 
 export function BrowserTabBody({ tab }: { readonly tab: InspectorBrowserTab }) {
+  const { t } = useTranslation("workbench");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline bg-canvas px-2.5">
-        <Badge tone="blue">预览</Badge>
+        <Badge tone="blue">{t("inspectorPreview")}</Badge>
         <div className="flex min-w-0 flex-1 items-center rounded-sm border border-hairline bg-surface px-2 py-1 font-mono text-[11px] text-secondary">
           <span className="truncate">{tab.url}</span>
         </div>
-        <Button size="iconSm" aria-label="刷新页面" disabled>
+        <Button size="iconSm" aria-label={t("inspectorRefreshPage")} disabled>
           <RefreshCw aria-hidden="true" className="size-3.5" />
         </Button>
       </div>
@@ -237,7 +247,6 @@ export function FileTabBody({
       <FileErrorState
         path={tab.path}
         code={payload.errorCode ?? "LOAD_FAILED"}
-        detail={payload.errorMessage}
         onRetry={onRetry}
         onCopy={onCopy}
       />

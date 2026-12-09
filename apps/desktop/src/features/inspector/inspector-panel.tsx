@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Check,
   Code2,
@@ -75,10 +76,17 @@ export function InspectorPanel({
   onQuickLaunch,
   renderMarkdown,
 }: InspectorPanelProps) {
+  const { t } = useTranslation("workbench");
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const activeTabRef = useRef<HTMLDivElement | null>(null);
   const activeTab = tabs.find(t => t.id === activeTabId) ?? tabs[0] ?? null;
   const activeFile = activeTab?.kind === "file" ? activeTab : null;
   const activeFilePayload = activeFile ? fileContents[activeFile.path] : undefined;
+
+  useEffect(() => {
+    if (!open || !activeTab) return;
+    activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeTab?.id, open]);
 
   const handleCopy = (path: string) => {
     onCopyPath?.(path);
@@ -93,7 +101,7 @@ export function InspectorPanel({
       aria-hidden={!open || undefined}
       role={open && modal ? "dialog" : undefined}
       aria-modal={(open && modal) || undefined}
-      aria-label="右侧工作面"
+      aria-label={t("inspectorPanelLabel")}
       style={{ width: open ? width : 0 }}
       className="motion-width relative z-10 flex min-h-0 max-w-full shrink-0 flex-col overflow-clip max-lg:absolute max-lg:inset-y-0 max-lg:right-0"
     >
@@ -105,19 +113,20 @@ export function InspectorPanel({
         <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
           <div
             role="tablist"
-            aria-label="已打开的工作面标签"
+            aria-label={t("inspectorTabListLabel")}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 [scrollbar-width:none]"
           >
             {tabs.length === 0 ? (
-              <span className="px-2 text-xs font-medium text-secondary">工作面</span>
+              <span className="px-2 text-xs font-medium text-secondary">{t("inspectorTitle")}</span>
             ) : (
               tabs.map(tab => {
                 const selected = activeTab?.id === tab.id;
                 return (
                   <div
                     key={tab.id}
+                    ref={selected ? activeTabRef : null}
                     className={cn(
-                      "group flex h-7 max-w-[196px] shrink-0 items-center gap-1 rounded-sm border pr-1 pl-2 text-xs transition-colors",
+                      "group flex h-7 max-w-[168px] shrink-0 items-center gap-1 rounded-sm border pr-1 pl-2 text-xs transition-colors",
                       selected
                         ? "border-hairline bg-surface text-primary"
                         : "border-transparent bg-transparent text-secondary hover:bg-hover hover:text-primary",
@@ -136,7 +145,7 @@ export function InspectorPanel({
                     </button>
                     <button
                       type="button"
-                      aria-label={`关闭 ${tab.title}`}
+                      aria-label={t("inspectorCloseTab", { title: tab.title })}
                       onClick={e => {
                         e.stopPropagation();
                         onCloseTab(tab.id);
@@ -156,8 +165,8 @@ export function InspectorPanel({
 
           <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
             <Kbd>⌘\</Kbd>
-            <Tooltip content="收起工作面" side="bottom">
-              <Button data-overlay-close size="iconSm" aria-label="收起工作面" onClick={onClosePanel}>
+            <Tooltip content={t("inspectorCollapse")} side="bottom">
+              <Button data-overlay-close size="iconSm" aria-label={t("inspectorCollapse")} onClick={onClosePanel}>
                 <X aria-hidden="true" className="size-3.5" />
               </Button>
             </Tooltip>
@@ -180,14 +189,14 @@ export function InspectorPanel({
                 </span>
               )}
               {activeFile.format === "html" && activeFile.viewMode === "preview" && (
-                <Badge tone="sage">沙箱</Badge>
+                <Badge tone="sage">{t("inspectorSandboxBadge")}</Badge>
               )}
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
               {supportsPreviewToggle(activeFile.format) && (
                 <fieldset
-                  aria-label="切换预览或源码"
+                  aria-label={t("inspectorToggleViewGroup")}
                   className="inline-flex items-center rounded-sm border border-hairline bg-canvas p-0.5"
                 >
                   <button
@@ -202,7 +211,7 @@ export function InspectorPanel({
                     )}
                   >
                     <Eye aria-hidden="true" className="size-3" />
-                    预览
+                    {t("inspectorPreview")}
                   </button>
                   <button
                     type="button"
@@ -216,15 +225,15 @@ export function InspectorPanel({
                     )}
                   >
                     <Code2 aria-hidden="true" className="size-3" />
-                    源码
+                    {t("inspectorSource")}
                   </button>
                 </fieldset>
               )}
 
-              <Tooltip content={copiedPath === activeFile.path ? "已复制路径" : "复制路径"} side="bottom">
+              <Tooltip content={copiedPath === activeFile.path ? t("inspectorCopiedPath") : t("inspectorCopyPath")} side="bottom">
                 <Button
                   size="iconSm"
-                  aria-label="复制文件路径"
+                  aria-label={t("inspectorCopyFilePath")}
                   onClick={() => handleCopy(activeFile.path)}
                 >
                   {copiedPath === activeFile.path ? (
