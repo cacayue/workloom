@@ -12,7 +12,7 @@
 | 对话 | 共享 ThreadStore、流式消息、结构化工具卡片 | 普通布局和画布布局使用同一对话实现 |
 | Composer | 轻量 Tiptap/ProseMirror 或受控富文本输入 | 按范围补全 `$技能`、`/命令`、`@文件`、`[[文档双链`、`@Node` 选区胶囊等结构化补全 |
 | 文档 | Markdown 文件 + react-markdown 预览 + 轻量源码/Diff 编辑器（CodeMirror 6 或 Monaco） | Agent 写源码；人类预览、审查与微调；首版不做 Markdown 富文本往返 |
-| 设计编辑 | HTML + Tailwind 原型、Storybook 组件沙盒、本地实页 | 浏览器原生渲染，DesignLinter 检查目标项目源码 |
+| 设计画布 | 独立模块 `design-studio`：HTML + CSS 沙盒画板与 PNG 对比画板，`@xyflow/react` 画板容器 + 本地 HTTP/SSE + CLI Agent Runner | 只做设计并导出 `design-handoff` 交接包，不读写业务源码；见 [10 UI 设计画布](10-ui-design-canvas.md#技术栈选型)（目标架构，尚未实现） |
 | 后端 | Node.js 24 系列 + TypeScript；基础设施使用 Effect | 宿主侧用 Effect 管理资源并编排执行 |
 | 应用协议 | oRPC HTTP + Zod；原生通道独立 | 现行命令与快照走 HTTP，增量走 SSE；终端 WebSocket 是后续专用通道。见 [ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md) |
 | 本地数据 | SQLite WAL + Drizzle ORM + `thread_inputs` 持久化输入队列 | 一个 Host 拥有数据库；副作用在事务提交后执行 |
@@ -27,7 +27,7 @@
 
 多标签、前进/后退历史及面板状态属于客户端导航偏好，刷新恢复后按资源 ID 重新订阅，不重发命令。底部抽屉与 Surface 终端共享 Host 的 PTY 标识、cwd 和输入租约；显式新建终端才分配另一会话。
 
-属性写回优先复用项目解析器：JSX/TSX 定位静态属性，Vue SFC 用模板解析器定位节点，再对原文做最小范围补丁。动态表达式、映射歧义或未支持语法只读；不以文本替换猜测源码，具体依赖随项目适配验证。
+设计画布是独立工具模块，不并入 `apps/desktop` 或 Host（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)）。它复用 React 19、Vite 8、Tailwind v4、`@base-ui/react`、Zustand、Zod、`lucide-react` 与根目录已有的 `playwright-core`，只新增 `@xyflow/react` v12、本地 HTTP/SSE 服务（`hono` 或 `@orpc/server` 二选一）、`chokidar` 与可插拔 CLI Agent Runner，新增依赖须为 MIT 或 Apache-2.0。画布不引入 `.fig` / `.pen` 节点树、Skia / CanvasKit、`tldraw`、`agentation`，也不引入生产源码 AST 直写、`code-inspector-plugin`、`bippy`、SourceMap 解析或任何框架运行时探针。原「JSX/TSX、Vue SFC 属性写回」目标已由 ADR 0022 取消；各目标栈的代码落地由开发侧 Agent 按交接包完成。
 
 SDK 指软件开发工具包。Host 指持有执行资源的后端服务。
 
@@ -46,7 +46,7 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 | 样式与基础控件 | Tailwind CSS 负责布局与样式，Base UI 提供键盘、焦点等交互基础。项目控件按[共享设计规范](../../ui-design/DESIGN.md)统一按钮、输入与弹层。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
 | 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端通过 HTTP 读取快照，并通过两条单向 SSE 流同步更新：`/api/threads/stream` 推送线程列表，`/api/threads/:threadId/stream` 按游标补读单线程事件（见 [ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md)）。焦点、选区和面板展开留在界面侧。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
 | 内容展示与编辑 | Composer 使用轻量 Tiptap/ProseMirror 或受控输入承载结构化补全；消息与文档用 react-markdown 展示。代码/Markdown 源码与 Diff 优先验证 CodeMirror 6，Monaco 为替代候选，二选一，不同时引入；仅用于高亮、审查与微调，不接 LSP、IntelliSense 或插件市场。 | Tiptap/ProseMirror 用于 Composer；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
-| 专用工具视图 | 三源预览复用隔离 iframe 或受控浏览器，叠加组件感知 Inspector。终端以 xterm.js 显示 Host 的 PTY；浏览器视图呈现受控 Chromium。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
+| 专用工具视图 | 设计画布由独立 `design-studio` 提供并经适配器回嵌，画板跑在隔离来源的 sandbox iframe 中，不叠加生产 DOM Inspector；开发侧页面预览使用受控 Chromium。终端以 xterm.js 显示 Host 的 PTY。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
 | 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
 | 测试与交付 | `apps/desktop` 不设自动化断言套件（见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)），以静态护栏（Tokens / C11–C18 / `storybook:build`）、同构 Story、`ui:inspect` 离屏观测与真实路由/Host 验收验证交互与恢复；共享协议纯逻辑归位 `packages/contracts` Vitest。本地 Web 优先，Electron 后置。 | 不照搬上游 Web 包单元与 Playwright spec 测试栈；改以同构 Story + `ui:inspect` + 实页验收闭环。 |
 
@@ -88,7 +88,9 @@ packages/
   rd-core/ | 可选研发工作台的阶段与交付方法
   providers/ | Codex、Pi、ACP 适配器
   workbenches/ | 工作台清单与默认能力组合
-  integrations/ | 设计、浏览器、项目管理、文档索引与记忆
+  integrations/ | 浏览器、项目管理、文档索引与记忆
+tools/
+  design-studio/ | 独立 UI 设计画布（protocol / client / server），经 StudioHostAdapter 回嵌
 ```
 
 运行核心独立负责 Thread 与 Run 调度，不依赖 `rd-core`（遵循 [INV-02](README.md#全局架构公理architectural-invariants)）。文档索引服务横向服务普通模式与工作台并复用成熟解析器；SQLite 派生索引与独有评论、私人记忆采用独立的清理与备份边界（遵循 [INV-03](README.md#全局架构公理architectural-invariants)）。
@@ -139,7 +141,7 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 
 ## 协作编辑选型与边界
 
-Design 工作台使用目标仓库中的 HTML / JSX / Vue 与项目样式渲染，不加载矢量 SDK，不以 Yjs 维护设计副本。组件目录、项目契约与检查器选型见[设计编辑器边界](03-workbench-and-tools.md#设计编辑器边界)。
+设计画布只渲染设计工作区内的 HTML / CSS 与静态 PNG，不加载矢量 SDK，不以 Yjs 维护设计副本；签字后以 `design-handoff` 交接包交给开发侧。画布边界见 [10 UI 设计画布](10-ui-design-canvas.md)，Workloom 侧的回嵌与开发侧检查见[设计编辑器边界](03-workbench-and-tools.md#设计编辑器边界)。
 
 文档首版由 Agent 读写 Markdown 源码，人类使用 react-markdown 预览、源码切换、Diff 与反链。Tiptap/ProseMirror 职责限定为 Composer，不承担知识正文的所见即所得编辑或富文本往返保存；首版不建设这条转换链，也不以其无损往返测试作为验收条件。单人/小团队不启用文档实时协作，Yjs 13 组合留至多人阶段按实际编辑器绑定验证。
 

@@ -32,7 +32,7 @@
    - M1–M3 的请求/响应命令与增量状态事件以 oRPC HTTP 为主干，后续可按需复用同一份 Zod 契约扩展 SSE `EventIterator` 或 WebSocket Adapter。
    - 高频二进制、原生双工或沙盒隔离通道保持独立原生实现，不强塞进单一 RPC 封装：
      - M1 终端 PTY：`node-pty` ↔ `xterm.js` 独立 WebSocket 字节流；
-     - M4 生成 HTML 预览：`sandbox iframe` `postMessage`（见[设计编辑器边界](../architecture/03-workbench-and-tools.md#工作台评审选组件批注与交付)），直接复用共享 Zod Schema 校验选区消息载荷，但不走 HTTP/oRPC 传输；以及受控浏览器媒体/截图流；
+     - M4 生成 HTML 预览：`sandbox iframe` `postMessage`（见[设计编辑器边界](../architecture/03-workbench-and-tools.md#设计编辑器边界)），直接复用共享 Zod Schema 校验选区消息载荷，但不走 HTTP/oRPC 传输；以及受控浏览器媒体/截图流；
      - M5 后续多人协作：`y-websocket` 独立同步通道。
 
 ## 前置防坑硬约束

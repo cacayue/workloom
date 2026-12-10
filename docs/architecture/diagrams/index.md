@@ -2,7 +2,7 @@
 template: doc
 theme: paper
 title: Workloom 架构阅读目录
-subtitle: 文档 00–09 · 图 01–03 · 目标设计
+subtitle: 文档 00–10 · 图 01–03 · 目标设计
 ---
 先读本机对话与 Git 分支协作，再看后续的多人设计。
 
@@ -30,6 +30,7 @@ Composer、源码/Diff 与文档预览的职责拆分，以及两层知识和规
 | 完善个人版 | 05 | [项目管理与本地迭代](../05-project-management.md) |
 | 按需增强 | 09 | [多 Agent 协作编排底座](../09-orchestrator.md) |
 | 按需增强 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
+| 按需增强 | 10 | [UI 设计画布与设计交接管道](../10-ui-design-canvas.md) |
 | 最后做协作 | 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
 
 [参考采纳索引](../08-references.md)按需查阅，不属于实施阶段。

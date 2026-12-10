@@ -15,7 +15,7 @@
 | [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) | 启动发现与统一生命周期 | 不引入 .NET、DLL 扫描或动态程序集加载 |
 | [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖声明、资源作用域和卸载清理 | 不引入 Cordis 容器、动态重装配或第二套完整运行循环 |
 | [Codeg](../../Reference/catalog/agent-runtimes/codeg/README.md) | Web/桌面共享服务和会话呈现；编排层借鉴 `plan_create` 一次提交多步自动推进、`worktree_fingerprint` 指纹门控与 `card_acts` 一次性幂等消费 | 不因此增加 Rust 后端；不引入可能引发异步取消误复活的自动 `revive_step` |
-| [Orca](../../Reference/catalog/agent-runtimes/orca/README.md) | 源码微调与 Design Mode 交互参考；对外部 Provider 原生子代理采用被动 Hook/RPC 观测与用量归并到父 Run | 不引入第二套运行时或重复调度原生子代理 |
+| [Orca](../../Reference/catalog/agent-runtimes/orca/README.md) | 源码微调参考；Design Mode 的点选交互只用于设计画布自身的沙盒画板（见下文）；对外部 Provider 原生子代理采用被动 Hook/RPC 观测与用量归并到父 Run | 不引入第二套运行时或重复调度原生子代理；不对生产页面注入 Inspector |
 | [claw-code](../../Reference/catalog/agent-runtimes/claw-code/README.md) | 编排子代理借鉴按角色做工具白名单硬裁剪（默认剥离递归派生工具）与心跳新鲜度分类（`Healthy`/`Stalled`/`TransportDead`） | 不采用其进程内裸线程 + JSON/MD 文件状态存储与 `DangerFullAccess` 粗放权限 |
 | 豆包 | 专业能力发现与工作台入口 | 仅作产品交互参考 |
 | [ACP](../../Reference/catalog/protocols-tools/agent-client-protocol/README.md) | Client 与 Agent 的能力协商 | 不替代任务协调或 MCP |
@@ -41,9 +41,10 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 
 | 参考 | 采纳范围 |
 | --- | --- |
-| [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案画布、选区对话与设计探索；不假定可嵌入闭源实现 |
-| [Orca Design Mode](https://orca.dev/docs/browser/design-mode) | 页面元素点选→DOM/计算样式与局部截图进入对话；仅借鉴交互，不引入另一套运行时 |
-| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统、模板、对话生成与预览 |
+| [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案并排、框选区域对话改稿；对应设计画布审阅态的归一化框选与 `#1..#N` 批注。不假定可嵌入闭源实现 |
+| [Orca Design Mode](https://orca.dev/docs/browser/design-mode) | 点选元素 → DOM / 计算样式与局部截图进入对话；只用于设计画布自身的沙盒画板，不对生产页面注入 Inspector，不依赖 source map |
+| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md) | 设计系统驱动的对话生成、预览内框选评论与锚定浮窗；不复用第二套会话系统 |
+| [Onlook v2](../../Reference/catalog/design-frontend/onlook/README.md) | React Flow 画布模型（`CanvasDoc` / `CanvasNode`）、设计草稿放在 checkout 之外并独立来源隔离、拾取与选区标记的 `requestAnimationFrame` 合帧；v2 主动放弃 v1 样式面板 AST 双向写回，是 [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 的旁证。不引入 Electron 外壳、StyleX、Central Icons 与品牌素材 |
 | [open-pencil/open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md) | 历史矢量方案对照；不集成节点树 |
 | [ZSeven-W/openpencil](../../Reference/catalog/standalone/openpencil/README.md) | 未采用的完整编辑器；公开 Web SDK 只读，不混淆同名项目 |
 | [Penpot](../../Reference/catalog/design-frontend/penpot/README.md) | 团队设计平台替代；保留活动目标绑定约束 |
@@ -64,18 +65,19 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 | `Reference/Yjs/y-prosemirror` | `@y/prosemirror 2.0.0-15`；依赖 Yjs 14 RC | 不能按稳定版文档混用 |
 | `y-indexeddb` | `9.0.12`；`peer yjs ^13.0.0` | 只负责浏览器本地持久化 |
 
-上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；后续选择协作编辑器时，须锁定其兼容的发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。Design 工作台采用[代码即画布](03-workbench-and-tools.md#设计编辑器边界)。
+上述版本表为 2026-11-17 本地参考快照，不是兼容测试结果；后续选择协作编辑器时，须锁定其兼容的发布组合，再验证编辑、保存、恢复与协作。单人首版不接 Yjs；后续协作试点采用 **Yjs 13 + y-prosemirror 1.x + 对应编辑器绑定** 方向；AFFiNE 只补充文档与白板的统一工作区参考，首版不引入整套运行时。Design 工作台采用[纯设计画布 + 交接包](10-ui-design-canvas.md)，画板与交接包是文件，不依赖 Yjs。
 
 ### 浏览器与设计编辑器选型调研备注
 
-[Orca Design Mode 官方说明](https://orca.dev/docs/browser/design-mode)（2026-11-19 查阅）支持点选页面元素，提取局部 DOM、计算样式与截图注入对话；源码位置依赖可用的开发 source map。Workloom 借鉴该交互，默认把附件放入下方输入草稿，由用户补充批注后发送；不承诺任意页面都能解析组件或源码。
+[Orca Design Mode 官方说明](https://orca.dev/docs/browser/design-mode)（2026-11-19 查阅）支持点选页面元素，提取局部 DOM、计算样式与截图注入对话；源码位置依赖可用的开发 source map。按 [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)，Workloom 只在设计画布自己的 HTML 沙盒画板上借鉴这一点选交互：返回 `data-slot` / `data-role` / DOM 路径与局部截图，附件放入下方输入草稿，由用户补充批注后发送。不对生产页面注入 Inspector，不解析 source map 或组件源码位置。
 
 - **浏览器观测参考**：Jev 的编号元素与批量观测方法值得借鉴；该项目当前已进入 Browser Use ultrafast，但不把实验中的速度指标当作通用可靠性依据。
 
 | 设计参考 | 用途 | 目标选择 |
 |---|---|---|
-| Stitch | 多方案画布、选区对话、设计探索 | 参考交互，不假定可嵌入闭源实现 |
-| OpenDesign | 设计系统、模板、对话生成和预览 | 参考工作方式；不复用第二套会话系统 |
+| Stitch | 多方案并排、框选区域对话改稿 | 参考交互；对应画布审阅态框选，不假定可嵌入闭源实现 |
+| OpenDesign | 设计系统、模板、对话生成、预览内框选评论浮窗 | 参考工作方式与框选浮窗；不复用第二套会话系统 |
+| Onlook v2 | 本地无限画布、多视口预览、BYOA 改码 | 借鉴画布模型、草稿隔离与 `rAF` 合帧；不采用其「画布直连用户运行中应用并改码」的主线，不引入非 Apache-2.0 部分 |
 | open-pencil/open-pencil | 矢量编辑器、Core、Vue SDK | 仅作对照，不集成 |
 | ZSeven-W/openpencil | 完整编辑器与多 Agent 设计 | 不作为替代运行时；公开 Web SDK 是只读查看器 |
 | Penpot | 自托管设计资产与团队协作 | 仅作外部参考，不拆内部画布 |
