@@ -12,6 +12,9 @@ const roots = {
   contracts: 'packages/contracts/src',
   'provider-core': 'packages/provider-core/src',
 }
+const packageEdges: Record<string, string[]> = {
+  desktop: ['contracts'], server: ['contracts','provider-core'], contracts: [], 'provider-core': ['contracts'],
+}
 const layers = ['transport/http', 'runtime', 'providers', 'settings', 'persistence']
 const layer = (p: string) => layers.find(l => p.startsWith(roots.server + '/' + l + '/'))
 const rule =
@@ -61,26 +64,10 @@ function scan() {
             )
           : spec.match(/^@workloom\/(contracts|provider-core|server|desktop)(?:\/|$)/)?.[1]
         const sample = st.getText(src).replace(/\s+/g, ' ')
-        edge(
-          pkg,
-          dest,
-          file,
-          sample,
-          !({
-            desktop: ['contracts'],
-            server: ['contracts', 'provider-core'],
-            contracts: [],
-            'provider-core': ['contracts'],
-          } as Record<string,string[]>)[pkg]!.includes(dest!),
-        )
+        edge(pkg,dest,file,sample,!packageEdges[pkg]!.includes(dest!))
         if (pkg === 'server' && dest === 'server') {
-          edge(
-            sub,
-            layer(p),
-            file,
-            sample,
-            forbiddenServerEdge(sub?.split('/')[0], layer(p)?.split('/')[0]),
-          )
+          const target = layer(p)
+          edge(sub,target,file,sample,forbiddenServerEdge(sub?.split('/')[0],target?.split('/')[0]))
         }
       }
     }
@@ -106,7 +93,7 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     .filter((m, i, a) => m.code && m.code !== 'Governance' && a.findIndex(x => x.code === m.code) === i)
 
   const lanes = (r.lanes ?? r.domains ?? []).map(g => ({ id: g.id, name: g.name }))
-  const groups = [...(r.domains ?? []), ...(r.lanes ?? [])]
+  const groups = new Map([...(r.domains ?? []), ...(r.lanes ?? [])].reverse().map(g => [g.id,g.name]))
   const drift: {severity:string;source:string;message:string;action:string}[] = []
   const warn = (severity: string, source: string, message: string, action: string) => drift.push({ severity, source, message, action })
 
@@ -157,7 +144,7 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
       group:
         stage === 'Governance'
           ? '工程健康与治理'
-          : (groups.find(g => g.id === groupId)?.name ?? '未归类'),
+          : (groups.get(groupId) ?? '未归类'),
       summary: c.summary ?? '',
       maturity: c.maturity ?? (horizonMode === 'forward-looking' ? 'forward-looking' : ''),
       deliveryStatus,
@@ -179,17 +166,5 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     mediumDrift: drift.filter(d => d.severity === 'medium').length,
   }
 
-  return {
-    schemaVersion,
-    updatedAt,
-    stages,
-    lanes,
-    caps,
-    engineeringHealth,
-    drift,
-    stats,
-    current,
-    done,
-    ...scan(),
-  }
+  return {schemaVersion, updatedAt, stages, lanes, caps, engineeringHealth, drift, stats, current, done, ...scan()}
 }

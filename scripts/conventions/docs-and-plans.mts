@@ -1,8 +1,7 @@
 import { read, fail } from './shared.mts'
-import { linkProblems, relativeMarkdownLinks } from '../lib/markdown.mts'
+import { linkProblems, relativeMarkdownLinks, parsePlan } from '../lib/markdown.mts'
 import { exists as existsSync, glob as globSync, gitFiles } from '../lib/inputs.mts'
 import { basename, dirname, join } from 'node:path'
-import { parsePlan } from '../lib/markdown.mts'
 
 export function checkDocs() {
   for (const path of globSync('docs/plans/{active,archive}/*/PLAN.md')) {
@@ -49,51 +48,46 @@ export function checkDocs() {
   const adrReadme = 'docs/decisions/README.md'
   if (existsSync(adrReadme)) {
     const readmeText = read(adrReadme)
-    const adrByNumber = new Map(adrFiles.map(file => [basename(file).slice(0, 4), file]))
-    const adrTextByNumber = new Map(adrFiles.map(file => [basename(file).slice(0, 4), read(file)]))
-    const adrTokenRe = /^(?:[、,/与和\s]|and\b)*(?:\[\s*ADR\s+(0\d{3})\s*\]\((0\d{3}-[\w-]+\.md)(?:#[^)]+)?\)|ADR\s+(0\d{3})\b|(0\d{3})\b)/i
-    const amendTriggerRe = /\b(?:amends|supersedes)\b[）)*\s]*/gi
-    const parseAmendedAdrNumbers = (text: string, selfNumber: string) => {
+    const adrs = new Map(adrFiles.map(file => [basename(file).slice(0,4),{file,text:read(file)}]))
+    const citation = String.raw`(?:\[\s*ADR\s+(0\d{3})\s*\]\(0\d{3}-[\w-]+\.md(?:#[^)]+)?\)|ADR\s+(0\d{3})\b)`
+    const inline = new RegExp(String.raw`^(?:[、,/与和\s]|and\b)*(?:${citation}|(0\d{3})\b)`,'i')
+    const bullet = new RegExp(String.raw`^\s*-\s+${citation}`,'i')
+    function amendedBy(text:string, self:string) {
       const amended = new Set<string>()
-      const lines = text.split(/\r?\n/)
+      const add = (match:RegExpMatchArray) => {
+        const number = match.slice(1).find(Boolean)
+        if (number && number !== self && adrs.has(number)) amended.add(number)
+      }
       let inBulletList = false
-      for (const line of lines) {
-        if (inBulletList) {
-          const bullet = line.match(/^\s*-\s+(?:\[\s*ADR\s+(0\d{3})\s*\]\((0\d{3}-[\w-]+\.md)(?:#[^)]+)?\)|ADR\s+(0\d{3})\b)/i)
-          if (bullet) {
-            const num = bullet[1] ?? bullet[3]
-            if (num && num !== selfNumber && adrByNumber.has(num)) amended.add(num)
-            continue
-          }
-          inBulletList = false
-        }
+      for (const line of text.split(/\r?\n/)) {
+        const item = inBulletList && line.match(bullet)
+        if (item) { add(item); continue }
+        inBulletList = false
         if (/\b(?:amends|supersedes)\b[）)*\s]*[:：]\s*$/i.test(line)) {
           inBulletList = true
           continue
         }
-        for (const trigger of line.matchAll(amendTriggerRe)) {
+        for (const trigger of line.matchAll(/\b(?:amends|supersedes)\b[）)*\s]*/gi)) {
           let rest = line.slice((trigger.index ?? 0) + trigger[0].length)
           while (rest.length > 0) {
-            const match = rest.match(adrTokenRe)
+            const match = rest.match(inline)
             if (!match) break
-            const num = match[1] ?? match[3] ?? match[4]
-            if (num && num !== selfNumber && adrByNumber.has(num)) amended.add(num)
+            add(match)
             rest = rest.slice(match[0].length)
           }
         }
       }
       return amended
     }
-    for (const file of adrFiles) {
+    for (const [number,{file,text}] of adrs) {
       const name = basename(file)
-      const selfNumber = name.slice(0, 4)
       if (!readmeText.includes(name)) {
         fail(adrReadme, 'DOC-ADR', `未登记 ADR：${name}`)
       }
-      for (const targetNumber of parseAmendedAdrNumbers(adrTextByNumber.get(selfNumber)!, selfNumber)) {
-        const targetFile = adrByNumber.get(targetNumber)!
-        if (!adrTextByNumber.get(targetNumber)!.includes(name)) {
-          fail(targetFile, 'DOC-ADR', `缺少指向修订 ADR ${name} 的双向反链`)
+      for (const targetNumber of amendedBy(text,number)) {
+        const target = adrs.get(targetNumber)!
+        if (!target.text.includes(name)) {
+          fail(target.file, 'DOC-ADR', `缺少指向修订 ADR ${name} 的双向反链`)
         }
       }
     }

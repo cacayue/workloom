@@ -1,4 +1,5 @@
-import { inspectLive } from './ui-inspect-live.mts'
+import { cliOptions } from './lib/repo.mts'
+import { inspectLive, launchInspectBrowser } from './ui-inspect-live.mts'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -8,25 +9,23 @@ import { readPageState } from './ui-inspect-state.mts'
 import type { AddressInfo } from 'node:net'
 import type { Page, Browser, Request } from 'playwright-core'
 declare global { interface Window { __STORYBOOK_PREVIEW__?: { currentRender?: { phase: string } }; __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void }; workbenchFixture?: { requests: unknown[] } } }
-import { chromium } from 'playwright-core'
 
 const { values: opts } = parseArgs({ options: {
-  mode: { type: 'string' }, help: { type: 'boolean' }, 'host-version': { type: 'string' },
-  story: { type: 'string' }, stories: { type: 'string' }, locale: { type: 'string' }, url: { type: 'string' }, 'base-url': { type: 'string' },
+  ...cliOptions(['mode','host-version','story','stories','locale','url','base-url','script'], ['help','snap','tree']),
   theme: { type: 'string', default: 'both' }, viewport: { type: 'string', default: '1440x900' },
-  out: { type: 'string', default: '.local/ui-inspect' }, snap: { type: 'boolean' },
-  tree: { type: 'boolean' }, script: { type: 'string' },
+  out: { type: 'string', default: '.local/ui-inspect' },
 } })
 if (opts.help) {
   console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <dist/build-id 或开发 Host 启动日志标识>；按终端提示操作。Story 观测：--story <id> --snap')
   process.exit(0)
 }
+const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
+const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
 if (opts.mode !== undefined) {
   if (opts.mode !== 'live-thread' || !opts.url) throw Error('live-thread 需要 --url')
   const url = new URL(opts.url)
-  if (!['http:', 'https:'].includes(url.protocol) || !['localhost','127.0.0.1'].includes(url.hostname)) throw Error('仅允许本机 Host')
-  const chrome = [process.env.CHROME_PATH, chromium.executablePath(), '/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p && existsSync(p))
-  await inspectLive(url,opts.out,chrome,opts['host-version'])
+  if (!localHttp(url)) throw Error('仅允许本机 Host')
+  await inspectLive(url,opts.out,opts['host-version'])
   process.exit(process.exitCode ?? 0)
 }
 if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== undefined).length !== 1 || (opts.url && opts['base-url'])) {
@@ -52,8 +51,6 @@ if (!Array.isArray(steps) || steps.some(s => !s || !Object.hasOwn(required, s.ac
   (s.action === 'type' && s.clear !== undefined && typeof s.clear !== 'boolean') ||
   (s.action === 'setLocale' && !['zh-Hans', 'en'].includes(s.locale)))) throw new Error('无效观测动作或参数：' + JSON.stringify(steps))
 
-const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
-const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
 const allowed = (url: URL) => localHttp(url) || ['data:', 'blob:'].includes(url.protocol)
 const supplied = opts.url || opts['base-url']
 if (supplied && !localHttp(new URL(supplied))) throw new Error('仅允许 localhost 或 127.0.0.1 的 HTTP(S) 地址')
@@ -231,13 +228,7 @@ console.log('本轮取证目录:',out)
 const server = supplied ? null : await hostStorybook()
 let browser
 try {
-  const executablePath = [process.env.CHROME_PATH, chromium.executablePath(), '/usr/bin/google-chrome',
-    '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(path => path && existsSync(path))
-  if (!executablePath) throw new Error('找不到本机 Chromium / Chrome；请设置 CHROME_PATH')
-  // Chromium handles redirect hops without invoking the Playwright route again. Fail closed at the proxy too.
-  browser = await chromium.launch({ executablePath, chromiumSandbox: true, args: [
-    '--proxy-server=http://127.0.0.1:0', '--proxy-bypass-list=<-loopback>;localhost;127.0.0.1',
-  ] })
+  browser = await launchInspectBrowser(false)
   const results = []
   for (const story of stories) for (const theme of themes) for (const locale of locales) {
     const target = opts.url ? new URL(opts.url) : new URL('iframe.html', (supplied ?? `http://127.0.0.1:${(server!.address() as AddressInfo).port}`).replace(/\/?$/, '/'))

@@ -1,5 +1,5 @@
 import { report } from './lib/report.mts'
-import { pnpmCommand } from './lib/repo.mts'
+import { cliOptions, pnpmCommand } from './lib/repo.mts'
 import { glob as globSync, read } from './lib/inputs.mts'
 import { lstatSync } from 'node:fs'
 import { dirname, resolve, basename, join, sep } from 'node:path'
@@ -30,9 +30,7 @@ if (import.meta.main) {
   const [cmd,...args] = process.argv.slice(2)
   if (cmd === 'validate') console.log(cards.size,'cards validated')
   else if (cmd === 'search' && args.length) {
-    const {positionals, values} = parseArgs({args, allowPositionals:true, options:{
-      offline:{type:'boolean'}, scope:{type:'string'}, model:{type:'string'},
-    }})
+    const {positionals, values} = parseArgs({args, allowPositionals:true, options:cliOptions(['scope','model'],['offline'])})
     const query = positionals.join(' ').trim()
     if (!query || (values.scope && !['desktop','server','packages'].includes(values.scope))) throw Error('Expected a query and optional --scope desktop|server|packages')
     const scopes = values.scope ? [values.scope] : collectFlowContext().directPackages.map(p=>p.dir.startsWith('packages/')?'packages':basename(p.dir))

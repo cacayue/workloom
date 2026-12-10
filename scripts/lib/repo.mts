@@ -1,5 +1,13 @@
 import { existsSync } from 'node:fs'
-import { delimiter, dirname, join, relative } from 'node:path'
+import { delimiter, dirname, join, relative, matchesGlob } from 'node:path'
+
+/** Expand option names while preserving the types inferred by node:util.parseArgs. */
+export function cliOptions<const S extends readonly string[], const B extends readonly string[]>(strings:S, flags:B) {
+  return Object.fromEntries([
+    ...strings.map(name => [name,{type:'string'}]),
+    ...flags.map(name => [name,{type:'boolean'}]),
+  ]) as Record<S[number],{type:'string'}> & Record<B[number],{type:'boolean'}>
+}
 
 export function pnpmCommand(args: string[]): [string, string[]] {
   if (process.platform !== 'win32') return ['pnpm', args]
@@ -21,16 +29,18 @@ export function pnpmCommand(args: string[]): [string, string[]] {
 }
 
 import { execFileSync } from 'node:child_process'
-import { matchesGlob } from 'node:path'
 import { read, volatileInputs } from './inputs.mts'
 export { readJson } from './inputs.mts'
 export function fail(message: string, code = 1): never {
   throw Object.assign(new Error(message), { exitCode: code })
 }
-export const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
+export const gitAt = (cwd:string, ...args:string[]) =>
+  execFileSync('git', ['-C',cwd,...args], {encoding:'utf8',maxBuffer:32*1024*1024})
+export const git = (...args: string[]) => gitAt(process.cwd(),...args).trimEnd()
 export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
+export const ghJson = (...args: string[]) => JSON.parse(gh(...args))
 export function worktrees(cwd = process.cwd()) {
-  return git('-C',cwd,'worktree', 'list', '--porcelain', '-z')
+  return gitAt(cwd,'worktree', 'list', '--porcelain', '-z')
     .split('\0\0')
     .filter(Boolean)
     .map(record =>
@@ -46,9 +56,8 @@ export function worktrees(cwd = process.cwd()) {
 // The repository uses scalar catalog entries and directory globs. Other YAML
 // syntax is delegated to pnpm, which remains authoritative for its configuration.
 export function workspaceConfig(dirs: string[]) {
-  const text = read('pnpm-workspace.yaml')
+  const lines = read('pnpm-workspace.yaml').split(/\r?\n/).filter(l => l.trim() && !l.trimStart().startsWith('#'))
   const block = (key: string) => {
-    const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.trimStart().startsWith('#'))
     const first = lines.indexOf(key + ':')
     if (first < 0 || lines.lastIndexOf(key + ':') !== first) return
     const end = lines.findIndex((l,i) => i > first && /^\S/.test(l))

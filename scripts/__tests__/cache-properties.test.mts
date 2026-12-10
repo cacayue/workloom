@@ -2,10 +2,10 @@ import fc from 'fast-check'
 import { expect, it, vi } from 'vitest'
 import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { govern } from '../gov.mts'
-import { FileHashes } from '../lib/inputs.mts'
+import { FileHashes, recordInputs, unchanged, read, isFile, volatileInputs, type Inputs } from '../lib/inputs.mts'
 import { syncBuiltinESMExports } from 'node:module'
 
 it('P15: incremental diagnostics equal full recomputation through edits, missing links and recovery',async () => {
@@ -73,13 +73,36 @@ it('P15: old unchanged contents need no reread; fresh equal-size writes must be 
     expect(changed).not.toBe(initial)
     expect(restored.signature(file)).toBe(changed)
     expect(contentReads()).toBe(3)
+    writeFileSync(file,'six')
+    const fresh = restored.signature(file)
+    expect(fresh).not.toBe(changed)
+    expect(restored.saved[relative(process.cwd(),file)]?.hash).toBe(fresh)
+    writeFileSync(file,'two')
+    expect(restored.signature(file)).toBe(changed)
+    expect(restored.saved[relative(process.cwd(),file)]?.hash).toBe(changed)
+    expect(restored.dirty).toBe(true)
+
 
     clock.mockReturnValue(now + 2000)
     expect(restored.signature(file)).toBe(changed)
     expect(restored.signature(file)).toBe(changed)
-    expect(contentReads()).toBe(4)
+    expect(contentReads()).toBe(6)
+    fs.utimesSync(file,stamp, new Date(now - 4000))
+    expect(restored.signature(file)).toBe(changed)
+    expect(restored.signature(file)).toBe(changed)
+    expect(contentReads()).toBe(7)
+    const {mtimeMs,ctimeMs} = fs.statSync(file,{bigint:true})
+    const lastChange = Math.max(Number(mtimeMs),Number(ctimeMs))
+    clock.mockReturnValue(lastChange+999)
+    expect(restored.signature(file)).toBe(changed)
+    expect(restored.signature(file)).toBe(changed)
+    clock.mockReturnValue(lastChange+1000)
+    expect(restored.signature(file)).toBe(changed)
+    expect(restored.signature(file)).toBe(changed)
+    expect(contentReads()).toBe(10)
+
     rmSync(file)
-    expect(() => restored.signature(file)).toThrow()
+    expect(() => restored.signature(file)).toThrow(/ENOENT/)
     writeFileSync(file, 'new')
     expect(restored.signature(file)).not.toBe(changed)
   } finally {
@@ -88,4 +111,35 @@ it('P15: old unchanged contents need no reread; fresh equal-size writes must be 
     clock.mockRestore()
     rmSync(root,{recursive:true,force:true})
   }
+})
+
+it('P15: reuse requires every recorded input, including missing files and volatile observations', () => {
+  const root = mkdtempSync(join(tmpdir(),'gov-inputs-'))
+  const source = join(root,'source'), target = join(root,'target')
+  const hashes = new FileHashes(), inputs: Inputs = {}
+  try {
+    writeFileSync(source,'A')
+    recordInputs(inputs,hashes)
+    read(source)
+    expect(isFile(target)).toBe(false)
+    expect(isFile(root)).toBe(false)
+    recordInputs()
+    const matches = () => unchanged(inputs,{},hashes)
+    expect(matches()).toBe(true)
+    writeFileSync(target,'new')
+    expect(isFile(target)).toBe(true)
+    expect(matches()).toBe(false)
+    rmSync(target)
+    writeFileSync(source,'B')
+    expect(matches()).toBe(false)
+    rmSync(source)
+    expect(matches()).toBe(false)
+    writeFileSync(source,'A')
+    expect(matches()).toBe(true)
+    recordInputs(inputs)
+    expect(read(source)).toBe('A')
+    volatileInputs()
+    recordInputs()
+    expect(matches()).toBe(false)
+  } finally { recordInputs(); rmSync(root,{recursive:true,force:true}) }
 })

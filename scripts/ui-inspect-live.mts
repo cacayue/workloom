@@ -1,9 +1,20 @@
 import { terminalEvidence } from './ui-inspect-state.mts'
-import { execFileSync } from 'node:child_process'
+import { git } from './lib/repo.mts'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { chromium, type Page } from 'playwright-core'
+
+export function launchInspectBrowser(live:boolean) {
+  const paths = [process.env.CHROME_PATH,chromium.executablePath(),'/usr/bin/google-chrome','/usr/bin/chromium']
+  if (!live) paths.push('/usr/bin/chromium-browser')
+  const executablePath = paths.find(path => path && existsSync(path))
+  if (!executablePath && !live) throw Error('找不到本机 Chromium / Chrome；请设置 CHROME_PATH')
+  // Playwright routes don't intercept Chromium redirects; also restrict the proxy.
+  return chromium.launch({headless:!live, chromiumSandbox:true, ...(executablePath && {executablePath}),
+    args:['--proxy-server=http://127.0.0.1:0','--proxy-bypass-list=<-loopback>;localhost;127.0.0.1']})
+}
 
 function readTranscript() {
   const view = document.querySelector('[data-run-id]')?.closest('.overflow-y-auto')
@@ -26,7 +37,7 @@ async function hostIdentity(page: Page, url: URL, expected: string) {
   return {build:expected, instance:headers['x-workloom-instance']}
 }
 
-export async function inspectLive(url: URL, out: string, executablePath: string | undefined, hostVersion?: string) {
+export async function inspectLive(url: URL, out: string, hostVersion?: string) {
   await mkdir(out, {recursive:true})
   const dir = await mkdtemp(join(out,'live-'))
   const events: {time:number;kind:string;value:unknown}[] = []
@@ -35,10 +46,9 @@ export async function inspectLive(url: URL, out: string, executablePath: string 
   const cli = createInterface({input:process.stdin, output:process.stdout})
   let browser, error, route, inspectionCheckoutSha, identity, target
   try {
-    inspectionCheckoutSha = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
+    inspectionCheckoutSha = git('rev-parse','HEAD')
     if (!hostVersion?.trim() || !process.stdin.isTTY) throw Error('需要 --host-version（构建产物或启动日志中的标识）与交互终端')
-    browser = await chromium.launch({headless:false, ...(executablePath && {executablePath}), chromiumSandbox:true,
-      args:['--proxy-server=http://127.0.0.1:0','--proxy-bypass-list=<-loopback>;localhost;127.0.0.1']})
+    browser = await launchInspectBrowser(true)
     const page = await browser.newPage({serviceWorkers:'block'})
     const record = (kind:string,value:unknown) => events.push({time:Date.now(),kind,value})
     page.on('console',m=>record('console',m.type()))

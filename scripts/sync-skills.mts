@@ -2,7 +2,7 @@ import { report } from './lib/report.mts'
 import { evaluateCommitGuard } from './flow-context.mts'
 import { classifySkillRequest, loadSkillInvocations } from './skill-invocation.mts'
 import { linkProblems, frontmatter } from './lib/markdown.mts'
-import { execFileSync } from 'node:child_process'
+import { cliOptions, gitAt } from './lib/repo.mts'
 import { copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, relative, sep } from 'node:path'
@@ -39,16 +39,10 @@ function catalog(paths: string[], directory: string) {
     const summary = raw.replace(/^[>|][-+]?\s*/, '').replace(/\s+/g, ' ').trim().replaceAll('|', '\\|')
     return `| \`${name}\` | ${summary} | [入口](${path}) |`
   }
-  const rootSection = rootSkills.size
-    ? [['## root-router', '', '| Skill | 用途 | 入口 |', '| --- | --- | --- |', ...[...rootSkills].map((skill) => row(`${skill}/SKILL.md`))].join('\n')]
-    : []
   const sections = [
-    ...rootSection,
-    ...[...themes.keys()].map((theme) => {
-      const rows = paths.filter((path: string) => path.startsWith(theme + '/')).map(row)
-      return [`## ${theme}`, '', '| Skill | 用途 | 入口 |', '| --- | --- | --- |', ...rows].join('\n')
-    }),
-  ]
+    ['root-router', [...rootSkills].map(skill => skill+'/SKILL.md')] as const,
+    ...[...themes].map(theme => [theme,paths.filter(p => p.startsWith(theme+'/'))] as const),
+  ].map(([title,entries]) => [`## ${title}`, '', '| Skill | 用途 | 入口 |', '| --- | --- | --- |', ...entries.map(row)].join('\n'))
   return '# Workloom 活动技能目录\n\n按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。\n\n' + sections.join('\n\n') + '\n'
 }
 
@@ -177,7 +171,7 @@ export function checkSkills(directory = skillRoot, writeCatalog = false) {
 function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { latest: boolean | undefined; dryRun: boolean | undefined }) {
   const temp = mkdtempSync(join(tmpdir(), 'workloom-skills-'))
   const candidate = join(temp, 'candidate')
-  const git = (directory: string, ...args: string[]) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim()
+  const git = (directory:string,...args:string[]) => gitAt(directory,...args).trim()
   try {
     cpSync(skillRoot, candidate, { recursive: true })
     for (const source of sources) {
@@ -234,7 +228,7 @@ if (import.meta.main) {
     } else if (command === 'sync') {
       const { values } = parseArgs({
         args,
-        options: { source: { type: 'string' }, latest: { type: 'boolean' }, 'dry-run': { type: 'boolean' } },
+        options:cliOptions(['source'],['latest','dry-run']),
       })
       const allSources = loadSources(skillRoot)
       const selected = allSources.filter((source) => !values.source || values.source === source.id)

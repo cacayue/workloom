@@ -1,6 +1,6 @@
 import { read, fail } from './shared.mts'
 import type * as TS from 'typescript'
-import { ts } from '../lib/ast.mts'
+import { ts, symbolAt } from '../lib/ast.mts'
 import { checkTokens } from '../design-tokens.mts'
 
 export function desktopRules(getChecker:()=>TS.TypeChecker) {
@@ -12,10 +12,7 @@ export function desktopRules(getChecker:()=>TS.TypeChecker) {
     if (!node || seen.has(node)) return
     seen.add(node)
     if (ts.isIdentifier(node)) {
-      const checker = getChecker()
-      const symbol = ts.isShorthandPropertyAssignment(node.parent)
-        ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
-      const decl = symbol?.valueDeclaration
+      const decl = symbolAt(getChecker(),node)?.valueDeclaration
       if (decl && decl.getSourceFile() === tree && ts.isVariableDeclaration(decl)) {
         checkStyleExpression(decl.initializer, kind, tree, seen)
       }

@@ -41,10 +41,39 @@ export function deriveSlotStatus({issues}: Slot, remote: {issueMap: ReadonlyMap<
 
 export function stageSummaries(codes:string[], caps:{milestone:string;status:Status}[], current:string, forward:string[]) {
   return Object.fromEntries(codes.map((code,i) => {
-    const slots = caps.filter(c => c.milestone === code)
+    const slots = stageSlots(caps,code)
     const waveLabel = forward.includes(code) ? 'Forward Looking' : i < codes.indexOf(current) ? 'Shipped' : code === current ? 'Current (Now)' : 'Next'
     return [code, {waveLabel, completion: slots.filter(c => c.status === 'verified').length + ' / ' + slots.length,
       unsplit: slots.filter(c => c.status === 'unplanned').length}]
   }))
 }
 export type RoadmapSnapshot = {updatedAt:string; state:{current:string;warnings:string[];stages:ReturnType<typeof stageSummaries>;capabilities:Record<string,string>}}
+
+export type Mile = {number: number; title: string; state: string; open_issues: number; closed_issues: number}
+export type StageRemote = {expMiles: Mile[]; open: IssueState[]}
+const codeOfMilestone = (m: Mile) => m.title.match(/^(M\d+(?:\.\d+)?)(?=$|[：:\s])/i)?.[1]?.toUpperCase() ?? null
+type StageSlot = {milestone:string; status:Status}
+export const stageSlots = <T extends StageSlot>(caps:T[], code:string) => caps.filter(c => c.milestone === code)
+export function matchMilestone(code:string, milestones:Mile[]) {
+  return milestones.find(m => codeOfMilestone(m) === code)
+    ?? milestones.find(m => codeOfMilestone(m) === code.split('.')[0]) ?? null
+}
+function exactMilestone(code:string, remote:StageRemote|null) {
+  return remote?.expMiles.find(m => codeOfMilestone(m) === code)
+}
+export const exactClosed = (code:string, remote:StageRemote|null) => exactMilestone(code,remote)?.state === 'closed'
+
+export function pendingBefore(codes:string[], current:string, caps:StageSlot[], remote:StageRemote|null) {
+  return codes.slice(0,codes.indexOf(current)).find(code => !exactClosed(code,remote) &&
+    stageSlots(caps,code).some(c => c.status === 'pending-verify')) ?? current
+}
+
+export function activeStage(codes:string[], caps:StageSlot[], remote:StageRemote|null, branchCode?:string) {
+  if (!remote && branchCode && codes.includes(branchCode)) return pendingBefore(codes,branchCode,caps,null)
+  return codes.find(code => {
+    const mile = exactMilestone(code,remote)
+    if (mile?.state === 'closed') return false
+    return stageSlots(caps,code).some(c => c.status !== 'verified') ||
+      (mile && remote?.open.some(i => i.milestone?.title === mile.title && !hasLabel(i,'state:parked')))
+  }) ?? codes.at(-1)!
+}

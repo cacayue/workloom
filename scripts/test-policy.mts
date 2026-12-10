@@ -1,4 +1,4 @@
-import { importSpecifier, sourceFile, checkerFor, syntax, ts } from './lib/ast.mts'
+import { importSpecifier, sourceFile, checkerFor, symbolAt, syntax, ts } from './lib/ast.mts'
 import type * as TS from 'typescript'
 import { basename } from 'node:path'
 
@@ -82,7 +82,7 @@ export function checkTestManifest(dir: string, pkg: Manifest, hasConfig: boolean
   return problems
 }
 
-export function checkDesktopFile(path: string, source = '') {
+export function checkDesktopFile(path: string, source = '', projectChecker?:()=>TS.TypeChecker) {
   if (!path.startsWith(desktop + '/')) return []
   const problems: { rule: string; message: string }[] = []
   const report = (rule: string, message: string) => problems.push({ rule, message })
@@ -94,12 +94,9 @@ export function checkDesktopFile(path: string, source = '') {
 
   if (!/storybook|vitest|testing-library|playwright|jest|mocha|chai|cypress|node:test|testkit|\\/i.test(source) && !path.includes('vite.config.')) return problems
   const tree = sourceFile(path,source)
-  function localDeclaration(node: TS.Node) {
-    const checker = checkerFor(tree)
-    const symbol = ts.isShorthandPropertyAssignment(node.parent)
-      ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
-    return symbol?.declarations?.[0]
-  }
+  // Global scripts and standalone eval snippets must not resolve another file's bindings.
+  const getChecker = projectChecker && ts.isExternalModule(tree) ? projectChecker : () => checkerFor(tree)
+  const localDeclaration = (node:TS.Node) => symbolAt(getChecker(),node)?.declarations?.[0]
   function initializer(node: TS.Node | undefined) {
     return node && ts.hasOnlyExpressionInitializer(node) ? node.initializer : undefined
   }

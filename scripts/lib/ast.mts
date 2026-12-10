@@ -28,27 +28,27 @@ export function sourceFile(path:string, text:string) {
   parsed.set(path,tree)
   return tree
 }
-const checkers = new WeakMap<ts.SourceFile,ts.TypeChecker>()
-export function checkerFor(tree: ts.SourceFile) {
-  let checker = checkers.get(tree)
+export function lazyChecker(files:string[], load:(path:string)=>ts.SourceFile|undefined) {
+  let checker: ts.TypeChecker | undefined
+  const options = {noLib:true, noResolve:true, allowJs:true, types:[], jsx:ts.JsxEmit.Preserve}
+  return () => checker ??= ts.createProgram(files,options,{
+    ...ts.createCompilerHost(options), getSourceFile:load,
+  }).getTypeChecker()
+}
+
+const isolated = new WeakMap<ts.SourceFile,ts.TypeChecker>()
+export function checkerFor(tree:ts.SourceFile) {
+  let checker = isolated.get(tree)
   if (!checker) {
-    const options = {noLib:true, noResolve:true, types:[], allowJs:true, jsx:ts.JsxEmit.Preserve}
-    checker = ts.createProgram([tree.fileName],options,{
-      ...ts.createCompilerHost(options), getSourceFile: path => path === tree.fileName ? tree : undefined,
-    }).getTypeChecker()
-    checkers.set(tree,checker)
+    checker = lazyChecker([tree.fileName], path => path === tree.fileName ? tree : undefined)()
+    isolated.set(tree,checker)
   }
   return checker
 }
 
-export function desktopChecker(files:string[], read:(path:string)=>string) {
-  let program: ts.Program | undefined
-  return () => {
-    const options = {noLib:true, noResolve:true, types:[], jsx:ts.JsxEmit.Preserve}
-    program ??= ts.createProgram(files,options,{ ...ts.createCompilerHost(options),
-      getSourceFile: path => files.includes(path) ? sourceFile(path, read(path)) : undefined })
-    return program.getTypeChecker()
-  }
+export function symbolAt(checker:ts.TypeChecker,node:ts.Node) {
+  return ts.isShorthandPropertyAssignment(node.parent)
+    ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
 }
 
 type SyntaxIndex = {nodes:ts.Node[]; references:{node:ts.Node; spec:ts.StringLiteralLike}[]}

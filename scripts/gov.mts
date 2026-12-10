@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, resolve, sep } from 'node:path'
 import { FileHashes, digest, glob, recordInputs, unchanged, type Inputs } from './lib/inputs.mts'
 import { collectMessages, useFileCache, type FileCache, type Message } from './lib/report.mts'
 
@@ -21,8 +21,9 @@ export async function govern(names: Check[], noCache = false) {
     catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   }
   const hashes = new FileHashes(cache.hashes)
-  const rules = glob('scripts/**/*.mts').filter(p => !p.includes('__tests__')).sort()
-  const version = digest(JSON.stringify([process.version,process.platform,resolve('.'),...[...rules,'pnpm-lock.yaml'].map(p => [p,hashes.signature(resolve(p))])]))
+  const rules = glob('scripts/**/*.mts').filter(p => !p.startsWith(['scripts','__tests__',''].join(sep))).sort()
+  const ruleHashes = [...rules,'pnpm-lock.yaml'].map(path => [path,hashes.signature(path)])
+  const version = digest(JSON.stringify([process.version,process.platform,resolve('.'),ruleHashes]))
   const current: Inputs = {}
   const diagnostics: Message[] = []
   let changed = false
@@ -31,7 +32,8 @@ export async function govern(names: Check[], noCache = false) {
     if (!entry || entry.version !== version || !unchanged(entry.inputs,current,hashes)) {
       entry = {version,inputs:{},messages:[],files:entry?.version === version ? entry.files : {}}
       useFileCache(noCache ? undefined : entry.files)
-      recordInputs(noCache ? undefined : entry.inputs); collectMessages(entry.messages)
+      recordInputs(noCache ? undefined : entry.inputs, hashes)
+      collectMessages(entry.messages)
       try { await checks[name]() }
       catch (e) { entry.messages.push({level:'error',text:e instanceof Error ? e.message : String(e)}) }
       finally { recordInputs(); collectMessages(); useFileCache() }
