@@ -20,7 +20,21 @@ function stripInlineAndIndentedCode(markdown: string) {
 
 function extractRawLinks(markdown: string) {
   const prose = stripInlineAndIndentedCode(markdown)
-  const inline = Array.from(prose.matchAll(/\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^()\n]*\))+))/g), (match) => match[1] ?? match[2]!)
+  const inline: string[] = []
+  for (const match of prose.matchAll(/\]\(\s*/g)) {
+    const start = match.index + match[0].length
+    if (prose[start] === '<') {
+      const end = prose.indexOf('>', start + 1)
+      if (end > start && !prose.slice(start, end).includes('\n')) inline.push(prose.slice(start + 1, end))
+      continue
+    }
+    let end = start, depth = 0
+    for (; end < prose.length && !/\s/.test(prose[end]!); end++) {
+      if (prose[end] === '(') depth++
+      if (prose[end] === ')' && depth-- === 0) break
+    }
+    if (end > start && depth <= 0) inline.push(prose.slice(start, end))
+  }
   const references = Array.from(prose.matchAll(/^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm), (match) => match[1] ?? match[2]!)
   return [...inline, ...references]
 }
@@ -39,9 +53,9 @@ function githubHeadingSlug(heading: string) {
   const plain = heading
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(/`([^`]+)`|(?<![\p{L}\p{N}_])(_{1,2})(?=\S)(.+?)\2(?![\p{L}\p{N}_])/gu, (_, code, _delimiter, emphasis) => code ?? emphasis)
     .replace(/<[^>]+>/g, '')
-    .replace(/[*_~]/g, '')
+    .replace(/[*~]/g, '')
     .trim()
     .toLowerCase()
   return plain

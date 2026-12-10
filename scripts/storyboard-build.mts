@@ -118,13 +118,7 @@ if (errors.length) {
 }
 
 stories.sort((a, b) => a.id.localeCompare(b.id))
-const progressText = statSync('PROGRESS.md', { throwIfNoEntry: false })?.isFile()
-  ? read('PROGRESS.md')
-  : ''
-const roadmapText = statSync('ROADMAP.md', { throwIfNoEntry: false })?.isFile()
-  ? read('ROADMAP.md')
-  : ''
-const model = governance(roadmap, stories, progressText, roadmapText)
+const model = governance(roadmap, stories, json('docs/roadmap-state.json'))
 console.log(
   'G01:',
   'v' + model.schemaVersion,

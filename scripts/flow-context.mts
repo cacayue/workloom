@@ -260,6 +260,7 @@ export function validateCommitMessage(text: string, issue?: number | null) {
       .split(/\r?\n/)
       .find((line) => line.trim() && !line.startsWith('#')) ?? ''
   if (/^(Merge |Revert "|fixup! |squash! |amend! )/.test(subject)) return true
+  if (/\(#[\d, #]+\)\s+\(#\d+\)$/.test(subject)) return false
   if (issue && !subject.endsWith(` (#${issue})`)) return false
   return /^(feat|fix|chore|docs|refactor|test|ci|build|perf|style)(\([a-z0-9._,/ -]+\))?!?: .+ \((#\d+(, #\d+)*|M\d+(?:\.\d+)?|#\d+ \| M\d+(?:\.\d+)?)\)(?: \(#\d+\))?$/.test(
     subject,
@@ -276,6 +277,7 @@ export function evaluatePushGuard(stdinText: string, context: { branch?: string 
   let hasNonDelete = false
   for (const [, localSha, remoteRef] of rows) {
     if (remoteRef === 'refs/heads/dev' || remoteRef === 'refs/heads/main') blocked.add(remoteRef)
+    if (/^0+$/.test(localSha ?? '') && remoteRef?.startsWith('refs/heads/milestone/')) blocked.add(remoteRef)
     if (localSha && !/^0+$/.test(localSha)) {
       hasNonDelete = true
       if (remoteRef?.startsWith('refs/heads/')) {

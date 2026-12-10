@@ -96,46 +96,17 @@ function scan() {
   return { nodes, edges, rule }
 }
 
-function parseRoadmapMarkdown(roadmapText: string) {
-  const stageMeta = new Map()
-  const capStatus = new Map<string, string>()
-  if (!roadmapText) return { stageMeta, capStatus }
+type Snapshot = {updatedAt:string; state:{current:string; warnings:string[]; stages:Record<string,{waveLabel:string;completion:string;unsplit:number}>;capabilities:Record<string,string>}}
 
-  for (const m of roadmapText.matchAll(
-    /^\|\s*\[([^\s\]]+)\s*·[^\]]+\]\([^)]+\)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|/gm,
-  )) {
-    stageMeta.set(m[1], {
-      waveLabel: m[2]!.trim(),
-      completion: m[3]!.trim(),
-      unsplit: Number(m[4]),
-    })
-  }
-
-  let stage: string | undefined
-  for (const line of roadmapText.split(/\r?\n/)) {
-    if (line.startsWith('#')) stage = /^#### (\S+) · /.exec(line)?.[1]
-    if (!stage) continue
-    const card = /^- \*\*\[(?:底座|功能)\] (.+?)\*\* · [^·]+ · [^·]+ · (.+?) — /.exec(line)
-    if (card) capStatus.set(stage + '::' + card[1]!, card[2]!)
-  }
-
-  return { stageMeta, capStatus }
-}
-
-export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[]}[], progress = '', roadmapText = '') {
+export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[]}[], snapshot: Snapshot) {
+  const {updatedAt, state: {current, warnings, stages: stageMeta, capabilities: capStatus}} = snapshot
   const schemaVersion = Number(r.schemaVersion ?? 1)
-  const current = progress.match(/^milestone:\s*(.+)$/m)?.[1]?.trim() ?? ''
-  const updatedAt =
-    progress.match(/^updated_at:\s*(.+)$/m)?.[1]?.trim() ??
-    roadmapText.match(/^updated_at:\s*(.+)$/m)?.[1]?.trim() ??
-    ''
-  const done = [...progress.matchAll(/\["(M[\d.]+) · 已达成"\]/g)].map(m => m[1])
-  const { stageMeta, capStatus } = parseRoadmapMarkdown(roadmapText)
+  const done = Object.keys(stageMeta).filter(code => stageMeta[code]!.waveLabel === 'Shipped')
 
   const stages = [...(r.milestones ?? []), ...(r.waves ?? [])]
     .map(m => {
       const code = m.code ?? m.id!
-      const parsed = stageMeta.get(code)
+      const parsed = stageMeta[code]
       const horizonMode =
         m.horizonMode ??
         (parsed?.waveLabel === 'Forward Looking' || /^M[2-9]/.test(code ?? '')
@@ -171,16 +142,7 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     }
   }
 
-  for (const m of (progress.split(/^## 漂移检查\s*$/m)[1] ?? '')
-    .split(/^## /m)[0]!
-    .matchAll(/^>?\s*[-*] (.+)$/gm)) {
-    warn(
-      'high',
-      'PROGRESS.md',
-      m[1]!.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'),
-      '核对进度快照与本地工作区状态',
-    )
-  }
+  for (const message of warnings) warn('high', 'PROGRESS.md', message.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'), '核对进度快照与本地工作区状态')
 
   const stageByCode = new Map(stages.map(s => [s.code, s]))
   const activeReleaseCodes = new Set([...done, current].filter(Boolean))
@@ -195,7 +157,7 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     const horizonMode =
       stage === 'Governance' ? 'governance' : (stageInfo?.horizonMode ?? 'release')
     const deliveryStatus =
-      capStatus.get(stage + '::' + (c.title ?? '')) ??
+      capStatus[c.id] ??
       (stage === 'Governance'
         ? c.issues?.length
           ? '🛠 持续治理'

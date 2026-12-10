@@ -12,15 +12,8 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const skillRoot = join(root, '.agents/skills')
 const archive = join(root, 'SourceProject/skills/README.md')
 const rootSkills = new Set(['workloom-guide'])
-const themes = new Map(Object.entries({
-  workloom: 8,
-  'delivery-operations': 8,
-  'thinking-and-planning': 12,
-  'architecture-and-engineering': 16,
-  'frontend-and-design': 6,
-  'quality-and-rigor': 9,
-  'skill-maintenance': 4,
-}))
+const themes = new Set(['workloom', 'delivery-operations', 'thinking-and-planning', 'architecture-and-engineering',
+  'frontend-and-design', 'quality-and-rigor', 'skill-maintenance'])
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']
 const legacy = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness/i
 const read = (path: string) => readFileSync(path, 'utf8')
@@ -151,9 +144,7 @@ function check(directory: string, writeCatalog: boolean) {
     const matched = paths.filter((path: string) => path.startsWith(skill + '/'))
     if (matched.length !== 1 || matched[0] !== `${skill}/SKILL.md`) errors.push(`${skill}: expected single root SKILL.md`)
   }
-  for (const [theme, count] of themes) {
-    if (paths.filter((path: string) => path.startsWith(theme + '/')).length !== count) errors.push(`${theme}: expected ${count} skills`)
-  }
+  for (const theme of themes) if (!top.some(e => e.isDirectory() && e.name === theme)) errors.push('Missing theme: ' + theme)
   if (singles.length || zombies.length) errors.push(`${singles.length} unexpected top-level single skills; ${zombies.length} empty themes`)
   const expected = catalog(paths, directory)
   const catalogPath = join(directory, 'CATALOG.md')
@@ -163,6 +154,7 @@ function check(directory: string, writeCatalog: boolean) {
   const externalPrefixes = sources.flatMap((source) => source.mappings.map((mapping) => mapping.to + '/'))
   const hasAnchor = createAnchorChecker(read)
   for (const file of [...all, archive]) {
+    if (/\.(?:png|webp|jpe?g|gif|ico|woff2?|ttf|zip|pdf|gz|wasm)$/i.test(file)) continue
     const content = file === catalogPath && writeCatalog ? expected : read(file)
     if (file !== archive && basename(file) !== 'LICENSE' && legacy.test(content)) errors.push(`Legacy term: ${file}`)
     if (!file.endsWith('.md')) continue
@@ -204,6 +196,8 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
   try {
     cpSync(skillRoot, candidate, { recursive: true })
     for (const source of sources) {
+      for (const {to, mode} of source.mappings) if (mode) console.log('Skipped ' + source.id + ': ' + to + ' (' + mode + ')')
+      if (source.mappings.every(m => m.mode)) continue
       const checkout = join(temp, source.id)
       mkdirSync(checkout)
       git(checkout, 'init', '--quiet')
@@ -211,10 +205,7 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
       git(checkout, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
       source.ref = git(checkout, 'rev-parse', 'HEAD')
       for (const { from, to, mode } of source.mappings) {
-        if (mode) {
-          console.log('Skipped ' + source.id + ': ' + to + ' (' + mode + ')')
-          continue
-        }
+        if (mode) continue
         const origin = join(checkout, from)
         if (!existsSync(join(origin, 'SKILL.md'))) throw new Error(`Missing upstream skill: ${source.id}:${from}`)
         const destination = join(candidate, to)
@@ -233,12 +224,6 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         const upstream = read(entry)
         let adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
         if (improve) adapted = adapted.replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, use the [read-only review workflow](../../thinking-and-planning/mattpocock-adapter.md#只读架构体检) in place of the upstream delegation, HTML and editing steps below.\n')
-        if (to === 'thinking-and-planning/wayfinder') {
-          adapted = adapted.replace(/^disable-model-invocation: true\r?\n/m, '')
-            .replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, follow the [local adapter](../mattpocock-adapter.md#wayfinding-与-prototype-适配) before charting or resuming a map. Routing grants no authority to write or delegate.\n')
-          const policy = join(destination, 'agents/openai.yaml')
-          writeFileSync(policy, read(policy).replace('allow_implicit_invocation: false', 'allow_implicit_invocation: true'))
-        }
         writeFileSync(entry, adapted)
         console.log(`${dryRun ? 'Would sync' : 'Prepared'} ${source.id}@${source.ref}: ${from} → ${to}`)
       }

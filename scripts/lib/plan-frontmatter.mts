@@ -1,5 +1,5 @@
 const planFields = {
-  type: /^dev-plan$/, issue: /^[1-9]\d*$/, milestone: /^(M1\.\d+|Governance)$/,
+  type: /^dev-plan$/, issue: /^[1-9]\d*$/, milestone: /^(M\d+(?:\.\d+)?|Governance)$/,
   track: /^(foundation|flow)$/, status: /^(draft|active|archived)$/,
   code_status: /^(planning|in-progress|merged)$/,
   verify_status: /^(pending|pending-e2e|verified|verified-[a-z0-9-]+)$/,
@@ -18,7 +18,8 @@ export function parsePlan(text: string, path: string) {
   }
   for (const [key, rule] of Object.entries(planFields)) {
     if (key === 'milestone' && path.includes('/archive/') && fields.get(key) === 'null') continue
-    if (!rule.test(fields.get(key) ?? '')) throw Error(path + '：无效 PLAN 字段 ' + key)
+    const value = fields.get(key) ?? ''
+    if (!rule.test(value) || (key.endsWith('_at') && new Date(value + 'T00:00:00Z').toJSON()?.slice(0, 10) !== value)) throw Error(path + '：无效 PLAN 字段 ' + key)
   }
   const numberList = (key: string) => {
     const value = fields.get(key) ?? '[]'
