@@ -3,12 +3,12 @@
 Anthropic 官方 Agent Skills 集合与示例。
 
 - 上游：https://github.com/anthropics/skills
-- 参考提交：`e4bb5d960d87126ff3b3a8af1a104b7db67560ba`
-- 采集日期：2026-11-17
+- 参考提交：`c82f95bc9d46711013adb11f692bcd915f559ce0`
+- 采集日期：2026-12-10
 - 本地源码：`Reference/agent-skills/claude -skills/`
 - README 来源：`README.md`；本地修改：无。
 - 快照：[上游 README](upstream-README.md)。相对链接已转为来源版本链接。
-- 原文：[README.md](https://github.com/anthropics/skills/blob/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/README.md)。
+- 原文：[README.md](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/README.md)。
 - 许可：顶层未发现许可文件；再分发前需要核实许可。
 - 第三方声明：[THIRD_PARTY_NOTICES.md](upstream-THIRD_PARTY_NOTICES.md)
 
@@ -22,7 +22,7 @@ Anthropic 官方 Agent Skills 集合与示例。
 
 ```bash
 git clone -- https://github.com/anthropics/skills.git "Reference/agent-skills/claude -skills"
-git -C "Reference/agent-skills/claude -skills" checkout --detach e4bb5d960d87126ff3b3a8af1a104b7db67560ba
+git -C "Reference/agent-skills/claude -skills" checkout --detach c82f95bc9d46711013adb11f692bcd915f559ce0
 ```
 
 恢复命令需要网络和目录不存在。本文未执行恢复，也未验证远端可达。
