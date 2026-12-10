@@ -15,10 +15,17 @@ ref: https://github.com/cacayue/workloom/issues/284
 
 ## 执行步骤（Tasks）
 
-- [ ] 同步本地工作项到 GitHub 并基于 `milestone/m1.5` 创建隔离 worktree
-- [ ] 编写 `docs/lessons/engineering/sse-stream-decoding-and-recovery.md`（SSE 帧解码、坏帧恢复与双流边界）
-- [ ] 编写 `docs/lessons/engineering/sqlite-batch-projections-and-settings-io.md`（SQLite 列表查询放大与设置响应 I/O 耦合）
-- [ ] 编写 `docs/lessons/engineering/git-env-worktree-parsing-and-state-boundaries.md`（Git 环境基线、Worktree 解析与反过度设计边界）
-- [ ] 更新 `docs/lessons/README.md` 主题导航并在 worktree 运行 `pnpm run check:fast` 验证
+- [x] 同步本地工作项到 GitHub 并基于 `milestone/m1.5` 创建隔离 worktree
+- [x] 编写 `docs/lessons/engineering/sse-stream-decoding-and-recovery.md`（SSE 帧解码、坏帧恢复与双流边界）
+- [x] 编写 `docs/lessons/engineering/sqlite-batch-projections-and-settings-io.md`（SQLite 列表查询放大与设置响应 I/O 耦合）
+- [x] 编写 `docs/lessons/engineering/git-env-worktree-parsing-and-state-boundaries.md`（Git 环境基线、Worktree 解析与反过度设计边界）
+- [x] 编写 `docs/lessons/engineering/runtime-concurrency-cancellation-and-steer-fallback.md`（并发插话退回、取消状态机与进程清理容错）
+- [x] 编写 `docs/lessons/engineering/multi-driver-capability-and-registry-boundaries.md`（M1.6 多驱动能力单源、工作区模型解析与差量更新）
+- [x] 编写 `docs/lessons/engineering/desktop-stream-ownership-and-long-transcript-perf.md`（桌面流式所有权、草稿逃生舱与长对话渲染）
+- [x] 编写 `docs/lessons/engineering/loopback-csrf-workspace-guard-and-sqlite-evolution.md`（回环 CSRF、渲染外泄、路径守卫与 SQLite 演进）
+- [x] 编写 `docs/lessons/engineering/codex-protocol-timeout-transcript-and-probe.md`（Codex 协议超时、回放保真与探测降级）
+- [x] 编写 `docs/lessons/engineering/desktop-inspector-find-and-settings-lifecycle.md`（检查器、页内查找与设置面板生命周期隔离）
+- [x] 合入 D5 Worktree 生命周期与 D9 本地 PM/同步韧性条目至 `git-env-worktree-parsing-and-state-boundaries.md`
+- [x] 更新 `docs/lessons/README.md` 主题导航并在 worktree 运行 `pnpm run check:fast` 验证
 
 ## 验收证据
