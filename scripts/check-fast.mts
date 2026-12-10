@@ -35,6 +35,7 @@ if(c.closeoutOnly) {
   console.log('OK check:fast · 实际运行: conventions；未选中: lint, typecheck, knip, guidance, typecheck:scripts, scripts, test（仅计划或进度） '+elapsed())
   process.exit(0)
 }
+if(c.files.some(f=>f.startsWith('.agents/skills/')||f==='.agents/servers/decision-router/bench-cases.json'||f==='scripts/sync-skills.mts'||f==='scripts/skill-invocation.mts')) run('skills:check',['run','skills:check'],'branch-and-fast-verify')
 if(c.files.includes('.oxlintrc.json')) run('lint',['run','lint'])
 else if(c.lintFiles.length) run('lint',['exec','oxlint',...c.lintFiles])
 if(c.fullTypecheck) run('typecheck',['run','typecheck'],'typescript-erasable-esm')

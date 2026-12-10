@@ -7,11 +7,11 @@ description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue�
 
 遵循 [根 AGENTS](../../../../AGENTS.md) 与 [Issue 驱动开发](../../../../docs/handbook/workflows/issue-driven-development.md)。**默认只读盘点；关闭 Issue、合并 PR、归档提交、推送、清理分支/worktree 均须获得当前轮明确授权后再执行。**
 
-> 快路提示：仅做常规分支与 worktree 清理时，可先运行 `pnpm delivery sync --cleanup --dry-run`，获清理授权后再去掉 `--dry-run`。涉及多并行切片、squash merge、已合入未关 Issue 或未归档计划包时，按下方四阶段闭环执行。
+仅盘点时用 `pnpm delivery sync --cleanup --dry-run --json` 查看本地基线下的清单。预览不更新基线，也不授权删除。
 
 ## 阶段 1：四合一只读盘点（Audit）
 
-并行收集四类事实，禁止凭记忆假设状态：
+收集以下事实，禁止凭记忆假设状态：
 
 1. **主仓与全部 Worktree 状态**
    ```bash
@@ -34,10 +34,7 @@ description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue�
 ## 阶段 2：安全性核实（Squash Merge 与基线判定）
 
 - **合并基线**：切片合入核验当前 `milestone/<id>`；里程碑收口合入后再核验 `dev`（`git branch --merged <base>`）。
-- **Squash Merge 核验**：若本地分支对应 PR 已 `merged` 且远端显示 `[gone]`，但本地仍 `Ahead: 1`（典型 squash merge），**禁止未核对直接 `-D`**；先核对变更集一致后再列入可清理清单：
-  ```bash
-  diff -u <(git show --stat <local-commit> | tail -n +5) <(git show --stat <base-squash-commit> | tail -n +5)
-  ```
+- **Squash Merge 核验**：以上述预览的 `candidates` 为准。`squashed-match` 表示同仓 PR 已合入目标里程碑、PR 最终 head 与本地分支一致，且合入提交可从里程碑到达。它只是候选：须由人工确认具体分支、提交及清理范围，脚本不会自动删除。远端不可查（`unknown`）、分叉或占用项均保留。
 - **盘点汇报与授权确认**：向用户输出结构化清单并停下来等待授权：
   1. 待提交 / 待推送 / 待合并 PR（附未开工或 `state:parked` Issue 说明）
   2. 已合并但未关闭的 Issue、未归档的 `docs/plans/active/` 计划包及滞后的 `docs/roadmap.json` / `ROADMAP.md` / `PROGRESS.md` 台账
@@ -48,17 +45,10 @@ description: 盘点待提交改动、待合并 PR、已合入未关闭的 Issue�
 
 仅执行用户明确授权的子项，推荐顺序如下：
 
-1. **关闭已合入 Issue**：将已核实合入的 Issue 状态置为 `Completed`（不动未开工或 `state:parked` 项）。
-2. **清理已合入 Worktree 与本地分支**（先移 worktree，再 prune，最后删分支）：
-   - **严禁盲目使用 `git worktree remove --force`**。若 `git worktree remove <path>` 报错提示存在 modified/untracked 文件，立即用 `git -C <path> status --ignored -s` 与 `git -C <path> diff` 核查；**若发现并行线程或他人刚写入的新改动，立刻停手、完整保全该 worktree 与本地分支并上报**。
-   - 常规已合并分支用 `git branch -d <branch>`；已通过阶段 2 PR merged + diff 一致核验的 squash merge 分支用 `git branch -D <branch>`。
-   - 默认不删除远端分支；仅在合并/清理后运行 `git fetch --prune origin` 同步远端引用并检查 `git branch -r`。
-3. **合并已授权的就绪 PR**：先读取 PR 确认 `mergeability`、`checks` 与 `headSha`，再合并；合并后手动关闭对应 Issue，并按第 2 步安全规则处理其 worktree 与本地分支。
-4. **同步主仓、归档计划包并更新里程碑进度台账**：
-   - 在主仓 `milestone/<id>` 执行 `git pull --ff-only origin milestone/<id>`。
-   - 对已合入仍在 `docs/plans/active/` 的计划包，运行 `pnpm run plan:archive <issue> [pr...]`（若 `docs/plans/README.md` 的 `## 当前计划` 漏登记，先补齐索引行再运行归档脚本）。
-   - 若对应能力槽已合入验收，更新 `docs/roadmap.json` 中的 `maturity`（如 `experimental` → `beta`），并运行 `pnpm run progress:sync` 刷新 `ROADMAP.md` 与 `PROGRESS.md`（若遇 GitHub API 瞬断报错，必须重试并核对 diff 完整后再继续）。
-   - 运行 `pnpm flow` 与 `pnpm run check:fast`（禁止 `--no-verify`），通过后提交并推送主仓。
+1. **合并与同步**：仅合并获授权的就绪 PR；核对目标基线、最终 head、检查与评审。合入后用 `pnpm delivery sync` 快进同步，不附清理参数。
+2. **验收与关单**：逐项核对 Issue 验收条件、标签和正文的 `close_policy`。有 `human-verify` 时须先取得对应候选的人工验收；只有验收齐备且另有关单授权才关闭。未开工、搁置或仍缺验收的 Issue 保持开放。
+3. **归档与进度**：获授权后在当前里程碑主工作树运行 `pnpm run plan:archive <issue> [pr...]`。计划须有有效且非 pending 的 `verify_status`；命令自动重建索引并同步进度，不手工预填索引。能力槽验收后按授权更新 `docs/roadmap.json`；需单独刷新投影时才运行 `pnpm progress:sync`。失败时核查已写入的差量和远端状态再继续。以 `pnpm flow` 判轨，按对应门禁验证；提交与推送分别取得授权。
+4. **清理**：仅当有独立清理授权且具体目标闲置，在同步后的基线上复核预览，再运行 `pnpm delivery sync --cleanup`。脚本跳过已登记工作树；需要移除时核实宿主归属、没有使用者及待保全的数据（含忽略文件），再按授权用宿主入口或 `git worktree remove <path>`。发现改动即保留，不用 `--force`。Squash 候选另经人工确认和明确强删授权才可手工删除；删除远端分支也须单独授权。
 
 ## 阶段 4：终态核验与汇报
 
@@ -79,5 +69,5 @@ git status -sb && git worktree list && git branch -vv && git branch -r
 
 - 目标 worktree 正在被运行中的宿主 Agent 使用；
 - 移除 worktree 时出现未提交/未跟踪改动且非当前收口范围；
-- 分支既不在 `git branch --merged <base>`，也未通过 PR `merged` + diff 比对证实已合入；
+- 分支既不在 `git branch --merged <base>`，也没有经人工确认的 `squashed-match` 候选证据；
 - 未获明确授权的远端分支删除、强制删除或关闭 Issue。

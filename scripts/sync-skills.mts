@@ -1,3 +1,5 @@
+import { evaluateCommitGuard } from './flow-context.mts'
+import { classifySkillRequest, loadSkillInvocations } from './skill-invocation.mts'
 import { createAnchorChecker, relativeMarkdownLinks, sameFileMarkdownAnchors } from './markdown-links.mts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -16,7 +18,7 @@ const themes = new Map(Object.entries({
   'thinking-and-planning': 12,
   'architecture-and-engineering': 16,
   'frontend-and-design': 6,
-  'quality-and-rigor': 16,
+  'quality-and-rigor': 9,
   'skill-maintenance': 4,
 }))
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']
@@ -57,7 +59,7 @@ function catalog(paths: string[], directory: string) {
   return '# Workloom 活动技能目录\n\n按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。\n\n' + sections.join('\n\n') + '\n'
 }
 
-type Source = { id: string; repo: string; ref: string; license: string; mappings: { from: string; to: string }[] }
+type Source = { id: string; repo: string; ref: string; license: string; mappings: { from: string; to: string; mode?: 'reference-stub' | 'locked' }[] }
 
 function loadSources(directory: string) {
   const data: Source[] = JSON.parse(read(join(directory, 'sources.json')))
@@ -70,9 +72,10 @@ function loadSources(directory: string) {
       throw new Error(`Invalid source: ${source.id}`)
     }
     ids.add(source.id)
-    for (const { from, to } of source.mappings) {
+    for (const { from, to, mode } of source.mappings) {
       const [theme, skill, ...extra] = to.split('/')
       if (!theme || !skill || !themes.has(theme) || !/^[\w-]+$/.test(skill) || extra.length || targets.has(to) ||
+          (mode !== undefined && mode !== 'locked' && mode !== 'reference-stub') ||
           !existsSync(join(directory, to, 'SKILL.md')) ||
           !(from === '.' || /^[\w.-]+(?:\/[\w.-]+)*$/.test(from) && !from.split('/').some((part: string) => part === '.' || part === '..' || part === '.git'))) {
         throw new Error(`Invalid mapping: ${source.id}: ${from} → ${to}`)
@@ -81,6 +84,58 @@ function loadSources(directory: string) {
     }
   }
   return data
+}
+
+function checkRoutes(directory: string, expectedCatalog: string, sources: Source[]) {
+  const errors: string[] = []
+  const guide = join(directory, 'workloom-guide')
+  const catalog = loadSkillInvocations(directory, expectedCatalog, sources)
+  const stubs = catalog.filter(entry => entry.stub)
+  for (const file of [join(guide, 'SKILL.md'), ...files(join(guide, 'flows')).filter(f => f.endsWith('.md'))]) {
+    const content = read(file)
+    const refs = new Set([
+      ...Array.from(content.matchAll(/`[$/]?([\w-]+(?::+[\w-]+)?)`/g), m => m[1]!),
+      ...Array.from(content.matchAll(/(?<![\w:./$-])[$/]([\w-]+(?::+[\w-]+)?)(?![\w:-])/g), m => m[1]!),
+    ])
+    for (const { skill, shortName, primary_path } of stubs) {
+      const stubDir = primary_path.replace(/^\.agents\/skills\//, '').replace(/\/SKILL\.md$/, '')
+      if (refs.has(skill) || refs.has(shortName) || content.includes(stubDir + '/'))
+        errors.push(relative(directory, file) + ': reference-stub ' + skill + ' in routing guide')
+    }
+  }
+
+  type Target = { primary_path: string }
+  const graph: { lanes: Record<string, { skills: Record<string, Target> }>; orthogonal_addons: Record<string, Target>; next: Record<string, string[]> } =
+    JSON.parse(read(join(guide, 'routing-graph.json')))
+  const lanes = Object.values(graph.lanes)
+  for (const [name, target] of [...lanes.flatMap(lane => Object.entries(lane.skills)), ...Object.entries(graph.orthogonal_addons)]) {
+    if (!catalog.some(entry => !entry.stub && entry.primary_path === target.primary_path && [entry.skill, entry.shortName].includes(name)))
+      errors.push('Invalid routing-graph target: ' + name + ' → ' + target.primary_path)
+  }
+  type BenchCase = { id: string; text: string; stage?: string; context?: { branch: string; files: string[] }; expect: { lane?: string; skill?: string; addon?: string; action?: string } }
+  const cases: BenchCase[] = JSON.parse(read(join(root, '.agents/servers/decision-router/bench-cases.json')))
+  for (const { id, text, stage, context, expect: { lane, skill, addon, action } } of cases) {
+    if (stage) {
+      if (lane || skill || addon || (action && !Object.hasOwn(graph.next, action))) errors.push(id + ': unreachable stage expectation')
+      continue
+    }
+    if (action) errors.push(id + ': action requires a stage')
+    if (!lane && !skill && !addon) continue
+    const directFix = context && context.files.length > 0 && evaluateCommitGuard(context.branch, context.files, []).track === 'DIRECT_FIX'
+    const { direct, interrupted, bypass, excluded, gates } = classifySkillRequest(text, catalog, directFix)
+    if (interrupted || bypass) {
+      if (interrupted || lane || addon || direct?.skill !== skill) errors.push(id + ': unreachable direct route')
+      continue
+    }
+    const candidates = lane ? [graph.lanes[lane]] : lanes
+    const reachable = candidates.some(l => l && Object.entries(l.skills).some(([key, target]) =>
+      (!skill || key === skill) && !excluded.has(target.primary_path) &&
+      (key !== 'workloom-test' || gates.test_auth) && (!gates.ui_signoff || key === 'workloom-ui-design')))
+    if (!reachable) errors.push(id + ': unreachable route ' + [lane, skill].filter(Boolean).join('/'))
+    if (addon && (!Object.hasOwn(graph.orthogonal_addons, addon) || excluded.has(graph.orthogonal_addons[addon]!.primary_path)))
+      errors.push(id + ': unreachable addon ' + addon)
+  }
+  return errors
 }
 
 function check(directory: string, writeCatalog: boolean) {
@@ -104,6 +159,7 @@ function check(directory: string, writeCatalog: boolean) {
   const catalogPath = join(directory, 'CATALOG.md')
   if (!writeCatalog && read(catalogPath) !== expected) errors.push('CATALOG.md is stale; run pnpm skills:check --write-catalog')
   const sources = loadSources(directory)
+  errors.push(...checkRoutes(directory, expected, sources))
   const externalPrefixes = sources.flatMap((source) => source.mappings.map((mapping) => mapping.to + '/'))
   const hasAnchor = createAnchorChecker(read)
   for (const file of [...all, archive]) {
@@ -154,7 +210,11 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
       git(checkout, 'fetch', '--quiet', '--depth=1', '--', source.repo, latest ? 'HEAD' : source.ref)
       git(checkout, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
       source.ref = git(checkout, 'rev-parse', 'HEAD')
-      for (const { from, to } of source.mappings) {
+      for (const { from, to, mode } of source.mappings) {
+        if (mode) {
+          console.log('Skipped ' + source.id + ': ' + to + ' (' + mode + ')')
+          continue
+        }
         const origin = join(checkout, from)
         if (!existsSync(join(origin, 'SKILL.md'))) throw new Error(`Missing upstream skill: ${source.id}:${from}`)
         const destination = join(candidate, to)
@@ -187,7 +247,7 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
     check(candidate, true)
     if (dryRun) return
     for (const source of sources) {
-      for (const { to } of source.mappings) cpSync(join(candidate, to), join(skillRoot, to), { recursive: true })
+      for (const { to, mode } of source.mappings) if (!mode) cpSync(join(candidate, to), join(skillRoot, to), { recursive: true })
     }
     for (const name of ['sources.json', 'CATALOG.md']) copyFileSync(join(candidate, name), join(skillRoot, name))
     check(skillRoot, false)

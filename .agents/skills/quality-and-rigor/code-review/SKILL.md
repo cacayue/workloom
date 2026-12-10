@@ -1,6 +1,6 @@
 ---
 name: mattpocock::code-review
-description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+description: 审查指定基线到候选提交的非空差量，分别核对仓库工程规范与 Issue 或规格要求。适用于分支及 PR 的双轴审查。
 ---
 
 Two-axis review of the diff between `HEAD` and a fixed point the user supplies:

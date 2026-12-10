@@ -1,6 +1,6 @@
 ---
 name: workloom-review
-description: 按指定模块或领域执行只读代码审查（无需非空 diff），沿职责、契约与真实消费者排查缺陷、边界漏洞与反模式。
+description: 只读审查指定的既有 Workloom 模块或领域，沿契约与实际消费者定位缺陷。无需差量或比较基线。
 ---
 
 # Workloom 模块与领域审查

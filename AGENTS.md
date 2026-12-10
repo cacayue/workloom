@@ -8,7 +8,7 @@
 - **先判目录，再判授权**：[ADR 0012](docs/decisions/0012-desktop-verification-without-test-suite.md) 规定 desktop 不设自动化断言套件，固定走 4A（静态检查、同构 Story、离屏观测与实页验收）。核心包及治理脚本默认不写测试：除非当前任务合同或用户本轮明确授权，否则不新增、修改或删除任何测试文件。运行已有测试不授予写测试权限。见[测试编写边界](docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
 - 核对仓库、分支、HEAD 和未提交差量。保全其他人的改动、凭据和私有数据。仅经安全存储或环境变量取得凭据。禁止提交秘密、会话和私有数据。
 - 主仓常驻 `milestone/<id>`，禁止原地切切片分支；Track B 用 `pnpm delivery start|push|pr|sync` 开工和交付。
-- 写入或提交前轨道不明时运行 `pnpm flow`，按 `track` 和 `verify_cmd` 执行。
+- 写入或提交前轨道不明时运行 `pnpm flow`，按 `track` 和 `verifyCmd` 执行。
 - 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。
 - 禁止用 `--no-verify` 绕过钩子；按 stderr 提示修正。
 - 初始化、提交、推送、合并、发布、清理和关闭 Issue 分别遵守当前授权。提交不代表验收完成。

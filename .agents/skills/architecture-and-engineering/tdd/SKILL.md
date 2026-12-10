@@ -1,9 +1,11 @@
 ---
 name: mattpocock::tdd
-description: Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions "red-green-refactor", or wants integration tests.
+description: 仅在核心包或治理脚本获明确写测授权后，经 workloom-test 4B 用红绿循环验证行为；apps/desktop 禁用（ADR 0012）。
 ---
 
 # Test-Driven Development
+
+仅当任务合同或用户本轮明确授权为核心包或治理脚本写测试，才经 [workloom-test](../../workloom/workloom-test/SKILL.md) 的 4B 流程进入 TDD。按 [ADR 0012](../../../../docs/decisions/0012-desktop-verification-without-test-suite.md)，`apps/desktop` 禁用 TDD，固定走 4A。
 
 TDD is the red → green loop. This skill is the reference that makes that loop produce tests worth keeping: what a good test is, where tests go, the anti-patterns, and the rules of the loop. Every section applies on every cycle: consult them before and during the loop, not after.
 

@@ -123,7 +123,7 @@
     "id": "G3-03",
     "text": "把计划拆成独立交付的工单",
     "expect": {
-      "skill": "to-tickets",
+      "skill": "github-issue-first-delivery",
       "lane": "flow2"
     }
   },
@@ -141,7 +141,7 @@
     "expect": {
       "addon": "visual-answer",
       "lane": "flow2",
-      "skill": "to-tickets"
+      "skill": "github-issue-first-delivery"
     }
   },
   {
@@ -162,10 +162,10 @@
   },
   {
     "id": "G3-08",
-    "text": "排查启动崩溃的根因",
+    "text": "运行已有构建，排查打包产物启动崩溃的根因",
     "expect": {
-      "skill": "diagnosing-bugs",
-      "lane": "side_ops"
+      "skill": "workloom-build",
+      "lane": "flow4_verify"
     }
   },
   {

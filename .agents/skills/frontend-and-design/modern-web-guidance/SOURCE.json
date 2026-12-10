@@ -4,6 +4,7 @@
   "instructionVersion": "2026_11_09-5bcc021b",
   "observedRepositoryRevision": "4dd968349e54ca45a05dd5c818fb035c9054b022",
   "localAdaptations": {
+    "entrypoint": "Workloom looks up vendored guides offline for new APIs and compatibility questions.",
     "date": "2026-11-13",
     "formatting": "Remove trailing spaces/tabs from listed guides. Prose double-space endings occur at paragraph ends; paragraph separation remains. Non-whitespace content and code indentation are unchanged. Remove redundant blank lines at EOF, retaining one terminal newline.",
     "files": [

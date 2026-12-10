@@ -58,7 +58,7 @@ Works well with:
 
 ## Documentation
 
-See [skills/tailwindcss/SKILL.md](upstream-SKILL.md) for complete patterns and examples.
+See [skills/tailwindcss/SKILL.md](../../../../frontend-and-design/tailwindcss/SKILL.md) for complete patterns and examples.
 
 ## Tech Stack
 

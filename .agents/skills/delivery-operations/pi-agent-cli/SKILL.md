@@ -52,22 +52,7 @@ role, loading a curated Codex agent template, or defining a project role.
 
 ## Semantic model routing
 
-Choose one profile from the requested task, then pass its native Pi options.
-The profile names express work shape; Pi still receives its standard `--model`
-and `--thinking` arguments.
-
-| Profile | Native Pi options | Use for |
-| --- | --- | --- |
-| `frontend` | `--model ollama/deepseek-v4.1-flash:1017 --thinking max` | UI implementation, visual details, screenshots, and image-aware frontend work. |
-| `backend` | `--model openai/gpt-6.1-sol --thinking high` | Backend implementation, APIs, database behavior, tests, and tool-heavy execution. |
-| `lookup` | `--model openai-codex/gpt-6-luna --thinking xhigh` | File lookup, reference search, repository inventory, and evidence collection. |
-| `investigate` | `--model ollama/deepseek-v4.1-flash:1017 --thinking high` | Cross-module root-cause analysis, complex call chains, and evidence synthesis. |
-| `default` | `--model ollama/deepseek-v4.1-flash:1017 --thinking max` | Tasks without a resolved semantic profile. |
-
-Use `lookup` for direct discovery and `investigate` when the task requires
-substantial interpretation of the discovered evidence. Read
-[`references/model-profiles.md`](references/model-profiles.md) when selecting
-a profile or confirming its local configuration prerequisite.
+Select the profile and check its prerequisites in [Model profiles](references/model-profiles.md).
 
 ## Model selection
 

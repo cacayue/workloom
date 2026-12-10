@@ -1,13 +1,15 @@
 ---
 name: architecture::safe-refactoring-executor
-description: Plan and execute refactoring in small, reversible steps with tests after each change, explicit rollback points, and behavior-preserving checkpoints. Use this when users want to restructure risky code without big-bang edits, especially in legacy or highly coupled systems.
+description: 高风险重构按可回退的小步推进，默认复用既有检查和 4A 观测，缺覆盖就报告。apps/desktop 禁用自动化写测（ADR 0012）；仅核心包或治理脚本获明确写测授权后，经 workloom-test 4B 改测试。
 ---
 
 # Safe Refactoring Executor
 
+> **Workloom 写测边界（ADR 0012）**：`apps/desktop` 禁用自动化测试套件，固定走 4A 观测；核心包与治理脚本默认只复用既有检查并报告覆盖缺口，未获当前任务合同或用户本轮明确写测授权前，严禁新增、修改或删除任何测试文件（获授权后统一经 [workloom-test](../../workloom/workloom-test/SKILL.md) 4B 进入）。
+
 ## Purpose
 
-Reduce refactoring risk by forcing changes into test-gated, reviewable slices instead of one dangerous rewrite.
+Reduce refactoring risk by forcing changes into small, verifiable slices instead of one dangerous rewrite.
 
 ## When to Use
 
@@ -17,7 +19,7 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Inputs
 
-- Refactoring goal, target files, and existing test command
+- Refactoring goal, target files, and available verification commands or observations
 - Optional: constraints on branch strategy, commit cadence, or rollback method
 
 ## Outputs
@@ -28,8 +30,8 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Workflow
 
-1. Translate the goal into the smallest behavior-preserving steps.
-2. Add or identify tests that guard each step.
+1. Confirm test-writing boundaries first: default to existing checks and 4A observations (ADR 0012; `apps/desktop` forbids automated test suites), report uncovered gaps, and never add, change, or delete tests without explicit authorization for a core package or governance script through [workloom-test](../../workloom/workloom-test/SKILL.md) (4B).
+2. Translate the goal into the smallest behavior-preserving steps and map each step to its existing check or 4A observation gate.
 3. Execute one step at a time, validating before proceeding.
 4. Stop immediately on failing verification and revert to the last known good state.
 
@@ -38,7 +40,7 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 - Never batch multiple risky moves into one unverifiable step.
 - Never continue after a red test without first restoring a working state.
 - Prefer mechanical refactors before semantic redesign.
-- Use the repo's existing verification and test commands as the gate for every step; if none exist, define the gate before proceeding.
+- Use the repo's existing verification and observation commands as the gate for every step; if coverage is missing and test edits are not explicitly authorized, report the gap instead of adding tests.
 
 ## Bundled References
 
@@ -53,5 +55,4 @@ Reduce refactoring risk by forcing changes into test-gated, reviewable slices in
 
 ## Follow-ups
 
-- Pair with `unit-test-auto-generator` when coverage is missing.
 - Pair with `architecture::implicit-concept-extractor` to decide what should be extracted.

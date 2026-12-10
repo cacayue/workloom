@@ -1,6 +1,7 @@
 ---
 name: ecc::backend-patterns
-description: Backend architecture patterns, API design, database optimization, and server-side best practices for Node.js, Express, and Next.js API routes. Use when building or reviewing Node.js, Express, or Next.js API routes and their data access.
+description: Express 与 Next.js 后端模式；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。
+disable-model-invocation: true
 license: MIT
 ---
 

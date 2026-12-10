@@ -99,7 +99,7 @@ it('normalizes check rollup conclusions without disguising skipped or neutral as
   expect(normalizeCheckStatus({ status: 'IN_PROGRESS' })).toBe('pending')
   expect(normalizeCheckStatus({ conclusion: 'FAILURE' })).toBe('fail')
 })
-it('summarizes check statuses distinctly without blocking merge on empty or skipped-only checks', () => {
+it('summarizes check statuses distinctly and blocks merge on empty or skipped-only checks', () => {
   expect(summarizeChecksStatus([])).toBe('none')
   expect(summarizeChecksStatus(['skipped'])).toBe('skipped-only')
   expect(summarizeChecksStatus(['neutral'])).toBe('skipped-only')
@@ -109,24 +109,24 @@ it('summarizes check statuses distinctly without blocking merge on empty or skip
   expect(summarizeChecksStatus(['neutral', 'fail'])).toBe('failed')
 
   expect(evaluatePrMergeReadiness({ ...ready, checks: [] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'none',
-    blockers: [],
+    blockers: ['CHECKS_NONE'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['skipped'] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'skipped-only',
-    blockers: [],
+    blockers: ['CHECKS_SKIPPED_ONLY'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['neutral'] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'skipped-only',
-    blockers: [],
+    blockers: ['CHECKS_SKIPPED_ONLY'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['skipped', 'neutral'] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'skipped-only',
-    blockers: [],
+    blockers: ['CHECKS_SKIPPED_ONLY'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['pass'] })).toMatchObject({
     ready: true,
