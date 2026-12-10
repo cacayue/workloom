@@ -2,7 +2,7 @@
 
 [工作台设计（Storybook）](../README.md)审阅界面；Logic Studio（按需运行 `pnpm storyboards:build` 生成 `ui-design/logic-studio.html`）审阅一次业务动作如何跨越边界、改变状态。
 
-在 `stories/*.story.json` 按 [StoryboardSpec](schema.json) 添加剧本。capabilityIds 填里程碑代码或 Feature ID（例如 `M1.5/pi-driver`）。用 reviewQuestion 明确要判断什么；lanes 为有序泳道名，entities 定义初始值。每条分支独立从初始值开始，逐步覆盖 stateChanges 中的键。payload 是供审阅的语义字段，不是完整抓包。guards 描述本步不能突破的条件。
+在 `stories/*.story.json` 按 [StoryboardSpec](schema.json) 添加剧本。capabilityIds 填里程碑代码或 Feature ID（例如 `M1.6`、`M1.5/workbench-tools`）。用 reviewQuestion 明确要判断什么；lanes 为有序泳道名，entities 定义初始值。每条分支独立从初始值开始，逐步覆盖 stateChanges 中的键。payload 是供审阅的语义字段，不是完整抓包。guards 描述本步不能突破的条件。
 
 implemented 表示分支均有实现依据；partial 只演示已落地的部分，在解说中写清缺口；proposed 表示规划，尚不存在的代码显示紫灯。锚点绿灯只表示文件及指定符号文本存在，不等于行为测试通过。
 
