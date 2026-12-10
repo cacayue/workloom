@@ -10,6 +10,7 @@
 | 专题目录 | 讨论日期 | 涉及域 | 状态 | 沉淀去向 (`adopted_by`) | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | [2026-12-03-workloom-orchestration](2026-12-03-workloom-orchestration/README.md) | 2026-12-03 | `orchestration`, `runtime`, `workspace`, `verification` | `graduated` | [09-orchestrator.md](../architecture/09-orchestrator.md) · [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md) | Workloom 多代理任务编排讨论专题（正式沉淀时已取消 `plan.md` 每步回写，改为 SQLite 单一真源） |
+| [2026-12-09-multi-agent-orchestration-principles](2026-12-09-multi-agent-orchestration-principles/README.md) | 2026-12-09 | `orchestration`, `runtime`, `verification`, `workflow` | `graduated` | [09-orchestrator.md](../architecture/09-orchestrator.md) · [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md) | 6 篇主文 + Claude 折叠指南 + MSRA Freehand 论文 + Runner 原文 `raw/` 溯源归档、5 条建议原则、现行蓝图核查，以及无流程引擎的极薄协作蓝图（`Crew` + 4 动词 + SQLite 单账本 + 权限透传 + 端口/浏览器沙盒） |
 
 ---
 
