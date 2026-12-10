@@ -20,9 +20,9 @@ Keep facts and labels consistent. Mark proposed relationships. Render with [the 
 
 These are tested fixtures, with invented example facts clearly limited to the sample:
 
-- [Sequence](../test/fixtures/sequence.mmd): request/payment, success/failure alternatives and parallel notifications. Inspect top-to-bottom order and `par` branches.
-- [State machine](../test/fixtures/state.mmd): initial/final, payment retry and cancellation. Check allowed transitions and terminal states.
-- [ER](../test/fixtures/er.mmd): customer/order/line/product, PK/FK and one-to-many relationships. Read both ends of each relationship.
-- [Gantt](../test/fixtures/gantt.mmd): dated tasks, joint dependencies and a milestone. Daily ticks avoid duplicate date labels for this short schedule; adapt tick spacing to the actual timespan.
+- [Sequence](../../../../servers/visual-answer-runtime/test/fixtures/sequence.mmd): request/payment, success/failure alternatives and parallel notifications. Inspect top-to-bottom order and `par` branches.
+- [State machine](../../../../servers/visual-answer-runtime/test/fixtures/state.mmd): initial/final, payment retry and cancellation. Check allowed transitions and terminal states.
+- [ER](../../../../servers/visual-answer-runtime/test/fixtures/er.mmd): customer/order/line/product, PK/FK and one-to-many relationships. Read both ends of each relationship.
+- [Gantt](../../../../servers/visual-answer-runtime/test/fixtures/gantt.mmd): dated tasks, joint dependencies and a milestone. Daily ticks avoid duplicate date labels for this short schedule; adapt tick spacing to the actual timespan.
 
 A source-only request needs source review and honest parser status. A requested image requires actual parse/export and visual inspection. Successful parsing does not establish business correctness. Strict BPMN needs a compatible engine; generic flowchart groups do not establish BPMN conformance.

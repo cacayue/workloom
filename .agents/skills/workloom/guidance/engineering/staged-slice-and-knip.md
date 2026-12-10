@@ -18,4 +18,4 @@ enforced_by: Knip check-knip.mjs
 `// Issue #N / Slice X: 原因与销账条件`，只豁免具体文件和问题类型。
 
 ## A→B→C 验证与字典指针
-接入消费者 → 同单删除豁免 → 运行 pnpm run check:knip。参见[离线规范](../../resources/standards/README.md)。
+接入消费者 → 同单删除豁免 → 运行 pnpm run check:knip。参见[离线规范](../../../../references/standards/README.md)。

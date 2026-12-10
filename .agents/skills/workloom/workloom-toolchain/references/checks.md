@@ -14,4 +14,4 @@
 
 ## 资料维护
 
-更新工具版本时，从本地上游资料核对对应章节，再修订本目录的项目指引。pnpm 参考[工作区](../../../architecture-and-engineering/pnpm/references/core-workspaces.md)和[版本目录](../../../architecture-and-engineering/pnpm/references/features-catalogs.md)，Vite 参考[构建](../../../architecture-and-engineering/vite/references/build-and-ssr.md)，Vitest 参考[用例过滤](../../../architecture-and-engineering/vitest/references/features-filtering.md)。编译器语义以[TypeScript 官方专题](../../resources/standards/typescript/README.md)为据。T3 Code 和 Orca 的采纳依据见[工程工具链资料](../../resources/sources.md#工程工具链)。
+更新工具版本时，从本地上游资料核对对应章节，再修订本目录的项目指引。pnpm 参考[工作区](../../../architecture-and-engineering/pnpm/references/core-workspaces.md)和[版本目录](../../../architecture-and-engineering/pnpm/references/features-catalogs.md)，Vite 参考[构建](../../../architecture-and-engineering/vite/references/build-and-ssr.md)，Vitest 参考[用例过滤](../../../architecture-and-engineering/vitest/references/features-filtering.md)。编译器语义以[TypeScript 官方专题](../../../../references/standards/typescript/README.md)为据。T3 Code 和 Orca 的采纳依据见[工程工具链资料](../../resources/sources.md#工程工具链)。

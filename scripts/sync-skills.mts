@@ -162,7 +162,6 @@ function check(directory: string, writeCatalog: boolean) {
     const relSkill = file === archive ? '' : relative(directory, file).split(sep).join('/')
     const checkAnchors = file !== archive &&
       !relSkill.includes('/resources/upstream/') &&
-      !relSkill.includes('/resources/standards/') &&
       !externalPrefixes.some((prefix) => relSkill.startsWith(prefix))
     for (const url of relativeMarkdownLinks(content)) {
       const hashIndex = url.indexOf('#')

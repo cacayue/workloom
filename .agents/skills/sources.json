@@ -55,11 +55,6 @@
       {
         "from": "skills/vitest",
         "to": "architecture-and-engineering/vitest"
-      },
-      {
-        "from": "skills/vue",
-        "to": "architecture-and-engineering/vue",
-        "mode": "locked"
       }
     ]
   },

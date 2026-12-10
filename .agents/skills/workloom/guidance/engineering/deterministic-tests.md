@@ -47,4 +47,4 @@ C. 核对读回同一对象并核对状态。
 pnpm run check
 ```
 
-按实际运行时查[离线规范目录](../../resources/standards/README.md)。
+按实际运行时查[离线规范目录](../../../../references/standards/README.md)。

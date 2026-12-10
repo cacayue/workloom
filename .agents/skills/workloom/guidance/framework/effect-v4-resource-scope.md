@@ -41,4 +41,4 @@ C. 核对关闭后的进程与连接状态。
 pnpm run check
 ```
 
-按实际运行时查[离线规范目录](../../resources/standards/README.md)。
+按实际运行时查[离线规范目录](../../../../references/standards/README.md)。

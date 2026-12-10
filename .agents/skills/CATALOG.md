@@ -69,7 +69,6 @@
 | `mattpocock::tdd` | 仅在核心包或治理脚本获明确写测授权后，经 workloom-test 4B 用红绿循环验证行为；apps/desktop 禁用（ADR 0012）。 | [入口](architecture-and-engineering/tdd/SKILL.md) |
 | `antfu::vite` | Vite build tool configuration, plugin API, SSR, and Vite 8 Rolldown migration. Use when working with Vite projects, vite.config.ts, Vite plugins, or building libraries/SSR apps with Vite. | [入口](architecture-and-engineering/vite/SKILL.md) |
 | `antfu::vitest` | Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working with test filtering and fixtures. | [入口](architecture-and-engineering/vitest/SKILL.md) |
-| `antfu::vue` | Vue 3 组件与响应式 API；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。 | [入口](architecture-and-engineering/vue/SKILL.md) |
 | `pstack::why` | "Use for 'why does X work this way', 'why we picked Y', design rationale, regressions, postmortems, or data-backed thresholds. Returns a cited read on decisions and tradeoffs. Use how for runtime behavior." | [入口](architecture-and-engineering/why/SKILL.md) |
 
 ## frontend-and-design

@@ -21,4 +21,4 @@ milestone/* 可直提单应用小修；共享包、数据库迁移、依赖、�
 
 ## A→B→C 验证与字典指针
 查看 pnpm flow 与 git diff --cached --name-status → 按提示切分支、撤回违规暂存或修正主题 → 重新提交。
-钩子未触发时检查 git config core.hooksPath 与钩子可执行位。参见[离线规范](../../resources/standards/README.md)。
+钩子未触发时检查 git config core.hooksPath 与钩子可执行位。参见[离线规范](../../../../references/standards/README.md)。
