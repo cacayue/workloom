@@ -63,27 +63,42 @@ function githubHeadingSlug(heading: string) {
     .replace(/ /g, '-')
 }
 
-function markdownHeadingSlugs(markdown: string) {
+export function markdownHeadings(markdown: string) {
   const stripped = stripMarkdownCode(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
     .replace(/^ {0,3}([^\s#][^\n]*)\r?\n {0,3}(=+|-+)[ \t]*(?=\r?$)/gm, '# $1')
   const counts = new Map<string, number>()
-  const slugs = new Set<string>()
+  const slugs = new Map<string, string>()
   for (const line of stripped.split(/\r?\n/)) {
     const heading = line.match(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/)
     if (heading?.[1]) {
       const base = githubHeadingSlug(heading[1])
       const seen = counts.get(base) ?? 0
       counts.set(base, seen + 1)
-      slugs.add(seen === 0 ? base : `${base}-${seen}`)
+      slugs.set(seen === 0 ? base : `${base}-${seen}`, heading[1])
     }
     for (const anchor of line.matchAll(/<a\b[^>]*\b(?:id|name)=["']([^"']+)["']/gi)) {
-      if (anchor[1]) slugs.add(anchor[1].trim().toLowerCase())
+      if (anchor[1]) slugs.set(anchor[1].trim().toLowerCase(), anchor[1])
     }
   }
   return slugs
 }
 
-const anchorCache = new Map<string,{text:string; slugs:Set<string>}>()
+export function createAnchorChecker(readText: (path: string) => string) {
+  const cache = new Map<string, Map<string, string>>()
+  return (targetPath: string, rawFragment: string) => {
+    let fragment: string
+    try { fragment = decodeURIComponent(rawFragment).trim().toLowerCase() } catch { return false }
+    if (!fragment) return true
+    let slugs = cache.get(targetPath)
+    if (!slugs) {
+      slugs = markdownHeadings(readText(targetPath))
+      cache.set(targetPath, slugs)
+    }
+    return slugs.has(fragment)
+  }
+}
+
+const anchorCache = new Map<string,{text:string; slugs:Map<string,string>}>()
 function hasAnchor(file:string,raw:string) {
   let fragment: string
   try { fragment = decodeURIComponent(raw).trim().toLowerCase() } catch { return false }
@@ -91,7 +106,7 @@ function hasAnchor(file:string,raw:string) {
   const text = read(file)
   let entry = anchorCache.get(file)
   if (entry?.text !== text) {
-    entry = {text, slugs:markdownHeadingSlugs(text)}
+    entry = {text, slugs:markdownHeadings(text)}
     anchorCache.set(file,entry)
   }
   return entry.slugs.has(fragment)
