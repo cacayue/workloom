@@ -179,8 +179,8 @@ Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通
 | 接入顺序 | 驱动与职责 |
 | --- | --- |
 | 当前：Codex | 通过 Codex 原生 `app-server` 接口管理会话和回合。 |
-| 计划：Pi | 以 `pi --mode rpc` 启动 Pi，通过 RPC 发送指令并接收事件。 |
-| 通用接入验证 | 选择一个支持 ACP 的 Agent。Host 作为 ACP Client，通过通用驱动验证会话、回合和能力协商。 |
+| 计划（M1.6）：Pi | 以 `pi --mode rpc` 启动 Pi，通过 RPC 发送指令并接收事件。 |
+| 计划（M1.6）：Antigravity（`agy` / ACP） | 参考 T3 Code 的通用 ACP Client 驱动栈（`effect-acp` / `provider-acp`）接入 Antigravity `agy`，验证通用 ACP 会话、回合、认证、单层 Skill 边界、用量与能力协商。 |
 | 后续：DSH | 通过 SDK 或协议适配，不嵌入另一套宿主运行循环。 |
 
 执行器维护原生会话，沿用自身的模型配置和凭据直接调用 Model Provider（模型 API）；Workloom 不增设模型网关或模型 API Proxy（Magpie 仅作记忆参考）。[ACP](https://agentclientprotocol.com/protocol/overview) 负责 Client 与 Agent 通信，MCP 负责向 Agent 提供工具。Workloom 将 Run / Attempt 与原生会话标识关联，完整记录委派、审批与执行结果（遵守 [INV-05](README.md#全局架构公理architectural-invariants)）。

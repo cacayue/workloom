@@ -49,7 +49,7 @@ Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，�
 | 先跑通本机 | 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计、文档、终端与浏览器如何接入 |
 | 完善个人版 | 07 | [知识与记忆](07-knowledge-memory.md) | 知识能力组合、资料生命周期与旧内容停止召回 |
 | 完善个人版 | 05 | [项目管理](05-project-management.md) | 项目如何选择工作项来源，计划与运行数据由谁维护 |
-| 完善个人版 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | Unix 机制/策略分离的极薄协作底座：4 组正交原语、单账本信箱、`SIGCHLD` 确定性信号与运行隔离，按 M1.6–M1.8 分期落地 |
+| 完善个人版 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | Unix 机制/策略分离的极薄协作底座：跨驱动上下文交接、4 组正交原语、单账本信箱、`SIGCHLD` 确定性信号与运行隔离，在 M1.6 多驱动底座稳定后分期落地 |
 | 按需增强 | 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
 | 最后做协作 | 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
 
@@ -145,7 +145,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 | 宏观阶段 | 核心演进焦点 | 权威架构入口 | 延后边界 |
 | --- | --- | --- | --- |
-| **M1 · 单机内核与极薄协作底座** | 一键启动、双驱动（Codex/Pi）、单车道输入信箱与因果流（M1.4/M1.5），以及无流程引擎的极薄多 Agent 协作底座，分三期落地：M1.6 只读成员与确定性信号（首条验收先 Codex 新上下文、再 Pi 只读 Review）→ M1.7 成员信箱与人类通道 → M1.8 运行隔离与写权限协作 | [01 技术栈](01-technology-stack.md) · [02 运行核心](02-runtime-and-providers.md) · [09 编排底座](09-orchestrator.md#分阶段落地路线) | 不建静态流程图引擎与平行 `.ndjson` 文件总线；插件配置 UI 与待办聚合留 M3 |
+| **M1 · 单机内核、多驱动与极薄协作底座** | 一键启动、单车道输入信箱与因果流（M1.4/M1.5）、多驱动接入与能力协商（M1.6：Codex / Pi / Antigravity `agy` via ACP），随后分期落地跨驱动上下文交接与无流程引擎的极薄多 Agent 协作底座（只读成员与确定性信号 → 成员信箱与人类通道 → 运行隔离与写权限协作） | [01 技术栈](01-technology-stack.md) · [02 运行核心](02-runtime-and-providers.md) · [09 编排底座](09-orchestrator.md#分阶段落地路线) | 不建静态流程图引擎与平行 `.ndjson` 文件总线；插件配置 UI 与待办聚合留 M3 |
 | **M2 · 项目画像、记忆与代码感知** | 静态画像、`knowledge-index.db` 中文 FTS5/双链与 0 Token 召回、在线决定持久化、Graphify 代码图谱及可控离线整理（Controlled Dream） | [03 工作台与工具](03-workbench-and-tools.md) · [06 代码图谱](06-code-intelligence.md) · [07 知识与记忆](07-knowledge-memory.md) | 不引入向量检索或全库无人值守裁判 |
 | **M3 · 插件装配与项目/研发工作台** | 启动期插件装配骨架（[ADR 0004](../decisions/0004-optional-plugin-composition.md)）、目标清单与待我处理、本地 Markdown 台账及 GitHub 可选适配 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配) · [05 项目管理](05-project-management.md) | 不强制 Backlog.md 或全局研发门禁；画布留 M4 |
 | **M4 · UI/UX 代码即画布与验收视图** | `[对话 \| 画布]` 原位分屏、三源切换与 `@Node` 批注、Chromium/Playwright 可见预览与验收聚合（[ADR 0005](../decisions/0005-code-as-canvas.md)） | [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界) · [03 验收视图](03-workbench-and-tools.md#测试与验收视图) | 不引入矢量节点树；多人在线协作留 M5 |
