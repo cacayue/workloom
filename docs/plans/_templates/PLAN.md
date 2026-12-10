@@ -1,6 +1,7 @@
 ---
 type: dev-plan
 issue: 172
+related_issues: []
 milestone: Governance
 track: foundation
 status: draft
@@ -15,7 +16,7 @@ updated_at: 2026-12-01
 
 ## 目标边界与授权
 
-链接 Issue，列出范围与写入授权。
+链接 Issue，列出范围与写入授权。若本计划同时负责其他切片的验收，在 `related_issues` 列出其 Issue 编号。
 
 ## 设计与分析索引
 

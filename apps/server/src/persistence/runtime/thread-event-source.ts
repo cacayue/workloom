@@ -1,3 +1,4 @@
+import { toThreadInput } from "./input-row.ts";
 import type { ThreadChange, ThreadChangeEntry } from "@workloom/contracts";
 import { eq, sql } from "drizzle-orm";
 import { onWriteCommit, type SqliteDb } from "../sqlite.ts";
@@ -30,11 +31,7 @@ export function createThreadEventSource(db: SqliteDb): ThreadEventSource {
         AND ${threadEvents.seq} > ${seq} AND ${threadEvents.eventType} = 'inputUpdated'
         AND json_extract(${threadEvents.payloadJson}, '$.input.id') = ${input.id}`).limit(1).get();
       if (!row || newer) return undefined;
-      return {
-        ...input, threadId, createdAt: row.createdAt, sourceKind: row.sourceKind, continuation: row.continuationJson,
-        selection: row.selectionJson, policy: row.policyJson, prompt: row.prompt, attachments: row.attachmentsJson,
-        lastPreflightError: row.lastPreflightErrorJson,
-      };
+      return { ...toThreadInput(row), ...input };
     },
   };
 }

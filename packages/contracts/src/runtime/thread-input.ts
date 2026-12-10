@@ -4,7 +4,6 @@ export const DELIVERY_MODES = ["auto", "steer", "queue"] as const;
 export const deliveryModeSchema = z.enum(DELIVERY_MODES);
 export type DeliveryMode = typeof DELIVERY_MODES[number];
 export const INPUT_SOURCE_KINDS = ["user", "continuation"] as const;
-export const inputSourceKindSchema = z.enum(INPUT_SOURCE_KINDS);
 export type InputSourceKind = typeof INPUT_SOURCE_KINDS[number];
 export const INPUT_STATUSES = ["queued", "dispatched", "cancelled"] as const;
 export const inputStatusSchema = z.enum(INPUT_STATUSES);

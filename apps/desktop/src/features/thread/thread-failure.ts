@@ -29,9 +29,11 @@ const codeKeys = {
   "Client:NetworkError": "codeClientNetwork",
   "Client:InvalidResponse": "codeClientInvalidResponse",
   "Client:HttpError": "codeClientHttp",
+  [RUNTIME_ERROR_CODES.OutcomeUnknown]: "codeOutcomeUnknown",
   [RUNTIME_ERROR_CODES.QueueConflict]: "codeQueueConflict",
   [RUNTIME_ERROR_CODES.SteerUnavailable]: "codeSteerUnavailable",
   [RUNTIME_ERROR_CODES.PolicyNotAllowed]: "codePolicyNotAllowed",
+  [RUNTIME_ERROR_CODES.RequestExpired]: "codeRequestNotFound",
   [RUNTIME_ERROR_CODES.RequestNotFound]: "codeRequestNotFound",
   [RUNTIME_ERROR_CODES.InvalidResponse]: "codeRuntimeInvalidResponse",
   [RUNTIME_ERROR_CODES.ResponseRejected]: "codeResponseRejected",
@@ -68,6 +70,11 @@ export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   if (!code) return message;
   const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys], { replace: error.errorInfo.params }) : message;
   return `${reason} (${code})`;
+}
+
+export function isSendRejected(error: unknown) {
+  return error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500
+    && error.status !== 408 && error.errorInfo.code !== RUNTIME_ERROR_CODES.OutcomeUnknown;
 }
 
 export function isThreadNotFound(error: unknown) {

@@ -33,8 +33,10 @@ export function classifyBranch(branch: string | null) {
   return { role: 'slice', valid: false, reason: 'INVALID_SLICE_BRANCH' }
 }
 
+const planScript = /^docs\/plans\/.*\.(?:mts|ts|m?js)$/
+
 function isCloseoutFile(file: string) {
-  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file.startsWith('docs/plans/')
+  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || (file.startsWith('docs/plans/') && !planScript.test(file))
 }
 
 function findForbiddenSliceFiles(files: string[]) {
@@ -97,7 +99,7 @@ export function evaluateCommitGuard(
       actionCmd: startCmd,
     }
   const closeoutOnly = isMilestoneCloseout(role, files)
-  const risky = files.filter((f) => RISKY_FILE_RE.test(f))
+  const risky = files.filter((f) => RISKY_FILE_RE.test(f) || planScript.test(f))
   const track = resolveTrack(role, risky.length > 0 || directPackages.length > 1)
   const forbidden = role === 'slice' ? findForbiddenSliceFiles(files) : []
   if (forbidden.length > 0) {
@@ -115,18 +117,21 @@ export function evaluateCommitGuard(
 
 function parseGitRecords(records: string[], nameStatus: boolean) {
   const paths = new Set<string>()
+  const removed = new Set<string>()
   let topologyChanged = false
   for (let i = 0; i < records.length - 1; i++) {
     const status = nameStatus ? records[i]! : records[i]!.slice(0, 2)
     const changed = [nameStatus ? records[++i]! : records[i]!.slice(3)]
     if (/[RC]/.test(status)) changed.push(records[++i]!)
+    if (status.includes('D')) removed.add(changed[0]!)
+    if (status.includes('R')) removed.add(changed[nameStatus ? 0 : 1]!)
     for (const path of changed) {
       paths.add(path)
       if (/[ADRC?]/.test(status) && /^(apps|packages|scripts)\//.test(path)) topologyChanged = true
     }
   }
   const files = [...paths].sort()
-  return { files, topologyChanged: topologyChanged || files.some(f => TOPOLOGY_FILE_RE.test(f)) }
+  return { files, removed:[...removed], topologyChanged: topologyChanged || files.some(f => TOPOLOGY_FILE_RE.test(f)) }
 }
 
 function loadWorkspacePackages(root: string) {
@@ -165,17 +170,16 @@ function resolveCascadePackages(packages: Packages, directPackages: Packages, fu
   return cascadePackages
 }
 
-function collectTestTargets(root: string, directPackages: Packages, existingFiles: string[]) {
-  return directPackages
-    .filter(({ dir }) => hasVitestTest(JSON.parse(readFileSync(resolve(root, dir, 'package.json'), 'utf8'))))
-    .map(({ dir, name }) => ({
-      dir,
-      name,
-      files: existingFiles
-        .filter((f) => f.startsWith(dir + '/src/') && /\.(?:tsx?|[mc]ts)$/.test(f))
-        .map(f => f.slice(dir.length + 1)),
-    }))
-    .filter(p => p.files.length > 0)
+function collectTestTargets(root: string, cascade: Packages, changed: string[], existing: string[], removed: Set<string>) {
+  return cascade.filter(({dir}) => hasVitestTest(JSON.parse(readFileSync(resolve(root, dir, 'package.json'), 'utf8'))))
+    .flatMap(({dir, name, deps}) => {
+      const local = changed.filter(f => f.startsWith(dir + '/'))
+      const whole = deps.some(dep => cascade.some(p => p.name === dep))
+        || local.some(f => removed.has(f) || !existing.includes(f) || f.startsWith('apps/server/drizzle/') || /\/vitest\.config\.|\/package\.json$/.test(f))
+      const files = local.filter(f => existing.includes(f) && f.startsWith(dir + '/src/') && /\.[cm]?tsx?$/.test(f))
+        .map(f => f.slice(dir.length + 1))
+      return whole || files.length ? [{dir, name, files, whole}] : []
+    })
 }
 
 function buildFlowFlags(fullTypecheck: boolean, topologyChanged: boolean) {
@@ -214,13 +218,14 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false, ba
     : parseGitRecords(git('status', '--porcelain=v1', '-z', '-uall').split('\0'), false)
   const committed = baseline
     ? parseGitRecords(git('diff', '--name-status', '-z', baseline, 'HEAD', '--').split('\0'), true)
-    : { files: [], topologyChanged: false }
+    : { files: [], removed: [], topologyChanged: false }
   const files = [...new Set([...local.files, ...committed.files])].sort()
   const topologyChanged = local.topologyChanged || committed.topologyChanged
   const packages = loadWorkspacePackages(root)
   const directPackages = packages.filter(p => files.some(f => f.startsWith(p.dir + '/')))
   const fullTypecheck = files.some(f => FULL_TYPECHECK_FILES.has(f))
   const cascadePackages = resolveCascadePackages(packages, directPackages, fullTypecheck)
+  const removed = new Set([...local.removed,...committed.removed])
   const existingFiles = files.filter(f => existsSync(resolve(root, f)))
   return {
     schemaVersion: 1, baseline, target,
@@ -242,9 +247,9 @@ export function collectFlowContext({ cwd = process.cwd(), stagedOnly = false, ba
     flags: buildFlowFlags(fullTypecheck, topologyChanged),
     files,
     existingFiles,
-    deletedFiles: files.filter(f => !existingFiles.includes(f)),
-    lintFiles: existingFiles.filter(f => /^(?:(?:apps|packages|scripts)\/.*|vitest\.config)\.[cm]?[jt]sx?$/.test(f)),
-    testTargets: collectTestTargets(root, directPackages, existingFiles),
+    deletedFiles: files.filter(f => removed.has(f) || !existingFiles.includes(f)),
+    lintFiles: existingFiles.filter(f => /^(?:(?:apps|packages|scripts)\/.*|vitest\.config)\.[cm]?[jt]sx?$/.test(f) || planScript.test(f)),
+    testTargets: collectTestTargets(root, cascadePackages, files, existingFiles, removed),
   }
 }
 

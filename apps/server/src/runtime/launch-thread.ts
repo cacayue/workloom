@@ -35,7 +35,7 @@ export function createLaunchThreadUseCase(deps: {
       throw error;
     }
     if (created) {
-      if (result.kind === "accepted" && result.thread.worktreeId === created.slot.id) await created.unlock();
+      if (result.kind === "accepted" && result.thread.worktreeId === created.slot.id) await created.unlock().catch(error => console.warn("首发已提交，工作树解锁失败", created.slot.id, error));
       else await created.rollback();
     }
     return result;

@@ -15,7 +15,7 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
   const params = { projectId };
   const enabled = active && !!project;
   const overview = useQuery({ ...apiQuery.projects.gitOverview.queryOptions({ input: { params } }), enabled, refetchInterval: 3000 });
-  const branches = useQuery({ ...apiQuery.projects.listBranches.queryOptions({ input: { params } }), enabled: enabled && !!project.repositoryIdentity });
+  const branches = useQuery({ ...apiQuery.projects.syncBranches.queryOptions({ input: { params } }), enabled: enabled && !!project.repositoryIdentity });
   const settings = useThreadSettings();
   useEffect(() => {
     if (!draft || draft.phase !== "editing" || draft.environmentInitialized || draft.isolateInWorktree || !settings || !project || !overview.data) return;
@@ -25,7 +25,7 @@ export function useWorkspaceBranches(project?: Project, draft?: DraftSession, ac
   }, [draft, settings, project, projectId, overview.data]);
   const slots = useQuery({ ...slotsQuery(projectId), enabled, refetchInterval: 3000 });
   async function refresh() {
-    await Promise.all([apiQuery.projects.gitOverview.key({ input: { params } }), apiQuery.projects.listBranches.key({ input: { params } }),
+    await Promise.all([apiQuery.projects.gitOverview.key({ input: { params } }), apiQuery.projects.syncBranches.key({ input: { params } }),
       slotsQuery(projectId).queryKey, apiQuery.threads.list.key()].map(queryKey => client.invalidateQueries({ queryKey })));
   }
   const checkout = useMutation({ mutationKey: ["checkout", projectId], mutationFn: (body: { branch: string; create?: boolean }) =>

@@ -5,6 +5,15 @@ function wireSelection({ instanceId, model, options }: ModelSelection) {
   return { instanceId, model, ...(options && { options: [...options] }) };
 }
 
+export interface FollowUpCommand {
+  commandId: string;
+  prompt: string;
+  selection: ModelSelection;
+  policy: RequestedPolicy;
+  deliveryMode?: DeliveryMode;
+  attachments: AttachmentRef[];
+}
+
 export const HISTORY_PAGE = 24;
 export const threads = {
   launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
@@ -16,8 +25,8 @@ export const threads = {
   sidebarSnapshot: (threadId: string, signal: AbortSignal) => api.threads.snapshot({ params: { threadId },
     query: { includeHistory: "false", includeInputs: "false" } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (id: string, commandId: string, prompt: string, selection: ModelSelection, policy?: RequestedPolicy, deliveryMode?: DeliveryMode, attachments?: AttachmentRef[]) =>
-    api.threads.send({ params: { threadId: id }, body: { commandId, prompt, ...(attachments && { attachments }), ...(deliveryMode && { deliveryMode }), ...(policy && { policy }), selection: wireSelection(selection) } }),
+  send: (threadId: string, { selection, ...body }: FollowUpCommand) =>
+    api.threads.send({ params: { threadId }, body: { ...body, selection: wireSelection(selection) } }),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
   resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),

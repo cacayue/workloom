@@ -1,3 +1,4 @@
+import { importSpecifier } from './lib/import-specifier.mts'
 import type * as TS from 'typescript'
 import { createRequire } from 'node:module'
 import { basename } from 'node:path'
@@ -12,9 +13,9 @@ const testkit = /(?:^|[/.\-_])testkits?(?=[/.\-_]|$)/i
 const runnerConfig = /^(?:(?:vitest|playwright|jest|cypress)\.(?:config|workspace|projects)\.|\.mocharc\.)/
 
 type Manifest = Partial<Record<'scripts' | 'dependencies' | 'devDependencies' | 'peerDependencies' | 'optionalDependencies', Record<string, string>>> & { storybook?: { addons?: (string | { name: string })[] }; [key: string]: unknown }
-export const hasVitestTest = (pkg: Manifest) => /\bvitest\b/.test(pkg.scripts?.test ?? '')
+export const hasVitestTest = (pkg: Manifest) => invokesRunner(pkg.scripts?.test ?? '', true)
 
-function invokesRunner(script: string) {
+function invokesRunner(script: string, vitestOnly = false) {
   // Check commands, not arguments to echo or labels such as "build-vitest-docs".
   const commands = script.match(/(?:[^;&|"'\n]|"[^"]*"|'[^']*')+/g) ?? []
   return commands.some((command) => {
@@ -28,6 +29,7 @@ function invokesRunner(script: string) {
     }
     const [bin, ...args] = words
     if (!bin) return false
+    if (vitestOnly) return basename(bin) === 'vitest'
     return forbiddenModule(bin.replace(/(?!^)@[^/]*$/, '')) || /^(?:vitest|jest|mocha|playwright|cypress|test-storybook)$/.test(basename(bin)) ||
       (basename(bin) === 'storybook' && args[0] === 'test') ||
       (basename(bin) === 'node' && args.some((arg) => arg === '--test' || /\/(?:vitest|jest|mocha)\//.test(arg)))
@@ -90,23 +92,15 @@ export function checkDesktopFile(path: string, source = '') {
   function nameText(node: TS.Node | undefined) {
     return node && (ts.isIdentifier(node) || ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : undefined
   }
-  function moduleId(node: TS.Node) {
-    const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
-      : ts.isExternalModuleReference(node) ? node.expression
-      : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal
-      : ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === 'require')) ? node.arguments[0] : undefined
-    return spec && ts.isStringLiteralLike(spec) ? spec.text : undefined
-  }
   function storyNamespace(node: TS.Node | undefined, seen = new Set<TS.Node>()): boolean {
     if (!node || seen.has(node)) return false
     seen.add(node)
-    if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) return storyNamespace(node.expression, seen)
-    if (!ts.isIdentifier(node)) return moduleId(node) === 'storybook/test'
+    if (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) return storyNamespace(node.expression, seen)
+    if (!ts.isIdentifier(node)) return importSpecifier(node)?.text === 'storybook/test'
     const decl = localDeclaration(node)
     if (!decl) return false
-    if (ts.isNamespaceImport(decl)) return moduleId(decl.parent.parent) === 'storybook/test'
-    if (ts.isImportEqualsDeclaration(decl)) return moduleId(decl.moduleReference) === 'storybook/test'
+    if (ts.isNamespaceImport(decl)) return importSpecifier(decl.parent.parent)?.text === 'storybook/test'
+    if (ts.isImportEqualsDeclaration(decl)) return importSpecifier(decl.moduleReference)?.text === 'storybook/test'
     return ts.isVariableDeclaration(decl) && storyNamespace(decl.initializer, seen)
   }
   function checkName(name: string | undefined) {
@@ -137,7 +131,7 @@ export function checkDesktopFile(path: string, source = '') {
         if (key === 'test') report('C9', '移除 Vite 的 test 配置')
         else checkAddons(initializer(prop) ?? prop.name)
       }
-    } else if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
+    } else if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isParenthesizedExpression(node)) {
       checkConfig(node.expression, key, seen)
     } else if (ts.isCallExpression(node)) {
       for (const arg of node.arguments) checkConfig(arg, key, seen)
@@ -151,7 +145,7 @@ export function checkDesktopFile(path: string, source = '') {
     }
   }
   function visit(node: TS.Node) {
-    const id = moduleId(node)
+    const id = importSpecifier(node)?.text
     if (id && (forbiddenModule(id) || testkit.test(id))) report('C10', `禁止导入 ${id}`)
     if (id === 'storybook/test') {
       const names = ts.isImportDeclaration(node) ? node.importClause?.namedBindings : ts.isExportDeclaration(node) ? node.exportClause : undefined

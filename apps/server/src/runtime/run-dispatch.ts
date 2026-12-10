@@ -1,3 +1,4 @@
+import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { ThreadId, RunId, ModelSelection, ProviderThreadId, AttemptId, ProviderSessionId, ProviderTurnId } from "@workloom/contracts";
@@ -93,15 +94,10 @@ function prepareAttempt(
       interruptSent: false,
     };
 
-    const recordIntent = Effect.try({
-      try: () => {
-        if (!state.options.store.recordIntent({ threadId: input.threadId, attempt: intent, providerSessionId: lease.providerSessionId })) {
-          throw new Error("Run 未认领或已派发");
-        }
-      },
-      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed", message: "派发意图未提交", cause }),
-    });
-
+    const recordIntent = storeOperation(() => state.options.store.recordIntent({ threadId: input.threadId, attempt: intent,
+      providerSessionId: lease.providerSessionId })).pipe(Effect.flatMap(recorded => recorded ? Effect.void : Effect.fail(
+        new RunExecutorError({ code: "Runtime:DispatchFailed", message: "Run 未认领或已派发" }),
+      )));
     yield* recordIntent.pipe(
       Effect.tapError(failPreparation),
       Effect.onExit((exit) => (Exit.isFailure(exit) ? lease.release : Effect.void)),

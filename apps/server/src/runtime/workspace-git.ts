@@ -88,7 +88,7 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
     return { isGit: !!state, branch: state?.branch ?? null, head: state?.head ?? null,
       dirty: state !== null && await isDirty(project.workspaceRoot) };
   }
-  async function listBranches(projectId: string) {
+  async function listBranches(projectId: string, sync = false) {
     const project = store.getProject(projectId);
     const overview = await gitOverview(projectId);
     if (!overview.isGit) return { currentBranch: null, dirty: false, items: [] };
@@ -99,14 +99,14 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
     for (const [checkoutPath, state] of records) {
       if (checkoutPath === project.workspaceRoot || state.prunable) continue;
       let slot = slots.find(item => item.checkoutPath === checkoutPath);
-      if (!slot && project.status === "active") slot = store.registerSlot({ projectId, checkoutPath, readonly: false }, "wt-" + createHash("sha1").update(projectId + "\0" + checkoutPath).digest("hex"));
+      if (sync && !slot && project.status === "active") slot = store.registerSlot({ projectId, checkoutPath, readonly: false }, "wt-" + createHash("sha1").update(projectId + "\0" + checkoutPath).digest("hex"));
       if (slot && state.branch) occupied.set(state.branch, slot.id);
     }
     return { currentBranch: overview.branch, dirty: overview.dirty, items: refs.split("\n").filter(Boolean).map(name =>
       ({ name, isCurrent: name === overview.branch, occupiedSlotId: occupied.get(name) ?? null })) };
   }
   return {
-    gitOverview, listBranches,
+    gitOverview, listBranches, syncBranches: (projectId: string) => listBranches(projectId, true),
     async isolate(projectId: string, base: string) {
       const project = store.getProject(projectId);
       if (project.status !== "active") throw new RuntimeError("Project:Archived");
@@ -127,7 +127,9 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
       store.requireCheckoutIdle(projectId, id, slot.checkoutPath);
       if (state?.locked) throw unavailable();
       const missing = await lstat(slot.checkoutPath).then(() => false, (e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return true; throw e; });
-      if (missing) await git([...args, "worktree", "prune"]);
+      if (missing) {
+        if (state) await git([...args, "worktree", "remove", "--", slot.checkoutPath]);
+      }
       else {
         if (!state || !await inspectCheckout(slot.checkoutPath, project, "full-access")) throw unavailable();
         if (!body.force && await isDirty(slot.checkoutPath)) throw new RuntimeError("Git:DirtyWorkingTree");

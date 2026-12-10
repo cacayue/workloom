@@ -3,20 +3,11 @@ import { createAnchorChecker, relativeMarkdownLinks, sameFileMarkdownAnchors } f
 import { existsSync, globSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-const planFields = {
-  type: /^dev-plan$/, issue: /^[1-9]\d*$/, milestone: /^(M1\.\d+|Governance)$/,
-  track: /^(foundation|flow)$/, status: /^(draft|active|archived)$/,
-  code_status: /^(planning|in-progress|merged)$/,
-  verify_status: /^(pending|pending-e2e|verified|verified-[a-z0-9-]+)$/,
-  prs: /^\[\s*(?:[1-9]\d*(?:\s*,\s*[1-9]\d*)*)?\s*\]$/,
-  created_at: /^\d{4}-\d{2}-\d{2}$/, updated_at: /^\d{4}-\d{2}-\d{2}$/,
-}
-for (const path of globSync('docs/plans/active/*/PLAN.md')) {
-  const head = read(path).match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1] ?? ''
-  const fields = Object.fromEntries(Array.from(head.matchAll(/^(\w+):[ \t]*(.*)$/gm), ([, key, value]) => [key ?? '', (value ?? '').trim()]))
-  for (const [key, pattern] of Object.entries(planFields)) {
-    if (!pattern.test(fields[key] ?? '')) fail(path, 'PLAN', key + ' 缺失或不符合 docs/plans/README.md', 'branch-and-fast-verify')
-  }
+import { parsePlan } from '../lib/plan-frontmatter.mts'
+
+for (const path of globSync('docs/plans/{active,archive}/*/PLAN.md')) {
+  try { parsePlan(read(path), path) }
+  catch (error) { fail(path, 'PLAN', (error as Error).message, 'branch-and-fast-verify') }
 }
 
 for (const path of globSync('scripts/**/*.{mjs,js,cjs,py}')) {
@@ -53,6 +44,12 @@ for (const file of documentation.split('\0')) {
       fail(file, 'DOC-LINK', '页内 Markdown 锚点不存在：#' + fragment, 'truth-sync-and-adr-hygiene')
     }
   }
+}
+
+const diagramIndex = 'docs/architecture/diagrams/index.md'
+const topics = new Set(relativeMarkdownLinks(read(diagramIndex)).map(link => join(dirname(diagramIndex), link.split('#')[0]!)))
+for (const topic of globSync('docs/architecture/[0-9][0-9]-*.md')) {
+  if (!topics.has(topic)) fail(diagramIndex, 'DOC-LINK', '未收录架构专题：'+topic, 'truth-sync-and-adr-hygiene')
 }
 
 const adrFiles = globSync('docs/decisions/0*.md').sort()

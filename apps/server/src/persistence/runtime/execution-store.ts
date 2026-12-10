@@ -1,12 +1,12 @@
 import { publishThreadState } from "./thread-read-store.ts";
-import { createQueueStore, pendingQueuedInput } from "./queue-store.ts";
-import { timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
+import { createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { ACTIVE_RUN_STATUSES, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isMaintenanceCommand } from "@workloom/contracts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import type { HostExecutionStore, RestartCandidate } from "../../shared/ports/runtime-stores.ts";
-import { type SqliteDb, withWriteTx } from "../sqlite.ts";
+import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
@@ -16,7 +16,7 @@ import { commandReceipts, attempts, threadInputs, runs, threadProviderBindings a
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
-  function updateRun(row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo) {
+  function updateRun(db: WriteTxDb, row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo) {
     const base = { inputId: row.inputId, id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: row.firstContextJson };
     const startedAt = row.startedAt ?? at;
     const timing = row.startedAt === null ? {} : { startedAt };
@@ -30,20 +30,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
-  const settleActiveRuns = (at: string) => withWriteTx(db.$client, () => {
+  const settleActiveRuns = (at: string) => withWriteTx(db, db => {
     recoverPendingCancellations(db, at);
     db.update(threadInputs).set({ status: "cancelled", updatedAt: at })
       .where(and(eq(threadInputs.status, "queued"), or(
         sql`json_extract(${threadInputs.continuationJson}, '$.kind') = 'restart_auto'`,
-        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, ["queued", "running"]))),
-        and(eq(threadInputs.deliveryMode, "steer"), sql`${threadInputs.targetRunId} IS NOT NULL`)))).run();
-    const interruptedPromotions = db.update(threadInputs).set({ targetRunId: null, updatedAt: at,
-      lastPreflightErrorJson: { code: "Runtime:OutcomeUnknown", message: "Host 重启前未能确认插话是否送达，请核对后再恢复队列。" },
-    }).where(and(pendingQueuedInput(db), sql`${threadInputs.targetRunId} IS NOT NULL`)).returning({ threadId: threadInputs.threadId }).all();
-    for (const threadId of new Set(interruptedPromotions.map(row => row.threadId))) {
-      const paused = db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at })
-        .where(and(eq(threads.id, threadId), eq(threads.queueState, "active"))).run();
-      if (paused.changes) publishThreadState(db, threadId, at);
+        inArray(threadInputs.id, db.select({ id: runs.inputId }).from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])))))).run();
+    for (const row of db.select().from(threadInputs).where(and(eq(threadInputs.status, "queued"), sql`${threadInputs.targetRunId} IS NOT NULL`)).all()) {
+      pauseUnknownSteer(db, row.id, row.threadId, at);
     }
     const affected = new Set<string>();
     const unresolved = db.select({ attempt: attempts, run: runs }).from(attempts)
@@ -56,12 +50,12 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       affected.add(run.threadId);
     }
     const candidates: RestartCandidate[] = [];
-    for (const run of db.select().from(runs).where(inArray(runs.status, ["queued", "running"])).orderBy(runs.createdAt, runs.id).all()) {
+    for (const run of db.select().from(runs).where(inArray(runs.status, [...ACTIVE_RUN_STATUSES])).orderBy(runs.createdAt, runs.id).all()) {
       if (run.status === "running" && db.select().from(bindings).where(and(eq(bindings.threadId, run.threadId),
         eq(bindings.instanceId, run.firstContextJson.selection.instanceId))).get()?.providerThreadId) {
         candidates.push({ runId: run.id, threadId: run.threadId, firstContext: run.firstContextJson, createdAt: run.createdAt, finishedAt: at, awaitingRequest: run.awaitingRequest });
       }
-      updateRun(run, "cancelled", at);
+      updateRun(db, run, "cancelled", at);
       affected.add(run.threadId);
     }
     for (const threadId of affected) touch(threadId, at);
@@ -73,11 +67,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     if (!thread) throw new RuntimeError("Thread:NotFound");
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
     if (thread.settledAt !== null) return "settled" as const;
-    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get()) return "busy" as const;
+    if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get()) return "busy" as const;
     if (pending) return "pending_request" as const;
     return null;
   }
-  function continuation(run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
+  function continuation(db: WriteTxDb, run: typeof runs.$inferSelect, kind: "manual_resume" | "restart_auto", prompt: string, at: string) {
     const id = randomUUID();
     const { projectId, worktreeId, selection, policy: { runtimeMode, interactionMode } } = run.firstContextJson;
     const expectedBindingJson = normalizeThreadBinding({ projectId, worktreeId });
@@ -89,7 +83,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     return id;
   }
   return {
-    resumeThread: (threadId, commandId, prompt, at, pending) => withWriteTx(db.$client, () => {
+    resumeThread: (threadId, commandId, prompt, at, pending) => withWriteTx(db, db => {
       const scope = "resume";
       const receipt = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
       if (receipt) {
@@ -108,6 +102,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (head) {
         const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
         if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
+        // Explicit resume releases uncertain deliveries; finishing the original Run never does.
+        db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
+          .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"),
+            sql`json_extract(${threadInputs.lastPreflightErrorJson}, '$.code') = 'Runtime:OutcomeUnknown'`)).run();
         inputId = head.id;
         const currentBinding = normalizeThreadBinding(thread);
         db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
@@ -115,7 +113,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
-        inputId = continuation(latest, "manual_resume", prompt, at);
+        inputId = continuation(db, latest, "manual_resume", prompt, at);
       }
       db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
       publishThreadState(db, threadId, at);
@@ -123,11 +121,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return { kind, inputId };
     }),
     ...createQueueStore(db),
-    setAwaitingRequest: ({ runId, awaiting }) => withWriteTx(db.$client, () => {
+    setAwaitingRequest: ({ runId, awaiting }) => withWriteTx(db, db => {
       db.update(runs).set({ awaitingRequest: awaiting })
-        .where(and(eq(runs.id, runId), inArray(runs.status, ["queued", "running"]))).run();
+        .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
-    recordTimelineItem: (runId, entry) => withWriteTx(db.$client, () => {
+    recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];
       const old = items?.get(timelineItemKey(entry));
@@ -137,7 +135,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       appendThreadEvent(db, threadId, { kind: "timelineItemRecorded", runId, item }, item.finishedAt ?? item.startedAt);
       return item;
     }),
-    claimNext: at => withWriteTx(db.$client, () => {
+    claimNext: at => withWriteTx(db, db => {
       const next = db.select({ inputId: threadInputs.id, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, attachmentRefs: threadInputs.attachmentsJson, firstContext: runs.firstContextJson })
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
@@ -149,14 +147,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
       return claimed.changes ? next : null;
     }),
-    failPreparation: ({ runId, at, error }) => withWriteTx(db.$client, () => {
+    failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
         eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
-      updateRun(run, "failed", at, error);
+      updateRun(db, run, "failed", at, error);
       touch(run.threadId, at);
     }),
-    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db.$client, () => {
+    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db, db => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
       const at = attempt.dispatchedAt;
@@ -172,7 +170,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       touch(threadId, at);
       return true;
     }),
-    recordFact: ({ runId, attemptId, fact, at }) => withWriteTx(db.$client, () => {
+    recordFact: ({ runId, attemptId, fact, at }) => withWriteTx(db, db => {
       const row = db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).get();
       if (!row || row.dispatchKind !== "possiblyDelivered" || row.nativeOutcome !== null) return;
       const run = getRun(runId)!;
@@ -193,10 +191,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       }
       db.update(attempts).set(attemptToRow(attempt, row)).where(eq(attempts.id, row.id)).run();
       appendThreadEvent(db, run.threadId, { kind: "attemptUpdated", attempt }, at);
-      if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(run, status, at, error);
+      if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(db, run, status, at, error);
       touch(run.threadId, at);
     }),
-    enqueueRestart: (source, prompt, cutoff, limit, enabled) => withWriteTx(db.$client, () => {
+    enqueueRestart: (source, prompt, cutoff, limit, enabled) => withWriteTx(db, db => {
       if (!enabled) return "skipped";
       const { runId, threadId, finishedAt: at } = source;
       const command = { scope: "system", commandId: "restart-continuation:" + runId, threadId };
@@ -218,7 +216,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         if (count >= limit) return "limited";
         ancestor = getRun(source.sourceRunId)!;
       }
-      const inputId = continuation(latest, "restart_auto", prompt, at);
+      const inputId = continuation(db, latest, "restart_auto", prompt, at);
       db.insert(commandReceipts).values({ ...command, inputId, payloadHash: "restart_auto", createdAt: at }).run();
       touch(threadId, at);
       return "queued";

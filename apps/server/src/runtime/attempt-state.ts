@@ -1,3 +1,4 @@
+import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
   type RunTimelineEntry,
@@ -85,7 +86,7 @@ export function mapSessionError(
 }
 
 export function promoteToRunningLocked(state: ExecutorState, active: ActiveAttempt, turnId: ProviderTurnId, at: IsoDateTime, startedAt: IsoDateTime | null = null) {
-  return Effect.sync(() => {
+  return storeOperation(() => {
     if (active.status === "terminal" || (active.status === "running" && (active.startedAt || !startedAt || active.providerTurnId !== turnId))) return;
     state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at,
       fact: { kind: "identified", turnId, startedAt } });
@@ -119,7 +120,7 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     if (active.checkpointRoot) yield* Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after"));
     active.requests.clear();
     active.awaitingRequest = false;
-    state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });
+    yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact }));
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);

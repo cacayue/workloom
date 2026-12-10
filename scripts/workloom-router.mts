@@ -166,21 +166,17 @@ function isPidAlive(pid: number) {
   }
 }
 
-async function stop() {
-  const h = await health(1000);
+function checkOwnedDaemon(h: Health) {
+  const owned = read(local("router.state.json"));
+  if (!owned || owned.pid !== h.pid || owned.version !== h.version || owned.active_identity !== h.active_identity)
+    throw Error("router daemon identity does not match local state");
+}
+
+async function stopLocked(h: Health | null) {
   if (!h?.pid) return { ok: false, reason: "stopped" };
-  await request("/shutdown", {}).catch(() => null);
+  checkOwnedDaemon(h);
+  await request("/shutdown", {});
   for (let i = 0; i < 60; i++) {
-    if (!isPidAlive(h.pid)) return { ok: true, reason: "stopped" };
-    await sleep(50);
-  }
-  try {
-    process.kill(h.pid, "SIGTERM");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") return { ok: true, reason: "stopped" };
-    throw err;
-  }
-  for (let i = 0; i < 40; i++) {
     if (!isPidAlive(h.pid)) return { ok: true, reason: "stopped" };
     await sleep(50);
   }
@@ -202,23 +198,22 @@ export async function ensureServerReady({ slot = "route", model, idleTimeout = 6
     if (!read(local("setup-ok.json"), {})[cfg.identity]) return unavailable("not installed");
     const ver = version();
     const match = (h: Health | null): boolean => Boolean( h?.ok && h.version === ver && h.active_identity === cfg.identity);
-    let h = await health();
-    if (h && match(h)) return h;
     const held = () => readBackoffs()[cfg.identity] ?? {};
-    if (held().until > Date.now()) return unavailable(`backoff: ${held().reason}`);
     release = await lock();
-    h = await health(1000);
+    let h = await health(1000);
+    if (h) checkOwnedDaemon(h);
     if (h && match(h)) return h;
     if (held().until > Date.now()) return unavailable(`backoff: ${held().reason}`);
     if (h?.version === ver) {
       if (freeMemory() + (h.vram_mb ?? 0) < cfg.min_vram_mb) return unavailable("insufficient VRAM");
       const switched = await request("/switch", { identity: cfg.identity });
+      write("router.state.json", switched);
       const backoffs = readBackoffs();
       delete backoffs[cfg.identity];
       write("backoff.json", backoffs);
       return switched;
     }
-    if (h) await stop();
+    if (h) await stopLocked(h);
     if (freeMemory() < cfg.min_vram_mb) return unavailable("insufficient VRAM");
     const configs = Object.values(registry().models);
     const stderrPath = local("stderr.log");
@@ -519,10 +514,17 @@ async function main() {
     if (!text || (cmd === "next" && !values.stage)) throw Error("Expected a request and, for next, --stage");
     return cmd === "route" ? route(text, { model }) : next(values.stage!, text, { model });
   }
-  if (cmd === "bench") return bench(model);
+  if (cmd === "bench") {
+    const result = await bench(model);
+    if (result.red_violations) process.exitCode = 1;
+    return result;
+  }
   if (cmd === "status") return process.env.WORKLOOM_ROUTER === "off" ? unavailable("disabled") : (await health()) || unavailable("stopped");
   if (cmd === "models") return { ...registry(), active_identity: (await health())?.active_identity ?? null };
-  if (cmd === "stop") return stop();
+  if (cmd === "stop") {
+    const release = await lock();
+    try { return await stopLocked(await health(1000)); } finally { release(); }
+  }
   if (cmd === "start") {
     const idleTimeout = Number(values["idle-timeout"] ?? 600);
     if (!Number.isSafeInteger(idleTimeout) || idleTimeout < 0) throw Error("Invalid idle timeout");

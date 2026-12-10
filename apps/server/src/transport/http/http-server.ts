@@ -1,4 +1,7 @@
-import type { ThreadStreamEvent, ThreadIndexStreamEvent, ThreadSummary } from "@workloom/contracts";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
+import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
@@ -10,19 +13,26 @@ import { errorEnvelope, mapHttpError, runtimeResponse } from "./error-mapper.ts"
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
-import { guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
+import { guardLoopbackHost, guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
 import { serveWorkspaceFile } from "./workspace-files.ts";
 import { serveAttachment } from "./attachments.ts";
 
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 
-export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
+const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
+
+export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(host, registry, yield* SettingsService), {
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
+  const instance = randomUUID();
+  const stamp = new URL("../../build-id", import.meta.url);
+  const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
+    existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
+  const launch = process.env.WORKLOOM_DEV_LAUNCH;
   const streams = new Set<ServerResponse>();
   let closing = false;
   yield* Effect.acquireRelease(
@@ -32,12 +42,19 @@ export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadSto
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
         void (async () => {
           try {
+            guardLoopbackHost(req);
+            if (req.method === "GET" && req.url === "/healthz") {
+              res.setHeader("x-workloom-instance", instance);
+              if (buildId) res.setHeader("x-workloom-build", buildId);
+              if (launch) res.setHeader("x-workloom-launch", launch);
+              res.setHeader("cache-control", "no-store");
+            }
             guardWrite(req);
             guardLocalFilesystemRead(req);
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
-            const stream = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/stream$/.exec((req.url ?? "").split("?")[0] ?? "");
-            const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";
+            const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
+            const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
               const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
@@ -95,6 +112,7 @@ export const makeHttpTransport = (bus: ThreadEventBus, reads: Pick<ThreadReadSto
       });
       server.once("error", reject);
       server.listen(Number(process.env.PORT ?? 3775), "127.0.0.1", () => {
+        console.log("Host build:", buildId ?? "unknown", "instance:", instance);
         server.off("error", reject);
         resolve(server);
       });

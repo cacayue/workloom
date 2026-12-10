@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
-import type { DeepReadonly } from "../shared/primitives.ts";
+import type { DeepReadonly, DomainId } from "../shared/primitives.ts";
 
-export type AttemptId = string;
+export type AttemptId = DomainId<"AttemptId">;
 
 export const ATTEMPT_DISPATCH_KINDS = ["possiblyDelivered", "notSent", "rejected"] as const;
 const dispatchKind = z.enum(ATTEMPT_DISPATCH_KINDS).enum;

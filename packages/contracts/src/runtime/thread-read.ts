@@ -1,11 +1,11 @@
 import { modelSelectionSchema } from "../provider/model-selection.ts";
-import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputSourceKindSchema, inputStatusSchema } from "./thread-input.ts";
+import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
-import { runSchema } from "./run.ts";
+import { ACTIVE_RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
 import { threadSchema } from "./thread.ts";
 
@@ -19,7 +19,7 @@ const threadProviderBindingSchema = z.object({
 
 const activeRunSummarySchema = z.object({
   runId: z.string(),
-  status: z.enum(["queued", "running"]),
+  status: z.enum(ACTIVE_RUN_STATUSES),
 });
 
 const summaryFields = {
@@ -54,11 +54,15 @@ const inputState = z.object({
   id: z.string(), status: inputStatusSchema, position: sequence,
   deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
 });
-const threadInputSchema = inputState.extend({
-  threadId: z.string(), sourceKind: inputSourceKindSchema, continuation: continuationMetaSchema.nullable(),
+const inputFields = inputState.extend({
+  threadId: z.string(),
   createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
   policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
 });
+const threadInputSchema = z.discriminatedUnion("sourceKind", [
+  inputFields.extend({ sourceKind: z.literal("user"), continuation: z.null() }),
+  inputFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
+]);
 export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
 
 const marker = z.discriminatedUnion("markerKind", [

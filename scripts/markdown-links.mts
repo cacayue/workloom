@@ -5,9 +5,17 @@ function stripMarkdownCode(markdown: string) {
 }
 
 function stripInlineAndIndentedCode(markdown: string) {
-  return stripMarkdownCode(markdown)
+  let paragraph = false, listIndent = 0
+  return stripMarkdownCode(markdown).split(/\r?\n/).map(line => {
+    const indent = line.length - line.trimStart().length
+    if (line.trim() && !paragraph && indent >= listIndent + 4) return ''
+    const bullet = /^(\s*(?:[-+*]|\d+[.)]) +)/.exec(line)
+    if (bullet) listIndent = bullet[1]!.length
+    else if (/^\S/.test(line)) listIndent = 0
+    paragraph = !!line.trim() && !/^ {0,3}(?:#{1,6}(?:\s|$)|(?:=+|-+)\s*$)/.test(line)
+    return line
+  }).join('\n')
     .replace(/(`+)[^\n]*?\1/g, '')
-    .replace(/^ {4}.*$/gm, '')
 }
 
 function extractRawLinks(markdown: string) {
@@ -42,7 +50,8 @@ function githubHeadingSlug(heading: string) {
 }
 
 function markdownHeadingSlugs(markdown: string) {
-  const stripped = stripMarkdownCode(markdown)
+  const stripped = stripMarkdownCode(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
+    .replace(/^ {0,3}([^\s#][^\n]*)\r?\n {0,3}(=+|-+)[ \t]*(?=\r?$)/gm, '# $1')
   const counts = new Map<string, number>()
   const slugs = new Set<string>()
   for (const line of stripped.split(/\r?\n/)) {

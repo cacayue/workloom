@@ -63,7 +63,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/session-manager.ts",
+              "path": "apps/server/src/runtime/session-entry.ts",
               "symbol": "startEventPump"
             },
             {
@@ -161,12 +161,12 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/run-executor.ts",
+              "path": "apps/server/src/runtime/attempt-state.ts",
               "symbol": "projectItem"
             },
             {
               "path": "apps/server/src/persistence/runtime/schema.ts",
-              "symbol": "runTimelineItems"
+              "symbol": "threadEvents"
             }
           ],
           "docRefs": [
@@ -259,7 +259,7 @@
               "symbol": "createCodexAdapter"
             },
             {
-              "path": "apps/server/src/runtime/run-executor.ts",
+              "path": "apps/server/src/runtime/attempt-events.ts",
               "symbol": "onNotice"
             }
           ],

@@ -1,7 +1,8 @@
+import type { DomainId } from "../shared/primitives.ts";
 import { queueStateSchema, queuePauseReasonSchema } from "./thread-input.ts";
 import { z } from "zod";
 
-export type ThreadId = string;
+export type ThreadId = DomainId<"ThreadId">;
 
 export const DEFAULT_THREAD_TITLE = "新对话";
 

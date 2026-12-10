@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   defaultServerSettings as defaults,
   RUNTIME_MODES,
-  type CodexSettings,
   type Project,
   type ThreadSummary,
   type SettingsSnapshot,
@@ -142,7 +141,7 @@ function OpenSettings({
   const instances = ids.map((instanceId) => {
     const p = providers.find((item) => item.instanceId === instanceId);
     const entry = s.providerInstances[instanceId];
-    const config = entry?.config as Partial<CodexSettings> | undefined;
+    const config = entry?.config;
     return {
       instanceId,
       driver: entry?.driver ?? p?.driver ?? instanceId,
@@ -158,18 +157,20 @@ function OpenSettings({
   });
   function instance(
     id: string,
-    fields: Record<string, unknown>,
+    fields: NonNullable<SettingsSnapshot["settings"]["providerInstances"][string]["config"]>,
     enabled?: boolean,
   ) {
-    const old = s.providerInstances[id];
+    // Only the edited config fields go back; private fields stay on the Host.
+    const envelopes = Object.fromEntries(Object.entries(s.providerInstances).map(([key, { config: _config, ...entry }]) => [key, entry]));
+    const old = envelopes[id];
     update({
       providerInstances: {
-        ...s.providerInstances,
+        ...envelopes,
         [id]: {
           ...old,
           driver: instances.find((i) => i.instanceId === id)!.driver,
           ...(enabled !== undefined && { enabled }),
-          config: { ...Object(old?.config), ...fields },
+          ...(Object.keys(fields).length && { config: fields }),
         },
       },
     });

@@ -2,12 +2,11 @@
 template: doc
 theme: paper
 title: Workloom 架构阅读目录
-subtitle: 文档 00–08 · 图 01–03 · 目标设计
+subtitle: 文档 00–09 · 图 01–03 · 目标设计
 ---
-面向 Agent 驱动的 ToB 单人/小团队交付。
-Agent 生产，人类做决策、批注与验收。
-先读本地运行与 Git 协作；多人实时服务后置。
-本页描述目标设计，产品能力尚未实现。
+先读本机对话与 Git 分支协作，再看后续的多人设计。
+
+本页展示目标架构。桌面、本机 Host、持久化输入队列与 Codex 驱动已实现；可选步骤编排器、终端与多人协作仍属目标。
 
 画像驱动接入、Token 效率与新分期尚未绘入原图。
 Composer、源码/Diff 与文档预览的职责拆分，以及两层知识和规则 Diff 也待同步。
@@ -29,6 +28,7 @@ Composer、源码/Diff 与文档预览的职责拆分，以及两层知识和规
 | 先跑通本机 | 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) |
 | 完善个人版 | 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
 | 完善个人版 | 05 | [项目管理与本地迭代](../05-project-management.md) |
+| 按需增强 | 09 | [研发工作台可选步骤编排器](../09-orchestrator.md) |
 | 按需增强 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
 | 最后做协作 | 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
 
@@ -64,7 +64,7 @@ Markdown 保存当前正文，Git 保存提交历史。
 ![图 03 · 五层目标架构：双布局前端、Host 接入、运行核心与可选流程、能力端口与持久化](stack.png)
 
 分层不等于微服务，Agent Provider 不等于模型网关。
-运行核心管理实际权限与恢复，研发阶段按需创建。
+当前命令与快照走 oRPC HTTP；线程列表与单线程事件分别订阅 `/api/threads/stream` 和 `/api/threads/:threadId/stream`。WebSocket 留给后续终端与多人协作。
 文档与记忆服务所有模式，派生索引可重建。
 
 [架构 HTML](stack.html) · [深色 PNG](stack-dark.png) · [可编辑源](stack-draft.html) · [架构总览](../README.md)

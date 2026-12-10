@@ -3,8 +3,10 @@ import type { DeepReadonly } from "./primitives.ts";
 
 export const RUNTIME_ERROR_CODES = {
   QueueConflict: "Runtime:QueueConflict",
+  OutcomeUnknown: "Runtime:OutcomeUnknown",
   SteerUnavailable: "Runtime:SteerUnavailable",
   PolicyNotAllowed: "Runtime:PolicyNotAllowed",
+  RequestExpired: "Runtime:RequestExpired",
   RequestNotFound: "Runtime:RequestNotFound",
   InvalidResponse: "Runtime:InvalidResponse",
   ResponseRejected: "Runtime:ResponseRejected",

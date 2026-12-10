@@ -59,7 +59,7 @@ function validateMap(map: unknown, name: string, theme: TokenMap = {}, themeName
   }
 }
 
-export function parseDesignTokens(markdown: string) {
+function parseDesignTokens(markdown: string) {
   const lines = markdown.trimEnd().split(/\r?\n/)
   const starts = lines.flatMap((line, i) => line.trim() === '```yaml design-tokens' ? [i] : [])
   requireToken(starts.length === 1 && lines.at(-1) === '```', '文件底部必须有唯一的 yaml design-tokens 块')
@@ -119,7 +119,7 @@ export function parseDesignTokens(markdown: string) {
   return spec as Spec
 }
 
-export function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | 'themeInline'>) {
+function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | 'themeInline'>) {
   const declarations = (map: TokenMap) => Object.entries(map).map(([k, v]) => `  ${k}: ${v};`).join('\n')
   const blocks = (['dark', 'light'] as const).map(name =>
     `${name === 'dark' ? ':root,\n' : ''}:root[data-theme="${name}"] {\n  color-scheme: ${name};\n${declarations(themes[name])}\n}`)
@@ -130,7 +130,7 @@ function loadSpec() {
   return parseDesignTokens(readFileSync(design, 'utf8'))
 }
 
-export function syncTokens() {
+function syncTokens() {
   writeFileSync(css, renderTokensCss(loadSpec()))
 }
 

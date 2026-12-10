@@ -1,10 +1,11 @@
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
-  type ModelSelection, type ProviderInstanceConfig, type ProviderInstanceId,
+  type ModelSelection, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
-import { Context, Effect, Fiber, Layer } from "effect";
+import { isDeepStrictEqual } from "node:util";
+import { Context, Effect, Fiber, Layer, ScopedRef, Semaphore } from "effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
@@ -69,7 +70,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           code: "Runtime:ProviderNotFound", message: `Provider instance unavailable: ${id}`,
         }));
       },
-      async resolveModel(requested: ModelSelection | undefined) {
+      async resolveModel(requested: ModelSelection | undefined, interactionMode?: ProviderInteractionMode) {
         let instance: ProviderInstance | undefined;
         let selection: ModelSelection;
         const unavailable = () => new RuntimeError("Runtime:ModelUnavailable");
@@ -96,6 +97,7 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
           if (!instance) throw unavailable();
           selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout(PROBE_TIMEOUT), Effect.mapError(unavailable)));
         }
+        if (instance.driverKind === "codex" && interactionMode === "plan") throw new RuntimeError("Runtime:PolicyNotAllowed");
         const { supportedRuntimeModes } = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         return { selection, supportedRuntimeModes };
       },
@@ -116,8 +118,39 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
   });
 }
 
-export class ProviderRegistry extends Context.Service<ProviderRegistry, Effect.Success<ReturnType<typeof makeProviderRegistry>>>()("ProviderRegistry") {}
+function liveRegistry(options: Options) {
+  return Effect.gen(function* () {
+    const currentEntries = () => {
+      const entries = Object.entries(options.settings?.().providerInstances ?? {});
+      return entries.length ? entries : options.instanceEntries;
+    };
+    const acquire = (entries: Options["instanceEntries"]) => makeProviderRegistry({ ...options, instanceEntries: entries })
+      .pipe(Effect.map(registry => ({ entries, registry })));
+    const ref = yield* ScopedRef.fromAcquire(acquire(currentEntries()));
+    const lock = yield* Semaphore.make(1);
+    const current = lock.withPermit(Effect.gen(function* () {
+      const entries = currentEntries();
+      const previous = ScopedRef.getUnsafe(ref);
+      if (isDeepStrictEqual(entries, previous.entries)) return previous.registry;
+      yield* ScopedRef.set(ref, acquire(entries));
+      return ScopedRef.getUnsafe(ref).registry;
+    }));
+    return {
+      listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
+      refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
+      resolveAdapter: (id: ProviderInstanceId) => current.pipe(Effect.mapError(() => new RunExecutorError({
+        code: "Runtime:ProviderNotFound", message: "Provider 配置不可用",
+      })), Effect.flatMap(registry => registry.resolveAdapter(id))),
+      resolveModel: async (requested: ModelSelection | undefined, mode?: ProviderInteractionMode) =>
+        (await Effect.runPromise(current)).resolveModel(requested, mode),
+      readHistory: async (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) =>
+        (await Effect.runPromise(current, { signal })).readHistory(binding, threadId, signal),
+    };
+  });
+}
+
+export class ProviderRegistry extends Context.Service<ProviderRegistry, Effect.Success<ReturnType<typeof liveRegistry>>>()("ProviderRegistry") {}
 
 export function makeProviderRegistryLayer(options: Options) {
-  return Layer.effect(ProviderRegistry, makeProviderRegistry(options));
+  return Layer.effect(ProviderRegistry, liveRegistry(options));
 }

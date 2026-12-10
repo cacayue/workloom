@@ -1,6 +1,6 @@
 # 08 参考采纳索引
 
-目标架构；尚未实现。本页记录参考用途，不把参考项目整体变成产品依赖。
+本页说明现行底座及目标架构分别借鉴了什么；参考项目不整体作为产品依赖。
 目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
 原项目身份、恢复与许可入口见 [Reference 总索引](../../Reference/README.md)。
 
@@ -10,7 +10,7 @@
 
 | 参考 | 采纳范围 | 不引入的内容 |
 | --- | --- | --- |
-| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现；编排层借鉴隐藏 `childThreadId`、Host MCP 委派入口、Outbox 车道 FIFO 与父取消不可逆降级护栏 | Workloom 的可选研发流程与同功能串行自动接棒是自身选择，不宣称 T3 没有权限限制 |
+| [T3](../../Reference/catalog/agent-runtimes/t3code/README.md) | 默认对话入口、按 Thread 同步对话、独立启动回合、执行所有权、Provider 与工具呈现；目标编排层借鉴隐藏 `childThreadId`、Host MCP 委派入口、Outbox 车道 FIFO 与父取消不可逆降级护栏 | Workloom 的可选研发流程与同功能串行自动接棒是自身选择，不宣称 T3 没有权限限制 |
 | [Pi](../../Reference/catalog/agent-runtimes/pi/README.md) | SDK/RPC、扩展与 Skill | 不重复建立宿主状态 |
 | [ABP 插件模块](https://github.com/abpframework/abp/blob/6d427b3b60ea9bb397093b4e9ed630f9de1e6a60/docs/en/framework/architecture/modularity/plugin-modules.md) | 启动发现与统一生命周期 | 不引入 .NET、DLL 扫描或动态程序集加载 |
 | [DSH](../../Reference/catalog/agent-runtimes/deepseek-harness/README.md) | 插件依赖声明、资源作用域和卸载清理 | 不引入 Cordis 容器、动态重装配或第二套完整运行循环 |
@@ -154,7 +154,7 @@ Hindsight 与 adrkit 保留补充阅读。memsearch 是全文基线后的候选�
 | --- | --- | --- |
 | 项目已有编译器、Lint、测试与 CI | [项目绑定](03-workbench-and-tools.md#项目绑定配置)引用原入口，检查实际接线、范围和输出 | 以项目清单、锁文件及实际工具为准，不复制命令或假造已通过 |
 | [Matt codebase-design](../../.agents/skills/architecture-and-engineering/codebase-design/SKILL.md)、[diagnosing-bugs](../../.agents/skills/quality-and-rigor/diagnosing-bugs/SKILL.md) 与 [retro](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) | 小接口、定位原因、先核对已有检查，再将机械性问题落实到确定性检查 | 本地已安装资产记录实际修订；retro 为方法参考，不据此自动安装或要求每任务复盘 |
-| [Effect 官方 Skills](https://github.com/Effect-TS/skills)与[本地版本查证指引](../../.agents/skills/workloom/resources/sources.md#effect) | 按目标包查证 API 与资源管理方法 | 仅在实际使用 Effect 的 Host 基础设施范围采用；不因上游变化升级项目依赖 |
+| [Effect 官方 Skills](https://github.com/Effect-TS/skills)与[本地版本查证指引](../../.agents/skills/workloom/resources/sources.md#effect) | 按目标包查证 API 与资源管理方法 | 用于宿主侧的资源与执行编排，含 `provider-core` 端口；Desktop 与跨进程线协议不依赖 Effect |
 | [ESLint no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports) | 简单 JS/TS 导入边界优先复用现有 ESLint 规则 | 复杂模块分组再评估专用插件；静态导入检查不证明运行时权限或业务正确 |
 | [Playwright Tracing](https://playwright.dev/docs/api/class-tracing) | 组合实际断言报告、trace 与必要截图/录屏 | `context.tracing` 记录浏览器操作与网络，不记录 `expect`；正式测试按 Playwright Test 配置采集，保留检查范围 |
 

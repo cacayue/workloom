@@ -1,7 +1,6 @@
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { editDraft, setLastRuntimeMode } from "./draft-store";
 import { TranscriptReader } from "./transcript-reader";
 import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
@@ -16,7 +15,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, refresh, lastContextRun } = transcript;
-  const { selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const banners = (error || projectsFailed) ? (
@@ -58,7 +57,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
         composerLead={
           <>
             {requests.length > 0 && <div className="mb-2 max-h-[35dvh] space-y-2 overflow-y-auto">
-              {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.providerSessionId, request.id])} threadId={id} request={request} refresh={refresh} />)}
+              {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.attemptId, request.id])} threadId={id} request={request} refresh={refresh} />)}
             </div>}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
@@ -80,7 +79,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
               onCancel={key => void mutate(key, { kind: "cancel" })} />} contextDisabled={contextDisabled}
             sending={sending} onEscape={cancelEdit} onSubmit={(invert, text) => void send(invert, text)}
             message={composerMessage || (staleEdit && (draft.prompt || draft.attachments?.length) ? t("editOccupied") : notice?.id === id ? notice?.text : "")} worktreeIssue={worktreeIssue}
-            mode={mode} supported={supported} allowed={allowed} onMode={value => localDraft ? editDraft(localDraft.id, { runtimeMode: value }) : setLastRuntimeMode(value)} />
+            mode={mode} supported={supported} allowed={allowed} onMode={setMode} />
         }
       />
     </article>

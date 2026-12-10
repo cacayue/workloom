@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from "react";
-import { threadStreamEventSchema, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { THREAD_STREAM_PATH, threadStreamEventSchema, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
 import { updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
@@ -8,18 +8,25 @@ import { isThreadNotFound } from "./thread-failure";
 import { getView, putView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
-function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory): ThreadInput {
+export function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
   const message = draft.pendingMessage;
-  if (!message) {
-    if (!draft.acceptedRun) return draft;
-    const run = snapshot.runs.find(run => run.id === draft.acceptedRun);
-    if (!run || run.status === "queued") return draft;
+  const runId = message?.runId ?? draft.acceptedRun;
+  if (!runId) return draft;
+  const run = snapshot.runs.find(run => run.id === runId);
+  if (!run || run.status === "queued") {
+    const active = snapshot.thread.activeRun;
+    const observed = terminalRunId === runId || (active?.runId === runId && active.status === "running")
+      || snapshot.outline?.some(t => t.runId === runId && t.status === "completed");
+    if (draft.acceptedRun !== runId || !observed) return draft;
     const next = { ...draft };
     delete next.acceptedRun;
     return next;
   }
-  const run = snapshot.runs.find(run => run.id === message.runId);
-  if (!run || run.status === "queued") return draft;
+  if (!message) {
+    const next = { ...draft };
+    delete next.acceptedRun;
+    return next;
+  }
   const hasHistory = snapshot.attempts.some(({ runId, instanceId, native }) =>
     runId === run.id && native.kind !== "unobserved" && snapshot.history?.some(entry =>
       entry.status === "available" && entry.binding.instanceId === instanceId &&
@@ -50,10 +57,10 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
     const current = () => getView(id);
     const session: { generation: number; source?: EventSource; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
-    function accept(snapshot: ThreadSnapshotWithHistory) {
+    function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
       const input = useDraftStore.getState().threadInputs[id!];
       if (input) {
-        const next = settleDraft(input, snapshot);
+        const next = settleDraft(input, snapshot, terminalRunId);
         if (next !== input) updateThreadInput(id!, () => next);
       }
       onSnapshot(snapshot);
@@ -92,7 +99,7 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
     function connect() {
       const cached = current();
       if (!cached || signal.aborted) return;
-      const stream = new EventSource(`/api/threads/${encodeURIComponent(id!)}/stream?afterSeq=${cached.snapshot.throughSeq}`);
+      const stream = new EventSource(`${THREAD_STREAM_PATH.replace(":threadId", encodeURIComponent(id!))}?afterSeq=${cached.snapshot.throughSeq}`);
       session.source = stream;
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
@@ -118,13 +125,13 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
         }
         if (event.type === "sync.event") {
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
-          if (event.entry.seq > previous.snapshot.throughSeq + 1) { void read(); return; }
+          if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
           if (!ready && change.kind === "attemptUpdated" && change.attempt.native.kind === "terminal") missedTerminal = { runId: change.attempt.runId, attemptId: change.attempt.id };
           const snapshot = reduceChange(previous.snapshot, event.entry);
           if (snapshot !== previous.snapshot) { putView({ ...previous, snapshot }); accept(snapshot); }
         } else if (event.type === "live.terminal") {
-          putView({ ...previous, settling: event }); void read();
+          putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();
         } else if (event.type === "live.snapshot") putView({ ...previous, live: event.snapshot,
           ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
         else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });

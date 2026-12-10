@@ -9,6 +9,7 @@ import type {
   ServerProviderState,
   ServerProviderAuth,
 } from "@workloom/contracts";
+import { isReasoningOptionId } from "@workloom/contracts";
 import { resolveRuntimePaths } from "./settings.ts";
 import type { ProviderUsageLimitsReport, ProviderDriverCreateInput, ProviderHost, ManagedServerProvider } from "@workloom/provider-core";
 import { CODEX_DRIVER_KIND, type CodexStatusProbeInput, type CodexStatusProbeResult } from "./status-probe.ts";
@@ -30,11 +31,17 @@ function mapCustomModelSetting(entry: CustomModelSetting): ServerProviderModel {
         };
     }
 
+    const options = entry.capabilities?.optionDescriptors ?? [];
+    // turn/start has one effort and one serviceTier; aliases must not advertise extra controls.
+    const effort = options.find(o => o.type === "select" && isReasoningOptionId(o.id));
+    const tier = options.find(o => o.type === "select" && o.id === "serviceTier")
+        ?? options.find(o => o.type === "boolean" && o.id === "fast");
+    const optionDescriptors = options.filter(o => o === effort || o === tier);
     return {
         slug: entry.slug,
         name: entry.name ?? entry.slug,
         isCustom: true,
-        capabilities: entry.capabilities ?? null,
+        capabilities: optionDescriptors.length ? { optionDescriptors } : null,
     };
 }
 

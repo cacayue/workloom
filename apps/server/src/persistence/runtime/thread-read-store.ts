@@ -1,8 +1,9 @@
+import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
-import { threadChangeSchema, type Run, type ThreadChange, type ThreadSummary } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, threadChangeSchema, type Run, type ThreadChange, type ThreadSummary } from "@workloom/contracts";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
-import { type SqliteDb, withReadTx } from "../sqlite.ts";
+import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -44,9 +45,8 @@ function readAttempts(db: SqliteDb, threadId: string) {
 
 export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["activeRun"] {
   const active = db.select({ id: runs.id, status: runs.status }).from(runs)
-    .where(and(eq(runs.threadId, threadId), inArray(runs.status, ["queued", "running"]))).get();
-  return active && (active.status === "queued" || active.status === "running")
-    ? { runId: active.id, status: active.status } : null;
+    .where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get();
+  return active ? { runId: active.id, status: active.status as typeof ACTIVE_RUN_STATUSES[number] } : null;
 }
 
 export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
@@ -61,7 +61,7 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): T
     latestProvider, activeRun: readActiveRun(db, row.id) };
 }
 
-export function publishThreadState(db: SqliteDb, threadId: string, at: string) {
+export function publishThreadState(db: WriteTxDb, threadId: string, at: string) {
   const row = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
   appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, row) }, at);
 }
@@ -79,10 +79,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const evidence = readAttempts(db, threadId);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
       return {
-        inputs: db.select({ threadId: threadInputs.threadId, sourceKind: threadInputs.sourceKind, continuation: threadInputs.continuationJson,
-          createdAt: threadInputs.createdAt, prompt: threadInputs.prompt, attachments: threadInputs.attachmentsJson,
-          selection: threadInputs.selectionJson, policy: threadInputs.policyJson, lastPreflightError: threadInputs.lastPreflightErrorJson, id: threadInputs.id, status: threadInputs.status, position: threadInputs.position, deliveryMode: threadInputs.deliveryMode,
-          updatedAt: threadInputs.updatedAt, targetRunId: threadInputs.targetRunId }).from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all(),
+        inputs: db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput),
         systemMarkers: db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
           .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker })),
         ...(Object.keys(timelineByRun).length && { timelineByRun }),

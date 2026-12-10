@@ -59,7 +59,7 @@ function readStreamText(
 ): Effect.Effect<string> {
     return stream.pipe(
         Stream.decodeText(),
-        Stream.mkString,
+        Stream.runFold(() => "", (prefix, chunk) => prefix.length >= 512 ? prefix : prefix + chunk.slice(0, 512 - prefix.length)),
         Effect.catch(() => Effect.succeed("")),
     )
 }
@@ -91,7 +91,7 @@ function probeCodexVersion(
         );
         const combined = `${stdout}\n${stderr}`.trim();
         if (exitCode !== 0) {
-            return failed(`'${binaryPath} --version' exited with code ${exitCode}${combined ? `: ${combined}` : "."}`);
+            return failed(`Codex --version exited with code ${exitCode}.`);
         }
         return {
             installed: true,
@@ -103,9 +103,9 @@ function probeCodexVersion(
     })).pipe(
         Effect.timeoutOrElse({
             duration: VERSION_PROBE_TIMEOUT,
-            orElse: () => Effect.succeed(failed(`Timed out probing '${binaryPath} --version'.`)),
+            orElse: () => Effect.succeed(failed("Codex --version timed out.")),
         }),
-        Effect.catch((error) => Effect.succeed(failed(`'${binaryPath} --version' failed: ${error.message}`))),
+        Effect.catch(() => Effect.succeed(failed("Codex --version failed."))),
     );
 }
 
@@ -268,17 +268,15 @@ export function makeDefaultCodexStatusProbe(
         return Effect.scoped(Effect.gen(function* () {
             const { client, initialize, account } = yield* Effect.gen(function* () {
                 const client = yield* makeCodexAppServerClient(clientOptions).pipe(
-                    Effect.mapError((error) => new Error(
-                        `Failed to start Codex app-server${error.cause instanceof Error ? `: ${error.cause.message}` : "."}`,
-                    )),
+                    Effect.mapError(() => new Error("Failed to start Codex app-server.")),
                 );
                 const initialize = yield* initializeCodexClient(client, clientInfo).pipe(
                     Effect.flatMap(decodeProbeInitialize),
-                    Effect.mapError((error) => new Error(`initialize: ${error.message}`)),
+                    Effect.mapError(() => new Error("Codex initialize failed.")),
                 );
                 const account = yield* client.request("account/read", {}).pipe(
                     Effect.flatMap(decodeAccount),
-                    Effect.mapError((error) => new Error(`account/read: ${error.message}`)),
+                    Effect.mapError(() => new Error("Codex account/read failed.")),
                 );
                 return { client, initialize, account };
             }).pipe(
@@ -312,11 +310,11 @@ export function makeDefaultCodexStatusProbe(
                 }),
                 Effect.match({
                     onSuccess: (models): CodexStatusProbeResult => ({ ...base, status: "ready", models }),
-                    onFailure: (error): CodexStatusProbeResult => ({
+                    onFailure: (): CodexStatusProbeResult => ({
                         ...base,
                         status: "warning",
                         models: [],
-                        message: `Failed to read the Codex model list (model/list): ${error.message}`,
+                        message: "Failed to read the Codex model list (model/list).",
                     }),
                 }),
             );

@@ -1,6 +1,6 @@
 import { inspectLive } from './ui-inspect-live.mts'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -18,7 +18,7 @@ const { values: opts } = parseArgs({ options: {
   tree: { type: 'boolean' }, script: { type: 'string' },
 } })
 if (opts.help) {
-  console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <已核实运行版本>；按终端提示操作。Story 观测：--story <id> --snap')
+  console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <dist/build-id 或开发 Host 启动日志标识>；按终端提示操作。Story 观测：--story <id> --snap')
   process.exit(0)
 }
 if (opts.mode !== undefined) {
@@ -116,7 +116,7 @@ async function setLocale(page: Page, story: string | null, locale: string) {
 async function observe(browser: Browser, target: URL, viewport: typeof viewports[number], theme: "light" | "dark", story: string | null, locale: string | null) {
   const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const file = `${story ?? 'page'}-${theme}${opts.locale ? '-' + locale : ''}-${viewport.width}x${viewport.height}`
-  const stem = join(opts.out, file)
+  const stem = join(out, file)
   const blocked = new Set<string>()
   const report: Partial<ReturnType<typeof readPageState>> & {url: string; story: typeof story; viewport: typeof viewport; requestedTheme: string; requestedLocale: typeof locale; consoleErrors: string[]; pageErrors: string[]; steps: unknown[]; tree?: string; inspectionError?: string; blockedExternalUrls?: string[]} = { url: target.href, story, viewport, requestedTheme: theme, requestedLocale: locale, consoleErrors: [], pageErrors: [], steps: [] }
   try {
@@ -226,6 +226,8 @@ async function observe(browser: Browser, target: URL, viewport: typeof viewports
 }
 
 await mkdir(opts.out, { recursive: true })
+const out = await mkdtemp(join(opts.out, 'run-'))
+console.log('本轮取证目录:',out)
 const server = supplied ? null : await hostStorybook()
 let browser
 try {
@@ -245,7 +247,7 @@ try {
     }
     for (const viewport of viewports) results.push(await observe(browser, target, viewport, theme as "light" | "dark", story, locale))
   }
-  if (opts.stories) await writeFile(join(opts.out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
+  if (opts.stories) await writeFile(join(out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
 } finally {
   await browser?.close()
   server?.close()

@@ -22,6 +22,7 @@ const name = z.string().refine(value => {
 const overview = z.object({ isGit: z.boolean(), branch: z.string().nullable(), head: z.string().nullable(), dirty: z.boolean() });
 const branchItem = z.object({ name: z.string(), isCurrent: z.boolean(), occupiedSlotId: z.string().nullable() });
 
+const branchList = z.object({ currentBranch: z.string().nullable(), dirty: z.boolean(), items: z.array(branchItem) });
 const removal = z.object({ force: z.boolean(), deleteMergedBranch: z.boolean() });
 export type ProjectGitState = z.infer<typeof overview>;
 export type BranchItem = z.infer<typeof branchItem>;
@@ -34,7 +35,9 @@ export const projectsContract = {
     .input(z.object({ params: params.extend({ worktreeId: z.string().min(1) }), body: removal }))
     .output(z.object({ branchDeleted: z.boolean(), branchPreservedReason: z.literal("unmerged").exactOptional() })),
   listBranches: procedure.route({ method: "GET", path: "/api/projects/{projectId}/branches" })
-    .input(z.object({ params })).output(z.object({ currentBranch: z.string().nullable(), dirty: z.boolean(), items: z.array(branchItem) })),
+    .input(z.object({ params })).output(branchList),
+  syncBranches: procedure.route({ method: "POST", path: "/api/projects/{projectId}/branches/sync" })
+    .input(z.object({ params })).output(branchList),
   checkoutBranch: procedure.route({ method: "POST", path: "/api/projects/{projectId}/branches/checkout" })
     .input(z.object({ params, body: z.object({ branch: z.string().min(1), create: z.boolean().exactOptional() }) })).output(overview),
   searchFiles: procedure.route({ method: "GET", path: "/api/projects/{projectId}/files" })

@@ -97,7 +97,7 @@ for (const name of readdirSync(dir + '/stories').filter(n => n.endsWith('.story.
                 new RegExp('(?:^|[^\\w$])' + r.symbol.replaceAll('$', '\\$') + '(?![\\w$])').test(
                   read(r.path),
                 )))
-          r.status = found ? 'verified' : s.status === 'proposed' ? 'planned' : 'broken'
+          r.status = found ? 'located' : s.status === 'proposed' ? 'planned' : 'broken'
           if (r.status === 'broken') errors.push(context + ' ' + r.path + '#' + r.symbol)
         }
       }

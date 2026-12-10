@@ -21,7 +21,7 @@ pnpm storybook:build && pnpm storybook:preview
 pnpm ui:inspect --story features-conversation--streaming-timeline --snap --tree --viewport 1440x900,390x844
 ```
 
-运行 `pnpm ui:verify` 可复用同一个静态服务和浏览器，观测代表性工作台在双主题、双语及宽窄屏下的表现。打开 `.local/ui-verify/summary.json` 找到每项截图、英文界面的 CJK 文本和元素截断、折行尺寸。命中项供人工判读，不决定测试结果。
+运行 `pnpm ui:verify` 可复用同一个静态服务和浏览器，观测代表性工作台在双主题、双语及宽窄屏下的表现。打开终端打印的本轮取证目录中的 `summary.json` 找到每项截图、英文界面的 CJK 文本和元素截断、折行尺寸。命中项供人工判读，不决定测试结果。
 
 要观察失败后切语、刷新及重试，可用下面的轨迹。刷新会回到新输入框；从侧栏打开原草稿后再发送。逐步 JSON 中的 `requestsDelta`、`controls` 和 `localStorage` 可对照两次请求及冻结状态。
 

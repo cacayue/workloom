@@ -30,10 +30,10 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   const lookup: SendCommandStore["lookup"] = ({ scope, commandId }) => {
     const row = db.select().from(commandReceipts).where(and(eq(commandReceipts.scope, scope), eq(commandReceipts.commandId, commandId))).get();
     if (!row) return null;
-    const steerFailed = row.runId !== null && db.select({ id: threadInputs.id }).from(threadInputs)
-      .where(and(eq(threadInputs.id, row.inputId), eq(threadInputs.deliveryMode, "steer"),
-        eq(threadInputs.targetRunId, row.runId), eq(threadInputs.status, "cancelled"))).get() !== undefined;
-    return { ...(steerFailed && { steerFailed }), receipt: { scope, commandId, threadId: row.threadId, inputId: row.inputId, runId: row.runId, acceptedAt: row.createdAt }, payloadFingerprint: row.payloadHash };
+    const input = row.runId !== null ? db.select().from(threadInputs).where(eq(threadInputs.id, row.inputId)).get() : undefined;
+    const steerFailed = input?.deliveryMode === "steer" && input.status === "cancelled";
+    const steerUnconfirmed = input?.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown" && input.targetRunId === row.runId;
+    return { ...(steerUnconfirmed && { steerUnconfirmed }), ...(steerFailed && { steerFailed }), receipt: { scope, commandId, threadId: row.threadId, inputId: row.inputId, runId: row.runId, acceptedAt: row.createdAt }, payloadFingerprint: row.payloadHash };
   };
   const findThread = (id: string) => db.select().from(threads).where(eq(threads.id, id)).get();
   const readLaunch: SendCommandStore["replayLaunch"] = (key, fingerprint) => {
@@ -48,7 +48,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   return {
     lookup,
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
-    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db.$client, () => {
+    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
       const existing = readLaunch(command, payloadFingerprint);
       if (existing) return existing;
       const { threadId, binding, prompt } = command;
@@ -63,7 +63,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       return { kind: "accepted", receipt, thread } as const;
     }),
-    accept: ({ steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db.$client, () => {
+    accept: ({ steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
       const { threadId } = command;
       const stored = lookup(command);
       if (stored) return matchReceipt(stored, threadId, payloadFingerprint);

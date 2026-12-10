@@ -1,9 +1,5 @@
-import type { ProviderConsumeResetCreditOutcome, ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
-import type { ManagedServerProvider, ProviderWorkspaceSnapshot } from "./snapshot.ts";
-import type * as Effect from "effect/Effect";
-import type * as Stream from "effect/Stream";
-import type { ProviderDriverError } from "../host/errors.ts";
-import type { ProviderTextGeneration } from "./text-generation.ts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
+import type { ManagedServerProvider } from "./snapshot.ts";
 import type { ProviderAdapter } from "../session/provider-adapter.ts";
 
 
@@ -31,20 +27,4 @@ export interface ProviderInstance {
   readonly enabled: boolean;
   readonly snapshot: ManagedServerProvider;
   readonly adapter: ProviderAdapter;
-  readonly textGeneration?: ProviderTextGeneration;
-  readonly snapshotForCwd?: (
-    cwd: string,
-  ) => Effect.Effect<ProviderWorkspaceSnapshot, ProviderDriverError>;
-  /**
-   * Cwds whose workspace skills may have changed. The registry rescans only cwds already
-   * requested. The stream must end when the instance is torn down.
-   */
-  readonly workspaceRescans?: Stream.Stream<string>;
-  readonly refreshModels?: () => Effect.Effect<void, ProviderDriverError>;
-  readonly invalidateCaches?: Effect.Effect<void>;
-  /** Moves a long-lived service onto a newly updated binary before its version is read back. */
-  readonly afterUpdate?: Effect.Effect<void, ProviderDriverError>;
-  readonly consumeResetCredit?: (
-    creditId: string | undefined,
-  ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
 }

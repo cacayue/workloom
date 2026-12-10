@@ -237,7 +237,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
 }) {
   const { t } = useTranslation("workbench");
   const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
-  const submit = (invert: boolean, text?: string) => { if (!upload.busy) onSubmit(invert, text); };
+  const submit = (invert: boolean, text?: string) => { if (!upload.busy || action(invert).mode === "stop") onSubmit(invert, text); };
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const files = useQuery({ ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""), enabled: !!project && query !== null });
@@ -258,6 +258,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
     };
   }, []);
 
+  const primary = action(invert);
   return (
     <div {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
@@ -275,7 +276,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         queueTray={tray}
         disabled={sending || inputLocked}
         onEscape={onEscape}
-        onSubmit={(_, inverted) => submit(!!inverted)}
+        onSubmit={(text, inverted) => { if (!text || action(!!inverted).mode !== "stop") submit(!!inverted); }}
         onQueryFiles={setQuery}
         onRetryFiles={() => void files.refetch()}
         fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
@@ -284,7 +285,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         historyKey={historyKey}
         promptHistory={promptHistory} olderPrompts={olderPrompts}
         footerRight={<ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
-        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy ? { mode: "blocked" as const } : action(invert))} type="button" onAction={submit} />}
+        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
       />
       <ComposerContextStrip
         project={project}
