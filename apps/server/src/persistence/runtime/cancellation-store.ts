@@ -1,7 +1,7 @@
 import { publishThreadState } from "./thread-read-store.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import type { CancelTarget, CancellationStore } from "../../shared/ports/runtime-stores.ts";
+import type { CancellationStore, CancelTarget } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
@@ -31,6 +31,17 @@ export function recoverPendingCancellations(db: WriteTxDb, at: string) {
 export function createCancellationStore(db: SqliteDb): CancellationStore {
   const runScope = (threadId: string, runId: string) => and(eq(runs.id, runId), eq(runs.threadId, threadId));
   return {
+    cancelQueued: (threadId, runId, at) => withWriteTx(db, db => {
+      const run = db.select().from(runs).where(and(runScope(threadId, runId), eq(runs.status, "queued"))).get();
+      if (!run || db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, runId)).get()) return false;
+      db.update(runs).set({ status: "cancelled", finishedAt: at }).where(eq(runs.id, runId)).run();
+      db.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, run.inputId)).run();
+      db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
+      appendThreadEvent(db, threadId, { kind: "runUpdated", run: { id: runId, inputId: run.inputId, threadId,
+        createdAt: run.createdAt, firstContext: run.firstContextJson, status: "cancelled", finishedAt: at } }, at);
+      publishThreadState(db, threadId, at);
+      return true;
+    }),
     read: (threadId, runId) => {
       const row = db.select({ status: runs.status, attemptId: attempts.id, delivery: attempts.cancelDelivery,
         outcome: attempts.nativeOutcome }).from(runs).leftJoin(attempts, eq(attempts.runId, runs.id))

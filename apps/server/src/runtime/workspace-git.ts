@@ -1,3 +1,4 @@
+import { baseGitEnv } from "./git-env.ts";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { providerPaths } from "../providers/provider-host.ts";
@@ -10,14 +11,10 @@ import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import type { GitWorktreeState, Project, RuntimeMode } from "@workloom/contracts";
 
 const exec = promisify(execFile);
-const gitEnv = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("GIT_"))),
-  GIT_OPTIONAL_LOCKS: "0",
-  LC_ALL: "C",
-};
+const gitEnv = baseGitEnv(process.env);
 
 export async function git(args: string[]) {
-  const { stdout } = await exec("git", args, { env: gitEnv, timeout: 5000, windowsHide: true });
+  const { stdout } = await exec("git", args, { env: gitEnv, timeout: 5000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
   return stdout;
 }
 
@@ -51,7 +48,7 @@ async function createIsolation(root: string, base: string, settings?: ServerSett
   const branch = "wl/" + slug;
   const parent = join(settings?.worktreesDirectory || join(providerPaths().baseDir, "worktrees"), basename(root));
   await mkdir(parent, { recursive: true });
-  const path = join(parent, slug);
+  const path = join(await realpath(parent), slug);
   let start = "refs/heads/" + base;
   if (settings?.newWorktreesStartFromOrigin) {
     const remote = "refs/remotes/origin/" + base;
@@ -60,9 +57,9 @@ async function createIsolation(root: string, base: string, settings?: ServerSett
   await git([...args, "worktree", "add", "--lock", "--reason", "wl-create-" + uuid, "--no-track", "-b", branch, "--", path, start]);
   const unlock = () => git([...args, "worktree", "unlock", "--", path]);
   return { path, unlock, async rollback() {
-    await unlock();
-    await git([...args, "worktree", "remove", "--", path]);
-    await git([...args, "branch", "-D", "--", branch]);
+    await unlock().catch(error => console.warn("Worktree rollback: unlock", error));
+    await git([...args, "worktree", "remove", "--", path]).catch(error => console.warn("Worktree rollback", error));
+    await git([...args, "branch", "-D", "--", branch]).catch(error => console.warn("Worktree rollback", error));
   } };
 }
 

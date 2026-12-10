@@ -1,6 +1,6 @@
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { useQuery } from "@tanstack/react-query";
+import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
 import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
 import { Brain, ChevronRight, GitBranch } from "lucide-react";
@@ -48,10 +48,40 @@ export function ServerConversation(props: ConversationProps) {
   return !error && <output className="block my-auto text-center text-secondary">{t("loading")}</output>;
 }
 
+function groupTurns(snapshot: ThreadSnapshotWithHistory) {
+  const groups = groupRuns(snapshot);
+  const inputs = new Map(snapshot.inputs?.map(input => [input.id, input]));
+  const steers = new Map<string, ThreadInput[]>();
+  for (const input of snapshot.inputs ?? []) {
+    if (input.deliveryMode !== "steer" || input.status !== "dispatched" || !input.targetRunId) continue;
+    const group = steers.get(input.targetRunId);
+    if (group) group.push(input); else steers.set(input.targetRunId, [input]);
+  }
+  const multiple = new Set(snapshot.runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
+  const branches = new Map<string, number>();
+  const sources = new Map<string, string>();
+  for (const { marker } of snapshot.systemMarkers ?? []) {
+    if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
+    if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation.sourceRunId);
+  }
+  let previousSelection: ModelSelection | undefined;
+  const turns = snapshot.runs.map((run, index) => {
+    const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
+      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId),
+      messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
+      reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
+      deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
+      steers: steers.get(run.id), branchCount: branches.get(run.id) ?? 0, sourceRunId: sources.get(run.inputId) };
+    previousSelection = run.firstContext?.selection ?? previousSelection;
+    return value;
+  });
+  return { turns, withoutRun: groups.withoutRun };
+}
+
 function ConversationStream({ providers, notices, live, snapshot, isStopping, pendingMessage, onOpenDiff, onRetry, onFork, hit }: ConversationProps & { snapshot: ThreadSnapshotWithHistory }) {
   const { t } = useTranslation("workbench");
   const { history, runs } = snapshot;
-  const groups = useMemo(() => groupRuns(snapshot), [snapshot]);
+  const groups = useMemo(() => groupTurns(snapshot), [snapshot]);
   const origin = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
   return <>
     {origin?.markerKind === "branchOrigin" && <p role="note" className="flex items-center gap-2 text-xs text-muted before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
@@ -70,42 +100,38 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
       {m.role === "assistant" && <CopyText text={m.text} label={t("streamCopyMessage")} />}
     </Fragment>)}
-    {runs.map((run, index) => <ConversationTurn key={run.id} snapshot={snapshot} groups={groups} index={index}
-      current={live?.runId === run.id ? live : null} stopping={isStopping(run)} providers={providers}
-      pendingMessage={pendingMessage?.runId === run.id ? pendingMessage : undefined}
-      onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === run.id ? hit : undefined} />)}
+    {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn}
+      current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} providers={providers}
+      pendingMessage={pendingMessage?.runId === turn.run.id ? pendingMessage : undefined}
+      onOpenDiff={onOpenDiff} onRetry={onRetry} onFork={onFork} hit={hit?.runId === turn.run.id ? hit : undefined} />)}
     {pendingMessage && !runs.some(run => run.id === pendingMessage.runId) && <PendingConversationMessage {...pendingMessage} />}
   </>;
 }
 
-const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, index, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
-  snapshot: ThreadSnapshotWithHistory; groups: ReturnType<typeof groupRuns>; index: number; current: ThreadLiveSnapshot | null;
+const ConversationTurn = memo(function ConversationTurn({ turn, current, stopping, providers, pendingMessage, onOpenDiff, onRetry, onFork, hit }: {
+  turn: ReturnType<typeof groupTurns>["turns"][number]; current: ThreadLiveSnapshot | null;
   stopping: boolean; providers: readonly ServerProvider[]; pendingMessage: ConversationProps["pendingMessage"];
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 }) {
   const { t, i18n } = useTranslation("workbench");
-  const { runs } = snapshot;
-  const run = runs[index]!;
+  const { run, threadId, offset, index, previousSelection, sourceRunId, multiple, attemptGroup } = turn;
   const [expanded, setExpanded] = useState(false);
-  const offset = (snapshot.runsOffset ?? 0) + index;
-  const details = useQuery({ queryKey: ["turn-process", snapshot.thread.id, run.id],
-    enabled: !!snapshot.deferredProcess?.includes(run.id) && (expanded || !!hit),
+  const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
+    enabled: !!turn.deferred && (expanded || !!hit),
     queryFn: async ({ signal }) => {
-      const result = await threads.snapshot(snapshot.thread.id, signal, true, { offset, limit: 1, details: true });
+      const result = await threads.snapshot(threadId, signal, true, { offset, limit: 1, details: true });
       if (result.runs[0]?.id !== run.id || result.history?.some(entry => entry.status === "unavailable")) throw new Error("Turn history unavailable");
-      return groupRuns(result);
+      const group = groupRuns(result);
+      return { tools: [...group.toolsByRun.get(run.id)?.values() ?? []], reasons: [...group.reasoningsByRun.get(run.id)?.values() ?? []] };
     },
     staleTime: Infinity, retry: false });
-  const { tools, messages, order, reasons } = mergeTurn(snapshot, run, groups, details.data ?? groups, current);
-  const { userInputs, multiple, attemptsByRun } = groups;
-  const previousSelection = runs.slice(0, index).findLast(item => item.firstContext !== undefined)?.firstContext?.selection;
+  const { tools, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details.data }, turn.timeline, current);
   const entries = Array.from(tools.values(), call => ({ runId: run.id, call }));
   const rootPrefix = run.firstContext?.checkout?.root ? `${run.firstContext.checkout.root.replace(/\/+$/, "")}/` : "";
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
   const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
-  const notice = snapshot.systemMarkers?.find(({ marker }) => marker.markerKind === "continuation_notice" && marker.inputId === run.inputId)?.marker;
-  const sourceRunId = notice?.markerKind === "continuation_notice" ? notice.continuation.sourceRunId : undefined;
-  const sentText = userInputs.get(run.inputId) ?? (pendingMessage?.runId === run.id ? pendingMessage.text : undefined);
+  const input = turn.input?.sourceKind === "user" ? turn.input : undefined;
+  const sentText = input?.prompt ?? pendingMessage?.text;
   const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
   const firstReply = messages.findIndex(message => message.role === "assistant");
@@ -132,8 +158,6 @@ const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, inde
   const answer = rows.findLast(row => row.message?.role === "assistant");
   const process = rows.filter(row => row !== answer && row.process);
   const duration = runElapsed(run, t);
-  const input = snapshot.inputs?.find(input => input.id === run.inputId && input.sourceKind === "user");
-  const attemptGroup = attemptsByRun.get(run.id) ?? [];
   const content = rows.flatMap(row => {
     if (row === process[0]) return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration} onOpenChange={setExpanded} reveal={process.some(step => step.id === hit?.item)}>
       {details.isFetching && <output>{t("loading")}</output>}
@@ -144,27 +168,25 @@ const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, inde
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
       {row === answer && row.message && <AssistantTurnFooter markdown={row.message.text} model={model} duration={duration}
         timestamp={new Date("finishedAt" in run ? run.finishedAt : run.createdAt).toLocaleString(i18n.language)}
-        branchCount={snapshot.systemMarkers?.filter(({ marker }) => marker.markerKind === "branchCreated" && marker.runId === run.id).length ?? 0}
+        branchCount={turn.branchCount}
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={"finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
         details={<RunDetails run={run} attempts={attemptGroup} />}
         onRetry={input && onRetry && "finishedAt" in run ? () => onRetry(input) : undefined} />}
     </Fragment>];
   });
-  const previous = runs[index - 1];
   const created = new Date(run.createdAt);
-  const previousTime = previous && new Date(previous.createdAt);
+  const previousTime = turn.previousTime && new Date(turn.previousTime);
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
   // Provider history can arrive after the Host confirms a steer. Match each echo only once.
   const userEchoes = messages.filter(message => message.role === "user").slice(1).map(message => message.text);
-  const confirmedSteers = snapshot.inputs?.filter(input => {
-    if (input.deliveryMode !== "steer" || input.status !== "dispatched" || input.targetRunId !== run.id) return false;
+  const confirmedSteers = turn.steers?.filter(input => {
     const echo = userEchoes.indexOf(input.prompt);
     if (echo < 0) return true;
     userEchoes.splice(echo, 1);
     return false;
   });
-  return <section key={run.id} data-run-id={run.id} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
+  return <section data-run-id={run.id} className={index ? "space-y-3 border-t border-hairline/50 pt-7" : "space-y-3"}>
     {showTime && <div className="pb-2 text-center text-xs text-muted"><time dateTime={run.createdAt}>{created.toLocaleString(i18n.language, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</time></div>}
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
@@ -178,10 +200,12 @@ const ConversationTurn = memo(function ConversationTurn({ snapshot, groups, inde
       </CollapsiblePanel>
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
-    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage runId={run.id} text={sentText} attachments={snapshot.inputs?.find(i => i.id === run.inputId)?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
     {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
     {content}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-    {"finishedAt" in run && <RunChangedFilesCard threadId={snapshot.thread.id} runId={run.id} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+    {"finishedAt" in run && <RunChangedFilesCard threadId={threadId} runId={run.id} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
   </section>;
-});
+}, (a, b) => a.current === b.current && a.stopping === b.stopping && a.providers === b.providers &&
+  a.pendingMessage === b.pendingMessage && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&
+  a.onFork === b.onFork && a.hit === b.hit && replaceEqualDeep(a.turn, b.turn) === a.turn);

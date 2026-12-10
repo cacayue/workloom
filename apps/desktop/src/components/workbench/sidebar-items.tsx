@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { SquarePen, Undo2, X } from "lucide-react";
 import type { ThreadSummary } from "@workloom/contracts";
-import type { DraftSession } from "@/features/thread/draft-store";
+import { canDiscardDraft, type DraftSession } from "@/features/thread/draft-store";
 import { cn } from "@/lib/cn";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
@@ -50,7 +50,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           "aria-[current=true]:border-draft-border-active aria-[current=true]:bg-draft-active",
         )}
       >
-        <span className={cn("flex w-full items-center gap-1.5 text-[11.5px]/4 text-secondary", !draft.pending && "pr-5")}>
+        <span className={cn("flex w-full items-center gap-1.5 text-[11.5px]/4 text-secondary", canDiscardDraft(draft) && "pr-5")}>
           <SquarePen className="size-3 shrink-0 text-amber" strokeWidth={1.8} aria-hidden="true" />
           {projectId && <ProjectBadge projectId={projectId} name={project} compact />}
           <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>
@@ -60,7 +60,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           {title}
         </span>
       </button>
-      {!draft.pending && (
+      {canDiscardDraft(draft) && (
         <Tooltip content={t("discard")} side="right">
           <Button
             size="iconSm"

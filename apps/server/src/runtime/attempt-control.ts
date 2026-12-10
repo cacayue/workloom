@@ -61,6 +61,10 @@ function requestInterrupt(state: ExecutorState, store: CancellationStore, active
 
 export async function cancelRun(state: ExecutorState, store: CancellationStore, threadId: ThreadId, runId: RunId): Promise<CancelRunResult> {
   const observed = store.read(threadId, runId);
+  if (observed.status === "queued" && !observed.attemptId && store.cancelQueued(threadId, runId, state.now())) {
+    state.options.onSettled?.();
+    return { runId, status: "cancelled" };
+  }
   const previous = cancelResult(runId, observed);
   if (previous) return previous;
   const active = observed.attemptId === null ? undefined : state.activeAttempts.get(observed.attemptId);

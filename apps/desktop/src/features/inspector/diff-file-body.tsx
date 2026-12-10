@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,10 +16,10 @@ export interface DiffFileBodyProps {
   readonly payload?: DiffPatchPayload | undefined;
   readonly viewMode: DiffViewMode;
   readonly onOpenSourceFile: (path: string) => void;
-  readonly onRetryPatch?: ((path: string) => void) | undefined;
+  readonly onRetryPatch?: ((path: string, retry?: boolean) => void) | undefined;
 }
 
-export function DiffFileBody({
+export const DiffFileBody = memo(function DiffFileBody({
   file,
   payload,
   viewMode,
@@ -26,6 +27,7 @@ export function DiffFileBody({
   onRetryPatch,
 }: DiffFileBodyProps) {
   const { t } = useTranslation("workbench");
+  const lines = useMemo(() => parseUnifiedDiff(payload?.patch ?? ""), [payload?.patch]);
   if (!payload || payload.status === "idle" || payload.status === "loading") {
     return (
       <div className="space-y-2 p-3">
@@ -44,7 +46,7 @@ export function DiffFileBody({
           {payload.errorMessage ?? t("diffFileError")}
         </span>
         {onRetryPatch && (
-          <Button size="sm" variant="outline" onClick={() => onRetryPatch(file.path)}>
+          <Button size="sm" variant="outline" onClick={() => onRetryPatch(file.path, true)}>
             <RefreshCw aria-hidden="true" className="size-3" />
             {t("diffRetry")}
           </Button>
@@ -79,7 +81,6 @@ export function DiffFileBody({
     );
   }
 
-  const lines = parseUnifiedDiff(payload.patch ?? "");
   if (lines.length === 0) {
     return (
       <div className="px-3 py-2.5 text-xs text-muted">
@@ -199,4 +200,4 @@ export function DiffFileBody({
       )}
     </div>
   );
-}
+});

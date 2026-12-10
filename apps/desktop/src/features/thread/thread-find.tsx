@@ -111,36 +111,39 @@ export function ThreadFind({ threadId, live, tail, view, onHit }: {
 }
 
 export function useFindHighlight(view: RefObject<HTMLDivElement | null>, hit: FindHit | undefined, snapshot: ThreadSnapshotWithHistory | undefined) {
+  const { runId, item: itemId, query, occurrence: wanted } = hit ?? {};
+  const threadId = snapshot?.thread.id;
   useLayoutEffect(() => {
     const el = view.current;
-    if (!el || !hit || !snapshot) return;
+    if (!el || !query || itemId === undefined || !threadId) return;
     const locate = () => {
-      const run = hit.runId ? el.querySelector('[data-run-id="' + CSS.escape(hit.runId) + '"]') : el;
-      const item = run?.querySelector<HTMLElement>('[data-find-item="' + CSS.escape(hit.item) + '"]');
+      const run = runId ? el.querySelector('[data-run-id="' + CSS.escape(runId) + '"]') : el;
+      const item = run?.querySelector<HTMLElement>('[data-find-item="' + CSS.escape(itemId) + '"]');
       if (!item) return;
       const walker = document.createTreeWalker(item.querySelector("[data-find-body]") ?? item, NodeFilter.SHOW_TEXT);
-      const needle = hit.query.toLowerCase();
+      const needle = query.toLowerCase();
       let occurrence = 0;
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const value = node.textContent?.toLowerCase() ?? "";
         for (let at = value.indexOf(needle); at >= 0; at = value.indexOf(needle, at + needle.length)) {
-          if (occurrence++ !== hit.occurrence || at + needle.length > (node.textContent?.length ?? 0)) continue;
+          if (occurrence++ !== wanted || at + needle.length > (node.textContent?.length ?? 0)) continue;
           const range = new Range();
           range.setStart(node, at); range.setEnd(node, at + needle.length);
           const rect = range.getBoundingClientRect();
           if (!rect.height) continue;
           CSS.highlights.set("thread-find", new Highlight(range));
+          observer.disconnect();
           el.scrollBy(0, rect.top - el.getBoundingClientRect().top - el.clientHeight / 3);
           return;
         }
       }
+      observer.disconnect();
       item.scrollIntoView({ block: "center" });
     };
     const observer = new MutationObserver(locate);
-    const run = hit.runId ? el.querySelector('[data-run-id="' + CSS.escape(hit.runId) + '"]') : el;
-    if (run) observer.observe(run, { subtree: true, childList: true, characterData: true });
+    observer.observe(el, { subtree: true, childList: true, characterData: true });
     locate();
     return () => { observer.disconnect(); CSS.highlights.delete("thread-find"); };
-  }, [view, hit, snapshot]);
+  }, [view, threadId, runId, itemId, query, wanted]);
 }

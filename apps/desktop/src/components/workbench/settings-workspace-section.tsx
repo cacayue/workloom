@@ -53,7 +53,7 @@ export function SettingsWorkspaceSection({
   onCopyPath,
 }: SettingsWorkspaceSectionProps) {
   const { t } = useTranslation(["settings", "workbench"]);
-  const [filterTab, setFilterTab] = useState<"active" | "archived">(() => projects.find(p=>p.project.id===selectedProjectId)?.project.status === "archived" ? "archived" : "active");
+  const [emptyTab, setFilterTab] = useState<"active" | "archived">(() => projects.find(p=>p.project.id===selectedProjectId)?.project.status === "archived" ? "archived" : "active");
   const [worktreesDirDraft, setWorktreesDirDraft] = useState(policy.worktreesDirectory);
   const [syncedDir, setSyncedDir] = useState(policy.worktreesDirectory);
   const [copyFailed,setCopyFailed] = useState(false);
@@ -66,6 +66,7 @@ export function SettingsWorkspaceSection({
 
   const activeProjects = projects.filter((item) => item.project.status === "active");
   const archivedProjects = projects.filter((item) => item.project.status === "archived");
+  const filterTab = projects.find(item => item.project.id === selectedProjectId)?.project.status ?? emptyTab;
   const visibleProjects = filterTab === "active" ? activeProjects : archivedProjects;
   const selectedAsset =
     visibleProjects.find((item) => item.project.id === selectedProjectId) ??
@@ -180,7 +181,7 @@ export function SettingsWorkspaceSection({
               role="tab"
               aria-selected={filterTab === "active"}
               variant={filterTab === "active" ? "ink" : "ghost"}
-              onClick={() => { setFilterTab("active"); if (activeProjects[0]) onSelectProject(activeProjects[0].project.id); }}
+              onClick={() => { setFilterTab("active"); onSelectProject(activeProjects[0]?.project.id ?? ""); }}
             >
               {t("workspaceActiveTab")} ({activeProjects.length})
             </Button>
@@ -189,7 +190,7 @@ export function SettingsWorkspaceSection({
               role="tab"
               aria-selected={filterTab === "archived"}
               variant={filterTab === "archived" ? "ink" : "ghost"}
-              onClick={() => { setFilterTab("archived"); if (archivedProjects[0]) onSelectProject(archivedProjects[0].project.id); }}
+              onClick={() => { setFilterTab("archived"); onSelectProject(archivedProjects[0]?.project.id ?? ""); }}
             >
               {t("workspaceArchivedTab")} ({archivedProjects.length})
             </Button>

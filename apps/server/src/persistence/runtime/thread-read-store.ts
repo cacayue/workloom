@@ -57,8 +57,12 @@ export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): T
     ?? db.select({ instanceId: bindings.instanceId }).from(bindings).where(eq(bindings.threadId, row.id))
       .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).get()?.instanceId
     ?? null;
+  return summary(row, latestProvider, readActiveRun(db, row.id));
+}
+
+function summary(row: typeof threads.$inferSelect, latestProvider: string | null, activeRun: ThreadSummary["activeRun"]): ThreadSummary {
   return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-    latestProvider, activeRun: readActiveRun(db, row.id) };
+    latestProvider, activeRun };
 }
 
 export function publishThreadState(db: WriteTxDb, threadId: string, at: string) {
@@ -69,10 +73,29 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
-    list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => db.select().from(threads)
-      .where(and(isNull(threads.archivedAt), settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
+    list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
+      const page = db.select().from(threads)
+        .where(and(isNull(threads.archivedAt), settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
         after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
-      .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all().map(row => threadSummary(db, row))),
+        .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all();
+      if (!page.length) return [];
+      const ids = page.map(row => row.id);
+      const pageIds = sql`(select value from json_each(${JSON.stringify(ids)}))`;
+      const active = new Map(db.select({ threadId: runs.threadId, runId: runs.id, status: runs.status }).from(runs)
+        .where(and(inArray(runs.threadId, pageIds), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).all()
+        .map(row => [row.threadId, { runId: row.runId, status: row.status as typeof ACTIVE_RUN_STATUSES[number] }]));
+      const latest = db.select({ threadId: runs.threadId, instanceId: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`.as("instance_id"),
+        rank: sql<number>`row_number() over (partition by ${runs.threadId} order by ${runs.createdAt} desc, ${runs.id} desc)`.as("rank") })
+        .from(runs).where(and(inArray(runs.threadId, pageIds), sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId') is not null`)).as("latest");
+      const providers = new Map(db.select({ threadId: latest.threadId, instanceId: latest.instanceId }).from(latest)
+        .where(eq(latest.rank, 1)).all().map(row => [row.threadId, row.instanceId]));
+      const missing = ids.filter(id => !providers.has(id));
+      if (missing.length) for (const row of db.select().from(bindings).where(inArray(bindings.threadId, sql`(select value from json_each(${JSON.stringify(missing)}))`))
+        .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).all()) {
+        if (!providers.has(row.threadId)) providers.set(row.threadId, row.instanceId);
+      }
+      return page.map(row => summary(row, providers.get(row.id) ?? null, active.get(row.id) ?? null));
+    }),
     snapshot: threadId => withReadTx(db.$client, () => {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();
       if (!row) return null;

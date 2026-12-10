@@ -154,7 +154,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
   readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
   /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
-  readonly finishSteer: (id: string, ok: boolean | "unknown", at: string) => void;
+  readonly finishSteer: (id: string, ok: boolean | "unknown" | "unavailable", at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
   /**
    * Idempotently unpause a `paused` queue (`resumed_queue`) or enqueue a `manual_resume` continuation (`manual_resume`).
@@ -214,6 +214,7 @@ export interface CancelTarget {
 type CancelDelivery = NonNullable<Attempt["cancellation"]>["delivery"];
 
 export interface CancellationStore {
+  readonly cancelQueued: (threadId: ThreadId, runId: RunId, at: IsoDateTime) => boolean;
   readonly read: (threadId: ThreadId, runId: RunId) => {
     readonly status: Run["status"];
     readonly attemptId: AttemptId | null;

@@ -3,14 +3,14 @@ import { appendThreadEvent } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { deriveThreadTitle, type CommandReceipt, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
-import { and, eq, max } from "drizzle-orm";
+import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
-import { commandReceipts, threadInputs, runs, threads } from "./schema.ts";
+import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
 
 function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
   const { scope, commandId, threadId, prompt } = command;
@@ -80,14 +80,15 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
       if (activeRun || tail != null) {
         const active = steerRunId && activeRun?.runId === steerRunId && thread.queueState !== "paused"
-          ? db.select().from(runs).where(eq(runs.id, steerRunId)).get() : null;
+          ? db.select().from(runs).where(and(eq(runs.id, steerRunId),
+            notExists(db.select().from(attempts).where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get() : null;
         const target = active && isDeepStrictEqual(active.firstContextJson.policy, firstContext.policy) ? active.id : undefined;
         if (command.deliveryMode === "steer" && !target) throw new RuntimeError("Runtime:SteerUnavailable");
         const inputId = randomUUID();
         const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: target ?? null, acceptedAt: at };
         db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, sourceKind: "user",
-          deliveryMode: target ? "steer" : "queue", status: "queued", targetRunId: target ?? null,
-          position: target ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
+          deliveryMode: target ? command.deliveryMode ?? "auto" : "queue", status: "queued", targetRunId: target ?? null,
+          position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
           selectionJson: command.selection, policyJson: command.policy, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();

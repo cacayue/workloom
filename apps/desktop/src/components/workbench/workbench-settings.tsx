@@ -99,15 +99,15 @@ function OpenSettings({
   const [section, setSection] = useState<SettingsSectionId>(
     ui.settingsTarget?.section ?? "general",
   );
-  const [selectedId, select] = useState(
-    ui.settingsTarget?.projectId ?? projects[0]?.id ?? "",
+  const [selectedId, setSelectedId] = useState(
+    ui.settingsTarget?.projectId,
   );
-  const id =
-    selectedId ||
-    projects.find((p) => p.status === "active")?.id ||
-    projects[0]?.id ||
-    "";
+  const id = selectedId ?? projects.find(p => p.status === "active")?.id ?? projects[0]?.id ?? "";
   const branches = useWorkspaceBranches(projects.find((p) => p.id === id));
+  function select(next: string) {
+    branches.remove.reset();
+    setSelectedId(next);
+  }
   const client = useQueryClient();
   const providers = useQuery(providersQueryOptions()).data?.providers ?? [];
   const health = useQuery(healthQueryOptions());
@@ -251,7 +251,7 @@ function OpenSettings({
           busy: !!running.length,
           slots: project.id === id ? (branches.slots.data ?? []) : [],
           busySlots: new Set(running.flatMap((r) => r.worktreeId ?? [])),
-          dirtySlots: new Set(
+          ...(project.id === id && { dirtySlots: new Set(
             branches.slots.data?.filter((sl) => sl.dirty).map((sl) => sl.id),
           ),
           projectGit: branches.overview.data,
@@ -261,7 +261,7 @@ function OpenSettings({
               (branches.remove.data?.branchPreservedReason === "unmerged"
                 ? t("workspaceKeptBranch")
                 : "")),
-          actionError: message?.message,
+          actionError: message?.message }),
         };
       })}
       system={{

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -51,19 +51,27 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
   const scope = createAgentScope(realpathSync(stateDir));
   const stale = new Map<string, RecordFile>();
   let hasOtherLiveOwner = false;
-  for (const file of readdirSync(dir)) {
+  const files = readdirSync(dir);
+  for (const file of files) {
     const other = join(dir, file);
     if (!file.endsWith(".json") || other === path) continue;
     try {
       const record: RecordFile = JSON.parse(readFileSync(other, "utf8"));
+      if (!record?.owner || !Number.isSafeInteger(record.owner.pid) || record.owner.pid <= 1)
+        throw new SyntaxError("Provider 进程记录缺少有效的 Host PID");
       if (state(record.owner) !== "gone") hasOtherLiveOwner = true;
       else stale.set(other, record);
-    } catch (error) { hasOtherLiveOwner = true; console.warn(other, error); }
+    } catch (error) {
+      console.warn(other, error);
+      if (error instanceof SyntaxError) renameSync(other, other + ".corrupt");
+      else hasOtherLiveOwner = true;
+    }
   }
   if (hasOtherLiveOwner) {
     unlinkSync(path);
     throw new Error("无法独占 Host 状态目录，未清理进程或恢复运行记录: " + stateDir);
   }
+  for (const file of files) if (file.endsWith(".ready") || file.endsWith(".tmp")) rmSync(join(dir, file), { force: true });
   const blockedWorkspaces = new Set<string | undefined>();
   scope.stop();
   for (const [file, record] of stale) {
@@ -93,7 +101,7 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     ], wrapped.options) : wrapped;
     let afterProcessRelease = Effect.void;
     // Registered before spawn so the spawner releases the child first (LIFO).
-    yield* Effect.addFinalizer(() => afterProcessRelease);
+    yield* Effect.addFinalizer(() => afterProcessRelease.pipe(Effect.ensuring(Effect.sync(() => { if (gate) rmSync(gate, { force: true }); }))));
     const handle = yield* base.spawn(launch);
     const child = { ...identify(handle.pid), ...(command._tag === "StandardCommand" && command.options.cwd && { cwd: command.options.cwd }), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
     own.children.push(child);

@@ -2,7 +2,8 @@ type Blocks = { source: string; blocks: readonly string[]; sealedEnd: number; wh
 
 // Link definitions and footnotes can change paragraphs that precede them.
 const documentSyntax = /^ {0,3}(?:\[[^\]\n]+\]:|<[A-Za-z!?/])|\[\^|\r/m;
-export function splitMarkdown(source: string, previous?: Blocks): Blocks {
+function splitMarkdown(source: string, previous?: Blocks): Blocks {
+  source = source.replaceAll("\r\n", "\n");
   const append = previous && source.startsWith(previous.source);
   const start = append ? previous.sealedEnd : 0;
   const tail = source.slice(start);
@@ -32,4 +33,9 @@ export function splitMarkdown(source: string, previous?: Blocks): Blocks {
   }
   blocks.push(tail.slice(block));
   return { source, blocks, sealedEnd: start + block, whole: false };
+}
+
+export function createMarkdownSplitter() {
+  let previous: Blocks | undefined;
+  return (source: string) => (previous = splitMarkdown(source, previous));
 }

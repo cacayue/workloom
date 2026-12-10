@@ -1,5 +1,6 @@
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
-import { gitDiffSummary, gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
+import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
+import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement } from "@orpc/server";
 import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";

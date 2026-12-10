@@ -50,7 +50,7 @@ export interface DiffTabViewProps {
   readonly onChangeScope: (scope: DiffScope) => void;
   readonly onChangeViewMode: (mode: DiffViewMode) => void;
   readonly onRefresh: () => void;
-  readonly onRequestPatch?: ((path: string) => void) | undefined;
+  readonly onRequestPatch?: ((path: string, retry?: boolean) => void) | undefined;
   readonly onOpenSourceFile: (path: string) => void;
   readonly onCopyPath?: ((path: string) => void) | undefined;
 }

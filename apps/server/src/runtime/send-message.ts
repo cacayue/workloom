@@ -52,7 +52,13 @@ export function createSendMessageUseCase(deps: {
     if (concurrent) return concurrent;
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
-    if (result.steerRunId) await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments);
+    if (result.steerRunId) {
+      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
+      catch (error) {
+        if ((command.deliveryMode ?? "auto") !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
+        return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
+      }
+    }
     return { kind: "accepted", receipt: result.receipt };
   };
 }

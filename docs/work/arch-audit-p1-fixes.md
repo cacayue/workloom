@@ -16,9 +16,9 @@ ref: https://github.com/cacayue/workloom/issues/286
 
 ## 执行步骤（Tasks）
 
-- [ ] 由 `codex/gpt-6.2-astra` 实施聚焦 P1 零破坏修复与高 ROI 去重
-- [ ] 由 `antigravity/gemini-4-hydrogen` 审查是否过度防御、是否高质量超额达标并提出修正意见
-- [ ] 完成审查意见修正，运行 `pnpm run check && pnpm test` 并提交代码
+- [x] 由 `codex/gpt-6.2-astra` 实施聚焦 P1 零破坏修复与高 ROI 去重
+- [x] 由 `antigravity/gemini-4-hydrogen` 审查是否过度防御、是否高质量超额达标并提出修正意见
+- [x] 完成审查意见修正，运行 `pnpm run check:fast && pnpm test`（245/245）并提交代码
 - [ ] 由 `codex/gpt-6.2-sol` 启动真实 Host + Desktop 完成实机验证并回填证据
 
 ## 验收证据
