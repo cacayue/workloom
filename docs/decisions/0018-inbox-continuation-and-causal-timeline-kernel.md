@@ -8,7 +8,7 @@
 - [ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)：借 M1.4 清理旧测试 DB 的窗口期做 Baseline Schema 重建，彻底移除 `attempts.released_at` / `released_by` 历史兼容列；
 - [ADR 0017](0017-optional-restart-continuation.md)：将 `runs.restart_continuation_of_run_id` 升格并迁入输入驱动的 `thread_inputs` 统一续跑原语（覆盖 `restart_auto` 与 `manual_resume`），保留默认关闭与 5 分钟 3 次熔断底线。
 
-后续研发工作台可选步骤编排器对本内核（`thread_inputs`、`runs` 与单调 `thread_events.seq`）的复用边界、父取消不可逆终态裁决与 `subagent_wake` 扩展经 [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 增补。
+后续极薄多 Agent 协作编排底座对本内核（`thread_inputs`、`runs` 与单调 `thread_events.seq`）的复用边界、运行中 `Live Steer`、父取消不可逆终态裁决与 `subagent_wake` 短指针唤醒扩展经 [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 增补。
 
 ## 决定与范围
 

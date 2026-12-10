@@ -1,7 +1,7 @@
 ---
 type: roadmap
 milestone: M1.5
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # Workloom 全局路线图（领域 × 体验里程碑）
@@ -19,7 +19,7 @@ updated_at: 2026-12-09
 | [M1.3 · 对话核心硬化与实时交互闭环](docs/architecture/README.md#分阶段交付路线图m1m4) | Shipped | 8 / 10 | 0 | 在项目间切换对话，实时查看回复、审批请求和工具执行结果；支持无锁自动重启恢复与进程清场、工作台简中/英语双语切换、延迟持久化草稿与线程收尾 | 输入升级、附件与运行中补充指令单列 M1.4，不扩容拖慢 M1.3 收口；插件装配留 M3；插件配置面板、多人实时协作与画布 |
 | [M1.4 · 对话底座重构与完整交互闭环](docs/decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | Shipped | 8 / 8 | 0 | 清理测试 DB 重建对话底座（输入信箱与执行权解耦、统一续跑原语、完整因果时间线、单通道增量流），交付 6 态主按钮（含 ▶ 一键续跑与 500ms 防误触）、运行中 Queue/Steer、Tiptap 富输入与两阶段附件图片渲染、乐观上屏与滚动位置恢复、长回复体验（复制与折叠、正文文件芯片、本轮工具报告的逐文件增删折叠卡、轮次进度轨、离底未读与按线程恢复阅读位置；并在不改变正文安全边界下分片交付代码高亮、Mermaid 围栏图与惰性静态 HTML 围栏预览）、项目常驻与折叠持久化、侧边栏悬停卡/预取/撤回条/右键菜单及全局三层微动效（含尺寸平滑与切主题防闪烁），为后续多 Agent 打牢基础 | 不做多 Agent 编排器、Subagent 与 Workflow（本轮底座预留插槽，留 M1.6）；不做 Pi 驱动与跨实例上下文交接实装（留 M1.5，本轮仅预留时间线交接节点）；不做 Checkpoint、Turn Diff、对话/文件回滚、Fork 分支与 Merge Back（留后续独立专题）；本轮更改摘要不是 Git 净差、回滚入口或终态 EvidenceRef，不为摘要扫描工作区或持久化第二份会话正文；不执行消息正文 HTML/脚本，静态 HTML 围栏预览仅限 sandbox="" 零脚本隔离、禁网络、禁 Host 桥；不在消息流实现知识文档编辑与规则回滚（M2.x）、插件业务验收（M3.1）或可交互批注画布（M4.1）；不做 KaTeX 数学公式、音视频/PDF/Office/Notebook 富文档预览与 PlantUML/JSON 数据图表（已登记 TODOS.md / TBD 延后）；不做限流自动定时恢复、Token 压缩开关、Plan 产物卡、暂缓（Snooze）定时唤醒、多条 Stash 与语音输入；不做侧栏 @dnd-kit 拖拽排序/拖放接入、会话内 ⌘F 查找与划词引用浮条（留后续桌面体验专题） |
 | [M1.5 · 对话流与工作区管理、设置重构及 Pi 多驱动内核](docs/architecture/README.md#分阶段交付路线图m1m4) | Current (Now) | 1 / 6 | 4 | 前期补齐对话流分界重构、左侧渐进目录、40 万字分页与真实对话分支，落地项目/主目录分支切换、占用感知与隔离 Worktree 全链路管理，并完成设置页面重构与工作台偏好持久化；随后在同一线程同 checkout 内往返使用 Codex 与 Pi 完成任务，两种驱动终态均产出可核验 EvidenceRef，并在工作台查看终端与文件结果 | 图形化推送、开 PR、本地一键合并与冲突解决面板留二期；插件装配留 M3 |
-| [M1.6 · 可选父子 Agent 步骤编排器与三域聚焦卡闭环](docs/architecture/09-orchestrator.md) | Forward Looking | 0 / 3 | 3 | 在 M1.4 单车道内核与 M1.5 终态证据之上，提供显式启用的同功能纯串行多步编排器：SQLite 单一编排真源（无 plan.md 每步回写）、verifying 最多 2 次自动回炉与第 3 次保现场挂起、三道执行期看门狗、父取消不可逆级联与 ask/approve/gate 三域正交聚焦卡 | 不引入同功能 Wave 并行、targetPaths 静态白名单与共享目录并发文件锁；不宣称完成知识渐进披露（留 M2 接入知识索引与 Host MCP）；项目级插件装配、待办聚合与业务验收留 M3.1；多人协作留 M5 |
+| [M1.6 · 极薄多 Agent 协作编排底座与玻璃盒控制面](docs/architecture/09-orchestrator.md) | Forward Looking | 0 / 3 | 3 | 在 M1.4 单车道内核与 M1.5 终态证据之上，提供遵循 Unix 机制/策略分离、工作台无关、由人掌舵的极薄多 Agent 协作底座：单循环优先 + 可选预设别名去白名单、正交进程与极简信箱原语（agent_spawn/kill/ps、msg_send/read）、活跃并发槽位与可配 max_depth、纯文本/文件跨模型交接、两步强制权限与诚实错误码、共享写租约与端口/数据/无痕浏览器沙盒、确定性 SIGCHLD 状态上报与纯观测告警/Meter、诚实 Live Steer、条件更新级联取消与 ask/gate 聚焦卡；首期打通 Codex 编码到另一已注册驱动只读 Review 闭环 | 不建静态 DAG/Playbook 流程引擎、不写死固定超时/轮次看门狗、不引入平行 .ndjson 文件总线；不宣称完成知识渐进披露（留 M2 接入知识索引与 Host MCP）；跨工作台插件装配、待办聚合与业务验收留 M3.1；多人协作留 M5 |
 | [M2.1 · 领域知识库与在线召回底座](docs/architecture/07-knowledge-memory.md#索引双链与按需检索) | Forward Looking | 0 / 2 | 1 | 点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 knowledge-index.db（FTS5 中文全文、显式术语别名锚点、反链与文件监听刷新）与 0 Token 最小载荷召回，建立 20–30 题真实检索基线 | 人类决定持久化、在线 Lint、对账与回滚留 M2.2；画像与图谱留 M2.3；可控离线整理（Dream）留 M2.4；不做知识文档富文本往返 |
 | [M2.2 · 在线记忆维护、对账与安全回滚](docs/architecture/07-knowledge-memory.md#先筛选上下文再调用-agent) | Forward Looking | 0 / 2 | 2 | 普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原生原话，并在普通 Thread 与知识库复用规则 Diff 与安全 Git 原生回滚 | 画像与图谱偏差视图留 M2.3；可控离线整理（Dream）留 M2.4；不引入文档保存审批状态机 |
 | [M2.3 · 项目画像与代码图谱感知](docs/architecture/06-code-intelligence.md#接入验收) | Forward Looking | 0 / 3 | 2 | 查看带来源的项目画像与一键绑定，从 Graphify 关系定位源码并查看预期规则 vs 当前实现偏差 | 不引入向量检索；实时协作与插件装配留待 M3 |
@@ -43,11 +43,11 @@ updated_at: 2026-12-09
 
 ### Forward Looking
 
-#### M1.6 · 可选父子 Agent 步骤编排器与三域聚焦卡闭环
+#### M1.6 · 极薄多 Agent 协作编排底座与玻璃盒控制面
 
-- **[功能] 显式发起、验证并串行交付** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 普通对话不进队列；显式发起后按单 Worktree 互斥（maxConcurrency = 1）串行推进，每步经 verifying 通过才写 SQLite 回执与 git diff 摘要并自动接棒；父取消保留已完成产物，迟到回执强制降级 disposed 不复活步骤，子代理工具白名单默认剥离递归派生能力；附最小步骤抽屉。
-- **[功能] 失败收敛、执行期看门狗与人工接管** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — verifying 前 2 次失败自动回炉，第 3 次保现场挂起；60s 空闲、非只读工具循环 >= 4 次与 25 Turns 上限均触发挂起；支持抽屉热编辑 queued 步骤及人工手改后携 diff 恢复或跳过推理直跑校验，锁内 worktree_fingerprint 或序号失配返回 409 重签。
-- **[功能] 业务问答与单笔高危审批（ask / approve）** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 业务疑问由父代理优先自解，无法自解发 ask 聚焦卡（零工具放行效力）；工作区外写盘、破坏性 Git/DB 与高危外部副作用执行前拦截发 approve 卡，仅本人对绑定请求一次批准有效、禁 Agent 代答且断线不重放；父取消撤卡，gate 不得替代高危审批。
+- **[功能] Unix 正交进程/信箱原语、单账本游标与条件更新取消** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 普通对话零挂载，显式启用协作后暴露正交本地 MCP 原语（agent_spawn/kill/ps 与 msg_send/read），Role/Crew 降级为可选预设别名去白名单，活跃并发槽位原子预留且支持可配 max_depth（默认 1）；host-state.db 极简信封与纯文本/文件跨模型介质，wake=false 不唤醒、抑制自触发、分页 ack 与 idle 原子复查防跨页沉睡，根主线程默认持有交付责任；根与子共用单写租约，父取消经单库条件更新生效、锁外回收进程树并保留已完成产物、迟到回执降级 disposed 不复活；附产物优先工作面与右侧协作抽屉。
+- **[功能] 确定性 SIGCHLD 信号、物理沙盒、纯观测 Meter 与诚实 Live Steer** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 废弃 60s/25-Turn 硬看门狗、人工总调用次数额度与固定轮数路由劫持；借鉴 T3/Unix SIGCHLD 即时上报子成员 completed/failed/interrupted/cancelled/blocked 确定性状态（问题解决自动撤回过时唤醒），停滞空转仅发纯观测告警不暗改路由；单成员草稿暂缓明确提示积压数及恢复入口；Meter 回归纯观测读数且不注入稳定提示前缀；只读浏览器 QA 直接绑定空闲临时端口、注入独立临时数据源与无痕浏览器并在清理前移出交付证据；抽屉分开表达可接手与可插话（诚实反馈 SteerUnavailable）并支持动态增删成员。
+- **[功能] 主对话权限透传与清爽聚焦卡（ask / gate）** · 研发流程与视觉验收 · Forward Looking · 🟠 待拆票 — 子成员有效权限不超过父权限、预设/角色权限与本次委派范围，分两步由 Host 算范围再映射 Provider 可强制执行的模式与工具；能力不齐直返明确错误码（driver_not_registered / mcp_unavailable / scope_not_enforceable / artifact_unreadable），写任务改派只读时不冒充写完成；已授权范围内透传不重复弹窗且不建危险命令黑名单，知识物理删除沿用显式确认；首期打通 Codex 编码到另一已注册驱动只读 Review 真实跨驱动闭环；聚焦卡收敛为单次消费的 ask 与 gate（带指纹与目标线程 seq 409 防冲突），受限模式沿用单笔原生 approve。
 
 #### M2.1 · 领域知识库与在线召回底座
 

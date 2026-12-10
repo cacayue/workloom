@@ -111,3 +111,20 @@ if (existsSync(adrReadme)) {
     }
   }
 }
+
+// Narrow anti-regression guard on active architecture specs only (excludes historical ADRs and docs/refs/).
+const retiredOrchestratorPatterns: readonly [RegExp, string][] = [
+  [/\bsubmit_serial_steps\b/, '已废弃的串行步骤提交工具 submit_serial_steps（已由 09-orchestrator 正交进程/信箱原语替代）'],
+  [/全部[^\n]{0,12}verifying[^\n]{0,12}唤醒|全部步骤\s*completed[^\n]{0,12}唤醒/, '已废弃的“全部 verifying/completed 后唤醒父代理”旧步骤编排契约'],
+  [/(?:超\s*2\s*次失败|失败超\s*2\s*次|第\s*3\s*次失败)[^\n]{0,24}gate/, '已废弃的“verifying 失败超 2 次弹 gate”旧契约（gate 现专指人工手改交接）'],
+  [/三道执行期看门狗/, '已废弃的“三道执行期看门狗”旧契约（已改为物理并发槽位、可配 max_depth 与确定性 SIGCHLD 信号）'],
+]
+for (const archFile of globSync('docs/architecture/*.md').sort()) {
+  if (!existsSync(archFile)) continue
+  const text = read(archFile)
+  for (const [pattern, reason] of retiredOrchestratorPatterns) {
+    if (pattern.test(text)) {
+      fail(archFile, 'DOC-STALE-ARCH', `现行架构正文残留旧编排契约：${reason}`, 'truth-sync-and-adr-hygiene')
+    }
+  }
+}

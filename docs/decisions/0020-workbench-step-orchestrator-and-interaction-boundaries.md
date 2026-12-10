@@ -1,63 +1,68 @@
-# ADR 0020：研发工作台可选步骤编排器、SQLite 单一真源与三域交互授权边界
+# ADR 0020：Unix 机制/策略分离的多 Agent 协作微内核、正交原语、SQLite 单账本与确定性信号边界
 
-日期：2026-12-03。
-状态：已接受的目标架构（尚未实现，随 M1.6 可选父子 Agent 步骤编排器分阶段落地）。
+日期：2026-12-03（初版）；2026-12-10（未实现期架构重构，保留决策编号与历史溯源）。  
+状态：已接受的目标架构（尚未实现，随 M1.6 极薄多 Agent 协作底座分阶段落地）。
 
-本决定增补（amends）[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md) 与 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)，并严格对齐 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)（oRPC + Zod 线协议）、[ADR 0012](0012-desktop-verification-without-test-suite.md) 与 [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)（Desktop 4A 无断言闭环）。不推翻单协调中心 Host、单车道执行内核与可选研发流程边界，在其之上确立 **研发工作台可选步骤编排器** 的四项长期架构边界：**SQLite 单一编排真源（取消 `plan.md` 每步回写）、同功能纯串行自动接棒与不可逆终态竞态裁决、三域正交聚焦卡授权边界、以及执行期看门狗与工具裁剪护栏**。
+本决定增补（amends）[ADR 0004](0004-optional-plugin-composition.md)、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md) 与 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)，并严格对齐 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)（oRPC + Zod）、[ADR 0012](0012-desktop-verification-without-test-suite.md) / [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)（Desktop 4A）与 [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)（Host 本地 MCP Server）。
+
+> **2026-12-10 重构说明**：本决定初版（2026-12-03）曾为研发工作台设计带固定步骤状态机、2 次 `verifying` 回炉、三道执行期硬看门狗与三类强制高危拦截的专用编排器。结合外部文献与源码复盘（见 [2026-12-09 预研专题](../refs/2026-12-09-multi-agent-orchestration-principles/README.md)），在实现前按 **Unix 机制与策略分离（Mechanism, not Policy）** 完成瘦身与泛化：**放弃静态流程引擎、硬看门狗、角色/路径白名单与人工总额度，重塑为工作台无关的 4 组正交原语微内核**。当前完整协议、原语契约与 UI 交互边界由唯一架构正文 [09 多 Agent 协作编排底座](../architecture/09-orchestrator.md) 维护，本 ADR 仅记录长期架构边界、备选取舍与重议条件，不重复复述实现参数。
+
+---
 
 ## 背景
 
-现有 [02 运行核心与可选研发流程](../architecture/02-runtime-and-providers.md) 与 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 已完成单线程输入信箱、单车道 Run、因果时间线与必要检查门禁的底层设计，但多步骤功能交付仍停留在“人类在阶段边界手工推进”：
+[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 已落地单车道运行内核。在需要多模型协同（独立代码复核、运行态浏览器巡检、跨工作台接力）时，初版设计暴露出四项问题：
 
-1. **缺少自动步进控制面**：3～5 个关联模块的连续实现、确定性 `verifying` 失败回炉、执行期防失控看门狗与父子取消级联尚无正式架构定义。
-2. **双写对账与并发冲突风险**：早期预研讨论曾提出“每步结束后由编排器反向回写 `plan.md`”以及“同功能内按 `targetPaths` 静态白名单 Wave 并行”。对照 `T3 Code` 与 `Codeg` 源码实践后确认：前者会在 SQLite 与磁盘 Markdown 之间引入非原子双写崩溃窗口与人工编辑覆写风险；后者会因事前无法穷尽受影响文件导致频繁越界卡死或合并冲突。
-3. **模糊“继续”按钮的越权与重放风险**：若业务问答、高危命令/文件审批、人工手改代码后继续校验共用同一张通用聚焦卡，极易出现 Agent 代答越权、断线重启后自动重放高危动作或旧卡片放行人工修改后新代码的安全漏洞。
+1. **流程引擎与硬看门狗对前沿模型构成束缚**：写死的步骤流转、固定 60s 超时或 25 Turns 上限易切碎长任务并推高成本，且难以适应开放式软件工程。
+2. **绑定研发工作台，难以被 UI/UX 与项目管理工作台复用**（[ADR 0004](0004-optional-plugin-composition.md)）。
+3. **主对话已放开权限时另设强制拦截易卡死流程**，但完全无边界又会引发嵌套派生爆炸、互 `@` 死循环、子成员私下互踢不收敛或连续失败空转。
+4. **同工作区协作除代码写冲突外，还存在本地端口、临时数据目录与浏览器会话争用**，必须由 Host 提供物理沙盒。
 
-## 决定与范围
+---
 
-### 1. 复用单车道内核，确立 SQLite 单一编排真源（取消 `plan.md` 每步回写）
+## 核心架构边界（决定）
 
-- 编排器作为研发工作台显式启用的 **Host 控制面**（遵循 `INV-02`，不绑架普通对话），运行事实与步骤表（`steps`、`outbox_effects`、`interactions` 等）归口 `host-state.db` 主库（不进入可重建的 `knowledge-index.db`），跨进程快照与命令统一以 `packages/contracts` 的 **oRPC + Zod** 表达。
-- **取消编排器对 `plan.md` 的每步自动回写**：调度状态、步骤顺序、交接回执（`<= 200` 字摘要 + `git diff --stat` + `artifact_ref`）全部以 `host-state.db` 为唯一真相源；代码现状以 Git 工作区与三段式 SHA-256 指纹 `worktree_fingerprint`（`HEAD` + `git diff HEAD --binary` + 未跟踪非忽略文件）为唯一真相源。
-- 副作用（启动执行、抓取快照、唤醒父线程）通过与状态提交同事务的持久化 Outbox 按线程车道 FIFO 消费，重启后仅重放显式标为 `replay_safe` 的幂等项。
+1. **Unix 机制/策略分离：去角色白名单，提供正交进程原语与可选预设别名**
+   - Host 不建设静态 `Playbook` DAG、固定步骤状态机或角色白名单；普通单人对话遵循 `INV-02` 零挂载，须由用户或工作台显式启用协作后再暴露工具。
+   - 产品选择未定时先呈现最小可判断产物（如同构 Story、截图或入口原型）请人拍板；已有标准明确时，以单循环为默认基线，模型与用户通过正交进程原语（`agent_spawn / agent_kill / agent_ps`）直接指定模型、读写权限、沙盒与指令，各工作台按 [ADR 0004](0004-optional-plugin-composition.md) 注册的 `Role / Crew` 仅作为省打字的**可选快捷预设（Shell Alias）**；能力不齐时直接返回明确前置错误码（`driver_not_registered / mcp_unavailable / scope_not_enforceable / artifact_unreadable`），详述见 [09 协作底座 · 核心机制设计](../architecture/09-orchestrator.md#核心机制设计)。
+2. **SQLite 单账本极简信箱、跨模型文本/文件通用介质与唯一交付责任**
+   - 取消 `plan.md` 回写，也不建平行 `.ndjson` 文件总线；协作会话、成员、只追加消息表、游标与聚焦卡统一落 `host-state.db`（`INV-03`），复用 `ADR 0018` `thread_inputs` 投递短唤醒指针。
+   - `msg_send / msg_read` 采用极简信封（`to / body / wake / refs / reply_to`），不把四格交接做成普通短消息的协议级必填校验；跨厂商接力一律以**纯文本 + 工作区文件路径**为通用介质，原生 `attempt` 指针不可作为跨厂商唯一依据。严格区分 `wake = false`（仅入账）与定向待办/匹配原待办的 `reply_to`（合并唤醒）、抑制自触发、分页 `ack_cursor` 推进游标与回 `idle` 原子复查防跨页沉睡。
+   - **发起任务的主线程默认持有交付责任**；`msg_send` 委派工作或直连协作但不转移最终交付责任，具体流程见 [09 协作生命周期与消息游标流转](../architecture/09-orchestrator.md#协作生命周期与消息游标流转)。
+3. **两步强制权限边界、物理资源护栏（去总额度、去暗改路由）与确定性 `SIGCHLD` 信号**
+   - 子成员有效权限不超过 **父权限 ∩ 预设/角色权限 ∩ 本次委派范围**，由 Host 先算范围再映射目标 Provider 确实能强制执行的模式与工具（不可强制即返回 `scope_not_enforceable`，不借 `cwd` 或提示词假装隔离；写任务改派只读分析不冒充写完成）；已授权范围内透传不重复弹窗，不另建危险命令黑名单；知识文件物理删除继续遵守 [07-knowledge-memory.md](../architecture/07-knowledge-memory.md) 的显式确认规则。
+   - 废弃固定 60s/25-Turn 硬看门狗、人工“总调用次数额度”及“按固定轮数劫持消息路由”；内核仅保留物理护机机制——**活跃并发槽位原子预留**与**可配置嵌套深度 `max_depth`（首版默认 `1`，改配置不改协议）**。
+   - 借鉴 T3 / Unix `SIGCHLD`：子成员发生确定性物理状态迁移（`completed / failed / interrupted / cancelled / blocked`）时立即向 UI 与父线程上报（问题被答完自动撤回过时唤醒）；停滞空转仅发纯观测告警不暗改路由；单成员草稿暂缓显式标出积压数及恢复入口；`Meter` 回归面向用户的纯观测读数，不注入稳定系统提示词前缀（遵守 [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)）。
+4. **共享写租约、沙盒隔离、诚实 `Live Steer`、条件更新取消与务实跨驱动闭环**
+   - 跨功能使用独立 Git Worktree，同 Worktree 内**根主线程、写权限子成员与 Host 写工具共用单写租约**，只读成员校验 `worktree_fingerprint`（严证场景用冻结副本）；运行态只读巡检由被测服务直接绑定空闲临时端口、显式注入独立临时数据源与无痕浏览器沙盒，清理前先持久化交付证据（遵循 [ADR 0012](0012-desktop-verification-without-test-suite.md) 仅产 `EvidenceRef`）。
+   - 抽屉内分开表达“可接手下一轮”与“此刻可插话”，诚实反馈 `Live Steer`（区分已受理与 `Runtime:SteerUnavailable`）；聚焦卡收敛为单次消费的 `ask` / `gate`（受限模式沿用单笔原生 `approve`）；父取消以 `host-state.db` 单库条件更新为唯一生效点，提交释放锁后再回收进程树与沙盒，迟到回执降级 `disposed`。M1.6 首期优先打通 **Codex 编码 → 另一已注册驱动只读 Review** 真实跨驱动闭环。详述见 [09 核心机制设计](../architecture/09-orchestrator.md#核心机制设计)。
 
-### 2. 同功能纯串行自动接棒、Step/Run 绑定与不可逆终态裁决
-
-- **隔离与并发**：跨功能/顶层主线程用独立 Git Worktree 并行；同功能 Worktree 内由控制面强制 `maxConcurrency = 1` 纯串行自动接棒，废弃 `targetPaths` 静态白名单与共享目录并发文件锁；步骤契约预留 `isolation?: "shared" | "worktree"`（默认 `"shared"`）供高污染步骤按需升级。
-- **绑定模型**：每个 Step（含递增 `attempt`）通过 `thread_inputs` 绑定到底层单车道 `Run` / 子线程，记录 `(bound_thread_id, bound_run_id, attempt, cancelled_at, cancelled_run_id)`，派发与唤醒均带 `(step_id, attempt)` 幂等键。复用 `ADR 0018` 单调 `thread_events.seq` 账本，按需增补 `stepUpdated` / `subagentUpdated` 低频因果事件及 `subagent_wake` 续跑输入类型。
-- **父取消绝对优先与终态不可逆**：父取消或重规划严格按 `parentThreadLock → childThreadLock` 顺序原子写入取消锚点，撤回全部待决卡片并保留已 `completed` 产物。迟到的子任务成功回执到达时强制降级结算为 `interrupted / disposed`，仅记审计，**绝不自动复活已取消/终态步骤**（不采用自动 `revive_step`），并由 `thread_inputs` 出队二次校验作废残留唤醒。
-
-### 3. 三域正交聚焦卡授权边界（`ask` / `approve` / `gate`）
-
-严禁单一“继续”按钮统包不同性质的授权，强制拆分为三类独立域与服务端护栏：
-
-1. **业务提问域（`ask` / `user_input`）**：仅提交结构化文本或选项答案，**零动作放行效力**，不改变 `RuntimeMode`，不豁免后续工具权限检查；父代理优先自解，解不了直接发卡（不派生 15 秒只读检索子代理，取消 `preparing_question` 中间态）。
-2. **高危动作审批域（`approve`）**：仅绑定 `(request_id, provider_session_id, run_id, attempt)` 的单笔原生阻塞请求，**物理禁止 Agent/MCP 代答**，服务端单次原子消费；进程重启或会话断开后立即标为 `not_resumable / cancelled`，**绝不自动重试高危动作**。
-3. **人工接管与继续门禁域（`gate`）**：用于挂起后人工手改代码选择“注入 diff 恢复推理”或“跳过推理直接 `verifying`”。提交必须携带 `(expected_worktree_fingerprint, step_seq, expected_thread_seq)`，服务端锁内重算指纹失配即返回 `409 Conflict` 刷新重签；“直接校验”只运行已授权检查，不顺带重试此前被拦截的高危操作。
-
-### 4. 执行期看门狗、工具裁剪与验证边界对齐
-
-- **`verifying` 限次回炉**：确定性门禁失败最多自动回炉 2 次，第 3 次保留代码与报错现场切入 `awaiting_user`（计数独立于 [ADR 0017](0017-optional-restart-continuation.md) 的 Host 重启崩溃熔断）。
-- **三道执行期看门狗**：60s 空闲超时重连 1 次后熔断、非只读工具调用签名连续重复 `>= 4` 次中断、单步上限 25 Turns；触发后保留现场转 `awaiting_user`。
-- **角色工具裁剪与权限收窄**：子代理在工具执行器层按角色白名单裁剪并**默认剥离递归派生子代理的工具**；权限继承父权限且只缩不扩，工作区外写盘、破坏性 Git/DB、高危外部副作用执行前硬拦截。
-- **验证对齐**：Desktop 抽屉与聚焦卡走 [ADR 0012](0012-desktop-verification-without-test-suite.md) / [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md) 的 4A 闭环，**不引入 `ariaSnapshot` 自动断言套件**；后端编排状态机与 SQLite 恢复逻辑按授权保留精简确定性 Vitest 套件。
+---
 
 ## 备选方案与取舍
 
-1. **备选 A：每步结束由编排器反向回写 `plan.md` 作为交接真源**
-   - 放弃原因：引入 SQLite 与磁盘文件双写窗口、崩溃对账复杂度与人工编辑冲突；改为 SQLite 单一交接真源后整套状态机更薄且无双写漂移。
-2. **备选 B：同功能内按 `targetPaths` 白名单进行 Wave 并行**
-   - 放弃原因：真实开发常需修改范围外公共文件，静态白名单易卡死且并发锁/嵌套 Worktree 合并成本高于 3～5 模块并行收益；改为跨功能 Worktree 并行 + 同功能纯串行接棒。
-3. **备选 C：引入 15 秒只读检索子代理（`preparing_question`）与自动 `revive_step`**
-   - 放弃原因：检索子代理增加中间态与超时降级复杂度；自动 `revive_step` 在异步父取消场景下存在迟到回执误复活风险，均予以剔除。
+1. **备选 A：保留初版“固定串行步骤机 + 2 次回炉 + 三道硬看门狗 + 强制三类红线拦截”**
+   - 放弃原因：将模型短期局限固化为 Host 状态机负债；固定超时/轮次易切碎长任务；在已授权会话中重复弹窗易卡死闭环；且无法跨工作台复用。
+2. **备选 B：引入声明式 DAG `Playbook` 流程引擎**
+   - 放弃原因：静态连线与固定回退次数本质仍是代码版流程上锁（Coze/Dify 范式），在开放式研发任务中僵化且随模型进化贬值。
+3. **备选 C：采用本地 `.ndjson` 文件总线 + 原生 PTY 终端注入，或引入“固定总额度 / 按固定轮数暗改路由”**
+   - 放弃原因：平行文件总线会与 `host-state.db` 产生双写对账，PTY 输入框启发式检测脆弱；人工总调用次数额度或固定轮数强行劫持路由，会把正常多阶段/逐缺陷修复误判为死循环，不如由内核守住“物理并发槽位 + 确定性 `SIGCHLD` 异常上报 + 纯观测告警”并把决策权留给用户与主线程。
+
+---
 
 ## 代价与重议条件
 
-- **代价**：同功能内多模块放弃共享目录并行提速；取消每步写回 `plan.md` 后，用户查看实时步骤进度依赖右侧步骤抽屉（或显式导出摘要）。
-- **重议条件**：当单个功能拆分超过 8 个以上高度解耦模块且同功能串行耗时成为明确瓶颈时，再评估按需多临时 Worktree 并行与自动合入裁决；当跨主线程多 Agent 协同成为 M5 核心需求时，再在此内核上扩展跨线程编排。
+- **代价**：放弃固定步骤状态机与内核级路由劫持后，协作收敛更依赖模型能力、用户态 Skill 约定、确定性状态信号与人的 `Live Steer` 轻干预；首版默认 `max_depth = 1` 暂不开启多层嵌套派生，以换取扁平可观测性与更低排障成本。
+- **重议条件**：
+  1. **多代理拆分收益评测门禁**：按普通修复、跨模块变更、需独立证据的 UI 巡检三类场景，在同一候选、模型能力、工具权限与预算下对比“单循环 + 按需 Skill”与“仅增加一个角色”的成功率、独有有效发现、端到端耗时与总 Token；**若单循环已能稳定胜任且无独立权限隔离刚需，应将对应默认推荐角色折回单循环**。
+  2. **确定性高频批处理**：若出现边界完全固定且每日高频重复的确定性流水线，作为外围脚本/定时任务实现，不回流污染协作微内核。
+  3. **企业级不可信多租户**：若未来确需独立于主对话权限的强制命令审计拦截，以显式项目安全策略开关形式挂载，不改变单人/小团队默认透传体验。
+
+---
 
 ## 来源与引用
 
 - 关联 Issue：[#214](https://github.com/cacayue/workloom/issues/214)
-- 目标架构正文：[09 研发工作台可选步骤编排器](../architecture/09-orchestrator.md)
-- 讨论背景溯源（非规范）：[Workloom 多代理任务编排讨论专题](../refs/2026-12-03-workloom-orchestration/README.md)
+- 唯一架构契约正文：[09 多 Agent 协作编排底座](../architecture/09-orchestrator.md)
+- 初版历史讨论溯源（非规范）：[2026-12-03 Workloom 多代理任务编排讨论专题](../refs/2026-12-03-workloom-orchestration/README.md)
+- 本次重构调研溯源（非规范）：[2026-12-09 多 Agent 编排文献蒸馏、现行设计核查与极薄协作蓝图](../refs/2026-12-09-multi-agent-orchestration-principles/README.md)
