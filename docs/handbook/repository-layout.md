@@ -5,9 +5,10 @@
 | 位置 | 职责 |
 | --- | --- |
 | README.md / AGENTS.md | 人的导航 / Agent 执行规则 |
-| [PROGRESS.md](../../PROGRESS.md) | 派生进度视图，由 `pnpm progress:sync` 生成，不替代 Issue 合同 |
-| [ROADMAP.md](../../ROADMAP.md) | 派生全局领域×里程碑路线图视图，由 `pnpm progress:sync` 生成，供人工全局审查能力闭环与架构边界 |
-| [docs/roadmap.json](../roadmap.json) | 全局领域与里程碑能力槽声明源，不手写实时状态 |
+| `docs/milestones/<code>.md` | 里程碑价值目标、状态及内嵌 Feature（架构章节锚点与能力验收口径） |
+| `docs/work/<slug>.md` | Issue 的唯一合同，扁平固定路径；Task 在正文或 Thread 内，不另建文件 |
+| [ROADMAP.md](../../ROADMAP.md) | 模式 B 的确定性战略快照；切片不改，合入后由里程碑与工作项生成 |
+| [docs/progress.base](../progress.base) | 切换后直接筛选工作项；终端对应 `pnpm pm:status`，均不维护状态副本 |
 | [TODOS.md](../../TODOS.md) | 范围外延迟项与小债清单 |
 | apps/ | Workloom 应用入口及产品运行实现 |
 | packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
@@ -30,8 +31,10 @@
 | [Reference/](../../Reference/AGENTS.md) | 按领域登记第三方项目；只维护索引、catalog 和校验工具 |
 | [SourceProject/](../../SourceProject/AGENTS.md) | 工程参考库；原项目指令不自动启用 |
 
+上述项目管理目录是 [ADR 0021](../decisions/0021-arch-driven-local-pm.md) 确定的布局：Slice 2 迁入数据，Slice 4 切换视图并退役 `PROGRESS.md` 与 `docs/roadmap.json`。迁移前的实际入口见[接入任务](workflows/issue-driven-development.md#接入任务)。
+
 源码是当前实现的事实来源。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
 
 [根 AGENTS.md](../../AGENTS.md) 维护全仓约束和任务路由。子域已有真实资产且存在独立强约束时，才新增局部 `AGENTS.md`；子目录不得复制父级规则。共享包沿用根规则与工程规范，不因首次落地而单独建档。
 
-讨论默认留在对话；获授权后按[任务工作包规范](../plans/README.md)选择 PLAN、options、design 或 analysis。外部源码导读归 Reference/catalog/。拍板后提炼正式正文，合入后整包归档。
+讨论默认留在对话；获授权后按[任务工作包规范](../plans/README.md)选择 PLAN、options、design 或 analysis。外部源码导读归 Reference/catalog/。拍板后提炼正式正文；历史计划包保留原有引用，新工作项不因验收而移动。

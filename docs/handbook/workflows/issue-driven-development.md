@@ -2,13 +2,15 @@
 
 ## 接入任务
 
-先按用户本轮要求的交付物选择动作。
+按[ADR 0021](../../decisions/0021-arch-driven-local-pm.md)，本地 Issue（工作项）是交付合同，GitHub Issue 是联网协作时的镜像。
+
+**迁移期间的入口**：尚未迁入 `docs/work/` 的旧单，从原 GitHub Issue 和已绑定 PLAN.md 接手。Slice 2 建立本地映射后以工作项为准；Slice 3 实现管道，Slice 4 切换命令与视图。在此之前查看现有 `PROGRESS.md`、`ROADMAP.md`，维护者仍使用既有 `pnpm progress:sync`。下文的 `pm-gh` 和合入自动同步在 Slice 5 接通后使用。
 
 | 用户要求 | Agent 的完成条件 |
 | --- | --- |
 | 讨论术语、调查现状、建议如何拆分任务 | 在对话中给出结论、备选或待决问题。用户要求落盘时按开发写入接入。 |
 | 运行已有构建或测试 | 在指定工作树运行已有入口，报告结果。缺少入口或检查失败时，说明缺项或失败位置。修复、补建脚本和建单各按对应授权执行。 |
-| 创建 Issue 或子 Issue | 查重，说明独立交付物和可观察的验收条件。按授权创建并返回 API/CLI 给出的链接。仅要求建单时，到此结束。 |
+| 创建 Issue 或子 Issue | 查重，说明独立交付物和可观察的验收条件。按授权建立本地工作项并返回路径；要求 GitHub 协作时再绑定远端号。仅要求建单时，到此结束。 |
 | 实施功能、修复问题、修改规范文档 | 除下表直修外，回读覆盖本次范围的 Issue、相关决定和当前授权，再开始写入。缺少覆盖范围的 Issue 时，提出建单范围，取得建单授权后创建。 |
 
 主工作区常驻 `milestone/<id>`。启动里程碑 → 判轨 → 直修或切片开发 → 集成验收 → 收口到 `dev`；`main` 只接发布。
@@ -22,19 +24,17 @@
 
 Track B 先查重，复用范围匹配的 Issue。获授权新建时，写清目标、范围、不包含项、验收条件、当前状态与下一步；按需登记负责人、父子关系和执行依赖，只拆可独立验收的子项。开工前按下节核对合同、版本与工作树。
 
-Track B 的所有写入均适用，包括文档、设计、配置和 Skill。纯讨论或只读调查可直接进行。Issue 无法读取或写入时，保留已完成工件和错误，停止依赖任务合同的写入；恢复后回读再继续。
+Track B 的所有写入均适用，包括文档、设计、配置和 Skill。纯讨论或只读调查可直接进行。无法读取当前合同或确认写入归属时，保留工件和错误，恢复后回读再继续。已有本地合同的任务可离线推进；GitHub 不可用只阻断取号、远端交付和同步。
 
 ## 恢复任务
 
-Issue 正文维护当前任务合同和进度。Issue 评论保留决定及审计。
-
-回读 Issue 正文、最新相关评论、关联提交、计划、适用决定与设计。比对记录与当前分支、HEAD、已暂存和未暂存差量（含未跟踪文件）；不一致时暂停写入，确认归属后再继续。
+按工作项固定路径回读目标、验收标准、证据及所引计划、设计与决定。接入 GitHub 时按 `ref:` 查评审与相关评论，不用远端开关状态推断本地验收。比对记录与当前分支、HEAD、已暂存和未暂存差量（含未跟踪文件）；归属不明时暂停受影响的写入。
 
 ## 选择 worktree
 
 活跃未合入的并行 worktree 上限为 3 个；达到上限先收口已有切片。合入后同步；另获清理授权且目标闲置时才加 `--cleanup`。
 
-Track B 的计划与实现均须绑定独立 worktree。先确认 Issue、目标仓库、基线与目录，再用 `pnpm delivery start --issue <N> --slug <slug> --json` 选择或复用任务分支；标签不能唯一确定类型时传 `--type`。已有多条匹配分支时先解决冲突。禁止在主工作区原地切切片分支。
+Track B 的计划与实现均须绑定独立 worktree。先确认工作项、目标仓库、基线与目录。使用 GitHub 交付入口时，先从已有 `ref:` 取号；尚未绑定则按授权执行 `pnpm pm:gh sync <slug>`，再用 `pnpm delivery start --issue <N> --slug <slug> --json` 选择或复用任务分支；标签不能唯一确定类型时传 `--type`。已有多条匹配分支时先解决冲突。禁止在主工作区原地切切片分支。
 
 | 宿主 | 如何接手 start 结果 |
 | --- | --- |
@@ -45,13 +45,13 @@ Track B 的计划与实现均须绑定独立 worktree。先确认 Issue、目标
 
 优先复用已分配的工作树，核对路径、分支、HEAD、归属和差量。宿主管理的任务不得另建未绑定 checkout；使用仓内路径前确认已忽略，不顺手修改忽略规则。
 
-Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `PROGRESS.md`、`docs/plans/README.md`，不启动占用主仓端口的 `pnpm dev`。
+并行开发只派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `ROADMAP.md`；迁移期间也不写 `PROGRESS.md`、`docs/plans/README.md`，不启动占用主仓端口的 `pnpm dev`。
 
 ## 按复杂度实施
 
-讨论默认留在对话。普通切片只用 Issue；复杂任务获授权后，在 docs/plans/active/YYYY-MM-DD-issue-N-<topic>/ 以 PLAN.md 为入口，按需拆出 options.md、design.md、analysis.md。外部源码导读归 Reference/catalog/；拍板后提炼正式正文，合入后整包归档。
+讨论默认留在对话。里程碑中的 Feature 引用架构章节并定义能力验收口径；开工时才按可独立审查合入的范围拆 Issue。一个 PR 能交付的小 Feature 不硬拆。在 `docs/work/<slug>.md` 写验收标准、执行步骤（Task）与验收证据；不按状态移动文件。会话内的临时步骤可留在 Thread。
 
-计划记录输入版本、范围、调用方、配置、实施步骤、验证和恢复条件。Issue 正文维护当前状态，仓内计划不建立另一套任务状态。
+复杂任务获授权后可附设计、备选与分析；已有工作包沿用原路径。计划说明输入版本、调用方、配置、验证和恢复条件，不重复维护工作项状态。
 
 重构先确定行为不变量，执行前后同组检查。业务调整先确认规则差异、边界、历史数据与验收，再同步实现、接口、UI、[已授权的测试](../standards/engineering-and-writing.md#测试编写边界)和必要迁移。目标已接受与实现已验证分别记录。
 
@@ -66,9 +66,13 @@ Mode B 只并行派发文件零交集且 `blockedBy: None` 的切片。优先使
 
 ## 提交与回写
 
-获提交授权后，按可解释、可检查的语义变更分组。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。仅在提 PR 待验、真实阻塞交接、验收通过关单时按授权写简短评论，说明证据与下一步。API 成功即停；失败保留待回写内容。
+获提交授权后，按可解释、可检查的语义变更分组。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。
 
-授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线 `PROGRESS.md`/`ROADMAP.md` 混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权且目标闲置才加 `--cleanup`。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。已登记工作树不自动删除。
+- 需人工实机验收：把本地 Issue 转为 `verifying`，PR 正文写 `Refs #N`；合入后仍待验收。退回时恢复 `open`，通过时补证据并转为 `done`。
+- 工程单的合同若明确检查通过即为完整验收：记录证据并确认所有标准满足，才可将本地状态转为 `done`；获关闭授权后在 PR 正文写 `Closes #N`。
+- `pm-gh sync` 按工作项 ID 幂等同步 Issue 与 Milestone，只在首次绑定时回填 `ref:`，不改评论。远端提前关闭或标签偏离时先核对漂移。`pm-gh import <N>` 仅用于一次性导入网页提单；`pm-gh enrich` 只为视图叠加 PR/CI，不写本地文件。
+
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线战略快照混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权且目标闲置才加 `--cleanup`。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。已登记工作树不自动删除。
 
 commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
 
@@ -76,16 +80,13 @@ commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 c
 
 对照 Issue 验收，分别报告源码检查、运行验证、浏览器、人工验收。缺失、失败和豁免保留原状态。验收所需证据未齐时保持未完成。
 
-Issue 评论记录实现提交、证据、风险与下一步。关闭前确认验收条件和关闭权限；提交成功不自动关闭。跨机器交接前验证所引用提交和资产已在授权的远端可恢复。
+在工作项记录验收证据、候选及遗留问题；需要外部协作时，评论只引用该结论。关闭前确认验收条件和关闭权限；提交成功不自动关闭。跨机器交接前验证所引用提交和资产已在授权的远端可恢复。
 
 ## 里程碑收口
 
 已封账模块冻结 UI：体验微调与批量治理转入专属治理波次，不再挤占当期产品交付。单周期横向治理事项占比目标为 <= 25%。
 
-1. 验收齐备后按授权关闭 Issue 和 Milestone。
-2. 在当前 `milestone/*` 主仓运行 `pnpm run plan:archive <issue> [pr]`，归档前须填有效且非 pending 的 verify_status。归档会更新索引并同步进度，无须手工补索引。
-3. 无计划需归档时，用 `pnpm progress:sync` 单独刷新进度。
-4. 运行 L2 全量门禁。
-5. 以 Merge Commit 将里程碑 PR 合入 `dev`。
-6. 确认已合入且工作区闲置后，按授权清理。
-7. 从最新 `origin/dev` 切出下一条 `milestone/<next>`。
+1. 逐项核对 Issue 验收证据；确认每个 Feature 的端到端验收和整个里程碑的实机结果，复盘遗留问题。按授权将里程碑从 `active` 改为 `shipped`，记录交付标记并冻结。
+2. 运行 L2 全量门禁，按授权以 merge commit 将里程碑 PR 合入 `dev`。合入且工作区闲置后，按授权清理。
+3. 切换模式 B 后，合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
+4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及 2–5 个 Feature，再从最新 `origin/dev` 开下一条 `milestone/<next>`。下期候选只记愿景，更远主题只记方向，均保留 `draft`。
