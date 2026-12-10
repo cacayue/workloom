@@ -4,7 +4,7 @@
 
 按[ADR 0021](../../decisions/0021-arch-driven-local-pm.md)，本地 Issue（工作项）是交付合同，GitHub Issue 是联网协作时的镜像。
 
-从[本地工作项](../../work/)接手；看阶段目标读[路线图](../../../ROADMAP.md)，查实时进度运行 `pnpm pm:status`。下文的 `pm-gh` 和合入自动同步在 Slice 5 接通后使用。
+从[本地工作项](../../work/)接手；看阶段目标读[路线图](../../../ROADMAP.md)，查实时进度运行 `pnpm pm:status`。需要 GitHub 镜像时，使用下文的 `pnpm pm:gh`。
 
 | 用户要求 | Agent 的完成条件 |
 | --- | --- |
@@ -88,5 +88,5 @@ commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 c
 
 1. 逐项核对 Issue 验收证据；确认每个 Feature 的端到端验收和整个里程碑的实机结果，复盘遗留问题。按授权将里程碑从 `active` 改为 `shipped`，记录交付标记并冻结。
 2. 运行 L2 全量门禁，按授权以 merge commit 将里程碑 PR 合入 `dev`。合入且工作区闲置后，按授权清理。
-3. Slice 5 接通自动同步后，合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
+3. 合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
 4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及 2–5 个 Feature，再从最新 `origin/dev` 开下一条 `milestone/<next>`。下期候选只记愿景，更远主题只记方向，均保留 `draft`。

@@ -27,6 +27,7 @@
 | 任务 | 首选入口 | 按需补充 |
 | --- | --- | --- |
 | 开发 Workloom | [Workloom 开发、测试与交付](workloom/README.md) | 跨包导入、依赖和编译覆盖走[工程工具链](workloom/workloom-toolchain/SKILL.md)。前端、Host、测试、构建、部署分别有入口；[离线资料](workloom/resources/sources.md)随 Skill 一起维护。 |
+| 校准里程碑、拆工作项和验收 | [workloom-pm](workloom/workloom-pm/SKILL.md) | 查看本地状态，按授权同步 GitHub 镜像。 |
 | 接入 Issue、检查 worktree、准备提交 | [交付操作](delivery-operations/README.md) | [GitHub CLI](delivery-operations/gh/SKILL.md)、[交接提示词](delivery-operations/development-handoff/SKILL.md)。 |
 | 排查目标工具链 | [pnpm](architecture-and-engineering/pnpm/SKILL.md)、[Vite](architecture-and-engineering/vite/SKILL.md)、[Vitest](architecture-and-engineering/vitest/SKILL.md) | [Tailwind](frontend-and-design/tailwindcss/SKILL.md)用于主应用。 |
 | 设计、UI、可访问性 | [workloom-ui-design](workloom/workloom-ui-design/SKILL.md) | 新 Web API 或浏览器兼容性不明时查[离线专题](frontend-and-design/modern-web-guidance/SKILL.md)； [前端设计](frontend-and-design/frontend-design/SKILL.md)用于探索性视觉方向；人工签字后由 [workloom-frontend](workloom/workloom-frontend/SKILL.md) 复用同一 TSX 接线。 |
