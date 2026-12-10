@@ -98,7 +98,8 @@
       },
       {
         "from": "skills/engineering/wayfinder",
-        "to": "thinking-and-planning/wayfinder"
+        "to": "thinking-and-planning/wayfinder",
+        "mode": "locked"
       },
       {
         "from": "skills/engineering/prototype",
@@ -231,7 +232,8 @@
     "mappings": [
       {
         "from": "skills/unslop",
-        "to": "frontend-and-design/unslop"
+        "to": "frontend-and-design/unslop",
+        "mode": "locked"
       }
     ]
   }
