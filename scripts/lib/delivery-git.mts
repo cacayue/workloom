@@ -1,31 +1,14 @@
 import { execFileSync } from 'node:child_process'
+import { git, gh, fail, worktrees } from './repo.mts'
 import { existsSync, readdirSync, rmdirSync, lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { classifyBranch } from '../flow-context.mts'
 
-export function fail(message: string, code = 1): never {
-  throw Object.assign(new Error(message), { exitCode: code })
-}
-export const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
-export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
 export function planSyncMainActions({ dirty, merged, occupied }: { dirty?: boolean; merged: string[]; occupied: string[] }) {
   if (dirty) fail('DIRTY_MAIN: git status')
   return merged.filter(
     b => classifyBranch(b).role === 'slice' && classifyBranch(b).valid && !occupied.includes(b),
   )
-}
-export function worktrees() {
-  return git('worktree', 'list', '--porcelain', '-z')
-    .split('\0\0')
-    .filter(Boolean)
-    .map(record =>
-      Object.fromEntries(
-        record.split('\0').map(line => {
-          const i = line.indexOf(' ')
-          return [line.slice(0, i), line.slice(i + 1).replace(/^refs\/heads\//, '')]
-        }),
-      ),
-    )
 }
 export const dirty = (path: string) => Boolean(git('-C', path, 'status', '--porcelain'))
 export const branches = (...args: string[]) =>

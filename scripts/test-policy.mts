@@ -1,10 +1,8 @@
-import { importSpecifier } from './lib/import-specifier.mts'
+import { importSpecifier, sourceFile, checkerFor, syntax, ts } from './lib/ast.mts'
 import type * as TS from 'typescript'
-import { createRequire } from 'node:module'
 import { basename } from 'node:path'
 
 const desktop = 'apps/desktop'
-const requireDesktop = createRequire(new URL('../apps/desktop/package.json', import.meta.url))
 const addon = /^@storybook\/(?:addon-vitest|test-runner)(?:\/|$)/
 const framework = /^(?:vitest|@vitest\/[^/]+|@effect\/vitest|@playwright\/test|playwright(?:-core)?|@testing-library\/[^/]+|jest|@jest\/[^/]+|mocha|chai|cypress|node:test)(?:\/|$)/
 const forbiddenModule = (id: string) => framework.test(id) || addon.test(id)
@@ -79,17 +77,10 @@ export function checkDesktopFile(path: string, source = '') {
   if (runnerConfig.test(basename(path))) report('C10', '移除测试 runner 配置')
   if (!/\.[cm]?[jt]sx?$/.test(path)) return problems
 
-  const ts: typeof TS = requireDesktop('typescript')
-  const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-  let checker: TS.TypeChecker | undefined
+  if (!/storybook|vitest|testing-library|playwright|jest|mocha|chai|cypress|node:test|testkit|\\/i.test(source) && !path.includes('vite.config.')) return problems
+  const tree = sourceFile(path,source)
   function localDeclaration(node: TS.Node) {
-    // Resolve local aliases and shadowed names without loading the app or its dependencies.
-    if (!checker) {
-      const options = { noLib: true, noResolve: true, types: [], allowJs: true }
-      checker = ts.createProgram([path], options, {
-        ...ts.createCompilerHost(options), getSourceFile: file => file === path ? tree : undefined,
-      }).getTypeChecker()
-    }
+    const checker = checkerFor(tree)
     const symbol = ts.isShorthandPropertyAssignment(node.parent)
       ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
     return symbol?.declarations?.[0]
@@ -152,7 +143,7 @@ export function checkDesktopFile(path: string, source = '') {
       checkConfig(node.whenFalse, key, seen)
     }
   }
-  function visit(node: TS.Node) {
+  for (const node of syntax(tree).nodes) {
     const id = importSpecifier(node)?.text
     if (id && (forbiddenModule(id) || testkit.test(id))) report('C10', `禁止导入 ${id}`)
     if (id === 'storybook/test') {
@@ -176,8 +167,6 @@ export function checkDesktopFile(path: string, source = '') {
       if (path === desktop + '/.storybook/main.ts') checkConfig(node.expression, 'addons')
       if (/\/vite\.config\.[cm]?[jt]s$/.test(path)) checkConfig(node.expression, 'test')
     }
-    ts.forEachChild(node, visit)
   }
-  visit(tree)
   return problems
 }

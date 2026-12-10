@@ -23,7 +23,7 @@
     "check:conventions": "node scripts/check-repo-conventions.mts",
     "lint": "oxlint apps packages scripts vitest.config.mts",
     "check:knip": "node scripts/check-knip.mts",
-    "check": "pnpm run check:conventions && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm storybook:build && pnpm guidance validate && pnpm run skills:check",
+    "check": "node scripts/gov.mts all --no-cache && pnpm run lint && pnpm run check:knip && pnpm run typecheck && pnpm run build && pnpm storybook:build",
     "guidance": "node scripts/workloom-guidance.mts",
     "skills:check": "node scripts/sync-skills.mts check",
     "skills:sync": "node scripts/sync-skills.mts sync",

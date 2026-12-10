@@ -1,10 +1,10 @@
 export const STATUS_META = {
-  unplanned: { icon: '🟠', label: '🟠 待拆票' },
-  verified: { icon: '✅', label: '✅ 已验落地' },
-  'pending-verify': { icon: '🔵', label: '🔵 待验收' },
-  'in-progress': { icon: '🔄', label: '🔄 进行中' },
-  parked: { icon: '⏸', label: '⏸ 已挂起' },
-  planned: { icon: '📋', label: '📋 待开工' },
+  unplanned: '🟠 待拆票',
+  verified: '✅ 已验落地',
+  'pending-verify': '🔵 待验收',
+  'in-progress': '🔄 进行中',
+  parked: '⏸ 已挂起',
+  planned: '📋 待开工',
 }
 
 export type Evidence = {issue: number; related_issues?: number[]; status?: string; code_status?: string; verify_status?: string}
@@ -19,45 +19,32 @@ export function isVerifiedStatus(verifyStatus: unknown) {
 
 const covers = (p: Evidence, issue: number) => p.issue === issue || p.related_issues?.includes(issue)
 
-function hasVerifiedPlanEvidence(slotArchived: Evidence[]) {
-  return slotArchived.length > 0 && slotArchived.every(p => isVerifiedStatus(p.verify_status))
+type Slot = {issues:number[]}
+type Status = keyof typeof STATUS_META
+export function deriveOfflineSlotStatus(slot: Slot, active: Evidence[], archived: Evidence[]): Status {
+  return deriveSlotStatus(slot,null,active,archived)
+}
+export function deriveSlotStatus({issues}: Slot, remote: {issueMap: ReadonlyMap<number, IssueState>} | null, active: Evidence[], archived: Evidence[]): Status {
+  if (!issues.length) return 'unplanned'
+  const linked = (p:Evidence) => issues.some(n => covers(p,n))
+  const plans = active.filter(p => p.status !== 'draft' && linked(p))
+  const bound = issues.map(n => remote?.issueMap.get(n))
+  const open = bound.filter(i => i?.state === 'OPEN')
+  if (plans.some(p => p.code_status === 'merged') || open.some(i => hasLabel(i!, 'state:pending-verify'))) return 'pending-verify'
+  if (plans.length || open.some(i => hasLabel(i!, 'state:in-progress'))) return 'in-progress'
+  if (open.length) return open.every(i => hasLabel(i!, 'state:parked')) ? 'parked' : 'planned'
+  const history = archived.filter(linked)
+  if (history.some(p => !isVerifiedStatus(p.verify_status))) return 'pending-verify'
+  if (issues.every(n => history.some(p => covers(p,n)))) return 'verified'
+  return bound.every(i => i?.state === 'CLOSED') ? 'pending-verify' : 'planned'
 }
 
-export function deriveOfflineSlotStatus(slot: {issues: number[]}, activePlans: Evidence[], archivedPlans: Evidence[]): keyof typeof STATUS_META {
-  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.some(n => covers(p, n)))
-  if (slotActive.some(p => p.code_status === 'merged')) return 'pending-verify'
-  if (slotActive.length > 0) return 'in-progress'
-  const slotArchived = archivedPlans.filter(p => slot.issues.some(n => covers(p, n)))
-  if (slotArchived.length === 0) return 'planned'
-  const allArchived = slot.issues.every(n => slotArchived.some(p => covers(p, n)))
-  if (allArchived && hasVerifiedPlanEvidence(slotArchived)) return 'verified'
-  return allArchived || slotArchived.some(p => !isVerifiedStatus(p.verify_status))
-    ? 'pending-verify'
-    : 'planned'
+export function stageSummaries(codes:string[], caps:{milestone:string;status:Status}[], current:string, forward:string[]) {
+  return Object.fromEntries(codes.map((code,i) => {
+    const slots = caps.filter(c => c.milestone === code)
+    const waveLabel = forward.includes(code) ? 'Forward Looking' : i < codes.indexOf(current) ? 'Shipped' : code === current ? 'Current (Now)' : 'Next'
+    return [code, {waveLabel, completion: slots.filter(c => c.status === 'verified').length + ' / ' + slots.length,
+      unsplit: slots.filter(c => c.status === 'unplanned').length}]
+  }))
 }
-
-function deriveOpenSlotStatus(openIssues: IssueState[], slotActive: Evidence[]) {
-  const pendingVerify =
-    openIssues.some(i => hasLabel(i, 'state:pending-verify')) ||
-    slotActive.some(p => p.code_status === 'merged')
-  if (pendingVerify) return 'pending-verify'
-  if (openIssues.some(i => hasLabel(i, 'state:in-progress')) || slotActive.length > 0) return 'in-progress'
-  if (openIssues.length > 0 && openIssues.every(i => hasLabel(i, 'state:parked'))) return 'parked'
-  return 'planned'
-}
-
-export function deriveSlotStatus(slot: {issues: number[]}, remote: {issueMap: ReadonlyMap<number, IssueState>} | null, activePlans: Evidence[], archivedPlans: Evidence[]): keyof typeof STATUS_META {
-  if (slot.issues.length === 0) return 'unplanned'
-  const local = deriveOfflineSlotStatus(slot, activePlans, archivedPlans)
-  if (!remote) return local
-  const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.some(n => covers(p, n)))
-  const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(i => i !== undefined)
-  const openIssues = bound.filter(i => i.state === 'OPEN')
-  const allClosed = bound.length === slot.issues.length && bound.every(i => i.state === 'CLOSED')
-  if (allClosed && slotActive.length === 0) {
-    return local === 'verified' ? 'verified' : 'pending-verify'
-  }
-  if (!openIssues.length) return local
-  return deriveOpenSlotStatus(openIssues, slotActive)
-}
-
+export type RoadmapSnapshot = {updatedAt:string; state:{current:string;warnings:string[];stages:ReturnType<typeof stageSummaries>;capabilities:Record<string,string>}}

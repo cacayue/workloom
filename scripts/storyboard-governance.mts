@@ -1,15 +1,11 @@
-import { importSpecifier, forbiddenServerEdge } from './lib/import-specifier.mts'
-import type * as TypeScript from 'typescript'
-import { readFileSync, readdirSync } from 'node:fs'
+import { ts, sourceFile, syntax, forbiddenServerEdge } from './lib/ast.mts'
+import { read, glob } from './lib/inputs.mts'
 import { posix, sep } from 'node:path'
-import { createRequire } from 'node:module'
 
 type Stage = {id?:string; code?:string; horizonMode?:string;goal?:string;archRef?:string}
 type Lane = {id:string; name:string}
 type Capability = {id:string; title?:string; milestone?:string; wave?:string;lane?:string;domain?:string;issues?:unknown[]; archRef?:string; summary?:string; maturity?:string}
 type Roadmap = {schemaVersion?:number;milestones?:Stage[];waves?:Stage[];lanes?:Lane[];domains?:Lane[]; capabilities?:Capability[];engineeringHealth?:Capability[]}
-const ts: typeof TypeScript = createRequire(new URL('../apps/server/package.json', import.meta.url))('typescript')
-const read = (p: string) => readFileSync(p, 'utf8')
 const roots = {
   desktop: 'apps/desktop/src',
   server: 'apps/server/src',
@@ -41,10 +37,10 @@ function scan() {
   }
 
   for (const [pkg, root] of Object.entries(roots)) {
-    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" }).map(p => p.split(sep).join('/')).sort()) {
+    for (const name of glob(root+'/**/*.ts{,x}').map(p => p.split(sep).join('/').slice(root.length+1)).sort()) {
       if (!/\.tsx?$/.test(name) || /(^|\/)__tests__\/|\.(test|spec)\./.test(name)) continue
       const file = root + '/' + name
-      const src = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
+      const src = sourceFile(file, read(file))
       const sub = layer(file)
       for (const n of nodes.filter(n => n.id === pkg || n.id === sub)) {
         n.files.push(file)
@@ -56,10 +52,7 @@ function scan() {
           n.entries.push(file)
         }
       }
-      function visit(st: TypeScript.Node) {
-        const ref = importSpecifier(st)
-        ts.forEachChild(st, visit)
-        if (!ref) return
+      for (const {node:st,spec:ref} of syntax(src).references) {
         const spec = ref.text
         const p = posix.join(posix.dirname(file), spec)
         const dest = spec.startsWith('.')
@@ -90,15 +83,14 @@ function scan() {
           )
         }
       }
-      visit(src)
     }
   }
   return { nodes, edges, rule }
 }
 
-type Snapshot = {updatedAt:string; state:{current:string; warnings:string[]; stages:Record<string,{waveLabel:string;completion:string;unsplit:number}>;capabilities:Record<string,string>}}
+import type { RoadmapSnapshot } from './lib/roadmap-state.mts'
 
-export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[]}[], snapshot: Snapshot) {
+export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[]}[], snapshot: RoadmapSnapshot) {
   const {updatedAt, state: {current, warnings, stages: stageMeta, capabilities: capStatus}} = snapshot
   const schemaVersion = Number(r.schemaVersion ?? 1)
   const done = Object.keys(stageMeta).filter(code => stageMeta[code]!.waveLabel === 'Shipped')
@@ -107,27 +99,9 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     .map(m => {
       const code = m.code ?? m.id!
       const parsed = stageMeta[code]
-      const horizonMode =
-        m.horizonMode ??
-        (parsed?.waveLabel === 'Forward Looking' || /^M[2-9]/.test(code ?? '')
-          ? 'forward-looking'
-          : 'release')
-      return {
-        ...m,
-        code,
-        horizonMode,
-        waveLabel:
-          parsed?.waveLabel ??
-          (horizonMode === 'forward-looking'
-            ? 'Forward Looking'
-            : done.includes(code)
-              ? 'Shipped'
-              : code === current
-                ? 'Current (Now)'
-                : 'Next'),
-        completion: parsed?.completion ?? '',
-        unsplit: parsed?.unsplit ?? null,
-      }
+      if (!parsed) throw Error('路线图状态缺少阶段 '+code+'；运行 pnpm progress:sync')
+      const horizonMode = m.horizonMode ?? (parsed.waveLabel === 'Forward Looking' ? 'forward-looking' : 'release')
+      return {...m, code, horizonMode, ...parsed}
     })
     .filter((m, i, a) => m.code && m.code !== 'Governance' && a.findIndex(x => x.code === m.code) === i)
 
@@ -156,13 +130,8 @@ export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[
     const stageInfo = stageByCode.get(stage)
     const horizonMode =
       stage === 'Governance' ? 'governance' : (stageInfo?.horizonMode ?? 'release')
-    const deliveryStatus =
-      capStatus[c.id] ??
-      (stage === 'Governance'
-        ? c.issues?.length
-          ? '🛠 持续治理'
-          : '🟠 待拆票'
-        : c.issues?.length ? '已关联 Issue · 验收状态未记录' : '🟠 待拆票')
+    const deliveryStatus = stage === 'Governance' ? (c.issues?.length ? '🛠 持续治理' : '🟠 待拆票') : capStatus[c.id]
+    if (!deliveryStatus) throw Error('路线图状态缺少能力槽 '+c.id+'；运行 pnpm progress:sync')
 
     if (!c.archRef || (stage !== 'Governance' && !stageInfo)) {
       warn('high', 'docs/roadmap.json', c.id + ' 缺阶段或架构引用', '补全分类与架构依据')

@@ -1,7 +1,8 @@
-import { pnpmCommand } from './pnpm-command.mts'
+import { pnpmCommand } from './lib/repo.mts'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { fail, git, gh, dirty, branches, worktrees, fastForward, syncMain } from './lib/delivery-git.mts'
+import { fail, git, gh, worktrees } from './lib/repo.mts'
+import { dirty, branches, fastForward, syncMain } from './lib/delivery-git.mts'
 export { planSyncMainActions } from './lib/delivery-git.mts'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -60,6 +61,10 @@ export function buildPrPayload({
       .join('\n\n'),
     draft,
   }
+}
+type ReviewPage = {data:{node:{reviewThreads:{nodes:{isResolved:boolean}[]}}}}
+export function hasUnresolvedReviews(pages:ReviewPage[]) {
+  return !pages.length || pages.some(p => p.data.node.reviewThreads.nodes.some(t => t.isResolved !== true))
 }
 export function summarizeChecksStatus(checks: string[]) {
   if (!Array.isArray(checks)) return 'unknown'
@@ -295,7 +300,7 @@ async function main() {
     const pages = JSON.parse(
       gh('api', 'graphql', '--paginate', '--slurp', '-f', 'query=' + query, '-f', 'id=' + pr.id),
     )
-    const unresolved = pages.some((p: { data: { node: { reviewThreads: { nodes: { isResolved: boolean }[] } } } }) => p.data.node.reviewThreads.nodes.some(t => !t.isResolved))
+    const unresolved = hasUnresolvedReviews(pages)
     const checks = (pr.statusCheckRollup ?? []).map(normalizeCheckStatus)
     const result = {
       checks,

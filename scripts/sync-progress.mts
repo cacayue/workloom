@@ -1,7 +1,8 @@
-import { STATUS_META, deriveSlotStatus, hasLabel, isVerifiedStatus, type Evidence, type IssueState } from './lib/roadmap-state.mts'
+import { STATUS_META, stageSummaries, type RoadmapSnapshot, deriveSlotStatus, hasLabel, isVerifiedStatus, type Evidence, type IssueState } from './lib/roadmap-state.mts'
 export { deriveSlotStatus, deriveOfflineSlotStatus, isVerifiedStatus } from './lib/roadmap-state.mts'
 import { publishPlanOutputs } from './lib/plan-outputs.mts'
-import { parsePlan } from './lib/plan-frontmatter.mts'
+import { parsePlan } from './lib/markdown.mts'
+import { worktrees } from './lib/repo.mts'
 import type roadmapData from '../docs/roadmap.json'
 import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
@@ -121,22 +122,11 @@ export function resolveActiveStageCode(enrichedCaps: Pick<Cap, 'milestone' | 'st
   return incomplete ?? stageOrder.at(-1)!
 }
 
-function computeHorizonMap(activeStageCode: string) {
-  const activeIdx = stageOrder.indexOf(activeStageCode)
-  return new Map(roadmap.milestones.map((m, idx) => {
-    if (m.horizonMode === 'forward-looking') return [m.code, 'Forward Looking']
-    if (idx < activeIdx) return [m.code, 'Shipped']
-    return [m.code, idx === activeIdx ? 'Current (Now)' : 'Next']
-  }))
-}
-
-function renderStageSummaryTable(roadmap: Roadmap, enrichedCaps: Cap[], horizonMap: Map<string, string>) {
+type Stages = ReturnType<typeof stageSummaries>
+function renderStageSummaryTable(roadmap: Roadmap, stages:Stages) {
   const rows = roadmap.milestones.map(m => {
-    const caps = enrichedCaps.filter(c => c.milestone === m.code)
-    const verified = caps.filter(c => c.status === 'verified').length
-    const unplanned = caps.filter(c => c.status === 'unplanned').length
-    const horizon = horizonMap.get(m.code)
-    return `| [${m.code} · ${escapeCell(m.title)}](${m.archRef}) | ${horizon} | ${verified} / ${caps.length} | ${unplanned} | ${escapeCell(m.goal)} | ${escapeCell(m.nonGoals.join('；'))} |`
+    const {waveLabel,completion,unsplit} = stages[m.code]!
+    return `| [${m.code} · ${escapeCell(m.title)}](${m.archRef}) | ${waveLabel} | ${completion} | ${unsplit} | ${escapeCell(m.goal)} | ${escapeCell(m.nonGoals.join('；'))} |`
   })
   return [
     '## 1. 版本周期与成熟度总览',
@@ -147,13 +137,13 @@ function renderStageSummaryTable(roadmap: Roadmap, enrichedCaps: Cap[], horizonM
   ]
 }
 
-function renderWaves(enrichedCaps: Cap[], horizonMap: Map<string, string>) {
+function renderWaves(enrichedCaps: Cap[], stages: Stages) {
   const laneNames = new Map(roadmap.lanes.map(lane => [lane.id, lane.name]))
   const trackRank = (track: string) => (track === 'foundation' ? 0 : 1)
   const trackTag = (track: string) => (track === 'foundation' ? '底座' : '功能')
   const lines = ['## 2. 按里程碑查看功能路线']
   for (const wave of ['Current (Now)', 'Next', 'Forward Looking', 'Shipped']) {
-    const waveStages = roadmap.milestones.filter(m => horizonMap.get(m.code) === wave)
+    const waveStages = roadmap.milestones.filter(m => stages[m.code]!.waveLabel === wave)
     if (!waveStages.length) continue
     lines.push('', '### ' + wave)
     for (const stage of waveStages) {
@@ -164,7 +154,7 @@ function renderWaves(enrichedCaps: Cap[], horizonMap: Map<string, string>) {
       lines.push('', `#### ${stage.code} · ${stage.title}`, '')
       for (const c of cards) {
         const lane = laneNames.get(c.lane) ?? c.lane
-        lines.push(`- **[${trackTag(c.track)}] ${c.title}** · ${lane} · ${maturityLabels[c.maturity]} · ${STATUS_META[c.status].label} — ${c.summary} ${c.issues.map(issueChip).join(' ')}`.trimEnd())
+        lines.push(`- **[${trackTag(c.track)}] ${c.title}** · ${lane} · ${maturityLabels[c.maturity]} · ${STATUS_META[c.status]} — ${c.summary} ${c.issues.map(issueChip).join(' ')}`.trimEnd())
       }
     }
   }
@@ -192,8 +182,7 @@ function prepareAutoDocument(relPath: string, defaultTemplate: (today: string, c
   if (next !== original) return {file, text: next.replace(/^(updated_at:\s*).+$/m, `$1${today}`) }
 }
 
-function syncRoadmapDoc(roadmap: Roadmap, enrichedCaps: Cap[], remote: Remote | null, activeStageCode: string) {
-  const horizonMap = computeHorizonMap(activeStageCode)
+function syncRoadmapDoc(roadmap: Roadmap, enrichedCaps: Cap[], remote: Remote | null, activeStageCode: string, stages: Stages) {
   const lines = []
   if (!remote) {
     lines.push(
@@ -203,9 +192,9 @@ function syncRoadmapDoc(roadmap: Roadmap, enrichedCaps: Cap[], remote: Remote | 
     )
   }
   lines.push(
-    ...renderStageSummaryTable(roadmap, enrichedCaps, horizonMap),
+    ...renderStageSummaryTable(roadmap, stages),
     '',
-    ...renderWaves(enrichedCaps, horizonMap),
+    ...renderWaves(enrichedCaps, stages),
   )
   const template = (today: string, code: string) =>
     `---\ntype: roadmap\nmilestone: ${code ?? 'M1.3'}\nupdated_at: ${today}\n---\n\n# Workloom 全局路线图（领域 × 体验里程碑）\n\n派生只读视图，由 \`pnpm progress:sync\` 从 [docs/roadmap.json](docs/roadmap.json)、[开发实施计划](docs/plans/README.md) 与 GitHub Issues/Milestones 同源生成；不手写实时完成状态。\n\n${AUTO_START}\n${AUTO_END}\n\n[当前进度](PROGRESS.md) · [目标架构](docs/architecture/README.md) · [计划索引](docs/plans/README.md) · [延迟事项](TODOS.md)\n`
@@ -363,13 +352,7 @@ function renderExperienceMermaid(footer: ReturnType<typeof buildProgressFooter>)
 function collectLocalTrees() {
   const branch = runCmd('git', 'branch', '--show-current') || 'detached HEAD'
   const sha = runCmd('git', 'rev-parse', '--short', 'dev')
-  const trees = runCmd('git', 'worktree', 'list', '--porcelain')
-    .split('\n\n')
-    .filter(t => !/^prunable/m.test(t))
-    .map(t => ({
-      name: basename(t.match(/^worktree (.+)$/m)![1]!),
-      branch: t.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? 'detached HEAD',
-    }))
+  const trees = worktrees(ROOT).filter(t => !('prunable' in t)).map(t => ({name:basename(t.worktree!), branch:t.branch || 'detached HEAD'}))
   return { branch, sha, trees }
 }
 
@@ -472,19 +455,14 @@ export function prepareProgress(roadmapOnly: boolean, projection?: Parameters<ty
   }))
   const activeStageCode = resolveActiveStageCode(enrichedCaps, remote)
   const snapshotPath = 'docs/roadmap-state.json'
-  const previous = existsSync(resolve(ROOT, snapshotPath)) ? JSON.parse(readText(snapshotPath)) : undefined
-  const horizons = computeHorizonMap(activeStageCode)
+  const previous: RoadmapSnapshot | undefined = existsSync(resolve(ROOT, snapshotPath)) ? JSON.parse(readText(snapshotPath)) : undefined
   const snapshot = {
-    current: roadmapOnly ? previous?.current ?? activeStageCode : activeStageCode,
-    warnings: roadmapOnly ? previous?.warnings ?? [] : [],
-    stages: Object.fromEntries(roadmap.milestones.map(({code}) => {
-      const caps = enrichedCaps.filter(c => c.milestone === code)
-      return [code, {waveLabel: horizons.get(code), completion: caps.filter(c => c.status === 'verified').length + ' / ' + caps.length,
-        unsplit: caps.filter(c => c.status === 'unplanned').length}]
-    })),
-    capabilities: Object.fromEntries(enrichedCaps.map(c => [c.id, STATUS_META[c.status].label])),
+    current: roadmapOnly ? previous?.state.current ?? activeStageCode : activeStageCode,
+    warnings: roadmapOnly ? previous?.state.warnings ?? [] : [],
+    stages: stageSummaries(stageOrder,enrichedCaps,activeStageCode,roadmap.milestones.filter(m => m.horizonMode === 'forward-looking').map(m => m.code)),
+    capabilities: Object.fromEntries(enrichedCaps.map(c => [c.id, STATUS_META[c.status]])),
   }
-  const outputs = [syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode),
+  const outputs = [syncRoadmapDoc(roadmap, enrichedCaps, remote, activeStageCode, snapshot.stages),
     roadmapOnly ? undefined : syncProgressDoc(roadmap, enrichedCaps, plans, activePlans, remote, activeStageCode, snapshot)].filter(output => output !== undefined)
   if (JSON.stringify(previous?.state) !== JSON.stringify(snapshot)) outputs.push({file: resolve(ROOT, snapshotPath),
     text: JSON.stringify({updatedAt: new Date().toISOString().slice(0, 10), state: snapshot}, null, 2) + '\n'})

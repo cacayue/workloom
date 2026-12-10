@@ -1,19 +1,20 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { exists as existsSync, read } from './lib/inputs.mts'
+import { frontmatter } from './lib/markdown.mts'
 import { dirname, join } from 'node:path'
 
 type Source = { mappings: { to: string; mode?: string }[] }
 
 export function loadSkillInvocations(directory: string, catalog: string, sources: Source[]) {
   const stubs = new Set(sources.flatMap(s => s.mappings.filter(m => m.mode === 'reference-stub').map(m => m.to)))
-  const index = readFileSync(join(directory, 'SKILLS_INDEX.md'), 'utf8')
+  const index = read(join(directory, 'SKILLS_INDEX.md'))
   const onlyCommands = new Set(Array.from(index.matchAll(/仅(?:限显式|用户)调用\s+`\/([^`]+)`/g), m => m[1]))
   return Array.from(catalog.matchAll(/^\| `([^`]+)` .*?\[入口\]\(([^)]+)\)/gm), ([, name, entry]) => {
     const skill = name!, file = entry!, shortName = skill.split('::').at(-1)!
-    const frontmatter = readFileSync(join(directory, file), 'utf8').split(/^---\s*$/m)[1] ?? ''
+    const header = frontmatter(read(join(directory, file)))?.[1] ?? ''
     const policy = join(directory, dirname(file), 'agents/openai.yaml')
     const commandOnly = onlyCommands.has(shortName) || onlyCommands.has(skill) ||
-      /^disable-model-invocation:\s*true\s*$/m.test(frontmatter) ||
-      (existsSync(policy) && /^\s*allow_implicit_invocation:\s*false\s*$/m.test(readFileSync(policy, 'utf8')))
+      /^disable-model-invocation:\s*true\s*$/m.test(header) ||
+      (existsSync(policy) && /^\s*allow_implicit_invocation:\s*false\s*$/m.test(read(policy)))
     return { skill, shortName, primary_path: '.agents/skills/' + file, commandOnly, stub: stubs.has(dirname(file)) }
   })
 }

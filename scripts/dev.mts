@@ -1,4 +1,4 @@
-import { pnpmCommand } from './pnpm-command.mts'
+import { pnpmCommand } from './lib/repo.mts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'

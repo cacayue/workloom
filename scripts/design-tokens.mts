@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { read } from './lib/inputs.mts'
+import { writeFileSync } from 'node:fs'
 
 const design = 'ui-design/DESIGN.md'
 const css = 'apps/desktop/src/styles/tokens.css'
@@ -127,7 +128,7 @@ function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | 'themeIn
 }
 
 function loadSpec() {
-  return parseDesignTokens(readFileSync(design, 'utf8'))
+  return parseDesignTokens(read(design))
 }
 
 function syncTokens() {
@@ -136,7 +137,7 @@ function syncTokens() {
 
 export function checkTokens() {
   const spec = loadSpec()
-  if (readFileSync(css, 'utf8') !== renderTokensCss(spec)) throw new Error(`${css} 与 ${design} 不一致；运行 pnpm tokens:sync`)
+  if (read(css) !== renderTokensCss(spec)) throw new Error(`${css} 与 ${design} 不一致；运行 pnpm tokens:sync`)
   return spec as Spec
 }
 

@@ -1,3 +1,4 @@
+import { terminalEvidence } from './ui-inspect-state.mts'
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -85,13 +86,7 @@ export async function inspectLive(url: URL, out: string, executablePath: string 
     if (initial!.distanceToBottom > 4 || older!.distanceToBottom <= 4 ||
         initial!.anchors[0]!.item === first.item || !retained || Math.abs(retained.top-first.top) > 4 || bottom!.distanceToBottom > 4)
       throw Error('未证明翻到旧消息、流入时保留阅读位置并返回末尾')
-    const window = frames.slice(older!.eventOffset,reading!.eventOffset).filter(e => e.threadId === threadId)
-    const terminal = window.findLast(e => e.type === 'live.terminal' &&
-      bottom!.anchors.some(a => a.runId === e.runId) && back!.anchors.some(a => a.runId === e.runId))
-    const messages = terminal && window.slice(0,window.indexOf(terminal)).filter(e => e.runId === terminal.runId && e.type === 'live.message')
-    if (!terminal || !messages?.some(e=>bottom!.anchors.some(a=>a.runId === terminal.runId && a.item === 'assistant_message:'+e.messageId)) ||
-        (url.searchParams.has('runId') && url.searchParams.get('runId') !== terminal.runId))
-      throw Error('目标动作窗口缺少同一 Run 的消息、可见消息锚点或终态')
+    const {terminal, messages} = terminalEvidence(frames.slice(older!.eventOffset,reading!.eventOffset), threadId, bottom!.anchors, back!.anchors, url.searchParams.get('runId'))
     const response = await page.request.get(new URL('/api/threads/'+encodeURIComponent(threadId)+'?includeHistory=false&includeInputs=false',url).href,{maxRedirects:0})
     const snapshot = await response.json()
     const status = snapshot.runs?.find((r:{id:string})=>r.id === terminal.runId)?.status

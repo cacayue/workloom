@@ -53,3 +53,14 @@ export function readPageState() {
     cjk, truncated, wrapped,
   }
 }
+
+type Frame = {type:string;threadId:string;runId:string;messageId?:string}
+type Anchor = {item:string|null;runId:string|null|undefined}
+export function terminalEvidence(frames:Frame[], threadId:string, bottom:Anchor[], back:Anchor[], expectedRun:string|null) {
+  const window = frames.filter(e => e.threadId === threadId)
+  const terminal = window.findLast(e => e.type === 'live.terminal' && bottom.some(a => a.runId === e.runId) && back.some(a => a.runId === e.runId))
+  const messages = terminal && window.slice(0,window.indexOf(terminal)).filter(e => e.runId === terminal.runId && e.type === 'live.message')
+  if (!terminal || !messages?.some(e => bottom.some(a => a.runId === terminal.runId && a.item === 'assistant_message:'+e.messageId)) ||
+      (expectedRun !== null && expectedRun !== terminal.runId)) throw Error('目标动作窗口缺少同一 Run 的消息、可见消息锚点或终态')
+  return {terminal,messages}
+}

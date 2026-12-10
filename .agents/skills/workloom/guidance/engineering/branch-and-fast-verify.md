@@ -15,9 +15,11 @@ main、dev 禁止直提；pre-push 拦截直推这两个目标分支，请走 PR
 
 用 `pnpm flow --json` 区分级联类型检查与测试目标：desktop 不设自动化断言套件，仍需类型检查。仅清单中有 Vitest test 脚本且有相关源码变更的包进入 `testTargets`；治理脚本变更另跑 scripts 项目。PR 全量 `check` 含 Storybook 构建。
 
+单独排查治理诊断时运行 `node scripts/gov.mts all --no-cache` 全量重算；省略 `--no-cache` 时复用本工作树的检查结果。
+
 ## 例外边界
 milestone/* 可直提单应用小修；共享包、数据库迁移、依赖、工程配置或跨包改动走切片 PR。
-纯收口仅含 PROGRESS.md、ROADMAP.md 和 docs/plans/**，check:fast 只跑 conventions。里程碑主仓用 `pnpm run plan:archive <issue> [pr]` 归档计划并同步进度。
+纯收口仅含 PROGRESS.md、ROADMAP.md、docs/roadmap-state.json 和 docs/plans/**，check:fast 只跑 conventions。里程碑主仓用 `pnpm run plan:archive <issue> [pr]` 归档计划并同步进度。
 
 ## A→B→C 验证与字典指针
 查看 pnpm flow 与 git diff --cached --name-status → 按提示切分支、撤回违规暂存或修正主题 → 重新提交。

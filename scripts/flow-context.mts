@@ -36,7 +36,7 @@ export function classifyBranch(branch: string | null) {
 const planScript = /^docs\/plans\/.*\.(?:mts|ts|m?js)$/
 
 function isCloseoutFile(file: string) {
-  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || (file.startsWith('docs/plans/') && !planScript.test(file))
+  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file === 'docs/roadmap-state.json' || (file.startsWith('docs/plans/') && !planScript.test(file))
 }
 
 function findForbiddenSliceFiles(files: string[]) {
@@ -154,7 +154,7 @@ function loadWorkspacePackages(root: string) {
 
 type Packages = ReturnType<typeof loadWorkspacePackages>
 
-function resolveCascadePackages(packages: Packages, directPackages: Packages, fullTypecheck: boolean) {
+export function resolveCascadePackages(packages: Packages, directPackages: Packages, fullTypecheck: boolean) {
   const cascadePackages: Packages = []
   const pending = new Set(packages)
   while (pending.size > 0) {
