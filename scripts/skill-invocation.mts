@@ -40,8 +40,8 @@ function findExplicitSkillInvocation(text: string, catalog: ReturnType<typeof lo
   return { named: requested.find(entry => !excluded.has(entry.primary_path)), excluded }
 }
 
-const negative = /不要|不应|不能|不许|不想|不必|不需要|别|禁止|严禁|勿|未授权|没有授权|无权|跳过|暂缓|不写|不改|不补/
-const writesTests = (clause: string) => !negative.test(clause) &&
+const negative = /不准|不允许|不用|不要|不应|不能|不许|不想|不必|不需要|别|禁止|严禁|勿|未授权|没有授权|无权|跳过|暂缓|不写|不改|不补/
+const writesTests = (clause: string) => !negative.test(clause) && !/(?:不|无|未|没|仅|只跑).{0,10}(?:写|改|补|新增|添加).*测试/.test(clause) &&
   /(?:写|补|改|新增|添加|编写|修改|补充|补全)(?:\s*(?:一下|一组|一个|单元|回归|集成|自动化|现有|已有|这些|新的|前端|后端|服务端|server|核心包))*\s*测试/i.test(clause)
 
 export function classifySkillRequest(text: string, catalog: ReturnType<typeof loadSkillInvocations>, directFix = false) {

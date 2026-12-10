@@ -1,17 +1,17 @@
 // The cache records what each rule actually observed, including missing link targets,
 // ignored files seen by directory walks, Git pathspec results and glob membership.
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { relative, resolve } from 'node:path'
+import { resolve } from 'node:path'
 
-export const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('base64url')
+export const digest = (data: string | Buffer) => hash('sha256',data,'base64url')
 type Observation = [kind: string, key: string]
 export type Inputs = Record<string, string>
 export function volatileInputs() { if (observations) observations['["volatile",""]'] = '' }
 let observations: Inputs | undefined
 export function recordInputs(inputs?: Inputs) { observations = inputs }
-const fileKey = (path: string) => relative(process.cwd(), resolve(path)) || '.'
+const fileKey = (path: string) => resolve(path)
 function observe<T>(kind: string, key: string, value: T, signature: () => string) {
   if (observations) observations[JSON.stringify([kind, key])] = signature()
   return value
@@ -41,11 +41,11 @@ export function gitFiles(...specs: string[]) {
   const value = execFileSync('git', ['ls-files','-co','--exclude-standard','-z','--',...specs], {encoding:'utf8',maxBuffer:32*1024*1024})
   return observe('git', JSON.stringify(specs), value, () => digest(value))
 }
-export function unchanged(inputs: Inputs) {
-  const current: Inputs = {}
+export function unchanged(inputs: Inputs, current: Inputs) {
   recordInputs(current)
   try {
     for (const [key, expected] of Object.entries(inputs)) {
+      if (current[key] === expected) continue
       const [kind, path]: Observation = JSON.parse(key)
       switch (kind) {
         case 'text': read(path); break

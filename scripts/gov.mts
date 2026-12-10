@@ -22,11 +22,12 @@ export async function govern(names: Check[], noCache = false) {
   }
   const rules = glob('scripts/**/*.mts').filter(p => !p.includes('__tests__')).sort()
   const version = digest(JSON.stringify([process.version,process.platform,resolve('.'),...rules.map(p => [p,read(p)]),read('pnpm-lock.yaml')]))
+  const current: Inputs = {}
   const diagnostics: Message[] = []
   let changed = false
   for (const name of names) {
     let entry = cache[name]
-    if (!entry || entry.version !== version || !unchanged(entry.inputs)) {
+    if (!entry || entry.version !== version || !unchanged(entry.inputs,current)) {
       entry = {version,inputs:{},messages:[],files:entry?.version === version ? entry.files : {}}
       useFileCache(noCache ? undefined : entry.files)
       recordInputs(noCache ? undefined : entry.inputs); collectMessages(entry.messages)

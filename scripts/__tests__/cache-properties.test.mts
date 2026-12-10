@@ -1,0 +1,48 @@
+import fc from 'fast-check'
+import { expect, it } from 'vitest'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { govern } from '../gov.mts'
+
+it('P15: incremental diagnostics equal full recomputation through edits, missing links and recovery',async () => {
+  const repo=process.cwd(),root=mkdtempSync(join(tmpdir(),'gov-property-'))
+  const write=(path:string,body:string)=>{mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),body)}
+  const design='ui-design/DESIGN.md', css='apps/desktop/src/styles/tokens.css', target='docs/manual.md'
+  const original=readFileSync(css,'utf8'),card='.agents/skills/workloom/guidance/engineering/cache.md'
+  const body='---\nid: cache\ndomain: engineering\nbaseline: local\ntriggers: cache\nenforced_by: rules\n---\n# Cache\n'
+  try {
+    write(design,readFileSync(design,'utf8'));write(css,original);write('pnpm-lock.yaml','');write(card,body)
+    mkdirSync(join(root,'scripts'));cpSync(join(repo,'scripts/gov.mts'),join(root,'scripts/gov.mts'))
+    write('pnpm-workspace.yaml',"packages:\n  - 'apps/*'\n  - 'packages/*'\ncatalog:\n  vitest: 5.1.0\n")
+    write('package.json','{"name":"fixture"}')
+    write('apps/desktop/package.json','{"name":"desktop","scripts":{"typecheck":"tsc"}}')
+    for (const name of ['app','node']) write('apps/desktop/tsconfig.'+name+'.json','{"extends":"../../tsconfig.base.json"}')
+    mkdirSync(join(root,'packages'));write('docs/architecture/diagrams/index.md','# Index')
+    execFileSync('git',['init','-q',root]);write('.gitignore','.local/\n')
+    process.chdir(root)
+    const checks=['conventions','tokens','guidance'] as const
+    const compare=async () => {
+      const warm=await govern([...checks]), full=await govern([...checks],true)
+      expect(warm).toEqual(full)
+      return warm
+    }
+    expect(await compare()).toEqual([{level:'log',text:'1 cards validated'}])
+    expect(await compare()).toEqual([{level:'log',text:'1 cards validated'}])
+    await fc.assert(fc.asyncProperty(fc.array(fc.constantFrom('tokens','link','target','anchor','remove','restore','add-card','import','clear-import'),{minLength:3,maxLength:7}),async ops=>{
+      for (const op of ops) {
+        if (op==='tokens') write(css,'stale')
+        if (op==='link') write(card,body+'[manual](../../../../../docs/manual.md#valid)\n')
+        if (op==='target' || op==='anchor') write(target,op==='target'?'# Valid':'# Other')
+        if (op==='remove') rmSync(join(root,target),{force:true})
+        if (op==='restore') {write(card,body);write(css,original)}
+        if (op==='import' || op==='clear-import') write('apps/desktop/src/component.ts',op==='import' ? "import 'vitest'" : "export const title='vitest'")
+        if (op==='add-card') write(card.replace('cache.md','extra.md'),body.replace('id: cache','id: extra'))
+        await compare()
+      }
+    }),{seed:27715,numRuns:12})
+    write(card,body+'[broken](missing.md)');write(css,'stale')
+    expect((await compare()).filter(m=>m.level==='error').length).toBeGreaterThanOrEqual(2)
+  } finally {process.chdir(repo);rmSync(root,{recursive:true,force:true})}
+})

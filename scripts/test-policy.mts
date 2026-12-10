@@ -15,9 +15,19 @@ export const hasVitestTest = (pkg: Manifest) => invokesRunner(pkg.scripts?.test 
 
 function invokesRunner(script: string, vitestOnly = false) {
   // Check commands, not arguments to echo or labels such as "build-vitest-docs".
-  const commands = script.match(/(?:[^;&|"'\n]|"[^"]*"|'[^']*')+/g) ?? []
-  return commands.some((command) => {
-    const words = (command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((w) => w.replace(/^(["'])([\s\S]*)\1$/, '$2'))
+  const commands: string[][] = [[]]
+  let word = ''
+  for (const [token] of script.matchAll(/"(?:\\.|[^"\\])*"|'[^']*'|\\[\s\S]|[^\s;&|"'\\]+|[\s;&|]/g)) {
+    if (/^[\s;&|]$/.test(token)) {
+      if (word) commands.at(-1)!.push(word)
+      word = ''
+      if (/[;&|\n]/.test(token)) commands.push([])
+    } else if (token.startsWith("'")) word += token.slice(1,-1)
+    else if (token.startsWith('"')) word += token.slice(1,-1).replace(/\\(["\\$`])/g,'$1')
+    else word += token.replace(/^\\/,'')
+  }
+  if (word) commands.at(-1)!.push(word)
+  return commands.some((words) => {
     while (words.length) {
       const word = words[0]!
       if (['--filter', '-F', '--dir', '-C', '--package', '-p'].includes(word)) words.splice(0, 2)
@@ -29,16 +39,21 @@ function invokesRunner(script: string, vitestOnly = false) {
     if (!bin) return false
     if (vitestOnly) return basename(bin) === 'vitest'
     if (['node', 'tsx'].includes(basename(bin))) {
-      for (const [i, arg] of args.entries()) {
-        const evalFlag = /^(?:-e|-p|--eval|--print)(?:=(.*))?$/.exec(arg)
-        const body = evalFlag?.[1] ?? (evalFlag ? args[i + 1] : undefined)
-        if (body && checkDesktopFile(desktop + '/eval.ts', body.replace(/^(["'])([\s\S]*)\1$/, '$2')).length) return true
-        if (['-r', '--require', '--import'].includes(arg) && forbiddenModule(args[i + 1] ?? '')) return true
+      for (let i=0; i<args.length; i++) {
+        const arg = args[i]!
+        const evaluate = /^(?:-e|-p|--eval|--print)(?:=([\s\S]*))?$/.exec(arg)
+        if (evaluate) {
+          const body = evaluate[1] ?? args[++i]
+          return !!body && checkDesktopFile(desktop + '/eval.ts', body).length > 0
+        }
+        if (arg === '--test') return true
+        const preload = /^(?:-r|--require|--import)(?:=(.+))?$/.exec(arg)
+        if (preload && forbiddenModule(preload[1] ?? args[++i] ?? '')) return true
+        if (!arg.startsWith('-') && !preload && /(?:^|\/)(?:vitest|jest|mocha|playwright|cypress)\//.test(arg)) return true
       }
     }
     return forbiddenModule(bin.replace(/(?!^)@[^/]*$/, '')) || /^(?:vitest|jest|mocha|playwright|cypress|test-storybook)$/.test(basename(bin)) ||
-      (basename(bin) === 'storybook' && args[0] === 'test') ||
-      (basename(bin) === 'node' && args.some((arg) => arg === '--test' || /\/(?:vitest|jest|mocha)\//.test(arg)))
+      (basename(bin) === 'storybook' && args[0] === 'test')
   })
 }
 

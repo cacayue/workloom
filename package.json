@@ -38,6 +38,7 @@
     "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit"
   },
   "devDependencies": {
+    "fast-check": "catalog:",
     "knip": "catalog:",
     "oxlint": "catalog:",
     "playwright-core": "1.65.1",
