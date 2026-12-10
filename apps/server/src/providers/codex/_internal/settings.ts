@@ -1,3 +1,4 @@
+import { parseLaunchArgs } from "@workloom/provider-core";
 import * as Schema from "effect/Schema";
 import { SchemaTransformation } from "effect";
 import { expandHomePath } from "./launch.ts";
@@ -94,6 +95,7 @@ export function parseCodexSettings(raw: unknown): CodexSettings {
         return defaultCodexSettings();
     }
     const parsed = decodeCodexSettingsInput(raw);
+    if (parsed.launchArgs) parseLaunchArgs(parsed.launchArgs);
     return {
         ...defaultCodexSettings(),
         ...parsed

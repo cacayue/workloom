@@ -13,6 +13,7 @@ export type QueueState = typeof QUEUE_STATES[number];
 export const QUEUE_PAUSE_REASONS = ["user_stop", "preflight_failed"] as const;
 export const queuePauseReasonSchema = z.enum(QUEUE_PAUSE_REASONS).nullable();
 export type QueuePauseReason = z.infer<typeof queuePauseReasonSchema>;
+export const SUPPORTED_IMAGE_MIME_TYPES = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" } as const;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MAX_MESSAGE_ATTACHMENTS = 100;

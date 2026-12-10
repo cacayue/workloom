@@ -26,7 +26,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       get: settings.get.handler(() => service.get()),
       update: settings.update.handler(async ({ input }) => {
         const result = await service.update(input.body, validate);
-        if (input.body.providerInstances) await Effect.runPromise(registry.refreshAll);
+        if (input.body.providerInstances) await Effect.runPromise(registry.listSnapshots);
         return result;
       }),
       resetWorkbench: settings.resetWorkbench.handler(() => service.update({workbench: defaultServerSettings.workbench}, validate)),

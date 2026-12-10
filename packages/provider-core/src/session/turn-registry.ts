@@ -1,11 +1,12 @@
-import { type ProviderTurnRef, ProviderSessionError } from "@workloom/provider-core";
+import type { ProviderTurnRef } from "./session-types.ts";
+import { ProviderSessionError } from "../host/errors.ts";
 import * as Effect from "effect/Effect";
 import type { ProviderTurnId, ProviderThreadId } from "@workloom/contracts";
 
 const MAX_TERMINATED_TURN_IDS = 1024;
 
 interface TurnStartTicket {
-  readonly token: symbol;
+  claimed?: ProviderTurnId;
   readonly context: Omit<ProviderTurnRef, "providerTurnId">;
 }
 
@@ -28,17 +29,20 @@ export interface TurnRegistry {
   ) => Effect.Effect<ProviderTurnRef | undefined>;
 }
 
-export const makeTurnRegistry = (): TurnRegistry => {
-  const turnsById = new Map<ProviderTurnId, ProviderTurnRef>();
+export const makeTurnRegistry = (conflictCode: string): TurnRegistry => {
+  const activeTurns = new Map<string, ProviderTurnRef>();
   const pendingByThreadId = new Map<ProviderThreadId, TurnStartTicket>();
-  // Bounded memory of finished turnIds prevents late turn/start RPC responses or duplicate terminal notifications from reactivating a turn.
-  const terminatedTurnIds = new Set<ProviderTurnId>();
+  // Bounded memory of finished (threadId, turnId) pairs prevents late turn/start RPC responses or duplicate terminal notifications from reactivating a turn.
+  const terminatedTurnIds = new Set<string>();
 
-  const markTerminated = (providerTurnId: ProviderTurnId): void => {
-    if (terminatedTurnIds.has(providerTurnId)) {
+  const turnKey = (providerThreadId: ProviderThreadId, providerTurnId: ProviderTurnId): string =>
+    JSON.stringify([providerThreadId, providerTurnId]);
+
+  const markTerminated = (key: string): void => {
+    if (terminatedTurnIds.has(key)) {
       return;
     }
-    terminatedTurnIds.add(providerTurnId);
+    terminatedTurnIds.add(key);
     if (terminatedTurnIds.size > MAX_TERMINATED_TURN_IDS) {
       const oldest = terminatedTurnIds.values().next().value;
       if (oldest !== undefined) {
@@ -51,22 +55,24 @@ export const makeTurnRegistry = (): TurnRegistry => {
     providerThreadId: ProviderThreadId,
     providerTurnId: ProviderTurnId,
   ): ProviderTurnRef | undefined => {
-    if (terminatedTurnIds.has(providerTurnId)) {
+    const key = turnKey(providerThreadId, providerTurnId);
+    if (terminatedTurnIds.has(key)) {
       return undefined;
     }
-    const existing = turnsById.get(providerTurnId);
+    const existing = activeTurns.get(key);
     if (existing !== undefined) {
       return existing;
     }
     const pending = pendingByThreadId.get(providerThreadId);
-    if (pending === undefined) {
+    if (pending === undefined || pending.claimed !== undefined) {
       return undefined;
     }
     const resolved: ProviderTurnRef = {
       ...pending.context,
       providerTurnId,
     };
-    turnsById.set(providerTurnId, resolved);
+    pending.claimed = providerTurnId;
+    activeTurns.set(key, resolved);
     return resolved;
   };
 
@@ -75,14 +81,13 @@ export const makeTurnRegistry = (): TurnRegistry => {
       if (pendingByThreadId.has(context.providerThreadId)) {
         return Effect.fail(
           new ProviderSessionError({
-            code: "codex.turn_start_conflict",
+            code: conflictCode,
             dispatchDecision: "notSent",
             message: `A turn/start request is already in flight for provider thread '${context.providerThreadId}'`,
           }),
         );
       }
       const ticket: TurnStartTicket = {
-        token: Symbol("turn-start"),
         context,
       };
       pendingByThreadId.set(context.providerThreadId, ticket);
@@ -91,14 +96,16 @@ export const makeTurnRegistry = (): TurnRegistry => {
 
   const completeStart: TurnRegistry["completeStart"] = (ticket, providerTurnId) =>
     Effect.sync(() => {
-      const current = pendingByThreadId.get(ticket.context.providerThreadId);
-      if (current?.token === ticket.token) {
-        pendingByThreadId.delete(ticket.context.providerThreadId);
+      const thread = ticket.context.providerThreadId;
+      const current = pendingByThreadId.get(thread);
+      if (current !== ticket) return;
+      pendingByThreadId.delete(thread);
+      if (ticket.claimed !== undefined && ticket.claimed !== providerTurnId) {
+        activeTurns.delete(turnKey(thread, ticket.claimed));
       }
-      if (terminatedTurnIds.has(providerTurnId) || turnsById.has(providerTurnId)) {
-        return;
-      }
-      turnsById.set(providerTurnId, {
+      const key = turnKey(thread, providerTurnId);
+      if (terminatedTurnIds.has(key)) return;
+      activeTurns.set(key, {
         ...ticket.context,
         providerTurnId,
       });
@@ -106,9 +113,13 @@ export const makeTurnRegistry = (): TurnRegistry => {
 
   const cancelStart: TurnRegistry["cancelStart"] = (ticket) =>
     Effect.sync(() => {
-      const current = pendingByThreadId.get(ticket.context.providerThreadId);
-      if (current?.token === ticket.token) {
-        pendingByThreadId.delete(ticket.context.providerThreadId);
+      const thread = ticket.context.providerThreadId;
+      const current = pendingByThreadId.get(thread);
+      if (current === ticket) {
+        if (ticket.claimed !== undefined) {
+          activeTurns.delete(turnKey(thread, ticket.claimed));
+        }
+        pendingByThreadId.delete(thread);
       }
     });
 
@@ -121,8 +132,9 @@ export const makeTurnRegistry = (): TurnRegistry => {
       if (resolved === undefined) {
         return undefined;
       }
-      turnsById.delete(providerTurnId);
-      markTerminated(providerTurnId);
+      const key = turnKey(providerThreadId, providerTurnId);
+      activeTurns.delete(key);
+      markTerminated(key);
       return resolved;
     });
 

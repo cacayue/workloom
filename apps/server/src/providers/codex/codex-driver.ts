@@ -1,3 +1,4 @@
+import { makeCodexLease } from "./_internal/client-lease.ts";
 import type { ChildProcessSpawner } from "effect/process";
 import { type CreateCodexAdapterOptions, createCodexAdapter } from "./codex-adapter.ts";
 import {
@@ -52,9 +53,6 @@ function resolveInstanceEnvironment(
 export function createCodexDriver(
     options: CreateCodexDriverOptions,
 ): ProviderDriver<CodexSettings> {
-    const probeStatus = options.probeStatus ?? 
-    makeDefaultCodexStatusProbe(options.spawner, options.clientInfo);
-
     return {
         driverKind: CODEX_DRIVER_KIND,
         metadata: {
@@ -78,10 +76,12 @@ export function createCodexDriver(
                     instanceId: input.instanceId,
                 });
 
+                const acquireClient = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
+                const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireClient);
                 const adapter = createCodexAdapter({
                     instanceId: input.instanceId,
                     driverKind: CODEX_DRIVER_KIND,
-                    settings: effectiveSettings,
+                    settings: effectiveSettings, acquireClient,
                     env,
                     spawner: options.spawner,
                     ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),

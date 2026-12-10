@@ -55,6 +55,7 @@ function usePreferences(
     );
   return {
     models,
+    instances: state.instances,
     ...(saved ?? {
       values,
       favorites,

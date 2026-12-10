@@ -39,7 +39,9 @@ export function SelectedProjectPanel({
   const { t } = useTranslation(["workbench", "settings"]);
   const [name, setName] = useState(asset.project.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const { modes, mode } = useModelPreferences();
+  const { modes, mode, values, instances } = useModelPreferences();
+  const selection = values["project:" + asset.project.id] ?? values.global;
+  const provider = selection ? instances.find(i => i.instanceId === selection.instanceId) : instances.find(i => i.enabled);
   const archived = asset.project.status === "archived";
 
   return (
@@ -154,7 +156,7 @@ export function SelectedProjectPanel({
                       t("settings:workspaceEnvProjectDecides")}
                   </option>
                   {row.choices.map(([id, label]) => (
-                    <option key={id} value={id}>
+                    <option key={id} value={id} disabled={row.id === "mode" && !provider?.supportedRuntimeModes?.some(mode => mode === id)}>
                       {label}
                     </option>
                   ))}

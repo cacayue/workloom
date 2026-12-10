@@ -14,6 +14,7 @@
 | 项目、分支与 Worktree 管理 | [项目选择与执行绑定](docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定) | 0/1 | 待验收 |
 | 设置页面重构与工作台偏好管理 | [上下文、确认与恢复](ui-design/DESIGN.md#上下文确认与恢复) | 0/1 | 待验收 |
 | 终端、文件结果与差异审阅 | [工具结果契约](docs/architecture/03-workbench-and-tools.md#工具结果契约) | 0/2 | 待验收 |
+| Provider 底座深模块重构、反例清零与多驱动地基 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/1 | 待验收 |
 
 ## Next
 

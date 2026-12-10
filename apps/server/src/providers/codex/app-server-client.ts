@@ -1,3 +1,4 @@
+import { makeTermination, makeRpcRequestTable, makeJsonlReader, makeStderrTail } from "@workloom/provider-core";
 import type * as Duration from "effect/Duration";
 import {
   type CodexServerRequest,
@@ -26,16 +27,13 @@ import {
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner, ChildProcess } from "effect/process";
 import type * as Scope from "effect/Scope";
-import { makeStderrTail } from "./_internal/stdio.ts";
-import { makePendingRequests, makeRequest, handleResponse, type PendingRequests } from "./_internal/rpc-requests.ts";
+import { makeRequest, handleResponse, type PendingRequests } from "./_internal/rpc-requests.ts";
 import * as Queue from "effect/Queue";
 import type * as Cause from "effect/Cause";
 import {
-  makeTermination,
   makeExitStatusOr,
   encodeWireMessage,
   decodeWireMessage,
-  makeJsonlReader,
   runStdoutReader,
   runStdinWriter,
 } from "./_internal/stdio-transport.ts";
@@ -53,6 +51,7 @@ export interface CodexAppServerClientOptions {
     readonly cwd?: string;
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly extendEnv?: boolean;
+    readonly requestTimeout?: Duration.Input;
     readonly forceKillAfter?: Duration.Input;
     /**
      * 单行 JSONL 最大字节数，默认 128 MiB
@@ -169,12 +168,12 @@ export const makeCodexAppServerClientFromHandle = (
     handle: ChildProcessSpawner.ChildProcessHandle,
     options: Pick<
         CodexAppServerClientOptions,
-        "maxIncomingMessageBytes" | "onServerRequest"
+        "maxIncomingMessageBytes" | "onServerRequest" | "requestTimeout"
     > = {},
 ): Effect.Effect<CodexAppServerClient, never, Scope.Scope> =>
     Effect.gen(function* () {
         const stderrTail = yield* makeStderrTail(handle.stderr);
-        const pendingRequests = yield* makePendingRequests();
+        const pendingRequests = yield* makeRpcRequestTable<ClientRequestMethod, CodexAppServerError>();
         const outgoing = yield* Queue.unbounded<string, Cause.Done<void>>();
         const notifications = yield* Queue.unbounded<CodexServerNotification, Cause.Done<void>>();
         const serverRequests = yield* Queue.unbounded<CodexServerRequest, Cause.Done<void>>();
@@ -236,7 +235,9 @@ export const makeCodexAppServerClientFromHandle = (
             });
 
         const handleLine = incomingLines({ getError: termination.getError, pendingRequests, handleServerRequest, notifications, respondError });
-        const jsonlReader = makeJsonlReader(maxIncomingMessageBytes, handleLine);
+        const jsonlReader = makeJsonlReader(maxIncomingMessageBytes, () => new CodexAppServerProtocolError({
+            operation: "read-input-stream", cause: new Error(`Incoming message exceeded ${maxIncomingMessageBytes} bytes.`),
+        }), handleLine);
 
         yield* Effect.addFinalizer(() =>
             termination.terminate(() =>
@@ -267,8 +268,8 @@ export const makeCodexAppServerClientFromHandle = (
         }).pipe(Effect.forkScoped);
 
         const request = makeRequest({
+            timeout: options.requestTimeout ?? "30 seconds",
             pendingRequests,
-            getTerminationError: termination.getError,
             offerOutgoing,
         });
 

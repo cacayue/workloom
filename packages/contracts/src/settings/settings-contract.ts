@@ -24,7 +24,7 @@ const publicSettings = z.object({
   providerHealthRefreshInterval: wire.providerHealthRefreshInterval,
   textGenerators: z.record(wire.textGenerators.keyType, wire.textGenerators.valueType.extend({ apiKey: z.literal("") })),
   providerInstances: z.record(wire.providerInstances.keyType, publicInstance),
-  secretProviders: z.record(wire.secretProviders.keyType, wire.secretProviders.valueType.omit({ config: true })),
+  secretProviders: z.record(wire.secretProviders.keyType, wire.secretProviders.valueType.omit({ config: true }).strict()),
 });
 const result = z.object({
   settings: publicSettings,
@@ -39,7 +39,7 @@ function exactPatch<S extends z.ZodRawShape>(shape: S) {
   return z.strictObject(fields);
 }
 const patch = exactPatch({
-  ...publicSettings.omit({ schemaVersion: true, textGenerators: true, secretProviders: true }).shape,
+  ...publicSettings.shape,
   workbench: exactPatch(wire.workbench.shape),
 });
 const api = oc.route({ inputStructure: "detailed" });

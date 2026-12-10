@@ -102,6 +102,8 @@ export function mapItemToToolCall(item: NativeToolItem, providerTurnId: Provider
     case "fileChange": return fileCall(item, call, history);
     case "mcpToolCall": return mcpCall(item, call);
     case "webSearch": return normalizeToolCall(item.type, call, item.query);
+    case "imageView": return normalizeToolCall(item.type, call, item.path);
+    case "imageGeneration": return normalizeToolCall(item.type, call, item.type);
     case "dynamicToolCall":
     case "collabAgentToolCall": return normalizeToolCall(item.type, call, item.tool);
     default: return null;

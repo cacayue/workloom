@@ -4,7 +4,7 @@
 
 ## 当前计划
 
-无（所有活跃工作项均已迁入 [docs/work/](../work/)）。
+- [#283 Provider 运行时深模块重构、100x 局部提速、生成代码瘦身与不变量验证（provider-runtime-hardening）](2026-12-10-issue-283-provider-runtime-hardening/PLAN.md)
 
 ## 已归档计划
 

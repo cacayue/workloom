@@ -2,9 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { open, mkdir, rename, rm, readdir, stat, writeFile, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { ORPCError } from "@orpc/server";
-import { MAX_IMAGE_BYTES, MAX_FILE_BYTES, MAX_TOTAL_IMAGE_BYTES, MAX_MESSAGE_ATTACHMENTS, type AttachmentRef } from "@workloom/contracts";
+import { SUPPORTED_IMAGE_MIME_TYPES as formats, MAX_IMAGE_BYTES, MAX_FILE_BYTES, MAX_TOTAL_IMAGE_BYTES, MAX_MESSAGE_ATTACHMENTS, type AttachmentRef } from "@workloom/contracts";
 
-const formats = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" } as const;
 const fileId = /^(pending|[0-9a-f]{64})-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([a-z0-9]{1,10})$/;
 const segment = (threadId: string) => createHash("sha256").update(threadId).digest("hex");
 const parseId = (id: string) => {

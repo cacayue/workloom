@@ -5,7 +5,7 @@ import {
 } from "@workloom/contracts";
 import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
 import { isDeepStrictEqual } from "node:util";
-import { Context, Effect, Fiber, Layer, ScopedRef, Semaphore } from "effect";
+import { Context, Effect, Fiber, Layer, Scope, Exit, Semaphore } from "effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
@@ -19,16 +19,8 @@ type Options = {
   readonly defaultModelSelection: ModelSelection | null;
 };
 
-function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultModelSelection, settings }: Options) {
+function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: ProviderInstanceId, config: ProviderInstanceConfig) {
   return Effect.gen(function* () {
-    const instances: ProviderInstance[] = [];
-    const firstChecks = new Map<ProviderInstanceId, Fiber.Fiber<void>>();
-    for (const [instanceId, config] of instanceEntries) {
-      if (providerDrivers.get(config.driver) === undefined) {
-        console.warn(`Provider driver '${config.driver}' is not registered for instance '${instanceId}'; skipping.`);
-        continue;
-      }
-
       const instance = yield* providerDrivers.create(config.driver, {
         instanceId,
         displayName: config.displayName,
@@ -40,13 +32,16 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
         enabled: config.enabled ?? true,
         config: config.config,
       });
-      instances.push(instance);
-      if (instance.enabled) {
-        const firstCheck = instance.snapshot.ensureFirstCheck ?? instance.snapshot.refresh;
-        firstChecks.set(instanceId, yield* Effect.forkScoped(firstCheck.pipe(Effect.asVoid)));
-      }
-    }
+      const firstCheck = instance.enabled
+        ? yield* Effect.forkScoped((instance.snapshot.ensureFirstCheck ?? instance.snapshot.refresh).pipe(Effect.asVoid))
+        : undefined;
+      return { instance, firstCheck };
+  });
+}
 
+function registryView({ cwd, defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
+    const instances = entries.map(entry => entry.instance);
+    const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const historyPolicy = { cwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const selectionFor = (instance: ProviderInstance) => Effect.gen(function* () {
@@ -115,7 +110,6 @@ function makeProviderRegistry({ providerDrivers, instanceEntries, cwd, defaultMo
         return Effect.runPromise(read, { signal });
       },
     };
-  });
 }
 
 function liveRegistry(options: Options) {
@@ -124,17 +118,35 @@ function liveRegistry(options: Options) {
       const entries = Object.entries(options.settings?.().providerInstances ?? {});
       return entries.length ? entries : options.instanceEntries;
     };
-    const acquire = (entries: Options["instanceEntries"]) => makeProviderRegistry({ ...options, instanceEntries: entries })
-      .pipe(Effect.map(registry => ({ entries, registry })));
-    const ref = yield* ScopedRef.fromAcquire(acquire(currentEntries()));
-    const lock = yield* Semaphore.make(1);
+    const owner = yield* Effect.scope;
+    type Entry = Effect.Success<ReturnType<typeof createEntry>> & { config: ProviderInstanceConfig; scope: Scope.Closeable };
+    let active = new Map<ProviderInstanceId, Entry>();
+    let previous: Options["instanceEntries"] | undefined;
+    let view = registryView(options, []);
+    const lock = Semaphore.makeUnsafe(1);
     const current = lock.withPermit(Effect.gen(function* () {
       const entries = currentEntries();
-      const previous = ScopedRef.getUnsafe(ref);
-      if (isDeepStrictEqual(entries, previous.entries)) return previous.registry;
-      yield* ScopedRef.set(ref, acquire(entries));
-      return ScopedRef.getUnsafe(ref).registry;
+      if (isDeepStrictEqual(entries, previous)) return view;
+      const next = new Map<ProviderInstanceId, Entry>();
+      const staged: Scope.Closeable[] = [];
+      yield* Effect.gen(function* () {
+        for (const [id, config] of entries) {
+          const old = active.get(id);
+          if (old && isDeepStrictEqual(config, old.config)) { next.set(id, old); continue; }
+          if (!options.providerDrivers.get(config.driver)) continue;
+          const scope = yield* Scope.fork(owner);
+          staged.push(scope);
+          const item = yield* createEntry(options.providerDrivers, id, config).pipe(Scope.provide(scope));
+          next.set(id, { ...item, config, scope });
+        }
+      }).pipe(Effect.onExit(exit => Exit.isFailure(exit)
+        ? Effect.forEach(staged, scope => Scope.close(scope, exit), { discard: true }) : Effect.void));
+      const retired = [...active].filter(([id, entry]) => entry !== next.get(id));
+      active = next; previous = entries; view = registryView(options, [...next.values()]);
+      yield* Effect.forEach(retired, ([, entry]) => Scope.close(entry.scope, Exit.void), { discard: true });
+      return view;
     }));
+    yield* current;
     return {
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),

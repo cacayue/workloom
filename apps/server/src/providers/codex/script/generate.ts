@@ -67,6 +67,17 @@ class GeneratorError extends Schema.TaggedError<GeneratorError>()("GeneratorErro
 }
 
 // Codex leaves experimental requests out of its published schema.
+const consumedMethods = new Set([
+  "initialize", "initialized", "account/read", "model/list", "thread/start", "thread/resume",
+  "thread/read", "thread/fork", "turn/start", "turn/interrupt", "turn/steer", "turn/started",
+  "turn/completed", "error", "item/started", "item/completed", "item/agentMessage/delta",
+  "item/commandExecution/outputDelta", "item/reasoning/summaryPartAdded",
+  "item/reasoning/summaryTextDelta", "item/reasoning/textDelta", "mcpServer/startupStatus/updated",
+  "serverRequest/resolved", "item/commandExecution/requestApproval", "item/fileChange/requestApproval",
+  "item/tool/requestUserInput",
+]);
+const consumed = (entry: MethodEntry) => consumedMethods.has(entry.method);
+
 const ManualClientRequests: ReadonlyArray<MethodEntry> = [
   { method: "thread/settings/update", paramsType: "ThreadSettingsUpdateParams" },
 ];
@@ -548,28 +559,18 @@ function resolveResponseTypeName(
   return resolveSchemaTypeName(`${toPascalCaseMethod(method)}Response`, generatedSchemaNames);
 }
 
-function renderMethodConstants(constantName: string, entries: ReadonlyArray<MethodEntry>) {
-  return [
-    `export const ${constantName} = {`,
-    ...entries.map(
-      (entry) => `  ${JSON.stringify(entry.method)}: ${JSON.stringify(entry.method)},`,
-    ),
-    "} as const;",
-    "",
-  ].join("\n");
+function renderEntries(header: string, entries: ReadonlyArray<MethodEntry>, line: (entry: MethodEntry) => string, footer: string) {
+  return [header, ...entries.map(line), footer, ""].join("\n");
 }
 
-function renderTypeInterface(
-  interfaceName: string,
-  entries: ReadonlyArray<MethodEntry>,
-  typeName: (entry: MethodEntry) => string,
-) {
-  return [
-    `export interface ${interfaceName} {`,
-    ...entries.map((entry) => `  readonly ${JSON.stringify(entry.method)}: ${typeName(entry)};`),
-    "}",
-    "",
-  ].join("\n");
+function renderMethodConstants(name: string, entries: ReadonlyArray<MethodEntry>) {
+  return renderEntries(`export const ${name} = {`, entries,
+    ({ method }) => `  ${JSON.stringify(method)}: ${JSON.stringify(method)},`, "} as const;");
+}
+
+function renderTypeInterface(name: string, entries: ReadonlyArray<MethodEntry>, typeName: (entry: MethodEntry) => string) {
+  return renderEntries(`export interface ${name} {`, entries,
+    entry => `  readonly ${JSON.stringify(entry.method)}: ${typeName(entry)};`, "}");
 }
 
 function renderSchemaMap(
@@ -718,11 +719,37 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
   const exportNameByQualifiedName = new Map(
     jsonSchemaFiles.map((file) => [file.qualifiedName, file.exportName]),
   );
+  const clientRequestRaw = yield* fetchText(
+    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts`,
+  );
+  const clientNotificationRaw = yield* fetchText(
+    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ClientNotification.ts`,
+  );
+  const serverRequestRaw = yield* fetchText(
+    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ServerRequest.ts`,
+  );
+  const serverNotificationRaw = yield* fetchText(
+    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ServerNotification.ts`,
+  );
+
+  const clientRequestEntries = [...parseRequestEntries(clientRequestRaw), ...ManualClientRequests].filter(consumed);
+  const clientNotificationEntries = parseNotificationEntries(clientNotificationRaw).filter(consumed);
+  const serverRequestEntries = parseRequestEntries(serverRequestRaw).filter(consumed);
+  const serverNotificationEntries = parseNotificationEntries(serverNotificationRaw).filter(consumed);
+
+  const generatedSchemaNames = new Set([...jsonSchemaFiles.map(file => file.exportName), ...Object.keys(ManualSchemas)]);
+  const roots = new Set<string>();
+  for (const entry of [...clientRequestEntries, ...serverRequestEntries, ...clientNotificationEntries, ...serverNotificationEntries]) {
+    roots.add(resolveSchemaTypeName(entry.paramsType ?? "undefined", generatedSchemaNames));
+  }
+  for (const entry of [...clientRequestEntries, ...serverRequestEntries]) {
+    roots.add(resolveResponseTypeName(entry.method, entry.paramsType, generatedSchemaNames));
+  }
   const aggregateSchemas: Record<string, Schema.Json> = {};
 
-  yield* Effect.log(`Downloading ${jsonSchemaFiles.length} Codex schema files`);
+  yield* Effect.log(`Downloading consumed Codex schema files`);
   const parsedFiles = yield* Effect.forEach(
-    jsonSchemaFiles,
+    jsonSchemaFiles.filter(file => roots.has(file.exportName)),
     (file) =>
       fetchText(file.downloadUrl).pipe(
         Effect.flatMap(decodeJsonSchemaDocument),
@@ -778,7 +805,7 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
   }
 
   for (const [name, schema] of Object.entries(ManualSchemas)) {
-    if (!(name in aggregateSchemas)) {
+    if (roots.has(name) && !(name in aggregateSchemas)) {
       aggregateSchemas[name] = stripNullDefaults(normalizeNullableTypes(schema));
     }
   }
@@ -801,24 +828,6 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
     }
   }
 
-  const generatedSchemaNames = new Set(generatedEntries.keys());
-  const clientRequestRaw = yield* fetchText(
-    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ClientRequest.ts`,
-  );
-  const clientNotificationRaw = yield* fetchText(
-    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ClientNotification.ts`,
-  );
-  const serverRequestRaw = yield* fetchText(
-    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ServerRequest.ts`,
-  );
-  const serverNotificationRaw = yield* fetchText(
-    `https://raw.githubusercontent.com/openai/codex/${UPSTREAM_REF}/codex-rs/app-server-protocol/schema/typescript/ServerNotification.ts`,
-  );
-
-  const clientRequestEntries = [...parseRequestEntries(clientRequestRaw), ...ManualClientRequests];
-  const clientNotificationEntries = parseNotificationEntries(clientNotificationRaw);
-  const serverRequestEntries = parseRequestEntries(serverRequestRaw);
-  const serverNotificationEntries = parseNotificationEntries(serverNotificationRaw);
 
   const prelude = [
     "// This file is generated by the effect-codex-app-server package. Do not edit manually.",
@@ -826,11 +835,19 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
     "",
   ];
 
+  const reachable = new Set(roots);
+  for (const name of reachable) {
+    const code = generatedEntries.get(name);
+    if (!code) continue;
+    for (const [word] of code.matchAll(/\b[A-Za-z_]\w*\b/g)) {
+      if (generatedEntries.has(word)) reachable.add(word);
+    }
+  }
   const schemaOutput = [
     ...prelude,
     'import * as Schema from "effect/Schema";',
     "",
-    [...generatedEntries.values()].join("\n\n"),
+    [...generatedEntries].filter(([name]) => reachable.has(name)).map(([, code]) => code).join("\n\n"),
     "",
   ].join("\n");
 
