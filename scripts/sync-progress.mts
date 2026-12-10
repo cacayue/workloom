@@ -138,8 +138,12 @@ export function deriveSlotStatus(slot: Pick<Cap, "issues">, remote: {issueMap: R
   const slotActive = activePlans.filter(p => p.status !== 'draft' && slot.issues.some(n => covers(p, n)))
   const bound = slot.issues.map(n => remote.issueMap.get(n)).filter(i => i !== undefined)
   const openIssues = bound.filter(i => i.state === 'OPEN')
-  const allClosed = bound.length === slot.issues.length && openIssues.length === 0
-  if (!openIssues.length) return allClosed && local === 'planned' ? 'pending-verify' : local
+  const allClosed = bound.length === slot.issues.length && bound.every(i => i.state === 'CLOSED')
+  if (allClosed && slotActive.length === 0) {
+    const slotArchived = archivedPlans.filter(p => slot.issues.some(n => covers(p, n)))
+    return hasVerifiedPlanEvidence(slotArchived) ? 'verified' : 'pending-verify'
+  }
+  if (!openIssues.length) return local
   return deriveOpenSlotStatus(openIssues, slotActive)
 }
 
@@ -172,8 +176,8 @@ export function resolveActiveStageCode(enrichedCaps: Pick<Cap, 'milestone' | 'st
       .find(stage => enrichedCaps.some(c => c.milestone === stage && c.status === 'pending-verify')) ?? code
   }
   const incomplete = stageOrder.find(code => {
+    if (isExactClosedMilestone(code, remote)) return false
     const stageCaps = enrichedCaps.filter(c => c.milestone === code)
-    if (isExactClosedMilestone(code, remote)) return stageCaps.some(c => c.status === 'pending-verify')
     return stageCaps.some(c => c.status !== 'verified') || hasExactOpenIssues(code, remote)
   })
   return incomplete ?? stageOrder.at(-1)!
@@ -324,7 +328,7 @@ function collectRoadmapDriftWarnings(roadmap: Roadmap, enrichedCaps: Cap[], stag
   for (const issue of remote.issues.filter(i => isUnboundExperienceIssue(i, boundSet))) {
     warnings.push(`[#${issue.number}](${issue.url}) 未绑定 docs/roadmap.json 能力槽，请核对范围归属或移入 TODOS.md。`)
   }
-  collectHistoricalMileWarnings(enrichedCaps, stageCode, remote.expMiles, warnings)
+  collectHistoricalMileWarnings(enrichedCaps, stageCode, remote, warnings)
   return warnings
 }
 
@@ -336,10 +340,17 @@ function isReadyToCloseMile(rm: Mile | null, seenMiles: Set<number>, curIdx: num
   )
 }
 
-function collectHistoricalMileWarnings(enrichedCaps: Cap[], stageCode: string, expMiles: Mile[], warnings: string[]) {
+function collectHistoricalMileWarnings(enrichedCaps: Cap[], stageCode: string, remote: StageRemote, warnings: string[]) {
+  const { expMiles } = remote
   const curIdx = stageOrder.indexOf(stageCode)
   const seenMiles = new Set<number>()
   for (const code of stageOrder.slice(0, Math.max(0, curIdx))) {
+    if (isExactClosedMilestone(code, remote)) {
+      const pending = enrichedCaps.filter(c => c.milestone === code && c.status === 'pending-verify')
+      if (pending.length > 0) {
+        warnings.push(`远端里程碑 ${code} 已关闭，但仍有待验收能力槽（${pending.map(c => c.id).join('、')}）。`)
+      }
+    }
     const rm = matchRemoteMilestone(code, expMiles)
     if (rm && isReadyToCloseMile(rm, seenMiles, curIdx, enrichedCaps, expMiles)) {
       seenMiles.add(rm.number)
@@ -460,7 +471,7 @@ function syncProgressDoc(roadmap: Roadmap, enrichedCaps: Cap[], plans: Plan[], a
   const warnings = collectPlanWarnings(activePlans, remote)
   const branchStage = resolveBranchStageCode(branchCode, activeStageCode)
   const stageCode = stageOrder.slice(0,stageOrder.indexOf(branchStage))
-    .find(stage => enrichedCaps.some(c => c.milestone === stage && c.status === 'pending-verify')) ?? branchStage
+    .find(stage => !isExactClosedMilestone(stage, remote) && enrichedCaps.some(c => c.milestone === stage && c.status === 'pending-verify')) ?? branchStage
   const footer = appendRemoteProgress(roadmap, enrichedCaps, stageCode, remote, lines, warnings)
   const governance = remote?.miles.find(m => m.title === 'Governance')
   lines.push('', '## Engineering Health / 工程治理轨道', '', 'Governance 开放事项：' + (governance?.open_issues ?? '未知'), '', '### 治理主题索引', '')
