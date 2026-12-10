@@ -1,10 +1,12 @@
 import fc from 'fast-check'
-import { expect, it } from 'vitest'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { expect, it, vi } from 'vitest'
+import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { govern } from '../gov.mts'
+import { FileHashes } from '../lib/inputs.mts'
+import { syncBuiltinESMExports } from 'node:module'
 
 it('P15: incremental diagnostics equal full recomputation through edits, missing links and recovery',async () => {
   const repo=process.cwd(),root=mkdtempSync(join(tmpdir(),'gov-property-'))
@@ -45,4 +47,45 @@ it('P15: incremental diagnostics equal full recomputation through edits, missing
     write(card,body+'[broken](missing.md)');write(css,'stale')
     expect((await compare()).filter(m=>m.level==='error').length).toBeGreaterThanOrEqual(2)
   } finally {process.chdir(repo);rmSync(root,{recursive:true,force:true})}
+})
+
+it('P15: old unchanged contents need no reread; fresh equal-size writes must be rehashed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gov-stamps-'))
+  const file = join(root, 'source.mts')
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 2000)
+  const reads = vi.spyOn(fs, 'readFileSync')
+  syncBuiltinESMExports()
+  const contentReads = () => reads.mock.calls.filter(([path]) => path === file).length
+  try {
+    writeFileSync(file, 'one')
+    const hashes = new FileHashes()
+    const initial = hashes.signature(file)
+    const restored = new FileHashes(JSON.parse(JSON.stringify(hashes.saved)))
+    expect(restored.signature(file)).toBe(initial)
+    expect(contentReads()).toBe(1)
+
+    clock.mockReturnValue(now)
+    const stamp = fs.statSync(file).mtime
+    writeFileSync(file, 'two')
+    fs.utimesSync(file, stamp, stamp)
+    const changed = restored.signature(file)
+    expect(changed).not.toBe(initial)
+    expect(restored.signature(file)).toBe(changed)
+    expect(contentReads()).toBe(3)
+
+    clock.mockReturnValue(now + 2000)
+    expect(restored.signature(file)).toBe(changed)
+    expect(restored.signature(file)).toBe(changed)
+    expect(contentReads()).toBe(4)
+    rmSync(file)
+    expect(() => restored.signature(file)).toThrow()
+    writeFileSync(file, 'new')
+    expect(restored.signature(file)).not.toBe(changed)
+  } finally {
+    reads.mockRestore()
+    syncBuiltinESMExports()
+    clock.mockRestore()
+    rmSync(root,{recursive:true,force:true})
+  }
 })

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { digest, glob, read, recordInputs, unchanged, type Inputs } from './lib/inputs.mts'
+import { FileHashes, digest, glob, recordInputs, unchanged, type Inputs } from './lib/inputs.mts'
 import { collectMessages, useFileCache, type FileCache, type Message } from './lib/report.mts'
 
 const checks = {
@@ -15,19 +15,20 @@ type Entry = {version:string; inputs:Inputs; messages:Message[]; files:FileCache
 const cachePath = '.local/cache/gov-v1.json'
 
 export async function govern(names: Check[], noCache = false) {
-  let cache: Partial<Record<Check, Entry>> = {}
+  let cache: Partial<Record<Check, Entry>> & {hashes?: FileHashes['saved']} = {}
   if (!noCache) {
     try { cache = JSON.parse(readFileSync(cachePath,'utf8')) ?? {} }
     catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   }
+  const hashes = new FileHashes(cache.hashes)
   const rules = glob('scripts/**/*.mts').filter(p => !p.includes('__tests__')).sort()
-  const version = digest(JSON.stringify([process.version,process.platform,resolve('.'),...rules.map(p => [p,read(p)]),read('pnpm-lock.yaml')]))
+  const version = digest(JSON.stringify([process.version,process.platform,resolve('.'),...[...rules,'pnpm-lock.yaml'].map(p => [p,hashes.signature(resolve(p))])]))
   const current: Inputs = {}
   const diagnostics: Message[] = []
   let changed = false
   for (const name of names) {
     let entry = cache[name]
-    if (!entry || entry.version !== version || !unchanged(entry.inputs,current)) {
+    if (!entry || entry.version !== version || !unchanged(entry.inputs,current,hashes)) {
       entry = {version,inputs:{},messages:[],files:entry?.version === version ? entry.files : {}}
       useFileCache(noCache ? undefined : entry.files)
       recordInputs(noCache ? undefined : entry.inputs); collectMessages(entry.messages)
@@ -41,7 +42,8 @@ export async function govern(names: Check[], noCache = false) {
     }
     diagnostics.push(...entry.messages)
   }
-  if (!noCache && changed) {
+  if (!noCache && (changed || hashes.dirty)) {
+    cache.hashes = hashes.saved
     mkdirSync(dirname(cachePath), {recursive:true})
     const temp = cachePath+'.'+process.pid+'.tmp'
     writeFileSync(temp, JSON.stringify(cache))

@@ -10,7 +10,7 @@ import { checkDesktopFile, checkTestManifest } from '../test-policy.mts'
 
 const { dirname, join, relative } = posix
 export function checkPackages() {
-  const tsx = glob('apps/desktop/src/**/*.tsx')
+  const tsx = glob('apps/desktop/src/**/*.ts{,x}').filter(path => path.endsWith('.tsx'))
   const getChecker = desktopChecker(tsx,read)
   const styleContext = digest(JSON.stringify([read('ui-design/DESIGN.md'), ...tsx.map(path => [path,digest(read(path))])]))
   const checkStyleExpression = desktopRules(getChecker)
@@ -110,6 +110,7 @@ export function checkPackages() {
     }
     })
   }
+  const ownedFiles = gitFiles('apps', 'packages', 'scripts', ':(top,glob)vitest.config.*').split('\0')
   const dependencyFields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
   for (const dir of ['.', ...dirs]) {
     const pkg = manifest(dir)
@@ -195,8 +196,7 @@ export function checkPackages() {
       fail(join(dir, 'package.json'), 'C9', message)
     }
     if (dir === 'apps/desktop') {
-      const files = gitFiles(dir)
-      for (const path of files.split('\0').filter(p => p && existsSync(p))) {
+      for (const path of ownedFiles.filter(p => p.startsWith(dir + '/') && existsSync(p))) {
         const source = /\.[cm]?[jt]sx?$/.test(path) ? read(path) : ''
         if (path.endsWith('.css') && path !== 'apps/desktop/src/styles/workbench.css' && /@(?:-webkit-)?keyframes\b/i.test(read(path).replace(/\/\*[\s\S]*?\*\//g, ''))) {
           fail(path, 'C19', '禁止在 styles/workbench.css 之外定义 @keyframes')
@@ -239,8 +239,7 @@ export function checkPackages() {
     tokens(tree)
   }
 
-  const ownedFiles = gitFiles('apps', 'packages', 'scripts', ':(top,glob)vitest.config.*')
-  for (const file of ownedFiles.split('\0')) {
+  for (const file of ownedFiles) {
     if (!/\.[cm]?[jt]sx?$/.test(file) || !existsSync(file)) continue
     const tree = sourceFile(file, read(file))
     if (/@ts-(ignore|expect-error)|oxlint-disable/.test(tree.text)) checkDirectives(tree)
