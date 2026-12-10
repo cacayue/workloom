@@ -1,6 +1,6 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 105 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 106 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
 更新日期：2026-12-10。
 
@@ -12,7 +12,7 @@
 | 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 34 | Agent 技能及其按需查阅的上游工程资料 |
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 18 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
-| 设计与前端体验 | [`design-frontend/`](design-frontend/) | 9 | 设计工具、设计系统与前端审美约束 |
+| 设计与前端体验 | [`design-frontend/`](design-frontend/) | 10 | 设计工具、设计系统与前端审美约束 |
 | 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 11 | 协议标准、架构可视化与项目协作工具 |
 | Yjs 协作编辑 | [`Yjs/`](Yjs/) | 5 | 协作数据、编辑器绑定、持久化与应用参考 |
 | 后端框架 | [`backend/`](backend/) | 2 | .NET Web 与企业应用框架 |
@@ -134,7 +134,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [ego-lite](browser-computer/ego-lite/) | 让人与 Agent 共用、互不抢控制权的浏览器 | [citrolabs/ego-lite](https://github.com/citrolabs/ego-lite) | [参考说明](catalog/browser-computer/ego-lite/README.md) | [AGENTS.md](browser-computer/ego-lite/AGENTS.md) |
 | [jev-ultrafast](browser-computer/jev-ultrafast/) | Browser Use × TypeSafe 的极速网页操作实验，已并入主项目 | [browser-use/jev-ultrafast](https://github.com/browser-use/jev-ultrafast) | [参考说明](catalog/browser-computer/jev-ultrafast/README.md) | [AGENTS.md](browser-computer/jev-ultrafast/AGENTS.md) |
 
-## 设计与前端体验（9）
+## 设计与前端体验（10）
 
 设计工具、设计系统与前端审美约束。
 
@@ -144,6 +144,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [impeccable](design-frontend/impeccable/) | 给编码 Agent 的设计词汇与审美审查工具，拦截 AI 味 | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | [参考说明](catalog/design-frontend/impeccable/README.md) | [AGENTS.md](design-frontend/impeccable/AGENTS.md) |
 | [json-render](design-frontend/json-render/) | 生成式 UI 框架，用预定义组件安全渲染提示生成的界面 | [vercel-labs/json-render](https://github.com/vercel-labs/json-render) | [参考说明](catalog/design-frontend/json-render/README.md) | [AGENTS.md](design-frontend/json-render/AGENTS.md) |
 | [oil-ui](design-frontend/oil-ui/) | 支持 0→1 多方向视觉对比、独立截图评审与旧项目翻新的前端 UI 技能 | [oil-oil/oil-ui](https://github.com/oil-oil/oil-ui) | [参考说明](catalog/design-frontend/oil-ui/README.md) | — |
+| [onlook](design-frontend/onlook/) | 面向真实代码仓的本地无限画布设计工作台，支持多视口预览与 BYOA 改码 | [onlook-dev/onlook](https://github.com/onlook-dev/onlook) | [参考说明](catalog/design-frontend/onlook/README.md) | [AGENTS.md](design-frontend/onlook/AGENTS.md) |
 | [open-design](design-frontend/open-design/) | 协作式 AI 设计 Agent 工作台，按设计系统产出原型 | [nexu-io/open-design](https://github.com/nexu-io/open-design) | [参考说明](catalog/design-frontend/open-design/README.md) | [AGENTS.md](design-frontend/open-design/AGENTS.md) |
 | [open-pencil](design-frontend/open-pencil/) | 开源设计编辑器，支持 .fig/.pen 与可编程 SDK | [open-pencil/open-pencil](https://github.com/open-pencil/open-pencil) | [参考说明](catalog/design-frontend/open-pencil/README.md) | [AGENTS.md](design-frontend/open-pencil/AGENTS.md) |
 | [penpot](design-frontend/penpot/) | 开源设计平台，支持自托管与 SVG/CSS 等开放标准 | [penpot/penpot](https://github.com/penpot/penpot) | [参考说明](catalog/design-frontend/penpot/README.md) | [AGENTS.md](design-frontend/penpot/AGENTS.md) |
