@@ -50,6 +50,11 @@ function status(records: PmRecord[]) {
   const verifying = items.filter(i => i.status === 'verifying')
   const lines = ['🔵 待验收（verifying） · ' + verifying.length, ...verifying.map(i => '  ' + label(i))]
   const issues = checkProject(records)
+  for (const item of items) {
+    const state = item.external?.issueState
+    if (state === 'CLOSED' && item.status !== 'done' || state === 'OPEN' && item.status === 'done')
+      issues.push({ file: item.file, line: 1, severity: 'warning', reason: label(item) + '：本地 ' + item.status + '，远端 ' + state })
+  }
   lines.push('', '⚠️ 告警 · ' + issues.length, ...issues.map(i => '  ' + i.file + ':' + i.line + ': ' + i.reason))
   for (const m of milestones.filter(m => m.status === 'active')) {
     lines.push('', m.code + ' · ' + m.title)

@@ -1,5 +1,6 @@
 import { fstatSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { doneErrors } from './check.mts'
 import { localMarkdown, runCli } from './files.mts'
 import { enrichedJsonl, ghRunner, issueNumber, repository } from './gh-remote.mts'
 import type { GhRunner, Repository } from './gh-remote.mts'
@@ -50,8 +51,7 @@ function source(root: string, item: WorkItemRecord) {
   if (local.ref !== item.ref || local.status !== item.status || local.title !== item.title ||
       local.feature !== item.feature || local.milestone !== item.milestone || item.branchConflict)
     throw Error('工作项与输入记录冲突，请重新扫描：' + item.file)
-  if (!workSections.every(s => local.sections.includes(s)) ||
-      local.status === 'done' && (!local.hasEvidence || local.acDone !== local.acTotal)) throw Error('验收门禁未通过：' + item.file)
+  if (!workSections.every(s => local.sections.includes(s)) || doneErrors(local).length) throw Error('验收门禁未通过：' + item.file)
   const front = /^---(\r?\n)([\s\S]*?\r?\n)---(?:\r?\n|$)/.exec(text)!
   const body = text.slice(front[0].length).trim()
   if (/<!-- arch-pm(?:-id)?:/.test(body)) throw Error('本地正文包含保留的同步标记：' + item.file)
