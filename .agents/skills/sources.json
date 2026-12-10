@@ -200,7 +200,8 @@
       },
       {
         "from": ".agents/skills/security-review",
-        "to": "quality-and-rigor/security-review"
+        "to": "quality-and-rigor/security-review",
+        "mode": "locked"
       }
     ]
   },
