@@ -48,3 +48,6 @@ graphify-out/*
 
 # 本机 Obsidian 工作区与插件缓存不入库
 .obsidian/
+
+# Logic Studio 离线生成产物；按需运行 pnpm storyboards:build 生成
+/ui-design/logic-studio.html

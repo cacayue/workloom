@@ -34,4 +34,4 @@ pnpm ui:inspect --story features-conversation--retry-launch --locale zh-Hans --t
 
 `--stories id1,id2` 可替换单个 `--story`；`--locale both` 表示逐项采集中英文。对回环实页使用 `--url`，只用可留存的隔离数据：报告会记录同源请求载荷、非密码控件值与工作台存储键的原值。`select` 动作对原生选择框使用 `selector` 和选项的 `value`，对列表框弹出控件使用选项的可访问名称。
 
-[打开 Logic Studio](logic-studio.html) · [剧本规范](storyboards/README.md)：按步骤审阅运行状态、分支与源码依据。
+Logic Studio（按需运行 `pnpm storyboards:build` 生成离线页 `ui-design/logic-studio.html`） · [剧本规范](storyboards/README.md)：按步骤审阅运行状态、分支与源码依据。

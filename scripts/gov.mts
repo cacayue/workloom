@@ -10,7 +10,7 @@ const checks = {
   tokens: async () => { (await import('./design-tokens.mts')).checkTokens() },
   storyboards: async () => (await import('./storyboard-build.mts')).buildStoryboards(true),
 }
-type Check = keyof typeof checks
+export type Check = keyof typeof checks
 type Entry = {version:string; inputs:Inputs; messages:Message[]; files:FileCache}
 const cachePath = '.local/cache/gov-v1.json'
 
