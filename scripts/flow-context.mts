@@ -36,19 +36,13 @@ export function classifyBranch(branch: string | null) {
 const planScript = /^docs\/plans\/.*\.(?:mts|ts|m?js)$/
 
 function isCloseoutFile(file: string) {
-  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file === 'docs/roadmap-state.json' || (file.startsWith('docs/plans/') && !planScript.test(file))
+  return file === 'ROADMAP.md' || file.startsWith('docs/milestones/') || file.startsWith('docs/work/') ||
+    (file.startsWith('docs/plans/') && !planScript.test(file))
 }
 
 function findForbiddenSliceFiles(files: string[]) {
-  const hasRoadmapSource = files.includes('docs/roadmap.json')
-  const hasPlanSchemaChange =
-    files.includes('docs/dev-plan/README.md') ||
-    files.some(f => f.startsWith('docs/plans/_templates/'))
-  return files.filter(f =>
-      f === 'PROGRESS.md' ||
-      (f === 'docs/plans/README.md' && !hasPlanSchemaChange) ||
-      (f === 'ROADMAP.md' && !hasRoadmapSource),
-  )
+  const hasRoadmapSource = files.some(f => f.startsWith('docs/milestones/') || f.startsWith('scripts/pm/'))
+  return files.filter(f => f === 'ROADMAP.md' && !hasRoadmapSource)
 }
 
 export function evaluateCommitGuard(
@@ -278,7 +272,7 @@ function runCli(mode?:string,arg?:string) {
   } else if (mode === '--guard-commit') {
     if (ctx.commitAllowed) return
     const hint = ctx.reasons.includes('切片禁止暂存')
-      ? '\n提示：若正在同步最新里程碑基线，请优先使用 git rebase origin/milestone/<id> && git push --force-with-lease，避免 merge 带入 PROGRESS.md。' : ''
+      ? '\n提示：若正在同步最新里程碑基线，请优先使用 git rebase origin/milestone/<id> && git push --force-with-lease，避免 merge 带入 ROADMAP.md。' : ''
     reject(...ctx.reasons,'\n'+ctx.actionCmd+hint)
   } else console.log(mode === '--json' ? JSON.stringify(ctx) : formatFlowSummary(ctx))
 }

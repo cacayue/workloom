@@ -22,9 +22,13 @@
     "flow2": {
       "rubric": "把方案拆成可交付的垂直切片并梳理依赖。",
       "skills": {
+        "workloom-pm": {
+          "primary_path": ".agents/skills/workloom/workloom-pm/SKILL.md",
+          "rubric": "校准里程碑，按 Feature 拆本地工作项，或收口验收与架构漂移。"
+        },
         "github-issue-first-delivery": {
           "primary_path": ".agents/skills/delivery-operations/github-issue-first-delivery/SKILL.md",
-          "rubric": "要拆分工单。"
+          "rubric": "按授权处理远端 Issue、原生关联与协作交接。"
         }
       }
     },

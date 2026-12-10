@@ -24,13 +24,13 @@
 | --- | --- |
 | **How · 怎么跑 / 放哪一层** | 用 [pstack::how](../../architecture-and-engineering/how/SKILL.md) 查代码路径、调用链和分层归属。 |
 | **Why · 为什么这样设计** | 用 [pstack::why](../../architecture-and-engineering/why/SKILL.md) 查 ADR、Issue 和提交记录中的设计理由。找不到原始说明时，把解释标为推断。 |
-| **状态速览** | 优先读根目录 [PROGRESS.md](../../../../PROGRESS.md)，全局能力闭环与领域边界读 [ROADMAP.md](../../../../ROADMAP.md)；需要最新远端状态时用宿主 `list_issues` 或 `gh issue list` 只读查询，不运行会改写投影的 `pnpm progress:sync`，源码与证据深审转 [review-goal-progress](../../quality-and-rigor/review-goal-progress/SKILL.md)。只报最新增量、当前状态和待决项，不恢复执行。 |
+| **状态速览与里程碑收口** | 用 [workloom-pm](../../workloom/workloom-pm/SKILL.md) 查 `pnpm pm:status` 和待验收项；战略目标见 [ROADMAP.md](../../../../ROADMAP.md)。只问状态时不启动同步或清理。 |
 | **恢复任务** | 按[恢复任务](../../../../docs/handbook/workflows/issue-driven-development.md#恢复任务)回读 Issue、相关评论、提交、计划和适用决定及设计。比对记录与当前工作树，差量不一致先暂停确认。 |
 | **安全暂停** | 不启动新动作，不自动做 WIP commit。只交代已完成的证据、阻塞和恢复点。 |
 | **分析 `Reference/` 参考项目调用链并落档** | [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md) |
 | **图解复杂流程、架构、数据模型或对比** | [visual-answer](../../thinking-and-planning/visual-answer/SKILL.md) |
 | **把当前上下文交接给其他 Agent 或新会话** | [development-handoff](../../delivery-operations/development-handoff/SKILL.md) |
-| **盘点待提交/未关单/未归档，或清理已合并分支与 worktree** | [clean-branches-and-worktrees](../../delivery-operations/clean-branches-and-worktrees/SKILL.md) |
+| **盘点待提交/待验收，或清理已合并分支与 worktree** | [clean-branches-and-worktrees](../../delivery-operations/clean-branches-and-worktrees/SKILL.md) |
 | **调用 GitHub CLI（查 Issue / PR / 分页）** | [gh](../../delivery-operations/gh/SKILL.md) |
 | **写入超长 Markdown / 代码防参数截断** | [safe-file-write](../../delivery-operations/safe-file-write/SKILL.md) |
 | **去除文档或说明里的 AI 生成腔** | [humanizer-zh](../../skill-maintenance/humanizer-zh/SKILL.md) |

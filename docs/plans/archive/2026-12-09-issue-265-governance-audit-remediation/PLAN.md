@@ -3,12 +3,12 @@ type: dev-plan
 issue: 265
 milestone: Governance
 track: foundation
-status: active
-code_status: in-progress
-verify_status: pending
+status: archived
+code_status: merged
+verify_status: verified
 prs: []
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # #265 全仓治理门禁、技能发现面与文档事实收敛（WP1–WP3）

@@ -1,33 +1,16 @@
-# 任务工作包
+# 计划工作包与历史档案
 
-普通垂直切片只走 GitHub Issue。Issue 是当前状态、Milestone、blockedBy、授权与验收结论的唯一入口。讨论默认不落盘。
-
-复杂任务获授权后，在 `active/YYYY-MM-DD-issue-N-<topic>/` 建立一个过程工作包。复制所需模板并替换示例值，在下方「当前计划」添加入口。同范围原路径修订，辅助清单与脚本随包保存。
-
-| 文件 | 职责 |
-| --- | --- |
-| [PLAN.md](_templates/PLAN.md) | 必填，唯一入口。施工总纲建议不超过 100 行 |
-| [options.md](_templates/options.md) | 比较方案、取舍、实测与基准 |
-| [design.md](_templates/design.md) | 模块、协议、状态机与数据流 |
-| [analysis.md](_templates/analysis.md) | 原理、本仓调用链与根因 |
-
-PLAN.md 的机器字段全部必填：
-
-- `type: dev-plan`；`issue` 为正整数；`milestone` 为 M1.x 或 Governance；`track` 为 foundation 或 flow。
-- `status` 为 draft（方案未定）、active 或 archived；`code_status` 为 planning、in-progress 或 merged。
-- `verify_status` 为 pending、pending-e2e、verified 或 verified-<层级>；`prs` 为 PR 编号数组，无关联时填 []。
-- `created_at`、`updated_at` 均用 YYYY-MM-DD。
-
-拍板后将稳定业务规则提炼到 docs/product/，架构与服务契约到 docs/architecture/ 或 .agents/servers/<svc>/README.md，决策到 docs/decisions/，工程与工具经验分别到 docs/lessons/、.agents/notes/。外部项目源码导读统一维护在 Reference/catalog/，任务包只引用。
-
-合入后在里程碑主仓运行 `pnpm run plan:archive <issue> [pr...]`，整包移入同名 archive/ 子目录并更新索引。归档不代替体验验收。
+当前工作从[里程碑与 Feature](../milestones/)和[本地工作项](../work/)接手。运行 `pnpm pm:status` 查看进度。验收标准、执行步骤和证据随工作项保存，不按状态移动文件。
 
 ## 当前计划
 
-- [#265 #265 全仓治理门禁、技能发现面与文档事实收敛（WP1–WP3）](active/2026-12-09-issue-265-governance-audit-remediation/PLAN.md)
+[#276 Arch-PM 实施计划](active/2026-12-10-issue-276-arch-driven-local-pm/PLAN.md) 随迁移继续在原路径修订；当前状态见[工作项](../work/arch-driven-local-pm.md)。
 
 ## 已归档计划
 
+[archive/](archive/) 是只读历史档案。这里的状态与验收记录反映归档时点，不用于计算当前进度。
+
+- [#265 全仓治理门禁、技能发现面与文档事实收敛（WP1–WP3）](archive/2026-12-09-issue-265-governance-audit-remediation/PLAN.md)
 - [#262 #262 对话变更文件目录树卡片与右侧 Diff 审阅面板](archive/2026-12-09-issue-262-thread-diff-inspector/PLAN.md)
 - [#261 #261 M1.5 对话文件链接全协议解析、行内代码跳转、图片预览与受控下载闭环](archive/2026-12-09-issue-261-file-links-preview-download/PLAN.md)
 - [#257 #257 右侧线程级多标签工作面与本地 HTML / Markdown / 文件预览架构](archive/2026-12-09-issue-257-right-inspector-preview/PLAN.md)

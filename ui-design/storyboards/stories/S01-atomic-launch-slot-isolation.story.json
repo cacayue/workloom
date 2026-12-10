@@ -5,10 +5,10 @@
   "domain": "D3",
   "milestone": "M1.3",
   "capabilityIds": [
-    "m1.2-workspace-slots",
-    "m1.3-thread-settle-launch",
-    "m1.3-draft-reuse",
-    "m1.3-scratch-isolation"
+    "M1.2/workspace-slots",
+    "M1.3/thread-settle-launch",
+    "M1.3/draft-reuse",
+    "M1.3/scratch-isolation"
   ],
   "invariants": [
     "INV-01",

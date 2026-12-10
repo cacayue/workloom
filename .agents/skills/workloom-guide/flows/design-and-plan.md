@@ -69,15 +69,9 @@
 
 ### 2.1 垂直切片拆票与依赖边
 
-常规垂直切片优先独立建 Issue，挂体验 Milestone、对应的 `track:foundation` 或 `track:flow` 及 `close_policy`。不把 Story 堆进长期计划；仅宽重构、复杂迁移或跨面治理建短命 `PLAN.md`。
+用 [workloom-pm](../../workloom/workloom-pm/SKILL.md) 从当前 Feature 拆出可独立验收的本地工作项。先在对话中说明范围与依赖；建单、同步 GitHub 和开工分别核对授权。独立故障或基建工作可归入 `bugfix` 或 `foundation`。范围外、不阻塞本次交付的建议记入 [TODOS.md](../../../../TODOS.md)。
 
-突发扩展按影响分流：A · 阻塞 Bug 获授权即开同里程碑小单；B · 独立基建或重构开 `track:foundation` Task，按授权合完即关；C · 非阻塞延伸项入 [TODOS.md](../../../../TODOS.md)，不扩容老单。仅在主仓 `milestone/<id>` 集成或收口时运行 `pnpm progress:sync`。
-- **主流程**：Issue 驱动交付（拆为可独立验收的垂直切片，显式声明阻塞依赖）
-- **Workloom 门禁**：
-  - 默认**先在对话呈现拆分建议**；
-  - 取得建单授权后，经 [github-issue-first-delivery](../../delivery-operations/github-issue-first-delivery/SKILL.md) 与 [gh](../../delivery-operations/gh/SKILL.md) 建单/挂父子关系；
-  - 切片涉及删旧路径、schema/迁移或持久化清理时，运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard`，逐项注明所属类别和撤旧条件；此步仅作规划；
-  - 获计划写入授权后，按 [docs/plans/README.md](../../../../docs/plans/README.md) 落盘，不与 Issue 维护两套状态。
+涉及旧路径或持久化清理时，运行 `pnpm guidance retrieve retirement-and-fallback-boundaries,data-destruction-guard` 核对撤旧条件。复杂任务获写入授权后可附[计划工作包](../../../../docs/plans/README.md)，状态仍在工作项中维护。
 
 ### 2.2 呈现可视化（推荐同轮叠加或紧接执行）
 - **表达挂件**：[visual-answer](../../thinking-and-planning/visual-answer/SKILL.md)
@@ -97,4 +91,4 @@
 
 ## 2.4 多后台子 Agent 并行切片（Mode B）
 
-只派发文件零交集且 `blockedBy: None` 的切片。主仓统一更新 `PROGRESS.md` 与计划索引。以当前 `milestone/<id>` 为起点，按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)绑定独立工作树，不嵌套创建 checkout；纯 CLI 才用 `.worktrees/`。各工作区先保存未提交的 `PLAN.md`，经人工审定并授权后实施。
+只派发文件零交集且 `blockedBy: None` 的切片。每个切片维护自己的工作项。以当前 `milestone/<id>` 为起点，按[宿主能力映射](../../../../docs/handbook/workflows/issue-driven-development.md#选择-worktree)绑定独立工作树，不嵌套创建 checkout；纯 CLI 才用 `.worktrees/`。各工作区先保存未提交的 `PLAN.md`，经人工审定并授权后实施。

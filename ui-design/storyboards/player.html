@@ -634,7 +634,7 @@ const anchorLabel = {located:'已定位', planned:'规划锚点', broken:'断链
 const anchors = stories.flatMap(s => s.branches.flatMap(b => b.steps.flatMap(t => t.codeRefs)));
 const tabs = ['核心链路动画', 'Roadmap 演进', '架构依赖边界'];
 let tab = 0, filter = 'all', story = stories[0], branch = 0, step = 0, speed = 1, timer = null;
-let stage = Math.max(0, model.stages.findIndex(m => m.code === model.current)), matrix = false;
+let stage = Math.max(0, model.stages.findIndex(m => m.status === 'active')), matrix = false;
 let kernel = false, planned = true, pick = '';
 const stop = () => {clearInterval(timer); timer = null};
 const range = (id, label, n, max) => `<input type="range" id="${id}" aria-label="${label}" min="0" max="${max}" value="${n}">`;
@@ -680,53 +680,41 @@ function trace() {
     <section><h3 class="sub-title">源码依据</h3>${each(t.codeRefs,r=>`<div class="ref-item"><div>${badge(anchorLabel[r.status],tone[r.status])} <b>${esc(r.symbol??'')}</b></div><span class="ref-path mono">${r.status==='located'?link(r.path):esc(r.path)}</span></div>`)}</section>
     <section><h3 class="sub-title">文档依据</h3>${each(t.docRefs,d=>`<div class="ref-item">${link(d)}</div>`)}</section></aside></main>`;
 }
-const product = model.caps.filter(c => c.stage !== 'Governance');
-const waves = [...new Set(model.stages.map(m => m.waveLabel))];
-const waveCaps = wave => product.filter(c => model.stages.some(m => m.code===c.stage && m.waveLabel===wave));
-let wave = Math.max(0, waves.indexOf(model.stages[stage]?.waveLabel)), lane = 0;
-const maturity = {'production-ready':'Production-Ready', beta:'Beta', experimental:'Experimental', 'forward-looking':'Forward Looking'};
-function delivery(status) {
-  const label = status.replace(/^(?:✅|🔵|🟠|⏸|🛠)️?\s*/u, '').replace('Issue', '工单');
-  const color = {'已验落地':'sage','待验收':'blue','待拆票':'amber','已挂起':'stale','持续治理':'blue'}[label] ?? 'stale';
-  return `<span class="row"><i aria-hidden="true" class="dot dot-${color}"></i>${esc(label)}</span>`;
-}
-function cards(caps) {
-  return `<div class="cap-grid">${each(caps,c=>`<article class="cap-card" data-cap="${esc(c.id)}">
-    <div class="cap-top"><strong class="cap-title">${esc(c.title??c.id)}</strong>${c.maturity?badge(maturity[c.maturity]??c.maturity,{beta:'blue','production-ready':'sage',experimental:'amber','forward-looking':'stale'}[c.maturity]):''}</div>
-    ${c.summary?`<p class="cap-summary">${esc(c.summary)}</p>`:''}
-    <div class="row"><small class="mono">${esc(c.stage)}</small>${delivery(c.deliveryStatus)}</div>
-    <div class="cap-foot">${each(c.issues??[],i=>`<a class="issue-pill" href="https://github.com/cacayue/workloom/issues/${encodeURIComponent(i)}">#${esc(i)}</a>`)}
-    ${each(c.stories,id=>btn(id+' ↗','jump',id,null,'btn btn-sm'))}</div></article>`)}</div>`;
+const stageStatus = { shipped: '已交付', active: '当前', draft: '候选' };
+const workStatus = { open: '进行中', verifying: '待验收', done: '已完成' };
+const jumps = ids => each(ids,id=>btn(id+' ↗','jump',id,null,'btn btn-sm'));
+function workLinks(work) {
+  return each(work,i=>`<div class="ref-item">${link(i.file,i.title)} · ${esc(workStatus[i.status])}</div>`);
 }
 function timeline() {
-  const m = model.stages[stage], caps = product.filter(c=>c.stage===m.code);
+  const m = model.stages[stage];
+  const independent = m.work.filter(i=>!m.features.some(f=>f.slug===i.feature));
   return `<div class="stage-tabs">${each(model.stages,(v,n)=>btn(v.code,'stage',n,n===stage,'stage-btn'))}</div>
     <div class="controls-bar">${btn(timer?'暂停演进':'播放演进','action','evolve')}${range('wave','选择里程碑',stage,model.stages.length-1)}</div>
-    <header class="goal-panel"><div class="row">${badge(m.waveLabel,'blue')}<b class="mono">${esc(m.code)}</b>${m.completion?'已验 '+esc(m.completion):''}${m.unsplit==null?'':' · 待拆票 '+m.unsplit}</div>
-    <h2 class="section-title">${esc(m.title??m.code)}</h2><p class="desc">${esc(m.goal??'目标待补全')}</p>
-    <details><summary>本阶段不做与架构依据</summary><ul class="nongoals">${each(m.nonGoals??[],g=>`<li>${esc(g)}</li>`)}</ul>${m.archRef?link(m.archRef):''}</details></header>
-    ${each(model.lanes,l=>{const group=caps.filter(c=>c.laneId===l.id); return group.length?`<section class="lane-block"><h2 class="section-title lane-header">${esc(l.id+'　'+l.name)} ${badge(group.length)}</h2>${cards(group)}</section>`:''})}`;
+    <header class="goal-panel"><div class="row">${badge(stageStatus[m.status],'blue')}${link(m.file,m.code)} ${jumps(m.stories)}</div>
+    <h2 class="section-title">${esc(m.title)}</h2><p class="desc">${esc(m.goal)}</p>
+    ${m.nonGoals.length||m.directions.length?`<details><summary>本阶段不做与架构依据</summary><ul class="nongoals">${each(m.nonGoals,g=>`<li>${esc(g)}</li>`)}${each(m.directions,d=>`<li>${link(d)}</li>`)}</ul></details>`:''}</header>
+    <div class="cap-grid">${each(m.features,f=>`<article class="cap-card"><div class="cap-top"><strong class="cap-title">${esc(f.title)}</strong></div>
+      <p class="cap-summary">${esc(f.accept)}</p>${each(f.arch,r=>`<div class="ref-path">${link(r)}</div>`)}
+      ${m.status==='shipped'&&!f.work.length?'':badge(f.state)}${workLinks(f.work)}<div class="cap-foot">${jumps(f.stories)}</div></article>`)}</div>
+    ${independent.length?`<section class="lane-block"><h2 class="section-title">底座与修复工作项</h2>${workLinks(independent)}</section>`:''}`;
 }
 function panorama() {
-  const selected=waveCaps(waves[wave]).filter(c=>c.laneId===model.lanes[lane]?.id);
-  return `<section class="wave-section"><h2 class="section-title" id="matrix-title">波次 × 用户体验泳道</h2><div class="matrix-wrap"><table class="matrix" aria-labelledby="matrix-title"><thead><tr><th scope="col">泳道</th>${each(waves,w=>`<th scope="col">${esc(w)}</th>`)}</tr></thead>
-    <tbody>${each(model.lanes,(l,j)=>`<tr><th scope="row">${esc(l.id+' · '+l.name)}</th>${each(waves,(w,k)=>{const n=waveCaps(w).filter(c=>c.laneId===l.id).length;return `<td>${n?`<button class="btn ${wave===k&&lane===j?'on':''}" data-cell="${k}:${j}" aria-pressed="${wave===k&&lane===j}" aria-label="${esc(w+' · '+l.name+' · '+n+' 项能力')}">${n}</button>`:'—'}</td>`})}</tr>`)}</tbody></table></div></section>
-    <section class="lane-block"><h2 class="section-title">${esc(waves[wave]+' / '+(model.lanes[lane]?.name??''))} ${badge(selected.length)}</h2>${cards(selected)}</section>`;
+  return `<section class="wave-section"><h2 class="section-title" id="matrix-title">里程碑与本地工作项</h2><div class="matrix-wrap"><table class="matrix" aria-labelledby="matrix-title">
+    <thead><tr><th scope="col">里程碑</th><th scope="col">状态</th><th scope="col">Feature</th>${each(Object.values(workStatus),s=>`<th scope="col">${esc(s)}</th>`)}</tr></thead>
+    <tbody>${each(model.stages,(m,n)=>`<tr><th scope="row">${btn(m.code,'overview',n,null)}</th><td>${esc(stageStatus[m.status])}</td><td>${m.features.length}</td>${each(Object.keys(workStatus),s=>`<td>${m.work.filter(i=>i.status===s).length}</td>`)}</tr>`)}</tbody></table></div></section>`;
 }
 function radar() {
-  const future=product.filter(c=>c.horizonMode==='forward-looking' && !c.issues?.length);
-  return `<section class="lane-block"><div class="kicker">Drift radar</div><h2 class="section-title">漂移与规划提醒</h2>
-    ${each([['high','高优先','danger'],['medium','中优先','amber']],([severity,label,color])=>{
-      const entries=model.drift.filter(d=>d.severity===severity);
-      return `<details ${severity==='high'?'open':''}><summary>${badge(label+' · '+entries.length,color)}</summary>${each(entries,d=>`<div class="drift-item"><small>${esc(d.source)}</small><div class="drift-msg">${esc(d.message)}</div><div class="drift-act">${esc(d.action)}</div></div>`)}</details>`;
-    })}<details><summary>${badge('远期待拆票 · '+future.length,'stale')}</summary><p class="desc">仅作规划提醒，不计入发布告警。</p><ul class="nongoals">${each(future,c=>`<li>${esc(c.stage+' · '+c.title)}</li>`)}</ul></details></section>
-    <section class="lane-block"><div class="kicker">Engineering health</div><h2 class="section-title">工程治理 · ${model.engineeringHealth.length}</h2>${cards(model.engineeringHealth)}</section>`;
+  const archive = model.archive;
+  return `<section class="lane-block"><h2 class="section-title">架构与工作项检查</h2>
+    ${each(model.drift,d=>`<div class="drift-item"><small>${link(d.file,d.file+':'+d.line)}</small><div class="drift-msg">${esc(d.reason)}</div></div>`) || '<p>未发现漂移或无效记录。</p>'}</section>
+    ${archive?`<section class="lane-block"><h2 class="section-title">工程治理</h2>${link(archive.file,'查看历史治理主题与 Issue')}${jumps(archive.stories)}</section>`:''}`;
 }
 function roadmap() {
-  const stats=model.stats;
-  return `<main class="page-shell"><header class="page-head"><div class="kicker">G01　/　Schema v${model.schemaVersion} · ${esc(model.updatedAt)}</div>
-    <h1 class="page-title">Roadmap 演进</h1><div class="kpi-strip"><span><b class="kpi-val">${model.stages.length}</b> 个里程碑</span><span><b class="kpi-val">${stats.productCaps}</b> 个产品能力槽</span><span><b class="kpi-val">${stats.storyCoveredCaps}</b> 个有对应剧本</span></div>
-    <div class="seg" role="group" aria-label="路线图视角">${btn('里程碑时间轴','view','time',!matrix)}${btn('UE 四波次全景矩阵','view','waves',matrix)}</div></header>
+  const features = model.stages.flatMap(m=>m.features);
+  return `<main class="page-shell"><header class="page-head"><h1 class="page-title">Roadmap 演进</h1>
+    <div class="kpi-strip"><span><b class="kpi-val">${model.stages.length}</b> 个产品里程碑</span><span><b class="kpi-val">${features.length}</b> 个 Feature</span><span><b class="kpi-val">${features.filter(f=>f.stories.length).length}</b> 个有对应剧本</span></div>
+    <div class="seg" role="group" aria-label="路线图视角">${btn('里程碑时间轴','view','time',!matrix)}${btn('工作项总览','view','work',matrix)}</div></header>
     <div class="two-col"><section class="col-primary">${!model.stages.length?'暂无里程碑':matrix?panorama():timeline()}</section><aside class="col-aside">${radar()}</aside></div></main>`;
 }
 const packages = ['desktop','server','contracts','provider-core'];
@@ -831,8 +819,8 @@ document.addEventListener('click',e=>{
   }
   if(d.branch!=null){branch=+d.branch;step=0}
   if(d.stage!=null)stage=+d.stage;
-  if(d.view)matrix=d.view==='waves';
-  if(d.cell)[wave,lane]=d.cell.split(':').map(Number);
+  if(d.view)matrix=d.view==='work';
+  if(d.overview!=null){stage=+d.overview;matrix=false}
   if(d.scope){kernel=d.scope==='kernel';pick=''}
   if(d.pick)pick=d.pick;
   draw(!!d.view);

@@ -63,27 +63,42 @@ function githubHeadingSlug(heading: string) {
     .replace(/ /g, '-')
 }
 
-function markdownHeadingSlugs(markdown: string) {
+export function markdownHeadings(markdown: string) {
   const stripped = stripMarkdownCode(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
     .replace(/^ {0,3}([^\s#][^\n]*)\r?\n {0,3}(=+|-+)[ \t]*(?=\r?$)/gm, '# $1')
   const counts = new Map<string, number>()
-  const slugs = new Set<string>()
+  const slugs = new Map<string, string>()
   for (const line of stripped.split(/\r?\n/)) {
     const heading = line.match(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/)
     if (heading?.[1]) {
       const base = githubHeadingSlug(heading[1])
       const seen = counts.get(base) ?? 0
       counts.set(base, seen + 1)
-      slugs.add(seen === 0 ? base : `${base}-${seen}`)
+      slugs.set(seen === 0 ? base : `${base}-${seen}`, heading[1])
     }
     for (const anchor of line.matchAll(/<a\b[^>]*\b(?:id|name)=["']([^"']+)["']/gi)) {
-      if (anchor[1]) slugs.add(anchor[1].trim().toLowerCase())
+      if (anchor[1]) slugs.set(anchor[1].trim().toLowerCase(), anchor[1])
     }
   }
   return slugs
 }
 
-const anchorCache = new Map<string,{text:string; slugs:Set<string>}>()
+export function createAnchorChecker(readText: (path: string) => string) {
+  const cache = new Map<string, Map<string, string>>()
+  return (targetPath: string, rawFragment: string) => {
+    let fragment: string
+    try { fragment = decodeURIComponent(rawFragment).trim().toLowerCase() } catch { return false }
+    if (!fragment) return true
+    let slugs = cache.get(targetPath)
+    if (!slugs) {
+      slugs = markdownHeadings(readText(targetPath))
+      cache.set(targetPath, slugs)
+    }
+    return slugs.has(fragment)
+  }
+}
+
+const anchorCache = new Map<string,{text:string; slugs:Map<string,string>}>()
 function hasAnchor(file:string,raw:string) {
   let fragment: string
   try { fragment = decodeURIComponent(raw).trim().toLowerCase() } catch { return false }
@@ -91,7 +106,7 @@ function hasAnchor(file:string,raw:string) {
   const text = read(file)
   let entry = anchorCache.get(file)
   if (entry?.text !== text) {
-    entry = {text, slugs:markdownHeadingSlugs(text)}
+    entry = {text, slugs:markdownHeadings(text)}
     anchorCache.set(file,entry)
   }
   return entry.slugs.has(fragment)
@@ -107,40 +122,4 @@ export function linkProblems(file:string, text:string, anchors = true, locate = 
     else if (anchors && hash >= 0 && target.endsWith('.md') && !hasAnchor(target,url.slice(hash+1))) errors.push({kind:'anchor',url})
   }
   return errors
-}
-const planFields = {
-  type: /^dev-plan$/, issue: /^[1-9]\d*$/, milestone: /^(M\d+(?:\.\d+)?|Governance)$/,
-  track: /^(foundation|flow)$/, status: /^(draft|active|archived)$/,
-  code_status: /^(planning|in-progress|merged)$/,
-  verify_status: /^(pending|pending-e2e|verified|verified-[a-z0-9-]+)$/,
-  prs: /^\[\s*(?:[1-9]\d*(?:\s*,\s*[1-9]\d*)*)?\s*\]$/,
-  created_at: /^\d{4}-\d{2}-\d{2}$/, updated_at: /^\d{4}-\d{2}-\d{2}$/,
-}
-
-export function parsePlan(text: string, path: string) {
-  path = path.replaceAll('\\','/')
-  const head = frontmatter(text)
-  if (!head) throw Error(path + '：缺少 PLAN frontmatter')
-  const fields = new Map<string, string>()
-  for (const [, key, value] of head[1]!.matchAll(/^(\w+):[ \t]*(.*)$/gm)) {
-    if (fields.has(key!)) throw Error(path + '：重复字段 ' + key)
-    fields.set(key!, value!.trim())
-  }
-  for (const [key, rule] of Object.entries(planFields)) {
-    if (key === 'milestone' && path.includes('/archive/') && fields.get(key) === 'null') continue
-    const value = fields.get(key) ?? ''
-    if (!rule.test(value) || (key.endsWith('_at') && new Date(value + 'T00:00:00Z').toJSON()?.slice(0, 10) !== value)) throw Error(path + '：无效 PLAN 字段 ' + key)
-  }
-  const numberList = (key: string) => {
-    const value = fields.get(key) ?? '[]'
-    if (!planFields.prs.test(value)) throw Error(path + '：无效编号列表 ' + key)
-    return Array.from(value.matchAll(/\d+/g), m => Number(m[0]))
-  }
-  const issue = Number(fields.get('issue'))
-  if (Number(path.match(/\/[^/]*-issue-(\d+)-[^/]+\/PLAN\.md$/)?.[1]) !== issue)
-    throw Error(path + '：issue 与目录不符')
-  const status = fields.get('status')!
-  if ((status === 'archived') !== path.includes('/archive/')) throw Error(path + '：status 与目录不符')
-  return { header: head[0], issue, status, code_status: fields.get('code_status')!,
-    verify_status: fields.get('verify_status')!, prs: numberList('prs'), related_issues: numberList('related_issues') }
 }

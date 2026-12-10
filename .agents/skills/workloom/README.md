@@ -2,6 +2,7 @@
 
 按主要交付物直接选入口，不必依次加载。
 
+- [workloom-pm](workloom-pm/SKILL.md)：校准里程碑、按 Feature 拆票开工、核对验收与架构漂移。
 - [workloom-toolchain](workloom-toolchain/SKILL.md)：共享包、依赖声明、TypeScript 编译范围与工具命令排障。
 - [workloom-ui-design](workloom-ui-design/SKILL.md)：流 1 已定业务规格和状态矩阵后，用真实原语制作页面 Story，交人工审查签字。
 - [workloom-frontend](workloom-frontend/SKILL.md)：签字后将同一 TSX 接到真实路由、状态与 Host；既有界面微调、前端审查和排障也走此入口。

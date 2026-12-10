@@ -4,7 +4,9 @@
 
 - 从根到目标目录读取适用的 `AGENTS.md`。子目录只补局部规则。参考项目规则只在其范围内生效。
 - 查找外部资料先检索本地 `Reference/`；本地未收录的上游项目先拉取到 `Reference/` 再分析，线上搜索仅用于定位上游地址或获取非仓库实时信息，见[参考项目规则](Reference/AGENTS.md)。
-- 按本轮交付物选择动作。讨论和拆分建议在对话中交付。运行已有构建或测试时报告执行结果。除 `DIRECT_FIX` 外，开发写入先绑定覆盖范围的本仓 Issue。建单和实施分别按授权执行，见[任务接入规则](docs/handbook/workflows/issue-driven-development.md#接入任务)。
+- 按本轮交付物选择动作。讨论和拆分建议在对话中交付。运行已有构建或测试时报告执行结果。除 `DIRECT_FIX` 外，开发写入先绑定覆盖范围的工作项。建单和实施分别按授权执行，见[任务接入规则](docs/handbook/workflows/issue-driven-development.md#接入任务)。
+- 项目管理按 [ADR 0021](docs/decisions/0021-arch-driven-local-pm.md) 迁移：Milestone → Feature → Issue → Task。里程碑验收复盘后头脑风暴校准，再锁定下一个；Feature 随里程碑保存在 `docs/milestones/`，每个 Issue 固定在 `docs/work/<slug>.md`，Task 不单建文件。
+- 切换后用 `ROADMAP.md` 看战略、`pnpm pm:status` 看实时进度。GitHub 由 `pm-gh sync` 单向镜像，网页单一次性 `import`，PR/CI 只读 `enrich`；待人工验收的 PR 用 `Refs #N`，验收齐备且获关闭授权才用 `Closes #N`。迁移期间按[当前可用入口](docs/handbook/workflows/issue-driven-development.md#接入任务)操作。
 - **先判目录，再判授权**：[ADR 0012](docs/decisions/0012-desktop-verification-without-test-suite.md) 规定 desktop 不设自动化断言套件，固定走 4A（静态检查、同构 Story、离屏观测与实页验收）。核心包及治理脚本默认不写测试：除非当前任务合同或用户本轮明确授权，否则不新增、修改或删除任何测试文件。运行已有测试不授予写测试权限。见[测试编写边界](docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
 - 核对仓库、分支、HEAD 和未提交差量。保全其他人的改动、凭据和私有数据。仅经安全存储或环境变量取得凭据。禁止提交秘密、会话和私有数据。
 - 主仓常驻 `milestone/<id>`，禁止原地切切片分支；Track B 用 `pnpm delivery start|push|pr|sync` 开工和交付。
@@ -20,7 +22,7 @@
 | 不确定选哪个 Skill / 多阶段全流程自动导引 | [技能自动导引](.agents/skills/workloom-guide/SKILL.md) |
 | Issue 接入、worktree、提交回写、Git 清理 | [Issue 驱动开发](docs/handbook/workflows/issue-driven-development.md) · [交付技能](.agents/skills/delivery-operations/README.md) |
 | 恢复任务、核对验收 | [Issue 驱动开发 · 恢复任务](docs/handbook/workflows/issue-driven-development.md#恢复任务) |
-| 编写开发或重构实施计划 | [计划目录与格式](docs/plans/README.md)，后续修订更新原计划 |
+| 编写开发或重构实施计划 | 先读[按复杂度实施](docs/handbook/workflows/issue-driven-development.md#按复杂度实施)；已有[计划工作包](docs/plans/README.md)在原路径修订 |
 | 改动实现、重构或操作说明 | [工程与写作规范](docs/handbook/standards/engineering-and-writing.md) |
 | 应用源码 | [应用目录](apps/AGENTS.md) |
 | 共享包源码 | [共享包职责与依赖方向](packages/AGENTS.md) |

@@ -1,32 +1,26 @@
 import { report } from './lib/report.mts'
+import { read, readJson as json, entries, isFile, glob } from './lib/inputs.mts'
 import { writeFileSync } from 'node:fs'
 import { resolve, relative, isAbsolute } from 'node:path'
 
+import { scanProject } from './pm/scan.mts'
+import { checkProject } from './pm/check.mts'
 import { governance } from './storyboard-governance.mts'
 
 type Schema = {enum?:unknown[];type:string;required?:string[];properties?:Record<string,Schema>;additionalProperties?:Schema; minItems?:number;items?:Schema}
 type Story = {id:string; lanes:string[];status:string;entities:{id:string}[];capabilityIds:string[];branches:{id:string;steps:{id:string;fromLane:string;toLane:string;stateChanges:object;docRefs:string[];codeRefs:{path:string;symbol?:string;status?:string}[]}[]}[]}
 const dir = 'ui-design/storyboards'
-import { read, readJson as json, entries, isFile } from './lib/inputs.mts'
 
 export function buildStoryboards(checkOnly:boolean) {
-  const schema = json(dir + '/schema.json')
-  const capabilities = new Set()
-
-  function collectCapabilities(value:unknown) {
-    if (!value || typeof value !== 'object') return
-    for (const [k, v] of Object.entries(value)) {
-      if ((k === 'capabilities' || k === 'engineeringHealth') && v && typeof v === 'object') {
-        for (const [key, item] of Object.entries(v)) {
-          capabilities.add((item as {id?:unknown} | null)?.id ?? (typeof item === 'string' ? item : key))
-        }
-      }
-      collectCapabilities(v)
-    }
+  for (const path of [...glob('docs/milestones/*.md'), ...glob('docs/work/*.md')]) {
+    if (isFile(path)) read(path)
   }
-
-  const roadmap = json('docs/roadmap.json')
-  collectCapabilities(roadmap)
+  const schema = json(dir + '/schema.json')
+  const records = scanProject()
+  const findings = checkProject(records, { root: process.cwd() })
+  const capabilities = new Set(records.flatMap(r =>
+    r.kind === 'feature' ? [r.id] : r.kind === 'milestone' ? [r.code] : [],
+  ))
 
   function validate(v:unknown, s:Schema, path:string) {
     function fail(): never {
@@ -59,7 +53,7 @@ export function buildStoryboards(checkOnly:boolean) {
   }
 
   const stories: Story[] = []
-  const errors = []
+  const errors = findings.filter(f => f.severity === 'error').map(f => f.file + ':' + f.line + ': ' + f.reason)
   const ids = new Set()
 
   function unique(keys:string[]) {
@@ -119,10 +113,9 @@ export function buildStoryboards(checkOnly:boolean) {
   }
 
   stories.sort((a, b) => a.id.localeCompare(b.id))
-  const model = governance(roadmap, stories, json('docs/roadmap-state.json'))
+  const model = governance(records, stories, findings)
   report('log',
     'G01:',
-    'v' + model.schemaVersion,
     model.stages.length,
     '阶段；G02:',
     model.edges

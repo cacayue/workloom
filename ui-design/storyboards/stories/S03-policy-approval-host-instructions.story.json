@@ -5,7 +5,7 @@
   "domain": "D1",
   "milestone": "M1.3",
   "capabilityIds": [
-    "m1.3-provider-approval-policy"
+    "M1.3/provider-approval-policy"
   ],
   "reviewQuestion": "谁决定本轮权限？用户的答复与宿主的指令各走哪条通道？",
   "invariants": [

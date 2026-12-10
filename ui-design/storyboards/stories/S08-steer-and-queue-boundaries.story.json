@@ -5,7 +5,7 @@
   "domain": "D1",
   "milestone": "M1.4",
   "capabilityIds": [
-    "m1.4-steer-and-queue"
+    "M1.4/steer-and-queue"
   ],
   "invariants": [
     "INV-01",

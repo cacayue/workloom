@@ -1,0 +1,45 @@
+name: Sync local project records
+on:
+  push:
+    branches: ['milestone/*', dev]
+    paths: ['docs/milestones/**', 'docs/work/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: read
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/milestone/')
+    concurrency:
+      group: pm-sync
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - name: Check and mirror local records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          pnpm pm:scan | pnpm pm:check
+          pnpm pm:scan | pnpm pm:gh sync --repo "$GITHUB_REPOSITORY"
+          pnpm pm:roadmap
+      - name: Save new bindings and changed roadmap
+        run: |
+          git add -u -- docs/work/
+          if ! git diff --quiet -- ROADMAP.md; then git add -- ROADMAP.md; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'docs(pm): sync issue bindings and roadmap [skip ci]'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
