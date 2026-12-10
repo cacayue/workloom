@@ -276,7 +276,7 @@
           "codeRefs": [
             {
               "path": "scripts/flow-context.mts",
-              "symbol": "resolveTrack"
+              "symbol": "evaluateCommitGuard"
             }
           ],
           "docRefs": [
@@ -301,7 +301,7 @@
           "codeRefs": [
             {
               "path": "scripts/flow-context.mts",
-              "symbol": "buildTrackDecision"
+              "symbol": "evaluateCommitGuard"
             }
           ],
           "docRefs": [

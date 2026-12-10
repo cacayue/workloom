@@ -25,7 +25,7 @@ This is not a complete PostgreSQL dump/migration interpreter. SET/search_path, s
 The same Node >=22.13.0 and prepared local browser environment as [backends](backends.md) applies. The lockfile additionally pins `pgsql-ast-parser` 12.0.2. No database driver or credentials are required.
 
 ```text
-node "ROOT/runtime/database/document.mjs" --input "INPUT/schema.sql" --out "OUT/database-v1" --revision "confirmed-source-label" --schema public --browser "LOCAL_BROWSER"
+node "RUNTIME/database/document.mjs" --input "INPUT/schema.sql" --out "OUT/database-v1" --revision "confirmed-source-label" --schema public --browser "LOCAL_BROWSER"
 ```
 
 `OUT/database-v1` must not exist. Existing directories are refused, even if empty, so regenerating cannot erase annotations or manual work. Revisions use new directories; incrementally merging existing documentation is not implemented.

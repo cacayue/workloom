@@ -1,6 +1,6 @@
 import { collectFlowContext } from './flow-context.mts'
 import { publishPlanOutputs } from './lib/plan-outputs.mts'
-import { parsePlan } from './lib/plan-frontmatter.mts'
+import { parsePlan } from './lib/markdown.mts'
 import { prepareProgress } from './sync-progress.mts'
 import { existsSync, globSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '..')
 const usage = '用法：pnpm run plan:archive <issue> [pr...] [--no-sync] [--allow-any-branch]'
 const positive = (n: string) => /^[1-9]\d*$/.test(n) && Number.isSafeInteger(Number(n))
 
-function archivedPlan(text: string, path: string, prs: string[]) {
+export function archivedPlan(text: string, path: string, prs: string[]) {
   const meta = parsePlan(text, path)
   if (meta.status !== 'active' || meta.code_status !== 'merged') throw Error('仅可归档 active + merged 计划')
   if (meta.verify_status === 'pending') throw Error('归档需要 pending-e2e 或 verified 验收状态')
@@ -75,5 +75,5 @@ function archivePlan(args: string[]) {
   console.log('已归档 #'+issue+' → docs/plans/archive/'+folder+'；计划索引已更新')
 }
 
-try { archivePlan(process.argv.slice(2)) }
+if (import.meta.main) try { archivePlan(process.argv.slice(2)) }
 catch (error) { console.error(error instanceof Error ? error.message : error); process.exitCode = 1 }

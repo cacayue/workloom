@@ -1,19 +1,20 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { exists as existsSync, read } from './lib/inputs.mts'
+import { frontmatter } from './lib/markdown.mts'
 import { dirname, join } from 'node:path'
 
 type Source = { mappings: { to: string; mode?: string }[] }
 
 export function loadSkillInvocations(directory: string, catalog: string, sources: Source[]) {
   const stubs = new Set(sources.flatMap(s => s.mappings.filter(m => m.mode === 'reference-stub').map(m => m.to)))
-  const index = readFileSync(join(directory, 'SKILLS_INDEX.md'), 'utf8')
+  const index = read(join(directory, 'SKILLS_INDEX.md'))
   const onlyCommands = new Set(Array.from(index.matchAll(/仅(?:限显式|用户)调用\s+`\/([^`]+)`/g), m => m[1]))
   return Array.from(catalog.matchAll(/^\| `([^`]+)` .*?\[入口\]\(([^)]+)\)/gm), ([, name, entry]) => {
     const skill = name!, file = entry!, shortName = skill.split('::').at(-1)!
-    const frontmatter = readFileSync(join(directory, file), 'utf8').split(/^---\s*$/m)[1] ?? ''
+    const header = frontmatter(read(join(directory, file)))?.[1] ?? ''
     const policy = join(directory, dirname(file), 'agents/openai.yaml')
     const commandOnly = onlyCommands.has(shortName) || onlyCommands.has(skill) ||
-      /^disable-model-invocation:\s*true\s*$/m.test(frontmatter) ||
-      (existsSync(policy) && /^\s*allow_implicit_invocation:\s*false\s*$/m.test(readFileSync(policy, 'utf8')))
+      /^disable-model-invocation:\s*true\s*$/m.test(header) ||
+      (existsSync(policy) && /^\s*allow_implicit_invocation:\s*false\s*$/m.test(read(policy)))
     return { skill, shortName, primary_path: '.agents/skills/' + file, commandOnly, stub: stubs.has(dirname(file)) }
   })
 }
@@ -39,14 +40,16 @@ function findExplicitSkillInvocation(text: string, catalog: ReturnType<typeof lo
   return { named: requested.find(entry => !excluded.has(entry.primary_path)), excluded }
 }
 
-const writesTests = (text: string) =>
-  /(?:写|补|改|新增|添加|编写|修改|补充|补全)(?:一下|一组|一个|单元|回归|集成|自动化|现有|已有|这些|新的)*测试/.test(text) &&
-  !/(?:不|无|禁止|严禁|勿|不能|别|未|没|跳过|暂缓|仅|只跑)[^，。；]{0,10}(?:写|改|补|新增|添加).*测试/.test(text)
+const negative = /不准|不允许|不用|不要|不应|不能|不许|不想|不必|不需要|别|禁止|严禁|勿|未授权|没有授权|无权|跳过|暂缓|不写|不改|不补/
+const writesTests = (clause: string) => !negative.test(clause) && !/(?:不|无|未|没|仅|只跑).{0,10}(?:写|改|补|新增|添加).*测试/.test(clause) &&
+  /(?:写|补|改|新增|添加|编写|修改|补充|补全)(?:\s*(?:一下|一组|一个|单元|回归|集成|自动化|现有|已有|这些|新的|前端|后端|服务端|server|核心包))*\s*测试/i.test(clause)
 
 export function classifySkillRequest(text: string, catalog: ReturnType<typeof loadSkillInvocations>, directFix = false) {
   const uiSignal = /(?:新建|新增|添加|加|设计|重做|重构).{0,8}(?:页面|面板|弹窗|布局)|布局重构/.test(text)
-  const readOnly = /只读|只(?:给|讨论|分析|调研)|不要修改文件|先别动手/.test(text)
-  const testAuth = !readOnly && writesTests(text)
+  const clauses = text.split(/[，,。；;！？!?\n]|不过|而是|但(?:是)?/)
+  const readOnly = clauses.some(c => /(?:不要|别|禁止|不能)(?:修改|改|动)(?:代码|文件)|先别动手/.test(c) ||
+    (!negative.test(c) && /只读|只(?:给|讨论|分析|调研)/.test(c)))
+  const testAuth = !readOnly && clauses.some(writesTests)
   const gates = {
     read_only: readOnly,
     ui_signoff: uiSignal,
@@ -54,7 +57,7 @@ export function classifySkillRequest(text: string, catalog: ReturnType<typeof lo
     needs_issue: !readOnly && (testAuth || uiSignal || /改为|修改配置|新增页面|实现功能/.test(text)),
   }
   const { named, excluded } = findExplicitSkillInvocation(text, catalog)
-  const interrupted = /wait-what|等等|没听懂|太抽象|重讲一下|跳太快/.test(text)
+  const interrupted = clauses.some(c => !negative.test(c) && /wait-what|等等|没听懂|太抽象|重讲一下|跳太快/.test(c))
   const direct = !interrupted && !uiSignal && (named?.skill !== 'workloom-test' || testAuth) ? named : undefined
   const bypass = !interrupted && !uiSignal && (named ? Boolean(direct) : directFix)
   return { interrupted, bypass, direct, excluded, gates }

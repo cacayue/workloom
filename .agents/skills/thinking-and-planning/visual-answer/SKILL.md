@@ -9,7 +9,7 @@ metadata:
 
 Produce an answer the reader can understand and use: a clear conclusion, the right diagram when useful, editable sources, and verified presentation. Match the user's language.
 
-This skill owns **selection, composition, verification, and final delivery**. It is one discoverable entry with internal production modes. HTML and Stack assets and the Mermaid/Excalidraw drivers are bundled; extended diagram dependencies are pinned in the package lock and prepared only when needed. No separate original skill installation is required. Keep settings changes and publishing outside ordinary execution.
+This skill owns **selection, composition, verification, and final delivery**. It is one discoverable entry with internal production modes. HTML and Stack assets and the Mermaid/Excalidraw drivers are bundled; extended diagram dependencies are pinned in the runtime manifest and prepared only when needed. No separate original skill installation is required. Keep settings changes and publishing outside ordinary execution.
 
 ## Select the answer
 
@@ -37,7 +37,7 @@ For a supplied PostgreSQL DDL documentation request, read [the database workflow
 
 ## Resolve the backend
 
-Read [references/backends.md](references/backends.md) for the selected mode only. Resolve `ROOT` as the directory containing this SKILL.md. Use its relative runtime and reference paths. Resolve external interpreters/renderers from the host's available tools or deployment record. A file path alone proves neither activation nor runtime readiness. Do not scan unrelated directories or assume another named skill is callable.
+Read [references/backends.md](references/backends.md) for the selected mode only. Resolve `ROOT` as the directory containing this SKILL.md. Resolve RUNTIME at `../../../servers/visual-answer-runtime` from ROOT. Resolve external interpreters/renderers from the host's available tools or deployment record. A file path alone proves neither activation nor runtime readiness. Do not scan unrelated directories or assume another named skill is callable.
 
 Dependencies are conditional: an HTML-only answer does not require all three diagram backends. Confirm only the runtime, assets, permissions, and image-view capability needed by this answer. Report missing capabilities precisely; do not install, download, publish, or silently change backend to hide a failure.
 

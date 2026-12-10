@@ -1,0 +1,148 @@
+{
+  "updatedAt": "2026-12-10",
+  "state": {
+    "current": "M1.5",
+    "warnings": [
+      "[#265](docs/plans/active/2026-12-09-issue-265-governance-audit-remediation/PLAN.md) 对应 Issue 已关闭，请运行 pnpm run plan:archive 265 归档。",
+      "当前里程碑存在 4 项未拆票能力槽（m1.5-settings-page-refactor、m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。",
+      "远端里程碑 M1.1 已关闭，但仍有待验收能力槽（m1.1-runtime-host、m1.1-codex-driver、m1.1-desktop-base）。",
+      "远端里程碑 M1.2 已关闭，但仍有待验收能力槽（m1.2-workbench-shell、m1.2-unified-composer）。",
+      "远端里程碑 M1.3 已关闭，但仍有待验收能力槽（m1.3-draft-reuse、m1.3-provider-approval-policy、m1.3-sse-live-stream、m1.3-conversation-baseline、m1.3-restart-recovery、m1.3-workbench-i18n、m1.3-tool-timeline）。",
+      "远端里程碑 M1.4 已关闭，但仍有待验收能力槽（m1.4-inbox-continuation-kernel、m1.4-single-stream-sync、m1.4-attachments-v1、m1.4-steer-and-queue、m1.4-stream-ergonomics、m1.4-project-worktree-rename-ui）。",
+      "本地附加工作树 8 个，超过盘点阈值 3；请核对活跃与已合入切片。"
+    ],
+    "stages": {
+      "M1.1": {
+        "waveLabel": "Shipped",
+        "completion": "0 / 3",
+        "unsplit": 0
+      },
+      "M1.2": {
+        "waveLabel": "Shipped",
+        "completion": "2 / 4",
+        "unsplit": 0
+      },
+      "M1.3": {
+        "waveLabel": "Shipped",
+        "completion": "3 / 10",
+        "unsplit": 0
+      },
+      "M1.4": {
+        "waveLabel": "Shipped",
+        "completion": "2 / 8",
+        "unsplit": 0
+      },
+      "M1.5": {
+        "waveLabel": "Current (Now)",
+        "completion": "1 / 6",
+        "unsplit": 4
+      },
+      "M1.6": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 3",
+        "unsplit": 3
+      },
+      "M1.7": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 2",
+        "unsplit": 2
+      },
+      "M1.8": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 2",
+        "unsplit": 2
+      },
+      "M2.1": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 2",
+        "unsplit": 1
+      },
+      "M2.2": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 2",
+        "unsplit": 2
+      },
+      "M2.3": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 3",
+        "unsplit": 2
+      },
+      "M2.4": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 1",
+        "unsplit": 1
+      },
+      "M3.1": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 5",
+        "unsplit": 4
+      },
+      "M4.1": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 2",
+        "unsplit": 2
+      },
+      "TBD": {
+        "waveLabel": "Forward Looking",
+        "completion": "0 / 1",
+        "unsplit": 1
+      }
+    },
+    "capabilities": {
+      "m1.1-runtime-host": "🔵 待验收",
+      "m1.1-codex-driver": "🔵 待验收",
+      "m1.1-desktop-base": "🔵 待验收",
+      "m1.2-workbench-shell": "🔵 待验收",
+      "m1.2-workspace-slots": "✅ 已验落地",
+      "m1.2-run-cancel": "✅ 已验落地",
+      "m1.2-unified-composer": "🔵 待验收",
+      "m1.3-thread-settle-launch": "✅ 已验落地",
+      "m1.3-draft-reuse": "🔵 待验收",
+      "m1.3-scratch-isolation": "✅ 已验落地",
+      "m1.3-provider-approval-policy": "🔵 待验收",
+      "m1.3-sse-live-stream": "🔵 待验收",
+      "m1.3-conversation-baseline": "🔵 待验收",
+      "m1.3-restart-recovery": "🔵 待验收",
+      "m1.3-workbench-i18n": "🔵 待验收",
+      "m1.5-thread-stream-nav-branch": "✅ 已验落地",
+      "m1.5-workspace-branch-management": "🔄 进行中",
+      "m1.5-settings-page-refactor": "🟠 待拆票",
+      "m1.5-pi-driver": "🟠 待拆票",
+      "m1.5-context-handoff": "🟠 待拆票",
+      "m1.3-tool-timeline": "🔵 待验收",
+      "m1.5-workbench-tools": "🟠 待拆票",
+      "m1.6-readonly-member-spawn": "🟠 待拆票",
+      "m1.6-lifecycle-signals-and-meter": "🟠 待拆票",
+      "m1.6-first-review-loop": "🟠 待拆票",
+      "m1.7-member-mailbox-cursor": "🟠 待拆票",
+      "m1.7-human-channel-and-steer": "🟠 待拆票",
+      "m1.8-run-isolation-inspection": "🟠 待拆票",
+      "m1.8-write-member-collaboration": "🟠 待拆票",
+      "m1.4-inbox-continuation-kernel": "🔵 待验收",
+      "m1.4-single-stream-sync": "🔵 待验收",
+      "m1.4-tiptap-composer": "✅ 已验落地",
+      "m1.4-attachments-v1": "🔵 待验收",
+      "m1.4-steer-and-queue": "🔵 待验收",
+      "m1.4-stream-ergonomics": "🔵 待验收",
+      "m1.4-project-worktree-rename-ui": "🔵 待验收",
+      "m1.4-workbench-motion": "✅ 已验落地",
+      "m2.1-doc-panel": "🟠 待拆票",
+      "m2.1-fts5-backlinks": "⏸ 已挂起",
+      "m2.2-decisions-and-reconcile": "🟠 待拆票",
+      "m2.2-lint-diff-rollback": "🟠 待拆票",
+      "m2.3-project-bootstrap": "🟠 待拆票",
+      "m2.3-run-adoption": "🟠 待拆票",
+      "m2.3-graphify-intel": "⏸ 已挂起",
+      "m2.4-controlled-dream": "🟠 待拆票",
+      "m3.1-plugin-assembly": "🟠 待拆票",
+      "m3.1-stage-flow-gates": "🟠 待拆票",
+      "m3.1-parallel-worktrees": "🟠 待拆票",
+      "m3.1-knowledge-matching": "🟠 待拆票",
+      "m3.1-pm-inbox": "⏸ 已挂起",
+      "m4.1-split-canvas": "🟠 待拆票",
+      "m4.1-code-canvas-verify": "🟠 待拆票",
+      "m1.3-thread-navigation": "✅ 已验落地",
+      "tbd-command-palette": "🟠 待拆票"
+    }
+  }
+}

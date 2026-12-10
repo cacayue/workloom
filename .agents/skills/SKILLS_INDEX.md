@@ -39,7 +39,7 @@
 | 分析参考项目源码流程并落档 | [参考项目源码流程与落档](architecture-and-engineering/reference-flow-walkthrough/SKILL.md) | 先读 [参考项目规则](../../Reference/AGENTS.md) 与目标 catalog 条目；核对参考提交后再引行号。 |
 | 普通工程方法 | [通用工程方法](CATALOG.md#architecture-and-engineering) | 按具体问题选择；不批量加载，也不启用上游宿主的 hooks 或策略。 |
 
-外部研究或显式查阅时可用 [Vue](architecture-and-engineering/vue/SKILL.md)、[OpenPencil](frontend-and-design/open-pencil/SKILL.md) 和 ECC 的 [REST API](architecture-and-engineering/api-design/SKILL.md)、[数据库迁移](architecture-and-engineering/database-migrations/SKILL.md)、[后端](architecture-and-engineering/backend-patterns/SKILL.md)、[前端](frontend-and-design/frontend-patterns/SKILL.md)资料。Workloom 自身的接口和存储按[跨端 HTTP 契约](../../docs/handbook/workflows/cross-end-http-api.md)和 [Host 指南](workloom/workloom-host/SKILL.md)执行。
+外部研究或显式查阅时可用 [OpenPencil](frontend-and-design/open-pencil/SKILL.md) 和 ECC 的 [REST API](architecture-and-engineering/api-design/SKILL.md)、[数据库迁移](architecture-and-engineering/database-migrations/SKILL.md)、[后端](architecture-and-engineering/backend-patterns/SKILL.md)、[前端](frontend-and-design/frontend-patterns/SKILL.md)资料。Workloom 自身的接口和存储按[跨端 HTTP 契约](../../docs/handbook/workflows/cross-end-http-api.md)和 [Host 指南](workloom/workloom-host/SKILL.md)执行。
 
 ## 来源与版本
 

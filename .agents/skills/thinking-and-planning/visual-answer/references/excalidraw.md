@@ -4,7 +4,7 @@ Use for native editable shapes/text, conceptual layouts and whiteboards. The [co
 
 ## Generate a native scene
 
-Use the bundled commands in [backends](backends.md). Input can be a native `.excalidraw` scene, or a JSON skeleton accepted by the official `convertToExcalidrawElements` API. The latter is converted to a complete native scene with stable IDs. See [the tested skeleton](../test/fixtures/freeform.json).
+Use the bundled commands in [backends](backends.md). Input can be a native `.excalidraw` scene, or a JSON skeleton accepted by the official `convertToExcalidrawElements` API. The latter is converted to a complete native scene with stable IDs. See [the tested skeleton](../../../../servers/visual-answer-runtime/test/fixtures/freeform.json).
 
 - Establish scope, reading order, grouping and essential connections before positioning shapes.
 - Give shapes stable IDs. Bind arrow `start`/`end` to the intended shape IDs; preserve editable native text.
@@ -16,7 +16,7 @@ Use the bundled commands in [backends](backends.md). Input can be a native `.exc
 The final answer is an HTML explanation linking the native scene and previews in the task's fixed artifact directory. A browser editor is needed only when editing is requested or must be verified.
 
 ```text
-node "ROOT/runtime/diagrams/render.mjs" edit "OUT/name.excalidraw"
+node "RUNTIME/diagrams/render.mjs" edit "OUT/name.excalidraw"
 ```
 
 This prints a local loopback URL; it does not open a browser, upload a scene or write files through HTTP. After actual editing, read the public `window.visualAnswer.serialize()` string using the host's permitted browser tool, then write that JSON to the agreed `OUT/name.excalidraw` path using the agent's file tool. Preserve the previous source when replacing it would lose required work. Reopen that saved file with the same command and export previews through the CLI. No browser upload/download-dialog automation is required.

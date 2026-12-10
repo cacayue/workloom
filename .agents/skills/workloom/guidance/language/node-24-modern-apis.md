@@ -41,4 +41,4 @@ C. 核对退出后资源是否释放。
 pnpm run check
 ```
 
-按实际运行时查[离线规范目录](../../resources/standards/README.md)。
+按实际运行时查[离线规范目录](../../../../references/standards/README.md)。

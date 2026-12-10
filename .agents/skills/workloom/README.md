@@ -15,7 +15,7 @@
 
 开发写入先绑定[本仓 Issue](../../../docs/handbook/workflows/issue-driven-development.md)。按目标包核对版本与脚本；缺少产品入口时记录缺项，不猜 API 或安装依赖。查资料不改变执行权限。纯 Git、Issue 管理和发布操作按[交付操作](../delivery-operations/README.md)执行。
 
-[离线规范](resources/standards/README.md)与[版本及来源](resources/sources.md)由各入口共享。
+[离线规范](../../references/standards/README.md)与[版本及来源](resources/sources.md)由各入口共享。
 
 | 层 | 解决的问题 | 入口 |
 | --- | --- | --- |

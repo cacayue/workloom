@@ -1,31 +1,14 @@
 import { execFileSync } from 'node:child_process'
+import { git, ghJson, fail, worktrees } from './repo.mts'
 import { existsSync, readdirSync, rmdirSync, lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { classifyBranch } from '../flow-context.mts'
 
-export function fail(message: string, code = 1): never {
-  throw Object.assign(new Error(message), { exitCode: code })
-}
-export const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
-export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
 export function planSyncMainActions({ dirty, merged, occupied }: { dirty?: boolean; merged: string[]; occupied: string[] }) {
   if (dirty) fail('DIRTY_MAIN: git status')
   return merged.filter(
     b => classifyBranch(b).role === 'slice' && classifyBranch(b).valid && !occupied.includes(b),
   )
-}
-export function worktrees() {
-  return git('worktree', 'list', '--porcelain', '-z')
-    .split('\0\0')
-    .filter(Boolean)
-    .map(record =>
-      Object.fromEntries(
-        record.split('\0').map(line => {
-          const i = line.indexOf(' ')
-          return [line.slice(0, i), line.slice(i + 1).replace(/^refs\/heads\//, '')]
-        }),
-      ),
-    )
 }
 export const dirty = (path: string) => Boolean(git('-C', path, 'status', '--porcelain'))
 export const branches = (...args: string[]) =>
@@ -70,7 +53,7 @@ export function syncMain(trees: ReturnType<typeof worktrees>, dry: boolean, clea
     if (tree) return { branch, state: tree.worktree?.includes('/.t3/worktrees/') ? 'host-owned-worktree' : 'occupied' }
     const sha = git('rev-parse', branch)
     try {
-      const pr = JSON.parse(gh('pr','view',branch,'--json','state,isCrossRepository,headRefName,headRefOid,baseRefName,mergeCommit'))
+      const pr = ghJson('pr','view',branch,'--json','state,isCrossRepository,headRefName,headRefOid,baseRefName,mergeCommit')
       if (pr.state === 'MERGED' && !pr.isCrossRepository && pr.headRefName === branch && pr.baseRefName === milestone && pr.headRefOid === sha && pr.mergeCommit?.oid) {
         git('merge-base','--is-ancestor',pr.mergeCommit.oid,baseline)
         return { branch, sha, state: 'squashed-match' }

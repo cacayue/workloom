@@ -15,11 +15,11 @@ Upstream branch URLs may change. Inspect installed source, current APIs and noti
 
 ## Bundled licenses
 
-- HTML engine and adapted guide: [MIT notice](../runtime/html/LICENSE), copyright 2026 Answer me with HTML contributors.
-- HTML embedded libraries: [Marked MIT](../runtime/html/licenses/marked/LICENSE), [Dagre MIT](../runtime/html/licenses/dagre/LICENSE), [Dagre generated legal notice](../runtime/html/scripts/dagre.esm.js.LEGAL.txt), [Graphlib MIT](../runtime/html/licenses/graphlib/LICENSE), [Temml MIT](../runtime/html/licenses/temml/LICENSE), and [Apache-2.0](../runtime/html/licenses/Apache-2.0.txt) for Temml's mhchem/React-derived portions. The CLI retains their embedded attribution comments.
-- HTML embedded Bangers font: [SIL OFL](../runtime/html/licenses/OFL-Bangers.txt).
-- Stack scripts, template, generic SVGs and adapted references: [MIT notice](../runtime/stack/LICENSE), copyright 2026 caru-ini.
-- Stack fonts: [Geist OFL](../runtime/stack/assets/fonts/OFL-Geist.txt), [JetBrains Mono OFL](../runtime/stack/assets/fonts/OFL-JetBrainsMono.txt).
+- HTML engine and adapted guide: [MIT notice](../../../../servers/visual-answer-runtime/html/LICENSE), copyright 2026 Answer me with HTML contributors.
+- HTML embedded libraries: [Marked MIT](../../../../servers/visual-answer-runtime/html/licenses/marked/LICENSE), [Dagre MIT](../../../../servers/visual-answer-runtime/html/licenses/dagre/LICENSE), [Dagre generated legal notice](../../../../servers/visual-answer-runtime/html/scripts/dagre.esm.js.LEGAL.txt), [Graphlib MIT](../../../../servers/visual-answer-runtime/html/licenses/graphlib/LICENSE), [Temml MIT](../../../../servers/visual-answer-runtime/html/licenses/temml/LICENSE), and [Apache-2.0](../../../../servers/visual-answer-runtime/html/licenses/Apache-2.0.txt) for Temml's mhchem/React-derived portions. The CLI retains their embedded attribution comments.
+- HTML embedded Bangers font: [SIL OFL](../../../../servers/visual-answer-runtime/html/licenses/OFL-Bangers.txt).
+- Stack scripts, template, generic SVGs and adapted references: [MIT notice](../../../../servers/visual-answer-runtime/stack/LICENSE), copyright 2026 caru-ini.
+- Stack fonts: [Geist OFL](../../../../servers/visual-answer-runtime/stack/assets/fonts/OFL-Geist.txt), [JetBrains Mono OFL](../../../../servers/visual-answer-runtime/stack/assets/fonts/OFL-JetBrainsMono.txt).
 - No loose AWS/GCP/Azure icon packages or restricted vendor assets are included. Runtime icon fetching remains subject to source/vendor permissions.
 
 Keep these notices with redistributed runtime files. The original Visual Answer coordination instructions have no additional license grant in this private repository; do not assume the bundled MIT notices license every file in this repository.
@@ -28,9 +28,9 @@ Dependency notices were obtained from official npm distributions for Marked 18.0
 
 ## Extended diagram dependencies
 
-The exact dependency graph is pinned in [package-lock.json](../package-lock.json). Direct versions: Mermaid CLI 12.2.0, Excalidraw 0.18.1, React/React DOM 18.3.1, esbuild 0.28.2 and Puppeteer 25.16.0. Official packages carry their own licenses and notices; preserve these when redistributing installed dependencies. No node_modules or generated bundle is committed.
+Direct dependencies are pinned in [the runtime manifest](../../../../servers/visual-answer-runtime/package.json). Direct versions: Mermaid CLI 12.2.0, Excalidraw 0.18.1, React/React DOM 18.3.1, esbuild 0.28.2 and Puppeteer 25.16.0. Official packages carry their own licenses and notices; preserve these when redistributing installed dependencies. No node_modules or generated bundle is committed.
 
-Excalidraw's upstream production library always appends a CDN font fallback. Our [build script](../runtime/diagrams/build.mjs) changes that single fallback expression to the configured local asset root during bundling, retaining legal comments and asserting exactly one replacement. It does not edit installed packages. An upstream change fails the build for explicit review. Local fonts remain served from the official package, with its accompanying notices. Generated bundles retain external legal-comment files.
+Excalidraw's upstream production library always appends a CDN font fallback. Our [build script](../../../../servers/visual-answer-runtime/diagrams/build.mjs) changes that single fallback expression to the configured local asset root during bundling, retaining legal comments and asserting exactly one replacement. It does not edit installed packages. An upstream change fails the build for explicit review. Local fonts remain served from the official package, with its accompanying notices. Generated bundles retain external legal-comment files.
 
 ## Database documentation references
 

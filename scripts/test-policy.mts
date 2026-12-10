@@ -1,10 +1,8 @@
-import { importSpecifier } from './lib/import-specifier.mts'
+import { importSpecifier, sourceFile, checkerFor, symbolAt, syntax, ts } from './lib/ast.mts'
 import type * as TS from 'typescript'
-import { createRequire } from 'node:module'
 import { basename } from 'node:path'
 
 const desktop = 'apps/desktop'
-const requireDesktop = createRequire(new URL('../apps/desktop/package.json', import.meta.url))
 const addon = /^@storybook\/(?:addon-vitest|test-runner)(?:\/|$)/
 const framework = /^(?:vitest|@vitest\/[^/]+|@effect\/vitest|@playwright\/test|playwright(?:-core)?|@testing-library\/[^/]+|jest|@jest\/[^/]+|mocha|chai|cypress|node:test)(?:\/|$)/
 const forbiddenModule = (id: string) => framework.test(id) || addon.test(id)
@@ -17,9 +15,19 @@ export const hasVitestTest = (pkg: Manifest) => invokesRunner(pkg.scripts?.test 
 
 function invokesRunner(script: string, vitestOnly = false) {
   // Check commands, not arguments to echo or labels such as "build-vitest-docs".
-  const commands = script.match(/(?:[^;&|"'\n]|"[^"]*"|'[^']*')+/g) ?? []
-  return commands.some((command) => {
-    const words = (command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((w) => w.replace(/["']/g, ''))
+  const commands: string[][] = [[]]
+  let word = ''
+  for (const [token] of script.matchAll(/"(?:\\.|[^"\\])*"|'[^']*'|\\[\s\S]|[^\s;&|"'\\]+|[\s;&|]/g)) {
+    if (/^[\s;&|]$/.test(token)) {
+      if (word) commands.at(-1)!.push(word)
+      word = ''
+      if (/[;&|\n]/.test(token)) commands.push([])
+    } else if (token.startsWith("'")) word += token.slice(1,-1)
+    else if (token.startsWith('"')) word += token.slice(1,-1).replace(/\\(["\\$`])/g,'$1')
+    else word += token.replace(/^\\/,'')
+  }
+  if (word) commands.at(-1)!.push(word)
+  return commands.some((words) => {
     while (words.length) {
       const word = words[0]!
       if (['--filter', '-F', '--dir', '-C', '--package', '-p'].includes(word)) words.splice(0, 2)
@@ -30,9 +38,22 @@ function invokesRunner(script: string, vitestOnly = false) {
     const [bin, ...args] = words
     if (!bin) return false
     if (vitestOnly) return basename(bin) === 'vitest'
+    if (['node', 'tsx'].includes(basename(bin))) {
+      for (let i=0; i<args.length; i++) {
+        const arg = args[i]!
+        const evaluate = /^(?:-e|-p|--eval|--print)(?:=([\s\S]*))?$/.exec(arg)
+        if (evaluate) {
+          const body = evaluate[1] ?? args[++i]
+          return !!body && checkDesktopFile(desktop + '/eval.ts', body).length > 0
+        }
+        if (arg === '--test') return true
+        const preload = /^(?:-r|--require|--import)(?:=(.+))?$/.exec(arg)
+        if (preload && forbiddenModule(preload[1] ?? args[++i] ?? '')) return true
+        if (!arg.startsWith('-') && !preload && /(?:^|\/)(?:vitest|jest|mocha|playwright|cypress)\//.test(arg)) return true
+      }
+    }
     return forbiddenModule(bin.replace(/(?!^)@[^/]*$/, '')) || /^(?:vitest|jest|mocha|playwright|cypress|test-storybook)$/.test(basename(bin)) ||
-      (basename(bin) === 'storybook' && args[0] === 'test') ||
-      (basename(bin) === 'node' && args.some((arg) => arg === '--test' || /\/(?:vitest|jest|mocha)\//.test(arg)))
+      (basename(bin) === 'storybook' && args[0] === 'test')
   })
 }
 
@@ -61,7 +82,7 @@ export function checkTestManifest(dir: string, pkg: Manifest, hasConfig: boolean
   return problems
 }
 
-export function checkDesktopFile(path: string, source = '') {
+export function checkDesktopFile(path: string, source = '', projectChecker?:()=>TS.TypeChecker) {
   if (!path.startsWith(desktop + '/')) return []
   const problems: { rule: string; message: string }[] = []
   const report = (rule: string, message: string) => problems.push({ rule, message })
@@ -71,21 +92,11 @@ export function checkDesktopFile(path: string, source = '') {
   if (runnerConfig.test(basename(path))) report('C10', '移除测试 runner 配置')
   if (!/\.[cm]?[jt]sx?$/.test(path)) return problems
 
-  const ts: typeof TS = requireDesktop('typescript')
-  const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-  let checker: TS.TypeChecker | undefined
-  function localDeclaration(node: TS.Node) {
-    // Resolve local aliases and shadowed names without loading the app or its dependencies.
-    if (!checker) {
-      const options = { noLib: true, noResolve: true, types: [], allowJs: true }
-      checker = ts.createProgram([path], options, {
-        ...ts.createCompilerHost(options), getSourceFile: file => file === path ? tree : undefined,
-      }).getTypeChecker()
-    }
-    const symbol = ts.isShorthandPropertyAssignment(node.parent)
-      ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
-    return symbol?.declarations?.[0]
-  }
+  if (!/storybook|vitest|testing-library|playwright|jest|mocha|chai|cypress|node:test|testkit|\\/i.test(source) && !path.includes('vite.config.')) return problems
+  const tree = sourceFile(path,source)
+  // Global scripts and standalone eval snippets must not resolve another file's bindings.
+  const getChecker = projectChecker && ts.isExternalModule(tree) ? projectChecker : () => checkerFor(tree)
+  const localDeclaration = (node:TS.Node) => symbolAt(getChecker(),node)?.declarations?.[0]
   function initializer(node: TS.Node | undefined) {
     return node && ts.hasOnlyExpressionInitializer(node) ? node.initializer : undefined
   }
@@ -144,7 +155,7 @@ export function checkDesktopFile(path: string, source = '') {
       checkConfig(node.whenFalse, key, seen)
     }
   }
-  function visit(node: TS.Node) {
+  for (const node of syntax(tree).nodes) {
     const id = importSpecifier(node)?.text
     if (id && (forbiddenModule(id) || testkit.test(id))) report('C10', `禁止导入 ${id}`)
     if (id === 'storybook/test') {
@@ -168,8 +179,6 @@ export function checkDesktopFile(path: string, source = '') {
       if (path === desktop + '/.storybook/main.ts') checkConfig(node.expression, 'addons')
       if (/\/vite\.config\.[cm]?[jt]s$/.test(path)) checkConfig(node.expression, 'test')
     }
-    ts.forEachChild(node, visit)
   }
-  visit(tree)
   return problems
 }

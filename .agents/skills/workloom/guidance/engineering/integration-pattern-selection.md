@@ -27,4 +27,4 @@ enforced_by: pnpm guidance validate + 设计评审
 
 **红灯**：不默认引入 ESB 或重型总线；不把大载荷塞进消息体；未定义幂等与对账，不直接重试副作用。
 
-按术语反查：[现代与经典集成模式对照](../../resources/standards/integration-patterns-map.md)。
+按术语反查：[现代与经典集成模式对照](../../../../references/standards/integration-patterns-map.md)。

@@ -1,4 +1,4 @@
-import { pnpmCommand } from './pnpm-command.mts'
+import { pnpmCommand } from './lib/repo.mts'
 import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 

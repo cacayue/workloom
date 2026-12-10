@@ -39,6 +39,6 @@ git clone https://github.com/cacayue/visual-answer.git .agents/skills/thinking-a
 - [选图规则](references/routing.md)：问题、视图与必须保留的含义。
 - [执行约定](references/backends.md)：实际命令、能力预检与失败处理。
 - [迁移与常驻规则](references/portability.md)：宿主部署及验收。
-- `runtime/html/`、`runtime/stack/`、`runtime/diagrams/`、`runtime/database/`：复用的执行资产与许可证。
+- `../../../servers/visual-answer-runtime/html/`、`../../../servers/visual-answer-runtime/stack/`、`../../../servers/visual-answer-runtime/diagrams/`、`../../../servers/visual-answer-runtime/database/`：复用的执行资产与许可证。
 
 本仓库未设置原创编排内容的开源许可证。随附第三方内容保留各自的 MIT/OFL，详见[来源记录](references/sources.md)。

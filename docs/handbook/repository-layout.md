@@ -20,6 +20,7 @@
 | [docs/refs/](../refs/README.md) | 非规范性外部讨论与预研参考区（按专题 MECE 提炼，`raw/` 只读溯源，不作现行规范） |
 | ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
+| [.agents/references/](../../.agents/references/README.md) | 活动技能与文档使用的离线技术手册 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |
 | .agents/policies/ | 有明确消费者的机器策略 |
 | .agents/mcp/ | 无密钥接入模板、工具清单和说明 |

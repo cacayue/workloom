@@ -1,4 +1,5 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
+import { gitAt } from './lib/repo.mts'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, isAbsolute, sep } from 'node:path'
@@ -10,7 +11,7 @@ const INSTALL_CMD =
 function findTool(toolName: string, cwd: string) {
   const roots = [cwd]
   try {
-    const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
+    const commonDir = gitAt(cwd,'rev-parse','--git-common-dir').trim()
     const mainRoot = resolve(cwd, commonDir, '..')
     if (mainRoot !== cwd) roots.push(mainRoot)
   } catch {
@@ -27,9 +28,7 @@ function hasFlag(args: string[], ...flags: string[]) {
   return args.some((arg) => flags.some(flag => arg === flag || arg.startsWith(`${flag}=`)))
 }
 
-function hasExistingLcov(cwd: string) {
-  return existsSync(join(cwd, 'coverage', 'lcov.info')) || existsSync(join(cwd, 'target', 'coverage', 'lcov.info'))
-}
+const coverageFiles = ['coverage/lcov.info','target/coverage/lcov.info']
 
 function populateSymlinkWorkspace(cwd: string, tempRoot: string) {
   for (const name of readdirSync(cwd)) {
@@ -38,38 +37,34 @@ function populateSymlinkWorkspace(cwd: string, tempRoot: string) {
   }
 }
 
-function copyWorkspaceArea(srcRoot: string, destRoot: string) {
-  mkdirSync(destRoot, { recursive: true })
-  for (const entry of readdirSync(srcRoot, { withFileTypes: true })) {
-    const srcPath = join(srcRoot, entry.name)
-    const destPath = join(destRoot, entry.name)
-    if (['dist','storybook-static'].includes(entry.name) || entry.isSymbolicLink()) continue
-    if (entry.name === 'node_modules') {
-      symlinkSync(srcPath, destPath)
-    } else if (entry.isDirectory()) {
-      copyWorkspaceArea(srcPath, destPath)
-    } else {
-      cpSync(srcPath, destPath)
+function populateMutateWorkspace(cwd:string, tempRoot:string) {
+  const areas = new Set(['apps','packages','scripts','docs'])
+  const excluded = new Set(['.git','.metrics','target','.worktrees','.local','Reference','SourceProject','artifacts'])
+  function copyDirectory(from:string, to:string, top:boolean) {
+    mkdirSync(to,{recursive:true})
+    for (const entry of readdirSync(from,{withFileTypes:true})) {
+      const name = entry.name, source = join(from,name), target = join(to,name)
+      if (top ? excluded.has(name) : ['dist','storybook-static'].includes(name)) continue
+      if (top && areas.has(name)) copyDirectory(source,target,false)
+      else if (name === 'node_modules' && (top || !entry.isSymbolicLink())) symlinkSync(source,target)
+      else if (entry.isSymbolicLink()) continue
+      else if (!entry.isDirectory()) cpSync(source,target)
+      else if (!top) copyDirectory(source,target,false)
     }
+  }
+  copyDirectory(cwd,tempRoot,true)
+  // Governance fixtures read the design contract, not generated Storybook assets.
+  const design = 'ui-design/DESIGN.md', source = join(cwd,design)
+  if (statSync(source,{throwIfNoEntry:false})?.isFile() && realpathSync(source) === join(realpathSync(cwd),design)) {
+    mkdirSync(join(tempRoot,'ui-design'),{recursive:true})
+    cpSync(source,join(tempRoot,design))
   }
 }
 
-function populateMutateWorkspace(cwd: string, tempRoot: string) {
-  const skip = new Set(['.metrics', 'target', '.worktrees', '.local', 'Reference', 'SourceProject', 'artifacts'])
-  for (const entry of readdirSync(cwd, { withFileTypes: true })) {
-    if (skip.has(entry.name)) continue
-    const srcPath = resolve(cwd, entry.name)
-    const destPath = join(tempRoot, entry.name)
-    if (entry.name === 'apps' || entry.name === 'packages' || entry.name === 'scripts' || entry.name === 'docs') {
-      copyWorkspaceArea(srcPath, destPath)
-    } else if (entry.name === 'node_modules') {
-      symlinkSync(srcPath, destPath)
-    } else if (entry.isDirectory() || entry.isSymbolicLink() || entry.name === '.git') {
-      continue
-    } else {
-      cpSync(srcPath, destPath)
-    }
-  }
+function relativeTarget(root:string,path:string,original:string) {
+  const rel = relative(root,path)
+  if (rel === '..' || rel.startsWith('..'+sep) || isAbsolute(rel)) throw Error('指标目标必须位于当前仓库：'+original)
+  return rel
 }
 
 function targetArgs(mode: string, raw: string[], cwd: string, tempRoot: string) {
@@ -81,8 +76,8 @@ function targetArgs(mode: string, raw: string[], cwd: string, tempRoot: string) 
     if (arg.startsWith('-')) continue
     const path = resolve(cwd, arg)
     if (!existsSync(path)) throw Error('指标目标不存在：'+arg)
-    const rel = relative(cwd, path)
-    if (rel === '..' || rel.startsWith('..'+sep) || isAbsolute(rel)) throw Error('指标目标必须位于当前仓库：'+arg)
+    const rel = relativeTarget(cwd,path,arg)
+    relativeTarget(realpathSync(cwd),realpathSync(path),arg)
     const target = resolve(tempRoot, rel)
     if (mode === 'mutate' && (!statSync(target, {throwIfNoEntry:false})?.isFile() ||
         realpathSync(target) !== target)) throw Error('变异目标必须是隔离副本中的普通文件：'+arg)
@@ -94,95 +89,78 @@ function targetArgs(mode: string, raw: string[], cwd: string, tempRoot: string) 
   return args
 }
 
-function buildToolArgs(mode: string, rawArgs: string[], tempRoot: string, cwd: string) {
+const forbiddenRoot = (args:string[]) => args.some(arg => /^--r(?:o(?:o(?:t)?)?)?(?:=|$)/.test(arg))
+
+export function buildToolArgs(mode: string, rawArgs: string[], tempRoot: string, cwd: string) {
   let args = [...rawArgs]
   if (args[0] === '--') args.shift()
 
   const separator = args.indexOf('--')
   const tail = separator < 0 ? [] : args.splice(separator)
+  if (forbiddenRoot(args)) throw Error('--root 固定为临时隔离目录')
   args = targetArgs(mode, args, cwd, tempRoot)
-  if (mode !== 'dry' && !hasExistingLcov(cwd) && !hasFlag(args, '--coverage-command')) {
-    if (hasFlag(args, '--use-existing-coverage', '--reuse-coverage')) throw Error('请求复用的 LCOV 不存在')
-    console.warn('未发现 LCOV；指标不含覆盖率证据')
-  }
-  if (mode === 'crap') {
-    const finalArgs = ['--root', tempRoot]
-    if (!hasFlag(args, '--threshold')) finalArgs.push('--threshold', '10')
-    if (!hasFlag(args, '--no-coverage', '--use-existing-coverage', '--coverage-command')) {
-      finalArgs.push(hasExistingLcov(cwd) ? '--use-existing-coverage' : '--no-coverage')
+  const options = ['--root',tempRoot]
+  if (mode !== 'mutate' && !hasFlag(args,'--threshold')) options.push('--threshold',mode === 'dry' ? '0.8' : '10')
+  if (mode !== 'dry') {
+    const existing = coverageFiles.some(file => existsSync(resolve(cwd,file)))
+    if (!existing && !hasFlag(args,'--coverage-command')) {
+      if (hasFlag(args,'--use-existing-coverage','--reuse-coverage')) throw Error('请求复用的 LCOV 不存在')
+      console.warn('未发现 LCOV；指标不含覆盖率证据')
     }
-    return [...finalArgs, ...args]
+    const flags = ['--no-coverage','--use-existing-coverage','--coverage-command']
+    if (mode === 'mutate') flags.push('--reuse-coverage')
+    if (!hasFlag(args,...flags)) options.push(existing ? '--use-existing-coverage' : '--no-coverage')
   }
-
-  if (mode === 'dry') {
-    const finalArgs = ['--root', tempRoot]
-    if (!hasFlag(args, '--threshold')) finalArgs.push('--threshold', '0.8')
-    return [...finalArgs, ...args]
-  }
-
-  const mutatorArgs = args
-  const testCmd = tail.slice(1).join(' ').trim()
-  const finalArgs = ['--root', tempRoot]
-  if (!hasFlag(mutatorArgs, '--no-coverage', '--use-existing-coverage', '--reuse-coverage', '--coverage-command')) {
-    finalArgs.push(hasExistingLcov(cwd) ? '--use-existing-coverage' : '--no-coverage')
-  }
-  if (testCmd && !hasFlag(mutatorArgs, '--test-command')) {
-    finalArgs.push('--test-command', testCmd)
-  }
-  return [...finalArgs, ...mutatorArgs]
+  const command = tail.slice(1).join(' ').trim()
+  if (mode === 'mutate' && command && !hasFlag(args,'--test-command')) options.push('--test-command',command)
+  return [...options,...args]
 }
 
-const [mode = '', ...restArgs] = process.argv.slice(2)
-const toolName = TOOLS[mode]
-if (!toolName) {
-  console.error('用法: node scripts/check-refactor-metrics.mts <crap|dry|mutate> [参数...]')
-  process.exit(2)
-}
-
-const cwd = process.cwd()
-const argv = restArgs[0] === '--' ? restArgs.slice(1) : restArgs
-const separator = argv.indexOf('--')
-const toolArgs = separator === -1 ? argv : argv.slice(0,separator)
-if (toolArgs.some(arg => /^--r(?:o(?:o(?:t)?)?)?(?:=|$)/.test(arg))) {
-  console.error('--root 固定为临时隔离目录')
-  process.exit(2)
-}
-if (mode === 'mutate' && !toolArgs.length) {
-  console.error('零变异目标；指定要检查的源文件')
-  process.exit(2)
-}
-
-const toolBin = findTool(toolName, cwd)
-if (!toolBin) {
-  console.error(`BLOCKED: 未找到 ${toolName}（已检查 .local/ub-tools/.venv/bin）。安装命令：`)
-  console.error(INSTALL_CMD)
-  process.exit(1)
-}
-
-const tempRoot = mkdtempSync(join(tmpdir(), mode === 'mutate' ? 'workloom-mutate-' : 'workloom-metrics-'))
-const cleanup = () => rmSync(tempRoot, { recursive: true, force: true })
-process.on('SIGINT', () => {
-  cleanup()
-  process.exit(130)
-})
-process.on('SIGTERM', () => {
-  cleanup()
-  process.exit(143)
-})
-
-try {
-  if (mode === 'mutate') populateMutateWorkspace(cwd, tempRoot)
-  else populateSymlinkWorkspace(cwd, tempRoot)
-  for (const file of ['coverage/lcov.info', 'target/coverage/lcov.info']) {
-    if (existsSync(resolve(cwd,file))) cpSync(resolve(cwd,file),resolve(tempRoot,file))
+if (import.meta.main) {
+  const [mode = '', ...restArgs] = process.argv.slice(2)
+  const toolName = TOOLS[mode]
+  if (!toolName) {
+    console.error('用法: node scripts/check-refactor-metrics.mts <crap|dry|mutate> [参数...]')
+    process.exit(2)
   }
-  const finalArgs = buildToolArgs(mode, restArgs, tempRoot, cwd)
-  const result = spawnSync(toolBin, finalArgs, {
-    cwd: tempRoot,
-    stdio: 'inherit',
-  })
-  if (result.error) throw result.error
-  process.exitCode = result.status ?? 1
-} finally {
-  cleanup()
+
+  const cwd = process.cwd()
+  const argv = restArgs[0] === '--' ? restArgs.slice(1) : restArgs
+  const separator = argv.indexOf('--')
+  const toolArgs = separator === -1 ? argv : argv.slice(0,separator)
+  if (forbiddenRoot(toolArgs)) { console.error('--root 固定为临时隔离目录'); process.exit(2) }
+  if (mode === 'mutate' && !toolArgs.length) {
+    console.error('零变异目标；指定要检查的源文件')
+    process.exit(2)
+  }
+
+  const toolBin = findTool(toolName, cwd)
+  if (!toolBin) {
+    console.error(`BLOCKED: 未找到 ${toolName}（已检查 .local/ub-tools/.venv/bin）。安装命令：`)
+    console.error(INSTALL_CMD)
+    process.exit(1)
+  }
+
+  const tempRoot = mkdtempSync(join(tmpdir(), mode === 'mutate' ? 'workloom-mutate-' : 'workloom-metrics-'))
+  const cleanup = () => rmSync(tempRoot, { recursive: true, force: true })
+  for (const [signal,code] of [['SIGINT',130],['SIGTERM',143]] as const) {
+    process.on(signal, () => { cleanup(); process.exit(code) })
+  }
+
+  try {
+    if (mode === 'mutate') populateMutateWorkspace(cwd, tempRoot)
+    else populateSymlinkWorkspace(cwd, tempRoot)
+    for (const file of coverageFiles) {
+      if (existsSync(resolve(cwd,file))) cpSync(resolve(cwd,file),resolve(tempRoot,file))
+    }
+    const finalArgs = buildToolArgs(mode, restArgs, tempRoot, cwd)
+    const result = spawnSync(toolBin, finalArgs, {
+      cwd: tempRoot,
+      stdio: 'inherit',
+    })
+    if (result.error) throw result.error
+    process.exitCode = result.status ?? 1
+  } finally {
+    cleanup()
+  }
 }

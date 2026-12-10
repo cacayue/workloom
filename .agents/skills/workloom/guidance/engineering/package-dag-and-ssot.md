@@ -43,4 +43,4 @@ C. 核对浏览器与服务端构建产物不含跨端污染。
 pnpm run check
 ```
 
-按实际运行时查[离线规范目录](../../resources/standards/README.md)。
+按实际运行时查[离线规范目录](../../../../references/standards/README.md)。

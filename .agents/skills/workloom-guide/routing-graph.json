@@ -24,7 +24,7 @@
       "skills": {
         "github-issue-first-delivery": {
           "primary_path": ".agents/skills/delivery-operations/github-issue-first-delivery/SKILL.md",
-          "rubric": "按授权拆分工单。"
+          "rubric": "要拆分工单。"
         }
       }
     },

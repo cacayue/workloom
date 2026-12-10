@@ -4,7 +4,7 @@
 
 ## 上游规范
 
-[上游规范资料包](standards/README.md)按后端职责汇总 TypeScript、Node.js、Effect、传输标准、SQLite、Agent 协议及工具与协作资料。各组来源、版本和许可见 [SOURCE.json](standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
+[上游规范资料包](../../../references/standards/README.md)按后端职责汇总 TypeScript、Node.js、Effect、传输标准、SQLite、Agent 协议及工具与协作资料。各组来源、版本和许可见 [SOURCE.json](../../../references/standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
 
 ## 工程工具链
 
@@ -18,7 +18,7 @@
 ## Effect
 
 1. 从目标工作区的清单和锁文件识别实际解析的 `effect` 和相关 `@effect/*` 版本。检查已安装包是否与锁文件一致。
-2. 先读目标包随附的 `AGENTS.md`（如有），再查相同版本的本地源码、类型声明和测试。若目标版本恰为 4.1.3，也可查看[官方随包指南的离线副本](standards/effect-4.1.3/package-guide.md)。只在锁定 Effect 4 时按下表查专题。专题里的 API 与小版本条件以目标包证据为准。
+2. 先读目标包随附的 `AGENTS.md`（如有），再查相同版本的本地源码、类型声明和测试。若目标版本恰为 4.1.3，也可查看[官方随包指南的离线副本](../../../references/standards/effect-4.1.3/package-guide.md)。只在锁定 Effect 4 时按下表查专题。专题里的 API 与小版本条件以目标包证据为准。
 3. 版本未知或不是 Effect 4 时，跳过 v4 专题。精确签名、导出或示例无法从同版本本地证据确认时，只给通用机制与验证方向。列明缺失证据，不执行下载、安装或升级。
 
 | 任务 | 本地快照 | 版本限制 |
@@ -34,7 +34,7 @@
 
 | 本地资料 | 维护来源 |
 | --- | --- |
-| [集成模式对照](standards/integration-patterns-map.md) | Enterprise Integration Patterns 概念对照与现代分布式、Agent 工程实践；本地自编速查，无外部依赖 |
+| [集成模式对照](../../../references/standards/integration-patterns-map.md) | Enterprise Integration Patterns 概念对照与现代分布式、Agent 工程实践；本地自编速查，无外部依赖 |
 | [Node.js 24](../workloom-host/references/nodejs.md) | Node.js 24 官方文档与[本地 mcollina Node 专题](upstream/mcollina-node/upstream-SKILL.md)；不采用上游默认依赖 |
 | [SQLite 日常开发](../workloom-host/references/sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](../workloom-host/references/sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
@@ -61,11 +61,10 @@
 
 ## 通用工具资料
 
-pnpm、Vite、Vitest、Vue 与 Tailwind 直接使用技能库中的同一份资料。antfu 的固定版本见[来源清单](../../sources.json)，[MIT 许可](upstream/antfu/LICENSE.md)随仓保留。
+pnpm、Vite、Vitest 与 Tailwind 直接使用技能库中的同一份资料。antfu 的固定版本见[来源清单](../../sources.json)，[MIT 许可](upstream/antfu/LICENSE.md)随仓保留。
 
 - [pnpm](../../architecture-and-engineering/pnpm/SKILL.md)
 - [vite](../../architecture-and-engineering/vite/SKILL.md)
 - [vitest](../../architecture-and-engineering/vitest/SKILL.md)
-- [vue](../../architecture-and-engineering/vue/SKILL.md)
 - [tailwindcss](../../frontend-and-design/tailwindcss/SKILL.md)
 - [web-design-guidelines](upstream/web-design-guidelines/upstream-SKILL.md)

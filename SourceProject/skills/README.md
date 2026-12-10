@@ -82,3 +82,7 @@ Issue #35：以下技能不再注册。恢复原文、许可与适配时，从 `
 | --- | --- | --- | --- | --- |
 | `.agents/skills/skill-maintenance/darwin-skill` | [quarantined/darwin-skill/SKILL.md](quarantined/darwin-skill/SKILL.md) | `https://github.com/alchaincyf/darwin-skill` @ `8a8b66258e3c45d6ae4aea39719468c6428fcb0a` | MIT | 只读质量评估也会写入 `.last-update-check`，优化模式自动建分支并提交，与本仓授权与钩子边界冲突 |
 | `.agents/skills/thinking-and-planning/arming-thought` | [quarantined/arming-thought/SKILL.md](quarantined/arming-thought/SKILL.md) | `https://github.com/HughYau/qiushi-skill` @ `5ace7173b2d71fa7848c56a29f74b39d611c6cb3` | MIT | 将用户指示排在宿主系统与安全约束之前，与本仓及宿主安全优先级冲突 |
+
+## 已退役入口
+
+Workloom 使用 React 19。Vue 手册不再作为活动技能加载；可从 Git 提交 `57f37976` 的 `.agents/skills/architecture-and-engineering/vue/` 读取退役前快照。

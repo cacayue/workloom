@@ -25,4 +25,4 @@ enforced_by: C7 C8 C12 knip
 
 使用 `DeepReadonly<z.infer<typeof schema>>` 单源推导类型。内部子 Schema 不导出运行时值，仅通过 `export type` 暴露所需类型；对外只导出真实被消费的 `*-contract.ts` 契约与必要顶层 Schema。
 
-边界依据见 [ADR 0009](../../../../../docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)，API 用法查[离线规范目录](../../resources/standards/README.md)。修改后从仓库根运行 `pnpm run check` 验收。
+边界依据见 [ADR 0009](../../../../../docs/decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)，API 用法查[离线规范目录](../../../../references/standards/README.md)。修改后从仓库根运行 `pnpm run check` 验收。
