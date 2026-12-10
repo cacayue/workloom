@@ -1,0 +1,42 @@
+import { createHash } from "node:crypto";
+import { Effect, type Scope } from "effect";
+import { ChildProcessSpawner } from "effect/process";
+import { makeWarmProcessLease, ProbeStageError } from "@workloom/provider-core";
+import type { CodexSettings } from "@workloom/contracts";
+import type { CreateCodexDriverOptions } from "../codex-driver.ts";
+import { makeCodexAppServerClient, type CodexAppServerClient } from "../app-server-client.ts";
+import { buildCodexClientOptions, initializeCodexClient } from "./launch.ts";
+
+export function openClient(settings: CodexSettings, env: Readonly<Record<string, string | undefined>> | undefined, cwd: string, options: CreateCodexDriverOptions) {
+  return Effect.gen(function* () {
+    const client = yield* makeCodexAppServerClient(buildCodexClientOptions(settings, env, cwd)).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, options.spawner),
+      Effect.mapError(cause => new ProbeStageError("spawn", cause)));
+    const initialize = yield* initializeCodexClient(client, options.clientInfo).pipe(
+      Effect.mapError(cause => new ProbeStageError("initialize", cause)));
+    let alive = true;
+    yield* client.awaitTermination.pipe(Effect.ensuring(Effect.sync(() => { alive = false; })), Effect.ignore, Effect.forkScoped);
+    return { client, initialize, alive: () => alive };
+  });
+}
+type Connection = Effect.Success<ReturnType<typeof openClient>>;
+export type AcquireClient = (cwd: string) => Effect.Effect<Connection, ProbeStageError, Scope.Scope>;
+
+export function makeCodexLease(instanceId: string, settings: CodexSettings, env: Readonly<Record<string, string>>, options: CreateCodexDriverOptions) {
+  return Effect.gen(function* () {
+    const launch = buildCodexClientOptions(settings, env, "");
+    const policyHash = createHash("sha256").update(JSON.stringify([launch.binaryPath, launch.args, launch.env])).digest("hex");
+    const acquire = yield* makeWarmProcessLease(({ cwd }) => openClient(settings, env, cwd, options),
+      { disabled: process.env.WORKLOOM_DISABLE_WARM_POOL === "1", idleMs: 45_000, healthy: connection => connection.alive() });
+    // Launch policy is immutable for this driver instance. Turn sandbox and approval are sent per RPC.
+    const acquireClient: AcquireClient = cwd => Effect.gen(function* () {
+      const { value, retire } = yield* acquire({ instanceId, cwd, policyHash });
+      const request: CodexAppServerClient["request"] = (method, ...args) => {
+        if (!["account/read", "model/list", "thread/read"].includes(method)) retire();
+        return value.client.request(method, ...args).pipe(Effect.onError(() => Effect.sync(retire)));
+      };
+      return { ...value, client: { ...value.client, request } };
+    });
+    return acquireClient;
+  });
+}

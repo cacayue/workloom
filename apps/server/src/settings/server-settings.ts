@@ -11,10 +11,11 @@ export function settingsFilePath() {
 async function readSettings(settingsPath: string) {
   const settings: DiskSettings = structuredClone(defaultServerSettings);
   const diagnostics: SettingsSnapshot["diagnostics"] = [];
+  let rawDocument: Record<string, unknown> = {};
   let contents: string;
   try { contents = await readFile(settingsPath, "utf8"); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return { settings, diagnostics, corrupt: false };
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return { rawDocument, settings, diagnostics, corrupt: false };
     throw new ServerSettingsError({ operation: "read-file", settingsPath });
   }
   let raw;
@@ -22,8 +23,9 @@ async function readSettings(settingsPath: string) {
   catch { raw = null; }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     diagnostics.push({ field: settingsPath, message: "设置文件不是合法的 JSON 对象，请修复后重新加载。" });
-    return { settings, diagnostics, corrupt: true, originalText: contents };
+    return { rawDocument, settings, diagnostics, corrupt: true, originalText: contents };
   }
+  rawDocument = structuredClone(raw);
   for (const [key, schema] of Object.entries(serverSettingsSchema.shape)) {
     if (!Object.hasOwn(raw, key)) continue;
     if (key === "workbench" && raw.workbench && typeof raw.workbench === "object" && !Array.isArray(raw.workbench)) {
@@ -45,7 +47,7 @@ async function readSettings(settingsPath: string) {
     if (parsed.success) Object.assign(settings, { [key]: parsed.data });
     else diagnostics.push({ field: key, message: "字段无效，已使用默认值。" });
   }
-  return diagnostics.length ? { settings, diagnostics, corrupt: true, partialCorrupt: true, originalText: contents } : { settings, diagnostics, corrupt: false };
+  return diagnostics.length ? { rawDocument, settings, diagnostics, corrupt: true, partialCorrupt: true, originalText: contents } : { rawDocument, settings, diagnostics, corrupt: false };
 }
 
 export function loadServerSettings(path?: string): Promise<DiskSettings>;

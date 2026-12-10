@@ -11,7 +11,7 @@ import type {
 import { type ProviderTurnRef, type ProviderRuntimeRequestResponseInput, ProviderSessionError } from "@workloom/provider-core";
 import * as Effect from "effect/Effect";
 import type { CodexAppServerClient } from "../app-server-client.ts";
-import type { TurnRegistry } from "./turn-registry.ts";
+import type { TurnRegistry } from "@workloom/provider-core";
 import { type SessionEvents, nowIso } from "./session-events.ts";
 import { toProviderSessionError } from "./session-error.ts";
 
@@ -82,10 +82,11 @@ function mapServerRequestToRuntimeRequest(
           providerTurnId: serverReq.params.turnId,
           status: "pending",
           kind: "approval",
-          prompt:
-            serverReq.params.command ??
-            serverReq.params.reason ??
-            "Approve command execution?",
+          prompt: [
+            serverReq.params.command && `Command: ${serverReq.params.command}`,
+            serverReq.params.reason && `Reason: ${serverReq.params.reason}`,
+            serverReq.params.networkApprovalContext && `Network: ${serverReq.params.networkApprovalContext.protocol} · ${serverReq.params.networkApprovalContext.host}`,
+          ].filter(Boolean).join("\n") || "Approve command execution?",
           allowedDecisions: ["accept", "acceptForSession", "decline", "cancel"],
         },
       };

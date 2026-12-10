@@ -148,6 +148,7 @@ function OpenSettings({
       displayName: entry?.displayName ?? p?.displayName ?? instanceId,
       status: p?.status ?? ("pending" as const),
       enabled: entry?.enabled ?? p?.enabled ?? false,
+      ...(p?.supportedRuntimeModes && { supportedRuntimeModes: p.supportedRuntimeModes }),
       reserved: instanceId === "pi" && !p,
       binaryPath: config?.binaryPath ?? "",
       homePath: config?.homePath ?? "",

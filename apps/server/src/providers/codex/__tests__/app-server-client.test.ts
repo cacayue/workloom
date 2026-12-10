@@ -128,13 +128,13 @@ describe("CodexAppServerClient", () => {
           clientInfo: { name: "workloom-test", version: "0.0.1" },
         })
         .pipe(Effect.forkChild);
-      const fiberB = yield* fixture.client.request("config/read", {}).pipe(Effect.forkChild);
+      const fiberB = yield* fixture.client.request("model/list", {}).pipe(Effect.forkChild);
 
       const sentFirst = yield* withLiveTimeout(Queue.take(fixture.outgoing), "outgoing #1");
       const sentSecond = yield* withLiveTimeout(Queue.take(fixture.outgoing), "outgoing #2");
 
       const reqA = sentFirst.method === "initialize" ? sentFirst : sentSecond;
-      const reqB = sentFirst.method === "config/read" ? sentFirst : sentSecond;
+      const reqB = sentFirst.method === "model/list" ? sentFirst : sentSecond;
 
       yield* fixture.sendJsonl({
         id: reqA.id,
@@ -153,14 +153,14 @@ describe("CodexAppServerClient", () => {
       expect(errorA.requestId).toBe(String(reqA.id));
       expect(errorA.data).toStrictEqual({ field: "clientInfo" });
 
-      const configPayload = { config: {}, origins: {}, layers: null };
+      const modelsPayload = { data: [], nextCursor: null };
       yield* fixture.sendJsonl({
         id: reqB.id,
-        result: configPayload,
+        result: modelsPayload,
       });
 
       const resultB = yield* withLiveTimeout(Fiber.join(fiberB), "sibling response B");
-      expect(resultB).toStrictEqual(configPayload);
+      expect(resultB).toStrictEqual(modelsPayload);
     }),
   );
 
@@ -177,10 +177,17 @@ describe("CodexAppServerClient", () => {
           turnId: "turn-1",
         },
       } as const;
-      const secondNotification = {
+      const secondKnownNotification = {
+        method: "mcpServer/startupStatus/updated",
+        params: {
+          name: "第二条服务",
+          status: "ready",
+        },
+      } as const;
+      const prunedNotification = {
         method: "item/plan/delta",
         params: {
-          delta: "第二条计划",
+          delta: "未消费计划增量",
           itemId: "item-2",
           threadId: "thread-1",
           turnId: "turn-1",
@@ -188,14 +195,14 @@ describe("CodexAppServerClient", () => {
       } as const;
 
       const wireBytes = textEncoder.encode(
-        `${JSON.stringify(firstNotification)}\n${JSON.stringify(secondNotification)}\n`,
+        `${JSON.stringify(firstNotification)}\n${JSON.stringify(secondKnownNotification)}\n${JSON.stringify(prunedNotification)}\n`,
       );
       const firstHanOffset = Buffer.from(wireBytes).indexOf(Buffer.from("中", "utf8"));
       expect(firstHanOffset).toBeGreaterThan(0);
       const splitAt = firstHanOffset + 1;
 
       const collectedFiber = yield* fixture.client.notifications.pipe(
-        Stream.take(2),
+        Stream.take(3),
         Stream.runCollect,
         Effect.forkChild,
       );
@@ -203,10 +210,11 @@ describe("CodexAppServerClient", () => {
       yield* fixture.sendRaw(wireBytes.subarray(0, splitAt));
       yield* fixture.sendRaw(wireBytes.subarray(splitAt));
 
-      const received = yield* withLiveTimeout(Fiber.join(collectedFiber), "two notifications");
-      expect(received.length).toBe(2);
+      const received = yield* withLiveTimeout(Fiber.join(collectedFiber), "three notifications");
+      expect(received.length).toBe(3);
       expect(received[0]).toStrictEqual(firstNotification);
-      expect(received[1]).toStrictEqual(secondNotification);
+      expect(received[1]).toStrictEqual(secondKnownNotification);
+      expect(received[2]).toStrictEqual({ ...prunedNotification, unknown: true });
     }),
   );
 
@@ -371,8 +379,8 @@ describe("CodexAppServerClient", () => {
         }
 
         const precedingNotification = {
-          method: "warning",
-          params: { message: "before-oversized-frame" },
+          method: "mcpServer/startupStatus/updated",
+          params: { name: "before-oversized-frame", status: "ready" },
         } as const;
         const collectedFiber = yield* fixture.client.notifications.pipe(
           Stream.take(1),
@@ -508,7 +516,7 @@ describe("CodexAppServerClient", () => {
           const errorA = yield* withLiveTimeout(Fiber.join(fiberA), "pending request A exit");
           const errorB = yield* withLiveTimeout(Fiber.join(fiberB), "pending request B exit");
           const afterCloseError = yield* withLiveTimeout(
-            Effect.flip(fixture.client.request("config/read", {})),
+            Effect.flip(fixture.client.request("model/list", {})),
             "post-exit request error",
           );
 
@@ -623,7 +631,7 @@ describe("CodexAppServerClient", () => {
           yield* Effect.gen(function* () {
             const fixture = yield* makeInMemoryClient();
             const collectedFiber = yield* fixture.client.notifications.pipe(
-              Stream.take(2),
+              Stream.take(3),
               Stream.runCollect,
               Effect.forkChild,
             );
@@ -638,10 +646,15 @@ describe("CodexAppServerClient", () => {
               method: "custom/unknownEvent",
               params: { ok: true },
             });
-            // Valid known notification: still delivered after dropping the malformed frame.
+            // Pruned notification (`warning`): passes through with `unknown: true`.
             yield* fixture.sendJsonl({
               method: "warning",
-              params: { message: "still-healthy" },
+              params: { message: "pruned-passthrough" },
+            });
+            // Valid known notification: still delivered after dropping the malformed frame.
+            yield* fixture.sendJsonl({
+              method: "mcpServer/startupStatus/updated",
+              params: { name: "still-healthy", status: "ready" },
             });
 
             const received = yield* withLiveTimeout(
@@ -650,7 +663,11 @@ describe("CodexAppServerClient", () => {
             );
             expect(received).toStrictEqual([
               { method: "custom/unknownEvent", params: { ok: true }, unknown: true },
-              { method: "warning", params: { message: "still-healthy" } },
+              { method: "warning", params: { message: "pruned-passthrough" }, unknown: true },
+              {
+                method: "mcpServer/startupStatus/updated",
+                params: { name: "still-healthy", status: "ready" },
+              },
             ]);
             expect(warnings).toHaveLength(1);
             expect(warnings[0]).toContain("Dropped malformed Codex server notification");
@@ -768,10 +785,10 @@ describe("CodexAppServerClient", () => {
 
           // Frame omitting both result and error terminates via route-wire-message.
           const emptyRespFiber = yield* Effect.flip(
-            fixture.client.request("config/read", {}),
+            fixture.client.request("model/list", {}),
           ).pipe(Effect.forkChild);
-          const reqConfig = yield* withLiveTimeout(Queue.take(fixture.outgoing), "config/read req");
-          yield* fixture.sendJsonl({ id: reqConfig.id });
+          const reqModels = yield* withLiveTimeout(Queue.take(fixture.outgoing), "model/list req");
+          yield* fixture.sendJsonl({ id: reqModels.id });
           yield* Effect.yieldNow;
           yield* TestClock.adjust("300 millis");
 

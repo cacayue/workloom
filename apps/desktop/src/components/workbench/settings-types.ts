@@ -64,6 +64,7 @@ export interface GeneralSettingsEnvLocks {
 }
 
 export interface ProviderInstanceFormItem {
+  readonly supportedRuntimeModes?: readonly RuntimeMode[];
   readonly defaultModel?: ModelSelection;
   readonly instanceId: string;
   readonly driver: string;
