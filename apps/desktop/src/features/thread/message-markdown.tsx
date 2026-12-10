@@ -1,7 +1,7 @@
 import { useThreadSettings } from "./thread-settings";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
-import { createContext, memo, useContext, useState } from "react";
+import { createContext, memo, useContext, useMemo, useState } from "react";
 import type { AttachmentRef, ThreadHistoryMessage } from "@workloom/contracts";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -16,7 +16,7 @@ import { FenceCode } from "./fence-code";
 import { MarkdownTable } from "./markdown-table";
 import { InlineFileChip } from "./inline-file-chip";
 
-import { splitMarkdown } from "./markdown-stream-blocks";
+import { createMarkdownSplitter } from "./markdown-stream-blocks";
 
 import { MarkdownLinks } from "./markdown-links";
 
@@ -66,9 +66,8 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));
 
 function MessageBody({ text, streaming, threadId, files, reveal }: BodyProps) {
-  const [previous, setPrevious] = useState(() => splitMarkdown(text));
-  const parts = previous.source === text ? previous : splitMarkdown(text, previous);
-  if (parts !== previous) setPrevious(parts);
+  const [split] = useState(createMarkdownSplitter);
+  const parts = useMemo(() => split(text), [split, text]);
   return <div className="space-y-2">{parts.blocks.map((block, index) =>
     <MessageMarkdown key={index} reveal={!!reveal} text={block} threadId={threadId} files={files} streaming={!!streaming && index === parts.blocks.length - 1} />)}</div>;
 }

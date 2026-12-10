@@ -6,7 +6,7 @@ import { isSendRejected, toThreadFailure, type ThreadFailure } from "./thread-fa
 export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode: RuntimeMode, {
   blocked, setBusy, setFailure, refresh,
 }: {
-  blocked: boolean; setBusy: (busy: boolean) => void; setFailure: (failure: ThreadFailure | null) => void; refresh: () => void;
+  blocked: boolean; setBusy: (busy: boolean) => void; setFailure: (failure: ThreadFailure | null) => void; refresh: (force: boolean) => void;
 }) {
   // An ambiguous receipt must replay the same command, independent of the unsent draft.
   const unconfirmed = useRef(new Map<string, FollowUpCommand>());
@@ -27,7 +27,7 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
       if (rejected) unconfirmed.current.delete(input.id);
       setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
     } finally {
-      refresh();
+      refresh(true);
       setBusy(false);
     }
   };

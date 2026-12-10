@@ -1,3 +1,4 @@
+import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
@@ -44,17 +45,36 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
 
   useEffect(() => {
-    const source = new EventSource(THREAD_INDEX_STREAM_PATH);
-    let active = true;
-    source.onerror = () => { if (active) setError(new Error("Thread index disconnected")); };
-    const receive = (frame: MessageEvent<string>) => {
-      if (!active) return;
-      const event = threadIndexStreamEventSchema.parse(JSON.parse(frame.data));
-      if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
-      if (event.type === "thread.upserted") recordThread(event.thread);
+    let source: EventSource | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function connect() {
+      const stream = source = new EventSource(THREAD_INDEX_STREAM_PATH);
+      const reconnect = (error: Error) => {
+        if (stream !== source) return;
+        stream.onerror = null;
+        stream.close();
+        setError(error);
+        clearTimeout(timer);
+        timer = setTimeout(connect, 1000);
+      };
+      stream.onerror = () => reconnect(new Error("Thread index disconnected"));
+      const receive = (frame: MessageEvent<string>) => {
+        if (stream !== source) return;
+        try {
+          const event = decodeSseFrame(threadIndexStreamEventSchema, frame.data);
+          if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
+          else if (event.type === "thread.upserted") recordThread(event.thread);
+        } catch (cause) { reconnect(cause instanceof Error ? cause : new Error(String(cause))); }
+      };
+      for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
+    }
+    connect();
+    return () => {
+      const current = source;
+      source = undefined;
+      if (current) { current.onerror = null; current.close(); }
+      clearTimeout(timer);
     };
-    for (const schema of threadIndexStreamEventSchema.options) source.addEventListener(schema.shape.type.value, receive);
-    return () => { active = false; source.close(); };
   }, [recordThread]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {

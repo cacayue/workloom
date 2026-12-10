@@ -12,7 +12,7 @@ const labels = { accept: "approveOnce", acceptForSession: "approveSession", acce
 type Draft = { selected: string[]; text: string; custom: boolean };
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
-export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: () => void }) {
+export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void }) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ThreadFailure>();
@@ -38,7 +38,7 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     setError(undefined);
     try {
       await threads.respondRequest(threadId, request.id, { ...body, attemptId: request.attemptId });
-      refresh();
+      refresh(true);
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
       setBusy(false);

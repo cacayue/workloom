@@ -3,7 +3,8 @@ import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { checkpointPrefix, diffGitEnv, gitDiffSummary } from "./workspace-git-diff.ts";
+import { baseGitEnv } from "./git-env.ts";
+import { checkpointPrefix, gitDiffSummary } from "./git-diff-summary.ts";
 
 const exec = promisify(execFile);
 
@@ -13,7 +14,7 @@ export async function captureCheckpoint(root: string, threadId: string, runId: s
   const signal = AbortSignal.timeout(5000);
   let temp: string | undefined;
   try {
-    const env: NodeJS.ProcessEnv = { ...diffGitEnv, GIT_AUTHOR_NAME: "Workloom", GIT_AUTHOR_EMAIL: "checkpoint@localhost",
+    const env: NodeJS.ProcessEnv = { ...baseGitEnv(process.env), GIT_LITERAL_PATHSPECS: "1", GIT_AUTHOR_NAME: "Workloom", GIT_AUTHOR_EMAIL: "checkpoint@localhost",
       GIT_COMMITTER_NAME: "Workloom", GIT_COMMITTER_EMAIL: "checkpoint@localhost" };
     const git = async (...args: string[]) => (await exec("git", ["-C", root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args],
       { env, signal, maxBuffer: 4 * 1024 * 1024 })).stdout.trimEnd();

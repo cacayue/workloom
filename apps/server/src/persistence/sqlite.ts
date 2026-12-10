@@ -25,7 +25,8 @@ function transaction(mode: "IMMEDIATE" | "DEFERRED") {
       }
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
+      try { if (db.isTransaction) db.exec("ROLLBACK"); }
+      catch (rollbackError) { console.error("SQLite rollback failed", rollbackError); }
       throw error;
     }
     if (mode === "IMMEDIATE") for (const notify of commits.get(db) ?? []) {

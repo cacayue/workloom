@@ -8,7 +8,7 @@ import type { Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
+import { commandReceipts, attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
@@ -112,10 +112,16 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       const row = db.select().from(inputs).where(reserved).get();
       if (!row) return;
       if (ok === "unknown") return pauseUnknownSteer(db, id, row.threadId, at);
-      const outcome = ok ? { status: "dispatched", deliveryMode: "steer", position: 0 } as const
-        : row.deliveryMode === "steer" ? { status: "cancelled" } as const : { targetRunId: null };
+      const delivered = ok === true;
+      const fallback = ok === "unavailable" && row.deliveryMode === "auto";
+      const outcome = delivered ? { status: "dispatched", deliveryMode: "steer", position: 0 } as const
+        : row.deliveryMode === "queue" || fallback ? { deliveryMode: "queue" as const, targetRunId: null }
+        : { status: "cancelled", deliveryMode: "steer" } as const;
       db.update(inputs).set({ ...outcome, updatedAt: at }).where(reserved).run();
-      if (!ok || row.deliveryMode === "steer") return;
+      if (fallback) {
+        db.update(commandReceipts).set({ runId: null }).where(eq(commandReceipts.inputId, id)).run();
+      }
+      if (!delivered || row.deliveryMode === "steer") return;
       const remaining = inbox(row.threadId);
       updatePositions(remaining, at);
       if (!remaining.length) {

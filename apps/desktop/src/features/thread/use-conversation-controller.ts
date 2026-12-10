@@ -63,11 +63,19 @@ export function useConversationController({ model, actions }: {
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
   const lastUsedProjectId = useDraftStore(state => state.lastUsedProjectId);
-  const [pending, setPending] = useState<"bind" | "send">();
+  const [pendingByThread, setPendingByThread] = useState<Record<string, "bind" | "send" | undefined>>({});
+  const pending = id ? pendingByThread[id] : undefined;
+  function setPending(value: typeof pending) {
+    if (id) setPendingByThread(previous => {
+      const next = { ...previous };
+      if (value) next[id] = value; else delete next[id];
+      return next;
+    });
+  }
   const [stoppingRun, setStoppingRun] = useState<string>();
   const [requestedStop, setRequestedStop] = useState<string>();
   const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
-  const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "projectId" | "worktreeId">>();
+  const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "id" | "projectId" | "worktreeId">>();
   const { paneRef, sideGutter } = useOutlineGutter();
   const currentTarget = id ?? draftId;
   const setFailure = (failure: ThreadFailure | null) =>
@@ -95,7 +103,7 @@ export function useConversationController({ model, actions }: {
   const slotInvalid = !!binding?.projectId && (
     project?.status === "archived" || (projectsRead && !project)
     || !!binding.worktreeId && slotsRead.isSuccess && (!slot || !!project && !usableSlot(slot, project))
-    || blockedSlot?.projectId === binding.projectId && blockedSlot?.worktreeId === binding.worktreeId
+    || !!blockedSlot && blockedSlot.id === id && blockedSlot.projectId === binding.projectId && blockedSlot?.worktreeId === binding.worktreeId
     || prepareFailed
   );
   const slotUnknown = !!binding?.projectId && (!project || !!binding.worktreeId && !slotsRead.isSuccess);
@@ -203,7 +211,7 @@ export function useConversationController({ model, actions }: {
         const result = await threads.resumeThread(id, crypto.randomUUID());
         if (result.kind === "blocked" || result.kind === "commandConflict") setNotice({ id, text: t("resumeUnavailable") });
       }
-      refresh();
+      refresh(true);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 409 && error.errorInfo.code === "Runtime:QueueConflict")
         setNotice({ id, text: t("queueChanged") });
@@ -229,9 +237,9 @@ export function useConversationController({ model, actions }: {
       const updated = await threads.bind(id, next);
       if (draft.pendingCommand) updateThreadInput(id, withoutCommand);
       if (projectId) rememberWorktree(projectId, worktreeId);
-      setBlockedSlot(undefined);
+      setBlockedSlot(old => old?.id === id ? undefined : old);
       onThreadChange(updated);
-      refresh();
+      refresh(true);
     } catch (error) {
       setFailure(toThreadFailure("bindContext", error));
     } finally {
@@ -296,13 +304,13 @@ export function useConversationController({ model, actions }: {
         return next;
       });
       if (error instanceof ApiClientError && error.errorInfo.code === slotErrorCode) {
-        setBlockedSlot({ projectId: thread.projectId, worktreeId: thread.worktreeId });
+        setBlockedSlot({ id, projectId: thread.projectId, worktreeId: thread.worktreeId });
         if (project) void client.invalidateQueries({ queryKey: slotsQuery(project.id).queryKey });
       } else {
         setFailure(toThreadFailure(rejected ? "sendRejected" : "sendUnconfirmed", error));
       }
     } finally {
-      refresh();
+      refresh(true);
       setPending(undefined);
     }
   }
@@ -317,7 +325,7 @@ export function useConversationController({ model, actions }: {
     } catch (error) {
       setFailure(toThreadFailure("stopUnconfirmed", error));
     } finally {
-      refresh();
+      refresh(true);
       setStoppingRun(undefined);
     }
   }
@@ -327,7 +335,7 @@ export function useConversationController({ model, actions }: {
   async function changeLifecycle() {
     if (!id) return;
     await (isSettled ? onUnsettle(id) : onSettle(id));
-    refresh();
+    refresh(true);
   }
 
   const contextDisabled = localDraft ? !!localDraft.pending : !!requests.length || !thread || !!error || !!runState || !!pending || settling;

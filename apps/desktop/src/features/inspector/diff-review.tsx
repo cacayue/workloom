@@ -9,7 +9,7 @@ import { DiffTabView } from "./diff-tab-view";
 
 function useDiffPatches(threadId: string, tab: InspectorDiffTab, seq: number) {
   const [record, setRecord] = useState<{ seq: number; patches: Record<string, DiffPatchPayload> }>({ seq, patches: {} });
-  const request = useRef<(path: string) => void>(() => {});
+  const request = useRef<(path: string, retry?: boolean) => void>(() => {});
   const generation = useRef(0);
   useLayoutEffect(() => {
     const current = ++generation.current;
@@ -27,16 +27,17 @@ function useDiffPatches(threadId: string, tab: InspectorDiffTab, seq: number) {
         };
         put({ status: "loading" });
         void api.threads.gitDiffPatch({ params: { threadId }, query: { scope: tab.scope, ...(tab.runId && { runId: tab.runId }), path } }, { signal: controller.signal })
-          .then(result => put({ ...result, status: "ready" }), (error: Error) => { seen.delete(path); put({ status: "error", errorMessage: error.message }); })
+          .then(result => put({ ...result, status: "ready" }), (error: Error) => { put({ status: "error", errorMessage: error.message }); })
           .finally(() => { active--; pump(); });
       }
     };
-    request.current = path => {
+    request.current = (path, retry) => {
+      if (retry) seen.delete(path);
       if (!seen.has(path)) { seen.add(path); pending.add(path); pump(); }
     };
     return () => { generation.current++; controller.abort(); };
   }, [threadId, tab.scope, tab.runId, seq]);
-  return { patches: record.seq === seq ? record.patches : {}, request: useCallback((path: string) => request.current(path), []) };
+  return { patches: record.seq === seq ? record.patches : {}, request: useCallback((path: string, retry?: boolean) => request.current(path, retry), [seq]) };
 }
 
 export function DiffReview({ threadId, tab, narrow }: { threadId: string; tab: InspectorDiffTab; narrow: boolean }) {
@@ -45,13 +46,14 @@ export function DiffReview({ threadId, tab, narrow }: { threadId: string; tab: I
   const result = useQuery({ queryKey: ["inspector-diff", threadId, tab.scope, tab.runId], refetchOnWindowFocus: false, refetchOnReconnect: false, refetchOnMount: "always",
     queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: tab.scope, ...(tab.runId && { runId: tab.runId }) } }, { signal }) });
   const { patches, request } = useDiffPatches(threadId, tab, result.dataUpdatedAt);
+  const openSourceFile = useCallback((p: string) => actions.openFileTab(threadId, p), [actions, threadId]);
   const summary = result.data?.kind === "ready" ? result.data.summary : undefined;
   return <>{result.isError && summary && <p role="alert" className="px-3 py-2 text-xs text-danger">{result.error.message}</p>}
-    <DiffTabView key={result.dataUpdatedAt} scope={tab.scope} allowTurn={!!tab.runId} viewMode={tab.viewMode} narrow={narrow}
+    <DiffTabView key={tab.id} scope={tab.scope} allowTurn={!!tab.runId} viewMode={tab.viewMode} narrow={narrow}
     focusPath={tab.focusPath} revealRequestId={tab.revealRequestId} summary={summary} patches={patches}
     summaryStatus={result.isError && !summary || result.data?.kind === "unavailable" ? "error" : result.isPending ? "loading" : result.data?.kind === "not_git" ? "not_git" : "ready"}
     errorMessage={result.error?.message ?? (result.data?.kind === "unavailable" ? t("diffUnavailable") : undefined)}
-    onRequestPatch={request} onRefresh={() => void result.refetch()} onOpenSourceFile={p => actions.openFileTab(threadId, p)}
+    onRequestPatch={request} onRefresh={() => void result.refetch()} onOpenSourceFile={openSourceFile}
     onCopyPath={p => void navigator.clipboard.writeText(p)} onChangeScope={s => actions.setDiffScope(threadId, tab.id, s)}
     onChangeViewMode={m => actions.setDiffViewMode(threadId, tab.id, m)} /></>;
 }

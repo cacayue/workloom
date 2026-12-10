@@ -140,10 +140,14 @@ export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environ
   setState({ drafts: next });
 }
 
+export function canDiscardDraft(draft: DraftSession) {
+  return draft.phase === "editing";
+}
+
 export function discardDraft(id: string) {
   const { drafts } = getState();
   const draft = drafts[id];
-  if (!draft || !editable(draft)) return false;
+  if (!draft || !canDiscardDraft(draft)) return false;
   setState({ drafts: removeDraft(drafts, id) });
   return true;
 }
