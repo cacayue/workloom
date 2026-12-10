@@ -58,8 +58,8 @@ function source(root: string, item: WorkItemRecord) {
   const bind = (ref: string) => {
     if (readFileSync(path, 'utf8') !== text) throw Error('同步期间工作项已变化，请重试：' + item.file)
     const head = front[2]!
-    const next = /^ref:/m.test(head)
-      ? head.replace(/^ref:/m, 'ref: ' + ref)
+    const next = /^ref:[ \t]*(?:#.*)?$/m.test(head)
+      ? head.replace(/^ref:[ \t]*(?:#.*)?$/m, 'ref: ' + ref)
       : head + 'ref: ' + ref + front[1]
     writeFileSync(path, '---' + front[1] + next + text.slice(3 + front[1]!.length + head.length))
   }

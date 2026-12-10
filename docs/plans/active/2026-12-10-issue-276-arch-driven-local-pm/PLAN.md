@@ -5,8 +5,8 @@ related_issues: []
 milestone: Governance
 track: foundation
 status: active
-code_status: planning
-verify_status: pending
+code_status: in-progress
+verify_status: pending-e2e
 prs: []
 created_at: 2026-12-10
 updated_at: 2026-12-10
@@ -53,4 +53,4 @@ updated_at: 2026-12-10
   3. 根目录仅保留纯函数生成的战略版 `ROADMAP.md`（零 `updated_at`/手写区噪音），`PROGRESS.md` 已退役改由 `pnpm pm:status` 实时计算且 `pnpm run check && pnpm test` 全绿；
   4. `git grep` 确认已退役旧脚本、`docs/roadmap.json` 与旧字段零残留引用；
   5. `pm-gh sync` 重复执行零重单、不破坏 Issue 评论区，PR `Refs/Closes` 合入后远端 Issue 状态与本地 `docs/work/*.md` 一致。
-- **未决事项**：全部设计决策已锁定（见 [options.md](options.md#已拍板决策全量确认)），待授权提交计划包及启动 `Slice 1` 实施。
+- **未决事项**：Slice 1–5 与双轴 Review 均已收口，待授权推送、提 PR 合入 `milestone/m1.5` 并验证 `.github/workflows/pm-sync.yml` 实网执行。

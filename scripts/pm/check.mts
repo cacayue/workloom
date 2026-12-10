@@ -67,10 +67,12 @@ export function checkProject(records: PmRecord[], options: { root?: string; stri
 
 if (import.meta.main) runCli(() => {
   const { values } = parseArgs({ options: { scan: { type: 'boolean' }, root: { type: 'string' }, 'strict-drift': { type: 'boolean', default: false } } })
-  const root = values.root ?? process.cwd()
+  const scanRoot = values.root ?? process.cwd()
   const input = !values.scan && (!values.root || !process.stdin.isTTY) ? readFileSync(0, 'utf8') : ''
-  const records = values.scan || (values.root && !input) ? scanProject(root) : parseJsonl(input)
-  for (const issue of checkProject(records, { root, strictDrift: values['strict-drift'] })) {
+  const scanning = Boolean(values.scan || (values.root && !input))
+  const records = scanning ? scanProject(scanRoot) : parseJsonl(input)
+  const checkRoot = values.root ?? (scanning ? scanRoot : undefined)
+  for (const issue of checkProject(records, { ...(checkRoot !== undefined && { root: checkRoot }), strictDrift: values['strict-drift'] })) {
     console.error(issue.file + ':' + issue.line + ': ' + (issue.severity === 'warning' ? 'warning: ' : '') + issue.reason)
     if (issue.severity === 'error') process.exitCode = 1
   }

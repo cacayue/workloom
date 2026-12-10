@@ -12,7 +12,9 @@ function document(text: string, file: string) {
   const arch: string[] = []
   let key = ''
   for (let i = 1; i < end; i++) {
-    const line = lines[i]!.replace(/(?:^|\s+)#.*$/, '').trimEnd()
+    const rawLine = lines[i]!
+    if (/^\s*#/.test(rawLine)) continue
+    const line = /^\s*title:/.test(rawLine) ? rawLine.trimEnd() : rawLine.replace(/\s+#.*$/, '').trimEnd()
     if (!line) continue
     const field = /^(\w+):[ \t]*(.*)$/.exec(line)
     if (field && !fields.has(field[1]!)) {
@@ -24,24 +26,35 @@ function document(text: string, file: string) {
   }
   const get = (name: string) => fields.get(name) ?? ''
   if (get('arch')) arch.push(get('arch'))
-  const body = lines.slice(end + 1).join('\n').replace(/<!--[\s\S]*?(?:-->|$)/g, m => m.replace(/[^\n]/g, ''))
   const sections = new Map<string, { line: number; body: string[] }>()
   let section = { line: end + 1, body: [] as string[] }
-  let fence = '', title = ''
-  for (const [i, line] of body.split('\n').entries()) {
-    const mark = /^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line)
+  let fence = '', title = '', inComment = false
+  for (const [i, raw] of lines.slice(end + 1).entries()) {
+    const mark = !inComment ? /^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(raw) : null
     if (mark && (!fence || (mark[1]!.startsWith(fence) && !mark[2]!.trim()))) {
       fence = fence ? '' : mark[1]!
       section.body.push('')
     } else if (fence) {
       // Fenced command output can be evidence but cannot declare sections or checklist items.
-      section.body.push('    ' + line)
-    } else if (line.startsWith('## ')) {
-      section = { line: end + i + 2, body: [] }
-      sections.set(line.slice(3).trim(), section)
+      section.body.push('    ' + raw)
     } else {
-      if (line.startsWith('# ') && !title) title = line.slice(2).trim()
-      section.body.push(line)
+      let line = raw
+      if (inComment) {
+        const close = line.indexOf('-->')
+        if (close < 0) { section.body.push(''); continue }
+        line = line.slice(close + 3)
+        inComment = false
+      }
+      line = line.replace(/<!--[\s\S]*?-->/g, '')
+      const open = line.indexOf('<!--')
+      if (open >= 0) { line = line.slice(0, open); inComment = true }
+      if (line.startsWith('## ')) {
+        section = { line: end + i + 2, body: [] }
+        sections.set(line.slice(3).trim(), section)
+      } else {
+        if (line.startsWith('# ') && !title) title = line.slice(2).trim()
+        section.body.push(line)
+      }
     }
   }
   const part = (name: string) => sections.get(name)?.body ?? []

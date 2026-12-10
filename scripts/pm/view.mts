@@ -36,7 +36,8 @@ function roadmap(records: PmRecord[]) {
   lines.push('', '## Shipped', '')
   for (const m of product.filter(m => m.status === 'shipped'))
     lines.push('- ' + milestoneLink(m) + (m.releasedTag ? ' (' + m.releasedTag + ')' : '') + '：' + m.goal.replaceAll('\n', ' '))
-  if (milestones.some(m => m.code === 'Governance')) lines.push('', '[工程治理档案](docs/milestones/Governance.md)')
+  const governance = milestones.find(m => m.code === 'Governance')
+  if (governance) lines.push('', '[工程治理档案](' + governance.file + ')')
   return lines.join('\n') + '\n'
 }
 

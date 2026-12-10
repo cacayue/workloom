@@ -58,7 +58,7 @@ export function projectHistory(root: string) {
         const dirty = new Set(git(tree, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', 'docs/work')
           .split('\0').map(row => row.slice(3)))
         for (const file of markdownFiles(tree, 'docs/work')) {
-          const item = branch === currentBranch ? byFile.get(file)! : parseWorkItemMarkdown(readFileSync(join(tree, file), 'utf8'), file)
+          const item = (branch === currentBranch ? byFile.get(file) : undefined) ?? parseWorkItemMarkdown(readFileSync(join(tree, file), 'utf8'), file)
           observe(item, branch, tip, dirty.has(file))
         }
       } else {
