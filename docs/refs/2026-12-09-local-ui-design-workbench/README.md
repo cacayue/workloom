@@ -1,20 +1,18 @@
 ---
 title: 本地化自然语言 UI/UX 设计与多轮精修工作台预研专题（2026-12-09）
-status: distilled
+status: graduated
 non_normative: true
 source: Gemini Chat Combined Export (2026-12-09 / exported 2026-12-10)
 domains: [ui-design, workbench, storybook, verification, tooling]
-open_questions:
-  - 视觉稿向功能稿转译时，是否统一沉淀为项目级 DESIGN.md 与标准 Token Schema，以及如何与本仓现有 ui-design/ 和 Storybook 契约衔接
-  - 审阅工作区的最小 MVP 载体是复用现有 Storybook 隔离视口 + 轻量 Pan-Zoom 容器，还是独立多视口审阅面板
-  - 原讨论中的 Playwright 无头截图与 axe-core/视觉回归校验在落地到 apps/desktop 时，必须严格对齐本仓 ADR 0012（固定 4A、禁用自动化断言套件）
-  - 面向受限旧系统（老 Vue / WPF / Avalonia）的“Web 视觉中间层 → 目标栈转译”适配器是否纳入 Workloom 规划范围
-adopted_by: []
+open_questions: []
+adopted_by:
+  - docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md
+  - docs/architecture/10-ui-design-canvas.md
 ---
 
 # 本地化自然语言 UI/UX 设计与多轮精修工作台预研专题
 
-> **非规范声明（`non_normative: true`）**：本专题为外部讨论的去重提炼稿，不构成现行规范、架构真源、实现合同或测试门禁。凡涉及前端验证与自动化测试方案，须优先服从本仓 [AGENTS.md](../../../AGENTS.md) 与 [ADR 0012](../../decisions/0012-desktop-verification-without-test-suite.md)（`apps/desktop` 固定走 4A，不设自动化断言套件）。  
+> **已毕业声明（`graduated`）**：本专题核心结论已于 2026-12-10 正式沉淀并收敛至 [ADR 0022](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 与 [10 UI 设计画布与设计交接管道](../../architecture/10-ui-design-canvas.md)（关联工作台回嵌边界见 [03 工作台、插件与工具呈现](../../architecture/03-workbench-and-tools.md#设计编辑器边界)）。正式方案按 Unix 单一职责取消了早期讨论中的“画布直连 Storybook 双向闭环、`data-source-loc` 源码定位探针与 `tldraw` 候选”，收敛为“纯 UI 设计画布 `design-studio`（HTML/CSS 沙盒 + 静态 PNG 对比）→ 单次冻结 `design-handoff/<feature>/` 交接包 → 开发侧按栈中间件与参考层”，同时完整保留本仓已合入的 [ADR 0015](../../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 与 [ADR 0012](../../decisions/0012-desktop-verification-without-test-suite.md)（`apps/desktop` 固定走 4A，不设自动化断言套件）。本目录此后仅作历史预研溯源，冲突时无条件以正式正文与源码为准。  
 > **原文件名与目录勘误**：原始暂存目录为 `2026-12-09_UI_design/`，原文件因第 1 轮询问 FigCraft 阶段而被导出插件命名为 `Gemini-Combined_FigCraft_项目阶段-2026-12-10.md`；实际全文共 20 轮问答，主题涵盖开源 UI 设计工具选型避坑、第一性原理需求建模、视觉稿/功能稿双阶段工作流与模块化拼装架构。原稿末尾 `Canvas 内容`（内容块 1–20）为 AI 1–20 回复的纯文本重复副本，本专题已去重并归档原稿至 `raw/`。
 
 ---
@@ -45,3 +43,14 @@ adopted_by: []
 | 5 | **三层轻量历史治理** | 拒绝内存无限深拷贝撤销栈与多副本文件堆砌；采用 **L1 `N=2` 滑动热对比**（Current vs Previous）+ **L2 `ui-spec.md` 极简决策日志** + **L3 Git 关键里程碑提交** | [03](03-two-stage-design-and-review-workflow.md) |
 | 6 | **跨技术栈适配** | 上游契约、批注、CLI Patch 与历史层保持统一，仅在**视口渲染与落盘适配器**分叉：现代 Web 直连 Storybook 双向闭环；受限旧系统（老 Vue / WPF / Avalonia）可先用 Web/CSS 中间层快速定稿，再按目标栈规范与控件白名单转译 | [02](02-first-principles-and-requirements.md) · [04](04-modular-architecture-and-adoption.md) |
 | 7 | **Skills 克制融合** | 不全量挂载多个设计 Skill；仅常驻极简 `DESIGN.md` + 反模板底座，按阶段按需引入多方向对比（`oil-ui` 思路）与分阶段评审精修（`impeccable` 思路） | [01](01-landscape-and-tooling-audit.md) |
+
+---
+
+## 三、原未决问题收敛与正式沉淀去向（2026-12-10）
+
+| 原预研未决项 / 早期草案分歧 | 正式拍板结论 | 正式规范落点 |
+| --- | --- | --- |
+| 视觉稿/功能稿与本仓 `ui-design/`、Storybook 契约如何衔接（含 `ui-spec.md` 字段统一） | 画布签字导出单次冻结的 `design-handoff/<feature>/`（正式统一命名为 `spec.md` + `tokens.json` + `screens/*.html` + `previews/*.png`）；Workloom 开发侧将 `tokens.json` 确定性转入 `ui-design/DESIGN.md` 的 `yaml design-tokens` 块并经 `pnpm tokens:sync` / `tokens:check` 校验，沿用 [ADR 0015](../../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 离线同构 Storybook | [ADR 0022 D3–D4](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d3交接包契约) · [10 交接包契约](../../architecture/10-ui-design-canvas.md#管道design-handoff-交接包契约) |
+| 审阅工作区载体选型（是否直连 Storybook 视口、画板容器选型及 `data-source-loc` 源码定位） | 放弃画布直连 Storybook/生产运行时、`tldraw`（商业水印许可）及构建期源码探针（`code-inspector-plugin` / `bippy` / SourceMap）；独立 `tools/design-studio/` 采用 `@xyflow/react` v12（MIT）承载 HTML/CSS 隔离沙盒与静态 PNG 对比两种原语，经 `StudioHostAdapter` 单缝回嵌 Workloom `[对话 \| 画布]` | [ADR 0022 D1–D2、D5–D6](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d1三段式-unix-解耦) · [10 模块边界](../../architecture/10-ui-design-canvas.md#工具-1design-studio-模块边界) · [03 设计编辑器边界](../../architecture/03-workbench-and-tools.md#设计编辑器边界) |
+| Playwright 截图与视觉回归如何对齐 [ADR 0012](../../decisions/0012-desktop-verification-without-test-suite.md) | `playwright-core` 仅用于锁定视口/主题生成 `previews/*.png` 基准图及 PNG 对比画板的 `review-diff.md` 红框裁剪，属人工设计审阅材料而非自动化断言套件；`apps/desktop` 继续固定走 4A 实页验收 | [ADR 0022 关系表](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#与既有决定的关系) · [10 最后 10% 比对](../../architecture/10-ui-design-canvas.md#最后-10png-并排比对与-review-diffmd) |
+| 受限旧系统（老 Vue / WPF / Avalonia）转译适配器是否纳入范围 | 纳入「工具 2：开发侧转换中间件与参考层」（Phase 3）：以非 AI 确定性脚本将 `tokens.json` 转为 CSS/SCSS 变量或 XAML `ResourceDictionary`，配合按栈 Skill、控件白名单与真机截图回贴 PNG 对比画板收敛还原偏差 | [ADR 0022 D4](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d4开发侧按栈插拔workloom-基线不变) · [10 工具 2](../../architecture/10-ui-design-canvas.md#工具-2开发侧转换中间件与参考层) |

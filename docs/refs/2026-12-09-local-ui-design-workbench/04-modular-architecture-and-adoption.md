@@ -1,13 +1,13 @@
 ---
 title: 04. 开源组件筛选铁律、乐高拼装蓝图与多栈落地
-status: distilled
+status: graduated
 non_normative: true
 source: Gemini Chat Combined Export (2026-12-09 / exported 2026-12-10)
 domains: [ui-design, architecture, storybook, tooling, cross-stack]
-open_questions:
-  - 第 2 层轻量画板容器最终选用 react-zoom-pan-pinch、极简 CSS Transform 自研容器还是 tldraw SDK，需在正式立项时结合包体与交互复杂度评估
-  - DOM 点选批注器所需的构建期源码定位（data-source-loc）与 Workloom 现有 Vite/Storybook 构建链路如何无侵入集成
-adopted_by: []
+open_questions: []
+adopted_by:
+  - docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md
+  - docs/architecture/10-ui-design-canvas.md
 ---
 
 # 04. 开源组件筛选铁律、乐高拼装蓝图与多栈落地

@@ -1,12 +1,13 @@
 ---
 title: 03. 双阶段设计模型、审阅验收与历史治理
-status: distilled
+status: graduated
 non_normative: true
 source: Gemini Chat Combined Export (2026-12-09 / exported 2026-12-10)
 domains: [ui-design, workflow, review, governance]
-open_questions:
-  - ui-spec.md 的最小字段模板是否需要与 Workloom 现有 docs/plans/ 或 ui-design/ 工作包字段统一
-adopted_by: []
+open_questions: []
+adopted_by:
+  - docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md
+  - docs/architecture/10-ui-design-canvas.md
 ---
 
 # 03. 双阶段设计模型、审阅验收与历史治理

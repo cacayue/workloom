@@ -1,12 +1,13 @@
 ---
 title: 02. 第一性原理、系统需求与工程红线
-status: distilled
+status: graduated
 non_normative: true
 source: Gemini Chat Combined Export (2026-12-09 / exported 2026-12-10)
 domains: [ui-design, architecture, requirements, verification]
-open_questions:
-  - 讨论稿中“Verify UI”包含无头浏览器截图与 axe-core 校验，正式落入 Workloom apps/desktop 时必须裁切对齐 ADR 0012（4A 离屏观测与实页验收，不新增自动化断言测试套件）
-adopted_by: []
+open_questions: []
+adopted_by:
+  - docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md
+  - docs/architecture/10-ui-design-canvas.md
 ---
 
 # 02. 第一性原理、系统需求与工程红线

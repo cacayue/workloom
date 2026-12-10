@@ -1,12 +1,13 @@
 ---
 title: 01. 外部工具、生态与社区范式调研
-status: distilled
+status: graduated
 non_normative: true
 source: Gemini Chat Combined Export (2026-12-09 / exported 2026-12-10)
 domains: [ui-design, tooling, workbench]
-open_questions:
-  - 讨论中引用的第三方仓库版本与 Issue 状态（如 FigCraft v0.20.0、open-pencil v0.17.0 / #1684 / #1791）为 2026-12-09 当时快照，立项采纳前需以 Reference/ 实测或最新上游源码复核
-adopted_by: []
+open_questions: []
+adopted_by:
+  - docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md
+  - docs/architecture/10-ui-design-canvas.md
 ---
 
 # 01. 外部工具、生态与社区范式调研

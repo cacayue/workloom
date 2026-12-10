@@ -51,8 +51,8 @@
 | 图 01 · 研发流程 | 决策卡片、Dev 的 EvidenceRef 门禁、目标清单与待我处理分栏及可选模型路由 | 本地 Markdown 台账与外部可选合同分开；派发不是强制研发入口，人类作业务取舍与验收；现有完成条件按专题 02 解释，不增加普通对话门禁 |
 | 图 03 · 架构堆叠 | 宿主资源与执行编排的细分、Composer/源码/预览分工、设计画布回嵌（`design-studio` 经 `StudioHostAdapter`）与开发侧 DesignLinter、画像驱动 Bootstrap、M1–M4。原待补的「三源画布、组件感知 Inspector」已由 [ADR 0022](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 取消，不再补画 | 生产代码以项目源码为准，设计基准以交接包为准，不依赖矢量编辑 SDK；首版为单 Host + Git 分支协作；Yjs/Awareness 与多人权限属于后续，M5 仅条件评估 |
 | 图 04–05 · 知识架构与维护 | FTS5 + AST 本地无模型筛选、项目/全局两层知识、项目画像→经验匹配→接入确认、规则与实现偏差及规则变更 Diff | Agent 分析仍消耗 Token；规则 Diff 在保存后供任务验收，不阻断召回；接入确认不转化为知识审批 |
-| 新增 · UI 设计画布管道（尚无静态图） | 「工具 1 `design-studio` → `design-handoff/<feature>/` → 工具 2 开发侧中间件」三段式管道、PNG 对比与 `review-diff.md` 回路、`LocalHttpStudioAdapter` / `WorkloomThreadStudioAdapter` 单缝回嵌。是否单独成图或并入图 03，由重绘时决定 | 目前只有 [10 UI 设计画布](../10-ui-design-canvas.md#三段式管道)内嵌的 Mermaid，未导出 SVG/PNG，也未加入本目录索引；以专题正文为准 |
-| 三图总览 [index.md](index.md) / index.html | 提示语仍写「代码即画布、Storybook 与 DesignLinter 也待同步」，待改为 ADR 0022 的画布管道并重新构建 index.html | 本轮未改 index.md，避免源与构建产物不一致；阅读时以本表与专题 10 为准 |
+| 新增 · UI 设计画布管道（尚无静态图） | 「工具 1 `design-studio` → `design-handoff/<feature>/` → 工具 2 开发侧中间件」三段式管道、PNG 对比与 `review-diff.md` 回路、`LocalHttpStudioAdapter` / `WorkloomThreadStudioAdapter` 单缝回嵌。是否单独成图或并入图 03，由重绘时决定 | 目前只有 [10 UI 设计画布](../10-ui-design-canvas.md#三段式管道)内嵌的 Mermaid，未导出 SVG/PNG，也未加入本目录图示表；以专题正文为准 |
+| 三图总览 [index.md](index.md) / index.html | [index.md](index.md) 已补入专题 10 阅读目录项，但顶部提示语仍写「代码即画布、Storybook 与 DesignLinter 也待同步」，待改为 ADR 0022 的画布管道并重新构建 index.html | 本轮未重绘静态图与 index.html；阅读时以本表与专题 10 为准 |
 
 本轮另补规则—方法—检查—证据关系：图 01 待展开本次采用记录、候选适用性和完成前校验；图 03 待展开项目绑定与统一检查执行；图 04–05 待展开规则、实施位置、检查证据和反例经验的关联。DesignLinter 作为开发侧项目检查，与验收视图消费同一记录，不画成独立门禁核心，也不画进设计画布；画板版本与代码候选须分别标明。
 
