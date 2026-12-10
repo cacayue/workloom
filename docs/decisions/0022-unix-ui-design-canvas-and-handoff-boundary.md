@@ -49,14 +49,16 @@ ADR 0005 及原[设计编辑器边界](../architecture/03-workbench-and-tools.md
 
 ### D3：交接包契约
 
-`design-handoff/<feature>/` 包含：`spec.md`（信息架构、区块层级、交互状态矩阵、审阅决策日志）、`tokens.json`（语义视觉令牌）、`screens/*.html`（签字的 HTML/CSS 视觉与空间基准，带 `data-role` / `data-slot` 语义标记）、`previews/*.png`（锁定视口与主题的像素基准），可选 `review-diff.md` 与红框裁剪图。字段与生命周期见[交接包契约](../architecture/10-ui-design-canvas.md#管道design-handoff-交接包契约)。
+`design-handoff/<feature>/` 包含：`spec.md`（信息架构、区块层级、交互状态矩阵、审阅决策日志）、`tokens.json`（语义视觉令牌）、`screens/*.html`（签字的 HTML/CSS 视觉与空间基准，带 `data-role` / `data-slot` 语义标记）、`screens/*.layers.json`（由独立无 AI 确定性过滤器 `html-to-layers` 经 `playwright-core` 渲染求值并去噪蒸馏出的精简图层树：带 `L1` / `L1.1` 防漏编号、精确几何盒与核心计算样式，优先回映语义令牌名）、`previews/*.png`（锁定视口与主题的像素基准），可选 `review-diff.md` 与红框裁剪图。字段、蒸馏规则与生命周期见[交接包契约](../architecture/10-ui-design-canvas.md#管道design-handoff-交接包契约)。
+
+`html-to-layers` 同时作为独立 Unix 命令行过滤器运行：除供画布签字导出调用外，外部既成 HTML 原型亦可不经过画布直接经同一过滤器产出 `screens/*.layers.json` 与 `previews/*.png` 进入交接管道。
 
 交接包是**单次冻结的设计输入**：开发落地后，生产源码与同构 Story 成为事实来源；后续改版产出新的交接包版本，不回写旧包。它不复活已退役的单体 `ui-design/workloom.html`。
 
 ### D4：开发侧按栈插拔，Workloom 基线不变
 
 - **确定性 Token 转换（非 AI）**：`tokens.json` 映射为目标栈资产——Vue 的 CSS Variables 或 SCSS 变量，Avalonia / WPF 的 `ResourceDictionary`（`Color`、`SolidColorBrush`、`Thickness`）。Workloom 自身的落点是 `ui-design/DESIGN.md` 的 `yaml design-tokens` 块，经 `pnpm tokens:sync` 生成 `tokens.css` 并由 `pnpm tokens:check` 校验，不绕过 ADR 0015 直写 `tokens.css`。
-- **按栈 Skill 与组件参考映射**：交接包交给目标仓库的开发 Agent，配合各栈薄参考层（Workloom：Storybook `componentsManifest`、`components/ui`、双语 `t(...)`；Vue：项目组件库；Avalonia / WPF：`UserControl` 白名单、`Grid` / `DockPanel` 布局降维与 MVVM 绑定）。
+- **按栈 Skill 与分治施工规程**：交接包交给目标仓库的开发 Agent，配合各栈薄参考层（Workloom：Storybook `componentsManifest`、`components/ui`、双语 `t(...)`；Vue：项目组件库；Avalonia / WPF：`UserControl` 白名单、`Grid` / `DockPanel` 布局降维与 MVVM 绑定），严格遵循四步闭环施工——① 先按 `layers.json` 顶层节点搭骨架与映射令牌 → ② 按图层分支逐块落地组件 → ③ 对照 `L1` / `L1.1` 编号清单逐项核漏（防丢图标、徽章、空态与分隔线）→ ④ 开发侧先跑渲染观测（如 `pnpm ui:inspect` 或目标端截屏）对照 `previews/*.png` 自检首轮偏差，剩余细节再交 PNG 对比画板收口。
 - **Workloom 验收闭环**：交接包经开发侧 Skill 流入同构 Story 与 4A 验收；DesignLinter（Workloom 即 desktop 静态护栏 C14–C19 与 `tokens:check`）作为开发侧项目检查运行。
 
 ### D5：技术栈与排除项

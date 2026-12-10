@@ -215,7 +215,7 @@ Workloom 首个配置试点沿用实际脚手架目录与已有脚本，不把[�
 | 段 | Workloom 落点 | 现行或目标依据 |
 | --- | --- | --- |
 | 工具 1：纯 UI 设计画布 | UI/UX 工作台的 `[对话 \| 画布]` 布局，经 `WorkloomThreadStudioAdapter` 回嵌 `design-studio`；独立运行时用 `LocalHttpStudioAdapter` | [10 单缝回嵌](10-ui-design-canvas.md#单缝回嵌studiohostadapter)（目标） |
-| 管道：交接包 | `design-handoff/<feature>/`：`spec.md`、`tokens.json`、`screens/*.html`、`previews/*.png`、可选 `review-diff.md` | [10 交接包契约](10-ui-design-canvas.md#管道design-handoff-交接包契约)（目标） |
+| 管道：交接包 | `design-handoff/<feature>/`：`spec.md`、`tokens.json`、`screens/*.html`、`screens/*.layers.json`（`html-to-layers` 确定性蒸馏）、`previews/*.png`、可选 `review-diff.md` | [10 交接包契约](10-ui-design-canvas.md#管道design-handoff-交接包契约)（目标） |
 | 工具 2：开发侧 | 普通对话或研发工作台的 Dev：`tokens.json` 转入 `ui-design/DESIGN.md`，按 Storybook 组件清单落地同构 Story，按 4A 验收 | [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md)、[ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)（已合入，现行基线） |
 
 ### 回嵌：画布选区进入同一 Thread
