@@ -36,19 +36,13 @@ export function classifyBranch(branch: string | null) {
 const planScript = /^docs\/plans\/.*\.(?:mts|ts|m?js)$/
 
 function isCloseoutFile(file: string) {
-  return file === 'PROGRESS.md' || file === 'ROADMAP.md' || file === 'docs/roadmap-state.json' || (file.startsWith('docs/plans/') && !planScript.test(file))
+  return file === 'ROADMAP.md' || file.startsWith('docs/milestones/') || file.startsWith('docs/work/') ||
+    (file.startsWith('docs/plans/') && !planScript.test(file))
 }
 
 function findForbiddenSliceFiles(files: string[]) {
-  const hasRoadmapSource = files.includes('docs/roadmap.json')
-  const hasPlanSchemaChange =
-    files.includes('docs/dev-plan/README.md') ||
-    files.some(f => f.startsWith('docs/plans/_templates/'))
-  return files.filter(f =>
-      f === 'PROGRESS.md' ||
-      (f === 'docs/plans/README.md' && !hasPlanSchemaChange) ||
-      (f === 'ROADMAP.md' && !hasRoadmapSource),
-  )
+  const hasRoadmapSource = files.some(f => f.startsWith('docs/milestones/') || f.startsWith('scripts/pm/'))
+  return files.filter(f => f === 'ROADMAP.md' && !hasRoadmapSource)
 }
 
 export function evaluateCommitGuard(
@@ -271,6 +265,7 @@ function runCli(mode?:string,arg?:string) {
     process.exitCode = 1
   }
   if (mode === '--guard-push') {
+<<<<<<< HEAD
     const result = evaluatePushGuard(readFileSync(0,'utf8'),{...ctx,allowRootSlice:process.env.WORKLOOM_ALLOW_ROOT_SLICE === '1'})
     if (!result.pushAllowed) reject('禁止推送：'+result.blocked.join('、')+'，请走 PR 合入。')
   } else if (mode === '--guard-msg') {
@@ -281,6 +276,44 @@ function runCli(mode?:string,arg?:string) {
       ? '\n提示：若正在同步最新里程碑基线，请优先使用 git rebase origin/milestone/<id> && git push --force-with-lease，避免 merge 带入 PROGRESS.md。' : ''
     reject(...ctx.reasons,'\n'+ctx.actionCmd+hint)
   } else console.log(mode === '--json' ? JSON.stringify(ctx) : formatFlowSummary(ctx))
+=======
+    const { pushAllowed, blocked } = evaluatePushGuard(readFileSync(0, 'utf8'), {
+      ...collectFlowContext({ stagedOnly: true }),
+      allowRootSlice: process.env.WORKLOOM_ALLOW_ROOT_SLICE === '1',
+    })
+    if (!pushAllowed) {
+      console.error(
+        '禁止推送：' +
+          blocked.join('、') +
+          '，请走 PR 合入。\npnpm guidance retrieve branch-and-fast-verify',
+      )
+      process.exitCode = 1
+    }
+    return
+  }
+  if (mode === '--guard-msg') {
+    const { issue } = collectFlowContext({ stagedOnly: true })
+    if (!validateCommitMessage(readFileSync(arg!, 'utf8'), issue)) {
+      console.error(
+        `示例：fix(server): 修正启动失败 (#${issue ?? 64})\npnpm guidance retrieve branch-and-fast-verify`,
+      )
+      process.exitCode = 1
+    }
+    return
+  }
+  const ctx = collectFlowContext({ stagedOnly: mode === '--guard-commit' })
+  if (mode === '--guard-commit') {
+    if (!ctx.commitAllowed) {
+      console.error(
+        ...ctx.reasons,
+        '\n' + ctx.actionCmd + '\npnpm guidance retrieve branch-and-fast-verify',
+      )
+      process.exitCode = 1
+    }
+    return
+  }
+  console.log(mode === '--json' ? JSON.stringify(ctx) : formatFlowSummary(ctx))
+>>>>>>> 66d0fcc4 (refactor(pm): migrate all consumers to JSONL pipeline and retire legacy ledger/PROGRESS/roadmap.json (#276))
 }
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {

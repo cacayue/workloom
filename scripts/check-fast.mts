@@ -76,10 +76,12 @@ const { values: { base } } = parseArgs({ options: { base: { type: 'string' } } }
 if (base === '') throw new Error('--base 需要 Git 基线')
 const c = collectFlowContext({ base })
 console.log('比较基线:', c.target ?? 'HEAD', c.baseline ?? '', '命中:', c.files.join(', ') || '无差量')
-
 if (c.closeoutOnly) {
-  await runGovernance(['conventions'])
-  console.log('OK check:fast · 实际运行: conventions；未选中: skills:check, guidance, tokens, storyboards, lint, typecheck, knip, typecheck:scripts, scripts, test（仅计划或进度） ' + elapsed())
+  const closeoutGov: Check[] = ['conventions']
+  if (c.files.some(f => f === 'ROADMAP.md' || f.startsWith('docs/milestones/') || f.startsWith('docs/work/'))) closeoutGov.push('storyboards')
+  await runGovernance(closeoutGov)
+  const skippedCloseout = ['conventions', 'skills:check', 'guidance', 'tokens', 'storyboards', 'lint', 'typecheck', 'knip', 'typecheck:scripts', 'scripts', 'test'].filter(s => !steps.has(s))
+  console.log('OK check:fast · 实际运行: ' + [...steps].join(', ') + '；未选中: ' + skippedCloseout.join(', ') + '（仅收口文档） ' + elapsed())
   process.exit(0)
 }
 
@@ -87,7 +89,7 @@ const govSteps: Check[] = ['conventions']
 if (c.files.some(f => f.startsWith('.agents/skills/') || f.startsWith('.agents/references/') || f === '.agents/servers/decision-router/bench-cases.json' || f === 'scripts/sync-skills.mts' || f === 'scripts/skill-invocation.mts')) govSteps.push('skills')
 if (c.files.some(f => f.startsWith('.agents/skills/workloom/guidance/') || f === 'scripts/workloom-guidance.mts')) govSteps.push('guidance')
 if (c.files.some(f => f === 'ui-design/DESIGN.md' || f === 'scripts/design-tokens.mts' || f === 'apps/desktop/src/styles/tokens.css')) govSteps.push('tokens')
-if (c.files.some(f => f.startsWith('ui-design/storyboards/') || f === 'scripts/storyboard-build.mts' || f === 'scripts/storyboard-governance.mts' || f === 'docs/roadmap.json' || f === 'docs/roadmap-state.json')) govSteps.push('storyboards')
+if (c.files.some(f => f.startsWith('ui-design/storyboards/') || f === 'scripts/storyboard-build.mts' || f === 'scripts/storyboard-governance.mts' || f === 'ROADMAP.md' || f.startsWith('docs/milestones/') || f.startsWith('docs/work/') || f.startsWith('scripts/pm/'))) govSteps.push('storyboards')
 await runGovernance(govSteps)
 
 const staticTasks: Task[] = []

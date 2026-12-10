@@ -5,9 +5,9 @@
   "domain": "D1",
   "milestone": "M1.3",
   "capabilityIds": [
-    "m1.3-sse-live-stream",
-    "m1.3-tool-timeline",
-    "m1.3-conversation-baseline"
+    "M1.3/sse-live-stream",
+    "M1.3/tool-timeline",
+    "M1.3/conversation-baseline"
   ],
   "reviewQuestion": "怎样让思考、工具和正文按出现顺序展示，刷新后又不依赖聊天镜像库？",
   "invariants": [

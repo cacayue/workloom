@@ -2,10 +2,8 @@ import { ts, sourceFile, syntax, forbiddenServerEdge } from './lib/ast.mts'
 import { read, glob } from './lib/inputs.mts'
 import { posix, sep } from 'node:path'
 
-type Stage = {id?:string; code?:string; horizonMode?:string;goal?:string;archRef?:string}
-type Lane = {id:string; name:string}
-type Capability = {id:string; title?:string; milestone?:string; wave?:string;lane?:string;domain?:string;issues?:unknown[]; archRef?:string; summary?:string; maturity?:string}
-type Roadmap = {schemaVersion?:number;milestones?:Stage[];waves?:Stage[];lanes?:Lane[];domains?:Lane[]; capabilities?:Capability[];engineeringHealth?:Capability[]}
+import { indexProject, featureProgress } from './pm/project.mts'
+import type { PmRecord, PmCheckIssue, WorkItemRecord } from './pm/types.mts'
 const roots = {
   desktop: 'apps/desktop/src',
   server: 'apps/server/src',
@@ -75,96 +73,18 @@ function scan() {
   return { nodes, edges, rule }
 }
 
-import type { RoadmapSnapshot } from './lib/roadmap-state.mts'
-
-export function governance(r: Roadmap, stories: {id:string;capabilityIds:string[]}[], snapshot: RoadmapSnapshot) {
-  const {updatedAt, state: {current, warnings, stages: stageMeta, capabilities: capStatus}} = snapshot
-  const schemaVersion = Number(r.schemaVersion ?? 1)
-  const done = Object.keys(stageMeta).filter(code => stageMeta[code]!.waveLabel === 'Shipped')
-
-  const stages = [...(r.milestones ?? []), ...(r.waves ?? [])]
-    .map(m => {
-      const code = m.code ?? m.id!
-      const parsed = stageMeta[code]
-      if (!parsed) throw Error('路线图状态缺少阶段 '+code+'；运行 pnpm progress:sync')
-      const horizonMode = m.horizonMode ?? (parsed.waveLabel === 'Forward Looking' ? 'forward-looking' : 'release')
-      return {...m, code, horizonMode, ...parsed}
-    })
-    .filter((m, i, a) => m.code && m.code !== 'Governance' && a.findIndex(x => x.code === m.code) === i)
-
-  const lanes = (r.lanes ?? r.domains ?? []).map(g => ({ id: g.id, name: g.name }))
-  const groups = new Map([...(r.domains ?? []), ...(r.lanes ?? [])].reverse().map(g => [g.id,g.name]))
-  const drift: {severity:string;source:string;message:string;action:string}[] = []
-  const warn = (severity: string, source: string, message: string, action: string) => drift.push({ severity, source, message, action })
-
-  for (const m of stages) {
-    for (const k of ['goal', 'archRef'] as const) {
-      if (!m[k]) warn('high', 'docs/roadmap.json', m.code + ' 缺 ' + k, '补全里程碑定义')
-    }
-  }
-
-  for (const message of warnings) warn('high', 'PROGRESS.md', message.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'), '核对进度快照与本地工作区状态')
-
-  const stageByCode = new Map(stages.map(s => [s.code, s]))
-  const activeReleaseCodes = new Set([...done, current].filter(Boolean))
-
-  const caps = [
-    ...(r.capabilities ?? []),
-    ...(r.engineeringHealth ?? []).map(c => ({ ...c, milestone: 'Governance' })),
-  ].map(c => {
-    const stage = c.milestone ?? c.wave!
-    const groupId = c.lane ?? c.domain ?? (stage === 'Governance' ? 'GOV' : '')
-    const stageInfo = stageByCode.get(stage)
-    const horizonMode =
-      stage === 'Governance' ? 'governance' : (stageInfo?.horizonMode ?? 'release')
-    const deliveryStatus = stage === 'Governance' ? (c.issues?.length ? '🛠 持续治理' : '🟠 待拆票') : capStatus[c.id]
-    if (!deliveryStatus) throw Error('路线图状态缺少能力槽 '+c.id+'；运行 pnpm progress:sync')
-
-    if (!c.archRef || (stage !== 'Governance' && !stageInfo)) {
-      warn('high', 'docs/roadmap.json', c.id + ' 缺阶段或架构引用', '补全分类与架构依据')
-    }
-    if (!c.issues?.length && stage !== 'Governance') {
-      if (horizonMode === 'release') {
-        warn(
-          activeReleaseCodes.has(stage) ? 'high' : 'medium',
-          'docs/roadmap.json',
-          stage + ' · ' + (c.title ?? c.id) + '（' + c.id + '）待拆票',
-          activeReleaseCodes.has(stage)
-            ? '当前/已封账波次存在未拆票项，需立即对齐范围'
-            : '进入 ' + stage + ' 前按垂直切片拆票',
-        )
-      }
-    }
-
-    return {
-      ...c,
-      stage,
-      horizonMode,
-      laneId: groupId,
-      group:
-        stage === 'Governance'
-          ? '工程健康与治理'
-          : (groups.get(groupId) ?? '未归类'),
-      summary: c.summary ?? '',
-      maturity: c.maturity ?? (horizonMode === 'forward-looking' ? 'forward-looking' : ''),
-      deliveryStatus,
-      stories: stories.filter(s => s.capabilityIds.includes(c.id)).map(s => s.id),
-    }
-  })
-
-  const productCaps = caps.filter(c => c.stage !== 'Governance')
-  const engineeringHealth = caps.filter(c => c.stage === 'Governance')
-  const stats = {
-    releaseStages: stages.filter(s => s.horizonMode === 'release').length,
-    forwardLookingStages: stages.filter(s => s.horizonMode === 'forward-looking').length,
-    productCaps: productCaps.length,
-    storyCoveredCaps: productCaps.filter(c => c.stories.length > 0).length,
-    forwardLookingUnsplit: productCaps.filter(
-      c => c.horizonMode === 'forward-looking' && !c.issues?.length,
-    ).length,
-    highDrift: drift.filter(d => d.severity === 'high').length,
-    mediumDrift: drift.filter(d => d.severity === 'medium').length,
-  }
-
-  return {schemaVersion, updatedAt, stages, lanes, caps, engineeringHealth, drift, stats, current, done, ...scan()}
+export function governance(records: PmRecord[], stories: {id:string; capabilityIds:string[]}[], drift: PmCheckIssue[]) {
+  const { milestones, features, items, children } = indexProject(records)
+  const storyIds = (key: string) => stories.filter(s => s.capabilityIds.includes(key)).map(s => s.id)
+  const workLink = ({ title, file, feature, status }: WorkItemRecord) => ({ title, file, feature, status })
+  const stages = milestones.filter(m => m.code !== 'Governance').map(m => ({
+    ...m, stories: storyIds(m.code),
+    features: features.filter(f => f.milestone === m.code).map(f => {
+      const work = children(m.code, f.slug)
+      return { title: f.title, accept: f.accept, slug: f.slug, arch: f.arch, work: work.map(workLink), state: featureProgress(work).state, stories: storyIds(f.id) }
+    }),
+    work: items.filter(i => i.milestone === m.code).map(workLink),
+  }))
+  const archive = milestones.find(m => m.code === 'Governance')
+  return { stages, drift, archive: archive && { file: archive.file, stories: storyIds(archive.code) }, ...scan() }
 }

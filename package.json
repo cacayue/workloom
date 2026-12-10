@@ -13,8 +13,6 @@
     "check:fast": "node scripts/check-fast.mts",
     "prepare": "git config core.hooksPath .githooks",
     "dev": "node scripts/dev.mts",
-    "plan:archive": "node scripts/archive-plan.mts",
-    "progress:sync": "node scripts/sync-progress.mts",
     "pm:scan": "node scripts/pm/scan.mts",
     "pm:check": "node scripts/pm/check.mts",
     "pm:view": "node scripts/pm/view.mts",

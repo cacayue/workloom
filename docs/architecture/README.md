@@ -3,10 +3,10 @@
 **面向 Agent 驱动的 ToB 单人/小团队（1–3 人）全流程交付工作台：Agent 生产，人类做决策、批注与验收。**
 一个 Host 承担运行协调，默认对话直接执行，研发流程显式启用。先跑通本地交付与 Git 分支协作，不提前建设多人实时服务。
 
-本文是架构地图，专题是各模块的唯一架构正文。本目录描述**目标架构**（局部能力是否已落地以对应模块源码、ADR 状态栏与 [PROGRESS.md](../../PROGRESS.md) 为准）。本机对话已有可用底座：Desktop 通过 oRPC HTTP 与两条 SSE 流连接 Host；Host 以 SQLite 输入队列调度 Codex。当前只装配 Codex，能力快照的 `skills` 为空；Pi 与原生 Skill 发现属于后续接入目标。
+本文是架构地图，专题是各模块的唯一架构正文。本目录描述**目标架构**（局部能力是否已落地以对应模块源码、ADR 状态栏与 [工作项的验收证据](../work/) 为准）。本机对话已有可用底座：Desktop 通过 oRPC HTTP 与两条 SSE 流连接 Host；Host 以 SQLite 输入队列调度 Codex。当前只装配 Codex，能力快照的 `skills` 为空；Pi 与原生 Skill 发现属于后续接入目标。
 
 ### 三类查阅入口
-- **查现行实现**：直接读源码模块下的 `DOCUMENTATION.md` 与 [PROGRESS.md](../../PROGRESS.md)；
+- **查现行实现**：直接读源码模块下的 `DOCUMENTATION.md` 与 [工作项的验收证据](../work/)；
 - **查目标契约**：读本目录下各领域专题正文（见下表）；
 - **查决定理由与演进取舍**：读 [架构决策索引（ADR）](../decisions/README.md)。
 
@@ -139,7 +139,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 ### 分阶段交付路线图（M1–M4）
 
-详细里程碑切分、能力槽与实时进度统一由 [docs/roadmap.json](../roadmap.json) 维护并自动投影至根目录 [ROADMAP.md](../../ROADMAP.md) 与 [PROGRESS.md](../../PROGRESS.md)，本文不再复写逐条体验台阶与 Issue 细目。
+[里程碑与 Feature](../milestones/) 定义交付范围；[路线图](../../ROADMAP.md) 展示战略快照，`pnpm pm:status` 汇总工作项的实时进度。
 
 各宏观阶段的核心演进与验证焦点如下（每阶段用前序已验收能力开发下一阶段，但不以自用成功替代产品验收；自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题 Orca Dark / T3 Light 下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md) 核验，未上线空间入口保持隐藏）：
 

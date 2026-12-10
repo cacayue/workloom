@@ -2,24 +2,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { anchorKey, checkProject } from './check.mts'
 import { runCli } from './files.mts'
+import { featureProgress, indexProject } from './project.mts'
 import { parseJsonl } from './scan.mts'
 import { tracks } from './types.mts'
 import type { MilestoneRecord, PmRecord, WorkItemRecord } from './types.mts'
-
-function index(records: PmRecord[]) {
-  const milestones = records.filter(r => r.kind === 'milestone').sort((a, b) => a.order - b.order)
-  const features = records.filter(r => r.kind === 'feature').sort((a, b) => a.line - b.line)
-  const items = records.filter(r => r.kind === 'work_item')
-  return { milestones, features, items,
-    children: (milestone: string, feature: string) => items.filter(i => i.milestone === milestone && i.feature === feature) }
-}
 
 const mdLink = (label: string, target: string) => '[' + label + '](' + target + ')'
 const milestoneLink = (m: MilestoneRecord) => mdLink(m.code + ' · ' + m.title, m.file)
 const cell = (s: string) => s.replaceAll('|', '\\|').replaceAll('\n', ' ')
 
 function roadmap(records: PmRecord[]) {
-  const { milestones, features, children } = index(records)
+  const { milestones, features, children } = indexProject(records)
   const headings = new Map(records.filter(r => r.kind === 'arch_anchor').map(a => [a.file + '#' + a.anchor, a.heading]))
   const archLink = (ref: string) => mdLink(headings.get(anchorKey(ref)) ?? ref, ref)
   const product = milestones.filter(m => m.code !== 'Governance')
@@ -30,9 +23,7 @@ function roadmap(records: PmRecord[]) {
     lines.push('| Feature | 架构 | 已完成工作项 | 状态 |', '| --- | --- | ---: | --- |')
     for (const f of features.filter(f => f.milestone === m.code)) {
       const work = children(m.code, f.slug)
-      const done = work.filter(i => i.status === 'done').length
-      const state = !work.length ? '待拆解' : done === work.length ? '工作项已完成' :
-        work.some(i => i.status === 'verifying') ? '待验收' : done ? '部分完成' : '已拆解'
+      const { done, state } = featureProgress(work)
       lines.push('| ' + [cell(f.title), cell(f.arch.map(archLink).join('、')), done + '/' + work.length, state].join(' | ') + ' |')
     }
     lines.push('')
@@ -50,7 +41,7 @@ function roadmap(records: PmRecord[]) {
 }
 
 function status(records: PmRecord[]) {
-  const { milestones, features, items, children } = index(records)
+  const { milestones, features, items, children } = indexProject(records)
   const label = (i: WorkItemRecord) => {
     const issue = /\/issues\/(\d+)\/?$/.exec(i.ref ?? '')?.[1]
     return (issue ? '#' + issue : i.id) + ' ' + i.title
@@ -76,7 +67,7 @@ function status(records: PmRecord[]) {
 }
 
 function coverage(records: PmRecord[]) {
-  const { items, features } = index(records)
+  const { items, features } = indexProject(records)
   const lines = ['| 架构章节 | Feature | done | verifying | open |', '| --- | --- | ---: | ---: | ---: |']
   for (const a of records.filter(r => r.kind === 'arch_anchor')) {
     const key = a.file + '#' + a.anchor

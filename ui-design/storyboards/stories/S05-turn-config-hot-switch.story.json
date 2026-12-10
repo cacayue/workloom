@@ -5,7 +5,7 @@
   "domain": "D1",
   "milestone": "M1.3",
   "capabilityIds": [
-    "m1.3-conversation-baseline"
+    "M1.3/conversation-baseline"
   ],
   "invariants": [
     "ADR-0010",

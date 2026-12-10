@@ -4,7 +4,7 @@
 
 按[ADR 0021](../../decisions/0021-arch-driven-local-pm.md)，本地 Issue（工作项）是交付合同，GitHub Issue 是联网协作时的镜像。
 
-**迁移期间的入口**：尚未迁入 `docs/work/` 的旧单，从原 GitHub Issue 和已绑定 PLAN.md 接手。Slice 2 建立本地映射后以工作项为准；Slice 3 实现管道，Slice 4 切换命令与视图。在此之前查看现有 `PROGRESS.md`、`ROADMAP.md`，维护者仍使用既有 `pnpm progress:sync`。下文的 `pm-gh` 和合入自动同步在 Slice 5 接通后使用。
+从[本地工作项](../../work/)接手；看阶段目标读[路线图](../../../ROADMAP.md)，查实时进度运行 `pnpm pm:status`。下文的 `pm-gh` 和合入自动同步在 Slice 5 接通后使用。
 
 | 用户要求 | Agent 的完成条件 |
 | --- | --- |
@@ -45,7 +45,7 @@ Track B 的计划与实现均须绑定独立 worktree。先确认工作项、目
 
 优先复用已分配的工作树，核对路径、分支、HEAD、归属和差量。宿主管理的任务不得另建未绑定 checkout；使用仓内路径前确认已忽略，不顺手修改忽略规则。
 
-并行开发只派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。子工作区不写 `ROADMAP.md`；迁移期间也不写 `PROGRESS.md`、`docs/plans/README.md`，不启动占用主仓端口的 `pnpm dev`。
+并行开发只派发文件零交集且 `blockedBy: None` 的切片。优先使用宿主 `isolation: "worktree"`；禁止在子工作区内另建 checkout。纯 CLI 使用主仓的 `.worktrees/`。默认起点为当前里程碑，治理或热修可按合同另定。切片仅在同一差量修改 `docs/milestones/` 或 `scripts/pm/` 时可用 `pnpm pm:roadmap` 刷新战略快照。子工作区不启动占用主仓端口的 `pnpm dev`。
 
 ## 按复杂度实施
 
@@ -88,5 +88,5 @@ commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 c
 
 1. 逐项核对 Issue 验收证据；确认每个 Feature 的端到端验收和整个里程碑的实机结果，复盘遗留问题。按授权将里程碑从 `active` 改为 `shipped`，记录交付标记并冻结。
 2. 运行 L2 全量门禁，按授权以 merge commit 将里程碑 PR 合入 `dev`。合入且工作区闲置后，按授权清理。
-3. 切换模式 B 后，合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
+3. Slice 5 接通自动同步后，合入 `milestone/*` 或 `dev` 的工作项或里程碑变更由 `.github/workflows/pm-sync.yml` 单向同步，并在内容变化时刷新确定性 `ROADMAP.md`。离线由主仓运行 `pnpm pm:roadmap`。日常从 `pnpm pm:status` 或 `docs/progress.base` 看进度，不更新进度文件。
 4. 根据复盘反馈做一次头脑风暴，裁剪下期目标与不做项。只锁定一个新 `active` 里程碑及 2–5 个 Feature，再从最新 `origin/dev` 开下一条 `milestone/<next>`。下期候选只记愿景，更远主题只记方向，均保留 `draft`。

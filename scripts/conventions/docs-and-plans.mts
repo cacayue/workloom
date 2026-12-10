@@ -1,12 +1,22 @@
 import { read, fail } from './shared.mts'
-import { linkProblems, relativeMarkdownLinks, parsePlan } from '../lib/markdown.mts'
+import { linkProblems, relativeMarkdownLinks } from '../lib/markdown.mts'
 import { exists as existsSync, glob as globSync, gitFiles } from '../lib/inputs.mts'
+import { scanProject } from '../pm/scan.mts'
+import { checkProject } from '../pm/check.mts'
 import { basename, dirname, join } from 'node:path'
 
 export function checkDocs() {
-  for (const path of globSync('docs/plans/{active,archive}/*/PLAN.md')) {
-    try { parsePlan(read(path), path) }
-    catch (error) { fail(path, 'PLAN', (error as Error).message) }
+  for (const path of [...globSync('docs/milestones/*.md'), ...globSync('docs/work/*.md')]) {
+    if (existsSync(path)) read(path)
+  }
+  try {
+    for (const issue of checkProject(scanProject(), { root: process.cwd() })) {
+      const location = issue.file + ':' + issue.line
+      if (issue.severity === 'warning') console.warn(location, 'PM warning:', issue.reason)
+      else fail(location, 'PM', issue.reason, 'branch-and-fast-verify')
+    }
+  } catch (error) {
+    fail('pm:scan', 'PM', (error as Error).message, 'branch-and-fast-verify')
   }
 
   for (const path of globSync('scripts/**/*.{mjs,js,cjs,py}')) {

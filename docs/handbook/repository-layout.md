@@ -7,8 +7,8 @@
 | README.md / AGENTS.md | 人的导航 / Agent 执行规则 |
 | `docs/milestones/<code>.md` | 里程碑价值目标、状态及内嵌 Feature（架构章节锚点与能力验收口径） |
 | `docs/work/<slug>.md` | Issue 的唯一合同，扁平固定路径；Task 在正文或 Thread 内，不另建文件 |
-| [ROADMAP.md](../../ROADMAP.md) | 模式 B 的确定性战略快照；切片不改，合入后由里程碑与工作项生成 |
-| [docs/progress.base](../progress.base) | 切换后直接筛选工作项；终端对应 `pnpm pm:status`，均不维护状态副本 |
+| [ROADMAP.md](../../ROADMAP.md) | 模式 B 的确定性战略快照；由里程碑与工作项生成，不手写 |
+| [docs/progress.base](../progress.base) | 直接筛选工作项；终端对应 `pnpm pm:status`，均不维护状态副本 |
 | [TODOS.md](../../TODOS.md) | 范围外延迟项与小债清单 |
 | apps/ | Workloom 应用入口及产品运行实现 |
 | packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
@@ -17,7 +17,7 @@
 | docs/decisions/ | 重要技术取舍、理由、后果、批准和替代关系 |
 | docs/lessons/ | 产品、开发、测试和发布经验 |
 | docs/handbook/ | 已采用的流程和规范 |
-| [docs/plans/](../plans/README.md) | 开发与重构实施计划 |
+| [docs/plans/](../plans/README.md) | 历史计划档案与已绑定的迁移工作包 |
 | [docs/refs/](../refs/README.md) | 非规范性外部讨论与预研参考区（按专题 MECE 提炼，`raw/` 只读溯源，不作现行规范） |
 | ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
@@ -31,7 +31,7 @@
 | [Reference/](../../Reference/AGENTS.md) | 按领域登记第三方项目；只维护索引、catalog 和校验工具 |
 | [SourceProject/](../../SourceProject/AGENTS.md) | 工程参考库；原项目指令不自动启用 |
 
-上述项目管理目录是 [ADR 0021](../decisions/0021-arch-driven-local-pm.md) 确定的布局：Slice 2 迁入数据，Slice 4 切换视图并退役 `PROGRESS.md` 与 `docs/roadmap.json`。迁移前的实际入口见[接入任务](workflows/issue-driven-development.md#接入任务)。
+按 [ADR 0021](../decisions/0021-arch-driven-local-pm.md)，从[本地工作项](../work/)接手，以 `pnpm pm:status` 查看实时进度，以[路线图](../../ROADMAP.md)查看阶段目标。
 
 源码是当前实现的事实来源。Workloom 用户的运行数据与记忆属于产品数据存储，不进入 .agents/notes。
 

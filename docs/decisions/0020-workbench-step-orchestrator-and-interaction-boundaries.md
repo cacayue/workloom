@@ -42,7 +42,7 @@
    - **运行隔离**指 Host 为单次运行分配的临时端口、临时数据源与独立无痕浏览器上下文，不是操作系统 `namespace` 或容器沙盒，不构成运行不可信代码的安全承诺；运行态只读巡检由被测服务直接绑定空闲临时端口，清理前先持久化交付证据（遵循 [ADR 0012](0012-desktop-verification-without-test-suite.md) 仅产 `EvidenceRef`）。
    - 抽屉内分开表达“可接手下一轮”与“此刻可插话”，诚实反馈 `Live Steer`（区分已受理与 `Runtime:SteerUnavailable`）；聚焦卡收敛为单次消费的 `ask` / `gate`（受限模式沿用单笔原生 `approve`）；父取消以 `host-state.db` 单库条件更新为唯一生效点，提交释放锁后再回收进程树与运行隔离资源，迟到回执降级 `disposed`。详述见 [09 核心机制设计](../architecture/09-orchestrator.md#核心机制设计)。
 5. **分三期落地，首条验收先同驱动后跨驱动**
-   - 协议字段一次定义、分期兑现：**M1.6 只读成员与确定性信号**（最小 Host 本地 MCP Server、只读 `agent_spawn` / `agent_ps` / `agent_kill`、槽位与 `max_depth`、`SIGCHLD`、条件更新取消、诚实错误码、按需 `Meter` 与可选 `budget_exceeded`）→ **M1.7 成员信箱与人类通道**（`msg_send` / `msg_read`、游标待办、`ask` 与未决请求暂缓、停滞告警、诚实 `Live Steer`）→ **M1.8 运行隔离与写权限协作**（隔离巡检、两档写权限、共享写租约、并行写合并归属、`gate` 交接）。各期范围以 [09 分阶段落地路线](../architecture/09-orchestrator.md#分阶段落地路线) 与 [docs/roadmap.json](../roadmap.json) 为准。
+   - 协议字段一次定义、分期兑现：**M1.6 只读成员与确定性信号**（最小 Host 本地 MCP Server、只读 `agent_spawn` / `agent_ps` / `agent_kill`、槽位与 `max_depth`、`SIGCHLD`、条件更新取消、诚实错误码、按需 `Meter` 与可选 `budget_exceeded`）→ **M1.7 成员信箱与人类通道**（`msg_send` / `msg_read`、游标待办、`ask` 与未决请求暂缓、停滞告警、诚实 `Live Steer`）→ **M1.8 运行隔离与写权限协作**（隔离巡检、两档写权限、共享写租约、并行写合并归属、`gate` 交接）。各期范围以 [09 分阶段落地路线](../architecture/09-orchestrator.md#分阶段落地路线) 与 [里程碑记录](../milestones/) 为准。
    - M1.6 首条验收先做 **Codex 编码 → Codex 新上下文只读 Review**（只依赖已装配驱动），再做 **Codex 编码 → Pi 只读 Review** 跨驱动闭环（依赖 M1.5 Pi 驱动），并记录两者的独有有效发现、耗时与 token。
    - 取消与迟到回执、`idle` 复查、唤醒合并等确定性并发语义难以靠人工观测覆盖，各期开工 Issue 显式申请核心包写测授权；Desktop 抽屉与聚焦卡仍走 4A 流程。
 

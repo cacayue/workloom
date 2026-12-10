@@ -5,7 +5,7 @@
   "domain": "D1",
   "milestone": "M1.5",
   "capabilityIds": [
-    "m1.5-pi-driver"
+    "M1.5/pi-driver"
   ],
   "invariants": [
     "INV-01",

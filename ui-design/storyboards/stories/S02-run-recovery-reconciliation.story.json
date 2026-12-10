@@ -5,9 +5,9 @@
   "domain": "D1",
   "milestone": "M1.1",
   "capabilityIds": [
-    "m1.1-runtime-host",
-    "m1.1-codex-driver",
-    "m1.2-run-cancel"
+    "M1.1/runtime-host",
+    "M1.1/codex-driver",
+    "M1.2/run-cancel"
   ],
   "reviewQuestion": "页面刷新或 Provider 失联后，凭什么判断这个回合还能不能再发？",
   "invariants": [
