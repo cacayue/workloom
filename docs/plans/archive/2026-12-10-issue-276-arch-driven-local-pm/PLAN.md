@@ -4,10 +4,10 @@ issue: 276
 related_issues: []
 milestone: Governance
 track: foundation
-status: active
-code_status: in-progress
-verify_status: pending-e2e
-prs: []
+status: archived
+code_status: merged
+verify_status: verified
+prs: [279]
 created_at: 2026-12-10
 updated_at: 2026-12-10
 ---

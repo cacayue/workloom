@@ -1,7 +1,7 @@
 # ADR 0021：架构文档驱动的本地项目管理
 
 日期：2026-12-10。状态：已接受；本次确定契约，数据、工具和消费者按切片迁移。
-批准来源：[Issue #276](https://github.com/cacayue/workloom/issues/276) 的[五项拍板记录](../plans/active/2026-12-10-issue-276-arch-driven-local-pm/options.md#已拍板决策全量确认)。
+批准来源：[Issue #276](https://github.com/cacayue/workloom/issues/276) 的[五项拍板记录](../plans/archive/2026-12-10-issue-276-arch-driven-local-pm/options.md#已拍板决策全量确认)。
 
 本决定 amends [ADR 0002](0002-optional-flow-and-document-source.md) 的 D6，明确项目管理文档的写入归属。普通对话不要求使用项目管理插件。
 
@@ -37,6 +37,6 @@
 
 ## 切换、代价与重议条件
 
-**决策 4A**：从已清理的 `milestone/m1.5` 基线（`56557412`）直接切换，不等下一轮收口。Slice 2 封存已关闭的 #265 滞留包，为 #242、#261、#276、#277、#142 建立带 `ref:` 的本地映射；既有历史计划原地只读保留。各切片的实现边界见[实施计划](../plans/active/2026-12-10-issue-276-arch-driven-local-pm/PLAN.md)。
+**决策 4A**：从已清理的 `milestone/m1.5` 基线（`56557412`）直接切换，不等下一轮收口。Slice 2 封存已关闭的 #265 滞留包，为 #242、#261、#276、#277、#142 建立带 `ref:` 的本地映射；既有历史计划原地只读保留。各切片的实现边界见[实施计划](../plans/archive/2026-12-10-issue-276-arch-driven-local-pm/PLAN.md)。
 
 继续修补旧账本仍需在 GitHub、计划和进度表之间裁定冲突；只以 GitHub 为准又会失去离线工作和仓内架构引用校验。选择本地真源的代价是一次存量迁移，以及联网协作时处理镜像漂移。若实际项目无法通过稳定文件路径、架构锚点及证据引用表达交付合同，再重议数据模型；仅展示 PR 或 CI 不构成引入第二套账本的理由。

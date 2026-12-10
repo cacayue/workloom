@@ -4,12 +4,13 @@
 
 ## 当前计划
 
-[#276 Arch-PM 实施计划](active/2026-12-10-issue-276-arch-driven-local-pm/PLAN.md) 随迁移继续在原路径修订；当前状态见[工作项](../work/arch-driven-local-pm.md)。
+无（所有活跃工作项均已迁入 [docs/work/](../work/)）。
 
 ## 已归档计划
 
 [archive/](archive/) 是只读历史档案。这里的状态与验收记录反映归档时点，不用于计算当前进度。
 
+- [#276 从根因重构架构文档驱动的本地项目管理与旧账本迁移体系（Arch-PM）](archive/2026-12-10-issue-276-arch-driven-local-pm/PLAN.md)
 - [#265 全仓治理门禁、技能发现面与文档事实收敛（WP1–WP3）](archive/2026-12-09-issue-265-governance-audit-remediation/PLAN.md)
 - [#262 #262 对话变更文件目录树卡片与右侧 Diff 审阅面板](archive/2026-12-09-issue-262-thread-diff-inspector/PLAN.md)
 - [#261 #261 M1.5 对话文件链接全协议解析、行内代码跳转、图片预览与受控下载闭环](archive/2026-12-09-issue-261-file-links-preview-download/PLAN.md)
