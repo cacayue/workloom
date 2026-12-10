@@ -24,7 +24,7 @@
 | --- | --- |
 | **How · 怎么跑 / 放哪一层** | 用 [pstack::how](../../architecture-and-engineering/how/SKILL.md) 查代码路径、调用链和分层归属。 |
 | **Why · 为什么这样设计** | 用 [pstack::why](../../architecture-and-engineering/why/SKILL.md) 查 ADR、Issue 和提交记录中的设计理由。找不到原始说明时，把解释标为推断。 |
-| **状态速览与里程碑收口** | 用 [workloom-pm](../../workloom/workloom-pm/SKILL.md) 查 `pnpm pm:status` 和待验收项；战略目标见 [ROADMAP.md](../../../../ROADMAP.md)。只问状态时不启动同步或清理。 |
+| **状态速览、里程碑重塑与收口** | 用 [workloom-pm](../../workloom/workloom-pm/SKILL.md) 查 `pnpm pm:status` 和待验收项、重塑当前/下期里程碑边界、裁减预编远期占位或归类遗留技术债；战略目标见 [ROADMAP.md](../../../../ROADMAP.md)。只问状态或讨论重塑时不改动文件、不启动同步或清理。 |
 | **恢复任务** | 按[恢复任务](../../../../docs/handbook/workflows/issue-driven-development.md#恢复任务)回读 Issue、相关评论、提交、计划和适用决定及设计。比对记录与当前工作树，差量不一致先暂停确认。 |
 | **安全暂停** | 不启动新动作，不自动做 WIP commit。只交代已完成的证据、阻塞和恢复点。 |
 | **分析 `Reference/` 参考项目调用链并落档** | [architecture::reference-flow-walkthrough](../../architecture-and-engineering/reference-flow-walkthrough/SKILL.md) |

@@ -20,6 +20,12 @@ description: 用本地里程碑和工作项校准下期目标、按 Feature 拆�
    将方案写入 `docs/milestones/<Next>.md`，只激活这一个里程碑。
    更远的里程碑保留 `draft`，不提前拆票。
 
+## 重塑当前里程碑、裁减远期与清理技术债
+
+1. 里程碑按**可独立实机验收的价值闭环**划分，遵循近细远粗：只维护当前 `active` 里程碑与下一期 `draft` 愿景，不为更远领域预编细粒度子里程碑（远期架构意图留在 `docs/architecture/`，待上期复盘后再立项）。
+2. 中途发现范围过宽时：把尚未开工的独立大 Feature 整体移至下一期 `draft`，将本阶段实机暴露的细节打磨与遗留技术债按域收拢到现有 Feature、`bugfix` 或 `foundation` 轨道集中清零。
+3. 获确认修改 `docs/milestones/` 后，运行 `pnpm pm:roadmap` 刷新 `ROADMAP.md`，同步修正受影响的故事板 `milestone` / `capabilityIds`（如 `ui-design/storyboards/stories/*.story.json`），再执行 `pnpm pm:scan | pnpm pm:check` 与 `pnpm run check:fast`。
+
 ## 选一个 Feature，拆出现在能验收的一张票
 
 先读 Feature 引用的架构章节，再提出一个会话、一个 PR 能交付的切片。
