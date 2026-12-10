@@ -19,6 +19,12 @@ ref: https://github.com/cacayue/workloom/issues/286
 - [x] 由 `codex/gpt-6.2-astra` 实施聚焦 P1 零破坏修复与高 ROI 去重
 - [x] 由 `antigravity/gemini-4-hydrogen` 审查是否过度防御、是否高质量超额达标并提出修正意见
 - [x] 完成审查意见修正，运行 `pnpm run check:fast && pnpm test`（245/245）并提交代码
-- [ ] 由 `codex/gpt-6.2-sol` 启动真实 Host + Desktop 完成实机验证并回填证据
+- [x] 由 `codex/gpt-6.2-sol` 启动真实 Host + Desktop 完成实机验证并回填证据
 
 ## 验收证据
+
+- 静态与全量测试：`pnpm run check:fast`（`conventions`, `oxlint`, `desktop/server typecheck`, `check:knip`, `vitest related`）与 `pnpm test`（29/29 测试文件，245/245 用例）全绿，零测试文件修改。
+- 生产构建与 Storybook 构建：`pnpm run build` 与 `pnpm storybook:build` 均退出 0。
+- 真实 Host 实机验收（`codex/gpt-6.2-sol`，隔离 `WORKLOOM_HOME`）：预埋截断 `broken.json` 自动隔离为 `broken.json.corrupt` 并清除过期 `.ready`，`/healthz` 返回 `200`；`GET /api/{settings,providers,projects,threads}`、`GET /api/threads/stream`（首帧 `threads.snapshot`）、`POST /api/projects`、`git-overview` 与 `branches` 全部 `200`。
+- 桌面端 4A 实页与外链图片验收（`codex/gpt-6.2-sol`）：无头实页加载真实项目 `QA 286` 并切换设置「工作区 → 已归档 → 活跃项目」0 报错；`workbench-attachments--ready` 外链 HTTPS 图片默认显示点击占位不外发请求。
+- 实机回归闭环：根据 `codex/gpt-6.2-sol` 反馈定位并修复 `thread-index.ts` 对 `EventSource.CLOSED` 的判断（改用实例引用 `stream !== source`），重跑 `pnpm storybook:build && pnpm ui:verify` 后 `streaming-timeline` 与 `grouped-sidebar` 恢复 16/16 全绿。

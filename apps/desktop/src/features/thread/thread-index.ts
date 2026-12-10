@@ -45,8 +45,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, []);
 
   useEffect(() => {
-    let source: EventSource;
-    let timer: ReturnType<typeof setTimeout>;
+    let source: EventSource | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     function connect() {
       const stream = source = new EventSource(THREAD_INDEX_STREAM_PATH);
       const reconnect = (error: Error) => {
@@ -59,7 +59,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       };
       stream.onerror = () => reconnect(new Error("Thread index disconnected"));
       const receive = (frame: MessageEvent<string>) => {
-        if (stream.readyState === EventSource.CLOSED) return;
+        if (stream !== source) return;
         try {
           const event = decodeSseFrame(threadIndexStreamEventSchema, frame.data);
           if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
@@ -69,7 +69,12 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
     }
     connect();
-    return () => { source.onerror = null; source.close(); clearTimeout(timer); };
+    return () => {
+      const current = source;
+      source = undefined;
+      if (current) { current.onerror = null; current.close(); }
+      clearTimeout(timer);
+    };
   }, [recordThread]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
