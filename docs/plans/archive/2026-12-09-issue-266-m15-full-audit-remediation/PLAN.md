@@ -3,12 +3,12 @@ type: dev-plan
 issue: 266
 milestone: Governance
 track: foundation
-status: active
-code_status: in-progress
-verify_status: pending
-prs: []
+status: archived
+code_status: merged
+verify_status: pending-e2e
+prs: [268, 275]
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # Issue #266 M1.5 全仓业务源码、文档对齐、脚本门禁与测试架构审查收敛（D1–D6）

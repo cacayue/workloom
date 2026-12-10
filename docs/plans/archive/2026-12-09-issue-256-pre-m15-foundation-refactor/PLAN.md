@@ -3,12 +3,12 @@ type: dev-plan
 issue: 256
 milestone: Governance
 track: foundation
-status: active
-code_status: in-progress
+status: archived
+code_status: merged
 verify_status: pending-e2e
-prs: []
+prs: [259]
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # Pre-M1.5 根基重构：交付与门禁真源、4A 实页取证闭环、Server 分层与 Desktop 状态收口

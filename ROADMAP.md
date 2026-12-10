@@ -39,7 +39,7 @@ updated_at: 2026-12-10
 - **[底座] Pi 驱动、同线程往返切换与终态证据** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 同一 Thread 同 checkout 支持 Codex ↔ Pi 往返切换并区分各自绑定与历史 Attempt；两种驱动终态均产出带来源与覆盖范围的 CandidateRef/EvidenceRef。
 - **[底座] 跨实例上下文交接** · Agent 运行与多驱动 · Experimental · 🟠 待拆票 — 跨 Provider 切换时由 Runtime 记录交接状态与回执，在对话流中准确展示待处理、进行中、已交接与失败原因（Phase 2，待后续讨论）。
 - **[功能] 对话流重构、目录导航与对话分支** · 统一对话与工作台 · Beta · ✅ 已验落地 — 统一对话展示与四层轮次分界、左侧自然空位渐进目录、40 万字窗口分页、⌘F 线程检索、划词引用与真实对话分支（forkFromRun）。 [#251](https://github.com/cacayue/workloom/issues/251)
-- **[功能] 项目、分支与 Worktree 管理** · 统一对话与工作台 · Beta · 🔄 进行中 — 主目录 Git 分支探测与占用感知切分支、新建对话一键隔离 Worktree 惰性创建，以及项目设置中的安全 Worktree 清理与分支回收。 [#252](https://github.com/cacayue/workloom/issues/252)
+- **[功能] 项目、分支与 Worktree 管理** · 统一对话与工作台 · Beta · 🔵 待验收 — 主目录 Git 分支探测与占用感知切分支、新建对话一键隔离 Worktree 惰性创建，以及项目设置中的安全 Worktree 清理与分支回收。 [#252](https://github.com/cacayue/workloom/issues/252)
 - **[功能] 设置页面重构与工作台偏好管理** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 重构工作台设置页面架构与分区导航（通用、外观、提供方、项目与工作区默认策略、快捷键），支持本地偏好持久化，为多驱动配置与工作区管理提供统一承载。
 - **[功能] 终端与文件结果** · 统一对话与工作台 · Experimental · 🟠 待拆票 — 在工作台内查看终端输出和文件变动。
 

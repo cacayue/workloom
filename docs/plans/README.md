@@ -24,13 +24,16 @@ PLAN.md 的机器字段全部必填：
 
 ## 当前计划
 
-- [#256 Pre-M1.5 根基重构：交付与门禁真源、4A 实页取证闭环、Server 分层与 Desktop 状态收口](active/2026-12-09-issue-256-pre-m15-foundation-refactor/PLAN.md)
-- [#255 #255 M1.5 设置页面重构与工作台偏好管理（极简终态）](active/2026-12-09-issue-255-settings-page-refactor/PLAN.md)
-- [#252 #252 工作区与分支管理一期（极简终态）](active/2026-12-09-issue-252-workspace-branch-management/PLAN.md)
+- [#265 #265 全仓治理门禁、技能发现面与文档事实收敛（WP1–WP3）](active/2026-12-09-issue-265-governance-audit-remediation/PLAN.md)
 
 ## 已归档计划
 
+- [#262 #262 对话变更文件目录树卡片与右侧 Diff 审阅面板](archive/2026-12-09-issue-262-thread-diff-inspector/PLAN.md)
+- [#261 #261 M1.5 对话文件链接全协议解析、行内代码跳转、图片预览与受控下载闭环](archive/2026-12-09-issue-261-file-links-preview-download/PLAN.md)
 - [#257 #257 右侧线程级多标签工作面与本地 HTML / Markdown / 文件预览架构](archive/2026-12-09-issue-257-right-inspector-preview/PLAN.md)
+- [#256 Pre-M1.5 根基重构：交付与门禁真源、4A 实页取证闭环、Server 分层与 Desktop 状态收口](archive/2026-12-09-issue-256-pre-m15-foundation-refactor/PLAN.md)
+- [#255 #255 M1.5 设置页面重构与工作台偏好管理（极简终态）](archive/2026-12-09-issue-255-settings-page-refactor/PLAN.md)
+- [#252 #252 工作区与分支管理一期（极简终态）](archive/2026-12-09-issue-252-workspace-branch-management/PLAN.md)
 - [#251 M1.5 统一对话展示方案：分界重构、毛玻璃浮层、自然空位目录与 40 万字性能演进](archive/2026-12-09-issue-251-thread-stream-nav-branch/PLAN.md)
 - [#248 M1.4 对齐 T3 质感重构 Unified Composer 外壳、底栏与新建会话居中布局（#248）](archive/2026-12-06-issue-248-composer-t3-polish/PLAN.md)
 - [#246 M1.4 添加项目命令面板与宿主目录选择器（#246）](archive/2026-12-06-issue-246-add-project-palette/PLAN.md)
@@ -73,4 +76,4 @@ PLAN.md 的机器字段全部必填：
 - [#5 Host 持久化、消息受理与原生回合回读](archive/2026-11-26-issue-5-runtime-persistence/PLAN.md)
 - [#43 `apps/desktop` 前端技术栈、设计系统基座与 API 客户端边界实施计划](archive/2026-11-26-issue-43-desktop-foundation/PLAN.md)
 - [#5 [重构] Codex app-server 客户端](archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)
-- [#261 #261 M1.5 对话文件链接全协议解析、行内代码跳转、图片预览与受控下载闭环](archive/2026-12-09-issue-261-file-links-preview-download/PLAN.md)
+- [#266 Issue #266 M1.5 全仓业务源码、文档对齐、脚本门禁与测试架构审查收敛（D1–D6）](archive/2026-12-09-issue-266-m15-full-audit-remediation/PLAN.md)

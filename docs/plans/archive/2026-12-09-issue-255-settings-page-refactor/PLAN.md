@@ -3,12 +3,12 @@ type: dev-plan
 issue: 255
 milestone: M1.5
 track: flow
-status: active
-code_status: in-progress
-verify_status: pending
-prs: []
+status: archived
+code_status: merged
+verify_status: pending-e2e
+prs: [260]
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # #255 M1.5 设置页面重构与工作台偏好管理（极简终态）

@@ -18,14 +18,9 @@ M1.5 已调整为两段推进：前期已完成对话流重构、目录导航与
 
 主工作区：MyAgent (milestone/m1.5) · dev：0184f01e
 
-计划：活动 6 · 归档 44
+计划：活动 1 · 归档 49
 
-- [#252](docs/plans/active/2026-12-09-issue-252-workspace-branch-management/PLAN.md) · in-progress / pending
-- [#255](docs/plans/active/2026-12-09-issue-255-settings-page-refactor/PLAN.md) · in-progress / pending
-- [#256](docs/plans/active/2026-12-09-issue-256-pre-m15-foundation-refactor/PLAN.md) · in-progress / pending-e2e
-- [#262](docs/plans/active/2026-12-09-issue-262-thread-diff-inspector/PLAN.md) · in-progress / pending
 - [#265](docs/plans/active/2026-12-09-issue-265-governance-audit-remediation/PLAN.md) · in-progress / pending
-- [#266](docs/plans/active/2026-12-09-issue-266-m15-full-audit-remediation/PLAN.md) · in-progress / pending
 
 ## M1.5: 对话流与工作区管理、设置重构及 Pi 多驱动内核
 
@@ -45,16 +40,15 @@ M1.5 已调整为两段推进：前期已完成对话流重构、目录导航与
 
 ### 进行中（state:in-progress）
 
-暂无。
+- [#276](https://github.com/cacayue/workloom/issues/276) [Refactor][Foundation] 从根因重构架构文档驱动的本地项目管理与旧账本迁移体系（Arch-PM）
 
 ### 前沿可开工（state:ready）
 
-- [#256](https://github.com/cacayue/workloom/issues/256) [Refactor][Foundation] Pre-M1.5 根基重构：交付与门禁真源、4A 实页取证闭环、Server 分层与 Desktop 状态收口
-- [#266](https://github.com/cacayue/workloom/issues/266) [Refactor][Foundation] M1.5 全仓业务源码、文档对齐、脚本门禁与测试架构审查收敛（D1–D6）
+暂无。
 
 ## Engineering Health / 工程治理轨道
 
-Governance 开放事项：3
+Governance 开放事项：2
 
 ### 治理主题索引
 
@@ -75,7 +69,7 @@ Governance 开放事项：3
 > - [#265](docs/plans/active/2026-12-09-issue-265-governance-audit-remediation/PLAN.md) 对应 Issue 已关闭，请运行 pnpm run plan:archive 265 归档。
 > - 当前里程碑存在 4 项未拆票能力槽（m1.5-settings-page-refactor、m1.5-pi-driver、m1.5-context-handoff、m1.5-workbench-tools），请对照 ROADMAP.md 拆票后再判定收口。
 > - 远端里程碑 M1.3 已关闭，但仍有待验收能力槽（m1.3-restart-recovery、m1.3-workbench-i18n）。
-> - 本地附加工作树 6 个，超过盘点阈值 3；请核对活跃与已合入切片。
+> - 本地附加工作树 5 个，超过盘点阈值 3；请核对活跃与已合入切片。
 
 ## 体验路线
 

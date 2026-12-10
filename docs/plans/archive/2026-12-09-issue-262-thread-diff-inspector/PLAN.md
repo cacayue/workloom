@@ -3,12 +3,12 @@ type: dev-plan
 issue: 262
 milestone: M1.5
 track: flow
-status: active
-code_status: in-progress
-verify_status: pending
-prs: []
+status: archived
+code_status: merged
+verify_status: pending-e2e
+prs: [264]
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # #262 对话变更文件目录树卡片与右侧 Diff 审阅面板

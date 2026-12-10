@@ -3,12 +3,12 @@ type: dev-plan
 issue: 252
 milestone: M1.5
 track: flow
-status: active
-code_status: in-progress
-verify_status: pending
-prs: []
+status: archived
+code_status: merged
+verify_status: pending-e2e
+prs: [254]
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # #252 工作区与分支管理一期（极简终态）
