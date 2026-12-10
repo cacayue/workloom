@@ -5,11 +5,21 @@ import { localMarkdown, runCli } from './files.mts'
 import { parseJsonl, scanProject } from './scan.mts'
 import { isMilestoneStatus, isWorkStatus } from './jsonl.mts'
 import { tracks, workSections } from './types.mts'
-import type { PmCheckIssue, PmRecord } from './types.mts'
+import type { PmCheckIssue, PmRecord, WorkItemRecord } from './types.mts'
 
 export function anchorKey(ref: string) {
   const [file, fragment = ''] = ref.split(/#(.*)/s)
   try { return file + '#' + decodeURIComponent(fragment).trim().toLowerCase() } catch { return ref }
+}
+
+export function doneErrors(item: WorkItemRecord) {
+  const errors: string[] = []
+  if (item.status === 'done') {
+    if (!item.hasEvidence) errors.push('done 缺少验收证据')
+    if (!item.acTotal) errors.push('done 至少需要一条验收标准')
+    else if (item.acDone !== item.acTotal) errors.push('done 仍有未勾选的验收标准')
+  }
+  return errors
 }
 
 export function checkProject(records: PmRecord[], options: { root?: string; strictDrift?: boolean } = {}) {
@@ -55,10 +65,7 @@ export function checkProject(records: PmRecord[], options: { root?: string; stri
     if (m?.status === 'shipped' && m.code !== 'Governance' && item.status !== 'done') report(item, '已交付里程碑仍有未完成的工作项')
     if (!isWorkStatus(item.status)) report(item, '无效工作项 status: ' + item.status)
     for (const section of workSections) if (!item.sections.includes(section)) report(item, '缺少 ## ' + section)
-    if (item.status === 'done') {
-      if (item.hasEvidence !== true) report(item, 'done 缺少验收证据')
-      if (item.acDone !== item.acTotal) report(item, 'done 仍有未勾选的验收标准')
-    }
+    for (const reason of doneErrors(item)) report(item, reason)
     if (item.branchConflict) report(item, '跨分支状态冲突：' + item.id)
     refs(item, item.arch)
   }
