@@ -18,10 +18,10 @@
 **目标架构（未上线）**：
 
 - [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)：纠偏标记、内容哈希验证凭据与 `attempt` 消费账本归主库；Host 本地 MCP 负责知识读取、撤权与留痕，推导规范只生成 Diff 提案。
-- [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md)：研发工作台可选步骤编排器以 SQLite 为唯一维护源，限定同功能串行接棒、不可逆终态及 `ask` / `approve` / `gate` 交互边界。
+- [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md)：遵循 Unix 机制/策略分离的极薄多 Agent 协作微内核，以 `host-state.db` 为单账本提供 4 组正交原语（`agent_spawn/kill/ps`、`msg_send/read`、共享写租约与端口/浏览器沙盒、确定性 `SIGCHLD` 状态上报与纯观测 `Meter`/诚实 `Live Steer`），并限定 `ask` / `gate` / 受限 `approve` 聚焦卡边界。
 
 ## 当前记录
-- [ADR 0020：研发工作台可选步骤编排器、SQLite 单一真源与三域交互授权边界](0020-workbench-step-orchestrator-and-interaction-boundaries.md)：增补 ADR 0008 / ADR 0010 / ADR 0018 并对齐 ADR 0009 / 0012 / 0015，确立研发工作台显式启用的步骤编排控制面、SQLite 单一编排真源（取消 `plan.md` 每步回写）、同功能纯串行自动接棒与父取消绝对优先不可逆终态裁决、`ask`/`approve`/`gate` 三域正交聚焦卡授权边界（含 `worktree_fingerprint` 校验），以及三道执行期看门狗与角色工具白名单裁剪。
+- [ADR 0020：Unix 机制/策略分离的多 Agent 协作微内核、正交原语、SQLite 单账本与确定性信号边界](0020-workbench-step-orchestrator-and-interaction-boundaries.md)：增补 ADR 0004 / 0008 / 0010 / 0018 并对齐 ADR 0009 / 0012 / 0015 / 0019，取消静态流程引擎、硬看门狗、角色/路径白名单、人工总额度与轮数劫持，确立 Unix 4 组正交原语（`agent_spawn/kill/ps`、`msg_send/read` 极简信封与文本/文件跨模型介质、活跃并发槽位与可配 `max_depth`、两步强制权限与诚实错误码、共享写租约与端口/浏览器沙盒、确定性 `SIGCHLD` 状态上报与纯观测告警/Meter、单成员草稿暂缓提醒、诚实 `Live Steer` 及条件更新级联取消）。
 - [ADR 0019：知识纠偏标记、内容哈希验证凭据与 Host 本地 MCP 知识边界](0019-knowledge-flags-hash-verifications-and-host-mcp.md)：增补 ADR 0007 / ADR 0008 / ADR 0010，确立双入口 `KnowledgeFlag`（标记与提炼分离）、高影响规则主库 `rule_verifications` 内容哈希凭据（改写即失效、不回写正文、低命中不自动归档）、Host 内置本地 MCP Server 最小知识工具集、单次原生会话内冻结稳定指令与 `attempt` 三态诚实留痕，以及后台策展默认原 checkout 只读 Diff 与按变更性质划线边界。
 - [ADR 0018：输入信箱解耦、统一续跑原语与单一因果时间线账本](0018-inbox-continuation-and-causal-timeline-kernel.md)：修订 ADR 0011 / ADR 0013 / ADR 0017，确立 M1.4 Baseline Schema 重建、`thread_inputs` 与单车道 `runs` 解耦（退役 `outbox_dispatches`）、线程级 `queue_state` 流控、输入驱动统一续跑原语（`restart_auto` / `manual_resume`）及 7 类低频因果事件单一单调 `seq` 账本。
 - [ADR 0017：可选的 Host 重启后自动续跑与连环崩溃熔断](0017-optional-restart-continuation.md)：响应 ADR 0013 重议条件，确立默认关闭的 `continueThreadsAfterRestart` 全局开关、由 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 统一归入 `thread_inputs` 的续跑来源、仅对已绑定 `running` Run 的统一启动恢复守卫、5 分钟 3 次连环崩溃熔断与桌面端系统提示条呈现。
