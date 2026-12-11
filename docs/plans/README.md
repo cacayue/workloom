@@ -5,6 +5,7 @@
 ## 当前计划
 
 - [#289 基于种子 `652v42vc57v2578596bd455` 的 Workloom UI/UX 全局体系重塑与全仓需求对齐（m1.5-uiux-loom-atelier-reshape）](2026-12-11-issue-289-uiux-atelier-reshape/PLAN.md)
+- [#288 M1.5 双模型架构筛查与 M1.6 前置解耦修复计划](2026-12-11-issue-288-unix-arch-remediation/PLAN.md)
 - [#283 Provider 运行时深模块重构、100x 局部提速、生成代码瘦身与不变量验证（provider-runtime-hardening）](2026-12-10-issue-283-provider-runtime-hardening/PLAN.md)
 
 ## 已归档计划
