@@ -191,12 +191,17 @@ export function WorkbenchShell() {
   }, [activeThreadId, completedAt]);
 
   const toggleSidebar = useCallback(() => {
+    const nextOpen = !sidebarOpen;
     const focusInSidebar = document.getElementById("thread-sidebar")?.contains(document.activeElement);
     const focusOnToggle = document.activeElement?.id === "thread-sidebar-toggle";
-    setSidebarOpen(open => !open);
-    if (focusInSidebar || focusOnToggle) {
+    setSidebarOpen(nextOpen);
+    if (!nextOpen ? (focusInSidebar || focusOnToggle) : (!narrow && focusOnToggle)) {
       requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
     }
+  }, [narrow, sidebarOpen]);
+  const dismissDrawer = useCallback(() => {
+    setSidebarOpen(false);
+    requestAnimationFrame(() => document.getElementById("thread-sidebar-toggle")?.focus());
   }, []);
   function openDiagnostics() {
     useUiStore.getState().openSettings({ section: "system" });
@@ -213,7 +218,7 @@ export function WorkbenchShell() {
 
   useOverlayFocus(surfaceModal ? "thread-inspector-panel" : drawerOpen ? "thread-sidebar" : null, () => {
     if (surfaceModal) { togglePanel(threadKey); restoreSurfaceFocus(); }
-    else toggleSidebar();
+    else dismissDrawer();
   });
 
   const focusActiveComposer = useCallback(() => {
@@ -313,6 +318,13 @@ export function WorkbenchShell() {
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
+      {drawerOpen && (
+        <div
+          aria-hidden="true"
+          onClick={dismissDrawer}
+          className="motion-backdrop absolute inset-0 z-20 bg-overlay md:hidden"
+        />
+      )}
       <ThreadSidebar modal={drawerOpen} blocked={surfaceModal} toggleSidebar={toggleSidebar} canGoBack={tabs.canGoBack} canGoForward={tabs.canGoForward} travel={tabs.travel} index={index} activeId={tabs.activeId} open={selectFromSidebar} drafts={drafts} onDiscard={discard} openNew={openFromSidebar} openForProject={openForProject} expanded={sidebarOpen} onFinish={finishThread}
         openSameBranch={({ projectId, worktreeId }) => {
           if (drawerOpen) setSidebarOpen(false);
@@ -324,7 +336,7 @@ export function WorkbenchShell() {
           const updated = await index[n.action === "settle" ? "unsettle" : "restore"](n.threadId);
           if (updated) setNotice(current => current === n ? null : current);
         }} />
-      <div inert={drawerOpen} className="flex min-w-0 flex-1 flex-col">
+      <div inert={drawerOpen} className="isolate flex min-w-0 flex-1 flex-col">
         <div inert={surfaceModal}><WorkbenchTopBar threadKey={threadKey} onLifecycleTarget={setLifecycleTarget} projectId={projectId} projectName={projectId ? index.projectsById.get(projectId)?.name ?? t("projectMissing") : t("noProject")}
           title={!activeParsed ? null : activeParsed.kind === "draft" ? (drafts[activeParsed.value] && draftHasUserContent(drafts[activeParsed.value]) ? draftTitle(drafts[activeParsed.value]) : t("untitled")) : index.byId.get(activeParsed.value)?.title ?? t("untitled")}
           sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} onFocusTarget={onFocusTarget} /></div>
@@ -345,7 +357,7 @@ export function WorkbenchShell() {
             )}
             {activeId && <ThreadSettings.Provider value={settings}><Conversation key={tabs.handoffKey}
               model={{ lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
-                initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
+                threadRows: index.rows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending }}
               actions={{ onSnapshot: index.recordSnapshot, onThreadChange: index.recordThread,

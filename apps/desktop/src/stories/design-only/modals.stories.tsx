@@ -1,3 +1,5 @@
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { Select } from "@/components/ui/select";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -36,15 +38,15 @@ function ReviewModal({ kind = "Usage", tab = "额度" }: { kind?: string; tab?: 
           if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setActive((active + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length); } }} />
         <div>{rows.map(([label,id],i) => <Button className="w-full justify-between aria-current:bg-active" key={id} aria-current={i === active ? "true" : undefined} onClick={() => go(id!)}>{label}{i === active && <Kbd>↵</Kbd>}</Button>)}{!rows.length && <p>无匹配命令</p>}</div>
       </> : kind === "Usage" ? <><Choices label="用量维度" options={["费用","Tokens","额度"]} value={page} onChange={setPage} />
-        {page === "额度" ? <><p className="font-semibold">Codex · 每周额度</p><div className="flex items-center gap-4"><strong className="font-mono-code text-3xl">58%</strong><progress aria-label="剩余额度" value={58} max={100} className="h-2 min-w-0 flex-1 accent-sage" /></div>
+        {page === "额度" ? <><p className="flex items-center gap-2 font-semibold"><ProviderGlyph driver="codex" className="size-4" />Codex · 每周额度</p><div className="flex items-center gap-4"><strong className="font-mono-code text-3xl">58%</strong><progress aria-label="剩余额度" value={58} max={100} className="h-2 min-w-0 flex-1 accent-sage" /></div>
           <p className="text-xs text-secondary">剩余 · 4 天 1 小时后重置</p><Banner tone="amber">Pi 在本地运行；Claude 额度将在首次调用后同步。</Banner></>
           : <dl className="divide-y divide-hairline">{(page === "费用" ? [["本周估算费用","$4.82"],["66Cafe / fix/partial-refund","$3.64"],["通用会话与文档检索","$1.18"]] : [["Input Tokens","1.42M"],["Cached Read","980K"],["Output Tokens","186K"]]).map(([key,value]) =>
             <div key={key} className="flex items-center justify-between gap-3 py-3"><dt className="text-secondary">{key}</dt><dd className="font-mono-code text-lg">{value}</dd></div>)}</dl>}</>
         : <><Choices label="设置分区" value={page} options={["通用","外观","提供方","快捷键"]} onChange={setPage} />
-          {page === "通用" ? <div className="space-y-4"><label className="flex items-center justify-between">线程通知<select className={field} defaultValue="仅待决策/验收"><option>关闭</option><option>仅待决策/验收</option><option>全部事件</option></select></label>
+          {page === "通用" ? <div className="space-y-4"><label htmlFor="review-notifications" className="flex items-center justify-between gap-3"><span className="shrink-0">线程通知</span><Select id="review-notifications" className={field} defaultValue="仅待决策/验收" options={["关闭", "仅待决策/验收", "全部事件"].map(value => ({ value, label: value }))} /></label>
             {["应用内通知","显示工作集"].map(item => <label className="block" key={item}><input type="checkbox" defaultChecked /> {item}</label>)}</div>
-            : page === "提供方" ? <ul className="space-y-2"><li>Local Host · FTS5 Synced</li><li>Codex · 58% left</li><li>Claude · ready</li><li>Pi · idle</li></ul>
-            : page === "外观" ? <p>Orca Dark / T3 Light · 在 Storybook 主题栏切换预览。</p>
+            : page === "提供方" ? <ul className="space-y-2"><li>Local Host · FTS5 Synced</li>{[["codex","Codex · 58% left"],["claude","Claude · ready"],["pi","Pi · idle"]].map(([driver,label]) => <li key={driver} className="flex items-center gap-2"><ProviderGlyph driver={driver} className="size-4" />{label}</li>)}</ul>
+            : page === "外观" ? <p>Loom Obsidian / Loom Vellum · 在 Storybook 主题栏切换预览。</p>
             : <div className="space-y-2">{[["搜索命令","⌘K"],["切换侧栏","⌘B"],["切换终端","⌘J"]].map(([name,key]) => <p key={key}>{name}　<Kbd>{key}</Kbd></p>)}</div>}</>}
     </Dialog></ReviewFrame>;
 }

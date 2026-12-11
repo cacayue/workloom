@@ -14,8 +14,10 @@ import {
   type ThreadBinding,
   type WorktreeSlotView,
 } from "@workloom/contracts";
-import { Check, ChevronDown, Terminal } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { MotionMenuHighlight } from "@/components/ui/motion";
+import { Check, ChevronDown } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -39,7 +41,8 @@ function reasoningFor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
-export function ModelPicker({ open, setOpen, providers, selection, onChange, disabled, loading }: {
+export function ModelPicker({ anchor, open, setOpen, providers, selection, onChange, disabled, loading }: {
+  anchor?: RefObject<HTMLDivElement | null>;
   open: boolean;
   setOpen: (open: boolean) => void;
   providers: readonly ServerProvider[];
@@ -95,7 +98,7 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
       setOpen(value);
     }}>
       <Popover.Trigger disabled={disabled} aria-label={t("modelPicker")} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
-        <Terminal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+        <ProviderGlyph driver={selectedProvider?.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
         <span className="truncate font-medium text-primary">
           {selectedModel && selectedProvider
             ? modelDisplay(selectedModel)
@@ -110,7 +113,7 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
         <ChevronDown className="size-3 shrink-0 text-muted" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="end" sideOffset={8} className="z-20">
+        <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
           <Popover.Popup initialFocus={input} className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}>
             <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
             {viewed ? (
@@ -119,7 +122,7 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
                   <p className="px-2 py-1 text-[11px] text-secondary">Provider</p>
                   {available.map(provider => (
                     <Button key={provider.instanceId} size="xs" aria-pressed={provider === viewed}
-                      className="w-full justify-start aria-pressed:bg-active aria-pressed:text-primary"
+                      className="relative isolate w-full justify-start aria-pressed:text-primary"
                       onClick={() => {
                         setProviderId(provider.instanceId); setSearch("");
                         if (disabled || provider === selectedProvider) return;
@@ -127,23 +130,25 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
                         const model = preferred && preferred.instanceId === provider.instanceId && readyModels(provider).find(item => item.slug === preferred.model);
                         if (model && preferred) onChange(normalizeModelSelection(preferred, model));
                       }}>
-                      <Terminal aria-hidden="true" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
+                      {provider === viewed && <MotionMenuHighlight layoutId="picker-provider" className="-z-10 bg-active" />}
+                      <ProviderGlyph driver={provider.driver} className="size-4" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
                     </Button>
                   ))}
                 </div>
                 <div className="min-w-0 space-y-1.5 border-l border-hairline p-2">
                   <Input ref={input} aria-label={t("searchModels")} placeholder={t("searchModels")} value={search} onValueChange={setSearch}
-                    className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs placeholder:text-secondary" />
+                    className="h-7 w-full rounded-md border border-hairline bg-canvas px-2 text-xs focus-visible:border-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-strong/40 placeholder:text-secondary" />
                   <div className="max-h-52 overflow-y-auto" aria-label={t("availableModels")}>
                     {models.map(model => {
                       const selected = selectedProvider === viewed && selectedModel === model;
                       return (
                         <Button key={model.slug} size="sm" aria-pressed={selected}
-                          className="w-full justify-between px-2 text-left font-normal aria-pressed:bg-active aria-pressed:text-primary"
+                          className="relative isolate w-full justify-between px-2 text-left font-normal aria-pressed:text-primary"
                           onClick={() => {
                             if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
                             if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
                           }}>
+                          {selected && <MotionMenuHighlight layoutId="picker-model" className="-z-10 bg-active" />}
                           <span data-i18n-preserve className="min-w-0 truncate">{favorite(model.slug) && "★ "}{modelDisplay(model)}</span>
                           {selected && <Check aria-hidden="true" />}
                         </Button>
@@ -167,7 +172,8 @@ export function ModelPicker({ open, setOpen, providers, selection, onChange, dis
                             <span data-i18n-preserve className="px-2 text-[11px] text-secondary">{label}</span>
                             {option.options.map(choice => (
                               <Button key={choice.id} size="xs" aria-pressed={value === choice.id}
-                                className="justify-start aria-pressed:bg-active" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
+                                className="relative isolate justify-start" onClick={() => { changeOption(option.id, choice.id); setOpen(false); }}>
+                                {value === choice.id && <MotionMenuHighlight layoutId={`picker-option-${option.id}`} className="-z-10 bg-active" />}
                                 <span data-i18n-preserve>{formatOptionValue(option.id, choice.id, option, t)}</span>
                               </Button>
                             ))}
@@ -238,6 +244,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   const { t } = useTranslation("workbench");
   const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
   const submit = (invert: boolean, text?: string) => { if (!upload.busy || action(invert).mode === "stop") onSubmit(invert, text); };
+  const composerAnchor = useRef<HTMLDivElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
   const files = useQuery({ ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""), enabled: !!project && query !== null });
@@ -260,7 +267,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
 
   const primary = action(invert);
   return (
-    <div {...upload.drag} className="mx-auto w-full max-w-[760px]">
+    <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
@@ -284,7 +291,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
         historyKey={historyKey}
         promptHistory={promptHistory} olderPrompts={olderPrompts}
-        footerRight={<ModelPicker open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
+        footerRight={<ModelPicker anchor={composerAnchor} open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
         primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
       />
       <ComposerContextStrip

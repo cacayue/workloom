@@ -14,18 +14,37 @@ export function useOverlayFocus(id: string | null, dismiss: () => void) {
     const panel = document.getElementById(id);
     if (!panel) return;
     const controls = () => Array.from(panel.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled), a[href], [tabindex="0"]',
+      'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
     )).filter(el => el.tabIndex >= 0 && el.getClientRects().length && !el.closest("[inert]"));
-    (panel.querySelector<HTMLElement>("[data-overlay-close]") ?? controls()[0])?.focus();
+    const initialTarget =
+      panel.querySelector<HTMLElement>("[data-overlay-initial-focus]")
+      ?? (panel.tabIndex === -1 ? panel : null)
+      ?? panel.querySelector<HTMLElement>("[data-overlay-close]")
+      ?? controls()[0];
+    initialTarget?.focus({ preventScroll: true });
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || !panel?.contains(event.target as Node) || document.querySelector('[role="menu"]')) return;
+      if (
+        event.defaultPrevented
+        || !panel?.contains(event.target as Node)
+        || document.querySelector('[role="menu"], [role="listbox"]')
+      ) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         close();
       } else if (event.key === "Tab") {
         const elements = controls();
+        if (elements.length === 0) {
+          event.preventDefault();
+          return;
+        }
         const first = elements[0], last = elements.at(-1);
-        if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !elements.includes(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        } else if (event.shiftKey ? active === first : active === last) {
           event.preventDefault();
           (event.shiftKey ? last : first)?.focus();
         }

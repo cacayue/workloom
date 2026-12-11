@@ -45,7 +45,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
         title={title}
         onClick={onOpen}
         className={cn(
-          "motion-interactive grid w-full grid-cols-[minmax(0,1fr)] gap-1 rounded-[10px] border border-draft-border bg-draft px-2.5 py-2 text-left",
+          "motion-interactive grid w-full cursor-pointer grid-cols-[minmax(0,1fr)] gap-1 rounded-md border border-draft-border bg-draft px-2 py-1.5 text-left",
           "hover:bg-draft-hover",
           "aria-[current=true]:border-draft-border-active aria-[current=true]:bg-draft-active",
         )}
@@ -56,7 +56,7 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
           <span data-i18n-preserve className="min-w-0 truncate text-secondary">{project}</span>
           {draft.pending && <span className="shrink-0 text-[10.5px] text-amber">{t("pending")}</span>}
         </span>
-        <span data-i18n-preserve className="truncate text-[13px]/4.5 font-medium text-primary">
+        <span data-i18n-preserve className="truncate text-[12.5px] font-medium text-primary">
           {title}
         </span>
       </button>
@@ -92,7 +92,7 @@ export function SettledRow({ thread, project, active, settling, onOpen, onUnsett
     aria-current={active ? "true" : undefined}
     title={title}
     onClick={onOpen}
-    className="motion-interactive flex h-8 w-full items-center gap-1.5 rounded-sm px-2 pr-7 text-left text-xs text-secondary hover:bg-hover aria-[current=true]:bg-active"
+    className="motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 pr-7 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary"
   >
     <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[12px] text-primary">{title}</span>
     {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}

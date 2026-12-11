@@ -70,7 +70,8 @@ export interface ProviderInstanceFormItem {
   readonly driver: string;
   readonly displayName: string;
   readonly status: ServerProvider["status"] | "pending";
-  readonly statusMessage?: string | undefined;
+  readonly auth?: ServerProvider["auth"];
+  readonly version?: ServerProvider["version"];
   readonly enabled: boolean;
   readonly reserved?: boolean | undefined;
   readonly binaryPath: string;

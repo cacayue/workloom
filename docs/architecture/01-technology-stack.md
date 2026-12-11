@@ -8,7 +8,7 @@
 | 部位 | 首选技术 | 采用理由与边界 |
 |---|---|---|
 | 主前端 | React + TypeScript + Vite + TanStack Router | 接近 T3；不需要 Next.js 服务端渲染 |
-| UI 组件 | Tailwind + Base UI + Workloom 设计约定 | 统一键盘、焦点与可访问性；不混用多套顶层组件库 |
+| UI 组件 | Tailwind CSS v4 + `@base-ui/react` + `motion/react` + CVA + Loom Atelier 设计契约 | 全量交互原语统一走 Base UI（含 `Select`、`SegmentedControl`，全仓零原生 `<select>`）；双主题（`Loom Obsidian / Loom Vellum`）与令牌以 [DESIGN.md](../../ui-design/DESIGN.md#9-设计-token-契约) 为唯一真值，不混用多套顶层组件库 |
 | 对话 | 共享 ThreadStore、流式消息、结构化工具卡片 | 普通布局和画布布局使用同一对话实现 |
 | Composer | 轻量 Tiptap/ProseMirror 或受控富文本输入 | 按范围补全 `$技能`、`/命令`、`@文件`、`[[文档双链`、`@Node` 选区胶囊等结构化补全 |
 | 文档 | Markdown 文件 + react-markdown 预览 + 轻量源码/Diff 编辑器（CodeMirror 6 或 Monaco） | Agent 写源码；人类预览、审查与微调；首版不做 Markdown 富文本往返 |
@@ -25,7 +25,7 @@
 | 测试与验证 | 核心包（`server` / `contracts` / `provider-core` / `scripts`）使用 Vitest + Provider 回放夹具；`apps/desktop` 不设自动化断言套件，改用静态护栏 + 同构 Story + `ui:inspect` + 实页验收 | 分别验证协议/迁移/并发不变量与真实页面交互（详见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)） |
 | 构建与交付 | pnpm workspace；本地 Web 优先 | 服务与前端分别构建；后续 Electron 只做安装和系统桥接 |
 
-多标签、前进/后退历史及面板状态属于客户端导航偏好，刷新恢复后按资源 ID 重新订阅，不重发命令。底部抽屉与 Surface 终端共享 Host 的 PTY 标识、cwd 和输入租约；显式新建终端才分配另一会话。
+辅助面板标签（右侧 Surface 与知识库）、前进/后退历史及面板展开状态属于客户端导航偏好，刷新恢复后按资源 ID 重新订阅，不重发命令（对话本身不设顶栏多标签）。底部抽屉与 Surface 终端共享 Host 的 PTY 标识、cwd 和输入租约；显式新建终端才分配另一会话。
 
 设计画布是独立工具模块，不并入 `apps/desktop` 或 Host（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)）。它复用 React 19、Vite 8、Tailwind v4、`@base-ui/react`、Zustand、Zod、`lucide-react` 与根目录已有的 `playwright-core`，只新增 `@xyflow/react` v12、本地 HTTP/SSE 服务（`hono` 或 `@orpc/server` 二选一）、`chokidar` 与可插拔 CLI Agent Runner，新增依赖须为 MIT 或 Apache-2.0。画布不引入 `.fig` / `.pen` 节点树、Skia / CanvasKit、`tldraw`、`agentation`，也不引入生产源码 AST 直写、`code-inspector-plugin`、`bippy`、SourceMap 解析或任何框架运行时探针。原「JSX/TSX、Vue SFC 属性写回」目标已由 ADR 0022 取消；各目标栈的代码落地由开发侧 Agent 按交接包完成。
 
@@ -43,12 +43,12 @@ Workloom 的 Web 客户端以 **React + TypeScript + Vite + TanStack Router** �
 |---|---|---|
 | 应用与路由 | React 渲染工作台，TypeScript 描述组件与共享契约，TanStack Router 定位工作区与对话。进入路由只读取已有状态，不启动回合。 | React 19.3、TypeScript、TanStack Router；工作台不是 Next.js 应用。 |
 | 开发与构建 | pnpm workspace 内由 Vite 构建 Web 产物，与 Host 独立构建。首版不依赖服务端渲染。 | 使用 Vite Plus 1.4 的 `vp dev`、`vp build`；Workloom 不据此锁定工具版本。 |
-| 样式与基础控件 | Tailwind CSS 负责布局与样式，Base UI 提供键盘、焦点等交互基础。项目控件按[共享设计规范](../../ui-design/DESIGN.md)统一按钮、输入与弹层。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
+| 样式与基础控件 | Tailwind CSS v4 负责布局与语义样式，Base UI 提供全量交互原语（键盘、焦点、下拉 `Select` 与弹层，全仓零原生 `<select>`），`motion/react` 承载零过冲微交互（含 `SegmentedControl` 与 `MotionMenuHighlight`），CVA 与 `tailwind-merge` 管理变体与类名，离线打包 `Inter Variable` 与 `JetBrains Mono Variable`（零外链 CDN）。双主题（`Loom Obsidian` / `Loom Vellum`，兼容 `localStorage['workloom-theme']` 键值 `'dark' \| 'light'`）与五级光学深度令牌由 [DESIGN.md](../../ui-design/DESIGN.md#2-色彩系统color-tokens) 单源编译至 `tokens.css`，组件与交互契约见 [DESIGN.md §6](../../ui-design/DESIGN.md#6-核心组件规范core-components)。 | Tailwind CSS 4、Base UI、CSS 变量；shadcn 配置管理本地组件，Lucide 提供图标，CVA 与 tailwind-merge 处理样式变体和类名。 |
 | 状态与通信 | 两种布局共用 ThreadStore。Host 拥有运行状态；客户端通过 HTTP 读取快照，并通过两条单向 SSE 流同步更新：`/api/threads/stream` 推送线程列表，`/api/threads/:threadId/stream` 按游标补读单线程事件（见 [ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md)）。焦点、选区和面板展开留在界面侧。 | 源码同时使用 Zustand 与 Effect Atom React。它们是状态实现参考，不是 Workloom 必须同时引入的两个状态库。 |
 | 内容展示与编辑 | Composer 使用轻量 Tiptap/ProseMirror 或受控输入承载结构化补全；消息与文档用 react-markdown 展示。代码/Markdown 源码与 Diff 优先验证 CodeMirror 6，Monaco 为替代候选，二选一，不同时引入；仅用于高亮、审查与微调，不接 LSP、IntelliSense 或插件市场。 | Tiptap/ProseMirror 用于 Composer；react-markdown、remark-gfm、remark-math 与 KaTeX 支持展示。渲染插件按 Workloom 内容需求选取。 |
 | 专用工具视图 | 设计画布由独立 `design-studio` 提供并经适配器回嵌，画板跑在隔离来源的 sandbox iframe 中，不叠加生产 DOM Inspector；开发侧页面预览使用受控 Chromium。终端以 xterm.js 显示 Host 的 PTY。工具权限由 Host 判断。 | 终端参考使用 libghostty-vt；Workloom 不因参考实现更换终端内核。 |
 | 协作与恢复 | 单人首版不接 Yjs；多人阶段再验证下文的兼容组合。IndexedDB 只做本地恢复；页面重开不重发命令，也不把本地副本当作共享正文。 | 协作与持久化遵循 Workloom 自身契约，不从 T3 组件清单推导。 |
-| 测试与交付 | `apps/desktop` 不设自动化断言套件（见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)），以静态护栏（Tokens / C11–C18 / `storybook:build`）、同构 Story、`ui:inspect` 离屏观测与真实路由/Host 验收验证交互与恢复；共享协议纯逻辑归位 `packages/contracts` Vitest。本地 Web 优先，Electron 后置。 | 不照搬上游 Web 包单元与 Playwright spec 测试栈；改以同构 Story + `ui:inspect` + 实页验收闭环。 |
+| 测试与交付 | `apps/desktop` 不设自动化断言套件（见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)），以静态护栏（Tokens / C11–C19 / `storybook:build`）、同构 Story、`ui:inspect` 离屏观测与真实路由/Host 验收验证交互与恢复；共享协议纯逻辑归位 `packages/contracts` Vitest。本地 Web 优先，Electron 后置。 | 不照搬上游 Web 包单元与 Playwright spec 测试栈；改以同构 Story + `ui:inspect` + 实页验收闭环。 |
 
 **参考依据。** T3 数据来自固定提交 `90a098bb4b` 的[工作区版本目录](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/pnpm-workspace.yaml)、[Web 包清单](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/package.json)与[组件配置](https://github.com/pingdotgg/t3code/blob/90a098bb4b5f22bb9178f1e4d129a0e09bedccbb/apps/web/components.json)。Aceternity 是可选的局部动效参考，不替换 Base UI，也不要求引入 Next.js；选用规则见[前端开发指引](../../.agents/skills/workloom/workloom-frontend/references/frontend-ui.md)。
 

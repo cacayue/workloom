@@ -42,6 +42,7 @@ export function MiniTree({
               type="button"
               onClick={() => onSelectFile(node.file.path)}
               style={{ paddingLeft }}
+              aria-current={selected ? "location" : undefined}
               title={node.file.path}
               className={cn(
                 "flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-xs py-1 pr-2 text-left font-mono text-[11px] transition-colors",

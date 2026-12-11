@@ -42,6 +42,7 @@ function checked(schema: Output | undefined, value: unknown, where: string) {
   return result.data;
 }
 export function storyTransport(id: string, scene: Scene, options: Options = {}) {
+  const liveStartedAt = new Date(Date.now() - 8000).toISOString();
   if (!scenes.includes(scene)) throw new Error(`Unsupported workbench scene: ${scene}`);
   if (window.workbenchFixture) return; // Storybook runs beforeEach again on toolbar changes.
   const originalFetch = window.fetch;
@@ -70,7 +71,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   useUiStore.setState({ pinnedThreadIds: ["pinned"], threadLastVisitedAt: backup ? ui.threadLastVisitedAt : {}, rightSurfaceWidth: 400, settingsOpen: !!options.settings || !!workspace?.settingsProject,
     ...(workspace && { pinnedThreadIds: [], collapsedProjectIds: workspace.collapsed ?? [], pinnedProjectIds: [], threadLastVisitedAt: workspace.visits ?? {},
       settingsTarget: workspace.settingsProject ? { section: "workspace", projectId: workspace.settingsProject } : null }) });
-  let defaults = { ...structuredClone(defaultServerSettings), ...(workspace && { defaultRuntimeMode: "auto" as const }), workbench: { ...defaultServerSettings.workbench,
+  let defaults = { ...structuredClone(defaultServerSettings), defaultRuntimeMode: "auto" as const, workbench: { ...defaultServerSettings.workbench,
     theme: ui.theme, localePreference: ui.localePreference, ...(workspace && { sidebarRunningGroup: false }) } };
   let settings = structuredClone(defaults);
   const panel = { open: !!options.surface, tabs: [], activeTabId: null };
@@ -88,7 +89,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     { ...row, id: "worker", title: "排查重复记账", createdAt: "2026-11-29T08:00:00Z", updatedAt: "2026-11-29T08:00:00Z", activeRun: busy },
     { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
   function live(threadId: string): ThreadLiveSnapshot {
-    return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: at, phase: pending.length ? "waiting_request" : "responding",
+    return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: liveStartedAt, phase: pending.length ? "waiting_request" : "responding",
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
       toolCalls: [{ providerTurnId: "turn-2", toolCallId: "read", name: "read_file", actionKind: "read", target: "rules/refund.md", status: "completed", detail: { output: "退款不得超过实付金额。" } }],
       streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };

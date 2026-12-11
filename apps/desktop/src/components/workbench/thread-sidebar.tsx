@@ -187,9 +187,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     <aside
       id="thread-sidebar"
       aria-label={t("list")}
-      role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
+      role={modal ? "dialog" : undefined}
+      aria-modal={modal || undefined}
+      tabIndex={modal ? -1 : undefined}
       inert={!expanded || blocked}
-      className={cn("w-[228px] shrink-0 flex-col border-r border-hairline bg-surface max-md:absolute max-md:top-10 max-md:bottom-0 max-md:left-11 max-md:z-20", expanded ? "flex" : "hidden")}
+      className={cn(
+        "w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[85vw] max-md:shadow-popover",
+        expanded ? "flex" : "hidden",
+      )}
     >
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
@@ -219,7 +224,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
         {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
         {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
-        {working.length > 0 && <section><h3 className="px-2 text-xs text-secondary">{t("workingThreads")}</h3>{working.map(row => renderThreadRow(row, true, pins.has(row.id)))}</section>}
+        {working.length > 0 && (
+          <section className={cn("space-y-0.5", (visibleDrafts.length > 0 || pinnedRows.length > 0 || unpinnedRows.length > 0) && "border-b border-hairline pb-2")}>
+            <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("workingThreads")}</h3>
+            {working.map(row => renderThreadRow(row, true, pins.has(row.id)))}
+          </section>
+        )}
         {visibleDrafts.length > 0 && (
           <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label={t("drafts")}>
             {visibleDrafts.map(({ draft, title, project, projectId }) => {

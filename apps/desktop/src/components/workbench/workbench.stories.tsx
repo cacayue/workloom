@@ -49,7 +49,11 @@ export const InspectorOpen: Story = {
     await canvas.findByText("预览中的退款说明");
   },
 };
-export const SettingsOpen: Story = { parameters: { settings: true, providers: providersByState }, play: async () => { await within(document.body).findByText(i18n.t("registered", { count: 4 })); } };
+export const SettingsOpen: Story = { parameters: { settings: true, providers: providersByState }, play: async () => {
+  const ui = within(document.body);
+  await userEvent.click(await ui.findByRole("button", { name: i18n.t("settings:sectionSystem") }));
+  await ui.findByText(i18n.t("registered", { count: 4 }));
+} };
 export const NotFound: Story = { args: { path: "/missing" }, play: async ({ canvas }) => { await canvas.findByRole("link", { name: i18n.t("backHome") }); } };
 export const KeyboardResize: Story = { parameters: { surface: true }, play: async ({ canvas }) => {
   const separator = await canvas.findByRole("separator");

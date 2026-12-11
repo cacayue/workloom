@@ -1,22 +1,18 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Check,
-  ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   Columns2,
-  Copy,
-  ExternalLink,
   FolderTree,
   GitBranch,
   GitCompareArrows,
   RefreshCw,
   Rows2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import {
@@ -30,7 +26,7 @@ import {
   type DiffViewMode,
   type RunDiffSummary,
 } from "@/lib/diff-tree";
-import { STATUS_BADGE } from "./diff-status";
+import { DiffFileHeader } from "./diff-file-header";
 import { MiniTree } from "./diff-mini-tree";
 import { DiffFileBody } from "./diff-file-body";
 
@@ -64,7 +60,7 @@ export function DiffTabView({
   patches,
   focusPath,
   revealRequestId = 0,
-  narrow = false,
+  narrow: narrowHint = false,
   onChangeScope,
   onChangeViewMode,
   onRefresh,
@@ -73,7 +69,20 @@ export function DiffTabView({
   onCopyPath,
 }: DiffTabViewProps) {
   const { t } = useTranslation("workbench");
-  const [showTree, setShowTree] = useState(!narrow);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(narrowHint);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const measure = () => setNarrow(panel.clientWidth < 560);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+  const [showTree, setShowTree] = useState(true);
+  const [picked, setPicked] = useState<{ path: string; revealId: number } | null>(null);
+  const selectedPath = picked?.revealId === revealRequestId ? picked.path : focusPath;
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [collapsedAt, setCollapsedAt] = useState<ReadonlyMap<string, number>>(() => new Map());
   const handledRevealRef = useRef<number>(0);
@@ -100,7 +109,7 @@ export function DiffTabView({
 
     handledRevealRef.current = revealRequestId;
     onRequestPatch?.(focusPath);
-    sectionRefs.current.get(focusPath)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    sectionRefs.current.get(focusPath)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, [focusPath, revealRequestId, summaryStatus, files, onRequestPatch]);
 
   const isSectionCollapsed = (path: string) => {
@@ -138,6 +147,7 @@ export function DiffTabView({
   };
 
   const revealFile = (path: string) => {
+    setPicked({ path, revealId: revealRequestId });
     setCollapsedAt(prev => {
       if (prev.get(path) === -1) return prev;
       const next = new Map(prev);
@@ -145,11 +155,11 @@ export function DiffTabView({
       return next;
     });
     onRequestPatch?.(path);
-    sectionRefs.current.get(path)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    sectionRefs.current.get(path)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+    <div ref={panelRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-surface px-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <fieldset
@@ -172,7 +182,7 @@ export function DiffTabView({
             ))}
           </fieldset>
 
-          {summary && summaryStatus === "ready" && (
+          {!narrow && summary && summaryStatus === "ready" && (
             <span className="hidden items-center gap-1.5 font-mono text-[11px] tabular-nums sm:inline-flex">
               <span className="text-secondary">{t("diffFiles", { count: summary.total.fileCount })}</span>
               {summary.total.additions !== undefined && (
@@ -253,6 +263,13 @@ export function DiffTabView({
         </div>
       </div>
 
+      {narrow && summaryStatus === "ready" && files.length > 0 && (
+        <div className="shrink-0 border-b border-hairline px-2.5 py-1">
+          <Select size="sm" aria-label={t("diffTree")} placeholder={t("diffTree")}
+            value={selectedPath ?? ""} onValueChange={revealFile}
+            options={files.map(file => ({ value: file.path, label: file.path.split("/").at(-1), description: file.path, preserveI18n: true }))} />
+        </div>
+      )}
       {summaryStatus === "loading" ? (
         <output aria-label={t("diffLoading")} className="block space-y-3 p-4">
           <div className="h-7 w-full animate-pulse rounded-sm bg-subtle" />
@@ -302,7 +319,7 @@ export function DiffTabView({
               <MiniTree
                 nodes={tree}
                 depth={0}
-                activePath={focusPath}
+                activePath={selectedPath}
                 onSelectFile={revealFile}
               />
             </aside>
@@ -312,8 +329,7 @@ export function DiffTabView({
             <div className="space-y-2.5">
               {files.map(file => {
                 const isCollapsed = isSectionCollapsed(file.path);
-                const statusMeta = STATUS_BADGE[file.status];
-                const isFocused = focusPath === file.path;
+                const isFocused = selectedPath === file.path;
 
                 return (
                   <section
@@ -327,57 +343,14 @@ export function DiffTabView({
                       isFocused ? "border-strong" : "border-hairline",
                     )}
                   >
-                    <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-hairline bg-canvas px-2.5 py-1.5">
-                      <button
-                        type="button"
-                        aria-expanded={!isCollapsed}
-                        onClick={() => toggleSection(file.path)}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
-                      >
-                        <ChevronRight
-                          aria-hidden="true"
-                          className={cn("size-3.5 shrink-0 text-muted transition-transform", !isCollapsed && "rotate-90")}
-                        />
-                        <Badge tone={statusMeta.tone}>{statusMeta.letter}</Badge>
-                        <span
-                          title={file.path}
-                          className="truncate font-mono text-xs font-medium text-primary"
-                        >
-                          {file.path}
-                        </span>
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="inline-flex gap-1 font-mono text-[11px] tabular-nums">
-                          {file.additions !== undefined && <span className="text-sage">+{file.additions}</span>}
-                          {file.deletions !== undefined && <span className="text-danger">-{file.deletions}</span>}
-                        </span>
-
-                        <Tooltip content={t("diffOpenSource")} side="bottom">
-                          <Button
-                            size="iconSm"
-                            aria-label={t("diffOpenPath", { path: file.path })}
-                            onClick={() => onOpenSourceFile(file.path)}
-                          >
-                            <ExternalLink aria-hidden="true" className="size-3" />
-                          </Button>
-                        </Tooltip>
-
-                        <Tooltip content={copiedPath === file.path ? t("diffCopyDone") : t("diffCopy")} side="bottom">
-                          <Button
-                            size="iconSm"
-                            aria-label={t("diffCopyPath", { path: file.path })}
-                            onClick={() => handleCopy(file.path)}
-                          >
-                            {copiedPath === file.path ? (
-                              <Check aria-hidden="true" className="size-3 text-sage" />
-                            ) : (
-                              <Copy aria-hidden="true" className="size-3" />
-                            )}
-                          </Button>
-                        </Tooltip>
-                      </div>
-                    </header>
+                    <DiffFileHeader
+                      file={file}
+                      isCollapsed={isCollapsed}
+                      copiedPath={copiedPath}
+                      toggleSection={toggleSection}
+                      onOpenSourceFile={onOpenSourceFile}
+                      handleCopy={handleCopy}
+                    />
 
                     {!isCollapsed && (
                       <DiffFileBody

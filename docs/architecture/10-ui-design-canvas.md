@@ -99,7 +99,7 @@ interface StudioHostAdapter {
 | `LocalHttpStudioAdapter` | 独立运行（Phase 1–3）：`server` 在回环地址提供 HTTP + SSE，浏览器直接打开画布 | `server` 内的可插拔 CLI Agent Runner（Codex / Pi） | 批注面板与 `spec.md` 决策日志 |
 | `WorkloomThreadStudioAdapter` | 嵌入 Workloom `[对话 \| 画布]` 布局（M4 回嵌） | Workloom Host 的 Thread / Run；回合走现有输入队列与 Provider | Tiptap `@Node` 选区胶囊进入下方 Composer 草稿，经 ThreadStore 发送 |
 
-回嵌只替换适配器，画布前端不重写。嵌入后仍属 [ADR 0004](../decisions/0004-optional-plugin-composition.md) 的可选 UI/UX 工作台：未启用时不出现画布入口；回合、权限与审计沿用 Host 现有契约，画布不另建执行通道。
+回嵌只替换适配器，画布前端不重写。嵌入后仍属 [ADR 0004](../decisions/0004-optional-plugin-composition.md) 的可选 UI/UX 工作台：未启用时不出现画布入口；回合、权限与审计沿用 Host 现有契约，画布不另建执行通道。回嵌态的顶栏布局切换、`画布态 / 审阅态 / 交互态` 控件与视觉规范与 [DESIGN.md §5.3](../../ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench) 双向对齐，本文仅维护系统架构边界与交接管道契约。
 
 ## 技术栈选型
 
@@ -142,7 +142,7 @@ interface StudioHostAdapter {
 | HTML + CSS 沙盒画板 | 设计工作区内的静态 HTML/CSS，引用注入的 `tokens.css` 变量，带 `data-role` / `data-slot` 语义标记 | 单点拾取、框选批注、交互态试用、Agent 改稿后亚秒级刷新 | CLI Agent 按批注生成或修改 |
 | PNG 对比画板（可选） | 任意目标栈跑出的真机截图，与 `previews/*.png` 基准并排 | 只支持框选；输出 `review-diff.md` | 目标栈自行产出（如 Workloom `pnpm ui:inspect`、Vue / Avalonia / WPF 的截图），画布不接触其运行时 |
 
-风格只靠**只读注入**：沙盒只接收 `DESIGN.md`、`tokens.css` 与语义组件角色清单（角色名、可用变体、禁用项），不加载目标项目的组件代码或构建产物。
+风格只靠**只读注入**：沙盒只接收 `DESIGN.md`、`tokens.css` 与语义组件角色清单（角色名、可用变体、禁用项），不加载目标项目的组件代码或构建产物。对 Workloom 自身界面，只读注入源即 [ui-design/DESIGN.md](../../ui-design/DESIGN.md) 与经 `pnpm tokens:sync` 编译生成的 `tokens.css`，采用 **Loom Atelier** 双主题契约（`Loom Obsidian` 暗色默认 / `Loom Vellum` 浅色，机器主题键 `'dark' | 'light'`、品牌信号色 `--accent-signal` 与五级光学深度栈，见 [DESIGN.md §2](../../ui-design/DESIGN.md#2-色彩系统color-tokens) 与 [§9](../../ui-design/DESIGN.md#9-设计-token-契约)）。
 
 ### 画布三态
 
@@ -215,7 +215,7 @@ design-handoff/<feature>/
 1. **强剪枝折叠**：剔除 `display: none`、`visibility: hidden` 与 `0×0` 不可见节点；自动折叠无背景/边框/阴影、无 `data-slot`/`data-role` 且仅含单子元素的纯布局套娃 `<div>`，将单屏图层树压缩在约 2–5 KB，防止 Token 膨胀。
 2. **稳定防漏编号**：为每个保留区块与可见叶子节点生成层级顺序 ID（`L1`、`L1.1`、`L1.2`…），直接充当下游开发的施工与逐项核漏清单。
 3. **只留有效计算属性**：每个节点仅保留身份（`id`、`role`/`slot`、`tag`、可见 `text` 或图标/媒体占位）、渲染几何（整数 px 的 `box: { x, y, w, h }`，便于 Avalonia / WPF 降维为 `Grid` / `DockPanel`）、布局（`display`、`direction`、`gap`、`padding`、对齐）与核心视觉样式（`bg`、`color`、`font`、`radius`、`border`）。
-4. **语义令牌优先**：能反查命中注入 `tokens.css` 变量名的属性直接记录令牌名（如 `var(--surface-card)`），仅未命中时回落为计算色值，防止下游被裸 `#RRGGBB` 污染。
+4. **语义令牌优先**：能反查命中注入 `tokens.css` 变量名的属性直接记录令牌名（如 `var(--bg-surface)`、`var(--bg-elevated)`、`var(--accent-signal)`），仅未命中时回落为计算色值，防止下游被裸 `#RRGGBB` 污染。
 5. **兼容外部既成 HTML**：遇到外部直接交付的既有 HTML 原型，无需进入画布重画，直接经 `html-to-layers` 提取 `screens/*.layers.json` 与 `previews/*.png` 即可接入同一套开发侧还原管道。
 
 生命周期：
@@ -235,7 +235,7 @@ design-handoff/<feature>/
 
 | 目标栈 | Token 落点（确定性转换） | 结构落地参考层 | 验收 |
 | --- | --- | --- | --- |
-| Workloom React | `tokens.json` → `ui-design/DESIGN.md` 的 `yaml design-tokens` 块 → `pnpm tokens:sync` 生成 `tokens.css`，`pnpm tokens:check` 校验；不绕过 ADR 0015 直写 `tokens.css` | Storybook `componentsManifest`、`components/ui` 原语、双语 `t(...)` | [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 同构 Story + desktop 静态护栏 + [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 4A（`pnpm ui:inspect` 离屏观测与实页验收） |
+| Workloom React | `tokens.json` → `ui-design/DESIGN.md` 的 `yaml design-tokens` 块（Loom Atelier `Loom Obsidian / Loom Vellum` 双主题）→ `pnpm tokens:sync` 生成 `tokens.css`，`pnpm tokens:check` 校验；不绕过 ADR 0015 直写 `tokens.css` | Storybook `componentsManifest`、`components/ui` 原语（零原生 `<select>`，统一 Base UI `Select` / `SegmentedControl`）、双语 `t(...)` | [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 同构 Story + desktop 静态护栏 + [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 4A（`pnpm ui:inspect` 离屏观测与实页验收） |
 | Vue 2 / Vue 3 | CSS Variables 或 SCSS 变量 | 项目组件库白名单与既有样式约定 | 项目已有检查与验收流程 |
 | Avalonia AXAML | `ResourceDictionary`（`Color`、`SolidColorBrush`、`Thickness`、`CornerRadius`） | `UserControl` 白名单、`Grid` / `DockPanel` 布局降维、MVVM 绑定 | 目标栈自身流程；截图回贴 PNG 对比画板 |
 | WPF XAML | `ResourceDictionary`（同上） | 同上 | 同上 |

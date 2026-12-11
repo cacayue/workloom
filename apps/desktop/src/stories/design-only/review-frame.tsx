@@ -1,7 +1,7 @@
 import { reviewLabel } from "./review-options";
 import type { PropsWithChildren, ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 export function ReviewFrame({ title, tools, children }: PropsWithChildren<{ title: string; tools?: ReactNode }>) {
   return <main className="min-h-dvh bg-canvas text-sm text-primary">
@@ -13,7 +13,5 @@ export function ReviewFrame({ title, tools, children }: PropsWithChildren<{ titl
 export function Choices<T extends string>({ options, value, onChange, label }: {
   options: readonly T[]; value: T; onChange: (next: T) => void; label: string;
 }) {
-  return <fieldset aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-md border border-hairline bg-canvas p-0.5">
-    {options.map(item => <Button size="xs" key={item} aria-pressed={value === item} className="aria-pressed:bg-active aria-pressed:text-primary" onClick={() => onChange(item)}>{item}</Button>)}
-  </fieldset>;
+  return <SegmentedControl size="sm" className="max-w-full h-auto flex-wrap" aria-label={label} value={value} options={options.map(item => ({ value: item, label: item }))} onValueChange={onChange} />;
 }

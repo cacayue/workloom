@@ -56,9 +56,9 @@ Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，�
 
 [参考采纳索引](08-references.md)按需查阅，不属于实施阶段。
 
-UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维护。
-架构不复制尺寸和 tokens，也不修改已接受的设计原件。
-流程选择、文档反链、决策卡片、验收聚合、Bootstrap 与偏差视图均属于目标要求，尚未回写或验证 UI 原件。
+UI 视觉、交互、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）与令牌契约唯一维护于 [DESIGN.md](../../ui-design/DESIGN.md)，画面与组件在 [Storybook 离线评审包](../../ui-design/README.md)核验。
+架构文档只陈述系统边界与契约，不复制视觉尺寸或色值 tokens。
+流程选择、文档反链、决策卡片、验收聚合、Bootstrap 与偏差视图均属于目标要求，以对应里程碑与 4A 验收证据为准。
 
 ## 用三张图阅读架构
 
@@ -142,7 +142,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 [里程碑与 Feature](../milestones/) 定义交付范围；[路线图](../../ROADMAP.md) 展示战略快照，`pnpm pm:status` 汇总工作项的实时进度。
 
-各宏观阶段的核心演进与验证焦点如下（每阶段用前序已验收能力开发下一阶段，但不以自用成功替代产品验收；自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题 Orca Dark / T3 Light 下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md) 核验，未上线空间入口保持隐藏）：
+各宏观阶段的核心演进与验证焦点如下（每阶段用前序已验收能力开发下一阶段，但不以自用成功替代产品验收；自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题 **Loom Obsidian / Loom Vellum**（美学体系 Loom Atelier，保留 `localStorage['workloom-theme']` 键值 `'dark' | 'light'` 兼容）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md) 核验，未上线空间入口保持隐藏）：
 
 | 宏观阶段 | 核心演进焦点 | 权威架构入口 | 延后边界 |
 | --- | --- | --- | --- |

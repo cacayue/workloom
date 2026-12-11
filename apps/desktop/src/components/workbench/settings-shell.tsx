@@ -1,3 +1,4 @@
+import { MotionMenuHighlight } from "@/components/ui/motion";
 import {ModelPreferences, type SavedPreferences} from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
 import {
@@ -11,7 +12,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
@@ -117,6 +118,9 @@ function SettingsView({
 }: SettingsViewProps) {
   const { t } = useTranslation(["settings", "workbench"]);
   const [filterQuery, setFilterQuery] = useState("");
+  const navListRef = useRef<HTMLUListElement | null>(null);
+  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+  const [navFade, setNavFade] = useState({ left: false, right: false });
   const normalizedQuery = filterQuery.trim().toLowerCase();
 
   const filteredSections = normalizedQuery
@@ -125,6 +129,35 @@ function SettingsView({
         return label.includes(normalizedQuery) || section.keywords.some((kw) => kw.includes(normalizedQuery));
       })
     : SETTINGS_NAV_SECTIONS;
+
+  const updateNavFade = useCallback(() => {
+    const list = navListRef.current;
+    if (!list) {
+      setNavFade((prev) => (prev.left || prev.right ? { left: false, right: false } : prev));
+      return;
+    }
+    const nextLeft = list.scrollLeft > 1;
+    const nextRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    setNavFade((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight },
+    );
+  }, []);
+
+  useEffect(() => {
+    const list = navListRef.current;
+    if (!list) return;
+    updateNavFade();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateNavFade) : null;
+    observer?.observe(list);
+    return () => observer?.disconnect();
+  }, [filteredSections.length, updateNavFade]);
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    updateNavFade();
+  }, [activeSection, updateNavFade]);
 
   const hasGeneralChanges = (Object.keys(generalDefaults) as (keyof GeneralSettingsState)[]).some(
     (key) => general[key] !== generalDefaults[key],
@@ -141,7 +174,7 @@ function SettingsView({
           className="flex shrink-0 flex-col border-b border-hairline bg-surface @[640px]/settings-shell:w-[220px] @[640px]/settings-shell:border-b-0 @[640px]/settings-shell:border-r"
         >
         <div className="p-2.5">
-          <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 focus-within:border-strong">
+          <div className="flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2 material-recessed focus-within:border-strong">
             <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <Input
               type="text"
@@ -164,39 +197,65 @@ function SettingsView({
           </div>
         </div>
 
-        <div className="min-w-0 px-2 pb-2 @[640px]/settings-shell:flex-1 @[640px]/settings-shell:overflow-y-auto">
+        <div className="relative min-w-0 pb-2 @[640px]/settings-shell:flex-1 @[640px]/settings-shell:overflow-y-auto @[640px]/settings-shell:px-2">
           {filteredSections.length === 0 ? (
-            <div className="space-y-2 px-2 py-3 text-center text-xs text-muted">
+            <div className="space-y-2 px-4 py-3 text-center text-xs text-muted @[640px]/settings-shell:px-2">
               <output className="block">{t("noFilterMatches")}</output>
               <Button size="xs" variant="ghost" onClick={() => setFilterQuery("")}>
                 {t("clearFilter")}
               </Button>
             </div>
           ) : (
-            <ul className="flex gap-1 overflow-x-auto @[640px]/settings-shell:flex-col @[640px]/settings-shell:overflow-x-visible">
-              {filteredSections.map((section) => {
-                const Icon = section.icon;
-                const active = section.id === activeSection;
-                return (
-                  <li key={section.id} className="shrink-0 @[640px]/settings-shell:shrink">
-                    <button
-                      type="button"
-                      aria-current={active ? "page" : undefined}
-                      onClick={() => callbacks.onChangeSection(section.id)}
-                      className={cn(
-                        "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium whitespace-nowrap motion-interactive",
-                        active
-                          ? "bg-active text-primary"
-                          : "text-secondary hover:bg-hover hover:text-primary",
-                      )}
-                    >
-                      <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted")} aria-hidden="true" />
-                      <span className="truncate">{t(section.labelKey)}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="relative min-w-0">
+              {navFade.left ? (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    backgroundImage: "linear-gradient(to right, var(--bg-surface) 18%, transparent)",
+                  }}
+                  className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 @[640px]/settings-shell:hidden"
+                />
+              ) : null}
+              {navFade.right ? (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    backgroundImage: "linear-gradient(to left, var(--bg-surface) 18%, transparent)",
+                  }}
+                  className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 @[640px]/settings-shell:hidden"
+                />
+              ) : null}
+              <ul
+                ref={navListRef}
+                onScroll={updateNavFade}
+                className="flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden @[640px]/settings-shell:flex-col @[640px]/settings-shell:overflow-x-visible @[640px]/settings-shell:px-0"
+              >
+                {filteredSections.map((section) => {
+                  const Icon = section.icon;
+                  const active = section.id === activeSection;
+                  return (
+                    <li key={section.id} className="shrink-0 @[640px]/settings-shell:shrink">
+                      <button
+                        ref={active ? activeTabRef : undefined}
+                        type="button"
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => callbacks.onChangeSection(section.id)}
+                        className={cn(
+                          "relative isolate flex w-full cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs font-medium whitespace-nowrap motion-interactive",
+                          active
+                            ? "border-hairline text-primary"
+                            : "border-transparent text-secondary hover:bg-hover hover:text-primary",
+                        )}
+                      >
+                        {active && <MotionMenuHighlight layoutId="settings-section" className="-z-10 bg-active" />}
+                        <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted")} aria-hidden="true" />
+                        <span className="truncate">{t(section.labelKey)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </div>
       </nav>
@@ -238,7 +297,7 @@ function SettingsView({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 @[640px]/settings-shell:px-6">
-          <fieldset disabled={pending} className="mx-auto min-w-0 max-w-2xl space-y-5">
+          <fieldset disabled={pending} className="mx-auto w-full min-w-0 max-w-2xl space-y-5">
             {feedback && <p role="alert">{feedback}</p>}
             {diagnostic?.corrupt ? (
               <SettingsDiagnosticBanner

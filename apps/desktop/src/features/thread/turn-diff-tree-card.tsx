@@ -137,6 +137,7 @@ function DiffTreeRows({ nodes, depth, expandedDirs, activePath, onToggleDir, onS
 }
 
 export interface TurnDiffTreeCardProps {
+  readonly duration?: string | null | undefined;
   readonly summary: RunDiffSummary;
   readonly defaultOpen?: boolean | undefined;
   readonly activePath?: string | undefined;
@@ -146,6 +147,7 @@ export interface TurnDiffTreeCardProps {
 
 export function TurnDiffTreeCard({
   summary,
+  duration,
   defaultOpen = true,
   activePath,
   onOpenDiff,
@@ -174,13 +176,14 @@ export function TurnDiffTreeCard({
     <Collapsible.Root open={open} onOpenChange={setOpen}>
       <section
         aria-label={t("diffCard")}
-        className="overflow-hidden rounded-lg border border-hairline bg-surface"
+        className="material-specular w-fit max-w-full overflow-hidden rounded-lg border border-hairline bg-surface"
       >
-        <header className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-primary">
               {t("diffCount", { count: summary.total.fileCount })}
             </span>
+            {duration && <span className="text-meta text-muted tabular-nums">{duration}</span>}
             <DiffCounts
               additions={summary.total.additions}
               deletions={summary.total.deletions}

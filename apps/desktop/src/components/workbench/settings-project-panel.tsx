@@ -1,17 +1,17 @@
-import { ModelPicker, useModelPreferences } from "./settings-model-picker";
+import { useModelPreferences } from "./model-preferences-context";
+import { ModelPicker } from "./settings-model-picker";
 import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
 import { Check, Copy, Pin } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FormField, ToggleField } from "@/components/ui/form-field";
-import { SettingsRow } from "@/components/ui/settings-primitives";
+import { SettingsRow, SettingsSelectRow } from "@/components/ui/settings-primitives";
 import { ProjectBadge } from "./project-badge";
 import { ProjectWorktreesSection } from "./project-worktrees-section";
 import type { WorkspaceProjectAsset } from "./settings-types";
 
-const selectClassName =
-  "h-8 w-full min-w-[200px] rounded-md border border-hairline bg-canvas px-2.5 text-xs text-primary focus:border-strong";
+const INHERIT_OVERRIDE_VALUE = "__inherit__";
 
 export function SelectedProjectPanel({
   globalEnv,
@@ -139,29 +139,26 @@ export function SelectedProjectPanel({
           },
         ].map((row) => {
           const key = asset.project.id + ":" + row.id;
+          const inheritedLabel = `${t("settings:inheritGlobal")} · ${
+            row.choices.find((c) => c[0] === row.base)?.[1] ??
+            t("settings:workspaceEnvProjectDecides")
+          }`;
           return (
-            <SettingsRow
+            <SettingsSelectRow
               key={key}
               title={row.title}
-              control={
-                <select
-                  aria-label={row.title}
-                  className={selectClassName}
-                  value={modes[key] ?? ""}
-                  onChange={(e) => mode(key, e.target.value)}
-                >
-                  <option value="">
-                    {t("settings:inheritGlobal")} ·{" "}
-                    {row.choices.find((c) => c[0] === row.base)?.[1] ??
-                      t("settings:workspaceEnvProjectDecides")}
-                  </option>
-                  {row.choices.map(([id, label]) => (
-                    <option key={id} value={id} disabled={row.id === "mode" && !provider?.supportedRuntimeModes?.some(mode => mode === id)}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              }
+              value={modes[key] || INHERIT_OVERRIDE_VALUE}
+              onValueChange={(next) => mode(key, next === INHERIT_OVERRIDE_VALUE ? "" : next)}
+              options={[
+                { value: INHERIT_OVERRIDE_VALUE, label: inheritedLabel },
+                ...row.choices.map(([id, label]) => ({
+                  value: id!,
+                  label: label!,
+                  disabled:
+                    row.id === "mode" &&
+                    !provider?.supportedRuntimeModes?.some((supported) => supported === id),
+                })),
+              ]}
             />
           );
         })}

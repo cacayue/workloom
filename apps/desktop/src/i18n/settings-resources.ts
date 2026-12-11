@@ -182,7 +182,7 @@ export const settingsResources = {
     "sectionSystem": "System & Storage",
     "generalAppearanceGroup": "Appearance & Language",
     "generalLanguageDesc": "Choose the interface language or follow your system preference.",
-    "generalThemeDesc": "Switch between Orca Dark and T3 Light workbench themes.",
+    "generalThemeDesc": "Switch between Loom Obsidian and Loom Vellum workbench themes.",
     "generalConversationGroup": "Conversation & Execution",
     "generalFollowUpTitle": "Follow-up while running",
     "generalFollowUpDesc": "Default action when sending a new message while a run is active.",

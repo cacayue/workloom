@@ -5,11 +5,11 @@
 
 ## 一个 Thread，两种布局
 
-目标交互以[可执行设计规范](../../ui-design/DESIGN.md)和[Storybook 离线评审包](../../ui-design/README.md)对照。`Design-Only` 保留目标画面，生产能力以真实路由为准。历史接受记录保留在 [#25](https://github.com/cacayue/workloom/issues/25)，不自动批准新 Revision。
+视觉体系（Loom Atelier：`Loom Obsidian` / `Loom Vellum` 双主题与品牌信号色 `--accent-signal`）、壳层尺寸与交互细节以[可执行设计规范](../../ui-design/DESIGN.md)为唯一真值，在[Storybook 离线评审包](../../ui-design/README.md)对照核验；本文仅界定工作台壳层、插件与工具呈现的系统边界，不重复抄写样式参数。`Design-Only` 保留目标画面，生产能力以真实路由为准。历史接受记录保留在 [#25](https://github.com/cacayue/workloom/issues/25)，不自动批准新 Revision。
 
-一个 view-thread 共享 ThreadStore、草稿与 Composer。「对话 | 画布」原地切换纯对话与上画布、下对话（58:42），不创建 Thread 或 Run。画布内容是 [10 UI 设计画布](10-ui-design-canvas.md)的 `design-studio` 经 `WorkloomThreadStudioAdapter` 回嵌（目标架构，见[设计编辑器边界](#设计编辑器边界)）。对话布局中 B/D/K/T/S 分别打开预览、Diff、知识、终端和子 Agent Surface。
+一个 view-thread 共享 ThreadStore、草稿与 Composer。`[ 对话 | 画布 ]` 原地切换纯对话与上画布、下对话（58:42），不创建 Thread 或 Run。画布内容是 [10 UI 设计画布](10-ui-design-canvas.md)的 `design-studio` 经 `WorkloomThreadStudioAdapter` 回嵌（目标架构，见[设计编辑器边界](#设计编辑器边界)）。对话布局中 B/D/K/T/S 分别打开预览、Diff、知识、终端和子 Agent Surface。
 
-全局壳层包含 44px 图标轨、224px 可折叠上下文面板及无模式前缀的多标签栏。底部终端抽屉（⌘J）与右侧 Surface（⌘\）分别控制可见性；两个终端入口连接同一 Worktree 下选定的 PTY，隐藏不停止进程。
+全局壳层由 `44px` 常驻图标轨、`228px` 可折叠上下文面板、`40px` 顶栏上下文面包屑（对话不设多标签，文档/Diff/预览等辅助对象的多标签归入右侧 Surface 或独立知识库空间）与右侧可拖拽 Surface 组成（几何参数、窄屏 `400×900` 全高遮罩抽屉与右侧 Diff 窄宽文件树折叠契约见 [DESIGN.md §4](../../ui-design/DESIGN.md#4-全局工作台骨架workbench-shell)）。工作台控件遵循零原生 `<select>`（统一 Base UI `Select` 与 `SegmentedControl`）、阻塞级审批/决策/验收证据卡分级及实拍硬伤清零基线（见 [DESIGN.md §6](../../ui-design/DESIGN.md#6-核心组件规范core-components) 与 [§6.4](../../ui-design/DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线)）。底部终端抽屉（`⌘J`）与右侧 Surface（`⌘\`）分别控制可见性；两个终端入口连接同一 Worktree 下选定的 PTY，隐藏不停止进程。
 
 ### Composer 只编辑对话输入
 
@@ -109,7 +109,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 | 终端 | PTY、进程、cwd、日志限额与控制租约 | 终端标签页；多人可读，单人输入 |
 | 浏览器 | browserSessionId、标签绑定、操作与接管 | 可见浏览器面板、动作时间线、截图 |
 | 文档 | Markdown 保存、冲突检测、Git 历史与派生索引 | react-markdown 预览 / 源码 / 变更 Diff；出链、反链与评论 |
-| 设计画布与批注 | 设计工作区、画板版本（Current / Previous）、`AnnotationBundle` 与 `design-handoff` 导出；不绑定源码候选，不写业务源码 | 上方画布三态与 `#1..#N` 编号批注；选区以 `@Node` 胶囊附加到下方对话草稿（见 [10 UI 设计画布](10-ui-design-canvas.md#画布交互模型)） |
+| 设计画布与批注 | 独立 `design-studio` 设计工作区（HTML/CSS 沙盒与 PNG 对比画板）、画板版本（Current / Previous）、`AnnotationBundle` 与 `design-handoff/<feature>/`（含 `html-to-layers`）导出；不绑定源码候选，不写业务源码 | 经 `WorkloomThreadStudioAdapter` 回嵌的上方画布（`画布态 / 审阅态 / 交互态`）与 `#1..#N` 编号批注；选区以 `@Node` 胶囊附加到下方对话草稿（见 [10 UI 设计画布](10-ui-design-canvas.md#画布交互模型)与 [DESIGN.md §5.3](../../ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)） |
 | 页面预览（开发侧） | 绑定代码候选、受控浏览器会话与截图证据 | 可见浏览器面板与截图；作为验收材料，不提供 DOM Inspector 或源码写回 |
 | 图表与 UML | 保存源码与导出物 | Mermaid/Stack 预览和源文件链接 |
 | 生成 HTML | 隔离来源、CSP、受控消息桥（校验绑定窗口、`sessionNonce` 与 Schema） | sandbox iframe；不给 Host 凭据（见 [10 安全与隔离护栏](10-ui-design-canvas.md#安全与隔离护栏)） |
@@ -134,7 +134,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 
 浏览器自由探索与带断言的正式测试分别标识。截图展示页面状态，录屏展示交互，trace 帮助回看过程；状态图表达预期转换，均不能单独证明断言通过。按场景保存必要材料，不为所有任务强制录制全程；工具细节见[证据参考](08-references.md#规则方法与检查工具)。
 
-人类可在视图中记录验收通过、退回及原因，形成关联候选、验收条件、EvidenceRef、实际主体与时间的验收决定，作为交付签字记录。缺失证据不能被签字伪装为已验证；候选变化后须标明原结论的适用范围。此记录不自动关闭 Issue、合并或发布，也不是所有普通对话的必填表单。入口见[待我处理 · 待我验收](05-project-management.md#待我决策与待我验收)。
+人类可在视图中记录验收通过、退回及原因，形成关联候选、验收条件、EvidenceRef、实际主体与时间的验收决定，作为交付签字记录。缺失证据不能被签字伪装为已验证；候选变化后须标明原结论的适用范围。此记录不自动关闭 Issue、合并或发布，也不是所有普通对话的必填表单。入口见[待我处理 · 待我验收](05-project-management.md#待我决策与待我验收)，审批、决策与验收证据卡的视觉分层与快捷键契约遵循 [DESIGN.md §6.3](../../ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)。
 
 验收卡自动折叠附带本任务的[业务规则变更 Diff](07-knowledge-memory.md#业务规则变更-diff-随任务验收)，与代码 Diff、测试证据一起复核；摘要显示受影响文件及采集缺项。正文保存后立即可读并触发索引刷新；卡片确认不决定业务效力。回滚复用 Git；无法安全隔离改动时保留 Diff 供人工处理。
 
@@ -200,7 +200,7 @@ Workloom 首个配置试点沿用实际脚手架目录与已有脚本，不把[�
 
 ## 文档编辑与索引面板
 
-文档入口独立于研发流程，可从项目、普通对话与代码引用直接打开。复用全局 224px 上下文面板，不另建侧栏：左侧为目录、搜索与主题筛选，中间为 Markdown 预览 / 源码 / 变更 Diff，右侧为出链、反链和关联任务；顶部显示来源工作区、未提交状态和 Git 历史入口。首版由 Agent 直接写 Markdown，人类通过 react-markdown 预览、轻量源码编辑器与变更 Diff 审查和随手微调；不提供 Tiptap 文档所见即所得视图或 Markdown 富文本往返。
+文档入口独立于研发流程，可从项目、普通对话与代码引用直接打开。复用全局 `228px` 上下文面板（见 [DESIGN.md §5.2](../../ui-design/DESIGN.md#52-领域知识库复用-228px-左侧上下文面板--严格三级-ddd-树)），不另建侧栏：左侧为目录、搜索与主题筛选，中间为 Markdown 预览 / 源码 / 变更 Diff，右侧为出链、反链和关联任务；顶部显示来源工作区、未提交状态和 Git 历史入口。首版由 Agent 直接写 Markdown，人类通过 react-markdown 预览、轻量源码编辑器与变更 Diff 审查和随手微调；不提供 Tiptap 文档所见即所得视图或 Markdown 富文本往返。
 
 源码/Diff 编辑器按[技术栈](01-technology-stack.md#前端技术栈)选择 CodeMirror 6 或 Monaco，仅承担语法高亮、差异审查和局部文本编辑，不接 LSP、IntelliSense、调试器或插件市场，不做第二个 IDE。预览默认不执行原始 HTML/脚本，链接与附件按来源权限访问；视图切换不重写正文，保存只提交实际文本修改并校验文件基线。
 
@@ -250,7 +250,7 @@ Workloom 首个配置试点沿用实际脚手架目录与已有脚本，不把[�
 - 右侧 CVA 属性条的 AST 静态属性直写、`AST · Updated <Component> props` 记录及其写租约；
 - 画布内 DesignLinter 自动重检、Lint 违规高亮与「Lint 0 才能转入研发」门禁。
 
-[DESIGN.md](../../ui-design/DESIGN.md) 中画布布局仍描述三源切换、属性条与 Lint 胶囊，属于 ADR 0022 之前的设计原件，待 UI 设计另行修订，不代表目标架构。
+[DESIGN.md §5.3](../../ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench) 的画布布局规范已对齐 ADR 0022（`design-studio` 经 `WorkloomThreadStudioAdapter` 回嵌、HTML/CSS 沙盒与 PNG 对比画板、`画布态 / 审阅态 / 交互态` 三态交互及 `design-handoff/<feature>/` + `html-to-layers` 交接），视觉与控件细节以该节为唯一真值。
 
 **边界**：不引入 Figma / OpenPencil 式 `.fig` / `.pen` 节点树，不自研拖拽布局引擎；画布不修改生产代码。
 

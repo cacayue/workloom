@@ -2,7 +2,7 @@ import {
   AnimatePresence,
   LazyMotion,
   MotionConfig,
-  domAnimation,
+  domMax,
   m,
   type Transition,
 } from "motion/react";
@@ -34,7 +34,7 @@ const HEIGHT_TRANSITION_FALLBACK_MS = 250;
 
 export function MotionProvider({ children }: { children: ReactNode }) {
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </LazyMotion>
   );
@@ -204,10 +204,11 @@ export function MotionMenuHighlight({
 }) {
   return (
     <m.span
+      initial={false}
       layoutId={layoutId}
       aria-hidden="true"
       transition={MOTION_SPRING}
-      className={cn("pointer-events-none absolute inset-0 rounded-md bg-hover", className)}
+      className={cn("motion-menu-highlight pointer-events-none absolute inset-0 rounded-md bg-hover", className)}
     />
   );
 }
