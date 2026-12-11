@@ -4,6 +4,8 @@ import { errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
 
 export function errorEnvelope(error: ORPCError<string, unknown>): ErrorEnvelope {
   const parsed = errorEnvelopeSchema.safeParse(error.data);
+  if (error.status === 503 && error.code === "SERVICE_UNAVAILABLE" && parsed.data?.error.code === "Provider:Unavailable")
+    return { error: { code: "Provider:Unavailable", message: "Provider 检测超时，请重试。" } };
   if (error.status >= 500) {
     return parsed.data?.error.code === "Runtime:ExecutionFailed"
       ? { error: { code: "Runtime:ExecutionFailed", message: "运行失败" } }

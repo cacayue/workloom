@@ -7,7 +7,7 @@ import { getView } from "./thread-store";
 import { settleDraft, useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
@@ -45,7 +45,6 @@ export function useConversationController({ model, actions }: {
     providersLoading: boolean;
   };
   actions: {
-    onSnapshot: (snapshot: ThreadSnapshotWithHistory) => void;
     onThreadChange: (thread: ThreadSummary) => void;
     onSettle: (id: string) => Promise<ThreadSummary | undefined>;
     onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
@@ -55,11 +54,11 @@ export function useConversationController({ model, actions }: {
   };
 }) {
   const { lifecycleTarget, threadId: id, draftId, initialThread, active, settling, projectList, providers, providersLoading } = model;
-  const { onSnapshot, onThreadChange, onSettle, onUnsettle, onPromoted, onForked, renderReconnectError } = actions;
+  const { onThreadChange, onSettle, onUnsettle, onPromoted, onForked, renderReconnectError } = actions;
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
-  const { snapshot, error, refresh, live, notices } = useThreadStream(id, active, onSnapshot);
+  const { snapshot, error, refresh, live, notices } = useThreadStream(id, active);
   const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);

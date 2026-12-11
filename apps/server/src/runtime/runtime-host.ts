@@ -64,12 +64,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (result === "queued") Queue.offerUnsafe(wake, undefined);
       if (result === "limited") yield* Effect.logWarning("Restart continuation limit reached", { threadId: source.threadId, runId: source.runId });
     }
+    const pendingListeners = new Set<(id: ThreadId) => void>();
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     let accepting = true;
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
       executor => Effect.orDie(executor.closeAll),
     );
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
@@ -310,6 +311,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
+      },
+      pendingRequestCount: (id: ThreadId) => executor.listPendingRequests(id).length,
+      subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
+        pendingListeners.add(listener);
+        return () => { pendingListeners.delete(listener); };
       },
       threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       async launchThread(command: Parameters<typeof launch>[0]) {

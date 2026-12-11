@@ -47,7 +47,7 @@ export function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHist
   return next;
 }
 
-export function useThreadStream(id: string | undefined, active: boolean, onSnapshot: (snapshot: ThreadSnapshotWithHistory) => void) {
+export function useThreadStream(id: string | undefined, active: boolean) {
   const view = useThreadView(id);
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
@@ -64,7 +64,6 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
         const next = settleDraft(input, snapshot, terminalRunId);
         if (next !== input) updateThreadInput(id!, () => next);
       }
-      onSnapshot(snapshot);
     }
     async function read(force = false) {
       clearTimeout(session.timer);
@@ -161,6 +160,6 @@ export function useThreadStream(id: string | undefined, active: boolean, onSnaps
     if (!cached || cached.seeded || cached.settling) void read();
     else { putView(cached); accept(cached.snapshot); connect(); }
     return () => { refreshRef.current = () => {}; controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
-  }, [id, active, onSnapshot]);
+  }, [id, active]);
   return { snapshot: view?.snapshot, live: view?.live ?? null, notices: view?.notices ?? [], error, refresh: useCallback((force = false) => refreshRef.current(id, force), [id]) };
 }

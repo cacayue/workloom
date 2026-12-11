@@ -1,5 +1,5 @@
 import type { AcquireClient } from "./client-lease.ts";
-import { runLayeredProbe, type ProbeStageError } from "@workloom/provider-core";
+import { resolveProbeBudgetMs, runLayeredProbe, type ProbeStageError } from "@workloom/provider-core";
 import {
   type ProviderDriverKind,
   type ProviderInstanceId,
@@ -239,7 +239,7 @@ export function makeDefaultCodexStatusProbe(
 ): (input: CodexStatusProbeInput) => Effect.Effect<CodexStatusProbeResult> {
     return ({ settings, env, host }) => Effect.suspend(() => {
         let initialized: { version: string | null } | undefined;
-        const budget = Number(process.env.WORKLOOM_PROBE_TIMEOUT_MS);
+        const budget = resolveProbeBudgetMs(process.env.WORKLOOM_PROBE_TIMEOUT_MS);
         return runLayeredProbe(stage => Effect.scoped(Effect.gen(function* () {
             const { client, initialize } = yield* stage("connect", acquire(host.paths.cwd));
             const version = parseCodexVersion(initialize.userAgent);
@@ -259,7 +259,7 @@ export function makeDefaultCodexStatusProbe(
             if (initialized) return Effect.succeed({ installed: true, version: initialized.version, auth: { status: "unknown" }, status: "error", diagnostic: error, message: error.message } satisfies CodexStatusProbeResult);
             const launch = buildCodexClientOptions(settings, env, host.paths.cwd);
             return stage("version", probeCodexVersion(spawner, launch.binaryPath, launch.env, error.message)).pipe(Effect.map(result => ({ ...result, diagnostic: error })));
-        })), Number.isFinite(budget) && budget > 0 ? budget : undefined).pipe(
+        })), budget).pipe(
             Effect.catch(error => Effect.succeed({ installed: !!initialized, version: initialized?.version ?? null, status: "error", auth: { status: "unknown" }, diagnostic: error, message: error.message } satisfies CodexStatusProbeResult)),
         );
     });

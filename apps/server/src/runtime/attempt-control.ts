@@ -157,6 +157,7 @@ export async function respondToPendingRequest(state: ExecutorState, threadId: Th
       if (active.requests.get(requestId) !== request) return;
       projectItem(state, active, "request", requestId, state.now(), true);
       active.requests.delete(requestId);
+      state.options.onPendingRequestsChanged?.(active.threadId);
       syncAwaitingRequest(state, active);
       state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
     };

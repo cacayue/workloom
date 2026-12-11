@@ -20,10 +20,17 @@ import { serveAttachment } from "./attachments.ts";
 import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 
+/** Maximum replay gap and query size for a reconnecting stream. */
+const MAX_REPLAY_EVENTS = 500;
+/** Node pending write buffer high-water mark, not a per-frame limit. */
+const SSE_MAX_BUFFERED_BYTES = 1024 * 1024;
 const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
 export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
   const host = yield* RuntimeHost;
+  const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
+  yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
+  const enrich = (thread: ThreadSummary) => ({ ...thread, pendingRequestCount: host.pendingRequestCount(thread.id) });
   const registry = yield* ProviderRegistry;
   const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
@@ -65,7 +72,7 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
               const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
                 if (res.destroyed) return;
-                if (res.writableLength > 1024 * 1024) { res.destroy(); return; }
+                if (res.writableLength > SSE_MAX_BUFFERED_BYTES) { res.destroy(); return; }
                 try { res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
                 catch { res.destroy(); }
               };
@@ -77,9 +84,9 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
                 const unbind = () => { sinks.delete(send); if (!sinks.size) bus.listeners.delete(id); };
                 const highWater = cursorForThread!;
                 const gap = highWater - cursor;
-                if (gap < 0 || gap > 500) send({ type: "sync.resync_required", reason: gap < 0 ? "cursor_ahead" : "replay_limit_exceeded" });
+                if (gap < 0 || gap > MAX_REPLAY_EVENTS) send({ type: "sync.resync_required", reason: gap < 0 ? "cursor_ahead" : "replay_limit_exceeded" });
                 else {
-                  const page = reads.changes({ threadId: id, afterSeq: cursor, limit: 500 });
+                  const page = reads.changes({ threadId: id, afterSeq: cursor, limit: MAX_REPLAY_EVENTS });
                   const frames = page.resyncRequired ? null : bus.frames(page.events);
                   const unavailable = frames?.find(frame => frame.type === "sync.resync_required");
                   if (!frames || unavailable) send(unavailable ?? { type: "sync.resync_required", reason: "replay_limit_exceeded" });
@@ -88,9 +95,9 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
                 const off = host.subscribeLiveStream(id, send);
                 unsubscribe = () => { unbind(); off(); };
               } else {
-                const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread });
+                const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }) });
+                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }).map(enrich) });
                 unsubscribe = () => bus.index.delete(upsert);
               }
               if (res.destroyed) { unsubscribe(); return; }

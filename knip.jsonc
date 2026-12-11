@@ -1,3 +1,5 @@
+// Issue #288 / Slice W2.2: 计划要求公开单实例预算供运行时验收，当前源码调用集中在注册表内。
+// allow-export apps/server/src/providers/provider-registry.ts instanceProbeTimeoutMs
 {
   "ignore": [
     ".agents/**",

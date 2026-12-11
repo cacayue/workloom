@@ -118,7 +118,10 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     for (const e of active.timeline.values()) if (!e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
     if (active.checkpointRoot) yield* Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after"));
-    active.requests.clear();
+    if (active.requests.size) {
+      active.requests.clear();
+      state.options.onPendingRequestsChanged?.(active.threadId);
+    }
     active.awaitingRequest = false;
     yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact }));
     active.status = "terminal";

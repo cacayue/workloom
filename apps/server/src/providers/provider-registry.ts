@@ -3,13 +3,26 @@ import {
   type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
-import { ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
+import { resolveProbeBudgetMs, ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
 import { isDeepStrictEqual } from "node:util";
-import { Context, Effect, Fiber, Layer, Scope, Exit, Semaphore } from "effect";
+import { Context, Deferred, Effect, Fiber, Layer, Scope, Exit, Semaphore } from "effect";
 import { RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import type { ProviderDriverRegistry } from "./driver-registry.ts";
 
-const PROBE_TIMEOUT = "30 seconds";
+export const instanceProbeTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT_MS) => resolveProbeBudgetMs(raw) + 5_000;
+export const providersRouteTimeoutMs = (raw = process.env.WORKLOOM_PROBE_TIMEOUT_MS) => instanceProbeTimeoutMs(raw) + 5_000;
+
+function refreshInstance(instance: ProviderInstance, owner: Scope.Scope) {
+  return Effect.gen(function* () {
+    const done = yield* Deferred.make<Effect.Success<typeof instance.snapshot.refresh>, Effect.Error<typeof instance.snapshot.refresh>>();
+    const worker = yield* instance.snapshot.refresh.pipe(Effect.onExit(exit => Deferred.done(done, exit)), Effect.forkIn(owner));
+    const deadline = Effect.sleep(instanceProbeTimeoutMs()).pipe(Effect.flatMap(() => instance.snapshot.getSnapshot),
+      Effect.map(prev => ({ ...prev, status: "error" as const, checkedAt: new Date().toISOString(), message: "Provider status probe timed out.",
+        probeDiagnostic: { stage: "probe", exitCode: null, stderrExcerpt: null, cause: "deadline exceeded" } })));
+    return yield* Deferred.await(done).pipe(Effect.raceFirst(deadline),
+      Effect.ensuring(Effect.forkDetach(Fiber.interrupt(worker))));
+  });
+}
 
 type Options = {
   readonly providerDrivers: ProviderDriverRegistry;
@@ -40,7 +53,7 @@ function createEntry(providerDrivers: ProviderDriverRegistry, instanceId: Provid
   });
 }
 
-function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
+function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDrivers = [], defaultModelSelection, settings }: Options, entries: readonly Effect.Success<ReturnType<typeof createEntry>>[]) {
     const instances = entries.map(entry => entry.instance);
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
@@ -58,7 +71,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
 
     return {
       listSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" }),
-      refreshAll: Effect.forEach(instances, i => i.snapshot.refresh, { concurrency: "unbounded" }).pipe(Effect.timeout(PROBE_TIMEOUT)),
+      refreshAll: Effect.forEach(instances, i => refreshInstance(i, owner), { concurrency: "unbounded" }),
       resolveAdapter(id: ProviderInstanceId) {
         const instance = findEnabled(id);
         return instance ? Effect.succeed(instance.adapter) : Effect.fail(new RunExecutorError({
@@ -90,7 +103,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
           instance = configured ?? preferredDefaultDrivers.map(kind => instances.find(i => i.enabled && i.driverKind === kind)).find(i => i !== undefined)
             ?? instances.find(i => i.enabled);
           if (!instance) throw unavailable();
-          selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout(PROBE_TIMEOUT), Effect.mapError(unavailable)));
+          selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout(instanceProbeTimeoutMs()), Effect.mapError(unavailable)));
         }
         const { supportedRuntimeModes, supportedInteractionModes } = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         if (!(supportedInteractionModes ?? ["default"]).includes(interactionMode ?? "default")) throw new RuntimeError("Runtime:PolicyNotAllowed");
@@ -102,7 +115,7 @@ function registryView({ cwd: defaultCwd, preferredDefaultDrivers = [], defaultMo
         if (!instance) return null;
         const historyPolicy = { cwd: cwd ?? defaultCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
-          const selection = yield* selectionFor(instance).pipe(Effect.timeout(PROBE_TIMEOUT));
+          const selection = yield* selectionFor(instance).pipe(Effect.timeout(instanceProbeTimeoutMs()));
           return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(
             Effect.flatMap(session => session.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })),
             Effect.timeout("15 seconds"),
@@ -123,7 +136,7 @@ function liveRegistry(options: Options) {
     type Entry = Effect.Success<ReturnType<typeof createEntry>> & { config: ProviderInstanceConfig; scope: Scope.Closeable };
     let active = new Map<ProviderInstanceId, Entry>();
     let previous: Options["instanceEntries"] | undefined;
-    let view = registryView(options, []);
+    let view = registryView(owner, options, []);
     const lock = Semaphore.makeUnsafe(1);
     const current = lock.withPermit(Effect.gen(function* () {
       const entries = currentEntries();
@@ -143,7 +156,7 @@ function liveRegistry(options: Options) {
       }).pipe(Effect.onExit(exit => Exit.isFailure(exit)
         ? Effect.forEach(staged, scope => Scope.close(scope, exit), { discard: true }) : Effect.void));
       const retired = [...active].filter(([id, entry]) => entry !== next.get(id));
-      active = next; previous = entries; view = registryView(options, [...next.values()]);
+      active = next; previous = entries; view = registryView(owner, options, [...next.values()]);
       yield* Effect.forEach(retired, ([, entry]) => Scope.close(entry.scope, Exit.void), { discard: true });
       return view;
     }));

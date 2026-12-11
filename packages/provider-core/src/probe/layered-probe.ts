@@ -14,7 +14,13 @@ export class ProbeStageError extends Error {
 
 type Stage = <A, E, R>(name: string, effect: Effect.Effect<A, E, R>, discovery?: boolean) => Effect.Effect<A, ProbeStageError, R>;
 
-export function runLayeredProbe<A, E, R>(run: (stage: Stage) => Effect.Effect<A, E, R>, budgetMs = 20_000) {
+export const DEFAULT_PROBE_BUDGET_MS = 20_000;
+export function resolveProbeBudgetMs(raw: string | undefined) {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_PROBE_BUDGET_MS;
+}
+
+export function runLayeredProbe<A, E, R>(run: (stage: Stage) => Effect.Effect<A, E, R>, budgetMs = DEFAULT_PROBE_BUDGET_MS) {
   return Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + budgetMs;
     const stage: Stage = (name, effect, discovery) => Effect.gen(function* () {

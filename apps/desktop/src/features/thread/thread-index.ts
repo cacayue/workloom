@@ -1,7 +1,7 @@
 import { decodeSseFrame } from "@/api/decode-sse-frame";
-import { useQueries, useQueryClient, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_INDEX_STREAM_PATH, threadIndexStreamEventSchema, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { reconcilePromotedDrafts, useDraftStore } from "./draft-store";
 import { usableSlot } from "./composer-options";
@@ -9,20 +9,6 @@ import { apiQuery } from "@/api/orpc-client";
 import { projectsQuery, slotsQuery, threads } from "./api";
 
 type Lifecycle = "settle" | "unsettle" | "archive" | "restore";
-const factsKey = (row: ThreadSummary) => ["sidebar-thread", row.id, row.updatedAt, row.activeRun?.runId ?? null, row.activeRun?.status ?? null] as const;
-
-function sidebarFacts({ thread, runs, pendingRequests }: ThreadSnapshotWithHistory) {
-  const latest = runs.at(-1);
-  const context = runs.findLast(({ firstContext: c }) => c && c.projectId === thread.projectId && c.worktreeId === thread.worktreeId)?.firstContext;
-  return {
-    attention: pendingRequests.length > 0,
-    completedAt: latest?.status === "succeeded" || latest?.status === "failed" ? latest.finishedAt : null,
-    failure: latest?.status === "failed" ? latest.error : null,
-    model: runs.findLast(run => run.firstContext)?.firstContext?.selection.model ?? null,
-    branch: context?.checkout?.branch ?? null, path: context?.checkout?.root ?? context?.policy.cwd ?? null,
-  };
-}
-
 function mergeThreads(rows: readonly ThreadSummary[]) {
   const sorted = [...rows].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.id.localeCompare(a.id));
   const unique = new Map<string, ThreadSummary>();
@@ -34,14 +20,26 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const { t } = useTranslation("workbench");
   const [listedThreads, setThreads] = useState<readonly ThreadSummary[]>();
   const [error, setError] = useState<Error | null>(null);
-  const client = useQueryClient();
   const pendingLifecycle = useRef(new Set<string>());
   const [settlingIds, setSettlingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lifecycleError, setLifecycleError] = useState<{ action: Lifecycle; error: unknown } | null>(null);
   const projectList = useQuery(projectsQuery());
   const projects = projectList.data ?? [];
-  const recordThread = useCallback((thread: ThreadSummary) => {
-    setThreads(rows => mergeThreads([thread, ...(rows ?? []).filter(row => row.id !== thread.id)]));
+  const applyIndexEvent = useCallback((event: ThreadIndexStreamEvent) => {
+    if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
+    else if (event.type === "thread.upserted") setThreads(rows =>
+      mergeThreads([event.thread, ...(rows ?? []).filter(row => row.id !== event.thread.id)]));
+  }, []);
+  const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
+    setThreads(rows => rows && mergeThreads(rows.map(row => {
+      if (row.id !== thread.id) return row;
+      if (kind === "binding") return { ...row, ...(thread.projectId === null ? { projectId: null, worktreeId: null }
+        : { projectId: thread.projectId, worktreeId: thread.worktreeId }), updatedAt: thread.updatedAt };
+      return { ...row, title: thread.title, settledAt: thread.settledAt, ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }), updatedAt: thread.updatedAt };
+    })));
+  }, []);
+  const seedThreadIfAbsent = useCallback((thread: ThreadSummary) => {
+    setThreads(rows => rows?.some(row => row.id === thread.id) ? rows : mergeThreads([thread, ...(rows ?? [])]));
   }, []);
 
   useEffect(() => {
@@ -62,8 +60,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
         if (stream !== source) return;
         try {
           const event = decodeSseFrame(threadIndexStreamEventSchema, frame.data);
-          if (event.type === "threads.snapshot") { setThreads(mergeThreads(event.threads)); setError(null); }
-          else if (event.type === "thread.upserted") recordThread(event.thread);
+          applyIndexEvent(event);
         } catch (cause) { reconnect(cause instanceof Error ? cause : new Error(String(cause))); }
       };
       for (const schema of threadIndexStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
@@ -75,12 +72,12 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
       if (current) { current.onerror = null; current.close(); }
       clearTimeout(timer);
     };
-  }, [recordThread]);
+  }, [applyIndexEvent]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
-    recordThread(thread);
+    seedThreadIfAbsent(thread);
     onPromoted(draftId, thread);
-  }, [onPromoted, recordThread]);
+  }, [onPromoted, seedThreadIfAbsent]);
 
   const drafts = useDraftStore(state => state.drafts);
   const reclaimKeys = listedThreads
@@ -110,7 +107,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     setLifecycleError(null);
     try {
       const updated = await threads[action](id);
-      recordThread(updated);
+      mergeCommandThread(updated, "lifecycle");
       return updated;
     } catch (error) {
       setLifecycleError({ action, error });
@@ -120,18 +117,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }
   }
 
-  const recordSnapshot = useCallback((snapshot: ThreadSnapshotWithHistory) => {
-    client.setQueryData(factsKey(snapshot.thread), sidebarFacts(snapshot));
-  }, [client]);
-
   const rows = (listedThreads ?? []).filter(row => !row.archivedAt);
-  const facts = useQueries({ queries: rows.map(row => ({
-    queryKey: factsKey(row),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => sidebarFacts(await threads.sidebarSnapshot(row.id, signal)),
-    staleTime: Infinity,
-    // Pending requests change independently of the index watermark.
-    refetchInterval: row.activeRun ? 3000 : false as const,
-  })) });
   const projectsById = new Map(projects.map(project => [project.id, project]));
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
   const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
@@ -139,16 +125,16 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const mainIds = [...new Set(rows.flatMap(row => row.projectId && !row.worktreeId ? [row.projectId] : []))];
   const mainReads = useQueries({ queries: mainIds.map(projectId => apiQuery.projects.gitOverview.queryOptions({ input: { params: { projectId } } })) });
   const mainByProject = new Map(mainIds.map((id, i) => [id, mainReads[i]?.data]));
-  const contexts = Object.fromEntries(rows.map((row, i) => {
-    const meta = facts[i]?.data;
+  const contexts = Object.fromEntries(rows.map(row => {
+    const meta = row.sidebarMeta;
     const project = row.projectId ? projectsById.get(row.projectId) : undefined;
     const slots = row.projectId ? byProject.get(row.projectId) : undefined;
     const slot = slots?.find(slot => slot.id === row.worktreeId);
     return [row.id, {
-      ...meta, branch: row.worktreeId ? (slot?.git ? slot.git.branch : meta?.branch ?? null)
+      ...meta, attention: (row.pendingRequestCount ?? 0) > 0, branch: row.worktreeId ? (slot?.git ? slot.git.branch : meta?.branch ?? null)
         : (project && mainByProject.get(project.id) ? mainByProject.get(project.id)!.branch : meta?.branch ?? null),
       path: row.worktreeId ? slot?.checkoutPath ?? meta?.path ?? null : project?.workspaceRoot ?? meta?.path ?? null,
-      warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : facts[i]?.error?.message),
+      warning: meta?.failure?.message || (row.worktreeId && slots && (!slot || project && !usableSlot(slot, project)) ? t("slotStale") : undefined),
       projectName: project?.name ?? t(row.projectId ? "projectMissing" : "noProject"),
     }] as const;
   }));
@@ -158,8 +144,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     contexts,
     projectList, projectsById,
     recordPromotion,
-    recordSnapshot,
-    recordThread,
+    seedThreadIfAbsent, mergeCommandThread,
     archive: (id: string) => changeLifecycle(id, "archive"),
     restore: (id: string) => changeLifecycle(id, "restore"),
     settle: (id: string) => changeLifecycle(id, "settle"),

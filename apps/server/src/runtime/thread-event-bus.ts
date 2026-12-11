@@ -27,11 +27,14 @@ export class ThreadEventBus {
           for (const send of sinks) send(frame);
         }
       }
-      if (this.index.size) for (const id of changed) {
-        const summary = source.summary(id);
-        if (summary) for (const send of this.index) send(summary);
-      }
+      for (const id of changed) this.publishSummary(id);
     });
+  }
+
+  publishSummary(id: string) {
+    if (!this.index.size) return;
+    const summary = this.source.summary(id);
+    if (summary) for (const send of this.index) send(summary);
   }
 
   frames(entries: readonly ThreadChangeEntry[]): ThreadStreamEvent[] {

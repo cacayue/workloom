@@ -30,6 +30,7 @@ interface Options {
 interface WorkbenchFixture {
   readonly requests: readonly { method: string; path: string; status: number | null; payload: unknown }[];
   setAppearance(theme: "dark" | "light", localePreference: "zh-Hans" | "en"): void;
+  reconnectIndex(): void;
   failNext(path: string, kind: Fault): void;
   pushEvent(threadId: string, event: ThreadStreamEvent | ThreadIndexStreamEvent): void;
 }
@@ -88,6 +89,28 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
     { ...row, id: "worker", title: "排查重复记账", createdAt: "2026-11-29T08:00:00Z", updatedAt: "2026-11-29T08:00:00Z", activeRun: busy },
     { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
+  function indexRow(thread: ThreadSummary, activeRun = thread.activeRun, isFailed = false): ThreadSummary {
+    const snapshot = workspace?.snapshots?.[thread.id];
+    const runs = snapshot?.runs ?? [];
+    const latest = runs.at(-1);
+    const primary = thread.id === row.id;
+    const fallback = !workspace && (activeRun || primary && (options.history || options.restartContinuation))
+      ? context(activeRun || options.restartContinuation ? "gpt-5.4" : "gpt-5.3") : null;
+    const location = runs.findLast(run => run.firstContext && run.firstContext.projectId === thread.projectId &&
+      run.firstContext.worktreeId === thread.worktreeId)?.firstContext ?? (fallback?.projectId === thread.projectId && fallback.worktreeId === thread.worktreeId ? fallback : null);
+    return { ...thread, activeRun, pendingRequestCount: snapshot?.pendingRequests.length ?? (thread.id === activeId ? pending.length : 0),
+      sidebarMeta: { completedAt: isFailed ? at : latest?.status === "succeeded" || latest?.status === "failed" ? latest.finishedAt : null,
+        failure: isFailed ? { code: "Provider:Unavailable", message: storyRunError } : latest?.status === "failed" ? latest.error : null,
+        model: runs.findLast(run => run.firstContext)?.firstContext?.selection.model ?? fallback?.selection.model ?? null,
+        branch: location?.checkout?.branch ?? null, path: location?.checkout?.root ?? location?.policy.cwd ?? null } };
+  }
+  rows.forEach((thread, i) => { rows[i] = indexRow(thread, queuedRun && thread.id === row.id ? { ...busy, status: "queued" } : thread.activeRun, failed && thread.id === row.id); });
+  function upsert(thread: ThreadSummary) {
+    const index = rows.findIndex(item => item.id === thread.id);
+    if (index < 0) rows.unshift(thread);
+    else rows[index] = thread;
+    sources.get("threads")?.send({ type: "thread.upserted", thread });
+  }
   function live(threadId: string): ThreadLiveSnapshot {
     return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: liveStartedAt, phase: pending.length ? "waiting_request" : "responding",
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
@@ -102,6 +125,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   class FixtureSource extends EventTarget {
     readonly threadId: string;
     closed = false;
+    onerror: (() => void) | null = null;
     readonly url: string;
     constructor(url: string) {
       super(); this.url = url;
@@ -135,13 +159,16 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       defaults = { ...defaults, workbench: { ...defaults.workbench, theme, localePreference } };
       settings = { ...settings, workbench: { ...settings.workbench, theme, localePreference } };
     },
+    reconnectIndex() { sources.get("threads")?.onerror?.(); },
     get requests() { return structuredClone(requests); },
     failNext(path, kind) { faults.set(path, kind); },
     pushEvent(threadId, event) {
       const source = sources.get(threadId);
       if (!source) throw new Error(`${scene} GET /api/threads/${threadId}/stream: no subscription`);
-      if (queuedRun && event.type === "live.terminal") { queuedRun = false; failed = true; throughSeq++; }
-      source.send(event);
+      if (queuedRun && event.type === "live.terminal") { queuedRun = false; failed = true; activeId = undefined; pending = []; throughSeq++;
+        upsert(indexRow(rows.find(item => item.id === threadId)!, null, true)); }
+      if (event.type === "thread.upserted") upsert(event.thread);
+      else source.send(event);
     },
   };
   Object.defineProperty(window, "EventSource", { configurable: true, writable: true, value: FixtureSource });
@@ -205,7 +232,9 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const match = pending.find(item => item.attemptId === body.attemptId && item.id === decodeURIComponent(id!));
       if (decodeURIComponent(thread!) !== activeId || !match) return json(errorEnvelopeSchema,
         { error: { code: "Runtime:RequestExpired", message: "Request expired" } }, 409);
-      pending = pending.filter(item => item !== match); sources.get(row.id)?.publish();
+      pending = pending.filter(item => item !== match);
+      upsert(indexRow(rows.find(item => item.id === activeId)!));
+      sources.get(row.id)?.publish();
       return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
     }
     const threadId = decodeURIComponent(path.split("/")[3] ?? "");
@@ -219,8 +248,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       (method === "POST" && (action === "settle" || action === "unsettle" || action === "archive" || action === "restore")))) {
       const updated = { ...target, ...(action === "title" ? { title: body.title } : action === "archive" || action === "restore"
         ? { archivedAt: action === "archive" ? at : null } : { settledAt: action === "settle" ? at : null }) };
-      rows[targetIndex] = updated;
-      sources.get("threads")?.send({ type: "thread.upserted", thread: updated });
+      upsert(updated);
       return json(threadsContract[action === "title" ? "rename" : action]["~orpc"].outputSchema, updated);
     }
     const threadInputs = inputs.filter(item => item.threadId === threadId);
@@ -246,6 +274,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         { kind: "blocked", reason: activeId === threadId ? "busy" : "no_interrupted_run" });
       if (head) { head.status = "dispatched"; publishInput(head); }
       activeId = threadId; failed = false;
+      upsert(indexRow(target!, busy));
       const seq = (cursors.get(threadId) ?? 2) + 1;
       cursors.set(threadId, seq);
       sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "runUpdated",
@@ -276,8 +305,6 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: outcome === "queuedInput" ? null : "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         throughSeq++;
-        if (launch && !rows.some(r => r.id === threadId)) rows.unshift(thread);
-        sources.get("threads")?.send({ type: "thread.upserted", thread: { ...thread, activeRun: outcome === "failedRun" ? null : busy } });
         if (outcome !== "queuedInput") {
           failed = outcome === "failedRun"; activeId = failed ? undefined : threadId;
           const seq = (cursors.get(threadId) ?? 2) + 1;
@@ -289,6 +316,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
           sources.get(threadId)?.send({ type: "live.snapshot", snapshot: failed ? null : live(threadId) });
         }
       }
+      if (fault !== "wrongReceipt") upsert(indexRow(thread, outcome === "failedRun" ? null : busy, outcome === "failedRun"));
       return json(schema, { kind: "accepted", ...(launch && { thread }), receipt });
     }
     const thread = rows.find(item => path === "/api/threads/" + item.id);

@@ -87,21 +87,24 @@ function refreshedAuth(auth: ServerProviderAuth, previous: ServerProviderAuth) {
 export function makeManagedProviderSnapshot(initial: ServerProvider, background: Effect.Effect<boolean>, probe: Effect.Effect<ServerProvider>): Effect.Effect<ManagedServerProvider, never, Scope.Scope> {
     return Effect.gen(function* () {
         const snapshotRef = yield* SubscriptionRef.make(initial);
-        const generation = yield* Ref.make(0);
+        // A refresh must observe a probe started after the call; interrupted probes never publish a generation.
+        let started = 0;
+        let generation = 0;
         const pending = yield* Ref.make(initial.enabled);
         const lock = Semaphore.makeUnsafe(1);
         const closed = yield* Deferred.make<void>();
         yield* Effect.addFinalizer(() => Deferred.succeed(closed, undefined));
         const refresh = Effect.gen(function* () {
-            const target = (yield* Ref.get(generation)) + 1;
+            const target = started + 1;
             return yield* lock.withPermit(Effect.gen(function* () {
-                if (!initial.enabled || (yield* Ref.get(generation)) >= target) return yield* SubscriptionRef.get(snapshotRef);
-                yield* Ref.update(generation, n => n + 1);
+                if (!initial.enabled || generation >= target) return yield* SubscriptionRef.get(snapshotRef);
+                const ticket = ++started;
                 const next = yield* probe;
                 const result = yield* SubscriptionRef.updateAndGet(snapshotRef, current => ({
                     ...next, auth: refreshedAuth(next.auth, current.auth),
                     ...(current.usageLimits && { usageLimits: current.usageLimits }),
                 }));
+                generation = ticket;
                 yield* Ref.set(pending, false);
                 return result;
             }));

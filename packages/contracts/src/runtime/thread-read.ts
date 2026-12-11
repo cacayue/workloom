@@ -24,6 +24,11 @@ const activeRunSummarySchema = z.object({
 
 const summaryFields = {
   activeRun: activeRunSummarySchema.nullable(),
+  pendingRequestCount: sequence.exactOptional(),
+  sidebarMeta: z.object({
+    completedAt: timestamp.nullable(), failure: errorInfoSchema.nullable(),
+    model: z.string().nullable(), branch: z.string().nullable(), path: z.string().nullable(),
+  }).exactOptional(),
   latestProvider: z.string().nullable(),
 };
 export const threadSummarySchema = z.union([
