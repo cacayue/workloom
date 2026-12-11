@@ -5,14 +5,20 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SettingsRow, SettingsSection, SettingsSwitchRow } from "@/components/ui/settings-primitives";
+import {
+  SettingsRow,
+  SettingsSection,
+  SettingsSelectRow,
+  SettingsSwitchRow,
+} from "@/components/ui/settings-primitives";
 import { cn } from "@/lib/cn";
 import { ProjectBadge } from "./project-badge";
 import type { WorkspacePolicyState, WorkspaceProjectAsset } from "./settings-types";
 
-import {SelectedProjectPanel} from "./settings-project-panel";
-const selectClassName =
-  "h-8 w-full min-w-[200px] rounded-md border border-hairline bg-canvas px-2.5 text-xs text-primary focus:border-strong";
+import { SelectedProjectPanel } from "./settings-project-panel";
+
+const DEFAULT_ENV_PROJECT_DECIDES = "__project_decides__" as const;
+type WorkspaceEnvOptionValue = ThreadEnvMode | typeof DEFAULT_ENV_PROJECT_DECIDES;
 
 export interface SettingsWorkspaceSectionProps {
   readonly globalMode: string;
@@ -76,33 +82,27 @@ export function SettingsWorkspaceSection({
   return (
     <div className="space-y-6">
       <SettingsSection id="settings-workspace-policy" title={t("workspacePolicyGroup")}>
-        <SettingsRow
+        <SettingsSelectRow<WorkspaceEnvOptionValue>
           id="settings-row-default-env-mode"
+          controlId="settings-default-env-mode"
           title={t("workspaceDefaultEnvTitle")}
-          titleFor="settings-default-env-mode"
           description={t("workspaceDefaultEnvDesc")}
+          value={policy.defaultThreadEnvMode ?? DEFAULT_ENV_PROJECT_DECIDES}
+          onValueChange={(next) => {
+            onChangePolicy(
+              "defaultThreadEnvMode",
+              next === DEFAULT_ENV_PROJECT_DECIDES ? null : next,
+            );
+          }}
+          options={[
+            { value: DEFAULT_ENV_PROJECT_DECIDES, label: t("workspaceEnvProjectDecides") },
+            { value: "local", label: t("workspaceEnvLocal") },
+            { value: "worktree", label: t("workspaceEnvWorktree") },
+          ]}
           isModified={policy.defaultThreadEnvMode !== null}
           resetLabel={t("resetRow")}
           onReset={() => onResetPolicyField("defaultThreadEnvMode")}
           envLocked={policy.envLocks?.defaultThreadEnvMode}
-          control={
-            <select
-              id="settings-default-env-mode"
-              className={selectClassName}
-              value={policy.defaultThreadEnvMode ?? ""}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                onChangePolicy(
-                  "defaultThreadEnvMode",
-                  value === "" ? null : (value as ThreadEnvMode),
-                );
-              }}
-            >
-              <option value="">{t("workspaceEnvProjectDecides")}</option>
-              <option value="local">{t("workspaceEnvLocal")}</option>
-              <option value="worktree">{t("workspaceEnvWorktree")}</option>
-            </select>
-          }
         />
 
         <SettingsRow
@@ -115,7 +115,7 @@ export function SettingsWorkspaceSection({
           onReset={() => onResetPolicyField("worktreesDirectory")}
           envLocked={policy.envLocks?.worktreesDirectory}
           control={
-            <div className="w-full min-w-[220px] space-y-1">
+            <div className="w-full min-w-0 space-y-1 @[30rem]/settings-row:min-w-[220px]">
               <Input
                 id="settings-worktrees-directory"
                 value={worktreesDirDraft}

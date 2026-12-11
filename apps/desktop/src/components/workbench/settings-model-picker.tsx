@@ -1,10 +1,16 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
+  isReasoningOptionId,
   mergeModelOptionSelection,
   type ModelSelection,
 } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { formatOptionValue } from "@/features/thread/composer-options";
+import { Select } from "@/components/ui/select";
 import type { ProvidersSettingsState } from "./settings-types";
+
+const AUTO_MODEL_VALUE = "__auto__";
 
 export interface SavedPreferences {
   values: Record<string, ModelSelection | null>;
@@ -104,6 +110,7 @@ export function ModelPicker({
   inherit?: boolean;
 }) {
   const { t } = useTranslation("settings");
+  const { t: workbench } = useTranslation("workbench");
   const { values, select, models, hidden } = useModelPreferences();
   const value = values[scope];
   const model = models.find(
@@ -115,18 +122,12 @@ export function ModelPicker({
   );
   const inherited = [
     globalModel?.label,
-    ...(globalModel?.descriptors ?? []).flatMap((d) =>
-      d.type === "select"
-        ? [
-            d.options.find(
-              (o) =>
-                o.id ===
-                (global?.options?.find((o) => o.id === d.id)?.value ??
-                  d.currentValue),
-            )?.label,
-          ]
-        : [],
-    ),
+    ...(globalModel?.descriptors ?? []).flatMap((d) => {
+      if (d.type !== "select") return [];
+      const option = d.options.find((o) => o.id ===
+        (global?.options?.find((entry) => entry.id === d.id)?.value ?? d.currentValue));
+      return option ? [formatOptionValue(d.id, option.id, d, workbench)] : [];
+    }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -134,32 +135,37 @@ export function ModelPicker({
     ? t("inheritGlobal") + " · " + (inherited || t("automaticModel"))
     : t("automaticModel");
   const set = (next: ModelSelection | null) => select(scope, next);
-  const style =
-    "rounded-md border border-hairline bg-canvas px-2 py-1 text-xs text-primary";
+  const modelOptions = [
+    { value: AUTO_MODEL_VALUE, label: fallback },
+    ...models
+      .filter(
+        (m) =>
+          (!instanceId || instanceId === m.instanceId) &&
+          (!hidden[m.key] || model === m),
+      )
+      .map((m) => ({
+        value: m.key,
+        label: m.label,
+      })),
+  ];
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select
+      <Select
         aria-label={t("providersDefaultModelTitle")}
-        className={style}
-        value={model?.key ?? ""}
-        onChange={(e) => {
-          const m = models.find((item) => item.key === e.target.value);
+        size="md"
+        className="w-auto min-w-[200px] max-w-full"
+        value={model?.key ?? AUTO_MODEL_VALUE}
+        onValueChange={(nextKey) => {
+          if (nextKey === AUTO_MODEL_VALUE) {
+            set(null);
+            return;
+          }
+          const m = models.find((item) => item.key === nextKey);
           set(m ? { instanceId: m.instanceId, model: m.model } : null);
         }}
-      >
-        <option value="">{fallback}</option>
-        {models
-          .filter(
-            (m) =>
-              (!instanceId || instanceId === m.instanceId) &&
-              (!hidden[m.key] || model === m),
-          )
-          .map((m) => (
-            <option key={m.key} value={m.key}>
-              {m.label}
-            </option>
-          ))}
-      </select>
+        options={modelOptions}
+      />
       {model?.descriptors.map((d) => {
         if (!value) return null;
         const change = (v: string | boolean) =>
@@ -169,40 +175,43 @@ export function ModelPicker({
           });
         const v =
           value.options?.find((o) => o.id === d.id)?.value ?? d.currentValue;
-        return (
-          <label key={d.id} className="flex items-center gap-1 text-xs">
-            {d.label}
-            {d.type === "boolean" ? (
+        if (d.type === "boolean") {
+          return (
+            <label key={d.id} className="flex items-center gap-1.5 text-xs text-secondary">
               <input
                 type="checkbox"
                 checked={v === true}
                 onChange={(e) => change(e.target.checked)}
               />
-            ) : (
-              <select
-                className={style}
-                value={String(
-                  v ?? d.options.find((o) => o.isDefault)?.id ?? "",
-                )}
-                onChange={(e) => change(e.target.value)}
-              >
-                {d.options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
+              <span>{d.label}</span>
+            </label>
+          );
+        }
+        const label = isReasoningOptionId(d.id) || d.role === "reasoning" ? workbench("reasoningEffort") : d.label;
+        const selectedOption = String(
+          v ?? d.options.find((o) => o.isDefault)?.id ?? d.options[0]?.id ?? "",
+        );
+        return (
+          <div key={d.id} className="flex items-center gap-1.5 text-xs">
+            <span className="shrink-0 text-secondary">{label}</span>
+            <Select
+              aria-label={label}
+              size="md"
+              className="w-auto min-w-[96px]"
+              value={selectedOption}
+              onValueChange={(nextOption) => change(nextOption)}
+              options={d.options.map((o) => ({
+                value: o.id,
+                label: formatOptionValue(d.id, o.id, d, workbench),
+              }))}
+            />
+          </div>
         );
       })}
       {value && (
-        <button
-          className="text-xs text-secondary underline"
-          onClick={() => set(null)}
-        >
+        <Button size="xs" variant="ghost" onClick={() => set(null)}>
           {t("resetRow")}
-        </button>
+        </Button>
       )}
     </div>
   );

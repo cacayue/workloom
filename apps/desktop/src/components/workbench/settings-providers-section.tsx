@@ -1,3 +1,4 @@
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { ModelPicker, useModelPreferences } from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
 import { Switch } from "@base-ui/react/switch";
@@ -7,7 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SettingsRow, SettingsSection } from "@/components/ui/settings-primitives";
+import { SettingsRow, SettingsSection, SettingsSelectRow } from "@/components/ui/settings-primitives";
 import type { ProviderInstanceFormItem, ProvidersSettingsState } from "./settings-types";
 
 function parseCustomModel(model: CustomModelSetting): {
@@ -32,9 +33,6 @@ const PROVIDER_STATUS_BADGE = {
   disabled: { tone: "neutral", dot: "muted", key: "providersStatusDisabled" },
   pending: { tone: "amber", dot: "amber", key: "providersStatusPending" },
 } as const;
-
-const selectClassName =
-  "h-8 w-full min-w-[200px] rounded-md border border-hairline bg-canvas px-2.5 text-xs text-primary focus:border-strong";
 
 function BlurCommitTextInput({
   id,
@@ -77,7 +75,7 @@ function BlurCommitTextInput({
   }
 
   return (
-    <div className="w-full min-w-[220px] space-y-1">
+    <div className="w-full min-w-0 space-y-1 @[30rem]/settings-row:min-w-[220px]">
       <Input
         id={id}
         value={draft}
@@ -131,6 +129,7 @@ function ProviderInstanceCard({
 }) {
   const { t } = useTranslation("settings");
   const [newModelSlug, setNewModelSlug] = useState("");
+  const { t: tw } = useTranslation("workbench");
   const badge = PROVIDER_STATUS_BADGE[instance.status];
 
   const { models, favorites, flag, hidden } = useModelPreferences();
@@ -153,6 +152,7 @@ function ProviderInstanceCard({
       }
       headerAction={
         <div className="flex items-center gap-2.5">
+          <ProviderGlyph driver={instance.driver} className="size-4 text-secondary" />
           <Badge tone={badge.tone}>
             <span className="inline-flex items-center gap-1.5">
               <StatusDot tone={badge.dot} />
@@ -171,8 +171,8 @@ function ProviderInstanceCard({
         </div>
       }
     >
-      {instance.statusMessage ? (
-        <div className="px-4 py-2.5 text-xs text-secondary">{instance.statusMessage}</div>
+      {instance.auth ? (
+        <div className="px-4 py-2.5 text-xs text-secondary">{instance.version && `CLI v${instance.version} · `}{tw(instance.auth.status === "authenticated" ? "authYes" : instance.auth.status === "unauthenticated" ? "authNo" : "authUnknown")}{instance.auth.label && ` (${instance.auth.label})`}</div>
       ) : null}
 
       <SettingsRow
@@ -241,7 +241,7 @@ function ProviderInstanceCard({
             >
               <strong>{m.label.split(" · ").at(-1)}</strong>
               <code className="text-secondary">{m.model}</code>
-              {(m.descriptors.length ? m.descriptors.map((d) => d.label) : [t("noReasoning")]).map(
+              {(m.descriptors.length ? m.descriptors.map((d) => d.id === "reasoningEffort" ? tw("reasoningEffort") : d.id === "fastMode" ? tw("fastMode") : d.label) : [t("noReasoning")]).map(
                 (label) => (
                   <Badge key={label} tone="neutral">
                     {label}
@@ -338,31 +338,21 @@ export function SettingsProvidersSection({
           <ModelPicker scope="global" />
         </SettingsRow>
 
-        <SettingsRow
+        <SettingsSelectRow<RuntimeMode>
           id="settings-row-default-mode"
+          controlId="settings-default-runtime-mode"
           title={t("providersDefaultModeTitle")}
-          titleFor="settings-default-runtime-mode"
           description={t("providersDefaultModeDesc")}
+          value={state.defaultRuntimeMode}
+          onValueChange={onChangeDefaultRuntimeMode}
+          options={state.supportedRuntimeModes.map((mode) => ({
+            value: mode,
+            label: t(RUNTIME_MODE_LABEL_KEYS[mode]),
+          }))}
           isModified={state.defaultRuntimeMode !== "auto"}
           resetLabel={t("resetRow")}
           onReset={onResetDefaultRuntimeMode}
           envLocked={state.envLocks?.defaultRuntimeMode}
-          control={
-            <select
-              id="settings-default-runtime-mode"
-              className={selectClassName}
-              value={state.defaultRuntimeMode}
-              onChange={(event) =>
-                onChangeDefaultRuntimeMode(event.currentTarget.value as RuntimeMode)
-              }
-            >
-              {state.supportedRuntimeModes.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(RUNTIME_MODE_LABEL_KEYS[mode])}
-                </option>
-              ))}
-            </select>
-          }
         />
       </SettingsSection>
 
