@@ -12,11 +12,11 @@ import { parseArgs } from 'node:util'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const skillRoot = join(root, '.agents/skills')
 const archive = join(root, 'SourceProject/skills/README.md')
-const rootSkills = new Set(['workloom-guide'])
-const themes = new Set(['workloom', 'delivery-operations', 'thinking-and-planning', 'architecture-and-engineering',
-  'frontend-and-design', 'quality-and-rigor', 'skill-maintenance'])
+const rootSkills = new Set(['plan', 'build', 'verify', 'evolve', 'debug'])
+const themes = new Set(['workloom', 'tools'])
+const preservedNonSkillDirs = new Map([['delivery-operations','pi-agent-cli']])
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']
-const legacy = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness/i
+const legacy = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness|Orca Dark|T3 Light/i
 import { entries, exists as existsSync, read } from './lib/inputs.mts'
 
 function files(path: string): string[] {
@@ -40,10 +40,10 @@ function catalog(paths: string[], directory: string) {
     return `| \`${name}\` | ${summary} | [入口](${path}) |`
   }
   const sections = [
-    ['root-router', [...rootSkills].map(skill => skill+'/SKILL.md')] as const,
+    ['verbs', [...rootSkills].map(skill => skill+'/SKILL.md')] as const,
     ...[...themes].map(theme => [theme,paths.filter(p => p.startsWith(theme+'/'))] as const),
   ].map(([title,entries]) => [`## ${title}`, '', '| Skill | 用途 | 入口 |', '| --- | --- | --- |', ...entries.map(row)].join('\n'))
-  return '# Workloom 活动技能目录\n\n按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。\n\n' + sections.join('\n\n') + '\n'
+  return '# Workloom 活动技能目录\n\n按[任务索引](SKILLS_INDEX.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。\n\n' + sections.join('\n\n') + '\n'
 }
 
 type Source = { id: string; repo: string; ref: string; license: string; mappings: { from: string; to: string; mode?: 'reference-stub' | 'locked' }[] }
@@ -75,30 +75,17 @@ function loadSources(directory: string) {
 
 function checkRoutes(directory: string, expectedCatalog: string, sources: Source[]) {
   const errors: string[] = []
-  const guide = join(directory, 'workloom-guide')
   const catalog = loadSkillInvocations(directory, expectedCatalog, sources)
-  const stubs = catalog.filter(entry => entry.stub)
-  for (const file of [join(guide, 'SKILL.md'), ...files(join(guide, 'flows')).filter(f => f.endsWith('.md'))]) {
-    const content = read(file)
-    const refs = new Set([
-      ...Array.from(content.matchAll(/`[$/]?([\w-]+(?::+[\w-]+)?)`/g), m => m[1]!),
-      ...Array.from(content.matchAll(/(?<![\w:./$-])[$/]([\w-]+(?::+[\w-]+)?)(?![\w:-])/g), m => m[1]!),
-    ])
-    for (const { skill, shortName, primary_path } of stubs) {
-      const stubDir = primary_path.replace(/^\.agents\/skills\//, '').replace(/\/SKILL\.md$/, '')
-      if (refs.has(skill) || refs.has(shortName) || content.includes(stubDir + '/'))
-        errors.push(relative(directory, file) + ': reference-stub ' + skill + ' in routing guide')
-    }
-  }
-
   type Target = { primary_path: string }
   const graph: { lanes: Record<string, { skills: Record<string, Target> }>; orthogonal_addons: Record<string, Target>; next: Record<string, string[]> } =
-    JSON.parse(read(join(guide, 'routing-graph.json')))
+    JSON.parse(read(join(root, '.agents/servers/decision-router/routing-graph.json')))
   const lanes = Object.values(graph.lanes)
   for (const [name, target] of [...lanes.flatMap(lane => Object.entries(lane.skills)), ...Object.entries(graph.orthogonal_addons)]) {
     if (!catalog.some(entry => !entry.stub && entry.primary_path === target.primary_path && [entry.skill, entry.shortName].includes(name)))
       errors.push('Invalid routing-graph target: ' + name + ' → ' + target.primary_path)
   }
+  const reachablePaths = new Set([...lanes.flatMap(lane => Object.values(lane.skills)), ...Object.values(graph.orthogonal_addons)].map(target => target.primary_path))
+  for (const entry of catalog) if (!reachablePaths.has(entry.primary_path)) errors.push('Unreachable skill: ' + entry.skill)
   type BenchCase = { id: string; text: string; stage?: string; context?: { branch: string; files: string[] }; expect: { lane?: string; skill?: string; addon?: string; action?: string } }
   const cases: BenchCase[] = JSON.parse(read(join(root, '.agents/servers/decision-router/bench-cases.json')))
   for (const { id, text, stage, context, expect: { lane, skill, addon, action } } of cases) {
@@ -130,9 +117,14 @@ export function checkSkills(directory = skillRoot, writeCatalog = false) {
   const paths = all.filter((file: string) => basename(file) === 'SKILL.md').map((file: string) => relative(directory, file).split(sep).join('/')).sort()
   const errors = []
   const top = entries(directory)
-  const unexpected = top.filter((entry) => entry.isDirectory() ? !themes.has(entry.name) && !rootSkills.has(entry.name) : !rootFiles.includes(entry.name))
+  const unexpected = top.filter((entry) => entry.isDirectory() ? !preservedNonSkillDirs.has(entry.name) && !themes.has(entry.name) && !rootSkills.has(entry.name) : !rootFiles.includes(entry.name))
   const singles = top.filter((entry) => entry.isDirectory() && !rootSkills.has(entry.name) && paths.includes(entry.name + '/SKILL.md'))
-  const zombies = top.filter((entry) => entry.isDirectory() && !paths.some((path: string) => path.startsWith(entry.name + '/')))
+  const zombies = top.filter((entry) => entry.isDirectory() && !preservedNonSkillDirs.has(entry.name) && !paths.some((path: string) => path.startsWith(entry.name + '/')))
+  for (const [parent, child] of preservedNonSkillDirs) {
+    const items = entries(join(directory,parent))
+    if (items.length !== 1 || items[0]?.name !== child || !items[0].isDirectory() ||
+        paths.some(path => path.startsWith(parent+'/'))) errors.push('Expected only a non-skill runtime at '+parent+'/'+child)
+  }
   for (const entry of unexpected) errors.push(`Unexpected top-level entry: ${entry.name}`)
   for (const skill of rootSkills) {
     const matched = paths.filter((path: string) => path.startsWith(skill + '/'))
@@ -165,7 +157,7 @@ export function checkSkills(directory = skillRoot, writeCatalog = false) {
   if (errors.length) throw new Error(errors.join('\n'))
   if (writeCatalog) writeFileSync(catalogPath, expected)
   const mappings = sources.reduce((total, source) => total + source.mappings.length, 0)
-  report('log', `${paths.length} SKILL.md = ${paths.length} catalog rows; ${rootSkills.size} root router; ${themes.size} themes; 0 unexpected top-level single skills; 0 zombie directories; 0 broken links; 0 legacy terms; ${mappings} mappings valid`)
+  report('log', `${paths.length} SKILL.md = ${paths.length} catalog rows; ${rootSkills.size} verbs; ${themes.size} themes; 0 unexpected top-level single skills; 0 zombie directories; 0 broken links; 0 legacy terms; ${mappings} mappings valid`)
 }
 
 function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { latest: boolean | undefined; dryRun: boolean | undefined }) {
@@ -190,19 +182,16 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         const destination = join(candidate, to)
         const entry = join(destination, 'SKILL.md')
         const name = read(entry).match(/^name:[ \t]*[^\r\n]+/m)?.[0]
-        const improve = to === 'architecture-and-engineering/improve-codebase-architecture'
         cpSync(origin, destination, {
           recursive: true,
           filter: (path) => {
-            if (improve && path !== origin && !['SKILL.md', 'HTML-REPORT.md'].includes(relative(origin, path))) return false
             if (['.git', '.github'].includes(basename(path)) || basename(path).endsWith('-adapter.md')) return false
             if (lstatSync(path).isSymbolicLink()) throw new Error(`Unexpected upstream symlink: ${path}`)
             return true
           },
         })
         const upstream = read(entry)
-        let adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
-        if (improve) adapted = adapted.replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, '$1\nIn Workloom, use the [read-only review workflow](../../thinking-and-planning/mattpocock-adapter.md#只读架构体检) in place of the upstream delegation, HTML and editing steps below.\n')
+        const adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
         writeFileSync(entry, adapted)
         console.log(`${dryRun ? 'Would sync' : 'Prepared'} ${source.id}@${source.ref}: ${from} → ${to}`)
       }

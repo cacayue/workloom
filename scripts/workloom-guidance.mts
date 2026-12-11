@@ -79,7 +79,7 @@ if (import.meta.main) {
       const output=r.stdout+r.stderr
       process.stdout.write(output)
       if (r.status) process.exitCode=1
-      for (const [pattern,id] of [[/jsx-a11y\(|C14/,'desktop-accessibility'],[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mts|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']] as const)
+      for (const [pattern,id] of [[/build failed|RollupError/i,'workloom-build-and-packaging'],[/TS2307|ERR_PACKAGE_PATH_NOT_EXPORTED/,'workloom-toolchain-and-ts'],[/jsx-a11y\(|C14/,'desktop-accessibility'],[/staged-slice-and-knip|\b(files|exports|types)\b.*knip/i,'staged-slice-and-knip'],[/flow-context\.mts|\.githooks|PR_REQUIRED|BLOCKED_PROTECTED|branch-and-fast-verify/,'branch-and-fast-verify'],[/prefer-node-protocol|prefer-at|prefer-import-meta|prefer-object/,'node-24-modern-apis'],[/typescript\(/,'typescript-erasable-esm'],[/react\(/,'react-19-state-ownership']] as const)
         if(pattern.test(output) && !printed.has(id)) {
           printed.add(id)
           if (!output.includes('pnpm guidance retrieve '+id)) console.log('pnpm guidance retrieve '+id)

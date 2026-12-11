@@ -8,7 +8,7 @@
 
 ## 工程工具链
 
-工程约定以[Workloom 工程规范](../../../../docs/handbook/standards/engineering-and-writing.md#工程变更)为准。按目标包的清单、锁文件和 TSConfig 确认实际配置。工具语义查对应版本的官方文档，日常操作见[工具链专题](../workloom-toolchain/SKILL.md)。下表保留参考项目实例，供比较设计时查阅。
+工程约定以[Workloom 工程规范](../../../../docs/handbook/standards/engineering-and-writing.md#工程变更)为准。按目标包的清单、锁文件和 TSConfig 确认实际配置。工具语义查对应版本的官方文档，日常操作见[工具链专题](../../../references/workloom-toolchain/README.md)。下表保留参考项目实例，供比较设计时查阅。
 
 | 场景 | 参考项目实例 | 在 Workloom 如何核对 |
 | --- | --- | --- |
@@ -39,7 +39,7 @@
 | [SQLite 日常开发](../workloom-host/references/sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](../workloom-host/references/sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
 | [Host 首跑范例](../workloom-host/references/host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
-| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md)与对应协议规范。包管理和测试分别见仓内 [pnpm](../workloom-toolchain/references/pnpm.md) 和 [Vitest](../workloom-toolchain/references/vitest.md) 指引。 |
+| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md)与对应协议规范。包管理和测试分别见仓内 [pnpm](../../../references/workloom-toolchain/references/pnpm.md) 和 [Vitest](../../../references/workloom-toolchain/references/vitest.md) 指引。 |
 
 ### Node.js 上游快照
 
@@ -63,8 +63,8 @@
 
 pnpm、Vite、Vitest 与 Tailwind 直接使用技能库中的同一份资料。antfu 的固定版本见[来源清单](../../sources.json)，[MIT 许可](upstream/antfu/LICENSE.md)随仓保留。
 
-- [pnpm](../../architecture-and-engineering/pnpm/SKILL.md)
-- [vite](../../architecture-and-engineering/vite/SKILL.md)
-- [vitest](../../architecture-and-engineering/vitest/SKILL.md)
-- [tailwindcss](../../frontend-and-design/tailwindcss/SKILL.md)
+- [pnpm](../../../references/upstream/antfu/pnpm/README.md)
+- [vite](../../../references/upstream/antfu/vite/README.md)
+- [vitest](../../../references/upstream/antfu/vitest/README.md)
+- [tailwindcss](../../../references/frontend/tailwindcss/README.md)
 - [web-design-guidelines](upstream/web-design-guidelines/upstream-SKILL.md)

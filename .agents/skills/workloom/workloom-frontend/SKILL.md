@@ -17,7 +17,7 @@ description: Workloom 前端 Dev 接线、审查与排障：复用已签字的�
 
 先从[前端指引](references/frontend-ui.md)确定组件与状态所有者，按需选读路由、样式、编辑器与可访问性专题。以目标包的实际版本和已批准设计为准。
 
-遇到编译器诊断先读[TypeScript 错误排查](../workloom-toolchain/references/typescript-diagnostics.md)。修改跨包导入、依赖或编译配置时，先沿[工程工具链](../workloom-toolchain/SKILL.md)检查消费包。
+遇到编译器诊断先读[TypeScript 错误排查](../../../references/workloom-toolchain/references/typescript-diagnostics.md)。修改跨包导入、依赖或编译配置时，先沿[工程工具链](../../../references/workloom-toolchain/README.md)检查消费包。
 
 用真实页面验证受影响的交互与恢复路径。刷新后重复启动回合时，先检查客户端是否重发命令；只发一次却执行两次，转查 [Host 命令处理](../workloom-host/SKILL.md)。
 
@@ -29,4 +29,4 @@ A. **静态基线**：运行 `pnpm tokens:check` 与 `pnpm run check:fast`（C11
 
 B. **组件场景**：在 Storybook 对照签字版本回放状态，核验双主题与 addon-a11y。运行 `pnpm ui:inspect --story <id> --snap --tree` 保存截图和焦点状态；用 `--script <file>` 回放键盘路径。
 
-C. **真实页面**：连真实 Host，在 Orca Dark 与 T3 Light 下从真实路由完成关键操作，核验键盘往返、窄屏与结果读回。交付时写「UI 偏离声明」：无偏离写“无”；有调整则按[前端指引](references/frontend-ui.md#接线后的验证与偏离声明)逐条记录。
+C. **真实页面**：连真实 Host，在 [设计契约](../../../../ui-design/DESIGN.md)规定的双主题 下从真实路由完成关键操作，核验键盘往返、窄屏与结果读回。交付时写「UI 偏离声明」：无偏离写“无”；有调整则按[前端指引](references/frontend-ui.md#接线后的验证与偏离声明)逐条记录。

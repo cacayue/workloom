@@ -13,17 +13,17 @@ description: Workloom Host 服务、协议、存储、执行器与协作服务�
 
 | 改动落点 | 先读什么、从哪里着手 | 最小验证 |
 | --- | --- | --- |
-| **语言与编译器**：类型、公共接口、TSConfig | 遇到编译器诊断先读[TypeScript 错误排查](../workloom-toolchain/references/typescript-diagnostics.md)。跨包导入、依赖与 TSConfig 走[工程工具链](../workloom-toolchain/SKILL.md)。区分类型收窄、运行时解码和 Node 执行 `.ts`；外部数据先解码。 | 跑目标包类型检查，核对直接消费者。改边界时加非法输入用例，不用类型断言代替校验。 |
+| **语言与编译器**：类型、公共接口、TSConfig | 遇到编译器诊断先读[TypeScript 错误排查](../../../references/workloom-toolchain/references/typescript-diagnostics.md)。跨包导入、依赖与 TSConfig 走[工程工具链](../../../references/workloom-toolchain/README.md)。区分类型收窄、运行时解码和 Node 执行 `.ts`；外部数据先解码。 | 跑目标包类型检查，核对直接消费者。改边界时加非法输入用例，不用类型断言代替校验。 |
 | **运行时与服务**：Node.js、Effect | 模块、流、进程读 [Node.js](references/nodejs.md)；服务、Schema、Layer、Scope 先过 [Effect 版本核对](../resources/sources.md#effect)。把资源放回拥有它的服务；用同版本本地证据确认 API。 | 按改动测启动失败、取消或退出；确认关联进程、订阅或连接确实释放。 |
 | **应用传输与访问**：HTTP、WebSocket | 从共享契约追到命令、查询或订阅处理器。用 [RFC 节选](../../../references/standards/http-websocket/README.md)查传输语义，用[首跑范例](references/host-first-run.md)查解码、授权和重连。动作授权在副作用前完成。 | 非法或未授权命令不创建 Run、不派发。重连恢复既有状态，不启动第二次 Run。 |
 | **持久数据与搜索**：SQLite、WAL、Drizzle ORM、Outbox、FTS5、Markdown | 先读[数据库与领域仓储](../../../../docs/architecture/01-technology-stack.md#host-数据库与领域仓储)与[发送、原生回合与中断恢复](../../../../docs/architecture/02-runtime-and-providers.md#发送原生回合与中断恢复)，再按目标驱动补读[日常 SQLite](references/sqlite-basics.md)和[事务与备份](references/sqlite.md)。搜索另读 [FTS5](../../../references/standards/sqlite-3.54.1/fts5.html)和[正文与索引边界](../../../../docs/architecture/07-knowledge-memory.md)。 | 按当前基线用隔离空库验证初始迁移（有既有生产版本时再补旧库升级）、`BEGIN IMMEDIATE` 并发竞争及失败回滚。改 schema 或迁移源码不授权执行删除；删生产表、列或业务数据须先运行 `pnpm guidance retrieve data-destruction-guard` 硬停并取得定向确认（范围一变须重确认）。副作用只在提交后派发，未知结果先对账。改搜索时验证索引重建及中文命中。 |
 | **Agent 与工具协议**：Codex、Pi、ACP、MCP | 从[传输与执行器](references/host-tooling.md#传输与执行器)选对应原生协议。协议由适配器翻译；核对原生会话与 Attempt 的关联及实际能力。 | 用[协议回放范例](references/host-first-run.md#回放与读回)检查映射、错误与终态。区分页面断连、发出停止和确认停止。 |
-| **Host 工具能力**：终端、浏览器、Git | 按动作查 [node-pty](../../../references/standards/node-pty/upstream-readme.md)、[Playwright/CDP](../../../references/playwright-skill/core/browser-apis.md)或 [Git worktree](../../delivery-operations/worktree-management/SKILL.md)。先确认资源所有者、项目范围和实际授权。 | 检查越权请求无副作用；正常路径结束后，只有归该操作所有的资源被释放。 |
+| **Host 工具能力**：终端、浏览器、Git | 按动作查 [node-pty](../../../references/standards/node-pty/upstream-readme.md)、[Playwright/CDP](../../../references/playwright-skill/core/browser-apis.md)或 [Git worktree](../../../../docs/handbook/workflows/issue-driven-development.md)。先确认资源所有者、项目范围和实际授权。 | 检查越权请求无副作用；正常路径结束后，只有归该操作所有的资源被释放。 |
 | **协作同步**：Yjs、y-websocket | 先读[协作约束](../../../../docs/architecture/04-collaboration.md)，再按目标版本查 [Yjs 13](../../../references/standards/yjs-v13/upstream-readme.md)和 [y-websocket 3](../../../references/standards/y-websocket-v3/upstream-readme.md)。明确房间权限和正文的唯一维护源。 | 在已授权且隔离的场景验证同步、断线重连和撤权；同步或在线状态不能替代身份与权限证明。 |
 
 - 新增共享领域概念、改表或修订旧决策时，运行 `pnpm guidance retrieve truth-sync-and-adr-hygiene`，核对术语表、模块 `DOCUMENTATION.md` 与新旧 ADR 的双向反链。
 - 跨层排障从传输与授权开始，沿 runtime → providers → persistence → contracts 核对受影响的层，在负责该行为的层修复。产品规则或主体授权不明确时交人拍板，不在调用方或适配层加兜底。
 - 以正常路径和一个相关失败或恢复路径证明行为。接口变更沿契约检查发送、处理、订阅或其他直接消费者；不补与改动无关的测试矩阵。
-- 报告实际运行的入口、观察到的结果和未验证的层。回放通过不等于真实 Provider 或浏览器通过。[交付操作](../../delivery-operations/README.md)和[验证与交接](../../../../docs/handbook/workflows/issue-driven-development.md#验证与交接)按项目流程执行。
+- 报告实际运行的入口、观察到的结果和未验证的层。回放通过不等于真实 Provider 或浏览器通过。[交付操作](../../../../docs/handbook/workflows/issue-driven-development.md)和[验证与交接](../../../../docs/handbook/workflows/issue-driven-development.md#验证与交接)按项目流程执行。
 
 **例：刷新后重复启动回合。** 先走「应用传输」确认订阅没有调用启动命令；若是同一命令被重送，再走「持久数据」检查是否返回原回执。用[首跑范例](references/host-first-run.md#回放与读回)在快照与重新订阅之间加入事件，核对恢复原 Thread、Run、Attempt 和输出，且 Provider 只收到一次启动。

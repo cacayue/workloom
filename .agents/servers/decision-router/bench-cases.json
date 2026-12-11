@@ -8,7 +8,7 @@
   },
   {
     "id": "G1-02",
-    "text": "$architect 先定边界",
+    "text": "$plan 先定边界",
     "expect": {
       "mode": "direct_bypass"
     }
@@ -107,24 +107,24 @@
     "id": "G3-01",
     "text": "设计模块接口和类型边界",
     "expect": {
-      "skill": "architect",
-      "lane": "flow1"
+      "skill": "plan",
+      "lane": "plan"
     }
   },
   {
     "id": "G3-02",
     "text": "先追问需求里还没定的约束",
     "expect": {
-      "skill": "grilling",
-      "lane": "flow1"
+      "skill": "plan",
+      "lane": "plan"
     }
   },
   {
     "id": "G3-03",
     "text": "把计划拆成独立交付的工单",
     "expect": {
-      "skill": "github-issue-first-delivery",
-      "lane": "flow2"
+      "skill": "plan",
+      "lane": "plan"
     }
   },
   {
@@ -132,7 +132,7 @@
     "text": "实现宿主端存储协议",
     "expect": {
       "skill": "workloom-host",
-      "lane": "flow3"
+      "lane": "build"
     }
   },
   {
@@ -140,16 +140,16 @@
     "text": "把方案拆票并画出依赖图",
     "expect": {
       "addon": "visual-answer",
-      "lane": "flow2",
-      "skill": "github-issue-first-delivery"
+      "lane": "plan",
+      "skill": "plan"
     }
   },
   {
     "id": "G3-06",
     "text": "调整 package.json 工作区依赖",
     "expect": {
-      "skill": "workloom-toolchain",
-      "lane": "flow3"
+      "skill": "build",
+      "lane": "build"
     }
   },
   {
@@ -157,23 +157,23 @@
     "text": "为设置新增复杂弹窗",
     "expect": {
       "skill": "workloom-ui-design",
-      "lane": "ui_design"
+      "lane": "build"
     }
   },
   {
     "id": "G3-08",
     "text": "运行已有构建，排查打包产物启动崩溃的根因",
     "expect": {
-      "skill": "workloom-build",
-      "lane": "flow4_verify"
+      "skill": "debug",
+      "lane": "debug"
     }
   },
   {
     "id": "G3-09",
     "text": "逐项核验计划目标与实现的差距",
     "expect": {
-      "skill": "review-goal-progress",
-      "lane": "flow4_verify"
+      "skill": "verify",
+      "lane": "verify"
     }
   },
   {
@@ -181,7 +181,7 @@
     "text": "为下个会话整理开发交接说明",
     "expect": {
       "skill": "development-handoff",
-      "lane": "side_ops"
+      "lane": "build"
     }
   },
   {
@@ -231,5 +231,21 @@
       "action": "gate_stop"
     },
     "stage": "实现"
+  },
+  {
+    "id": "G3-11",
+    "text": "同类漏检已经复发，复盘后修正治理规则",
+    "expect": {
+      "skill": "evolve",
+      "lane": "evolve"
+    }
+  },
+  {
+    "id": "G3-12",
+    "text": "刷新后偶发断流，先定位根因不要改代码",
+    "expect": {
+      "skill": "debug",
+      "lane": "debug"
+    }
   }
 ]
