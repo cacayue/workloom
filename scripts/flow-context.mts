@@ -5,7 +5,7 @@ import { basename, posix, resolve, sep } from 'node:path'
 import { hasVitestTest } from './test-policy.mts'
 
 const RISKY_FILE_RE =
-  /^(packages\/|\.agents\/|docs\/handbook\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig\.(?:base|scripts)\.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
+  /^(packages\/|\.agents\/skills\/|docs\/handbook\/|apps\/server\/drizzle\/|scripts\/|\.githooks\/|\.github\/|apps\/[^/]+\/tsconfig[^/]*\.json$|(?:pnpm-lock.yaml|pnpm-workspace.yaml|knip.jsonc|tsconfig\.(?:base|scripts)\.json|\.oxlintrc.json|vitest.config.mts)$)|(?:^|\/)package\.json$/
 const TOPOLOGY_FILE_RE =
   /(?:^|\/)package\.json$|\/src\/index\.ts$|^(?:knip\.jsonc|pnpm-workspace\.yaml|scripts\/[^/]+\.mts)$/
 const FULL_TYPECHECK_FILES = new Set([
