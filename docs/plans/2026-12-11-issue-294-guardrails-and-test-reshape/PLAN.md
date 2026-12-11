@@ -5,11 +5,11 @@ related_issues: [288, 289, 295, 161]
 milestone: M1.5
 track: foundation
 status: active
-code_status: in-progress
-verify_status: not-started
+code_status: implemented
+verify_status: automated-passed
 prs: []
 created_at: 2026-12-11
-updated_at: 2026-12-11
+updated_at: 2026-12-12
 ---
 
 # #294 Workloom 测试体系全量重塑计划（切片清退 · 双接缝 · 单源行为账本）
@@ -52,14 +52,14 @@ updated_at: 2026-12-11
 | --- | --- | --- | --- |
 | **B1 · Codex 审批 / 会话 / 策略** | `codex-adapter.requests.test.ts:300`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-adapter-contract.test.ts)）（`L300, L406, L548`）：无效答复不清 pending；本地答复与服务端 `resolved` 竞态仅发一次；**线协议回写失败必须保持 pending** | 真实 `CodexAdapter` + 外部 stdio 替身（`codex-adapter-contract.test.ts`） | 删掉失败回滚或答复前先清 pending → 必红 |
 | **B1 · Codex 审批 / 会话 / 策略** | `codex-adapter.lifecycle.test.ts:21`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-adapter-contract.test.ts)）：同实例改模型/reasoning 原地生效，换实例才重开 | `codex-adapter-contract.test.ts` | 改模型即销毁重开 session → 必红 |
-| **B1 · Codex 审批 / 会话 / 策略** | [policy-resolver.test.ts](../../../apps/server/src/runtime/__tests__/policy-resolver.test.ts#L31)：只读槽位拒绝提升、Host ceiling 拒绝越级，且 Codex 实际发出对应受限参数 | Host 侧 `policy` 判定 + Codex 侧核对实际出站参数 | 策略放行越级或 Codex 未下发受限参数 → 必红 |
+| **B1 · Codex 审批 / 会话 / 策略** | `policy-resolver.test.ts:31`：只读槽位拒绝提升、Host ceiling 拒绝越级，且 Codex 实际发出对应受限参数 | Host 侧 `policy` 判定 + Codex 侧核对实际出站参数 | 策略放行越级或 Codex 未下发受限参数 → 必红 |
 | **B1 · Codex 审批 / 会话 / 策略** | `app-server-client.stdio.test.ts:241`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-stdio-wire.test.ts)）：真子进程 EOF / EPIPE / `SIGTERM→SIGKILL` 退出与进程消失、未决 RPC 收敛 | `codex-stdio-wire.test.ts` | 孤儿进程存活或未决 RPC 挂死 → 必红 |
 | **B1 · Provider-Core** | `packages/provider-core/src/__tests__/`：JSONL 拆包/溢出、`TurnRegistry` 取消后迟到终态不改为 `completed`、`RpcRequestTable` 清理、`ManagedSnapshot` 合并 | `packages/provider-core/src/__tests__/` 重组为 `stdio-and-env.test.ts` + `session-invariants.test.ts`（显式放弃 `state-machines.model.test.ts` 438 行玩具 BFS，原因：未驱动真实生产类） | 取消后迟到帧覆盖终态或拆包丢帧 → 必红 |
 | **B2 · SQLite 领取 / 恢复** | `execution-store.test.ts:L54`（`L54, L387`）：**两个独立 SQLite 连接争同一队头仅一胜者**；暂停队列不被领取 | [sqlite-persistence.test.ts](../../../apps/server/src/persistence/__tests__/sqlite-persistence.test.ts) | 去掉 `BEGIN IMMEDIATE` 或放过暂停队列 → 必红 |
 | **B2 · SQLite 领取 / 恢复** | `runtime-store.test.ts:L56`（`L56, L242, L358`）：同 `commandId` 重放成功，**冲突载荷必须拒收（不可冒领原回执）**；Stop 与队头晋升原子提交 | [sqlite-persistence.test.ts](../../../apps/server/src/persistence/__tests__/sqlite-persistence.test.ts) | 冲突载荷返回首发回执或半提交 → 必红 |
 | **B2 · SQLite 领取 / 恢复** | `execution-store.test.ts:L403` + [runtime-host.ts](../../../apps/server/src/runtime/runtime-host.ts#L55)：**未正常退出恢复**与**正常重启**分验；**崩溃前等待审批不能自动续跑，但允许人工恢复** | [bdd-recovery.test.ts](../../../apps/server/src/runtime/__tests__/bdd-recovery.test.ts)（分开双 Scope 正常重启 vs 未收尾真实 DB 态启动新 Host） | 误把等待审批自动续跑或禁止人工恢复 → 必红 |
-| **B3 · 流与工作台** | [session-manager.test.ts](../../../apps/server/src/runtime/__tests__/session-manager.test.ts#L189)（`L189, L264, L349`）：3 请求锁交接绝不出现双所有者；**等待锁的调用被中断后后续调用仍可前进** | `bdd-thread-workbench.test.ts`（用 `gate` 制造第三调用在锁交接到达） | 锁泄漏阻塞后续调用或出现双所有者 → 必红 |
-| **B3 · 流与工作台** | [live-stream-hub.test.ts](../../../apps/server/src/runtime/__tests__/live-stream-hub.test.ts#L52) + [live-stream-hub.ts](../../../apps/server/src/runtime/live-stream-hub.ts#L33)：终态前送完待发 delta；**订阅者 A 断开不能让订阅者 B 漏终态** | `http-sse-contract.test.ts` | 断连清掉整组监听者或终态抢跑 delta → 必红 |
+| **B3 · 流与工作台** | `session-manager.test.ts:189`（`L189, L264, L349`）：3 请求锁交接绝不出现双所有者；**等待锁的调用被中断后后续调用仍可前进** | `bdd-thread-workbench.test.ts`（用 `gate` 制造第三调用在锁交接到达） | 锁泄漏阻塞后续调用或出现双所有者 → 必红 |
+| **B3 · 流与工作台** | `live-stream-hub.test.ts:52` + [live-stream-hub.ts](../../../apps/server/src/runtime/live-stream-hub.ts#L33)：终态前送完待发 delta；**订阅者 A 断开不能让订阅者 B 漏终态** | `http-sse-contract.test.ts` | 断连清掉整组监听者或终态抢跑 delta → 必红 |
 | **保留（治理自检）** | `scripts/__tests__/`（7 文件 · 960 行） | 原位保留；仅按需替换 [cache-properties.test.mts](../../../scripts/__tests__/cache-properties.test.mts) 墙钟并在 [test-policy.test.mts](../../../scripts/__tests__/test-policy.test.mts) 补 C26/C28 正反例 | 违例规则逃逸或误杀合法实现 → 必红 |
 
 > **跨包接口约束（C22）**：[packages/provider-core/package.json](../../../packages/provider-core/package.json#L5) 仅导出 `"."`，[C22](../../../scripts/conventions/packages-and-arch.mts#L254) 禁跨包相对导入，且生产入口绝不导出 Vitest 夹具。当前仅有 Codex 一个驱动，**Codex 契约套件暂置于 `apps/server/src/providers/codex/__tests__/`**；待 M1.6 接入第二个真实驱动时再开设受控 test-only 子路径。
@@ -102,7 +102,7 @@ updated_at: 2026-12-11
   - 同次删除旧 `persistence/` 3 个测试文件。
 - **Slice B3 · 流分发 / 工作台 / 工作区 / 设置与 HTTP 安全 + 文档单一真源收口**：
   - 落地 2 个极薄组合夹具：`fake-provider.testkit.ts`（最外沿 `ProviderAdapter` + 并发 `gate`）与 `host-harness.testkit.ts`（复用统一临时根装配 + `port: 0` 回环服务 + 真临时 `git init`）；
-  - 落地行为测试文件：`packages/contracts` 重组（含 `draft-store.ts` 与服务端共同调用的共享归一化纯函数测试）、`bdd-thread-workbench.test.ts`、`bdd-workspace-worktree.test.ts`、`bdd-settings.test.ts`（隔离文件保存与损坏恢复，不强绑 SSE）、`http-sse-contract.test.ts`（多订阅者隔离、终态前送完 delta、`afterSeq` 续传/超窗、`AbortSignal` 清理、跨站与文件越界拒收、统一错误信封）；
+  - 落地行为测试文件：`packages/contracts` 重组（含 `draft-store.ts` 与服务端共同调用的共享归一化纯函数测试）、`bdd-thread-workbench.test.ts`、`bdd-workspace-worktree.test.ts`、`bdd-settings.test.ts`（隔离文件保存与损坏恢复，不强绑 SSE）、`http-sse-contract.test.ts`（多订阅者隔离、终态前送完 delta、`afterSeq` 续传/超窗、`AbortSignal` 清理、跨站与文件越界拒收、通用与工作区文件专用错误响应）；
   - 同次删除旧 `runtime/__tests__/` 7 文件、`settings-service.properties.test.ts`、`workspace-files.test.ts` 及旧 `contracts` 4 文件；同步完成 §4 文档收口。
 
 ---
@@ -120,21 +120,10 @@ updated_at: 2026-12-11
 
 ## 5. 整功能行为清单（5 大域 · 13 条职责唯一的 `BD-*`，每条绑定唯一主断言层）
 
-| BD-ID | 功能域 | 核心行为契约 | 唯一主断言层 | 协同观测 / 备注 |
-| --- | --- | --- | --- | --- |
-| `BD-TW-01` | 对话 & 工作区首发 | 注册 Git 项目后草稿不建目录；首发才建隔离 Worktree，流式落库终态，重载快照不重发不断序且工作目录绑定准确 | **L2** `bdd-thread-workbench.test.ts` | L3 `streaming-timeline` / `grouped-sidebar` 4A 视觉读回 |
-| `BD-TW-02` | 对话工作台 | 运行中发消息：`deliveryMode` 缺省与 `"auto"` 走同一共享归一化触发 Steer（支持时）或 Queue 排队（不支持/有挂起审批时不抢跑） | **L1** `packages/contracts`（须双端共用纯函数）+ **L2** `bdd-thread-workbench.test.ts` | L3 实页验证 [draft-store.ts](../../../apps/desktop/src/features/thread/draft-store.ts) 实际调用 |
-| `BD-TW-03` | 对话工作台 | `gate` 并发交错：流式中途取消收敛至终态且后续可继续发送；3 请求锁交接无双所有者，**取消等待锁的调用后后续仍可前进** | **L2** `bdd-thread-workbench.test.ts` | L4 真 CLI 取消冒烟 |
-| `BD-TW-04` | 对话工作台 | 终态回合 `forkFromRun` 生成独立子线程，子线程继续发送不污染父线程账本 | **L2** `bdd-thread-workbench.test.ts` | L3 实页分叉跳转 |
-| `BD-PR-01` | Provider 恢复 | 严格分验：① **正常重启（双 Scope）** 善后行为；② **未正常退出恢复（未收尾真实 DB 态启新 Host）** 中 `continue=false/true`、续跑上限，以及**等待审批不自动续跑但允许人工恢复** | **L2** `bdd-recovery.test.ts` | L4 重启 Host 实测 |
-| `BD-PR-02` | Provider 并发与幂等 | 同 `commandId` 重放返回首发回执，**冲突载荷必须拒收**；**双独立 SQLite 连接争队头仅一胜者**；暂停队列不被领取；Stop 与队头晋升原子提交 | **L2** `sqlite-persistence.test.ts` | SQLite 部分唯一索引作 L0 兜底 |
-| `BD-PR-03` | Provider 审批与选项 | Host 只读槽位与 ceiling 拦截越级且阻塞队列；真实 Codex Adapter 侧审批失败保持 pending、本地与服务端 `resolved` 竞态仅发一次、同实例改模型原地生效、换实例重开 | **L1/B1** `codex-adapter-contract.test.ts` + **L2** Host 审批停队 | 两处接缝分别签字，不混证 |
-| `BD-PR-04` | Provider 进程边界 | 真实子进程 EOF / EPIPE / `SIGTERM→SIGKILL` 退出：未决 RPC 全收敛、无孤儿进程；Host 侧失败后下一轮可恢复运行 | **L1/B1** `codex-stdio-wire.test.ts` + **L2** 下一轮可用读回 | 不在 Host 层重复伪造 EPIPE |
-| `BD-WW-01` | 工作区与 Git | ① 排队线程目录失效暂停 `preflight_failed` 并在恢复后 `resumeThread` 执行；② 真实 `git init` 下 `gitDiffSummary`/`gitDiffPatch` 准确；③ 安全移除 Worktree 后原线程仍可读 | **L2** `bdd-workspace-worktree.test.ts`（三项独立小用例，不捆成一条巨测） | L3 Diff Surface 窄屏 4A 读回 |
-| `BD-ST-01` | 设置管理 | 隔离临时根下修改偏好/项目默认值重启生效；配置 JSON 损坏给出诊断、不静默覆写原件且可恢复默认 | **L2** `bdd-settings.test.ts`（隔离文件，不硬绑 SSE） | L3 `settings-open` 双主题双语 4A |
-| `BD-WT-01` | HTTP 流与多订阅隔离 | SSE 终态前必送完待发 delta；`afterSeq` 补帧与超窗 `sync.resync_required`；**订阅者 A 断开不伤订阅者 B 接收终态**；`AbortSignal` 回收监听与 heartbeat | **L2** `http-sse-contract.test.ts` | `#286` `f9fae784` 旧 `EventSource` 实例拦截归 **L3 Desktop 4A** |
-| `BD-WT-02` | HTTP 安全与文件边界 | 跨站写/读拦截（非 loopback Host、`Sec-Fetch-Site: cross-site`、非法 Origin）；工作区/附件越界路径（`..`）拒收；附件白名单 MIME 与线程隔离；统一 `{ error }` 错误信封 | **L2** `http-sse-contract.test.ts` | 单一 MIME 常量派生 schema（不测双表相等） |
-| `BD-UI-01` | 桌面端 4A 专属行为 | 主题/双语切换、窄屏布局、旧 `EventSource` 实例所有权拦截（`f9fae784`）与真实草稿收件回执（`0d26424b`）实页闭环 | **L3 Desktop 4A**（同构 Story + `pnpm ui:verify` + 实页读回） | 死守 ADR 0012，0 自动化 UI 断言 |
+行为索引由五个功能域维护：[线程工作台与 Desktop 4A](../../../.agents/skills/verify/features/thread-workbench.md)、[Provider](../../../.agents/skills/verify/features/provider-runtime.md)、[工作区](../../../.agents/skills/verify/features/workspace-worktree.md)、[设置](../../../.agents/skills/verify/features/settings.md)、[HTTP 与工具](../../../.agents/skills/verify/features/workbench-tools.md)。实施中核实了两处会影响读回方式的契约：
+
+- `BD-TW-02`：缺省与显式 auto 采用相同投递策略；支持 Steer 且策略相同时投给活动回合，否则入队。有待审批请求时拒绝新发送（`Runtime:PendingRequestBlocksAction`），保留既有队列。
+- `BD-WT-02`：通用 HTTP/oRPC/附件错误使用 `{ error }`；工作区文件越界采用 Inspector 已消费的专用 `{ code: "OUT_OF_SCOPE", message }`，HTTP 状态为 403。
 
 ---
 

@@ -1,3 +1,4 @@
+import type { ProviderDriver } from "@workloom/provider-core";
 import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { runtimePaths } from "./shared/runtime-paths.ts";
 import { NodeServices } from "@effect/platform-node";
@@ -35,7 +36,7 @@ function makeHttpTransport(drivers: ProviderDriverRegistry, port: number) {
   });
 }
 
-export const createHostProgram = (paths = runtimePaths(), port = Number(process.env.PORT ?? 3775)) =>
+export const createHostProgram = (paths = runtimePaths(), port = Number(process.env.PORT ?? 3775), driver?: ProviderDriver<unknown>) =>
   Effect.gen(function* () {
     const services = yield* Layer.build(Layer.merge(makeSettingsLayer(paths), NodeServices.layer));
     return yield* Effect.gen(function* () {
@@ -45,7 +46,8 @@ export const createHostProgram = (paths = runtimePaths(), port = Number(process.
       const base = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
       const providerDrivers = new ProviderDriverRegistry(providerHost);
-      providerDrivers.register(createCodexDriver({ spawner }));
+      if (driver) providerDrivers.register(driver);
+      else providerDrivers.register(createCodexDriver({ spawner }));
 
       const providerLayer = makeProviderRegistryLayer({
         providerDrivers,

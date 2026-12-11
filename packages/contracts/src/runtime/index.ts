@@ -1,4 +1,4 @@
-export { canSteerPrompt, isMaintenanceCommand } from "./send-eligibility.ts";
+export { canSteerPrompt, isMaintenanceCommand, normalizeDeliveryMode } from "./send-eligibility.ts";
 export type * from "./attempt.ts";
 export type * from "./first-execution-context.ts";
 export type * from "./run.ts";

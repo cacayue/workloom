@@ -140,4 +140,3 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
 }
 export class SettingsService extends Context.Service<SettingsService, Awaited<ReturnType<typeof createSettings>>>()("SettingsService") {}
 export const makeSettingsLayer = (paths?: ReturnType<typeof runtimePaths>) => Layer.effect(SettingsService, Effect.promise(() => createSettings(undefined, paths)));
-export const settingsLayer = makeSettingsLayer();
