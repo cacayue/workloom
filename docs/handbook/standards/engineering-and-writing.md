@@ -46,7 +46,7 @@
 
 ### Feature 验证步骤
 
-- **桌面（4A）**：列出「初态 → 操作 → 可见结果」，用生产 TSX 与契约 fixture 构建页面 Story。新布局先签 Story 再接线。按 [4A 观测流程](../../../.agents/skills/workloom-guide/flows/testing-and-verify.md#4a--只跑已有验证默认)，在 1440×900 和 400×900 下观察双主题画面、焦点与错误。在已授权的真实 Host 路由完成同一操作，读回最终状态。构建或截图成功不能代替人工签字。
+- **桌面（4A）**：列出「初态 → 操作 → 可见结果」，用生产 TSX 与契约 fixture 构建页面 Story。新布局先签 Story 再接线。按 [4A 观测流程](../../../.agents/skills/verify/RUNBOOK.md)，在 1440×900 和 400×900 下观察双主题画面、焦点与错误。在已授权的真实 Host 路由完成同一操作，读回最终状态。构建或截图成功不能代替人工签字。
 - **核心**：确定实际入口、固定输入、应拒绝的反例和最终读回。按改动选已有用例，如 `pnpm exec vitest run --project scripts`。协议看响应与错误码，stdio 看握手、退出和释放，SQLite 看迁移后的指定约束及失败后状态，并发看事件顺序与租约释放。不用固定睡眠猜结果，不把空项目计作覆盖。
 - **全栈**：用同一个合成 threadId 或 commandId 串起 UI → HTTP/SSE → Host → SQLite → UI。分别记录受控场景、真实 Host 读回和人工体验，不把夹具结果当作真实集成。
 

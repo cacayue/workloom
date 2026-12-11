@@ -59,4 +59,4 @@ description: |
 - 识别关系对本身就是矛盾分析 → `qiushi::contradiction-analysis`
 - 大方向定了 → `qiushi::concentrate-forces` 执行
 
-> 原著依据：[original-texts.md](../../../skills/thinking-and-planning/overall-planning/original-texts.md)
+> 原著依据：[original-texts.md](original-texts.md)

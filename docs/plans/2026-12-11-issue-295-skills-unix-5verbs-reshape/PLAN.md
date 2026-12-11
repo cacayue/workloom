@@ -5,8 +5,8 @@ related_issues: [161, 165, 265, 276, 289]
 milestone: M1.5
 track: foundation
 status: active
-code_status: planned
-verify_status: pending
+code_status: implemented
+verify_status: automated-passed-pending-wave4
 prs: []
 created_at: 2026-12-11
 updated_at: 2026-12-11
@@ -25,7 +25,7 @@ updated_at: 2026-12-11
   1. 将宿主顶层扫描发现面从现有 **64 个 `SKILL.md`** 收敛至 **13 个 `SKILL.md`**（**5 个顶层单一职责动词 + 4 个 Workloom 专务/域 Skill + 4 个独立正交工具**，压缩 **79.7%**），消除“60+ 入口互相打架、宿主盲选、双层路由维护成本高”的结构性问题；
   2. 将“验证与演进”从纯文字指南重塑为 **三层验证塔（`verify`）+ 闭环进化（`evolve`）**：**默认先用 4A（机械护栏 + 可复现运行观测 + 独立审查），仅在命中指定风险边界且获人类明示授权时按需申请 4B**，同时保持 [ADR 0012](../../decisions/0012-desktop-verification-without-test-suite.md) 与[测试编写边界](../../handbook/standards/engineering-and-writing.md#测试编写边界)不动摇；
   3. 同步清零技能文档中的历史漂移（如 `Orca Dark / T3 Light` 旧竞品主题名残余、僵尸 `reference-stub` 占位符、`workloom-guide` 静态路由耦合），并妥善保全既有可执行运行资产（如 `pi-agent-cli`）的调用契约。
-- **当前阶段授权**：本轮仅修订施工级 `PLAN.md` 与 [skills-unix-5verbs-reshape.md](../../work/skills-unix-5verbs-reshape.md)；不改 `.agents/`、`scripts/`、生产源码或测试文件，不执行 commit / push。后续 Wave 1、Wave 2+3 原子切换（含针对具体测试文件与行为的 4B 写测授权以及评测集授权）与 Wave 4 实测收口按阶段分别取得人工授权后推进。
+- **执行授权**：已获 Wave 1 与 Wave 2+3 原子切换授权，含 §4.2 指定测试文件、测试移动及评测集。自动化证据与模型不可用例外见[工作项](../../work/skills-unix-5verbs-reshape.md)；Wave 4 另验。
 
 ### 1.2 明确不做（Global Non-Goals）
 

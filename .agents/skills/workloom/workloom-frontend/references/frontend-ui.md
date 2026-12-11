@@ -19,8 +19,8 @@
 
 | 正在改什么 | 阅读入口与用法 |
 |---|---|
-| React、TypeScript | [react-docs](../../../../../Reference/catalog/agent-skills/react-docs/README.md) 查组件和状态归属；[编译与模块解析](../../workloom-toolchain/references/typescript.md)查项目范围与编译选项。不要用类型断言代替外部输入校验。 |
-| Vite 构建 | [Vite 构建与消费方验证](../../workloom-toolchain/references/vite.md) |
+| React、TypeScript | [react-docs](../../../../../Reference/catalog/agent-skills/react-docs/README.md) 查组件和状态归属；[编译与模块解析](../../../../references/workloom-toolchain/references/typescript.md)查项目范围与编译选项。不要用类型断言代替外部输入校验。 |
+| Vite 构建 | [Vite 构建与消费方验证](../../../../references/workloom-toolchain/references/vite.md) |
 | TanStack Router | [tanstack-router](../../../../../Reference/catalog/agent-skills/tanstack-router/README.md) 的 React Router 技能解释路由树与加载。重开路由读取已有 Thread，不重新发起 Run。 |
 | Tailwind CSS 4、CSS Variables | [tailwindcss](../../../../../Reference/catalog/agent-skills/tailwindcss/README.md) 查主题变量；颜色与焦点使用项目语义变量。用目标浏览器检查实际样式。 |
 | Base UI、shadcn | [base-ui](../../../../../Reference/catalog/agent-skills/base-ui/README.md) 查交互原语，[shadcn-ui](../../../../../Reference/catalog/agent-skills/shadcn-ui/README.md) 查本地组件组织。先修改已有控件，不引入平行组件体系。 |

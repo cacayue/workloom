@@ -15,15 +15,15 @@ const catalog=loadSkillInvocations(skillRoot,readFileSync(skillRoot+'/CATALOG.md
 const classify=(text:string)=>classifySkillRequest(text,catalog)
 
 it('P4: only an affirmative write clause grants tests; reference stubs cannot be selected', () => {
-  const stubs=catalog.filter(entry=>entry.stub)
-  expect(stubs.length).toBeGreaterThan(0)
-  fc.assert(fc.property(fc.constantFrom('，','。','；','但','不过','而是'),fc.constantFrom('新增','编写','修改'),fc.constantFrom(...stubs),(split,verb,stub)=>{
+  const stub={skill:'offline::example',shortName:'example',primary_path:'.agents/skills/offline/example/SKILL.md',commandOnly:false,stub:true}
+  const withStub=[...catalog,stub]
+  fc.assert(fc.property(fc.constantFrom('，','。','；','但','不过','而是'),fc.constantFrom('新增','编写','修改'),(split,verb)=>{
     const request='请'+verb+' server 单元测试'
     expect(classify('不要写前端测试'+split+request).gates.test_auth).toBe(true)
     expect(classify('不要改代码'+split+request).gates).toMatchObject({read_only:true,test_auth:false})
     for (const denial of ['未授权','不允许','没有让你','只跑现有的，不要']) expect(classify(denial+verb+'测试').gates.test_auth).toBe(false)
     expect(classify('不要讨论 wait-what'+split+'继续').interrupted).toBe(false)
-    expect(classify('请使用 /'+stub.shortName).direct).toBeUndefined()
+    expect(classifySkillRequest('请使用 /'+stub.shortName,withStub).direct).toBeUndefined()
     expect(classify('/workloom-test').direct).toBeUndefined()
   }),options)
   const cases=JSON.parse(readFileSync('.agents/servers/decision-router/bench-cases.json','utf8')) as {id:string;text:string;expect:Record<string,unknown>}[]

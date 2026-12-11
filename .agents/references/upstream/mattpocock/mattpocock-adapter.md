@@ -27,7 +27,7 @@ Workloom 不运行上游 `/setup-matt-pocock-skills` 覆盖根文档；使用 `m
 - **建单、关单与派发须授权**：Chart 阶段先在对话交付地图与首批决策票草案，获建单授权后再创建；关闭决策票与并发派发 `research` 子 Agent / 外部 CLI 分别需明确授权。
 - **多 Agent / 多 CLI 并行调研护栏**：仅对地图前沿上互不阻塞的 `wayfinder:research` 票提议并行查证，严禁并行 `wayfinder:grilling` 拍板。派发前先呈报子问题分工、统一代码基线与宿主可用入口；各并行任务统一返回「结论 + 证据/代码位置 + 未验证项」，由持图主 Agent 汇总并集中决策。
 - **禁止推 `research/*` 或 `prototype/*` 丢弃型远端分支**：`wayfinder:research` 结论直接作为 resolution comment 写回对应 Issue（长文或附件经授权落盘到 `对应任务工作包`）；`prototype` 原型写入前须确认 Issue 范围与写入授权，不自动推送远端分支，原型证据不计作生产验收。
-- **锁死 `Plan, don't do`**：禁止在地图 `## Notes` 中覆盖“只做决策不做实现”的默认规则；`wayfinder:task` 仅限解除决策阻塞的准备工作（如开通接口、导出样例数据），严禁借此编写产品代码。地图清空后，按[现行计划规范](../../../../docs/plans/README.md)收敛规格，获建单授权后用 [workloom-pm](../../../skills/workloom/workloom-pm/SKILL.md) 拆票，再按 Track B（`pnpm delivery start` 独立 worktree）进入流 3 实现。
+- **锁死 `Plan, don't do`**：禁止在地图 `## Notes` 中覆盖“只做决策不做实现”的默认规则；`wayfinder:task` 仅限解除决策阻塞的准备工作（如开通接口、导出样例数据），严禁借此编写产品代码。地图清空后，按[现行计划规范](../../../../docs/plans/README.md)收敛规格，获建单授权后用 [workloom-pm](../../../skills/plan/SKILL.md) 拆票，再按 Track B（`pnpm delivery start` 独立 worktree）进入流 3 实现。
 
 ## 只读架构体检
 

@@ -5,7 +5,7 @@ description: Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 
 
 # 从状态矩阵到可签字的页面
 
-承接 [Plan（流 1）](../../workloom-guide/flows/design-and-plan.md) 已确认的业务规格与状态矩阵。若关键操作或失败后的行为未定，先回 Plan。方向已定就直接做同构 TSX：Story 与将来的产品路由导入同一个页面组件。
+承接 [Plan（流 1）](../../plan/SKILL.md) 已确认的业务规格与状态矩阵。若关键操作或失败后的行为未定，先回 Plan。方向已定就直接做同构 TSX：Story 与将来的产品路由导入同一个页面组件。
 
 1. **读真值，查复用。** 读 [DESIGN.md](../../../../ui-design/DESIGN.md) 的布局、禁区及底部 `yaml design-tokens`，界面术语与状态文案对照该设计规范、`docs/product/glossary.md` 与 `apps/desktop/src/i18n/resources.ts`。使用其生成的 `tokens.css`。运行 `pnpm guidance search "场景"`（将“场景”换成实际关键词）。使用开发态 Storybook MCP 的 `docs-list` / `docs-show` 查原语；也可直接查 [components/ui](../../../../apps/desktop/src/components/ui)。导入真实组件须按 `index.json` 的 `componentPath` 或 `@/components/ui/*`；切勿照搬 MCP 示例中的 `from 'desktop'`。
 2. **按需做 0→1 探索。** 仅在方向未定时，用一次性草图区分待选方案，例如比较窄屏下的操作入口。选定后丢弃草图，不在草图上签字，不另存为长期设计源。

@@ -4,7 +4,7 @@
 
 ## 找到检查入口
 
-从当前 checkout 的 workspace、包清单、锁文件、脚本和 CI 确认工具版本与命令。递归脚本只覆盖有对应脚本的工作区包。日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。定位失败时从消费包运行已有脚本，例如 `pnpm --filter <消费包名> run typecheck`，确认输出确实包含目标包。缺少入口时记录缺项。测试用例与证据选择见[测试技能](../../../skills/workloom/workloom-test/SKILL.md)，产物启动见[构建技能](../../../skills/workloom/workloom-build/SKILL.md)。
+从当前 checkout 的 workspace、包清单、锁文件、脚本和 CI 确认工具版本与命令。递归脚本只覆盖有对应脚本的工作区包。日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。定位失败时从消费包运行已有脚本，例如 `pnpm --filter <消费包名> run typecheck`，确认输出确实包含目标包。缺少入口时记录缺项。测试用例与证据选择见[测试技能](../../../skills/workloom/workloom-test/SKILL.md)，产物启动见[构建技能](../../../skills/workloom/guidance/engineering/workloom-build-and-packaging.md)。
 
 `check:conventions` 报错时按编号定位：
 

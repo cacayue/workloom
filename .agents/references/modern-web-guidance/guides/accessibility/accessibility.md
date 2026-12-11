@@ -261,6 +261,8 @@ When the hidden content is focusable (skip links, focus-receiving wrappers), the
 - **Do provide a descriptive `title` for `<iframe>` elements:** All `<iframe>` elements should include a `title` attribute set to a value that unambiguously describes the contents of the `<iframe>`. (4.1.2 Name, Role, Value (Level A))
 - **Don't disable iframe scrolling** using `scrolling="no"` (deprecated) or `overflow: hidden` on iframes. Users who zoom in or enlarge text need to scroll to reach content that overflows. (1.4.4 Resize Text (Level AA), 1.4.10 Reflow (Level AA))
 
+<a id="code-example-using-the-title-and-iframe-elements"></a>
+
 ### Code Example: using the `<title>` and `<iframe>` elements
 
 ```html
@@ -540,6 +542,8 @@ See `motion` (via `npx -y modern-web-guidance@latest retrieve "motion"`).
 ## 12. Modals and Native Dialogs
 
 Modern browsers provide native solutions for creating modal dialogs which avoid the need for focus traps, managing the accessibility of outside content, ensuring the content is on top, and dimming the background content — all of which are error prone and require heavy JavaScript event tracking to maintain.
+
+<a id="native-dialog"></a>
 
 ### Native `<dialog>`
 

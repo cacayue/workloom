@@ -18,4 +18,4 @@ Focus on Workloom's actual local Host, transport, persistence, and subprocess tr
 5. **Loopback & Write/Read Guards**: Verify the Host binds loopback only, enforces `Host` / `Origin` / `Sec-Fetch-Site` guards across both write and sensitive local-read endpoints, sets safe content headers (`nosniff`, CSP sandbox, CORP where needed), and sanitizes unexpected 5xx/filesystem errors so host paths and stacks are not leaked.
 6. **Evidence & Verification Boundaries**: Report findings ranked by severity (`High` / `Medium` / `Low`) with exact `file:line` anchors, existing verified defenses, minimal actionable remediations, and explicit **Unverified Gaps** (out-of-scope callers, runtime/dynamic checks). Do not add or modify test files without explicit authorization.
 
-For cloud infrastructure reviews explicitly in scope, see [cloud-infrastructure-security.md](../../../skills/quality-and-rigor/security-review/cloud-infrastructure-security.md).
+For cloud infrastructure reviews explicitly in scope, see [cloud-infrastructure-security.md](cloud-infrastructure-security.md).

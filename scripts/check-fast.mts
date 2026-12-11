@@ -86,7 +86,7 @@ if (c.closeoutOnly) {
 }
 
 const govSteps: Check[] = ['conventions']
-if (c.files.some(f => f.startsWith('.agents/skills/') || f.startsWith('.agents/references/') || f === '.agents/servers/decision-router/bench-cases.json' || f === 'scripts/sync-skills.mts' || f === 'scripts/skill-invocation.mts')) govSteps.push('skills')
+if (c.files.some(f => f.startsWith('.agents/skills/') || f.startsWith('.agents/references/') || f === '.agents/servers/decision-router/routing-graph.json' || f === '.agents/servers/decision-router/bench-cases.json' || f === 'scripts/sync-skills.mts' || f === 'scripts/skill-invocation.mts')) govSteps.push('skills')
 if (c.files.some(f => f.startsWith('.agents/skills/workloom/guidance/') || f === 'scripts/workloom-guidance.mts')) govSteps.push('guidance')
 if (c.files.some(f => f === 'ui-design/DESIGN.md' || f === 'scripts/design-tokens.mts' || f === 'apps/desktop/src/styles/tokens.css')) govSteps.push('tokens')
 if (c.files.some(f => f.startsWith('ui-design/storyboards/') || f === 'scripts/storyboard-build.mts' || f === 'scripts/storyboard-governance.mts' || f === 'ROADMAP.md' || f.startsWith('docs/milestones/') || f.startsWith('docs/work/') || f.startsWith('scripts/pm/'))) govSteps.push('storyboards')

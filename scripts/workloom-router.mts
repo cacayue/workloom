@@ -287,7 +287,7 @@ export async function evaluateGroups(groups: {premise:string; hypotheses:string[
   }
 }
 
-const graph: Graph = read(path.join(src, "../../skills/workloom-guide/routing-graph.json"));
+const graph: Graph = read(path.join(src, "routing-graph.json"));
 const choices = Object.entries(graph.lanes).flatMap(([lane, entry]) =>
   Object.entries(entry.skills).map(([skill, data]) => ({ lane, skill, ...data })),
 );
@@ -350,9 +350,8 @@ export async function route(text: string, { model, context = collectFlowContext(
 
   const ranked = choices.flatMap(({lane,skill,primary_path},index) => {
     if (excluded.has(primary_path) || (skill === "workloom-test" && !gates.test_auth)) return []
-    const boost = layer0.toolchain && skill === "workloom-toolchain" ? 0.35 : 0
     const laneScore = laneRaw[laneKeys.indexOf(lane)]!
-    return [{lane, skill, primary_path, confidence:Math.min(1,skillRaw[index]! * (0.98 + 0.02 * laneScore) + boost)}]
+    return [{lane, skill, primary_path, confidence:Math.min(1,skillRaw[index]! * (0.98 + 0.02 * laneScore))}]
   }).sort((a,b) => b.confidence-a.confidence)
 
   const best = gates.ui_signoff ? ranked.find(item => item.skill === "workloom-ui-design") : ranked[0];

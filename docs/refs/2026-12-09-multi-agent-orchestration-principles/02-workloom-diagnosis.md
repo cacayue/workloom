@@ -49,7 +49,7 @@ Workloom 的 M1.6 目标编排器源于 2026-12-03 的 32 轮问答与 11 题 Gr
 - **演进风险**：前者是跨模式不变的安全护栏，后者是面向特定多步交付流程的策略参数。耦合过紧会提高 M1.6 首版落地成本，且未来需要切换或新增其他协作模式（如只读多模型方案碰撞、或编码⇔QA/Review 轻量双人闭环）时，容易牵动核心状态机修改。
 
 ### 4. 当前 T3 人工研发流的“单切片微瀑布 + 里程碑级敏捷”特征与客观 Git 观察
-当前在 T3 中按 [workloom-guide](../../../.agents/skills/workloom-guide/SKILL.md) 推进的实操流程（头脑风暴 → 计划文档与 UI Story 审查 → 派新 Agent 在 Worktree 开发 → 新 Agent 审查 → 人工实机验收并按需调整里程碑），本质上是**人工充当总调度器（Human-as-Orchestrator）的多阶段接力**，并非 Agent 间自主实时博弈的 Team Agent。
+当前在 T3 中按 `workloom-guide` 推进的实操流程（头脑风暴 → 计划文档与 UI Story 审查 → 派新 Agent 在 Worktree 开发 → 新 Agent 审查 → 人工实机验收并按需调整里程碑），本质上是**人工充当总调度器（Human-as-Orchestrator）的多阶段接力**，并非 Agent 间自主实时博弈的 Team Agent。
 
 结合截至 `d9c6c3ca`（2026-12-09）的仓库 `git` 记录，可复现的客观观察与**证据边界**如下：
 - **客观提交分布**：对固定端点 `d9c6c3ca` 运行 `git log -150 d9c6c3ca --format=%s`（含 merge commit）按 Conventional Commit 标题前缀统计：`docs` 45、`feat` 38、`merge` 20、`fix` 18、`chore` 18、`refactor` 7（另含 1 条 `build` 及 3 条非标准格式合并提交）；其中 `#261`（`d3abd28a`）变更 24 个文件（+404/-80），包含 `PLAN.md`（68 行）、`analysis.md`（47 行）、`design.md`（71 行）合计 186 行文档。

@@ -86,3 +86,7 @@ Issue #35：以下技能不再注册。恢复原文、许可与适配时，从 `
 ## 已退役入口
 
 Workloom 使用 React 19。Vue 手册不再作为活动技能加载；可从 Git 提交 `57f37976` 的 `.agents/skills/architecture-and-engineering/vue/` 读取退役前快照。
+
+## #295 退役入口
+
+规划承接 mattpocock::research、to-spec、to-tickets。非项目栈的 ecc::api-design、backend-patterns、database-migrations、frontend-patterns 与 open-pencil 退出发现面。pstack::poteto-mode 作为[离线原件](../../.agents/references/upstream/pstack/poteto-mode/README.md)保留；[来源与版本](../../.agents/references/upstream/SOURCES.md)。

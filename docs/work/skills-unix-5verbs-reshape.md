@@ -1,7 +1,7 @@
 ---
 milestone: M1.5
 feature: foundation
-status: open
+status: verifying
 ref: https://github.com/cacayue/workloom/issues/295
 ---
 
@@ -30,12 +30,33 @@ ref: https://github.com/cacayue/workloom/issues/295
 ## 执行步骤（Tasks）
 
 - [x] 完成实码、64 个 `SKILL.md`、108 个非 Markdown 技能资产及外部活跃链接核查，编写并按两轮对抗审查修订施工级 `PLAN.md`（登记于 `docs/plans/README.md`）
-- [ ] Wave 1（纯增量只复制，保留旧路径至阶段 B；同一候选全量通过 `pnpm skills:check && pnpm run check && pnpm test` 后才登记为绿色回退基线）：下沉不涉及测试文件移动的第 2 层承载体（新增 4 张 `guidance` 卡、按目录完整复制 `.agents/references/` 多文件离线资料与 `upstream/SOURCES.md` 并跑 `linkProblems`、新增 `docs/handbook/workflows/deployment-and-recovery.md`、清零 4 处 `Orca Dark / T3 Light` 漂移），验证 `workloom-guidance.mts validate` 精确 24 卡、离线正文 0 断链及完整 `pnpm skills:check && pnpm run check && pnpm test` 全绿
-- [ ] Wave 2+3 原子切换候选（**进入前必获硬授权**：`scripts/__tests__/policy-properties.test.mts:17-36` 的 4B 写测授权、技能内测试文件 `verify-anchors.test.mts` 与 `watch-pr/*.test.ts` 的移动授权、以及 `bench-cases.json` 含新增 `evolve`/`debug` 用例的评测数据授权；未获授权停在切换前，严禁先删最后一个 `reference-stub`）：
+- [x] Wave 1（纯增量只复制，保留旧路径至阶段 B；同一候选全量通过 `pnpm skills:check && pnpm run check && pnpm test` 后才登记为绿色回退基线）：下沉不涉及测试文件移动的第 2 层承载体（新增 4 张 `guidance` 卡、按目录完整复制 `.agents/references/` 多文件离线资料与 `upstream/SOURCES.md` 并跑 `linkProblems`、新增 `docs/handbook/workflows/deployment-and-recovery.md`、清零 4 处 `Orca Dark / T3 Light` 漂移），验证 `workloom-guidance.mts validate` 精确 24 卡、离线正文 0 断链及完整 `pnpm skills:check && pnpm run check && pnpm test` 全绿
+- [x] Wave 2+3 原子切换候选（**进入前必获硬授权**：`scripts/__tests__/policy-properties.test.mts:17-36` 的 4B 写测授权、技能内测试文件 `verify-anchors.test.mts` 与 `watch-pr/*.test.ts` 的移动授权、以及 `bench-cases.json` 含新增 `evolve`/`debug` 用例的评测数据授权；未获授权停在切换前，严禁先删最后一个 `reference-stub`）：
   - 阶段 A（同分支内容准备，不可独立合入）：编写 5 动词 `SKILL.md`、`verify/{RUNBOOK.md,features/*,formal/*}`、升级 `workloom-test`、迁入 `.agents/skills/tools/` 4 个独立工具
   - 阶段 B（同候选原子切换，统一回退至绿色 Wave 1）：原位保留 `delivery-operations/pi-agent-cli/` 运行包仅撤 `SKILL.md`、按授权迁出含测试目录并清理其余旧目录、更新 `sources.json` / `.agents/skills.json` / `.agents/servers/README.md:5` / `.agents/references/standards/README.md:12,14` / `.agents/AGENTS.md:7` / `.agents/notes/governance-recurrence-matrix.md:9` / `docs/architecture/03-workbench-and-tools.md:71` / `docs/architecture/08-references.md:158` / `docs/refs/2026-12-09-multi-agent-orchestration-principles/02-workloom-diagnosis.md:52` / `AGENTS.md` / `docs/handbook/standards/engineering-and-writing.md:49`、迁移 `decision-router` 路由表与评测集、更新 `sync-skills.mts`（含非 Skill 运行目录白名单）/`workloom-router.mts`/`check-fast.mts`、刷新 `CATALOG.md`（13 条技能数据行）并同步 `policy-properties.test.mts`，全量跑通 `PLAN.md` §6.1 严格 `bash` 校验命令
 - [ ] Wave 4（仅授权修订技能文案与回填证据，不自动授予修改全仓门禁、测试或 `apps/desktop` Story 权限）：核对目标宿主项目来源 13 项技能集合，执行 §6.2 全部独立会话冷启动实测与 `/plan` 显式命令冲突实测，端到端走通一条真实任务的 `verify/RUNBOOK.md` 并确认 Cleanup 后证据存活，回填全部实测证据
 
 ## 验收证据
 
-- 计划定稿与两轮对抗审查修订（`57b18ab4`）：已核查全部 64 个 `SKILL.md`、`git ls-files .agents/skills` 全量 108 个非 Markdown 资产、`sources.json`（9 组 36 条映射）、`.agents/skills.json`、全部 `DOC-LINK` 扫描活链（含 `docs/architecture/03-workbench-and-tools.md:71`、`docs/architecture/08-references.md:158`、`docs/refs/2026-12-09-multi-agent-orchestration-principles/02-workloom-diagnosis.md:52`）、多文件离线技能目录、路由/治理脚本及 `scripts/__tests__/` 耦合点，已针对 R2 复审 6 处缺口完成合同修订并通过 Markdown 链接与 `pm:check` 校验；待按 Wave 1（全量 L2 绿色基线）→ Wave 2+3（另获前置授权后）→ Wave 4 推进。
+- 计划定稿与两轮对抗审查修订（`57b18ab4`）：已核查全部 64 个 `SKILL.md`、`git ls-files .agents/skills` 全量 108 个非 Markdown 资产、`sources.json`（9 组 36 条映射）、`.agents/skills.json`、全部 `DOC-LINK` 扫描活链（含 `docs/architecture/03-workbench-and-tools.md:71`、`docs/architecture/08-references.md:158`、`docs/refs/2026-12-09-multi-agent-orchestration-principles/02-workloom-diagnosis.md:52`）、多文件离线技能目录、路由/治理脚本及 `scripts/__tests__/` 耦合点，已针对 R2 复审 6 处缺口完成合同修订并通过 Markdown 链接与 `pm:check` 校验。
+
+### Wave 1 绿色基线
+
+`1a304df9a07b2426635fe7bd5b76fcbd355d339e`：原 64 个入口保留，guidance 精确 24 卡；124 份新增或修改的离线及手册 Markdown 经 linkProblems 检查 0 错误。`pnpm skills:check && pnpm run check && pnpm test` 退出 0，38 个测试文件、271 个用例通过。
+
+### Wave 2+3 自动化验收（PLAN §6.1）
+
+| 项 | 实测结果 |
+| --- | --- |
+| 1. 技能目录 | 13 个 SKILL.md、13 条目录数据行；5 个根动词、2 个主题，1 个 locked 映射。 |
+| 2. guidance | validate 输出 `24 cards validated`，数量断言通过。 |
+| 3. 入口集合 | 按合同排序比对 13 条完整路径，diff 退出 0。 |
+| 4. 旧主题词 | grep 退出 1，零命中。 |
+| 5. 发现配置 | 7 条路径均存在，顺序、内容与预期相等。 |
+| 6. 迁移运行包 | Pi CLI 原入口 PASS；迁后 verify-anchors 6/6 通过。 |
+| 7. 路由模型 | **待验（模型不可用）**。显式指定 `openjev-v5-0.8b`，32 例，accuracy 0.53125、red_violations 0；偏差均为 fallback_unavailable。生产命令退出 0，严格准确率断言退出 1。单次路由定位为 nvidia-smi 查询可用显存失败；目标机恢复 GPU 后用同一模型与评测集复测。 |
+| 8. 全量 L2 | 修正历史经验文档的 Vitest 手册旧链接后，check（含 Storybook 构建）与 test 均退出 0，38 个文件、271 个用例通过。 |
+| 9. 离线链接 | 全部离线 Markdown 与服务索引经 linkProblems 校验，519 份、0 错误。 |
+| 10. Arch-PM | scan 退出 0；另有四条既有工作项架构漂移警告。 |
+
+Wave 4 仍待目标宿主逐例隔离冷启动、项目发现清单与显式命令冲突验证，以及真实任务的观测和清理后证据读回。

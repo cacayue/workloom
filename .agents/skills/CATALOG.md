@@ -1,107 +1,31 @@
 # Workloom 活动技能目录
 
-按[任务索引](SKILLS_INDEX.md)或[自动导引总入口](workloom-guide/SKILL.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。
+按[任务索引](SKILLS_INDEX.md)选入口。使用 `pnpm skills:check --write-catalog` 更新本目录。
 
-## root-router
+## verbs
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `workloom-guide` | Workloom 技能自动导引总入口。按任务阶段与当前授权选择方案设计、拆票与可视化、UI 设计与人工签字、实现与审查、验证、排障或交接。desktop 固定走 4A，核心写测试须明确授权；用 wait-what 暂停并重讲。Use for multi-step Workloom tasks or skill routing. Skip for trivial edits, simple Q&A, explicit skill invocations, or narrow delegated tasks. | [入口](workloom-guide/SKILL.md) |
+| `plan` | 需求探索、里程碑校准、架构边界设计与收敛可执行实施计划/工作项。何时选：方向未定需头脑风暴取舍、需求澄清与领域建模、按 Feature 拆可独立验收切片、或获授权编写正式 `PLAN.md` 与工作项；何时不选：已有明确计划准备写代码（用 `build`）、排查故障根因（用 `debug`）、验证已有实现（用 `verify`）、纯概念问答或主仓 `DIRECT_FIX` 小修。产出：对话决策草案、按需 BDD 补盲行为列表、或获授权落盘的 `docs/work/<slug>.md` 与 `docs/plans/.../PLAN.md`。 | [入口](plan/SKILL.md) |
+| `build` | 在授权范围内编写或重构代码并跑通静态与已有测试底座。何时选：已有明确规格或计划需落地实现、执行直修或重构、接线已签字 UI、或按授权执行提交与 PR 交付；何时不选：方向未定需先做方案设计（用 `plan`）、仅排查不明根因（用 `debug`）、仅做独立验收/审查/实机验证（用 `verify`）。产出：符合分层契约的代码改动、同波次删除的旧路径、以及 L1/L2 护栏实跑结果。 | [入口](build/SKILL.md) |
+| `verify` | AI 时代三层验证塔总控：运行底座门禁、执行真机/离屏副作用读回验证、开展独立代码与目标审查，并按 4B 风险雷达决定是否提示人工特批补测。何时选：代码完成后验收、审阅 diff/PR/既有模块、核对工作项验收进度、或执行 4A 实页取证；何时不选：需求规划（用 `plan`）、编码实现（用 `build`）、深挖未知根因（用 `debug`）。产出：分层的直接运行证据、独立审查结论（区分已实证与待证调用链）、明示未覆盖盲区及人工签字/4B 特批建议。 | [入口](verify/SKILL.md) |
+| `evolve` | 闭环复盘与系统自进化：把评审退回、同类复发故障与里程碑复盘沉淀为更可靠的机械门禁、guidance 卡或文档规则，并同步删减失效文字。何时选：PR/验收被打回、同类缺陷第二次复发、或里程碑收口复盘与技能/文档漂移治理；何时不选：常规新功能开发（用 `plan`/`build`）、当场定位生产故障（用 `debug`）。产出：分歧诊断结论、按四级阶梯落位的治理提案或授权变更、以及新硬门禁的三段反例验证记录。 | [入口](evolve/SKILL.md) |
+| `debug` | 只读根因定位与最小复现反例构造。何时选：一眼看不出根因的 Bug、偶现并发/状态异常、回归定位、性能回退或跨层故障归因；何时不选：根因已明准备直接编码修复（用 `build`）、做整模块例行审查（用 `verify`）、讨论新需求方案（用 `plan`）。产出：可复现的最小反例、沿调用链确认的根因 `file:line` 与波及面、以及修复层建议。 | [入口](debug/SKILL.md) |
 
 ## workloom
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `workloom-build` | 构建 Workloom Web 与 Host，排查工作区、打包和产物启动问题。 | [入口](workloom/workloom-build/SKILL.md) |
-| `workloom-deploy` | 为 Workloom 制定或执行已授权的环境部署、运行版本核验与恢复。 | [入口](workloom/workloom-deploy/SKILL.md) |
 | `workloom-frontend` | Workloom 前端 Dev 接线、审查与排障：复用已签字的页面 TSX，接入真实路由、状态与 Host API。 | [入口](workloom/workloom-frontend/SKILL.md) |
 | `workloom-host` | Workloom Host 服务、协议、存储、执行器与协作服务的实现、审查和排障。 | [入口](workloom/workloom-host/SKILL.md) |
-| `workloom-pm` | 用本地里程碑和工作项校准下期目标、按 Feature 拆票开工、核对待验收项与架构漂移。需要联网协作时单向同步到 GitHub。 | [入口](workloom/workloom-pm/SKILL.md) |
-| `workloom-review` | 只读审查指定的既有 Workloom 模块或领域，沿契约与实际消费者定位缺陷。无需差量或比较基线。 | [入口](workloom/workloom-review/SKILL.md) |
 | `workloom-test` | 仅在核心包或治理脚本的确定性边界获明确写测授权时，交付 Vitest 用例、协议回放及独立验收证据。 | [入口](workloom/workloom-test/SKILL.md) |
-| `workloom-toolchain` | Workloom 前端、Host 与共享包的工程工具链。新增工作区包、跨包导入、调整依赖版本或 TSConfig、排查 TypeScript 错误、编辑器与 CI 检查范围不一致时使用。 | [入口](workloom/workloom-toolchain/SKILL.md) |
 | `workloom-ui-design` | Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 设计。用真实原语和契约 fixture 生成页面级 Story，供人工签字后接线。 | [入口](workloom/workloom-ui-design/SKILL.md) |
 
-## delivery-operations
+## tools
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `clean-branches-and-worktrees` | 只读盘点待提交改动、待验收工作项和闲置 worktree。取得对应授权后核验合入基线，清理已交付分支与工作树。 | [入口](delivery-operations/clean-branches-and-worktrees/SKILL.md) |
-| `development-handoff` | "根据当前 Issue、已确认计划与源码证据，生成或更新交给其他 Agent 的开发执行提示词。用于开发接手、同范围会话恢复和阻塞交接；生成提示词本身不派发实施。" | [入口](delivery-operations/development-handoff/SKILL.md) |
-| `gh` | Patterns for invoking the GitHub CLI (gh) from agents. Covers structured output, pagination, repo targeting, search vs list, gh api fallback. | [入口](delivery-operations/gh/SKILL.md) |
-| `git-commit-pr-writer` | Generates conventional commit messages and PR title/body from git diff or changed files; suggests split commits, testing notes, and risks. | [入口](delivery-operations/git-commit-pr-writer/SKILL.md) |
-| `github-issue-first-delivery` | Use for authorized GitHub Issue operations and for binding repository changes or delegated implementation to an existing task. Route discussion and proposed task splits to chat. Route requests to run existing builds or tests to the corresponding verification workflow. | [入口](delivery-operations/github-issue-first-delivery/SKILL.md) |
-| `pi-agent-cli` | Run native Pi CLI with optional bounded roles for coding, debugging, analysis, evidence collection, review, and interactive tasks. Use when the user asks Pi to perform or continue work, adopt a named or file-based role, or use native Pi model, tool, session, skill, extension, and project options. | [入口](delivery-operations/pi-agent-cli/SKILL.md) |
-| `safe-file-write` | 用于写入长文档、长代码、多行配置时，防止 write 工具 JSON 参数截断。适用于生成 markdown、Vue SFC、JSON、YAML、计划文档等场景。 | [入口](delivery-operations/safe-file-write/SKILL.md) |
-| `worktree-management` | 盘点、复用或按授权创建 Git worktree。用于确认任务工作区、基线、归属和未提交改动；实际清理使用独立 Skill。 | [入口](delivery-operations/worktree-management/SKILL.md) |
-
-## thinking-and-planning
-
-| Skill | 用途 | 入口 |
-| --- | --- | --- |
-| `qiushi::contradiction-analysis` | 矛盾分析法：把复杂问题拆成若干对立面，找出规定其他矛盾的主要矛盾及其主要方面，判定对抗性 / 非对抗性，并据此选择处理方式。当问题头绪多、多个因素互相牵制、优先级不清、根因不明、反复修不好、trade-off 说不清时触发；直接执行类任务或用户已定方案时不触发。 English: Contradiction analysis. Decompose a tangled problem into opposing forces, isolate the principal contradiction and its dominant side, classify it as antagonistic or non-antagonistic, and choose the response accordingly. Trigger on unclear priorities, unknown root causes, recurring failures, or trade-offs that resist explanation; skip for direct execution or when the user has already chosen the solution. | [入口](thinking-and-planning/contradiction-analysis/SKILL.md) |
-| `mattpocock::domain-modeling` | Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR. | [入口](thinking-and-planning/domain-modeling/SKILL.md) |
-| `mattpocock::grill-with-docs` | A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go. | [入口](thinking-and-planning/grill-with-docs/SKILL.md) |
-| `mattpocock::grilling` | Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases. | [入口](thinking-and-planning/grilling/SKILL.md) |
-| `qiushi::investigation-first` | 调查研究：在下判断、做决策、给建议之前，先用第一手材料弄清现状，产出「事实 / 推断 / 未知」三栏调查结论。当上下文不完整、证据薄弱、领域陌生、用户说"先别动手"、或你发现自己在凭印象作答时触发；已充分调查后的执行阶段不要重复触发。 English: Investigate before judging. Gather firsthand facts and produce a fact / inference / unknown ledger before any recommendation. Trigger when context is incomplete, evidence is thin, the domain is unfamiliar, the user says "look first", or you notice yourself answering from impression; skip when investigation is already done and the task is pure execution. | [入口](thinking-and-planning/investigation-first/SKILL.md) |
-| `qiushi::overall-planning` | 统筹兼顾：当多个目标、指标或利益方相互制约、优化一项会伤害另一项时，识别全部辩证关系对，检查片面性，为每对关系定出当前阶段的侧重与底线，评估系统性影响，并设失衡预警。触发信号包括 trade-off、目标冲突、速度 vs 质量、短期 vs 长期、"顾此失彼"；只有单一目标、用户已定取舍、或属硬性二选一时不触发。 English: Overall planning. When several goals, metrics, or stakeholders constrain each other and optimizing one harms another, map every dialectical pair, check for one-sidedness, set the current emphasis and floor for each pair, assess system-wide effects, and define imbalance alarms. Triggers include trade-offs, goal conflicts, speed vs quality, short vs long term; skip for single-goal work, decisions the user already made, or hard either/or constraints. | [入口](thinking-and-planning/overall-planning/SKILL.md) |
-| `mattpocock::prototype` | Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like. | [入口](thinking-and-planning/prototype/SKILL.md) |
-| `mattpocock::research` | 仅供显式查阅的 research 参考资料，不参与 Workloom 自动路由。 | [入口](thinking-and-planning/research/SKILL.md) |
-| `mattpocock::to-spec` | 仅供显式查阅的 to-spec 参考资料，不参与 Workloom 自动路由。 | [入口](thinking-and-planning/to-spec/SKILL.md) |
-| `mattpocock::to-tickets` | 仅供显式查阅的 to-tickets 参考资料，不参与 Workloom 自动路由。 | [入口](thinking-and-planning/to-tickets/SKILL.md) |
-| `visual-answer` | Coordinate visual explanations and diagram deliverables using HTML explainers, Mermaid, stack diagrams, or editable Excalidraw. Use for architecture, relationships, processes, lifecycle, data models, comparisons, reviews, and read-only PostgreSQL DDL documentation, or when visual-answer always-on is configured. Respect explicit plain-text and source-only requests. | [入口](thinking-and-planning/visual-answer/SKILL.md) |
-| `mattpocock::wayfinder` | Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear. | [入口](thinking-and-planning/wayfinder/SKILL.md) |
-
-## architecture-and-engineering
-
-| Skill | 用途 | 入口 |
-| --- | --- | --- |
-| `ecc::agent-harness-construction` | Design and optimize AI agent action spaces, tool definitions, and observation formatting for higher completion rates. Use when defining or revising an agent's tool set, action space, or observation format. | [入口](architecture-and-engineering/agent-harness-construction/SKILL.md) |
-| `ecc::api-design` | 通用 REST API 设计；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。 | [入口](architecture-and-engineering/api-design/SKILL.md) |
-| `pstack::architect` | "Sketch types, signatures, and module structure before code, then stay in the loop while implementation fills in. Use for /architect, 'architect this', 'design this', or non-trivial work where jumping to code would lock in the wrong shape." | [入口](architecture-and-engineering/architect/SKILL.md) |
-| `ecc::backend-patterns` | Express 与 Next.js 后端模式；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。 | [入口](architecture-and-engineering/backend-patterns/SKILL.md) |
-| `mattpocock::codebase-design` | Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary. | [入口](architecture-and-engineering/codebase-design/SKILL.md) |
-| `ecc::database-migrations` | PostgreSQL 与 ORM 迁移；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。 | [入口](architecture-and-engineering/database-migrations/SKILL.md) |
-| `pstack::how` | "Use for \"how does X work\", code walkthroughs before changing something, and placement / ownership / layering questions (\"where should this live\", \"which package owns this\", \"is this the right layer\"). Explains subsystem architecture, runtime flow, onboarding mental models. Use why for motivation." | [入口](architecture-and-engineering/how/SKILL.md) |
-| `mattpocock::improve-codebase-architecture` | Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick. | [入口](architecture-and-engineering/improve-codebase-architecture/SKILL.md) |
-| `antfu::pnpm` | Node.js package manager with strict dependency resolution. Use when running pnpm specific commands, configuring workspaces via pnpm-workspace.yaml, or managing dependencies with catalogs, patches, overrides, config dependencies, or the global virtual store. | [入口](architecture-and-engineering/pnpm/SKILL.md) |
-| `architecture::reference-flow-walkthrough` | '按需求分析参考项目源码的端到端流程，并把导读落档到 Reference/catalog。Use when the user asks to trace a source flow (启动到完成、请求到响应、事件到投影), build a code reading route for a Reference project, map a call chain to file:line anchors, or write a walkthrough doc into Reference/catalog with a semantic filename. Covers 源码流程分析、调用链定位、阅读路线、链路导读、落档命名、行号校验。Do not use for ordinary feature implementation or for editing upstream source.' | [入口](architecture-and-engineering/reference-flow-walkthrough/SKILL.md) |
-| `architecture::safe-refactoring-executor` | 高风险重构按可回退的小步推进，默认复用既有检查和 4A 观测，缺覆盖就报告。apps/desktop 禁用自动化写测（ADR 0012）；仅核心包或治理脚本获明确写测授权后，经 workloom-test 4B 改测试。 | [入口](architecture-and-engineering/safe-refactoring-executor/SKILL.md) |
-| `mattpocock::tdd` | 仅在核心包或治理脚本获明确写测授权后，经 workloom-test 4B 用红绿循环验证行为；apps/desktop 禁用（ADR 0012）。 | [入口](architecture-and-engineering/tdd/SKILL.md) |
-| `antfu::vite` | Vite build tool configuration, plugin API, SSR, and Vite 8 Rolldown migration. Use when working with Vite projects, vite.config.ts, Vite plugins, or building libraries/SSR apps with Vite. | [入口](architecture-and-engineering/vite/SKILL.md) |
-| `antfu::vitest` | Vitest fast unit testing framework powered by Vite with Jest-compatible API. Use when writing tests, mocking, configuring coverage, or working with test filtering and fixtures. | [入口](architecture-and-engineering/vitest/SKILL.md) |
-| `pstack::why` | "Use for 'why does X work this way', 'why we picked Y', design rationale, regressions, postmortems, or data-backed thresholds. Returns a cited read on decisions and tradeoffs. Use how for runtime behavior." | [入口](architecture-and-engineering/why/SKILL.md) |
-
-## frontend-and-design
-
-| Skill | 用途 | 入口 |
-| --- | --- | --- |
-| `frontend-design` | Create distinctive, production-grade frontend interfaces with high design quality when the user explicitly asks for a new visual direction or exploratory interface work. Use this skill for from-scratch websites, landing pages, posters, applications, or components where creative visual exploration is authorized. For existing product pages, governed CRUD, and incremental UI changes, follow the approved design, repository contract, and shared components unless the user explicitly requests visual exploration. | [入口](frontend-and-design/frontend-design/SKILL.md) |
-| `ecc::frontend-patterns` | React 与 Next.js 前端模式；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。 | [入口](frontend-and-design/frontend-patterns/SKILL.md) |
-| `modern-web-guidance` | 遇到 Web 平台新 API 或目标浏览器兼容性不明时，按需查阅本地 HTML、CSS、JavaScript 专题。 | [入口](frontend-and-design/modern-web-guidance/SKILL.md) |
-| `open-pencil` | OpenPencil 的 .fig 检查、编辑与导出；非 Workloom 默认技术栈，仅供外部研究或显式按需参考。 | [入口](frontend-and-design/open-pencil/SKILL.md) |
-| `tailwindcss` | Tailwind CSS v4 utility-first styling patterns including responsive design, dark mode, and custom configuration. Use when styling with Tailwind, adding utility classes, configuring Tailwind, setting up dark mode, or customizing the theme. | [入口](frontend-and-design/tailwindcss/SKILL.md) |
-| `unslop` | Turns vibecoded, AI-looking UI into a designed interface with its own character. Finds a direction from the product itself, then fixes spacing, color, icons, copy, type, layout, details, visuals and motion in that order, and can generate a real hero visual with an image tool when one is available. Use when the user asks to unslop, polish, clean up or redesign a screen so it stops looking AI-generated, or when a UI shows the usual tells like purple gradients, glows, gradient text, emoji labels, "New ✨" badges, glossy blobs, uppercase tracked labels, pulsing elements or uneven spacing. Works on React, Tailwind, HTML and CSS, for dashboards, apps and landing pages. | [入口](frontend-and-design/unslop/SKILL.md) |
-
-## quality-and-rigor
-
-| Skill | 用途 | 入口 |
-| --- | --- | --- |
-| `pstack::blast-radius` | "Find what a change could break somewhere else before it ships, beyond the diff, and prove the one fact it's safe because of by running real code instead of writing it up. Use for 'blast radius of X', 'what could this break', or reviewing a small diff you don't trust." | [入口](quality-and-rigor/blast-radius/SKILL.md) |
-| `mattpocock::code-review` | 审查指定基线到候选提交的非空差量，分别核对仓库工程规范与 Issue 或规格要求。适用于分支及 PR 的双轴审查。 | [入口](quality-and-rigor/code-review/SKILL.md) |
-| `pstack::correct` | 仅供显式查阅的 correct 参考资料，不参与 Workloom 自动路由。 | [入口](quality-and-rigor/correct/SKILL.md) |
-| `mattpocock::diagnosing-bugs` | 仅供显式查阅的 diagnosing-bugs 参考资料，不参与 Workloom 自动路由。 | [入口](quality-and-rigor/diagnosing-bugs/SKILL.md) |
-| `pstack::interrogate` | 仅供显式查阅的 interrogate 参考资料，不参与 Workloom 自动路由。 | [入口](quality-and-rigor/interrogate/SKILL.md) |
-| `playwright-skill` | 显式查阅 Playwright 定位、CDP 与浏览器观测资料。desktop 仅用 ui:inspect 无断言观测；4B 浏览器取证仅限获授权的核心集成任务。 | [入口](quality-and-rigor/playwright-skill/SKILL.md) |
-| `pstack::poteto-mode` | poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /poteto-mode, or requests to work in this style. | [入口](quality-and-rigor/poteto-mode/SKILL.md) |
-| `review-goal-progress` | 按 Issue 或计划的验收条件审查目标进度，逐项区分已实现、已验证和仍缺少的证据，判断是否达到指定验收阶段。 | [入口](quality-and-rigor/review-goal-progress/SKILL.md) |
-| `ecc::security-review` | Use this skill when adding authentication, handling user input, working with secrets, creating API endpoints, or implementing payment/sensitive features. Provides comprehensive security checklist and patterns. | [入口](quality-and-rigor/security-review/SKILL.md) |
-
-## skill-maintenance
-
-| Skill | 用途 | 入口 |
-| --- | --- | --- |
-| `external-skill-updater` | Investigate, update, document, and verify external or vendored project skills. Use for upstream syncs and source/ref matrices; preserve project adapters and distinguish project skills from global installations. | [入口](skill-maintenance/external-skill-updater/SKILL.md) |
-| `humanizer-zh` | 去除文本中的 AI 生成痕迹，使其听起来更自然、更像人类书写。 | [入口](skill-maintenance/humanizer-zh/SKILL.md) |
-| `skill-creator` | Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy. | [入口](skill-maintenance/skill-creator/SKILL.md) |
-| `skills-index-updater` | Keep the Workloom skill catalog and source index consistent with the project skill files. | [入口](skill-maintenance/skills-index-updater/SKILL.md) |
+| `development-handoff` | "根据当前 Issue、已确认计划与源码证据，生成或更新交给其他 Agent 的开发执行提示词。用于开发接手、同范围会话恢复和阻塞交接；生成提示词本身不派发实施。" | [入口](tools/development-handoff/SKILL.md) |
+| `humanizer-zh` | 去除文本中的 AI 生成痕迹，使其听起来更自然、更像人类书写。 | [入口](tools/humanizer-zh/SKILL.md) |
+| `unslop` | Turns vibecoded, AI-looking UI into a designed interface with its own character. Finds a direction from the product itself, then fixes spacing, color, icons, copy, type, layout, details, visuals and motion in that order, and can generate a real hero visual with an image tool when one is available. Use when the user asks to unslop, polish, clean up or redesign a screen so it stops looking AI-generated, or when a UI shows the usual tells like purple gradients, glows, gradient text, emoji labels, "New ✨" badges, glossy blobs, uppercase tracked labels, pulsing elements or uneven spacing. Works on React, Tailwind, HTML and CSS, for dashboards, apps and landing pages. | [入口](tools/unslop/SKILL.md) |
+| `visual-answer` | Coordinate visual explanations and diagram deliverables using HTML explainers, Mermaid, stack diagrams, or editable Excalidraw. Use for architecture, relationships, processes, lifecycle, data models, comparisons, reviews, and read-only PostgreSQL DDL documentation, or when visual-answer always-on is configured. Respect explicit plain-text and source-only requests. | [入口](tools/visual-answer/SKILL.md) |
