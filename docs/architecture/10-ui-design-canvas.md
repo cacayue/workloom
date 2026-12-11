@@ -118,9 +118,26 @@ interface StudioHostAdapter {
 
 | 参考 | 借鉴点 | 不引入 |
 | --- | --- | --- |
-| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md)（Apache-2.0） | 预览内框选评论与锚定浮窗（本地源码 `apps/web/src/components/BoardComposerPopover.tsx`）、设计系统驱动的对话生成 | 第二套会话系统与模板运行时 |
+| [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md)（Apache-2.0） | 预览内框选评论与锚定浮窗（本地源码 `apps/web/src/components/BoardComposerPopover.tsx`）、设计系统驱动的对话生成、单数据根目录隔离契约（`OD_DATA_DIR`）与 `mocks/` PATH-overlay 替身 CLI 离线回放机制（用于 `server` 零 API Key 冒烟） | Next.js 应用壳、Electron / Sidecar 分发壳、SQLite 第二套会话系统、多媒体（音视频 / HyperFrames）与内置海量模板/技能运行时 |
 | [Onlook v2](../../Reference/catalog/design-frontend/onlook/README.md)（源码 Apache-2.0） | 基于 React Flow 的 `CanvasDoc` / `CanvasNode` 画布模型；设计草稿（Artifact）放在 checkout 之外、独立来源无存储无网络；指针拾取与离屏选区标记用 `requestAnimationFrame` 合帧防抖（本地源码 `apps/studio/src/renderer/src/canvas/frame/useFramePicker.ts`、`OffscreenSelectionMarks.tsx`） | Electron 外壳、StyleX、Central Icons 与品牌素材（非 Apache-2.0）；v1 的样式面板 AST 回写 |
 | [Stitch](https://blog.google/innovation-and-ai/models-and-research/google-labs/stitch-ai-ui-design/) | 多方案并排、框选区域对话改稿 | 不假定可嵌入闭源实现 |
+
+### 与参考项目的核心流程差异及 2/8 提炼边界
+
+本地 `Reference/` 同时收录了两个不同技术栈的 OpenPencil（Rust 版 [openpencil](../../Reference/catalog/standalone/openpencil/README.md) 与 TypeScript/CanvasKit 版 [open-pencil](../../Reference/catalog/design-frontend/open-pencil/README.md)）以及 [OpenDesign](../../Reference/catalog/design-frontend/open-design/README.md)。三者与 `design-studio` 的核心流程差异决定了本仓只做**按点借鉴**，不整体搬运其运行时：
+
+| 维度 | OpenPencil (Rust) & Open-Pencil (TS) | OpenDesign | `design-studio`（本仓目标架构） |
+| --- | --- | --- | --- |
+| 设计媒介 | `.op` / `.fig` / `.pen` 矢量节点树 + 自研 Skia / CanvasKit 与 Taffy 布局引擎 | 浏览器原生 HTML/CSS Artifact + 多媒体产物 | 隔离 `sandbox iframe`（HTML + CSS）+ 静态 PNG 对比画板 |
+| 编辑交互 | 自由图形绘制、属性面板与矢量节点编辑 | 单项目对话驱动 + 预览内框选评论 | 画布三态（画布态 / 审阅态 / 交互态），不做矢量编辑 |
+| Agent 调度 | MCP 读写矢量节点树或 Codegen 二次翻译 | 独立 Daemon + SQLite 会话库 + 多 CLI Agent + 技能库 | `AnnotationBundle` 单回合合并 + `baseRevision` 防脏写；无独立会话库，M4 经 `StudioHostAdapter` 复用 Workloom Host Thread |
+| 历史与状态 | 完整撤销栈 / 二进制文档 / 协同协议 | SQLite + `RUNTIME_DATA_DIR` 托管项目与产物 | 低内存三层历史（L1 `N=2` 热对比 / L2 `spec.md` / L3 Git） |
+| 交接与跨栈还原 | `.fig` / Codegen 导出（需二次翻译为组件） | 面向 Web 预览的 Normal / Live Artifact | 0-Token `html-to-layers` 确定性蒸馏（`layers.json` + `previews/*.png`）+ PNG 对比 `review-diff.md` 收敛跨栈最后 10% |
+
+按 2/8 原则收口本仓技术栈整合边界：
+- **不引入两版 OpenPencil 的核心链路**：不引入矢量节点树、Skia / CanvasKit、Taffy WASM 或 Rust 后端，避免二次翻译成本、WASM 资产治理与 CJK 字体/大文件 OOM 风险。
+- **不搬运 OpenDesign 的重型产品壳**：不引入其 Next.js、Electron / Sidecar、SQLite 独立会话库与内置海量品牌/技能库，仅提炼其锚定批注浮窗 UX、`OD_DATA_DIR` 单数据根隔离思路及 `mocks/` PATH-overlay 替身 CLI 离线冒烟方法。
+- **核心差异化闭环由本仓纯 TS 栈自建**：在 `tools/design-studio/{protocol,html-to-layers,client,server}` 内复用本仓 React 19 + Base UI + Tailwind v4 + `playwright-core`，结合 Onlook v2 的 React Flow 画板与 `rAF` 拾取模式，确保 Phase 1 独立可运行、M4 单缝回嵌。
 
 ### 排除项
 
