@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseWorktreeRecords } from '../lib/repo.mts'
 import { markdownFiles } from './files.mts'
 import { parseWorkItemMarkdown } from './markdown.mts'
 import type { WorkItemRecord } from './types.mts'
@@ -22,15 +23,11 @@ export function projectHistory(root: string) {
   function branches(items: WorkItemRecord[]) {
     const trees = new Map<string, string>()
     const snapshots: { branch: string; tip: string; tree?: string }[] = heads.slice()
-    for (const tree of git(root, 'worktree', 'list', '--porcelain', '-z').split('\0\0')) {
-      const fields = tree.split('\0')
-      const branch = fields.find(s => s.startsWith('branch refs/heads/'))?.slice(18)
-      const path = fields[0]!.slice(9)
-      if (branch) {
-        if (existsSync(path)) trees.set(branch, path)
-      } else if (fields.includes('detached') && existsSync(path)) {
-        const tip = fields.find(s => s.startsWith('HEAD '))!.slice(5)
-        snapshots.push({ branch: 'detached@' + tip.slice(0, 12), tip, tree: path })
+    for (const record of parseWorktreeRecords(git(root, 'worktree', 'list', '--porcelain', '-z'))) {
+      if (record.bare || !existsSync(record.worktree)) continue
+      if (record.branch) trees.set(record.branch, record.worktree)
+      else if (record.detached && record.head) {
+        snapshots.push({ branch: 'detached@' + record.head.slice(0, 12), tip: record.head, tree: record.worktree })
       }
     }
     const currentBranch = git(root, 'branch', '--show-current').trim()

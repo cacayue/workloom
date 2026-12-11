@@ -5,8 +5,8 @@ related_issues: [283, 284, 286]
 milestone: M1.5
 track: foundation
 status: active
-code_status: not-started
-verify_status: pending
+code_status: implemented
+verify_status: automated-passed-pending-4a
 prs: []
 created_at: 2026-12-11
 updated_at: 2026-12-11
