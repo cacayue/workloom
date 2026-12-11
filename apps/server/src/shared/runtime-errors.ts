@@ -1,3 +1,4 @@
+import type { ProviderSessionErrorCode } from "@workloom/provider-core";
 import { RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
 
 const statuses = {
@@ -47,16 +48,44 @@ export class RuntimeError extends Error {
   }
 }
 
+export const RUN_EXECUTOR_ERROR_CODES = {
+  ProviderNotFound: "Runtime:ProviderNotFound",
+  SessionBusy: "Runtime:SessionBusy",
+  AttemptNotActive: "Runtime:AttemptNotActive",
+  ControlRejected: "Runtime:ControlRejected",
+  DispatchFailed: "Runtime:DispatchFailed",
+  OutcomeUnknown: "Runtime:OutcomeUnknown",
+} as const;
+export type RunExecutorErrorBaseCode =
+  typeof RUN_EXECUTOR_ERROR_CODES[keyof typeof RUN_EXECUTOR_ERROR_CODES];
+export type RunExecutorErrorCode =
+  | RunExecutorErrorBaseCode
+  | `${RunExecutorErrorBaseCode}:${string}`;
+
+const baseCodes: ReadonlySet<string> = new Set(Object.values(RUN_EXECUTOR_ERROR_CODES));
+export function isRunExecutorBaseCode(code: string): code is RunExecutorErrorBaseCode {
+  return baseCodes.has(code);
+}
+export function isRunExecutorErrorCode(code: string): code is RunExecutorErrorCode {
+  return Object.values(RUN_EXECUTOR_ERROR_CODES).some(base => code === base || code.startsWith(base + ":"));
+}
+
 export class RunExecutorError extends Error {
-  readonly code: string;
+  readonly code: RunExecutorErrorCode;
+
+  readonly baseCode: RunExecutorErrorBaseCode;
+  readonly detailCode?: ProviderSessionErrorCode;
 
   constructor(input: {
-    readonly code: string;
+    readonly code: RunExecutorErrorCode;
     readonly message: string;
     readonly cause?: unknown;
   }) {
     super(input.message, input.cause !== undefined ? { cause: input.cause } : undefined);
     this.name = "RunExecutorError";
     this.code = input.code;
+    const base = Object.values(RUN_EXECUTOR_ERROR_CODES).find(base => input.code === base || input.code.startsWith(base + ":"))!;
+    this.baseCode = base;
+    if (input.code !== base) this.detailCode = input.code.slice(base.length + 1);
   }
 }

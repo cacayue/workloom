@@ -1,4 +1,4 @@
-import type { SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import type { ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 
 export interface View {
@@ -24,5 +24,11 @@ export function putView(view: View) {
     const oldest = entries.filter(q => !q.getObserversCount() && q.queryKey[1] !== id)
       .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)[0];
     if (oldest) threadViews.removeQueries({ queryKey: oldest.queryKey, exact: true });
+  }
+}
+
+export function seedThreadView(thread: ThreadSummary) {
+  if (!getView(thread.id)) {
+    putView({ seeded: true, snapshot: { thread, throughSeq: 0, history: null, pendingRequests: [], attempts: [], runs: [], bindings: [] } });
   }
 }

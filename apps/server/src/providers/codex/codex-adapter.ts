@@ -10,7 +10,6 @@ import type {
 } from "@workloom/contracts";
 import type { ChildProcessSpawner } from "effect/process";
 import {
-  ProviderSessionError,
   type ProviderOpenSessionInput,
   type ProviderSessionRuntime,
   type ProviderEnsureThreadInput,
@@ -27,11 +26,11 @@ import type { CodexAppServerClient } from "./app-server-client.ts";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { makeSessionEvents, nowIso } from "./_internal/session-events.ts";
-import { canonicalizeSelectionOptions, makeTurnRegistry } from "@workloom/provider-core";
+import { canonicalizeSelectionOptions, makeDriverTurnRegistry } from "@workloom/provider-core";
 import { makeRuntimeRequests } from "./_internal/runtime-requests.ts";
 import { makeNotificationHandler } from "./_internal/notifications.ts";
 import * as Stream from "effect/Stream";
-import { toProviderSessionError } from "./_internal/session-error.ts";
+import { codexSessionError, toProviderSessionError } from "./_internal/session-error.ts";
 import { mapThreadSnapshot } from "./_internal/transcript.ts";
 import { randomUUID } from "node:crypto";
 import { openClient, type AcquireClient } from "./_internal/client-lease.ts";
@@ -91,7 +90,7 @@ const makeSessionRuntime = (options: {
 }): Effect.Effect<ProviderSessionRuntime, never, Scope.Scope> =>
   Effect.gen(function* () {
     const sessionEvents = yield* makeSessionEvents(options.providerSessionId);
-    const turnRegistry = makeTurnRegistry("codex.turn_start_conflict");
+    const turnRegistry = makeDriverTurnRegistry("codex.turn_start_conflict");
     const runtimeRequests = makeRuntimeRequests({
       providerSessionId: options.providerSessionId,
       client: options.client,
@@ -243,7 +242,7 @@ const makeSessionRuntime = (options: {
       }).pipe(Effect.mapError(toProviderSessionError), Effect.flatMap(({ thread }) =>
         thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
           ? Effect.succeed(thread.id)
-          : Effect.fail(new ProviderSessionError({ code: "codex.fork_boundary", message: "Fork did not confirm the requested last turn" })))),
+          : Effect.fail(codexSessionError("codex.fork_boundary", { message: "Fork did not confirm the requested last turn" })))),
       applyModelSelection: ({ selection }) => Effect.sync(() => { activeSelection = selection; }),
       startTurn,
       steerTurn: (input) => turnItems(input).pipe(Effect.flatMap(items => options.client.request("turn/steer", {
@@ -285,7 +284,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
       const { client } = yield* (options.acquireClient?.(openInput.policy.cwd)
         ?? openClient(options.settings, options.env, openInput.policy.cwd, options)).pipe(
-          Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : new ProviderSessionError({ code: "codex.session_error", message: error.message, cause: error })));
+          Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
       return yield* makeSessionRuntime({
         instanceId: options.instanceId,
         driverKind,

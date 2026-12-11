@@ -4,14 +4,14 @@ import { releaseAttachment } from "./attachment-client";
 import type { AttachmentRef } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { getView } from "./thread-store";
-import { settleDraft, useThreadStream } from "./use-thread-stream";
+import { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { THREAD_RUNTIME_MODE, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
-import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
+import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend } from "./draft-store";
 import { extractSessionPromptHistory } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
@@ -22,14 +22,6 @@ import { isSendRejected, isThreadNotFound, toThreadFailure, type ThreadFailure }
 import { useOutlineGutter } from "./progressive-outline-rail";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
-
-function withoutCommand(input: ThreadInput) {
-  const next = { ...input };
-  if (next.pendingCommand && next.pendingMessage?.runId === next.pendingCommand.commandId) delete next.pendingMessage;
-  delete next.commandId;
-  delete next.pendingCommand;
-  return next;
-}
 
 export function useConversationController({ model, actions }: {
   model: {
@@ -261,7 +253,7 @@ export function useConversationController({ model, actions }: {
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
-      await promoteDraft(localDraft.id, onPromoted, selection, mode);
+      await promoteDraft(localDraft.id, onPromoted, selection, mode, threadId => getView(threadId)?.snapshot);
       return;
     }
     if (!thread || !id) return;
@@ -281,14 +273,8 @@ export function useConversationController({ model, actions }: {
       if (result.kind === "accepted") {
         const { runId } = result.receipt;
         const latest = getView(id);
-        updateThreadInput(id, input => {
-          const next: ThreadInput = { ...withoutCommand(input), prompt: "", attachments: [] };
-          if (!command.deliveryMode && runId !== null) {
-            next.pendingMessage = { ...message, runId };
-            next.acceptedRun = runId;
-          }
-          return latest ? settleDraft(next, latest.snapshot, latest.settling?.runId) : next;
-        });
+        commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
+          runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId });
       } else {
         updateThreadInput(id, withoutCommand);
         setFailure({ kind: "sendCommandConflict" });

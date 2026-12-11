@@ -18,18 +18,10 @@ import type { AttemptLease, ProviderSessionManagerShape } from "./session-manage
 import type * as Semaphore from "effect/Semaphore";
 import * as Deferred from "effect/Deferred";
 import type { RunExecutorOptions } from "./run-executor.ts";
-import type { ProviderSessionError } from "@workloom/provider-core";
-import { RunExecutorError } from "../shared/runtime-errors.ts";
+import { SESSION_ERROR_CODES, type ProviderSessionError } from "@workloom/provider-core";
+import { isRunExecutorErrorCode, RUN_EXECUTOR_ERROR_CODES, type RunExecutorErrorBaseCode, RunExecutorError } from "../shared/runtime-errors.ts";
 import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
-
-type RunExecutorErrorCode =
-  | "Runtime:ProviderNotFound"
-  | "Runtime:SessionBusy"
-  | "Runtime:AttemptNotActive"
-  | "Runtime:ControlRejected"
-  | "Runtime:DispatchFailed"
-  | "Runtime:OutcomeUnknown";
 
 export interface ActiveAttempt {
   checkpointRoot?: string;
@@ -69,17 +61,17 @@ export function toErrorInfo(error: { readonly code?: string; readonly message: s
 
 export function mapSessionError(
   error: ProviderSessionError,
-  fallbackCode: RunExecutorErrorCode,
+  fallbackCode: RunExecutorErrorBaseCode,
 ): RunExecutorError {
-  if (error.code === "SESSION_BUSY") {
+  if (error.code === SESSION_ERROR_CODES.SessionBusy) {
     return new RunExecutorError({
-      code: "Runtime:SessionBusy",
+      code: RUN_EXECUTOR_ERROR_CODES.SessionBusy,
       message: error.message,
       cause: error,
     });
   }
   return new RunExecutorError({
-    code: error.code.includes(":") ? error.code : `${fallbackCode}:${error.code}`,
+    code: isRunExecutorErrorCode(error.code) ? error.code : `${fallbackCode}:${error.code}`,
     message: error.message,
     cause: error,
   });

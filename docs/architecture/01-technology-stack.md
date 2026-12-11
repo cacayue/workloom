@@ -136,7 +136,7 @@ drizzle/                         经审查的迁移 SQL 与生成元数据；迁
 [仓库约定检查](../../scripts/check-repo-conventions.mts)执行以下依赖限制，不覆盖完整的服务端依赖图：
 
 - C7 按包限制依赖，例如 contracts 的运行时依赖只允许 `zod` 与 `@orpc/contract`。
-- C11 禁止桌面 api 导入 features、components 或 stores；feature 不得导入其他 feature 或 workbench，components/ui 不得导入 workbench、features、api 或 stores。
+- C11 禁止桌面 api 导入 features、components 或 stores；stores 不得导入 features；feature 不得导入其他 feature 或 workbench，components/ui 不得导入 workbench、features、api 或 stores。
 - C22 要求跨包导入走包入口；C25 禁止服务端 `providers → runtime`、`persistence → runtime`，也禁止 `runtime → persistence` 与 `transport → persistence`；各层通过共享端口在入口装配。
 
 ## 协作编辑选型与边界

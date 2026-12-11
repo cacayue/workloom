@@ -3,49 +3,11 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
-import { updateThreadInput, useDraftStore, type ThreadInput } from "./draft-store";
+import { settleThreadInputFromSnapshot } from "./draft-store";
 import { isThreadNotFound } from "./thread-failure";
 
 import { getView, putView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
-
-export function settleDraft(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
-  const message = draft.pendingMessage;
-  const runId = message?.runId ?? draft.acceptedRun;
-  if (!runId) return draft;
-  const run = snapshot.runs.find(run => run.id === runId);
-  if (!run || run.status === "queued") {
-    const active = snapshot.thread.activeRun;
-    const observed = terminalRunId === runId || (active?.runId === runId && active.status === "running")
-      || snapshot.outline?.some(t => t.runId === runId && t.status === "completed");
-    if (draft.acceptedRun !== runId || !observed) return draft;
-    const next = { ...draft };
-    delete next.acceptedRun;
-    return next;
-  }
-  if (!message) {
-    const next = { ...draft };
-    delete next.acceptedRun;
-    return next;
-  }
-  const hasHistory = snapshot.attempts.some(({ runId, instanceId, native }) =>
-    runId === run.id && native.kind !== "unobserved" && snapshot.history?.some(entry =>
-      entry.status === "available" && entry.binding.instanceId === instanceId &&
-      entry.value.messages.some(m => m.role === "user" && m.providerTurnId === native.turnId)));
-  const recorded = snapshot.inputs?.some(input => input.id === run.inputId && input.sourceKind === "user");
-  const clearingAccepted = draft.acceptedRun === run.id;
-  if (!clearingAccepted && !hasHistory && !recorded) return draft;
-  const next = { ...draft };
-  if (clearingAccepted) {
-    delete next.acceptedRun;
-    if (!next.prompt && !next.attachments?.length && run.status === "failed" && run.error.code === "Runtime:WorktreeUnavailable") {
-      next.prompt = message.text;
-      next.attachments = message.attachments ?? [];
-    }
-  }
-  if (recorded || hasHistory) delete next.pendingMessage;
-  return next;
-}
 
 export function useThreadStream(id: string | undefined, active: boolean) {
   const view = useThreadView(id);
@@ -59,11 +21,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const session: { generation: number; source?: EventSource; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
-      const input = useDraftStore.getState().threadInputs[id!];
-      if (input) {
-        const next = settleDraft(input, snapshot, terminalRunId);
-        if (next !== input) updateThreadInput(id!, () => next);
-      }
+      settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
     async function read(force = false) {
       clearTimeout(session.timer);

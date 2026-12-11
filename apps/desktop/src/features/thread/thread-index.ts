@@ -1,3 +1,4 @@
+import { getView, seedThreadView } from "./thread-store";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -75,6 +76,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }, [applyIndexEvent]);
 
   const recordPromotion = useCallback((draftId: string, thread: ThreadSummary) => {
+    seedThreadView(thread);
     seedThreadIfAbsent(thread);
     onPromoted(draftId, thread);
   }, [onPromoted, seedThreadIfAbsent]);
@@ -92,10 +94,10 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     if (!listedThreads || !reclaimKeys) return;
     if (lastImmediateReclaim.current !== reclaimKeys) {
       lastImmediateReclaim.current = reclaimKeys;
-      reconcilePromotedDrafts(listedThreads, recordPromotion);
+      reconcilePromotedDrafts(listedThreads, recordPromotion, threadId => getView(threadId)?.snapshot);
       return;
     }
-    const timer = setTimeout(() => reconcilePromotedDrafts(listedThreads, recordPromotion), 3000);
+    const timer = setTimeout(() => reconcilePromotedDrafts(listedThreads, recordPromotion, threadId => getView(threadId)?.snapshot), 3000);
     return () => clearTimeout(timer);
   }, [listedThreads, reclaimKeys, recordPromotion]);
 
