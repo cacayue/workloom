@@ -222,7 +222,7 @@ export function commitAcceptedSend(id: string, receipt: {
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
     const next: ThreadInput = { ...withoutCommand(input), prompt: "", attachments: [] };
-    if (!receipt.deliveryMode && receipt.runId !== null) {
+    if ((!receipt.deliveryMode || receipt.deliveryMode === "auto") && receipt.runId !== null) {
       next.pendingMessage = { runId: receipt.runId, text: command.prompt, attachments: command.attachments };
       next.acceptedRun = receipt.runId;
     }

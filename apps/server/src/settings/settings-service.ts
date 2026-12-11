@@ -62,7 +62,7 @@ function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, 
         if (!resolver.supportsEditableConfig(instance.driver) || (stored != null && (typeof stored !== "object" || Array.isArray(stored)))) {
           throw new ORPCError("BAD_REQUEST", { message: "此实例的配置不能通过桌面编辑。" });
         }
-        return [id, { ...instance, config: { ...(stored ?? {}), ...config } }];
+        return [id, { ...instance, config: { ...(stored as Record<string, unknown> | null | undefined), ...config } }];
       }));
     }
     for (const [id, config] of Object.entries(patch.providerInstances ?? {})) for (const env of config.environment ?? []) if (env.valueRedacted) {
