@@ -1,3 +1,5 @@
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { FileText, GitBranch, Mic, Paperclip, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,10 +43,10 @@ export function ThreadTools({ initial = "工具入口", bottom = false, initialT
           {tab === "研发决策与证据" ? <DecisionInbox /> : <section className="space-y-2"><h3 className="text-xs text-secondary">下一步</h3><Button variant="outline" onClick={() => setTab("研发决策与证据")}>澄清边界与验收</Button>
           <a className="ml-2 text-xs text-blue underline" href={"iframe.html?id=design-only-canvas-split--prototype&globals=theme:" + document.documentElement.dataset.theme}>绘制原型 →</a></section>}</>}
       </div></div>
-      <aside className="min-w-0 space-y-3 border-l border-hairline bg-surface p-3"><div className="flex items-center justify-between"><h2 className="font-semibold">Surface</h2><select className={field} value={surface} aria-label="Surface 工具" onChange={e => show(e.target.value)}>{surfaces.map(s => <option key={s}>{s}</option>)}</select></div>
+      <aside className="min-w-0 space-y-3 border-l border-hairline bg-surface material-specular p-3"><div className="flex items-center justify-between"><h2 className="font-semibold">Surface</h2><Select className={field} value={surface} aria-label="Surface 工具" onValueChange={value => show(value)} options={surfaces.map(value => ({ value, label: value }))} /></div>
         {surface === "工具入口" ? surfaces.slice(1).map(s => <Button key={s} className="w-full justify-start border-b border-hairline" onClick={() => show(s)}>{s}</Button>)
           : surface === "UI/UX 预览" ? <RefundPreview /> : surface === "终端" ? <TerminalDrawer />
-          : surface === "子 Agent" ? <><Badge tone="sage">pi · {done ? "已验收" : "待验收"}</Badge><h3>财务对账单测</h3><p>Worked for 34s · 14/14 passed</p><Button variant="outline" onClick={() => setDone(true)} disabled={done}>验收通过</Button></>
+          : surface === "子 Agent" ? <><Badge tone="sage"><ProviderGlyph driver="pi" className="mr-1 size-3" />pi · {done ? "已验收" : "待验收"}</Badge><h3>财务对账单测</h3><p>Worked for 34s · 14/14 passed</p><Button variant="outline" onClick={() => setDone(true)} disabled={done}>验收通过</Button></>
           : surface === "Diff 审查" ? <><Choices options={["refund.md","RefundService.cs"]} value={file} onChange={setFile} label="差量文件" />
             <pre className="whitespace-pre-wrap break-words text-xs text-sage">{file === "refund.md" ? kbDocs.refund.diff.map(d => d.text).join("\n") : "- RefundFullAsync(order.Id)\n+ InsertPartialAsync(order, key)"}</pre></>
           : <><Choices value={mode} label="文档模式" options={["预览","源码"]} onChange={setMode} /><p className="text-xs text-secondary">{kbDocs.refund.path}</p><pre className="whitespace-pre-wrap text-xs">{mode === "源码" ? kbDocs.refund.source : kbDocs.refund.source.split("# 部分退款与幂等校验")[1]}</pre></>}

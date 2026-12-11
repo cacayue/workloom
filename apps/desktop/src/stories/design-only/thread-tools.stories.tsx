@@ -7,6 +7,6 @@ export const Preview: Story = { args: { initial: "UI/UX 预览" } };
 export const FileDiff: Story = { args: { initial: "Diff 审查" } };
 export const Knowledge: Story = { args: { initial: "关联知识" } };
 export const Terminal: Story = { args: { initial: "终端" } };
-export const AgentSplit: Story = { args: { initial: "子 Agent" } };
+export const AgentSplit: Story = { name: "Pi · 财务对账验收", args: { initial: "子 Agent" } };
 export const BottomTerminal: Story = { args: { bottom: true } };
 export const DecisionAndEvidence: Story = { args: { initialTab: "研发决策与证据" } };
