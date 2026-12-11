@@ -13,6 +13,7 @@ export const editableCodexConfigSchema = z.object({
     capabilities: modelCapabilitiesSchema.exactOptional(),
   })])).exactOptional(),
 });
+export type EditableProviderConfig = z.infer<typeof editableCodexConfigSchema>;
 const publicInstance = instance.extend({ config: editableCodexConfigSchema.strict().exactOptional() }).strict();
 const publicSettings = z.object({
   schemaVersion: wire.schemaVersion, workbench: wire.workbench,

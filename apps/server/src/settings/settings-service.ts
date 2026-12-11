@@ -4,7 +4,9 @@ import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { Context, Effect, Layer, SubscriptionRef } from "effect";
 import { ORPCError } from "@orpc/server";
-import { defaultServerSettings, editableCodexConfigSchema, serverSettingsSchema, type DiskSettings, type SettingsPatch, type SettingsSnapshot } from "@workloom/contracts";
+import { defaultServerSettings, serverSettingsSchema, type DiskSettings, type SettingsPatch, type SettingsSnapshot } from "@workloom/contracts";
+import { defaultEditableConfigResolver } from "../providers/codex/_internal/editable-config.ts";
+import type { ProviderDriverRegistry } from "../providers/driver-registry.ts";
 import { providerPaths } from "../providers/provider-host.ts";
 import { loadServerSettings, settingsFilePath } from "./server-settings.ts";
 
@@ -42,7 +44,9 @@ function makeStorageCache() {
   }
 }
 
-function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, unknown> }, input: SettingsPatch) {
+export type EditableConfigResolver = Pick<ProviderDriverRegistry, "supportsEditableConfig" | "parseEditableConfig">;
+
+function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, unknown> }, input: SettingsPatch, resolver: EditableConfigResolver) {
     const patch = structuredClone(input);
     if (patch.worktreesDirectory && !isAbsolute(patch.worktreesDirectory)) throw new ORPCError("BAD_REQUEST",{message:"工作树目录必须为绝对路径。"});
     if (patch.textGenerators && !isDeepStrictEqual(patch.textGenerators, publicGenerators(disk.settings.textGenerators)) ||
@@ -55,10 +59,10 @@ function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, 
         const old = disk.settings.providerInstances[id];
         const stored = old?.driver === instance.driver ? old.config : undefined;
         if (config === undefined) return [id, { ...instance, ...(stored !== undefined && { config: stored }) }];
-        if (instance.driver !== "codex" || (stored != null && (typeof stored !== "object" || Array.isArray(stored)))) {
+        if (!resolver.supportsEditableConfig(instance.driver) || (stored != null && (typeof stored !== "object" || Array.isArray(stored)))) {
           throw new ORPCError("BAD_REQUEST", { message: "此实例的配置不能通过桌面编辑。" });
         }
-        return [id, { ...instance, config: { ...stored, ...config } }];
+        return [id, { ...instance, config: { ...(stored ?? {}), ...config } }];
       }));
     }
     for (const [id, config] of Object.entries(patch.providerInstances ?? {})) for (const env of config.environment ?? []) if (env.valueRedacted) {
@@ -76,7 +80,7 @@ function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, 
     return { candidate, raw };
 }
 
-async function createSettings() {
+async function createSettings(defaultResolver: EditableConfigResolver = defaultEditableConfigResolver) {
   const path = settingsFilePath();
   const paths = providerPaths();
   const current = Effect.runSync(SubscriptionRef.make(await loadServerSettings(path, true)));
@@ -89,12 +93,12 @@ async function createSettings() {
     return next;
   }
   const cachedSize = makeStorageCache();
-  async function get(): Promise<SettingsSnapshot> {
+  async function get(resolver = defaultResolver): Promise<SettingsSnapshot> {
     const { settings, diagnostics, partialCorrupt } = structuredClone({ settings: state().settings, diagnostics: state().diagnostics, partialCorrupt: state().partialCorrupt });
     if (partialCorrupt) diagnostics.push({ field: path, message: "部分设置无效，已禁止保存。请修复文件后重新加载，或备份并重置。" });
     const providerInstances = Object.fromEntries(Object.entries(settings.providerInstances).map(([id, { config, ...instance }]) => {
-      const editable = instance.driver === "codex" && config !== undefined ? editableCodexConfigSchema.safeParse(config) : undefined;
-      if (editable && !editable.success) diagnostics.push({ field: "providerInstances." + id, message: "Codex 设置字段无效，请检查配置文件。" });
+      const editable = config !== undefined ? resolver.parseEditableConfig(instance.driver, config) : undefined;
+      if (editable && !editable.success) diagnostics.push({ field: "providerInstances." + id, message: editable.message ?? "Provider 设置字段无效，请检查配置文件。" });
       return [id, { ...instance, ...(editable?.success && { config: editable.data }) }] as const;
     }));
     for (const config of Object.values(providerInstances)) {
@@ -117,23 +121,23 @@ async function createSettings() {
     finally { await rm(temp,{force:true}); }
     await publish({ rawDocument, settings, diagnostics: [], corrupt: false });
   }
-  const update = (input: SettingsPatch, validate: (settings: DiskSettings, previous: DiskSettings) => void) => serial(async () => {
+  const update = (input: SettingsPatch, validate: (settings: DiskSettings, previous: DiskSettings) => void, resolver = defaultResolver) => serial(async () => {
     const disk = await loadServerSettings(path, true);
     if (disk.corrupt) { await publish(disk); throw new ORPCError("CONFLICT", { message: "设置文件损坏，请修复后重新加载或确认覆盖重置。" }); }
-    const { candidate, raw } = applyPatch(disk, input);
+    const { candidate, raw } = applyPatch(disk, input, resolver);
     try { validate(candidate, disk.settings); }
     catch (error) { throw new ORPCError("BAD_REQUEST", { message: error instanceof Error ? error.message : "Provider 配置无效。" }); }
     await persist(candidate, raw);
-    return get();
+    return get(resolver);
   });
   return { snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
-    reload: () => serial(async () => { await publish(await loadServerSettings(path, true)); return get(); }),
-    overwriteDefaults: () => serial(async () => {
+    reload: (resolver = defaultResolver) => serial(async () => { await publish(await loadServerSettings(path, true)); return get(resolver); }),
+    overwriteDefaults: (resolver = defaultResolver) => serial(async () => {
       const disk = await loadServerSettings(path, true);
       if (!disk.corrupt || disk.originalText === undefined) throw new ORPCError("CONFLICT",{message:"仅可覆盖损坏的设置文件。"});
       await writeFile(path + ".corrupt-" + Date.now() + ".bak", disk.originalText, { mode: 0o600, flag: "wx" });
-      await persist(structuredClone(defaultServerSettings)); return get();
+      await persist(structuredClone(defaultServerSettings)); return get(resolver);
     }) };
 }
 export class SettingsService extends Context.Service<SettingsService, Awaited<ReturnType<typeof createSettings>>>()("SettingsService") {}
-export const settingsLayer = Layer.effect(SettingsService, Effect.promise(createSettings));
+export const settingsLayer = Layer.effect(SettingsService, Effect.promise(() => createSettings()));

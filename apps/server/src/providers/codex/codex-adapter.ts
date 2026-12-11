@@ -72,6 +72,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
+  supportedInteractionModes: ["default"],
   supportedRuntimeModes: [
     "read-only",
     "approval-required",

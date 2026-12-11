@@ -1,6 +1,7 @@
 import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
   RunId,
@@ -30,6 +31,7 @@ import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attemp
 export { RunExecutorError } from "../shared/runtime-errors.ts";
 
 export interface RunExecutorOptions {
+  readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
   readonly onSettled?: () => void;
   readonly liveHub?: LiveStreamHub;

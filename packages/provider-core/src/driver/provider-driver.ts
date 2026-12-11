@@ -5,7 +5,7 @@ import type { ProviderInstance } from "./provider-instance.ts";
 import type { ProviderDriverError } from "../host/errors.ts";
 import type { ProviderHost } from "../host/provider-host.ts";
 
-interface ProviderDriverMetadata {
+export interface ProviderDriverMetadata {
   readonly displayName: string;
   /** Defaults to true; false rejects multiple instances of a global resource. */
   readonly supportsMultipleInstances?: boolean;
@@ -28,9 +28,14 @@ export interface ProviderDriverCreateInput<Config> {
   readonly config: Config;
 }
 
+export type EditableConfigParseResult<T = Record<string, unknown>> =
+  | { readonly success: true; readonly data: T }
+  | { readonly success: false; readonly message?: string };
+
 export interface ProviderDriver<Config, R = never> {
   readonly driverKind: ProviderDriverKind;
   readonly metadata: ProviderDriverMetadata;
+  readonly parseEditableConfig?: (raw: unknown) => EditableConfigParseResult;
   readonly parseConfig?: (raw: unknown) => Config;
   readonly defaultConfig: () => Config;
   readonly create: (

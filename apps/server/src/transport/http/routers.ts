@@ -4,7 +4,7 @@ import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement } from "@orpc/server";
 import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
 import { Effect } from "effect";
-import type { SettingsService } from "../../settings/settings-service.ts";
+import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import type { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
@@ -15,6 +15,7 @@ import { runtimeResponse } from "./error-mapper.ts";
 type RequestContext = { signal: AbortSignal };
 
 export function createRouter(drivers: ProviderDriverRegistry, host: typeof RuntimeHost.Service, registry: typeof ProviderRegistry.Service, service: typeof SettingsService.Service) {
+  const resolver: EditableConfigResolver = drivers;
   const validate = drivers.validateSettings.bind(drivers);
   const settings = implement(settingsContract).$context<RequestContext>();
   const providers = implement(providersContract).$context<RequestContext>();
@@ -24,15 +25,15 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const threads = implement(threadsContract).$context<RequestContext>();
   return {
     settings: {
-      get: settings.get.handler(() => service.get()),
+      get: settings.get.handler(() => service.get(resolver)),
       update: settings.update.handler(async ({ input }) => {
-        const result = await service.update(input.body, validate);
+        const result = await service.update(input.body, validate, resolver);
         if (input.body.providerInstances) await Effect.runPromise(registry.listSnapshots);
         return result;
       }),
-      resetWorkbench: settings.resetWorkbench.handler(() => service.update({workbench: defaultServerSettings.workbench}, validate)),
-      reload: settings.reload.handler(() => service.reload()),
-      overwriteDefaults: settings.overwriteDefaults.handler(() => service.overwriteDefaults()),
+      resetWorkbench: settings.resetWorkbench.handler(() => service.update({workbench: defaultServerSettings.workbench}, validate, resolver)),
+      reload: settings.reload.handler(() => service.reload(resolver)),
+      overwriteDefaults: settings.overwriteDefaults.handler(() => service.overwriteDefaults(resolver)),
     },
     health: implement(healthContract).handler(() => ({ status: "ok" })),
     filesystem: {

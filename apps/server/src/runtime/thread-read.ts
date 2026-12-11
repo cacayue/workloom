@@ -17,7 +17,7 @@ type HistoryValue = Extract<ThreadHistoryEntry, { status: "available" }>["value"
 
 export function createThreadRead(
   store: ThreadReadStore,
-  readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) => Promise<HistoryValue | null>,
+  readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) => Promise<HistoryValue | null>,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
 ) {
   return {
@@ -31,7 +31,9 @@ export function createThreadRead(
       const inputById = new Map(snapshot.inputs?.map(input => [input.id, input]));
       const history = await Promise.all(snapshot.bindings.map(async binding => {
         try {
-          const value = await readHistory(binding, threadId, signal);
+          const attempt = snapshot.attempts.findLast(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
+          const matchedCwd = attempt && runById.get(attempt.runId)?.firstContext?.policy.cwd;
+          const value = await readHistory(binding, threadId, signal, matchedCwd);
           if (value != null) {
             const inputs = snapshot.inputs ?? [];
             const byMessage = new Map<string, typeof inputs[number]>();

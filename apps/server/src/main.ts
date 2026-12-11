@@ -35,6 +35,7 @@ const program = Effect.scoped(
 
     const providerLayer = makeProviderRegistryLayer({
       providerDrivers,
+      preferredDefaultDrivers: ["codex"],
       settings: service.snapshot,
       instanceEntries: DEFAULT_PROVIDER_INSTANCES,
       cwd: providerHost.paths.cwd,
@@ -43,7 +44,8 @@ const program = Effect.scoped(
     const stateDbLayer = makeHostStateDbLayer(join(providerHost.paths.stateDir, "host-state.db"));
     const runtimeHostLayer = makeRuntimeHostLayer(scope => {
       if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
-    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+    }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
+      kind => providerDrivers.get(kind)?.metadata.displayName ?? kind).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
     return yield* Layer.launch(Layer.unwrap(Effect.gen(function* () {
       const db = yield* HostStateDb;
