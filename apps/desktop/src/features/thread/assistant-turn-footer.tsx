@@ -92,6 +92,33 @@ export function TurnProcessFold({ running, count, duration, children, onOpenChan
   );
 }
 
+export function MessageActions({ markdown, header, children }: {
+  markdown: string; header?: ReactNode; children?: (close: () => void) => ReactNode;
+}) {
+  const { t } = useTranslation("workbench");
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <Popover.Trigger
+        render={
+          <Button size="iconSm" variant="ghost" aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
+        }
+      >
+        <Ellipsis className="size-3.5" aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
+          <Popover.Popup className={popoverSurfaceClass("w-52 p-1.5 text-xs")}>
+            {header}
+            <CopyText text={markdown} label={t("streamCopyMessage")} showLabel />
+            {children?.(() => setMenuOpen(false))}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 export function AssistantTurnFooter({
   markdown, timestamp, model, duration, details, onRetry, onFork, forkReason, branchCount = 0,
 }: {
@@ -101,13 +128,11 @@ export function AssistantTurnFooter({
 }) {
   const { t } = useTranslation("workbench");
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="space-y-2 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <div className="flex items-center gap-0.5">
-          <CopyText text={markdown} label={t("streamCopyMessage")} />
           <Button
             size="iconSm"
             variant="ghost"
@@ -118,67 +143,57 @@ export function AssistantTurnFooter({
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
           </Button>
-          <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-            <Popover.Trigger
-              render={
-                <Button size="iconSm" variant="ghost" aria-label={t("moreTurnActions")} title={t("moreTurnActions")} />
-              }
-            >
-              <Ellipsis className="size-3.5" aria-hidden="true" />
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-                <Popover.Popup className={popoverSurfaceClass("w-52 p-1.5 text-xs")}>
-                  <div className="px-2 py-1.5 font-mono-code text-[11px] text-muted tabular-nums">
-                    {timestamp}
-                  </div>
-                  <div className="my-1 h-px bg-hairline" />
-                  <button
-                    type="button"
-                    disabled={!onRetry}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onRetry?.();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
-                  >
-                    <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
-                    <span>{t("retryTurn")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!onFork}
-                    title={!onFork ? forkReason : undefined}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onFork?.();
-                    }}
-                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <GitBranch className="size-3.5 text-secondary" aria-hidden="true" />
-                      <span>{t("forkTurn")}</span>
-                    </span>
-                    <ChevronRight className="size-3 text-muted" aria-hidden="true" />
-                  </button>
-                  {!onFork && (
-                    <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setDetailsOpen(prev => !prev);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
-                  >
-                    <Info className="size-3.5 text-secondary" aria-hidden="true" />
-                    <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
-                  </button>
-                </Popover.Popup>
-              </Popover.Positioner>
-            </Popover.Portal>
-          </Popover.Root>
+          <MessageActions markdown={markdown} header={<>
+              <div className="px-2 py-1.5 font-mono-code text-[11px] text-muted tabular-nums">
+                {timestamp}
+              </div>
+              <div className="my-1 h-px bg-hairline" />
+            </>}>
+            {close => <>
+              <button
+                type="button"
+                disabled={!onRetry}
+                onClick={() => {
+                  close();
+                  onRetry?.();
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:opacity-50"
+              >
+                <RotateCcw className="size-3.5 text-secondary" aria-hidden="true" />
+                <span>{t("retryTurn")}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!onFork}
+                title={!onFork ? forkReason : undefined}
+                onClick={() => {
+                  close();
+                  onFork?.();
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <GitBranch className="size-3.5 text-secondary" aria-hidden="true" />
+                  <span>{t("forkTurn")}</span>
+                </span>
+                <ChevronRight className="size-3 text-muted" aria-hidden="true" />
+              </button>
+              {!onFork && (
+                <p className="px-2 pt-0.5 pb-1 text-[11px] text-muted">{forkReason ?? t("forkUnavailable")}</p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  setDetailsOpen(prev => !prev);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-primary transition-colors hover:bg-hover"
+              >
+                <Info className="size-3.5 text-secondary" aria-hidden="true" />
+                <span>{t(detailsOpen ? "hideRunDetails" : "runDetails")}</span>
+              </button>
+            </>}
+          </MessageActions>
           {branchCount > 0 && (
             <span className="ml-1 inline-flex items-center gap-1 rounded-full border border-hairline bg-subtle px-2 py-0.5 text-[11px] text-secondary tabular-nums">
               <GitBranch className="size-3" aria-hidden="true" />

@@ -36,6 +36,7 @@ export function useConversationController({ model, actions }: {
     lifecycleTarget: HTMLDivElement | null;
     threadId: string | undefined;
     draftId: string | undefined;
+    threadRows: readonly ThreadSummary[];
     initialThread: ThreadSummary | undefined;
     active: boolean;
     settling: boolean;

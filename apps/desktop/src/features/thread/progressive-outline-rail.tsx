@@ -101,7 +101,7 @@ export function ProgressiveOutlineRail({
                 className={cn(
                   "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
                   isActive
-                    ? "bg-active font-medium text-primary"
+                    ? "border-l-2 border-signal bg-active font-medium text-primary"
                     : "text-secondary hover:bg-hover hover:text-primary",
                 )}
               >
@@ -192,10 +192,10 @@ export function ProgressiveOutlineRail({
                 aria-hidden="true"
                 style={{ top }}
                 className={cn(
-                  "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150",
+                  "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full motion-safe:transition-transform duration-150",
                   scaleClass,
                   isCurrent
-                    ? "bg-ink"
+                    ? "bg-signal"
                     : distance === 0
                       ? "bg-primary/80"
                       : "bg-muted/60",
@@ -206,12 +206,14 @@ export function ProgressiveOutlineRail({
 
           {activeItem && resolvedHover !== null && (
             <span
-              className="pointer-events-none absolute left-8 w-72 -translate-y-1/2"
-              style={{ top: `${pointerPercent ?? topPercentOf(resolvedHover, turns.length)}%` }}
+              className="pointer-events-none absolute overflow-hidden"
+              style={sideGutter >= 144
+                ? { left: 32, width: Math.min(288, sideGutter - 56), top: `${pointerPercent ?? topPercentOf(resolvedHover, turns.length)}%`, transform: "translateY(-50%)" }
+                : { left: -10, width: sideGutter - 12, top: railHeightPx + 8 }}
             >
               <span
                 className={popoverSurfaceClass(
-                  "block rounded-xl bg-surface/85 p-3 text-left backdrop-blur-xl backdrop-saturate-150",
+                  "material-specular block rounded-lg bg-surface p-1.5 text-left backdrop-blur-xl backdrop-saturate-150",
                 )}
               >
                 <span className="block truncate text-xs font-medium text-primary">

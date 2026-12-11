@@ -112,7 +112,7 @@ export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; revea
       detail?.exitCode !== undefined && t("exitCode", { code: detail.exitCode })].filter(Boolean).join("\n");
     const summary = toolLabel(call, t).replace(/\s+/g, " ");
     const content = <>
-      <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-safe:animate-pulse" : ""}`} />
+      <Icon aria-hidden="true" className={`size-4 shrink-0 ${call.status === "running" ? "motion-pulse text-sage" : ""}`} />
       <span data-i18n-preserve className="min-w-0 truncate" title={summary}>{summary}</span>
       {call.status === "running" && <span className="sr-only">{t("running")}</span>}
       {(call.status === "failed" || call.status === "declined") && <span className="shrink-0 text-danger">{call.status === "failed" ? t("toolFailed") : t("toolDeclined")}</span>}
@@ -128,7 +128,7 @@ export function ToolTimeline({ calls, reveal }: { calls: ThreadToolCall[]; revea
     </RevealFold> : <div key={call.toolCallId} className="flex max-w-full items-center gap-2 py-0.5">{content}</div>;
   });
   const failed = calls.filter(call => call.status === "failed" || call.status === "declined").length;
-  return <section aria-label={t("toolOperations")} className="space-y-1 text-[13px] text-secondary">
+  return <section aria-label={t("toolOperations")} className="space-y-1 border-l border-tree-guide pl-2.5 text-ui text-secondary">
     {calls.length > 3 && calls.every(call => call.status !== "running")
       ? <Collapsible.Root>
           <Collapsible.Trigger className="group min-h-6 min-w-6 inline-flex max-w-full items-center gap-1.5 rounded-sm py-0.5 text-left hover:text-primary">

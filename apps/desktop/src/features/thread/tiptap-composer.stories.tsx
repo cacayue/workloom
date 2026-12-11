@@ -73,6 +73,7 @@ function ComposerHarness({
   showDemoTrays = false,
   retryRecovers = false,
   layout = "standalone",
+  runningThreads = 0,
   runningMode,
 }: {
   initialText?: string;
@@ -81,6 +82,7 @@ function ComposerHarness({
   showDemoTrays?: boolean;
   retryRecovers?: boolean;
   layout?: "standalone" | "hero" | "docked";
+  runningThreads?: number;
   runningMode?: ComposerPrimaryActionMode;
 }) {
   const [text, setText] = useState(initialText);
@@ -226,6 +228,7 @@ function ComposerHarness({
         <div className="flex h-dvh flex-col bg-canvas text-primary">
           <DraftHeroLayout
             active={layout === "hero"}
+            runningThreads={runningThreads}
             projectName={activeProject?.name}
             fallbackProject={SAMPLE_PROJECTS[0]}
             onSelectProject={selectProject}
@@ -292,6 +295,8 @@ export const DraftHeroCentered: Story = {
     initialFileState: { status: "ready", items: SAMPLE_FILES },
   },
 };
+
+export const DraftHeroRunning: Story = { args: { ...DraftHeroCentered.args, runningThreads: 2 } };
 
 export const DraftHeroGeneral: Story = {
   args: {

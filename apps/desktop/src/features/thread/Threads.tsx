@@ -7,7 +7,7 @@ import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
 import { UnifiedComposer } from "./composer";
-import { toQueueTrayItems } from "./composer-options";
+import { slotLabel, usableSlot, toQueueTrayItems } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
@@ -17,6 +17,10 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, refresh, lastContextRun } = transcript;
   const { selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
+  const activeSlots = localDraft && project && slotsRead.isSuccess ? slots.filter(slot => !slot.readonly && usableSlot(slot, project)) : [];
+  const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
+  const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
+  const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const banners = (error || projectsFailed) ? (
     <>
@@ -30,21 +34,30 @@ export function Conversation(props: Parameters<typeof useConversationController>
     <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
       {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
+              title={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
+              aria-description={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
               onClick={() => void changeLifecycle()}>
               {isSettled ? t("unsettle") : t("settle")}
             </Button>, lifecycleTarget)}
-      {thread && (isSettled || settleBlocked) && (
+      {thread && isSettled && (
         <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
           <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-2 text-xs text-secondary">
-            {isSettled && <span role="note">{t("settledAutoReopen")}</span>}
-            {!isSettled && settleBlocked && <span>{t("settleBlocked")}</span>}
+            <span role="note">{t("settledAutoReopen")}</span>
           </div>
         </div>
       )}
       <DraftHeroLayout
         active={Boolean(localDraft)}
+        continuityId={localDraft ? localDraft.reservedThreadId : id}
         banners={banners}
         projectName={project?.name}
+        runningThreads={localDraft && project ? props.model.threadRows.filter(row => row.projectId === project.id && row.activeRun?.status === "running").length : 0}
+        workspaceBrief={<div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 font-mono-code text-xs text-secondary empty:hidden">
+          {currentBranch && <span>{currentBranch}</span>}
+          {activeSlots.length > 0 && <span>Worktree × {activeSlots.length}</span>}
+          {dirtySlots > 0 && <span className="text-amber">{t("dirtySlots", { count: dirtySlots })}</span>}
+          {worktreeIssue && <span className="text-amber">{worktreeIssue}</span>}
+        </div>}
         fallbackProject={fallbackProject}
         contextDisabled={contextDisabled}
         onSelectProject={projectId => void selectProject(projectId)}

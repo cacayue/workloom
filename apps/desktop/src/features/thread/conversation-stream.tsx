@@ -6,11 +6,10 @@ import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details
 import { Brain, ChevronRight, GitBranch } from "lucide-react";
 import { Fragment, memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CopyText } from "./code-block";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { RunChangedFilesCard } from "./turn-changed-files-card";
 import { aggregateChanges } from "./aggregate-changes";
-import { AssistantTurnFooter, TurnProcessFold, RevealFold } from "./assistant-turn-footer";
+import { AssistantTurnFooter, MessageActions, TurnProcessFold, RevealFold } from "./assistant-turn-footer";
 import type { AttachmentRef, ThreadInput } from "@workloom/contracts";
 import type { ModelSelection, Run, ServerProvider, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { FindHit } from "./thread-find";
@@ -98,7 +97,7 @@ function ConversationStream({ providers, notices, live, snapshot, isStopping, pe
       </Banner>
     ))}
     {groups.withoutRun.map(m => <Fragment key={`${m.instance}:${m.messageId}`}><div data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m)}</div>
-      {m.role === "assistant" && <CopyText text={m.text} label={t("streamCopyMessage")} />}
+      {m.role === "assistant" && <MessageActions markdown={m.text} />}
     </Fragment>)}
     {groups.turns.map(turn => <ConversationTurn key={turn.run.id} turn={turn}
       current={live?.runId === turn.run.id ? live : null} stopping={isStopping(turn.run)} providers={providers}
@@ -204,7 +203,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
     {content}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
-    {"finishedAt" in run && <RunChangedFilesCard threadId={threadId} runId={run.id} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
+    {"finishedAt" in run && <RunChangedFilesCard threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
   </section>;
 }, (a, b) => a.current === b.current && a.stopping === b.stopping && a.providers === b.providers &&
   a.pendingMessage === b.pendingMessage && a.onOpenDiff === b.onOpenDiff && a.onRetry === b.onRetry &&

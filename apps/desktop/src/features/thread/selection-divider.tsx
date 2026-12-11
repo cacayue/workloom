@@ -3,7 +3,8 @@ import type { TFunction } from "i18next";
 import { formatOptionValue } from "./composer-options";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
-import { ChevronRight, Cpu, Terminal } from "lucide-react";
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { ChevronRight } from "lucide-react";
 import { isReasoningOptionId, normalizeModelSelection, type ModelSelection, type ProviderDriverKind, type ProviderOptionDescriptor, type ProviderOptionSelectionValue, type ServerProvider, type ServerProviderModel } from "@workloom/contracts";
 
 type Translate = TFunction<"workbench">;
@@ -154,9 +155,7 @@ function describeSelectionTransition(
 }
 
 function DriverIcon({ driver }: { driver: ProviderDriverKind | undefined }) {
-  if (driver === "codex") return <Terminal className="size-3.5 shrink-0 text-muted" aria-hidden="true" />;
-  if (driver) return <Cpu className="size-3.5 shrink-0 text-muted" aria-hidden="true" />;
-  return null;
+  return driver ? <ProviderGlyph driver={driver} className="size-3.5 shrink-0 text-muted" /> : null;
 }
 
 function EndpointLabel({ endpoint, showReasoning }: { endpoint: ResolvedEndpoint; showReasoning: boolean }) {

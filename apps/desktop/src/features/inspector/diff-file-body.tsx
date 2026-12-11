@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,16 @@ export const DiffFileBody = memo(function DiffFileBody({
 }: DiffFileBodyProps) {
   const { t } = useTranslation("workbench");
   const lines = useMemo(() => parseUnifiedDiff(payload?.patch ?? ""), [payload?.patch]);
+  const scrollRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => el.toggleAttribute("data-more-right", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    observer.observe(el.firstElementChild!);
+    el.addEventListener("scroll", measure, { passive: true });
+    return () => { observer.disconnect(); el.removeEventListener("scroll", measure); };
+  }, []);
   if (!payload || payload.status === "idle" || payload.status === "loading") {
     return (
       <div className="space-y-2 p-3">
@@ -90,7 +100,7 @@ export const DiffFileBody = memo(function DiffFileBody({
   }
 
   return (
-    <div className="overflow-x-auto bg-surface font-mono text-[11px] leading-5">
+    <div className="min-w-0 bg-surface font-mono text-[11px] leading-5">
       {payload.truncated && (
         <div className="flex items-center justify-between gap-2 border-b border-hairline bg-amber-soft/50 px-3 py-1.5 text-[11px] text-secondary">
           <span>{t("diffTruncated")}</span>
@@ -100,6 +110,7 @@ export const DiffFileBody = memo(function DiffFileBody({
         </div>
       )}
 
+      <div ref={scrollRef} className="diff-code-scroll max-w-full overflow-x-auto motion-safe:scroll-smooth">
       {viewMode === "unified" ? (
         <table className="w-full border-collapse">
           <tbody>
@@ -146,7 +157,7 @@ export const DiffFileBody = memo(function DiffFileBody({
           </tbody>
         </table>
       ) : (
-        <table className="w-full table-fixed border-collapse">
+        <table className="w-full border-collapse">
           <tbody>
             {toSplitDiffRows(lines).map((row, idx) => {
               if (row.kind === "hunk") {
@@ -170,7 +181,7 @@ export const DiffFileBody = memo(function DiffFileBody({
                   </td>
                   <td
                     className={cn(
-                      "w-1/2 overflow-hidden whitespace-pre border-r border-hairline px-2 text-primary",
+                      "w-1/2 whitespace-pre border-r border-hairline px-2 text-primary",
                       row.left?.kind === "del" && "bg-danger-soft/60",
                     )}
                   >
@@ -186,7 +197,7 @@ export const DiffFileBody = memo(function DiffFileBody({
                   </td>
                   <td
                     className={cn(
-                      "w-1/2 overflow-hidden whitespace-pre px-2 text-primary",
+                      "w-1/2 whitespace-pre px-2 text-primary",
                       row.right?.kind === "add" && "bg-sage-soft/60",
                     )}
                   >
@@ -198,6 +209,7 @@ export const DiffFileBody = memo(function DiffFileBody({
           </tbody>
         </table>
       )}
+      </div>
     </div>
   );
 });
