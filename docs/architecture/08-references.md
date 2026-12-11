@@ -92,7 +92,7 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 | [Backlog.md](../../Reference/catalog/protocols-tools/Backlog.md/README.md) | 可选本地迭代与实施台账候选；不作为首版前置条件 |
 | [Archify](../../Reference/catalog/protocols-tools/archify/README.md) | 计划、依赖与架构的交互呈现 |
 | [Plane](../../Reference/catalog/protocols-tools/plane/README.md) | 项目、Cycle、Module、View 参考，不增加另一主库 |
-| [Graphify](../../Reference/catalog/protocols-tools/graphify/README.md) | 代码关系与影响范围；保留来源和推导依据 |
+| [CodeGraph](../../Reference/catalog/protocols-tools/codegraph/README.md) | 本地 Rust AST + SQLite FTS5 代码关系与影响范围；保留来源和推导依据 |
 | [groma.md](../../Reference/catalog/protocols-tools/groma.md/README.md) | 只读参考 C4 和 Markdown 架构表达 |
 | [Magpie](../../Reference/catalog/protocols-tools/magpie/README.md) | 只参考记忆入口、作用域和生命周期，不采纳模型网关 |
 | [mem0](../../Reference/catalog/memory-knowledge/mem0/README.md) | ADD-only 抽取、去重、多信号检索候选 |

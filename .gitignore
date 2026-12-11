@@ -44,7 +44,9 @@ __pycache__/
 /artifacts/*
 !/artifacts/README.md
 !/artifacts/AGENTS.md
-graphify-out/*
+# 本地代码图谱索引（CodeGraph）
+.codegraph/
+.codegraph-*/
 
 # 本机 Obsidian 工作区与插件缓存不入库
 .obsidian/

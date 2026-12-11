@@ -3,6 +3,7 @@
 ## 全仓约束
 
 - 从根到目标目录读取适用的 `AGENTS.md`。子目录只补局部规则。参考项目规则只在其范围内生效。
+- **源码探索优先用 CodeGraph**：查代码结构、符号定义、跨文件调用链、路由映射或改动影响面时，优先直接调用 `codegraph_explore` MCP 工具（子 Agent 或无 MCP 环境使用 `codegraph explore <query>` CLI），不要先大范围 `grep` 或逐文件通读；仅在图谱提示文件过期（`⚠️`）、未索引或需核对精确修改上下文时再直接读文件。接入与健康检查见 [codegraph MCP](.agents/mcp/codegraph.md)。
 - 查找外部资料先检索本地 `Reference/`；本地未收录的上游项目先拉取到 `Reference/` 再分析，线上搜索仅用于定位上游地址或获取非仓库实时信息，见[参考项目规则](Reference/AGENTS.md)。
 - 按本轮交付物选择动作。讨论和拆分建议在对话中交付。运行已有构建或测试时报告执行结果。除 `DIRECT_FIX` 外，开发写入先绑定覆盖范围的工作项。建单和实施分别按授权执行，见[任务接入规则](docs/handbook/workflows/issue-driven-development.md#接入任务)。
 - 项目管理按 [ADR 0021](docs/decisions/0021-arch-driven-local-pm.md) 迁移：Milestone → Feature → Issue → Task。里程碑验收复盘后头脑风暴校准，再锁定下一个；Feature 随里程碑保存在 `docs/milestones/`，每个 Issue 固定在 `docs/work/<slug>.md`，Task 不单建文件。

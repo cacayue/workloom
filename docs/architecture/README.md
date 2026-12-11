@@ -32,7 +32,7 @@ Workloom 通过三项契约回答本次依据、执行方法和验收范围，�
 
 ### Token 效率是一等架构指标
 
-Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，仅向 Agent 提供相关片段及来源。这里的 **0 Token** 指这段确定性处理不调用模型；Agent 阅读结果、经验匹配和业务推理仍消耗 Token，本地处理也有时间与资源成本。Graphify 的无模型路径见[代码图谱](06-code-intelligence.md#先由-host-筛选再交给-agent)。
+Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，仅向 Agent 提供相关片段及来源。这里的 **0 Token** 指这段确定性处理不调用模型；Agent 阅读结果、经验匹配和业务推理仍消耗 Token，本地处理也有时间与资源成本。CodeGraph 的无模型路径见[代码图谱](06-code-intelligence.md#先由-host-筛选再交给-agent)。
 
 每次 Run 记录实际提供的上下文范围、Provider/模型、可获得的输入/输出 Token、费用与耗时，无法获取的指标标为未知。以相同任务的完成质量、漏检与返工为约束比较成本，不预先承诺节省比例。按任务选择轻量或高能力模型属于[可选路由策略](02-runtime-and-providers.md#多模型成本路由可选策略)，不新增模型网关。
 
@@ -50,7 +50,7 @@ Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，�
 | 完善个人版 | 07 | [知识与记忆](07-knowledge-memory.md) | 知识能力组合、资料生命周期与旧内容停止召回 |
 | 完善个人版 | 05 | [项目管理](05-project-management.md) | 项目如何选择工作项来源，计划与运行数据由谁维护 |
 | 完善个人版 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | Unix 机制/策略分离的极薄协作底座：跨驱动上下文交接、4 组正交原语、单账本信箱、`SIGCHLD` 确定性信号与运行隔离，在 M1.6 多驱动底座稳定后分期落地 |
-| 按需增强 | 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
+| 按需增强 | 06 | [代码图谱](06-code-intelligence.md) | CodeGraph 如何提供源码关系，如何处理过期与权限 |
 | 按需增强 | 10 | [UI 设计画布与设计交接管道](10-ui-design-canvas.md) | 纯设计画布 `design-studio` → `design-handoff` 交接包 → 开发侧按栈中间件如何解耦，画布如何单缝回嵌 `[对话 \| 画布]`（目标架构，尚未实现） |
 | 最后做协作 | 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
 
@@ -125,7 +125,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 - **装配与会话连续性**：UI/UX 工作台、研发工作台与项目管理按需装配，启停配置在 Host 重启后生效；工作台切换保留原对话，新 Skill 从下一回合生效，普通对话可按需绑定任务与 worktree。
 - **外部工作项集成**：GitHub 是 Workloom 本仓的 Issue 来源与首版唯一外部集成；其他项目可自主选择适配来源或留空。
-- **代码图谱与记忆边界**：代码图谱采用 Graphify，`groma.md` 仅作阅读参考；记忆参考 Magpie 而不引入模型网关或 Proxy；个人记忆默认私有，须经明确授权才共享。
+- **代码图谱与记忆边界**：代码图谱采用 CodeGraph，`groma.md` 仅作阅读参考；记忆参考 Magpie 而不引入模型网关或 Proxy；个人记忆默认私有，须经明确授权才共享。
 - **协作真相边界**：生产代码只由目标仓库维护；已签字的设计基准由单次冻结的 `design-handoff` 交接包承载，开发落地后以源码与同构 Story 为准。设计画布不写业务源码，后续多人协作不建立第二份可写设计稿（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)）。
 - **门禁隔离**：`rd-harness` 的标准方法仅在所选工作台启用，不成为普通对话的前置门禁。
 
@@ -147,7 +147,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 | 宏观阶段 | 核心演进焦点 | 权威架构入口 | 延后边界 |
 | --- | --- | --- | --- |
 | **M1 · 单机内核、多驱动与极薄协作底座** | 一键启动、单车道输入信箱与因果流（M1.4/M1.5）、多驱动接入与能力协商（M1.6：Codex / Pi / Antigravity `agy` via ACP），随后分期落地跨驱动上下文交接与无流程引擎的极薄多 Agent 协作底座（只读成员与确定性信号 → 成员信箱与人类通道 → 运行隔离与写权限协作） | [01 技术栈](01-technology-stack.md) · [02 运行核心](02-runtime-and-providers.md) · [09 编排底座](09-orchestrator.md#分阶段落地路线) | 不建静态流程图引擎与平行 `.ndjson` 文件总线；插件配置 UI 与待办聚合留 M3 |
-| **M2 · 项目画像、记忆与代码感知** | 静态画像、`knowledge-index.db` 中文 FTS5/双链与 0 Token 召回、在线决定持久化、Graphify 代码图谱及可控离线整理（Controlled Dream） | [03 工作台与工具](03-workbench-and-tools.md) · [06 代码图谱](06-code-intelligence.md) · [07 知识与记忆](07-knowledge-memory.md) | 不引入向量检索或全库无人值守裁判 |
+| **M2 · 项目画像、记忆与代码感知** | 静态画像、`knowledge-index.db` 中文 FTS5/双链与 0 Token 召回、在线决定持久化、CodeGraph 代码图谱及可控离线整理（Controlled Dream） | [03 工作台与工具](03-workbench-and-tools.md) · [06 代码图谱](06-code-intelligence.md) · [07 知识与记忆](07-knowledge-memory.md) | 不引入向量检索或全库无人值守裁判 |
 | **M3 · 插件装配与项目/研发工作台** | 启动期插件装配骨架（[ADR 0004](../decisions/0004-optional-plugin-composition.md)）、目标清单与待我处理、本地 Markdown 台账及 GitHub 可选适配 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配) · [05 项目管理](05-project-management.md) | 不强制 Backlog.md 或全局研发门禁；画布留 M4 |
 | **M4 · UI/UX 设计画布回嵌与验收视图** | 独立 `design-studio` 画布经 `WorkloomThreadStudioAdapter` 回嵌 `[对话 \| 画布]` 原位分屏与 `@Node` 批注，以 `design-handoff` 交接包接入开发侧同构 Story 与 4A，PNG 对比与 `review-diff.md` 收敛最后 10%，Chromium/Playwright 可见预览与验收聚合（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 部分取代 [ADR 0005](../decisions/0005-code-as-canvas.md)） | [10 UI 设计画布](10-ui-design-canvas.md#分期落地路线) · [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界) · [03 验收视图](03-workbench-and-tools.md#测试与验收视图) | 不引入矢量节点树；画布不做三源切换、生产 Inspector 或 AST 直写；独立画布 Phase 1–3 可先于回嵌推进；多人在线协作留 M5 |
 | **M5+ · 局域网多人与多执行机（按需评估）** | 单人/小团队本地与 Git 分支协作稳定后再按真实需求评估局域网多人、Yjs 房间、PostgreSQL 与 Hub/Runner 拆分 | [04 协作与审计](04-collaboration.md#个人--局域网) | 不提前放进首版启动链路 |
