@@ -68,7 +68,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const { t: errors } = useTranslation("errors");
   const mutation = useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => threads.rename(id, title),
-    onSuccess: updated => { index.recordThread(updated); setRename(null); },
+    onSuccess: updated => { index.mergeCommandThread(updated, "lifecycle"); setRename(null); },
   });
   const visits = useUiStore(state => state.threadLastVisitedAt);
   const kindOf = (row: ThreadSummary) => rowKind(row, index.contexts[row.id], visits[row.id]);

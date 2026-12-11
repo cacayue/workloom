@@ -38,14 +38,31 @@ export class ProviderCredentialError extends Error {
   }
 }
 
+export const SESSION_ERROR_CODES = {
+  SessionManagerClosed: "SESSION_MANAGER_CLOSED",
+  SessionBusy: "SESSION_BUSY",
+  SessionNotFound: "SESSION_NOT_FOUND",
+  SessionOwnerMismatch: "SESSION_OWNER_MISMATCH",
+  SessionSubscriptionUnavailable: "SESSION_SUBSCRIPTION_UNAVAILABLE",
+  SessionEventMismatch: "SESSION_EVENT_MISMATCH",
+  SelectionChangeNotSupported: "SELECTION_CHANGE_NOT_SUPPORTED",
+  ModelChangeUnsupported: "MODEL_CHANGE_UNSUPPORTED",
+  InstanceMismatch: "INSTANCE_MISMATCH",
+  ThreadMismatch: "THREAD_MISMATCH",
+} as const;
+export type SessionErrorCode = typeof SESSION_ERROR_CODES[keyof typeof SESSION_ERROR_CODES];
+export type DriverSessionErrorCode = `${string}.${string}`;
+export type KnownProviderSessionErrorCode = SessionErrorCode | DriverSessionErrorCode;
+export type ProviderSessionErrorCode = KnownProviderSessionErrorCode | (string & {});
+
 export class ProviderSessionError extends Error {
-  readonly code: string;
+  readonly code: ProviderSessionErrorCode;
 
   readonly interruptRejected?: true;
   readonly dispatchDecision?: "notSent" | "rejected";
 
   constructor(input: {
-    readonly code: string;
+    readonly code: ProviderSessionErrorCode;
     readonly message: string;
     readonly cause?: unknown;
     readonly interruptRejected?: true;

@@ -1,3 +1,4 @@
+import { parseCodexEditableConfig } from "./_internal/editable-config.ts";
 import { makeCodexLease } from "./_internal/client-lease.ts";
 import type { ChildProcessSpawner } from "effect/process";
 import { type CreateCodexAdapterOptions, createCodexAdapter } from "./codex-adapter.ts";
@@ -61,6 +62,7 @@ export function createCodexDriver(
             hasDefaultInstance: true,
         },
         defaultConfig: defaultCodexSettings,
+        parseEditableConfig: parseCodexEditableConfig,
         parseConfig: parseCodexSettings,
         create: (input, host) =>
             Effect.gen(function* () {

@@ -1,10 +1,10 @@
-import type { ResolvedProviderAttachment } from "@workloom/provider-core";
+import { SESSION_ERROR_CODES, type ResolvedProviderAttachment } from "@workloom/provider-core";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { type ExecutorState, type ActiveAttempt, mapSessionError, projectItem, syncAwaitingRequest } from "./attempt-state.ts";
 import type { ThreadId, AttemptId, RunId, CancelRunResult, PendingRequest, RuntimeRequestAnswer } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
-import { type RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
+import { RUN_EXECUTOR_ERROR_CODES, RunExecutorError, RuntimeError } from "../shared/runtime-errors.ts";
 import * as Semaphore from "effect/Semaphore";
 import type { CancellationStore, CancelTarget } from "../shared/ports/runtime-stores.ts";
 import * as Deferred from "effect/Deferred";
@@ -157,13 +157,15 @@ export async function respondToPendingRequest(state: ExecutorState, threadId: Th
       if (active.requests.get(requestId) !== request) return;
       projectItem(state, active, "request", requestId, state.now(), true);
       active.requests.delete(requestId);
+      state.options.onPendingRequestsChanged?.(active.threadId);
       syncAwaitingRequest(state, active);
       state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
     };
     if (result._tag === "Failure") {
-      const failureCode = "code" in result.failure ? result.failure.code : undefined;
-      const gone = ["SESSION_NOT_FOUND", "SESSION_OWNER_MISMATCH", "codex.request_not_found"]
-        .some(code => failureCode === `Runtime:ControlRejected:${code}`);
+      const failure = result.failure;
+      const gone = failure instanceof RunExecutorError && failure.baseCode === RUN_EXECUTOR_ERROR_CODES.ControlRejected &&
+        (failure.detailCode === SESSION_ERROR_CODES.SessionNotFound || failure.detailCode === SESSION_ERROR_CODES.SessionOwnerMismatch ||
+          failure.detailCode === "codex.request_not_found");
       if (!gone) return yield* Effect.fail(new RuntimeError("Runtime:ResponseRejected"));
       removeRequest();
       return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));

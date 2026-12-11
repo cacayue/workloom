@@ -22,8 +22,6 @@ export const threads = {
   snapshot: (id: string, signal: AbortSignal, includeHistory = true, page: { offset?: number; limit: number; details?: boolean } | null = { limit: HISTORY_PAGE }) =>
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
-  sidebarSnapshot: (threadId: string, signal: AbortSignal) => api.threads.snapshot({ params: { threadId },
-    query: { includeHistory: "false", includeInputs: "false" } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
   send: (threadId: string, { selection, ...body }: FollowUpCommand) =>
     api.threads.send({ params: { threadId }, body: { ...body, selection: wireSelection(selection) } }),

@@ -360,9 +360,9 @@ export function WorkbenchShell() {
                 threadRows: index.rows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending }}
-              actions={{ onSnapshot: index.recordSnapshot, onThreadChange: index.recordThread,
+              actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
                 onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
-                onForked: thread => { index.recordThread(thread); openTab(`thread:${thread.id}`); },
+                onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}
           </main>
           <ThreadInspectorSurface binding={binding} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />

@@ -16,6 +16,7 @@ export interface ProviderCapabilities {
   readonly supportsModelSelection: boolean;
   readonly supportsUnload: boolean;
   readonly supportsEventSubscription: boolean;
+  readonly supportedInteractionModes?: readonly ProviderInteractionMode[];
   readonly supportedRuntimeModes: readonly RuntimeMode[];
 }
 

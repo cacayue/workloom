@@ -1,5 +1,5 @@
 import type { ProviderTurnRef } from "./session-types.ts";
-import { ProviderSessionError } from "../host/errors.ts";
+import { type DriverSessionErrorCode, ProviderSessionError } from "../host/errors.ts";
 import * as Effect from "effect/Effect";
 import type { ProviderTurnId, ProviderThreadId } from "@workloom/contracts";
 
@@ -146,3 +146,7 @@ export const makeTurnRegistry = (conflictCode: string): TurnRegistry => {
     finish,
   };
 };
+
+export function makeDriverTurnRegistry(conflictCode: DriverSessionErrorCode): TurnRegistry {
+  return makeTurnRegistry(conflictCode);
+}

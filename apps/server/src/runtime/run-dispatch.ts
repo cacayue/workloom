@@ -152,7 +152,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
           prompt: input.prompt,
           ...(input.attachments && { attachments: input.attachments }),
           hostInstructions: [buildRuntimeInfoBlock({
-            harness: lease.runtime.driverKind === "codex" ? "Codex" : lease.runtime.driverKind === "pi" ? "Pi" : lease.runtime.driverKind,
+            harness: state.options.resolveDriverDisplayName?.(lease.runtime.driverKind) ?? lease.runtime.driverKind,
             modelSlug: input.selection.model,
             reasoningEffort: selectionReasoningEffort(input.selection),
             runtimeMode: input.policy.runtimeMode,

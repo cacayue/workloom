@@ -40,9 +40,25 @@ export async function isDirty(path: string) {
   return (await git(["-C", path, "status", "--porcelain", "--untracked-files=normal"])).length > 0;
 }
 
+function isGitExitCode(error: unknown, exitCode: number): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const err = error as { code?: unknown; killed?: unknown; signal?: unknown };
+  return err.code === exitCode && !err.killed && !err.signal;
+}
+
+async function gitRefExists(args: readonly string[], ref: string): Promise<boolean> {
+  try {
+    await git([...args, "show-ref", "--exists", "--", ref]);
+    return true;
+  } catch (error) {
+    if (isGitExitCode(error, 2)) return false;
+    throw error;
+  }
+}
+
 async function createIsolation(root: string, base: string, settings?: ServerSettings) {
   const args = ["-C", root];
-  await git([...args, "show-ref", "--verify", "--", "refs/heads/" + base]).catch(() => { throw new RuntimeError("Git:BranchNotFound"); });
+  if (!await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
   const uuid = randomUUID();
   const slug = new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + uuid.slice(0, 6);
   const branch = "wl/" + slug;
@@ -52,7 +68,7 @@ async function createIsolation(root: string, base: string, settings?: ServerSett
   let start = "refs/heads/" + base;
   if (settings?.newWorktreesStartFromOrigin) {
     const remote = "refs/remotes/origin/" + base;
-    if (await git([...args, "show-ref", "--verify", "--", remote]).catch(() => "")) start = remote;
+    if (await gitRefExists(args, remote)) start = remote;
   }
   await git([...args, "worktree", "add", "--lock", "--reason", "wl-create-" + uuid, "--no-track", "-b", branch, "--", path, start]);
   const unlock = () => git([...args, "worktree", "unlock", "--", path]);

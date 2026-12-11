@@ -39,18 +39,45 @@ export const gitAt = (cwd:string, ...args:string[]) =>
 export const git = (...args: string[]) => gitAt(process.cwd(),...args).trimEnd()
 export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
 export const ghJson = (...args: string[]) => JSON.parse(gh(...args))
-export function worktrees(cwd = process.cwd()) {
-  return gitAt(cwd,'worktree', 'list', '--porcelain', '-z')
-    .split('\0\0')
-    .filter(Boolean)
-    .map(record =>
-      Object.fromEntries(
-        record.split('\0').map(line => {
-          const i = line.indexOf(' ')
-          return i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i + 1).replace(/^refs\/heads\//, '')]
-        }),
-      ),
-    )
+export interface WorktreeRecord {
+  readonly worktree: string
+  readonly head?: string
+  readonly branchRef?: string
+  readonly branch?: string
+  readonly bare: boolean
+  readonly detached: boolean
+  readonly locked: boolean
+  readonly lockedReason?: string
+  readonly prunable: boolean
+  readonly prunableReason?: string
+}
+
+export function parseWorktreeRecords(raw: string): WorktreeRecord[] {
+  const records: WorktreeRecord[] = []
+  for (const stanza of raw.split('\0\0').filter(Boolean)) {
+    const fields = new Map<string, string>()
+    for (const line of stanza.split('\0').filter(Boolean)) {
+      const space = line.indexOf(' ')
+      if (space < 0) fields.set(line, '')
+      else fields.set(line.slice(0, space), line.slice(space + 1))
+    }
+    const worktree = fields.get('worktree')
+    if (!worktree) continue
+    const head = fields.get('HEAD'), branchRef = fields.get('branch')
+    records.push({
+      worktree, ...(head && !/^0+$/.test(head) && { head }),
+      ...(branchRef && { branchRef }),
+      ...(branchRef?.startsWith('refs/heads/') && { branch: branchRef.slice('refs/heads/'.length) }),
+      bare: fields.has('bare'), detached: fields.has('detached'),
+      locked: fields.has('locked'), ...(fields.get('locked') && { lockedReason: fields.get('locked')! }),
+      prunable: fields.has('prunable'), ...(fields.get('prunable') && { prunableReason: fields.get('prunable')! }),
+    })
+  }
+  return records
+}
+
+export function worktrees(cwd = process.cwd()): WorktreeRecord[] {
+  return parseWorktreeRecords(gitAt(cwd, 'worktree', 'list', '--porcelain', '-z'))
 }
 
 // The repository uses scalar catalog entries and directory globs. Other YAML

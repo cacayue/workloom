@@ -1,6 +1,7 @@
 import type { ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
   RunId,
@@ -30,6 +31,8 @@ import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attemp
 export { RunExecutorError } from "../shared/runtime-errors.ts";
 
 export interface RunExecutorOptions {
+  readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
+  readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
   readonly onSettled?: () => void;
   readonly liveHub?: LiveStreamHub;
@@ -117,11 +120,11 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
     closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {
-      for (const a of state.activeAttempts.values()) if (a.threadId === threadId) a.requests.clear();
+      for (const a of state.activeAttempts.values()) if (a.threadId === threadId && a.requests.size) { a.requests.clear(); options.onPendingRequestsChanged?.(threadId); }
     }))),
     closeIdleSession: state.sessionManager.closeIdleSession,
     closeAll: state.sessionManager.closeAll.pipe(Effect.ensuring(Effect.sync(() => {
-      for (const a of state.activeAttempts.values()) a.requests.clear();
+      for (const a of state.activeAttempts.values()) if (a.requests.size) { a.requests.clear(); options.onPendingRequestsChanged?.(a.threadId); }
     }))),
   };
 }

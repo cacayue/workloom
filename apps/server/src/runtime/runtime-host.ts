@@ -1,4 +1,6 @@
-import type { ServerSettings } from "@workloom/contracts";
+import { constants } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import type { ProviderDriverKind, ServerSettings } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { providerPaths } from "../providers/provider-host.ts";
@@ -25,7 +27,16 @@ type AuthorizeThreadAccess = Parameters<typeof createSendMessageUseCase>[0]["aut
 
 type ResolveScratchDirectory = (mode: RuntimeMode, expected?: string) => Promise<string>;
 
-function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set()) {
+async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal) {
+  if (!dir || signal?.aborted) return undefined;
+  try {
+    if (!(await stat(dir)).isDirectory() || signal?.aborted) return undefined;
+    await access(dir, constants.R_OK | constants.X_OK);
+    return signal?.aborted ? undefined : dir;
+  } catch { return undefined; }
+}
+
+function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string) {
   return Effect.gen(function* () {
     const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
@@ -53,17 +64,24 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (result === "queued") Queue.offerUnsafe(wake, undefined);
       if (result === "limited") yield* Effect.logWarning("Restart continuation limit reached", { threadId: source.threadId, runId: source.runId });
     }
+    const pendingListeners = new Set<(id: ThreadId) => void>();
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     let accepting = true;
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
       executor => Effect.orDie(executor.closeAll),
     );
-    const threadRead = createThreadRead(readStore, async (binding, threadId, signal) => {
+    const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
-      return live ?? readHistory(binding, threadId, signal);
+      if (live != null || signal?.aborted) return live;
+      let cwd = await accessibleDirectory(matchedCwd, signal);
+      if (!cwd && !signal?.aborted) {
+        const { project, slot } = workspaceStore.readBinding(threadId);
+        cwd = await accessibleDirectory(slot?.checkoutPath ?? project?.workspaceRoot, signal);
+      }
+      return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
     }, executor.listPendingRequests);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -294,6 +312,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
       },
+      pendingRequestCount: (id: ThreadId) => executor.listPendingRequests(id).length,
+      subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
+        pendingListeners.add(listener);
+        return () => { pendingListeners.delete(listener); };
+      },
       threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
@@ -312,6 +335,6 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
 }
 
 export class RuntimeHost extends Context.Service<RuntimeHost, Effect.Success<ReturnType<typeof startRuntimeHost>>>()("RuntimeHost") {}
-export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set()) {
-  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces));
+export function makeRuntimeHostLayer(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string) {
+  return Layer.effect(RuntimeHost, startRuntimeHost(authorizeThreadAccess, resolveScratchDirectory, continueThreadsAfterRestart, settings, blockedWorkspaces, resolveDriverDisplayName));
 }

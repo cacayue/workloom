@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
-import type { ProviderDriverKind, ServerSettings } from "@workloom/contracts";
+import { editableCodexConfigSchema, type EditableProviderConfig, type ProviderDriverKind, type ServerSettings } from "@workloom/contracts";
 import {
   ProviderDriverError,
+  type EditableConfigParseResult,
   type ProviderDriver,
   type ProviderDriverCreateInput,
   type ProviderHost,
@@ -27,6 +28,17 @@ export class ProviderDriverRegistry {
 
   get(driverKind: ProviderDriverKind): ProviderDriver<unknown> | undefined {
     return this.#drivers.get(driverKind);
+  }
+
+  supportsEditableConfig(driverKind: ProviderDriverKind): boolean {
+    return this.get(driverKind)?.parseEditableConfig !== undefined;
+  }
+
+  parseEditableConfig(driverKind: ProviderDriverKind, raw: unknown): EditableConfigParseResult<EditableProviderConfig> | undefined {
+    const editable = this.get(driverKind)?.parseEditableConfig?.(raw);
+    if (!editable?.success) return editable;
+    const result = editableCodexConfigSchema.safeParse(editable.data);
+    return result.success ? { success: true, data: result.data } : { success: false };
   }
 
   validateSettings(settings: ServerSettings, previous: ServerSettings) {

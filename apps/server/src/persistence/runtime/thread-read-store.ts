@@ -50,14 +50,46 @@ export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["ac
 }
 
 export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
-  const instanceId = sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`;
-  const latestProvider = db.select({ instanceId }).from(runs)
-    .where(and(eq(runs.threadId, row.id), isNotNull(instanceId)))
-    .orderBy(desc(runs.createdAt), desc(runs.id)).get()?.instanceId
-    ?? db.select({ instanceId: bindings.instanceId }).from(bindings).where(eq(bindings.threadId, row.id))
-      .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).get()?.instanceId
-    ?? null;
-  return summary(row, latestProvider, readActiveRun(db, row.id));
+  return projectSummaries(db, [row])[0]!;
+}
+
+function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {
+  const ids = page.map(row => row.id);
+  const pageIds = sql`(select value from json_each(${JSON.stringify(ids)}))`;
+  const active = new Map(db.select({ threadId: runs.threadId, runId: runs.id, status: runs.status }).from(runs)
+    .where(and(inArray(runs.threadId, pageIds), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).all()
+    .map(row => [row.threadId, { runId: row.runId, status: row.status as typeof ACTIVE_RUN_STATUSES[number] }]));
+  const rank = sql<number>`row_number() over (partition by ${runs.threadId} order by ${runs.createdAt} desc, ${runs.id} desc)`.as("rank");
+  const latest = db.select({ threadId: runs.threadId, instanceId: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`.as("instance_id"),
+    model: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.model')`.as("model"), rank })
+    .from(runs).where(and(inArray(runs.threadId, pageIds), sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId') is not null`)).as("latest");
+  const contexts = new Map(db.select().from(latest)
+    .where(eq(latest.rank, 1)).all().map(row => [row.threadId, row]));
+  const providers = new Map([...contexts].map(([id, ctx]) => [id, ctx.instanceId]));
+  const missing = ids.filter(id => !providers.has(id));
+  if (missing.length) for (const row of db.select().from(bindings).where(inArray(bindings.threadId, sql`(select value from json_each(${JSON.stringify(missing)}))`))
+    .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).all()) {
+    if (!providers.has(row.threadId)) providers.set(row.threadId, row.instanceId);
+  }
+  const last = db.select({ threadId: runs.threadId, status: runs.status, id: runs.id, finishedAt: runs.finishedAt,
+    errorCode: runs.errorCode, errorMessage: runs.errorMessage, rank }).from(runs).where(inArray(runs.threadId, pageIds)).as("last");
+  const latestRuns = new Map(db.select().from(last).where(eq(last.rank, 1)).all().map(run => [run.threadId, run]));
+  const ctx = runs.firstContextJson;
+  const matched = db.select({ threadId: runs.threadId, rank,
+    branch: sql<string | null>`json_extract(${ctx}, '$.checkout.branch')`.as("branch"),
+    path: sql<string | null>`coalesce(json_extract(${ctx}, '$.checkout.root'), json_extract(${ctx}, '$.policy.cwd'))`.as("path"),
+  }).from(runs).innerJoin(threads, eq(threads.id, runs.threadId)).where(and(inArray(runs.threadId, pageIds), isNotNull(ctx),
+    sql`json_extract(${ctx}, '$.projectId') IS ${threads.projectId} AND json_extract(${ctx}, '$.worktreeId') IS ${threads.worktreeId}`)).as("matched");
+  const locations = new Map(db.select().from(matched).where(eq(matched.rank, 1)).all().map(row => [row.threadId, row]));
+  return page.map(row => {
+    const run = latestRuns.get(row.id), location = locations.get(row.id);
+    return { ...summary(row, providers.get(row.id) ?? null, active.get(row.id) ?? null), sidebarMeta: {
+      completedAt: run?.status === "failed" || run?.status === "succeeded" ? run.finishedAt : null,
+      failure: run?.status === "failed" ? { message: requireRunField(run.errorMessage, run.id, run.status, "error_message"),
+        ...(run.errorCode === null ? {} : { code: run.errorCode }) } : null,
+      model: contexts.get(row.id)?.model ?? null, branch: location?.branch ?? null, path: location?.path ?? null,
+    } };
+  });
 }
 
 function summary(row: typeof threads.$inferSelect, latestProvider: string | null, activeRun: ThreadSummary["activeRun"]): ThreadSummary {
@@ -79,22 +111,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
         .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all();
       if (!page.length) return [];
-      const ids = page.map(row => row.id);
-      const pageIds = sql`(select value from json_each(${JSON.stringify(ids)}))`;
-      const active = new Map(db.select({ threadId: runs.threadId, runId: runs.id, status: runs.status }).from(runs)
-        .where(and(inArray(runs.threadId, pageIds), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).all()
-        .map(row => [row.threadId, { runId: row.runId, status: row.status as typeof ACTIVE_RUN_STATUSES[number] }]));
-      const latest = db.select({ threadId: runs.threadId, instanceId: sql<string>`json_extract(${runs.firstContextJson}, '$.selection.instanceId')`.as("instance_id"),
-        rank: sql<number>`row_number() over (partition by ${runs.threadId} order by ${runs.createdAt} desc, ${runs.id} desc)`.as("rank") })
-        .from(runs).where(and(inArray(runs.threadId, pageIds), sql`json_extract(${runs.firstContextJson}, '$.selection.instanceId') is not null`)).as("latest");
-      const providers = new Map(db.select({ threadId: latest.threadId, instanceId: latest.instanceId }).from(latest)
-        .where(eq(latest.rank, 1)).all().map(row => [row.threadId, row.instanceId]));
-      const missing = ids.filter(id => !providers.has(id));
-      if (missing.length) for (const row of db.select().from(bindings).where(inArray(bindings.threadId, sql`(select value from json_each(${JSON.stringify(missing)}))`))
-        .orderBy(desc(bindings.updatedAt), desc(bindings.instanceId)).all()) {
-        if (!providers.has(row.threadId)) providers.set(row.threadId, row.instanceId);
-      }
-      return page.map(row => summary(row, providers.get(row.id) ?? null, active.get(row.id) ?? null));
+      return projectSummaries(db, page);
     }),
     snapshot: threadId => withReadTx(db.$client, () => {
       const row = db.select().from(threads).where(eq(threads.id, threadId)).get();

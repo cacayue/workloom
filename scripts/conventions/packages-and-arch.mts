@@ -89,6 +89,7 @@ function makeImportCheck(getChecker:()=>TS.TypeChecker,styleContext:string) {
             const [target = '', sub] = relative(root, path).split('/')
             const workbench = target === 'components' && sub === 'workbench'
             const forbidden = (layer === 'api' && ['features', 'components', 'stores'].includes(target))
+              || (layer === 'stores' && target === 'features')
               || (layer === 'features' && (workbench || (target === 'features' && sub !== feature)))
               || (layer === 'components' && feature === 'ui' && (workbench || ['features', 'api', 'stores'].includes(target)))
             if (forbidden) fail(p, 'C11', `移除逆向依赖 ${id}；业务组合放在 components/workbench，由上层传入数据与回调`)
