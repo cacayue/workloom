@@ -2,20 +2,15 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Check,
-  ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   Columns2,
-  Copy,
-  ExternalLink,
   FolderTree,
   GitBranch,
   GitCompareArrows,
   RefreshCw,
   Rows2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -31,7 +26,7 @@ import {
   type DiffViewMode,
   type RunDiffSummary,
 } from "@/lib/diff-tree";
-import { STATUS_BADGE } from "./diff-status";
+import { DiffFileHeader } from "./diff-file-header";
 import { MiniTree } from "./diff-mini-tree";
 import { DiffFileBody } from "./diff-file-body";
 
@@ -334,7 +329,6 @@ export function DiffTabView({
             <div className="space-y-2.5">
               {files.map(file => {
                 const isCollapsed = isSectionCollapsed(file.path);
-                const statusMeta = STATUS_BADGE[file.status];
                 const isFocused = selectedPath === file.path;
 
                 return (
@@ -349,57 +343,14 @@ export function DiffTabView({
                       isFocused ? "border-strong" : "border-hairline",
                     )}
                   >
-                    <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-hairline bg-canvas px-2.5 py-1.5">
-                      <button
-                        type="button"
-                        aria-expanded={!isCollapsed}
-                        onClick={() => toggleSection(file.path)}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
-                      >
-                        <ChevronRight
-                          aria-hidden="true"
-                          className={cn("size-3.5 shrink-0 text-muted transition-transform", !isCollapsed && "rotate-90")}
-                        />
-                        <Badge tone={statusMeta.tone}>{statusMeta.letter}</Badge>
-                        <span
-                          title={file.path}
-                          className="truncate font-mono text-xs font-medium text-primary"
-                        >
-                          {file.path}
-                        </span>
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="inline-flex gap-1 font-mono text-[11px] tabular-nums">
-                          {file.additions !== undefined && <span className="text-sage">+{file.additions}</span>}
-                          {file.deletions !== undefined && <span className="text-danger">-{file.deletions}</span>}
-                        </span>
-
-                        <Tooltip content={t("diffOpenSource")} side="bottom">
-                          <Button
-                            size="iconSm"
-                            aria-label={t("diffOpenPath", { path: file.path })}
-                            onClick={() => onOpenSourceFile(file.path)}
-                          >
-                            <ExternalLink aria-hidden="true" className="size-3" />
-                          </Button>
-                        </Tooltip>
-
-                        <Tooltip content={copiedPath === file.path ? t("diffCopyDone") : t("diffCopy")} side="bottom">
-                          <Button
-                            size="iconSm"
-                            aria-label={t("diffCopyPath", { path: file.path })}
-                            onClick={() => handleCopy(file.path)}
-                          >
-                            {copiedPath === file.path ? (
-                              <Check aria-hidden="true" className="size-3 text-sage" />
-                            ) : (
-                              <Copy aria-hidden="true" className="size-3" />
-                            )}
-                          </Button>
-                        </Tooltip>
-                      </div>
-                    </header>
+                    <DiffFileHeader
+                      file={file}
+                      isCollapsed={isCollapsed}
+                      copiedPath={copiedPath}
+                      toggleSection={toggleSection}
+                      onOpenSourceFile={onOpenSourceFile}
+                      handleCopy={handleCopy}
+                    />
 
                     {!isCollapsed && (
                       <DiffFileBody

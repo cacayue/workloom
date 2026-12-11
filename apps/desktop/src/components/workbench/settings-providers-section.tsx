@@ -1,5 +1,6 @@
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
-import { ModelPicker, useModelPreferences } from "./settings-model-picker";
+import { useModelPreferences } from "./model-preferences-context";
+import { ModelPicker } from "./settings-model-picker";
 import { Input } from "@base-ui/react/input";
 import { Switch } from "@base-ui/react/switch";
 import type { CustomModelSetting, RuntimeMode } from "@workloom/contracts";

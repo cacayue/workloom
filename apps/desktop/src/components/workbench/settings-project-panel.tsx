@@ -1,4 +1,5 @@
-import { ModelPicker, useModelPreferences } from "./settings-model-picker";
+import { useModelPreferences } from "./model-preferences-context";
+import { ModelPicker } from "./settings-model-picker";
 import type { CleanWorktreeRequest, ThreadEnvMode } from "@workloom/contracts";
 import { Check, Copy, Pin } from "lucide-react";
 import { useState } from "react";

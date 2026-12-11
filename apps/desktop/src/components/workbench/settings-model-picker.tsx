@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   isReasoningOptionId,
   mergeModelOptionSelection,
@@ -9,77 +9,11 @@ import { Button } from "@/components/ui/button";
 import { formatOptionValue } from "@/features/thread/composer-options";
 import { Select } from "@/components/ui/select";
 import type { ProvidersSettingsState } from "./settings-types";
+import { ModelPreferencesContext, useModelPreferences, usePreferences, type SavedPreferences } from "./model-preferences-context";
+export type { SavedPreferences } from "./model-preferences-context";
 
 const AUTO_MODEL_VALUE = "__auto__";
 
-export interface SavedPreferences {
-  values: Record<string, ModelSelection | null>;
-  favorites: Record<string, boolean>;
-  hidden: Record<string, boolean>;
-  modes: Record<string, string>;
-  select(scope: string, value: ModelSelection | null): void;
-  flag(key: string, field: "favorites" | "hidden"): void;
-  mode(key: string, value: string): void;
-}
-
-function usePreferences(
-  state: ProvidersSettingsState,
-  saved?: SavedPreferences,
-) {
-  const [values, setValues] = useState<Record<string, ModelSelection | null>>({
-    global: state.defaultModel,
-    ...Object.fromEntries(
-      state.instances.map((i) => [
-        "provider:" + i.instanceId,
-        i.defaultModel ?? null,
-      ]),
-    ),
-  });
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
-  const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const [modes, setModes] = useState<Record<string, string>>({});
-  const models = state.instances
-    .flatMap((instance) => [
-      ...state.availableModels.filter(
-        (m) => m.instanceId === instance.instanceId,
-      ),
-      ...instance.customModels.map((entry) => {
-        const m = typeof entry === "string" ? { slug: entry } : entry;
-        return {
-          key: instance.instanceId + ":" + m.slug,
-          instanceId: instance.instanceId,
-          model: m.slug,
-          label: instance.displayName + " · " + (m.name ?? m.slug),
-          descriptors: m.capabilities?.optionDescriptors ?? [],
-        };
-      }),
-    ])
-    .sort(
-      (a, b) =>
-        Number(!!(saved ?? { favorites }).favorites[b.key]) -
-        Number(!!(saved ?? { favorites }).favorites[a.key]),
-    );
-  return {
-    models,
-    instances: state.instances,
-    ...(saved ?? {
-      values,
-      favorites,
-      hidden,
-      modes,
-      select: (scope: string, value: ModelSelection | null) =>
-        setValues((p) => ({ ...p, [scope]: value })),
-      flag: (key: string, field: "favorites" | "hidden") =>
-        (field === "favorites" ? setFavorites : setHidden)((p) => ({
-          ...p,
-          [key]: !p[key],
-        })),
-      mode: (key: string, value: string) =>
-        setModes((p) => ({ ...p, [key]: value })),
-    }),
-  };
-}
-const Context = createContext<ReturnType<typeof usePreferences> | null>(null);
 export function ModelPreferences({
   state,
   children,
@@ -90,15 +24,10 @@ export function ModelPreferences({
   saved?: SavedPreferences | undefined;
 }) {
   return (
-    <Context.Provider value={usePreferences(state, saved)}>
+    <ModelPreferencesContext.Provider value={usePreferences(state, saved)}>
       {children}
-    </Context.Provider>
+    </ModelPreferencesContext.Provider>
   );
-}
-export function useModelPreferences() {
-  const value = useContext(Context);
-  if (!value) throw new Error("Missing model preferences");
-  return value;
 }
 export function ModelPicker({
   scope,
