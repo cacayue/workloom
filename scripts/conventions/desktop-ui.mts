@@ -65,7 +65,7 @@ export function desktopRules(getChecker:()=>TS.TypeChecker) {
     const tokens: Record<string, string> = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => m.slice(1)))
     const rgb = (name: string) => /^#[\da-f]{6}$/i.test(tokens[name] ?? '') ? tokens[name]!.slice(1).match(/../g)!.map((c: string) => parseInt(c, 16)) : null
     for (const bg of ['bg-canvas','bg-surface','bg-subtle']) {
-      for (const fg of ['text-primary','text-secondary','text-muted','accent-sage','accent-amber','accent-danger','accent-stale','accent-blue']) {
+      for (const fg of ['text-primary','text-secondary','text-muted','accent-sage','accent-amber','accent-danger','accent-stale','accent-blue','accent-signal']) {
         const front = rgb(fg), back = rgb(bg)
         function check(base: number[] | null, description: string) {
           const a = front && luminance(front), b = base && luminance(base)

@@ -26,8 +26,8 @@ const preview = {
         icon: "contrast",
         dynamicTitle: true,
         items: [
-          { value: "dark", title: "Orca Dark" },
-          { value: "light", title: "T3 Light" },
+          { value: "dark", title: "Loom Obsidian" },
+          { value: "light", title: "Loom Vellum" },
         ],
       },
     },

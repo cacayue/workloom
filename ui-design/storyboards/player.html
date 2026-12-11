@@ -765,8 +765,8 @@ $('health').innerHTML=`<i class="dot dot-${counts('broken')?'danger':'sage'}"></
 $('health').title='源码锚点按引用次数统计；核验文件与符号，不代表行为验收。';
 function theme() {
   const light=document.documentElement.dataset.theme==='light';
-  $('theme').textContent=light?'T3 Light':'Orca Dark';
-  $('theme').setAttribute('aria-label','当前 '+$('theme').textContent+'，切换到 '+(light?'Orca Dark':'T3 Light'));
+  $('theme').textContent=light?'Loom Vellum':'Loom Obsidian';
+  $('theme').setAttribute('aria-label','当前 '+$('theme').textContent+'，切换到 '+(light?'Loom Obsidian':'Loom Vellum'));
   document.querySelector('meta[name="color-scheme"]').content=light?'light':'dark';
 }
 function draw(reset=false) {

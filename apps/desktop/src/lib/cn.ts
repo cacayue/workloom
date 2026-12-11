@@ -5,6 +5,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       radius: ["composer"],
+      text: ["display", "heading", "page-title", "section", "body", "ui", "meta", "micro"],
     },
   },
 });
