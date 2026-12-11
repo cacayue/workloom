@@ -10,6 +10,7 @@
 - 主仓常驻 `milestone/<id>`，禁止原地切切片分支；Track B 用 `pnpm delivery start|push|pr|sync` 开工和交付。
 - 写入或提交前轨道不明时运行 `pnpm flow`，按 `track` 和 `verify_cmd` 执行。
 - 日常内环与里程碑直修运行 `pnpm run check:fast`；跨包入口变更、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。
+- 写入长文档或大段文件时，统一使用 [safe-file-write](.agents/skills/delivery-operations/safe-file-write/SKILL.md)。
 - 禁止用 `--no-verify` 绕过钩子；按 stderr 提示修正。
 - 初始化、提交、推送、合并、发布、清理和关闭 Issue 分别遵守当前授权。提交不代表验收完成。
 
