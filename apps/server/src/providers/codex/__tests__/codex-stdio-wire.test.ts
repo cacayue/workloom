@@ -10,9 +10,9 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { makeCodexAppServerClient } from "../app-server-client.ts";
+import { makeCodexAppServerClient, makeCodexAppServerClientFromHandle } from "../app-server-client.ts";
 import { CodexAppServerProcessExitedError } from "../errors.ts";
 import { withTimeout } from "./fake-process.testkit.ts";
 
@@ -125,6 +125,38 @@ describe("CodexAppServerClient", () => {
       });
     }).pipe(Effect.provide(makeRecordingSpawnerLayer(records)));
   });
+
+  it.live("flushes the last JSON response on stdout EOF without a newline", () =>
+    Effect.gen(function* () {
+      const client = yield* makeCodexAppServerClient({
+        binaryPath: process.execPath, useDefaultAppServerArgs: false,
+        args: ["-e", `process.stdin.once('data', chunk => {
+          const {id} = JSON.parse(chunk);
+          process.stdout.end(JSON.stringify({id, result: {account: null, requiresOpenaiAuth: true}}));
+        })`],
+      });
+      expect(yield* withTimeout(client.request("account/read", {}), "EOF response")).toEqual({
+        account: null, requiresOpenaiAuth: true,
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.skipIf(process.platform === "win32")("fails pending replies and RPCs when the live peer closes its stdin", () =>
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(ChildProcess.make(process.execPath, ["-e", `require('node:fs').closeSync(0);
+          console.log(JSON.stringify({method:'warning',params:{message:'stdin closed'}}));
+          setInterval(() => {}, 60000);`]));
+      const client = yield* makeCodexAppServerClientFromHandle(handle);
+      yield* withTimeout(client.notifications.pipe(Stream.take(1), Stream.runDrain), "stdin closed");
+      const results = yield* withTimeout(Effect.all([
+        Effect.flip(client.respond("approval", {})),
+        Effect.flip(client.respondError("invalid", { code: -32601, message: "unknown" })),
+        Effect.flip(client.request("account/read", {})),
+      ], { concurrency: "unbounded" }), "broken pipe");
+      for (const error of results) expect(error).toMatchObject({ operation: "write-output-stream" });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it.live("surfaces exit code and stderr excerpt on unexpected peer exit", () => {
     const marker = `exit-marker-${Date.now()}`;

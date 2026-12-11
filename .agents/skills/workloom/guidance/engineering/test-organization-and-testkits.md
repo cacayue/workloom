@@ -8,7 +8,7 @@ enforced_by: C10 no-restricted-imports vitest/max-nested-describe review
 
 # 按行为组织测试与夹具
 
-desktop 不设自动化断言套件。C10 扫描整包（含 Story 与配置），拒绝 `__tests__`、`*.test.*`、`*.spec.*`、专用 testkit 和框架导入；Story 仅保留操作与查询。用 `pnpm exec vitest run --project scripts scripts/__tests__/test-policy.test.mjs` 复查允许与拒绝的样例。
+desktop 不设自动化断言套件。C10 扫描整包（含 Story 与配置），拒绝 `__tests__`、`*.test.*`、`*.spec.*`、专用 testkit 和框架导入；Story 仅保留操作与查询。用 `pnpm exec vitest run --project scripts scripts/__tests__/test-policy.test.mts` 复查允许与拒绝的样例。
 
 以下组织规则适用于核心包及治理测试。
 
@@ -26,7 +26,7 @@ desktop 不设自动化断言套件。C10 扫描整包（含 Story 与配置）�
 | --- | --- |
 | 进程夹具与作用域清理 | [fake-process.testkit.ts](../../../../../apps/server/src/providers/codex/__tests__/fake-process.testkit.ts) |
 | Adapter 共用夹具 | [codex-adapter.testkit.ts](../../../../../apps/server/src/providers/codex/__tests__/codex-adapter.testkit.ts) |
-| 内存与真实 stdio 分离 | [app-server-client.test.ts](../../../../../apps/server/src/providers/codex/__tests__/app-server-client.test.ts) · [app-server-client.stdio.test.ts](../../../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts) |
-| 按行为拆分 Adapter 测试 | [lifecycle](../../../../../apps/server/src/providers/codex/__tests__/codex-adapter.lifecycle.test.ts) · [turns](../../../../../apps/server/src/providers/codex/__tests__/codex-adapter.turns.test.ts) · [requests](../../../../../apps/server/src/providers/codex/__tests__/codex-adapter.requests.test.ts) · [snapshot](../../../../../apps/server/src/providers/codex/__tests__/codex-adapter.snapshot.test.ts) |
+| 审批、会话与策略出站参数 | [Adapter 契约](../../../../../apps/server/src/providers/codex/__tests__/codex-adapter-contract.test.ts) |
+| 子进程 stdio 与退出 | [真实线协议](../../../../../apps/server/src/providers/codex/__tests__/codex-stdio-wire.test.ts) |
 
 从仓库根目录运行 `pnpm test` 和 `pnpm run check`。异步等待见[确定性测试](deterministic-tests.md)。

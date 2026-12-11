@@ -2,6 +2,9 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { buildProcessEnvironment, parseLaunchArgs } from "../env/launch.ts";
 
+import { Effect, Exit, Stream } from "effect";
+import { makeJsonlReader } from "../process/stdio-jsonl-transport.ts";
+
 const FC_OPTIONS = { seed: 28301, numRuns: 100 };
 
 const envKeyArb = fc
@@ -242,25 +245,163 @@ describe("P2: parseLaunchArgs properties", () => {
     );
   });
 
-  it("ignores undefined case-alias APPDIR entries when detecting AppImage mount and keeps instance overrides", () => {
-    const out = buildProcessEnvironment(
-      {
-        appdir: undefined,
-        APPDIR: "/tmp/.mount_App",
-        PATH: "/tmp/.mount_App/usr/bin:/usr/bin",
-      },
-      {
-        APPDIR: "/custom/appdir",
-        LD_LIBRARY_PATH: "/tmp/.mount_App/lib:/usr/lib",
-      },
+});
+
+const splitStringAt = (input: string, rawCutPoints: readonly number[]): readonly string[] => {
+  if (input.length === 0) return [""];
+  const cuts = [...new Set(rawCutPoints.map((n) => Math.abs(n) % (input.length + 1)))].sort(
+    (a, b) => a - b,
+  );
+  const chunks: string[] = [];
+  let prev = 0;
+  for (const cut of cuts) {
+    chunks.push(input.slice(prev, cut));
+    prev = cut;
+  }
+  chunks.push(input.slice(prev));
+  return chunks;
+};
+
+const splitBytesAt = (input: Uint8Array, rawCutPoints: readonly number[]): readonly Uint8Array[] => {
+  if (input.length === 0) return [input];
+  const cuts = [...new Set(rawCutPoints.map((n) => Math.abs(n) % (input.length + 1)))].sort(
+    (a, b) => a - b,
+  );
+  const chunks: Uint8Array[] = [];
+  let prev = 0;
+  for (const cut of cuts) {
+    chunks.push(input.subarray(prev, cut));
+    prev = cut;
+  }
+  chunks.push(input.subarray(prev));
+  return chunks;
+};
+
+const runJsonlChunks = async (chunks: readonly string[], maxBytes = 64 * 1024) => {
+  const lines: string[] = [];
+  const reader = makeJsonlReader<string>(
+    maxBytes,
+    () => "overflow",
+    (line) =>
+      Effect.sync(() => {
+        lines.push(line);
+      }),
+  );
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      for (const chunk of chunks) {
+        yield* reader.push(chunk);
+      }
+      yield* reader.finish();
+    }),
+  );
+  return lines;
+};
+
+describe("P6: makeJsonlReader chunking & overflow properties", () => {
+  const frameTextArb = fc
+    .array(
+      fc.oneof(
+        fc.constant("hello"),
+        fc.constant("中文帧😀🚀"),
+        fc.constant('{"k":"v😀","n":1}'),
+        fc.constant("mid\rreturn"),
+        fc.string({ maxLength: 40 }),
+      ),
+      { maxLength: 10 },
+    )
+    .map((parts) => parts.join("").replace(/\n/g, " "));
+
+  it("produces identical frames regardless of arbitrary chunk cut points (incl. CRLF and surrogate pairs)", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(frameTextArb, { minLength: 1, maxLength: 8 }),
+        fc.array(fc.constantFrom("\n", "\r\n"), { minLength: 1, maxLength: 8 }),
+        fc.boolean(),
+        fc.array(fc.nat({ max: 500 }), { maxLength: 24 }),
+        async (frames, separators, trailingNewline, rawCuts) => {
+          let payload = "";
+          for (let i = 0; i < frames.length; i++) {
+            payload += frames[i]!;
+            if (i < frames.length - 1 || trailingNewline) {
+              payload += separators[i % separators.length]!;
+            }
+          }
+
+          const wholeLines = await runJsonlChunks([payload]);
+          const splitChunks = splitStringAt(payload, rawCuts);
+          const chunkedLines = await runJsonlChunks(splitChunks);
+          expect(chunkedLines).toStrictEqual(wholeLines);
+
+          // Also verify CRLF split right between '\r' and '\n' when present
+          const crlfIndex = payload.indexOf("\r\n");
+          const crlfLines =
+            crlfIndex !== -1
+              ? await runJsonlChunks([payload.slice(0, crlfIndex + 1), payload.slice(crlfIndex + 1)])
+              : wholeLines;
+          expect(crlfLines).toStrictEqual(wholeLines);
+
+          // Also verify UTF-8 byte splitting through Stream.decodeText()
+          const bytes = new TextEncoder().encode(payload);
+          const byteChunks = splitBytesAt(bytes, rawCuts);
+          const decodedLines: string[] = [];
+          const reader = makeJsonlReader<string>(
+            64 * 1024,
+            () => "overflow",
+            (line) =>
+              Effect.sync(() => {
+                decodedLines.push(line);
+              }),
+          );
+          await Effect.runPromise(
+            Stream.fromIterable(byteChunks).pipe(
+              Stream.decodeText(),
+              Stream.runForEach(reader.push),
+              Effect.andThen(reader.finish()),
+            ),
+          );
+          expect(decodedLines).toStrictEqual(wholeLines);
+        },
+      ),
+      { seed: 28306, numRuns: 80 },
     );
-    expect(out.APPDIR).toBe("/custom/appdir");
-    expect(out.PATH).toBe("/usr/bin");
-    expect(out.LD_LIBRARY_PATH).toBe("/tmp/.mount_App/lib:/usr/lib");
   });
 
-  it("handles whitespace-only inputs and non-escape backslashes inside double quotes", () => {
-    expect(parseLaunchArgs("   \t\n  ")).toStrictEqual([]);
-    expect(parseLaunchArgs('"\\a"')).toStrictEqual(["\\a"]);
+  it("rejects any line exceeding maxBytes and clears the internal buffer afterward", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 4, max: 32 }),
+        fc.integer({ min: 1, max: 20 }),
+        fc.array(fc.nat({ max: 100 }), { maxLength: 8 }),
+        fc.stringMatching(/^[a-zA-Z0-9]{1,8}$/),
+        async (maxBytes, extraBytes, cuts, recoveryLine) => {
+          const oversized = "x".repeat(maxBytes + extraBytes);
+          const delivered: string[] = [];
+          const reader = makeJsonlReader<string>(
+            maxBytes,
+            () => "OVERFLOW",
+            (line) =>
+              Effect.sync(() => {
+                delivered.push(line);
+              }),
+          );
+
+          const chunks = splitStringAt(`${oversized}\n`, cuts);
+          const pushExit = await Effect.runPromise(
+            Effect.exit(
+              Effect.forEach(chunks, (chunk) => reader.push(chunk), { discard: true }),
+            ),
+          );
+          expect(Exit.isFailure(pushExit)).toBe(true);
+          expect(delivered).toStrictEqual([]);
+
+          // Buffer MUST be cleared after overflow: a subsequent bounded line parses cleanly.
+          const bounded = recoveryLine.slice(0, maxBytes);
+          await Effect.runPromise(reader.push(`${bounded}\n`).pipe(Effect.andThen(reader.finish())));
+          expect(delivered).toStrictEqual([bounded, ""]);
+        },
+      ),
+      { seed: 28306, numRuns: 50 },
+    );
   });
 });

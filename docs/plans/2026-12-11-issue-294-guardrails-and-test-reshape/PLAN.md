@@ -50,10 +50,10 @@ updated_at: 2026-12-11
 
 | 切片 | 旧测试锚点与保护行为 | 权威替代入口 | 哪种错误实现必须被打红 |
 | --- | --- | --- | --- |
-| **B1 · Codex 审批 / 会话 / 策略** | [codex-adapter.requests.test.ts](../../../apps/server/src/providers/codex/__tests__/codex-adapter.requests.test.ts#L300)（`L300, L406, L548`）：无效答复不清 pending；本地答复与服务端 `resolved` 竞态仅发一次；**线协议回写失败必须保持 pending** | 真实 `CodexAdapter` + 外部 stdio 替身（`codex-adapter-contract.test.ts`） | 删掉失败回滚或答复前先清 pending → 必红 |
-| **B1 · Codex 审批 / 会话 / 策略** | [codex-adapter.lifecycle.test.ts](../../../apps/server/src/providers/codex/__tests__/codex-adapter.lifecycle.test.ts#L21)：同实例改模型/reasoning 原地生效，换实例才重开 | `codex-adapter-contract.test.ts` | 改模型即销毁重开 session → 必红 |
+| **B1 · Codex 审批 / 会话 / 策略** | `codex-adapter.requests.test.ts:300`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-adapter-contract.test.ts)）（`L300, L406, L548`）：无效答复不清 pending；本地答复与服务端 `resolved` 竞态仅发一次；**线协议回写失败必须保持 pending** | 真实 `CodexAdapter` + 外部 stdio 替身（`codex-adapter-contract.test.ts`） | 删掉失败回滚或答复前先清 pending → 必红 |
+| **B1 · Codex 审批 / 会话 / 策略** | `codex-adapter.lifecycle.test.ts:21`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-adapter-contract.test.ts)）：同实例改模型/reasoning 原地生效，换实例才重开 | `codex-adapter-contract.test.ts` | 改模型即销毁重开 session → 必红 |
 | **B1 · Codex 审批 / 会话 / 策略** | [policy-resolver.test.ts](../../../apps/server/src/runtime/__tests__/policy-resolver.test.ts#L31)：只读槽位拒绝提升、Host ceiling 拒绝越级，且 Codex 实际发出对应受限参数 | Host 侧 `policy` 判定 + Codex 侧核对实际出站参数 | 策略放行越级或 Codex 未下发受限参数 → 必红 |
-| **B1 · Codex 审批 / 会话 / 策略** | [app-server-client.stdio.test.ts](../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts#L241)：真子进程 EOF / EPIPE / `SIGTERM→SIGKILL` 退出与进程消失、未决 RPC 收敛 | `codex-stdio-wire.test.ts` | 孤儿进程存活或未决 RPC 挂死 → 必红 |
+| **B1 · Codex 审批 / 会话 / 策略** | `app-server-client.stdio.test.ts:241`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-stdio-wire.test.ts)）：真子进程 EOF / EPIPE / `SIGTERM→SIGKILL` 退出与进程消失、未决 RPC 收敛 | `codex-stdio-wire.test.ts` | 孤儿进程存活或未决 RPC 挂死 → 必红 |
 | **B1 · Provider-Core** | `packages/provider-core/src/__tests__/`：JSONL 拆包/溢出、`TurnRegistry` 取消后迟到终态不改为 `completed`、`RpcRequestTable` 清理、`ManagedSnapshot` 合并 | `packages/provider-core/src/__tests__/` 重组为 `stdio-and-env.test.ts` + `session-invariants.test.ts`（显式放弃 `state-machines.model.test.ts` 438 行玩具 BFS，原因：未驱动真实生产类） | 取消后迟到帧覆盖终态或拆包丢帧 → 必红 |
 | **B2 · SQLite 领取 / 恢复** | [execution-store.test.ts](../../../apps/server/src/persistence/runtime/__tests__/execution-store.test.ts#L54)（`L54, L387`）：**两个独立 SQLite 连接争同一队头仅一胜者**；暂停队列不被领取 | `sqlite-persistence.test.ts` | 去掉 `BEGIN IMMEDIATE` 或放过暂停队列 → 必红 |
 | **B2 · SQLite 领取 / 恢复** | [runtime-store.test.ts](../../../apps/server/src/persistence/runtime/__tests__/runtime-store.test.ts#L56)（`L56, L242, L358`）：同 `commandId` 重放成功，**冲突载荷必须拒收（不可冒领原回执）**；Stop 与队头晋升原子提交 | `sqlite-persistence.test.ts` | 冲突载荷返回首发回执或半提交 → 必红 |
@@ -82,7 +82,7 @@ updated_at: 2026-12-11
    - 验收必须先清空 `dist/` → 实跑 `pnpm --filter server run build` → 确认生产入口 `apps/server/dist/main.js` 存在且可解析 → 再核验 `find apps/server/dist -name '*.test.js'` 为空。
 3. **两条高 ROI AST 护栏（经三段反例试金石）**
    - **C26（`error` · 驱动结构隔离）**：通用层（`apps/desktop/src/**`、`apps/server/src/runtime/**`）AST 禁止直接依赖 `apps/server/src/providers/<driver>/**`。
-   - **C28（`error` · 禁“拿时间猜状态”，非禁时间 API 拼写）**：精准禁止测试中用 `setTimeout` / `setInterval` / `setImmediate` / `timers/promises` / 无 `TestClock` 的 `Effect.sleep` / 轮询循环来推断异步成功；**明确允许**受控时钟（`TestClock` / `vi.useFakeTimers`）、外部 I/O 失败截止时间（timeout guard），以及宽限期本身作为契约的真 OS 进程计时观测（如 [app-server-client.stdio.test.ts](../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts#L241)）；不以“连续 3 次 `< 10s`”冒充确定性证明，仅作注明机器与并发条件的预算观测。
+   - **C28（`error` · 禁“拿时间猜状态”，非禁时间 API 拼写）**：精准禁止测试中用 `setTimeout` / `setInterval` / `setImmediate` / `timers/promises` / 无 `TestClock` 的 `Effect.sleep` / 轮询循环来推断异步成功；**明确允许**受控时钟（`TestClock` / `vi.useFakeTimers`）、外部 I/O 失败截止时间（timeout guard），以及宽限期本身作为契约的真 OS 进程计时观测（如 `app-server-client.stdio.test.ts:241`（[B1 回归](../../../apps/server/src/providers/codex/__tests__/codex-stdio-wire.test.ts)））；不以“连续 3 次 `< 10s`”冒充确定性证明，仅作注明机器与并发条件的预算观测。
 4. **独立性能观测脚本**
    - 新增 `scripts/bench-thread-index-fanout.mts` 固化 `#288` W4.2（[m1.5-unix-arch-remediation.md](../../work/m1.5-unix-arch-remediation.md) `L33-L53`）200/500 线程首帧与同步扇出观测，明确保留实验条件（不含网络时延）与负面结论，不入 `pnpm test`。
 
