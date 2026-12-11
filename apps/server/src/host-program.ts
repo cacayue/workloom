@@ -1,0 +1,67 @@
+import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
+import { runtimePaths } from "./shared/runtime-paths.ts";
+import { NodeServices } from "@effect/platform-node";
+import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
+import { Effect, Layer, Stream } from "effect";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { prepareProviderSpawner } from "./process/provider-process-registry.ts";
+import { createThreadEventSource } from "./persistence/runtime/thread-event-source.ts";
+import { createThreadReadStore } from "./persistence/runtime/thread-read-store.ts";
+import { ThreadEventBus } from "./runtime/thread-event-bus.ts";
+import { HostStateDb, makeHostStateDbLayer } from "./persistence/host-state-db.ts";
+import { sqliteRuntimeStoresLayer } from "./persistence/runtime/sqlite-runtime-stores.ts";
+import { createCodexDriver } from "./providers/codex/codex-driver.ts";
+import { ProviderDriverRegistry } from "./providers/driver-registry.ts";
+import { createProviderHost } from "./providers/provider-host.ts";
+import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
+import { resolveScratchDirectory } from "./runtime/scratch-directory.ts";
+import { makeRuntimeHostLayer } from "./runtime/runtime-host.ts";
+import { SettingsService, makeSettingsLayer } from "./settings/settings-service.ts";
+import { createHttpTransportServer } from "./transport/http/http-server.ts";
+
+const DEFAULT_PROVIDER_INSTANCES: ReadonlyArray<
+  readonly [ProviderInstanceId, ProviderInstanceConfig]
+> = [["codex", { driver: "codex", displayName: "Codex", enabled: true }]];
+
+function makeHttpTransport(drivers: ProviderDriverRegistry, port: number) {
+  return Effect.gen(function* () {
+    const db = yield* HostStateDb;
+    const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
+    const cursor = db.$client.prepare("SELECT (SELECT coalesce(max(seq),0) FROM thread_events WHERE thread_id=threads.id) AS seq FROM threads WHERE id=?");
+    return yield* createHttpTransportServer({ drivers, bus, reads: createThreadReadStore(db), port, host: "127.0.0.1", threadCursor(id) {
+      const row = cursor.get(id);
+      return row && Number(row.seq);
+    } });
+  });
+}
+
+export const createHostProgram = (paths = runtimePaths(), port = Number(process.env.PORT ?? 3775)) =>
+  Effect.gen(function* () {
+    const services = yield* Layer.build(Layer.merge(makeSettingsLayer(paths), NodeServices.layer));
+    return yield* Effect.gen(function* () {
+      const service = yield* SettingsService;
+      const settings = service.snapshot();
+      const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)), paths);
+      const base = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
+      const providerDrivers = new ProviderDriverRegistry(providerHost);
+      providerDrivers.register(createCodexDriver({ spawner }));
+
+      const providerLayer = makeProviderRegistryLayer({
+        providerDrivers,
+        preferredDefaultDrivers: ["codex"],
+        settings: service.snapshot,
+        instanceEntries: DEFAULT_PROVIDER_INSTANCES,
+        cwd: providerHost.paths.cwd,
+        defaultModelSelection: settings.defaultModelSelection,
+      });
+      const stateDbLayer = makeHostStateDbLayer(paths.dbPath);
+      const runtimeHostLayer = makeRuntimeHostLayer(scope => {
+        if (scope !== LOCAL_COMMAND_SCOPE) throw new Error("非法本地主体");
+      }, (mode, expected) => resolveScratchDirectory(providerHost.paths.stateDir, mode, expected), settings.continueThreadsAfterRestart, service.snapshot, blockedWorkspaces,
+        kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths).pipe(Layer.provide(sqliteRuntimeStoresLayer));
+
+      const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
+      return yield* makeHttpTransport(providerDrivers, port).pipe(Effect.provide(context));
+    }).pipe(Effect.provide(services));
+  });

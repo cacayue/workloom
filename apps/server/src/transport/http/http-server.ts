@@ -5,7 +5,7 @@ import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, t
 import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 import { SettingsService } from "../../settings/settings-service.ts";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
@@ -26,7 +26,16 @@ const MAX_REPLAY_EVENTS = 500;
 const SSE_MAX_BUFFERED_BYTES = 1024 * 1024;
 const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
 
-export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEventBus, reads: Pick<ThreadReadStore, "changes" | "list">, threadCursor: (id: string) => number | undefined) => Layer.effectDiscard(Effect.gen(function* () {
+interface TransportOptions {
+  drivers: ProviderDriverRegistry;
+  bus: ThreadEventBus;
+  reads: Pick<ThreadReadStore, "changes" | "list">;
+  threadCursor: (id: string) => number | undefined;
+  host: string;
+  port: number;
+}
+
+export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, host: hostname, port }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
@@ -41,8 +50,8 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
     existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
   const launch = process.env.WORKLOOM_DEV_LAUNCH;
   const streams = new Set<ServerResponse>();
-  let closing = false;
-  yield* Effect.acquireRelease(
+  let closing: Promise<void> | undefined;
+  const server = yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
       const server = createServer((req, res) => {
         const controller = new AbortController();
@@ -118,17 +127,22 @@ export const makeHttpTransport = (drivers: ProviderDriverRegistry, bus: ThreadEv
         })();
       });
       server.once("error", reject);
-      server.listen(Number(process.env.PORT ?? 3775), "127.0.0.1", () => {
+      server.listen(port, hostname, () => {
         console.log("Host build:", buildId ?? "unknown", "instance:", instance);
         server.off("error", reject);
         resolve(server);
       });
     })),
-    server => Effect.promise(() => new Promise<void>((resolve, reject) => {
-      closing = true;
+    server => Effect.promise(() => close(server)),
+  );
+  function close(server: ReturnType<typeof createServer>) {
+    return closing ??= new Promise<void>((resolve, reject) => {
       for (const res of streams) res.destroy();
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections?.();
-    })),
-  );
-}));
+    });
+  }
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+  return { server, port: address.port, url: `http://${hostname}:${address.port}`, close: () => close(server) };
+});

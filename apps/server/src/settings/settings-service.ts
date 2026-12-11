@@ -7,8 +7,8 @@ import { ORPCError } from "@orpc/server";
 import { defaultServerSettings, serverSettingsSchema, type DiskSettings, type SettingsPatch, type SettingsSnapshot } from "@workloom/contracts";
 import { defaultEditableConfigResolver } from "../providers/codex/_internal/editable-config.ts";
 import type { ProviderDriverRegistry } from "../providers/driver-registry.ts";
-import { providerPaths } from "../providers/provider-host.ts";
-import { loadServerSettings, settingsFilePath } from "./server-settings.ts";
+import { runtimePaths } from "../shared/runtime-paths.ts";
+import { loadServerSettings } from "./server-settings.ts";
 
 async function size(path: string): Promise<number | null> {
   try {
@@ -80,9 +80,8 @@ function applyPatch(disk: { settings: DiskSettings; rawDocument: Record<string, 
     return { candidate, raw };
 }
 
-async function createSettings(defaultResolver: EditableConfigResolver = defaultEditableConfigResolver) {
-  const path = settingsFilePath();
-  const paths = providerPaths();
+async function createSettings(defaultResolver: EditableConfigResolver = defaultEditableConfigResolver, paths = runtimePaths()) {
+  const path = paths.settingsPath;
   const current = Effect.runSync(SubscriptionRef.make(await loadServerSettings(path, true)));
   const state = () => SubscriptionRef.getUnsafe(current);
   const publish = (next: ReturnType<typeof state>) => Effect.runPromise(SubscriptionRef.set(current, next));
@@ -140,4 +139,5 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     }) };
 }
 export class SettingsService extends Context.Service<SettingsService, Awaited<ReturnType<typeof createSettings>>>()("SettingsService") {}
-export const settingsLayer = Layer.effect(SettingsService, Effect.promise(() => createSettings()));
+export const makeSettingsLayer = (paths?: ReturnType<typeof runtimePaths>) => Layer.effect(SettingsService, Effect.promise(() => createSettings(undefined, paths)));
+export const settingsLayer = makeSettingsLayer();

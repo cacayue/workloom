@@ -1,12 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { defaultServerSettings, serverSettingsSchema, type DiskSettings, type SettingsSnapshot } from "@workloom/contracts";
-import { providerPaths } from "../providers/provider-host.ts";
+import { runtimePaths } from "../shared/runtime-paths.ts";
 import { ServerSettingsError } from "./errors.ts";
-
-export function settingsFilePath() {
-  return process.env.WORKLOOM_SETTINGS_PATH ?? join(providerPaths().baseDir, "settings.json");
-}
 
 async function readSettings(settingsPath: string) {
   const settings: DiskSettings = structuredClone(defaultServerSettings);
@@ -52,7 +47,7 @@ async function readSettings(settingsPath: string) {
 
 export function loadServerSettings(path?: string): Promise<DiskSettings>;
 export function loadServerSettings(path: string, diagnostics: true): ReturnType<typeof readSettings>;
-export async function loadServerSettings(path = settingsFilePath(), diagnostics = false) {
+export async function loadServerSettings(path = runtimePaths().settingsPath, diagnostics = false) {
   const state = await readSettings(path);
   return diagnostics ? state : state.settings;
 }

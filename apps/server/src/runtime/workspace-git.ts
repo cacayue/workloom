@@ -1,7 +1,7 @@
 import { baseGitEnv } from "./git-env.ts";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { providerPaths } from "../providers/provider-host.ts";
+import { runtimePaths } from "../shared/runtime-paths.ts";
 import type { ServerSettings } from "@workloom/contracts";
 import { basename, join } from "node:path";
 import { RuntimeError } from "../shared/runtime-errors.ts";
@@ -56,13 +56,13 @@ async function gitRefExists(args: readonly string[], ref: string): Promise<boole
   }
 }
 
-async function createIsolation(root: string, base: string, settings?: ServerSettings) {
+async function createIsolation(root: string, base: string, baseDir: string, settings?: ServerSettings) {
   const args = ["-C", root];
   if (!await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
   const uuid = randomUUID();
   const slug = new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + uuid.slice(0, 6);
   const branch = "wl/" + slug;
-  const parent = join(settings?.worktreesDirectory || join(providerPaths().baseDir, "worktrees"), basename(root));
+  const parent = join(settings?.worktreesDirectory || join(baseDir, "worktrees"), basename(root));
   await mkdir(parent, { recursive: true });
   const path = join(await realpath(parent), slug);
   let start = "refs/heads/" + base;
@@ -93,7 +93,7 @@ async function removeMergedBranch(root: string, branch: string) {
   return true;
 }
 
-export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: string, project: Project, mode: RuntimeMode) => Promise<GitWorktreeState | null>, settings?: () => ServerSettings) {
+export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: string, project: Project, mode: RuntimeMode) => Promise<GitWorktreeState | null>, settings?: () => ServerSettings, baseDir = runtimePaths().baseDir) {
   const unavailable = () => new RuntimeError("Runtime:WorktreeUnavailable");
   async function gitOverview(projectId: string) {
     const project = store.getProject(projectId);
@@ -124,7 +124,7 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
       const project = store.getProject(projectId);
       if (project.status !== "active") throw new RuntimeError("Project:Archived");
       if (!await inspectCheckout(project.workspaceRoot, project, "full-access")) throw new RuntimeError("Workspace:NotGitRepository");
-      const created = await createIsolation(project.workspaceRoot, base, settings?.());
+      const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.());
       try {
         const slot = store.registerSlot({ projectId, checkoutPath: created.path, readonly: false });
         return { slot, unlock: created.unlock, async rollback() { await created.rollback(); store.deleteSlot(slot.id); } };

@@ -78,7 +78,7 @@ export async function verifyNonGitDirectory(path: string, mode: RuntimeMode) {
   return root;
 }
 
-export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSettings) {
+export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSettings, baseDir?: string) {
   async function registerProject({ name, workspaceRoot }: { name: string; workspaceRoot: string }) {
     const expanded = nonRootPath(expandHomePath(workspaceRoot));
     const root = nonRootPath(await directory(expanded, "read-only"));
@@ -88,7 +88,7 @@ export function createWorkspace(store: WorkspaceStore, settings?: () => ServerSe
   }
   return {
     listProjects: store.listProjects,
-    ...workspaceGit(store, inspectCheckout, settings),
+    ...workspaceGit(store, inspectCheckout, settings, baseDir),
     registerProject,
     async createProject({ name, parentDir, initGit }: { name: string; parentDir: string; initGit: boolean }) {
       const parent = nonRootPath(await directory(nonRootPath(expandHomePath(parentDir)), "full-access"));
