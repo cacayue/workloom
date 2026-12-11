@@ -6,3 +6,5 @@
 - [文档生命周期](standards/document-lifecycle.md)
 
 这里维护 Workloom 已采用的规范。研究资料仍在 SourceProject。
+
+[部署与恢复](workflows/deployment-and-recovery.md)

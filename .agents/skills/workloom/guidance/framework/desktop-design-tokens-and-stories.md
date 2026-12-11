@@ -16,6 +16,8 @@ enforced_by: tokens:check / check-repo-conventions/C15/C16/C17/C18
 - **C9/C10 场景边界**：desktop 不设自动化断言套件。`play` 用 `within`、`userEvent` 和就绪等待推进真实页面；不要导入 `expect`、`fn`、`spyOn`、`mocked` 或启用测试 addon。响应使用实际 procedure 的 `outputSchema.parse(response)` 校验，错误用错误信封的 schema。
 - **显式状态转换**：先列出事件与前后状态。例如「有列表 → 重新检测失败：保留数据并播报错误 → 重试成功：清除错误」。在查询边界安排响应，让真实组件完成转换，不为 Story 平行维护一套展示状态。
 - **组件导入**：开发态用 Storybook MCP 的 `docs-list` / `docs-show` 查组件。按 `index.json` 的 `componentPath` 或 `@/components/ui/*` 导入真实源码，不照搬 `from 'desktop'`。
-- **页面级 Story 最小覆盖**：Story 导入产品要用的同一页面 TSX；用契约校验的 fixture 呈现默认、加载、空、失败及重试恢复、长文本。切换窄屏、Orca Dark 与 T3 Light，检查关键操作、可见焦点和 Accessibility 面板。按[离线评审说明](../../../../../apps/desktop/.storybook/README.md)打开候选；双主题都能渲染仍需人工签字。
+- **页面级 Story 最小覆盖**：Story 导入产品要用的同一页面 TSX；用契约校验的 fixture 呈现默认、加载、空、失败及重试恢复、长文本。切换窄屏、[设计契约](../../../../../ui-design/DESIGN.md)规定的双主题，检查关键操作、可见焦点和 Accessibility 面板。按[离线评审说明](../../../../../apps/desktop/.storybook/README.md)打开候选；双主题都能渲染仍需人工签字。
 
 用 `pnpm ui:inspect --story workbench-providers-surface--refresh-error-keeps-list --viewport 1440x900,400x900 --snap --tree` 留存双主题证据；键盘步骤与输出字段见[离线评审说明](../../../../../apps/desktop/.storybook/README.md)。
+
+Tailwind v4 通过 CSS 主题变量暴露语义工具类；新增色值先登记到设计契约，避免在组件中维护平行色板。

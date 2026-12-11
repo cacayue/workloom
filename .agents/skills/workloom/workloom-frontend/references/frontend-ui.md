@@ -49,7 +49,7 @@
 
 A. 静态：运行 `pnpm tokens:check` 和 `pnpm run check:fast`（C11–C18）。跨包入口、PR 合入或里程碑收口运行 `pnpm run check && pnpm test`。
 
-B. 场景：在签字的页面 Story 中回放加载、空、失败重试、禁用与长文本等适用状态，切换 Orca Dark / T3 Light 并查看 addon-a11y。运行 `pnpm ui:inspect --story <id> --snap --tree` 保存双主题截图与可访问性树；追加 `--script <file>` 查看每步焦点。
+B. 场景：在签字的页面 Story 中回放加载、空、失败重试、禁用与长文本等适用状态，切换 [设计契约](../../../../../ui-design/DESIGN.md)规定的双主题 并查看 addon-a11y。运行 `pnpm ui:inspect --story <id> --snap --tree` 保存双主题截图与可访问性树；追加 `--script <file>` 查看每步焦点。
 
 C. 真实 Host：在两种主题下从真实路由执行关键操作并读回结果。按[桌面无障碍指引](../../guidance/framework/desktop-accessibility.md)检查键盘往返、焦点与窄屏提交。涉及流式输出或长列表时核对滚动及减少动态效果偏好。独立记录未核验或失败的项目。
 
