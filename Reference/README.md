@@ -1,8 +1,8 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 106 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 107 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-12-10。
+更新日期：2026-12-11。
 
 ## 分组一览
 
@@ -13,7 +13,7 @@
 | 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 18 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 10 | 设计工具、设计系统与前端审美约束 |
-| 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 11 | 协议标准、架构可视化与项目协作工具 |
+| 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 12 | 协议标准、架构可视化与项目协作工具 |
 | Yjs 协作编辑 | [`Yjs/`](Yjs/) | 5 | 协作数据、编辑器绑定、持久化与应用参考 |
 | 后端框架 | [`backend/`](backend/) | 2 | .NET Web 与企业应用框架 |
 | 独立参考项目 | [`./`](./) | 2 | 保留原路径的独立项目 |
@@ -151,7 +151,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [taste-skill](design-frontend/taste-skill/) | 提升前端设计品味、避免模板感的设计技能 | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | [参考说明](catalog/design-frontend/taste-skill/README.md) | — |
 | [ui-ux-pro-max-skill](design-frontend/ui-ux-pro-max-skill/) | 内置离线设计知识库与检索脚本的多行业 UI/UX 配色、字体与规范技能 | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | [参考说明](catalog/design-frontend/ui-ux-pro-max-skill/README.md) | [AGENTS.md](design-frontend/ui-ux-pro-max-skill/AGENTS.md) |
 
-## 协议、架构与工程工具（11）
+## 协议、架构与工程工具（12）
 
 协议标准、架构可视化与项目协作工具。
 
@@ -161,6 +161,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [agent-client-protocol](protocols-tools/agent-client-protocol/) | 编辑器与编码 Agent 之间的通信协议标准（ACP） | [agentclientprotocol/agent-client-protocol](https://github.com/agentclientprotocol/agent-client-protocol) | [参考说明](catalog/protocols-tools/agent-client-protocol/README.md) | [AGENTS.md](protocols-tools/agent-client-protocol/AGENTS.md) |
 | [archify](protocols-tools/archify/) | 把想法变成可交互可视化的架构与规划工具 | [tt-a1i/archify](https://github.com/tt-a1i/archify) | [参考说明](catalog/protocols-tools/archify/README.md) | [AGENTS.md](protocols-tools/archify/AGENTS.md) |
 | [Backlog.md](protocols-tools/Backlog.md/) | 在任意文件夹生成自包含项目看板，供 Agent 管理任务 | [MrLesk/Backlog.md](https://github.com/MrLesk/Backlog.md) | [参考说明](catalog/protocols-tools/Backlog.md/README.md) | [AGENTS.md](protocols-tools/Backlog.md/AGENTS.md) |
+| [codegraph](protocols-tools/codegraph/) | 面向编码 Agent 的本地代码知识图谱与 MCP 服务，提供符号调用链与影响面精准上下文 | [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph) | [参考说明](catalog/protocols-tools/codegraph/README.md) | [AGENTS.md](protocols-tools/codegraph/AGENTS.md) |
 | [easy-data-x-ai](protocols-tools/easy-data-x-ai/) | 面向 AI 爱好者的 Data 与 AI 基础知识入门教程 | [datawhalechina/easy-data-x-ai](https://github.com/datawhalechina/easy-data-x-ai) | [参考说明](catalog/protocols-tools/easy-data-x-ai/README.md) | — |
 | [graphify](protocols-tools/graphify/) | 把代码、文档等映射为可查询知识图谱的 Agent 技能 | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | [参考说明](catalog/protocols-tools/graphify/README.md) | [AGENTS.md](protocols-tools/graphify/AGENTS.md) |
 | [groma.md](protocols-tools/groma.md/) | 把仓库扫描成可维护的 C4 架构地图，以 Markdown 存入 Git | [MrLesk/groma.md](https://github.com/MrLesk/groma.md) | [参考说明](catalog/protocols-tools/groma.md/README.md) | [AGENTS.md](protocols-tools/groma.md/AGENTS.md) |
