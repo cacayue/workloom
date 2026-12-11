@@ -21,6 +21,10 @@
 | 草稿（Draft） | 首发前留在客户端的对话状态，首发成功受理后才原位晋升为原子创建的线程。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
 | 通用对话（General） | 界面称“无项目”或“无项目自由对话”。未绑定项目，在独立的非 Git 目录 `<stateDir>/scratch` 中执行。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
 | 工作台（Workbench） | 按任务需要启用的一组工具与流程，不是运行线程的前提。 | [默认直接执行，工作台按需启用](../architecture/02-runtime-and-providers.md#默认直接执行工作台按需启用) |
+| 工作面（Surface） | 挂载在工作台右侧的可拖拽辅助工具面板，按需呈现运行概览、UI 预览、Diff、关联知识、终端或子 Agent 分屏，不替代主对话。 | [右侧统一工具面](../../ui-design/DESIGN.md#43-右侧统一工具面surface默认宽-400px支持-320px680px-拖拽及收起border-l) · [一个 Thread，两种布局](../architecture/03-workbench-and-tools.md#一个-thread两种布局) |
+| Loom Atelier 双主题（Loom Obsidian / Loom Vellum） | Workloom 专属美学体系 **Loom Atelier** 下的原生深浅双主题：**Loom Obsidian**（织机曜石 · 暗色默认）与 **Loom Vellum**（织机棉纸 · 浅色），配品牌信号色 **Loom Vermilion**（织机朱砂铜 `--accent-signal`），兼容保留 `localStorage['workloom-theme']` 键值 `'dark' \| 'light'`。 | [双主题材质主权](../../ui-design/DESIGN.md#21-双主题材质主权loom-obsidian--loom-vellum与五级光学深度栈) · [设计 Token 契约](../../ui-design/DESIGN.md#9-设计-token-契约) |
+| UI 设计画布（design-studio） | 按 ADR 0022 解耦的独立纯设计画布，仅识别 HTML/CSS 沙盒与 PNG 对比两种中立原语，支持 `画布态 / 审阅态 / 交互态` 三态交互并经 `WorkloomThreadStudioAdapter` 单缝回嵌至 `[ 对话 \| 画布 ]` 布局，不读写生产源码。 | [三段式管道](../architecture/10-ui-design-canvas.md#三段式管道) · [设计编辑器边界](../architecture/03-workbench-and-tools.md#设计编辑器边界) |
+| 设计交接包（design-handoff） | 画布签字导出的单次冻结设计输入目录 `design-handoff/<feature>/`，包含 `spec.md`、`tokens.json`、`screens/*.html`、由独立无 AI 过滤器 `html-to-layers` 生成的 `screens/*.layers.json` 与 `previews/*.png`，不与生产代码双向同步。 | [交接包契约](../architecture/10-ui-design-canvas.md#管道design-handoff-交接包契约) · [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) |
 
 ## 如何收录
 
