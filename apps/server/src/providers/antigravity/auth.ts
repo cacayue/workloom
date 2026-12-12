@@ -5,7 +5,7 @@ import type {
   ProviderLoginState,
   ServerProvider,
 } from "@workloom/contracts";
-import { prepare, type Launch } from "./profile.ts";
+import { prepare, signedIn, type Launch } from "./profile.ts";
 import type { Spawn } from "../acp/session.ts";
 
 function authorization(raw: string) {
@@ -124,7 +124,7 @@ export function makeLogin(
       const work = Effect.scoped(
         Effect.gen(function* () {
           const launch = yield* prepare(config);
-          // agy 1.5 ignores BROWSER during ACP authenticate. Both actions need the native --login link.
+          if (yield* signedIn(launch)) return;
           yield* cliLogin(launch, show, answer);
         }),
       ).pipe(

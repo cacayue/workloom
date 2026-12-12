@@ -10,14 +10,17 @@ export async function observe(
 ) {
   if (!/^[\w-]+$/.test(id)) throw Error("Invalid native id");
   const root = await realpath(profile);
-  const segments = ["antigravity-acp", "conversations", id + ".db"];
+  const segments = ["conversations", id + ".db"];
   const before = await antigravityManagedPath(root, segments, "file");
   function query(path: string, index: number) {
     const db = new DatabaseSync(path, { readOnly: true });
     try {
       return db
         .prepare(
-          "SELECT idx,step_type,status FROM steps WHERE idx > ? ORDER BY idx DESC LIMIT 1",
+          `SELECT idx, step_type, status,
+             CASE WHEN step_type=17 THEN instr(step_payload, 'QUOTA_EXHAUSTED') END AS quota,
+             CASE WHEN step_type=132 AND status=7 THEN instr(step_payload, 'user denied permission') END AS denied
+           FROM steps WHERE idx > ? ORDER BY idx DESC LIMIT 1`,
         )
         .get(index);
     } finally {
@@ -37,7 +40,13 @@ export async function observe(
     )
       return "unknown";
     const step = query(after.path, index);
-    if (step?.step_type === 17) return "failed";
+    if (step?.denied) return { failure: "已拒绝工具执行，原生回合已结束" };
+    if (step?.step_type === 17)
+      return {
+        failure: step.quota
+          ? "当前模型额度已用尽，请用 agy usage 查看恢复时间。重试前请核对已执行的操作。"
+          : "原生回合报告失败",
+      };
     if (step?.step_type !== 15 || step.status !== 3) return "unknown";
     const reply = await replyState(root, id, index);
     if (reply.pending) return "pending";

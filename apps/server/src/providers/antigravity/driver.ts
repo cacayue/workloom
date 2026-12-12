@@ -14,7 +14,7 @@ import {
 } from "@workloom/provider-core";
 import { NodeServices } from "@effect/platform-node";
 import { homedir } from "node:os";
-import { authenticated, type Launch } from "./profile.ts";
+import { authenticated, loginRequired, type Launch } from "./profile.ts";
 import { approvalMode, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
 import { openSession } from "./runtime.ts";
@@ -133,7 +133,9 @@ export function antigravityDriver(
           Effect.catch((error) =>
             Effect.succeed<ServerProvider>({
               ...last,
-              auth: { status: "unknown" },
+              auth: {
+                status: error === loginRequired ? "unauthenticated" : "unknown",
+              },
               status: "error",
               message:
                 error.message +

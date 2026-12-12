@@ -23,13 +23,7 @@ async function hasUnreadWakingInboxMessage(
   profileRoot: string,
   sessionId: string,
 ): Promise<boolean> {
-  const directory = [
-    "antigravity-acp",
-    "brain",
-    sessionId,
-    ".system_generated",
-    "messages",
-  ];
+  const directory = ["brain", sessionId, ".system_generated", "messages"];
   const inbox = await antigravityManagedPath(
     profileRoot,
     directory,
@@ -98,14 +92,7 @@ export async function transcript(root: string, id: string, tail: boolean) {
   if (!/^[\w-]+$/.test(id)) throw Error("Invalid session");
   const file = await antigravityManagedPath(
     root,
-    [
-      "antigravity-acp",
-      "brain",
-      id,
-      ".system_generated",
-      "logs",
-      "transcript.jsonl",
-    ],
+    ["brain", id, ".system_generated", "logs", "transcript.jsonl"],
     "file",
   );
   if (!file) return;

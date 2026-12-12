@@ -1,7 +1,7 @@
 import { outlivesPrompt, projectUsage } from "./policy.ts";
 import { realpath } from "node:fs/promises";
 import { transcript } from "./wake.ts";
-import { join, isAbsolute } from "node:path";
+import { isAbsolute } from "node:path";
 import { Effect, Queue, Stream, type Cause } from "effect";
 import { isRuntimeModeAbove } from "@workloom/contracts";
 import {
@@ -11,11 +11,20 @@ import {
   type ProviderSessionEvent,
   type ProviderThreadSnapshot,
 } from "@workloom/provider-core";
-import { authenticated, type Launch } from "./profile.ts";
+import { checkBinding } from "./paths.ts";
+import { nativeRoot, authenticated, type Launch } from "./profile.ts";
 import { failure } from "../acp/session.ts";
 import { begin } from "../acp/turn.ts";
 import { approvalMode, configure } from "./models.ts";
 import { observe } from "./outcome.ts";
+function userPrompt(content: string) {
+  const start = "<USER_REQUEST>\n";
+  const end = content.lastIndexOf("\n</USER_REQUEST>");
+  if (!content.startsWith(start) || end < start.length) return content;
+  const prompt = content.slice(start.length, end);
+  return prompt.replace(/^<runtime_info>[^\n]*<\/runtime_info>\n\n/, "");
+}
+
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
   return Effect.gen(function* () {
     const { policy, selection } = input;
@@ -70,6 +79,12 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             return yield* Effect.fail(failure("会话身份不匹配"));
           return binding;
         }
+        if (previous !== undefined)
+          yield* Effect.tryPromise({
+            try: () => checkBinding(config.root, previous, threadId, cwd),
+            catch: () =>
+              failure("无法核实此线程的原生绑定，旧隔离会话已保留，请新建线程"),
+          });
         if (previous && !hello.agentCapabilities?.sessionCapabilities?.resume)
           return yield* Effect.fail(failure("当前 CLI 不支持恢复原会话"));
         const session = yield* (
@@ -97,6 +112,12 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           selection.model,
           selectionReasoningEffort(selection),
         );
+        if (!previous)
+          yield* Effect.tryPromise({
+            try: () =>
+              checkBinding(config.root, session.sessionId, threadId, cwd, true),
+            catch: () => failure("无法保存原生绑定，未发送"),
+          });
         binding = session.sessionId;
         owner = threadId;
         publish({
@@ -135,7 +156,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           const read = yield* Effect.tryPromise({
             try: () =>
               observe(
-                join(config.root, "gemini"),
+                nativeRoot,
                 sessionId,
                 (model) =>
                   active?.ref.providerTurnId === providerTurnId &&
@@ -158,11 +179,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           if (latestTurn) return yield* Effect.fail(failure("会话忙"));
           const prior = yield* Effect.tryPromise({
             try: async () =>
-              transcript(
-                await realpath(join(config.root, "gemini")),
-                sessionId,
-                false,
-              ),
+              transcript(await realpath(nativeRoot), sessionId, false),
             catch: () => failure("无法定位原生回合"),
           });
           if (latestTurn) return yield* Effect.fail(failure("会话忙"));
@@ -247,8 +264,14 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       readThreadSnapshot: (thread) =>
         Effect.tryPromise({
           try: async () => {
+            await checkBinding(
+              config.root,
+              thread.providerThreadId,
+              thread.threadId,
+              cwd,
+            );
             const steps = await transcript(
-              await realpath(join(config.root, "gemini")),
+              await realpath(nativeRoot),
               thread.providerThreadId,
               false,
             );
@@ -274,7 +297,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
                 messageId:
                   providerTurnId + ":" + (role === "user" ? "user" : index++),
                 role,
-                text: step.content,
+                text: role === "user" ? userPrompt(step.content) : step.content,
               });
             }
             return {

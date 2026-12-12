@@ -30,8 +30,8 @@ recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts
 
 ## Antigravity ACP
 
-在设置中添加 Antigravity，使用 PATH 中的 agy 或指定绝对路径。每个实例有独立的 GEMINI_HOME。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。重新检测从原生会话读取模型，探测失败时上次目录仅供查看。
+在设置中添加 Antigravity，使用 PATH 中的 agy 或指定绝对路径。直接运行 agy acp，各实例共享官方 CLI 登录。仅 agy login --status 确认未登录时显示 Google 入口。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。重新检测从原生会话读取模型，探测失败时上次目录仅供查看。
 
-[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。只读历史直接读取对应实例的原生记录，不开放只读执行。仅在原生 default 模式下使用单次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
+[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。仅在原生 default 模式下使用单次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
 
 [协议客户端](acp/protocol/client.ts)取自 T3 66cc44d75b 的 packages/effect-acp，保留 [MIT 许可](acp/protocol/LICENSE)。生成文件来自同版本，按客户端依赖裁去未使用的导出和声明。升级时按[迁移清单](../../../../docs/plans/2026-12-12-m1.6-antigravity-acp-driver/analysis.md)重新对照 v1/v2 解码、进程退出和审批响应。

@@ -32,3 +32,21 @@ export async function antigravityManagedPath(
     ? { path: current, info }
     : undefined;
 }
+
+// A native ID alone is not authority to open a conversation in the shared CLI.
+export async function checkBinding(
+  root: string,
+  id: string,
+  threadId: string,
+  cwd: string,
+  create = false,
+) {
+  if (!/^[\w-]+$/.test(id)) throw Error("Invalid native ID");
+  const file = NodePath.join(root, id + ".binding");
+  const expected = JSON.stringify([threadId, await NodeFSP.realpath(cwd)]);
+  if (create) {
+    await NodeFSP.writeFile(file, expected, { flag: "wx", mode: 0o600 });
+  } else if ((await NodeFSP.readFile(file, "utf8")) !== expected) {
+    throw Error("Foreign session");
+  }
+}

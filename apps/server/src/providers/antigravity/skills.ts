@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import { parse as parseYamlDocument } from "yaml";
 
 
-/** Link private GEMINI_HOME skills to ~/.gemini; ~/.agents/skills is ignored because .agents/skills is project-only. */
+/** ~/.agents/skills is ignored because .agents/skills is project-only. */
 function antigravityUserSkillDirectories(
   path: Path.Path,
   geminiHome: string,

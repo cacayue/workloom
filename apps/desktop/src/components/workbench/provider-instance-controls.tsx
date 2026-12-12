@@ -75,7 +75,7 @@ export function LoginGuide({ controls, instance }: { controls: InstanceControls;
   return <div className="space-y-2 px-4 py-2 text-xs">
     <div className="flex flex-wrap items-center gap-2">
       {instance.providerMessage && <span className="break-words">{instance.providerMessage}</span>}
-      {instance.driver === "antigravity" && instance.status !== "pending" && <LoginActions key={id} id={id} refresh={controls.refresh} />}
+      {instance.driver === "antigravity" && instance.auth?.status === "unauthenticated" && instance.status !== "pending" && <LoginActions key={id} id={id} refresh={controls.refresh} />}
       {command && <><code className="break-all rounded-md bg-subtle px-2 py-1">{command}</code>
         <Button size="sm" onClick={async () => {
           try { await navigator.clipboard.writeText(command); setCopy("instanceCopied"); }
@@ -96,7 +96,6 @@ function LoginActions({ id, refresh }: { id: string; refresh: InstanceControls["
   const [answer, setAnswer] = useState("");
   if (!state || ["authenticated", "cancelled", "failed"].includes(state.status)) return <>
     <Button size="sm" onClick={() => { setAnswer(""); void send("url"); }}>{t("loginUrl")}</Button>
-    <Button size="sm" variant="outline" onClick={() => { setAnswer(""); void send("code"); }}>{t("loginCode")}</Button>
     {state?.status === "failed" && <span role="alert">{t("loginFailed")}</span>}
   </>;
   return <>

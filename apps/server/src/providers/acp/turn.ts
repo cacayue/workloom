@@ -191,7 +191,10 @@ export function begin(
   function fail(message: string) {
     finish({ status: "failed", error: { message } });
   }
-  const settle = (response: PromptResponse, read: () => Promise<string>) =>
+  const settle = (
+    response: PromptResponse,
+    read: () => Promise<string | { failure: string }>,
+  ) =>
     Effect.gen(function* () {
       if (
         response.error ||
@@ -206,7 +209,7 @@ export function begin(
           Effect.orElseSucceed(() => "unknown"),
         );
         if (ended) return;
-        if (state === "failed") return fail("原生回合报告失败");
+        if (typeof state === "object") return fail(state.failure);
         if (stopping) {
           if (!running.size) return finish({ status: "cancelled" });
           continue;
