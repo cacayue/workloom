@@ -3,7 +3,7 @@ milestone: M1.5
 feature: foundation
 arch:
   - docs/decisions/0021-arch-driven-local-pm.md#一个项目事实只写一处
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/281
 ---
 
@@ -25,3 +25,4 @@ ref: https://github.com/cacayue/workloom/issues/281
 - `pnpm pm:scan | pnpm pm:check` 通过，无错误；报告 4 条既有工作项架构漂移警告。
 - `pnpm run check` 通过，含治理、lint、Knip、类型检查、构建与 Storybook 构建。
 - `pnpm test` 通过：19 个测试文件、199 项测试。
+- 交付合入：[PR #298](https://github.com/cacayue/workloom/pull/298)（`ca9bd14b`）已合入 `milestone/m1.5`。

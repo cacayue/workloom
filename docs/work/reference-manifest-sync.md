@@ -3,7 +3,7 @@ milestone: M1.5
 feature: foundation
 arch:
   - docs/architecture/01-technology-stack.md#首版统一使用-typescript
-status: open
+status: done
 ref: https://github.com/cacayue/workloom/issues/142
 ---
 
@@ -24,3 +24,4 @@ ref: https://github.com/cacayue/workloom/issues/142
 - 清单从 M1.5 当前索引重建：9 组、109 项；索引逐字一致，现有 catalog 不变。
 - `node Reference/check-index.mts --catalog`、`pnpm reference check` 和 `pnpm reference update --dry-run --offline` 检查离线索引与只读预览。
 - 隔离 Git 仓库验证克隆、快进、补登记、重复运行、手写导读保留，以及脏目录、状态读取失败和不匹配或无法识别的 origin 阻断更新。不对共享仓库实跑更新。
+- 交付合入：[PR #300](https://github.com/cacayue/workloom/pull/300)（`3dfa28e6`）已合入 `milestone/m1.5`。

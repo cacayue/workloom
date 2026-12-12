@@ -1,7 +1,7 @@
 ---
 milestone: M1.5
 feature: foundation
-status: open
+status: done
 ref: https://github.com/cacayue/workloom/issues/284
 ---
 
@@ -9,9 +9,9 @@ ref: https://github.com/cacayue/workloom/issues/284
 
 ## 验收标准
 
-- [ ] 将基线 `milestone/m1.5`（`7fbc5121`）的架构重构与重复模块审计结论，按正交工程主题拆分沉淀至 `docs/lessons/engineering/`，每篇明确区分已证实原因与未测量推断，并附源码定位、Git 证据、零破坏重构与验收方案及后续自检清单
-- [ ] 更新 `docs/lessons/README.md` 的主题索引与速查表，方便后续开发与评审快速判断是否出现同类问题
-- [ ] 在独立 worktree 分支完成文档编写并通过 `pnpm run check:fast`（含 `check:conventions` 链接与 PM 校验）
+- [x] 将基线 `milestone/m1.5`（`7fbc5121`）的架构重构与重复模块审计结论，按正交工程主题拆分沉淀至 `docs/lessons/engineering/`，每篇明确区分已证实原因与未测量推断，并附源码定位、Git 证据、零破坏重构与验收方案及后续自检清单
+- [x] 更新 `docs/lessons/README.md` 的主题索引与速查表，方便后续开发与评审快速判断是否出现同类问题
+- [x] 在独立 worktree 分支完成文档编写并通过 `pnpm run check:fast`（含 `check:conventions` 链接与 PM 校验）
 
 ## 执行步骤（Tasks）
 
@@ -29,3 +29,6 @@ ref: https://github.com/cacayue/workloom/issues/284
 - [x] 更新 `docs/lessons/README.md` 主题导航并在 worktree 运行 `pnpm run check:fast` 验证
 
 ## 验收证据
+
+- 交付合入：提交 `3a6a1d1c` 已在 `docs/lessons/engineering/` 沉淀 9 篇专题经验文档并更新 `docs/lessons/README.md`，经 `b15bfb64` 合入 `milestone/m1.5`。
+- 门禁核验：`pnpm run check:fast` 与 `pnpm pm:scan | pnpm pm:check` 通过（0 错误）。

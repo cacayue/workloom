@@ -3,7 +3,7 @@ milestone: M1.5
 feature: foundation
 arch:
   - docs/decisions/0021-arch-driven-local-pm.md#一个项目事实只写一处
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/301
 ---
 
@@ -28,3 +28,4 @@ ref: https://github.com/cacayue/workloom/issues/301
 - `pnpm skills:check` 退出码 0：13 SKILL.md = 13 catalog rows，0 broken links，0 legacy terms。
 - `pnpm run check` 退出码 0（治理全检、lint、knip、typecheck、build、storybook:build 全通过）。
 - `pnpm test` 退出码 0（19 个测试文件、199 项测试全通过）。
+- 交付合入：[PR #302](https://github.com/cacayue/workloom/pull/302)（`d18d466c`）已合入 `milestone/m1.5`。
