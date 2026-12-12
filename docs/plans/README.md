@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [M1.6 F1 统一工作输入与原生 Skill 发现（m1.6-unified-composer-inputs）](2026-12-12-m1.6-unified-composer-inputs/PLAN.md)
 - [4A 用户旅程验收指引与计划（阶段三已由 #242 试用，B 冻结）](2026-12-12-4a-journey-guidance/PLAN.md)
 - [#242 线程协议链接与跨线程引用芯片](2026-12-12-issue-242-thread-reference-chips/PLAN.md)
 - [#295 Skill 体系 Unix 化重塑：5 动词极简入口、四层渐进披露与自进化验证闭环（skills-unix-5verbs-reshape）](2026-12-11-issue-295-skills-unix-5verbs-reshape/PLAN.md)
