@@ -112,7 +112,7 @@ export function useConversationController({ model, actions }: {
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
   const frozen = localDraft?.pending ?? draft.pendingCommand;
-  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode : undefined) || rememberedMode;
+  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && draft.runtimeMode) || (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode : undefined) || rememberedMode;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && normalizeModelSelection(rawSelection, currentModel);
@@ -231,6 +231,8 @@ export function useConversationController({ model, actions }: {
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(old => old?.id === id ? undefined : old);
       onThreadChange(updated);
+      void client.invalidateQueries({ queryKey: ["turn-diff", id] });
+      void client.invalidateQueries({ queryKey: ["inspector-diff", id] });
       refresh(true);
     } catch (error) {
       setFailure(toThreadFailure("bindContext", error));
@@ -335,7 +337,8 @@ export function useConversationController({ model, actions }: {
   function setMode(value: typeof mode) {
     if (localDraft) editDraft(localDraft.id, { runtimeMode: value });
     else {
-      if (id && draft.pendingCommand) { updateThreadInput(id, withoutCommand); setFailure(null); }
+      if (id && draft.pendingCommand) setFailure(null);
+      if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), runtimeMode: value }));
       setLastRuntimeMode(value);
     }
   }

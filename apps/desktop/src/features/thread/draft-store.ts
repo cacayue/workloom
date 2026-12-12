@@ -26,6 +26,7 @@ export interface ThreadInput {
   attachments?: AttachmentRef[];
   prompt: string;
   selection?: ModelSelection;
+  runtimeMode?: RuntimeMode;
   commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
   pendingCommand?: FollowUpCommand;
   acceptedRun?: string;
