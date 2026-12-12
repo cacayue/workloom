@@ -4,9 +4,9 @@ issue: 242
 related_issues: [237]
 milestone: M1.5
 track: flow
-status: draft
-code_status: planning
-verify_status: pending
+status: active
+code_status: implemented
+verify_status: human-pending
 prs: []
 created_at: 2026-12-12
 updated_at: 2026-12-12
@@ -16,7 +16,7 @@ updated_at: 2026-12-12
 
 ## 目标边界与授权
 
-[Issue #242](https://github.com/cacayue/workloom/issues/242) · [本地工作项](../../work/m1.5-thread-reference-chips.md) · [M1.5](../../milestones/M1.5.md)。在 #237 的纯文本复制上补齐「复制线程引用 → Composer 粘贴 → 消息中跳回来源 → Host 只读提供授权上下文」。本次只迁移计划和设计；后续实施、写测试与功能验收分别走各自授权和门禁。
+[Issue #242](https://github.com/cacayue/workloom/issues/242) · [本地工作项](../../work/m1.5-thread-reference-chips.md) · [M1.5](../../milestones/M1.5.md)。在 #237 的纯文本复制上补齐「复制线程引用 → Composer 粘贴 → 消息中跳回来源 → Host 只读提供授权上下文」。S1–S3 已接线，S2 已签字；[S3 实页复核](../../work/m1.5-thread-reference-chips.md#s3-实页复核)按受控 Provider 记录，人工终审待办。
 
 首版不引入跨机器 `environmentId` 路由、标题自动重生成或跨线程写入；不改变旧消息和无引用发送的行为。
 

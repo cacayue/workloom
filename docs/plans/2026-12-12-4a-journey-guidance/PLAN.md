@@ -5,7 +5,7 @@ milestone: M1.5
 track: foundation
 status: active
 code_status: partial
-verify_status: phase3-adoption-pending-b-frozen-human-pending
+verify_status: phase3-adopted-b-frozen-human-pending
 created_at: 2026-12-12
 updated_at: 2026-12-12
 ---
@@ -14,7 +14,7 @@ updated_at: 2026-12-12
 
 ## 目标边界与授权
 
-[本地工作项](../../work/4a-journey-guidance.md)覆盖 Agent 指引、计划和本地旅程观测入口。阶段一已试跑，补跑后四个场景各有 PASS 记录，均待人工签字。阶段二 A 已通过，B 冻结。[阶段三](#阶段三将旅程接入日常交付)已接入五个技能并复核历史证据，待下一项适用变更验证实际交接。阶段四按需另议。以 [M1.5 的 F1–F5](../../milestones/M1.5.md) 为取材范围，不改变其 accept，不扩展 [#294](../../work/m1.5-guardrails-and-test-reshape.md) 的交付合同。
+[本地工作项](../../work/4a-journey-guidance.md)覆盖 Agent 指引、计划和本地旅程观测入口。阶段一已试跑，补跑后四个场景各有 PASS 记录，均待人工签字。阶段二 A 已通过，B 冻结。[阶段三](#阶段三将旅程接入日常交付)已接入五个技能并复核历史证据，已由 [#242 实际交付](../../work/4a-journey-guidance.md#阶段三线程引用交付复核)验证交接。阶段四按需另议。以 [M1.5 的 F1–F5](../../milestones/M1.5.md) 为取材范围，不改变其 accept，不扩展 [#294](../../work/m1.5-guardrails-and-test-reshape.md) 的交付合同。
 
 要回答的问题：当单项测试通过时，用户在真实工作台上能否完成任务？例如，偏好保存后，新客户端是否仍显示相同主题？以同次操作的画面和持久化结果回答。先跑通低成本旅程，再决定是否值得建设控制工具。
 
@@ -99,7 +99,7 @@ updated_at: 2026-12-12
 
 ### 阶段三：将旅程接入日常交付
 
-**入口已接入，历史追溯完成，实际交付待验证。** 以 [#255 设置接线](../../work/m1.5-settings-page-refactor.md)为真实变更，只取 [F3](../../milestones/M1.5.md#f3-settings-page-refactor--设置页面重构与工作台偏好管理) 的偏好重启条款。由[设置索引](../../../.agents/skills/verify/features/settings.md)定位 [J-SET-01](pilots.md#j-set-01--重启后继续使用我的偏好) 和主验证位置，再到[工作项证据](../../work/4a-journey-guidance.md#阶段三设置重启追溯)核对候选、两轮读回和未覆盖项。复用同候选实测，不代签 F3。[#286 回顾](review.md)仍只作对照。
+**入口已接入，#242 已完成一次交付复核。以下 #255 只作历史追溯。** 以 [#255 设置接线](../../work/m1.5-settings-page-refactor.md)为真实变更，只取 [F3](../../milestones/M1.5.md#f3-settings-page-refactor--设置页面重构与工作台偏好管理) 的偏好重启条款。由[设置索引](../../../.agents/skills/verify/features/settings.md)定位 [J-SET-01](pilots.md#j-set-01--重启后继续使用我的偏好) 和主验证位置，再到[工作项证据](../../work/4a-journey-guidance.md#阶段三设置重启追溯)核对候选、两轮读回和未覆盖项。复用同候选实测，不代签 F3。[#286 回顾](review.md)仍只作对照。
 
 **日常使用**：按[交付交接](../../../.agents/skills/verify/USER-JOURNEYS.md#按变更选择旅程)选受影响的结果。卡片留在原处，功能索引只维护指向，工作项只记本次证据。23 条候选无需全跑，不新增目录或默认 CI 门禁。后续有真实变更再扩展映射。
 
