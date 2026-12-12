@@ -314,7 +314,7 @@ export function WorkbenchShell() {
   const binding = bindingOf(activeId);
   const { projectId } = binding;
   const running = index.rows.some(row => row.activeRun?.status === "running");
-  return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey }}>
+  return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
       <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>

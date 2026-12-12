@@ -67,6 +67,7 @@ export const threadInputs = sqliteTable("thread_inputs", {
   prompt: text("prompt").notNull(),
   selectionJson: text("selection_json", { mode: "json" }).$type<ThreadInput["selection"]>(),
   policyJson: text("policy_json", { mode: "json" }).$type<ThreadInput["policy"]>(),
+  referencesJson: text("references_json", { mode: "json" }).$type<NonNullable<ThreadInput["references"]>>(),
   attachmentsJson: text("attachments_json", { mode: "json" }).$type<ThreadInput["attachments"]>().notNull(),
   targetRunId: text("target_run_id").references((): AnySQLiteColumn => runs.id),
   expectedBindingJson: text("expected_binding_json", { mode: "json" }).$type<ThreadBinding | null>(),

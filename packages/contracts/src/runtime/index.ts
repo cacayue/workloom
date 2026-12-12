@@ -15,3 +15,4 @@ export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./thread.ts";
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./thread-contract.ts";
+export * from "./thread-reference.ts";

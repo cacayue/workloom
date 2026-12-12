@@ -27,7 +27,7 @@ export function mapHttpError(error: unknown) {
   }
   if (!(error instanceof RuntimeError)) return new ORPCError("INTERNAL_SERVER_ERROR");
   return new ORPCError(error.status === 400 ? "BAD_REQUEST" : error.status === 404 ? "NOT_FOUND" : "CONFLICT", {
-    data: { error: { code: error.code, message: error.message } },
+    data: { error: { code: error.code, message: error.message, ...(error.referenceId && { params: { referenceId: error.referenceId } }) } },
   });
 }
 

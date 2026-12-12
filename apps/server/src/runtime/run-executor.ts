@@ -1,4 +1,4 @@
-import type { ResolvedProviderAttachment } from "@workloom/provider-core";
+import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
   ProviderDriverKind,
@@ -56,7 +56,7 @@ export interface RunExecutorShape {
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
-  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>>, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
+  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & { blocks: Effect.Effect<readonly HostInstructionBlock[]> }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
   readonly readThreadSnapshot: (input: {
     readonly threadId: ThreadId;

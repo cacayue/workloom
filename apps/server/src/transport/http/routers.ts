@@ -84,6 +84,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       forkFromRun: threads.forkFromRun.handler(({ input: { params, body } }) => runtimeResponse(() => host.forkFromRun(params.threadId, params.runId, body.targetThreadId))),
       launch: threads.launch.handler(({ input: { body } }) =>
         runtimeResponse(() => host.launchThread({ ...body, scope: LOCAL_COMMAND_SCOPE }))),
+      reference: threads.reference.handler(({ input: { params, query }, context }) =>
+        runtimeResponse(() => host.readReference(params.threadId, query.sourceId, query.inputId, context.signal))),
       snapshot: threads.snapshot.handler(({ input: { params, query }, context }) => runtimeResponse(async () => {
         const snapshot = await host.threadRead.snapshot(params.threadId, booleanQuery(query.includeHistory), context.signal, query.runsLimit ? { limit: integerQuery(query.runsLimit, 100), details: booleanQuery(query.details), ...(query.runsOffset !== undefined && { offset: integerQuery(query.runsOffset, 0) }) } : undefined);
         if (!snapshot) throw new RuntimeError("Thread:NotFound");

@@ -21,7 +21,9 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
-  const composerMessage = failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
+  const rejectedId = failure?.params?.referenceId;
+  const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.status === "unavailable"));
+  const composerMessage = rejectedId || unavailable ? t("referenceWarning") : failure ? <ThreadFailureMessage failure={failure} /> : composerHint;
   const banners = (error || projectsFailed) ? (
     <>
       {!!error && <Banner role="alert" tone="amber">{renderReconnectError ? renderReconnectError(error.cause) : tErr("reconnect")}</Banner>}
@@ -33,13 +35,13 @@ export function Conversation(props: Parameters<typeof useConversationController>
   return (
     <article ref={paneRef} data-motion-suppressed={motionSuppressed ? "true" : undefined} className="flex h-full min-h-0 min-w-0 flex-col">
       {!localDraft && <h1 className="sr-only">{thread?.title ?? t("untitled")}</h1>}
-      {thread && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
+      {thread && !thread.archivedAt && lifecycleTarget && createPortal(<Button size="xs" aria-label={t("namedAction", { action: isSettled ? t("unsettle") : t("settle"), title: thread.title })} disabled={settling || !!pending || !!error || (!isSettled && settleBlocked)}
               title={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
               aria-description={!isSettled && settleBlocked ? t("settleBlocked") : undefined}
               onClick={() => void changeLifecycle()}>
               {isSettled ? t("unsettle") : t("settle")}
             </Button>, lifecycleTarget)}
-      {thread && isSettled && (
+      {thread && !thread.archivedAt && isSettled && (
         <div className="shrink-0 border-b border-hairline px-4 py-1 sm:px-6">
           <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-x-2 text-xs text-secondary">
             <span role="note">{t("settledAutoReopen")}</span>
@@ -63,9 +65,16 @@ export function Conversation(props: Parameters<typeof useConversationController>
         onSelectProject={projectId => void selectProject(projectId)}
         onStarterPrompt={text => { setPrompt(text); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }}
         conversation={
-          <TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={banners} onForked={onForked}
-            onQuote={text => setPrompt([prompt, text.split("\n").map(line => "> " + line).join("\n") + "\n\n"].filter(Boolean).join("\n\n"))}
-            onRetry={retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
+          <TranscriptReader key={id} threadId={id} sideGutter={sideGutter} banners={banners} onForked={thread?.archivedAt ? undefined : onForked}
+            onQuote={text => {
+              const quote = text.split("\n").map(line => "> " + line).join("\n") + "\n\n";
+              const doc = composer.chipDoc;
+              setPrompt([prompt, quote].filter(Boolean).join("\n\n"), doc && { type: "doc", content: [
+                ...doc.content ?? [], { type: "paragraph" },
+                ...quote.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })),
+              ] });
+            }}
+            onRetry={thread?.archivedAt ? undefined : retryTurn} providers={providers} notices={notices} live={live} snapshot={snapshot} isStopping={isStopping} pendingMessage={pendingMessage} error={error} />
         }
         composerLead={
           <>
@@ -75,12 +84,12 @@ export function Conversation(props: Parameters<typeof useConversationController>
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }
-        composer={
+        composer={thread?.archivedAt ? <p className="text-center text-sm text-secondary">{t("referenceArchived")} · {t("referenceReadonly")}</p> :
           <UnifiedComposer branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
-            prompt={prompt} onPrompt={setPrompt}
+            prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}

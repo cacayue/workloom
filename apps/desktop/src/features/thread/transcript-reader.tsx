@@ -141,7 +141,7 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
       </div>
     </div>
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center gap-1">
-      {quote && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {
+      {quote && !snapshot?.thread.archivedAt && <Button className="pointer-events-auto" size="xs" onMouseDown={e => e.preventDefault()} onClick={() => {
         onQuote(quote); window.getSelection()?.removeAllRanges(); document.getElementById("message-input")?.focus();
       }}>{t("quoteSelection")}</Button>}
       {threadId && (!reading.pinnedToBottom || offset !== undefined) && <div className="pointer-events-auto"><ReturnToBottom unread={reading.hasUnreadBelow} onReturn={() => {
