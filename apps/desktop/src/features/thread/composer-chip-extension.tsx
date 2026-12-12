@@ -1,9 +1,11 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { FileCode2, FileText, Sparkles } from "lucide-react";
+import { threadMarkdown } from "@workloom/contracts";
+import { Archive, CircleAlert, FileCode2, FileText, MessageSquare, Sparkles } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
+import { cn } from "@/lib/cn";
 import { formatFileMentionToken } from "./composer-trigger";
 
 function ComposerChipNodeView({ node }: NodeViewProps) {
@@ -12,10 +14,38 @@ function ComposerChipNodeView({ node }: NodeViewProps) {
       ? "pasted-text"
       : node.attrs.kind === "skill"
         ? "skill"
-        : "file";
+        : node.attrs.kind === "thread"
+          ? "thread"
+          : "file";
   const label = String(node.attrs.label ?? "");
   const value = String(node.attrs.value ?? "");
   const meta = node.attrs.meta ? String(node.attrs.meta) : undefined;
+  const status = node.attrs.status ? String(node.attrs.status) : "active";
+
+  if (kind === "thread") {
+    const unavailable = status === "unavailable";
+    const archived = status === "archived";
+    const Icon = unavailable ? CircleAlert : archived ? Archive : MessageSquare;
+    return (
+      <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+        <m.span
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={MOTION_FAST}
+          title={unavailable ? label : value ? `${label} (${value})` : label}
+          className={cn(
+            "inline-flex max-w-[260px] items-center gap-1 rounded px-1 py-px text-[13px]/5 font-medium select-none",
+            unavailable ? "bg-danger/10 text-danger line-through" : "bg-accent/10 text-accent",
+          )}
+        >
+          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{label}</span>
+          {archived && meta && <span className="shrink-0 text-[11px] font-normal text-secondary">· {meta}</span>}
+        </m.span>
+      </NodeViewWrapper>
+    );
+  }
+
   const Icon = kind === "pasted-text" ? FileText : kind === "skill" ? Sparkles : FileCode2;
 
   return (
@@ -48,6 +78,7 @@ const ComposerChipExtension = Node.create({
       label: { default: "" },
       value: { default: "" },
       meta: { default: null },
+      status: { default: "active" },
     };
   },
 
@@ -61,13 +92,17 @@ const ComposerChipExtension = Node.create({
 
   renderText({ node }) {
     const value = String(node.attrs.value ?? "");
+    const label = String(node.attrs.label ?? "");
     if (node.attrs.kind === "file" && value) {
       return formatFileMentionToken(value);
     }
     if (node.attrs.kind === "skill" && value) {
       return `/${value}`;
     }
-    return `[${String(node.attrs.label ?? "attachment")}]`;
+    if (node.attrs.kind === "thread" && value) {
+      return threadMarkdown({ threadId: value, title: label || value });
+    }
+    return `[${label || "attachment"}]`;
   },
 
   addNodeView() {

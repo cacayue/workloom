@@ -1,98 +1,136 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { parseThreadPaste, threadClipboardSchema, threadMarkdown, threadReferenceResultSchema } from "@workloom/contracts";
-import { Check, ClipboardPaste, MessageSquare } from "lucide-react";
-import { useRef, useState } from "react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { parseThreadPaste, threadReferenceResultSchema } from "@workloom/contracts";
+import { ArrowUp, Paperclip } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { CopyThreadReference, ThreadReferenceChip, ThreadReferenceLink } from "./thread-reference";
+import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
+import { ThreadReferenceLink } from "./thread-reference";
 
-const source = { threadId: "t-replay", title: "修复登录状态机" };
-const clipboard = threadClipboardSchema.parse({ version: 1, records: [{ kind: "thread", ...source, projectId: null }] });
-const markdownLink = threadMarkdown(source);
-const fixtures = threadReferenceResultSchema.array().parse([
-  { status: "active", ...source },
-  { status: "settled", threadId: "session", title: "会话续期策略" },
-  { status: "archived", threadId: "oauth", title: "旧版 OAuth 登录回调与多端会话过期后的恢复路径" },
-  { status: "unavailable" },
-]);
+const activeSource = { status: "active" as const, threadId: "t-replay", title: "skill体系的审查安排" };
+const archivedSource = { status: "archived" as const, threadId: "oauth", title: "旧版 OAuth 登录回调恢复" };
+const activeRef = threadReferenceResultSchema.parse(activeSource);
+const archivedRef = threadReferenceResultSchema.parse(archivedSource);
+const unavailableRef = threadReferenceResultSchema.parse({ status: "unavailable" });
 
-function ReferenceScene({ mode }: { mode: "states" | "copied" | "empty" | "failure" | "text" }) {
+function InlineComposerPreview({ mode }: { mode: "conversation" | "edge" }) {
   const { t } = useTranslation("workbench");
-  const [copy, setCopy] = useState<"idle" | "copied" | "failed">(mode === "failure" ? "failed" : mode === "copied" ? "copied" : "idle");
-  const [chips, setChips] = useState(mode === "states" ? fixtures : []);
-  const [notice, setNotice] = useState(mode === "copied" ? t("referenceCopied") : "");
-  const editor = useRef<HTMLTextAreaElement>(null);
-  function open(id: string) {
-    const item = fixtures.find(ref => ref.status !== "unavailable" && ref.threadId === id);
-    if (item && item.status !== "unavailable") setNotice(item.title + " · " + t("referenceReadonly"));
-  }
-  function paste() {
-    const [fragment] = parseThreadPaste(mode === "text" ? undefined : JSON.stringify(clipboard), markdownLink);
-    if (fragment?.kind !== "thread") return;
-    const item = fixtures.find(ref => ref.status !== "unavailable" && ref.threadId === fragment.threadId);
-    if (item && !chips.includes(item)) setChips([...chips, item]);
-    setNotice(t("referencePasted"));
-    editor.current?.focus();
-  }
-  function remove(index: number) {
-    setChips(chips.filter((_, i) => i !== index));
-    setNotice(t("referenceRemoved"));
-    editor.current?.focus();
-  }
-  return <TooltipProvider>
-    <main className="min-h-dvh bg-canvas px-4 py-10 text-sm text-primary">
-      <div className="mx-auto flex max-w-2xl flex-col gap-6">
-        <header className="flex items-center justify-between gap-2 border-b border-hairline pb-3">
-          <h1 className="flex min-w-0 items-center gap-2 font-medium">
-            <MessageSquare aria-hidden="true" className="size-4 shrink-0 text-secondary" />
-            <span className="truncate">{source.title}</span>
-          </h1>
-          <CopyThreadReference state={copy} onCopy={() => { setCopy("copied"); setNotice(t("referenceCopied")); }} />
-        </header>
-        {copy === "copied" && <output className="flex flex-col gap-1 rounded-lg border border-hairline bg-subtle px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5 font-medium text-primary">
-            <Check aria-hidden="true" className="size-3.5 shrink-0 text-success" />
-            <span>{t("referenceCopied")}</span>
-          </span>
-          <code className="block truncate font-mono text-secondary">{markdownLink}</code>
-        </output>}
-        <div className="flex flex-col items-end gap-2">
-          {fixtures.map(item => <p key={item.status} className="max-w-full rounded-xl bg-subtle px-3 py-2">
-            <ThreadReferenceLink reference={item} onOpen={open} />
-          </p>)}
-        </div>
-        <div>
-          <output className="mb-2 block min-h-5 text-xs text-secondary">{notice}</output>
-          <div className="rounded-composer border border-hairline bg-elevated p-3 shadow-composer focus-within:border-strong">
-            <div className="flex flex-wrap gap-1.5">
-              {chips.map((item, index) => <ThreadReferenceChip key={item.status} reference={item} onOpen={open} onRemove={() => remove(index)} />)}
+  const initialContent =
+    mode === "conversation"
+      ? {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "composerChip", attrs: { kind: "thread", label: activeSource.title, value: activeSource.threadId, status: "active" } },
+                { type: "text", text: " 顺便核对一下里面的结论，确认当前优先级。" },
+              ],
+            },
+          ],
+        }
+      : {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "对照 " },
+                {
+                  type: "composerChip",
+                  attrs: { kind: "thread", label: archivedSource.title, value: archivedSource.threadId, status: "archived", meta: t("referenceArchived") },
+                },
+                { type: "text", text: " 和 " },
+                { type: "composerChip", attrs: { kind: "thread", label: t("referenceUnavailable"), value: "missing", status: "unavailable" } },
+                { type: "text", text: " 再发。" },
+              ],
+            },
+          ],
+        };
+
+  const editor = useEditor({
+    extensions: COMPOSER_EDITOR_EXTENSIONS,
+    content: initialContent,
+    editorProps: {
+      attributes: {
+        "aria-label": t("composer"),
+        class: "min-h-[52px] w-full text-[13.5px]/6 text-primary outline-none",
+      },
+      handlePaste(view, event) {
+        const mime = event.clipboardData?.getData("application/x-workloom-context");
+        const plain = event.clipboardData?.getData("text/plain") ?? "";
+        const fragments = parseThreadPaste(mime || undefined, plain);
+        if (!fragments.some(fragment => fragment.kind === "thread")) return false;
+        event.preventDefault();
+        const nodes = fragments.map(fragment =>
+          fragment.kind === "thread"
+            ? view.state.schema.nodes.composerChip!.create({
+                kind: "thread",
+                label: fragment.title || fragment.threadId,
+                value: fragment.threadId,
+                status: "active",
+              })
+            : view.state.schema.text(fragment.text),
+        );
+        view.dispatch(view.state.tr.replaceSelectionWith(nodes[0]!));
+        for (let i = 1; i < nodes.length; i += 1) {
+          view.dispatch(view.state.tr.insert(view.state.selection.to, nodes[i]!));
+        }
+        return true;
+      },
+    },
+  });
+
+  return (
+    <TooltipProvider>
+      <main className="flex min-h-dvh flex-col justify-end bg-canvas px-4 py-8 text-[13.5px]/6 text-primary">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+          <div className="flex flex-col gap-3">
+            <div className="ml-auto max-w-[85%] rounded-2xl bg-subtle px-3.5 py-2.5 text-primary">
+              <span>结合 </span>
+              <ThreadReferenceLink reference={mode === "conversation" ? activeRef : archivedRef} onOpen={() => {}} />
+              <span> 的结论，整理下一步执行顺序。</span>
+              {mode === "edge" && (
+                <>
+                  <span>（失效引用：</span>
+                  <ThreadReferenceLink reference={unavailableRef} onOpen={() => {}} />
+                  <span>）</span>
+                </>
+              )}
             </div>
-            <textarea ref={editor} aria-label={t("composer")} className="mt-2 block w-full resize-none rounded-sm bg-transparent p-1"
-              defaultValue="请对照这些对话，检查登录过期后的恢复流程。" onKeyDown={event => {
-                if (event.key === "Backspace" && chips.length && !event.currentTarget.selectionEnd && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  remove(chips.length - 1);
-                }
-              }} />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button size="sm" variant="outline" onClick={paste} disabled={chips.includes(fixtures[0]!)}>
-                <ClipboardPaste aria-hidden="true" />{t("referencePaste")}
+            <p className="max-w-[85%] px-1 text-secondary">
+              已只读关联来源线程上下文；点击行内引用可跳回原对话，输入框内光标按 Backspace 可整块删除芯片。
+            </p>
+          </div>
+
+          <div className="rounded-composer border border-hairline bg-elevated px-3.5 pt-3 pb-2.5 shadow-composer focus-within:border-strong">
+            <EditorContent editor={editor} />
+            <div className="mt-2 flex items-center justify-between">
+              <Button size="iconSm" variant="ghost" aria-label={t("composer")}>
+                <Paperclip className="size-4 text-secondary" aria-hidden="true" />
               </Button>
-              {chips.some(item => item.status === "unavailable") && <span className="text-xs text-danger">{t("referenceWarning")}</span>}
+              <div className="flex items-center gap-2">
+                {mode === "edge" && <span className="text-xs text-danger">{t("referenceWarning")}</span>}
+                <Button size="iconSm" className="rounded-full bg-accent text-white hover:bg-accent/90" aria-label="Send">
+                  <ArrowUp className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </main>
-  </TooltipProvider>;
+      </main>
+    </TooltipProvider>
+  );
 }
 
-const meta = { title: "Features/Thread reference", component: ReferenceScene, parameters: { layout: "fullscreen" } } satisfies Meta<typeof ReferenceScene>;
+const meta = {
+  title: "Features/Thread reference",
+  component: InlineComposerPreview,
+  parameters: { layout: "fullscreen" },
+} satisfies Meta<typeof InlineComposerPreview>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const States: Story = { args: { mode: "states" } };
-export const Copied: Story = { args: { mode: "copied" } };
-export const Empty: Story = { args: { mode: "empty" } };
-export const TextOnly: Story = { args: { mode: "text" } };
-export const CopyFailure: Story = { args: { mode: "failure" } };
+
+export const InConversation: Story = { args: { mode: "conversation" } };
+export const UnavailableAndArchived: Story = { args: { mode: "edge" } };
