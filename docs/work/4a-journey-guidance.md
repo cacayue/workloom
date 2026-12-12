@@ -1,7 +1,7 @@
 ---
 milestone: M1.5
 feature: foundation
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/305
 ---
 
@@ -85,3 +85,4 @@ ref: https://github.com/cacayue/workloom/issues/305
 - 首轮 `e87657f1` 的 clipboard.read 有双格式，原生粘贴却只有文本。记录在 `.local/verification/e87657f1/J-CONV-07-171933/first-formats.json`，不能据芯片外观判定 MIME 通过。改用复制事件后，在 `e40c39f2` 重走原路径。
 - 同候选交付与复核：`.local/verification/e40c39f2/J-CONV-07-172547/`。page.jsonl 的双格式粘贴、命令 2e80332b 与 06、07 画面对照 active.json 中的输入 566ace00、Run d0f65806 和来源 17c596dd。另核对归档前后、两次拒收及移除后重发，见 [S3 实页复核](m1.5-thread-reference-chips.md#s3-实页复核)。受控场景 PASS。
 - 投入：最终隔离实例 17:24–17:28（北京时间），8 次受控执行含 2 条前置数据、2 次拒收未派发，真实模型调用 0。共享剪贴板受干扰后换独立 Chromium，首次启动路径过长，缩短临时路径后预检通过。本次只证明一条交付流程已执行，阶段二 B 仍冻结。
+- **人工签字收口（2026-12-12）**：用户明确签字确认放行，状态转为 `done`（Phase 2 B 维持冻结结论）。

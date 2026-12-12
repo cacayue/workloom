@@ -2,20 +2,6 @@
 
 ## Now
 
-### [M1.5 · 对话流、工作区与设置收口及技术债清理](docs/milestones/M1.5.md)
-
-选定项目、分支和偏好后，在同一工作台流畅完成长对话导航、回合分叉与跨线程引用、文件预览下载及逐轮 Diff 审阅；按 Loom Atelier（`Loom Obsidian / Loom Vellum`）视觉体系收尾对话、项目、线程、设置与窄屏交互细节（清零 D1–D7 实拍硬伤基线），并清理本阶段遗留技术债。
-
-范围边界：多驱动独立执行留给 M1.6，跨实例上下文交接留给后续协作规划；不做图形化推送、开 PR、一键合并与冲突处理；插件装配留给后续里程碑。
-
-| Feature | 架构 | 已完成工作项 | 状态 |
-| --- | --- | ---: | --- |
-| 对话流重构、目录导航与对话分支 | [5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench) | 1/2 | 部分完成 |
-| 项目、分支与 Worktree 管理 | [项目选择与执行绑定](docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定) | 0/1 | 待验收 |
-| 设置页面重构与工作台偏好管理 | [上下文、确认与恢复](ui-design/DESIGN.md#上下文确认与恢复)、[6.4 7 处实拍硬伤重构契约（D1–D7 清零基线）](ui-design/DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线) | 0/1 | 待验收 |
-| 终端、文件结果与差异审阅 | [工具结果契约](docs/architecture/03-workbench-and-tools.md#工具结果契约)、[6.4 7 处实拍硬伤重构契约（D1–D7 清零基线）](ui-design/DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线) | 0/2 | 待验收 |
-| Provider 底座深模块重构、反例清零与多驱动地基 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/1 | 待验收 |
-
 ## Next
 
 ### [M1.6 · 统一工作输入与多驱动独立执行](docs/milestones/M1.6.md)
@@ -40,5 +26,6 @@
 - [M1.2 · 工作台对话体验与项目 Worktree 隔离](docs/milestones/M1.2.md)：在双主题工作台中选择项目和有效 Worktree，用同一个输入框发起、继续或取消对话。
 - [M1.3 · 对话核心硬化与实时交互闭环](docs/milestones/M1.3.md)：在项目间切换时保留草稿和线程；对话中可看实时回复与工具结果、处理审批。重启清场后可继续对话，切换中英文不打断输入。
 - [M1.4 · 对话底座重构与完整交互闭环](docs/milestones/M1.4.md)：在一个线程里补充、排队或继续执行，随消息发送文件与图片。回来读长回复时，能找到上次的位置，并分清助手正文、工具结果与本轮改动。
+- [M1.5 · 对话流、工作区与设置收口及技术债清理](docs/milestones/M1.5.md)：选定项目、分支和偏好后，在同一工作台流畅完成长对话导航、回合分叉与跨线程引用、文件预览下载及逐轮 Diff 审阅；按 Loom Atelier（`Loom Obsidian / Loom Vellum`）视觉体系收尾对话、项目、线程、设置与窄屏交互细节（清零 D1–D7 实拍硬伤基线），并清理本阶段遗留技术债。
 
 [工程治理档案](docs/milestones/Governance.md)

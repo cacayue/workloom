@@ -4,7 +4,7 @@ feature: provider-runtime-hardening
 arch:
   - docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线
   - docs/architecture/02-runtime-and-providers.md#执行与恢复契约
-status: verifying
+status: done
 ref: https://github.com/cacayue/workloom/issues/283
 ---
 
@@ -17,7 +17,7 @@ ref: https://github.com/cacayue/workloom/issues/283
 - [x] **Phase 0 基线冻结**：记录重构前 `settings.get/update` 耗时、Codex 冷/热探活与读历史耗时、`tsc` 与代码行数基线，以及 `pnpm metrics:crap` / `pnpm metrics:dry` 指标基线。
 - [x] **已证伪反例清零（CE-1 至 CE-11）**：修复环境白名单过窄与大小写双键、启动参数吞空引号、`settings` 丢未知字段/清空脱敏密钥/原地改写入参、`TurnRegistry` 取消残留与跨线程串台、`ManagedSnapshot` 非法鉴权态与过期刷新缓存、同名模型清空能力、RPC 客户端缺默认超时与选项顺序敏感等全部已证伪反例。
 - [x] **局部 100x 级提速（诚实区分外网 RTT 物理墙）**：拆离 `settings.get/update` 同步递归磁盘扫描使读写降至 `<5ms`（实测 `0.038 ms` / `0.430 ms`）；消除 Codex 探活 10s 假超时与重复 `--version` 调用；落地 Warm Process Lease 与按 `instanceId` 增量更新的 `ProviderRegistry`，实机二次 `snapshot.refresh` 降至 `5 ms`。
-- [ ] **双轨瘦身不破坏功能**：按实际消费方法集裁剪 `codex/_generated/schema.gen.ts`（TS 代码量净减 `-55.1%`），将通用运行时机制下沉 `packages/provider-core` 深模块；DRY 克隆归零、`pnpm run check && pnpm test` 全绿（待人工完成桌面 4A 实页验收；CRAP 缺 LCOV 覆盖率文件，最高静态 CC `48 → 40`）。
+- [x] **双轨瘦身不破坏功能**：按实际消费方法集裁剪 `codex/_generated/schema.gen.ts`（TS 代码量净减 `-55.1%`），将通用运行时机制下沉 `packages/provider-core` 深模块；DRY 克隆归零、`pnpm run check && pnpm test` 全绿（2026-12-12 获人工签字放行；CRAP 缺 LCOV 覆盖率文件，最高静态 CC `48 → 40`）。
 - [x] **属性测试与轻量形式化验证（获 4B 写测授权后实施）**：仅在核心确定性边界（`packages/provider-core`、`packages/contracts`、`apps/server`，严守 ADR 0012，`apps/desktop` 零测试文件）落地 P1–P8 `fast-check` 属性与状态机模型测试并通过 `pnpm metrics:mutate` 核验；3 份轻量 TLA+ 规约落盘且通过有界穷举 BFS 状态空间模型检验零反例（本机无 `java/tlc`，TLC CLI 标 `BLOCKED`）。
 
 ## 执行步骤（Tasks）
@@ -44,4 +44,5 @@ ref: https://github.com/cacayue/workloom/issues/283
 - **独立 Verifier 4A 实机验收（2026-12-12 · `milestone/m1.5 @ f92455af` · `codex/gpt-6.3-astra` · GAP）**：
   - 已通过：Codex `0.177.3` `authenticated / ready`（9 模型）、项目运行模式过滤（禁用 `Auto-edit` 与 Host 一致）、附件 POST 201 且 BMP 降级 `file`/PNG 为 `image`、定向 `pnpm metrics:dry` 零重复、3 次真实 Codex 对话全部成功（本机证据 `.local/verification/f92455af/REPORT.md`）。
   - **剩余反例与缺口（保持 `verifying`）**：① **已有线程权限切换未生效**：已完成只读首轮的线程选择 `Auto`，菜单关闭后仍显示 `Read only`（定位线索：`use-conversation-controller.ts:335–340, :115, :261`），须修复或明确锁定交互并按原路径复验；② 真实对话出现外部 `pencil` MCP 启动失败告警（`os error 2`，未阻断对话），进程热租约复用待在无告警环境补证；③ 桌面人工验收待签。
-- **修复与原路径复验 PASS（2026-12-12 · `milestone/m1.5 @ 674b0f72` · `codex/gpt-6.3-astra`）**：已在 `draft-store.ts` 与 `use-conversation-controller.ts` 持久化单线程 `runtimeMode` 覆盖并优先于上轮 `lastContextRun`（保留 `slot.readonly` 守卫）。独立 Verifier 原路径复验：已有只读线程切换 `Auto` 后 UI 稳定保持，同线程续聊 Host 读回 `firstContext.policy.runtimeMode` 从 `read-only` 变为 `auto` 且两轮均成功；`pnpm run check && pnpm test`（19/19 文件、199/199 项）退出 0（本机证据 `.local/verification/674b0f72/REPORT.md`）。外部 `pencil` MCP 环境告警仍存在但未阻断对话，仅余显式人工签字确认，保持 `verifying`。
+- **修复与原路径复验 PASS（2026-12-12 · `milestone/m1.5 @ 674b0f72` · `codex/gpt-6.3-astra`）**：已在 `draft-store.ts` 与 `use-conversation-controller.ts` 持久化单线程 `runtimeMode` 覆盖并优先于上轮 `lastContextRun`（保留 `slot.readonly` 守卫）。独立 Verifier 原路径复验：已有只读线程切换 `Auto` 后 UI 稳定保持，同线程续聊 Host 读回 `firstContext.policy.runtimeMode` 从 `read-only` 变为 `auto` 且两轮均成功；`pnpm run check && pnpm test`（19/19 文件、199/199 项）退出 0（本机证据 `.local/verification/674b0f72/REPORT.md`）。外部 `pencil` MCP 环境告警仍存在但未阻断对话。
+- **人工签字收口（2026-12-12）**：用户明确签字确认放行，状态转为 `done`。
