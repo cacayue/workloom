@@ -30,5 +30,5 @@ it("does not promote prompt links or allow metadata in reference identities", ()
   const body = { commandId: "old", prompt: encodeThreadLink("source") };
   expect(sendCommandBodySchema.parse(body)).toEqual(body);
   expect(sendCommandBodySchema.safeParse({ ...body, references: [{ kind: "thread", threadId: "x", title: "fake" }] }).success).toBe(false);
-  expect(() => encodeThreadLink("")).toThrow();
+  expect(() => encodeThreadLink("")).toThrow("Empty thread ID");
 });

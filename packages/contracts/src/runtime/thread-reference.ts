@@ -35,7 +35,7 @@ export function decodeThreadLink(link: string) {
 }
 
 export function threadMarkdown({ title, threadId }: { title: string; threadId: string }) {
-  const label = title.replace(/[\r\n]+/g, " ").replace(/[!-/:-@\[-`{-~]/g, "\\$&");
+  const label = title.replace(/[\r\n]+/g, " ").replace(/[!-/:-@[-`{-~]/g, "\\$&");
   return "[" + label + "](" + encodeThreadLink(threadId) + ")";
 }
 
@@ -49,7 +49,7 @@ export function parseThreadPaste(mime: string | undefined, text: string): Fragme
     } catch { /* Fall through to the portable clipboard representation. */ }
   }
   const fragments: Fragment[] = [];
-  const links = /\[((?:\\.|[^\[\]\\\r\n])*)\]\((workloom-thread:\/\/v1\/[^\s)]*)\)|(?<![\w:/])(workloom-thread:\/\/v1\/[^\s]+)/gu;
+  const links = /\[((?:\\.|[^[\]\\\r\n])*)\]\((workloom-thread:\/\/v1\/[^\s)]*)\)|(?<![\w:/])(workloom-thread:\/\/v1\/[^\s]+)/gu;
   let offset = 0;
   for (const match of text.matchAll(links)) {
     const threadId = decodeThreadLink(match[2] ?? match[3]!);
