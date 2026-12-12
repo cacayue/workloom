@@ -34,7 +34,7 @@ export interface ThreadInput {
   commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
   pendingCommand?: FollowUpCommand;
   acceptedRun?: string;
-  pendingMessage?: { runId: string; text: string; attachments?: AttachmentRef[] };
+  pendingMessage?: { runId: string; text: string; chipDoc?: JSONContent | undefined; attachments?: AttachmentRef[] };
 }
 
 interface DraftState {
@@ -64,6 +64,7 @@ export const useDraftStore = create<DraftState>()(persist(
           input.pendingMessage = { runId: input.acceptedRun, text: input.prompt, attachments: input.attachments ?? [] };
           delete input.attachments;
           input.prompt = "";
+          delete input.chipDoc;
           delete input.commandId;
         }
       }
@@ -191,6 +192,7 @@ function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHisto
     delete next.acceptedRun;
     if (!next.prompt && !next.attachments?.length && run.status === "failed" && run.error.code === "Runtime:WorktreeUnavailable") {
       next.prompt = message.text;
+      next.chipDoc = message.chipDoc;
       next.attachments = message.attachments ?? [];
     }
   }
@@ -228,7 +230,7 @@ export function commitAcceptedSend(id: string, receipt: {
     if (!command || command.commandId !== receipt.commandId) return state;
     const next: ThreadInput = { ...withoutCommand(input), prompt: "", chipDoc: undefined, attachments: [] };
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
-      next.pendingMessage = { runId: receipt.runId, text: command.prompt, attachments: command.attachments };
+      next.pendingMessage = { runId: receipt.runId, text: command.prompt, chipDoc: input.chipDoc, attachments: command.attachments };
       next.acceptedRun = receipt.runId;
     }
     return { threadInputs: { ...state.threadInputs, [id]: receipt.snapshot
@@ -293,7 +295,7 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
     const next = {
       ...input,
       ...(selection && { selection }),
-      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
+      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, chipDoc: drafts[id]?.chipDoc, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
     };
     return { drafts: removeDraft(drafts, id),
       threadInputs: { ...threadInputs, [thread.id]: snapshot ? settleThreadInput(next, snapshot) : next } };

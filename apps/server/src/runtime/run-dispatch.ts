@@ -20,7 +20,7 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 
 interface DispatchRunInput {
-  readonly blocks: readonly HostInstructionBlock[];
+  readonly blocks: Effect.Effect<readonly HostInstructionBlock[]>;
   readonly checkpointRoot?: string;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -71,6 +71,8 @@ function prepareAttempt(
       .pipe(Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")),
         Effect.tapError(failPreparation));
 
+    // Opening a provider session may take time. Recheck references before recording dispatch intent.
+    const blocks = yield* input.blocks.pipe(Effect.onExit(exit => Exit.isFailure(exit) ? lease.release : Effect.void));
     const dispatchedAt = state.now();
     const intent: DispatchIntent = { id: attemptId, runId: input.runId, instanceId: input.selection.instanceId,
       dispatchedAt, providerThreadId: lease.providerThreadId, dispatch: { kind: "possiblyDelivered", loss: null },
@@ -107,7 +109,7 @@ function prepareAttempt(
     state.activeAttempts.set(attemptId, active);
     state.options.liveHub?.onAttemptDispatched({ threadId: input.threadId, runId: input.runId, attemptId, providerId: active.providerId, startedAt: dispatchedAt });
 
-    return active;
+    return { active, blocks };
   });
 }
 
@@ -141,7 +143,7 @@ function rejectStart(state: ExecutorState, active: ActiveAttempt, cause: Cause.C
 
 export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effect.Effect<DispatchRunResult, RunExecutorError> {
   return Effect.gen(function* () {
-    const active = yield* prepareAttempt(state, input);
+    const { active, blocks } = yield* prepareAttempt(state, input);
     const { attemptId, lease } = active;
     const startTurnResult = yield* Effect.exit(
       lease.runtime
@@ -157,7 +159,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
             modelSlug: input.selection.model,
             reasoningEffort: selectionReasoningEffort(input.selection),
             runtimeMode: input.policy.runtimeMode,
-          }), ...input.blocks],
+          }), ...blocks],
         })
         .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:DispatchFailed"))),
     );

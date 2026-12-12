@@ -6,16 +6,25 @@ const webMime = "web " + THREAD_CONTEXT_MIME;
 export async function copyThreadReference({ id: threadId, title, projectId }: ThreadSummary) {
   const record = { kind: "thread", threadId, title, projectId };
   const text = threadMarkdown(record);
-  try {
-    // Chromium requires the "web " prefix for unsanitized custom formats.
-    const mime = typeof ClipboardItem.supports === "function" && ClipboardItem.supports(webMime) ? webMime : THREAD_CONTEXT_MIME;
-    await navigator.clipboard.write([new ClipboardItem({
-      [mime]: new Blob([JSON.stringify({ version: 1, records: [record] })], { type: THREAD_CONTEXT_MIME }),
-      "text/plain": new Blob([text], { type: "text/plain" }),
-    })]);
-  } catch {
-    await navigator.clipboard.writeText(text);
+  // Async Clipboard's "web " formats are not exposed to Chromium paste events.
+  let written = false;
+  function copy(event: ClipboardEvent) {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.clipboardData.setData("text/plain", text);
+    event.clipboardData.setData(THREAD_CONTEXT_MIME, JSON.stringify({ version: 1, records: [record] }));
+    written = event.clipboardData.types.includes(THREAD_CONTEXT_MIME);
   }
+  document.addEventListener("copy", copy, { capture: true, once: true });
+  try {
+    if (document.execCommand("copy") && written) return;
+  } catch {
+    // Some embedded browsers prohibit scripted copy but allow plain text.
+  } finally {
+    document.removeEventListener("copy", copy, true);
+  }
+  await navigator.clipboard.writeText(text);
 }
 
 export function pastedContent(data: DataTransfer) {

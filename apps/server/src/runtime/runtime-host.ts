@@ -164,7 +164,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const providerThreadId = yield* storeOperation(() => readStore.snapshot(claim.threadId)?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId);
-        const blocks = yield* Effect.promise(signal => referenceBlocks(claim, readReference, signal));
+        const blocks = Effect.promise(signal => referenceBlocks(claim, readReference, signal));
         yield* executor.dispatchClaimed({ ...claim, blocks }, providerThreadId, resolveRefs(claim.attachmentRefs));
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {
         if (Cause.hasInterruptsOnly(cause)) return yield* Effect.failCause(cause);
