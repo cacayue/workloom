@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [4A 用户旅程验收指引与计划（阶段三待新变更验证，B 冻结）](2026-12-12-4a-journey-guidance/PLAN.md)
 - [#242 线程协议链接与跨线程引用芯片](2026-12-12-issue-242-thread-reference-chips/PLAN.md)
 - [#295 Skill 体系 Unix 化重塑：5 动词极简入口、四层渐进披露与自进化验证闭环（skills-unix-5verbs-reshape）](2026-12-11-issue-295-skills-unix-5verbs-reshape/PLAN.md)
 - [#294 Workloom 自底向上五层测试与验证体系重构计划（m1.5-guardrails-and-test-reshape）](2026-12-11-issue-294-guardrails-and-test-reshape/PLAN.md)

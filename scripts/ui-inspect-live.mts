@@ -1,3 +1,4 @@
+import { observeTransport } from './ui-inspect-transport.mts'
 import { terminalEvidence } from './ui-inspect-state.mts'
 import { git } from './lib/repo.mts'
 import { existsSync } from 'node:fs'
@@ -29,7 +30,7 @@ function readTranscript() {
     distanceToBottom:view.scrollHeight-view.scrollTop-view.clientHeight, scrollTop:view.scrollTop}
 }
 
-async function hostIdentity(page: Page, url: URL, expected: string) {
+export async function hostIdentity(page: Page, url: URL, expected: string) {
   const response = await page.request.get(new URL('/healthz',url).href, {maxRedirects:0})
   const headers = response.headers()
   if (!response.ok() || headers['x-workloom-build'] !== expected || !headers['x-workloom-instance'])
@@ -57,24 +58,11 @@ export async function inspectLive(url: URL, out: string, hostVersion?: string) {
     page.on('response',r=>record('response',r.status()))
     page.on('requestfailed',r=>record('requestfailed',new URL(r.url()).pathname))
     identity = await hostIdentity(page,url,hostVersion)
-    const cdp = await page.context().newCDPSession(page)
-    await cdp.send('Network.enable')
-    const streams = new Map<string,string>()
-    cdp.on('Network.responseReceived', ({requestId,response}) => {
-      const endpoint = new URL(response.url)
-      const thread = /^\/api\/threads\/([^/]+)\/stream$/.exec(endpoint.pathname)
-      if (endpoint.origin === url.origin && thread) streams.set(requestId,decodeURIComponent(thread[1]!))
-    })
-    cdp.on('Network.eventSourceMessageReceived',event=>{
-      if (!['live.message','live.terminal'].includes(event.eventName)) return
-      let frame
-      try { frame = JSON.parse(event.data) } catch { record('invalid-stream-frame',event.eventName); return }
-      if (!frame) return
-      if (typeof frame.threadId !== 'string' || frame.threadId !== streams.get(event.requestId) ||
-          typeof frame.runId !== 'string' || frame.type !== event.eventName) return
-      record('stream',{type:frame.type,threadId:frame.threadId,runId:frame.runId})
-      frames.push({time:Date.now(),type:frame.type,threadId:frame.threadId,runId:frame.runId,messageId:frame.message?.messageId})
-    })
+    await observeTransport(await page.context().newCDPSession(page),url.origin,frame=>{
+      if (frame.type !== 'live.message' && frame.type !== 'live.terminal') return
+      record('stream',frame)
+      frames.push(frame)
+    },name=>record('invalid-stream-frame',name))
     await page.goto(url.href)
     for (const [index,action] of ['打开隔离项目的长历史线程，在末尾停留','向上翻阅至旧消息','保持阅读位置，等待新流到达并结束','返回会话末尾','切换到另一条有消息的线程','返回原线程并核对终态'].entries()) {
       await cli.question(action+'后按 Enter：')
