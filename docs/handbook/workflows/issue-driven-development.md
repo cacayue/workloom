@@ -32,7 +32,7 @@ Track B 的所有写入均适用，包括文档、设计、配置和 Skill。纯
 
 ## 选择 worktree
 
-活跃未合入的并行 worktree 上限为 3 个；达到上限先收口已有切片。合入后同步；另获清理授权且目标闲置时才加 `--cleanup`。
+活跃未合入的并行 worktree 上限为 3 个；达到上限先收口已有切片。切片合入里程碑后执行 `pnpm delivery sync`；已合入、工作区干净且非当前或活跃子 Agent 占用的切片工作树可随 `--cleanup` 自动清理，未合入或含脏差量的工作树严禁自动删除。
 
 Track B 的计划与实现均须绑定独立 worktree。先确认工作项、目标仓库、基线与目录。使用 GitHub 交付入口时，先从已有 `ref:` 取号；尚未绑定则按授权执行 `pnpm pm:gh sync <slug>`，再用 `pnpm delivery start --issue <N> --slug <slug> --json` 选择或复用任务分支；标签不能唯一确定类型时传 `--type`。已有多条匹配分支时先解决冲突。禁止在主工作区原地切切片分支。
 
@@ -68,19 +68,19 @@ Track B 的计划与实现均须绑定独立 worktree。先确认工作项、目
 
 获提交授权后，按可解释、可检查的语义变更分组。同一意图的实现、直接依赖和已授权的必要测试一起提交。只暂存本次变更；用 `git diff --cached` 核对实际提交范围。执行适用检查并如实记录结果。提交遵循 Conventional Commit，后缀按轨道选择。禁止 `--no-verify`；按钩子 stderr 修正。
 
-- 需人工实机验收：把本地 Issue 转为 `verifying`，PR 正文写 `Refs #N`；合入后仍待验收。退回时恢复 `open`，通过时补证据并转为 `done`。
-- 工程单的合同若明确检查通过即为完整验收：记录证据并确认所有标准满足，才可将本地状态转为 `done`；获关闭授权后在 PR 正文写 `Closes #N`。
+- 构建型里程碑（`M1.x`）常规切片：经独立 Verifier 完成 L2 门禁与 4A 实机读回并在工作项补齐验收证据后，可直接将本地状态转为 `done`；`pnpm delivery pr create` 据此生成 `Closes #N`，合入后同步关闭远端镜像。
+- 专门人工验收里程碑（`A1`/`A2`）或显式标记需人工单独验收的切片：把本地 Issue 转为 `verifying`，PR 正文写 `Refs #N`；合入后仍待人工签字，退回时恢复 `open`，通过时补证据并转为 `done`。
 - `pm-gh sync` 按工作项 ID 幂等同步 Issue 与 Milestone，只在首次绑定时回填 `ref:`，不改评论。远端提前关闭或标签偏离时先核对漂移。`pm-gh import <N>` 仅用于一次性导入网页提单；`pm-gh enrich` 只为视图叠加 PR/CI，不写本地文件。
 
-授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线战略快照混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后 `pnpm delivery sync` 快进同步；另获清理授权且目标闲置才加 `--cleanup`。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。已登记工作树不自动删除。
+授权推送后运行 `pnpm delivery push`；用 `pnpm delivery pr create` 生成参数，检查 `pr status` 后按授权 `pr merge`。切片落后最新里程碑基线需要更新或解冲突时，优先使用 `git rebase origin/milestone/<id>` + `git push --force-with-lease`，避免 `git merge` 将基线战略快照混入切片暂存区。切片合回活跃里程碑，里程碑合回 dev，均用 merge commit。合入后运行 `pnpm delivery sync` 快进同步；已合入、工作区干净且非占用中的切片工作树可随 `--cleanup` 自动清理，未合入、有脏差量或归属不明的工作树严禁自动删除。Squash 合入只报告候选：核对 PR 目标、最终 head 和合入提交；远端不可查记为 unknown。
 
-commit、push、PR、合并、发布和关闭分别遵守授权。默认不从 commit 推导 push 或发布权限。
+涉 UI 签字、4B 写测、修改治理/放宽门禁、合入 `dev`、发布 `main`、破坏性操作及 `A1`/`A2` 人工终审必须单独核对授权。未获构建型里程碑切片交付授权时，commit、push、PR、合并与关单分别遵守授权；已获切片交付授权时可连续走完上述常规切片交付链路。
 
 ## 验证与交接
 
 对照 Issue 验收，分别报告源码检查、运行验证、浏览器、人工验收。缺失、失败和豁免保留原状态。验收所需证据未齐时保持未完成。
 
-在工作项记录验收证据、候选及遗留问题；需要外部协作时，评论只引用该结论。关闭前确认验收条件和关闭权限；提交成功不自动关闭。跨机器交接前验证所引用提交和资产已在授权的远端可恢复。
+在工作项记录验收证据、候选及遗留问题；需要外部协作时，评论只引用该结论。关闭前确认验收证据齐备且符合所属里程碑结项口径（`M1.x` 独立 Verifier 验真转 `done`，或 `A1`/`A2` 人工签字）；未验真不关闭。跨机器交接前验证所引用提交和资产已在授权的远端可恢复。
 
 ## 里程碑中途调整
 
