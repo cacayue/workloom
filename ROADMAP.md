@@ -4,32 +4,35 @@
 
 ### [M1.5 · 对话流、工作区与设置收口及技术债清理](docs/milestones/M1.5.md)
 
-选定项目、分支和偏好后，在同一工作台流畅完成长对话导航、回合分叉与跨线程引用、文件预览下载及逐轮 Diff 审阅；收尾对话、项目、线程与设置细节，并清理本阶段遗留技术债。
+选定项目、分支和偏好后，在同一工作台流畅完成长对话导航、回合分叉与跨线程引用、文件预览下载及逐轮 Diff 审阅；按 Loom Atelier（`Loom Obsidian / Loom Vellum`）视觉体系收尾对话、项目、线程、设置与窄屏交互细节（清零 D1–D7 实拍硬伤基线），并清理本阶段遗留技术债。
 
-范围边界：不做 Pi 多驱动接入与跨实例上下文交接（移至 M1.6）；不做图形化推送、开 PR、一键合并与冲突处理；插件装配留给后续里程碑。
+范围边界：多驱动独立执行留给 M1.6，跨实例上下文交接留给后续协作规划；不做图形化推送、开 PR、一键合并与冲突处理；插件装配留给后续里程碑。
 
 | Feature | 架构 | 已完成工作项 | 状态 |
 | --- | --- | ---: | --- |
 | 对话流重构、目录导航与对话分支 | [5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench) | 1/2 | 部分完成 |
 | 项目、分支与 Worktree 管理 | [项目选择与执行绑定](docs/architecture/02-runtime-and-providers.md#项目选择与执行绑定) | 0/1 | 待验收 |
-| 设置页面重构与工作台偏好管理 | [上下文、确认与恢复](ui-design/DESIGN.md#上下文确认与恢复) | 0/1 | 待验收 |
-| 终端、文件结果与差异审阅 | [工具结果契约](docs/architecture/03-workbench-and-tools.md#工具结果契约) | 0/2 | 待验收 |
+| 设置页面重构与工作台偏好管理 | [上下文、确认与恢复](ui-design/DESIGN.md#上下文确认与恢复)、[6.4 7 处实拍硬伤重构契约（D1–D7 清零基线）](ui-design/DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线) | 0/1 | 待验收 |
+| 终端、文件结果与差异审阅 | [工具结果契约](docs/architecture/03-workbench-and-tools.md#工具结果契约)、[6.4 7 处实拍硬伤重构契约（D1–D7 清零基线）](ui-design/DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线) | 0/2 | 待验收 |
 | Provider 底座深模块重构、反例清零与多驱动地基 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/1 | 待验收 |
 
 ## Next
 
-### [M1.6 · Pi 与 Antigravity（agy）多驱动接入与能力协商](docs/milestones/M1.6.md)
+### [M1.6 · 统一工作输入与多驱动独立执行](docs/milestones/M1.6.md)
 
-在工作台接入 Pi（RPC）与 Antigravity `agy`（参考 T3 Code 的通用 ACP Client 驱动栈）；各驱动可在独立线程与所选 checkout 中完成认证、能力协商（模型、推理档位与权限模式）、单层 Skill 发现对齐、对话执行、恢复与用量展示。
+在同一输入框用 `@文件` 和已有线程引用提供材料，按目标能力使用 `/命令` 和 `$技能`，用模型选择器指定 Codex、Pi（RPC）或 Antigravity（`agy` / 通用 ACP）。用户能在所选 checkout 的独立线程完成认证、选择模型、推理档位和权限，执行、取消、恢复对话并查看实际用量。原生 Skill 发现遵循各驱动的目录边界，模型选择器沿用 Loom Atelier 三栏浮层、动态能力选项与 `ProviderGlyph`。
 
 待当前里程碑验收后头脑风暴校准。
 
 ## Later
 
-- [Orchestrator · 多 Agent 协作编排底座](docs/milestones/Later-Orchestrator.md)：[分阶段落地路线](docs/architecture/09-orchestrator.md#分阶段落地路线)、[核心机制设计](docs/architecture/09-orchestrator.md#核心机制设计)、[候选、检查与证据契约](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
+- [A1 · 单线程主力开发人工验收与 Dogfood 收口](docs/milestones/A1.md)：[5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[Composer 只编辑对话输入](docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入)、[Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[工具结果契约](docs/architecture/03-workbench-and-tools.md#工具结果契约)
+- [M1.7 · 最小协作微内核与只读委派](docs/milestones/M1.7.md)：[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[1. 进程与资源原语：去角色白名单、可配深度与诚实错误码](docs/architecture/09-orchestrator.md#1-进程与资源原语去角色白名单可配深度与诚实错误码)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)
+- [A2 · 只读委派实机复核验收与 M1.8 决策闸门](docs/milestones/A2.md)：[重议条件](docs/decisions/0023-minimal-readonly-delegation.md#重议条件)、[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)
+- [Orchestrator · M1.8 及以后 · 持续通信、交接、写协作、运行隔离与交付证据](docs/milestones/Later-Orchestrator.md)：[后续能力按收益选择](docs/architecture/09-orchestrator.md#后续能力按收益选择)、[任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)、[3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离)、[候选、检查与证据契约](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
 - [Knowledge · 领域知识库、在线记忆与代码图谱](docs/milestones/Later-Knowledge.md)：[索引、双链与按需检索](docs/architecture/07-knowledge-memory.md#索引双链与按需检索)、[可控离线整理（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream)、[先由 Host 筛选，再交给 Agent](docs/architecture/06-code-intelligence.md#先由-host-筛选再交给-agent)
-- [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)
-- [Canvas-Collab · UX/UI 批注画布、测试验收与团队协作审计](docs/milestones/Later-Canvas-Collab.md)：[D1：三段式 Unix 解耦](docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d1三段式-unix-解耦)、[三段式管道](docs/architecture/10-ui-design-canvas.md#三段式管道)、[设计编辑器边界](docs/architecture/03-workbench-and-tools.md#设计编辑器边界)、[测试与验收视图](docs/architecture/03-workbench-and-tools.md#测试与验收视图)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[验证期间的候选与资源归属](docs/architecture/04-collaboration.md#验证期间的候选与资源归属)
+- [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）](ui-design/DESIGN.md#51-项目与待办agent-first--左右-master-action-分栏)、[6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）](ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)
+- [Canvas-Collab · UX/UI 批注画布、测试验收与团队协作审计](docs/milestones/Later-Canvas-Collab.md)：[D1：三段式 Unix 解耦](docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d1三段式-unix-解耦)、[三段式管道](docs/architecture/10-ui-design-canvas.md#三段式管道)、[设计编辑器边界](docs/architecture/03-workbench-and-tools.md#设计编辑器边界)、[测试与验收视图](docs/architecture/03-workbench-and-tools.md#测试与验收视图)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[验证期间的候选与资源归属](docs/architecture/04-collaboration.md#验证期间的候选与资源归属)、[5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[两种中立原语](docs/architecture/10-ui-design-canvas.md#两种中立原语)
 
 ## Shipped
 

@@ -10,6 +10,8 @@
 | 图 02 · 协作泳道图 | 谁维护正文，谁保存文件，谁更新索引 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
 | 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
 
+编排专题的[三层架构](../09-orchestrator.md#总体架构与三层分层)描述完整目标；[只读委派时序](../09-orchestrator.md#只读委派与结果回传)仅描述 M1.7，不依赖后续成员信箱。两图的 Mermaid 源码与正文同处维护。
+
 知识专题另提供[图 04–06 阅读页](knowledge.html)。
 
 | 图示 | 内容 | 源文件 | 预览 |
