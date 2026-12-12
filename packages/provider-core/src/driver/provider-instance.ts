@@ -1,4 +1,4 @@
-import type { ServerProvider, ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
+import type { ProviderLogin, ProviderLoginState, ServerProvider, ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
 import type { ManagedServerProvider } from "./snapshot.ts";
 import type { ProviderAdapter } from "../session/provider-adapter.ts";
 
@@ -26,6 +26,7 @@ export interface ProviderInstance {
   readonly accentColor?: string | undefined;
   readonly enabled: boolean;
   readonly snapshot: ManagedServerProvider;
+  readonly login?: (input: ProviderLogin) => Promise<ProviderLoginState>;
   readonly workspaceSkills?: (cwd: string) => Promise<ServerProvider["skills"]>;
   readonly executeCommand?: (cwd: string, name: string, signal: AbortSignal) => Promise<string>;
   readonly adapter: ProviderAdapter;

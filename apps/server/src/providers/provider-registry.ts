@@ -1,7 +1,7 @@
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
-  type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
-  type ServerSettings, type ThreadId, type ThreadProviderBinding,
+  type ProviderLogin, type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
+  type ServerProvider, type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import { resolveProbeBudgetMs, ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
 import { isDeepStrictEqual } from "node:util";
@@ -57,12 +57,15 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
     const instances = entries.map(entry => entry.instance);
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
-    const selectionFor = (instance: ProviderInstance) => Effect.gen(function* () {
+    const readyForExecution = (snapshot: ServerProvider) => snapshot.installed && snapshot.status === "ready";
+    const selectionFor = (instance: ProviderInstance, purpose: "execution" | "history") => Effect.gen(function* () {
       const firstCheck = firstChecks.get(instance.instanceId);
       if (firstCheck) yield* Fiber.join(firstCheck);
       const global = settings ? settings().defaultModelSelection : defaultModelSelection;
       const configured = global?.instanceId === instance.instanceId ? global : settings?.().providerModelPreferences?.[instance.instanceId]?.defaultModelSelection;
-      const { models } = yield* instance.snapshot.getSnapshot;
+      const snapshot = yield* instance.snapshot.getSnapshot;
+      if (purpose === "execution" && !readyForExecution(snapshot)) return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
+      const { models } = snapshot;
       const model = models.find(m => m.slug === configured?.model)
         ?? models.find(m => m.isDefault) ?? models[0];
       if (!model) return yield* Effect.fail(new Error("实例没有可用模型：" + instance.instanceId));
@@ -70,6 +73,11 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
     });
 
     return {
+      async login(input:ProviderLogin) {
+        const instance=findEnabled(input.instanceId);
+        if(!instance?.login) throw new RuntimeError("Runtime:ModelUnavailable");
+        return instance.login(input);
+      },
       async composer(instanceId: string) {
         const instance = findEnabled(instanceId);
         if (!instance) throw new RuntimeError("Runtime:ModelUnavailable");
@@ -99,7 +107,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
           if (!instance) throw unavailable();
           const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
           const model = snapshot.models.find(model => model.slug === requested.model);
-          if (!model || !snapshot.installed || snapshot.status !== "ready") throw unavailable();
+          if (!model || !readyForExecution(snapshot)) throw unavailable();
           const seen = new Set<string>();
           for (const { id, value } of requested.options ?? []) {
             const descriptor = model.capabilities?.optionDescriptors?.find(option => option.id === id);
@@ -115,7 +123,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
           instance = configured ?? preferredDefaultDrivers.map(kind => instances.find(i => i.enabled && i.driverKind === kind)).find(i => i !== undefined)
             ?? instances.find(i => i.enabled);
           if (!instance) throw unavailable();
-          selection = await Effect.runPromise(selectionFor(instance).pipe(Effect.timeout(instanceProbeTimeoutMs()), Effect.mapError(unavailable)));
+          selection = await Effect.runPromise(selectionFor(instance, "execution").pipe(Effect.timeout(instanceProbeTimeoutMs()), Effect.mapError(unavailable)));
         }
         const { supportedRuntimeModes, supportedInteractionModes } = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         if (!(supportedInteractionModes ?? ["default"]).includes(interactionMode ?? "default")) throw new RuntimeError("Runtime:PolicyNotAllowed");
@@ -127,7 +135,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
         if (!instance) return null;
         const historyPolicy = { cwd: cwd ?? defaultCwd, runtimeMode: THREAD_RUNTIME_MODE, interactionMode: "default" } as const;
         const read = Effect.scoped(Effect.gen(function* () {
-          const selection = yield* selectionFor(instance).pipe(Effect.timeout(instanceProbeTimeoutMs()));
+          const selection = yield* selectionFor(instance, "history").pipe(Effect.timeout(instanceProbeTimeoutMs()));
           return yield* instance.adapter.openSession({ selection, policy: historyPolicy }).pipe(
             Effect.flatMap(session => session.readThreadSnapshot({ threadId, providerThreadId: binding.providerThreadId })),
             Effect.timeout("15 seconds"),
@@ -174,6 +182,7 @@ function liveRegistry(options: Options) {
     }));
     yield* current;
     return {
+      login: async (input:ProviderLogin) => (await Effect.runPromise(current)).login(input),
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
@@ -189,7 +198,9 @@ function liveRegistry(options: Options) {
   });
 }
 
-export class ProviderRegistry extends Context.Service<ProviderRegistry, Effect.Success<ReturnType<typeof liveRegistry>>>()("ProviderRegistry") {}
+type Registry = Effect.Success<ReturnType<typeof liveRegistry>>;
+type RegistryService = Omit<Registry,"login"> & Partial<Pick<Registry,"login">>;
+export class ProviderRegistry extends Context.Service<ProviderRegistry, RegistryService>()("ProviderRegistry") {}
 
 export function makeProviderRegistryLayer(options: Options) {
   return Layer.effect(ProviderRegistry, liveRegistry(options));

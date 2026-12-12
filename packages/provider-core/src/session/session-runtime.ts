@@ -18,6 +18,8 @@ export interface ProviderSessionEventSubscription {
 }
 
 export interface ProviderSessionRuntime {
+  /** Wire events lack turn identity: resume on a fresh connection for each attempt. */
+  readonly singleAttempt?: boolean;
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;

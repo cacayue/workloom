@@ -69,6 +69,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         const result = await instance.executeCommand(body.cwd, body.name, context.signal);
         return { ...body, result, completedAt: new Date().toISOString() };
       })),
+      auth: providers.auth.handler(({input:{body}})=>runtimeResponse(async () => {
+        if (!registry.login) throw new RuntimeError("Runtime:ModelUnavailable");
+        return registry.login(body);
+      })),
       list: providers.list.handler(({ context }) => providerResponse(registry.listSnapshots, drivers.listDrivers(), context.signal)),
       refresh: providers.refresh.handler(({ context }) => providerResponse(registry.refreshAll, drivers.listDrivers(), context.signal)),
       refreshInstance: providers.refreshInstance.handler(({ input: { body }, context }) =>

@@ -15,7 +15,19 @@ export default defineConfig({
   server: {
     proxy: {
       "/healthz": serverTarget,
-      "/api": serverTarget,
+      "/api": {
+        target: serverTarget,
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on("proxyRes", (upstream, _request, downstream) => {
+            if (!upstream.headers["content-type"]?.startsWith("text/event-stream")) return;
+            // pipe() forwards EOF, but an aborted Host stream has no EOF to wake EventSource.
+            upstream.once("close", () => {
+              if (!upstream.complete) downstream.destroy();
+            });
+          });
+        },
+      },
     },
   },
 });
