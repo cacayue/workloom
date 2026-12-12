@@ -15,9 +15,11 @@ const keys = { accept: "Y", acceptForSession: "A", decline: "N", cancel: undefin
 type Draft = { selected: string[]; text: string; custom: boolean };
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
-export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void }) {
+export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void; disabled?: boolean }) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
+  const attemptId = request.attemptId;
+  const blocked = disabled || busy || !attemptId;
   const [error, setError] = useState<ThreadFailure>();
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const questions = request.kind === "user_input" ? request.questions : [];
@@ -36,11 +38,11 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     return [q.id, q.multiSelect ? values.filter(value => value.trim()) : values[0] ?? ""];
   })) as Record<string, string | string[]>;
   async function submit(body: RuntimeRequestAnswer) {
-    if (busy || !request.attemptId) return;
+    if (blocked) return;
     setBusy(true);
     setError(undefined);
     try {
-      await threads.respondRequest(threadId, request.id, { ...body, attemptId: request.attemptId });
+      await threads.respondRequest(threadId, request.id, { ...body, attemptId });
       refresh(true);
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
@@ -48,20 +50,20 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     }
   }
   function handleShortcut(event: KeyboardEvent<HTMLButtonElement>) {
-    if (busy || !shortcutQuestion || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+    if (blocked || !shortcutQuestion || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
       !/^[1-9]$/.test(event.key)) return;
     const option = shortcutQuestion.options?.[Number(event.key) - 1];
     if (option) { event.preventDefault(); choose(shortcutQuestion, option.id); }
   }
   function handleApprovalShortcut(event: KeyboardEvent<HTMLButtonElement>) {
-      if (request.kind !== "approval" || busy || !request.attemptId || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing ||
+      if (request.kind !== "approval" || blocked || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]"))) return;
       const decision = request.allowedDecisions.find(item => keys[item] === event.key.toUpperCase());
       if (decision) { event.preventDefault(); void submit({ kind: "approval", decision }); }
     }
   return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className="p-3 text-sm">
-    <fieldset disabled={busy || !request.attemptId} className="min-w-0 space-y-2">
+    <fieldset disabled={blocked} className="min-w-0 space-y-2">
       <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
       <p>{t("pendingRequestHint")}</p>
       {request.kind === "approval" ? <>

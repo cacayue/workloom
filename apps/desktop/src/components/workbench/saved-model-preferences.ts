@@ -82,6 +82,12 @@ export function savedModelPreferences(
         },
       });
     },
+    hideModels(id, slugs) {
+      const current = pref(id);
+      update({ providerModelPreferences: { ...prefs,
+        [id]: { ...current, hiddenModels: [...new Set([...current.hiddenModels, ...slugs])] },
+      } });
+    },
     mode(key, v) {
       const id = key.slice(0, key.lastIndexOf(":"));
       update({

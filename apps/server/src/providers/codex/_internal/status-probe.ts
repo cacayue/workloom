@@ -1,3 +1,5 @@
+import type { ServerProviderUsageLimits } from "@workloom/contracts";
+import { readLimits } from "./usage-limits.ts";
 import type { AcquireClient } from "./client-lease.ts";
 import { resolveProbeBudgetMs, runLayeredProbe, type ProbeStageError } from "@workloom/provider-core";
 import {
@@ -39,6 +41,7 @@ export interface CodexStatusProbeInput {
 }
 
 export interface CodexStatusProbeResult {
+    readonly usageLimits?: ServerProviderUsageLimits;
     readonly diagnostic?: ProbeStageError;
     readonly installed: boolean;
     readonly version: string | null;
@@ -251,10 +254,17 @@ export function makeDefaultCodexStatusProbe(
                 const home = initialize.codexHome || resolveRuntimePaths(settings, env).homePath;
                 return { ...base, status: "error", models: [], message: `Codex is not authenticated. Run 'codex login' with CODEX_HOME set to "${home}".` } satisfies CodexStatusProbeResult;
             }
-            return yield* stage("model/list", readCodexModels(client), true).pipe(Effect.match({
+            const status = yield* stage("model/list", readCodexModels(client), true).pipe(Effect.match({
                 onSuccess: (models): CodexStatusProbeResult => ({ ...base, status: "ready", models }),
                 onFailure: (error): CodexStatusProbeResult => ({ ...base, status: "warning", models: [], diagnostic: error, message: error.message }),
             }));
+            if (auth.status !== "authenticated") return status;
+            const usageLimits = yield* stage("limits", readLimits(client), true).pipe(
+                Effect.catch(error => Effect.succeed({
+                    checkedAt: new Date().toISOString(), windows: [], unavailable: { reason: "probeFailed" as const, message: error.message },
+                })),
+            );
+            return { ...status, usageLimits };
         })).pipe(Effect.catch((error): Effect.Effect<CodexStatusProbeResult, ProbeStageError> => {
             if (initialized) return Effect.succeed({ installed: true, version: initialized.version, auth: { status: "unknown" }, status: "error", diagnostic: error, message: error.message } satisfies CodexStatusProbeResult);
             const launch = buildCodexClientOptions(settings, env, host.paths.cwd);

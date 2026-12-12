@@ -1,0 +1,56 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { providersContract, type ModelSelection } from "@workloom/contracts";
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { provider } from "@/stories/workbench/story-data";
+import { ModelPicker } from "./composer";
+
+const catalog = providersContract.list["~orpc"].outputSchema!;
+const model = provider.models[0]!;
+const descriptors = model.capabilities?.optionDescriptors ?? [];
+const providers = catalog.parse({ providers: [
+  { ...provider, supportsSteer: true, models: [{ ...model, capabilities: { optionDescriptors: [...descriptors,
+    { type: "select", id: "serviceTier", label: "Service tier", options: [
+      { id: "default", label: "Standard", isDefault: true }, { id: "priority", label: "Priority" },
+    ] },
+  ] } }, { ...model, name: "GPT-5.4 Mini", slug: "gpt-5.4-mini", isDefault: false }] },
+  { ...provider, driver: "pi", instanceId: "pi", displayName: "Pi", supportsSteer: false,
+    models: [{ ...model, capabilities: { optionDescriptors: [{ type: "boolean", id: "fast", label: "Fast", currentValue: false }] } }] },
+] }).providers;
+
+type Scene = "error" | "multi" | "unsupported" | "steer" | "alert" | "empty" | "loading" | "long";
+function Page({ scene }: { scene: Scene }) {
+  const { t } = useTranslation("workbench");
+  const anchor = useRef<HTMLDivElement>(null);
+  const memory = useRef(new Map<string, ModelSelection>());
+  const [failed, setFailed] = useState(scene === "error");
+  const [open, setOpen] = useState(true);
+  const [preference, changePreference] = useState<"steer" | "queue">("steer");
+  const [selection, setSelection] = useState<ModelSelection>({ instanceId: scene === "steer" ? "pi" : "codex", model: model.slug,
+    options: scene === "steer" ? [{ id: "fast", value: true }] :
+      [{ id: "reasoningEffort", value: scene === "unsupported" ? "xhigh" : "high" }, { id: "serviceTier", value: "default" }] });
+  const list = catalog.parse({ providers: scene === "empty" || scene === "loading" ? [] : scene === "long" ?
+    [{ ...providers[0], displayName: "Studio ".repeat(8), models: [{ ...providers[0]!.models[0], name: "Research ".repeat(10) }] }] : providers }).providers;
+  const key = (value: ModelSelection) => value.instanceId + ":" + value.model;
+  return <div className="flex min-h-screen items-end justify-center bg-canvas p-3">
+    <div ref={anchor} className="w-full max-w-[760px]">
+      {scene === "alert" && <p role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">{t("pickerAlert")}</p>}
+      <div className="flex justify-end rounded-composer border border-hairline bg-surface p-2 shadow-composer">
+        <ModelPicker open={open} setOpen={setOpen} anchor={anchor} providers={list} selection={selection}
+          onChange={value => { memory.current.set(key(selection), selection); setSelection(value); }}
+          disabled={false} loading={scene === "loading"}
+          capabilities={{ ...(failed && { retry: () => setFailed(false) }), preference, changePreference, restore: value => memory.current.get(key(value)) ?? value }} />
+      </div>
+    </div>
+  </div>;
+}
+export default { title: "Workbench/Model Picker", component: Page, parameters: { layout: "fullscreen" } } satisfies Meta<typeof Page>;
+type Story = StoryObj<typeof Page>;
+export const MultiDriver: Story = { args: { scene: "multi" } };
+export const UnsupportedOptions: Story = { args: { scene: "unsupported" } };
+export const NoSteer: Story = { args: { scene: "steer" } };
+export const AlertAvoidance: Story = { args: { scene: "alert" } };
+export const Empty: Story = { args: { scene: "empty" } };
+export const Loading: Story = { args: { scene: "loading" } };
+export const LongText: Story = { args: { scene: "long" } };
+export const ErrorRetry: Story = { args: { scene: "error" } };

@@ -45,7 +45,7 @@ function ComposerChipNodeView({ node }: NodeViewProps) {
         className="inline-flex max-w-[240px] items-center gap-1 rounded border border-hairline bg-subtle px-1.5 py-px font-mono-code text-[12px]/5 text-primary select-none"
       >
         <Icon className="size-3 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="truncate">{kind === "skill" ? `/${label}` : label}</span>
+        <span className="truncate">{kind === "skill" ? `$${label}` : label}</span>
         {meta && <span className="shrink-0 text-[10px] text-muted">{meta}</span>}
       </m.span>
     </NodeViewWrapper>
@@ -101,6 +101,7 @@ const ComposerChipExtension = Node.create({
       label: { default: "" },
       value: { default: "" },
       meta: { default: null },
+      skillPath: { default: null },
       status: { default: "active" },
     };
   },
@@ -120,7 +121,7 @@ const ComposerChipExtension = Node.create({
       return formatFileMentionToken(value);
     }
     if (node.attrs.kind === "skill" && value) {
-      return `/${value}`;
+      return `$${value}`;
     }
     if (node.attrs.kind === "thread" && value) {
       return threadMarkdown({ threadId: value, title: label || value });

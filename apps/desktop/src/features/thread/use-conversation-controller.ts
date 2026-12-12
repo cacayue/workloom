@@ -7,7 +7,7 @@ import { getView } from "./thread-store";
 import { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type QueueAction, normalizeModelSelection, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
@@ -19,7 +19,7 @@ import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
-import { readyModels, selectDefaultModel, usableSlot } from "./composer-options";
+import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
 import { isSendRejected, isThreadNotFound, toThreadFailure, type ThreadFailure } from "./thread-failure";
 import { useOutlineGutter } from "./progressive-outline-rail";
 
@@ -37,6 +37,7 @@ export function useConversationController({ model, actions }: {
     projectList: UseQueryResult<readonly Project[]>;
     providers: readonly ServerProvider[];
     providersLoading: boolean;
+    retryProviders?: () => void;
   };
   actions: {
     onThreadChange: (thread: ThreadSummary) => void;
@@ -52,7 +53,7 @@ export function useConversationController({ model, actions }: {
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
-  const { snapshot, error, refresh, live, notices } = useThreadStream(id, active);
+  const { snapshot, error, refresh, live, notices, requestsReady } = useThreadStream(id, active);
   const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
@@ -78,8 +79,10 @@ export function useConversationController({ model, actions }: {
   const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt)
     ? initialThread : snapshot?.thread;
   const binding = localDraft?.binding ?? thread;
-  const requests = live?.pendingRequests ?? (snapshot?.thread.id === id ? snapshot?.pendingRequests ?? [] : []);
   const activeRun = thread?.activeRun;
+  // HTTP requests block sending until the first live snapshot; explicit null retires them.
+  const requests = live === undefined ? snapshot?.pendingRequests ?? []
+    : live && live.runId === activeRun?.runId ? live.pendingRequests : [];
   const runState = activeRun ? activeRun.status : draft.acceptedRun ? "queued" : undefined;
   const runId = activeRun?.runId;
   const lastRun = snapshot?.runs.at(-1);
@@ -117,7 +120,8 @@ export function useConversationController({ model, actions }: {
   const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && draft.runtimeMode) || (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode : undefined) || rememberedMode;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
-  const selection = rawSelection && normalizeModelSelection(rawSelection, currentModel);
+  const selection = rawSelection && resolveOptions(rawSelection, currentModel);
+  const staleOptions = !!currentModel && unsupportedOptions(selection, currentModel).length > 0;
   const sending = localDraft ? localDraft.phase === "promoting" : pending === "send";
   function isStopping(run: Run) {
     return run.status === "running" &&
@@ -168,7 +172,7 @@ export function useConversationController({ model, actions }: {
   const stopping = !!runId && (runId === stoppingRun || runId === requestedStop || !!running && isStopping(running));
   const awaitingDefaults = localDraft && !localDraft.pending && (!settings || (project?.repositoryIdentity && !localDraft.environmentInitialized && !localDraft.isolateInWorktree && !localDraft.binding.worktreeId && (settings.projectOverrides[project.id]?.defaultThreadEnvMode ?? settings.defaultThreadEnvMode) === "worktree"));
   const sendBlocked = !!(awaitingDefaults || sending || pending || settling || staleEdit || requests.length || (!localDraft && (!snapshot || error)) ||
-      (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel)));
+      (!localDraft?.pending && !draft.pendingCommand && (slotInvalid || slotUnknown || !modeAllowed || !currentModel || staleOptions)));
   const action = (invert: boolean, text = prompt): ComposerPrimaryActionProps => {
     if (draft.pendingCommand && !edit && !sendBlocked && !stopping) {
       const delivery = draft.pendingCommand.deliveryMode;
@@ -355,7 +359,7 @@ export function useConversationController({ model, actions }: {
   }
   const pendingMessage = draft.pendingMessage;
   const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
-  const composerHint = localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
+  const composerHint = staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
   const motionSuppressed = usePanelNavigationSuppression(navigationKey);
   const promptHistory = useMemo(() => extractSessionPromptHistory(snapshot), [snapshot]);
@@ -367,7 +371,7 @@ export function useConversationController({ model, actions }: {
   } : undefined;
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
-    transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, refresh, lastContextRun },
+    transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
     composer: { chipDoc, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };

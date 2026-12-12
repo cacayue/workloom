@@ -19,7 +19,8 @@ import type {
   SettingsSectionId,
 } from "@/components/workbench/settings-types";
 import { healthQueryOptions } from "@/features/host/api";
-import { providersQueryOptions } from "@/features/providers/api/queries";
+import type { InstanceControls } from "./provider-instance-controls";
+import { providersQueryOptions, useRefreshProviders } from "@/features/providers/api/queries";
 import { projectCommands, projectsQuery } from "@/features/thread/api";
 import { useWorkspaceBranches } from "@/features/thread/use-workspace-branches";
 import { useUiStore } from "@/stores/ui-store";
@@ -109,7 +110,10 @@ function OpenSettings({
     setSelectedId(next);
   }
   const client = useQueryClient();
-  const providers = useQuery(providersQueryOptions()).data?.providers ?? [];
+  const catalog = useQuery(providersQueryOptions());
+  const providers = catalog.data?.providers ?? [];
+  const drivers = catalog.data?.drivers ?? [];
+  const refresh = useRefreshProviders();
   const health = useQuery(healthQueryOptions());
   const action = useMutation({
     mutationFn: (f: () => Promise<unknown>) => f(),
@@ -131,13 +135,8 @@ function OpenSettings({
       await client.invalidateQueries({ queryKey: projectsQuery().queryKey });
     });
   const s = data.settings;
-  const ids = [
-    ...new Set([
-      ...providers.map((p) => p.instanceId),
-      ...Object.keys(s.providerInstances),
-      ...(providers.some((p) => p.driver === "pi") ? [] : ["pi"]),
-    ]),
-  ];
+  const configured = Object.keys(s.providerInstances);
+  const ids = configured.length ? configured : providers.map(p => p.instanceId);
   const instances = ids.map((instanceId) => {
     const p = providers.find((item) => item.instanceId === instanceId);
     const entry = s.providerInstances[instanceId];
@@ -147,36 +146,44 @@ function OpenSettings({
       driver: entry?.driver ?? p?.driver ?? instanceId,
       displayName: entry?.displayName ?? p?.displayName ?? instanceId,
       ...(p && { auth: p.auth, version: p.version }),
+      ...(p?.message && { providerMessage: p.message }),
       status: p?.status ?? ("pending" as const),
       enabled: entry?.enabled ?? p?.enabled ?? false,
       ...(p?.supportedRuntimeModes && { supportedRuntimeModes: p.supportedRuntimeModes }),
-      reserved: instanceId === "pi" && !p,
+      reserved: !entry,
       binaryPath: config?.binaryPath ?? "",
       homePath: config?.homePath ?? "",
       launchArgs: config?.launchArgs ?? "",
       customModels: config?.customModels ?? [],
     };
   });
-  function instance(
-    id: string,
-    fields: NonNullable<SettingsSnapshot["settings"]["providerInstances"][string]["config"]>,
-    enabled?: boolean,
-  ) {
-    // Only the edited config fields go back; private fields stay on the Host.
-    const envelopes = Object.fromEntries(Object.entries(s.providerInstances).map(([key, { config: _config, ...entry }]) => [key, entry]));
-    const old = envelopes[id];
-    update({
-      providerInstances: {
-        ...envelopes,
-        [id]: {
-          ...old,
-          driver: instances.find((i) => i.instanceId === id)!.driver,
-          ...(enabled !== undefined && { enabled }),
-          ...(Object.keys(fields).length && { config: fields }),
-        },
-      },
-    });
+  // PATCH replaces the instance map. Materialize implicit defaults, but leave private config on the Host.
+  const envelopes = Object.fromEntries(instances.map(({ instanceId, driver, enabled }) => {
+    const { config: _config, ...entry } = s.providerInstances[instanceId] ?? { driver, enabled };
+    return [instanceId, entry];
+  }));
+  function instance(id: string, patch: Partial<SettingsSnapshot["settings"]["providerInstances"][string]>) {
+    update({ providerInstances: { ...envelopes, [id]: { ...envelopes[id]!, ...patch } } });
   }
+  const controls: InstanceControls = {
+    drivers,
+    add(driver, displayName) {
+      const info = drivers.find(item => item.driverKind === driver);
+      if (!info || (!info.supportsMultipleInstances && instances.some(item => item.driver === driver))) return;
+      const id = "provider-" + crypto.randomUUID();
+      update({ providerInstances: { ...envelopes, [id]: { driver, displayName, enabled: true } } });
+    },
+    rename: (id, displayName) => instance(id, { displayName }),
+    remove(id) {
+      const { [id]: _removed, ...remaining } = envelopes;
+      update({ providerInstances: remaining });
+    },
+    refresh: id => refresh.mutate(id),
+    feedback: Object.fromEntries(instances
+      .filter(i => !refresh.isIdle && i.enabled && (!refresh.variables || refresh.variables === i.instanceId))
+      .map(i => [i.instanceId, refresh.isPending ? "pending" : refresh.isError ? "failed" : "success"])),
+    ...(refresh.isSuccess && { checked: new Date(refresh.submittedAt).toLocaleTimeString() }),
+  };
   const saved = savedModelPreferences(s, update);
   const onChangeGeneral: SettingsPageCallbacks["onChangeGeneral"] = (
     key,
@@ -201,10 +208,10 @@ function OpenSettings({
     scratch: "storageScratchDesc",
     worktrees: "storageWorktreesDesc",
   } as const;
-  const message = error ?? action.error ?? branches.remove.error;
+  const message = error ?? action.error ?? branches.remove.error ?? (section === "providers" ? refresh.error ?? catalog.error : null);
   return (
     <SettingsModal
-      pending={busy || action.isPending || branches.remove.isPending}
+      pending={busy || refresh.isPending || action.isPending || branches.remove.isPending}
       feedback={message?.message}
       open
       onOpenChange={ui.setSettingsOpen}
@@ -224,6 +231,7 @@ function OpenSettings({
         pending: action.isPending,
       }}
       providers={{
+        controls,
         instances,
         availableModels: providers.flatMap((p) =>
           p.models
@@ -313,23 +321,23 @@ function OpenSettings({
         onChangeDefaultRuntimeMode: (v) => update({ defaultRuntimeMode: v }),
         onResetDefaultRuntimeMode: () =>
           update({ defaultRuntimeMode: defaults.defaultRuntimeMode }),
-        onToggleProviderEnabled: (id, v) => instance(id, {}, v),
-        onCommitProviderField: (id, k, v) => instance(id, { [k]: v }),
+        onToggleProviderEnabled: (id, v) => instance(id, { enabled: v }),
+        onCommitProviderField: (id, k, v) => instance(id, { config: { [k]: v } }),
         onAddCustomModel: (id, v) =>
-          instance(id, {
+          instance(id, { config: {
             customModels: [
               ...instances.find((i) => i.instanceId === id)!.customModels,
               v,
             ],
-          }),
+          } }),
         onRemoveCustomModel: (id, v) =>
-          instance(id, {
+          instance(id, { config: {
             customModels: instances
               .find((i) => i.instanceId === id)!
               .customModels.filter(
                 (m) => (typeof m === "string" ? m : m.slug) !== v,
               ),
-          }),
+          } }),
         onChangeWorkspacePolicy: (k, v) => update({ [k]: v }),
         onResetWorkspaceField: (k) => update({ [k]: defaults[k] }),
         onSelectProject: select,

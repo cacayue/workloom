@@ -1,3 +1,4 @@
+import type { ServerProviderUsageLimits } from "@workloom/contracts";
 import { isCodexAppServerError } from "./errors.ts";
 import type {
   ProviderInstanceId,
@@ -49,6 +50,7 @@ function turnItems(input: Pick<ProviderTurnInput, "prompt" | "attachments">) {
 }
 
 export interface CreateCodexAdapterOptions {
+  readonly applyUsageLimits?: ((limits: ServerProviderUsageLimits) => Effect.Effect<void>) | undefined;
   readonly instanceId: ProviderInstanceId;
   readonly driverKind?: ProviderDriverKind;
   readonly settings: CodexSettings;
@@ -81,6 +83,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
 };
 
 const makeSessionRuntime = (options: {
+  readonly applyUsageLimits?: ((limits: ServerProviderUsageLimits) => Effect.Effect<void>) | undefined;
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
   readonly providerSessionId: ProviderSessionId;
@@ -98,6 +101,7 @@ const makeSessionRuntime = (options: {
       events: sessionEvents,
     });
     const handleNotification = makeNotificationHandler({
+        applyUsageLimits: options.applyUsageLimits,
       providerSessionId: options.providerSessionId,
       turnRegistry,
       runtimeRequests,
@@ -286,6 +290,7 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
         ?? openClient(options.settings, options.env, openInput.policy.cwd, options)).pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
       return yield* makeSessionRuntime({
+        applyUsageLimits: options.applyUsageLimits,
         instanceId: options.instanceId,
         driverKind,
         providerSessionId,

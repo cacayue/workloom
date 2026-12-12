@@ -24,7 +24,7 @@ export type ComposerFileSearchState =
   | { readonly status: "error"; readonly message: string };
 
 export interface ComposerSlashCommand {
-  readonly id: "clear" | "model" | "compact";
+  readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly routing: "local" | "provider";
@@ -40,7 +40,6 @@ export interface ComposerSkillCandidate {
 export const defaultSlashCommands = (t: TFunction<"workbench">): readonly ComposerSlashCommand[] => [
   { id: "clear", name: "/clear", description: t("clearDescription"), routing: "local" },
   { id: "model", name: "/model", description: t("modelDescription"), routing: "local" },
-  { id: "compact", name: "/compact", description: t("compactDescription"), routing: "provider" },
 ];
 
 /**

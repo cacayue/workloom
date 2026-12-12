@@ -1,3 +1,4 @@
+import { type ContinuationMeta, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
@@ -58,10 +59,10 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   }
   const multiple = new Set(snapshot.runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
   const branches = new Map<string, number>();
-  const sources = new Map<string, string>();
+  const sources = new Map<string, ContinuationMeta>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
-    if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation.sourceRunId);
+    if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
   }
   let previousSelection: ModelSelection | undefined;
   const turns = snapshot.runs.map((run, index) => {
@@ -70,7 +71,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
-      steers: steers.get(run.id), branchCount: branches.get(run.id) ?? 0, sourceRunId: sources.get(run.inputId) };
+      steers: steers.get(run.id), branchCount: branches.get(run.id) ?? 0, continuation: sources.get(run.inputId) };
     previousSelection = run.firstContext?.selection ?? previousSelection;
     return value;
   });
@@ -113,7 +114,8 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   onOpenDiff: ConversationProps["onOpenDiff"]; onRetry: ConversationProps["onRetry"]; onFork: ConversationProps["onFork"]; hit: FindHit | undefined;
 }) {
   const { t, i18n } = useTranslation("workbench");
-  const { run, threadId, offset, index, previousSelection, sourceRunId, multiple, attemptGroup } = turn;
+  const { run, threadId, offset, index, previousSelection, continuation, multiple, attemptGroup } = turn;
+  const sourceRunId = continuation?.sourceRunId;
   const [expanded, setExpanded] = useState(false);
   const details = useQuery({ queryKey: ["turn-process", threadId, run.id],
     enabled: !!turn.deferred && (expanded || !!hit),
@@ -130,6 +132,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
   const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
   const input = turn.input?.sourceKind === "user" ? turn.input : undefined;
+  const receipt = run.status === "succeeded" ? skillReceiptSchema.safeParse(run.result).data : undefined;
   const sentText = input?.prompt ?? pendingMessage?.text;
   const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
@@ -190,7 +193,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     <SelectionDivider providers={providers} before={previousSelection} after={run.firstContext?.selection} />
     {sourceRunId !== undefined && <Collapsible.Root>
       <Collapsible.Trigger className="group flex min-h-6 items-center gap-1 rounded-sm text-left text-xs text-secondary hover:text-primary">
-        {t("hostRestartAutoResumed")}
+        {t(continuation?.kind === "manual_resume" ? "manuallyResumed" : "hostRestartAutoResumed")}
         <ChevronRight className="size-3 shrink-0 motion-chevron group-data-[panel-open]:rotate-90" aria-hidden="true" />
       </Collapsible.Trigger>
       <CollapsiblePanel className="mt-1 space-y-1 border-l border-hairline pl-3 text-xs text-secondary">
@@ -200,6 +203,9 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
     {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
+      ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
+    </p>)}
     {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
     {content}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}

@@ -11,7 +11,8 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
-import { Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
+import { UsageDialog } from "@/features/usage/usage-dialog";
+import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
 import { Conversation } from "@/features/thread/Threads";
 import { discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
@@ -47,7 +48,8 @@ function useProviderSignal() {
   return { tone: "muted", label: t("providerLoading") } as const;
 }
 
-function IconRail({ running, openDiagnostics, returnToConversation }: {
+function IconRail({ openUsage, running, openDiagnostics, returnToConversation }: {
+  openUsage: () => void;
   running: boolean;
   openDiagnostics: () => void;
   returnToConversation: () => void;
@@ -91,6 +93,11 @@ function IconRail({ running, openDiagnostics, returnToConversation }: {
           <Button size="icon" aria-label={t("diagnostics")} className="relative" onClick={openDiagnostics}>
             <Activity aria-hidden="true" />
             <span className="absolute top-1 right-1 flex"><StatusDot tone={diagnostics.tone} /></span>
+          </Button>
+        </Tooltip>
+        <Tooltip content={t("usageTitle")}>
+          <Button size="icon" aria-label={t("usageTitle")} aria-haspopup="dialog" onClick={openUsage}>
+            <ChartColumn aria-hidden="true" />
           </Button>
         </Tooltip>
         <Tooltip content={themeLabel}>
@@ -149,6 +156,7 @@ export function WorkbenchShell() {
   const drafts = useDraftStore(state => state.drafts);
   const latestTabs = useRef(tabs);
   useEffect(() => { latestTabs.current = tabs; }, [tabs]);
+  const [usageOpen, setUsageOpen] = useState(false);
   const providerList = useQuery(providersQueryOptions());
   const [viewport] = useState(() => window.matchMedia("(width < 768px)"));
   const [overlayViewport] = useState(() => window.matchMedia("(width < 1024px)"));
@@ -317,7 +325,7 @@ export function WorkbenchShell() {
   return (<MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey, openThread: id => selectFromSidebar(`thread:${id}`) }}>
     <div className="group/workbench relative flex h-dvh w-full overflow-hidden bg-canvas text-primary">
       <a inert={drawerOpen || surfaceModal} href="#message-input" className="absolute left-2 top-2 z-50 hidden rounded-md bg-surface px-3 py-2 group-has-[#message-input]/workbench:block not-focus:sr-only">{t("skip")}</a>
-      <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
+      <div className="flex" inert={drawerOpen || surfaceModal}><IconRail openUsage={() => setUsageOpen(true)} openDiagnostics={openDiagnostics} running={running} returnToConversation={returnToConversation} /></div>
       {drawerOpen && (
         <div
           aria-hidden="true"
@@ -359,7 +367,8 @@ export function WorkbenchShell() {
               model={{ lifecycleTarget, threadId: activeThreadId, draftId: activeParsed?.kind === "draft" ? activeParsed.value : undefined,
                 threadRows: index.rows, initialThread: activeThreadId ? index.byId.get(activeThreadId) : undefined, active: true,
                 settling: !!activeThreadId && index.settlingIds.has(activeThreadId), projectList: index.projectList,
-                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending }}
+                providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
+                ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
               actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
                 onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
@@ -368,6 +377,7 @@ export function WorkbenchShell() {
           <ThreadInspectorSurface binding={binding} Handle={ResizeHandle} renderMarkdown={(text, basePath) => <MessageMarkdown text={text} basePath={basePath} threadId={threadKey} files={[]} />} modal={surfaceModal} restoreFocus={restoreSurfaceFocus} threadKey={threadKey} />
         </div>
       </div>
+      {usageOpen && <UsageDialog threadId={activeThreadId} providers={providerList.data?.providers ?? []} onOpenChange={setUsageOpen} />}
       <SettingsContainer render={settings => <WorkbenchSettings settings={settings} projects={index.projectList.data ?? []} rows={index.rows} />} />
     </div>
   </MarkdownLinks.Provider>);

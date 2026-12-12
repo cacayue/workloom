@@ -68,7 +68,7 @@ function projectTurnItem(state: ExecutorState, active: ActiveAttempt, event: Tur
 }
 
 function finishTurn(state: ExecutorState, active: ActiveAttempt, event: Extract<TurnScopedSessionEvent, { type: "turn.terminal" }>) {
-  const observation = { kind: "terminal" as const, turnId: event.providerTurnId,
+  const observation = { kind: "terminal" as const, ...(event.adoptedSkills && { adoptedSkills: event.adoptedSkills }), ...(event.usage && { usage: event.usage }), turnId: event.providerTurnId,
     startedAt: active.startedAt ?? event.startedAt ?? null, observedAt: event.at, endedAt: event.endedAt ?? null };
   return settleAttemptLocked(state, active, event.status === "failed"
     ? { ...observation, outcome: "failed", error: event.error }
@@ -78,6 +78,11 @@ function finishTurn(state: ExecutorState, active: ActiveAttempt, event: Extract<
 function applyTurn(state: ExecutorState, active: ActiveAttempt, event: TurnScopedSessionEvent) {
   return Semaphore.withPermit(active.lock, Effect.gen(function* () {
     if (active.status === "terminal" || (active.providerTurnId !== undefined && active.providerTurnId !== event.providerTurnId)) return;
+    if (event.type === "turn.usage") {
+      try { state.options.store.recordAttemptUsage?.({ runId: active.runId, attemptId: active.attemptId, usage: event.usage }); }
+      catch { /* non-fatal: usage telemetry must not interrupt turn execution */ }
+      return;
+    }
     projectTurnItem(state, active, event);
     state.options.liveHub?.onSessionEvent({ threadId: active.threadId, runId: active.runId, attemptId: active.attemptId, event, pendingRequests: [] });
     if (event.type === "turn.terminal") return yield* finishTurn(state, active, event);

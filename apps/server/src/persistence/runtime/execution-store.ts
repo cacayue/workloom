@@ -1,3 +1,4 @@
+import { skillReceipt } from "./skill-receipt.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
@@ -16,17 +17,19 @@ import { commandReceipts, attempts, threadInputs, runs, threadProviderBindings a
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
-  function updateRun(db: WriteTxDb, row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo) {
+  function updateRun(db: WriteTxDb, row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo, adoptedSkills?: readonly string[]) {
+    const result = status === "succeeded" ? skillReceipt(db.select({ prompt: threadInputs.prompt }).from(threadInputs)
+      .where(eq(threadInputs.id, row.inputId)).get()!.prompt, adoptedSkills) : null;
     const base = { inputId: row.inputId, id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: row.firstContextJson };
     const startedAt = row.startedAt ?? at;
     const timing = row.startedAt === null ? {} : { startedAt };
     const run: Run = status === "running" ? { ...base, status, startedAt }
-      : status === "succeeded" ? { ...base, status, startedAt, finishedAt: at, result: null }
+      : status === "succeeded" ? { ...base, status, startedAt, finishedAt: at, result }
       : status === "failed" ? { ...base, status, ...timing, finishedAt: at, error: error ?? { message: "Provider turn failed" } }
       : { ...base, status, ...timing, finishedAt: at };
     db.update(runs).set({ status, startedAt: run.startedAt ?? null, finishedAt: status === "running" ? null : at,
       ...(status !== "running" && { awaitingRequest: false }),
-      resultJson: status === "succeeded" ? "null" : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
+      resultJson: status === "succeeded" ? JSON.stringify(result) : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
       errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
@@ -125,6 +128,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(runs).set({ awaitingRequest: awaiting })
         .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
+    recordAttemptUsage: ({ runId, attemptId, usage }) => withWriteTx(db, db => {
+      db.update(attempts).set({ usageJson: usage })
+        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
+    }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];
@@ -180,7 +187,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       let error: ErrorInfo | undefined;
       if (fact.kind === "identified" || fact.kind === "terminal") {
         if (row.providerTurnId !== null && (row.providerTurnId !== fact.turnId || (fact.kind === "identified" && (row.nativeStartedAt !== null || fact.startedAt === null)))) return;
-        attempt = { ...old, native: { ...fact, startedAt: row.nativeStartedAt ?? fact.startedAt } };
+        attempt = { ...old, native: { ...fact, startedAt: row.nativeStartedAt ?? fact.startedAt }, ...(fact.usage ? { usage: fact.usage } : {}) };
         status = fact.kind === "identified" ? "running" : fact.outcome === "completed" ? "succeeded" : fact.outcome === "failed" ? "failed" : "cancelled";
         if (fact.kind === "terminal") error = fact.error;
       } else {
@@ -191,7 +198,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       }
       db.update(attempts).set(attemptToRow(attempt, row)).where(eq(attempts.id, row.id)).run();
       appendThreadEvent(db, run.threadId, { kind: "attemptUpdated", attempt }, at);
-      if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(db, run, status, at, error);
+      if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(db, run, status, at, error, fact.kind === "terminal" ? fact.adoptedSkills : undefined);
       touch(run.threadId, at);
     }),
     enqueueRestart: (source, prompt, cutoff, limit, enabled) => withWriteTx(db, db => {

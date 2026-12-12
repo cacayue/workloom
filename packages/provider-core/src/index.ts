@@ -20,3 +20,4 @@ export * from "./process/stderr-tail.ts";
 export * from "./process/rpc-request-table.ts";
 export * from "./process/warm-process-lease.ts";
 export * from "./probe/layered-probe.ts";
+export * from "./skills/scan.ts";

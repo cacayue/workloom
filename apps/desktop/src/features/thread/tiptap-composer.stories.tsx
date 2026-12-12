@@ -105,6 +105,7 @@ function ComposerHarness({
   const supported = provider.supportedRuntimeModes ?? [];
   const readOnly = slots.find(slot => slot.id === selectedSlotId)?.readonly;
   const [modelOpen, setModelOpen] = useState(false);
+  const [preference, changePreference] = useState<"steer" | "queue">("steer");
   const [selection, setSelection] = useState<ModelSelection>({ instanceId: provider.instanceId, model: provider.models[0]!.slug });
   function selectProject(id: string | null) {
     setSelectedProjectId(id);
@@ -188,7 +189,7 @@ function ComposerHarness({
           ) : undefined
         }
         footerRight={
-          <ModelPicker open={modelOpen} setOpen={setModelOpen} providers={[provider]} selection={selection}
+          <ModelPicker capabilities={{ preference, changePreference, restore: value => value }} open={modelOpen} setOpen={setModelOpen} providers={[provider]} selection={selection}
             onChange={setSelection} disabled={false} loading={false} />
         }
         primaryAction={

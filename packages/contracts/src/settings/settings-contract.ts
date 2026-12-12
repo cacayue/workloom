@@ -6,15 +6,15 @@ import { settingsShape } from "./server-settings.ts";
 const wire = settingsShape(z.string().regex(/\S/), z.string()).shape;
 const instance = wire.providerInstances.valueType.omit({ config: true });
 const pathOrArgs = z.string().max(4096).regex(/^[^\0\r\n]*$/);
-export const editableCodexConfigSchema = z.object({
+export const editableProviderConfigSchema = z.object({
   binaryPath: pathOrArgs.exactOptional(), homePath: pathOrArgs.exactOptional(), launchArgs: pathOrArgs.exactOptional(),
   customModels: z.array(z.union([z.string().regex(/\S/), z.object({
     slug: z.string().regex(/\S/), name: z.string().regex(/\S/).exactOptional(),
     capabilities: modelCapabilitiesSchema.exactOptional(),
   })])).exactOptional(),
 });
-export type EditableProviderConfig = z.infer<typeof editableCodexConfigSchema>;
-const publicInstance = instance.extend({ config: editableCodexConfigSchema.strict().exactOptional() }).strict();
+export type EditableProviderConfig = z.infer<typeof editableProviderConfigSchema>;
+const publicInstance = instance.extend({ config: editableProviderConfigSchema.strict().exactOptional() }).strict();
 const publicSettings = z.object({
   schemaVersion: wire.schemaVersion, workbench: wire.workbench,
   continueThreadsAfterRestart: wire.continueThreadsAfterRestart, worktreesDirectory: wire.worktreesDirectory,

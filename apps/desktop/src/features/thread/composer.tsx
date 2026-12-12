@@ -4,7 +4,6 @@ import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import {
   mergeModelOptionSelection,
-  normalizeModelSelection,
   type AttachmentRef,
   type ModelSelection,
   type Project,
@@ -22,10 +21,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
+import { useComposerCommands } from "./composer-command-dispatch";
+import { useComposerTarget } from "./composer-target-validation";
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl } from "./composer-control";
-import { formatOptionValue, readyModels } from "./composer-options";
+import { resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type TiptapComposerProps } from "./tiptap-composer";
@@ -41,7 +42,13 @@ function reasoningFor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
-export function ModelPicker({ anchor, open, setOpen, providers, selection, onChange, disabled, loading }: {
+export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading }: {
+  capabilities: {
+    retry?: () => void;
+    preference: "steer" | "queue";
+    changePreference: (value: "steer" | "queue") => void;
+    restore: (value: ModelSelection) => ModelSelection;
+  };
   anchor?: RefObject<HTMLDivElement | null>;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -52,7 +59,7 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
   loading: boolean;
 }) {
   const { t } = useTranslation("workbench");
-  const preference = useDraftStore(state => state.followUpBehavior);
+  const { preference, restore, changePreference } = capabilities;
   const [providerId, setProviderId] = useState("");
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -61,9 +68,16 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
   const selectedModel = selectedProvider && readyModels(selectedProvider).find(model => model.slug === selection?.model);
   const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
   const descriptor = reasoningFor(selectedModel);
-  const reasoning = descriptor?.options.find(choice => choice.id === selection?.options?.find(option => option.id === descriptor.id)?.value)
-    ?? descriptor?.options.find(choice => choice.isDefault);
-  const reasoningLabel = descriptor && reasoning && formatOptionValue(descriptor.id, reasoning.id, descriptor, t);
+  const unsupported = unsupportedOptions(selection, selectedModel);
+  const steerDisabled = selectedProvider?.supportsSteer === false;
+  const effort = selection?.options?.find(option => option.id === descriptor?.id)?.value;
+  const reasoning = descriptor?.options.find(choice => choice.id === effort)
+    ?? (effort !== undefined ? undefined : descriptor?.options.find(choice => choice.isDefault));
+  const reasoningLabel = descriptor && reasoning ? formatOptionValue(descriptor.id, reasoning.id, descriptor, t)
+    : effort !== undefined ? String(effort) + " · " + t("pickerUnsupported") : undefined;
+  function select(next: ModelSelection, model: ServerProviderModel | undefined) {
+    onChange(resolveOptions(next, model));
+  }
   const settings = useThreadSettings();
   const prefs = viewed && settings?.providerModelPreferences[viewed.instanceId];
   const favorite = (slug: string) => prefs?.favoriteModels.includes(slug) ?? false;
@@ -72,9 +86,9 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
     `${model.name} ${model.slug}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a, b) => Number(favorite(b.slug)) - Number(favorite(a.slug))) : [];
 
   function changeOption(id: string, value: string | boolean) {
-    if (selection && !disabled) onChange(normalizeModelSelection({
+    if (selection && !disabled) select({
       ...selection, options: mergeModelOptionSelection(selection.options, id, value),
-    }, selectedModel));
+    }, selectedModel);
   }
   const cycle = useEffectEvent((event: KeyboardEvent) => {
     const mac = /Mac/i.test(navigator.platform);
@@ -97,16 +111,16 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
       if (value) { setProviderId(selection?.instanceId ?? ""); setSearch(""); }
       setOpen(value);
     }}>
-      <Popover.Trigger disabled={disabled} aria-label={t("modelPicker")} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
+      <Popover.Trigger disabled={disabled} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
+        <span className="sr-only">{t("modelPicker")}</span>
         <ProviderGlyph driver={selectedProvider?.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
         <span className="truncate font-medium text-primary">
           {selectedModel && selectedProvider
             ? modelDisplay(selectedModel)
             : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}
         </span>
-        <span className="sr-only" aria-live="polite">{reasoningLabel}</span>
         {descriptor && (
-          <span data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0 text-secondary">
+          <span aria-live="polite" data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0 text-secondary">
             {reasoningLabel ?? t("optionDefault")}
           </span>
         )}
@@ -116,6 +130,9 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
         <Popover.Positioner side="top" align="end" anchor={anchor} collisionPadding={12} sideOffset={8} className="z-30">
           <Popover.Popup initialFocus={input} className={cn(popupStyle, "w-[min(480px,calc(100vw-24px))]")}>
             <Popover.Title className="sr-only">{t("modelPicker")}</Popover.Title>
+            {capabilities.retry && <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-danger">
+              {t("pickerFailed")}<Button variant="outline" onClick={capabilities.retry}>{t("usageRetry")}</Button>
+            </div>}
             {viewed ? (
               <div className="grid grid-cols-[100px_minmax(0,1fr)] divide-hairline sm:grid-cols-[100px_minmax(0,1fr)_122px]">
                 <div className="space-y-0.5 p-1.5">
@@ -128,7 +145,7 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
                         if (disabled || provider === selectedProvider) return;
                         const preferred = settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection;
                         const model = preferred && preferred.instanceId === provider.instanceId && readyModels(provider).find(item => item.slug === preferred.model);
-                        if (model && preferred) onChange(normalizeModelSelection(preferred, model));
+                        if (model && preferred) select(restore(preferred), model);
                       }}>
                       {provider === viewed && <MotionMenuHighlight layoutId="picker-provider" className="-z-10 bg-active" />}
                       <ProviderGlyph driver={provider.driver} className="size-4" /><span data-i18n-preserve className="truncate">{provider.displayName ?? provider.instanceId}</span>
@@ -145,8 +162,7 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
                         <Button key={model.slug} size="sm" aria-pressed={selected}
                           className="relative isolate w-full justify-between px-2 text-left font-normal aria-pressed:text-primary"
                           onClick={() => {
-                            if (!selected) onChange(normalizeModelSelection(restoreModelOptions({ instanceId: viewed.instanceId, model: model.slug }), model));
-                            if (!model.capabilities?.optionDescriptors?.length) setOpen(false);
+                            if (!selected) select(restore({ instanceId: viewed.instanceId, model: model.slug }), model);
                           }}>
                           {selected && <MotionMenuHighlight layoutId="picker-model" className="-z-10 bg-active" />}
                           <span data-i18n-preserve className="min-w-0 truncate">{favorite(model.slug) && "★ "}{modelDisplay(model)}</span>
@@ -158,6 +174,14 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
                   </div>
                 </div>
                 <div className="col-span-2 border-t border-hairline p-2 sm:col-span-1 sm:border-t-0 sm:border-l">
+                  {selectedProvider === viewed && unsupported.map(entry =>
+                    <Button key={entry.id} size="xs" disabled className="h-auto w-full flex-wrap justify-start break-all py-1">
+                      {entry.id === descriptor?.id ? "" : entry.id + " · "}{String(entry.value)} · {t("pickerUnsupported")}
+                    </Button>)}
+                  {selectedProvider === viewed && selectedModel && selection && unsupported.length > 0 &&
+                    <Button size="xs" disabled={disabled} onClick={() => select({
+                      ...selection, options: selection.options!.filter(entry => !unsupported.includes(entry)),
+                    }, selectedModel)}>{t("pickerClear")}</Button>}
                   {selectedProvider === viewed && selectedModel?.capabilities?.optionDescriptors?.map(option => {
                     const value = selection?.options?.find(entry => entry.id === option.id)?.value;
                     const label = option.type === "select" && option.role === "reasoning" ? t("reasoningEffort") : option.label;
@@ -184,14 +208,15 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
                   })}
                 </div>
               </div>
-            ) : <p className="px-3 py-2 text-[12px] text-secondary">{t("noChatProvider")}</p>}
+            ) : <p className="px-3 py-2 text-[12px] text-secondary">{t(loading ? "modelsLoading" : "noChatProvider")}</p>}
+            {steerDisabled && <p className="px-3 py-1 text-xs text-amber">{t("pickerSteer")}</p>}
             <div className="flex items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-[11px] text-secondary">
               <span>{t("followUpMode")}</span>
               <div className="inline-flex items-center gap-1">
                 {(["steer", "queue"] as const).map(option => (
-                  <Button key={option} size="xs" aria-pressed={preference === option}
+                  <Button key={option} size="xs" disabled={option === "steer" && steerDisabled} aria-pressed={preference === option}
                     className="h-5 px-1.5 text-[11px] aria-pressed:bg-active aria-pressed:text-primary"
-                    onClick={() => { if (preference !== option) toggleFollowUp(); }}>
+                    onClick={() => { if (preference !== option) changePreference(option); }}>
                     {t(option === "steer" ? "steer" : "queueAction")}
                   </Button>
                 ))}
@@ -204,7 +229,7 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
   );
 }
 
-export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, selection, onSelection,
+export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
@@ -219,6 +244,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   onSlot: (worktreeId: string | null) => void;
   providers: readonly ServerProvider[];
   providersLoading: boolean;
+  retryProviders?: (() => void) | undefined;
   selection: ModelSelection | undefined;
   onSelection: (selection: ModelSelection) => void;
   prompt: string;
@@ -245,7 +271,6 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
 }) {
   const { t } = useTranslation("workbench");
   const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
-  const submit = (invert: boolean, text?: string) => { if (!upload.busy || action(invert).mode === "stop") onSubmit(invert, text); };
   const composerAnchor = useRef<HTMLDivElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
@@ -253,6 +278,27 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
   const [invert, setInvert] = useState(false);
+  const preference = useDraftStore(state => state.followUpBehavior);
+  const provider = providers.find(item => item.instanceId === selection?.instanceId);
+  const git = chosen?.git ?? branchControl?.projectGit;
+  const target = useComposerTarget({
+    selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, prompt, doc: chipDoc,
+    cwd: thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "",
+    checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
+    isolated: !!branchControl?.isolateInWorktree,
+  });
+  const commands = useComposerCommands(target.target, target.key, () => {
+    onPrompt("");
+    upload.clear();
+  }, () => setModelOpen(true));
+  const blocked = upload.busy || commands.pending || target.reasons.length > 0;
+  function submit(inverted: boolean) {
+    if (action(inverted).mode === "stop") return onSubmit(inverted);
+    if (blocked || sending || inputLocked) return;
+    if (!target.command) return onSubmit(inverted);
+    onPrompt("");
+    commands.dispatch(target.command);
+  }
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => setInvert(e.ctrlKey || e.metaKey);
@@ -272,6 +318,11 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
     <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
+      {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
+      {(target.reasons.length > 0 || target.failed) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
+        {target.reasons.join(" · ") || t("targetUnavailable")}
+        {target.failed && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
+      </p>}
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
@@ -283,18 +334,19 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         placeholder={project ? t("projectPrompt") : t("generalPrompt")}
         projectName={project?.name}
         queueTray={tray}
-        disabled={sending || inputLocked}
+        disabled={sending || inputLocked || commands.pending}
         onEscape={onEscape}
         onSubmit={(text, inverted) => { if (!text || action(!!inverted).mode !== "stop") submit(!!inverted); }}
         onQueryFiles={setQuery}
         onRetryFiles={() => void files.refetch()}
         fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
           files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
-        onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
+        skills={target.skills} commands={target.commands} onSlashCommand={commands.dispatch}
         historyKey={historyKey}
         promptHistory={promptHistory} olderPrompts={olderPrompts}
-        footerRight={<ModelPicker anchor={composerAnchor} open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
-        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
+        footerRight={<ModelPicker capabilities={{ preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
+          ...(retryProviders && { retry: retryProviders }) }} anchor={composerAnchor} open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
+        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
       />
       <ComposerContextStrip
         project={project}

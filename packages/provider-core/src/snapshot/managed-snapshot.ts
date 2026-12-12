@@ -57,9 +57,6 @@ function buildUsageLimits(
             : {credentialFingerprint: current.credentialFingerprint}),
         ...(current?.resetCredits === undefined ? {} : { resetCredits: current.resetCredits }),
         ...(current?.externalUsage === undefined ? {} :  { externalUsage: current.externalUsage } ),
-        ...(!complete && current?.unavailable !== undefined ? 
-            { unavailable: current.unavailable } : {}
-        ),
     };
 }
 
@@ -102,7 +99,11 @@ export function makeManagedProviderSnapshot(initial: ServerProvider, background:
                 const next = yield* probe;
                 const result = yield* SubscriptionRef.updateAndGet(snapshotRef, current => ({
                     ...next, auth: refreshedAuth(next.auth, current.auth),
-                    ...(current.usageLimits && { usageLimits: current.usageLimits }),
+                    ...(current.usageLimits && next.auth.status === "authenticated" &&
+                        current.auth.status === "authenticated" && next.auth.type === current.auth.type &&
+                        next.auth.email === current.auth.email &&
+                        (!next.usageLimits || current.usageLimits.checkedAt > next.usageLimits.checkedAt) &&
+                        { usageLimits: current.usageLimits }),
                 }));
                 generation = ticket;
                 yield* Ref.set(pending, false);

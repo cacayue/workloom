@@ -8,7 +8,12 @@ export function useSettings() {
   const snapshot = useQuery(options);
   const change = useMutation({
     mutationFn: (body: SettingsPatch) => api.settings.update({ body }),
-    onSuccess: data => client.setQueryData(options.queryKey, data),
+    onSuccess: async (data, patch) => {
+      client.setQueryData(options.queryKey, data);
+      if (patch.providerInstances) {
+        await client.invalidateQueries({ queryKey: apiQuery.providers.list.key() });
+      }
+    },
   });
   return { snapshot, change };
 }

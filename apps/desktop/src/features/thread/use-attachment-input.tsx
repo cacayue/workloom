@@ -31,6 +31,14 @@ export function useAttachmentInput(refs: AttachmentRef[], change: (fn: (refs: At
   }
   const files = (list: readonly File[]) => { for (const file of list) start(file); };
   return {
+    clear() {
+      for (const transfer of transfers.current.values()) transfer.controller.abort();
+      transfers.current.clear();
+      setItems([]);
+      setError("");
+      change(() => []);
+      for (const ref of refs) void releaseAttachment(ref.id).catch(e => setError(String(e)));
+    },
     busy: items.some(i => i.status === "uploading"),
     picker: <input hidden type="file" multiple ref={picker} onChange={e => { files(Array.from(e.target.files ?? [])); e.target.value = ""; }} />,
     drag: {

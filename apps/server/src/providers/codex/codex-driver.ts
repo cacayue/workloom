@@ -18,6 +18,7 @@ import {
   type ProviderInstance,
 } from "@workloom/provider-core";
 import { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
+import { codexSkills, executeCodexCommand } from "./_internal/composer.ts";
 import { makeManagedCodexSnapshot } from "./_internal/managed-snapshot.ts";
 
 export { defaultCodexSettings, parseCodexSettings } from "./_internal/settings.ts";
@@ -60,6 +61,8 @@ export function createCodexDriver(
             displayName: "Codex",
             supportsMultipleInstances: true,
             hasDefaultInstance: true,
+            editableFields: ["binaryPath", "homePath", "launchArgs", "customModels"],
+            authGuidance: { cliCommand: "codex login" },
         },
         defaultConfig: defaultCodexSettings,
         parseEditableConfig: parseCodexEditableConfig,
@@ -80,15 +83,6 @@ export function createCodexDriver(
 
                 const acquireClient = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
                 const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireClient);
-                const adapter = createCodexAdapter({
-                    instanceId: input.instanceId,
-                    driverKind: CODEX_DRIVER_KIND,
-                    settings: effectiveSettings, acquireClient,
-                    env,
-                    spawner: options.spawner,
-                    ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),
-                });
-
                 const snapshot = yield* makeManagedCodexSnapshot({
                     input,
                     settings: effectiveSettings,
@@ -97,8 +91,19 @@ export function createCodexDriver(
                     continuationKey: continuationIdentity.continuationKey,
                     host,
                     probeStatus,
+                    userSkills: () => codexSkills(effectiveSettings, env, ""),
                 });
 
+
+                const adapter = createCodexAdapter({
+                    applyUsageLimits: snapshot.applyUsageLimits,
+                    instanceId: input.instanceId,
+                    driverKind: CODEX_DRIVER_KIND,
+                    settings: effectiveSettings, acquireClient,
+                    env,
+                    spawner: options.spawner,
+                    ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),
+                });
 
                 return {
                     instanceId: input.instanceId,
@@ -108,6 +113,9 @@ export function createCodexDriver(
                     ...(input.accentColor === undefined ? {} : { accentColor: input.accentColor }),
                     enabled: effectiveEnabled,
                     snapshot,
+                    workspaceSkills: (cwd: string) => codexSkills(effectiveSettings, env, cwd),
+                    executeCommand: (cwd: string, name: string, signal: AbortSignal) =>
+                        executeCodexCommand(acquireClient, cwd || host.paths.cwd, name, signal),
                     adapter,
                 } satisfies ProviderInstance
             })

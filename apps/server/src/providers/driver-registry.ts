@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { editableCodexConfigSchema, type EditableProviderConfig, type ProviderDriverKind, type ServerSettings } from "@workloom/contracts";
+import { editableProviderConfigSchema, type EditableProviderConfig, type ProviderDriverInfo, type ProviderDriverKind, type ServerSettings } from "@workloom/contracts";
 import {
   ProviderDriverError,
   type EditableConfigParseResult,
@@ -30,6 +30,17 @@ export class ProviderDriverRegistry {
     return this.#drivers.get(driverKind);
   }
 
+  listDrivers(): readonly ProviderDriverInfo[] {
+    return [...this.#drivers.values()].map(driver => ({
+      driverKind: driver.driverKind,
+      displayName: driver.metadata.displayName,
+      supportsMultipleInstances: driver.metadata.supportsMultipleInstances ?? true,
+      hasDefaultInstance: driver.metadata.hasDefaultInstance ?? true,
+      editableFields: [...(driver.metadata.editableFields ?? (driver.parseEditableConfig ? ["binaryPath", "homePath", "launchArgs", "customModels"] : []))],
+      ...(driver.metadata.authGuidance ? { authGuidance: driver.metadata.authGuidance } : {}),
+    }));
+  }
+
   supportsEditableConfig(driverKind: ProviderDriverKind): boolean {
     return this.get(driverKind)?.parseEditableConfig !== undefined;
   }
@@ -37,16 +48,22 @@ export class ProviderDriverRegistry {
   parseEditableConfig(driverKind: ProviderDriverKind, raw: unknown): EditableConfigParseResult<EditableProviderConfig> | undefined {
     const editable = this.get(driverKind)?.parseEditableConfig?.(raw);
     if (!editable?.success) return editable;
-    const result = editableCodexConfigSchema.safeParse(editable.data);
+    const result = editableProviderConfigSchema.safeParse(editable.data);
     return result.success ? { success: true, data: result.data } : { success: false };
   }
 
   validateSettings(settings: ServerSettings, previous: ServerSettings) {
+    const countsByDriver = new Map<ProviderDriverKind, number>();
     for (const [id, instance] of Object.entries(settings.providerInstances)) {
       const driver = this.get(instance.driver);
       if (!driver) {
         if (isDeepStrictEqual(instance, previous.providerInstances[id])) continue;
         throw new Error("未注册的 Provider 驱动：" + instance.driver);
+      }
+      const nextCount = (countsByDriver.get(instance.driver) ?? 0) + 1;
+      countsByDriver.set(instance.driver, nextCount);
+      if (driver.metadata.supportsMultipleInstances === false && nextCount > 1) {
+        throw new Error("该 Provider 驱动不支持多实例：" + instance.driver);
       }
       try { driver.parseConfig?.(instance.config); }
       catch { throw new Error("Provider 配置无效：" + id); }

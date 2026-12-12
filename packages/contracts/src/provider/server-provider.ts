@@ -59,6 +59,18 @@ const authFields = z.object({
     endpoint: optionalText,
 });
 
+export const workspaceSnapshotSchema = z.object({
+  cwd: z.string(),
+  checkedAt: z.string(),
+  slashCommands: slashCommandsSchema,
+  slashCommandsPending: optionalFlag,
+  skills: skillsSchema,
+  optionDescriptors: z.array(providerOptionDescriptorSchema).exactOptional(),
+  // Absent means use the provider's machine models.
+  models: modelsSchema.exactOptional(),
+  modelsPending: optionalFlag,
+});
+
 export const serverProviderSchema = z.object({
   // Only instanceId is stable enough for provider routing.
   instanceId: z.string(),
@@ -117,17 +129,7 @@ export const serverProviderSchema = z.object({
   })).exactOptional(),
   slashCommands: slashCommandsSchema,
   skills: skillsSchema,
-  workspaceSnapshots: z.array(z.object({
-    cwd: z.string(),
-    checkedAt: z.string(),
-    slashCommands: slashCommandsSchema,
-    slashCommandsPending: optionalFlag,
-    skills: skillsSchema,
-    optionDescriptors: z.array(providerOptionDescriptorSchema).exactOptional(),
-    // Absent means use the provider's machine models.
-    models: modelsSchema.exactOptional(),
-    modelsPending: optionalFlag,
-  })).exactOptional(),
+  workspaceSnapshots: z.array(workspaceSnapshotSchema).exactOptional(),
   // A changed stamp invalidates fetched workspace snapshots for this provider.
   workspaceRescannedAt: optionalText,
   usageLimits: serverProviderUsageLimitsSchema.exactOptional(),

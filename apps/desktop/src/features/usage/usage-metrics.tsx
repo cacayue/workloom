@@ -1,0 +1,179 @@
+import type { UsageAggregate, UsageSummaryResponse } from "@workloom/contracts";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+
+type Metric = "costUsd" | "totalTokens";
+const colors = ["var(--accent-sage)", "var(--accent-stale)", "var(--accent-amber)", "var(--accent-blue)", "var(--accent-signal)"];
+const color = (index: number) => colors[index % colors.length];
+const number = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
+function format(value: number, metric: Metric) {
+  if (metric === "totalTokens") return number.format(value);
+  return "US$" + (value > 0 && value < 0.01 ? value.toPrecision(2) : value.toFixed(2));
+}
+function share(value: number | null, total: number | null) {
+  return total && value !== null ? (value / total * 100).toFixed(1) + "%" : "—";
+}
+type Props = { data: UsageSummaryResponse; metric: Metric };
+
+function DailyChart({ data, metric }: Props) {
+  const { t } = useTranslation("workbench");
+  const id = useId();
+  const days = data.byDay;
+  const title = t(metric === "totalTokens" ? "usageDailyTokens" : "usageDailyCost");
+  const values = days.flatMap(d => d.byProvider.flatMap(p => p.usage[metric] ?? []));
+  const peak = Math.max(...values, 0);
+  const first = Date.parse(days[0]?.date ?? "");
+  const span = Date.parse(days.at(-1)?.date ?? "") - first;
+  const x = (date: string) => 82 + (span ? (Date.parse(date) - first) / span : 0.5) * 392;
+  const y = (value: number) => 155 - value / (peak || 1) * 132;
+  const labels: string[] = [];
+  for (const { date } of days) {
+    const last = labels.at(-1);
+    if (!last || x(date) - x(last) >= 58) labels.push(date);
+  }
+  return <figure className="min-w-0">
+    <figcaption className="font-medium">{title}</figcaption>
+    {!values.length ? <div className="grid h-32 place-items-center text-secondary">{t("usageUnknown")}</div> :
+      <svg aria-label={title} viewBox="0 0 500 186" className="w-full text-secondary">
+        {(peak ? [1, 0.75, 0.5, 0.25, 0] : [0]).map(ratio => <g key={ratio} transform={"translate(0 " + y(peak * ratio) + ")"}>
+          <line x1="82" x2="474" stroke="currentColor" strokeOpacity=".18" />
+          <text x="73" y="4" textAnchor="end" fontSize="12" fill="currentColor">{format(peak * ratio, metric)}</text>
+        </g>)}
+        {labels.map(date => {
+          return <text key={date} x={x(date)} y="179" textAnchor="middle" fontSize="12" fill="currentColor">{date.slice(5)}</text>;
+        })}
+        {data.byProvider.map((provider, index) => {
+          const segments: { x: number; y: number; date: string; value: number }[][] = [];
+          for (const day of days) {
+            const value = day.byProvider.find(p => p.instanceId === provider.instanceId)?.usage[metric];
+            if (value == null) continue;
+            const prev = segments.at(-1)?.at(-1);
+            if (!prev || Date.parse(day.date) - Date.parse(prev.date) > 86400000) segments.push([]);
+            segments.at(-1)!.push({ x: x(day.date), y: y(value), date: day.date, value });
+          }
+          const gradient = id + "-" + index;
+          return <g key={provider.instanceId} color={color(index)}>
+            <defs><linearGradient id={gradient} x2="0%" y2="100%">
+              <stop stopColor="currentColor" stopOpacity=".28" /><stop offset="100%" stopColor="currentColor" stopOpacity=".02" />
+            </linearGradient></defs>
+            {segments.map(points => {
+              const start = points[0]!;
+              const line = points.reduce((path, point, i) => {
+                const prev = points[i - 1];
+                if (!prev) return path;
+                const mid = (prev.x + point.x) / 2;
+                return path + ` C${mid} ${prev.y} ${mid} ${point.y} ${point.x} ${point.y}`;
+              }, `M${start.x} ${start.y}`);
+              return <g key={start.date}>
+                <path d={line + ` V155 H${start.x} Z`} fill={"url(#" + gradient + ")"} />
+                <path d={line} stroke="currentColor" strokeWidth="2" fill="none" />
+                {points.map(p => <circle key={p.date} cx={p.x} cy={p.y} r={points.length > 15 ? 1.5 : 3} fill="currentColor">
+                  <title>{provider.displayName} · {p.date} · {format(p.value, metric)}</title></circle>)}
+              </g>;
+            })}
+          </g>;
+        })}
+      </svg>}
+  </figure>;
+}
+
+function Totals({ usage, metric }: { usage: UsageAggregate; metric: Metric }) {
+  const { t } = useTranslation("workbench");
+  const { totalTokens, cachedReadTokens, outputTokens, costUsd, knownCostCount, unknownCostCount } = usage;
+  const uncached = totalTokens === null || cachedReadTokens === null || outputTokens === null || usage.hasUnknownTokens
+    ? null : totalTokens - cachedReadTokens - outputTokens;
+  const parts = [
+    [t("usageInput"), uncached], [t("usageCached"), cachedReadTokens], [t("usageOutput"), outputTokens],
+  ] as const;
+  const stats = metric === "totalTokens" ? [[t("usageProcessed"), totalTokens], parts[1], parts[0], parts[2]] as const :
+    [[t("usageCost"), costUsd], [t("usageAverage"), costUsd !== null && knownCostCount ? costUsd / knownCostCount : null],
+      [t("usageKnown"), knownCostCount], [t("usageUnknownCount"), unknownCostCount]] as const;
+  return <section className="space-y-3 border-t border-hairline pt-4">
+    <h3 className="font-semibold">{t("usageTotal")}</h3>
+    <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {stats.map(([label, value], i) => <div key={label}>
+        <dt className="text-secondary">{label}</dt>
+        <dd className="mt-1 text-base font-semibold">{value === null ? t("usageUnknown") : format(value, i < 2 ? metric : "totalTokens")}</dd>
+      </div>)}
+    </dl>
+    {totalTokens !== null && totalTokens > 0 && uncached !== null && uncached >= 0 && <>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="font-medium">{t("usageType")}</span>
+        {parts.map(([label, value], i) => <span key={label} className="flex items-center gap-1.5 text-secondary">
+          <span className="size-2 rounded-full" style={{ backgroundColor: color(i) }} />{label} {share(value, totalTokens)}</span>)}
+      </div>
+      <div className="flex h-2 overflow-hidden rounded-full">{parts.map(([label, value], i) =>
+        <span key={label} style={{ width: share(value, totalTokens), backgroundColor: color(i) }} />)}</div>
+    </>}
+  </section>;
+}
+
+export function UsageMetrics({ data, metric }: Props) {
+  const { t } = useTranslation("workbench");
+  const [detail, setDetail] = useState<"model" | "day">("model");
+  const total = data.totals[metric];
+  const missing = metric === "totalTokens" ? data.totals.unknownTokensCount : data.totals.unknownCostCount;
+  function display(usage: UsageAggregate, key: Metric) {
+    if (usage[key] === null) return t("usageUnknown");
+    const partial = key === "costUsd" ? usage.hasUnknownCost : usage.hasUnknownTokens;
+    const value = format(usage[key], key);
+    return partial ? <span title={t("usagePartialHint")}>≥ {value}</span> : value;
+  }
+  const rows = (detail === "model" ? data.byModel.map(m => ({
+    key: m.instanceId + ":" + m.model, label: m.model, driver: m.driver, usage: m.usage,
+    provider: data.byProvider.find(p => p.instanceId === m.instanceId)?.displayName,
+  })) : data.byDay.map(day => ({ key: day.date, label: day.date, driver: undefined, provider: undefined, usage: day.totals })))
+    .sort((a, b) => (b.usage[metric] ?? -1) - (a.usage[metric] ?? -1));
+  return <div className="space-y-5 tabular-nums">
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-3">
+        <div className="text-3xl font-semibold tracking-tight">{display(data.totals, metric)}</div>
+        <div className="flex flex-wrap items-center gap-2 text-secondary">
+          {t("usageCount", { n: data.totals.attemptCount })}
+          {metric === "costUsd" && data.totals.hasEstimatedCost &&
+            <span className="rounded-md bg-subtle px-2 py-1" title={t("usageBasis", { basis: data.totals.estimateBases.join(" · ") || t("usageUnknown") })}>{t("usageEstimate")}</span>}
+          {missing > 0 && <span className="text-amber">{t("usageMissing", { n: missing })}</span>}
+        </div>
+        {data.byProvider.map((p, i) => <div key={p.instanceId} className="flex items-center gap-2">
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color(i) }} />
+          <ProviderGlyph driver={p.driver} className="size-4 shrink-0" />
+          <div className="min-w-0 flex-1"><div className="truncate" title={p.displayName}>{p.displayName}</div>
+            <span className="text-meta text-secondary">{t("usageCount", { n: p.usage.attemptCount })}</span></div>
+          <strong>{display(p.usage, metric)}</strong><span className="w-12 text-right text-secondary">{share(p.usage[metric], total)}</span>
+        </div>)}
+      </div>
+      <DailyChart data={data} metric={metric} />
+    </div>
+    {metric === "costUsd" && data.totals.hasEstimatedCost && <p className="text-secondary">
+      {t("usageBasis", { basis: data.totals.estimateBases.join(" · ") || t("usageUnknown") })}
+    </p>}
+    <Totals usage={data.totals} metric={metric} />
+    <section className="space-y-2 border-t border-hairline pt-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">{t("usageDetails")}</h3>
+        <SegmentedControl size="sm" aria-label={t("usageDetails")} value={detail} onValueChange={setDetail}
+          options={[{ value: "model", label: t("usageModel") }, { value: "day", label: t("usageDay") }]} />
+      </div>
+      <table className="w-full table-fixed text-right">
+        <thead className="text-secondary"><tr><th className="w-6 text-left">#</th>
+          <th className="text-left">{t(detail === "model" ? "usageModel" : "usageDay")}</th>
+          <th className="w-[23%]">{t("usageCost")}</th><th className="w-[15%]">{t("usageShare")}</th><th className="w-[18%]">token</th>
+        </tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={row.key} className="border-t border-hairline">
+          <td className="text-left text-secondary">{i + 1}</td>
+          <th scope="row" className="py-2 pr-2 text-left font-medium">
+            <span className="flex items-center gap-1.5">
+              {row.driver && <ProviderGlyph driver={row.driver} className="size-4 shrink-0" />}
+              <span title={row.provider}>{row.label}</span>
+            </span>
+            {!!total && row.usage[metric] !== null && <span className="mt-1 block h-1 rounded-full bg-sage" style={{ width: share(row.usage[metric], total) }} />}
+          </th>
+          <td>{display(row.usage, "costUsd")}</td><td className="text-secondary">{share(row.usage[metric], total)}</td>
+          <td>{display(row.usage, "totalTokens")}</td>
+        </tr>)}</tbody>
+      </table>
+    </section>
+  </div>;
+}

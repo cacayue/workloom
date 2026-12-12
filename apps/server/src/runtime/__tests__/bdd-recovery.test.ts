@@ -62,7 +62,9 @@ function fixture() {
   };
 
   const registryLayer = Layer.succeed(ProviderRegistry, {
+    composer: async () => { throw new Error("No composer in recovery"); },
     listSnapshots: Effect.succeed([]),
+    refreshOne: () => Effect.succeed([]),
     refreshAll: Effect.succeed([]),
     resolveAdapter: () => Effect.succeed(adapter),
     resolveModel: async () => ({

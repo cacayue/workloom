@@ -2,7 +2,7 @@ import {
   DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
-import type { ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { AttemptUsage, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -141,6 +141,7 @@ export const attempts = sqliteTable("attempts", {
   nativeErrorMessage: text("native_error_message"),
   cancelRequestedAt: text("cancel_requested_at"),
   cancelDelivery: text("cancel_delivery", { enum: CANCEL_DELIVERIES }),
+  usageJson: text("usage_json", { mode: "json" }).$type<AttemptUsage>(),
 }, (t) => [
   check("attempts_key_present", sql`id IS NOT NULL`),
   index("attempts_run_dispatched").on(t.runId, t.dispatchedAt, t.id),
