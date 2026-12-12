@@ -1,4 +1,5 @@
 import { cliOptions } from './lib/repo.mts'
+import { inspectJourney } from './ui-inspect-journey.mts'
 import { inspectLive, launchInspectBrowser } from './ui-inspect-live.mts'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
@@ -10,22 +11,30 @@ import type { AddressInfo } from 'node:net'
 import type { Page, Browser, Request } from 'playwright-core'
 declare global { interface Window { __STORYBOOK_PREVIEW__?: { currentRender?: { phase: string } }; __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void }; workbenchFixture?: { requests: unknown[] } } }
 
-const { values: opts } = parseArgs({ options: {
-  ...cliOptions(['mode','host-version','story','stories','locale','url','base-url','script'], ['help','snap','tree']),
+const { values: opts, tokens } = parseArgs({ tokens:true, options: {
+  ...cliOptions(['mode','host-version','instance','story','stories','locale','url','base-url','script'], ['help','snap','tree']),
   theme: { type: 'string', default: 'both' }, viewport: { type: 'string', default: '1440x900' },
   out: { type: 'string', default: '.local/ui-inspect' },
 } })
 if (opts.help) {
+  console.log('旅程：--mode journey-preflight（零发送）或 journey-reopen（交互手选） --url <隔离工作台根地址> --host-version <构建标识> --instance <隔离实例标识>；不自动发送。')
   console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <dist/build-id 或开发 Host 启动日志标识>；按终端提示操作。Story 观测：--story <id> --snap')
   process.exit(0)
 }
 const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
 const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
 if (opts.mode !== undefined) {
-  if (opts.mode !== 'live-thread' || !opts.url) throw Error('live-thread 需要 --url')
+  if (!opts.url) throw Error('请指定 --url')
   const url = new URL(opts.url)
   if (!localHttp(url)) throw Error('仅允许本机 Host')
-  await inspectLive(url,opts.out,opts['host-version'])
+  if (opts.mode === 'live-thread') await inspectLive(url,opts.out,opts['host-version'])
+  else if (opts.mode === 'journey-preflight' || opts.mode === 'journey-reopen') {
+    const unsupported = tokens.find(t=>t.kind==='option' && !['mode','url','host-version','instance','out'].includes(t.name))
+    if (unsupported?.kind === 'option') throw Error('旅程模式不支持 '+unsupported.rawName)
+    if (url.href !== url.origin+'/' || !opts.instance?.trim() || !opts['host-version']?.trim())
+      throw Error('旅程要求隔离工作台根地址、--host-version 和 --instance')
+    await inspectJourney(url, opts.out, opts['host-version'].trim(), opts.instance.trim(), opts.mode)
+  } else throw Error('未知观测模式')
   process.exit(process.exitCode ?? 0)
 }
 if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== undefined).length !== 1 || (opts.url && opts['base-url'])) {
