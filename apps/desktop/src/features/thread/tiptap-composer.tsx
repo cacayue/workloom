@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import { chipReferences, pastedContent } from "./reference-clipboard";
+import { composerChips } from "./composer-target-validation";
+import { pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
-import { focusEditorAtCoords, handleComposerKeyDown, setEditorPlainContent, useComposerPromptHistory, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { insertComposerChip, focusEditorAtCoords, handleComposerKeyDown, setEditorPlainContent, useComposerPromptHistory, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
@@ -191,7 +192,7 @@ export function TiptapComposer({
       notifyUserEdit(nextText);
       setSerialized(nextText);
       const doc = instance.getJSON();
-      const hasChips = chipReferences(doc).length > 0;
+      const hasChips = composerChips(doc).length > 0;
       if (nextText !== value || hasChips || chipDoc) onChange?.(nextText, hasChips ? doc : undefined);
       syncTrigger(instance);
     },
@@ -246,15 +247,7 @@ export function TiptapComposer({
     (file: ComposerFileCandidate) => {
       if (!editor || !trigger) return;
       const fileName = file.path.split("/").at(-1) ?? file.path;
-      editor
-        .chain()
-        .focus()
-        .deleteRange({ from: trigger.from, to: trigger.to })
-        .insertContent([
-          { type: "composerChip", attrs: { kind: "file", label: fileName, value: file.path } },
-          { type: "text", text: " " },
-        ])
-        .run();
+      insertComposerChip(editor, trigger, { kind: "file", label: fileName, value: file.path });
       setTrigger(null);
     },
     [editor, trigger],
@@ -263,15 +256,7 @@ export function TiptapComposer({
   const handleSelectSkill = useCallback(
     (skill: ComposerSkillCandidate) => {
       if (!editor || !trigger) return;
-      editor
-        .chain()
-        .focus()
-        .deleteRange({ from: trigger.from, to: trigger.to })
-        .insertContent([
-          { type: "composerChip", attrs: { kind: "skill", label: skill.name, value: skill.name } },
-          { type: "text", text: " " },
-        ])
-        .run();
+      insertComposerChip(editor, trigger, { kind: "skill", label: skill.name, value: skill.name, skillPath: skill.path });
       setTrigger(null);
       onSelectSkill?.(skill);
     },
@@ -280,19 +265,12 @@ export function TiptapComposer({
 
   const handleSelectCommand = useCallback(
     (command: ComposerSlashCommand) => {
-      if (!editor) return;
-      if (command.routing === "local") {
-        editor.commands.clearContent(true);
-        setSerialized("");
-        onChange?.("");
-      } else {
-        editor.commands.setContent({ type: "paragraph", content: [{ type: "text", text: command.name }] });
-        editor.commands.focus("end");
-      }
+      if (!editor || !trigger) return;
+      editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).run();
       setTrigger(null);
       onSlashCommand?.(command);
     },
-    [editor, onChange, onSlashCommand],
+    [editor, trigger, onSlashCommand],
   );
 
   const handleHistoryKey = useCallback((view: EditorView, direction: "up" | "down") => {

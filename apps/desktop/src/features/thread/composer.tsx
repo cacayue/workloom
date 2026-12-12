@@ -22,6 +22,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { cn } from "@/lib/cn";
+import { useComposerCommands } from "./composer-command-dispatch";
+import { useComposerTarget } from "./composer-target-validation";
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl } from "./composer-control";
@@ -245,7 +247,6 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
 }) {
   const { t } = useTranslation("workbench");
   const upload = useAttachmentInput(attachments, changeAttachments, sending || inputLocked);
-  const submit = (invert: boolean, text?: string) => { if (!upload.busy || action(invert).mode === "stop") onSubmit(invert, text); };
   const composerAnchor = useRef<HTMLDivElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
@@ -253,6 +254,26 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   const issueId = useId();
   const chosen = slots.find(slot => slot.id === thread?.worktreeId);
   const [invert, setInvert] = useState(false);
+  const provider = providers.find(item => item.instanceId === selection?.instanceId);
+  const git = chosen?.git ?? branchControl?.projectGit;
+  const target = useComposerTarget({
+    selection: provider?.status === "ready" ? selection : undefined, threadId: historyKey, prompt, doc: chipDoc,
+    cwd: thread?.worktreeId ? chosen?.checkoutPath : thread?.projectId ? project?.workspaceRoot : "",
+    checkout: [thread?.worktreeId, git?.branch, git?.head, branchControl?.isolateBaseBranch, provider?.workspaceRescannedAt],
+    isolated: !!branchControl?.isolateInWorktree,
+  });
+  const commands = useComposerCommands(target.target, target.key, () => {
+    onPrompt("");
+    upload.clear();
+  }, () => setModelOpen(true));
+  const blocked = upload.busy || commands.pending || target.reasons.length > 0;
+  function submit(inverted: boolean) {
+    if (action(inverted).mode === "stop") return onSubmit(inverted);
+    if (blocked || sending || inputLocked) return;
+    if (!target.command) return onSubmit(inverted);
+    onPrompt("");
+    commands.dispatch(target.command);
+  }
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => setInvert(e.ctrlKey || e.metaKey);
@@ -272,6 +293,11 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
     <div ref={composerAnchor} {...upload.drag} className="mx-auto w-full max-w-[760px]">
       {upload.picker}
       <div aria-live="polite" className="mb-1 text-[12px] text-secondary empty:hidden">{message}</div>
+      {commands.feedback && <output className="block text-xs text-secondary">{commands.feedback}</output>}
+      {(target.reasons.length > 0 || target.failed) && <p role="alert" className="mb-2 break-words rounded-md border border-hairline bg-surface px-3 py-2 text-xs text-amber">
+        {target.reasons.join(" · ") || t("targetUnavailable")}
+        {target.failed && <Button size="xs" onClick={() => void target.retry()}>{t("retryFiles")}</Button>}
+      </p>}
       {worktreeIssue && <p id={issueId} role="alert" className="mb-2 rounded-md border border-hairline bg-surface px-3 py-2 text-[12px] text-amber">{worktreeIssue}</p>}
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
@@ -283,18 +309,18 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
         placeholder={project ? t("projectPrompt") : t("generalPrompt")}
         projectName={project?.name}
         queueTray={tray}
-        disabled={sending || inputLocked}
+        disabled={sending || inputLocked || commands.pending}
         onEscape={onEscape}
         onSubmit={(text, inverted) => { if (!text || action(!!inverted).mode !== "stop") submit(!!inverted); }}
         onQueryFiles={setQuery}
         onRetryFiles={() => void files.refetch()}
         fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
           files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
-        onSlashCommand={command => { if (command.id === "model") setModelOpen(true); else if (command.id === "compact") submit(false, command.name); }}
+        skills={target.skills} commands={target.commands} onSlashCommand={commands.dispatch}
         historyKey={historyKey}
         promptHistory={promptHistory} olderPrompts={olderPrompts}
         footerRight={<ModelPicker anchor={composerAnchor} open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
-        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(upload.busy && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
+        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
       />
       <ComposerContextStrip
         project={project}

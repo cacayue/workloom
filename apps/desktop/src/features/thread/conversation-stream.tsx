@@ -1,3 +1,4 @@
+import { skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
@@ -130,6 +131,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
   const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
   const input = turn.input?.sourceKind === "user" ? turn.input : undefined;
+  const receipt = run.status === "succeeded" ? skillReceiptSchema.safeParse(run.result).data : undefined;
   const sentText = input?.prompt ?? pendingMessage?.text;
   const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
@@ -200,6 +202,9 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
     {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
+      ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
+    </p>)}
     {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
     {content}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
