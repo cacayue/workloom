@@ -2,17 +2,29 @@
 
 ## Now
 
-## Next
-
 ### [M1.6 · 统一工作输入与多驱动独立执行](docs/milestones/M1.6.md)
 
 在同一输入框用 `@文件` 和已有线程引用提供材料，按目标能力使用 `/命令` 和 `$技能`，用模型选择器指定 Codex、Pi（RPC）或 Antigravity（`agy` / 通用 ACP）。用户能在所选 checkout 的独立线程完成认证、选择模型、推理档位和权限，执行、取消、恢复对话并查看实际用量。原生 Skill 发现遵循各驱动的目录边界，模型选择器沿用 Loom Atelier 三栏浮层、动态能力选项与 `ProviderGlyph`。
+
+范围边界：不通过 `@Agent` 新建独立线程，不引入 `[[` 知识库双链。指定子任务执行者、父线程回传和最小 Host MCP 归 [M1.7](M1.7.md)。同线程跨驱动切换、跨实例交接、完整交付证据体系归[后续协作方向](Later-Orchestrator.md)。不做插件装配与跨工作台编排。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 统一工作输入与原生 Skill 发现 | [Composer 只编辑对话输入](docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入)、[Skill 发现与多级目录对齐](docs/architecture/02-runtime-and-providers.md#skill-发现与多级目录对齐) | 0/0 | 待拆解 |
+| 多驱动能力协商、三栏模型浮层、实例配置与用量 | [能力协商](docs/architecture/02-runtime-and-providers.md#能力协商)、[6.2 统一对话框（Unified Composer）与三栏模型浮层](ui-design/DESIGN.md#62-统一对话框unified-composer与三栏模型浮层) | 0/0 | 待拆解 |
+| Pi（RPC）独立驱动接入 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/0 | 待拆解 |
+| Antigravity（`agy` / 通用 ACP）独立驱动接入 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[Skill 发现与多级目录对齐](docs/architecture/02-runtime-and-providers.md#skill-发现与多级目录对齐) | 0/0 | 待拆解 |
+
+## Next
+
+### [A1 · 单线程主力开发人工验收与 Dogfood 收口](docs/milestones/A1.md)
+
+在 [M1.5](M1.5.md) 与 [M1.6](M1.6.md) 完成统一工作输入、多驱动独立执行与工作台底座后，将 Workloom 作为日常主力开发工具连续 Dogfooding；由人集中验收并统一签字收口单线程完整闭环（长对话/分支/跨线程引用、Worktree 管理、多驱动切换与能力协商、文件预览/Diff、设置持久化与 Loom Atelier 视觉细节），集中修复阻断日常使用的真实痛点，并将高频缺陷反哺为自动化门禁与 4A 旅程基线，再进入 [M1.7](M1.7.md) 多 Agent 协作。
 
 待当前里程碑验收后头脑风暴校准。
 
 ## Later
 
-- [A1 · 单线程主力开发人工验收与 Dogfood 收口](docs/milestones/A1.md)：[5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[Composer 只编辑对话输入](docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入)、[Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[工具结果契约](docs/architecture/03-workbench-and-tools.md#工具结果契约)
 - [M1.7 · 最小协作微内核与只读委派](docs/milestones/M1.7.md)：[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[1. 进程与资源原语：去角色白名单、可配深度与诚实错误码](docs/architecture/09-orchestrator.md#1-进程与资源原语去角色白名单可配深度与诚实错误码)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)
 - [A2 · 只读委派实机复核验收与 M1.8 决策闸门](docs/milestones/A2.md)：[重议条件](docs/decisions/0023-minimal-readonly-delegation.md#重议条件)、[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)
 - [Orchestrator · M1.8 及以后 · 持续通信、交接、写协作、运行隔离与交付证据](docs/milestones/Later-Orchestrator.md)：[后续能力按收益选择](docs/architecture/09-orchestrator.md#后续能力按收益选择)、[任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)、[3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离)、[候选、检查与证据契约](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
