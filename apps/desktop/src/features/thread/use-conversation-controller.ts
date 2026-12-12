@@ -231,8 +231,10 @@ export function useConversationController({ model, actions }: {
       if (projectId) rememberWorktree(projectId, worktreeId);
       setBlockedSlot(old => old?.id === id ? undefined : old);
       onThreadChange(updated);
-      void client.invalidateQueries({ queryKey: ["turn-diff", id] });
-      void client.invalidateQueries({ queryKey: ["inspector-diff", id] });
+      const diffQueries = [{ queryKey: ["turn-diff", id] }, { queryKey: ["inspector-diff", id] }];
+      // Invalidation alone reuses an in-flight first fetch when there is no cached data.
+      await Promise.all(diffQueries.map(filter => client.cancelQueries(filter)));
+      for (const filter of diffQueries) void client.invalidateQueries(filter);
       refresh(true);
     } catch (error) {
       setFailure(toThreadFailure("bindContext", error));
