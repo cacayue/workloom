@@ -2,19 +2,6 @@
 
 ## Now
 
-### [M1.6 · 统一工作输入与多驱动独立执行](docs/milestones/M1.6.md)
-
-在同一输入框用 `@文件` 和已有线程引用提供材料，按目标能力使用 `/命令` 和 `$技能`，用模型选择器指定 Codex、Pi（RPC）或 Antigravity（`agy` / 通用 ACP）。用户能在所选 checkout 的独立线程完成认证、选择模型、推理档位和权限，执行、取消、恢复对话并查看实际用量。原生 Skill 发现遵循各驱动的目录边界，模型选择器沿用 Loom Atelier 三栏浮层、动态能力选项与 `ProviderGlyph`。
-
-范围边界：不通过 `@Agent` 新建独立线程，不引入 `[[` 知识库双链。指定子任务执行者、父线程回传和最小 Host MCP 归 [M1.7](M1.7.md)。同线程跨驱动切换、跨实例交接、完整交付证据体系归[后续协作方向](Later-Orchestrator.md)。不做插件装配与跨工作台编排。
-
-| Feature | 架构 | 已完成工作项 | 状态 |
-| --- | --- | ---: | --- |
-| 统一工作输入与原生 Skill 发现 | [Composer 只编辑对话输入](docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入)、[Skill 发现与多级目录对齐](docs/architecture/02-runtime-and-providers.md#skill-发现与多级目录对齐) | 0/0 | 待拆解 |
-| 多驱动能力协商、三栏模型浮层、实例配置与用量 | [能力协商](docs/architecture/02-runtime-and-providers.md#能力协商)、[6.2 统一对话框（Unified Composer）与三栏模型浮层](ui-design/DESIGN.md#62-统一对话框unified-composer与三栏模型浮层) | 0/0 | 待拆解 |
-| Pi（RPC）独立驱动接入 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/0 | 待拆解 |
-| Antigravity（`agy` / 通用 ACP）独立驱动接入 | [Agent 接入采用 T3 Code 的多驱动路线](docs/architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线)、[Skill 发现与多级目录对齐](docs/architecture/02-runtime-and-providers.md#skill-发现与多级目录对齐) | 0/0 | 待拆解 |
-
 ## Next
 
 ### [A1 · 单线程主力开发人工验收与 Dogfood 收口](docs/milestones/A1.md)
@@ -39,5 +26,6 @@
 - [M1.3 · 对话核心硬化与实时交互闭环](docs/milestones/M1.3.md)：在项目间切换时保留草稿和线程；对话中可看实时回复与工具结果、处理审批。重启清场后可继续对话，切换中英文不打断输入。
 - [M1.4 · 对话底座重构与完整交互闭环](docs/milestones/M1.4.md)：在一个线程里补充、排队或继续执行，随消息发送文件与图片。回来读长回复时，能找到上次的位置，并分清助手正文、工具结果与本轮改动。
 - [M1.5 · 对话流、工作区与设置收口及技术债清理](docs/milestones/M1.5.md)：选定项目、分支和偏好后，在同一工作台流畅完成长对话导航、回合分叉与跨线程引用、文件预览下载及逐轮 Diff 审阅；按 Loom Atelier（`Loom Obsidian / Loom Vellum`）视觉体系收尾对话、项目、线程、设置与窄屏交互细节（清零 D1–D7 实拍硬伤基线），并清理本阶段遗留技术债。
+- [M1.6 · 统一工作输入与多驱动独立执行](docs/milestones/M1.6.md)：在同一输入框用 `@文件` 和已有线程引用提供材料，按目标能力使用 `/命令` 和 `$技能`，用模型选择器指定 Codex、Pi（RPC）或 Antigravity（`agy` / 通用 ACP）。用户能在所选 checkout 的独立线程完成认证、选择模型、推理档位和权限，执行、取消、恢复对话并查看实际用量。原生 Skill 发现遵循各驱动的目录边界，模型选择器沿用 Loom Atelier 三栏浮层、动态能力选项与 `ProviderGlyph`。
 
 [工程治理档案](docs/milestones/Governance.md)
