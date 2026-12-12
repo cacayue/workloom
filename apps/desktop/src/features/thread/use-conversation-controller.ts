@@ -53,7 +53,7 @@ export function useConversationController({ model, actions }: {
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
-  const { snapshot, error, refresh, live, notices } = useThreadStream(id, active);
+  const { snapshot, error, refresh, live, notices, requestsReady } = useThreadStream(id, active);
   const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
@@ -79,8 +79,10 @@ export function useConversationController({ model, actions }: {
   const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt)
     ? initialThread : snapshot?.thread;
   const binding = localDraft?.binding ?? thread;
-  const requests = live?.pendingRequests ?? (snapshot?.thread.id === id ? snapshot?.pendingRequests ?? [] : []);
   const activeRun = thread?.activeRun;
+  // HTTP requests block sending until the first live snapshot; explicit null retires them.
+  const requests = live === undefined ? snapshot?.pendingRequests ?? []
+    : live && live.runId === activeRun?.runId ? live.pendingRequests : [];
   const runState = activeRun ? activeRun.status : draft.acceptedRun ? "queued" : undefined;
   const runId = activeRun?.runId;
   const lastRun = snapshot?.runs.at(-1);
@@ -369,7 +371,7 @@ export function useConversationController({ model, actions }: {
   } : undefined;
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
-    transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, refresh, lastContextRun },
+    transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
     composer: { chipDoc, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };

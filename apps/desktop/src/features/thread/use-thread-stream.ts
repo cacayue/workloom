@@ -11,6 +11,7 @@ import { reduceChange, reduceLive } from "./thread-reducer";
 
 export function useThreadStream(id: string | undefined, active: boolean) {
   const view = useThreadView(id);
+  const [liveThread, setLiveThread] = useState<string>();
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
   useEffect(() => {
@@ -27,6 +28,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       clearTimeout(session.timer);
       const request = ++session.generation;
       session.source?.close(); delete session.source;
+      setLiveThread(undefined);
       try {
         const value = await ((!force ? claimThreadPrefetch(id!) : undefined) ?? threads.snapshot(id!, signal));
         if (signal.aborted || request !== session.generation) return;
@@ -62,7 +64,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       session.source = stream;
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
-        stream.close(); delete session.source; setError({ cause: new Error("Thread stream disconnected") }); retry(connect);
+        stream.close(); delete session.source;
+        setLiveThread(undefined);
+        setError({ cause: new Error("Thread stream disconnected") });
+        retry(connect);
       };
       let ready = false;
       let buffered: ThreadLiveSnapshot | null = null;
@@ -98,17 +103,29 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
-          if (!ready && change.kind === "attemptUpdated" && change.attempt.native.kind === "terminal") missedTerminal = { runId: change.attempt.runId, attemptId: change.attempt.id };
+          if (!ready && change.kind === "attemptUpdated") {
+            const { id: attemptId, runId, native, dispatch } = change.attempt;
+            // A Host restart settles the attempt without a native terminal event.
+            if (native.kind === "terminal" || (dispatch.kind === "possiblyDelivered" && dispatch.loss)) {
+              missedTerminal = { runId, attemptId };
+            }
+          }
           const snapshot = reduceChange(previous.snapshot, event.entry);
-          if (snapshot !== previous.snapshot) { const restored = buffered && buffered.runId === snapshot.thread.activeRun?.runId ? buffered : null;
+          if (snapshot !== previous.snapshot) {
+            const restored = buffered && buffered.runId === snapshot.thread.activeRun?.runId ? buffered : null;
             putView({ ...previous, snapshot, ...(restored && { live: restored, notices: restored.notices ?? previous.notices ?? [] }) });
-            if (restored) buffered = null;
-            accept(snapshot); }
+            if (restored) {
+              buffered = null;
+              setLiveThread(id);
+            }
+            accept(snapshot);
+          }
         } else if (event.type === "live.terminal") {
           putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();
-        } else if (event.type === "live.snapshot") putView({ ...previous, live: event.snapshot,
-          ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
-        else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
+        } else if (event.type === "live.snapshot") {
+          putView({ ...previous, live: event.snapshot, ...(event.snapshot?.notices && { notices: event.snapshot.notices }) });
+          setLiveThread(id);
+        } else if (event.type === "live.notice") putView({ ...previous, notices: [...previous.notices?.filter(n => n.noticeId !== event.notice.noticeId) ?? [], event.notice].slice(-32) });
         else if (event.type !== "live.heartbeat") putView({ ...previous, live: reduceLive(previous.live ?? null, event) });
       };
       for (const schema of threadStreamEventSchema.options) stream.addEventListener(schema.shape.type.value, receive);
@@ -117,7 +134,18 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const cached = current();
     if (!cached || cached.seeded || cached.settling) void read();
     else { putView(cached); accept(cached.snapshot); connect(); }
-    return () => { refreshRef.current = () => {}; controller.abort(); session.source?.close(); delete session.source; clearTimeout(session.timer); };
+    return () => {
+      refreshRef.current = () => {};
+      controller.abort();
+      session.source?.close();
+      delete session.source;
+      clearTimeout(session.timer);
+      setLiveThread(undefined);
+    };
   }, [id, active]);
-  return { snapshot: view?.snapshot, live: view?.live ?? null, notices: view?.notices ?? [], error, refresh: useCallback((force = false) => refreshRef.current(id, force), [id]) };
+  return {
+    snapshot: view?.snapshot, live: view?.live, notices: view?.notices ?? [], error,
+    requestsReady: active && !!view?.live && liveThread === id && !error,
+    refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),
+  };
 }
