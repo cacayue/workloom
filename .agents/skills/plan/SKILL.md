@@ -11,6 +11,8 @@ description: 需求探索、里程碑校准、架构边界设计与收敛可执�
 3. 复用或新建工作区单独核对分支授权，再运行 `pnpm delivery start`。
 4. 已批准的计划不自动授予实施权。获得实施授权后交 build；plan 不改生产或测试文件。
 
+已开工的里程碑需要调整范围时，按[里程碑中途调整](../../../docs/handbook/workflows/issue-driven-development.md#里程碑中途调整)处理。
+
 未知根因用 debug，根因已明且获修复授权用 build；verify 对照当前候选，evolve 处理有证据的反复漏检。
 
 仅阻塞、跨会话交接或等待授权时输出：
