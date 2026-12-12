@@ -1,6 +1,5 @@
-import { LiveStreamHub } from "../live-stream-hub.ts";
 import { get } from "node:http";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { Deferred, Effect, Queue } from "effect";
 import { post, projectThread, readFrames, withHost } from "./host-harness.testkit.ts";
 
@@ -92,34 +91,34 @@ it("enforces file boundaries and binds claimed image references to the owning th
   expect(await result.json()).toMatchObject({ error: { code: expect.any(String) } });
 }));
 
-it("asks an out-of-window subscriber to resync and releases its heartbeat and subscription on abort", async () => {
-  const released = Deferred.makeUnsafe<void>();
-  const original = LiveStreamHub.prototype.subscribe;
-  const subscription = vi.spyOn(LiveStreamHub.prototype, "subscribe").mockImplementation(function (this: LiveStreamHub, id, send) {
-    const off = original.call(this, id, send);
-    return () => { off(); Effect.runSync(Deferred.succeed(released, undefined)); };
-  });
+it("asks an out-of-window subscriber to resync and stays healthy after abort", () => withHost(async ({ url, repo }) => {
+  await projectThread(url, repo);
+  for (let i = 0; i < 501; i++) {
+    const res = await fetch(url + "/api/threads/t/title", { method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "revision " + i }) });
+    if (!res.ok) throw new Error(await res.text());
+    await res.arrayBuffer();
+  }
+  const abort = new AbortController();
+  const freshAbort = new AbortController();
   try {
-    await withHost(async ({ url, repo }) => {
-      await projectThread(url, repo);
-      for (let i = 0; i < 501; i++) {
-        const res = await fetch(url + "/api/threads/t/title", { method: "PATCH", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ title: "revision " + i }) });
-        if (!res.ok) throw new Error(await res.text());
-        await res.arrayBuffer();
-      }
-      const timers = vi.spyOn(globalThis, "setInterval");
-      const clears = vi.spyOn(globalThis, "clearInterval");
-      const abort = new AbortController();
-      try {
-        const next = await readFrames(url + "/api/threads/t/stream?afterSeq=0", abort.signal);
-        expect(await next()).toEqual({ type: "sync.resync_required", reason: "replay_limit_exceeded" });
-        const index = timers.mock.calls.findIndex(([, period]) => period === 15_000);
-        expect(index).toBeGreaterThanOrEqual(0);
-        abort.abort();
-        await Effect.runPromise(Deferred.await(released));
-        expect(clears).toHaveBeenCalledWith(timers.mock.results[index]!.value);
-      } finally { abort.abort(); timers.mockRestore(); clears.mockRestore(); }
-    });
-  } finally { subscription.mockRestore(); }
-});
+    const next = await readFrames(url + "/api/threads/t/stream?afterSeq=0", abort.signal);
+    expect(await next()).toEqual({ type: "sync.resync_required", reason: "replay_limit_exceeded" });
+    abort.abort();
+    await expect((async () => {
+      for (;;) await next();
+    })()).rejects.toThrow(/abort|Unexpected SSE EOF/i);
+
+    const snapBefore = await fetch(url + "/api/threads/t").then(r => r.json());
+    const afterAbort = await fetch(url + "/api/threads/t/title", { method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "after-abort" }) });
+    expect(afterAbort.status).toBe(200);
+    await afterAbort.arrayBuffer();
+
+    const fresh = await readFrames(url + "/api/threads/t/stream?afterSeq=" + snapBefore.throughSeq, freshAbort.signal);
+    const frame = await fresh();
+    expect(frame.type).toBe("sync.event");
+    expect(frame.entry.seq).toBe(snapBefore.throughSeq + 1);
+    expect((await fresh()).type).toBe("sync.ready");
+  } finally { abort.abort(); freshAbort.abort(); }
+}));

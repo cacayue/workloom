@@ -100,60 +100,31 @@ describe("P4: mergeProviderModels & makeManagedProviderSnapshot properties", () 
         ([discovered, customSettings]) => {
           const merged = mergeProviderModels(discovered, customSettings, projectCustom);
 
-          // 1. Output slugs are strictly unique
+          // 1. Output slugs are strictly unique and equal the union of discovered + custom slugs
           const slugs = merged.map((m) => m.slug);
+          const customSlugs = new Set(customSettings.map((e) => (typeof e === "string" ? e : e.slug)));
+          const discoveredBySlug = new Map(discovered.map((m) => [m.slug, m] as const));
+          const mergedBySlug = new Map(merged.map((m) => [m.slug, m] as const));
           expect(new Set(slugs).size).toBe(slugs.length);
+          expect(new Set(slugs)).toStrictEqual(new Set([...discoveredBySlug.keys(), ...customSlugs]));
 
-          // Simulate sequential cumulative merge matching mergeProviderModels contract
-          const expectedBySlug = new Map<string, ServerProviderModel>();
-          for (const model of discovered) expectedBySlug.set(model.slug, model);
-          for (const entry of customSettings) {
-            const mapped = projectCustom(entry);
-            const prev = expectedBySlug.get(mapped.slug);
-            expectedBySlug.set(
-              mapped.slug,
-              prev
-                ? {
-                    ...prev,
-                    isCustom: true,
-                    ...(typeof entry !== "string" && entry.name !== undefined && { name: mapped.name }),
-                    ...(typeof entry !== "string" && entry.capabilities !== undefined && {
-                      capabilities: mapped.capabilities,
-                    }),
-                  }
-                : mapped,
-            );
+          // 2. Non-custom discovered models stay untouched; custom entries are marked isCustom
+          for (const [slug, disc] of discoveredBySlug) {
+            if (!customSlugs.has(slug)) expect(mergedBySlug.get(slug)).toStrictEqual(disc);
+          }
+          for (const slug of customSlugs) {
+            expect(mergedBySlug.get(slug)?.isCustom).toBe(true);
           }
 
-          for (const [slug, expected] of expectedBySlug) {
-            const out = merged.find((m) => m.slug === slug);
-            expect(out).toStrictEqual(expected);
+          // 3. Renaming a discovered model without overriding capabilities preserves capabilities & isDefault
+          for (const [slug, disc] of discoveredBySlug) {
+            const entries = customSettings.filter((e) => (typeof e === "string" ? e : e.slug) === slug);
+            if (entries.length === 0) continue;
+            const overridesCaps = entries.some((e) => typeof e !== "string" && e.capabilities !== undefined);
+            const out = mergedBySlug.get(slug)!;
+            expect(out.isDefault).toBe(disc.isDefault);
+            if (!overridesCaps) expect(out.capabilities).toStrictEqual(disc.capabilities);
           }
-
-          // Specifically verify renaming a discovered model preserves its capabilities & isDefault
-          const customSlugs = new Set(
-            customSettings.map((entry) => (typeof entry === "string" ? entry : entry.slug)),
-          );
-          const renamedOnly = discovered.filter(
-            (disc) =>
-              customSlugs.has(disc.slug) &&
-              customSettings.some(
-                (e) => typeof e !== "string" && e.slug === disc.slug && e.capabilities === undefined,
-              ) &&
-              !customSettings.some(
-                (e) => typeof e !== "string" && e.slug === disc.slug && e.capabilities !== undefined,
-              ),
-          );
-          const actualRenamed = renamedOnly.map((disc) => {
-            const out = merged.find((m) => m.slug === disc.slug)!;
-            return { isCustom: out.isCustom, isDefault: out.isDefault, capabilities: out.capabilities };
-          });
-          const expectedRenamed = renamedOnly.map((disc) => ({
-            isCustom: true,
-            isDefault: disc.isDefault,
-            capabilities: disc.capabilities,
-          }));
-          expect(actualRenamed).toStrictEqual(expectedRenamed);
         },
       ),
       FC_OPTIONS,

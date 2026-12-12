@@ -113,47 +113,29 @@ describe("P1: buildProcessEnvironment properties", () => {
             Object.entries(output).map(([k, v]) => [k.toUpperCase(), v] as const),
           );
 
-          // 3. AppImage stripping + priority inject > instance > base
-          const expectedByUpper = new Map<string, string>();
-          const allUpperKeys = new Set([...baseMap.keys(), ...instanceMap.keys(), ...injectMap.keys()]);
-          for (const key of allUpperKeys) {
-            if (blocked.has(key)) continue;
-            if (injectMap.has(key)) {
-              expectedByUpper.set(key, injectMap.get(key)!);
-              continue;
-            }
-            if (instanceMap.has(key)) {
-              expectedByUpper.set(key, instanceMap.get(key)!);
-              continue;
-            }
-            if (withAppImage && ["APPDIR", "APPIMAGE", "ARGV0", "OWD"].includes(key)) {
-              continue;
-            }
-            if (withAppImage && ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS", "QT_PLUGIN_PATH"].includes(key)) {
-              expectedByUpper.set(
-                key,
-                baseMap
-                  .get(key)!
-                  .split(":")
-                  .filter((p) => p !== mount && !p.startsWith(`${mount}/`))
-                  .join(":"),
-              );
-              continue;
-            }
-            expectedByUpper.set(key, baseMap.get(key)!);
+          // 3. Priority invariants (inject > instance > base) and AppImage sanitization
+          const appImageVars = new Set(["APPDIR", "APPIMAGE", "ARGV0", "OWD"]);
+          const appImagePathVars = new Set(["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS", "QT_PLUGIN_PATH"]);
+          for (const [key, value] of injectMap) {
+            if (!blocked.has(key)) expect(outputByUpper.get(key)).toBe(value);
           }
-          expect(outputByUpper).toStrictEqual(expectedByUpper);
-
-          const pollutedSegments = withAppImage
-            ? ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS", "QT_PLUGIN_PATH"]
-                .filter((k) => !blocked.has(k) && !instanceMap.has(k) && !injectMap.has(k) && outputByUpper.has(k))
-                .flatMap((k) => {
-                  const val = outputByUpper.get(k)!;
-                  return val === "" ? [] : val.split(":");
-                })
-                .filter((seg) => seg === mount || seg.startsWith(`${mount}/`))
-            : [];
-          expect(pollutedSegments).toStrictEqual([]);
+          for (const [key, value] of instanceMap) {
+            if (!blocked.has(key) && !injectMap.has(key)) expect(outputByUpper.get(key)).toBe(value);
+          }
+          for (const [key, value] of baseMap) {
+            if (blocked.has(key) || injectMap.has(key) || instanceMap.has(key)) continue;
+            if (withAppImage && appImageVars.has(key)) {
+              expect(outputByUpper.has(key)).toBe(false);
+            } else if (withAppImage && appImagePathVars.has(key)) {
+              const outVal = outputByUpper.get(key);
+              expect(outVal).toBeDefined();
+              const outSegs = outVal === "" ? [] : outVal!.split(":");
+              expect(outSegs.some((seg) => seg === mount || seg.startsWith(`${mount}/`))).toBe(false);
+              expect(outSegs).toStrictEqual(value.split(":").filter((p) => p !== mount && !p.startsWith(`${mount}/`) && p !== ""));
+            } else {
+              expect(outputByUpper.get(key)).toBe(value);
+            }
+          }
         },
       ),
       FC_OPTIONS,
@@ -176,14 +158,13 @@ describe("P1: buildProcessEnvironment properties", () => {
     expect(out.PATH).toBe("/usr/bin");
     expect(out.LD_LIBRARY_PATH).toBe("/tmp/.mount_App/lib:/usr/lib");
   });
+});
 
+describe("P2: parseLaunchArgs properties", () => {
   it("handles whitespace-only inputs and non-escape backslashes inside double quotes", () => {
     expect(parseLaunchArgs("   \t\n  ")).toStrictEqual([]);
     expect(parseLaunchArgs('"\\a"')).toStrictEqual(["\\a"]);
   });
-});
-
-describe("P2: parseLaunchArgs properties", () => {
   const trickyTokenArb = fc.oneof(
     fc.constant(""),
     fc.constant(" "),

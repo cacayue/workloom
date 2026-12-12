@@ -34,8 +34,7 @@ type RpcHandlerResult =
     }
   | { readonly kind: "ignore" };
 
-/** @public */
-export type RpcHandler = (
+type RpcHandler = (
   frame: OutgoingJsonRpcFrame,
   ctx: {
     readonly sendJsonl: InMemoryProcessHandle["sendJsonl"];
@@ -58,8 +57,7 @@ export interface FakeCodexHarness extends Omit<InMemoryProcessHandle, "handle"> 
   >;
 }
 
-/** @public */
-export const DEFAULT_SETTINGS: CodexSettings = {
+const DEFAULT_SETTINGS: CodexSettings = {
   enabled: true,
   binaryPath: "",
   homePath: "",
@@ -68,14 +66,12 @@ export const DEFAULT_SETTINGS: CodexSettings = {
   customModels: [],
 };
 
-/** @public */
-export const DEFAULT_SELECTION: ModelSelection = {
+const DEFAULT_SELECTION: ModelSelection = {
   instanceId: "codex-default",
   model: "test-model-a",
 };
 
-/** @public */
-export const DEFAULT_POLICY: ProviderRuntimePolicy = {
+const DEFAULT_POLICY: ProviderRuntimePolicy = {
   runtimeMode: "auto",
   interactionMode: "default",
   cwd: "/tmp/workloom-test",
@@ -135,8 +131,7 @@ const makeWireThreadResponse = (
   thread: makeWireThread(overrides),
 });
 
-/** @public */
-export const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult => {
+const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult => {
   switch (frame.method) {
     case "initialize":
       return {
