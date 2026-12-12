@@ -27,3 +27,11 @@ recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts
 [驱动](pi/driver.ts)为每个活动线程启动独立的 [RPC 进程](pi/rpc.ts)，关闭扩展自动发现并显式加载[审批扩展](pi/policy.ts)。只读工具白名单和单次审批是客户端策略，不是系统沙箱。审批超过五分钟默认拒绝。完整访问仍受 Host 上限约束。
 
 [会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。
+
+## Antigravity ACP
+
+在设置中添加 Antigravity，使用 PATH 中的 agy 或指定绝对路径。每个实例有独立的 GEMINI_HOME。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。重新检测从原生会话读取模型，探测失败时上次目录仅供查看。
+
+[会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。只读历史直接读取对应实例的原生记录，不开放只读执行。仅在原生 default 模式下使用单次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
+
+[协议客户端](acp/protocol/client.ts)取自 T3 66cc44d75b 的 packages/effect-acp，保留 [MIT 许可](acp/protocol/LICENSE)。生成文件来自同版本，按客户端依赖裁去未使用的导出和声明。升级时按[迁移清单](../../../../docs/plans/2026-12-12-m1.6-antigravity-acp-driver/analysis.md)重新对照 v1/v2 解码、进程退出和审批响应。

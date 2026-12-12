@@ -1,6 +1,6 @@
 import {
   normalizeModelSelection, THREAD_RUNTIME_MODE,
-  type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
+  type ProviderLogin, type ModelSelection, type ProviderDriverKind, type ProviderInteractionMode, type ProviderInstanceConfig, type ProviderInstanceId,
   type ServerSettings, type ThreadId, type ThreadProviderBinding,
 } from "@workloom/contracts";
 import { resolveProbeBudgetMs, ProviderDriverError, type ProviderInstance } from "@workloom/provider-core";
@@ -70,6 +70,11 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
     });
 
     return {
+      async login(input:ProviderLogin) {
+        const instance=findEnabled(input.instanceId);
+        if(!instance?.login) throw new RuntimeError("Runtime:ModelUnavailable");
+        return instance.login(input);
+      },
       async composer(instanceId: string) {
         const instance = findEnabled(instanceId);
         if (!instance) throw new RuntimeError("Runtime:ModelUnavailable");
@@ -174,6 +179,7 @@ function liveRegistry(options: Options) {
     }));
     yield* current;
     return {
+      login: async (input:ProviderLogin) => (await Effect.runPromise(current)).login(input),
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
@@ -189,7 +195,9 @@ function liveRegistry(options: Options) {
   });
 }
 
-export class ProviderRegistry extends Context.Service<ProviderRegistry, Effect.Success<ReturnType<typeof liveRegistry>>>()("ProviderRegistry") {}
+type Registry = Effect.Success<ReturnType<typeof liveRegistry>>;
+type RegistryService = Omit<Registry,"login"> & Partial<Pick<Registry,"login">>;
+export class ProviderRegistry extends Context.Service<ProviderRegistry, RegistryService>()("ProviderRegistry") {}
 
 export function makeProviderRegistryLayer(options: Options) {
   return Layer.effect(ProviderRegistry, liveRegistry(options));

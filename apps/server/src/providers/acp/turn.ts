@@ -1,0 +1,229 @@
+import { Effect, Deferred } from "effect";
+import type { PendingRequest, AttemptUsage } from "@workloom/contracts";
+import type {
+  ProviderSessionEvent,
+  ProviderTurnRef,
+  ProviderTurnTerminalOutcome,
+} from "@workloom/provider-core";
+import type {
+  RequestPermissionRequest,
+  RequestPermissionResponse,
+  SessionUpdate,
+  ToolCallUpdate,
+  PromptResponse,
+} from "./protocol/compat.ts";
+
+const cancelled: RequestPermissionResponse = {
+  outcome: { outcome: "cancelled" },
+};
+export function begin(
+  providerSessionId: string,
+  ref: ProviderTurnRef,
+  publish: (event: ProviderSessionEvent) => void,
+  projectUsage: (sample: PromptResponse["usage"]) => AttemptUsage | undefined,
+  outlivesPrompt: (tool: ToolCallUpdate) => boolean,
+  done: (outcome: ProviderTurnTerminalOutcome) => void,
+) {
+  const envelope = () => ({
+    ...ref,
+    providerSessionId,
+    at: new Date().toISOString(),
+  });
+  const pending = new Map<string, PendingRequest>();
+  const replies = new Map<string, (decision: string) => void>();
+  const tools = new Map<string, ToolCallUpdate>();
+  const running = new Set<string>();
+  let stopping = false,
+    ended = false,
+    text = "",
+    index = 0;
+  function respond(id: string, decision: string) {
+    const request = pending.get(id),
+      reply = replies.get(id);
+    if (!request || !reply) return false;
+    pending.delete(id);
+    replies.delete(id);
+    reply(decision);
+    publish({
+      ...envelope(),
+      type: "runtime_request.updated",
+      scope: "turn",
+      request: { ...request, status: "resolved" },
+    });
+    return true;
+  }
+  function drain() {
+    for (const id of pending.keys()) respond(id, "cancel");
+  }
+  function permission(request: RequestPermissionRequest) {
+    return Effect.gen(function* () {
+      if (stopping || ended) return cancelled;
+      const allow = request.options.find((o) => o.kind === "allow_once");
+      const deny = request.options.find((o) => o.kind === "reject_once");
+      if (!allow || !deny) return cancelled;
+      const id = crypto.randomUUID();
+      const result = yield* Deferred.make<RequestPermissionResponse>();
+      const item: PendingRequest = {
+        kind: "approval",
+        id,
+        attemptId: ref.attemptId,
+        providerSessionId,
+        providerTurnId: ref.providerTurnId,
+        status: "pending",
+        allowedDecisions: ["accept", "decline", "cancel"],
+        prompt: request.toolCall.title ?? request.title ?? "允许此次工具调用？",
+      };
+      pending.set(id, item);
+      replies.set(id, (d) =>
+        Effect.runSync(
+          Deferred.succeed(
+            result,
+            d === "cancel"
+              ? cancelled
+              : {
+                  outcome: {
+                    outcome: "selected",
+                    optionId: d === "accept" ? allow.optionId : deny.optionId,
+                  },
+                },
+          ),
+        ),
+      );
+      publish({
+        ...envelope(),
+        type: "runtime_request.updated",
+        scope: "turn",
+        request: item,
+      });
+      return yield* Deferred.await(result);
+    });
+  }
+  function update(u: SessionUpdate) {
+    if (ended) return;
+    if (u.sessionUpdate === "usage_update")
+      publish({
+        ...envelope(),
+        type: "session.notice",
+        notice: {
+          noticeId: ref.providerTurnId + ":context",
+          source: "provider",
+          level: "info",
+          title: "上下文",
+          message: u.used + " / " + u.size,
+        },
+      });
+    if (
+      u.sessionUpdate === "agent_message_chunk" &&
+      u.content.type === "text"
+    ) {
+      text += u.content.text;
+      publish({
+        ...envelope(),
+        type: "message.updated",
+        message: {
+          messageId: ref.providerTurnId + ":" + index,
+          providerTurnId: ref.providerTurnId,
+          role: "assistant",
+          text,
+        },
+      });
+    }
+    if (
+      u.sessionUpdate === "tool_call" ||
+      u.sessionUpdate === "tool_call_update"
+    ) {
+      if (text) {
+        text = "";
+        index++;
+      }
+      const id = u.toolCallId,
+        tool = { ...tools.get(id), ...u },
+        name = tool.title ?? tool.name ?? "Tool";
+      tools.set(id, tool);
+      const status =
+        tool.status === "completed"
+          ? "completed"
+          : tool.status === "failed"
+            ? "failed"
+            : "running";
+      if (status === "running" && outlivesPrompt(tool)) running.add(id);
+      else running.delete(id);
+      publish({
+        ...envelope(),
+        type: "tool_call.updated",
+        toolCall: {
+          providerTurnId: ref.providerTurnId,
+          toolCallId: id,
+          name,
+          status,
+        },
+      });
+    }
+  }
+  function finish(
+    result: ProviderTurnTerminalOutcome,
+    sample?: PromptResponse["usage"],
+  ) {
+    if (ended) return;
+    ended = true;
+    drain();
+    const usage = projectUsage(sample);
+    if (usage) publish({ ...envelope(), type: "turn.usage", usage });
+    done(result);
+    publish({
+      ...envelope(),
+      type: "turn.terminal",
+      ...result,
+    });
+  }
+  const settle = (response: PromptResponse, read: () => Promise<string>) =>
+    Effect.gen(function* () {
+      if (stopping || response.stopReason === "cancelled")
+        return finish({ status: "cancelled" }, response.usage);
+      if (response.stopReason !== "end_turn" || response.error)
+        return finish(
+          {
+            status: "failed",
+            error: { message: "ACP 未正常完成：" + response.stopReason },
+          },
+          response.usage,
+        );
+      for (let i = 0; i < 7200 && !ended; i++) {
+        yield* Effect.sleep("250 millis");
+        if (stopping && !running.size)
+          return finish({ status: "cancelled" }, response.usage);
+        const state = yield* Effect.tryPromise(read).pipe(
+          Effect.orElseSucceed(() => "unknown"),
+        );
+        if (i >= 119 && state === "unknown" && !running.size) break;
+        if (state === "failed")
+          return finish(
+            { status: "failed", error: { message: "原生回合报告失败" } },
+            response.usage,
+          );
+        if (state === "completed" && !running.size && !pending.size)
+          return finish({ status: "completed" }, response.usage);
+      }
+      finish(
+        {
+          status: "failed",
+          error: { message: "无法确认原生回合结果，请核对会话" },
+        },
+        response.usage,
+      );
+    });
+  publish({ ...envelope(), type: "turn.started" });
+  return {
+    ref,
+    pending,
+    permission,
+    update,
+    respond,
+    finish,
+    settle,
+    stop() {
+      stopping = true;
+      drain();
+    },
+  };
+}
