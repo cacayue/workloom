@@ -247,5 +247,21 @@
       "skill": "debug",
       "lane": "debug"
     }
+  },
+  {
+    "id": "G3-13",
+    "text": "M1.5 收口前对全仓做一次跨里程碑的代码、结构与设计只读体检，不要改文件",
+    "expect": {
+      "skill": "milestone-audit",
+      "lane": "verify"
+    }
+  },
+  {
+    "id": "G1-07",
+    "text": "$milestone-audit 对 M1.5 做一次只读体检",
+    "expect": {
+      "mode": "direct_bypass",
+      "skill": "milestone-audit"
+    }
   }
 ]

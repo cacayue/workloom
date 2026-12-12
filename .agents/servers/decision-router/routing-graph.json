@@ -50,6 +50,10 @@
         "workloom-test": {
           "primary_path": ".agents/skills/workloom/workloom-test/SKILL.md",
           "rubric": "要编写测试。"
+        },
+        "milestone-audit": {
+          "primary_path": ".agents/skills/tools/milestone-audit/SKILL.md",
+          "rubric": "完成一次或多次里程碑后，对代码、结构、设计与跨切片接缝做只读全局体检。"
         }
       }
     },
