@@ -138,11 +138,13 @@ export function prepare(config: Launch, cwd?: string) {
 export function authenticated(config: Launch, cwd?: string) {
   return Effect.gen(function* () {
     const input = yield* prepare(config, cwd);
-    const { client, hello } = yield* connect(input);
-    yield* client.agent.authenticate({ methodId: "oauth-personal" }).pipe(
-      Effect.timeout("15 seconds"),
-      Effect.mapError(() => failure("请先完成此实例的个人登录，再重新检测")),
-    );
-    return { client, hello, cwd: input.cwd };
+    const connection = yield* connect(input);
+    yield* connection.client.agent
+      .authenticate({ methodId: "oauth-personal" })
+      .pipe(
+        Effect.timeout("15 seconds"),
+        Effect.mapError(() => failure("请先完成此实例的个人登录，再重新检测")),
+      );
+    return { ...connection, cwd: input.cwd };
   });
 }

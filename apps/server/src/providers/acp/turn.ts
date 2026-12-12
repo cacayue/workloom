@@ -160,58 +160,73 @@ export function begin(
       });
     }
   }
-  function finish(
-    result: ProviderTurnTerminalOutcome,
-    sample?: PromptResponse["usage"],
-  ) {
+  let total: PromptResponse["usage"];
+  function recordPrompt({ usage }: PromptResponse) {
+    if (ended || !usage) return;
+    if (!total) {
+      total = usage;
+      return;
+    }
+    const add = (a?: number | null, b?: number | null) =>
+      a == null && b == null ? null : (a ?? 0) + (b ?? 0);
+    total = {
+      totalTokens: total.totalTokens + usage.totalTokens,
+      inputTokens: total.inputTokens + usage.inputTokens,
+      outputTokens: total.outputTokens + usage.outputTokens,
+      cachedReadTokens: add(total.cachedReadTokens, usage.cachedReadTokens),
+      cachedWriteTokens: add(total.cachedWriteTokens, usage.cachedWriteTokens),
+      thoughtTokens: add(total.thoughtTokens, usage.thoughtTokens),
+    };
+  }
+  function finish(result: ProviderTurnTerminalOutcome) {
     if (ended) return;
     ended = true;
+    clearTimeout(deadline);
     drain();
-    const usage = projectUsage(sample);
+    const usage = projectUsage(total);
     if (usage) publish({ ...envelope(), type: "turn.usage", usage });
     done(result);
-    publish({
-      ...envelope(),
-      type: "turn.terminal",
-      ...result,
-    });
+    publish({ ...envelope(), type: "turn.terminal", ...result });
+  }
+  function fail(message: string) {
+    finish({ status: "failed", error: { message } });
   }
   const settle = (response: PromptResponse, read: () => Promise<string>) =>
     Effect.gen(function* () {
-      if (stopping || response.stopReason === "cancelled")
-        return finish({ status: "cancelled" }, response.usage);
-      if (response.stopReason !== "end_turn" || response.error)
-        return finish(
-          {
-            status: "failed",
-            error: { message: "ACP 未正常完成：" + response.stopReason },
-          },
-          response.usage,
-        );
+      if (
+        response.error ||
+        !["cancelled", "end_turn"].includes(response.stopReason)
+      )
+        return fail("ACP 未正常完成：" + response.stopReason);
+      if (response.stopReason === "cancelled") stop();
       for (let i = 0; i < 7200 && !ended; i++) {
+        if (stopping && !running.size) return finish({ status: "cancelled" });
         yield* Effect.sleep("250 millis");
-        if (stopping && !running.size)
-          return finish({ status: "cancelled" }, response.usage);
         const state = yield* Effect.tryPromise(read).pipe(
           Effect.orElseSucceed(() => "unknown"),
         );
+        if (ended) return;
+        if (state === "failed") return fail("原生回合报告失败");
+        if (stopping) {
+          if (!running.size) return finish({ status: "cancelled" });
+          continue;
+        }
         if (i >= 119 && state === "unknown" && !running.size) break;
-        if (state === "failed")
-          return finish(
-            { status: "failed", error: { message: "原生回合报告失败" } },
-            response.usage,
-          );
         if (state === "completed" && !running.size && !pending.size)
-          return finish({ status: "completed" }, response.usage);
+          return finish({ status: "completed" });
       }
-      finish(
-        {
-          status: "failed",
-          error: { message: "无法确认原生回合结果，请核对会话" },
-        },
-        response.usage,
-      );
+      fail("无法确认原生回合结果，请核对会话");
     });
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  function stop() {
+    if (stopping || ended) return;
+    stopping = true;
+    drain();
+    deadline = setTimeout(
+      () => fail("停止超时，无法确认原生回合或后台命令已停止"),
+      10000,
+    );
+  }
   publish({ ...envelope(), type: "turn.started" });
   return {
     ref,
@@ -219,11 +234,9 @@ export function begin(
     permission,
     update,
     respond,
-    finish,
+    recordPrompt,
+    fail,
     settle,
-    stop() {
-      stopping = true;
-      drain();
-    },
+    stop,
   };
 }

@@ -251,7 +251,7 @@ export function prepareEntry(
       return yield* fail(SESSION_ERROR_CODES.ThreadMismatch, "请求恢复的原生对话与当前连接不一");
     }
 
-    if (current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
+    if (!current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
       if (isDeepStrictEqual(current.selection, selection)) return current;
       const entry = yield* transitionSelection(input, current);
       if (entry) return entry;

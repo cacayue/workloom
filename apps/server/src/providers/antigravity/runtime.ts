@@ -41,6 +41,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
     yield* Effect.addFinalizer(() => Queue.end(events));
     const publish = (event: ProviderSessionEvent) => {
       Queue.offerUnsafe(events, event);
+      if (event.type === "turn.terminal") Queue.endUnsafe(events);
     };
     let binding: string | undefined,
       owner: string | undefined,
@@ -108,6 +109,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
       });
     }
     const runtime: ProviderSessionRuntime = {
+      singleAttempt: true,
       instanceId: selection.instanceId,
       driverKind: "antigravity",
       providerSessionId,
@@ -120,8 +122,9 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         Effect.gen(function* () {
           const sessionId = binding;
           if (
+            !connection ||
             !client ||
-            active ||
+            latestTurn ||
             !sessionId ||
             sessionId !== turn.providerThreadId ||
             owner !== turn.threadId
@@ -131,24 +134,28 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             return yield* Effect.fail(failure("此驱动暂不支持附件"));
           const read = yield* Effect.tryPromise({
             try: () =>
-              observe(join(config.root, "gemini"), sessionId, (model) =>
-                publish({
-                  type: "session.notice",
-                  providerSessionId,
-                  providerThreadId: sessionId,
-                  at: new Date().toISOString(),
-                  notice: {
-                    noticeId: providerTurnId + ":model",
-                    level: "info",
-                    source: "provider",
-                    title: "Antigravity",
-                    message: "实际模型：" + model,
-                  },
-                }),
+              observe(
+                join(config.root, "gemini"),
+                sessionId,
+                (model) =>
+                  active?.ref.providerTurnId === providerTurnId &&
+                  publish({
+                    type: "session.notice",
+                    providerSessionId,
+                    providerThreadId: sessionId,
+                    at: new Date().toISOString(),
+                    notice: {
+                      noticeId: providerTurnId + ":model",
+                      level: "info",
+                      source: "provider",
+                      title: "Antigravity",
+                      message: "实际模型：" + model,
+                    },
+                  }),
               ),
             catch: () => failure("无法确认当前原生会话文件"),
           });
-          if (active) return yield* Effect.fail(failure("会话忙"));
+          if (latestTurn) return yield* Effect.fail(failure("会话忙"));
           const prior = yield* Effect.tryPromise({
             try: async () =>
               transcript(
@@ -158,7 +165,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
               ),
             catch: () => failure("无法定位原生回合"),
           });
-          if (active) return yield* Effect.fail(failure("会话忙"));
+          if (latestTurn) return yield* Effect.fail(failure("会话忙"));
           const providerTurnId =
             sessionId +
             ":" +
@@ -191,13 +198,22 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           yield* client.agent
             .prompt({ sessionId, prompt: [{ type: "text", text }] })
             .pipe(
+              Effect.tap((result) =>
+                Effect.sync(() => current.recordPrompt(result)),
+              ),
               Effect.flatMap((result) => current.settle(result, read)),
+              Effect.raceFirst(
+                connection.disconnected.pipe(
+                  Effect.andThen(() =>
+                    Effect.sync(() =>
+                      current.fail("ACP 连接中断，无法确认原生结果"),
+                    ),
+                  ),
+                ),
+              ),
               Effect.catchCause(() =>
                 Effect.sync(() =>
-                  current.finish({
-                    status: "failed",
-                    error: { message: "ACP 请求失败或连接中断，未自动重发" },
-                  }),
+                  current.fail("ACP 请求失败或连接中断，未自动重发"),
                 ),
               ),
               Effect.forkIn(scope),
@@ -209,6 +225,9 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           if (
             !client ||
             !active ||
+            active.ref.attemptId !== turn.attemptId ||
+            active.ref.runId !== turn.runId ||
+            active.ref.providerThreadId !== turn.providerThreadId ||
             active.ref.providerTurnId !== turn.providerTurnId
           )
             return Effect.fail(failure("回合已结束"));

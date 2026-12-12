@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect";
+import { Deferred, Effect, Stream } from "effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import { ProviderSessionError } from "@workloom/provider-core";
@@ -61,9 +61,13 @@ export function connect(
           Stream.encodeText,
         )
       : child.stdout;
+    const disconnected = yield* Deferred.make<void>();
     const client = yield* make(
       { ...stdio, stdin },
-      {},
+      {
+        onTermination: () =>
+          Deferred.succeed(disconnected, undefined).pipe(Effect.asVoid),
+      },
       makeTerminationError(child),
     );
     const hello = yield* client.agent
@@ -86,6 +90,6 @@ export function connect(
       );
     if (![1, 2].includes(hello.protocolVersion))
       return yield* Effect.fail(failure("不支持的 ACP 版本"));
-    return { client, hello };
+    return { client, hello, disconnected: Deferred.await(disconnected) };
   });
 }
