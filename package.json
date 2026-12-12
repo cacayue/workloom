@@ -6,6 +6,7 @@
     "db:verify-migration": "node apps/server/scripts/verify-sqlite-migration.mts",
     "storyboards:build": "node scripts/storyboard-build.mts",
     "storyboards:check": "node scripts/storyboard-build.mts --check",
+    "reference": "node scripts/reference.mts",
     "flow": "node scripts/flow-context.mts",
     "router": "node scripts/workloom-router.mts",
     "delivery": "node scripts/delivery.mts",
