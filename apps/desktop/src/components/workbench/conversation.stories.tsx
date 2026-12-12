@@ -18,7 +18,7 @@ export const ReadyToSend: Story = { play: async ({ canvas }) => {
   await canvas.findByText("核对退款凭证", { selector: "#message-input p" });
 } };
 export const ModelAndReasoning: Story = { play: async ({ canvas }) => {
-  await userEvent.click(await canvas.findByRole("button", { name: i18n.t("modelPicker") }));
+  await userEvent.click(await canvas.findByRole("button", { name: name => name.startsWith(i18n.t("modelPicker")) }));
   await within(document.body).findByRole("textbox", { name: i18n.t("searchModels") });
 } };
 export const PermissionPicker: Story = { play: async ({ canvas }) => {

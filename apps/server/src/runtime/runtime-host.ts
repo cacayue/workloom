@@ -326,6 +326,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return () => { pendingListeners.delete(listener); };
       },
       threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
+      usageSummary: readStore.usageSummary,
       async launchThread(command: Parameters<typeof launch>[0]) {
         requireOpen();
         const result = await guarded(1, () => launch(command));

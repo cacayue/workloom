@@ -20,9 +20,13 @@ import { makeRuntimeHostLayer } from "./runtime/runtime-host.ts";
 import { SettingsService, makeSettingsLayer } from "./settings/settings-service.ts";
 import { createHttpTransportServer } from "./transport/http/http-server.ts";
 
-const DEFAULT_PROVIDER_INSTANCES: ReadonlyArray<
-  readonly [ProviderInstanceId, ProviderInstanceConfig]
-> = [["codex", { driver: "codex", displayName: "Codex", enabled: true }]];
+function defaultProviderInstances(
+  drivers: ProviderDriverRegistry,
+): ReadonlyArray<readonly [ProviderInstanceId, ProviderInstanceConfig]> {
+  return drivers.listDrivers()
+    .filter(info => info.hasDefaultInstance)
+    .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: true }] as const);
+}
 
 function makeHttpTransport(drivers: ProviderDriverRegistry, port: number) {
   return Effect.gen(function* () {
@@ -36,7 +40,11 @@ function makeHttpTransport(drivers: ProviderDriverRegistry, port: number) {
   });
 }
 
-export const createHostProgram = (paths = runtimePaths(), port = Number(process.env.PORT ?? 3775), driver?: ProviderDriver<unknown>) =>
+export const createHostProgram = (
+  paths = runtimePaths(),
+  port = Number(process.env.PORT ?? 3775),
+  drivers?: ProviderDriver<unknown> | readonly ProviderDriver<unknown>[],
+) =>
   Effect.gen(function* () {
     const services = yield* Layer.build(Layer.merge(makeSettingsLayer(paths), NodeServices.layer));
     return yield* Effect.gen(function* () {
@@ -46,14 +54,16 @@ export const createHostProgram = (paths = runtimePaths(), port = Number(process.
       const base = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
       const providerDrivers = new ProviderDriverRegistry(providerHost);
-      if (driver) providerDrivers.register(driver);
-      else providerDrivers.register(createCodexDriver({ spawner }));
+      const registered: readonly ProviderDriver<unknown>[] = drivers === undefined
+        ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>]
+        : Array.isArray(drivers) ? drivers : [drivers];
+      for (const entry of registered) providerDrivers.register(entry);
 
       const providerLayer = makeProviderRegistryLayer({
         providerDrivers,
-        preferredDefaultDrivers: ["codex"],
+        preferredDefaultDrivers: providerDrivers.listDrivers().map(info => info.driverKind),
         settings: service.snapshot,
-        instanceEntries: DEFAULT_PROVIDER_INSTANCES,
+        instanceEntries: defaultProviderInstances(providerDrivers),
         cwd: providerHost.paths.cwd,
         defaultModelSelection: settings.defaultModelSelection,
       });

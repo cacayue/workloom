@@ -1,3 +1,7 @@
+import { makeCodexAppServerClientFromHandle } from "../codex/app-server-client.ts";
+import { makeInMemoryProcessHandle } from "../codex/__tests__/fake-process.testkit.ts";
+import { makeDefaultCodexStatusProbe } from "../codex/_internal/status-probe.ts";
+import { defaultServerSettings } from "@workloom/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import {
   ProviderCredentialError,
@@ -141,3 +145,45 @@ describe("ProviderDriverRegistry", () => {
     }),
   );
 });
+
+it("lists registered drivers and validates a single-instance non-Codex driver", () => {
+  const registry = new ProviderDriverRegistry(makeTestHost());
+  registry.register(createCodexDriver({ spawner: ChildProcessSpawner.make(() => Effect.die("unused")) }));
+  registry.register({
+    driverKind: "local", metadata: { displayName: "Local", supportsMultipleInstances: false, editableFields: ["binaryPath"] },
+    defaultConfig: () => ({}), create: () => Effect.die("unused"),
+    parseEditableConfig: raw => typeof raw === "string" ? { success: true, data: { binaryPath: raw } } : { success: false },
+    parseConfig: raw => {
+      if (!raw || typeof raw !== "object" || !("binaryPath" in raw)) throw new Error("missing path");
+      return raw;
+    },
+  });
+  expect(registry.listDrivers()).toMatchObject([
+    { driverKind: "codex", authGuidance: { cliCommand: "codex login" } },
+    { driverKind: "local", supportsMultipleInstances: false, editableFields: ["binaryPath"] },
+  ]);
+  expect(registry.parseEditableConfig("local", "/bin/local")).toEqual({ success: true, data: { binaryPath: "/bin/local" } });
+  expect(registry.parseEditableConfig("local", "bad\npath")).toEqual({ success: false });
+  const one = { driver: "local", enabled: true, config: { binaryPath: "/bin/local" } };
+  const validate = (providerInstances: Record<string, { driver: string; enabled: boolean; config: unknown }>) =>
+    registry.validateSettings({ ...defaultServerSettings, providerInstances }, defaultServerSettings);
+  validate({ one });
+  expect(() => validate({ one, two: one })).toThrow("不支持多实例");
+  expect(() => validate({ one: { ...one, config: {} } })).toThrow("配置无效");
+});
+
+it.effect("keeps authenticated Codex ready when the limits probe fails", () => Effect.gen(function* () {
+  const peer = yield* makeInMemoryProcessHandle({
+    onOutgoing: (frame, _, reply) => reply({ id: frame.id, ...(frame.method === "account/rateLimits/read"
+      ? { error: { code: -32000, message: "temporarily unavailable" } }
+      : { result: frame.method === "account/read" ? { account: { type: "apiKey" }, requiresOpenaiAuth: true } : { data: [] } }) })
+      .pipe(Effect.orDie, Effect.asVoid),
+  });
+  const client = yield* makeCodexAppServerClientFromHandle(peer.handle);
+  const probe = makeDefaultCodexStatusProbe(ChildProcessSpawner.make(() => Effect.die("unused")),
+    () => Effect.succeed({ client, alive: () => true, initialize: {
+      codexHome: "/tmp/codex", platformFamily: "unix", platformOs: "linux", userAgent: "Codex 1.0.0",
+    } }));
+  expect(yield* probe({ instanceId: "codex", settings: defaultCodexSettings(), env: {}, host: makeTestHost() }))
+    .toMatchObject({ status: "ready", usageLimits: { windows: [], unavailable: { reason: "probeFailed" } } });
+}));

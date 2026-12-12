@@ -1,3 +1,4 @@
+import type { InstanceControls } from "./provider-instance-controls";
 import type {
   ModelSelection,
   ProviderOptionDescriptor,
@@ -98,6 +99,7 @@ interface DefaultModelOption {
 }
 
 export interface ProvidersSettingsState {
+  readonly controls?: InstanceControls;
   readonly defaultModel: ModelSelection | null;
   readonly availableModels: readonly DefaultModelOption[];
   readonly defaultRuntimeMode: RuntimeMode;

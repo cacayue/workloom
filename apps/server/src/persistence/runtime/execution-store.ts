@@ -128,6 +128,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       db.update(runs).set({ awaitingRequest: awaiting })
         .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
+    recordAttemptUsage: ({ runId, attemptId, usage }) => withWriteTx(db, db => {
+      db.update(attempts).set({ usageJson: usage })
+        .where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).run();
+    }),
     recordTimelineItem: (runId, entry) => withWriteTx(db, db => {
       const threadId = getRun(runId)!.threadId;
       const items = timelineProjection(db, threadId, runId)[runId];
@@ -183,7 +187,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       let error: ErrorInfo | undefined;
       if (fact.kind === "identified" || fact.kind === "terminal") {
         if (row.providerTurnId !== null && (row.providerTurnId !== fact.turnId || (fact.kind === "identified" && (row.nativeStartedAt !== null || fact.startedAt === null)))) return;
-        attempt = { ...old, native: { ...fact, startedAt: row.nativeStartedAt ?? fact.startedAt } };
+        attempt = { ...old, native: { ...fact, startedAt: row.nativeStartedAt ?? fact.startedAt }, ...(fact.usage ? { usage: fact.usage } : {}) };
         status = fact.kind === "identified" ? "running" : fact.outcome === "completed" ? "succeeded" : fact.outcome === "failed" ? "failed" : "cancelled";
         if (fact.kind === "terminal") error = fact.error;
       } else {

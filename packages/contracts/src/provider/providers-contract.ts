@@ -20,12 +20,14 @@ const snapshot = workspaceSnapshotSchema.extend({
   instanceId: z.string(), invalidFiles: z.array(z.string()), invalidReferences: z.array(z.string()),
 });
 const command = z.object({ body: target.extend({ name: z.string().min(1) }) });
+const refreshInstance = z.object({ body: z.object({ instanceId: z.string().min(1) }) });
 const receipt = target.extend({ name: z.string(), completedAt: z.iso.datetime(), result: z.string().min(1) });
 type Procedure<I, O> = ContractProcedure<z.ZodType<I, I>, z.ZodType<DeepReadonly<O>, DeepReadonly<O>>, Record<never, never>, Record<never, never>>;
 
 export const providersContract: {
   readonly list: ProvidersProcedure;
   readonly refresh: ProvidersProcedure;
+  readonly refreshInstance: Procedure<z.infer<typeof refreshInstance>, ProvidersListResponse>;
   readonly workspace: Procedure<z.infer<typeof workspace>, z.infer<typeof snapshot>>;
   readonly command: Procedure<z.infer<typeof command>, z.infer<typeof receipt>>;
 } = {
@@ -33,4 +35,5 @@ export const providersContract: {
   command: oc.route({ method: "POST", inputStructure: "detailed", path: "/api/providers/command" }).input(command).output(receipt),
   list: oc.route({ method: "GET", path: "/api/providers" }).output(providersListResponseSchema),
   refresh: oc.route({ method: "POST", path: "/api/providers/refresh" }).output(providersListResponseSchema),
+  refreshInstance: oc.route({ method: "POST", inputStructure: "detailed", path: "/api/providers/refresh-instance" }).input(refreshInstance).output(providersListResponseSchema),
 };

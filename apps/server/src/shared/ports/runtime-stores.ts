@@ -3,11 +3,15 @@ import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
   AttemptDispatch,
   AttemptId,
+  AttemptUsage,
   Project,
   ProjectId,
   ProviderThreadId,
   ProviderTurnId,
   Run,
+  RunUsageItem,
+  UsageAggregate,
+  UsageRange,
   LaunchThreadBody,
   LaunchThreadResult,
   ThreadBinding,
@@ -84,6 +88,18 @@ export interface ThreadReadStore {
     readonly afterSeq: NonNegativeInt;
     readonly limit: number;
   }) => ThreadChangesPage;
+  readonly usageSummary: (input: {
+    readonly instanceId?: string;
+    readonly range?: UsageRange;
+    readonly threadId?: string;
+    readonly limit?: number;
+  }) => {
+    readonly totals: UsageAggregate;
+    readonly byInstance: ReadonlyMap<string, UsageAggregate>;
+    readonly byRun: readonly RunUsageItem[];
+    readonly byModel: readonly { instanceId: string; model: string; usage: UsageAggregate }[];
+    readonly byDay: readonly { date: string; byInstance: ReadonlyMap<string, UsageAggregate>; totals: UsageAggregate }[];
+  };
 }
 
 export type DispatchIntent = Attempt & {
@@ -94,12 +110,13 @@ export type DispatchIntent = Attempt & {
 export type ExecutionFact =
   | Exclude<AttemptDispatch, { kind: "possiblyDelivered" }>
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
-  | (Exclude<AttemptNative, { kind: "unobserved" }> & { readonly adoptedSkills?: readonly string[] });
+  | (Exclude<AttemptNative, { kind: "unobserved" }> & { readonly adoptedSkills?: readonly string[]; readonly usage?: AttemptUsage });
 
 import type { RunTimelineEntry } from "@workloom/contracts";
 
 export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
+  recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
   /** Persist whether an active Run is currently awaiting a live runtime request (used only for restart recovery). */
   setAwaitingRequest?: (input: { readonly runId: RunId; readonly awaiting: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */

@@ -42,6 +42,7 @@ type RpcHandler = (
 ) => Effect.Effect<RpcHandlerResult>;
 
 export interface FakeHarnessOptions {
+  readonly applyUsageLimits?: CreateCodexAdapterOptions["applyUsageLimits"];
   readonly writeResponse?: Effect.Effect<void, PlatformError.PlatformError>;
   readonly spawnError?: PlatformError.PlatformError;
   readonly handlers?: Readonly<Record<string, RpcHandler>>;
@@ -215,6 +216,7 @@ export const makeFakeCodexHarness = (
     );
 
     const adapter = createCodexAdapter({
+      applyUsageLimits: options.applyUsageLimits,
       instanceId: "codex-default",
       settings: {
         ...DEFAULT_SETTINGS,

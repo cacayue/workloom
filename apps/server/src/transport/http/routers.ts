@@ -2,7 +2,7 @@ import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts"
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -14,14 +14,14 @@ import { runtimeResponse } from "./error-mapper.ts";
 
 type RequestContext = { signal: AbortSignal };
 
-function providerResponse<A, E>(read: Effect.Effect<A, E>, signal: AbortSignal) {
+function providerResponse(read: Effect.Effect<readonly ServerProvider[], unknown>, drivers: readonly ProviderDriverInfo[], signal: AbortSignal) {
   return runtimeResponse(() => Effect.runPromise(Effect.gen(function* () {
     const worker = yield* Effect.forkDetach(read);
     const deadline = Effect.sleep(providersRouteTimeoutMs()).pipe(Effect.andThen(Effect.fail(new ORPCError("SERVICE_UNAVAILABLE", {
       data: { error: { code: "Provider:Unavailable", message: "Provider 检测超时，请重试。" } },
     }))));
     const providers = yield* Fiber.join(worker).pipe(Effect.raceFirst(deadline), Effect.ensuring(Effect.forkDetach(Fiber.interrupt(worker))));
-    return { providers };
+    return { providers, drivers };
   }), { signal }));
 }
 
@@ -34,6 +34,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   // The loopback Host serves one local user; guardWrite checks project mutations before routing.
   const projects = implement(projectsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
+  const usage = implement(usageContract).$context<RequestContext>();
   return {
     settings: {
       get: settings.get.handler(() => service.get(resolver)),
@@ -68,8 +69,42 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         const result = await instance.executeCommand(body.cwd, body.name, context.signal);
         return { ...body, result, completedAt: new Date().toISOString() };
       })),
-      list: providers.list.handler(({ context }) => providerResponse(registry.listSnapshots, context.signal)),
-      refresh: providers.refresh.handler(({ context }) => providerResponse(registry.refreshAll, context.signal)),
+      list: providers.list.handler(({ context }) => providerResponse(registry.listSnapshots, drivers.listDrivers(), context.signal)),
+      refresh: providers.refresh.handler(({ context }) => providerResponse(registry.refreshAll, drivers.listDrivers(), context.signal)),
+      refreshInstance: providers.refreshInstance.handler(({ input: { body }, context }) =>
+        providerResponse(registry.refreshOne(body.instanceId), drivers.listDrivers(), context.signal)),
+    },
+    usage: {
+      summary: usage.summary.handler(({ input: { query }, context }) => runtimeResponse(async () => {
+        const snapshots = await Effect.runPromise(registry.listSnapshots, { signal: context.signal });
+        const snapById = new Map(snapshots.map(item => [item.instanceId, item]));
+        const summary = host.usageSummary({
+          ...query,
+          limit: integerQuery(query.limit, 50),
+        });
+        const providersFor = (entries: typeof summary.byInstance) => [...entries].map(([instanceId, agg]) => {
+          const snap = snapById.get(instanceId);
+          return {
+            instanceId,
+            driver: snap?.driver ?? instanceId,
+            displayName: snap?.displayName ?? instanceId,
+            usage: agg,
+          };
+        });
+        const providerLimits = snapshots.filter(snap => !query.instanceId || query.instanceId === snap.instanceId).map(snap => ({
+          instanceId: snap.instanceId,
+          driver: snap.driver,
+          displayName: snap.displayName ?? snap.instanceId,
+          status: snap.status,
+          auth: snap.auth,
+          ...(snap.usageLimits ? { usageLimits: snap.usageLimits } : {}),
+        }));
+        return usageSummaryResponseSchema.parse({
+          totals: summary.totals, byProvider: providersFor(summary.byInstance), byRun: summary.byRun, providerLimits,
+          byModel: summary.byModel.map(row => ({ ...row, driver: snapById.get(row.instanceId)?.driver ?? row.instanceId })),
+          byDay: summary.byDay.map(({ date, totals, byInstance }) => ({ date, totals, byProvider: providersFor(byInstance) })),
+        });
+      })),
     },
     projects: {
       removeWorktree: projects.removeWorktree.handler(({ input: { params, body } }) => runtimeResponse(() => host.projects.removeWorktree(params.projectId, params.worktreeId, body))),
