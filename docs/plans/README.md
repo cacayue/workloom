@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [M1.6 F2 多驱动能力协商、三栏模型浮层、实例配置与用量（m1.6-provider-capability-and-model-picker）](2026-12-12-m1.6-provider-capability-and-model-picker/PLAN.md)
 - [M1.6 F1 统一工作输入与原生 Skill 发现（m1.6-unified-composer-inputs）](2026-12-12-m1.6-unified-composer-inputs/PLAN.md)
 - [4A 用户旅程验收指引与计划（阶段三已由 #242 试用，B 冻结）](2026-12-12-4a-journey-guidance/PLAN.md)
 - [#242 线程协议链接与跨线程引用芯片](2026-12-12-issue-242-thread-reference-chips/PLAN.md)
