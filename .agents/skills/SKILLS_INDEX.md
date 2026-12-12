@@ -8,6 +8,7 @@
 
 - [development-handoff](tools/development-handoff/SKILL.md)
 - [humanizer-zh](tools/humanizer-zh/SKILL.md)
+- [milestone-audit](tools/milestone-audit/SKILL.md)
 - [unslop](tools/unslop/SKILL.md)
 - [visual-answer](tools/visual-answer/SKILL.md)
 - [workloom-frontend](workloom/workloom-frontend/SKILL.md)
