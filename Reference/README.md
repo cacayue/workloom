@@ -1,16 +1,16 @@
 # Reference 索引
 
-本地参考项目按领域分组收录，共 109 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
+本地参考项目按领域分组收录，共 116 个。描述为按各项目 README 提炼的一句话摘要（≤50 字）；说明入口可离线阅读；本地源码按需恢复。
 
-更新日期：2026-12-11。
+更新日期：2026-12-12。
 
 ## 分组一览
 
 | 分组 | 目录 | 项目数 | 范围 |
 | --- | --- | --- | --- |
-| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 19 | 编码 Agent 的宿主、客户端与桌面交互参考 |
-| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 35 | Agent 技能及其按需查阅的上游工程资料 |
-| 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 18 | 跨会话记忆、笔记与个人知识库 |
+| Agent 运行时、客户端与桌面应用 | [`agent-runtimes/`](agent-runtimes/) | 24 | 编码 Agent 的宿主、客户端与桌面交互参考 |
+| 编码技能与方法论 | [`agent-skills/`](agent-skills/) | 36 | Agent 技能及其按需查阅的上游工程资料 |
+| 记忆与知识管理 | [`memory-knowledge/`](memory-knowledge/) | 19 | 跨会话记忆、笔记与个人知识库 |
 | 浏览器与计算机操作 | [`browser-computer/`](browser-computer/) | 5 | 让 Agent 操作浏览器、桌面与图形界面 |
 | 设计与前端体验 | [`design-frontend/`](design-frontend/) | 11 | 设计工具、设计系统与前端审美约束 |
 | 协议、架构与工程工具 | [`protocols-tools/`](protocols-tools/) | 12 | 协议标准、架构可视化与项目协作工具 |
@@ -30,7 +30,7 @@
 | [yjs-demos](Yjs/yjs-demos/) | 展示多种编辑器接入 Yjs 的协作示例 | [yjs/yjs-demos](https://github.com/yjs/yjs-demos) | [参考说明](catalog/Yjs/yjs-demos/README.md) | — |
 | [AFFiNE](Yjs/AFFiNE/) | 融合文档、白板与数据库的本地优先协作工作区 | [toeverything/AFFiNE](https://github.com/toeverything/AFFiNE) | [参考说明](catalog/Yjs/AFFiNE/README.md) | — |
 
-## Agent 运行时、客户端与桌面应用（19）
+## Agent 运行时、客户端与桌面应用（24）
 
 包括编码 Agent 的宿主和客户端，也收录桌面应用的交互参考。
 
@@ -55,8 +55,13 @@
 | [claw-code](agent-runtimes/claw-code/) | Rust 实现的 claw CLI 编码 Agent harness，含运行时与对齐测试台 | [instructkr/claw-code](https://github.com/instructkr/claw-code) | [参考说明](catalog/agent-runtimes/claw-code/README.md) | [AGENTS.md](agent-runtimes/claw-code/AGENTS.md) |
 | [claude-quickstarts](agent-runtimes/claude-quickstarts/) | Anthropic 官方 Claude API 应用与 Agent 快速启动示例集合 | [anthropics/claude-quickstarts](https://github.com/anthropics/claude-quickstarts) | [参考说明](catalog/agent-runtimes/claude-quickstarts/README.md) | — |
 | [openchamber](agent-runtimes/openchamber/) | 支持桌面、Web、VS Code 与移动端的开源 AI 编码任务运行与评审工作区 | [openchamber/openchamber](https://github.com/openchamber/openchamber) | [参考说明](catalog/agent-runtimes/openchamber/README.md) | [AGENTS.md](agent-runtimes/openchamber/AGENTS.md) |
+| [SpineCodex](agent-runtimes/SpineCodex/) | 基于子任务树按需编译上下文的 Codex 发行版 | [GhabiX/SpineCodex](https://github.com/GhabiX/SpineCodex) | [参考说明](catalog/agent-runtimes/SpineCodex/README.md) | — |
+| [spine-plugin](agent-runtimes/spine-plugin/) | Spine 上下文编译 SDK 及 Pi、DeepSeek Harness 插件 | [GhabiX/spine-plugin](https://github.com/GhabiX/spine-plugin) | [参考说明](catalog/agent-runtimes/spine-plugin/README.md) | — |
+| [symphony](agent-runtimes/symphony/) | 按工作项分配独立工作区并调度 Codex 执行的编排服务 | [openai/symphony](https://github.com/openai/symphony) | [参考说明](catalog/agent-runtimes/symphony/README.md) | — |
+| [paperclip](agent-runtimes/paperclip/) | 以任务、心跳和适配器管理多 Agent 的协作平台 | [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | [参考说明](catalog/agent-runtimes/paperclip/README.md) | [AGENTS.md](agent-runtimes/paperclip/AGENTS.md) |
+| [agent-orchestrator](agent-runtimes/agent-orchestrator/) | 管理并行编码会话、工作区与 PR 反馈的编排工具 | [OrchestratorInc/agent-orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) | [参考说明](catalog/agent-runtimes/agent-orchestrator/README.md) | [AGENTS.md](agent-runtimes/agent-orchestrator/AGENTS.md) |
 
-## 编码技能与方法论（35）
+## 编码技能与方法论（36）
 
 Agent 技能及其按需查阅的上游工程资料。
 
@@ -97,8 +102,9 @@ Agent 技能及其按需查阅的上游工程资料。
 | [stitch-skills](agent-skills/stitch-skills/) | 面向 Google Stitch 的 Agent 技能与插件集合 | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | [参考说明](catalog/agent-skills/stitch-skills/README.md) | — |
 | [Aegis](agent-skills/Aegis/) | 面向高可靠 AI 编码 Agent 的架构驱动方法包与工程约束技能集 | [GanyuanRan/Aegis](https://github.com/GanyuanRan/Aegis) | [参考说明](catalog/agent-skills/Aegis/README.md) | [AGENTS.md](agent-skills/Aegis/AGENTS.md) |
 | [SkillOpt](agent-skills/SkillOpt/) | 将 Agent 技能文档视为可训练参数，以验证门控迭代优化技能的微软研究框架 | [microsoft/SkillOpt](https://github.com/microsoft/SkillOpt) | [参考说明](catalog/agent-skills/SkillOpt/README.md) | — |
+| [gsd-core](agent-skills/gsd-core/) | 面向编码 Agent 的分阶段规划、上下文交接与验证框架 | [open-gsd/gsd-core](https://github.com/open-gsd/gsd-core) | [参考说明](catalog/agent-skills/gsd-core/README.md) | — |
 
-## 记忆与知识管理（18）
+## 记忆与知识管理（19）
 
 跨会话记忆、笔记与个人知识库。
 
@@ -122,6 +128,7 @@ Agent 技能及其按需查阅的上游工程资料。
 | [karpathy-wiki](memory-knowledge/karpathy-wiki/) | 基于多智能体编译与巡检实现 Karpathy LLM Wiki 模式的参考项目 | [danvega/karpathy-wiki](https://github.com/danvega/karpathy-wiki) | [参考说明](catalog/memory-knowledge/karpathy-wiki/README.md) | — |
 | [OpenViking](memory-knowledge/OpenViking/) | 火山引擎开源的 AI Agent 上下文数据库，统一管理记忆、资源与技能 | [volcengine/OpenViking](https://github.com/volcengine/OpenViking) | [参考说明](catalog/memory-knowledge/OpenViking/README.md) | — |
 | [ai-memory](memory-knowledge/ai-memory/) | 面向 AI 编码 Agent 的跨工具本地长期记忆系统，支持跨会话接续上下文 | [akitaonrails/ai-memory](https://github.com/akitaonrails/ai-memory) | [参考说明](catalog/memory-knowledge/ai-memory/README.md) | [AGENTS.md](memory-knowledge/ai-memory/AGENTS.md) |
+| [beads](memory-knowledge/beads/) | 基于 Dolt 的 Agent 任务依赖图与持久化记忆工具 | [gastownhall/beads](https://github.com/gastownhall/beads) | [参考说明](catalog/memory-knowledge/beads/README.md) | [AGENTS.md](memory-knowledge/beads/AGENTS.md) |
 
 ## 浏览器与计算机操作（5）
 

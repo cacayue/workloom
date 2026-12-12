@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-12",
   "groups": [
     {
       "dir": "agent-runtimes",
@@ -894,6 +894,58 @@
       "description": "基于 Rust 与 CPUI 构建的轻量、快速、跨平台桌面代码编辑器",
       "repo": "DEEIX-AI/Winc",
       "url": "https://github.com/DEEIX-AI/Winc"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "SpineCodex",
+      "description": "基于子任务树按需编译上下文的 Codex 发行版",
+      "repo": "GhabiX/SpineCodex",
+      "url": "https://github.com/GhabiX/SpineCodex"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "spine-plugin",
+      "description": "Spine 上下文编译 SDK 及 Pi、DeepSeek Harness 插件",
+      "repo": "GhabiX/spine-plugin",
+      "url": "https://github.com/GhabiX/spine-plugin"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "symphony",
+      "description": "按工作项分配独立工作区并调度 Codex 执行的编排服务",
+      "repo": "openai/symphony",
+      "url": "https://github.com/openai/symphony"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "paperclip",
+      "description": "以任务、心跳和适配器管理多 Agent 的协作平台",
+      "repo": "paperclipai/paperclip",
+      "url": "https://github.com/paperclipai/paperclip",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "agent-orchestrator",
+      "description": "管理并行编码会话、工作区与 PR 反馈的编排工具",
+      "repo": "OrchestratorInc/agent-orchestrator",
+      "url": "https://github.com/OrchestratorInc/agent-orchestrator",
+      "agentsMd": true
+    },
+    {
+      "group": "agent-skills",
+      "name": "gsd-core",
+      "description": "面向编码 Agent 的分阶段规划、上下文交接与验证框架",
+      "repo": "open-gsd/gsd-core",
+      "url": "https://github.com/open-gsd/gsd-core"
+    },
+    {
+      "group": "memory-knowledge",
+      "name": "beads",
+      "description": "基于 Dolt 的 Agent 任务依赖图与持久化记忆工具",
+      "repo": "gastownhall/beads",
+      "url": "https://github.com/gastownhall/beads",
+      "agentsMd": true
     }
   ]
 }
