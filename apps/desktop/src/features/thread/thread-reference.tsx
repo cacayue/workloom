@@ -12,8 +12,9 @@ export function CopyThreadReference({ state, onCopy }: {
 }) {
   const { t } = useTranslation("workbench");
   const Icon = state === "copied" ? Check : state === "failed" ? CircleAlert : Link2;
-  return <Button size="sm" onClick={onCopy} className={cn(state === "failed" && "text-danger")}>
-    <Icon aria-hidden="true" />
+  return <Button size="sm" variant={state === "copied" ? "outline" : "ghost"} onClick={onCopy}
+    className={cn(state === "failed" && "text-danger", state === "copied" && "border-strong bg-subtle text-primary")}>
+    <Icon aria-hidden="true" className={cn(state === "copied" && "text-success")} />
     <span aria-live="polite">{t(state === "copied" ? "referenceCopied" : state === "failed" ? "referenceRetry" : "referenceCopy")}</span>
   </Button>;
 }
