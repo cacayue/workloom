@@ -4,7 +4,7 @@
 
 ## 目标边界与授权
 
-用户从现有设置添加 Pi，在指定 checkout 的独立线程中选模型、使用 Skill、审批和取消操作，重启后能确认是否仍在原会话，并查看这次执行的实际用量。沿用 [F1 输入](../../work/m1.6-unified-composer-inputs.md) 和 [F2 实例、能力与用量](../../work/m1.6-provider-capability-and-model-picker.md)。本次交付计划；实施另行授权。
+用户从现有设置添加 Pi，在指定 checkout 的独立线程中选模型、使用 Skill、审批和取消操作，重启后能确认是否仍在原会话，并查看这次执行的实际用量。沿用 [F1 输入](../../work/m1.6-unified-composer-inputs.md) 和 [F2 实例、能力与用量](../../work/m1.6-provider-capability-and-model-picker.md)。开发与实机验证已获授权，结果见工作项。
 
 Host 以子进程运行 `pi --mode rpc`，由 Pi 管理模型凭据、工具、压缩和会话。Workloom 负责授权、进程、事件转换和执行记录。选用专用扩展补足 RPC 缺少的工具前置审批；不嵌入 SDK、不改上游、不代理模型流量，不做 F4 ACP、同线程换驱动、通用通信框架或任意第三方扩展兼容。
 
