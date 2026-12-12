@@ -8,7 +8,7 @@
 - 新页面、面板、复杂弹窗或布局重构须经 [UI 设计](.agents/skills/workloom/workloom-ui-design/SKILL.md)，同构 Story 获人工签字后才接真实路由与 Host。
 - 轨道不明先跑 `pnpm flow`；日常内环运行 `pnpm run check:fast`，跨包入口、PR 合入与里程碑收口运行 `pnpm run check && pnpm test`。长文件写入先看 `pnpm guidance retrieve safe-file-write`。
 - 核对分支、HEAD 和未提交差量，保护他人改动和数据。凭据仅走安全存储或环境变量，不提交秘密、会话或私有数据。禁止 `--no-verify`。
-- 建单、实施、写测、提交、推送、建 PR、合并、发布、清理和关单分别核对授权。待人工验收的 PR 写 `Refs #N`，验收齐备且获关闭授权才用 `Closes #N`。
+- 涉 UI 签字、4B 写测、修改治理/放宽门禁、里程碑合入 `dev`、发布 `main`、破坏性操作及 `A1`/`A2` 人工验收终审须单独核对授权。在已锁定的构建型里程碑（`M1.x`）内，获切片交付授权后可连续完成建单、实施、独立 Verifier 验真转 `done`、提交、推送、PR（`Closes #N`）、合入 `milestone/<id>` 及已合入干净切片工作树清理；`A1`/`A2` 或显式待人工验收项保持 `verifying` 与 `Refs #N`。
 
 ## 按任务读取
 

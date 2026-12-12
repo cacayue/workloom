@@ -6,10 +6,8 @@ description: 需求探索、里程碑校准、架构边界设计与收敛可执�
 # plan
 
 先用 CodeGraph 和源码区分事实、假设与未知；方向未定时在对话中比较取舍。方向确定后按 Feature 的 accept 补齐异常或跨层盲区，定清归属、接缝、状态变化和旧路径退役条件。
-1. 先用 `pnpm pm:status` 只读查重。本地建单与写计划需要对应写入授权。
-2. 远端同步另核对授权，才运行 `pnpm pm:gh sync`。
-3. 复用或新建工作区单独核对分支授权，再运行 `pnpm delivery start`。
-4. 已批准的计划不自动授予实施权。获得实施授权后交 build；plan 不改生产或测试文件。
+1. 先用 `pnpm pm:status` 只读查重。本地建单、远端 `pnpm pm:gh sync` 与切工作树须有对应授权；已获构建型里程碑（`M1.x`）切片交付授权时，可连续完成建单、同步与 `pnpm delivery start` 分支准备。
+2. 已批准的计划不自动授予实施权（已显式授予切片交付授权除外）。获得实施授权后交 build；plan 不改生产或测试文件。
 
 已开工的里程碑需要调整范围时，按[里程碑中途调整](../../../docs/handbook/workflows/issue-driven-development.md#里程碑中途调整)处理；启动新构建里程碑前，按[里程碑收口](../../../docs/handbook/workflows/issue-driven-development.md#里程碑收口)核对下游专门人工验收里程碑（`A1`/`A2` 等）已挂载至路线图。
 

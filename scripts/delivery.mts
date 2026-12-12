@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fail, git, gh, ghJson, worktrees, pnpmCommand, cliOptions } from './lib/repo.mts'
 import { dirty, branches, fastForward, syncMain } from './lib/delivery-git.mts'
@@ -6,6 +7,21 @@ export { planSyncMainActions } from './lib/delivery-git.mts'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mts'
+import { doneErrors } from './pm/check.mts'
+import { markdownFiles } from './pm/files.mts'
+import { parseWorkItemMarkdown } from './pm/markdown.mts'
+
+function resolveLocalClosePolicy(root: string, issue: number): 'auto-on-merge' | 'human-verify' | undefined {
+  for (const file of markdownFiles(root, 'docs/work')) {
+    const item = parseWorkItemMarkdown(readFileSync(resolve(root, file), 'utf8'), file)
+    const refIssue = /\/issues\/(\d+)\/?$/.exec(item.ref ?? '')?.[1]
+    if (refIssue && Number(refIssue) === issue) {
+      if (/^A\d+$/i.test(item.milestone)) return 'human-verify'
+      return item.status === 'done' && !doneErrors(item).length ? 'auto-on-merge' : 'human-verify'
+    }
+  }
+  return undefined
+}
 
 export function inferSliceTypeFromIssue(labels: (string | { name: string })[]) {
   const types: Record<string, string> = { feature: 'feat', bug: 'fix', docs: 'docs', refactor: 'refactor', chore: 'chore' }
@@ -219,8 +235,9 @@ async function main() {
   if (v.base && v.base !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
   if (sub === 'create') {
     const issue = classifyBranch(branch).issue
-    const body = issue ? ghJson('issue', 'view', String(issue), '--json', 'body').body : ''
-    const closePolicy = body.match(
+    const localPolicy = issue ? resolveLocalClosePolicy(process.cwd(), issue) : undefined
+    const body = !localPolicy && issue ? ghJson('issue', 'view', String(issue), '--json', 'body').body : ''
+    const closePolicy = localPolicy ?? body.match(
       /^[-*]?\s*`?close_policy`?\s*:\s*`?(auto-on-merge|human-verify)\b/m,
     )?.[1]
     const payload: ReturnType<typeof buildPrPayload> & { url?: string } = buildPrPayload({
