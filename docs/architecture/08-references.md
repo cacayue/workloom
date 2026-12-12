@@ -1,7 +1,7 @@
 # 08 参考采纳索引
 
 本页说明现行底座及目标架构分别借鉴了什么；参考项目不整体作为产品依赖。
-目标结构见[总览](README.md)。参考快照依据为 2026-11-17 的调查。
+目标结构见[总览](README.md)。基础调查日期为 2026-11-17；后续专题按各自快照注明。
 原项目身份、恢复与许可入口见 [Reference 总索引](../../Reference/README.md)。
 
 ## 运行、前端与工作台
@@ -83,6 +83,19 @@ Orca 文档仍描述部分语言扩展导航；“不做 LSP/IDE”是 Workloom 
 | Penpot | 自托管设计资产与团队协作 | 仅作外部参考，不拆内部画布 |
 
 补充限制：[Penpot MCP](https://help.penpot.app/mcp/) 当前跟随焦点页面且仅支持单个活动 MCP 标签。若采用 Penpot，必须显式绑定设计资源并协调写入目标，增加 Yjs 不能替代此目标管理。
+
+## 跨任务交付参考（2026-12-12）
+
+下列取舍用于目标架构。链接指向本地参考说明，提交号标识本次阅读的版本。
+
+| 参考与快照 | 采用的思路 | Workloom 的边界 |
+| --- | --- | --- |
+| [Symphony](../../Reference/catalog/agent-runtimes/symphony/README.md) `be10a1b7` | [续做前回读工作项](02-runtime-and-providers.md#任务恢复与上下文选择)，区分正常返回、执行失败和等待人 | 不因任务仍开放就自动启动下一轮 |
+| [Paperclip](../../Reference/catalog/agent-runtimes/paperclip/README.md) `4de07b0a` | 按任务、驱动与工作区判断会话是否仍可用；[验收](05-project-management.md#feature-与里程碑验收)不能绕过必要决定 | 不另建项目台账，不将旧审批转给新会话 |
+| [GSD Core](../../Reference/catalog/agent-skills/gsd-core/README.md) `7a62c4ad` | 按角色选择交接材料，核对实际产物和计划依赖 | 不强制创建阶段文档、换线程或提交代码 |
+| [Beads](../../Reference/catalog/memory-knowledge/beads/README.md) `3a6b78c2` | [按依赖判断就绪](05-project-management.md#工作依赖与就绪判断)，区分归属和阻塞 | 不引入独立任务库或固定排程 |
+| [Agent Orchestrator](../../Reference/catalog/agent-runtimes/agent-orchestrator/README.md) `57a9be50` | [外部反馈](05-project-management.md#外部反馈与返工)按来源去重，已解除的冲突再次出现可重新提醒 | 只读观察不是写入授权 |
+| [SpineCodex](../../Reference/catalog/agent-runtimes/SpineCodex/README.md) `3a148a98`、[spine-plugin](../../Reference/catalog/agent-runtimes/spine-plugin/README.md) `514def1b` | 区分历史轨迹与当前工作需要的材料，保留用户更正和结果引用 | Host 管理任务交接，不接管驱动的推理循环，不假定可改写原生模型请求 |
 
 ## 项目、图谱与记忆
 
