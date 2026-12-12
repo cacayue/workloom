@@ -57,6 +57,7 @@ function buildServerProviderSnapshot(options: {
     readonly models: ReadonlyArray<ServerProviderModel>;
     readonly diagnostic?: CodexStatusProbeResult["diagnostic"];
     readonly message?: string;
+    readonly skills?: ServerProvider["skills"];
     readonly usageLimits?: ServerProviderUsageLimits | undefined;
 }): ServerProvider {
     return {
@@ -89,8 +90,8 @@ function buildServerProviderSnapshot(options: {
         checkedAt: options.checkedAt,
         ...(options.message === undefined ? {} : { message: options.message }),
         models: options.models,
-        slashCommands: [],
-        skills: [],
+        slashCommands: options.status === "ready" ? [{ name: "/status", description: "Codex · account/read" }] : [],
+        skills: options.skills ?? [],
         ...(options.usageLimits === undefined ? {} : { usageLimits: options.usageLimits }),
     }
 }
@@ -102,6 +103,7 @@ export function makeManagedCodexSnapshot(options: {
     readonly env: Readonly<Record<string, string>>;
     readonly continuationKey: string;
     readonly host: ProviderHost;
+    readonly userSkills: () => Promise<ServerProvider["skills"]>;
     readonly probeStatus: (input: CodexStatusProbeInput) => Effect.Effect<CodexStatusProbeResult>;
 }): Effect.Effect<ManagedServerProvider, never, Scope.Scope> {
     return Effect.gen(function* () {
@@ -121,7 +123,7 @@ export function makeManagedCodexSnapshot(options: {
             const result = yield* options.probeStatus({
                 instanceId: options.input.instanceId, settings: options.settings, env: options.env, host: options.host,
             });
-            return buildServerProviderSnapshot({ ...base, ...result, checkedAt: nowIso(),
+            return buildServerProviderSnapshot({ ...base, ...result, skills: result.status === "ready" ? yield* Effect.promise(options.userSkills) : [], checkedAt: nowIso(),
                 models: mergeProviderModels(result.models ?? [], options.settings.customModels, mapCustomModelSetting),
             });
         }));

@@ -13,7 +13,7 @@ export type ProviderSessionEvent = EventEnvelope & (
   | { readonly type: "session.updated"; readonly status: "ready" | "closing" }
   | ({ readonly type: "thread.updated"; readonly title: string | null } & ProviderResumeThreadInput)
   | ({ readonly type: "turn.started"; readonly startedAt?: IsoDateTime | null } & ProviderTurnRef)
-  | ({ readonly type: "turn.terminal"; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
+  | ({ readonly type: "turn.terminal"; readonly adoptedSkills?: readonly string[]; readonly startedAt?: IsoDateTime | null; readonly endedAt?: IsoDateTime | null } & ProviderTurnRef & ProviderTurnTerminalOutcome)
   | { readonly type: "session.notice"; readonly notice: ProviderSessionNotice; readonly providerThreadId?: ProviderThreadId }
   | ({ readonly type: "reasoning.updated"; readonly reasoning: ProviderSessionReasoning } & ProviderTurnRef)
   | ({ readonly type: "message.updated"; readonly message: ProviderSessionMessage } & ProviderTurnRef)

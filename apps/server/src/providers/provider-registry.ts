@@ -70,6 +70,13 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
     });
 
     return {
+      async composer(instanceId: string) {
+        const instance = findEnabled(instanceId);
+        if (!instance) throw new RuntimeError("Runtime:ModelUnavailable");
+        const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
+        if (snapshot.status !== "ready") throw new RuntimeError("Runtime:ModelUnavailable");
+        return { instance, snapshot };
+      },
       listSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" }),
       refreshAll: Effect.forEach(instances, i => refreshInstance(i, owner), { concurrency: "unbounded" }),
       resolveAdapter(id: ProviderInstanceId) {
@@ -162,6 +169,7 @@ function liveRegistry(options: Options) {
     }));
     yield* current;
     return {
+      composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
       resolveAdapter: (id: ProviderInstanceId) => current.pipe(Effect.mapError(() => new RunExecutorError({

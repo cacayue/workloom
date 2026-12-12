@@ -1,3 +1,4 @@
+import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
@@ -232,6 +233,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     return {
       attachments,
       readReference,
+      checkComposerTarget: checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess),
       async workspaceImageRoot(id: string) {
         await authorizeMutation(id);
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;

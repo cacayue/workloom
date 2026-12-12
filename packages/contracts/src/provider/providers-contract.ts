@@ -1,5 +1,7 @@
 import { oc, type ContractProcedure, type Schema } from "@orpc/contract";
-import type { z } from "zod";
+import { workspaceSnapshotSchema } from "./server-provider.ts";
+import type { DeepReadonly } from "../shared/primitives.ts";
+import { z } from "zod";
 import { providersListResponseSchema, type ProvidersListResponse } from "./provider-protocol.ts";
 
 type ProvidersProcedure = ContractProcedure<
@@ -9,7 +11,26 @@ type ProvidersProcedure = ContractProcedure<
   Record<never, never>
 >;
 
-export const providersContract: { readonly list: ProvidersProcedure; readonly refresh: ProvidersProcedure } = {
+const target = z.object({ instanceId: z.string().min(1), cwd: z.string() });
+const workspace = z.object({ body: target.extend({
+  files: z.array(z.string()).max(256).exactOptional(),
+  references: z.array(z.string()).max(256).exactOptional(),
+}) });
+const snapshot = workspaceSnapshotSchema.extend({
+  instanceId: z.string(), invalidFiles: z.array(z.string()), invalidReferences: z.array(z.string()),
+});
+const command = z.object({ body: target.extend({ name: z.string().min(1) }) });
+const receipt = target.extend({ name: z.string(), completedAt: z.iso.datetime(), result: z.string().min(1) });
+type Procedure<I, O> = ContractProcedure<z.ZodType<I, I>, z.ZodType<DeepReadonly<O>, DeepReadonly<O>>, Record<never, never>, Record<never, never>>;
+
+export const providersContract: {
+  readonly list: ProvidersProcedure;
+  readonly refresh: ProvidersProcedure;
+  readonly workspace: Procedure<z.infer<typeof workspace>, z.infer<typeof snapshot>>;
+  readonly command: Procedure<z.infer<typeof command>, z.infer<typeof receipt>>;
+} = {
+  workspace: oc.route({ method: "POST", inputStructure: "detailed", path: "/api/providers/workspace" }).input(workspace).output(snapshot),
+  command: oc.route({ method: "POST", inputStructure: "detailed", path: "/api/providers/command" }).input(command).output(receipt),
   list: oc.route({ method: "GET", path: "/api/providers" }).output(providersListResponseSchema),
   refresh: oc.route({ method: "POST", path: "/api/providers/refresh" }).output(providersListResponseSchema),
 };

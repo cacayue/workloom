@@ -10,6 +10,10 @@ export const RUN_STATUSES = [...ACTIVE_RUN_STATUSES, "succeeded", "failed", "can
 const runStatus = z.enum(RUN_STATUSES).enum;
 
 const timestamp = z.iso.datetime({ offset: true });
+export const skillReceiptSchema = z.object({
+  skills: z.array(z.object({ name: z.string(), status: z.enum(["adopted", "unknown"]) })),
+});
+
 const runFields = {
   inputId: z.string(),
   id: z.string(),

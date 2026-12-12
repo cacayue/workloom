@@ -68,7 +68,7 @@ function projectTurnItem(state: ExecutorState, active: ActiveAttempt, event: Tur
 }
 
 function finishTurn(state: ExecutorState, active: ActiveAttempt, event: Extract<TurnScopedSessionEvent, { type: "turn.terminal" }>) {
-  const observation = { kind: "terminal" as const, turnId: event.providerTurnId,
+  const observation = { kind: "terminal" as const, ...(event.adoptedSkills && { adoptedSkills: event.adoptedSkills }), turnId: event.providerTurnId,
     startedAt: active.startedAt ?? event.startedAt ?? null, observedAt: event.at, endedAt: event.endedAt ?? null };
   return settleAttemptLocked(state, active, event.status === "failed"
     ? { ...observation, outcome: "failed", error: event.error }

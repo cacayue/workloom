@@ -32,13 +32,14 @@ export function fakeProvider(supportsSteer = false) {
   const snapshot = Effect.succeed<ServerProvider>({
     instanceId: "codex", driver: "codex", installed: true, enabled: true, version: null, status: "ready",
     auth: { status: "authenticated" }, checkedAt: "2026-12-01T00:00:00Z", supportedRuntimeModes: ["auto", "read-only"],
-    models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }], skills: [], slashCommands: [],
+    models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }], skills: [], slashCommands: [{ name: "/status" }],
   });
   const driver: ProviderDriver<unknown> = {
     driverKind: "codex", metadata: { displayName: "Test", hasDefaultInstance: true }, defaultConfig: () => ({}),
     create: input => Effect.succeed({
       instanceId: input.instanceId, driverKind: "codex", enabled: true, displayName: "Test", adapter,
       continuationIdentity: { driverKind: "codex", continuationKey: "test" },
+      executeCommand: async () => "apiKey",
       snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
     }),
   };

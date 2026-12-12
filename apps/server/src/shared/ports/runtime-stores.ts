@@ -94,7 +94,7 @@ export type DispatchIntent = Attempt & {
 export type ExecutionFact =
   | Exclude<AttemptDispatch, { kind: "possiblyDelivered" }>
   | { readonly kind: "possiblyDelivered"; readonly loss: DispatchLoss }
-  | Exclude<AttemptNative, { kind: "unobserved" }>;
+  | (Exclude<AttemptNative, { kind: "unobserved" }> & { readonly adoptedSkills?: readonly string[] });
 
 import type { RunTimelineEntry } from "@workloom/contracts";
 

@@ -55,3 +55,9 @@ export const projectCommands = {
 
 export const filesQuery = (projectId: string, worktreeId: string | null, query: string) =>
   apiQuery.projects.searchFiles.queryOptions({ input: { params: { projectId }, query: { query, ...(worktreeId && { worktreeId }) } } });
+
+export const composerApi = {
+  workspace: (body: { instanceId: string; cwd: string; files: string[]; references: string[] }, signal: AbortSignal) =>
+    api.providers.workspace({ body }, { signal }),
+  command: (body: { instanceId: string; cwd: string; name: string }) => api.providers.command({ body }),
+};

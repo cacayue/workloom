@@ -52,6 +52,22 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => browseDirectories(query.path, context.signal))),
     },
     providers: {
+      workspace: providers.workspace.handler(({ input: { body } }) => runtimeResponse(async () => {
+        const { instanceId, cwd } = body;
+        const invalid = await host.checkComposerTarget(body);
+        const { instance, snapshot } = await registry.composer(instanceId);
+        const skills = instance.workspaceSkills ? await instance.workspaceSkills(cwd) : snapshot.skills;
+        return { instanceId, cwd, ...invalid, checkedAt: new Date().toISOString(), skills,
+          slashCommands: instance.executeCommand ? snapshot.slashCommands : [] };
+      })),
+      command: providers.command.handler(({ input: { body }, context }) => runtimeResponse(async () => {
+        const { instance, snapshot } = await registry.composer(body.instanceId);
+        if (!instance.executeCommand || !snapshot.slashCommands.some(command => command.name === body.name))
+          throw new ORPCError("BAD_REQUEST", { message: "Unsupported provider command" });
+        await host.checkComposerTarget(body);
+        const result = await instance.executeCommand(body.cwd, body.name, context.signal);
+        return { ...body, result, completedAt: new Date().toISOString() };
+      })),
       list: providers.list.handler(({ context }) => providerResponse(registry.listSnapshots, context.signal)),
       refresh: providers.refresh.handler(({ context }) => providerResponse(registry.refreshAll, context.signal)),
     },

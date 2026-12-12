@@ -28,6 +28,14 @@ export interface ComposerKeydownBridge {
   submit: (invert: boolean) => void;
 }
 
+export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch,
+  attrs: { kind: "file" | "skill"; label: string; value: string; skillPath?: string | undefined }) {
+  editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).insertContent([
+    { type: "composerChip", attrs },
+    { type: "text", text: " " },
+  ]).run();
+}
+
 export function setEditorPlainContent(editor: Editor, text: string, emitUpdate = false) {
   editor.commands.setContent(
     {
