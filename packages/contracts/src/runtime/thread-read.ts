@@ -1,3 +1,4 @@
+import { threadReferencesSchema } from "./thread-reference.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
@@ -61,6 +62,7 @@ const inputState = z.object({
 });
 const inputFields = inputState.extend({
   threadId: z.string(),
+  references: threadReferencesSchema.exactOptional(),
   createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
   policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
 });

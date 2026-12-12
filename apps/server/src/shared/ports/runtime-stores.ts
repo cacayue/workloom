@@ -68,6 +68,8 @@ export interface SendCommandStore {
 }
 
 export interface ThreadReadStore {
+  readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
+  readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
   readonly threadIds: () => readonly string[];
   /** Order by updatedAt DESC, id DESC. Omit settled to include all non-archived threads. */
   readonly list: (input: {

@@ -1,3 +1,4 @@
+import { authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { ProviderDriverKind, ServerSettings } from "@workloom/contracts";
@@ -87,6 +88,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!accepting) throw new Error("Runtime host is closed");
     };
     async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
+      if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
       const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined, command.policy?.interactionMode);
       const policy = resolveExecutionPolicy({
         requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
@@ -227,6 +229,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       attachments,
+      readReference: createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead),
       async workspaceImageRoot(id: string) {
         await authorizeMutation(id);
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;

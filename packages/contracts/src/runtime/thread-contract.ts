@@ -1,3 +1,4 @@
+import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
 import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
 import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
@@ -59,6 +60,7 @@ const launchThreadBodySchema = z.object({
     z.object({ projectId: z.null(), worktreeId: z.null(), isolateWorktree: z.never().exactOptional() }),
   ]),
   prompt: z.string(),
+  references: threadReferencesSchema.exactOptional(),
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
@@ -87,6 +89,7 @@ const forkResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("created"), thread: threadSummarySchema }),
   z.object({ kind: z.literal("blocked"), reason: z.enum(["unsupported", "no_terminal_turn"]) }),
 ]);
+const referenceInput = z.object({ params, query: z.object({ sourceId: threadId, inputId: nonBlank.exactOptional() }) });
 const sendInput = z.object({ params, body: sendCommandBodySchema });
 
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
@@ -141,6 +144,7 @@ export const threadsContract: {
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
+  readonly reference: ThreadProcedure<z.infer<typeof referenceInput>, z.infer<typeof threadReferenceResultSchema>>;
   readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult, ConflictErrors>;
   readonly respondRequest: ThreadProcedure<z.infer<typeof respondInput>, z.infer<typeof respondResult>, ConflictErrors>;
   readonly setBinding: ThreadProcedure<z.infer<typeof bindingInput>, ThreadSummary, ConflictErrors>;
@@ -160,6 +164,7 @@ export const threadsContract: {
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
+  reference: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/reference" }).input(referenceInput).output(threadReferenceResultSchema),
   send: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),
   respondRequest: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/requests/{requestId}/respond" }).input(respondInput).output(respondResult),
   setBinding: conflictProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/binding" }).input(bindingInput).output(threadSummarySchema),

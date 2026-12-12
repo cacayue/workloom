@@ -5,6 +5,7 @@ export function toThreadInput(row: typeof threadInputs.$inferSelect): ThreadInpu
   return {
     id: row.id, threadId: row.threadId, deliveryMode: row.deliveryMode, status: row.status,
     position: row.position, prompt: row.prompt, selection: row.selectionJson, policy: row.policyJson,
+    ...(row.referencesJson && { references: row.referencesJson }),
     attachments: row.attachmentsJson, createdAt: row.createdAt, updatedAt: row.updatedAt,
     targetRunId: row.targetRunId, lastPreflightError: row.lastPreflightErrorJson,
     // SQLite's input_source constraint pairs the discriminator with its metadata.

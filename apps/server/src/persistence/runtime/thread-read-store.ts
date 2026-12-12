@@ -1,3 +1,4 @@
+import { referenceSource, hasReference } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { ACTIVE_RUN_STATUSES, threadChangeSchema, type Run, type ThreadChange, type ThreadSummary } from "@workloom/contracts";
@@ -104,6 +105,8 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
+    referenceSource: (id, target) => referenceSource(db, id, target),
+    hasReference: (...args) => hasReference(db, ...args),
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
     list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
       const page = db.select().from(threads)

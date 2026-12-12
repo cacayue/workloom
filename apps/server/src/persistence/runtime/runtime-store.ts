@@ -1,3 +1,4 @@
+import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -12,12 +13,12 @@ import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
 
-function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
+function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "commandId" | "threadId" | "prompt" | "deliveryMode" | "references" | "attachments" | "selection" | "policy">, firstContext: FirstExecutionContext, payloadHash: string, at: string) {
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
   db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: "user",
     continuationJson: null, deliveryMode: normalizeDeliveryMode(command.deliveryMode),
-    attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
+    referencesJson: command.references, attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
   const receipt = { scope, commandId, threadId, inputId, runId: run.id, acceptedAt: at } satisfies CommandReceipt;
@@ -55,6 +56,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (findThread(threadId)) throw new RuntimeError("Thread:AlreadyExists");
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
+      checkReferences(db, command, binding);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
@@ -76,6 +78,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         throw new RuntimeError("Runtime:ThreadBindingChanged");
       }
 
+      checkReferences(db, command, normalizeThreadBinding(thread));
       const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
       if (activeRun || tail != null) {
@@ -89,7 +92,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, sourceKind: "user",
           deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
-          selectionJson: command.selection, policyJson: command.policy, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
+          selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (thread.settledAt !== null) publishThreadState(db, threadId, at);

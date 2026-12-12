@@ -1,0 +1,29 @@
+import { eq, and, sql } from "drizzle-orm";
+import type { ThreadBinding, SendCommandInput } from "@workloom/contracts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
+import type { SqliteDb } from "../sqlite.ts";
+import { threads, threadInputs, runs } from "./schema.ts";
+
+// A rebound source can still have native history from another checkout.
+export function referenceSource(db: SqliteDb, sourceId: string, target: ThreadBinding) {
+  const source = db.select({ title: threads.title, archivedAt: threads.archivedAt, settledAt: threads.settledAt,
+    projectId: threads.projectId, worktreeId: threads.worktreeId }).from(threads).where(eq(threads.id, sourceId)).get();
+  if (!source || source.projectId !== target.projectId || source.worktreeId !== target.worktreeId) return null;
+  const other = db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, sourceId),
+    sql`(json_extract(${runs.firstContextJson}, '$.projectId') IS NOT ${target.projectId}
+      OR json_extract(${runs.firstContextJson}, '$.worktreeId') IS NOT ${target.worktreeId})`)).get();
+  return other ? null : source;
+}
+
+export function checkReferences(db: SqliteDb, command: SendCommandInput, target: ThreadBinding) {
+  for (const { threadId } of command.references ?? []) {
+    if (threadId === command.threadId || !referenceSource(db, threadId, target)) throw new RuntimeError("Thread:NotFound");
+  }
+}
+
+export function hasReference(db: SqliteDb, targetId: string, inputId: string, sourceId: string, target: ThreadBinding) {
+  const row = db.select({ refs: threadInputs.referencesJson, binding: threadInputs.expectedBindingJson, status: threadInputs.status })
+    .from(threadInputs).where(and(eq(threadInputs.threadId, targetId), eq(threadInputs.id, inputId))).get();
+  return row?.status !== "cancelled" && row?.binding?.projectId === target.projectId &&
+    row.binding.worktreeId === target.worktreeId && !!row.refs?.some(ref => ref.threadId === sourceId);
+}
