@@ -72,6 +72,7 @@ export interface ProviderInstanceFormItem {
   readonly displayName: string;
   readonly status: ServerProvider["status"] | "pending";
   readonly auth?: ServerProvider["auth"];
+  readonly providerMessage?: string;
   readonly version?: ServerProvider["version"];
   readonly enabled: boolean;
   readonly reserved?: boolean | undefined;

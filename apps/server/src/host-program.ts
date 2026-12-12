@@ -12,6 +12,7 @@ import { ThreadEventBus } from "./runtime/thread-event-bus.ts";
 import { HostStateDb, makeHostStateDbLayer } from "./persistence/host-state-db.ts";
 import { sqliteRuntimeStoresLayer } from "./persistence/runtime/sqlite-runtime-stores.ts";
 import { createCodexDriver } from "./providers/codex/codex-driver.ts";
+import { piDriver } from "./providers/pi/driver.ts";
 import { ProviderDriverRegistry } from "./providers/driver-registry.ts";
 import { createProviderHost } from "./providers/provider-host.ts";
 import { makeProviderRegistryLayer } from "./providers/provider-registry.ts";
@@ -55,7 +56,7 @@ export const createHostProgram = (
       const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
       const providerDrivers = new ProviderDriverRegistry(providerHost);
       const registered: readonly ProviderDriver<unknown>[] = drivers === undefined
-        ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>]
+        ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>, piDriver(spawner)]
         : Array.isArray(drivers) ? drivers : [drivers];
       for (const entry of registered) providerDrivers.register(entry);
 

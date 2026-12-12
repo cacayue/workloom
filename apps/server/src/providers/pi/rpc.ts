@@ -1,0 +1,148 @@
+import policy from "./policy.ts";
+import { Effect, Queue, Stream } from "effect";
+import * as ChildProcess from "effect/process/ChildProcess";
+import type * as Spawner from "effect/process/ChildProcessSpawner";
+import { makeJsonlReader, ProviderSessionError } from "@workloom/provider-core";
+
+export type Frame = Record<string, unknown>;
+export function record(value: unknown): Frame {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Pi RPC 格式错误");
+  return value as Frame;
+}
+export function list(value: unknown): Frame[] {
+  if (!Array.isArray(value)) throw new Error("Pi RPC 缺少列表");
+  return value.map(record);
+}
+export function failure(message: string) {
+  return new ProviderSessionError({ code: "pi.rpc", message });
+}
+export function task<A>(run: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: run,
+    catch: (e) =>
+      e instanceof ProviderSessionError ? e : failure("Pi RPC 响应异常"),
+  });
+}
+export interface Launch {
+  spawner: Spawner.ChildProcessSpawner["Service"];
+  binary: string;
+  env: Record<string, string>;
+  root: string;
+}
+
+export function connect(
+  config: Launch,
+  cwd: string,
+  mode: string,
+  file?: string,
+) {
+  return Effect.gen(function* () {
+    const args = [
+      "--mode",
+      "rpc",
+      "--no-extensions",
+      "-e",
+      policy.path,
+      ...(file ? ["--session", file] : ["--no-session"]),
+      ...(mode === "read-only" ? ["--tools", "read,grep,find,ls"] : []),
+    ];
+    const child = yield* config.spawner
+      .spawn(
+        ChildProcess.make(config.binary, args, {
+          cwd,
+          extendEnv: true,
+          env: { ...config.env, WORKLOOM_PI_MODE: mode },
+          forceKillAfter: "2 seconds",
+        }),
+      )
+      .pipe(Effect.mapError(() => failure("无法启动 Pi，请检查 CLI 路径")));
+    const queue = yield* Queue.unbounded<Uint8Array>();
+    const pending = new Map<string, (response?: Frame) => void>();
+    let closed = false;
+    let ready = false;
+    const rpc = {
+      event: (_frame: Frame) => {},
+      send(frame: Frame) {
+        if (closed) throw failure("Pi 已断开");
+        Queue.offerUnsafe(queue, Buffer.from(JSON.stringify(frame) + "\n"));
+      },
+      call(type: string, fields: Frame = {}) {
+        return new Promise<Frame>((resolve, reject) => {
+          const id = crypto.randomUUID();
+          rpc.send({ type, id, ...fields });
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            reject(failure("Pi 请求超时：" + type));
+          }, 30000);
+          pending.set(id, (response) => {
+            clearTimeout(timer);
+            if (!response && type === "get_state")
+              reject(failure("Pi 启动中断，请检查 CLI 路径、版本及权限扩展"));
+            else if (response?.success === false && type === "set_model")
+              reject(
+                new ProviderSessionError({
+                  code: "pi.modelUnavailable",
+                  message: "Pi 模型不可用，请检查供应商认证",
+                }),
+              );
+            else if (!response?.success)
+              reject(failure("Pi 请求失败：" + type));
+            else resolve(record(response.data ?? {}));
+          });
+        });
+      },
+    };
+    function disconnect() {
+      if (closed) return;
+      closed = true;
+      for (const finish of pending.values()) finish();
+      pending.clear();
+      rpc.event({ type: "disconnect" });
+    }
+    function receive(line: string) {
+      try {
+        const frame = record(JSON.parse(line));
+        if (frame.type === "response" && typeof frame.id === "string") {
+          pending.get(frame.id)?.(frame);
+          pending.delete(frame.id);
+        } else if (
+          frame.method === "notify" &&
+          frame.message === "workloom:policy:v1:" + mode
+        ) {
+          ready = true;
+        } else rpc.event(frame);
+      } catch {
+        disconnect();
+      }
+    }
+    const onExit = Effect.sync(disconnect);
+    yield* Stream.fromQueue(queue).pipe(
+      Stream.run(child.stdin),
+      Effect.ensuring(onExit),
+      Effect.forkScoped,
+    );
+    yield* Stream.runDrain(child.stderr).pipe(Effect.forkScoped);
+    const reader = makeJsonlReader(
+      32 * 1024 * 1024,
+      () => failure("Pi 响应过大"),
+      (line) => Effect.sync(() => receive(line)),
+    );
+    yield* child.stdout.pipe(
+      Stream.decodeText(),
+      Stream.runForEach(reader.push),
+      Effect.ensuring(onExit),
+      Effect.forkScoped,
+    );
+    const state = yield* task(() => rpc.call("get_state"));
+    if (!ready) return yield* Effect.fail(failure("Pi 权限扩展未就绪"));
+    return {
+      ...rpc,
+      state,
+      listen(handler: (frame: Frame) => void) {
+        rpc.event = handler;
+      },
+    };
+  });
+}
+export type Rpc = Effect.Success<ReturnType<typeof connect>>;

@@ -1,0 +1,63 @@
+import { realpathSync } from "node:fs";
+import { resolve, sep } from "node:path";
+
+interface Context {
+  cwd: string;
+  ui: {
+    notify(message: string): void;
+    confirm(
+      title: string,
+      message: string,
+      options: { timeout: number },
+    ): Promise<boolean>;
+  };
+}
+interface Extension {
+  on(
+    name: "session_start",
+    handler: (event: unknown, context: Context) => void,
+  ): void;
+  on(
+    name: "tool_call",
+    handler: (
+      event: {
+        toolName: string;
+        toolCallId: string;
+        input: Record<string, unknown>;
+      },
+      context: Context,
+    ) => Promise<{ block: true; reason: string } | undefined>,
+  ): void;
+}
+
+function policy(pi: Extension) {
+  const mode = process.env.WORKLOOM_PI_MODE;
+  const denied = {
+    block: true,
+    reason: "Workloom denied this operation",
+  } as const;
+  pi.on("tool_call", async (event, ctx) => {
+    if (mode === "full-access") return;
+    if (["read", "grep", "find", "ls"].includes(event.toolName)) {
+      const root = realpathSync(ctx.cwd);
+      const path = realpathSync(resolve(root, String(event.input.path ?? ".")));
+      if (path === root || path.startsWith(root + sep)) return;
+    }
+    if (mode !== "approval-required") return denied;
+    const approved = await ctx.ui.confirm(
+      "workloom:approval:v1",
+      JSON.stringify({
+        id: event.toolCallId,
+        tool: event.toolName,
+        input: event.input,
+      }),
+      { timeout: 5 * 60 * 1000 },
+    );
+    return approved ? undefined : denied;
+  });
+  pi.on("session_start", (_, ctx) =>
+    ctx.ui.notify("workloom:policy:v1:" + mode),
+  );
+}
+
+export default Object.assign(policy, { path: import.meta.filename });

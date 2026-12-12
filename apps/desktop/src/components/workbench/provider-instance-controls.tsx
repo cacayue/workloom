@@ -73,6 +73,7 @@ export function LoginGuide({ controls, instance }: { controls: InstanceControls;
   }
   return <div className="space-y-2 px-4 py-2 text-xs">
     <div className="flex flex-wrap items-center gap-2">
+      {instance.providerMessage && <span className="break-words">{instance.providerMessage}</span>}
       {command && <><code className="break-all rounded-md bg-subtle px-2 py-1">{command}</code>
         <Button size="sm" onClick={async () => {
           try { await navigator.clipboard.writeText(command); setCopy("instanceCopied"); }
