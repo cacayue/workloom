@@ -3,16 +3,12 @@ import * as Schema from "effect/Schema";
 
 import { CodexAppServerProtocolError } from "./errors.ts";
 import {
-  CLIENT_REQUEST_RESPONSES,
-  SERVER_NOTIFICATION_PARAMS,
+  CLIENT_REQUEST_RESPONSES as responses,
+  SERVER_NOTIFICATION_PARAMS as notifications,
   SERVER_REQUEST_PARAMS,
   type ClientNotificationMethod,
   type ClientNotificationParamsByMethod,
-  type ClientRequestMethod,
   type ClientRequestParamsByMethod as GeneratedRequestParams,
-  type ClientRequestResponsesByMethod,
-  type ServerNotificationMethod,
-  type ServerNotificationParamsByMethod,
   type ServerRequestMethod,
   type ServerRequestParamsByMethod,
 } from "./_generated/meta.gen.ts";
@@ -23,8 +19,43 @@ import {
 // 注意：codex app-server 的 JSONL 帧不带 `"jsonrpc": "2.0"` 字段
 // ============================================================================
 
+const windowSchema = Schema.Struct({
+  usedPercent: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  windowDurationMins: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+  resetsAt: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8640000000000 })))),
+});
+const limits = Schema.Struct({
+  limitId: Schema.optional(Schema.NullOr(Schema.String)),
+  limitName: Schema.optional(Schema.NullOr(Schema.String)),
+  primary: Schema.optional(Schema.NullOr(windowSchema)),
+  secondary: Schema.optional(Schema.NullOr(windowSchema)),
+});
+const CLIENT_REQUEST_RESPONSES = {
+  ...responses,
+  "account/rateLimits/read": Schema.Struct({
+    rateLimits: limits,
+    rateLimitsByLimitId: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, limits))),
+  }),
+};
+const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const SERVER_NOTIFICATION_PARAMS = {
+  ...notifications,
+  "account/rateLimits/updated": Schema.Struct({ rateLimits: limits }),
+  "thread/tokenUsage/updated": Schema.Struct({
+    threadId: Schema.String, turnId: Schema.String,
+    tokenUsage: Schema.Struct({ last: Schema.Struct({
+      inputTokens: tokens, cachedInputTokens: tokens, outputTokens: tokens,
+    }) }),
+  }),
+};
+type ClientRequestMethod = keyof typeof CLIENT_REQUEST_RESPONSES;
+type ClientRequestResponsesByMethod = { [M in ClientRequestMethod]: (typeof CLIENT_REQUEST_RESPONSES)[M]["Type"] };
+type ServerNotificationMethod = keyof typeof SERVER_NOTIFICATION_PARAMS;
+type ServerNotificationParamsByMethod = { [M in ServerNotificationMethod]: (typeof SERVER_NOTIFICATION_PARAMS)[M]["Type"] };
+
 // The generated schema omits this application-owned turn context.
 export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start"> & {
+  readonly "account/rateLimits/read": Record<string, never>;
   readonly "turn/start": GeneratedRequestParams["turn/start"] & {
     readonly additionalContext?: Record<string, { readonly kind: "application"; readonly value: string }>;
   };

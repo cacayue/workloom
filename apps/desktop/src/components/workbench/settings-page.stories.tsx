@@ -86,6 +86,13 @@ const validatedSlots: readonly WorktreeSlotView[] = slotsSchema.parse([
 ]);
 
 const validatedProviders = providersSchema.parse({
+  drivers: [
+    { driverKind: "codex", displayName: "Codex", supportsMultipleInstances: true, hasDefaultInstance: true,
+      editableFields: ["binaryPath", "homePath", "launchArgs", "customModels"],
+      authGuidance: { cliCommand: "codex login", documentationUrl: "https://developers.openai.com/codex/auth/" } },
+    { driverKind: "pi", displayName: "Pi", supportsMultipleInstances: false, hasDefaultInstance: false,
+      editableFields: ["binaryPath"], authGuidance: { cliCommand: "pi" } },
+  ],
   providers: [
     {
       ...sampleProvider,
@@ -94,9 +101,9 @@ const validatedProviders = providersSchema.parse({
       driver: "codex",
       enabled: true,
       installed: true,
-      version: "0.48.0",
+      version: "0.177.3",
       status: "ready",
-      auth: { status: "authenticated", label: "Workloom Pro" },
+      auth: { status: "authenticated", label: "ChatGPT Pro" },
       runtimePaths: {
         homePath: "/home/dev/.codex",
         shadowHomePath: "/home/dev/.workloom/providers/codex",
@@ -106,6 +113,7 @@ const validatedProviders = providersSchema.parse({
         { slug: "gpt-5.4-mini", name: "GPT-5.4 Mini", isCustom: true, isDefault: false, capabilities: null },
       ],
     },
+    { ...sampleProvider, instanceId: "pi", driver: "pi", displayName: "Pi Coding Agent", auth: { status: "unauthenticated" }, status: "warning", models: [] },
   ],
 });
 
@@ -125,12 +133,8 @@ const initialProviderInstances: readonly ProviderInstanceFormItem[] = [
     customModels: [{ slug: "gpt-5.4-mini", name: "GPT-5.4 Mini" }],
   },
   {
-    instanceId: "pi",
-    driver: "pi",
-    displayName: "Pi Coding Agent",
-    status: "pending",
-    enabled: false,
-    reserved: true,
+    ...validatedProviders.providers[1]!,
+    displayName: validatedProviders.providers[1]!.displayName!,
     binaryPath: "",
     homePath: "",
     launchArgs: "--mode rpc",
@@ -221,6 +225,7 @@ function buildInitialProjectAssets(): readonly WorkspaceProjectAsset[] {
 }
 
 interface StorySceneProps {
+  readonly providerScene?: "pending" | "failed" | "empty" | "long";
   readonly initialSection?: SettingsSectionId;
   readonly corrupt?: boolean;
   readonly envLocked?: boolean;
@@ -228,6 +233,7 @@ interface StorySceneProps {
 }
 
 function SettingsPageStoryScene({
+  providerScene,
   initialSection = "general",
   corrupt = false,
   envLocked = false,
@@ -260,7 +266,8 @@ function SettingsPageStoryScene({
     ],
     defaultRuntimeMode: "auto",
     supportedRuntimeModes: ["read-only", "approval-required", "auto-accept-edits", "auto", "full-access"],
-    instances: initialProviderInstances,
+    instances: providerScene === "empty" ? [] : providerScene === "long"
+      ? [{ ...initialProviderInstances[0]!, displayName: "Studio · " + "research-workspace-".repeat(8) }] : initialProviderInstances,
     ...(envLocked
       ? {
           envLocks: {
@@ -270,6 +277,9 @@ function SettingsPageStoryScene({
       : {}),
   }));
 
+  const [checked, setChecked] = useState("16:38:21");
+  const [feedback, setFeedback] = useState<Record<string, "pending" | "failed" | "success">>(
+    providerScene === "pending" || providerScene === "failed" ? { codex: providerScene } : {});
   const [workspacePolicy, setWorkspacePolicy] = useState<WorkspacePolicyState>(() => ({
     defaultThreadEnvMode: "worktree",
     worktreesDirectory: envLocked ? "/srv/shared-worktrees" : "",
@@ -443,7 +453,27 @@ function SettingsPageStoryScene({
           diagnostic={diagnostic}
           general={general}
           generalEnvLocks={generalEnvLocks}
-          providers={providers}
+          providers={{ ...providers, controls: {
+            drivers: validatedProviders.drivers!, feedback, checked,
+            add: (driver, displayName) => setProviders(prev => {
+              let index = 1;
+              while (prev.instances.some(item => item.instanceId === driver + "-" + index)) index++;
+              const instance = providersSchema.parse({ providers: [{ ...sampleProvider, driver, displayName, instanceId: driver + "-" + index,
+                status: "warning", auth: { status: "unknown" }, models: [] }] }).providers[0]!;
+              return { ...prev, instances: [{ ...instance, displayName, binaryPath: "", homePath: "", launchArgs: "", customModels: [] }, ...prev.instances] };
+            }),
+            remove: id => setProviders(prev => ({ ...prev, instances: prev.instances.filter(item => item.instanceId !== id) })),
+            rename: (id, displayName) => setProviders(prev => ({ ...prev, instances: prev.instances.map(item =>
+              item.instanceId === id ? { ...item, displayName } : item) })),
+            refresh: id => {
+              const ids = id ? [id] : providers.instances.filter(i => i.enabled).map(i => i.instanceId);
+              function mark(status: "pending" | "success") {
+                setFeedback(prev => ({ ...prev, ...Object.fromEntries(ids.map(key => [key, status])) }));
+              }
+              mark("pending");
+              setTimeout(() => { mark("success"); setChecked(new Date().toLocaleTimeString()); }, 600);
+            },
+          } }}
           workspacePolicy={workspacePolicy}
           projects={projects}
           selectedProjectId={selectedProjectId}
@@ -534,3 +564,11 @@ export const ArchivedWorkspace: Story = {
     await body.findByText("/home/dev/Workspaces/LegacyNotes", {selector:"code"});
   }
 };
+
+export const ProvidersPending: Story = { args: { initialSection: "providers", providerScene: "pending" } };
+
+export const ProvidersFailed: Story = { args: { initialSection: "providers", providerScene: "failed" } };
+
+export const ProvidersEmpty: Story = { args: { initialSection: "providers", providerScene: "empty" } };
+
+export const ProvidersLong: Story = { args: { initialSection: "providers", providerScene: "long" } };

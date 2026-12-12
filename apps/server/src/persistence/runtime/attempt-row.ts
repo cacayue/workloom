@@ -28,11 +28,12 @@ export function rowToAttempt(row: Row): Attempt {
     ...(row.cancelDelivery === null ? {} : {
       cancellation: { requestedAt: row.cancelRequestedAt!, delivery: row.cancelDelivery },
     }),
+    ...(row.usageJson === null ? {} : { usage: row.usageJson }),
   };
 }
 
 export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessionId" | "correlationKey">): Row {
-  const { dispatch, native, cancellation, ...identity } = attempt;
+  const { dispatch, native, cancellation, usage, ...identity } = attempt;
   const decision = dispatch.kind === "possiblyDelivered" ? null : dispatch;
   const loss = dispatch.kind === "possiblyDelivered" ? dispatch.loss : null;
   const terminal = native.kind === "terminal" ? native : null;
@@ -46,5 +47,6 @@ export function attemptToRow(attempt: Attempt, binding: Pick<Row, "providerSessi
     nativeOutcome: terminal?.outcome ?? null, nativeEndedAt: terminal?.endedAt ?? null,
     nativeTerminalObservedAt: terminal?.observedAt ?? null, nativeErrorCode: terminal?.error?.code ?? null,
     nativeErrorMessage: terminal?.error?.message ?? null,
+    usageJson: usage ?? null,
   };
 }

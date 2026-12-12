@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly, DomainId } from "../shared/primitives.ts";
+import { attemptUsageSchema } from "./usage.ts";
 
 export type AttemptId = DomainId<"AttemptId">;
 
@@ -57,6 +58,7 @@ export const attemptSchema = z.object({
     requestedAt: timestamp,
     delivery: z.enum(CANCEL_DELIVERIES),
   }).exactOptional(),
+  usage: attemptUsageSchema.exactOptional(),
 });
 
 /** Why the Host can no longer rely on this dispatch's result channel. */

@@ -9,6 +9,7 @@ export interface SavedPreferences {
   modes: Record<string, string>;
   select(scope: string, value: ModelSelection | null): void;
   flag(key: string, field: "favorites" | "hidden"): void;
+  hideModels(id: string, slugs: string[]): void;
   mode(key: string, value: string): void;
 }
 
@@ -64,6 +65,9 @@ export function usePreferences(
           ...p,
           [key]: !p[key],
         })),
+      hideModels: (id: string, slugs: string[]) => setHidden(prev => ({
+        ...prev, ...Object.fromEntries(slugs.map(slug => [id + ":" + slug, true])),
+      })),
       mode: (key: string, value: string) =>
         setModes((p) => ({ ...p, [key]: value })),
     }),

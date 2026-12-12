@@ -1,4 +1,4 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@workloom/contracts";
+import type { ProviderDriverKind, ProviderEditableField, ProviderInstanceId } from "@workloom/contracts";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type { ProviderInstance } from "./provider-instance.ts";
@@ -10,6 +10,11 @@ export interface ProviderDriverMetadata {
   /** Defaults to true; false rejects multiple instances of a global resource. */
   readonly supportsMultipleInstances?: boolean;
   readonly hasDefaultInstance?: boolean;
+  readonly editableFields?: readonly ProviderEditableField[];
+  readonly authGuidance?: {
+    readonly cliCommand?: string;
+    readonly documentationUrl?: string;
+  };
 }
 
 export type ResolvedProviderInstanceEnvironment = ReadonlyArray<{

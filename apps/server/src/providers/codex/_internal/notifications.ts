@@ -1,3 +1,5 @@
+import type { ServerProviderUsageLimits } from "@workloom/contracts";
+import { mapLimits } from "./usage-limits.ts";
 import type { ProviderSessionId } from "@workloom/contracts";
 import type { ProviderTurnRef } from "@workloom/provider-core";
 import * as Effect from "effect/Effect";
@@ -13,6 +15,7 @@ type ItemEvent = Extract<Known, { method: "item/started" | "item/completed" | "i
   "item/commandExecution/outputDelta" | "item/reasoning/summaryPartAdded" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" }>;
 type TurnText = { reasoning: Map<string, { summary: string[]; content: string[] }>; messages: Map<string, string> };
 interface Options {
+  readonly applyUsageLimits?: ((limits: ServerProviderUsageLimits) => Effect.Effect<void>) | undefined;
   readonly providerSessionId: ProviderSessionId;
   readonly turnRegistry: TurnRegistry;
   readonly runtimeRequests: RuntimeRequests;
@@ -121,6 +124,18 @@ export function makeNotificationHandler(options: Options) {
   return (event: CodexServerNotification) => {
     if (isUnknownServerNotification(event)) return Effect.void;
     switch (event.method) {
+      case "account/rateLimits/updated":
+        return options.applyUsageLimits?.(mapLimits(event.params)) ?? Effect.void;
+      case "thread/tokenUsage/updated":
+        return Effect.gen(function* () {
+          const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turnId);
+          if (!ref) return;
+          const { inputTokens, cachedInputTokens, outputTokens } = event.params.tokenUsage.last;
+          const at = nowIso();
+          yield* options.events.publish({ ...ref, type: "turn.usage", providerSessionId: options.providerSessionId, at,
+            usage: { inputTokens, cachedReadTokens: cachedInputTokens, outputTokens, cacheIncludedInInput: true,
+              costUsd: null, costSource: "unknown", status: "partial", updatedAt: at } });
+        });
       case "turn/started":
         return Effect.gen(function* () {
           const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turn.id);

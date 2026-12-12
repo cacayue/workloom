@@ -32,7 +32,7 @@ export function makeCodexLease(instanceId: string, settings: CodexSettings, env:
     const acquireClient: AcquireClient = cwd => Effect.gen(function* () {
       const { value, retire } = yield* acquire({ instanceId, cwd, policyHash });
       const request: CodexAppServerClient["request"] = (method, ...args) => {
-        if (!["account/read", "model/list", "thread/read"].includes(method)) retire();
+        if (!["account/read", "account/rateLimits/read", "model/list", "thread/read"].includes(method)) retire();
         return value.client.request(method, ...args).pipe(Effect.onError(() => Effect.sync(retire)));
       };
       return { ...value, client: { ...value.client, request } };

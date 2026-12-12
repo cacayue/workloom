@@ -61,6 +61,8 @@ export function createCodexDriver(
             displayName: "Codex",
             supportsMultipleInstances: true,
             hasDefaultInstance: true,
+            editableFields: ["binaryPath", "homePath", "launchArgs", "customModels"],
+            authGuidance: { cliCommand: "codex login" },
         },
         defaultConfig: defaultCodexSettings,
         parseEditableConfig: parseCodexEditableConfig,
@@ -81,15 +83,6 @@ export function createCodexDriver(
 
                 const acquireClient = yield* makeCodexLease(input.instanceId, effectiveSettings, env, options);
                 const probeStatus = options.probeStatus ?? makeDefaultCodexStatusProbe(options.spawner, acquireClient);
-                const adapter = createCodexAdapter({
-                    instanceId: input.instanceId,
-                    driverKind: CODEX_DRIVER_KIND,
-                    settings: effectiveSettings, acquireClient,
-                    env,
-                    spawner: options.spawner,
-                    ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),
-                });
-
                 const snapshot = yield* makeManagedCodexSnapshot({
                     input,
                     settings: effectiveSettings,
@@ -101,6 +94,16 @@ export function createCodexDriver(
                     userSkills: () => codexSkills(effectiveSettings, env, ""),
                 });
 
+
+                const adapter = createCodexAdapter({
+                    applyUsageLimits: snapshot.applyUsageLimits,
+                    instanceId: input.instanceId,
+                    driverKind: CODEX_DRIVER_KIND,
+                    settings: effectiveSettings, acquireClient,
+                    env,
+                    spawner: options.spawner,
+                    ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo}),
+                });
 
                 return {
                     instanceId: input.instanceId,

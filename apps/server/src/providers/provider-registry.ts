@@ -79,6 +79,11 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
       },
       listSnapshots: Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" }),
       refreshAll: Effect.forEach(instances, i => refreshInstance(i, owner), { concurrency: "unbounded" }),
+      refreshOne(id: ProviderInstanceId) {
+        const target = instances.find(i => i.instanceId === id);
+        if (!target) return Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
+        return refreshInstance(target, owner).pipe(Effect.andThen(Effect.forEach(instances, i => i.snapshot.getSnapshot, { concurrency: "unbounded" })));
+      },
       resolveAdapter(id: ProviderInstanceId) {
         const instance = findEnabled(id);
         return instance ? Effect.succeed(instance.adapter) : Effect.fail(new RunExecutorError({
@@ -172,6 +177,7 @@ function liveRegistry(options: Options) {
       composer: async (instanceId: string) => (await Effect.runPromise(current)).composer(instanceId),
       listSnapshots: current.pipe(Effect.flatMap(registry => registry.listSnapshots)),
       refreshAll: current.pipe(Effect.flatMap(registry => registry.refreshAll)),
+      refreshOne: (id: ProviderInstanceId) => current.pipe(Effect.flatMap(registry => registry.refreshOne(id))),
       resolveAdapter: (id: ProviderInstanceId) => current.pipe(Effect.mapError(() => new RunExecutorError({
         code: "Runtime:ProviderNotFound", message: "Provider 配置不可用",
       })), Effect.flatMap(registry => registry.resolveAdapter(id))),

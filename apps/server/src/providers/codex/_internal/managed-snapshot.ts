@@ -86,6 +86,7 @@ function buildServerProviderSnapshot(options: {
             stderrExcerpt: options.diagnostic.stderrExcerpt ?? null,
             cause: options.diagnostic.cause instanceof Error ? options.diagnostic.cause.message : String(options.diagnostic.cause),
         } }),
+        setup: { canAuthenticate: true, canInstall: false },
         auth: options.auth,
         checkedAt: options.checkedAt,
         ...(options.message === undefined ? {} : { message: options.message }),

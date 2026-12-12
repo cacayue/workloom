@@ -1,9 +1,9 @@
-import { editableCodexConfigSchema, type EditableProviderConfig, type ProviderDriverKind } from "@workloom/contracts";
+import { editableProviderConfigSchema, type EditableProviderConfig, type ProviderDriverKind } from "@workloom/contracts";
 import type { EditableConfigParseResult } from "@workloom/provider-core";
 import { CODEX_DRIVER_KIND } from "./status-probe.ts";
 
 export function parseCodexEditableConfig(raw: unknown): EditableConfigParseResult<EditableProviderConfig> {
-  const result = editableCodexConfigSchema.safeParse(raw);
+  const result = editableProviderConfigSchema.safeParse(raw);
   return result.success ? { success: true, data: result.data } : { success: false, message: "Codex 设置字段无效，请检查配置文件。" };
 }
 

@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
+import { isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
 import { restoreModelOptions } from "./draft-store";
 
 export function toQueueTrayItems(queued: readonly ThreadInput[], ctx: FirstExecutionContext | undefined, steerUnavailableReason: string) {
@@ -26,6 +26,19 @@ export function readyModels(provider: ServerProvider) {
   return provider.status === "ready" && provider.installed && provider.enabled ? provider.models : [];
 }
 
+export function unsupportedOptions(selection: ModelSelection | undefined, model: ServerProviderModel | undefined) {
+  return selection?.options?.filter(entry => {
+    const option = model?.capabilities?.optionDescriptors?.find(item => item.id === entry.id);
+    return option?.type === "boolean" ? typeof entry.value !== "boolean" :
+      !option?.options.some(choice => choice.id === entry.value);
+  }) ?? [];
+}
+
+// Never normalize a stale choice into a different value before the user can correct it.
+export function resolveOptions(selection: ModelSelection, model: ServerProviderModel | undefined) {
+  return unsupportedOptions(selection, model).length ? selection : normalizeModelSelection(selection, model);
+}
+
 export function selectDefaultModel(providers: readonly ServerProvider[], settings?: SettingsSnapshot["settings"], projectId?: string | null): ModelSelection | undefined {
   const ready = providers.filter(provider => readyModels(provider).length);
   const provider = ready[0];
@@ -33,11 +46,11 @@ export function selectDefaultModel(providers: readonly ServerProvider[], setting
   for (const candidate of [projectId ? settings?.projectOverrides[projectId]?.defaultModelSelection : null,
     settings?.defaultModelSelection, settings?.providerModelPreferences[provider.instanceId]?.defaultModelSelection]) {
     const model = candidate && ready.find(p => p.instanceId === candidate.instanceId)?.models.find(m => m.slug === candidate.model);
-    if (model && candidate) return normalizeModelSelection(candidate, model);
+    if (model && candidate) return candidate;
   }
   const models = readyModels(provider);
   const model = models.find(item => item.isDefault) ?? models[0];
-  if (model) return normalizeModelSelection(restoreModelOptions({ instanceId: provider.instanceId, model: model.slug }), model);
+  if (model) return restoreModelOptions({ instanceId: provider.instanceId, model: model.slug });
 }
 
 const reasoningLabels = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" } as const;
