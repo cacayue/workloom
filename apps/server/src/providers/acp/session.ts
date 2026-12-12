@@ -19,11 +19,7 @@ export type Spawn = {
 export function failure(message: string) {
   return new ProviderSessionError({ code: "acp.session", message });
 }
-export function connect(
-  input: Spawn,
-  receive?: (line: string) => void,
-  consumeLine?: (line: string) => boolean,
-) {
+export function connect(input: Spawn) {
   return Effect.gen(function* () {
     const child = yield* input.spawner
       .spawn(
@@ -45,25 +41,13 @@ export function connect(
       Stream.runForEach((chunk) =>
         Effect.sync(() => {
           tail = appendAcpStderrTail(tail, chunk);
-          receive?.(tail);
         }),
       ),
       Effect.forkScoped,
     );
-    const stdio = makeChildStdio(child);
-
-    const stdin = consumeLine
-      ? child.stdout.pipe(
-          Stream.decodeText(),
-          Stream.splitLines,
-          Stream.filter((line) => !consumeLine(line)),
-          Stream.map((line) => line + "\n"),
-          Stream.encodeText,
-        )
-      : child.stdout;
     const disconnected = yield* Deferred.make<void>();
     const client = yield* make(
-      { ...stdio, stdin },
+      makeChildStdio(child),
       {
         onTermination: () =>
           Deferred.succeed(disconnected, undefined).pipe(Effect.asVoid),

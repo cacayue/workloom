@@ -6,17 +6,16 @@ import type {
   ServerProvider,
 } from "@workloom/contracts";
 import { prepare, type Launch } from "./profile.ts";
-import { connect, type Spawn } from "../acp/session.ts";
-import { get } from "node:http";
+import type { Spawn } from "../acp/session.ts";
 
-function authorization(raw: string, code: boolean) {
+function authorization(raw: string) {
   const url = URL.parse(raw);
   if (
     !url ||
     raw.length > 16384 ||
     /\s/.test(raw) ||
     url.origin !== "https://accounts.google.com" ||
-    url.pathname !== (code ? "/o/oauth2/auth" : "/o/oauth2/v2/auth") ||
+    url.pathname !== "/o/oauth2/auth" ||
     url.hash ||
     url.username ||
     url.password
@@ -36,16 +35,11 @@ function authorization(raw: string, code: boolean) {
     )
   )
     return;
-  if (
-    code
-      ? redirect !== "https://antigravity.google/oauth-callback"
-      : !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/$/.test(redirect) ||
-        Number(URL.parse(redirect)?.port ?? 0) < 1024
-  )
-    return;
+  if (redirect !== "https://antigravity.google/oauth-callback") return;
   return { state, redirect };
 }
 function callback(raw: string, pending: { state: string; redirect: string }) {
+  if (raw.length > 16384 || /\s/.test(raw)) return;
   const url = URL.parse(raw);
   if (
     !url ||
@@ -100,25 +94,6 @@ function cliLogin(
     if ((yield* child.exitCode) !== 0) return yield* Effect.fail("login");
   });
 }
-function browserLogin(input: Spawn, show: (url: string) => void) {
-  return Effect.gen(function* () {
-    const { client } = yield* connect(
-      input,
-      (tail) => {
-        const match = /__AGY_URL__"([^"\n]+)"/.exec(tail);
-        if (match?.[1]) show(match[1]);
-      },
-      (line) => {
-        const prefix =
-          "Open the following link to authenticate the ACP server: ";
-        if (!line.startsWith(prefix)) return false;
-        show(line.slice(prefix.length));
-        return true;
-      },
-    );
-    yield* client.agent.authenticate({ methodId: "oauth-personal" });
-  });
-}
 export function makeLogin(
   config: Launch,
   refresh: Effect.Effect<ServerProvider>,
@@ -133,26 +108,24 @@ export function makeLogin(
     );
     function start(input: ProviderLogin) {
       const abort = new AbortController();
-      const code = input.action === "code";
       const answer = Effect.runSync(Deferred.make<string>());
       const flow = {
         owner: input.owner,
         id: input.flow,
         abort,
-        code,
         answer,
         state: { status: "starting" } as ProviderLoginState,
         finished: Promise.resolve(),
       };
       function show(url: string) {
-        if (flow.state.status === "starting" && authorization(url, code))
+        if (flow.state.status === "starting" && authorization(url))
           flow.state = { status: "waiting", url };
       }
       const work = Effect.scoped(
         Effect.gen(function* () {
           const launch = yield* prepare(config);
-          if (code) yield* cliLogin(launch, show, answer);
-          else yield* browserLogin(launch, show);
+          // agy 1.5 ignores BROWSER during ACP authenticate. Both actions need the native --login link.
+          yield* cliLogin(launch, show, answer);
         }),
       ).pipe(
         Effect.andThen(() => {
@@ -199,39 +172,13 @@ export function makeLogin(
         flow.state.status === "waiting" &&
         flow.state.url
       ) {
-        const pending = authorization(flow.state.url, flow.code),
-          value = input.response ?? "";
+        const pending = authorization(flow.state.url),
+          value = input.response?.trim() ?? "";
         const url = pending && callback(value, pending);
-        if (!url && !(flow.code && /^[\w./~-]{1,2048}$/.test(value)))
+        if (!url && !/^[\w./~-]{1,2048}$/.test(value))
           return flow.state;
         flow.state = { status: "checking" };
-        if (flow.code) Effect.runSync(Deferred.succeed(flow.answer, value));
-        else if (url)
-          await new Promise<void>((resolve) => {
-            const request = get(
-              url,
-              { agent: false, signal: flow.abort.signal },
-              (res) => {
-                if (
-                  !res.statusCode ||
-                  res.statusCode < 200 ||
-                  res.statusCode >= 300
-                )
-                  flow.abort.abort();
-                res.resume();
-                res.on("end", resolve);
-                res.on("error", () => {
-                  flow.abort.abort();
-                  resolve();
-                });
-              },
-            );
-            request.setTimeout(10000, () => request.destroy());
-            request.on("error", () => {
-              flow.abort.abort();
-              resolve();
-            });
-          });
+        Effect.runSync(Deferred.succeed(flow.answer, value));
       }
       return flow.state;
     };
