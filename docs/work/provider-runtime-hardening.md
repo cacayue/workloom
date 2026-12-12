@@ -41,4 +41,6 @@ ref: https://github.com/cacayue/workloom/issues/283
   - `pnpm metrics:mutate`：`launch.ts` **37/38 (97.4%)**、`managed-snapshot.ts` **47/54 (87.0%)**、`turn-registry.ts` **10/13 (76.9%)**、`settings-service.ts` **39/81 (48.1%)**（核心透镜与秘密守恒变异体全部杀死）。
   - 形式化规约与检验：`packages/provider-core/specs/{ClientTermination,ManagedSnapshot,SettingsPersistence}.{tla,cfg}` 已落盘；本机无 `java/tlc`（TLC CLI 记 `BLOCKED`），已由 `state-machines.model.test.ts` 完成有界状态空间 BFS 穷举检验（`160 + 1,080 + 17 = 1,257` 个可达状态、`5,621` 条转移，Safety & Liveness **0 反例**）。
 - **全仓 L2 门禁**：`pnpm run check && pnpm test` 退出码 `0`（`gov.mts all --no-cache`、`oxlint` 426 文件 0 errors、`check:knip`、全包 `typecheck`、`build`、`storybook:build`、`vitest run` **38/38 文件、271/271 测试全绿**）。
-- **未决缺口**：尚待桌面 4A 实页验收（设置页读写与项目运行模式过滤、附件非支持图降级、Codex 真实对话链路）以及提交/推送/PR 授权；本工作项保持 `open`。
+- **独立 Verifier 4A 实机验收（2026-12-12 · `milestone/m1.5 @ f92455af` · `codex/gpt-6.3-astra` · GAP）**：
+  - 已通过：Codex `0.177.3` `authenticated / ready`（9 模型）、项目运行模式过滤（禁用 `Auto-edit` 与 Host 一致）、附件 POST 201 且 BMP 降级 `file`/PNG 为 `image`、定向 `pnpm metrics:dry` 零重复、3 次真实 Codex 对话全部成功（本机证据 `.local/verification/f92455af/REPORT.md`）。
+  - **剩余反例与缺口（保持 `verifying`）**：① **已有线程权限切换未生效**：已完成只读首轮的线程选择 `Auto`，菜单关闭后仍显示 `Read only`（定位线索：`use-conversation-controller.ts:335–340, :115, :261`），须修复或明确锁定交互并按原路径复验；② 真实对话出现外部 `pencil` MCP 启动失败告警（`os error 2`，未阻断对话），进程热租约复用待在无告警环境补证；③ 桌面人工验收待签。
