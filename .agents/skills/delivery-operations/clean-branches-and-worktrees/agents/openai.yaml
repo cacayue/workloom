@@ -1,4 +1,0 @@
-interface:
-  display_name: "Clean Branches & Worktrees"
-  short_description: "Audit pending work, close merged issues, archive plans, and safely clean branches/worktrees"
-  default_prompt: "Use $clean-branches-and-worktrees to audit uncommitted work, merged unclosed issues, unarchived plans, and safely clean merged branches and worktrees after authorization."

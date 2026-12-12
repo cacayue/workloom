@@ -1,16 +1,21 @@
+import { projectResponses, type WorkspaceFixture } from "./story-projects";
 import { themeStorageKey } from "@/stores/theme-key";
-import { LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
+import { THREAD_INDEX_STREAM_PATH, defaultServerSettings, settingsContract, workspaceFileReadResponseSchema, LOCAL_COMMAND_SCOPE, deriveThreadTitle, errorEnvelopeSchema, healthContract, projectsContract, providersContract, threadsContract, threadStreamEventSchema, threadIndexStreamEventSchema,
   type ThreadInput, type Attempt, type PendingRequest, type ServerProvider, type ThreadLiveSnapshot, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSnapshotWithHistory, type ThreadSummary } from "@workloom/contracts";
-import { useThreadStore } from "@/features/thread/thread-store";
+import { threadViews } from "@/features/thread/thread-store";
 import { useDraftStore } from "@/features/thread/draft-store";
 import { useUiStore } from "@/stores/ui-store";
 import { approval, at, binding, busy, context, earlier, project, provider, question, row, slot, storyReply, storyRunError } from "./story-data";
 
 const scenes = ["draft", "sidebar", "conversation", "approval", "question", "failure", "healthy", "degraded", "offline", "reconnect"] as const;
 export type Scene = typeof scenes[number];
-type Fault = "providerUnavailable" | "http500" | "unknownCode" | "missingCode" | "AlreadyExists" | "commandConflict" | "wrongReceipt";
+import { useRightPanelStore } from "@/stores/right-panel-store";
+
+type Fault = "outcomeUnknown" | "providerUnavailable" | "http500" | "unknownCode" | "missingCode" | "AlreadyExists" | "commandConflict" | "wrongReceipt";
 interface Options {
+  workspace?: WorkspaceFixture;
   surface?: boolean;
+  inspectorFile?: boolean;
   settings?: boolean;
   providers?: readonly ServerProvider[];
   history?: boolean;
@@ -24,6 +29,8 @@ interface Options {
 }
 interface WorkbenchFixture {
   readonly requests: readonly { method: string; path: string; status: number | null; payload: unknown }[];
+  setAppearance(theme: "dark" | "light", localePreference: "zh-Hans" | "en"): void;
+  reconnectIndex(): void;
   failNext(path: string, kind: Fault): void;
   pushEvent(threadId: string, event: ThreadStreamEvent | ThreadIndexStreamEvent): void;
 }
@@ -36,29 +43,40 @@ function checked(schema: Output | undefined, value: unknown, where: string) {
   return result.data;
 }
 export function storyTransport(id: string, scene: Scene, options: Options = {}) {
+  const liveStartedAt = new Date(Date.now() - 8000).toISOString();
   if (!scenes.includes(scene)) throw new Error(`Unsupported workbench scene: ${scene}`);
   if (window.workbenchFixture) return; // Storybook runs beforeEach again on toolbar changes.
   const originalFetch = window.fetch;
   const nativeSource = window.EventSource;
-  const previousViews = useThreadStore.getState();
-  useThreadStore.setState({ views: new Map() });
+  const previousViews = threadViews.getQueriesData({});
+  threadViews.clear();
   const ui = useUiStore.getState();
-  const storageKeys = ["workloom:draft-sessions:v1", "workloom:thread-visited:v1", "workloom:pinned-threads:v1", themeStorageKey];
+  const panels = useRightPanelStore.getState().byThreadId;
+  const storageKeys = ["workloom:right-panel:v1", "workloom:draft-sessions:v1", "workloom:thread-visited:v1", "workloom:pinned-threads:v1", "workloom:collapsed-projects:v1", "workloom:pinned-projects:v1", themeStorageKey];
   const backupKey = "workloom-story:" + id;
   const backup = sessionStorage.getItem(backupKey);
   const storage: (string | null)[] = backup ? JSON.parse(backup) : storageKeys.map(key => localStorage.getItem(key));
   if (!backup) {
     sessionStorage.setItem(backupKey, JSON.stringify(storage));
     useDraftStore.setState({ ...useDraftStore.getInitialState(), drafts: options.pendingClaim ? {
-      claim: { id: "claim", binding: row, reservedThreadId: row.id, phase: "editing", prompt: row.title,
+      claim: { id: "claim", binding: row, reservedThreadId: row.id, isolateInWorktree: false, isolateBaseBranch: null, phase: "editing", prompt: row.title,
         pending: { commandId: "launch-refund", threadId: row.id, binding: { projectId: project.id, worktreeId: slot.id }, prompt: row.title } },
     } : scene === "sidebar" ? {
-      note: { id: "note", binding: row, reservedThreadId: "reserved", phase: "editing", prompt: "整理下一轮验收清单" },
+      note: { id: "note", binding: row, reservedThreadId: "reserved", isolateInWorktree: false, isolateBaseBranch: null, phase: "editing", prompt: "整理下一轮验收清单" },
     } : {}, threadInputs: options.queuedRun ? {
       refund: { prompt: "", acceptedRun: busy.runId, pendingMessage: { runId: busy.runId, text: "Already accepted" } },
     } : scene === "failure" ? { refund: { prompt: "重新核对退款上限" } } : {} });
   }
-  useUiStore.setState({ pinnedThreadIds: ["pinned"], threadLastVisitedAt: backup ? ui.threadLastVisitedAt : {}, rightSurfaceOpen: !!options.surface, rightSurfaceWidth: 400, settingsOpen: !!options.settings });
+  const workspace = options.workspace;
+  const readProject = workspace && projectResponses(workspace);
+  useUiStore.setState({ pinnedThreadIds: ["pinned"], threadLastVisitedAt: backup ? ui.threadLastVisitedAt : {}, rightSurfaceWidth: 400, settingsOpen: !!options.settings || !!workspace?.settingsProject,
+    ...(workspace && { pinnedThreadIds: [], collapsedProjectIds: workspace.collapsed ?? [], pinnedProjectIds: [], threadLastVisitedAt: workspace.visits ?? {},
+      settingsTarget: workspace.settingsProject ? { section: "workspace", projectId: workspace.settingsProject } : null }) });
+  let defaults = { ...structuredClone(defaultServerSettings), defaultRuntimeMode: "auto" as const, workbench: { ...defaultServerSettings.workbench,
+    theme: ui.theme, localePreference: ui.localePreference, ...(workspace && { sidebarRunningGroup: false }) } };
+  let settings = structuredClone(defaults);
+  const panel = { open: !!options.surface, tabs: [], activeTabId: null };
+  useRightPanelStore.setState({ byThreadId: { __draft__: panel, [row.id]: panel } });
   let throughSeq = 2;
   let pending: PendingRequest[] = scene === "question" ? [question] : scene === "approval" ? [approval] : [];
   let activeId: string | undefined = ["conversation", "approval", "question"].includes(scene) ? row.id : undefined;
@@ -67,23 +85,47 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   let failed = scene === "failure";
   let healthChecks = 0;
   let attemptStep = 0;
-  const rows: ThreadSummary[] = scene === "draft" ? [] : [{ ...row, activeRun: activeId ? busy : null },
+  const rows: ThreadSummary[] = workspace ? [...workspace.rows] : scene === "draft" ? [] : [{ ...row, activeRun: activeId ? busy : null },
     { ...row, id: "pinned", title: "订单状态变更的验收清单", createdAt: earlier, updatedAt: earlier },
     { ...row, id: "worker", title: "排查重复记账", createdAt: "2026-11-29T08:00:00Z", updatedAt: "2026-11-29T08:00:00Z", activeRun: busy },
     { ...row, id: "done", title: "核对历史凭证", settledAt: earlier, createdAt: earlier, updatedAt: earlier }];
+  function indexRow(thread: ThreadSummary, activeRun = thread.activeRun, isFailed = false): ThreadSummary {
+    const snapshot = workspace?.snapshots?.[thread.id];
+    const runs = snapshot?.runs ?? [];
+    const latest = runs.at(-1);
+    const primary = thread.id === row.id;
+    const fallback = !workspace && (activeRun || primary && (options.history || options.restartContinuation))
+      ? context(activeRun || options.restartContinuation ? "gpt-5.4" : "gpt-5.3") : null;
+    const location = runs.findLast(run => run.firstContext && run.firstContext.projectId === thread.projectId &&
+      run.firstContext.worktreeId === thread.worktreeId)?.firstContext ?? (fallback?.projectId === thread.projectId && fallback.worktreeId === thread.worktreeId ? fallback : null);
+    return { ...thread, activeRun, pendingRequestCount: snapshot?.pendingRequests.length ?? (thread.id === activeId ? pending.length : 0),
+      sidebarMeta: { completedAt: isFailed ? at : latest?.status === "succeeded" || latest?.status === "failed" ? latest.finishedAt : null,
+        failure: isFailed ? { code: "Provider:Unavailable", message: storyRunError } : latest?.status === "failed" ? latest.error : null,
+        model: runs.findLast(run => run.firstContext)?.firstContext?.selection.model ?? fallback?.selection.model ?? null,
+        branch: location?.checkout?.branch ?? null, path: location?.checkout?.root ?? location?.policy.cwd ?? null } };
+  }
+  rows.forEach((thread, i) => { rows[i] = indexRow(thread, queuedRun && thread.id === row.id ? { ...busy, status: "queued" } : thread.activeRun, failed && thread.id === row.id); });
+  function upsert(thread: ThreadSummary) {
+    const index = rows.findIndex(item => item.id === thread.id);
+    if (index < 0) rows.unshift(thread);
+    else rows[index] = thread;
+    sources.get("threads")?.send({ type: "thread.upserted", thread });
+  }
   function live(threadId: string): ThreadLiveSnapshot {
-    return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: at, phase: pending.length ? "waiting_request" : "responding",
+    return { threadId, runId: "run-2", attemptId: "attempt-2", providerId: "codex", startedAt: liveStartedAt, phase: pending.length ? "waiting_request" : "responding",
       reasonings: [{ providerTurnId: "turn-2", reasoningId: "step", text: "核对凭证与规则中的退款上限", streaming: false }],
       toolCalls: [{ providerTurnId: "turn-2", toolCallId: "read", name: "read_file", actionKind: "read", target: "rules/refund.md", status: "completed", detail: { output: "退款不得超过实付金额。" } }],
       streamingMessages: [{ providerTurnId: "turn-2", role: "assistant", messageId: "reply", text: storyReply }], pendingRequests: pending };
   }
 
-  const inputs: { -readonly [K in keyof ThreadInput]: ThreadInput[K] }[] = [];
+  type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+  const inputs: Mutable<ThreadInput>[] = [];
   const cursors = new Map<string, number>();
   const sources = new Map<string, FixtureSource>();
   class FixtureSource extends EventTarget {
     readonly threadId: string;
     closed = false;
+    onerror: (() => void) | null = null;
     readonly url: string;
     constructor(url: string) {
       super(); this.url = url;
@@ -97,7 +139,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     }
     publish() {
       if (this.closed) return;
-      if (this.url === "/api/threads/stream") { this.send({ type: "threads.snapshot", threads: rows }); return; }
+      if (this.url === THREAD_INDEX_STREAM_PATH) { this.send({ type: "threads.snapshot", threads: rows }); return; }
       this.send({ type: "sync.ready", throughSeq: cursors.get(this.threadId) ?? 2 });
       this.send({ type: "live.snapshot", snapshot: this.threadId === activeId ? live(this.threadId) : null });
     }
@@ -113,13 +155,20 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   if (options.fault && !sessionStorage.getItem(backupKey + ":fault")) faults.set(options.fault.path, options.fault.kind);
   const requests: WorkbenchFixture["requests"][number][] = [];
   window.workbenchFixture = {
+    setAppearance(theme, localePreference) {
+      defaults = { ...defaults, workbench: { ...defaults.workbench, theme, localePreference } };
+      settings = { ...settings, workbench: { ...settings.workbench, theme, localePreference } };
+    },
+    reconnectIndex() { sources.get("threads")?.onerror?.(); },
     get requests() { return structuredClone(requests); },
     failNext(path, kind) { faults.set(path, kind); },
     pushEvent(threadId, event) {
       const source = sources.get(threadId);
       if (!source) throw new Error(`${scene} GET /api/threads/${threadId}/stream: no subscription`);
-      if (queuedRun && event.type === "live.terminal") { queuedRun = false; failed = true; throughSeq++; }
-      source.send(event);
+      if (queuedRun && event.type === "live.terminal") { queuedRun = false; failed = true; activeId = undefined; pending = []; throughSeq++;
+        upsert(indexRow(rows.find(item => item.id === threadId)!, null, true)); }
+      if (event.type === "thread.upserted") upsert(event.thread);
+      else source.send(event);
     },
   };
   Object.defineProperty(window, "EventSource", { configurable: true, writable: true, value: FixtureSource });
@@ -138,15 +187,25 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       entry.status = status;
       return Response.json(data, { status });
     }
+    if (options.inspectorFile && method === "GET" && path === "/api/threads/refund/workspace-file" && new URLSearchParams(search).get("path") === "./refund.md") {
+      const content = "# 预览中的退款说明";
+      return json(workspaceFileReadResponseSchema, { path: "./refund.md", content, sizeBytes: new TextEncoder().encode(content).length, mimeType: "text/markdown" });
+    }
     const fault = faults.get(path);
     if (fault) {
       faults.delete(path);
       if (options.fault?.path === path) sessionStorage.setItem(backupKey + ":fault", "used");
       if (fault !== "commandConflict" && fault !== "wrongReceipt") {
-        const code = { providerUnavailable: "Provider:Unavailable", http500: "Server:InternalError", unknownCode: "Story:Unknown", AlreadyExists: "Thread:AlreadyExists", missingCode: undefined }[fault];
-        return json(errorEnvelopeSchema, { error: { ...(code && { code }), message: fault === "providerUnavailable" ? "检测服务暂不可用，请重试。" : "Fixture diagnostic" } }, fault === "AlreadyExists" ? 409 : fault === "providerUnavailable" ? 503 : 500);
+        const code = { outcomeUnknown: "Runtime:OutcomeUnknown", providerUnavailable: "Provider:Unavailable", http500: "Server:InternalError", unknownCode: "Story:Unknown", AlreadyExists: "Thread:AlreadyExists", missingCode: undefined }[fault];
+        return json(errorEnvelopeSchema, { error: { ...(code && { code }), message: fault === "providerUnavailable" ? "检测服务暂不可用，请重试。" : "Fixture diagnostic" } }, fault === "AlreadyExists" || fault === "outcomeUnknown" ? 409 : fault === "providerUnavailable" ? 503 : 500);
       }
       if (method !== "POST" || !(path.endsWith("/send") || path.endsWith("/launch"))) throw new Error(`${where}: unsupported ${fault}`);
+    }
+    if (path === "/api/settings" || path.startsWith("/api/settings/")) {
+      if (method === "PATCH") settings = { ...settings, ...body, workbench: { ...settings.workbench, ...body.workbench } };
+      if (path.endsWith("/reset-workbench")) settings.workbench = structuredClone(defaults.workbench);
+      if (path.endsWith("/overwrite-defaults")) settings = structuredClone(defaults);
+      return json(settingsContract.get["~orpc"].outputSchema, { settings, diagnostics: [], storage: [], meta: { settingsPath: "/fixture/settings.json", schemaVersion: 1, envLocks: {} } });
     }
     if (method === "GET" && path === "/healthz") {
       if (scene === "offline" || (scene === "reconnect" && healthChecks++ === 0)) throw new Error(`${where}: offline`);
@@ -159,15 +218,39 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     if ((method === "GET" && path === "/api/providers") || (method === "POST" && path === "/api/providers/refresh"))
       return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
         { providers: options.providers ?? [{ ...provider, supportsSteer: true, status: scene === "degraded" ? "warning" : "ready" }] });
+    if (readProject && (path.startsWith("/api/projects") || path.startsWith("/api/filesystem/"))) {
+      const response = await readProject(request, body);
+      if (response) { entry.status = response.status; return response; }
+    }
     if (method === "GET" && path === "/api/projects") return json(projectsContract.list["~orpc"].outputSchema, [project]);
+    if (method === "GET" && path === `/api/projects/${project.id}/git-overview`) return json(projectsContract.gitOverview["~orpc"].outputSchema, { isGit: false, branch: null, head: null, dirty: false });
     if (method === "GET" && path === `/api/projects/${project.id}/worktree-slots`) return json(projectsContract.listWorktreeSlots["~orpc"].outputSchema, [slot]);
     if (method === "GET" && path === "/api/threads") return json(threadsContract.list["~orpc"].outputSchema, rows);
     if (method === "GET" && path.endsWith("/changes")) return json(threadsContract.changes["~orpc"].outputSchema, { resyncRequired: Number(new URLSearchParams(search).get("afterSeq")) < throughSeq, events: [], nextAfterSeq: throughSeq });
     if (method === "POST" && path.endsWith("/respond")) {
-      pending = []; sources.get(row.id)?.publish();
+      const [, , , thread, , id] = path.split("/");
+      const match = pending.find(item => item.attemptId === body.attemptId && item.id === decodeURIComponent(id!));
+      if (decodeURIComponent(thread!) !== activeId || !match) return json(errorEnvelopeSchema,
+        { error: { code: "Runtime:RequestExpired", message: "Request expired" } }, 409);
+      pending = pending.filter(item => item !== match);
+      upsert(indexRow(rows.find(item => item.id === activeId)!));
+      sources.get(row.id)?.publish();
       return json(threadsContract.respondRequest["~orpc"].outputSchema, { status: "resolved" });
     }
     const threadId = decodeURIComponent(path.split("/")[3] ?? "");
+    if (method === "POST" && path === `/api/threads/${activeId}/runs/${busy.runId}/cancel`) {
+      return json(threadsContract.cancelRun["~orpc"].outputSchema, { runId: busy.runId, status: "requested" });
+    }
+    const targetIndex = rows.findIndex(item => item.id === threadId);
+    const target = rows[targetIndex];
+    const action = path.split("/")[4];
+    if (target && ((method === "PATCH" && action === "title") ||
+      (method === "POST" && (action === "settle" || action === "unsettle" || action === "archive" || action === "restore")))) {
+      const updated = { ...target, ...(action === "title" ? { title: body.title } : action === "archive" || action === "restore"
+        ? { archivedAt: action === "archive" ? at : null } : { settledAt: action === "settle" ? at : null }) };
+      upsert(updated);
+      return json(threadsContract[action === "title" ? "rename" : action]["~orpc"].outputSchema, updated);
+    }
     const threadInputs = inputs.filter(item => item.threadId === threadId);
     const queue = threadInputs.filter(item => item.status === "queued").sort((a, b) => a.position - b.position);
     if (method === "POST" && path.includes("/inputs/")) {
@@ -191,6 +274,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         { kind: "blocked", reason: activeId === threadId ? "busy" : "no_interrupted_run" });
       if (head) { head.status = "dispatched"; publishInput(head); }
       activeId = threadId; failed = false;
+      upsert(indexRow(target!, busy));
       const seq = (cursors.get(threadId) ?? 2) + 1;
       cursors.set(threadId, seq);
       sources.get(threadId)?.send({ type: "sync.event", entry: { threadId, seq, at, change: { kind: "runUpdated",
@@ -221,8 +305,6 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
       const receipt = { scope: LOCAL_COMMAND_SCOPE, commandId: fault === "wrongReceipt" ? body.commandId + "-other" : body.commandId, threadId, inputId: "input-2", runId: outcome === "queuedInput" ? null : "run-2", acceptedAt: at };
       if (fault !== "wrongReceipt") {
         throughSeq++;
-        if (launch && !rows.some(r => r.id === threadId)) rows.unshift(thread);
-        sources.get("threads")?.send({ type: "thread.upserted", thread: { ...thread, activeRun: outcome === "failedRun" ? null : busy } });
         if (outcome !== "queuedInput") {
           failed = outcome === "failedRun"; activeId = failed ? undefined : threadId;
           const seq = (cursors.get(threadId) ?? 2) + 1;
@@ -234,6 +316,7 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
           sources.get(threadId)?.send({ type: "live.snapshot", snapshot: failed ? null : live(threadId) });
         }
       }
+      if (fault !== "wrongReceipt") upsert(indexRow(thread, outcome === "failedRun" ? null : busy, outcome === "failedRun"));
       return json(schema, { kind: "accepted", ...(launch && { thread }), receipt });
     }
     const thread = rows.find(item => path === "/api/threads/" + item.id);
@@ -253,10 +336,10 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
         history: [{ status: "available", binding, value: { threadId: thread.id, providerThreadId: binding.providerThreadId, capturedAt: at,
           title: thread.title, latestTurn: null, pendingRequests: [], toolCalls: [], messages: thread.id === row.id ? [
             { providerTurnId: "turn-1", messageId: "u1", role: "user", text: "部分退款的金额如何校验？" },
-            { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```" },
+            { providerTurnId: "turn-1", messageId: "a1", role: "assistant", text: options.inspectorFile ? "[退款规则文件](./refund.md)" : "**退款规则**以分为单位，不能超过实际支付额。\n\n```ts\nconst remaining = paid - refunded;\n```" },
             { providerTurnId: "turn-2", messageId: "u2", role: "user", text: resumed ? "Continue where you left off. Check the previous action before repeating it." : "请对照入账凭证复核这条规则。" },
           ] : [] } }] };
-      return json(threadsContract.snapshot["~orpc"].outputSchema, snapshot);
+      return json(threadsContract.snapshot["~orpc"].outputSchema, { ...snapshot, ...workspace?.snapshots?.[thread.id] });
     }
     if (method === "GET" && /^\/api\/threads\/[^/]+$/.test(path)) return json(errorEnvelopeSchema, { error: { code: "Thread:NotFound", message: "Conversation not found" } }, 404);
     return json(errorEnvelopeSchema, { error: { code: "Story:Unsupported", message: where } }, 409);
@@ -264,8 +347,10 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
   return () => {
     delete window.workbenchFixture;
     window.fetch = originalFetch; window.EventSource = nativeSource;
+    useRightPanelStore.setState({ byThreadId: panels });
     useUiStore.setState(ui);
-    useThreadStore.setState(previousViews);
+    threadViews.clear();
+    for (const [key, view] of previousViews) threadViews.setQueryData(key, view);
     useDraftStore.setState(useDraftStore.getInitialState(), true);
     storageKeys.forEach((key, i) => { const value = storage[i]; if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
     void useDraftStore.persist.rehydrate();

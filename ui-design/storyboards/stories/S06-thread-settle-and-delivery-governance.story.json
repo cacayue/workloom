@@ -5,9 +5,8 @@
   "domain": "D6",
   "milestone": "Governance",
   "capabilityIds": [
-    "m1.3-thread-settle-launch",
-    "gov-flow-protocol",
-    "gov-progress-roadmap"
+    "M1.3/thread-settle-launch",
+    "Governance"
   ],
   "invariants": [
     "INV-05"
@@ -187,11 +186,11 @@
           "codeRefs": [
             {
               "path": "apps/desktop/src/features/thread/Threads.tsx",
-              "symbol": "settleBlock"
+              "symbol": "settleBlocked"
             },
             {
-              "path": "apps/server/src/runtime/send-eligibility.ts",
-              "symbol": "evaluateThreadSendBlock"
+              "path": "apps/server/src/persistence/runtime/thread-read-store.ts",
+              "symbol": "readActiveRun"
             }
           ],
           "docRefs": [
@@ -216,7 +215,7 @@
           "codeRefs": [
             {
               "path": "apps/server/src/persistence/runtime/workspace-store.ts",
-              "symbol": "readThreadSendBlock"
+              "symbol": "readActiveRun"
             }
           ],
           "docRefs": [
@@ -240,8 +239,8 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/send-eligibility.ts",
-              "symbol": "evaluateThreadSendBlock"
+              "path": "apps/server/src/persistence/runtime/thread-read-store.ts",
+              "symbol": "readActiveRun"
             },
             {
               "path": "apps/server/src/persistence/runtime/workspace-store.ts",
@@ -276,7 +275,7 @@
           "codeRefs": [
             {
               "path": "scripts/flow-context.mts",
-              "symbol": "resolveTrack"
+              "symbol": "evaluateCommitGuard"
             }
           ],
           "docRefs": [
@@ -301,7 +300,7 @@
           "codeRefs": [
             {
               "path": "scripts/flow-context.mts",
-              "symbol": "buildTrackDecision"
+              "symbol": "evaluateCommitGuard"
             }
           ],
           "docRefs": [
@@ -367,20 +366,20 @@
           "fromLane": "交付工具",
           "toLane": "交付工具",
           "label": "核对治理漂移",
-          "summary": "进度同步比较路线图、阶段和远端 Issue 事实，把不一致记录为警告供核对。",
+          "summary": "本地门禁检查里程碑、工作项与架构引用；已验收工作项的架构依据有更新时，报告漂移。",
           "stateChanges": {
             "交付": "漂移待核对或无警告"
           },
           "payload": {
-            "输出": "进度文档警告"
+            "输出": "文件、行号与原因"
           },
           "guards": [
             "警告不代替 PR 验收"
           ],
           "codeRefs": [
             {
-              "path": "scripts/sync-progress.mts",
-              "symbol": "collectRoadmapDriftWarnings"
+              "path": "scripts/pm/check.mts",
+              "symbol": "checkProject"
             }
           ],
           "docRefs": [

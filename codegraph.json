@@ -1,0 +1,17 @@
+{
+  "extensions": {
+    ".mts": "typescript"
+  },
+  "exclude": [
+    "Reference/",
+    "SourceProject/",
+    ".worktrees/",
+    ".local/",
+    ".agents/",
+    "artifacts/",
+    "ui-design/"
+  ],
+  "deprioritize": [
+    "scripts/"
+  ]
+}

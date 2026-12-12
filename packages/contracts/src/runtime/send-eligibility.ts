@@ -1,3 +1,9 @@
+import type { DeliveryMode } from "./thread-input.ts";
+
+export function normalizeDeliveryMode(mode?: DeliveryMode): DeliveryMode {
+  return mode ?? "auto";
+}
+
 export function isMaintenanceCommand(prompt: string) {
   return /^\s*\/(?:clear|compact)(?:\s|$)/.test(prompt);
 }

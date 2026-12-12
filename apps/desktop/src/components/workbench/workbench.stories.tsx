@@ -41,8 +41,19 @@ export const SidebarCollapsed: Story = { play: async ({ canvas }) => {
   await canvas.findByRole("button", { name: i18n.t("sidebar"), expanded: false });
   await canvas.findByRole("textbox", { name: i18n.t("composer") });
 } };
-export const SurfaceOpen: Story = { parameters: { surface: true }, play: async ({ canvas }) => { await canvas.findByRole("separator"); } };
-export const SettingsOpen: Story = { parameters: { settings: true, providers: providersByState }, play: async () => { await within(document.body).findByText(i18n.t("registered", { count: 4 })); } };
+export const InspectorOpen: Story = {
+  args: { path: "/?threadId=refund" }, parameters: { scene: "conversation", inspectorFile: true },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "退款规则文件" }));
+    await canvas.findByRole("tab", { name: "refund.md", selected: true });
+    await canvas.findByText("预览中的退款说明");
+  },
+};
+export const SettingsOpen: Story = { parameters: { settings: true, providers: providersByState }, play: async () => {
+  const ui = within(document.body);
+  await userEvent.click(await ui.findByRole("button", { name: i18n.t("settings:sectionSystem") }));
+  await ui.findByText(i18n.t("registered", { count: 4 }));
+} };
 export const NotFound: Story = { args: { path: "/missing" }, play: async ({ canvas }) => { await canvas.findByRole("link", { name: i18n.t("backHome") }); } };
 export const KeyboardResize: Story = { parameters: { surface: true }, play: async ({ canvas }) => {
   const separator = await canvas.findByRole("separator");

@@ -1,9 +1,10 @@
 import type { AttachmentRef } from "@workloom/contracts";
 import type { FirstExecutionContext, IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
-import type { LaunchCommand, SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
+import type { LaunchCommand, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 import { fingerprintCommand } from "./send-message.ts";
 
 export function createLaunchThreadUseCase(deps: {
+  isolate?: (projectId: string, base: string) => Promise<{ slot: { id: string; projectId: string }; unlock: () => Promise<string>; rollback: () => Promise<void> }>;
   claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
   prepare: (command: LaunchCommand) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
@@ -13,20 +14,30 @@ export function createLaunchThreadUseCase(deps: {
   return async (command: LaunchCommand): Promise<LaunchThreadResult> => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const { binding, threadId, prompt, selection } = command;
-    const payloadFingerprint = fingerprintCommand(["launch", threadId, binding.projectId, binding.worktreeId, prompt, ...(command.attachments?.length ? [command.attachments] : [])], selection, command.policy);
+    const payloadFingerprint = fingerprintCommand(["launch", threadId, binding.projectId, binding.worktreeId, ...(binding.isolateWorktree ? [binding.isolateWorktree] : []), prompt, ...(command.attachments?.length ? [command.attachments] : [])], selection, command.policy, command.references);
     const replay = () => deps.store.replayLaunch(command, payloadFingerprint);
     const existing = replay();
     if (existing) return existing;
 
     let workspace: Awaited<ReturnType<typeof deps.prepare>>;
+    const created = binding.isolateWorktree && binding.projectId && deps.isolate
+      ? await deps.isolate(binding.projectId, binding.isolateWorktree.baseBranch) : undefined;
+    if (created) command = { ...command, binding: { projectId: created.slot.projectId, worktreeId: created.slot.id } };
+    let result: LaunchThreadResult;
     try {
       workspace = await deps.prepare(command);
       if (command.attachments?.length && deps.claim) command = { ...command, attachments: await deps.claim(command.threadId, command.attachments) };
+      result = deps.store.acceptLaunch({ command, payloadFingerprint, ...workspace, at: deps.now() });
     } catch (error) {
+      if (created) await created.rollback();
       const concurrent = replay();
       if (concurrent) return concurrent;
       throw error;
     }
-    return deps.store.acceptLaunch({ command, payloadFingerprint, ...workspace, at: deps.now() });
+    if (created) {
+      if (result.kind === "accepted" && result.thread.worktreeId === created.slot.id) await created.unlock().catch(error => console.warn("首发已提交，工作树解锁失败", created.slot.id, error));
+      else await created.rollback();
+    }
+    return result;
   };
 }

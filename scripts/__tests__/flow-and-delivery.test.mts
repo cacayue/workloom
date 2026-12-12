@@ -77,9 +77,23 @@ it('allows milestone single-app fixes', () =>
   expect(
     evaluateCommitGuard(milestone, ['apps/server/src/main.ts'], ['server']).commitAllowed,
   ).toBe(true))
-it.each(['PROGRESS.md', 'docs/plans/README.md'])('protects %s from slice commits', file =>
-  expect(evaluateCommitGuard(branch, [file], []).commitAllowed).toBe(false),
-)
+it.each(['PROGRESS.md', 'docs/plans/README.md'])('allows retirement of %s on a slice', file => {
+  expect(evaluateCommitGuard(branch, [file], []).commitAllowed).toBe(true)
+})
+it.each([
+  [[], false],
+  [['docs/work/example.md'], false],
+  [['scripts/example.mts'], false],
+  [['docs/milestones/M1.5.md'], true],
+  [['scripts/pm/view.mts'], true],
+] as const)('guards slice roadmap changes with %j', (sources, allowed) => {
+  expect(evaluateCommitGuard(branch, ['ROADMAP.md', ...sources], []).commitAllowed).toBe(allowed)
+})
+it('recognizes milestone closeout without skipping PM implementation checks', () => {
+  const facts = ['ROADMAP.md', 'docs/work/example.md', 'docs/milestones/M1.5.md']
+  expect(evaluateCommitGuard(milestone, facts, []).closeoutOnly).toBe(true)
+  expect(evaluateCommitGuard(milestone, [...facts, 'scripts/pm/view.mts'], []).closeoutOnly).toBe(false)
+})
 it('guards non-deletion pushes', () => {
   const update = 'HEAD 111 refs/heads/' + branch + ' 000'
   expect(evaluatePushGuard(update, { branch, ...root }).blocked).toContain('ROOT_SLICE_FORBIDDEN')
@@ -99,7 +113,7 @@ it('normalizes check rollup conclusions without disguising skipped or neutral as
   expect(normalizeCheckStatus({ status: 'IN_PROGRESS' })).toBe('pending')
   expect(normalizeCheckStatus({ conclusion: 'FAILURE' })).toBe('fail')
 })
-it('summarizes check statuses distinctly without blocking merge on empty or skipped-only checks', () => {
+it('summarizes check statuses distinctly and blocks merge on empty or skipped-only checks', () => {
   expect(summarizeChecksStatus([])).toBe('none')
   expect(summarizeChecksStatus(['skipped'])).toBe('skipped-only')
   expect(summarizeChecksStatus(['neutral'])).toBe('skipped-only')
@@ -109,24 +123,24 @@ it('summarizes check statuses distinctly without blocking merge on empty or skip
   expect(summarizeChecksStatus(['neutral', 'fail'])).toBe('failed')
 
   expect(evaluatePrMergeReadiness({ ...ready, checks: [] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'none',
-    blockers: [],
+    blockers: ['CHECKS_NONE'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['skipped'] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'skipped-only',
-    blockers: [],
+    blockers: ['CHECKS_SKIPPED_ONLY'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['neutral'] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'skipped-only',
-    blockers: [],
+    blockers: ['CHECKS_SKIPPED_ONLY'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['skipped', 'neutral'] })).toMatchObject({
-    ready: true,
+    ready: false,
     checksStatus: 'skipped-only',
-    blockers: [],
+    blockers: ['CHECKS_SKIPPED_ONLY'],
   })
   expect(evaluatePrMergeReadiness({ ...ready, checks: ['pass'] })).toMatchObject({
     ready: true,

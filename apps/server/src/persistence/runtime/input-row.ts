@@ -1,0 +1,15 @@
+import type { ThreadInput } from "@workloom/contracts";
+import type { threadInputs } from "./schema.ts";
+
+export function toThreadInput(row: typeof threadInputs.$inferSelect): ThreadInput {
+  return {
+    id: row.id, threadId: row.threadId, deliveryMode: row.deliveryMode, status: row.status,
+    position: row.position, prompt: row.prompt, selection: row.selectionJson, policy: row.policyJson,
+    ...(row.referencesJson && { references: row.referencesJson }),
+    attachments: row.attachmentsJson, createdAt: row.createdAt, updatedAt: row.updatedAt,
+    targetRunId: row.targetRunId, lastPreflightError: row.lastPreflightErrorJson,
+    // SQLite's input_source constraint pairs the discriminator with its metadata.
+    ...(row.sourceKind === "user" ? { sourceKind: row.sourceKind, continuation: null }
+      : { sourceKind: row.sourceKind, continuation: row.continuationJson! }),
+  };
+}

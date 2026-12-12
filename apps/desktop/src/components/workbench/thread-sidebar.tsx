@@ -1,3 +1,5 @@
+import { copyThreadReference } from "@/features/thread/reference-clipboard";
+import { useSettings } from "@/features/settings/use-settings";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
@@ -23,7 +25,7 @@ import { Button } from "../ui/button";
 import { CollapsiblePanel } from "../ui/collapsible-panel";
 import { Tooltip } from "../ui/tooltip";
 import { SidebarProjectGroup } from "./sidebar-project-group";
-import { ProjectDialogs, type ProjectDialogTarget } from "./project-dialogs";
+import { ProjectDialogs } from "./project-dialogs";
 import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
 import { DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
@@ -48,6 +50,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   notice: SidebarUndo | null; onExpire: () => void; onUndo: (notice: SidebarUndo) => void;
 }) {
   const { t } = useTranslation("workbench");
+  const workbench = useSettings().snapshot.data?.settings.workbench;
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
   const [onlyRunning, setOnlyRunning] = useState(false);
@@ -55,7 +58,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pinnedProjects = useUiStore(state => state.pinnedProjectIds);
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
   const setPinned = useUiStore(state => state.setProjectPinned);
-  const [dialog, setDialog] = useState<ProjectDialogTarget | null>(null);
+  const [dialog, setDialog] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const query = search.trim().toLowerCase();
 
@@ -66,7 +69,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const { t: errors } = useTranslation("errors");
   const mutation = useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => threads.rename(id, title),
-    onSuccess: updated => { index.recordThread(updated); setRename(null); },
+    onSuccess: updated => { index.mergeCommandThread(updated, "lifecycle"); setRename(null); },
   });
   const visits = useUiStore(state => state.threadLastVisitedAt);
   const kindOf = (row: ThreadSummary) => rowKind(row, index.contexts[row.id], visits[row.id]);
@@ -75,10 +78,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const pins = new Set(pinnedThreadIds);
   const visiblePins = new Map<string, ThreadSummary>();
   const unpinnedRows: ThreadSummary[] = [];
+  const working: ThreadSummary[] = [];
+  const latest = new Map<string, string>();
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
     if (filter !== undefined && row.projectId !== filter) continue;
     if (groupByProject && row.projectId && index.projectsById.get(row.projectId)?.status === "archived") continue;
+    const key = row.projectId ?? "";
+    if (row.updatedAt > (latest.get(key) ?? "")) latest.set(key, row.updatedAt);
     const context = index.contexts[row.id];
     const matches = [row.title, context?.projectName, context?.branch, row.latestProvider]
       .some(value => value?.toLowerCase().includes(query));
@@ -86,13 +93,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     if (row.settledAt !== null && !row.activeRun) {
       settled.push(row);
     } else if (!onlyRunning || row.activeRun) {
-      if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
+      if (workbench?.sidebarRunningGroup && row.activeRun) working.push(row);
+      else if (pins.has(row.id) && row.settledAt === null) visiblePins.set(row.id, row);
       else unpinnedRows.push(row);
     }
   }
 
   const pinnedRows = pinnedThreadIds.flatMap(id => visiblePins.get(id) ?? []);
-  const activeCount = pinnedRows.length + unpinnedRows.length;
+  const activeCount = working.length + pinnedRows.length + unpinnedRows.length;
 
   function renderThreadRow(thread: ThreadSummary, showProject: boolean, pinned = false) {
     const context = index.contexts[thread.id];
@@ -109,6 +117,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         case "rename": mutation.reset(); setRename(thread); break;
         case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
         case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
+        case "copyReference": void copyThreadReference(thread).then(() => setCopyError(false), () => setCopyError(true)); break;
         case "copyTitle": void copyPath(thread.title); break;
         case "copyId": void copyPath(thread.id); break;
         case "copyBranch": if (row.branch) void copyPath(row.branch); break;
@@ -133,8 +142,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       else groups.set(key, [row]);
     }
   }
-  const rank = (id: string) => pinnedProjects.includes(id) ? pinnedProjects.indexOf(id) : pinnedProjects.length;
-  const orderedGroups = [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || rank(a) - rank(b));
+  const sort = workbench?.sidebarProjectSort ?? "pinned_recent";
+  const name = (id: string) => index.projectsById.get(id)?.name ?? "";
+  const orderedGroups = [...groups].sort(([a], [b]) => Number(!a) - Number(!b)
+    || (sort === "pinned_recent" ? Number(pinnedProjects.includes(b)) - Number(pinnedProjects.includes(a)) : 0)
+    || (sort === "name" ? 0 : (latest.get(b) ?? "").localeCompare(latest.get(a) ?? ""))
+    || name(a).localeCompare(name(b)));
 
   const visibleDrafts = Object.values(drafts).flatMap(draft => {
     if (draft.phase !== "editing" || !draftHasUserContent(draft)) return [];
@@ -162,7 +175,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     setCopyError(false);
     switch (action) {
       case "newThread": openForProject(project.id); break;
-      case "settings": setDialog({ kind: "settings", projectId: project.id }); break;
+      case "settings": useUiStore.getState().openSettings({ section: "workspace", projectId: project.id }); break;
       case "pin": setPinned(project.id, !pinnedProjects.includes(project.id)); break;
       case "copyPath": void copyPath(project.workspaceRoot); break;
     }
@@ -176,9 +189,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     <aside
       id="thread-sidebar"
       aria-label={t("list")}
-      role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
+      role={modal ? "dialog" : undefined}
+      aria-modal={modal || undefined}
+      tabIndex={modal ? -1 : undefined}
       inert={!expanded || blocked}
-      className={cn("w-[228px] shrink-0 flex-col border-r border-hairline bg-surface max-md:absolute max-md:top-10 max-md:bottom-0 max-md:left-11 max-md:z-20", expanded ? "flex" : "hidden")}
+      className={cn(
+        "w-[228px] shrink-0 flex-col border-r border-hairline bg-surface outline-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:max-w-[85vw] max-md:shadow-popover",
+        expanded ? "flex" : "hidden",
+      )}
     >
       {expanded && <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline px-2">
         <Tooltip content={t("sidebar")} side="bottom" shortcut="⌘B">
@@ -189,7 +207,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         </Tooltip>
         <span className="mr-auto text-xs font-medium">Workloom</span>
         <Tooltip content={t("addProject")} side="bottom">
-          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog({ kind: "add" })}><FolderPlus /></Button>
+          <Button size="iconSm" aria-label={t("addProject")} onClick={() => setDialog(true)}><FolderPlus /></Button>
         </Tooltip>
         <Tooltip content={t("back")} side="bottom">
           <Button size="iconSm" aria-label={t("back")} disabled={!canGoBack} onClick={() => travel(-1)}><ArrowLeft aria-hidden="true" /></Button>
@@ -208,6 +226,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
         {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
         {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
+        {working.length > 0 && (
+          <section className={cn("space-y-0.5", (visibleDrafts.length > 0 || pinnedRows.length > 0 || unpinnedRows.length > 0) && "border-b border-hairline pb-2")}>
+            <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("workingThreads")}</h3>
+            {working.map(row => renderThreadRow(row, true, pins.has(row.id)))}
+          </section>
+        )}
         {visibleDrafts.length > 0 && (
           <section className={cn("space-y-1", activeCount > 0 && "border-b border-hairline pb-2")} aria-label={t("drafts")}>
             {visibleDrafts.map(({ draft, title, project, projectId }) => {
@@ -281,10 +305,10 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
         error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={() => setRename(null)}
         onRename={title => mutation.mutate({ id: rename.id, title })} />}
-      {dialog && <ProjectDialogs key={dialog.kind === "add" ? "add" : dialog.projectId} target={dialog}
-        projects={index.projectList.data ?? []} rows={index.rows} onSettings={projectId => setDialog({ kind: "settings", projectId })}
-        onClose={() => setDialog(null)} onAdded={id => {
-          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setOnlyRunning(false); setFilter(undefined); setDialog(null);
+      {dialog && <ProjectDialogs
+        projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}
+        onClose={() => setDialog(false)} onAdded={id => {
+          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setOnlyRunning(false); setFilter(undefined); setDialog(false);
         }} />}
     </aside>
   );

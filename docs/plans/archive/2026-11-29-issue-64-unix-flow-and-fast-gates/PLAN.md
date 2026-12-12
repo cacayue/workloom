@@ -175,7 +175,7 @@ concurrency:
 
 ## 7. 新增 2 张 Engineering Guidance 规则卡
 
-参照 [workspace-catalog-deps](../../../../.agents/skills/workloom/guidance/engineering/workspace-catalog-deps.md) 与 [monorepo-package-exports](../../../../.agents/skills/workloom/guidance/engineering/monorepo-package-exports.md) 的四段式结构（`❌ 禁止`、`✅ 现代做法`、`例外边界`、`A→B→C 验证与字典指针`），每张严格 ≤ 50 行。**关键校验约束**：[scripts/workloom-guidance.mjs](../../../../scripts/workloom-guidance.mjs) 第 13–14 行对正文中全部 Markdown 链接做 `existsSync(resolve(dirname(file), link))` 检查，因此卡片正文仅保留指向 [离线规范目录](../../../../.agents/skills/workloom/resources/standards/README.md) 的相对链接（在卡片内写作 `../../resources/standards/README.md`），不使用外链或锚点链接。
+参照 [workspace-catalog-deps](../../../../.agents/skills/workloom/guidance/engineering/workspace-catalog-deps.md) 与 [monorepo-package-exports](../../../../.agents/skills/workloom/guidance/engineering/monorepo-package-exports.md) 的四段式结构（`❌ 禁止`、`✅ 现代做法`、`例外边界`、`A→B→C 验证与字典指针`），每张严格 ≤ 50 行。**关键校验约束**：[scripts/workloom-guidance.mjs](../../../../scripts/workloom-guidance.mjs) 第 13–14 行对正文中全部 Markdown 链接做 `existsSync(resolve(dirname(file), link))` 检查，因此卡片正文仅保留指向 [离线规范目录](../../../../.agents/references/standards/README.md) 的相对链接（在卡片内写作 `../../resources/standards/README.md`），不使用外链或锚点链接。
 
 1. **`.agents/skills/workloom/guidance/engineering/staged-slice-and-knip.md`**
    - Frontmatter：`id: staged-slice-and-knip`、`domain: engineering`、`baseline: Workloom / Node 24 / TypeScript 6`、`triggers: knip 孤立文件 分段切片 ignoreIssues 假读取`、`enforced_by: Knip check-knip.mjs`。

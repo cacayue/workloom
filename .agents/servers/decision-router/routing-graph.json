@@ -1,0 +1,106 @@
+{
+  "gates": {
+    "read_only": "用户只想听建议。",
+    "needs_issue": "用户想要改动项目中的内容。",
+    "test_auth": "用户要求写测试。",
+    "ui_signoff": "需要为新页面、面板、弹窗或布局重构取得设计签字。"
+  },
+  "lanes": {
+    "plan": {
+      "rubric": "澄清约束、设计接口或拆分工单。",
+      "skills": {
+        "plan": {
+          "primary_path": ".agents/skills/plan/SKILL.md",
+          "rubric": "澄清约束、设计接口或拆分工单。"
+        }
+      }
+    },
+    "build": {
+      "rubric": "实现已有计划或调整工作区依赖。",
+      "skills": {
+        "build": {
+          "primary_path": ".agents/skills/build/SKILL.md",
+          "rubric": "实现已有计划或调整工作区依赖。"
+        },
+        "workloom-host": {
+          "primary_path": ".agents/skills/workloom/workloom-host/SKILL.md",
+          "rubric": "当前任务涉及宿主端协议。"
+        },
+        "workloom-frontend": {
+          "primary_path": ".agents/skills/workloom/workloom-frontend/SKILL.md",
+          "rubric": "要给页面接入业务数据。"
+        },
+        "workloom-ui-design": {
+          "primary_path": ".agents/skills/workloom/workloom-ui-design/SKILL.md",
+          "rubric": "要设计界面。"
+        },
+        "development-handoff": {
+          "primary_path": ".agents/skills/tools/development-handoff/SKILL.md",
+          "rubric": "要准备交接。"
+        }
+      }
+    },
+    "verify": {
+      "rubric": "核验当前候选与规格的差距。",
+      "skills": {
+        "verify": {
+          "primary_path": ".agents/skills/verify/SKILL.md",
+          "rubric": "核验当前候选与规格的差距。"
+        },
+        "workloom-test": {
+          "primary_path": ".agents/skills/workloom/workloom-test/SKILL.md",
+          "rubric": "要编写测试。"
+        },
+        "milestone-audit": {
+          "primary_path": ".agents/skills/tools/milestone-audit/SKILL.md",
+          "rubric": "完成一次或多次里程碑后，对代码、结构、设计与跨切片接缝做只读全局体检。"
+        }
+      }
+    },
+    "evolve": {
+      "rubric": "复盘反复漏检并修正规则。",
+      "skills": {
+        "evolve": {
+          "primary_path": ".agents/skills/evolve/SKILL.md",
+          "rubric": "复盘反复漏检并修正规则。"
+        }
+      }
+    },
+    "debug": {
+      "rubric": "定位未知故障、排查启动崩溃的根因。",
+      "skills": {
+        "debug": {
+          "primary_path": ".agents/skills/debug/SKILL.md",
+          "rubric": "定位未知故障、排查启动崩溃的根因。"
+        }
+      }
+    }
+  },
+  "orthogonal_addons": {
+    "visual-answer": {
+      "primary_path": ".agents/skills/tools/visual-answer/SKILL.md",
+      "rubric": "用图示表达结构或依赖关系。"
+    },
+    "humanizer-zh": {
+      "primary_path": ".agents/skills/tools/humanizer-zh/SKILL.md",
+      "rubric": "润色中文表达。"
+    },
+    "unslop": {
+      "primary_path": ".agents/skills/tools/unslop/SKILL.md",
+      "rubric": "改善界面视觉质感。"
+    }
+  },
+  "next": {
+    "advance": [
+      "下一步操作已获明确授权，可以在本会话继续。"
+    ],
+    "gate_stop": [
+      "需要等待确认。",
+      "下一步尚未获得授权。",
+      "用户明确说明没有授权。"
+    ],
+    "session_switch": [
+      "需要结束本会话，交给新会话接手。"
+    ]
+  }
+}

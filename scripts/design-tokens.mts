@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { read } from './lib/inputs.mts'
+import { writeFileSync } from 'node:fs'
 
 const design = 'ui-design/DESIGN.md'
 const css = 'apps/desktop/src/styles/tokens.css'
@@ -59,7 +60,7 @@ function validateMap(map: unknown, name: string, theme: TokenMap = {}, themeName
   }
 }
 
-export function parseDesignTokens(markdown: string) {
+function parseDesignTokens(markdown: string) {
   const lines = markdown.trimEnd().split(/\r?\n/)
   const starts = lines.flatMap((line, i) => line.trim() === '```yaml design-tokens' ? [i] : [])
   requireToken(starts.length === 1 && lines.at(-1) === '```', '文件底部必须有唯一的 yaml design-tokens 块')
@@ -119,7 +120,7 @@ export function parseDesignTokens(markdown: string) {
   return spec as Spec
 }
 
-export function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | 'themeInline'>) {
+function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | 'themeInline'>) {
   const declarations = (map: TokenMap) => Object.entries(map).map(([k, v]) => `  ${k}: ${v};`).join('\n')
   const blocks = (['dark', 'light'] as const).map(name =>
     `${name === 'dark' ? ':root,\n' : ''}:root[data-theme="${name}"] {\n  color-scheme: ${name};\n${declarations(themes[name])}\n}`)
@@ -127,16 +128,16 @@ export function renderTokensCss({ themes, themeInline }: Pick<Spec, 'themes' | '
 }
 
 function loadSpec() {
-  return parseDesignTokens(readFileSync(design, 'utf8'))
+  return parseDesignTokens(read(design))
 }
 
-export function syncTokens() {
+function syncTokens() {
   writeFileSync(css, renderTokensCss(loadSpec()))
 }
 
 export function checkTokens() {
   const spec = loadSpec()
-  if (readFileSync(css, 'utf8') !== renderTokensCss(spec)) throw new Error(`${css} 与 ${design} 不一致；运行 pnpm tokens:sync`)
+  if (read(css) !== renderTokensCss(spec)) throw new Error(`${css} 与 ${design} 不一致；运行 pnpm tokens:sync`)
   return spec as Spec
 }
 

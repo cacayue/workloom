@@ -57,9 +57,3 @@ export type ServerProviderUsageLimits = DeepReadonly<z.infer<typeof serverProvid
 export interface ProviderUsageLimitsUpdate {
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
 }
-
-export type ProviderConsumeResetCreditOutcome =
-  | "reset"
-  | "nothingToReset"
-  | "noCredit"
-  | "alreadyRedeemed";

@@ -1,6 +1,7 @@
 # 本地第三方源码；保留阅读入口与维护工具
 /Reference/*
 !/Reference/README.md
+!/Reference/projects.json
 !/Reference/AGENTS.md
 !/Reference/check-index.mts
 !/Reference/check-index.test.mts
@@ -44,7 +45,12 @@ __pycache__/
 /artifacts/*
 !/artifacts/README.md
 !/artifacts/AGENTS.md
-graphify-out/*
+# 本地代码图谱索引（CodeGraph）
+.codegraph/
+.codegraph-*/
 
 # 本机 Obsidian 工作区与插件缓存不入库
 .obsidian/
+
+# Logic Studio 离线生成产物；按需运行 pnpm storyboards:build 生成
+/ui-design/logic-studio.html

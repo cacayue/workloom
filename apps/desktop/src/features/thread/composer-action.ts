@@ -9,10 +9,10 @@ export function composerAction(s: {
   const hasContent = !!s.prompt.trim() || !!s.hasAttachments;
   if (s.runState === "queued" && !s.stopping) return { mode: "queued" };
   if (s.stopping || s.cooldown) return { mode: "stop_cooldown", stopping: s.stopping };
+  if (s.runState === "running" && (s.blocked || (!hasContent && !s.editing))) return { mode: "stop" };
   if (s.blocked || (s.editing && !hasContent)) return { mode: "blocked" };
   if (s.editing) return { mode: "edit_save" };
   if (s.runState) {
-    if (!hasContent) return { mode: "stop" };
     const canSteer = s.steerCompatible && canSteerPrompt(s.prompt);
     return { mode: canSteer && (s.preference === "steer") !== inverted ? "steer" : "queue", canSteer };
   }

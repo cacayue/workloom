@@ -1,16 +1,28 @@
-import { pnpmCommand } from './pnpm-command.mts'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { existsSync, readdirSync, rmdirSync, lstatSync } from 'node:fs'
+import { fail, git, gh, ghJson, worktrees, pnpmCommand, cliOptions } from './lib/repo.mts'
+import { dirty, branches, fastForward, syncMain } from './lib/delivery-git.mts'
+export { planSyncMainActions } from './lib/delivery-git.mts'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { classifyBranch, SLUG_RE, SLICE_TYPES, collectFlowContext } from './flow-context.mts'
+import { doneErrors } from './pm/check.mts'
+import { markdownFiles } from './pm/files.mts'
+import { parseWorkItemMarkdown } from './pm/markdown.mts'
 
-function fail(message: string, code = 1): never {
-  throw Object.assign(new Error(message), { exitCode: code })
+function resolveLocalClosePolicy(root: string, issue: number): 'auto-on-merge' | 'human-verify' | undefined {
+  for (const file of markdownFiles(root, 'docs/work')) {
+    const item = parseWorkItemMarkdown(readFileSync(resolve(root, file), 'utf8'), file)
+    const refIssue = /\/issues\/(\d+)\/?$/.exec(item.ref ?? '')?.[1]
+    if (refIssue && Number(refIssue) === issue) {
+      if (/^A\d+$/i.test(item.milestone)) return 'human-verify'
+      return item.status === 'done' && !doneErrors(item).length ? 'auto-on-merge' : 'human-verify'
+    }
+  }
+  return undefined
 }
-const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd()
-const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
+
 export function inferSliceTypeFromIssue(labels: (string | { name: string })[]) {
   const types: Record<string, string> = { feature: 'feat', bug: 'fix', docs: 'docs', refactor: 'refactor', chore: 'chore' }
   const found = labels
@@ -65,42 +77,41 @@ export function buildPrPayload({
     draft,
   }
 }
-export function summarizeChecksStatus(checks: string[]) {
-  if (!Array.isArray(checks)) return 'unknown'
-  if (checks.length === 0) return 'none'
-  if (checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c))) return 'failed'
-  if (checks.includes('pending')) return 'pending'
-  if (checks.includes('pass')) return 'passed'
-  return 'skipped-only'
+type ReviewPage = {data:{node:{reviewThreads:{nodes:{isResolved:boolean}[]}}}}
+export function hasUnresolvedReviews(pages:ReviewPage[]) {
+  return !pages.length || pages.some(p => p.data.node.reviewThreads.nodes.some(t => t.isResolved !== true))
 }
-export function evaluatePrMergeReadiness({
-  branch,
-  milestone,
-  base,
-  headSha,
-  expectedHeadSha,
-  checks,
-  review,
-  unresolved,
-  mergeable,
-  state = 'OPEN',
-  draft = false,
-}: { branch: string; milestone: string; base: string; headSha: string; expectedHeadSha: string; checks: string[]; review?: string; unresolved: boolean; mergeable: string; state?: string; draft?: boolean }) {
+type CheckStatus = 'unknown'|'none'|'failed'|'pending'|'passed'|'skipped-only'
+function checkRollup(checks: string[]): {status:CheckStatus; blockers:string[]} {
+  if (!Array.isArray(checks)) return {status:'unknown', blockers:['CHECKS_UNKNOWN']}
+  if (!checks.length) return {status:'none', blockers:['CHECKS_NONE']}
+  const pending = checks.includes('pending')
+  const failed = checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c))
+  const status = failed ? 'failed' : pending ? 'pending' : checks.includes('pass') ? 'passed' : 'skipped-only'
   const blockers = []
-  if (base !== lockedBase(branch, milestone)) blockers.push('WRONG_BASE_BRANCH')
+  if (pending) blockers.push('CHECKS_PENDING')
+  if (failed) blockers.push('CHECKS_FAILED')
+  if (status === 'skipped-only') blockers.push('CHECKS_SKIPPED_ONLY')
+  return {status, blockers}
+}
+export const summarizeChecksStatus = (checks:string[]) => checkRollup(checks).status
+
+type MergeInput = {
+  branch:string; milestone:string; base:string; headSha:string; expectedHeadSha:string; checks:string[]
+  review?:string; unresolved:boolean; mergeable:string; state?:string; draft?:boolean
+}
+export function evaluatePrMergeReadiness(input:MergeInput) {
+  const {branch,milestone,base,headSha,expectedHeadSha,review,unresolved,mergeable,state='OPEN',draft} = input
+  const checks = checkRollup(input.checks)
+  const blockers = []
+  if (base !== lockedBase(branch,milestone)) blockers.push('WRONG_BASE_BRANCH')
   if (!expectedHeadSha || headSha !== expectedHeadSha) blockers.push('HEAD_MOVED')
-  const checksStatus = summarizeChecksStatus(checks)
-  if (!Array.isArray(checks)) blockers.push('CHECKS_UNKNOWN')
-  else {
-    if (checks.includes('pending')) blockers.push('CHECKS_PENDING')
-    if (checks.some(c => !['pass', 'pending', 'skipped', 'neutral'].includes(c)))
-      blockers.push('CHECKS_FAILED')
-  }
+  blockers.push(...checks.blockers)
   if (review === 'CHANGES_REQUESTED' || review === 'REVIEW_REQUIRED') blockers.push(review)
   if (unresolved !== false) blockers.push('UNRESOLVED_THREADS')
   if (mergeable !== 'MERGEABLE') blockers.push(mergeable || 'UNKNOWN_MERGEABILITY')
   if (state !== 'OPEN' || draft) blockers.push('NOT_OPEN_FOR_MERGE')
-  return { ready: !blockers.length, checksStatus, blockers, method: 'merge', expectedHeadSha }
+  return {ready:!blockers.length, checksStatus:checks.status, blockers, method:'merge', expectedHeadSha}
 }
 export function normalizeCheckStatus(check: { conclusion?: string; state?: string; status?: string } | null) {
   const state = check?.conclusion || check?.state || check?.status || ''
@@ -111,79 +122,29 @@ export function normalizeCheckStatus(check: { conclusion?: string; state?: strin
     return 'pending'
   return 'fail'
 }
-export function planSyncMainActions({ dirty, merged, occupied }: { dirty?: boolean; merged: string[]; occupied: string[] }) {
-  if (dirty) fail('DIRTY_MAIN: git status')
-  return merged.filter(
-    b => classifyBranch(b).role === 'slice' && classifyBranch(b).valid && !occupied.includes(b),
-  )
-}
-function worktrees() {
-  return git('worktree', 'list', '--porcelain', '-z')
-    .split('\0\0')
-    .filter(Boolean)
-    .map(record =>
-      Object.fromEntries(
-        record.split('\0').map(line => {
-          const i = line.indexOf(' ')
-          return [line.slice(0, i), line.slice(i + 1).replace(/^refs\/heads\//, '')]
-        }),
-      ),
-    )
-}
-const dirty = (path: string) => Boolean(git('-C', path, 'status', '--porcelain'))
-const branches = (...args: string[]) =>
-  git('branch', ...args, '--format=%(refname:short)')
-    .split('\n')
-    .filter(Boolean)
-function fastForward(root: string, remote: string) {
-  if (dirty(root)) fail('DIRTY_MAIN: git status')
-  try {
-    git('-C', root, 'merge', '--ff-only', remote)
-  } catch {
-    fail('NON_FAST_FORWARD: git status')
-  }
-}
+const completed: string[] = []
+const failures: string[] = []
+const retryable = new Set(['CHECKS_NONE','CHECKS_PENDING','UNKNOWN','REVIEW_REQUIRED',
+  'MERGE_STATE_BLOCKED','MERGE_STATE_UNSTABLE','MERGE_STATE_UNKNOWN'])
 async function main() {
   const {
     values: v,
     positionals: [verb, sub, number, ...extra],
   } = parseArgs({
     allowPositionals: true,
-    options: {
-      'issue': { type: 'string' },
-      'slug': { type: 'string' },
-      'type': { type: 'string' },
-      'base': { type: 'string' },
-      'interval': { type: 'string' },
-      'timeout': { type: 'string' },
-      'exec': { type: 'boolean' },
-      'skip-check': { type: 'boolean' },
-      'allow-milestone': { type: 'boolean' },
-      'draft': { type: 'boolean' },
-      'cleanup': { type: 'boolean' },
-      'dry-run': { type: 'boolean' },
-      'json': { type: 'boolean' },
-    },
+    options:cliOptions(['issue','slug','type','base','interval','timeout'],
+      ['exec','skip-check','allow-milestone','draft','cleanup','dry-run','json']),
   })
   if (extra.length || (verb !== 'pr' && sub) || (number && !/^[1-9]\d*$/.test(number)))
     fail('无效参数', 2)
-  const flags: Record<string, string[]> = {
-    start: ['issue', 'slug', 'type', 'base', 'exec'],
-    push: ['skip-check', 'allow-milestone'],
-    sync: ['cleanup'],
-    create: ['exec', 'draft', 'base'],
-    status: ['base'],
-    watch: ['base', 'interval', 'timeout'],
-    merge: ['base', 'exec'],
+  const commands: Record<string,string[]> = {
+    start: ['issue','slug','type','base','exec'], push: ['skip-check','allow-milestone'], sync: ['cleanup'],
+    'pr create': ['exec','draft','base'], 'pr status': ['base'],
+    'pr watch': ['base','interval','timeout'], 'pr merge': ['base','exec'],
   }
-  const key = verb === 'pr' ? sub : verb
-  if (
-    !(verb === 'pr' ? ['create', 'status', 'watch', 'merge'] : ['start', 'push', 'sync']).includes(
-      key ?? '',
-    ) ||
-    Object.keys(v).some(k => !['json', 'dry-run', ...flags[key!]!].includes(k)) ||
-    (sub === 'create' && number)
-  )
+  const key = [verb,sub].filter(Boolean).join(' ')
+  const flags = Object.hasOwn(commands,key) ? commands[key] : undefined
+  if (!flags || verb?.includes(' ') || (sub === 'create' && number) || Object.keys(v).some(k => !['json','dry-run',...flags].includes(k)))
     fail('无效命令或选项', 2)
   const trees = worktrees(),
     root = trees[0]!.worktree!,
@@ -204,7 +165,7 @@ async function main() {
       if (!v.issue || !/^[1-9]\d*$/.test(v.issue)) fail('需要 --issue', 2)
       try {
         type = inferSliceTypeFromIssue(
-          JSON.parse(gh('issue', 'view', v.issue, '--json', 'labels')).labels,
+          ghJson('issue', 'view', v.issue, '--json', 'labels').labels,
         )
       } catch {
         fail('无法推导类型，请指定 --type', 2)
@@ -217,78 +178,39 @@ async function main() {
         fail('BASE_IN_USE: 核对基线工作树')
       if (base === milestone) {
         git('fetch', 'origin', base)
-        fastForward(root, 'FETCH_HEAD')
-      } else git('fetch', 'origin', base + ':refs/heads/' + base)
+        completed.push('fetch '+base)
+        completed.push(fastForward(root, git('rev-parse', 'FETCH_HEAD'))+' '+base)
+      } else {
+        git('fetch', 'origin', base + ':refs/heads/' + base)
+        completed.push('sync '+base)
+      }
       if (v.exec) {
         path = resolve(root, '.worktrees', v.slug!)
-        git('worktree', 'add', '-b', plan.branch, path, base)
+        try { git('worktree', 'add', '-b', plan.branch, path, base) }
+        catch (error) {
+          if (branches().includes(plan.branch)) completed.push('ref exists '+plan.branch)
+          if (worktrees().some(t => t.worktree === path)) completed.push('worktree registered '+path)
+          throw error
+        }
+        completed.push('worktree add '+plan.branch+' '+path)
         execFileSync(...pnpmCommand(['run', 'worktree:setup']), { cwd: path, stdio: ['ignore', 2, 2] })
+        completed.push('worktree:setup')
       }
     }
     return {
       ...plan,
+      completed,
       base,
       head: git('rev-parse', '--verify', plan.action === 'reuse' ? plan.branch : base),
       existingWorktree: path,
     }
   }
-  if (verb === 'sync') {
-    if (dirty(root)) fail('DIRTY_MAIN: git status')
-    if (!dry) {
-      git('fetch', 'origin', '--prune')
-      for (const b of ['dev', 'main']) {
-        try {
-          git('fetch', 'origin', b + ':' + b)
-        } catch {
-          console.error('未更新 ' + b)
-        }
-      }
-      if (classifyBranch(milestone).role === 'milestone') fastForward(root, 'origin/' + milestone)
-    }
-    const cleanup = v.cleanup
-      ? planSyncMainActions({
-          dirty: dirty(root),
-          merged: branches('--merged', milestone),
-          occupied: trees.flatMap(t => t.branch ? [t.branch] : []),
-        })
-      : []
-    // Only remove empty remnants of these slices; registered worktrees belong to their owners.
-    const managed = resolve(root, '.worktrees')
-    const directories =
-      v.cleanup && existsSync(managed) && lstatSync(managed).isDirectory()
-        ? cleanup
-            .map(b => resolve(managed, classifyBranch(b).slug!))
-            .filter(
-              path =>
-                !trees.some(t => t.worktree === path) &&
-                existsSync(path) &&
-                lstatSync(path).isDirectory() &&
-                !readdirSync(path).length,
-            )
-        : []
-    if (!dry && v.cleanup) {
-      for (const path of new Set(directories)) rmdirSync(path)
-      for (const b of cleanup) git('-C', root, 'branch', '-d', b)
-      git('worktree', 'prune')
-    }
-    return {
-      base: milestone,
-      dryRun: Boolean(dry),
-      fetch: 'origin --prune',
-      fastForward: [
-        'dev',
-        'main',
-        ...(classifyBranch(milestone).role === 'milestone' ? [milestone] : []),
-      ],
-      cleanup,
-      directories,
-    }
-  }
+  if (verb === 'sync') return syncMain(trees, !!dry, !!v.cleanup, completed, failures)
   const base = lockedBase(branch, milestone)
   if (verb === 'push') {
     if (!ctx.commitAllowed) fail(ctx.reasons.join(' ') + ': ' + ctx.actionCmd)
     if (ctx.role === 'milestone' && !v['allow-milestone']) fail('PUSH_BLOCKED: pnpm flow')
-    if (ctx.files.length) fail('DIRTY_WORKTREE: git status')
+    if (git('status', '--porcelain', '-uall').length) fail('DIRTY_WORKTREE: git status')
     const remoteSha = git('ls-remote', '--heads', 'origin', 'refs/heads/' + branch).split(/\s/)[0]
     if (!remoteSha) {
       if (!Number(git('rev-list', '--count', base + '..HEAD')))
@@ -313,8 +235,9 @@ async function main() {
   if (v.base && v.base !== base) fail('WRONG_BASE_BRANCH: --base ' + base)
   if (sub === 'create') {
     const issue = classifyBranch(branch).issue
-    const body = issue ? JSON.parse(gh('issue', 'view', String(issue), '--json', 'body')).body : ''
-    const closePolicy = body.match(
+    const localPolicy = issue ? resolveLocalClosePolicy(process.cwd(), issue) : undefined
+    const body = !localPolicy && issue ? ghJson('issue', 'view', String(issue), '--json', 'body').body : ''
+    const closePolicy = localPolicy ?? body.match(
       /^[-*]?\s*`?close_policy`?\s*:\s*`?(auto-on-merge|human-verify)\b/m,
     )?.[1]
     const payload: ReturnType<typeof buildPrPayload> & { url?: string } = buildPrPayload({
@@ -327,19 +250,8 @@ async function main() {
       draft: v.draft,
     })
     if (v.exec && !dry)
-      payload.url = gh(
-        'pr',
-        'create',
-        '--head',
-        branch,
-        '--base',
-        base,
-        '--title',
-        payload.title!,
-        '--body',
-        payload.body,
-        ...(v.draft ? ['--draft'] : []),
-      )
+      payload.url = gh('pr','create','--head',branch,'--base',base,'--title',payload.title!,
+        '--body',payload.body,...(v.draft ? ['--draft'] : []))
     return payload
   }
   if (!['merge', 'watch', 'status'].includes(sub ?? '')) fail('未知 PR 动作', 2)
@@ -351,45 +263,20 @@ async function main() {
   let previous,
     delay = interval
   for (;;) {
-    const pr = JSON.parse(
-      gh(
-        'pr',
-        'view',
-        number ?? branch,
-        '--json',
-        'id,number,headRefOid,headRefName,isCrossRepository,baseRefName,reviewDecision,mergeable,isDraft,state,statusCheckRollup,mergeStateStatus',
-      ),
-    )
+    const pr = ghJson('pr','view',number ?? branch,'--json',
+      'id,number,headRefOid,headRefName,isCrossRepository,baseRefName,reviewDecision,mergeable,isDraft,state,statusCheckRollup,mergeStateStatus')
     if (pr.headRefName !== branch || pr.isCrossRepository) fail('WRONG_HEAD: 核对 PR')
     const query =
       'query($id:ID!,$endCursor:String){node(id:$id){... on PullRequest{reviewThreads(first:100,after:$endCursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}'
-    const pages = JSON.parse(
-      gh('api', 'graphql', '--paginate', '--slurp', '-f', 'query=' + query, '-f', 'id=' + pr.id),
-    )
-    const unresolved = pages.some((p: { data: { node: { reviewThreads: { nodes: { isResolved: boolean }[] } } } }) => p.data.node.reviewThreads.nodes.some(t => !t.isResolved))
-    const checks = (pr.statusCheckRollup ?? []).map(normalizeCheckStatus)
-    const result = {
-      checks,
-      review: pr.reviewDecision,
-      unresolved,
-      mergeable: pr.mergeable,
-      base: pr.baseRefName,
-      number: pr.number,
-      headSha: pr.headRefOid,
-      ...evaluatePrMergeReadiness({
-        branch,
-        milestone,
-        base: pr.baseRefName,
-        headSha: pr.headRefOid,
-        expectedHeadSha: head,
-        checks,
-        review: pr.reviewDecision,
-        unresolved,
-        mergeable: pr.mergeable,
-        state: pr.state,
-        draft: pr.isDraft,
-      }),
+    const pages = ghJson('api','graphql','--paginate','--slurp','-f','query='+query,'-f','id='+pr.id)
+    const facts = {
+      checks:(pr.statusCheckRollup ?? []).map(normalizeCheckStatus), review:pr.reviewDecision,
+      unresolved:hasUnresolvedReviews(pages), mergeable:pr.mergeable, base:pr.baseRefName,
+      number:pr.number, headSha:pr.headRefOid,
     }
+    const result = {...facts,...evaluatePrMergeReadiness({
+      ...facts, branch, milestone, expectedHeadSha:head, state:pr.state, draft:pr.isDraft,
+    })}
     if (!['CLEAN', 'HAS_HOOKS'].includes(pr.mergeStateStatus)) {
       result.ready = false
       result.blockers.push('MERGE_STATE_' + pr.mergeStateStatus)
@@ -403,24 +290,11 @@ async function main() {
     }
     const state = JSON.stringify(result)
     if (result.ready) return result
-    if (
-      result.blockers.some(
-        b =>
-          ![
-            'CHECKS_PENDING',
-            'UNKNOWN',
-            'REVIEW_REQUIRED',
-            'MERGE_STATE_BLOCKED',
-            'MERGE_STATE_UNSTABLE',
-            'MERGE_STATE_UNKNOWN',
-          ].includes(b),
-      ) ||
-      Date.now() >= deadline
-    ) {
+    if (result.blockers.some(b => !retryable.has(b)) || Date.now() >= deadline) {
       process.exitCode = 3
       return result
     }
-    if (previous && previous !== state) return result
+    if (previous && previous !== state) { process.exitCode = 3; return result }
     previous = state
     await sleep(Math.min(deadline - Date.now(), delay * 1000))
     delay = Math.min(delay * 2, 120)
@@ -430,6 +304,7 @@ if (import.meta.filename === resolve(process.argv[1] ?? '')) {
   try {
     console.log(JSON.stringify(await main(), null, process.argv.includes('--json') ? 0 : 2))
   } catch (error) {
+    if (process.argv.includes('--json')) console.log(JSON.stringify({error:(error as Error).message, completed, failures}))
     console.error((error as Error).message)
     process.exitCode = (error as { exitCode?: number }).exitCode ?? 2
   }

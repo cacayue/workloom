@@ -13,6 +13,7 @@
   },
   "include": [
     "scripts/**/*.mts",
+    "apps/server/scripts/**/*.mts",
     "vitest.config.*",
     "apps/*/vitest.config.*",
     "packages/*/vitest.config.*",

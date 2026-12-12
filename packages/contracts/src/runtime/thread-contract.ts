@@ -1,3 +1,5 @@
+import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
+import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
 import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
 import { respondRuntimeRequestBodySchema } from "./runtime-request.ts";
 import { oc, type ContractProcedure } from "@orpc/contract";
@@ -37,6 +39,7 @@ const limit = decimal(1, 500).exactOptional();
 const threadId = z.string().min(1);
 const params = z.object({ threadId });
 
+const diffInput = z.object({ params, query: diffQuerySchema });
 const listInput = z.object({ query: z.object({
   settled: z.enum(["true", "false"]).exactOptional(),
   limit,
@@ -51,8 +54,13 @@ const nonBlank = z.string().regex(/\S/);
 const launchThreadBodySchema = z.object({
   commandId: nonBlank,
   threadId: nonBlank,
-  binding: threadBindingBodySchema,
+  binding: z.union([
+    z.object({ projectId: z.string().min(1), worktreeId: z.string().min(1).nullable(),
+      isolateWorktree: z.object({ baseBranch: z.string().min(1) }).exactOptional() }).refine(b => !b.isolateWorktree || b.worktreeId === null),
+    z.object({ projectId: z.null(), worktreeId: z.null(), isolateWorktree: z.never().exactOptional() }),
+  ]),
   prompt: z.string(),
+  references: threadReferencesSchema.exactOptional(),
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
@@ -66,12 +74,22 @@ export type ThreadBinding = DeepReadonly<z.infer<typeof threadBindingBodySchema>
 export type LaunchThreadBody = DeepReadonly<z.infer<typeof launchThreadBodySchema>>;
 export type LaunchThreadResult = DeepReadonly<z.infer<typeof launchResult>>;
 const snapshotInput = z.object({ params, query: z.object({
+  includeInputs: z.literal("false").exactOptional(),
+  details: z.literal("true").exactOptional(),
+  runsLimit: limit,
+  runsOffset: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   includeHistory: z.enum(["true", "false"]).exactOptional(),
 }) });
 const changesInput = z.object({ params, query: z.object({
   afterSeq: decimal(0, Number.MAX_SAFE_INTEGER).exactOptional(),
   limit,
 }) });
+const forkInput = z.object({ params: params.extend({ runId: nonBlank }), body: z.object({ targetThreadId: z.uuid() }) });
+const forkResult = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("created"), thread: threadSummarySchema }),
+  z.object({ kind: z.literal("blocked"), reason: z.enum(["unsupported", "no_terminal_turn"]) }),
+]);
+const referenceInput = z.object({ params, query: z.object({ sourceId: threadId, inputId: nonBlank.exactOptional() }) });
 const sendInput = z.object({ params, body: sendCommandBodySchema });
 
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
@@ -94,6 +112,7 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
     selection: sendCommandBodySchema.shape.selection,
     policy: sendCommandBodySchema.shape.policy,
     attachments: sendCommandBodySchema.shape.attachments,
+    references: sendCommandBodySchema.shape.references,
   }),
   z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("cancel") }),
@@ -119,10 +138,14 @@ const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 const conflictProcedure = oc.errors(conflictErrors).route({ inputStructure: "detailed" });
 
 export const threadsContract: {
+  readonly gitDiffSummary: ThreadProcedure<z.infer<typeof diffInput>, z.infer<typeof diffSummaryResultSchema>>;
+  readonly gitDiffPatch: ThreadProcedure<z.infer<typeof diffInput>, z.infer<typeof diffPatchResponseSchema>>;
   readonly list: ThreadProcedure<z.infer<typeof listInput>, readonly ThreadSummary[]>;
+  readonly forkFromRun: ThreadProcedure<z.infer<typeof forkInput>, DeepReadonly<z.infer<typeof forkResult>>, ConflictErrors>;
   readonly launch: ThreadProcedure<z.infer<typeof launchInput>, LaunchThreadResult, ConflictErrors>;
   readonly snapshot: ThreadProcedure<z.infer<typeof snapshotInput>, ThreadSnapshotWithHistory>;
   readonly changes: ThreadProcedure<z.infer<typeof changesInput>, ThreadChangesPage>;
+  readonly reference: ThreadProcedure<z.infer<typeof referenceInput>, z.infer<typeof threadReferenceResultSchema>>;
   readonly send: ThreadProcedure<z.infer<typeof sendInput>, AcceptSendResult, ConflictErrors>;
   readonly respondRequest: ThreadProcedure<z.infer<typeof respondInput>, z.infer<typeof respondResult>, ConflictErrors>;
   readonly setBinding: ThreadProcedure<z.infer<typeof bindingInput>, ThreadSummary, ConflictErrors>;
@@ -135,10 +158,14 @@ export const threadsContract: {
   readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
 } = {
+  gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
+  gitDiffPatch: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/patch" }).input(diffInput).output(diffPatchResponseSchema),
   list: threadProcedure.route({ method: "GET", path: "/api/threads" }).input(listInput).output(z.array(threadSummarySchema)),
+  forkFromRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/fork" }).input(forkInput).output(forkResult),
   launch: conflictProcedure.route({ method: "POST", path: "/api/threads/launch" }).input(launchInput).output(launchResult),
   snapshot: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}" }).input(snapshotInput).output(threadSnapshotWithHistorySchema),
   changes: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/changes" }).input(changesInput).output(threadChangesPageSchema),
+  reference: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/reference" }).input(referenceInput).output(threadReferenceResultSchema),
   send: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/send" }).input(sendInput).output(acceptSendResultSchema),
   respondRequest: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/requests/{requestId}/respond" }).input(respondInput).output(respondResult),
   setBinding: conflictProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/binding" }).input(bindingInput).output(threadSummarySchema),

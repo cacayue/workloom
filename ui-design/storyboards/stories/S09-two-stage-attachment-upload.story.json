@@ -1,12 +1,12 @@
 {
   "id": "S09",
-  "title": "S09 · 多媒体/大粘贴两阶段资产上传与幂等指纹隔离（设计预审）",
-  "status": "proposed",
+  "title": "S09 · 多媒体/大粘贴两阶段资产上传与幂等指纹隔离",
+  "status": "implemented",
   "domain": "D1",
   "milestone": "M1.4",
   "capabilityIds": [
-    "m1.4-attachments-v1",
-    "m1.4-tiptap-composer"
+    "M1.4/attachments-v1",
+    "M1.4/tiptap-composer"
   ],
   "invariants": [
     "ADR-0009",
@@ -46,6 +46,10 @@
           ],
           "codeRefs": [
             {
+              "path": "apps/server/src/runtime/attachment-store.ts",
+              "symbol": "upload"
+            },
+            {
               "path": "packages/contracts/src/runtime/send-command.ts"
             }
           ],
@@ -70,6 +74,10 @@
             "不按文件名判重"
           ],
           "codeRefs": [
+            {
+              "path": "apps/server/src/runtime/attachment-store.ts",
+              "symbol": "claim"
+            },
             {
               "path": "packages/contracts/src/runtime/send-command.ts"
             }
@@ -102,7 +110,8 @@
           ],
           "codeRefs": [
             {
-              "path": "packages/contracts/src/runtime/send-command.ts"
+              "path": "apps/server/src/runtime/attachment-store.ts",
+              "symbol": "remove"
             }
           ],
           "docRefs": [
@@ -180,7 +189,8 @@
           ],
           "codeRefs": [
             {
-              "path": "packages/contracts/src/runtime/send-command.ts"
+              "path": "apps/server/src/runtime/attachment-store.ts",
+              "symbol": "sweep"
             }
           ],
           "docRefs": [

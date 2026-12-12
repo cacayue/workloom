@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
-import type { DeepReadonly } from "../shared/primitives.ts";
+import type { DeepReadonly, DomainId } from "../shared/primitives.ts";
 import { firstExecutionContextSchema } from "./first-execution-context.ts";
 
-export type RunId = string;
+export type RunId = DomainId<"RunId">;
 
-export const RUN_STATUSES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
+export const ACTIVE_RUN_STATUSES = ["queued", "running"] as const;
+export const RUN_STATUSES = [...ACTIVE_RUN_STATUSES, "succeeded", "failed", "cancelled"] as const;
 const runStatus = z.enum(RUN_STATUSES).enum;
 
 const timestamp = z.iso.datetime({ offset: true });

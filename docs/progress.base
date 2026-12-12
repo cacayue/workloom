@@ -1,24 +1,16 @@
 filters:
   and:
-    - 'file.inFolder("docs/plans")'
-    - 'type == "dev-plan" || type == "work-item"'
+    - 'file.inFolder("docs/work")'
+    - 'file.ext == "md"'
 views:
   - type: table
-    name: Active Plans
-    filters: 'status != "archived"'
-    sort:
-      - property: milestone
-        direction: ASC
-    order:
-      - issue
-      - milestone
-      - track
-      - code_status
-      - verify_status
-      - prs
-      - updated_at
+    name: Active
+    filters: 'status == "open"'
+    order: [file.name, milestone, feature, status, arch, ref]
   - type: table
-    name: Drift Check
-    filters: 'code_status == "merged" && verify_status != "verified"'
+    name: Verifying
+    filters: 'status == "verifying"'
+    order: [file.name, milestone, feature, status, arch, ref]
   - type: table
-    name: All Plans
+    name: All Work
+    order: [file.name, milestone, feature, status, arch, ref]

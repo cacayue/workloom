@@ -3,11 +3,12 @@
 **面向 Agent 驱动的 ToB 单人/小团队（1–3 人）全流程交付工作台：Agent 生产，人类做决策、批注与验收。**
 一个 Host 承担运行协调，默认对话直接执行，研发流程显式启用。先跑通本地交付与 Git 分支协作，不提前建设多人实时服务。
 
-本文是总览，专题是各模块的唯一架构正文。
-本目录描述目标架构；尚未实现，不代表技术组合已经联调。
-架构基线见已关闭的 [Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮文档优化见 [Issue #23](https://github.com/cacayue/workloom/issues/23)。产品进度与验收由下述实施 Issue 分别维护，已有局部交付不代表完整目标架构已实现。
-插件装配见 [ADR 0004](../decisions/0004-optional-plugin-composition.md)。
-其他重要取舍见 [运行边界 ADR 0002](../decisions/0002-optional-flow-and-document-source.md)、[知识库修订 ADR 0003](../decisions/0003-agent-knowledge-without-approval.md) 与 [Provider 权限裁决与实时对话流抽象 ADR 0010](../decisions/0010-provider-policy-live-stream-and-host-instructions.md)。
+本文是架构地图，专题是各模块的唯一架构正文。本目录描述**目标架构**（局部能力是否已落地以对应模块源码、ADR 状态栏与 [工作项的验收证据](../work/) 为准）。本机对话已有可用底座：Desktop 通过 oRPC HTTP 与两条 SSE 流连接 Host；Host 以 SQLite 输入队列调度 Codex。当前只装配 Codex，能力快照的 `skills` 为空；Pi 与原生 Skill 发现属于后续接入目标。
+
+### 三类查阅入口
+- **查现行实现**：先看[代码库 MECE 领域、功能与模块全景图](codebase-domain-map.md)，再读源码模块下的 `DOCUMENTATION.md` 与 [工作项的验收证据](../work/)；
+- **查目标契约**：读本目录下各领域专题正文（见下表）；
+- **查决定理由与演进取舍**：读 [架构决策索引（ADR）](../decisions/README.md)。
 
 ## 面向 Agent 的交付工厂
 
@@ -31,32 +32,57 @@ Workloom 通过三项契约回答本次依据、执行方法和验收范围，�
 
 ### Token 效率是一等架构指标
 
-Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，仅向 Agent 提供相关片段及来源。这里的 **0 Token** 指这段确定性处理不调用模型；Agent 阅读结果、经验匹配和业务推理仍消耗 Token，本地处理也有时间与资源成本。Graphify 的无模型路径见[代码图谱](06-code-intelligence.md#先由-host-筛选再交给-agent)。
+Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，仅向 Agent 提供相关片段及来源。这里的 **0 Token** 指这段确定性处理不调用模型；Agent 阅读结果、经验匹配和业务推理仍消耗 Token，本地处理也有时间与资源成本。CodeGraph 的无模型路径见[代码图谱](06-code-intelligence.md#先由-host-筛选再交给-agent)。
 
 每次 Run 记录实际提供的上下文范围、Provider/模型、可获得的输入/输出 Token、费用与耗时，无法获取的指标标为未知。以相同任务的完成质量、漏检与返工为约束比较成本，不预先承诺节省比例。按任务选择轻量或高能力模型属于[可选路由策略](02-runtime-and-providers.md#多模型成本路由可选策略)，不新增模型网关。
+
+### 一项工作怎样跨会话交付（目标架构）
+
+以“仅全额退款返券”为例：前端可以先改提示，联调要等新接口进入验收环境。若原会话中断，接手者应能查明退款是否已提交；若业务方后来修改返券条件，团队需要知道哪些页面、检查和结论要复核。最终要验证的是**同一套软件里的全额和部分退款行为**，不能只数已完成的工作项。
+
+| 交付问题 | 负责回答的专题 |
+| --- | --- |
+| 哪一步现在能做，缺什么？ | [工作依赖与就绪判断](05-project-management.md#工作依赖与就绪判断) |
+| 原线程不可用，谁接手、从哪里继续？ | [任务恢复与上下文选择](02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](09-orchestrator.md#交付责任接管) |
+| 规则或外部反馈变了，哪些成果要重看？ | [规则变化的影响范围](07-knowledge-memory.md#规则变化的影响范围)、[外部反馈与返工](05-project-management.md#外部反馈与返工) |
+| 各项成果组合后是否可交付？ | [Feature 与里程碑验收](05-project-management.md#feature-与里程碑验收) |
+
+这些判断复用工作项、执行记录和证据。Host 提供可核实的事实，人、Agent 和 Skill 选择下一步；普通对话不要求建单或填写交接表。
+
+### 怎样判断是否减少了协调劳动
+
+在里程碑复盘中选取同类任务，对照原生 Agent 直接执行与使用 Workloom 的结果。固定项目基线、验收范围、运行环境与模型条件，注明差异。至少覆盖一次中断接手和一次需求变更，记录以下结果：
+
+- **人的投入**：从提出目标到首次有效执行的人工准备时间；交接时重复解释、搬运资料和重复确认的次数；恢复到能继续工作的人工耗时。必要的业务选择、权限确认和验收另列，不把省略必要确认算作节省。
+- **上下文重复率**：同一任务中重复提供未变材料的次数除以提供材料的总次数，按来源与版本识别。跨角色独立复核单列，无法观测的原生输入不纳入统计。
+- **交付质量**：对照原验收条件记录遗漏、退回原因和返工次数。区分需求新增与原要求漏做，保留失败、中止和尚未验收的样本。
+- **交付代价**：从目标确认到实际验收的总历时，单列等待人或外部环境的时间；按同一交付范围汇总各次尝试和子任务的用量与费用，避免父子重复计数。缺测标未知，不把缺失当零。
+
+优先用已有执行记录、决定和验收材料，缺少人工耗时可由参与者在复盘时补充。只有在验收范围一致、质量未降低时才比较节省量；单次样本不外推为产品收益。
 
 ## 按本地开发优先级阅读
 
 先跑通本机对话：发送消息后能看到执行结果，刷新页面后仍能回到原对话。
 专题编号用于引用，不表示实施顺序。
-默认对话不依赖可选工作台。多人协作后置；本机执行仍需校验权限，记录副作用。
+本机 Host 仅监听回环地址，统一检查 HTTP Host 与请求来源，首发和续发使用固定 `local` 作用域。成员认证、`actorId` 与多执行机 `Environment` 属于后续协作设计。
 
 | 优先级 | 编号 | 专题 | 回答的问题 |
 | --- | --- | --- | --- |
 | 先跑通本机 | 01 | [技术栈与构建边界](01-technology-stack.md) | [前端各层如何选型](01-technology-stack.md#前端技术栈)，前后端如何独立构建，版本如何约束 |
 | 先跑通本机 | 02 | [运行核心与可选研发流程](02-runtime-and-providers.md) | 默认执行与工作台如何分开，轻量流程如何结束，失败如何恢复 |
-| 先跑通本机 | 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计、文档、终端与浏览器如何接入 |
+| 先跑通本机 | 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计画布回嵌、文档、终端与浏览器如何接入 |
 | 完善个人版 | 07 | [知识与记忆](07-knowledge-memory.md) | 知识能力组合、资料生命周期与旧内容停止召回 |
 | 完善个人版 | 05 | [项目管理](05-project-management.md) | 项目如何选择工作项来源，计划与运行数据由谁维护 |
-| 完善个人版 | 09 | [研发工作台编排器](09-orchestrator.md) | 可选多步串行自动接棒、门禁回炉、看门狗与三域聚焦卡授权如何架在单车道内核之上 |
-| 按需增强 | 06 | [代码图谱](06-code-intelligence.md) | Graphify 如何提供源码关系，如何处理过期与权限 |
+| 完善个人版 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | [只读委派与结果回传](09-orchestrator.md#只读委派与结果回传)先独立成立，再按需扩展通信、交接、写入与运行隔离 |
+| 按需增强 | 06 | [代码图谱](06-code-intelligence.md) | CodeGraph 如何提供源码关系，如何处理过期与权限 |
+| 按需增强 | 10 | [UI 设计画布与设计交接管道](10-ui-design-canvas.md) | 纯设计画布 `design-studio` → `design-handoff` 交接包 → 开发侧按栈中间件如何解耦，画布如何单缝回嵌 `[对话 \| 画布]`（目标架构，尚未实现） |
 | 最后做协作 | 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
 
 [参考采纳索引](08-references.md)按需查阅，不属于实施阶段。
 
-UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维护。
-架构不复制尺寸和 tokens，也不修改已接受的设计原件。
-流程选择、文档反链、决策卡片、验收聚合、Bootstrap 与偏差视图均属于目标要求，尚未回写或验证 UI 原件。
+UI 视觉、交互、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）与令牌契约唯一维护于 [DESIGN.md](../../ui-design/DESIGN.md)，画面与组件在 [Storybook 离线评审包](../../ui-design/README.md)核验。
+架构文档只陈述系统边界与契约，不复制视觉尺寸或色值 tokens。
+流程选择、文档反链、决策卡片、验收聚合、Bootstrap 与偏差视图均属于目标要求，以对应里程碑与 4A 验收证据为准。
 
 ## 用三张图阅读架构
 
@@ -69,7 +95,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维�
 | [图 03 · 架构堆叠图](diagrams/stack.html) | 前端、Host、原生核心、能力端口与持久化 | 本文下节 |
 
 可编辑源、PNG 和重建方法见[图示目录](diagrams/README.md)。
-现有图形保留原版本；本轮新增契约与分期尚未绘入，阅读时以正文及[待更新项](diagrams/README.md#待更新项)为准。
+堆叠图已区分现行通信与后续通道；尚未绘入的契约与分期，阅读时以正文及[待更新项](diagrams/README.md#待更新项)为准。
 
 知识专题另提供[图 04–06：知识架构、维护流程与生命周期](diagrams/knowledge.html)。
 正文保存后立即可读，历史只显式追溯；旧片段与摘要停止默认召回。知识效力与原生会话恢复见 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)，纠偏标记、内容哈希验证凭据与 Host 本地 MCP 知识边界见 [ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)。
@@ -85,7 +111,7 @@ UI 行为与视觉规则继续由 [当前设计](../../ui-design/README.md)维�
 | 层 | 职责 | 边界 |
 | --- | --- | --- |
 | 双布局前端 | 导航、持续对话、工具成果、资源配置 | 不持有 Provider 密钥，不直接执行 Shell |
-| Host 接入 | 身份、版本化命令、订阅、文件与协作房间 | 每次有副作用的操作在服务端校验 |
+| Host 接入 | 本机命令、订阅与文件访问；后续接入成员身份与协作房间 | 本机 Host/来源检查不认证成员身份 |
 | 运行核心与可选流程 | 对话、运行、恢复；工作台内的开发阶段 | 不强迫普通任务创建阶段合同 |
 | 能力端口 | Agent Provider、编辑器、浏览器、项目与检索集成 | 可替换实现，不替换核心权限和审计 |
 | 持久化 | Markdown、Git、运行记录与派生索引 | 评论、原始证据和私人记忆不是缓存 |
@@ -122,9 +148,9 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 除上述 `INV-01`~`INV-05` 外，系统边界如下：
 
 - **装配与会话连续性**：UI/UX 工作台、研发工作台与项目管理按需装配，启停配置在 Host 重启后生效；工作台切换保留原对话，新 Skill 从下一回合生效，普通对话可按需绑定任务与 worktree。
-- **外部工作项集成**：GitHub 是 Workloom 本仓的 Issue 来源与首版唯一外部集成；其他项目可自主选择适配来源或留空。
-- **代码图谱与记忆边界**：代码图谱采用 Graphify，`groma.md` 仅作阅读参考；记忆参考 Magpie 而不引入模型网关或 Proxy；个人记忆默认私有，须经明确授权才共享。
-- **协作真相边界**：设计源码只由目标仓库维护；后续多人协作不建立第二份可写设计稿。
+- **外部工作项集成**：按 [ADR 0021](../decisions/0021-arch-driven-local-pm.md)，本仓以本地工作项为准，GitHub 是可选的单向镜像与协作入口；其他项目可选择自己的来源或留空。
+- **代码图谱与记忆边界**：代码图谱采用 CodeGraph，`groma.md` 仅作阅读参考；记忆参考 Magpie 而不引入模型网关或 Proxy；个人记忆默认私有，须经明确授权才共享。
+- **协作真相边界**：生产代码只由目标仓库维护；已签字的设计基准由单次冻结的 `design-handoff` 交接包承载，开发落地后以源码与同构 Story 为准。设计画布不写业务源码，后续多人协作不建立第二份可写设计稿（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)）。
 - **门禁隔离**：`rd-harness` 的标准方法仅在所选工作台启用，不成为普通对话的前置门禁。
 
 
@@ -134,66 +160,22 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 随后保证单人/小团队接入简单、工作台连续使用及 Token 效率；不以减少上下文或模型成本牺牲权限、事实依据与必要验证。
 不为尚未出现的多 Host 需求提前建设微服务。
 
+当前桌面支持首发创建隔离 worktree、项目主目录分支切换及设置页定向清理；槽位分支来自 `WorktreeSlotView.git.branch`。Host 重启时收口旧活跃 Run，暂停送达未知的插话提拔。可选自动续跑以 `continuation: { kind: "restart_auto", sourceRunId }` 建新输入；旧进程未确认退出时阻断相应工作目录的自动续跑。详见[运行与恢复](02-runtime-and-providers.md#发送原生回合与中断恢复)。
+
 ### 分阶段交付路线图（M1–M4）
 
-每个里程碑在前序能力上形成可独立验收的增量，不等待下一阶段即可使用。每阶段都用已验收的 Workloom 能力开发下一阶段（Dogfooding），并留下真实任务与证据；不因自用成功自动替代产品验收。这里维护交付范围，不复制 Issue 的实时状态。
+[里程碑与 Feature](../milestones/) 定义交付范围；[路线图](../../ROADMAP.md) 展示战略快照，`pnpm pm:status` 汇总工作项的实时进度。
 
-01–07 保持系统空间蓝图的原结构，不写实时完成百分比。实时进度以 GitHub Milestone 和双轨标签为准，由根目录 [PROGRESS.md](../../PROGRESS.md) 自动投影。自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题（Orca Dark / T3 Light）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md)中的已签字 Story 核验，不以临时调试壳替代结单；未上线空间入口保持隐藏，按台阶逐级挂载。
+各宏观阶段的核心演进与验证焦点如下（每阶段用前序已验收能力开发下一阶段，但不以自用成功替代产品验收；自 M1.2 起，每个体验台阶的 UI 交付均须在深浅双主题 **Loom Obsidian / Loom Vellum**（美学体系 Loom Atelier，保留 `localStorage['workloom-theme']` 键值 `'dark' | 'light'` 兼容）下对照 [DESIGN.md](../../ui-design/DESIGN.md) 与 [离线评审包](../../ui-design/README.md) 核验，未上线空间入口保持隐藏）：
 
-| 体验台阶 | 用户可体验闭环终点 | 消费的架构小节 | 延后边界 |
+| 宏观阶段 | 核心演进焦点 | 权威架构入口 | 延后边界 |
 | --- | --- | --- | --- |
-| M1.1 | 桌面完成真实只读 Codex 回合；运行中刷新恢复同一 Run、启动次数 = 1；断连待核对后人工解除 | [01 启动](01-technology-stack.md#前后端分离不等于安装复杂)、[02 恢复](02-runtime-and-providers.md#执行与恢复契约) | 项目绑定、取消与设计稿工作台重构留 M1.2 |
-| M1.2 | 按设计稿重构工作台外壳、可折叠线程侧栏、多标签顶栏、统一对话流与 Unified Composer（隐藏未上线空间入口，聚焦对话）；绑定项目与隔离槽位，拒绝失效槽位，取消运行中的 Run | [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定)、[02 执行与恢复](02-runtime-and-providers.md#执行与恢复契约)、[DESIGN.md](../../ui-design/DESIGN.md) | 工具时间轴留 M1.3；Pi 与底部终端留 M1.5；知识库/待办/PR/画布入口暂隐藏 |
-| M1.3 | 对话核心硬化与实时交互闭环：可靠首发、实时回复、审批与项目导航 | [执行与恢复](02-runtime-and-providers.md) | 附件与流控留 M1.4 |
-| M1.4 | 对话输入跃升与流控：文件胶囊、两阶段附件、Steer 与 Queue、流内复制与回底 | [对话决策](../decisions/0011-conversation-timeline-hot-switch-and-attachments.md) | 不包含多驱动 |
-| M1.5 | Pi 多驱动、同线程往返切换与终态证据内核：同一线程同 checkout 内 Codex ↔ Pi 往返完成任务，两种驱动终态均产出可核验 `CandidateRef`/`EvidenceRef`，读回工具时间轴与底部终端/文件结果 | [02 多驱动与证据](02-runtime-and-providers.md#候选检查与证据契约)、[03 工具结果](03-workbench-and-tools.md#工具结果契约) | 插件装配留 M3 |
-| M1.6 | 可选父子 Agent 步骤编排器与三域聚焦卡闭环：显式发起同功能纯串行多步交付（SQLite 单一真源、无 `plan.md` 回写），支持 `verifying` 2 次自动回炉与第 3 次保现场、三道看门狗、父取消不可逆级联、手改指纹直跑校验及 `ask`/`approve`/`gate` 三域聚焦卡 | [09 编排器](09-orchestrator.md)、[ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md) | 不做同功能 Wave 并行；知识渐进披露留 M2；项目级插件装配与待办聚合留 M3.1 |
-| M2.1 | 点亮领域知识库入口，在三栏面板读写文档；按 checkout 落地 `knowledge-index.db`（FTS5 中文全文、显式术语别名、反链与文件监听）与 0 Token 最小载荷召回，建立 20–30 题检索基线 | [03 文档面板](03-workbench-and-tools.md#文档编辑与索引面板)、[07 索引与双链](07-knowledge-memory.md#索引双链与按需检索) | 决定持久化、Lint、对账与回滚留 M2.2；画像与图谱留 M2.3 |
-| M2.2 | 在线记忆维护、对账与安全回滚：普通对话持久化人类业务决定，支持两级正文原位维护、在线 0 Token Lint、原文/Git 对账、按 Attempt 回查原话及普通 Thread 规则 Diff 与安全 Git 回滚 | [07 召回与对账](07-knowledge-memory.md#先筛选上下文再调用-agent)、[07 Diff 与回滚](07-knowledge-memory.md#变更观测规则-diff-与-git-回滚) | 画像与图谱留 M2.3；可控 Dream 留 M2.4 |
-| M2.3 | 查看带来源的项目画像与一键绑定，从 Graphify 关系定位源码并查看预期规则 vs 当前实现偏差 | [03 Bootstrap](03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[06 图谱接入验收](06-code-intelligence.md#接入验收) | 不引入向量检索 |
-| M2.4 | 可控离线整理试点（Controlled Dream）：显式开启后由手动或 Thread 收尾触发，按 checkout 幂等检查点消费终态 Run 与批注，输出晨报 Diff、回滚入口与可选 ADR 回填检查 | [07 可控离线整理](07-knowledge-memory.md#可控离线整理controlled-dream) | 独立验收，不反向阻断 M2.1–M2.3；夜间定时调度留 M3.1 |
-| M3.1 | 点亮项目与待办、Pull requests 与内联决策/验收卡片；启用插件后按需走研发阶段，在目标清单派发、待我处理中验收，并复用 Dream 路径接入夜间定时调度 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配)、[02 研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)、[05 待我处理](05-project-management.md#目标清单与待我处理) | 画布留 M4 |
-| M4.1 | 点亮顶部 `[对话 \| 画布]` 分屏与组件抽屉，从设计批注定位修改，以快照和浏览器证据完成人工验收 | [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界)、[03 验收视图](03-workbench-and-tools.md#测试与验收视图) | [04 多人协作](04-collaboration.md#个人--局域网)留在 M5 |
+| **M1 · 单机内核、多驱动与极薄协作底座** | 一键启动、单车道输入信箱与因果流（M1.4/M1.5）；[M1.6](../milestones/M1.6.md) 统一输入与多驱动独立执行（Codex / Pi RPC / Antigravity ACP）；[M1.7](../milestones/M1.7.md) 在原线程用 `@Agent` 委派只读复核并取回结果。[后续协作方向](../milestones/Later-Orchestrator.md)按收益选择 | [01 技术栈](01-technology-stack.md) · [02 运行核心](02-runtime-and-providers.md) · [09 编排底座](09-orchestrator.md#分阶段落地路线) | 不建静态流程图引擎与平行 `.ndjson` 文件总线；插件配置 UI 与待办聚合留 M3 |
+| **M2 · 项目画像、记忆与代码感知** | 静态画像、`knowledge-index.db` 中文 FTS5/双链与 0 Token 召回、在线决定持久化、CodeGraph 代码图谱及可控离线整理（Controlled Dream） | [03 工作台与工具](03-workbench-and-tools.md) · [06 代码图谱](06-code-intelligence.md) · [07 知识与记忆](07-knowledge-memory.md) | 不引入向量检索或全库无人值守裁判 |
+| **M3 · 插件装配与项目/研发工作台** | 启动期插件装配骨架（[ADR 0004](../decisions/0004-optional-plugin-composition.md)）、目标清单与待我处理、本地 Markdown 台账及 GitHub 可选适配 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配) · [05 项目管理](05-project-management.md) | 不强制 Backlog.md 或全局研发门禁；画布留 M4 |
+| **M4 · UI/UX 设计画布回嵌与验收视图** | 独立 `design-studio` 画布经 `WorkloomThreadStudioAdapter` 回嵌 `[对话 \| 画布]` 原位分屏与 `@Node` 批注，以 `design-handoff` 交接包接入开发侧同构 Story 与 4A，PNG 对比与 `review-diff.md` 收敛最后 10%，Chromium/Playwright 可见预览与验收聚合（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 部分取代 [ADR 0005](../decisions/0005-code-as-canvas.md)） | [10 UI 设计画布](10-ui-design-canvas.md#分期落地路线) · [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界) · [03 验收视图](03-workbench-and-tools.md#测试与验收视图) | 不引入矢量节点树；画布不做三源切换、生产 Inspector 或 AST 直写；独立画布 Phase 1–3 可先于回嵌推进；多人在线协作留 M5 |
+| **M5+ · 局域网多人与多执行机（按需评估）** | 单人/小团队本地与 Git 分支协作稳定后再按真实需求评估局域网多人、Yjs 房间、PostgreSQL 与 Hub/Runner 拆分 | [04 协作与审计](04-collaboration.md#个人--局域网) | 不提前放进首版启动链路 |
 
-| 里程碑 | 交付范围 | 独立验收与 Dogfooding | 本阶段不做 |
-| --- | --- | --- | --- |
-| M1 · 极简内核与一键启动 | 单命令拉起 Host + Web；Codex + Pi 驱动；ThreadStore 刷新恢复；终端与基础文件读写；工具执行事实、候选关联与资源归属 | 按声明前置条件从干净检出启动；两个驱动均完成真实 Run；刷新恢复同一 Thread 且不重发；终端和文件结果可读回；失败、取消、未知结果不冒充通过。用普通对话开发 M2 | 插件配置 UI、Yjs、多用户、画布 |
-| M2 · 项目画像、记忆与代码感知 | 静态画像与 Bootstrap 雏形；Markdown 双向链接、FTS5 中文索引、文档三栏（目录/搜索 · Markdown 预览/源码/Diff · 出链/反链）；项目知识与全局经验库边界雏形；Graphify CLI；项目规则/检查绑定、基础 Skill 按任务加载与本次采用记录 | 新/老项目均可生成带来源画像，接入时可结合经授权的经验给出启动建议（无匹配也可继续），确认后应用所选索引与 Skill 配置；中文短词、改名反链和重建可核对；两层知识严格隔离（不自动跨仓匹配）；源码/预览切换不改写正文，定位及过期提示可用；原规则与检查可定位，方法可在下一任务复用。用画像、知识和代码线索开发 M3 | 向量检索、实时协作；插件装配留待 M3 |
-| M3 · 研发与项目管理工作台 | ABP/DSH 式插件装配骨架；轻量/标准研发流；结构化决策卡片与 Dev 证据门禁；worktree 隔离；本地轻量 Markdown 任务台账与 Thread Checklist；GitHub Issues 可选适配及授权回写；目标清单与待我处理分栏，验收卡附规则变更 Diff | 插件关闭后普通对话可用；必要检查失败、失效或适用性未知时阻断 Dev 完成；普通 Thread 与插件视图使用同一结果；无外部后端也能拆分本地任务并派发 Thread；决策与证据在右侧待我处理聚合，无重复派发；可选外部回写可读回，并行写任务不共享 checkout。用研发流开发 M4 | 强制 Backlog.md、插件市场、全局研发门禁 |
-| M4 · UX/UI 批注画布与测试验收 | 双布局切换、原型 / Storybook 组件 / 实页三源切换与多点批注；Agent 修改源码、人类快照验收；Chromium/Playwright 可见面板与截图/录屏；验收聚合视图 | 切换布局保留 Thread；组件上下文进入对话，修改后可预览当前违规候选，仅有效 Lint 0 可交付；批注与快照可定位；API、浏览器和视觉对比证据支持人类记录验收结论；失效评论不漂移。用于下一轮交付 | Yjs 房间、Awareness、多用户在线权限体系、Hub/Runner 拆分 |
-
-M4 面向 Agent，以代码即画布贯通原型探索、Storybook 组件沉淀、实页微调与交付研发；不引入矢量节点树。参见 [ADR 0005](../decisions/0005-code-as-canvas.md)。
-
-M1 的“一键启动”不自动安装系统依赖或代办 Provider 登录；缺项须明确提示。M4 首次接入 UI/UX 工作台不反向成为 M1–M3 的依赖；轻量 UI 流程可引用已有外部设计材料，不要求内置画布。
-
-规则与证据的首个试点先用本仓已有检查及 Host/页面冒烟；Thread/Run 落地后再验证刷新不重发。第二种技术栈或 CLI 项目在单项目完成修复与验证后接入，以真实差异驱动小型报告适配，不在首个试点预建跨项目平台。M4 的 DesignLinter、浏览器与视觉材料消费同一证据契约，必须区分工作区与实际预览候选。
-
-### 与现有 Issue 的衔接
-
-按体验台阶关联任务合同，不把 Issue 开关状态当作里程碑验收：
-
-| 阶段 | 现有任务 | 合同边界 |
-| --- | --- | --- |
-| M1.1 | [#5 本机运行](https://github.com/cacayue/workloom/issues/5)、[#22 脚手架](https://github.com/cacayue/workloom/issues/22) | #5 仅按首跑三项实机闭环人工结单；[#43 桌面基座](https://github.com/cacayue/workloom/issues/43)提供前端基础；#22 仅覆盖启动与 Host/页面连通，不含真实 Provider、持久恢复或工具，不能代表 M1 完成 |
-| M1.2 | [#54 工作台外壳](https://github.com/cacayue/workloom/issues/54)、[#55 项目/槽位/取消](https://github.com/cacayue/workloom/issues/55)、[#56 统一对话与 Composer](https://github.com/cacayue/workloom/issues/56) | #54（前端工作台外壳）与 #55（后端项目/槽位/取消/标题）可并行；#56 承接端到端对话页重构与实机验收，须在深浅双主题下对照设计稿验收；本阶段隐藏未上线空间入口，聚焦当前对话 |
-| M2 | [#6 个人知识](https://github.com/cacayue/workloom/issues/6)、[#8 代码图谱](https://github.com/cacayue/workloom/issues/8) | #6 覆盖中文检索、反链和重建；#8 仍要求明确使用场景，再验收单仓只读 CLI 与源码定位 |
-| M3 | [#7 个人项目](https://github.com/cacayue/workloom/issues/7) | 已有合同覆盖 Issue/Thread 关联；插件、研发门禁和 worktree 的实施范围仍需在实施时补齐 |
-| M4 | [#2 已接受设计](https://github.com/cacayue/workloom/issues/2) | 仅作设计输入，不作为产品实现证据；实现任务待安排 |
-
-路线图未覆盖到现有合同的内容由实施 owner 接入时确认，不自动扩写 Issue 或预建子任务。
-
-单人/小团队的本地与 Git 协作体验稳定后，再评估 **M5 · 局域网多人与实时协作**；确有需求时验证双账号并发、撤权和备份恢复。Electron 壳按安装与系统桥接需求单独评估，不是 M5 的前置条件。Hub/Runner、多 Agent 协调和多执行机扩展另以真实需求驱动，验证独立预算、目录、旧租约拒写及可追溯交接，不提前放进首版启动链路。
-
-详细运行条件见[协作与审计](04-collaboration.md)。
-PostgreSQL 只在写并发、可用性或多 Host 需求出现后评估。
-
-## 随对应能力验证的事项
-
-具体包组合需要锁定并联调。
-编辑器关闭页面后的生命周期需要验证。
-首版默认提供轻量 Markdown 台账，不要求安装 Backlog.md；只有需要其额外计划能力时才评估接入。
-Markdown 源码微调、预览/Diff、中文检索、反链与并行写入需要试点；首版不做知识文档富文本往返。规则 Diff 只辅助验收，正文保存后立即可读并触发索引刷新（业务效力依决定与范围判定）。
-语义检索仅在真实问题基线出现全文检索无法解决的召回缺口后再评估。
-这些事项的当前进度和负责人留在 Issue，不在架构正文维护第二套状态。
+本仓的交付约定与进度见[里程碑](../milestones/)和[本地工作项](../work/)，[路线图](../../ROADMAP.md)汇总展示；架构总览不维护第二套状态。
 
 文档维护遵循 [父级规则](../AGENTS.md)、[局部规则](AGENTS.md)和[生命周期](../handbook/standards/document-lifecycle.md)。

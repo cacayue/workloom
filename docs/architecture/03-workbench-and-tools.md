@@ -1,19 +1,29 @@
 # 03 工作台、插件与工具呈现
 
-目标架构；尚未实现。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)。
+目标架构；尚未实现。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)；设计编辑器边界按 [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 修订（2026-12-10）。
 [返回总览](README.md)。
 
 ## 一个 Thread，两种布局
 
-目标交互以[可执行设计规范](../../ui-design/DESIGN.md)和[Storybook 离线评审包](../../ui-design/README.md)对照。`Design-Only` 保留目标画面，生产能力以真实路由为准。历史接受记录保留在 [#25](https://github.com/cacayue/workloom/issues/25)，不自动批准新 Revision。
+视觉体系（Loom Atelier：`Loom Obsidian` / `Loom Vellum` 双主题与品牌信号色 `--accent-signal`）、壳层尺寸与交互细节以[可执行设计规范](../../ui-design/DESIGN.md)为唯一真值，在[Storybook 离线评审包](../../ui-design/README.md)对照核验；本文仅界定工作台壳层、插件与工具呈现的系统边界，不重复抄写样式参数。`Design-Only` 保留目标画面，生产能力以真实路由为准。历史接受记录保留在 [#25](https://github.com/cacayue/workloom/issues/25)，不自动批准新 Revision。
 
-一个 view-thread 共享 ThreadStore、草稿与 Composer。「对话 | 画布」原地切换纯对话与上画布、下对话（58:42），不创建 Thread 或 Run。对话布局中 B/D/K/T/S 分别打开预览、Diff、知识、终端和子 Agent Surface。
+一个 view-thread 共享 ThreadStore、草稿与 Composer。`[ 对话 | 画布 ]` 原地切换纯对话与上画布、下对话（58:42），不创建 Thread 或 Run。画布内容是 [10 UI 设计画布](10-ui-design-canvas.md)的 `design-studio` 经 `WorkloomThreadStudioAdapter` 回嵌（目标架构，见[设计编辑器边界](#设计编辑器边界)）。对话布局中 B/D/K/T/S 分别打开预览、Diff、知识、终端和子 Agent Surface。
 
-全局壳层包含 44px 图标轨、224px 可折叠上下文面板及无模式前缀的多标签栏。底部终端抽屉（⌘J）与右侧 Surface（⌘\）分别控制可见性；两个终端入口连接同一 Worktree 下选定的 PTY，隐藏不停止进程。
+全局壳层由 `44px` 常驻图标轨、`228px` 可折叠上下文面板、`40px` 顶栏上下文面包屑（对话不设多标签，文档/Diff/预览等辅助对象的多标签归入右侧 Surface 或独立知识库空间）与右侧可拖拽 Surface 组成（几何参数、窄屏 `400×900` 全高遮罩抽屉与右侧 Diff 窄宽文件树折叠契约见 [DESIGN.md §4](../../ui-design/DESIGN.md#4-全局工作台骨架workbench-shell)）。工作台控件遵循零原生 `<select>`（统一 Base UI `Select` 与 `SegmentedControl`）、阻塞级审批/决策/验收证据卡分级及实拍硬伤清零基线（见 [DESIGN.md §6](../../ui-design/DESIGN.md#6-核心组件规范core-components) 与 [§6.4](../../ui-design/DESIGN.md#64-7-处实拍硬伤重构契约d1d7-清零基线)）。底部终端抽屉（`⌘J`）与右侧 Surface（`⌘\`）分别控制可见性；两个终端入口连接同一 Worktree 下选定的 PTY，隐藏不停止进程。
 
 ### Composer 只编辑对话输入
 
 采用轻量 Tiptap/ProseMirror 或受控富文本输入，提供 `$技能`、`/命令`、`@文件`、`[[文档双链` 和 `@Node` 选区胶囊补全。胶囊保存 DocumentRef/资源选区引用，发送时校验项目、checkout、权限与来源有效性；失效项提示重选，不按显示文字猜测目标。普通文本与胶囊共同属于 Thread 草稿，切换布局不丢失；点选和补全不自动发送或启动 Run。
+
+**M1.6 · 统一输入与独立执行。** 模型选择器决定新线程的执行目标。切换目标时重验材料、命令与 Skill，失效则保留草稿并指出要重选的项。
+
+| 输入 | 发送或确认后的作用 |
+| --- | --- |
+| `@文件`、附件、选区、粘贴的线程引用 | 提供材料，不触发委派。复用 [M1.5 的线程引用](../work/m1.5-thread-reference-chips.md)，由 Host 在消费时重验权限，原文仅作资料。 |
+| `/命令` | 区分本地动作与驱动操作。打开模型选择器、清空草稿不启动 Run；原生操作仅在驱动支持时提供，按真实回执反馈，不把发送同名文本算作执行。 |
+| `$技能` | 按目标实例与 checkout 展示[原生可用技能](02-runtime-and-providers.md#skill-发现与多级目录对齐)，区分可选、已选择与实际采用；无法确认采用时标明未知。 |
+
+**M1.7 · 指定执行者。** 协作启用且目标可用时，`@` 菜单将文件与执行者分组。选中 `@Agent` 保存本次委派的实例、模型和可用档位，不改主线程默认值。发送后走[只读委派与结果回传](09-orchestrator.md#只读委派与结果回传)，在原对话查看进度、取消和结果；普通文本、引用内容中的同名字符串没有派发权限。
 
 Composer 不编辑项目 Markdown 正文，不把 ProseMirror 文档结构写入知识文件；`[[` 在输入框中表示引用选择，与源码中按项目约定保存的 Markdown 链接分开。
 
@@ -29,7 +39,7 @@ Composer 不编辑项目 Markdown 正文，不把 ProseMirror 文档结构写入
 
 | 模块 | 启用后贡献的能力 | 未启用时的表现（Non-Goals） |
 | --- | --- | --- |
-| UI/UX 工作台 | Thread 内画布与预览 | 隐藏画布分段及 B 入口；普通界面和对话照常可用 |
+| UI/UX 工作台 | Thread 内纯 UI 设计画布（回嵌 `design-studio`）与 PNG 对比 | 隐藏画布分段及 B 入口；普通界面和对话照常可用 |
 | 研发工作台 | 按显式选择启动轻量或标准研发流程 | 普通对话直接执行；不创建研发阶段 |
 | 项目管理 | 工作项入口、来源适配器与按能力开放的操作 | 不提供集成入口或回写；项目已有规则继续生效 |
 
@@ -56,7 +66,7 @@ Composer 不编辑项目 Markdown 正文，不把 ProseMirror 文档结构写入
 | 动作来源 | 默认任务动作与方法来源 | 交给用户或下一步的结果 |
 | --- | --- | --- |
 | 项目管理 | 从目标或推进项梳理需求、列验收条件、拆分可独立验证的工作。借鉴 pm-skills 的假设分析和 Matt grilling 的逐项澄清 | 引用现有工作项、验收条件和依赖。真实业务分歧进入待我决策，确定后的推进项可派发到 Thread |
-| UI/UX | 围绕页面、预览或 `@Node` 评审操作路径、错误反馈和可访问性。复用项目设计规范，借鉴 gstack 设计评审和 Addy 前端方法 | 关联设计原件、选区批注、状态变化和交互检查条件，供计划与测试引用 |
+| UI/UX | 围绕设计画板、真机截图或 `@Node` 评审操作路径、错误反馈和可访问性。复用项目设计规范，借鉴 gstack 设计评审和 Addy 前端方法 | 关联 `design-handoff` 交接包、选区批注、状态矩阵和交互检查条件，供计划与测试引用 |
 | 研发 | 选定流程后按阶段取方法。Plan 采用 Superpowers 的设计交接与小步计划、pstack 的影响面分析。Dev 按需采用 Matt TDD、Addy 的增量实现与代码审查 | 修改范围、当前代码候选、Diff 与必要检查。Karpathy 和 Ponytail 的精准修改约定可由项目选择 |
 | 普通对话 | 解释和调查默认读取相关上下文。按意图调用诊断、独立验证或文档维护方法。引用项目知识时沿用当前 Thread 的项目范围 | 直接答复、复现记录、检查证据或文档差异。需要进入研发流程时由用户选择 |
 
@@ -68,7 +78,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 
 | 用户意图 | 默认方法与执行边界 | 可观察的结果 |
 | --- | --- | --- |
-| Debug：解释异常原因 | 默认参考 [Matt diagnosing-bugs](../../.agents/skills/quality-and-rigor/diagnosing-bugs/SKILL.md)，也可选用 Addy 的 `debugging-and-error-recovery`。记录实际与预期，复现，缩小范围，用观测验证原因。页面异常按需读浏览器日志、网络记录或 Playwright trace | 给出复现条件、定位依据和仍未知项。已有修复授权时，修复后转入回归验证 |
+| Debug：解释异常原因 | 默认参考 [Matt diagnosing-bugs](../../.agents/skills/debug/SKILL.md)，也可选用 Addy 的 `debugging-and-error-recovery`。记录实际与预期，复现，缩小范围，用观测验证原因。页面异常按需读浏览器日志、网络记录或 Playwright trace | 给出复现条件、定位依据和仍未知项。已有修复授权时，修复后转入回归验证 |
 | Test：独立验证现有行为 | 从验收条件选择项目已有检查。浏览器场景参考 Anthropic 的 `webapp-testing` 或 gstack 的 `/qa`，只验证时选择仅报告结果的执行方式。业务逻辑用单测，接口或存储边界用集成测试，跨页面操作用浏览器测试。只获验证授权时交回结果 | 绑定候选和实际运行的命令、范围、日志、截图。区分通过、失败和未执行；测试失败可据此发起 Debug |
 | Test：研发中新增或修改行为 | 用 TDD 写出能区分新旧行为的测试，在 Dev 内实现并复测。修复后重跑受影响的检查，保留原失败记录 | 当前候选的必要检查证据支持 Dev 完成。负责人凭产品验收条件和实际证据处理业务验收。见[完成门禁](02-runtime-and-providers.md#dev-完成以必要检查证据为门禁) |
 
@@ -78,7 +88,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 
 1. **接入项目。** Host 读取目录、技术栈、规则入口和已有测试命令。Agent 用获准经验提出默认组合，列出缺少的能力。用户确认接入方案后挂载已安装且兼容的 Skill。插件启停按 Host 重启生效，当前运行保留原上下文。见[项目接入](#项目分析与一键启动bootstrap)。
 2. **确定目标。** 从推进项引用退款资格规则，确定哪些订单可退款以及如何验证。Agent 将待决定的例外送入待我处理，确定的规则回到原工作项。见[项目管理](05-project-management.md)。
-3. **设计与实施。** 从推进项进入轻量 UI 流程，在预览里标注提交失败后的反馈。Plan 把该状态列为检查项。Dev 修改表单及受影响的接口，沿用原 Thread、设计引用与任务关系。见[研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)。
+3. **设计与实施。** 从推进项进入轻量 UI 流程，在设计画布里标注提交失败后的反馈并签字导出交接包。Plan 把交接包状态矩阵中的该状态列为检查项。Dev 修改表单及受影响的接口，沿用原 Thread、设计引用与任务关系。见[研发流程](02-runtime-and-providers.md#研发工作台中的开发流程)。
 4. **验证与验收。** 若重试触发重复请求，Debug 用网络记录定位原因，Test 用可重现该行为的回归检查验证修复。从推进项可定位到失败记录、新候选的通过证据及业务验收决定。发布另取授权。见[测试与验收视图](#测试与验收视图)。
 5. **复用有效方法。** 当规则或交互变化时更新项目正文。将本例的复现条件、有效检查与证据引用记入项目经验。下一次涉及重试时，Agent 可据此推荐同一检查。维护者核对适用条件、效果和版本后可将它选为项目默认；跨项目复用取自明确获准的经验来源。见[经验复用](07-knowledge-memory.md#可复用经验服务项目接入)。
 
@@ -109,11 +119,12 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 | 终端 | PTY、进程、cwd、日志限额与控制租约 | 终端标签页；多人可读，单人输入 |
 | 浏览器 | browserSessionId、标签绑定、操作与接管 | 可见浏览器面板、动作时间线、截图 |
 | 文档 | Markdown 保存、冲突检测、Git 历史与派生索引 | react-markdown 预览 / 源码 / 变更 Diff；出链、反链与评论 |
-| 页面预览与批注 | 绑定源码候选、预览会话、选区与截图证据 | 上方预览和 DOM Inspector；选区上下文附加到下方对话草稿 |
+| 设计画布与批注 | 独立 `design-studio` 设计工作区（HTML/CSS 沙盒与 PNG 对比画板）、画板版本（Current / Previous）、`AnnotationBundle` 与 `design-handoff/<feature>/`（含 `html-to-layers`）导出；不绑定源码候选，不写业务源码 | 经 `WorkloomThreadStudioAdapter` 回嵌的上方画布（`画布态 / 审阅态 / 交互态`）与 `#1..#N` 编号批注；选区以 `@Node` 胶囊附加到下方对话草稿（见 [10 UI 设计画布](10-ui-design-canvas.md#画布交互模型)与 [DESIGN.md §5.3](../../ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)） |
+| 页面预览（开发侧） | 绑定代码候选、受控浏览器会话与截图证据 | 可见浏览器面板与截图；作为验收材料，不提供 DOM Inspector 或源码写回 |
 | 图表与 UML | 保存源码与导出物 | Mermaid/Stack 预览和源文件链接 |
-| 生成 HTML | 隔离来源、CSP、受控消息桥 | sandbox iframe；不给 Host 凭据 |
+| 生成 HTML | 隔离来源、CSP、受控消息桥（校验绑定窗口、`sessionNonce` 与 Schema） | sandbox iframe；不给 Host 凭据（见 [10 安全与隔离护栏](10-ui-design-canvas.md#安全与隔离护栏)） |
 
-工具结果携带 `resourceId` 和呈现类型，实际属于 Run 时关联 `runId`，并支持从对话卡片打开到右侧面板。外部导入材料保留原来源，不伪造 Run。文档结果携带仓库、checkout、路径和未提交状态（历史另带 commit）；设计快照等成果可带 `revisionId`。“工具执行成功”和“已通过业务验收”使用不同状态（遵循 [INV-05](README.md#全局架构公理architectural-invariants)），终端流不伪造成已保存成果。
+工具结果携带 `resourceId` 和呈现类型，实际属于 Run 时关联 `runId`，并支持从对话卡片打开到右侧面板。外部导入材料保留原来源，不伪造 Run。文档结果携带仓库、checkout、路径和未提交状态（历史另带 commit）；设计画板与交接包携带各自版本号，不冒充代码 `CandidateRef`。“工具执行成功”和“已通过业务验收”使用不同状态（遵循 [INV-05](README.md#全局架构公理architectural-invariants)），终端流不伪造成已保存成果。
 
 浏览器工具首选 Chromium；Lightpanda 用于适合的机器读取任务而不承担视觉验收；CUA 作为桌面与视觉操作补充，每次操作显式绑定会话与目标。浏览器观测参考调研见[采纳索引](08-references.md#浏览器与设计编辑器选型调研备注)。
 
@@ -125,7 +136,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 | --- | --- |
 | 可见浏览器验证 | Playwright 驱动 Chromium 的操作路径、录屏与截图，关联实际会话、页面和 Run |
 | API 契约检查 | 请求场景、契约版本、实际响应、断言结果与日志引用；凭据及私有响应脱敏 |
-| 视觉对比 | 同屏呈现基准预览快照与修改后的实际渲染截图；有外部设计时也可对照设计快照。标明快照/设计 Revision、代码候选、视口和页面状态 |
+| 视觉对比 | 同屏呈现基准快照与修改后的实际渲染截图；有交接包时以 `previews/*.png` 为设计基准，最后 10% 偏差的 `review-diff.md` 可作附件。标明交接包版本、代码候选、视口、主题和页面状态 |
 
 视图分别显示[执行状态、检查结论、当前适用性与人的验收](02-runtime-and-providers.md#检查复用现有工具执行)；每份材料可回到原检查记录、产物和范围。视觉差异辅助人判断，不凭相似度自动验收；缺少浏览器证据时，不用 API 结果补成 UI 通过。评论使用[既有锚点契约](04-collaboration.md#评论如何锚定)。Dev 门禁由[运行专题](02-runtime-and-providers.md#dev-完成以必要检查证据为门禁)维护，聚合视图不另设完成规则。
 
@@ -133,7 +144,7 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 
 浏览器自由探索与带断言的正式测试分别标识。截图展示页面状态，录屏展示交互，trace 帮助回看过程；状态图表达预期转换，均不能单独证明断言通过。按场景保存必要材料，不为所有任务强制录制全程；工具细节见[证据参考](08-references.md#规则方法与检查工具)。
 
-人类可在视图中记录验收通过、退回及原因，形成关联候选、验收条件、EvidenceRef、实际主体与时间的验收决定，作为交付签字记录。缺失证据不能被签字伪装为已验证；候选变化后须标明原结论的适用范围。此记录不自动关闭 Issue、合并或发布，也不是所有普通对话的必填表单。入口见[待我处理 · 待我验收](05-project-management.md#待我决策与待我验收)。
+人类可在视图中记录验收通过、退回及原因，形成关联候选、验收条件、EvidenceRef、实际主体与时间的验收决定，作为交付签字记录。缺失证据不能被签字伪装为已验证；候选变化后须标明原结论的适用范围。此记录不自动关闭 Issue、合并或发布，也不是所有普通对话的必填表单。入口见[待我处理 · 待我验收](05-project-management.md#待我决策与待我验收)，审批、决策与验收证据卡的视觉分层与快捷键契约遵循 [DESIGN.md §6.3](../../ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)。
 
 验收卡自动折叠附带本任务的[业务规则变更 Diff](07-knowledge-memory.md#业务规则变更-diff-随任务验收)，与代码 Diff、测试证据一起复核；摘要显示受影响文件及采集缺项。正文保存后立即可读并触发索引刷新；卡片确认不决定业务效力。回滚复用 Git；无法安全隔离改动时保留 Diff 供人工处理。
 
@@ -145,9 +156,9 @@ Thread 提供折叠的[本次采用记录](02-runtime-and-providers.md#本次任
 
 ### 1. 静态画像扫描：Host 本地，0 模型 Token
 
-导入新/老项目时，Host 在已授权范围内读取技术栈清单、构建/测试脚本定义、文档目录、`AGENTS.md` 与 Git 活跃度，并调用 Graphify 的[无模型代码路径](06-code-intelligence.md#先由-host-筛选再交给-agent)提取骨架。不执行扫描到的脚本，不调用模型；排除凭据、依赖、私有会话及无关参考源码。
+导入新/老项目时，Host 在已授权范围内读取技术栈清单、构建/测试脚本定义、文档目录、`AGENTS.md` 与 Git 活跃度，并调用 CodeGraph 的[无模型代码路径](06-code-intelligence.md#先由-host-筛选再交给-agent)提取骨架。不执行扫描到的脚本，不调用模型；排除凭据、依赖、私有会话及无关参考源码。
 
-生成可查看的《项目画像》：记录仓库、checkout、commit/未提交状态、技术栈、命令入口、文档与规则入口、活跃目录、代码关系及来源位置。Git 活跃度只反映变更分布，不代表代码质量或业务重要性。空仓、非 Git 项目、不支持的语言和缺少 Graphify 均明确记录缺项；不猜造技术栈或自动安装依赖。初扫产物留在 Host 派生缓存，不预先写入仓库配置；画像随来源变化失效，不替代项目正文。
+生成可查看的《项目画像》：记录仓库、checkout、commit/未提交状态、技术栈、命令入口、文档与规则入口、活跃目录、代码关系及来源位置。Git 活跃度只反映变更分布，不代表代码质量或业务重要性。空仓、非 Git 项目、不支持的语言和缺少 CodeGraph 均明确记录缺项；不猜造技术栈或自动安装依赖。初扫产物留在 Host 派生缓存，不预先写入仓库配置；画像随来源变化失效，不替代项目正文。
 
 ### 2. 经验匹配：Agent 输出快速启动方案
 
@@ -199,7 +210,7 @@ Workloom 首个配置试点沿用实际脚手架目录与已有脚本，不把[�
 
 ## 文档编辑与索引面板
 
-文档入口独立于研发流程，可从项目、普通对话与代码引用直接打开。复用全局 224px 上下文面板，不另建侧栏：左侧为目录、搜索与主题筛选，中间为 Markdown 预览 / 源码 / 变更 Diff，右侧为出链、反链和关联任务；顶部显示来源工作区、未提交状态和 Git 历史入口。首版由 Agent 直接写 Markdown，人类通过 react-markdown 预览、轻量源码编辑器与变更 Diff 审查和随手微调；不提供 Tiptap 文档所见即所得视图或 Markdown 富文本往返。
+文档入口独立于研发流程，可从项目、普通对话与代码引用直接打开。复用全局 `228px` 上下文面板（见 [DESIGN.md §5.2](../../ui-design/DESIGN.md#52-领域知识库复用-228px-左侧上下文面板--严格三级-ddd-树)），不另建侧栏：左侧为目录、搜索与主题筛选，中间为 Markdown 预览 / 源码 / 变更 Diff，右侧为出链、反链和关联任务；顶部显示来源工作区、未提交状态和 Git 历史入口。首版由 Agent 直接写 Markdown，人类通过 react-markdown 预览、轻量源码编辑器与变更 Diff 审查和随手微调；不提供 Tiptap 文档所见即所得视图或 Markdown 富文本往返。
 
 源码/Diff 编辑器按[技术栈](01-technology-stack.md#前端技术栈)选择 CodeMirror 6 或 Monaco，仅承担语法高亮、差异审查和局部文本编辑，不接 LSP、IntelliSense、调试器或插件市场，不做第二个 IDE。预览默认不执行原始 HTML/脚本，链接与附件按来源权限访问；视图切换不重写正文，保存只提交实际文本修改并校验文件基线。
 
@@ -207,57 +218,67 @@ Workloom 首个配置试点沿用实际脚手架目录与已有脚本，不把[�
 
 ## 设计编辑器边界
 
-### DesignLinter 复用检查契约
+目标架构，尚未实现。决定依据 [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)：UI 设计与工程开发按 Unix 单一职责拆为「纯设计画布 → `design-handoff` 交接包 → 开发侧按栈中间件」三段。画布本体的模块、交互、交接包契约与安全护栏由 [10 UI 设计画布](10-ui-design-canvas.md)维护；本节只说明 Workloom 工作台如何回嵌画布、如何把交接包接到研发与验收。
 
-选用 DesignLinter 的设计流程将其声明为项目检查，绑定目标源码、设计规则、检查配置、入口与 resultContract，不另建执行器或证据状态机。报告包含实际选中文件、启用规则与诊断；零违规但未覆盖目标文件不能放行。项目技术栈和已有检查决定工具选择，推荐不等于自动安装；缺少必要工具时显示不可用，不伪造通过。
+### 三段职责在 Workloom 中的落点
 
-预览保留上一通过版本时，界面分别显示工作区 CandidateRef 与预览 CandidateRef。截图和批注归属于实际展示候选，不归给尚未通过的改动；重载后核对运行实例再采集新证据。静态检查通过只放行该设计动作，不替代 Dev 的其他必要检查或业务验收，也不成为普通对话的全局门禁。
+| 段 | Workloom 落点 | 现行或目标依据 |
+| --- | --- | --- |
+| 工具 1：纯 UI 设计画布 | UI/UX 工作台的 `[对话 \| 画布]` 布局，经 `WorkloomThreadStudioAdapter` 回嵌 `design-studio`；独立运行时用 `LocalHttpStudioAdapter` | [10 单缝回嵌](10-ui-design-canvas.md#单缝回嵌studiohostadapter)（目标） |
+| 管道：交接包 | `design-handoff/<feature>/`：`spec.md`、`tokens.json`、`screens/*.html`、`screens/*.layers.json`（`html-to-layers` 确定性蒸馏）、`previews/*.png`、可选 `review-diff.md` | [10 交接包契约](10-ui-design-canvas.md#管道design-handoff-交接包契约)（目标） |
+| 工具 2：开发侧 | 普通对话或研发工作台的 Dev：`tokens.json` 转入 `ui-design/DESIGN.md`，按 Storybook 组件清单落地同构 Story，按 4A 验收 | [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md)、[ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)（已合入，现行基线） |
 
-### 项目契约：软约束与硬门禁
+### 回嵌：画布选区进入同一 Thread
 
-目标项目 Git 仓库是唯一事实来源。UI/UX 与前端 Dev 线程启动时自动载入目标项目的 `DESIGN.md`：色彩 Token、排版、间距栅格和视觉禁区随任务进入上下文。可插拔的 `DesignLinter` 执行静态门禁：Tailwind v4 项目默认推荐安装并启用 `@shadcn/lint`（React/Vue/Svelte；ESLint/Oxlint），检查硬编码色值，以及从组件外覆盖基础组件内部 spacing、radius 等样式的行为。传统 SCSS / CSS Modules 项目改用 Stylelint 的 Token 校验规则。
+- 画布前端只依赖 `StudioHostAdapter`。回嵌后，批注回合走 Host 现有输入队列、Provider 与审计，不另建执行通道；Agent 写入范围仍只限设计工作区内的 HTML / CSS 与 `spec.md`。
+- 审阅态的单点拾取与框选以 `#1..#N` 编号，作为 Tiptap `@Node` 选区胶囊附加到下方 Composer 草稿：携带画板 ID 与版本、编号、`data-slot` / `data-role` / DOM 路径或归一化区域，以及可选局部截图引用。胶囊不含源码文件、行号或组件路径，画布也不从 DOM 猜测这些信息。
+- 点选与框选不自动发送，不启动 Run，保留已有草稿；同一画板的多条批注合并为一个回合。切换 Thread、重载画板后旧绑定失效，旧选区不得注入新对话。
+- 消息桥只传选区数据，校验绑定窗口、`sessionNonce`、Zod Schema 与大小，不以 `origin === "null"` 放行；细则见 [10 安全与隔离护栏](10-ui-design-canvas.md#安全与隔离护栏)。
 
-### 本地资产与沙盒：两种设计模式，三种预览来源
+### 交接：从签字交接包到研发
 
-- **原型 · 0→1 探索**：在隔离目录（如 `.workloom/designs/`）用纯 HTML + Tailwind 制作可丢弃的多屏草案；注入项目 `tokens.css` 和设计规范，不写业务主分支。
-- **组件 · 1→N 工程设计**：通过目标项目的 Storybook `componentsManifest` / Storybook MCP 读取组件清单、Props 签名与 CVA Variants。存量项目复用真实组件；新项目由 Agent 按需求和技术栈生成组件及 `.stories`，确认后再拼页面。在项目 Vite 环境中直接 import 组件编写页面级 Mock Story；该源码进入项目静态检查范围，避免设计稿向研发代码的二次翻译。
-- **实页 · Live App**：连接目标项目本地 Dev Server，在真实路由与业务状态下微调。实页是第三个评审来源，不是另一套设计稿。
+签字导出交接包后，用户可在原 Thread 切回对话直接实现，或携交接包引用绑定目标 Worktree 开新 Thread。交接包是单次冻结的设计输入；开发落地后以生产源码与同构 Story 为准，改版产出新版本，不回写旧包。
 
-### 工作台评审：选组件、批注与交付
+开发侧沿用已合入的 ADR 0015 基线，不因画布解耦而改变：
 
-嵌入式浏览器使用注入式 DOM Inspector。顶栏切换「原型 | 画廊 | 实页」，画布可选择默认、超额拦截或提交中等业务状态，并显示 DESIGN.md 和 Lint 状态。左侧 Storybook 抽屉把选中的 `@Component` 加入统一 Composer；多点批注以 #1、#2 编号，可随一次请求批量发送。右侧属性条仅展示 DESIGN.md / CVA 允许的 variant、size、radius 等枚举，可调整文案、合法枚举及布尔态，选择「写入节点属性」才保存，不提供自由色盘或任意 px 输入框。
+- 令牌：`tokens.json` 经确定性转换写入 `ui-design/DESIGN.md` 的 `yaml design-tokens` 块，`pnpm tokens:sync` 生成 `tokens.css`，`pnpm tokens:check` 校验。
+- 组件与页面：按 Storybook `componentsManifest` 与 `components/ui` 原语落地，产出离线同构 Story；文案走双语 `t(...)`。
+- 验收：desktop 静态护栏（C14 可访问性、C15–C19 令牌与 Story）、`storybook:build`、`pnpm ui:inspect` 离屏观测与实页验收（[ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) 的 4A）。
 
-生成 HTML 使用独立隔离来源的 `sandbox iframe`，限制 sandbox 权限与 CSP，不携带 Host 凭据。项目本地开发服务器使用已授权、绑定 checkout/端口的受控浏览器视图；需要启动服务时另按工具执行授权，不因打开预览隐式执行仓库脚本。预览导航和网络范围受限，不共享 Host 管理会话。
+### DesignLinter 回到开发侧项目检查
 
-Inspector 的点选模式拦截本次点击，不触发页面按钮、表单或导航；退出点选后恢复正常交互。选区通过受控消息桥附加到当前 Thread 下方输入框，保留已有草稿，用户补充批注后发送，不因点选自动启动 Run。附件包含：
+选用 DesignLinter 的项目将其声明为项目检查，绑定目标源码、设计规则、检查配置、入口与 `resultContract`，不另建执行器或证据状态机。它在 Dev 阶段随其他必要检查运行，**不在画布内充当门禁，也不再作为「转入研发」的开关**。Workloom 自身的 DesignLinter 即上述 desktop 静态护栏与 `tokens:check`；外部 Tailwind v4 项目可推荐 `@shadcn/lint`，传统 SCSS / CSS Modules 项目可推荐 Stylelint 的 Token 规则。推荐不等于自动安装；缺少必要工具时显示不可用，不伪造通过。报告包含实际选中文件、启用规则与诊断；零违规但未覆盖目标文件不能放行。
 
-- `artifactId` 或受控 `previewUrl`、预览会话、frame、`revisionId`/commit 与未提交快照引用。
-- DOM selector/路径、开发态 Source Map 可解析的 @Component、源码文件与行号，以及命中的 Token / Lint 状态、有限的 DOM 邻域与计算样式；没有 source map 或组件元数据时标明未知，不从 DOM 猜造组件路径。
-- 同一次选区的局部截图引用、视口、页面交互状态与采集时间；敏感表单值和截图按项目权限排除或脱敏，不默认发送整页 DOM。
+画布展示的是画板版本，不是代码候选。画板批注、PNG 对比与 `review-diff.md` 只关联画板与交接包版本，不冒充 [CandidateRef](02-runtime-and-providers.md#候选检查与证据契约)；代码候选的检查与证据由开发侧产生，静态检查通过也不替代 Dev 的其他必要检查或业务验收。
 
-消息桥校验来源、发送窗口、会话/资源绑定、消息 Schema 与大小；opaque origin 的 iframe 不能只凭 `origin = null` 放行，须校验已绑定窗口和专用通道。消息只提供选区上下文，不承载任意 Host 命令，也不作为工具授权。导航、重载或切换 Thread 后旧绑定失效；跨域 frame、封闭 Shadow DOM 或禁止注入的页面不可点选时，明确提示并允许截图区域批注，不放宽隔离策略。页面内容按不可信工具数据处理。
+### 已移除的旧契约
 
-Agent 修改 UI 源码后自动运行 DesignLinter；诊断及修复建议回灌 Agent，修正后重检。当前候选能渲染就更新画布；Lint N 高亮违规节点，点选展示诊断。无法渲染才保留最近可展示的预览，分别标明两个 CandidateRef。未运行、失败、过期或有违规均禁用「转入研发」。只有当前候选有效 Lint 0 才允许原 Thread 切回对话直接实现，或携定稿引用绑定目标 Worktree 开新 Thread；Evidence Card 记录候选与 `Design Lint: 0 violations`。重新加载对应候选并保存预览快照及 `EvidenceRef`；验收绑定真实候选、页面状态与证据。动态 URL 不是不可变快照，未提交页面不得冒充 HEAD。评论锚点与失效处理见[协作专题](04-collaboration.md#评论如何锚定)，交互参考见 [Orca Design Mode](08-references.md#浏览器与设计编辑器选型调研备注)。
+以下 ADR 0005 时期的设计编辑器条款由 ADR 0022 取代，不再是目标：
 
-Host 写入静态属性时复核写权限、租约代次与文件基线；成功后生成新 Revision，在原 Thread 记录 `AST · Updated <Component> props`，重跑 DesignLinter，不启动模型回合。定位歧义或文件冲突则拒写并保留输入。批注按待处理、已解决分组；发送不等于解决，实际修复后才归档并关联新 Revision。
+- 「原型 \| 画廊 \| 实页」三源实时切换，以及画布直连目标项目 Dev Server、Storybook 的实时预览；
+- 注入式生产 DOM Inspector、开发态 Source Map 组件定位与 `code-inspector-plugin` / `bippy` 类探针；
+- 右侧 CVA 属性条的 AST 静态属性直写、`AST · Updated <Component> props` 记录及其写租约；
+- 画布内 DesignLinter 自动重检、Lint 违规高亮与「Lint 0 才能转入研发」门禁。
 
-**边界**：不引入 Figma / OpenPencil 式 .fig/.pen 节点树，不自研拖拽布局引擎。现代 Tailwind 项目不用独立 HTML + SCSS 设计稿；SCSS 仅用于传统存量项目兼容。
+[DESIGN.md §5.3](../../ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench) 的画布布局规范已对齐 ADR 0022（`design-studio` 经 `WorkloomThreadStudioAdapter` 回嵌、HTML/CSS 沙盒与 PNG 对比画板、`画布态 / 审阅态 / 交互态` 三态交互及 `design-handoff/<feature>/` + `html-to-layers` 交接），视觉与控件细节以该节为唯一真值。
 
-- 首版同一文档只允许单写者，并行探索使用独立草稿；不静默合并两份可写真相。
-- 保存失败时保留草稿，未保存成果不成为已确认 Revision；目标丢失时要求重新绑定，不跟随最后活动标签。
+**边界**：不引入 Figma / OpenPencil 式 `.fig` / `.pen` 节点树，不自研拖拽布局引擎；画布不修改生产代码。
+
+- 同一画板同一时刻只有一个批注回合；并行探索使用独立画板，不静默合并两份可写真相。
+- 保存或回合失败时保留草稿与批注，未签字画板不成为交接包；目标画板丢失时要求重新绑定，不跟随最后活动标签。
 - 页面关闭后的继续执行能力须另行验证后才开放。
 
 ## 实施验收场景
 
-1. 从自由对话绑定退款项目与 wt-1，在画布修正违规属性；核对 Lint 1 阻止交接，新 Revision 的 Lint 0 支持原 Thread 实现或携定稿新建 Thread。
-2. 在 HTML 与真实前端预览中点选 DOM 元素，核对路径、样式、可用组件标识与局部截图准确进入下方对话；保留草稿且不自动发送。发送批注后驱动源码修改，保存新快照与验收 EvidenceRef。
+1. 从自由对话绑定退款项目，在画布对两处区域批注并合并为单回合改稿；签字导出交接包后，原 Thread 可切回对话实现，或携交接包引用绑定 wt-1 新建 Thread。画布内不出现 Lint 门禁或源码写回，`tokens:check` 与静态护栏在 Dev 中运行。
+2. 在 HTML 画板中单击与框选，核对 `data-slot` / `data-role` / DOM 路径或归一化区域及局部截图准确进入下方对话；保留草稿且不自动发送。发送后 Agent 只修改设计工作区，生成新画板版本，不触碰业务源码。
 3. 切换布局保留 Thread；切换对话后恢复各自预览和草稿，旧会话选区不得注入新对话。
 4. 拒绝一次工具授权并核对执行器结果。
 5. 中断连接并核对终端和浏览器资源归属。
-6. 打开恶意生成 HTML，验证 CSP、凭据隔离、伪造消息及导航后旧消息被拒绝；点选不触发业务动作，受限 frame 明确降级为截图批注。
-7. 聚合浏览器录屏/截图、API 检查及基准快照（或外部设计）与实际渲染对比，核对候选、来源和验收条件；缺失材料不得显示通过。
+6. 打开恶意生成 HTML，验证 CSP、凭据隔离、非绑定窗口或错误 `sessionNonce` 的伪造消息及重载后旧消息被拒绝，`origin === "null"` 不构成放行条件；审阅态点选不触发页面动作，PNG 画板只提供框选。
+7. 聚合浏览器录屏/截图、API 检查及基准快照（或交接包 `previews/*.png`）与实际渲染对比，核对候选、来源和验收条件；缺失材料不得显示通过。
 8. 对新/老项目运行 Bootstrap，核对画像来源及无模型扫描记录；确认前不执行拟议写入，确认后仅落地所选配置、索引与可用能力，重复运行不迁移或覆盖原目录与规则。
-9. 切换三源并批量发送编号批注；制造一次 Token 违规，核对当前违规节点可见、诊断回灌且不能交付。修复后仅对同一候选开放交付，证据卡显示静态检查结果，不代替人类验收。
+9. 开发侧落地后用 `pnpm ui:inspect` 截图贴入 PNG 对比画板，框选偏差生成 `review-diff.md` 交回 Dev；制造一次 Token 违规，核对开发侧静态护栏阻断并回灌诊断。验收视图分别呈现静态检查与 4A 结果，不代替人类验收。
 10. 在活动 Host 执行接入方案，确认插件标为待重启且原 Run 不被中断；依赖缺失或部分初始化失败时可定位恢复点。
 11. 按批注修改页面并记录人类验收结论，核对主体、候选与证据；候选变化后旧结论不冒充新结果。
 
@@ -266,6 +287,6 @@ Host 写入静态属性时复核写权限、租约代次与文件基线；成功
 
 14. 仅发现脚本但未配置、缺少环境或未运行时，Bootstrap 不显示已通过；普通对话可完成不依赖该缺项的工作。
 15. 在验收视图检查条件—定义—候选—证据的关联，确认自由探索 trace 不冒充断言报告；检查配置变更进入同次 Diff 审查。
-16. 设计预览保留旧版本时修改工作区，确认两份候选明确区分；空文件范围或失效检查结果不能开放交付。
+16. 画布显示的画板版本与开发侧 CandidateRef 分开标注，画板批注与 PNG 对比不冒充代码候选证据；空文件范围或失效检查结果不能支持 Dev 完成。
 
 视觉原件不证明真实插件、键盘或窄屏交互已经工作。

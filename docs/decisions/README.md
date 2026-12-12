@@ -8,19 +8,31 @@
 
 | 领域 | 生效条款 |
 | --- | --- |
-| 存储 | Host 主库已落地，知识索引按目标架构独立分库（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）；输入信箱 `thread_inputs` 与单车道 `runs` 解耦，因果锚点统一写入 `thread_events`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）；纠偏标记、高影响规则哈希验证凭据与 `attempt` 消费账本归口主库（[ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)）。 |
+| 存储 | Host 主库已落地，知识索引按目标架构独立分库（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）；输入信箱 `thread_inputs` 与单车道 `runs` 解耦，因果锚点统一写入 `thread_events`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | 协议 | 跨进程请求和响应以 contracts 的 oRPC/Zod 契约为准（[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)），创建线程使用原子 `threads.launch`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)），幂等回执锚定 `input_id`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
-| 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)），以单一线程单调 `seq` 账本承接 7 类因果事件与队列流控（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)），通过 Host 内置本地 MCP Server 收口知识渐进读取、实时撤权与诚实留痕（[ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)），并在研发工作台可选启用 SQLite 单一真源、同功能串行自动接棒、不可逆终态裁决与 `ask`/`approve`/`gate` 三域聚焦卡编排控制面（[ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md)）。 |
+| 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)），以单一线程单调 `seq` 账本承接 7 类因果事件与队列流控（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | 恢复与进程 | Provider 原生历史提供对话内容（[ADR 0007](0007-knowledge-and-native-session-ownership.md)），Host 在启动屏障内清理旧进程并结算中断执行，不设人工解锁（[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)）；可选重启自动续跑与人工一键续跑统一归口 `thread_inputs` 续跑原语并保留 5 分钟 3 次熔断（[ADR 0017](0017-optional-restart-continuation.md)、[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
-| UI 与验证 | desktop 按 4A 检验真实页面（[ADR 0012](0012-desktop-verification-without-test-suite.md)），使用同构 Story 和设计令牌（[ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)），在构建时校验双语词典（[ADR 0016](0016-desktop-bilingual-i18n-architecture.md)）。 |
-| 治理 | 开发流程可选，阶段动作留在同一 Thread（[ADR 0002](0002-optional-flow-and-document-source.md)、[ADR 0006](0006-thread-stage-actions.md)）；知识保存后可读，未决业务取舍由人决定（[ADR 0007](0007-knowledge-and-native-session-ownership.md)），高影响规则验证绑定内容 SHA-256、改写即失效，新推导规范仅产 Diff 提案不静默升格（[ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)）。 |
+| UI 与验证 | desktop 按 4A 检验真实页面（[ADR 0012](0012-desktop-verification-without-test-suite.md)），使用同构 Story 和设计令牌（[ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)，已合入，开发与验收侧现行基线），在构建时校验双语词典（[ADR 0016](0016-desktop-bilingual-i18n-architecture.md)）。UI 设计画布按目标架构与工程开发解耦，见下方 ADR 0022。 |
+| 治理 | 开发流程可选，阶段动作留在同一 Thread（[ADR 0002](0002-optional-flow-and-document-source.md)、[ADR 0006](0006-thread-stage-actions.md)）；知识保存后可读，未决业务取舍由人决定（[ADR 0007](0007-knowledge-and-native-session-ownership.md)）。 |
+
+**目标架构（未上线）**：
+
+- [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)：纠偏标记、内容哈希验证凭据与 `attempt` 消费账本归主库；Host 本地 MCP 负责知识读取、撤权与留痕，推导规范只生成 Diff 提案。
+- [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 与 [ADR 0023](0023-minimal-readonly-delegation.md)：Host 提供协作原语，不决定工作流程。先交付独立运行，再支持只读委派；结果回传不依赖成员信箱。
+
+- [ADR 0021](0021-arch-driven-local-pm.md)：Arch-PM 以本地 Markdown 为项目真源，以 JSONL 提供检查和视图；GitHub 是可选单向镜像。
+
+- [ADR 0022](0022-unix-ui-design-canvas-and-handoff-boundary.md)：UI 设计与工程开发按 Unix 单一职责解耦——纯设计画布 `design-studio`（只识别 HTML + CSS 沙盒与 PNG 对比两种原语）→ `design-handoff/<feature>/` 交接包 → 开发侧按栈插拔的 Token 转换与 Skill；取代 ADR 0005 的三源画布、生产 Inspector 与 AST 直写，保留 ADR 0015 / ADR 0012 作为开发与验收侧基线。
 
 ## 当前记录
-- [ADR 0020：研发工作台可选步骤编排器、SQLite 单一真源与三域交互授权边界](0020-workbench-step-orchestrator-and-interaction-boundaries.md)：增补 ADR 0008 / ADR 0010 / ADR 0018 并对齐 ADR 0009 / 0012 / 0015，确立研发工作台显式启用的步骤编排控制面、SQLite 单一编排真源（取消 `plan.md` 每步回写）、同功能纯串行自动接棒与父取消绝对优先不可逆终态裁决、`ask`/`approve`/`gate` 三域正交聚焦卡授权边界（含 `worktree_fingerprint` 校验），以及三道执行期看门狗与角色工具白名单裁剪。
+- [ADR 0023：独立执行与只读委派分期，结果回传不依赖成员信箱](0023-minimal-readonly-delegation.md)：修订 ADR 0020，定义首次开放 `@Agent` 的交付边界及协作收益复盘条件。
+- [ADR 0022：UI 设计画布与工程开发按 Unix 单一职责解耦，以设计交接包为唯一管道](0022-unix-ui-design-canvas-and-handoff-boundary.md)：部分取代（supersedes）并修订（amends）ADR 0005 的设计编辑器形态，保留并对齐 ADR 0015 / ADR 0012；确立三段式解耦、HTML 沙盒与 PNG 对比两种中立原语、`design-handoff` 交接包契约、按栈确定性 Token 转换、全量 MIT / Apache-2.0 画布栈与排除清单、沙盒消息桥护栏及 `StudioHostAdapter` 单缝回嵌（目标架构，尚未实现）。
+- [ADR 0021：架构文档驱动的本地项目管理](0021-arch-driven-local-pm.md)：细化 ADR 0002 的 D6，确定四层规划、滚动校准、战略快照与实时进度的分工。
+- [ADR 0020：Unix 机制/策略分离的多 Agent 协作微内核](0020-workbench-step-orchestrator-and-interaction-boundaries.md)：增补 ADR 0004 / 0008 / 0010 / 0018，确定单账本、进程原语、信箱与写租约、权限隔离及确定性信号；分期见 [ADR 0023](0023-minimal-readonly-delegation.md)。
 - [ADR 0019：知识纠偏标记、内容哈希验证凭据与 Host 本地 MCP 知识边界](0019-knowledge-flags-hash-verifications-and-host-mcp.md)：增补 ADR 0007 / ADR 0008 / ADR 0010，确立双入口 `KnowledgeFlag`（标记与提炼分离）、高影响规则主库 `rule_verifications` 内容哈希凭据（改写即失效、不回写正文、低命中不自动归档）、Host 内置本地 MCP Server 最小知识工具集、单次原生会话内冻结稳定指令与 `attempt` 三态诚实留痕，以及后台策展默认原 checkout 只读 Diff 与按变更性质划线边界。
 - [ADR 0018：输入信箱解耦、统一续跑原语与单一因果时间线账本](0018-inbox-continuation-and-causal-timeline-kernel.md)：修订 ADR 0011 / ADR 0013 / ADR 0017，确立 M1.4 Baseline Schema 重建、`thread_inputs` 与单车道 `runs` 解耦（退役 `outbox_dispatches`）、线程级 `queue_state` 流控、输入驱动统一续跑原语（`restart_auto` / `manual_resume`）及 7 类低频因果事件单一单调 `seq` 账本。
-- [ADR 0017：可选的 Host 重启后自动续跑与连环崩溃熔断](0017-optional-restart-continuation.md)：响应 ADR 0013 重议条件，确立默认关闭的 `continueThreadsAfterRestart` 全局开关、`runs.restart_continuation_of_run_id` 续跑链留痕、仅对已绑定 `running` Run 的统一启动恢复守卫、5 分钟 3 次连环崩溃熔断与桌面端系统提示条呈现。
-- [ADR 0016：桌面工作台静态双语 i18n 架构与构建期词典校验](0016-desktop-bilingual-i18n-architecture.md)：确立 `apps/desktop` 简中/英语静态包内词典、偏好与生效语言分离热切、`Intl.Locale` 精确脚本协商、渲染层错误码映射与 `vite buildStart` 词典校验门禁。
+- [ADR 0017：可选的 Host 重启后自动续跑与连环崩溃熔断](0017-optional-restart-continuation.md)：响应 ADR 0013 重议条件，确立默认关闭的 `continueThreadsAfterRestart` 全局开关、由 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md) 统一归入 `thread_inputs` 的续跑来源、仅对已绑定 `running` Run 的统一启动恢复守卫、5 分钟 3 次连环崩溃熔断与桌面端系统提示条呈现。
+- [ADR 0016：桌面工作台静态双语 i18n 架构与构建期词典校验](0016-desktop-bilingual-i18n-architecture.md)：确立 `apps/desktop` 简中/英语静态包内词典、Host 持久化偏好、本地缓存启动与 i18next 生效语言分离、`Intl.Locale` 精确脚本协商、渲染层错误码映射与 `vite buildStart` 词典校验门禁。
 - [ADR 0015：可执行设计契约、离线同构 Storybook 与极简离屏视觉闭环](0015-ui-engineering-contract-and-isomorphic-storybook.md)：修订细化 ADR 0005，确立单一 `ui-design/DESIGN.md` 令牌编译管线与 C15–C18 静态护栏、退役单体 `workloom.html` 迁入离线同构 Storybook，并以 `ui:inspect` 承接无断言离屏观测。
 - [ADR 0014：线程延迟持久化、草稿复用、收尾时间戳与通用对话目录隔离](0014-lazy-thread-launch-draft-reuse-and-settle.md)：修订 ADR 0008 / 0009，以正交可空时间戳 `settled_at` 替代 `threads.status`，移除空线程建单改为原子 `threads.launch` 与本地草稿原位晋升，并将通用对话隔离至独立非 Git `<stateDir>/scratch`。
 - [ADR 0013：对标 T3 重启恢复、进程清场并废除 needsReconciliation 与人工解除](0013-t3-restart-recovery-and-process-cleanup.md)：修订 ADR 0009 / 0010 / 0011，确立 Provider 进程登记与启动屏障清场、优雅停机结算与运行期断连主动杀进程收口，全链路废除 `needsReconciliation` 硬锁与人工解除接口/UI。
@@ -31,11 +43,11 @@
 - [ADR 0008：Host 采用物理双 SQLite 库与 Effect Layer 组合根边界](0008-host-dual-sqlite-and-layer-boundaries.md)：细化 ADR 0007 的 SQLite 存储边界，明确 `host-state.db` / `knowledge-index.db` 物理双库、Layer 装配、无跨模块 UOW 与 `thread_events` 同步分界。
 - [ADR 0007：分离知识可见性与业务效力，采用原生会话历史](0007-knowledge-and-native-session-ownership.md)：修订 ADR 0003 的无审批边界，细化 ADR 0002 的 D3 恢复来源。
 - [ADR 0006：在同一 Thread 内选择阶段动作](0006-thread-stage-actions.md)：修订 ADR 0002 的 D2；可选流程和执行授权保持不变。
-- [ADR 0005：Design 工作台采用代码即画布、Storybook 与 DesignLinter](0005-code-as-canvas.md)：以项目契约贯通探索、工程设计与交付。
+- [ADR 0005：Design 工作台采用代码即画布、Storybook 与 DesignLinter](0005-code-as-canvas.md)：以项目契约贯通探索、工程设计与交付；工程落地形态经 [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md) 修订，设计编辑器形态由 [ADR 0022](0022-unix-ui-design-canvas-and-handoff-boundary.md) 部分取代。
 - [ADR 0004：可选插件在 Host 启动时装配](0004-optional-plugin-composition.md)：细化工作台选择与运行边界，限定 GitHub 来源的适用范围。
 
 - [ADR 0003：面向 Agent 的项目知识库，不引入审批流程](0003-agent-knowledge-without-approval.md)：修订 ADR 0002 的 D7。
-- [ADR 0002：可选研发流程与项目文档维护源](0002-optional-flow-and-document-source.md)：运行边界；D7 以 ADR 0003 为准。
+- [ADR 0002：可选研发流程与项目文档维护源](0002-optional-flow-and-document-source.md)：运行边界；D7 先由 [ADR 0003](0003-agent-knowledge-without-approval.md) 修订，再由 [ADR 0007](0007-knowledge-and-native-session-ownership.md) 区分知识可见性与业务效力；后续验证与留痕见 [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)（目标架构，未上线）。
 - [ADR 0001：原生研发工作台的系统边界](0001-native-workbench-boundaries.md)：D1、D4、D5 继续有效；其余条款见 ADR 0002。
 
 ## 维护边界

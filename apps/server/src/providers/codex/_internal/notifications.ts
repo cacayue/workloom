@@ -5,7 +5,7 @@ import { type CodexServerNotification, isUnknownServerNotification } from "../pr
 import type { RuntimeRequests } from "./runtime-requests.ts";
 import { nowIso, type SessionEvents } from "./session-events.ts";
 import { mapCodexTurnTerminalOutcome, mapItemToToolCall, mapTurnErrorToErrorInfo, reasoningText } from "./transcript.ts";
-import type { TurnRegistry } from "./turn-registry.ts";
+import type { TurnRegistry } from "@workloom/provider-core";
 
 type Known = Exclude<CodexServerNotification, { unknown: true }>;
 type Params<M extends Known["method"]> = Extract<Known, { method: M }>["params"];
@@ -89,7 +89,7 @@ function finishTurn(options: Options, texts: Map<string, TurnText>, event: Extra
   return Effect.gen(function* () {
     const ref = yield* options.turnRegistry.finish(threadId, turnId);
     if (!ref) return;
-    texts.delete(ref.providerTurnId);
+    texts.delete(JSON.stringify([ref.providerThreadId, ref.providerTurnId]));
     yield* options.events.publish({ ...ref, type: "turn.terminal", ...terminal, at: nowIso(), providerSessionId: options.providerSessionId,
       ...(event.method === "turn/completed" && { startedAt: turnTime(event.params.turn.startedAt), endedAt: turnTime(event.params.turn.completedAt) }) });
   });
@@ -107,8 +107,9 @@ function handleItem(options: Options, texts: Map<string, TurnText>, event: Known
       return Effect.gen(function* () {
         const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turnId);
         if (!ref) return;
-        const text = texts.get(ref.providerTurnId) ?? { messages: new Map(), reasoning: new Map() };
-        texts.set(ref.providerTurnId, text);
+        const key = JSON.stringify([ref.providerThreadId, ref.providerTurnId]);
+        const text = texts.get(key) ?? { messages: new Map(), reasoning: new Map() };
+        texts.set(key, text);
         yield* publishItem(options, ref, text, event);
       });
     default: return Effect.void;

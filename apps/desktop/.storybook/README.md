@@ -5,7 +5,7 @@
 在目标机器的该目录运行 `python3 -m http.server 6007 --bind 127.0.0.1`。
 静态评审只需要 Python 3，无需安装项目依赖或启动 Workloom Host。
 
-工具栏可以切换 Orca Dark、T3 Light 和四种视口。打开 Accessibility 面板查看当前 Story 的检查结果。
+工具栏可以切换 Loom Obsidian、Loom Vellum 和四种视口。打开 Accessibility 面板查看当前 Story 的检查结果。
 自动化可直接访问 `/iframe.html?id=ui-button--default&args=disabled:true&globals=theme:light`。
 Story ID 见 `/index.json`，组件属性与 Story 的对应关系见 `/manifests/components.json`。
 

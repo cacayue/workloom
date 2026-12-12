@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -9,7 +9,7 @@ import * as Spawner from "effect/process/ChildProcessSpawner";
 import { createAgentScope } from "./agent-scope.ts";
 
 type Identity = { pid: number; startTime: string | null };
-type RecordFile = { owner: Identity; children: (Identity & { pgid: number | null })[] };
+type RecordFile = { owner: Identity; children: (Identity & { pgid: number | null; cwd?: string })[] };
 
 function identify(pid: number): Identity {
   let startTime: string | null = null;
@@ -51,31 +51,46 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
   const scope = createAgentScope(realpathSync(stateDir));
   const stale = new Map<string, RecordFile>();
   let hasOtherLiveOwner = false;
-  for (const file of readdirSync(dir)) {
+  const files = readdirSync(dir);
+  for (const file of files) {
     const other = join(dir, file);
     if (!file.endsWith(".json") || other === path) continue;
     try {
       const record: RecordFile = JSON.parse(readFileSync(other, "utf8"));
+      if (!record?.owner || !Number.isSafeInteger(record.owner.pid) || record.owner.pid <= 1)
+        throw new SyntaxError("Provider 进程记录缺少有效的 Host PID");
       if (state(record.owner) !== "gone") hasOtherLiveOwner = true;
       else stale.set(other, record);
-    } catch (error) { hasOtherLiveOwner = true; console.warn(other, error); }
+    } catch (error) {
+      console.warn(other, error);
+      if (error instanceof SyntaxError) renameSync(other, other + ".corrupt");
+      else hasOtherLiveOwner = true;
+    }
   }
   if (hasOtherLiveOwner) {
     unlinkSync(path);
     throw new Error("无法独占 Host 状态目录，未清理进程或恢复运行记录: " + stateDir);
   }
+  for (const file of files) if (file.endsWith(".ready") || file.endsWith(".tmp")) rmSync(join(dir, file), { force: true });
+  const blockedWorkspaces = new Set<string | undefined>();
   scope.stop();
   for (const [file, record] of stale) {
     try {
       for (const child of record.children) {
-        if (state(child) === "live") process.kill(child.pgid === child.pid && process.platform !== "win32" ? -child.pid : child.pid, "SIGKILL");
+        try {
+          if (state(child) === "live") process.kill(child.pgid === child.pid && process.platform !== "win32" ? -child.pid : child.pid, "SIGKILL");
+        } catch (error) { console.warn("未能终止登记的 Provider 进程", child.pid, error); }
       }
       if (record.children.length) await delay(100);
-      if (record.children.every(child => state(child) === "gone")) unlinkSync(file);
-      else console.warn("保留未确认退出的 Provider 记录:", file);
-    } catch (error) { console.warn(file, error); }
+      const remaining = record.children.filter(child => state(child) !== "gone");
+      if (!remaining.length) unlinkSync(file);
+      else {
+        for (const child of remaining) blockedWorkspaces.add(child.cwd);
+        console.warn("保留未确认退出的 Provider 记录:", file);
+      }
+    } catch (error) { blockedWorkspaces.add(undefined); console.warn(file, error); }
   }
-  return Spawner.make(command => Effect.gen(function* () {
+  const spawner = Spawner.make(command => Effect.gen(function* () {
     const wrapped = scope.wrap(command);
     const gate = process.platform !== "win32" && wrapped._tag === "StandardCommand"
       ? join(realpathSync(dir), randomUUID() + ".ready") : null;
@@ -86,9 +101,9 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     ], wrapped.options) : wrapped;
     let afterProcessRelease = Effect.void;
     // Registered before spawn so the spawner releases the child first (LIFO).
-    yield* Effect.addFinalizer(() => afterProcessRelease);
+    yield* Effect.addFinalizer(() => afterProcessRelease.pipe(Effect.ensuring(Effect.sync(() => { if (gate) rmSync(gate, { force: true }); }))));
     const handle = yield* base.spawn(launch);
-    const child = { ...identify(handle.pid), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
+    const child = { ...identify(handle.pid), ...(command._tag === "StandardCommand" && command.options.cwd && { cwd: command.options.cwd }), pgid: process.platform !== "win32" && command._tag === "StandardCommand" && command.options.detached !== false ? Number(handle.pid) : null };
     own.children.push(child);
     save();
     afterProcessRelease = handle.isRunning.pipe(Effect.flatMap(running => Effect.sync(() => {
@@ -100,4 +115,5 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     yield* handle.exitCode.pipe(Effect.ignore, Effect.andThen(afterProcessRelease), Effect.forkScoped);
     return handle;
   }));
+  return { spawner, blockedWorkspaces };
 }

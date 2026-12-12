@@ -1,5 +1,5 @@
-import type { SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
-import { create } from "zustand";
+import type { ThreadSummary, SessionNotice, ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 
 export interface View {
   snapshot: ThreadSnapshotWithHistory;
@@ -8,20 +8,27 @@ export interface View {
   settling?: { runId: string; attemptId: string };
   seeded?: boolean;
 }
-export const useThreadStore = create(() => ({ views: new Map<string, View>() }));
-let openView: string | undefined;
-export function holdThreadView(id: string) {
-  openView = id;
-  return () => { if (openView === id) openView = undefined; };
+export const threadViews = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, structuralSharing: false } } });
+const key = (id: string | undefined) => ["thread-view", id] as const;
+export function getView(id: string | undefined) {
+  return threadViews.getQueryData<View>(key(id));
+}
+export function useThreadView(id: string | undefined) {
+  return useQuery<View>({ queryKey: key(id), queryFn: skipToken }, threadViews).data;
 }
 export function putView(view: View) {
-  useThreadStore.setState(({ views }) => {
-    const next = new Map(views);
-    next.delete(view.snapshot.thread.id);
-    next.set(view.snapshot.thread.id, view);
-    if (next.size > 12) {
-      for (const id of next.keys()) if (id !== openView) { next.delete(id); break; }
-    }
-    return { views: next };
-  });
+  const id = view.snapshot.thread.id;
+  threadViews.setQueryData(key(id), view);
+  const entries = threadViews.getQueryCache().getAll();
+  if (entries.length > 12) {
+    const oldest = entries.filter(q => !q.getObserversCount() && q.queryKey[1] !== id)
+      .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)[0];
+    if (oldest) threadViews.removeQueries({ queryKey: oldest.queryKey, exact: true });
+  }
+}
+
+export function seedThreadView(thread: ThreadSummary) {
+  if (!getView(thread.id)) {
+    putView({ seeded: true, snapshot: { thread, throughSeq: 0, history: null, pendingRequests: [], attempts: [], runs: [], bindings: [] } });
+  }
 }

@@ -8,7 +8,7 @@ Workloom 希望减少使用编码 Agent 前的准备工作。
 任务按需进入专业工作台，装配对应技能、工具与成果视图。
 同一个任务可以跨工作台推进，并在中断后继续。
 
-> 本机运行时底座与统一对话工作台（`apps/server`、`apps/desktop`、`packages/contracts`、`packages/provider-core`）已进入分阶段迭代。各领域与体验里程碑交付状态见 [全局路线图](ROADMAP.md) 与 [当前进度](PROGRESS.md)。
+> 本机运行时底座与统一对话工作台（`apps/server`、`apps/desktop`、`packages/contracts`、`packages/provider-core`）已进入分阶段迭代。各领域与体验里程碑交付状态见 [全局路线图](ROADMAP.md)；当前进度用 `pnpm pm:status` 查看。
 
 ## 产品方向
 
@@ -36,8 +36,8 @@ Skill 定义专业方法，工作台提供对应界面。
 
 | 入口 | 内容 |
 | --- | --- |
-| [全局路线图](ROADMAP.md) | 六大架构领域 × 体验里程碑能力闭环与阶段边界 |
-| [当前进度](PROGRESS.md) | 当前活跃里程碑双轨进度、焦点事项与漂移检查 |
+| [全局路线图](ROADMAP.md) | 当前、候选和已交付的产品里程碑与范围边界 |
+| [本地工作项](docs/work/) | 运行 `pnpm pm:status` 查看当前进度、待验收项和漂移提示 |
 | [项目文档](docs/README.md) | 正式知识与任务材料导航 |
 | [目标架构](docs/architecture/README.md) | 总览、技术栈、运行、协作与知识专题 |
 | [UI 设计](ui-design/README.md) | 当前设计原件、预览和交互 |

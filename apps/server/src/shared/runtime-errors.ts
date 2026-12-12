@@ -1,55 +1,94 @@
+import type { ProviderSessionErrorCode } from "@workloom/provider-core";
 import { RUNTIME_ERROR_CODES, type RuntimeErrorCode } from "@workloom/contracts";
 
-const errors = {
-  [RUNTIME_ERROR_CODES.QueueConflict]: [409, "该输入已离开待发队列，请刷新。"],
-  [RUNTIME_ERROR_CODES.SteerUnavailable]: [409, "当前回合无法接收插话。"],
-  [RUNTIME_ERROR_CODES.PolicyNotAllowed]: [409, "当前工作区或 Provider 不允许所选权限模式。"],
-  [RUNTIME_ERROR_CODES.RequestNotFound]: [404, "该请求已结束或会话已关闭。"],
-  [RUNTIME_ERROR_CODES.InvalidResponse]: [409, "请选择允许的决策，或完整回答所列问题。"],
-  [RUNTIME_ERROR_CODES.ResponseRejected]: [409, "Provider 未确认该响应，请刷新后重试。"],
-  [RUNTIME_ERROR_CODES.PendingRequestBlocksAction]: [409, "请先处理待确认请求。"],
-  [RUNTIME_ERROR_CODES.ProjectArchived]: [409, "该项目已归档，请先恢复项目。"],
-  [RUNTIME_ERROR_CODES.ProjectDirectoryExists]: [409, "目标目录已存在，请选择其他名称或接入已有目录。"],
-  [RUNTIME_ERROR_CODES.InvalidWorkspacePath]: [400, "请选择非根目录的绝对路径。"],
-  [RUNTIME_ERROR_CODES.WorkspaceBusy]: [409, "项目或槽位中仍有排队或运行中的回合。"],
-  [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: [409, "当前对话仍有排队或运行中的回合，暂时无法归档。"],
-  [RUNTIME_ERROR_CODES.ThreadArchived]: [409, "对话已归档，请先恢复再发送消息。"],
-  [RUNTIME_ERROR_CODES.ProjectNotFound]: [404, "项目不存在。"],
-  [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: [409, "该线程 ID 已被占用。"],
-  [RUNTIME_ERROR_CODES.ThreadNotFound]: [404, "Thread 不存在"],
-  [RUNTIME_ERROR_CODES.ThreadBusyCannotSettle]: [409, "当前对话仍在运行，请先停止后再收尾。"],
-  [RUNTIME_ERROR_CODES.RunNotFound]: [404, "Run 不存在。"],
-  [RUNTIME_ERROR_CODES.ProjectAlreadyRegistered]: [409, "该项目目录已登记。"],
-  [RUNTIME_ERROR_CODES.WorktreeSlotAlreadyRegistered]: [409, "该槽位目录已登记。"],
-  [RUNTIME_ERROR_CODES.WorktreeUnavailable]: [409, "项目或槽位已不可用，请重新选择。"],
-  [RUNTIME_ERROR_CODES.ThreadBindingChanged]: [409, "线程的项目或槽位已变更，请核对后重试。"],
-  [RUNTIME_ERROR_CODES.ModelUnavailable]: [409, "所选 Provider、模型或模型选项已不可用，请重新选择。"],
-  [RUNTIME_ERROR_CODES.RunNotCancellable]: [409, "当前没有可中断的运行回合。"],
-  [RUNTIME_ERROR_CODES.CancelRejected]: [409, "Provider 拒绝了中断请求。"],
-  [RUNTIME_ERROR_CODES.CancelUnconfirmed]: [409, "尚不能确认中断请求是否送达。"],
-} as const satisfies Record<RuntimeErrorCode, readonly [400 | 404 | 409, string]>;
+const statuses = {
+  [RUNTIME_ERROR_CODES.OutcomeUnknown]: 409,
+  [RUNTIME_ERROR_CODES.QueueConflict]: 409,
+  [RUNTIME_ERROR_CODES.SteerUnavailable]: 409,
+  [RUNTIME_ERROR_CODES.PolicyNotAllowed]: 409,
+  [RUNTIME_ERROR_CODES.RequestExpired]: 409,
+  [RUNTIME_ERROR_CODES.RequestNotFound]: 404,
+  [RUNTIME_ERROR_CODES.InvalidResponse]: 409,
+  [RUNTIME_ERROR_CODES.ResponseRejected]: 409,
+  [RUNTIME_ERROR_CODES.PendingRequestBlocksAction]: 409,
+  [RUNTIME_ERROR_CODES.ProjectArchived]: 409,
+  [RUNTIME_ERROR_CODES.ProjectDirectoryExists]: 409,
+  [RUNTIME_ERROR_CODES.InvalidWorkspacePath]: 400,
+  [RUNTIME_ERROR_CODES.BranchNotFound]: 404,
+  [RUNTIME_ERROR_CODES.NotGitRepository]: 409,
+  [RUNTIME_ERROR_CODES.BranchOccupied]: 409,
+  [RUNTIME_ERROR_CODES.DirtyWorkingTree]: 409,
+  [RUNTIME_ERROR_CODES.InvalidBranch]: 400,
+  [RUNTIME_ERROR_CODES.WorkspaceBusy]: 409,
+  [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: 409,
+  [RUNTIME_ERROR_CODES.ThreadArchived]: 409,
+  [RUNTIME_ERROR_CODES.ProjectNotFound]: 404,
+  [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: 409,
+  [RUNTIME_ERROR_CODES.ThreadNotFound]: 404,
+  [RUNTIME_ERROR_CODES.ThreadBusyCannotSettle]: 409,
+  [RUNTIME_ERROR_CODES.RunNotFound]: 404,
+  [RUNTIME_ERROR_CODES.ProjectAlreadyRegistered]: 409,
+  [RUNTIME_ERROR_CODES.WorktreeSlotAlreadyRegistered]: 409,
+  [RUNTIME_ERROR_CODES.WorktreeUnavailable]: 409,
+  [RUNTIME_ERROR_CODES.ThreadBindingChanged]: 409,
+  [RUNTIME_ERROR_CODES.ModelUnavailable]: 409,
+  [RUNTIME_ERROR_CODES.RunNotCancellable]: 409,
+  [RUNTIME_ERROR_CODES.CancelRejected]: 409,
+  [RUNTIME_ERROR_CODES.CancelUnconfirmed]: 409,
+} as const satisfies Record<RuntimeErrorCode, 400 | 404 | 409>;
 
 export class RuntimeError extends Error {
   readonly code: RuntimeErrorCode;
   readonly status: 400 | 404 | 409;
 
-  constructor(code: RuntimeErrorCode) {
-    super(errors[code][1]);
+  readonly referenceId: string | undefined;
+
+  constructor(code: RuntimeErrorCode, referenceId?: string) {
+    super(code);
     this.code = code;
-    this.status = errors[code][0];
+    this.status = statuses[code];
+    this.referenceId = referenceId;
   }
 }
 
+export const RUN_EXECUTOR_ERROR_CODES = {
+  ProviderNotFound: "Runtime:ProviderNotFound",
+  SessionBusy: "Runtime:SessionBusy",
+  AttemptNotActive: "Runtime:AttemptNotActive",
+  ControlRejected: "Runtime:ControlRejected",
+  DispatchFailed: "Runtime:DispatchFailed",
+  OutcomeUnknown: "Runtime:OutcomeUnknown",
+} as const;
+export type RunExecutorErrorBaseCode =
+  typeof RUN_EXECUTOR_ERROR_CODES[keyof typeof RUN_EXECUTOR_ERROR_CODES];
+export type RunExecutorErrorCode =
+  | RunExecutorErrorBaseCode
+  | `${RunExecutorErrorBaseCode}:${string}`;
+
+const baseCodes: ReadonlySet<string> = new Set(Object.values(RUN_EXECUTOR_ERROR_CODES));
+export function isRunExecutorBaseCode(code: string): code is RunExecutorErrorBaseCode {
+  return baseCodes.has(code);
+}
+export function isRunExecutorErrorCode(code: string): code is RunExecutorErrorCode {
+  return Object.values(RUN_EXECUTOR_ERROR_CODES).some(base => code === base || code.startsWith(base + ":"));
+}
+
 export class RunExecutorError extends Error {
-  readonly code: string;
+  readonly code: RunExecutorErrorCode;
+
+  readonly baseCode: RunExecutorErrorBaseCode;
+  readonly detailCode?: ProviderSessionErrorCode;
 
   constructor(input: {
-    readonly code: string;
+    readonly code: RunExecutorErrorCode;
     readonly message: string;
     readonly cause?: unknown;
   }) {
     super(input.message, input.cause !== undefined ? { cause: input.cause } : undefined);
     this.name = "RunExecutorError";
     this.code = input.code;
+    const base = Object.values(RUN_EXECUTOR_ERROR_CODES).find(base => input.code === base || input.code.startsWith(base + ":"))!;
+    this.baseCode = base;
+    if (input.code !== base) this.detailCode = input.code.slice(base.length + 1);
   }
 }

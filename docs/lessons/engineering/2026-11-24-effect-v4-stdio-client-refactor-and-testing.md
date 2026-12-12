@@ -2,7 +2,7 @@
 
 - 日期：2026-11-24
 - 适用范围：Workloom `apps/server`（Node 24 / TypeScript 6 / Effect 4.1.5 / Vitest 5 / `@effect/vitest`）
-- 关联上下文：Issue #5、[重构计划](../../plans/archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)、[app-server-client.ts](../../../apps/server/src/providers/codex/app-server-client.ts)、[内存回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.test.ts) / [真实 stdio 回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts)
+- 关联上下文：Issue #5、[重构计划](../../plans/archive/2026-11-24-issue-5-codex-client-refactor/PLAN.md)、[app-server-client.ts](../../../apps/server/src/providers/codex/app-server-client.ts)、`app-server-client.test.ts` / `app-server-client.stdio.test.ts`（已由 #294 Slice B1 替代）
 
 ## 症状
 
@@ -33,13 +33,13 @@
 
 ## 验证
 
-- `pnpm --filter server run test`：[内存回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.test.ts) / [真实 stdio 回归](../../../apps/server/src/providers/codex/__tests__/app-server-client.stdio.test.ts) **18/18 通过**（含原有 13 个基线用例 + `stdin` 写失败、双请求退出交错、`onServerRequest` 表驱动自动回复 5 个新增用例）。
+- `pnpm --filter server run test`：`app-server-client.test.ts` / `app-server-client.stdio.test.ts`（已由 #294 Slice B1 替代） **18/18 通过**（含原有 13 个基线用例 + `stdin` 写失败、双请求退出交错、`onServerRequest` 表驱动自动回复 5 个新增用例）。
 - `pnpm --filter server run typecheck`：退出码 0。
 - `pnpm run check`：`check:conventions`、`oxlint`（0 errors；工作区既有未完成占位文件存在 4 条无关 warning）、`check:knip`、`pnpm -r run typecheck`、`pnpm -r run build` 与 `pnpm guidance validate` 全部通过。
 
 ## 预防与恢复
 
 - **预防（已同步更新指引与参考）**：
-  - 已补充 [Vitest 定向测试参考](../../../.agents/skills/workloom/workloom-toolchain/references/vitest.md) 与 [deterministic-tests 指引卡](../../../.agents/skills/workloom/guidance/engineering/deterministic-tests.md)，约定测试夹具按通道覆写/控制柄外露，以及 `it.effect` 虚拟时钟推进与超时防挂死规则。
+  - 已补充 [Vitest 定向测试参考](../../../.agents/references/workloom-toolchain/references/vitest.md) 与 [deterministic-tests 指引卡](../../../.agents/skills/workloom/guidance/engineering/deterministic-tests.md)，约定测试夹具按通道覆写/控制柄外露，以及 `it.effect` 虚拟时钟推进与超时防挂死规则。
   - 若后续在 `apps/server` 新增第二家子进程协议客户端（如 Pi / ACP），再按复用情况决定是否抽象共享传输原语或补充框架指引卡。
 - **恢复**：若后续重构破坏 `Scope` finalizer 顺序、尾帧错误优先级或虚拟时钟推进，18 个内存与真实子进程回归测试会在 `pnpm --filter server run test` 中直接报错或超时失败，可按对应模块边界逐段定位。

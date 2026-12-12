@@ -1,18 +1,21 @@
 import { type KeyboardEvent, useState } from "react";
-import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody } from "@workloom/contracts";
+import type { PendingRequest, ProviderUserInputQuestion, RuntimeRequestAnswer } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
-import { Banner } from "@/components/ui/banner";
+import { Card } from "@/components/ui/card";
+import { Kbd } from "@/components/ui/kbd";
 import { Button } from "@/components/ui/button";
 import { threads } from "./api";
 
 const labels = { accept: "approveOnce", acceptForSession: "approveSession", acceptAlways: "approveAlways", decline: "declineRequest", cancel: "cancelRequest" } as const;
 
+const keys = { accept: "Y", acceptForSession: "A", decline: "N", cancel: undefined, acceptAlways: undefined } as const;
+
 type Draft = { selected: string[]; text: string; custom: boolean };
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
-export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: () => void }) {
+export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void }) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ThreadFailure>();
@@ -32,13 +35,13 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     const values = q.options?.length ? [...selected, ...(custom && text.trim() ? [text] : [])] : [text];
     return [q.id, q.multiSelect ? values.filter(value => value.trim()) : values[0] ?? ""];
   })) as Record<string, string | string[]>;
-  async function submit(body: RespondRuntimeRequestBody) {
-    if (busy) return;
+  async function submit(body: RuntimeRequestAnswer) {
+    if (busy || !request.attemptId) return;
     setBusy(true);
     setError(undefined);
     try {
-      await threads.respondRequest(threadId, request.id, body);
-      refresh();
+      await threads.respondRequest(threadId, request.id, { ...body, attemptId: request.attemptId });
+      refresh(true);
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
       setBusy(false);
@@ -50,14 +53,21 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
     const option = shortcutQuestion.options?.[Number(event.key) - 1];
     if (option) { event.preventDefault(); choose(shortcutQuestion, option.id); }
   }
-  return <Banner>
-    <fieldset disabled={busy} className="min-w-0 space-y-2">
-      <legend className="font-medium">{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
+  function handleApprovalShortcut(event: KeyboardEvent<HTMLButtonElement>) {
+      if (request.kind !== "approval" || busy || !request.attemptId || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]"))) return;
+      const decision = request.allowedDecisions.find(item => keys[item] === event.key.toUpperCase());
+      if (decision) { event.preventDefault(); void submit({ kind: "approval", decision }); }
+    }
+  return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className="p-3 text-sm">
+    <fieldset disabled={busy || !request.attemptId} className="min-w-0 space-y-2">
+      <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
       <p>{t("pendingRequestHint")}</p>
       {request.kind === "approval" ? <>
         <p data-i18n-preserve className="whitespace-pre-wrap">{request.prompt}</p>
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
-          <Button key={decision} variant="outline" onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}</Button>)}</div>
+          <Button key={decision} onKeyDown={handleApprovalShortcut} aria-keyshortcuts={keys[decision]} variant={decision === "accept" ? "ink" : decision === "decline" || decision === "cancel" ? "danger" : "outline"} onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}{keys[decision] && <Kbd>{keys[decision]}</Kbd>}</Button>)}</div>
       </> : <>
         <p>{t("answerAll")}</p>
         {questions.map(q => {
@@ -82,5 +92,5 @@ export function RuntimeRequestCard({ threadId, request, refresh }: { threadId: s
       </>}
       {error && <div role="alert" className="text-danger"><ThreadFailureMessage failure={error} /></div>}
     </fieldset>
-  </Banner>;
+  </Card>;
 }

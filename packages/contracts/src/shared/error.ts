@@ -3,8 +3,10 @@ import type { DeepReadonly } from "./primitives.ts";
 
 export const RUNTIME_ERROR_CODES = {
   QueueConflict: "Runtime:QueueConflict",
+  OutcomeUnknown: "Runtime:OutcomeUnknown",
   SteerUnavailable: "Runtime:SteerUnavailable",
   PolicyNotAllowed: "Runtime:PolicyNotAllowed",
+  RequestExpired: "Runtime:RequestExpired",
   RequestNotFound: "Runtime:RequestNotFound",
   InvalidResponse: "Runtime:InvalidResponse",
   ResponseRejected: "Runtime:ResponseRejected",
@@ -12,6 +14,11 @@ export const RUNTIME_ERROR_CODES = {
   ProjectArchived: "Project:Archived",
   ProjectDirectoryExists: "Project:DirectoryExists",
   InvalidWorkspacePath: "Workspace:InvalidPath",
+  BranchNotFound: "Git:BranchNotFound",
+  NotGitRepository: "Workspace:NotGitRepository",
+  BranchOccupied: "Git:BranchOccupied",
+  DirtyWorkingTree: "Git:DirtyWorkingTree",
+  InvalidBranch: "Git:InvalidBranch",
   WorkspaceBusy: "Workspace:Busy",
   ThreadBusyCannotArchive: "Thread:BusyCannotArchive",
   ThreadArchived: "Thread:Archived",
@@ -34,6 +41,7 @@ export type RuntimeErrorCode = typeof RUNTIME_ERROR_CODES[keyof typeof RUNTIME_E
 export const errorInfoSchema = z.object({
   // A stable, namespaced code when the failure has a known classification.
   code: z.string().exactOptional(),
+  params: z.record(z.string(), z.union([z.string(), z.number()])).exactOptional(),
   message: z.string(),
 });
 

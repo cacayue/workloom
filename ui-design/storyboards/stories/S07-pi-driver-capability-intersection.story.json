@@ -3,9 +3,9 @@
   "title": "S07 · Pi 原生 Provider 驱动接入与多驱动能力交集（设计预审）",
   "status": "proposed",
   "domain": "D1",
-  "milestone": "M1.5",
+  "milestone": "M1.6",
   "capabilityIds": [
-    "m1.5-pi-driver"
+    "M1.6"
   ],
   "invariants": [
     "INV-01",

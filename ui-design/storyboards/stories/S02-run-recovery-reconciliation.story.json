@@ -5,9 +5,9 @@
   "domain": "D1",
   "milestone": "M1.1",
   "capabilityIds": [
-    "m1.1-runtime-host",
-    "m1.1-codex-driver",
-    "m1.2-run-cancel"
+    "M1.1/runtime-host",
+    "M1.1/codex-driver",
+    "M1.2/run-cancel"
   ],
   "reviewQuestion": "页面刷新或 Provider 失联后，凭什么判断这个回合还能不能再发？",
   "invariants": [
@@ -156,7 +156,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/run-executor.ts",
+              "path": "apps/server/src/runtime/attempt-state.ts",
               "symbol": "promoteToRunningLocked"
             }
           ],
@@ -299,7 +299,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/run-executor.ts",
+              "path": "apps/server/src/runtime/attempt-state.ts",
               "symbol": "promoteToRunningLocked"
             }
           ],
@@ -495,7 +495,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/run-executor.ts",
+              "path": "apps/server/src/runtime/attempt-state.ts",
               "symbol": "promoteToRunningLocked"
             }
           ],
@@ -690,7 +690,7 @@
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/run-executor.ts",
+              "path": "apps/server/src/runtime/attempt-state.ts",
               "symbol": "promoteToRunningLocked"
             }
           ],
@@ -728,15 +728,15 @@
           "id": "disconnect-6",
           "fromLane": "Host Runtime",
           "toLane": "SQLite / Outbox",
-          "label": "保留失败与未知",
-          "summary": "本地 Run 记为失败，可能已送达的 Attempt 继续阻止下一次发送。",
+          "label": "记录失败并保留续跑入口",
+          "summary": "本地 Run 记为失败，不自动重试也不猜测原生终态；待核对队列暂停，等待用户显式恢复或续跑。",
           "payload": {
             "Run": "failed",
-            "发送阻塞": "needsReconciliation"
+            "队列状态": "paused / 待续跑"
           },
           "stateChanges": {
             "Run": "failed",
-            "核对": "needsReconciliation"
+            "核对": "待显式恢复"
           },
           "guards": [
             "不自动重试"
@@ -756,20 +756,20 @@
           "id": "disconnect-7",
           "fromLane": "Desktop 视图",
           "toLane": "Host Runtime",
-          "label": "明确确认解除",
-          "summary": "授权用户明确确认解除指定 Attempt 的阻塞。",
+          "label": "显式请求恢复或续跑",
+          "summary": "授权用户确认后调用 resumeThread，解除队列暂停或入队续跑输入。",
           "payload": {
-            "confirmed": "true",
-            "身份": "actorId"
+            "commandId": "续跑命令号",
+            "scope": "local"
           },
           "stateChanges": {},
           "guards": [
-            "校验线程权限"
+            "校验线程权限与未决请求"
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/runtime/reconciliation.ts",
-              "symbol": "createReconciliationUseCase"
+              "path": "apps/server/src/runtime/runtime-host.ts",
+              "symbol": "resumeThread"
             }
           ],
           "docRefs": [
@@ -780,22 +780,22 @@
           "id": "disconnect-8",
           "fromLane": "Host Runtime",
           "toLane": "SQLite / Outbox",
-          "label": "记录解除决定",
-          "summary": "仅写入解除人和时间；不补造原生终态，也不改写失败的 Run。",
+          "label": "事务解除暂停并入队",
+          "summary": "写事务恢复队列状态或写入续跑输入；不补造旧 Run 原生终态，也不改写失败记录。",
           "payload": {
-            "审计": "releasedBy",
-            "时间": "releasedAt"
+            "queueState": "active",
+            "continuation": "manual / resume"
           },
           "stateChanges": {
-            "核对": "released"
+            "核对": "已恢复"
           },
           "guards": [
-            "仅限待核对 Attempt"
+            "不篡改失败 Run 历史"
           ],
           "codeRefs": [
             {
-              "path": "apps/server/src/persistence/runtime/reconciliation-store.ts",
-              "symbol": "createReconciliationStore"
+              "path": "apps/server/src/persistence/runtime/execution-store.ts",
+              "symbol": "resumeThread"
             }
           ],
           "docRefs": [

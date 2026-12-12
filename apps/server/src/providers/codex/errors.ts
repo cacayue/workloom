@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import type { JsonRpcError } from "./protocol.ts";
 
-export const CodexAppServerProtocolOperation = Schema.Literals([
+const CodexAppServerProtocolOperation = Schema.Literals([
+  "request-timeout",
   "encode-wire-message",
   "decode-wire-message",
   "decode-response-payload",
@@ -13,7 +14,6 @@ export const CodexAppServerProtocolOperation = Schema.Literals([
   "read-process-exit-status",
   "input-stream-ended",
 ]);
-export type CodexAppServerProtocolOperation = typeof CodexAppServerProtocolOperation.Type;
 
 export class CodexAppServerSpawnError extends Schema.TaggedError<CodexAppServerSpawnError>()(
   "CodexAppServerSpawnError",

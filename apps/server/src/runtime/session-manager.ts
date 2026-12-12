@@ -1,15 +1,16 @@
-import { type AcquireInput, type ManagerState, withThreadLock, prepareEntry } from "./session-entry.ts";
+import { type AcquireInput, type ManagerState, fail, withThreadLock, prepareEntry } from "./session-entry.ts";
 import * as Scope from "effect/Scope";
 import {
   type ProviderSessionRuntime,
   type ProviderSessionEvent,
-  ProviderSessionError,
+  SESSION_ERROR_CODES,
+  type ProviderSessionError,
   type ProviderThreadSnapshot,
 } from "@workloom/provider-core";
 import type { ProviderSessionId, ProviderThreadId, ThreadId, AttemptId, ThreadProviderBinding } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import type * as Cause from "effect/Cause";
-import type { CancelTarget } from "./runtime-ports.ts";
+import type { CancelTarget } from "../shared/ports/runtime-stores.ts";
 import * as Exit from "effect/Exit";
 
 export type AttemptOwner = Pick<AcquireInput, "runId" | "attemptId">;
@@ -79,18 +80,12 @@ function acquireForAttempt(
     threadId,
     Effect.gen(function*() {
       if (state.closed) {
-        return yield* Effect.fail(new ProviderSessionError({
-          code: "SESSION_MANAGER_CLOSED",
-          message: "ProviderSessionManager 已关闭，无法创建或获取会话",
-        }));
+        return yield* fail(SESSION_ERROR_CODES.SessionManagerClosed, "ProviderSessionManager 已关闭，无法创建或获取会话");
       }
 
       const current = state.entries.get(threadId);
       if (current?.owner) {
-        return yield* Effect.fail(new ProviderSessionError({
-          code: "SESSION_BUSY",
-          message: `Thread ${threadId} is held by attempt ${current.owner.attemptId}`,
-        }));
+        return yield* fail(SESSION_ERROR_CODES.SessionBusy, `Thread ${threadId} is held by attempt ${current.owner.attemptId}`);
       }
 
       const entry = yield* prepareEntry(state, input, current);
@@ -127,19 +122,13 @@ function getActiveForControl(
   return Effect.suspend(() => {
     const current = state.entries.get(threadId);
     if (!current) {
-      return Effect.fail(new ProviderSessionError({
-        code: "SESSION_NOT_FOUND",
-        message: `Thread ${threadId} 当前没有活动的 Provider 会话`,
-      }));
+      return fail(SESSION_ERROR_CODES.SessionNotFound, `Thread ${threadId} 当前没有活动的 Provider 会话`);
     }
 
     if (current.owner?.attemptId !== attemptId || (target &&
       (current.owner.runId !== target.runId || current.runtime.providerSessionId !== target.providerSessionId ||
         current.providerThreadId !== target.providerThreadId))) {
-      return Effect.fail(new ProviderSessionError({
-        code: "SESSION_OWNER_MISMATCH",
-        message: `Thread ${threadId} 当前活动会话不属于 attempt ${attemptId}`,
-      }));
+      return fail(SESSION_ERROR_CODES.SessionOwnerMismatch, `Thread ${threadId} 当前活动会话不属于 attempt ${attemptId}`);
     }
 
     return Effect.succeed(current.runtime);

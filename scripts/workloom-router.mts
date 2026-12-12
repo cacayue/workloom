@@ -5,19 +5,20 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { cliOptions, readJson } from "./lib/repo.mts";
 import { parseArgs } from "node:util";
 import { collectFlowContext, evaluateCommitGuard } from "./flow-context.mts";
+import { classifySkillRequest, loadSkillInvocations } from "./skill-invocation.mts";
 
 type Options = { model?: string | undefined; slot?: string; idleTimeout?: number }
 type Model = {id:string; identity:string; driver:string; managed:boolean; repo?:string; base_url?:string; revision:string; dtype:string; input_format:string; entailment_index:number; min_vram_mb:number; thresholds?: Partial<Record<'conf'|'margin'|'test_auth_yes',number>>}
 type Registry = {slots:Record<string,string>; models:Record<string,Model>}
 type Context = Partial<Pick<ReturnType<typeof collectFlowContext>, 'track'|'files'|'branch'|'issue'|'isWorktree'|'directPackages'>>
 type Skill = {rubric:string; primary_path:string}
-type Graph = {lanes:Record<string,{rubric:string;skills:Record<string,Skill>}>; gates:Record<string,string>; orthogonal_addons:Record<string,{rubric:string}>;next:Record<string,string[]>}
+type Graph = {lanes:Record<string,{rubric:string;skills:Record<string,Skill>}>; gates:Record<string,string>; orthogonal_addons:Record<string,Skill>;next:Record<string,string[]>}
 type Decision = Record<string,unknown> & {mode?:string; latency_ms:number; confidence?:number; gates?:Record<string,boolean>|null; route?:(Record<string,unknown> & {addons?:string[];confidence?:number})|null}
 type Health = {ok:true; version:string; active_identity:string; pid:number; vram_mb?:number}
-const src = fileURLToPath(new URL("../.agents/servers/decision-router/", import.meta.url));
+const src = path.resolve(import.meta.dirname, "../.agents/servers/decision-router");
 const home = process.env.WORKLOOM_ROUTER_HOME || path.join(homedir(), ".cache/workloom-decision-router");
 const python = path.join(home, "venv/bin/python");
 const env = {
@@ -29,7 +30,7 @@ const env = {
 };
 const url = "http://127.0.0.1:" + (process.env.WORKLOOM_ROUTER_PORT || 18741);
 const hash = (data: string) => createHash("sha256").update(data).digest("hex").slice(0, 12);
-const read = (file: string, fallback?: unknown) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : fallback);
+const read = (file: string, fallback?: unknown) => (fs.existsSync(file) ? readJson(file) : fallback);
 const local = (name: string) => path.join(home, name);
 
 function write(name: string, data: unknown) {
@@ -39,10 +40,18 @@ function write(name: string, data: unknown) {
   fs.renameSync(tmp, local(name));
 }
 
-function readBackoffs() {
-  const raw = read(local("backoff.json"), {});
+function backoffs() {
+  const entries = read(local("backoff.json"), {});
   // Ignore legacy flat backoff objects so per-identity entries stay isolated.
-  return typeof raw.until === "number" ? {} : raw;
+  return typeof entries.until === "number" ? {} : entries;
+}
+
+function markReady(state:Health, identity:string) {
+  write("router.state.json", state);
+  const entries = backoffs();
+  delete entries[identity];
+  write("backoff.json", entries);
+  return state;
 }
 
 function registry() {
@@ -156,6 +165,11 @@ async function lock() {
   throw Error("router.lock busy");
 }
 
+async function withLock<T>(action:()=>Promise<T>) {
+  const release = await lock();
+  try { return await action() } finally { release() }
+}
+
 function isPidAlive(pid: number) {
   try {
     process.kill(pid, 0);
@@ -166,21 +180,17 @@ function isPidAlive(pid: number) {
   }
 }
 
-async function stop() {
-  const h = await health(1000);
+function checkOwnedDaemon(h: Health) {
+  const owned = read(local("router.state.json"));
+  if (!owned || owned.pid !== h.pid || owned.version !== h.version || owned.active_identity !== h.active_identity)
+    throw Error("router daemon identity does not match local state");
+}
+
+async function stopLocked(h: Health | null) {
   if (!h?.pid) return { ok: false, reason: "stopped" };
-  await request("/shutdown", {}).catch(() => null);
+  checkOwnedDaemon(h);
+  await request("/shutdown", {});
   for (let i = 0; i < 60; i++) {
-    if (!isPidAlive(h.pid)) return { ok: true, reason: "stopped" };
-    await sleep(50);
-  }
-  try {
-    process.kill(h.pid, "SIGTERM");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") return { ok: true, reason: "stopped" };
-    throw err;
-  }
-  for (let i = 0; i < 40; i++) {
     if (!isPidAlive(h.pid)) return { ok: true, reason: "stopped" };
     await sleep(50);
   }
@@ -202,23 +212,17 @@ export async function ensureServerReady({ slot = "route", model, idleTimeout = 6
     if (!read(local("setup-ok.json"), {})[cfg.identity]) return unavailable("not installed");
     const ver = version();
     const match = (h: Health | null): boolean => Boolean( h?.ok && h.version === ver && h.active_identity === cfg.identity);
-    let h = await health();
-    if (h && match(h)) return h;
-    const held = () => readBackoffs()[cfg.identity] ?? {};
-    if (held().until > Date.now()) return unavailable(`backoff: ${held().reason}`);
     release = await lock();
-    h = await health(1000);
+    let h = await health(1000);
+    if (h) checkOwnedDaemon(h);
     if (h && match(h)) return h;
-    if (held().until > Date.now()) return unavailable(`backoff: ${held().reason}`);
+    const held = backoffs()[cfg.identity];
+    if (held?.until > Date.now()) return unavailable(`backoff: ${held.reason}`);
     if (h?.version === ver) {
       if (freeMemory() + (h.vram_mb ?? 0) < cfg.min_vram_mb) return unavailable("insufficient VRAM");
-      const switched = await request("/switch", { identity: cfg.identity });
-      const backoffs = readBackoffs();
-      delete backoffs[cfg.identity];
-      write("backoff.json", backoffs);
-      return switched;
+      return markReady(await request("/switch", {identity:cfg.identity}),cfg.identity);
     }
-    if (h) await stop();
+    if (h) await stopLocked(h);
     if (freeMemory() < cfg.min_vram_mb) return unavailable("insufficient VRAM");
     const configs = Object.values(registry().models);
     const stderrPath = local("stderr.log");
@@ -238,13 +242,7 @@ export async function ensureServerReady({ slot = "route", model, idleTimeout = 6
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline && child.exitCode === null && !spawnError) {
       h = await health();
-      if (h && match(h) && h.pid === child.pid) {
-        write("router.state.json", h);
-        const backoffs = readBackoffs();
-        delete backoffs[cfg.identity];
-        write("backoff.json", backoffs);
-        return h;
-      }
+      if (h && match(h) && h.pid === child.pid) return markReady(h,cfg.identity);
       await sleep(100);
     }
     child.kill();
@@ -253,10 +251,10 @@ export async function ensureServerReady({ slot = "route", model, idleTimeout = 6
     throw spawnError || Error(`startup failed: ${recentStderr || "timed out"}`);
   } catch (err) {
     if (release && activeCfg) {
-      const backoffs = readBackoffs();
-      const delay = Math.min(600000, (backoffs[activeCfg.identity]?.delay || 15000) * 2);
-      backoffs[activeCfg.identity] = { reason: (err as Error).message, delay, until: Date.now() + delay };
-      write("backoff.json", backoffs);
+      const entries = backoffs();
+      const delay = Math.min(600000, (entries[activeCfg.identity]?.delay || 15000) * 2);
+      entries[activeCfg.identity] = { reason: (err as Error).message, delay, until: Date.now() + delay };
+      write("backoff.json", entries);
     }
     return unavailable((err as Error).message);
   } finally {
@@ -277,52 +275,26 @@ export async function evaluateGroups(groups: {premise:string; hypotheses:string[
       identity: h.active_identity,
       pairs: groups.flatMap(group => group.hypotheses.map(hypothesis => [group.premise, hypothesis])),
     });
-    let offset = 0;
-    return {
-      ...h,
-      groups: groups.map(({ hypotheses }) => {
-        const scores = result.scores.slice(offset, offset + hypotheses.length);
-        offset += hypotheses.length;
-        return scores;
-      }),
-    };
+    let offset = 0
+    const partition = groups.map(({hypotheses}) => {
+      const start = offset
+      offset += hypotheses.length
+      return result.scores.slice(start,offset)
+    })
+    return {...h, groups:partition}
   } catch (err) {
     return unavailable((err as Error).message);
   }
 }
 
-const graph: Graph = read(path.join(src, "../../skills/workloom-guide/routing-graph.json"));
+const graph: Graph = read(path.join(src, "routing-graph.json"));
 const choices = Object.entries(graph.lanes).flatMap(([lane, entry]) =>
   Object.entries(entry.skills).map(([skill, data]) => ({ lane, skill, ...data })),
 );
-const catalogSkills = Array.from(
-  fs.readFileSync(path.join(src, "../../skills/CATALOG.md"), "utf8").matchAll(/^\| `([^`]+)` .*?\[入口\]\(([^)]+)\)/gm),
-  ([, skill, file]) => ({ skill: skill!, shortName: skill!.split("::").at(-1)!, primary_path: `.agents/skills/${file}` }),
-);
+const skillRoot = path.resolve(src, "../../skills");
+const catalogSkills = loadSkillInvocations(skillRoot, fs.readFileSync(path.join(skillRoot, "CATALOG.md"), "utf8"), read(path.join(skillRoot, "sources.json")));
 
 const thresholds = (model?: string) => ({ conf: 0.85, margin: 0.35, test_auth_yes: 0.78, ...resolveSlotModel("route", model).thresholds });
-const writesTests = (text: string) =>
-  /(?:写|补|改|新增|添加|编写|修改|补充|补全)(?:一下|一组|一个|单元|回归|集成|自动化|现有|已有|这些|新的)*测试/.test(text) &&
-  !/(?:不|无|禁止|不能|别|未|没|暂缓|仅|只跑)[^，。；]{0,10}(?:写|改|补|新增|添加).*测试/.test(text);
-
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function findExplicitSkillInvocation(text: string) {
-  // Match `$skill` or `/skill`, full `ns::skill`, or explicit Chinese invocation of a hyphenated skill
-  // (e.g., `用 workloom-host`). Bare single-word nouns like `vitest`/`vite`/`how` must not bypass gates.
-  return catalogSkills.find(({ skill, shortName }) => {
-    const prefixed = new RegExp(`(?:^|[\\s，。；：(（])[$/](?:${escapeRegex(skill)}|${escapeRegex(shortName)})(?![\\w:-])`);
-    if (prefixed.test(text)) return true;
-    if (skill.includes("::") && new RegExp(`(?<![\\w:-])${escapeRegex(skill)}(?![\\w:-])`).test(text)) return true;
-    if (shortName.includes("-") && new RegExp(`(?:用|走|调用|按|使用|执行|启用)\\s*${escapeRegex(shortName)}(?![\\w:-])`).test(text)) {
-      return true;
-    }
-    return new RegExp(`(?:用|走|调用|使用)\\s*${escapeRegex(shortName)}\\s*(?:技能|skill)`, "i").test(text);
-  });
-}
-
 function compactLayer0(context: Context, toolchain: boolean) {
   return {
     branch: context.branch ?? null,
@@ -340,7 +312,6 @@ function compactLayer0(context: Context, toolchain: boolean) {
  */
 export async function route(text: string, { model, context = collectFlowContext() }: Options & {context?:Context} = {}) {
   const start = performance.now();
-  const uiSignal = /(?:新建|新增|添加|加|设计|重做|重构).{0,8}(?:页面|面板|弹窗|布局)|布局重构/.test(text);
   const topologyPattern = /(?:^|[/\s，：])(?:package\.json|tsconfig[^/\s]*\.json|pnpm-workspace\.yaml|knip\.jsonc)(?![\w.])/;
   const toolchain =
     (context.files ?? []).some(file => topologyPattern.test(file as string)) ||
@@ -355,57 +326,41 @@ export async function route(text: string, { model, context = collectFlowContext(
     ...extra,
   });
 
-  if (/wait-what|等等|没听懂|太抽象|重讲一下|跳太快/.test(text)) return finish("wait_what");
-  const named = findExplicitSkillInvocation(text);
-  if (!uiSignal && (named || (context.track === "DIRECT_FIX" && context.files?.length))) {
-    return finish("direct_bypass", null, named ? { skill: named.skill, primary_path: named.primary_path } : null);
+  const directFix = context.track === "DIRECT_FIX" && Boolean(context.files?.length);
+  const { interrupted, bypass, direct, excluded, gates: textGates } = classifySkillRequest(text, catalogSkills, directFix);
+  if (interrupted) return finish("wait_what");
+  if (bypass) {
+    return finish("direct_bypass", textGates, direct ? { skill: direct.skill, primary_path: direct.primary_path } : null);
   }
 
-  const gateKeys = Object.keys(graph.gates);
-  const laneKeys = Object.keys(graph.lanes);
-  const addonKeys = Object.keys(graph.orthogonal_addons);
-  const groups = [
-    gateKeys.map(key => graph.gates[key]!),
-    laneKeys.map(key => graph.lanes[key]!.rubric),
-    choices.map(choice => choice.rubric),
-    addonKeys.map(key => graph.orthogonal_addons[key]!.rubric),
-  ];
-  const result = await evaluateGroups(
-    groups.map(hypotheses => ({ premise: text, hypotheses })),
-    { slot: "route", model },
-  );
-  if (!result.ok) return finish("fallback_unavailable", null, null, { reason: result.reason });
-
-  const [gateRaw, laneRaw, skillRaw, addonRaw] = result.groups as [number[],number[],number[],number[]];
+  const gateKeys = Object.keys(graph.gates), laneKeys = Object.keys(graph.lanes)
+  const addonKeys = Object.keys(graph.orthogonal_addons)
+  const hypotheses = [Object.values(graph.gates), Object.values(graph.lanes).map(l => l.rubric),
+    choices.map(c => c.rubric), Object.values(graph.orthogonal_addons).map(a => a.rubric)]
+  const result = await evaluateGroups(hypotheses.map(hypotheses => ({premise:text, hypotheses})), {slot:"route", model})
+  if (!result.ok) return finish("fallback_unavailable", textGates, null, {reason:result.reason})
+  const [gateRaw, laneRaw, skillRaw, addonRaw] = result.groups as [number[],number[],number[],number[]]
   const threshold = thresholds(model);
   const gateScores = Object.fromEntries(gateKeys.map((key, idx) => [key, gateRaw[idx]!]));
   const gates = Object.fromEntries(gateKeys.map(key => [key, gateScores[key]! >= threshold.conf]));
-  gates.read_only ||= /只(?:给|讨论|分析|调研)|不要修改文件|先别动手/.test(text);
-  gates.needs_issue ||= !gates.read_only && /改为|修改配置|新增页面|实现功能/.test(text);
-  gates.ui_signoff ||= uiSignal;
-  gates.test_auth = writesTests(text) && gateScores.test_auth! >= threshold.test_auth_yes;
+  gates.read_only ||= textGates.read_only;
+  gates.ui_signoff ||= textGates.ui_signoff;
+  gates.needs_issue ||= !gates.read_only && textGates.needs_issue;
+  gates.test_auth = !gates.read_only && textGates.test_auth && gateScores.test_auth! >= threshold.test_auth_yes;
 
-  const ranked = choices
-    .filter(choice => choice.skill !== "workloom-test" || gates.test_auth)
-    .map(choice => {
-      const raw = skillRaw[choices.indexOf(choice)]!;
-      const laneScore = laneRaw[laneKeys.indexOf(choice.lane)]!;
-      const boost = layer0.toolchain && choice.skill === "workloom-toolchain" ? 0.35 : 0;
-      return {
-        lane: choice.lane,
-        skill: choice.skill,
-        primary_path: choice.primary_path,
-        confidence: Math.min(1, raw * (0.98 + 0.02 * laneScore) + boost),
-      };
-    })
-    .sort((a, b) => b.confidence - a.confidence);
+  const ranked = choices.flatMap(({lane,skill,primary_path},index) => {
+    if (excluded.has(primary_path) || (skill === "workloom-test" && !gates.test_auth)) return []
+    const laneScore = laneRaw[laneKeys.indexOf(lane)]!
+    return [{lane, skill, primary_path, confidence:Math.min(1,skillRaw[index]! * (0.98 + 0.02 * laneScore))}]
+  }).sort((a,b) => b.confidence-a.confidence)
 
   const best = gates.ui_signoff ? ranked.find(item => item.skill === "workloom-ui-design") : ranked[0];
+  if (!best) return finish("uncertain", gates);
   const runnerUp = ranked.find(item => item !== best);
-  const margin = best!.confidence - (runnerUp?.confidence ?? 0);
-  const addons = addonKeys.filter((_, idx) => addonRaw[idx]! >= threshold.conf);
+  const margin = best.confidence - (runnerUp?.confidence ?? 0);
+  const addons = addonKeys.filter((key, idx) => !excluded.has(graph.orthogonal_addons[key]!.primary_path) && addonRaw[idx]! >= threshold.conf);
   gates.needs_issue ||= !gates.read_only && (gates.test_auth || gates.ui_signoff);
-  const accepted = gates.ui_signoff || (best!.confidence >= threshold.conf && margin >= threshold.margin);
+  const accepted = gates.ui_signoff || (best.confidence >= threshold.conf && margin >= threshold.margin);
   return finish(
     accepted ? "routed" : "uncertain",
     gates,
@@ -421,23 +376,12 @@ export async function route(text: string, { model, context = collectFlowContext(
  */
 export async function next(stage: string, text: string, { model }: Options = {}) {
   const start = performance.now();
-  const keys = Object.keys(graph.next);
-  const res = await evaluateGroups([{ premise: `${stage}：${text}`, hypotheses: Object.values(graph.next).flat() }], {
-    slot: "route",
-    model,
-  });
-  if (!res.ok) {
-    return {
-      mode: "fallback_unavailable",
-      action: "gate_stop",
-      reason: res.reason,
-      latency_ms: Math.round(performance.now() - start),
-    };
-  }
-  let offset = 0;
-  const scores = keys.map(key => Math.max(...graph.next[key]!.map(() => res.groups[0]![offset++]!)));
-  const confidence = Math.max(...scores);
-  const bestAction = keys[scores.indexOf(confidence)];
+  const actions = Object.entries(graph.next)
+  const res = await evaluateGroups(actions.map(([,hypotheses]) => ({premise:`${stage}：${text}`, hypotheses})), {slot:"route",model})
+  if (!res.ok) return {mode:"fallback_unavailable", action:"gate_stop", reason:res.reason, latency_ms:Math.round(performance.now()-start)}
+  const scores = res.groups.map(group => Math.max(...group))
+  const confidence = Math.max(...scores)
+  const bestAction = actions[scores.indexOf(confidence)]![0]
   const blocked = /未授权|尚未.{0,4}签字|未经.{0,4}授权|等待.{0,4}确认|没有.{0,4}授权/.test(text);
   const lacksApproval = !/已授权|明确授权|批准|签字|获准/.test(text) && bestAction === "advance";
   const action = blocked || lacksApproval || confidence < thresholds(model).conf ? "gate_stop" : bestAction;
@@ -507,11 +451,7 @@ async function main() {
   const { positionals, values } = parseArgs({
     args: rawArgs,
     allowPositionals: true,
-    options: {
-      model: { type: "string" },
-      stage: { type: "string" },
-      "idle-timeout": { type: "string" },
-    },
+    options:cliOptions(['model','stage','idle-timeout'],[]),
   });
   const model = values.model;
   if (cmd === "route" || cmd === "next") {
@@ -519,10 +459,14 @@ async function main() {
     if (!text || (cmd === "next" && !values.stage)) throw Error("Expected a request and, for next, --stage");
     return cmd === "route" ? route(text, { model }) : next(values.stage!, text, { model });
   }
-  if (cmd === "bench") return bench(model);
+  if (cmd === "bench") {
+    const result = await bench(model);
+    if (result.red_violations) process.exitCode = 1;
+    return result;
+  }
   if (cmd === "status") return process.env.WORKLOOM_ROUTER === "off" ? unavailable("disabled") : (await health()) || unavailable("stopped");
   if (cmd === "models") return { ...registry(), active_identity: (await health())?.active_identity ?? null };
-  if (cmd === "stop") return stop();
+  if (cmd === "stop") return withLock(async () => stopLocked(await health(1000)));
   if (cmd === "start") {
     const idleTimeout = Number(values["idle-timeout"] ?? 600);
     if (!Number.isSafeInteger(idleTimeout) || idleTimeout < 0) throw Error("Invalid idle timeout");
@@ -534,9 +478,7 @@ async function main() {
   const cfg = resolveSlotModel("route", model);
   if (!cfg.managed || cfg.driver !== "hf-seq-cls") throw Error("Unsupported managed driver");
   if (freeMemory() < cfg.min_vram_mb) throw Error("Insufficient VRAM");
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  const release = await lock();
-  try {
+  return withLock(async () => {
     if (await health()) throw Error("Stop the active router before setup");
     execFileSync(systemBinary("uv"), ["sync", "--locked", "--project", src], { env, stdio: "inherit" });
     const output = execFileSync(python, [path.join(src, "setup.py"), JSON.stringify(cfg)], {
@@ -547,9 +489,7 @@ async function main() {
     const marker = { ...JSON.parse(output.trim()), revision: cfg.revision };
     write("setup-ok.json", { ...read(local("setup-ok.json"), {}), [cfg.identity]: marker });
     return marker;
-  } finally {
-    release();
-  }
+  });
 }
 
 if (import.meta.main) {

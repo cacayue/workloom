@@ -1,53 +1,87 @@
-import type { ThreadStreamEvent, ThreadIndexStreamEvent, ThreadSummary } from "@workloom/contracts";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
+import { THREAD_INDEX_STREAM_PATH, THREAD_STREAM_PATH, type ThreadStreamEvent, type ThreadIndexStreamEvent, type ThreadSummary } from "@workloom/contracts";
 import { createServer, type ServerResponse } from "node:http";
 import { OpenAPIHandler } from "@orpc/openapi/node";
 import { ORPCError } from "@orpc/server";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
+import { SettingsService } from "../../settings/settings-service.ts";
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
-import { errorEnvelope, notFound, runtimeResponse } from "./error-mapper.ts";
+import { errorEnvelope, mapHttpError, runtimeResponse } from "./error-mapper.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
-import { guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
+import { guardLoopbackHost, guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
+import { serveWorkspaceFile } from "./workspace-files.ts";
 import { serveAttachment } from "./attachments.ts";
 
-import { HostStateDb } from "../../persistence/host-state-db.ts";
-import { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
-import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
+import type { ThreadEventBus } from "../../runtime/thread-event-bus.ts";
+import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 
-export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
-  const db = yield* HostStateDb;
-  const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(db)), bus => Effect.sync(() => bus.close()));
-  const reads = createThreadReadStore(db);
+/** Maximum replay gap and query size for a reconnecting stream. */
+const MAX_REPLAY_EVENTS = 500;
+/** Node pending write buffer high-water mark, not a per-frame limit. */
+const SSE_MAX_BUFFERED_BYTES = 1024 * 1024;
+const threadStreamRoute = new RegExp(`^${THREAD_STREAM_PATH.replace(":threadId", "([^/]+)")}$`);
+
+interface TransportOptions {
+  drivers: ProviderDriverRegistry;
+  bus: ThreadEventBus;
+  reads: Pick<ThreadReadStore, "changes" | "list">;
+  threadCursor: (id: string) => number | undefined;
+  host: string;
+  port: number;
+}
+
+export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, host: hostname, port }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
+  const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
+  yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
+  const enrich = (thread: ThreadSummary) => ({ ...thread, pendingRequestCount: host.pendingRequestCount(thread.id) });
   const registry = yield* ProviderRegistry;
-  const handler = new OpenAPIHandler(createRouter(host, registry), {
+  const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
   });
+  const instance = randomUUID();
+  const stamp = new URL("../../build-id", import.meta.url);
+  const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
+    existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
+  const launch = process.env.WORKLOOM_DEV_LAUNCH;
   const streams = new Set<ServerResponse>();
-  let closing = false;
-  yield* Effect.acquireRelease(
+  let closing: Promise<void> | undefined;
+  const server = yield* Effect.acquireRelease(
     Effect.tryPromise(() => new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
       const server = createServer((req, res) => {
         const controller = new AbortController();
         res.on("close", () => { if (!res.writableEnded) controller.abort(); });
         void (async () => {
           try {
+            guardLoopbackHost(req);
+            if (req.method === "GET" && req.url === "/healthz") {
+              res.setHeader("x-workloom-instance", instance);
+              if (buildId) res.setHeader("x-workloom-build", buildId);
+              if (launch) res.setHeader("x-workloom-launch", launch);
+              res.setHeader("cache-control", "no-store");
+            }
             guardWrite(req);
             guardLocalFilesystemRead(req);
+            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
-            const stream = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/stream$/.exec((req.url ?? "").split("?")[0] ?? "");
-            const index = req.method === "GET" && req.url?.split("?")[0] === "/api/threads/stream";
+            const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
+            const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;
             if (index || stream && stream[1]) {
               const id = stream && decodeURIComponent(stream[1]!);
-              const cursor = Number(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? 0);
-              if (!Number.isSafeInteger(cursor) || cursor < 0) throw new ORPCError("BAD_REQUEST");
-              if (id && !db.$client.prepare("SELECT 1 FROM threads WHERE id=?").get(id)) throw notFound();
+              const cursor = integerQuery(new URL(req.url!, "http://localhost").searchParams.get("afterSeq") ?? undefined, 0);
+              const cursorForThread = id ? threadCursor(id) : undefined;
+              if (id && cursorForThread === undefined) throw new RuntimeError("Thread:NotFound");
               if (closing || res.destroyed) { res.end(); return; }
               res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive", "X-Accel-Buffering": "no" });
               const send = (event: ThreadStreamEvent | ThreadIndexStreamEvent) => {
                 if (res.destroyed) return;
-                if (res.writableLength > 1024 * 1024) { res.destroy(); return; }
+                if (res.writableLength > SSE_MAX_BUFFERED_BYTES) { res.destroy(); return; }
                 try { res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`); }
                 catch { res.destroy(); }
               };
@@ -57,11 +91,11 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
                 sinks.add(send);
                 bus.listeners.set(id, sinks);
                 const unbind = () => { sinks.delete(send); if (!sinks.size) bus.listeners.delete(id); };
-                const highWater = Number(db.$client.prepare("SELECT coalesce(max(seq),0) AS seq FROM thread_events WHERE thread_id=?").get(id)!.seq);
+                const highWater = cursorForThread!;
                 const gap = highWater - cursor;
-                if (gap < 0 || gap > 500) send({ type: "sync.resync_required", reason: gap < 0 ? "cursor_ahead" : "replay_limit_exceeded" });
+                if (gap < 0 || gap > MAX_REPLAY_EVENTS) send({ type: "sync.resync_required", reason: gap < 0 ? "cursor_ahead" : "replay_limit_exceeded" });
                 else {
-                  const page = reads.changes({ threadId: id, afterSeq: cursor, limit: 500 });
+                  const page = reads.changes({ threadId: id, afterSeq: cursor, limit: MAX_REPLAY_EVENTS });
                   const frames = page.resyncRequired ? null : bus.frames(page.events);
                   const unavailable = frames?.find(frame => frame.type === "sync.resync_required");
                   if (!frames || unavailable) send(unavailable ?? { type: "sync.resync_required", reason: "replay_limit_exceeded" });
@@ -70,9 +104,9 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
                 const off = host.subscribeLiveStream(id, send);
                 unsubscribe = () => { unbind(); off(); };
               } else {
-                const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread });
+                const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }) });
+                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }).map(enrich) });
                 unsubscribe = () => bus.index.delete(upsert);
               }
               if (res.destroyed) { unsubscribe(); return; }
@@ -86,23 +120,29 @@ export const HttpTransportLive = Layer.effectDiscard(Effect.gen(function* () {
             if (!result.matched) throw new ORPCError("NOT_FOUND");
           } catch (cause) {
             if (res.headersSent || res.destroyed) { res.destroy(); return; }
-            const error = cause instanceof ORPCError ? cause : new ORPCError("INTERNAL_SERVER_ERROR");
+            const error = mapHttpError(cause);
             res.writeHead(error.status, { "content-type": "application/json" });
             res.end(JSON.stringify(errorEnvelope(error)));
           }
         })();
       });
       server.once("error", reject);
-      server.listen(Number(process.env.PORT ?? 3775), "127.0.0.1", () => {
+      server.listen(port, hostname, () => {
+        console.log("Host build:", buildId ?? "unknown", "instance:", instance);
         server.off("error", reject);
         resolve(server);
       });
     })),
-    server => Effect.promise(() => new Promise<void>((resolve, reject) => {
-      closing = true;
+    server => Effect.promise(() => close(server)),
+  );
+  function close(server: ReturnType<typeof createServer>) {
+    return closing ??= new Promise<void>((resolve, reject) => {
       for (const res of streams) res.destroy();
       server.close(error => error ? reject(error) : resolve());
       server.closeIdleConnections?.();
-    })),
-  );
-}));
+    });
+  }
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+  return { server, port: address.port, url: `http://${hostname}:${address.port}`, close: () => close(server) };
+});

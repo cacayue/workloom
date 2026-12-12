@@ -1,8 +1,24 @@
+import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
-export function Card({ className, ...props }: ComponentProps<"section">) {
-  return <section {...props} className={cn("rounded-lg border border-hairline bg-surface", className)} />;
+const cardStyles = cva("rounded-lg border", {
+  variants: {
+    surface: {
+      workplane: "border-hairline bg-surface",
+      instrument: "border-hairline bg-elevated material-specular",
+      recessed: "border-hairline bg-canvas material-recessed",
+    },
+  },
+  defaultVariants: {
+    surface: "workplane",
+  },
+});
+
+export type CardProps = ComponentProps<"section"> & VariantProps<typeof cardStyles>;
+
+export function Card({ surface, className, ...props }: CardProps) {
+  return <section {...props} className={cn(cardStyles({ surface }), className)} />;
 }
 
 export function CardHeader({ className, ...props }: ComponentProps<"header">) {
@@ -10,7 +26,11 @@ export function CardHeader({ className, ...props }: ComponentProps<"header">) {
 }
 
 export function CardTitle({ children, className, ...props }: ComponentProps<"h3">) {
-  return <h3 {...props} className={cn("text-sm font-semibold", className)}>{children}</h3>;
+  return (
+    <h3 {...props} className={cn("text-section text-primary", className)}>
+      {children}
+    </h3>
+  );
 }
 
 export function CardContent({ className, ...props }: ComponentProps<"div">) {
@@ -18,5 +38,10 @@ export function CardContent({ className, ...props }: ComponentProps<"div">) {
 }
 
 export function CardFooter({ className, ...props }: ComponentProps<"footer">) {
-  return <footer {...props} className={cn("border-t border-hairline px-3 py-2 text-xs text-secondary", className)} />;
+  return (
+    <footer
+      {...props}
+      className={cn("border-t border-hairline px-3 py-2 text-meta text-secondary", className)}
+    />
+  );
 }

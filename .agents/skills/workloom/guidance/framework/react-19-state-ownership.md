@@ -40,6 +40,6 @@ C. 核对核对视图和实际提交值。
 pnpm run check
 ```
 
-按实际运行时查[离线规范目录](../../resources/standards/README.md)。
+按实际运行时查[离线规范目录](../../../../references/standards/README.md)。
 
 展示状态需要颜色时，沿用 Tailwind v4 的语义变量，不把另一套颜色映射写进组件状态。

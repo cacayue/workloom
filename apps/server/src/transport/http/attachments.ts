@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { open, realpath, stat } from "node:fs/promises";
-import { constants } from "node:fs";
-import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { openReadOnly, openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
+import { extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ORPCError } from "@orpc/server";
 import { type AttachmentStore, rasterMime } from "../../runtime/attachment-store.ts";
@@ -30,39 +29,32 @@ export async function serveAttachment(req: IncomingMessage, res: ServerResponse,
       await store.remove(decoded(remove[1]!));
       res.writeHead(204).end();
     } else {
-      let file: string;
+      let handle;
       let mime: string;
-      let root: string | undefined;
       if (image) {
         const bound = await workspaceRoot(decoded(image[1]!));
         if (!bound) throw new ORPCError("NOT_FOUND");
-        root = await realpath(bound);
         const rel = new URL(req.url!, "http://localhost").searchParams.get("path");
-        if (!rel || isAbsolute(rel) || rel.includes("\0")) throw new ORPCError("BAD_REQUEST");
-        file = await realpath(resolve(root, rel));
-        const child = relative(root, file);
-        if (!child || child === ".." || child.startsWith(".." + sep) || isAbsolute(child)) throw new ORPCError("FORBIDDEN");
-        const ext = extname(file).slice(1).toLowerCase();
-        mime = "image/" + (ext === "jpg" ? "jpeg" : ext);
+        if (!rel || rel.includes("\0")) throw new ORPCError("BAD_REQUEST");
+        const opened = await openWorkspaceFile(bound, rel, true);
+        handle = opened.handle;
+        const ext = extname(opened.path).slice(1).toLowerCase();
+        mime = ext === "svg" ? "image/svg+xml" : "image/" + (ext === "jpg" ? "jpeg" : ext);
       } else if (content) {
         const found = store.content(decoded(content[1]!));
-        file = found.absPath; mime = found.mimeType;
+        handle = await openReadOnly(found.absPath); mime = found.mimeType;
       } else return false;
-      const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         const info = await handle.stat();
         if (!info.isFile()) throw new ORPCError("NOT_FOUND");
-        if (root) {
-          if (process.platform === "linux" && await realpath(`/proc/self/fd/${handle.fd}`) !== file) throw new ORPCError("FORBIDDEN");
-          if (await realpath(file) !== file) throw new ORPCError("FORBIDDEN");
-          const current = await stat(file);
-          if (current.ino !== info.ino || current.dev !== info.dev) throw new ORPCError("FORBIDDEN");
+        if (image && mime !== "image/svg+xml") {
           const header = Buffer.alloc(12);
           const { bytesRead } = await handle.read(header, 0, header.length, 0);
           if (rasterMime(header.subarray(0, bytesRead)) !== mime) throw new ORPCError("UNSUPPORTED_MEDIA_TYPE");
         }
         res.writeHead(200, { "Content-Type": mime, "Content-Length": info.size, "X-Content-Type-Options": "nosniff",
-          "Cache-Control": root ? "private, no-cache" : "private, max-age=31536000, immutable" });
+          "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+          "Cache-Control": image ? "private, no-cache" : "private, max-age=31536000, immutable" });
         await pipeline(handle.createReadStream({ start: 0 }), res);
       } finally { await handle.close(); }
     }

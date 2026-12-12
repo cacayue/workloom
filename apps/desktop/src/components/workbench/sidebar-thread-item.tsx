@@ -1,10 +1,10 @@
 import type { PointerEvent } from "react";
 import { PreviewCard } from "@base-ui/react/preview-card";
-import { Check, GitBranch, Pin } from "lucide-react";
+import { Check, FolderGit, GitBranch, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Project } from "@workloom/contracts";
 import { Button } from "@/components/ui/button";
-import { anchorToDocumentClock } from "@/components/ui/motion";
+import { MotionMenuHighlight, anchorToDocumentClock } from "@/components/ui/motion";
 import type { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { cn } from "@/lib/cn";
 import { SettledRow, SidebarTime } from "./sidebar-items";
@@ -35,9 +35,15 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
       renderButton={button => <PreviewCard.Trigger {...trigger} render={button} />} /> : <div className="group relative">
       <PreviewCard.Trigger {...trigger} render={<button type="button" aria-current={active || undefined}
-        onClick={() => onOpen(thread.id)} className={cn("motion-interactive w-full min-w-0 space-y-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-hover",
+        onClick={() => onOpen(thread.id)} className={cn(
+          "motion-interactive relative isolate w-full min-w-0 cursor-pointer space-y-1 rounded-md border px-2 py-1.5 text-left",
           quickActions && "group-hover:pr-14 group-focus-within:pr-14 [@media(hover:none)]:pr-14",
-          active ? "border-hairline bg-elevated text-primary shadow-popover" : state === "idle" || state === "working" ? "text-secondary" : "text-primary")}>
+          state === "attention" && "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-signal",
+          active
+            ? "border-hairline text-primary"
+            : cn("border-transparent hover:bg-hover", state === "idle" || state === "working" ? "text-secondary hover:text-primary" : "text-primary"),
+        )}>
+        {active && <MotionMenuHighlight layoutId={pinned ? "sidebar-pinned" : "sidebar-thread"} className="-z-10 bg-active" />}
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             data-i18n-preserve
@@ -47,10 +53,21 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
             {thread.title}
           </span>
           <span className={ink} title={status}><span className="sr-only">{status}</span>{state === "idle" && quickActions ? <SidebarTime value={thread.updatedAt} /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
-        <span className="flex min-w-0 items-center gap-1.5 text-muted">{pinned ? <ProjectBadge compact projectId={thread.projectId} name={name} /> : <GitBranch className="size-3 shrink-0" />}
-          <span data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5 text-muted">
+          {pinned ? (
+            <ProjectBadge compact projectId={thread.projectId} name={name} />
+          ) : thread.worktreeId ? (
+            <FolderGit className="size-3 shrink-0" aria-hidden="true" />
+          ) : (
+            <GitBranch className="size-3 shrink-0" aria-hidden="true" />
+          )}
+          <span data-i18n-preserve className="truncate font-mono-code text-[11px]">{context}</span>
+        </span>
       </button>} />
-      {quickActions && <div className="motion-crossfade pointer-events-none absolute top-1 right-1 flex items-center rounded-sm bg-hover opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+      {quickActions && <div className={cn(
+        "motion-crossfade pointer-events-none absolute top-1 right-1 flex items-center rounded-md opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+        active ? "border border-hairline bg-elevated" : "bg-hover",
+      )}>
         <Button size="iconSm" aria-label={t(pinned ? "unpin" : "pin")} onClick={() => onAction("pin")}><Pin className="size-3" /></Button>
         {!thread.activeRun && <Button size="iconSm" disabled={pending} aria-label={t("namedAction", { action: t(thread.settledAt ? "unsettle" : "settle"), title: thread.title })} onClick={() => onAction("settle")}><Check className="size-3" /></Button>}
       </div>}

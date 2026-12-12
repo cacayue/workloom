@@ -2,6 +2,8 @@ import { themeStorageKey } from "./theme-key";
 import type { LocalePreference } from "@/i18n/locale";
 import { create } from "zustand";
 
+import type { SettingsSectionId } from "@/components/workbench/settings-types";
+type SettingsTarget = { section?: SettingsSectionId; projectId?: string };
 type Theme = "dark" | "light";
 let themeTransitionFrame = 0;
 const visitedKey = "workloom:thread-visited:v1";
@@ -48,11 +50,10 @@ interface UiState {
   theme: Theme;
   setTheme(theme: Theme): void;
   toggleTheme(): void;
-  rightSurfaceOpen: boolean;
-  setRightSurfaceOpen(open: boolean): void;
-  toggleRightSurface(): void;
   rightSurfaceWidth: number;
   setRightSurfaceWidth(width: number): void;
+  settingsTarget: SettingsTarget | null;
+  openSettings(target?: SettingsTarget): void;
   settingsOpen: boolean;
   setSettingsOpen(open: boolean): void;
 }
@@ -102,11 +103,10 @@ export const useUiStore = create<UiState>((set, get) => ({
     set({ theme });
   },
   toggleTheme: () => get().setTheme(get().theme === "dark" ? "light" : "dark"),
-  rightSurfaceOpen: false,
-  setRightSurfaceOpen: rightSurfaceOpen => set({ rightSurfaceOpen }),
-  toggleRightSurface: () => set(state => ({ rightSurfaceOpen: !state.rightSurfaceOpen })),
   rightSurfaceWidth: 400,
   setRightSurfaceWidth: width => set({ rightSurfaceWidth: Math.max(320, Math.min(680, width)) }),
+  settingsTarget: null,
+  openSettings: target => set({ settingsOpen: true, settingsTarget: target ?? null }),
   settingsOpen: false,
-  setSettingsOpen: settingsOpen => set({ settingsOpen }),
+  setSettingsOpen: settingsOpen => set({ settingsOpen, settingsTarget: null }),
 }));

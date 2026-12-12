@@ -18,18 +18,22 @@ export interface ThreadFailure {
   kind: ThreadFailureKind;
   code?: string;
   detail?: string;
+  params?: Readonly<Record<string, string | number>>;
 }
 
 const codeKeys = {
+  "Runtime:ExecutionFailed": "codeExecutionFailed",
   "Server:InternalError": "codeServerInternal",
   "Http:InvalidInput": "codeHttpInvalidInput",
   "Http:ForbiddenCrossSite": "codeHttpForbiddenCrossSite",
   "Client:NetworkError": "codeClientNetwork",
   "Client:InvalidResponse": "codeClientInvalidResponse",
   "Client:HttpError": "codeClientHttp",
+  [RUNTIME_ERROR_CODES.OutcomeUnknown]: "codeOutcomeUnknown",
   [RUNTIME_ERROR_CODES.QueueConflict]: "codeQueueConflict",
   [RUNTIME_ERROR_CODES.SteerUnavailable]: "codeSteerUnavailable",
   [RUNTIME_ERROR_CODES.PolicyNotAllowed]: "codePolicyNotAllowed",
+  [RUNTIME_ERROR_CODES.RequestExpired]: "codeRequestNotFound",
   [RUNTIME_ERROR_CODES.RequestNotFound]: "codeRequestNotFound",
   [RUNTIME_ERROR_CODES.InvalidResponse]: "codeRuntimeInvalidResponse",
   [RUNTIME_ERROR_CODES.ResponseRejected]: "codeResponseRejected",
@@ -37,6 +41,11 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.ProjectArchived]: "codeProjectArchived",
   [RUNTIME_ERROR_CODES.ProjectDirectoryExists]: "codeProjectDirectoryExists",
   [RUNTIME_ERROR_CODES.InvalidWorkspacePath]: "codeInvalidWorkspacePath",
+  [RUNTIME_ERROR_CODES.BranchNotFound]: "codeBranchNotFound",
+  [RUNTIME_ERROR_CODES.NotGitRepository]: "codeNotGitRepository",
+  [RUNTIME_ERROR_CODES.BranchOccupied]: "codeBranchOccupied",
+  [RUNTIME_ERROR_CODES.DirtyWorkingTree]: "codeDirtyWorkingTree",
+  [RUNTIME_ERROR_CODES.InvalidBranch]: "codeInvalidBranch",
   [RUNTIME_ERROR_CODES.WorkspaceBusy]: "codeWorkspaceBusy",
   [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: "codeThreadBusyCannotArchive",
   [RUNTIME_ERROR_CODES.ThreadArchived]: "codeThreadArchived",
@@ -53,14 +62,19 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.RunNotCancellable]: "codeRunNotCancellable",
   [RUNTIME_ERROR_CODES.CancelRejected]: "codeCancelRejected",
   [RUNTIME_ERROR_CODES.CancelUnconfirmed]: "codeCancelUnconfirmed",
-} as const satisfies Record<RuntimeErrorCode | `Client:${string}` | `Http:${string}` | "Server:InternalError", string>;
+} as const satisfies Record<RuntimeErrorCode | `Client:${string}` | `Http:${string}` | "Server:InternalError" | "Runtime:ExecutionFailed", string>;
 
 export function formatApiFailure(error: Error, t: TFunction<"errors">): string {
   if (!(error instanceof ApiClientError)) return error.message;
   const { code, message } = error.errorInfo;
   if (!code) return message;
-  const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys]) : message;
+  const reason = Object.hasOwn(codeKeys, code) ? t(codeKeys[code as keyof typeof codeKeys], { replace: error.errorInfo.params }) : message;
   return `${reason} (${code})`;
+}
+
+export function isSendRejected(error: unknown) {
+  return error instanceof ApiClientError && error.status !== undefined && error.status >= 400 && error.status < 500
+    && error.status !== 408 && error.errorInfo.code !== RUNTIME_ERROR_CODES.OutcomeUnknown;
 }
 
 export function isThreadNotFound(error: unknown) {
@@ -72,14 +86,16 @@ export function toThreadFailure(kind: ThreadFailureKind, error: unknown): Thread
   const { code, message } = error.errorInfo;
   return {
     kind,
+    ...(error.errorInfo.params && { params: error.errorInfo.params }),
     ...(code && { code }),
     ...(message && { detail: message }),
   };
 }
 
-export function formatThreadFailure({ kind, code }: ThreadFailure, t: TFunction<"errors">): string {
+export function formatThreadFailure({ kind, code, detail, params }: ThreadFailure, t: TFunction<"errors">): string {
   const action = t(kind);
-  if (!code) return action;
+  if (!code) return detail ?? action;
   const reason = Object.hasOwn(codeKeys, code) ? codeKeys[code as keyof typeof codeKeys] : undefined;
-  return reason ? t("withCodeReason", { action, code, reason: t(reason) }) : t("withCode", { action, code });
+  const translated = reason ? t(reason, { replace: params }) : detail;
+  return translated ? t("withCodeReason", { action, code, reason: translated }) : t("withCode", { action, code });
 }

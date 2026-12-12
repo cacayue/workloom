@@ -1,4 +1,4 @@
-import { attachmentRefSchema, type AttachmentRef } from "@workloom/contracts";
+import { SUPPORTED_IMAGE_MIME_TYPES, attachmentRefSchema, type AttachmentRef } from "@workloom/contracts";
 import type { PreviewAttachment } from "./attachment-preview";
 
 const endpoint = "/api/attachments";
@@ -9,7 +9,7 @@ export function uploadAttachment(file: File, pasted: boolean, signal: AbortSigna
     const xhr = new XMLHttpRequest();
     xhr.open("POST", endpoint);
     for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
-    xhr.setRequestHeader("X-Attachment-Kind", file.type.startsWith("image/") ? "image" : "file");
+    xhr.setRequestHeader("X-Attachment-Kind", Object.values(SUPPORTED_IMAGE_MIME_TYPES).some(mime => mime === file.type) ? "image" : "file");
     xhr.setRequestHeader("X-Attachment-Name", encodeURIComponent(file.name));
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     if (pasted) xhr.setRequestHeader("X-Attachment-Source", "pasted-text");

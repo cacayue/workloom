@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { PanelLeft, PanelRight } from "lucide-react";
-import { useUiStore } from "@/stores/ui-store";
+import { useRightPanelStore } from "@/stores/right-panel-store";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 import { ProjectBadge } from "./project-badge";
 
-export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+export function WorkbenchTopBar({ threadKey, onLifecycleTarget, title, projectId, projectName, sidebarOpen, toggleSidebar, onFocusTarget }: {
+  threadKey: string;
   onLifecycleTarget: (node: HTMLDivElement | null) => void;
   title: string | null;
   projectId: string | null;
@@ -15,8 +16,8 @@ export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectNa
   onFocusTarget: (node: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation("workbench");
-  const surfaceOpen = useUiStore(s => s.rightSurfaceOpen);
-  const toggleSurface = useUiStore(s => s.toggleRightSurface);
+  const surfaceOpen = useRightPanelStore(s => s.byThreadId[threadKey]?.open ?? false);
+  const toggleSurface = useRightPanelStore(s => s.togglePanel);
   return (
     <header className="flex h-10 min-w-0 shrink-0 items-center border-b border-hairline bg-surface">
       {!sidebarOpen && <div className="flex h-full shrink-0 items-center border-r border-hairline px-2">
@@ -28,22 +29,22 @@ export function WorkbenchTopBar({ onLifecycleTarget, title, projectId, projectNa
         </Tooltip>
       </div>}
       <div ref={onFocusTarget} tabIndex={-1} aria-label={title ? `${projectName} / ${title}` : t("workspace")}
-        className="@container flex h-full min-w-0 flex-1 items-center text-[12px]">
+        className="@container flex h-full min-w-0 flex-1 items-center text-meta outline-none">
         {title && <div className="flex min-w-0 flex-1 flex-col justify-center px-2.5 @[240px]:flex-row @[240px]:items-center @[240px]:justify-start @[240px]:gap-2 @[240px]:px-3">
-          <span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-secondary @[240px]:max-w-[45%] @[240px]:gap-2 @[240px]:text-[12px] @[240px]:leading-normal">
+          <span className="flex min-w-0 items-center gap-1 text-[10px] leading-tight text-secondary @[240px]:max-w-[45%] @[240px]:gap-1.5 @[240px]:text-meta">
             {projectId && <ProjectBadge projectId={projectId} name={projectName} compact />}
             <span className="min-w-0 truncate" data-i18n-preserve={projectId ? true : undefined} title={projectName}>{projectName}</span>
           </span>
           <span aria-hidden="true" className="hidden shrink-0 text-muted @[240px]:inline">/</span>
-          <span className="min-w-0 truncate font-medium leading-tight @[240px]:leading-normal" data-i18n-preserve title={title}>{title}</span>
+          <span className="min-w-0 truncate font-medium leading-tight text-primary @[240px]:leading-normal" data-i18n-preserve title={title}>{title}</span>
         </div>}
       </div>
-      <div ref={onLifecycleTarget} className="flex h-full shrink-0 items-center px-2 empty:hidden" />
+      <div ref={onLifecycleTarget} className="flex h-full shrink-0 items-center gap-1.5 px-2 empty:hidden" />
       <div className="flex h-full shrink-0 items-center border-l border-hairline px-2">
         <Tooltip content={t("surface")} side="bottom" shortcut="⌘\">
           <Button id="right-surface-toggle" size="iconSm" className="size-7 aria-expanded:bg-active aria-expanded:text-primary"
-            aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "right-surface" : undefined}
-            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={toggleSurface}>
+            aria-expanded={surfaceOpen} aria-controls={surfaceOpen ? "thread-inspector-panel" : undefined}
+            aria-label={t("surface")} aria-keyshortcuts="Meta+\ Control+\" onClick={() => toggleSurface(threadKey)}>
             <PanelRight aria-hidden="true" />
           </Button>
         </Tooltip>

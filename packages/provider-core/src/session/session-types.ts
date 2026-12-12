@@ -2,7 +2,7 @@ import type { HostInstructionBlock } from "./runtime-instructions.ts";
 import type {
   ThreadHistoryReasoning, SessionNotice, AttemptId, ErrorInfo, IsoDateTime, ModelSelection, PendingRequest,
   ProviderInteractionMode, ProviderThreadId, ProviderTurnId,
-  RespondRuntimeRequestBody, RunId, RuntimeMode,
+  RuntimeRequestAnswer, RunId, RuntimeMode,
   RuntimeRequestId, ThreadId, ThreadToolCall,
 } from "@workloom/contracts";
 
@@ -68,7 +68,7 @@ export interface ProviderSteerInput extends ProviderTurnRef {
   readonly attachments?: readonly ResolvedProviderAttachment[];
 }
 
-export type ProviderRuntimeRequestResponseInput = RespondRuntimeRequestBody & { readonly requestId: RuntimeRequestId };
+export type ProviderRuntimeRequestResponseInput = RuntimeRequestAnswer & { readonly requestId: RuntimeRequestId };
 
 export type ProviderTurnTerminalOutcome =
   | { readonly status: "completed" | "interrupted" | "cancelled" }

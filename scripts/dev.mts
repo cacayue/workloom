@@ -1,10 +1,12 @@
-import { pnpmCommand } from './pnpm-command.mts'
+import { pnpmCommand } from './lib/repo.mts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
 import { get } from 'node:http'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
+const launchId = randomUUID()
 const host = '127.0.0.1'
 const port = Number(process.env.PORT ?? 3775)
 const posix = process.platform !== 'win32'
@@ -20,6 +22,7 @@ function stop(code: number, message?: string) {
 
 function start(workspace: string, args: string[] = []) {
   const child = spawn(...pnpmCommand(['--filter', workspace, 'dev', ...args]), {
+    env: workspace === 'server' ? { ...process.env, WORKLOOM_DEV_LAUNCH: launchId } : process.env,
     detached: posix,
     stdio: 'inherit',
   })
@@ -45,7 +48,7 @@ function probeHealth(signal: AbortSignal) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(1_000)]),
     }, response => {
       response.resume()
-      resolve(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300)
+      resolve(response.statusCode === 200 && response.headers['x-workloom-launch'] === launchId)
     })
     request.once('error', () => resolve(false))
   })
@@ -65,7 +68,18 @@ async function cleanUp() {
   const pids = children.flatMap(child => child.pid ? [child.pid] : [])
   if (!posix) {
     // shortcut: taskkill needs a live parent; use job objects if Windows tree ownership is required.
-    for (const pid of pids) spawnSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore' })
+    for (const child of children) {
+      if (!child.pid) continue
+      if (child.exitCode !== null || child.signalCode !== null) {
+        console.warn('[dev] 启动进程已退出，无法确认 Windows 子进程树已清理：', child.pid)
+        continue
+      }
+      const result = spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {stdio:'inherit'})
+      if (result.status !== 0) {
+        console.error('[dev] 无法确认子进程树已停止：', child.pid, result.error?.message ?? result.status)
+        process.exitCode = 1
+      }
+    }
     return
   }
 

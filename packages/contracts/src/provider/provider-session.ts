@@ -1,9 +1,10 @@
+import type { DomainId } from "../shared/primitives.ts";
 import type { PendingRequest } from "../runtime/runtime-request.ts";
 import type { RuntimeMode } from "./provider-policy.ts";
 
 export type ProviderSessionId = string;
-export type ProviderThreadId = string;
-export type ProviderTurnId = string;
+export type ProviderThreadId = DomainId<"ProviderThreadId">;
+export type ProviderTurnId = DomainId<"ProviderTurnId">;
 export type RuntimeRequestId = string;
 export type ProviderInteractionMode = "default" | "plan";
 export interface ProviderCapabilities {
@@ -15,6 +16,7 @@ export interface ProviderCapabilities {
   readonly supportsModelSelection: boolean;
   readonly supportsUnload: boolean;
   readonly supportsEventSubscription: boolean;
+  readonly supportedInteractionModes?: readonly ProviderInteractionMode[];
   readonly supportedRuntimeModes: readonly RuntimeMode[];
 }
 

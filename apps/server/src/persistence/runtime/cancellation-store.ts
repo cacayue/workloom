@@ -1,9 +1,9 @@
 import { publishThreadState } from "./thread-read-store.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import type { CancelTarget, CancellationStore } from "../../runtime/runtime-ports.ts";
-import { RuntimeError } from "../../runtime/runtime-errors.ts";
-import { type SqliteDb, withWriteTx } from "../sqlite.ts";
+import type { CancellationStore, CancelTarget } from "../../shared/ports/runtime-stores.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, runs, threadInputs, threads } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
@@ -14,12 +14,12 @@ function matches(target: CancelTarget) {
     eq(attempts.providerTurnId, target.providerTurnId));
 }
 
-function publish(db: SqliteDb, threadId: string, row: typeof attempts.$inferSelect, at: string) {
+function publish(db: WriteTxDb, threadId: string, row: typeof attempts.$inferSelect, at: string) {
   appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt: rowToAttempt(row) }, at);
   db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
 }
 
-export function recoverPendingCancellations(db: SqliteDb, at: string) {
+export function recoverPendingCancellations(db: WriteTxDb, at: string) {
   const affected = db.update(attempts).set({ cancelDelivery: "unconfirmed" })
     .where(eq(attempts.cancelDelivery, "pending")).returning().all();
   for (const row of affected) {
@@ -31,6 +31,17 @@ export function recoverPendingCancellations(db: SqliteDb, at: string) {
 export function createCancellationStore(db: SqliteDb): CancellationStore {
   const runScope = (threadId: string, runId: string) => and(eq(runs.id, runId), eq(runs.threadId, threadId));
   return {
+    cancelQueued: (threadId, runId, at) => withWriteTx(db, db => {
+      const run = db.select().from(runs).where(and(runScope(threadId, runId), eq(runs.status, "queued"))).get();
+      if (!run || db.select({ id: attempts.id }).from(attempts).where(eq(attempts.runId, runId)).get()) return false;
+      db.update(runs).set({ status: "cancelled", finishedAt: at }).where(eq(runs.id, runId)).run();
+      db.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, run.inputId)).run();
+      db.update(threads).set({ updatedAt: at }).where(eq(threads.id, threadId)).run();
+      appendThreadEvent(db, threadId, { kind: "runUpdated", run: { id: runId, inputId: run.inputId, threadId,
+        createdAt: run.createdAt, firstContext: run.firstContextJson, status: "cancelled", finishedAt: at } }, at);
+      publishThreadState(db, threadId, at);
+      return true;
+    }),
     read: (threadId, runId) => {
       const row = db.select({ status: runs.status, attemptId: attempts.id, delivery: attempts.cancelDelivery,
         outcome: attempts.nativeOutcome }).from(runs).leftJoin(attempts, eq(attempts.runId, runs.id))
@@ -38,7 +49,7 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
       if (!row) throw new RuntimeError("Run:NotFound");
       return row;
     },
-    request: (target, at) => withWriteTx(db.$client, () => {
+    request: (target, at) => withWriteTx(db, db => {
       if (!db.select({ id: runs.id }).from(runs).where(and(runScope(target.threadId, target.runId),
         eq(runs.status, "running"))).get()) return false;
       const row = db.update(attempts).set({ cancelRequestedAt: at, cancelDelivery: "pending" })
@@ -53,7 +64,7 @@ export function createCancellationStore(db: SqliteDb): CancellationStore {
       publish(db, target.threadId, row, at);
       return true;
     }),
-    recordDelivery: (target, delivery, at) => withWriteTx(db.$client, () => {
+    recordDelivery: (target, delivery, at) => withWriteTx(db, db => {
       if (!db.select({ id: runs.id }).from(runs).where(runScope(target.threadId, target.runId)).get()) return;
       const row = db.update(attempts).set({ cancelDelivery: delivery })
         .where(and(matches(target), eq(attempts.cancelDelivery, "pending"))).returning().get();

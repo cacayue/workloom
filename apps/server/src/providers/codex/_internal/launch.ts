@@ -1,3 +1,4 @@
+import { buildProcessEnvironment, parseLaunchArgs } from "@workloom/provider-core";
 import type { CodexSettings } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import { homedir } from "node:os";
@@ -12,62 +13,6 @@ export function expandHomePath(path: string): string {
   return path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
 }
 
-function tokenizeLaunchArgs(raw: string): readonly string[] {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return [];
-  }
-  const tokens: Array<string> = [];
-  let current = "";
-  let quote: "'" | '"' | undefined;
-  let escaping = false;
-
-  for (const ch of trimmed) {
-    if (escaping) {
-      current += ch;
-      escaping = false;
-      continue;
-    }
-    if (ch === "\\" && quote !== "'") {
-      escaping = true;
-      continue;
-    }
-    if (quote !== undefined) {
-      if (ch === quote) {
-        quote = undefined;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = "";
-      }
-      continue;
-    }
-    current += ch;
-  }
-
-  if (current.length > 0) {
-    tokens.push(current);
-  }
-  return tokens;
-}
-
-function buildCodexProcessEnv(settings: CodexSettings, env: InstanceEnv | undefined): InstanceEnv {
-  return {
-    ...process.env,
-    ...env,
-    ...(settings.homePath.length > 0 ? { CODEX_HOME: expandHomePath(settings.homePath) } : {}),
-  };
-}
-
 export function buildCodexClientOptions(
   settings: CodexSettings,
   env: InstanceEnv | undefined,
@@ -75,9 +20,9 @@ export function buildCodexClientOptions(
 ) {
   return {
     binaryPath: settings.binaryPath || "codex",
-    args: tokenizeLaunchArgs(settings.launchArgs),
+    args: parseLaunchArgs(settings.launchArgs),
     cwd,
-    env: buildCodexProcessEnv(settings, env),
+    env: buildProcessEnvironment(process.env, env, { inject: settings.homePath ? { CODEX_HOME: expandHomePath(settings.homePath) } : {} }),
     extendEnv: false,
   } satisfies CodexAppServerClientOptions;
 }

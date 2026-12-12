@@ -8,9 +8,7 @@ enforced_by: C9 review
 
 # 测试等待可观察的结果
 
-C9 要求 server、contracts 和 provider-core 保留 Vitest 依赖、脚本及配置。desktop 不设自动化断言套件；移除 desktop 的测试依赖、runner 脚本、测试配置及 Storybook 测试 addon，用 `pnpm ui:inspect` 观测场景。
-
-线协议、stdio、SQLite 迁移约束、并发及治理决策可在授权后补核心测试；浏览器、真实 Provider 和个人凭据不进入 `pnpm test`。
+适用范围与 C28 规则见[测试编写边界](../../../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
 
 ## ❌ 禁止
 
@@ -47,4 +45,4 @@ C. 核对读回同一对象并核对状态。
 pnpm run check
 ```
 
-按实际运行时查[离线规范目录](../../resources/standards/README.md)。
+按实际运行时查[离线规范目录](../../../../references/standards/README.md)。

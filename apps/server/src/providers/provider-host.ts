@@ -1,31 +1,17 @@
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { runtimePaths } from "../shared/runtime-paths.ts";
 import type { ServerSettings } from "@workloom/contracts";
 import { ProviderCredentialError, type ProviderHost } from "@workloom/provider-core";
 import { Effect, Stream } from "effect";
 
-export function providerPaths() {
-  const baseDir = process.env.WORKLOOM_HOME ?? join(homedir(), ".workloom");
-  const stateDir = resolve(process.env.WORKLOOM_STATE_DIR ?? join(baseDir, "state"));
-
+export function createProviderHost(source: ServerSettings | (() => ServerSettings), changes: Stream.Stream<ServerSettings> = Stream.never, paths = runtimePaths()): ProviderHost {
+  const current = typeof source === "function" ? source : () => source;
   return {
-      cwd: process.cwd(),
-      baseDir,
-      stateDir,
-      providerStatusCacheDir: join(stateDir, "provider-status"),
-      attachmentsDir: join(stateDir, "attachments"),
-  };
-}
-
-export function createProviderHost(initialSettings: ServerSettings): ProviderHost {
-  return {
-    paths: providerPaths(),
+    paths,
     settings: {
-      get: Effect.succeed(initialSettings),
-      withSnapshot: (use) => Effect.suspend(() => use(initialSettings)),
-      // shortcut: Settings are fixed at startup; replace when reload is introduced.
-      changes: Stream.never,
-      subscribe: Effect.succeed(Stream.never),
+      get: Effect.sync(current),
+      withSnapshot: (use) => Effect.suspend(() => use(current())),
+      changes,
+      subscribe: Effect.succeed(changes),
     },
     shouldRunBackgroundWork: () => Effect.succeed(false),
     credentials: (_namespace, bindingId) => Effect.succeed({

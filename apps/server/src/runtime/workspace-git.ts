@@ -1,0 +1,173 @@
+import { baseGitEnv } from "./git-env.ts";
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { runtimePaths } from "../shared/runtime-paths.ts";
+import type { ServerSettings } from "@workloom/contracts";
+import { basename, join } from "node:path";
+import { RuntimeError } from "../shared/runtime-errors.ts";
+import { mkdir, realpath, lstat } from "node:fs/promises";
+import { promisify } from "node:util";
+import type { WorkspaceStore } from "../shared/ports/runtime-stores.ts";
+import type { GitWorktreeState, Project, RuntimeMode } from "@workloom/contracts";
+
+const exec = promisify(execFile);
+const gitEnv = baseGitEnv(process.env);
+
+export async function git(args: string[]) {
+  const { stdout } = await exec("git", args, { env: gitEnv, timeout: 5000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+  return stdout;
+}
+
+export async function readGitWorktrees(location: string[], skipCreating = false) {
+  const data = await git([...location, "worktree", "list", "--porcelain", "-z"]);
+  const records = new Map<string, GitWorktreeState>();
+  for (const record of data.split("\0\0")) {
+    const [path, ...fields] = record.split("\0");
+    if (!path?.startsWith("worktree ") || fields.includes("bare")) continue;
+    if (skipCreating && fields.some(field => field.startsWith("locked wl-create-"))) continue;
+    const branch = fields.find(field => field.startsWith("branch refs/heads/"))?.slice("branch refs/heads/".length) ?? null;
+    const hash = fields.find(field => field.startsWith("HEAD "))?.slice(5);
+    const flag = (name: string) => fields.some(field => field === name || field.startsWith(name + " "));
+    const listed = path.slice("worktree ".length);
+    const canonical = await realpath(listed).catch(() => listed);
+    records.set(canonical, { branch, head: hash && !/^0+$/.test(hash) ? hash : null,
+      locked: flag("locked"), prunable: flag("prunable") });
+  }
+  return records;
+}
+
+export async function isDirty(path: string) {
+  return (await git(["-C", path, "status", "--porcelain", "--untracked-files=normal"])).length > 0;
+}
+
+function isGitExitCode(error: unknown, exitCode: number): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const err = error as { code?: unknown; killed?: unknown; signal?: unknown };
+  return err.code === exitCode && !err.killed && !err.signal;
+}
+
+async function gitRefExists(args: readonly string[], ref: string): Promise<boolean> {
+  try {
+    await git([...args, "show-ref", "--exists", "--", ref]);
+    return true;
+  } catch (error) {
+    if (isGitExitCode(error, 2)) return false;
+    throw error;
+  }
+}
+
+async function createIsolation(root: string, base: string, baseDir: string, settings?: ServerSettings) {
+  const args = ["-C", root];
+  if (!await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
+  const uuid = randomUUID();
+  const slug = new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + uuid.slice(0, 6);
+  const branch = "wl/" + slug;
+  const parent = join(settings?.worktreesDirectory || join(baseDir, "worktrees"), basename(root));
+  await mkdir(parent, { recursive: true });
+  const path = join(await realpath(parent), slug);
+  let start = "refs/heads/" + base;
+  if (settings?.newWorktreesStartFromOrigin) {
+    const remote = "refs/remotes/origin/" + base;
+    if (await gitRefExists(args, remote)) start = remote;
+  }
+  await git([...args, "worktree", "add", "--lock", "--reason", "wl-create-" + uuid, "--no-track", "-b", branch, "--", path, start]);
+  const unlock = () => git([...args, "worktree", "unlock", "--", path]);
+  return { path, unlock, async rollback() {
+    await unlock().catch(error => console.warn("Worktree rollback: unlock", error));
+    await git([...args, "worktree", "remove", "--", path]).catch(error => console.warn("Worktree rollback", error));
+    await git([...args, "branch", "-D", "--", branch]).catch(error => console.warn("Worktree rollback", error));
+  } };
+}
+
+async function removeMergedBranch(root: string, branch: string) {
+  const args = ["-C", root];
+  const ref = "refs/heads/" + branch;
+  const [tip, head] = await Promise.all([git([...args, "rev-parse", ref]), git([...args, "rev-parse", "HEAD"])]);
+  const merged = await git([...args, "merge-tree", "--write-tree", "HEAD", ref]).catch(() => "");
+  if (merged.trim() !== (await git([...args, "rev-parse", "HEAD^{tree}"])).trim()) return false;
+  try { await git([...args, "branch", "-d", "--", branch]); }
+  catch {
+    if (await git([...args, "rev-parse", ref]) !== tip || await git([...args, "rev-parse", "HEAD"]) !== head) return false;
+    await git([...args, "branch", "-D", "--", branch]);
+  }
+  return true;
+}
+
+export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: string, project: Project, mode: RuntimeMode) => Promise<GitWorktreeState | null>, settings?: () => ServerSettings, baseDir = runtimePaths().baseDir) {
+  const unavailable = () => new RuntimeError("Runtime:WorktreeUnavailable");
+  async function gitOverview(projectId: string) {
+    const project = store.getProject(projectId);
+    const state = await inspectCheckout(project.workspaceRoot, project, "read-only");
+    return { isGit: !!state, branch: state?.branch ?? null, head: state?.head ?? null,
+      dirty: state !== null && await isDirty(project.workspaceRoot) };
+  }
+  async function listBranches(projectId: string, sync = false) {
+    const project = store.getProject(projectId);
+    const overview = await gitOverview(projectId);
+    if (!overview.isGit) return { currentBranch: null, dirty: false, items: [] };
+    const args = ["-C", project.workspaceRoot];
+    const [refs, records] = await Promise.all([git([...args, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]), readGitWorktrees(args, true)]);
+    const slots = store.listSlots(projectId);
+    const occupied = new Map<string, string>();
+    for (const [checkoutPath, state] of records) {
+      if (checkoutPath === project.workspaceRoot || state.prunable) continue;
+      let slot = slots.find(item => item.checkoutPath === checkoutPath);
+      if (sync && !slot && project.status === "active") slot = store.registerSlot({ projectId, checkoutPath, readonly: false }, "wt-" + createHash("sha1").update(projectId + "\0" + checkoutPath).digest("hex"));
+      if (slot && state.branch) occupied.set(state.branch, slot.id);
+    }
+    return { currentBranch: overview.branch, dirty: overview.dirty, items: refs.split("\n").filter(Boolean).map(name =>
+      ({ name, isCurrent: name === overview.branch, occupiedSlotId: occupied.get(name) ?? null })) };
+  }
+  return {
+    gitOverview, listBranches, syncBranches: (projectId: string) => listBranches(projectId, true),
+    async isolate(projectId: string, base: string) {
+      const project = store.getProject(projectId);
+      if (project.status !== "active") throw new RuntimeError("Project:Archived");
+      if (!await inspectCheckout(project.workspaceRoot, project, "full-access")) throw new RuntimeError("Workspace:NotGitRepository");
+      const created = await createIsolation(project.workspaceRoot, base, baseDir, settings?.());
+      try {
+        const slot = store.registerSlot({ projectId, checkoutPath: created.path, readonly: false });
+        return { slot, unlock: created.unlock, async rollback() { await created.rollback(); store.deleteSlot(slot.id); } };
+      } catch (error) { await created.rollback(); throw error; }
+    },
+    async removeWorktree(projectId: string, id: string, body: { force: boolean; deleteMergedBranch: boolean }) {
+      const project = store.getProject(projectId);
+      const root = project.workspaceRoot;
+      const slot = store.listSlots(projectId).find(item => item.id === id);
+      if (!slot || store.listProjects().some(p => p.workspaceRoot === slot.checkoutPath) || project.status !== "active" || slot.checkoutPath === root || !await inspectCheckout(root, project, "full-access")) throw unavailable();
+      const args = ["-C", root];
+      const state = (await readGitWorktrees(args)).get(slot.checkoutPath);
+      store.requireCheckoutIdle(projectId, id, slot.checkoutPath);
+      if (state?.locked) throw unavailable();
+      const missing = await lstat(slot.checkoutPath).then(() => false, (e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return true; throw e; });
+      if (missing) {
+        if (state) await git([...args, "worktree", "remove", "--", slot.checkoutPath]);
+      }
+      else {
+        if (!state || !await inspectCheckout(slot.checkoutPath, project, "full-access")) throw unavailable();
+        if (!body.force && await isDirty(slot.checkoutPath)) throw new RuntimeError("Git:DirtyWorkingTree");
+        store.requireCheckoutIdle(projectId, id, slot.checkoutPath);
+        await git([...args, "worktree", "remove", ...(body.force ? ["--force"] : []), "--", slot.checkoutPath]);
+      }
+      store.deleteSlot(id);
+      if (!body.deleteMergedBranch || !state?.branch || state.branch === (await gitOverview(projectId)).branch) return { branchDeleted: false };
+      const branchDeleted = await removeMergedBranch(root, state.branch);
+      return { branchDeleted, ...(!branchDeleted && { branchPreservedReason: "unmerged" as const }) };
+    },
+    async checkoutBranch(projectId: string, { branch, create }: { branch: string; create?: boolean }) {
+      const project = store.getProject(projectId);
+      if (project.status !== "active" || !project.repositoryIdentity) throw unavailable();
+      store.requireCheckoutIdle(projectId, null, project.workspaceRoot);
+      const { items, dirty } = await listBranches(projectId);
+      const existing = items.find(item => item.name === branch);
+      if (existing?.occupiedSlotId) throw new RuntimeError("Git:BranchOccupied");
+      if (!create && dirty) throw new RuntimeError("Git:DirtyWorkingTree");
+      if (branch.startsWith("-") || branch.includes("\0") || (create ? !!existing : !existing)) throw new RuntimeError("Git:InvalidBranch");
+      const args = ["-C", project.workspaceRoot];
+      await git([...args, "check-ref-format", "refs/heads/" + branch]).catch(() => { throw new RuntimeError("Git:InvalidBranch"); });
+      store.requireCheckoutIdle(projectId, null, project.workspaceRoot);
+      await git([...args, "checkout", ...(create ? ["-b", branch] : [branch, "--"])]);
+      return gitOverview(projectId);
+    },
+  };
+}

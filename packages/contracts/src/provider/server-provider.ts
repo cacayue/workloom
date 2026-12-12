@@ -47,6 +47,18 @@ const modelsSchema = z.array(z.object({
 
 const compatibilityStatusSchema = z.enum(["unknown", "supported", "graceful", "unsupported", "broken"]);
 
+const authFields = z.object({
+    type: optionalText,
+    email: optionalText,
+    action: acpRegistryUrlAuthActionSchema.exactOptional(),
+    canLogout: optionalFlag,
+    subscriptionSharing: optionalFlag,
+    profileId: optionalText,
+    workspaceId: optionalText,
+    // Origin of the custom endpoint the instance sends its requests to.
+    endpoint: optionalText,
+});
+
 export const serverProviderSchema = z.object({
   // Only instanceId is stable enough for provider routing.
   instanceId: z.string(),
@@ -60,6 +72,7 @@ export const serverProviderSchema = z.object({
   showInteractionModeToggle: optionalFlag,
   reportsContextWindow: optionalFlag,
   runtimePolicyEnforcement: z.enum(RUNTIME_POLICY_ENFORCEMENTS).exactOptional(),
+  supportsFork: z.boolean().exactOptional(),
   supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)).exactOptional(),
   supportsConversationRollback: optionalFlag,
   supportsSteer: optionalFlag,
@@ -84,19 +97,11 @@ export const serverProviderSchema = z.object({
   // Null means unknown; absence keeps legacy snapshots on version.
   installedVersion: nullableText.exactOptional(),
   status: z.enum(["ready", "warning", "error", "disabled"]),
-  auth: z.object({
-    status: z.enum(["authenticated", "unauthenticated", "unknown"]),
-    type: optionalText,
-    label: optionalText,
-    email: optionalText,
-    action: acpRegistryUrlAuthActionSchema.exactOptional(),
-    canLogout: optionalFlag,
-    subscriptionSharing: optionalFlag,
-    profileId: optionalText,
-    workspaceId: optionalText,
-    // Origin of the custom endpoint the instance sends its requests to.
-    endpoint: optionalText,
-  }),
+  auth: z.discriminatedUnion("status", [
+    authFields.extend({ status: z.literal("authenticated"), label: optionalText }),
+    authFields.extend({ status: z.enum(["unauthenticated", "unknown"]), label: z.never().exactOptional() }),
+  ]),
+  probeDiagnostic: z.object({ stage: z.string(), exitCode: z.number().int().nullable(), stderrExcerpt: z.string().nullable(), cause: z.string() }).exactOptional(),
   checkedAt: z.string(),
   message: optionalText,
   // Unavailable snapshots must set installed and enabled false.
@@ -156,6 +161,5 @@ export const serverProviderSchema = z.object({
 
 export type ServerProvider = DeepReadonly<z.infer<typeof serverProviderSchema>>;
 export type ServerProviderModel = ServerProvider["models"][number];
-export type ServerProviderWorkspaceSnapshot = NonNullable<ServerProvider["workspaceSnapshots"]>[number];
 export type ServerProviderState = ServerProvider["status"];
 export type ServerProviderAuth = ServerProvider["auth"];

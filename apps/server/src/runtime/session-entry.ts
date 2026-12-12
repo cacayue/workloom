@@ -1,4 +1,4 @@
-import { type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
+import { SESSION_ERROR_CODES, type SessionErrorCode, type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
 import type { ThreadId, RunId, AttemptId, ProviderThreadId } from "@workloom/contracts";
 import * as Scope from "effect/Scope";
 import type { AttemptOwner, ProviderSessionManagerOptions } from "./session-manager.ts";
@@ -18,6 +18,7 @@ export type AcquireInput = ProviderOpenSessionInput & {
 };
 
 interface LiveEntry {
+  readonly adapter: ProviderAdapter;
   readonly runtime: ProviderSessionRuntime;
   readonly scope: Scope.Closeable;
   readonly providerThreadId: ProviderThreadId;
@@ -107,20 +108,14 @@ function startEventPump(
 ): Effect.Effect<void, ProviderSessionError, Scope.Scope> {
   return Effect.gen(function*() {
     if (!runtime.subscribeEvents) {
-      return yield* Effect.fail(new ProviderSessionError({
-        code: "SESSION_SUBSCRIPTION_UNAVAILABLE",
-        message: "当前 runtime 未提供可确认就绪的事件订阅",
-      }));
+      return yield* fail(SESSION_ERROR_CODES.SessionSubscriptionUnavailable, "当前 runtime 未提供可确认就绪的事件订阅");
     }
 
     const subscription = yield* runtime.subscribeEvents();
 
     const consume = Stream.runForEach(subscription.events, (event) => {
       if (event.providerSessionId !== runtime.providerSessionId) {
-        return Effect.fail(new ProviderSessionError({
-          code: "SESSION_EVENT_MISMATCH",
-          message: "收到不属于当前 Provider Session 的事件",
-        }));
+        return fail(SESSION_ERROR_CODES.SessionEventMismatch, "收到不属于当前 Provider Session 的事件");
       }
 
       const current = state.entries.get(threadId);
@@ -169,6 +164,7 @@ function openEntry(
 
         return {
           runtime,
+          adapter: input.adapter,
           scope,
           providerThreadId,
           policy: input.policy,
@@ -186,7 +182,7 @@ function openEntry(
   );
 }
 
-function fail(code: string, message: string) {
+export function fail(code: SessionErrorCode, message: string) {
   return Effect.fail(new ProviderSessionError({ code, message }));
 }
 
@@ -194,7 +190,7 @@ function transitionSelection({ adapter, selection, threadId }: AcquireInput, cur
   return Effect.gen(function* () {
     const planSelectionTransition = adapter.planSelectionTransition;
     if (!planSelectionTransition) {
-      return yield* fail("SELECTION_CHANGE_NOT_SUPPORTED", "Provider 未提供模型迁移计划");
+      return yield* fail(SESSION_ERROR_CODES.SelectionChangeNotSupported, "Provider 未提供模型迁移计划");
     }
 
     const plan = yield* planSelectionTransition({
@@ -204,10 +200,10 @@ function transitionSelection({ adapter, selection, threadId }: AcquireInput, cur
 
     switch (plan.kind) {
       case "unsupported":
-        return yield* fail(
-          plan.reason.code ?? "MODEL_CHANGE_UNSUPPORTED",
-          plan.reason.message,
-        );
+        return yield* Effect.fail(new ProviderSessionError({
+          code: plan.reason.code ?? SESSION_ERROR_CODES.ModelChangeUnsupported,
+          message: plan.reason.message,
+        }));
 
       case "unchanged":
         // adapter 已确认两种选择等效，无需修改原生会话。
@@ -217,7 +213,7 @@ function transitionSelection({ adapter, selection, threadId }: AcquireInput, cur
       case "apply-in-place": {
         const apply = current.runtime.applyModelSelection;
         if (!apply) {
-          return yield* fail("MODEL_CHANGE_UNSUPPORTED", "runtime 不支持原地切换");
+          return yield* fail(SESSION_ERROR_CODES.ModelChangeUnsupported, "runtime 不支持原地切换");
         }
         yield* apply({ threadId, providerThreadId: current.providerThreadId, selection });
         current.selection = selection; // 原生操作成功后再改本地记录
@@ -239,7 +235,7 @@ export function prepareEntry(
     const { adapter, selection, policy, threadId } = input;
 
     if (selection.instanceId !== adapter.instanceId) {
-      return yield* fail("INSTANCE_MISMATCH", "所选模型不属于当前 Provider 实例");
+      return yield* fail(SESSION_ERROR_CODES.InstanceMismatch, "所选模型不属于当前 Provider 实例");
     }
 
     if (!current) {
@@ -252,10 +248,10 @@ export function prepareEntry(
       return yield* openEntry(state, input, input.providerThreadId);
     }
     if (input.providerThreadId !== undefined && input.providerThreadId !== current.providerThreadId) {
-      return yield* fail("THREAD_MISMATCH", "请求恢复的原生对话与当前连接不一");
+      return yield* fail(SESSION_ERROR_CODES.ThreadMismatch, "请求恢复的原生对话与当前连接不一");
     }
 
-    if (isDeepStrictEqual(current.policy, policy)) {
+    if (current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
       if (isDeepStrictEqual(current.selection, selection)) return current;
       const entry = yield* transitionSelection(input, current);
       if (entry) return entry;

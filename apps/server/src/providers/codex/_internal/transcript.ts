@@ -83,10 +83,15 @@ function fileCall(item: Extract<NativeToolItem, { type: "fileChange" }>, call: P
   return normalizeToolCall(item.type, call, files.map(file => file.path).join(", "), { files, diff, ...diffCounts(diff) });
 }
 
+function summarizeJson(value: unknown) {
+  const text = JSON.stringify(value);
+  return text.length > 16384 ? text.slice(0, 16383) + "…" : text;
+}
+
 function mcpCall(item: Extract<NativeToolItem, { type: "mcpToolCall" }>, call: ProviderSessionToolCall) {
   return normalizeToolCall(item.type, call, [item.server, item.tool].filter(Boolean).join("/"), {
-    ...(item.arguments !== undefined && { inputSummary: JSON.stringify(item.arguments) }),
-    ...(item.result != null && { output: JSON.stringify(item.result) }),
+    ...(item.arguments !== undefined && { inputSummary: summarizeJson(item.arguments) }),
+    ...((item.result ?? item.error) != null && { output: summarizeJson(item.result ?? item.error) }),
   });
 }
 
@@ -102,6 +107,8 @@ export function mapItemToToolCall(item: NativeToolItem, providerTurnId: Provider
     case "fileChange": return fileCall(item, call, history);
     case "mcpToolCall": return mcpCall(item, call);
     case "webSearch": return normalizeToolCall(item.type, call, item.query);
+    case "imageView": return normalizeToolCall(item.type, call, item.path);
+    case "imageGeneration": return normalizeToolCall(item.type, call, item.type);
     case "dynamicToolCall":
     case "collabAgentToolCall": return normalizeToolCall(item.type, call, item.tool);
     default: return null;

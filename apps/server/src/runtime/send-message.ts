@@ -1,24 +1,20 @@
-import type { AttachmentRef } from "@workloom/contracts";
-import { RuntimeError } from "./runtime-errors.ts";
+import { matchReceipt } from "../shared/send-receipt.ts";
+import { normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
-import type { SendCommandStore, WorkspaceBinding } from "./runtime-ports.ts";
+import type { SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments ?? []], selection, policy);
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references);
 }
 
-export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"]): string {
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"]): string {
+  if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");
-}
-
-export function matchReceipt(stored: NonNullable<ReturnType<SendCommandStore["lookup"]>>, threadId: ThreadId, fingerprint: string): AcceptSendResult {
-  if (stored.receipt.threadId !== threadId || stored.payloadFingerprint !== fingerprint) return { kind: "commandConflict" };
-  if (stored.steerFailed) throw new RuntimeError("Runtime:SteerUnavailable");
-  return { kind: "accepted", receipt: stored.receipt };
 }
 
 export function createSendMessageUseCase(deps: {
@@ -57,7 +53,13 @@ export function createSendMessageUseCase(deps: {
     if (concurrent) return concurrent;
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
-    if (result.steerRunId) await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments);
+    if (result.steerRunId) {
+      try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
+      catch (error) {
+        if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
+        return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
+      }
+    }
     return { kind: "accepted", receipt: result.receipt };
   };
 }

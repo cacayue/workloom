@@ -1,36 +1,58 @@
 import type { ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
-import type { ThreadReadStore } from "./runtime-ports.ts";
+import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
+
+import { windowTranscript, type HistoryWindow } from "./thread-history-window.ts";
+
+function groupBy<T, K>(items: readonly T[], key: (item: T) => K) {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const k = key(item), group = groups.get(k);
+    if (group) group.push(item);
+    else groups.set(k, [item]);
+  }
+  return groups;
+}
 
 type HistoryValue = Extract<ThreadHistoryEntry, { status: "available" }>["value"];
 
 export function createThreadRead(
   store: ThreadReadStore,
-  readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal) => Promise<HistoryValue | null>,
+  readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) => Promise<HistoryValue | null>,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
 ) {
   return {
-    list: store.list,
+    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, pendingRequestCount: listPendingRequests(row.id).length })),
     changes: store.changes,
-    async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal): Promise<ThreadSnapshotWithHistory | null> {
+    async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
       const snapshot = store.snapshot(threadId);
       if (!snapshot) return null;
-      if (!includeHistory || signal?.aborted) return { ...snapshot, pendingRequests: listPendingRequests(threadId), history: null };
+      const pendingState = () => {
+        const pendingRequests = listPendingRequests(threadId);
+        return { pendingRequests, thread: { ...snapshot.thread, pendingRequestCount: pendingRequests.length } };
+      };
+      if (!includeHistory || signal?.aborted) return { ...snapshot, ...pendingState(), history: null };
+      const runById = new Map(snapshot.runs.map(run => [run.id, run]));
+      const inputById = new Map(snapshot.inputs?.map(input => [input.id, input]));
       const history = await Promise.all(snapshot.bindings.map(async binding => {
         try {
-          const value = await readHistory(binding, threadId, signal);
+          const attempt = snapshot.attempts.findLast(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
+          const matchedCwd = attempt && runById.get(attempt.runId)?.firstContext?.policy.cwd;
+          const value = await readHistory(binding, threadId, signal, matchedCwd);
           if (value != null) {
             const inputs = snapshot.inputs ?? [];
             const byMessage = new Map<string, typeof inputs[number]>();
+            const turns = groupBy(value.messages.filter(m => m.role === "user"), m => m.providerTurnId);
+            const steersByRun = groupBy(inputs.filter(i => i.status === "dispatched" && i.deliveryMode === "steer"), i => i.targetRunId);
             for (const attempt of snapshot.attempts) {
               if (attempt.instanceId !== binding.instanceId || attempt.providerThreadId !== binding.providerThreadId || attempt.native.kind === "unobserved") continue;
               const turnId = attempt.native.turnId;
-              const run = snapshot.runs.find(item => item.id === attempt.runId);
-              const first = inputs.find(item => item.id === run?.inputId);
+              const run = runById.get(attempt.runId);
+              const first = run && inputById.get(run.inputId);
               if (!first) continue;
-              const steers = inputs.filter(item => item.id !== first.id && item.targetRunId === run?.id && item.status === "dispatched" && item.deliveryMode === "steer")
+              const steers = (steersByRun.get(attempt.runId) ?? []).filter(item => item.id !== first.id)
                 .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
               const sent = [first, ...steers];
-              const messages = value.messages.filter(item => item.role === "user" && item.providerTurnId === turnId);
+              const messages = turns.get(turnId) ?? [];
               if (messages.length !== sent.length) continue;
               messages.forEach((message, index) => {
                 if (sent[index]?.attachments.length) byMessage.set(message.messageId, sent[index]!);
@@ -46,7 +68,8 @@ export function createThreadRead(
           return { binding, status: "unavailable" as const, message: error instanceof Error ? error.message : String(error) };
         }
       }));
-      return { ...snapshot, pendingRequests: listPendingRequests(threadId), history };
+      const result = { ...snapshot, ...pendingState(), history };
+      return window ? windowTranscript(result, window) : result;
     },
   };
 }

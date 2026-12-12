@@ -2,13 +2,15 @@
 
 [打开三图总览](index.html) · [返回目标架构](../README.md)
 
-所有图描述目标设计，不表示产品已经实现。
+图示描述目标架构。图 03 中的本机 Host、Codex 驱动与 SQLite 输入队列已有实现：命令和快照走 oRPC HTTP，线程列表和单线程更新分别走 `/api/threads/stream` 和 `/api/threads/:threadId/stream`。终端与协作 WebSocket 属于后续通道。
 
 | 图示 | 解决的问题 | 可编辑源 | 查看与导出 |
 | --- | --- | --- | --- |
 | 图 01 · 研发流程图 | 普通入口与可选开发流程如何分开 | [delivery-flow.mmd](delivery-flow.mmd) | [SVG](delivery-flow.svg) · [PNG](delivery-flow.png) |
 | 图 02 · 协作泳道图 | 谁维护正文，谁保存文件，谁更新索引 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
 | 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
+
+编排专题的[三层架构](../09-orchestrator.md#总体架构与三层分层)描述完整目标；[只读委派时序](../09-orchestrator.md#只读委派与结果回传)仅描述 M1.7，不依赖后续成员信箱。两图的 Mermaid 源码与正文同处维护。
 
 知识专题另提供[图 04–06 阅读页](knowledge.html)。
 
@@ -44,15 +46,17 @@
 
 ## 待更新项
 
-[Issue #23](https://github.com/cacayue/workloom/issues/23) 将目标收敛为 Agent 驱动的 ToB 1–3 人交付工厂，并更新 M1–M4 分期。本轮保留图形原生源和导出物，尚未重绘以下细节；阅读页已提示差异，正文为维护源。
+[Issue #23](https://github.com/cacayue/workloom/issues/23) 将目标收敛为 Agent 驱动的 ToB 1–3 人交付工厂，并更新 M1–M4 分期。图 03 已同步当前通信与持久化方式，以下设计细节仍待补充；阅读页已提示差异，正文为维护源。
 
 | 图示 | 待补充内容 | 当前阅读边界 |
 | --- | --- | --- |
 | 图 01 · 研发流程 | 决策卡片、Dev 的 EvidenceRef 门禁、目标清单与待我处理分栏及可选模型路由 | 本地 Markdown 台账与外部可选合同分开；派发不是强制研发入口，人类作业务取舍与验收；现有完成条件按专题 02 解释，不增加普通对话门禁 |
-| 图 03 · 架构堆叠 | Effect 基础设施范围、Composer/源码/预览分工、三源画布、组件感知 Inspector 与 DesignLinter、画像驱动 Bootstrap、M1–M4 | 原图 OpenPencil/Vue 不属于目标依赖；首版为单 Host + Git 分支协作；Yjs/Awareness 与多人权限属于后续，M5 仅条件评估 |
+| 图 03 · 架构堆叠 | 宿主资源与执行编排的细分、Composer/源码/预览分工、设计画布回嵌（`design-studio` 经 `StudioHostAdapter`）与开发侧 DesignLinter、画像驱动 Bootstrap、M1–M4。原待补的「三源画布、组件感知 Inspector」已由 [ADR 0022](../../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 取消，不再补画 | 生产代码以项目源码为准，设计基准以交接包为准，不依赖矢量编辑 SDK；首版为单 Host + Git 分支协作；Yjs/Awareness 与多人权限属于后续，M5 仅条件评估 |
 | 图 04–05 · 知识架构与维护 | FTS5 + AST 本地无模型筛选、项目/全局两层知识、项目画像→经验匹配→接入确认、规则与实现偏差及规则变更 Diff | Agent 分析仍消耗 Token；规则 Diff 在保存后供任务验收，不阻断召回；接入确认不转化为知识审批 |
+| 新增 · UI 设计画布管道（尚无静态图） | 「工具 1 `design-studio` → `design-handoff/<feature>/` → 工具 2 开发侧中间件」三段式管道、PNG 对比与 `review-diff.md` 回路、`LocalHttpStudioAdapter` / `WorkloomThreadStudioAdapter` 单缝回嵌。是否单独成图或并入图 03，由重绘时决定 | 目前只有 [10 UI 设计画布](../10-ui-design-canvas.md#三段式管道)内嵌的 Mermaid，未导出 SVG/PNG，也未加入本目录图示表；以专题正文为准 |
+| 三图总览 [index.md](index.md) / index.html | [index.md](index.md) 已补入专题 10 阅读目录项，但顶部提示语仍写「代码即画布、Storybook 与 DesignLinter 也待同步」，待改为 ADR 0022 的画布管道并重新构建 index.html | 本轮未重绘静态图与 index.html；阅读时以本表与专题 10 为准 |
 
-本轮另补规则—方法—检查—证据关系：图 01 待展开本次采用记录、候选适用性和完成前校验；图 03 待展开项目绑定与统一检查执行；图 04–05 待展开规则、实施位置、检查证据和反例经验的关联。DesignLinter 与验收视图消费同一记录，不画成独立门禁核心；工作区候选和预览候选须分别标明。
+本轮另补规则—方法—检查—证据关系：图 01 待展开本次采用记录、候选适用性和完成前校验；图 03 待展开项目绑定与统一检查执行；图 04–05 待展开规则、实施位置、检查证据和反例经验的关联。DesignLinter 作为开发侧项目检查，与验收视图消费同一记录，不画成独立门禁核心，也不画进设计画布；画板版本与代码候选须分别标明。
 
 [Issue #26](https://github.com/cacayue/workloom/issues/26) 更新知识保存的可见性、业务效力及原生历史所有权。图 04–06 保留历史版本，当前三方所有权与维护流程以[知识专题内嵌图](../07-knowledge-memory.md#系统组成与三方所有权边界)为准。
 
@@ -89,11 +93,11 @@ node "$VISUAL_ANSWER_ROOT/runtime/diagrams/render.mjs" mermaid \
 2. 在仓库根目录构建页面。
 
 ```bash
-python3 .agents/skills/thinking-and-planning/visual-answer/runtime/stack/scripts/build.py \
+python3 .agents/servers/visual-answer-runtime/stack/scripts/build.py \
   docs/architecture/diagrams/stack-draft.html \
   docs/architecture/diagrams/icons \
   docs/architecture/diagrams/stack.html \
-  --fonts .agents/skills/thinking-and-planning/visual-answer/runtime/stack/assets/fonts
+  --fonts .agents/servers/visual-answer-runtime/stack/assets/fonts
 ```
 
 3. 使用已准备的 Chrome 导出整页预览。
@@ -115,7 +119,7 @@ python3 .agents/skills/thinking-and-planning/visual-answer/runtime/stack/scripts
 
 ```bash
 AM_NO_UPDATE_CHECK=1 AM_HOME="$PWD/.local/issue-4/am-state" \
-node .agents/skills/thinking-and-planning/visual-answer/runtime/html/scripts/am.mjs render \
+node .agents/servers/visual-answer-runtime/html/scripts/am.mjs render \
   docs/architecture/diagrams/index.md --no-open \
   -o docs/architecture/diagrams/index.html
 ```

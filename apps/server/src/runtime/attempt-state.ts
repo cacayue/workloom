@@ -1,3 +1,5 @@
+import { storeOperation } from "./retry-store.ts";
+import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
   type RunTimelineEntry,
   type PendingRequest,
@@ -16,20 +18,13 @@ import type { AttemptLease, ProviderSessionManagerShape } from "./session-manage
 import type * as Semaphore from "effect/Semaphore";
 import * as Deferred from "effect/Deferred";
 import type { RunExecutorOptions } from "./run-executor.ts";
-import type { ProviderSessionError } from "@workloom/provider-core";
-import { RunExecutorError } from "../shared/runtime-errors.ts";
+import { SESSION_ERROR_CODES, type ProviderSessionError } from "@workloom/provider-core";
+import { isRunExecutorErrorCode, RUN_EXECUTOR_ERROR_CODES, type RunExecutorErrorBaseCode, RunExecutorError } from "../shared/runtime-errors.ts";
 import * as Effect from "effect/Effect";
-import type { ExecutionFact } from "./runtime-ports.ts";
-
-type RunExecutorErrorCode =
-  | "Runtime:ProviderNotFound"
-  | "Runtime:SessionBusy"
-  | "Runtime:AttemptNotActive"
-  | "Runtime:ControlRejected"
-  | "Runtime:DispatchFailed"
-  | "Runtime:OutcomeUnknown";
+import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 export interface ActiveAttempt {
+  checkpointRoot?: string;
   readonly supportsSteer: boolean;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
@@ -66,24 +61,24 @@ export function toErrorInfo(error: { readonly code?: string; readonly message: s
 
 export function mapSessionError(
   error: ProviderSessionError,
-  fallbackCode: RunExecutorErrorCode,
+  fallbackCode: RunExecutorErrorBaseCode,
 ): RunExecutorError {
-  if (error.code === "SESSION_BUSY") {
+  if (error.code === SESSION_ERROR_CODES.SessionBusy) {
     return new RunExecutorError({
-      code: "Runtime:SessionBusy",
+      code: RUN_EXECUTOR_ERROR_CODES.SessionBusy,
       message: error.message,
       cause: error,
     });
   }
   return new RunExecutorError({
-    code: error.code.includes(":") ? error.code : `${fallbackCode}:${error.code}`,
+    code: isRunExecutorErrorCode(error.code) ? error.code : `${fallbackCode}:${error.code}`,
     message: error.message,
     cause: error,
   });
 }
 
 export function promoteToRunningLocked(state: ExecutorState, active: ActiveAttempt, turnId: ProviderTurnId, at: IsoDateTime, startedAt: IsoDateTime | null = null) {
-  return Effect.sync(() => {
+  return storeOperation(() => {
     if (active.status === "terminal" || (active.status === "running" && (active.startedAt || !startedAt || active.providerTurnId !== turnId))) return;
     state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at,
       fact: { kind: "identified", turnId, startedAt } });
@@ -114,9 +109,13 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     if (active.status === "terminal") return;
     for (const e of active.timeline.values()) if (!e.finishedAt)
       projectItem(state, active, e.kind, e.refId, at, true);
-    active.requests.clear();
+    if (active.checkpointRoot) yield* Effect.promise(() => captureCheckpoint(active.checkpointRoot!, active.threadId, active.runId, "after"));
+    if (active.requests.size) {
+      active.requests.clear();
+      state.options.onPendingRequestsChanged?.(active.threadId);
+    }
     active.awaitingRequest = false;
-    state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact });
+    yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact }));
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);

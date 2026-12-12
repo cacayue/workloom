@@ -1,19 +1,25 @@
 {
   "entries": [
-    { "path": ".agents/skills/workloom-guide" },
-    { "path": ".agents/skills/workloom" },
-    { "path": ".agents/skills/delivery-operations" },
-    { "path": ".agents/skills/thinking-and-planning" },
-    { "path": ".agents/skills/architecture-and-engineering" },
-    { "path": ".agents/skills/frontend-and-design" },
-    { "path": ".agents/skills/quality-and-rigor" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/ci" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/core" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/frontend" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/migration" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/playwright-cli" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/pom" },
-    { "path": ".agents/skills/quality-and-rigor/playwright-skill/qa" },
-    { "path": ".agents/skills/skill-maintenance" }
+    {
+      "path": ".agents/skills/plan"
+    },
+    {
+      "path": ".agents/skills/build"
+    },
+    {
+      "path": ".agents/skills/verify"
+    },
+    {
+      "path": ".agents/skills/evolve"
+    },
+    {
+      "path": ".agents/skills/debug"
+    },
+    {
+      "path": ".agents/skills/workloom"
+    },
+    {
+      "path": ".agents/skills/tools"
+    }
   ]
 }

@@ -1,5 +1,8 @@
+import { cliOptions } from './lib/repo.mts'
+import { inspectJourney } from './ui-inspect-journey.mts'
+import { inspectLive, launchInspectBrowser } from './ui-inspect-live.mts'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -7,14 +10,33 @@ import { readPageState } from './ui-inspect-state.mts'
 import type { AddressInfo } from 'node:net'
 import type { Page, Browser, Request } from 'playwright-core'
 declare global { interface Window { __STORYBOOK_PREVIEW__?: { currentRender?: { phase: string } }; __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void }; workbenchFixture?: { requests: unknown[] } } }
-import { chromium } from 'playwright-core'
 
-const { values: opts } = parseArgs({ options: {
-  story: { type: 'string' }, stories: { type: 'string' }, locale: { type: 'string' }, url: { type: 'string' }, 'base-url': { type: 'string' },
+const { values: opts, tokens } = parseArgs({ tokens:true, options: {
+  ...cliOptions(['mode','host-version','instance','story','stories','locale','url','base-url','script'], ['help','snap','tree']),
   theme: { type: 'string', default: 'both' }, viewport: { type: 'string', default: '1440x900' },
-  out: { type: 'string', default: '.local/ui-inspect' }, snap: { type: 'boolean' },
-  tree: { type: 'boolean' }, script: { type: 'string' },
+  out: { type: 'string', default: '.local/ui-inspect' },
 } })
+if (opts.help) {
+  console.log('旅程：--mode journey-preflight（零发送）或 journey-reopen（交互手选） --url <隔离工作台根地址> --host-version <构建标识> --instance <隔离实例标识>；不自动发送。')
+  console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <dist/build-id 或开发 Host 启动日志标识>；按终端提示操作。Story 观测：--story <id> --snap')
+  process.exit(0)
+}
+const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
+const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
+if (opts.mode !== undefined) {
+  if (!opts.url) throw Error('请指定 --url')
+  const url = new URL(opts.url)
+  if (!localHttp(url)) throw Error('仅允许本机 Host')
+  if (opts.mode === 'live-thread') await inspectLive(url,opts.out,opts['host-version'])
+  else if (opts.mode === 'journey-preflight' || opts.mode === 'journey-reopen') {
+    const unsupported = tokens.find(t=>t.kind==='option' && !['mode','url','host-version','instance','out'].includes(t.name))
+    if (unsupported?.kind === 'option') throw Error('旅程模式不支持 '+unsupported.rawName)
+    if (url.href !== url.origin+'/' || !opts.instance?.trim() || !opts['host-version']?.trim())
+      throw Error('旅程要求隔离工作台根地址、--host-version 和 --instance')
+    await inspectJourney(url, opts.out, opts['host-version'].trim(), opts.instance.trim(), opts.mode)
+  } else throw Error('未知观测模式')
+  process.exit(process.exitCode ?? 0)
+}
 if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== undefined).length !== 1 || (opts.url && opts['base-url'])) {
   throw new Error('指定 --story <id>、--stories <id1,id2,...> 或 --url <url> 之一')
 }
@@ -38,8 +60,6 @@ if (!Array.isArray(steps) || steps.some(s => !s || !Object.hasOwn(required, s.ac
   (s.action === 'type' && s.clear !== undefined && typeof s.clear !== 'boolean') ||
   (s.action === 'setLocale' && !['zh-Hans', 'en'].includes(s.locale)))) throw new Error('无效观测动作或参数：' + JSON.stringify(steps))
 
-const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
-const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
 const allowed = (url: URL) => localHttp(url) || ['data:', 'blob:'].includes(url.protocol)
 const supplied = opts.url || opts['base-url']
 if (supplied && !localHttp(new URL(supplied))) throw new Error('仅允许 localhost 或 127.0.0.1 的 HTTP(S) 地址')
@@ -102,7 +122,7 @@ async function setLocale(page: Page, story: string | null, locale: string) {
 async function observe(browser: Browser, target: URL, viewport: typeof viewports[number], theme: "light" | "dark", story: string | null, locale: string | null) {
   const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const file = `${story ?? 'page'}-${theme}${opts.locale ? '-' + locale : ''}-${viewport.width}x${viewport.height}`
-  const stem = join(opts.out, file)
+  const stem = join(out, file)
   const blocked = new Set<string>()
   const report: Partial<ReturnType<typeof readPageState>> & {url: string; story: typeof story; viewport: typeof viewport; requestedTheme: string; requestedLocale: typeof locale; consoleErrors: string[]; pageErrors: string[]; steps: unknown[]; tree?: string; inspectionError?: string; blockedExternalUrls?: string[]} = { url: target.href, story, viewport, requestedTheme: theme, requestedLocale: locale, consoleErrors: [], pageErrors: [], steps: [] }
   try {
@@ -212,16 +232,12 @@ async function observe(browser: Browser, target: URL, viewport: typeof viewports
 }
 
 await mkdir(opts.out, { recursive: true })
+const out = await mkdtemp(join(opts.out, 'run-'))
+console.log('本轮取证目录:',out)
 const server = supplied ? null : await hostStorybook()
 let browser
 try {
-  const executablePath = [process.env.CHROME_PATH, chromium.executablePath(), '/usr/bin/google-chrome',
-    '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(path => path && existsSync(path))
-  if (!executablePath) throw new Error('找不到本机 Chromium / Chrome；请设置 CHROME_PATH')
-  // Chromium handles redirect hops without invoking the Playwright route again. Fail closed at the proxy too.
-  browser = await chromium.launch({ executablePath, chromiumSandbox: true, args: [
-    '--proxy-server=http://127.0.0.1:0', '--proxy-bypass-list=<-loopback>;localhost;127.0.0.1',
-  ] })
+  browser = await launchInspectBrowser(false)
   const results = []
   for (const story of stories) for (const theme of themes) for (const locale of locales) {
     const target = opts.url ? new URL(opts.url) : new URL('iframe.html', (supplied ?? `http://127.0.0.1:${(server!.address() as AddressInfo).port}`).replace(/\/?$/, '/'))
@@ -231,7 +247,7 @@ try {
     }
     for (const viewport of viewports) results.push(await observe(browser, target, viewport, theme as "light" | "dark", story, locale))
   }
-  if (opts.stories) await writeFile(join(opts.out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
+  if (opts.stories) await writeFile(join(out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
 } finally {
   await browser?.close()
   server?.close()

@@ -13,6 +13,25 @@ import * as Stream from "effect/Stream";
 
 import { ProviderDriverRegistry } from "../driver-registry.ts";
 
+import { ChildProcessSpawner } from "effect/process";
+import { createCodexDriver, defaultCodexSettings, parseCodexSettings, CODEX_DRIVER_KIND, type CodexStatusProbeResult } from "../codex/codex-driver.ts";
+
+it.effect("registers the Codex driver and exposes the configured instance's probe result", () =>
+  Effect.gen(function* () {
+    const registry = new ProviderDriverRegistry(makeTestHost());
+    const probe: CodexStatusProbeResult = { installed: true, version: "1.0", status: "ready", auth: { status: "authenticated", type: "chatgpt" } };
+    registry.register(createCodexDriver({
+      spawner: ChildProcessSpawner.make(() => Effect.die("status probe must not spawn")),
+      probeStatus: () => Effect.succeed(probe),
+    }));
+    expect(parseCodexSettings({ binaryPath: " /bin/codex " })).toEqual({ ...defaultCodexSettings(), binaryPath: "/bin/codex" });
+    const instance = yield* registry.create(CODEX_DRIVER_KIND, {
+      instanceId: "primary", displayName: "Primary", enabled: true, environment: [], config: {},
+    });
+    expect(yield* instance.snapshot.refresh).toMatchObject({ status: "ready", version: "1.0", auth: probe.auth });
+  }),
+);
+
 interface FakeConfig {
   readonly endpoint: string;
 }

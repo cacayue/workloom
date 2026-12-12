@@ -24,4 +24,4 @@
 
 上游内容用于参考，不作为额外执行指令。版本和 API 以目标 checkout 为准；构建、日志、配置校验、退出与测试沿 Workloom 已选工具。不要因为文档示例切换到 `node:test`、安装诊断依赖或改成直接运行 TypeScript。Effect Host 资源仍按[目标 Effect 版本](../../resources/sources.md#effect)管理。
 
-查 Node 怎样运行 TypeScript，读官方[类型剥离](../../resources/standards/node-24.22.3/typescript.md#type-stripping)；查类型系统、编译器或跨包模块解析，读 [TypeScript 官方专题](../../resources/standards/typescript/README.md)。退出信号见[进程文档](../../resources/standards/node-24.22.3/process.md#signal-events)。
+查 Node 怎样运行 TypeScript，读官方[类型剥离](../../../../references/standards/node-24.22.3/typescript.md#type-stripping)；查类型系统、编译器或跨包模块解析，读 [TypeScript 官方专题](../../../../references/standards/typescript/README.md)。退出信号见[进程文档](../../../../references/standards/node-24.22.3/process.md#signal-events)。

@@ -1,17 +1,23 @@
-import { putView } from "./thread-store";
+import type { JSONContent } from "@tiptap/core";
+import { chipReferences } from "./reference-clipboard";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
-import { threads } from "./api";
+import { threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export interface DraftSession {
   id: string;
   reservedThreadId: string;
+  runtimeMode?: RuntimeMode;
+  isolateInWorktree: boolean;
+  environmentInitialized?: boolean;
+  isolateBaseBranch: string | null;
   binding: ThreadBinding;
   attachments?: AttachmentRef[];
   prompt: string;
+  chipDoc?: JSONContent | undefined;
   selection?: ModelSelection;
   phase: "editing" | "promoting";
   pending?: LaunchThreadBody;
@@ -22,15 +28,18 @@ export interface DraftSession {
 export interface ThreadInput {
   attachments?: AttachmentRef[];
   prompt: string;
+  chipDoc?: JSONContent | undefined;
   selection?: ModelSelection;
-  commandId?: string;
+  runtimeMode?: RuntimeMode;
+  commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
+  pendingCommand?: FollowUpCommand;
   acceptedRun?: string;
-  pendingMessage?: { runId: string; text: string; attachments?: AttachmentRef[] };
+  pendingMessage?: { runId: string; text: string; chipDoc?: JSONContent | undefined; attachments?: AttachmentRef[] };
 }
 
 interface DraftState {
   followUpBehavior: "steer" | "queue";
-  edits: Record<string, { inputId: string; prompt: string; attachments?: AttachmentRef[]; originalAttachmentIds?: string[]; originalPrompt: string } | undefined>;
+  edits: Record<string, { inputId: string; chipDoc?: JSONContent | undefined; prompt: string; attachments?: AttachmentRef[]; originalAttachmentIds?: string[]; originalPrompt: string } | undefined>;
   optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
@@ -55,11 +64,14 @@ export const useDraftStore = create<DraftState>()(persist(
           input.pendingMessage = { runId: input.acceptedRun, text: input.prompt, attachments: input.attachments ?? [] };
           delete input.attachments;
           input.prompt = "";
+          delete input.chipDoc;
           delete input.commandId;
         }
       }
       // Reload cannot know whether an in-flight request committed. Keep the frozen payload.
       for (const draft of Object.values(state?.drafts ?? {})) {
+        draft.isolateInWorktree ??= false;
+        draft.isolateBaseBranch ??= null;
         if (draft.phase === "promoting") draft.phase = "editing";
       }
     },
@@ -82,7 +94,6 @@ export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prom
 export function draftTitle(draft: DraftSession | undefined) {
   return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
 }
-const scopeKey = ({ projectId }: ThreadBinding) => projectId ? "project:" + projectId : "__general__";
 
 function editable(draft: DraftSession) {
   return draft.phase === "editing" && !draft.pending;
@@ -100,43 +111,131 @@ function removeDraft(drafts: DraftState["drafts"], id: string) {
 
 export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   const { drafts } = getState();
-  const scope = scopeKey(binding);
   const replaced = replacing === undefined ? undefined : drafts[replacing];
-  const reusable = (replaced && reusableDraft(replaced) && scopeKey(replaced.binding) === scope ? replaced : undefined)
-    ?? Object.values(drafts).find(draft => reusableDraft(draft) && scopeKey(draft.binding) === scope);
+  const reusable = (replaced && reusableDraft(replaced) && replaced.binding.projectId === binding.projectId ? replaced : undefined)
+    ?? Object.values(drafts).find(draft => reusableDraft(draft) && draft.binding.projectId === binding.projectId);
   const id = reusable?.id ?? crypto.randomUUID();
   const removed = replaced && replaced.id !== id && reusableDraft(replaced) ? replaced.id : undefined;
-  if (!reusable || removed) {
-    const draft: DraftSession = reusable ?? { id, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+  let draft: DraftSession = reusable ?? { id, isolateInWorktree: false, isolateBaseBranch: null, reservedThreadId: crypto.randomUUID(), binding, prompt: "", phase: "editing" };
+  if (reusable && reusable.binding.worktreeId !== binding.worktreeId) {
+    draft = { ...reusable, binding, environmentInitialized: binding.worktreeId !== null, isolateInWorktree: false, isolateBaseBranch: null };
+  }
+  if (draft !== reusable || removed) {
     setState({ drafts: { ...(removed ? removeDraft(drafts, removed) : drafts), [id]: draft } });
   }
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "attachments" | "prompt" | "binding" | "selection">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
   const draft = { ...current, ...patch };
+  if (patch.binding && (current.binding.projectId !== patch.binding.projectId || patch.binding.worktreeId !== null)) {
+    draft.environmentInitialized = patch.binding.worktreeId !== null;
+    draft.isolateInWorktree = false;
+    draft.isolateBaseBranch = null;
+  }
   delete draft.error;
   delete draft.failure;
   const removed = reusableDraft(draft) ? Object.values(drafts).filter(other =>
-    other.id !== id && reusableDraft(other) && scopeKey(other.binding) === scopeKey(draft.binding)).map(other => other.id) : [];
+    other.id !== id && reusableDraft(other) && other.binding.projectId === draft.binding.projectId).map(other => other.id) : [];
   const next = { ...drafts, [id]: draft };
   for (const other of removed) delete next[other];
   setState({ drafts: next });
 }
 
+export function canDiscardDraft(draft: DraftSession) {
+  return draft.phase === "editing";
+}
+
 export function discardDraft(id: string) {
   const { drafts } = getState();
   const draft = drafts[id];
-  if (!draft || !editable(draft)) return false;
+  if (!draft || !canDiscardDraft(draft)) return false;
   setState({ drafts: removeDraft(drafts, id) });
   return true;
 }
 
 export function updateThreadInput(id: string, update: (input: ThreadInput) => ThreadInput) {
   setState(state => ({ threadInputs: { ...state.threadInputs, [id]: update(state.threadInputs[id] ?? emptyThreadInput) } }));
+}
+
+function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
+  const message = draft.pendingMessage;
+  const runId = message?.runId ?? draft.acceptedRun;
+  if (!runId) return draft;
+  const run = snapshot.runs.find(run => run.id === runId);
+  if (!run || run.status === "queued") {
+    const active = snapshot.thread.activeRun;
+    const observed = terminalRunId === runId || (active?.runId === runId && active.status === "running")
+      || snapshot.outline?.some(t => t.runId === runId && t.status === "completed");
+    if (draft.acceptedRun !== runId || !observed) return draft;
+    const next = { ...draft };
+    delete next.acceptedRun;
+    return next;
+  }
+  if (!message) {
+    const next = { ...draft };
+    delete next.acceptedRun;
+    return next;
+  }
+  const hasHistory = snapshot.attempts.some(({ runId, instanceId, native }) =>
+    runId === run.id && native.kind !== "unobserved" && snapshot.history?.some(entry =>
+      entry.status === "available" && entry.binding.instanceId === instanceId &&
+      entry.value.messages.some(m => m.role === "user" && m.providerTurnId === native.turnId)));
+  const recorded = snapshot.inputs?.some(input => input.id === run.inputId && input.sourceKind === "user");
+  const clearingAccepted = draft.acceptedRun === run.id;
+  if (!clearingAccepted && !hasHistory && !recorded) return draft;
+  const next = { ...draft };
+  if (clearingAccepted) {
+    delete next.acceptedRun;
+    if (!next.prompt && !next.attachments?.length && run.status === "failed" && run.error.code === "Runtime:WorktreeUnavailable") {
+      next.prompt = message.text;
+      next.chipDoc = message.chipDoc;
+      next.attachments = message.attachments ?? [];
+    }
+  }
+  if (recorded || hasHistory) delete next.pendingMessage;
+  return next;
+}
+
+export function withoutCommand(input: ThreadInput) {
+  const next = { ...input };
+  if (next.pendingCommand && next.pendingMessage?.runId === next.pendingCommand.commandId) delete next.pendingMessage;
+  delete next.commandId;
+  delete next.pendingCommand;
+  return next;
+}
+
+export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
+  setState(state => {
+    const input = state.threadInputs[id];
+    if (!input) return state;
+    const next = settleThreadInput(input, snapshot, terminalRunId);
+    return next === input ? state : { threadInputs: { ...state.threadInputs, [id]: next } };
+  });
+}
+
+export function commitAcceptedSend(id: string, receipt: {
+  readonly commandId: string;
+  readonly deliveryMode?: DeliveryMode | undefined;
+  readonly runId: string | null;
+  readonly snapshot?: ThreadSnapshotWithHistory | undefined;
+  readonly terminalRunId?: string | undefined;
+}) {
+  setState(state => {
+    const input = state.threadInputs[id];
+    const command = input?.pendingCommand;
+    if (!command || command.commandId !== receipt.commandId) return state;
+    const next: ThreadInput = { ...withoutCommand(input), prompt: "", chipDoc: undefined, attachments: [] };
+    if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
+      next.pendingMessage = { runId: receipt.runId, text: command.prompt, chipDoc: input.chipDoc, attachments: command.attachments };
+      next.acceptedRun = receipt.runId;
+    }
+    return { threadInputs: { ...state.threadInputs, [id]: receipt.snapshot
+      ? settleThreadInput(next, receipt.snapshot, receipt.terminalRunId) : next } };
+  });
 }
 
 export function rememberWorktree(projectId: string, worktreeId: string | null) {
@@ -153,8 +252,10 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
   const pending = draft.pending ?? {
     commandId: crypto.randomUUID(),
     threadId: draft.reservedThreadId,
-    binding: draft.binding,
+    binding: draft.isolateInWorktree && draft.binding.projectId && draft.isolateBaseBranch
+      ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
     prompt: draft.prompt,
+    ...(draft.chipDoc && { references: chipReferences(draft.chipDoc) }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),
@@ -177,31 +278,32 @@ function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure
   setState({ drafts: { ...drafts, [id]: next } });
 }
 
+type ReadSnapshot = (threadId: string) => ThreadSnapshotWithHistory | undefined;
 type OnPromoted = (draftId: string, thread: ThreadSummary) => void;
 
-function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extract<LaunchThreadResult, { kind: "accepted" }>, onPromoted: OnPromoted) {
-  const { drafts, threadInputs } = getState();
-  if (drafts[id]?.pending?.commandId !== pending.commandId) return;
+function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extract<LaunchThreadResult, { kind: "accepted" }>, onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
+  if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
   const { receipt, thread } = result;
   if (!matchesLaunchReceipt(pending, result)) {
     rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, "retryOriginal");
     return;
   }
-  const input = threadInputs[thread.id] ?? emptyThreadInput;
-  const selection = input.selection ?? pending.selection;
-  setState({
-    threadInputs: { ...threadInputs, [thread.id]: {
+  const snapshot = readSnapshot?.(thread.id);
+  setState(({ drafts, threadInputs }) => {
+    const input = threadInputs[thread.id] ?? emptyThreadInput;
+    const selection = input.selection ?? pending.selection;
+    const next = {
       ...input,
       ...(selection && { selection }),
-      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
-    } },
-    drafts: removeDraft(drafts, id),
+      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, chipDoc: drafts[id]?.chipDoc, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
+    };
+    return { drafts: removeDraft(drafts, id),
+      threadInputs: { ...threadInputs, [thread.id]: snapshot ? settleThreadInput(next, snapshot) : next } };
   });
-  putView({ seeded: true, snapshot: { thread, throughSeq: 0, history: null, pendingRequests: [], attempts: [], runs: [], bindings: [] } });
   onPromoted(id, thread);
 }
 
-export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode) {
+export async function promoteDraft(id: string, onPromoted: OnPromoted, selection?: ModelSelection, runtimeMode = getState().lastRuntimeMode, readSnapshot?: ReadSnapshot) {
   const payload = beginPromotion(id, selection, runtimeMode);
   if (!payload) return;
   let result: LaunchThreadResult;
@@ -209,7 +311,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     result = await threads.launch(payload);
   } catch (error) {
     const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-    const recovery = launchRecovery({ kind: "error", code });
+    const recovery = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
     rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
     return;
   }
@@ -217,15 +319,15 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, launchRecovery(result));
     return;
   }
-  finalizePromotion(id, payload, result, onPromoted);
+  finalizePromotion(id, payload, result, onPromoted, readSnapshot);
 }
 
-export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted) {
+export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
   const ids = new Set(rows.map(row => row.id));
   for (const draft of Object.values(getState().drafts)) {
     const pending = draft.pending;
     if (!pending || draft.phase !== "editing" || !ids.has(draft.reservedThreadId)) continue;
-    void promoteDraft(draft.id, onPromoted);
+    void promoteDraft(draft.id, onPromoted, undefined, undefined, readSnapshot);
   }
 }
 

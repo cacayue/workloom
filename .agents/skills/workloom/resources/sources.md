@@ -4,11 +4,11 @@
 
 ## 上游规范
 
-[上游规范资料包](standards/README.md)按后端职责汇总 TypeScript、Node.js、Effect、传输标准、SQLite、Agent 协议及工具与协作资料。各组来源、版本和许可见 [SOURCE.json](standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
+[上游规范资料包](../../../references/standards/README.md)按后端职责汇总 TypeScript、Node.js、Effect、传输标准、SQLite、Agent 协议及工具与协作资料。各组来源、版本和许可见 [SOURCE.json](../../../references/standards/SOURCE.json)。Workloom 规则仍由项目正文维护；本页下列专题是补充资料。
 
 ## 工程工具链
 
-工程约定以[Workloom 工程规范](../../../../docs/handbook/standards/engineering-and-writing.md#工程变更)为准。按目标包的清单、锁文件和 TSConfig 确认实际配置。工具语义查对应版本的官方文档，日常操作见[工具链专题](../workloom-toolchain/SKILL.md)。下表保留参考项目实例，供比较设计时查阅。
+工程约定以[Workloom 工程规范](../../../../docs/handbook/standards/engineering-and-writing.md#工程变更)为准。按目标包的清单、锁文件和 TSConfig 确认实际配置。工具语义查对应版本的官方文档，日常操作见[工具链专题](../../../references/workloom-toolchain/README.md)。下表保留参考项目实例，供比较设计时查阅。
 
 | 场景 | 参考项目实例 | 在 Workloom 如何核对 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 ## Effect
 
 1. 从目标工作区的清单和锁文件识别实际解析的 `effect` 和相关 `@effect/*` 版本。检查已安装包是否与锁文件一致。
-2. 先读目标包随附的 `AGENTS.md`（如有），再查相同版本的本地源码、类型声明和测试。若目标版本恰为 4.1.3，也可查看[官方随包指南的离线副本](standards/effect-4.1.3/package-guide.md)。只在锁定 Effect 4 时按下表查专题。专题里的 API 与小版本条件以目标包证据为准。
+2. 先读目标包随附的 `AGENTS.md`（如有），再查相同版本的本地源码、类型声明和测试。若目标版本恰为 4.1.3，也可查看[官方随包指南的离线副本](../../../references/standards/effect-4.1.3/package-guide.md)。只在锁定 Effect 4 时按下表查专题。专题里的 API 与小版本条件以目标包证据为准。
 3. 版本未知或不是 Effect 4 时，跳过 v4 专题。精确签名、导出或示例无法从同版本本地证据确认时，只给通用机制与验证方向。列明缺失证据，不执行下载、安装或升级。
 
 | 任务 | 本地快照 | 版本限制 |
@@ -34,12 +34,12 @@
 
 | 本地资料 | 维护来源 |
 | --- | --- |
-| [集成模式对照](standards/integration-patterns-map.md) | Enterprise Integration Patterns 概念对照与现代分布式、Agent 工程实践；本地自编速查，无外部依赖 |
+| [集成模式对照](../../../references/standards/integration-patterns-map.md) | Enterprise Integration Patterns 概念对照与现代分布式、Agent 工程实践；本地自编速查，无外部依赖 |
 | [Node.js 24](../workloom-host/references/nodejs.md) | Node.js 24 官方文档与[本地 mcollina Node 专题](upstream/mcollina-node/upstream-SKILL.md)；不采用上游默认依赖 |
 | [SQLite 日常开发](../workloom-host/references/sqlite-basics.md) | TerminalSkills SQLite；SQL 语义与 SQLite 官方文档交叉核对 |
 | [SQLite 与 Outbox](../workloom-host/references/sqlite.md) | SQLite 官方 WAL 和备份文档、Workloom 协作专题 |
 | [Host 首跑范例](../workloom-host/references/host-first-run.md) | Addy Osmani 的 API 设计 Skill、T3 Code 回放 Skill 与 Workloom 运行契约 |
-| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md)与对应协议规范。包管理和测试分别见仓内 [pnpm](../workloom-toolchain/references/pnpm.md) 和 [Vitest](../workloom-toolchain/references/vitest.md) 指引。 |
+| [传输、驱动与工具](../workloom-host/references/host-tooling.md) | [Workloom 运行契约](../../../../docs/architecture/02-runtime-and-providers.md)与对应协议规范。包管理和测试分别见仓内 [pnpm](../../../references/workloom-toolchain/references/pnpm.md) 和 [Vitest](../../../references/workloom-toolchain/references/vitest.md) 指引。 |
 
 ### Node.js 上游快照
 
@@ -59,13 +59,12 @@
 
 任务明确更新资料时，先选定上游版本或提交，再比对所选材料。验证改动、相对链接和许可；同时提交资产与本索引。上游整仓留在参考区。使用阶段不依赖被 Git 忽略的克隆，也不执行上游脚本。
 
-## 下沉的上游阅读副本
+## 通用工具资料
 
-通用工具语法按需查阅；不注册为活动 Skill。antfu/skills 固定来源：`8886fe2d385d3644cbb47e46ae9cb1cf09307d3b`。
+pnpm、Vite、Vitest 与 Tailwind 直接使用技能库中的同一份资料。antfu 的固定版本见[来源清单](../../sources.json)，[MIT 许可](upstream/antfu/LICENSE.md)随仓保留。
 
-- [pnpm](upstream/antfu/pnpm/upstream-SKILL.md)
-- [vite](upstream/antfu/vite/upstream-SKILL.md)
-- [vitest](upstream/antfu/vitest/upstream-SKILL.md)
-- [vue](upstream/antfu/vue/upstream-SKILL.md)
-- [tailwindcss](upstream/tailwindcss/upstream-SKILL.md)
+- [pnpm](../../../references/upstream/antfu/pnpm/README.md)
+- [vite](../../../references/upstream/antfu/vite/README.md)
+- [vitest](../../../references/upstream/antfu/vitest/README.md)
+- [tailwindcss](../../../references/frontend/tailwindcss/README.md)
 - [web-design-guidelines](upstream/web-design-guidelines/upstream-SKILL.md)

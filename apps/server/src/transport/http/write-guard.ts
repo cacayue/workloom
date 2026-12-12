@@ -10,6 +10,12 @@ function isLoopbackOrigin(rawOrigin: string): boolean {
   }
 }
 
+export function guardLoopbackHost(req: IncomingMessage): void {
+  if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/i.test(req.headers.host ?? "")) {
+    throw new ORPCError("FORBIDDEN", { data: { error: { code: "Http:ForbiddenCrossSite", message: "仅允许回环 Host" } } });
+  }
+}
+
 export function guardWrite(req: IncomingMessage): void {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method ?? "GET")) return;
   const deny = () => { throw new ORPCError("FORBIDDEN", {
@@ -25,7 +31,7 @@ export function guardWrite(req: IncomingMessage): void {
 }
 
 export function guardLocalFilesystemRead(req: IncomingMessage): void {
-  if (req.url?.split("?")[0] !== "/api/filesystem/directories") return;
+  if (!["HEAD", "GET"].includes(req.method ?? "GET")) return;
   const deny = () => { throw new ORPCError("FORBIDDEN", {
     data: { error: { code: "Http:ForbiddenCrossSite", message: "拒绝跨站访问本地目录" } },
   }); };

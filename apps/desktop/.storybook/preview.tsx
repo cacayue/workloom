@@ -9,7 +9,10 @@ const localeReady = initializeLocale();
 const preview = {
   loaders: [async ({ globals }) => {
     await localeReady;
-    useUiStore.setState({ localePreference: globals.locale === "en" ? "en" : "zh-Hans", theme: globals.theme === "light" ? "light" : "dark" });
+    const localePreference = globals.locale === "en" ? "en" : "zh-Hans";
+    const theme = globals.theme === "light" ? "light" : "dark";
+    window.workbenchFixture?.setAppearance(theme, localePreference);
+    useUiStore.setState({ localePreference, theme });
     return {};
   }],
   globalTypes: {
@@ -23,8 +26,8 @@ const preview = {
         icon: "contrast",
         dynamicTitle: true,
         items: [
-          { value: "dark", title: "Orca Dark" },
-          { value: "light", title: "T3 Light" },
+          { value: "dark", title: "Loom Obsidian" },
+          { value: "light", title: "Loom Vellum" },
         ],
       },
     },

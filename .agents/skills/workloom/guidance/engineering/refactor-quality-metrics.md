@@ -14,6 +14,8 @@ enforced_by: metrics:crap metrics:dry metrics:mutate review
 
 改动触及超过 400 行的非测试源码文件或 CC ≥ 20 的函数时，先区分接线、抽离、不增分支的局部修复和新增职责。前三类只做所需改动；新增职责另找归属，不塞回热点。不要靠拼行或删注释凑数。把分支原样搬到另一个函数也没有减少判断，复查时要看调用双方。
 
+如何区分已实证与待证问题见[测试编写边界](../../../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
+
 ## 三阶段用法
 
 | 阶段 | 命令 | 过关标准 |
@@ -27,7 +29,7 @@ enforced_by: metrics:crap metrics:dry metrics:mutate review
 ```sh
 pnpm metrics:crap apps/server/src/runtime/run-executor.ts
 pnpm metrics:dry apps/server/src/runtime/run-executor.ts apps/server/src/runtime/session-manager.ts
-pnpm metrics:mutate apps/server/src/runtime/run-executor.ts -- pnpm exec vitest run apps/server/src/runtime/__tests__/run-executor.test.ts
+pnpm metrics:mutate apps/server/src/runtime/run-executor.ts -- pnpm exec vitest run apps/server/src/runtime/__tests__/bdd-thread-workbench.test.ts
 ```
 
 ## LCOV 覆盖率与默认参数

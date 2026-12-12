@@ -3,8 +3,8 @@ import { NotFoundView } from "@/components/workbench/not-found-view";
 import { WorkbenchShell } from "@/components/workbench/workbench-shell";
 
 const root = createRootRoute();
-const threadSearch = (search: Record<string, unknown>): { threadId?: string } =>
-  typeof search.threadId === "string" && /\S/.test(search.threadId) ? { threadId: search.threadId } : {};
+const threadSearch = (search: Record<string, unknown>): { threadId?: string; runId?: string } =>
+  typeof search.threadId === "string" && /\S/.test(search.threadId) ? { threadId: search.threadId, ...(typeof search.runId === "string" && { runId: search.runId }) } : {};
 const home = createRoute({
   path: "/", getParentRoute: () => root, validateSearch: threadSearch, component: WorkbenchShell,
 });

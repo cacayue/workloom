@@ -4,24 +4,24 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardFrame } from "./card-frame";
 
-export function CopyText({ text, label }: { text: string; label: string }) {
+export function CopyText({ text, label, showLabel = false }: { text: string; label: string; showLabel?: boolean }) {
   const { t } = useTranslation("workbench");
   const [result, setResult] = useState("");
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return <span className="inline-flex items-center gap-1"><Button size="iconSm" title={label} aria-label={label} onClick={async () => {
+  return <span className="inline-flex items-center gap-1"><Button size={showLabel ? "sm" : "iconSm"} title={label} aria-label={label} onClick={async () => {
     window.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(text);
       setResult(t("streamCopied"));
       setCopied(true);
-      timer.current = window.setTimeout(() => setCopied(false), 1800);
+      timer.current = window.setTimeout(() => { setCopied(false); setResult(""); }, 1800);
     } catch {
       setCopied(false);
       setResult(t("streamCopyFailed"));
     }
-  }}>{copied ? <Check className="motion-pop text-sage" aria-hidden="true" /> : <Copy aria-hidden="true" />}</Button><output>{result}</output></span>;
+  }}>{copied ? <Check className="motion-pop text-sage" aria-hidden="true" /> : <Copy aria-hidden="true" />}{showLabel && label}</Button><output>{result}</output></span>;
 }
 
 export function CodeBlock({ source, language, viewToggle, children, expanded, onExpandedChange }: {
@@ -37,14 +37,4 @@ export function CodeBlock({ source, language, viewToggle, children, expanded, on
     <CopyText text={source} label={t("streamCopyCode")} />
     {long && <Button size="xs" aria-expanded={open} onClick={() => { setLocal(!open); onExpandedChange?.(!open); }}>{t(open ? "streamLess" : "streamMore")}</Button>}
   </div>}>{typeof children === "function" ? children(visible) : children ?? <pre className="overflow-x-auto p-3 text-xs"><code>{visible}</code></pre>}</CardFrame>;
-}
-
-export function MessageOutput({ markdown, preview, children, expanded, onExpandedChange }: {
-  markdown: string; preview?: ReactNode; children: ReactNode; expanded: boolean; onExpandedChange: (value: boolean) => void;
-}) {
-  const { t } = useTranslation("workbench");
-  return <div className="min-w-0 space-y-2">{preview && !expanded ? preview : children}
-    <div className="flex items-center gap-2"><CopyText text={markdown} label={t("streamCopyMessage")} />
-      {preview && <Button size="xs" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>{t(expanded ? "streamLess" : "streamMore")}</Button>}</div>
-  </div>;
 }

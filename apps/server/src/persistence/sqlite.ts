@@ -25,7 +25,8 @@ function transaction(mode: "IMMEDIATE" | "DEFERRED") {
       }
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
+      try { if (db.isTransaction) db.exec("ROLLBACK"); }
+      catch (rollbackError) { console.error("SQLite rollback failed", rollbackError); }
       throw error;
     }
     if (mode === "IMMEDIATE") for (const notify of commits.get(db) ?? []) {
@@ -35,7 +36,12 @@ function transaction(mode: "IMMEDIATE" | "DEFERRED") {
   };
 }
 
-export const withWriteTx = transaction("IMMEDIATE");
+const writeTransaction = transaction("IMMEDIATE");
+declare const writeTransactionBrand: unique symbol;
+export type WriteTxDb = SqliteDb & { readonly [writeTransactionBrand]: true };
+export function withWriteTx<T>(db: SqliteDb, fn: (tx: WriteTxDb) => T & (T extends PromiseLike<unknown> ? never : unknown)): T {
+  return writeTransaction<T>(db.$client, () => fn(db as WriteTxDb));
+}
 export const withReadTx = transaction("DEFERRED");
 export interface SqliteDatabaseOptions {
   dbPath: string;
