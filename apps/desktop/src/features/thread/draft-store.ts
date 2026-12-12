@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -222,7 +222,7 @@ export function commitAcceptedSend(id: string, receipt: {
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
     const next: ThreadInput = { ...withoutCommand(input), prompt: "", attachments: [] };
-    if ((!receipt.deliveryMode || receipt.deliveryMode === "auto") && receipt.runId !== null) {
+    if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = { runId: receipt.runId, text: command.prompt, attachments: command.attachments };
       next.acceptedRun = receipt.runId;
     }

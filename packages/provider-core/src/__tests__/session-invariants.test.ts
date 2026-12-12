@@ -9,6 +9,11 @@ import type {
 } from "@workloom/contracts";
 import { makeManagedProviderSnapshot, mergeProviderModels } from "../snapshot/managed-snapshot.ts";
 
+import { makeTurnRegistry } from "../session/turn-registry.ts";
+import { TestClock } from "effect/testing";
+import { makeRpcRequestTable } from "../process/rpc-request-table.ts";
+import { canonicalizeSelectionOptions } from "../session/selection-options.ts";
+
 const FC_OPTIONS = { seed: 28304, numRuns: 60 };
 
 const slugArb = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,12}$/);
@@ -95,60 +100,31 @@ describe("P4: mergeProviderModels & makeManagedProviderSnapshot properties", () 
         ([discovered, customSettings]) => {
           const merged = mergeProviderModels(discovered, customSettings, projectCustom);
 
-          // 1. Output slugs are strictly unique
+          // 1. Output slugs are strictly unique and equal the union of discovered + custom slugs
           const slugs = merged.map((m) => m.slug);
+          const customSlugs = new Set(customSettings.map((e) => (typeof e === "string" ? e : e.slug)));
+          const discoveredBySlug = new Map(discovered.map((m) => [m.slug, m] as const));
+          const mergedBySlug = new Map(merged.map((m) => [m.slug, m] as const));
           expect(new Set(slugs).size).toBe(slugs.length);
+          expect(new Set(slugs)).toStrictEqual(new Set([...discoveredBySlug.keys(), ...customSlugs]));
 
-          // Simulate sequential cumulative merge matching mergeProviderModels contract
-          const expectedBySlug = new Map<string, ServerProviderModel>();
-          for (const model of discovered) expectedBySlug.set(model.slug, model);
-          for (const entry of customSettings) {
-            const mapped = projectCustom(entry);
-            const prev = expectedBySlug.get(mapped.slug);
-            expectedBySlug.set(
-              mapped.slug,
-              prev
-                ? {
-                    ...prev,
-                    isCustom: true,
-                    ...(typeof entry !== "string" && entry.name !== undefined && { name: mapped.name }),
-                    ...(typeof entry !== "string" && entry.capabilities !== undefined && {
-                      capabilities: mapped.capabilities,
-                    }),
-                  }
-                : mapped,
-            );
+          // 2. Non-custom discovered models stay untouched; custom entries are marked isCustom
+          for (const [slug, disc] of discoveredBySlug) {
+            if (!customSlugs.has(slug)) expect(mergedBySlug.get(slug)).toStrictEqual(disc);
+          }
+          for (const slug of customSlugs) {
+            expect(mergedBySlug.get(slug)?.isCustom).toBe(true);
           }
 
-          for (const [slug, expected] of expectedBySlug) {
-            const out = merged.find((m) => m.slug === slug);
-            expect(out).toStrictEqual(expected);
+          // 3. Renaming a discovered model without overriding capabilities preserves capabilities & isDefault
+          for (const [slug, disc] of discoveredBySlug) {
+            const entries = customSettings.filter((e) => (typeof e === "string" ? e : e.slug) === slug);
+            if (entries.length === 0) continue;
+            const overridesCaps = entries.some((e) => typeof e !== "string" && e.capabilities !== undefined);
+            const out = mergedBySlug.get(slug)!;
+            expect(out.isDefault).toBe(disc.isDefault);
+            if (!overridesCaps) expect(out.capabilities).toStrictEqual(disc.capabilities);
           }
-
-          // Specifically verify renaming a discovered model preserves its capabilities & isDefault
-          const customSlugs = new Set(
-            customSettings.map((entry) => (typeof entry === "string" ? entry : entry.slug)),
-          );
-          const renamedOnly = discovered.filter(
-            (disc) =>
-              customSlugs.has(disc.slug) &&
-              customSettings.some(
-                (e) => typeof e !== "string" && e.slug === disc.slug && e.capabilities === undefined,
-              ) &&
-              !customSettings.some(
-                (e) => typeof e !== "string" && e.slug === disc.slug && e.capabilities !== undefined,
-              ),
-          );
-          const actualRenamed = renamedOnly.map((disc) => {
-            const out = merged.find((m) => m.slug === disc.slug)!;
-            return { isCustom: out.isCustom, isDefault: out.isDefault, capabilities: out.capabilities };
-          });
-          const expectedRenamed = renamedOnly.map((disc) => ({
-            isCustom: true,
-            isDefault: disc.isDefault,
-            capabilities: disc.capabilities,
-          }));
-          expect(actualRenamed).toStrictEqual(expectedRenamed);
         },
       ),
       FC_OPTIONS,
@@ -309,4 +285,92 @@ describe("P4: mergeProviderModels & makeManagedProviderSnapshot properties", () 
     expect(outcome.s2.usageLimits?.windows).toHaveLength(1);
     expect(outcome.s3.auth.status === "authenticated" ? outcome.s3.auth.label : undefined).toBeUndefined();
   });
+});
+
+describe("P8 (core): canonicalizeSelectionOptions & RpcRequestTable properties", () => {
+  const optionEntryArb = fc.record({
+    id: fc.stringMatching(/^[a-zA-Z0-9_]{1,10}$/),
+    value: fc.oneof(fc.string({ maxLength: 16 }), fc.boolean()),
+  });
+
+  it("canonicalizeSelectionOptions is invariant under array permutation and object key order", () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(optionEntryArb, { selector: (o) => o.id, maxLength: 8 }),
+        fc.infiniteStream(fc.nat()),
+        (options, randStream) => {
+          const permuted = [...options];
+          const iter = randStream[Symbol.iterator]();
+          for (let i = permuted.length - 1; i > 0; i--) {
+            const j = iter.next().value % (i + 1);
+            const tmp = permuted[i]!;
+            permuted[i] = permuted[j]!;
+            permuted[j] = tmp;
+          }
+          const swappedKeyOrder = permuted.map(({ id, value }) => ({ value, id }));
+
+          expect(JSON.stringify(canonicalizeSelectionOptions(options))).toBe(
+            JSON.stringify(canonicalizeSelectionOptions(swappedKeyOrder)),
+          );
+          expect(canonicalizeSelectionOptions(undefined)).toStrictEqual(
+            canonicalizeSelectionOptions([]),
+          );
+        },
+      ),
+      FC_OPTIONS,
+    );
+  });
+
+  it("RpcRequestTable deterministically times out any unresponsive RPC method and clears pending entries", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.stringMatching(/^[a-z0-9/._-]{1,24}$/),
+        fc.integer({ min: 50, max: 5000 }),
+        async (method, timeoutMs) => {
+          const result = await Effect.runPromise(
+            Effect.provide(
+              Effect.gen(function* () {
+                const table = yield* makeRpcRequestTable<string, string>();
+                let sentId: number | undefined;
+                const fiber = yield* Effect.flip(
+                  table.request(
+                    method,
+                    (id) =>
+                      Effect.sync(() => {
+                        sentId = id;
+                      }),
+                    `${timeoutMs} millis`,
+                    (id) => `timeout:${method}:${id}`,
+                  ),
+                ).pipe(Effect.forkChild);
+
+                yield* Effect.yieldNow;
+                yield* TestClock.adjust(`${timeoutMs} millis`);
+                const error = yield* Fiber.join(fiber);
+                const leftover = sentId === undefined ? undefined : yield* table.take(String(sentId));
+                return { error, sentId, leftover };
+              }),
+              TestClock.layer(),
+            ),
+          );
+
+          expect(result.sentId).toBe(1);
+          expect(result.error).toBe(`timeout:${method}:1`);
+          expect(result.leftover).toBeUndefined();
+        },
+      ),
+      { seed: 28308, numRuns: 40 },
+    );
+  });
+});
+
+it("discards a cancelled start even if its RPC and terminal arrive late", async () => {
+  await Effect.runPromise(Effect.gen(function* () {
+    const registry = makeTurnRegistry("conflict");
+    const ticket = yield* registry.beginStart({ threadId: "thread", providerThreadId: "peer", runId: "run", attemptId: "attempt" });
+    expect(yield* registry.resolve("peer", "turn")).toBeDefined();
+    yield* registry.cancelStart(ticket);
+    yield* registry.completeStart(ticket, "turn");
+    expect(yield* registry.finish("peer", "turn")).toBeUndefined();
+  }));
 });

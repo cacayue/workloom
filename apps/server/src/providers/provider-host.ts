@@ -1,26 +1,12 @@
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { runtimePaths } from "../shared/runtime-paths.ts";
 import type { ServerSettings } from "@workloom/contracts";
 import { ProviderCredentialError, type ProviderHost } from "@workloom/provider-core";
 import { Effect, Stream } from "effect";
 
-export function providerPaths() {
-  const baseDir = process.env.WORKLOOM_HOME ?? join(homedir(), ".workloom");
-  const stateDir = resolve(process.env.WORKLOOM_STATE_DIR ?? join(baseDir, "state"));
-
-  return {
-      cwd: process.cwd(),
-      baseDir,
-      stateDir,
-      providerStatusCacheDir: join(stateDir, "provider-status"),
-      attachmentsDir: join(stateDir, "attachments"),
-  };
-}
-
-export function createProviderHost(source: ServerSettings | (() => ServerSettings), changes: Stream.Stream<ServerSettings> = Stream.never): ProviderHost {
+export function createProviderHost(source: ServerSettings | (() => ServerSettings), changes: Stream.Stream<ServerSettings> = Stream.never, paths = runtimePaths()): ProviderHost {
   const current = typeof source === "function" ? source : () => source;
   return {
-    paths: providerPaths(),
+    paths,
     settings: {
       get: Effect.sync(current),
       withSnapshot: (use) => Effect.suspend(() => use(current())),

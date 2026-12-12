@@ -1,12 +1,12 @@
 import { matchReceipt } from "../shared/send-receipt.ts";
-import type { AttachmentRef } from "@workloom/contracts";
+import { normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 
 function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt, deliveryMode ?? "auto", attachments ?? []], selection, policy);
+  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy);
 }
 
 export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"]): string {
@@ -55,7 +55,7 @@ export function createSendMessageUseCase(deps: {
     if (result.steerRunId) {
       try { await deps.deliverSteer?.(result.receipt.inputId, result.steerRunId, command.prompt, signal, command.attachments); }
       catch (error) {
-        if ((command.deliveryMode ?? "auto") !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
+        if (normalizeDeliveryMode(command.deliveryMode) !== "auto" || !(error instanceof RuntimeError) || error.code !== "Runtime:SteerUnavailable") throw error;
         return { kind: "accepted", receipt: { ...result.receipt, runId: null } };
       }
     }

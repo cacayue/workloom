@@ -28,6 +28,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcessSpawner, ChildProcess } from "effect/process";
 import type * as Scope from "effect/Scope";
 import { makeRequest, handleResponse, type PendingRequests } from "./_internal/rpc-requests.ts";
+import * as Deferred from "effect/Deferred";
 import * as Queue from "effect/Queue";
 import type * as Cause from "effect/Cause";
 import {
@@ -174,7 +175,7 @@ export const makeCodexAppServerClientFromHandle = (
     Effect.gen(function* () {
         const stderrTail = yield* makeStderrTail(handle.stderr);
         const pendingRequests = yield* makeRpcRequestTable<ClientRequestMethod, CodexAppServerError>();
-        const outgoing = yield* Queue.unbounded<string, Cause.Done<void>>();
+        const outgoing = yield* Queue.unbounded<string | { line: string; written: Deferred.Deferred<void> }, Cause.Done<void>>();
         const notifications = yield* Queue.unbounded<CodexServerNotification, Cause.Done<void>>();
         const serverRequests = yield* Queue.unbounded<CodexServerRequest, Cause.Done<void>>();
         const termination = yield* makeTermination({
@@ -188,6 +189,7 @@ export const makeCodexAppServerClientFromHandle = (
 
         const offerOutgoing = (
             message: Record<string, unknown>,
+            confirmWrite = false,
         ): Effect.Effect<void, CodexAppServerError> =>
             Effect.gen(function* () {
                 const closed = yield* termination.getError;
@@ -195,7 +197,8 @@ export const makeCodexAppServerClientFromHandle = (
                     return yield* closed.value;
                 }
                 const encoded = yield* encodeWireMessage(message);
-                const accepted = yield* Queue.offer(outgoing, encoded);
+                const written = confirmWrite ? yield* Deferred.make<void>() : undefined;
+                const accepted = yield* Queue.offer(outgoing, written ? { line: encoded, written } : encoded);
                 if (!accepted) {
                     const latest = yield* termination.getError;
                     return yield* Option.getOrElse(
@@ -203,13 +206,14 @@ export const makeCodexAppServerClientFromHandle = (
                         () => new CodexAppServerProtocolError({ operation: "input-stream-ended" }),
                     );
                 }
+                if (written) yield* Effect.raceFirst(Deferred.await(written), termination.await);
             });
 
         const respond: CodexAppServerClient["respond"] = (id, result) =>
-            offerOutgoing({ id, result });
+            offerOutgoing({ id, result }, true);
 
         const respondError: CodexAppServerClient["respondError"] = (id, error) =>
-            offerOutgoing({ id, error });
+            offerOutgoing({ id, error }, true);
 
         const handleServerRequest = (request: CodexServerRequest) =>
             Effect.gen(function* () {

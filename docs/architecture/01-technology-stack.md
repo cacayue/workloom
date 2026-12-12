@@ -22,7 +22,7 @@
 | 终端 | node-pty + xterm.js | 后端拥有 PTY；前端仅显示与发送输入 |
 | 浏览器 | Chromium + Playwright/CDP | 先贯通可见浏览器、接管与截图证据 |
 | 后续多人协作 | Yjs 13 兼容组合 + y-websocket | 单人首版不接入；后续中央认证房间，IndexedDB 仅作本地恢复 |
-| 测试与验证 | 核心包（`server` / `contracts` / `provider-core` / `scripts`）使用 Vitest + Provider 回放夹具；`apps/desktop` 不设自动化断言套件，改用静态护栏 + 同构 Story + `ui:inspect` + 实页验收 | 分别验证协议/迁移/并发不变量与真实页面交互（详见 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)） |
+| 测试与验证 | 核心包（`server` / `contracts` / `provider-core` / `scripts`）使用 Vitest + Provider 回放夹具；`apps/desktop` 不设自动化断言套件，改用静态护栏 + 同构 Story + `ui:inspect` + 实页验收 | 按[测试编写边界](../handbook/standards/engineering-and-writing.md#测试编写边界)选择接缝，具体验收入口见[功能索引](../../.agents/skills/verify/features/) |
 | 构建与交付 | pnpm workspace；本地 Web 优先 | 服务与前端分别构建；后续 Electron 只做安装和系统桥接 |
 
 辅助面板标签（右侧 Surface 与知识库）、前进/后退历史及面板展开状态属于客户端导航偏好，刷新恢复后按资源 ID 重新订阅，不重发命令（对话本身不设顶栏多标签）。底部抽屉与 Surface 终端共享 Host 的 PTY 标识、cwd 和输入租约；显式新建终端才分配另一会话。

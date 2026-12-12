@@ -24,7 +24,7 @@ import {
   type OutgoingJsonRpcFrame,
 } from "./fake-process.testkit.ts";
 
-export type RpcHandlerResult =
+type RpcHandlerResult =
   | { readonly kind: "result"; readonly value: unknown }
   | {
       readonly kind: "error";
@@ -34,8 +34,7 @@ export type RpcHandlerResult =
     }
   | { readonly kind: "ignore" };
 
-/** @public */
-export type RpcHandler = (
+type RpcHandler = (
   frame: OutgoingJsonRpcFrame,
   ctx: {
     readonly sendJsonl: InMemoryProcessHandle["sendJsonl"];
@@ -43,6 +42,7 @@ export type RpcHandler = (
 ) => Effect.Effect<RpcHandlerResult>;
 
 export interface FakeHarnessOptions {
+  readonly writeResponse?: Effect.Effect<void, PlatformError.PlatformError>;
   readonly spawnError?: PlatformError.PlatformError;
   readonly handlers?: Readonly<Record<string, RpcHandler>>;
   readonly settings?: Partial<CodexSettings>;
@@ -57,8 +57,7 @@ export interface FakeCodexHarness extends Omit<InMemoryProcessHandle, "handle"> 
   >;
 }
 
-/** @public */
-export const DEFAULT_SETTINGS: CodexSettings = {
+const DEFAULT_SETTINGS: CodexSettings = {
   enabled: true,
   binaryPath: "",
   homePath: "",
@@ -67,14 +66,12 @@ export const DEFAULT_SETTINGS: CodexSettings = {
   customModels: [],
 };
 
-/** @public */
-export const DEFAULT_SELECTION: ModelSelection = {
+const DEFAULT_SELECTION: ModelSelection = {
   instanceId: "codex-default",
   model: "test-model-a",
 };
 
-/** @public */
-export const DEFAULT_POLICY: ProviderRuntimePolicy = {
+const DEFAULT_POLICY: ProviderRuntimePolicy = {
   runtimeMode: "auto",
   interactionMode: "default",
   cwd: "/tmp/workloom-test",
@@ -95,7 +92,7 @@ export const makeOpenInput = (
 
 export const WIRE_TS_MS = 1_700_000_000_000;
 
-export const makeWireThread = (
+const makeWireThread = (
   overrides: {
     readonly id?: string;
     readonly name?: string | null;
@@ -118,7 +115,7 @@ export const makeWireThread = (
   updatedAt: 1_700_000_000,
 });
 
-export const makeWireThreadResponse = (
+const makeWireThreadResponse = (
   overrides: {
     readonly id?: string;
     readonly name?: string | null;
@@ -134,8 +131,7 @@ export const makeWireThreadResponse = (
   thread: makeWireThread(overrides),
 });
 
-/** @public */
-export const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult => {
+const defaultRpcResult = (frame: OutgoingJsonRpcFrame): RpcHandlerResult => {
   switch (frame.method) {
     case "initialize":
       return {
@@ -186,6 +182,7 @@ export const makeFakeCodexHarness = (
     const { handle, ...peer } = yield* makeInMemoryProcessHandle({
       onOutgoing: (frame, _index, sendJsonl) =>
         Effect.gen(function* () {
+          if (frame.result !== undefined && options.writeResponse) yield* options.writeResponse;
           if (typeof frame.method !== "string" || frame.id === undefined) {
             return;
           }

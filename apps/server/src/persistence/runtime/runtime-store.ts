@@ -2,7 +2,7 @@ import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { deriveThreadTitle, type CommandReceipt, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
+import { deriveThreadTitle, normalizeDeliveryMode, type CommandReceipt, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
 import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
 import type { SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -16,7 +16,7 @@ function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "comma
   const { scope, commandId, threadId, prompt } = command;
   const inputId = randomUUID();
   db.insert(threadInputs).values({ id: inputId, threadId, prompt, sourceKind: "user",
-    continuationJson: null, deliveryMode: command.deliveryMode ?? "auto",
+    continuationJson: null, deliveryMode: normalizeDeliveryMode(command.deliveryMode),
     attachmentsJson: command.attachments ?? [], selectionJson: command.selection, policyJson: command.policy,
     expectedBindingJson: normalizeThreadBinding(firstContext), createdAt: at, updatedAt: at, status: "queued", position: 0 }).run();
   const run = { inputId, id: randomUUID(), status: "queued", threadId, firstContext, createdAt: at } satisfies Run;
@@ -87,7 +87,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         const inputId = randomUUID();
         const receipt = { scope: command.scope, commandId: command.commandId, threadId, inputId, runId: target ?? null, acceptedAt: at };
         db.insert(threadInputs).values({ id: inputId, threadId, prompt: command.prompt, sourceKind: "user",
-          deliveryMode: target ? command.deliveryMode ?? "auto" : "queue", status: "queued", targetRunId: target ?? null,
+          deliveryMode: target ? normalizeDeliveryMode(command.deliveryMode) : "queue", status: "queued", targetRunId: target ?? null,
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
           selectionJson: command.selection, policyJson: command.policy, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();

@@ -28,7 +28,6 @@ import { randomUUID } from "node:crypto";
 import { handleSessionEvent, handleSessionBroken } from "./attempt-events.ts";
 import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attempt-control.ts";
 
-export { RunExecutorError } from "../shared/runtime-errors.ts";
 
 export interface RunExecutorOptions {
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;

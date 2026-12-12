@@ -1,6 +1,6 @@
 import { report, fileDiagnostics } from '../lib/report.mts'
 import { importSpecifier, syntax, forbiddenServerEdge, ts, sourceFile, lazyChecker } from '../lib/ast.mts'
-import { read, fail } from './shared.mts'
+import { read, fail, checkIsolationRules } from './shared.mts'
 import { desktopRules } from './desktop-ui.mts'
 import { workspaceConfig, readJson } from '../lib/repo.mts'
 import type * as TS from 'typescript'
@@ -247,6 +247,7 @@ export function checkPackages() {
     if (!/\.[cm]?[jt]sx?$/.test(file) || !existsSync(file)) continue
     const tree = sourceFile(file, read(file))
     if (/@ts-(ignore|expect-error)|oxlint-disable/.test(tree.text)) checkDirectives(tree)
+    checkIsolationRules(tree)
     const owner = dirs.find(dir => file.startsWith(dir + '/'))
     for (const {spec} of syntax(tree).references) {
       if (/^\.{1,2}(?:\/|$)/.test(spec.text)) {

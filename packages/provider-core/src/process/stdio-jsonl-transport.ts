@@ -59,9 +59,9 @@ interface ClientTermination<E> {
     readonly terminate: (classify: () => Effect.Effect<E>) => Effect.Effect<void>;
 }
 
-export const makeTermination = <E, N, Q>(options: {
+export const makeTermination = <E, N, Q, Frame = string>(options: {
     readonly failAllPending: (error: E) => Effect.Effect<void>;
-    readonly outgoing: Queue.Queue<string, Cause.Done<void>>;
+    readonly outgoing: Queue.Queue<Frame, Cause.Done<void>>;
     readonly notifications: Queue.Queue<N, Cause.Done<void>>;
     readonly serverRequests: Queue.Queue<Q, Cause.Done<void>>;
 }): Effect.Effect<ClientTermination<E>> =>
@@ -142,11 +142,20 @@ export function StdioJsonlTransport<E>(classify: (operation: "input-stream-ended
 
   const runStdinWriter = (options: {
       readonly stdin: ChildProcessSpawner.ChildProcessHandle["stdin"];
-      readonly outgoing: Queue.Dequeue<string, Cause.Done<void>>;
+      readonly outgoing: Queue.Dequeue<string | { readonly line: string; readonly written: Deferred.Deferred<void> }, Cause.Done<void>>;
       readonly onTerminate: (classify: () => Effect.Effect<E>) => Effect.Effect<void>;
       readonly exitStatusOr: (error: E, operation: "read-input-stream" | "write-output-stream") => Effect.Effect<E>;
   }): Effect.Effect<void> =>
-      Stream.fromQueue(options.outgoing).pipe(
+      Stream.fromPull(Effect.sync(() => {
+          let previous: Deferred.Deferred<void> | undefined;
+          return Effect.gen(function* () {
+              // The sink pulls again only after consuming the previous frame.
+              if (previous) yield* Deferred.succeed(previous, undefined);
+              const frame = yield* Queue.take(options.outgoing);
+              previous = typeof frame === "string" ? undefined : frame.written;
+              return [typeof frame === "string" ? frame : frame.line] as const;
+          });
+      })).pipe(
           Stream.run(
               Sink.mapInput(options.stdin, (chunk: string) => textEncoder.encode(chunk)),
           ),
