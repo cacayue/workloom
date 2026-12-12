@@ -1,7 +1,7 @@
 # ADR 0020：Unix 机制/策略分离的多 Agent 协作微内核、正交原语、SQLite 单账本与确定性信号边界
 
 日期：2026-12-03（初版）；2026-12-10（未实现期架构重构，保留决策编号与历史溯源）。  
-状态：已接受的目标架构（尚未实现，按 M1.6 只读成员与确定性信号 → M1.7 成员信箱与人类通道 → M1.8 运行隔离与写权限协作分三期落地）。
+状态：已接受的目标架构（尚未实现）。2026-12-12 由[ADR 0023](0023-minimal-readonly-delegation.md)修订委派结果通道与分期；原分期仅作决策历史。
 
 本决定增补（amends）[ADR 0004](0004-optional-plugin-composition.md)、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md) 与 [ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)，并严格对齐 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)（oRPC + Zod）、[ADR 0012](0012-desktop-verification-without-test-suite.md) / [ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)（Desktop 4A）与 [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)（Host 本地 MCP Server）。
 
@@ -41,9 +41,9 @@
    - 跨功能使用独立 Git Worktree，同 Worktree 内**根主线程、写权限子成员与 Host 写工具共用单写租约**，只读成员校验 `worktree_fingerprint`（严证场景用冻结副本）；并行写为写成员新建独立 Worktree，**合并回目标分支与冲突裁决归交付责任人（默认根主线程）**，Host 只提供指纹、diff 与冲突事实，不自动合并。
    - **运行隔离**指 Host 为单次运行分配的临时端口、临时数据源与独立无痕浏览器上下文，不是操作系统 `namespace` 或容器沙盒，不构成运行不可信代码的安全承诺；运行态只读巡检由被测服务直接绑定空闲临时端口，清理前先持久化交付证据（遵循 [ADR 0012](0012-desktop-verification-without-test-suite.md) 仅产 `EvidenceRef`）。
    - 抽屉内分开表达“可接手下一轮”与“此刻可插话”，诚实反馈 `Live Steer`（区分已受理与 `Runtime:SteerUnavailable`）；聚焦卡收敛为单次消费的 `ask` / `gate`（受限模式沿用单笔原生 `approve`）；父取消以 `host-state.db` 单库条件更新为唯一生效点，提交释放锁后再回收进程树与运行隔离资源，迟到回执降级 `disposed`。详述见 [09 核心机制设计](../architecture/09-orchestrator.md#核心机制设计)。
-5. **分三期落地，首条验收先同驱动后跨驱动**
+5. **原分期（2026-12-10，已由 [ADR 0023](0023-minimal-readonly-delegation.md) 修订）**
    - 协议字段一次定义、分期兑现：**M1.6 只读成员与确定性信号**（最小 Host 本地 MCP Server、只读 `agent_spawn` / `agent_ps` / `agent_kill`、槽位与 `max_depth`、`SIGCHLD`、条件更新取消、诚实错误码、按需 `Meter` 与可选 `budget_exceeded`）→ **M1.7 成员信箱与人类通道**（`msg_send` / `msg_read`、游标待办、`ask` 与未决请求暂缓、停滞告警、诚实 `Live Steer`）→ **M1.8 运行隔离与写权限协作**（隔离巡检、两档写权限、共享写租约、并行写合并归属、`gate` 交接）。各期范围以 [09 分阶段落地路线](../architecture/09-orchestrator.md#分阶段落地路线) 与 [里程碑记录](../milestones/) 为准。
-   - M1.6 首条验收先做 **Codex 编码 → Codex 新上下文只读 Review**（只依赖已装配驱动），再做 **Codex 编码 → Pi 只读 Review** 跨驱动闭环（依赖 M1.5 Pi 驱动），并记录两者的独有有效发现、耗时与 token。
+   - 原定先做 Codex 编码 → Codex 新上下文只读复核，再做 Codex 编码 → Pi 只读复核。保留先同驱动后跨驱动的验证顺序，当前驱动与期次见[分阶段落地路线](../architecture/09-orchestrator.md#分阶段落地路线)。
    - 取消与迟到回执、`idle` 复查、唤醒合并等确定性并发语义难以靠人工观测覆盖，各期开工 Issue 显式申请核心包写测授权；Desktop 抽屉与聚焦卡仍走 4A 流程。
 
 ---
@@ -63,7 +63,7 @@
 
 - **代价**：放弃固定步骤状态机与内核级路由劫持后，协作收敛更依赖模型能力、用户态 Skill 约定、确定性状态信号与人的 `Live Steer` 轻干预；首版默认 `max_depth = 1` 暂不开启多层嵌套派生，以换取扁平可观测性与更低排障成本；当前权限只有两档可强制，目录级写委派要等 Provider 能力补齐后才能兑现。
 - **重议条件**：
-  1. **多代理拆分收益评测门禁**：按普通修复、跨模块变更、需独立证据的 UI 巡检三类场景，在同一候选、模型能力、工具权限与预算下对比“单循环 + 按需 Skill”与“仅增加一个角色”的成功率、独有有效发现、端到端耗时与总 Token；**若单循环已能稳定胜任且无独立权限隔离刚需，应将对应默认推荐角色折回单循环**。M1.6 验收后先按此门禁评估，收益不显著时推迟 M1.7 / M1.8。
+  1. **多代理拆分收益评测门禁**：按普通修复、跨模块变更、需独立证据的 UI 巡检三类场景，在同一候选、模型能力、工具权限与预算下对比“单循环 + 按需 Skill”与“仅增加一个角色”的成功率、独有有效发现、端到端耗时与总 Token；**若单循环已能稳定胜任且无独立权限隔离刚需，应将对应默认推荐角色折回单循环**。复盘时点、比较组与指标按 [ADR 0023](0023-minimal-readonly-delegation.md) 执行。
   2. **确定性高频批处理**：若出现边界完全固定且每日高频重复的确定性流水线，作为外围脚本/定时任务实现，不回流污染协作微内核。
   3. **企业级不可信多租户**：若未来确需独立于主对话权限的强制命令审计拦截，以显式项目安全策略开关形式挂载，不改变单人/小团队默认透传体验。
 

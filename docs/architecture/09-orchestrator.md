@@ -2,7 +2,7 @@
 
 **状态分界**：
 - **已可依赖（L0 底座）**：[ADR 0018](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md) 单车道运行内核（`thread_inputs`、`runs`、`thread_events.seq`、SSE）与 `ProviderAdapter`（注：当前服务启动装配见 `apps/server/src/main.ts`，仅注册 Codex 驱动，跨驱动能力随对应驱动装配逐步兑现）。
-- **拟实现（L1/L2 目标架构，尚未实现）**：本文定义的跨驱动上下文交接、Unix 风格多 Agent 协作微内核、4 组正交本地 MCP 原语、游标唤醒、确定性生命周期信号（`SIGCHLD`）、运行隔离与右侧协作抽屉，在 M1.6 多驱动底座稳定后按 [分阶段落地路线](#分阶段落地路线) 逐期兑现（里程碑规划见 [Later-Orchestrator](../milestones/Later-Orchestrator.md)）。决策理由与备选取舍见 [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)。
+- **目标架构（L1/L2，尚未实现）**：[M1.6](../milestones/M1.6.md) 先让用户在独立线程中使用不同驱动；[M1.7](../milestones/M1.7.md) 再让主 Agent 委派只读复核并取回结果。成员信箱、跨实例交接、运行隔离与写协作见[后续方向](../milestones/Later-Orchestrator.md)。设计依据：[ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md) 与[分期修订 ADR 0023](../decisions/0023-minimal-readonly-delegation.md)。
 
 **核心设计哲学（Unix：机制与策略分离 / Mechanism, not Policy）**：Workloom 提供**由人掌舵、面向全工作台的极薄多 Agent 协作微内核**，而**不是第二套运行内核，也不是静态流程图/状态机引擎**。Host 内核只负责模型无法自我保证的 **4 组正交物理机制**（进程与资源、信箱与写锁、权限与运行隔离、确定性生命周期信号与人类介入通道）；至于要不要拆分、派几个模型、不同环节选哪个模型、聊几轮、交接怎么写，全部放回**用户态（模型 + Skill + 可选预设）**自由发挥。当下一步取决于尚未确认的产品选择时，优先呈现足以判断的最小产物（如同构 Story、截图或交互入口）请人拍板；标准明确时，以**单循环 + 按需 Skill 为默认基线**，按需通过正交工具拼装任意已接入模型协作。
 
@@ -22,69 +22,61 @@
 
 ## 总体架构与三层分层
 
+下图展示完整目标。普通对话直接走 L0；只有显式启用协作时，工作台才通过统一入口调用 L1。协作工具随阶段开放。
+
 ```mermaid
 flowchart TB
-    subgraph L2["L2 · 用户态：工作台、Skill 与可选预设（拟实现 · 零流程引擎 · 按 ADR 0004 启动期注册）"]
-        W0["普通对话（核心自带）<br/>单循环优先；显式启用协作后按正交参数自由派生任意已注册模型"]
-        W1["研发工作台<br/>Diff / 终端壳 + 运行隔离浏览器工具 + 可选预设别名（@coder / @reviewer / @qa）"]
-        W2["UI/UX 工作台<br/>设计画布回嵌（ADR 0022）/ @Node 选区 + 离屏截屏工具 + 可选设计评审预设"]
-        W3["项目管理工作台<br/>目标清单 / 待我处理 + 台账工具 + 可选假设澄清 / 拆票预设"]
-    end
-
-    subgraph L1["L1 · 内核态：Host 4 组正交机制微内核（拟实现 · 工作台无关 · Mechanism, not Policy）"]
-        P1["1. 进程与资源原语（fork / kill / ps + ulimit）<br/>agent_spawn · agent_kill · agent_ps · 活跃并发槽位 · 可配 max_depth（默认 1）· 条件更新级联强杀"]
-        P2["2. 信箱与写锁原语（pipe / mailbox + flock）<br/>msg_send · msg_read（极简信封 + 文件引用 · 防自触发 · 分页 ack · idle 复查）· 共享单写租约"]
-        P3["3. 权限与运行隔离原语（chmod + 运行隔离）<br/>两步强制权限校验（诚实报错不静默糊弄）· 独立 Worktree · 临时端口/独立数据源/无痕浏览器"]
-        P4["4. 生命周期信号与人类通道（SIGCHLD + TTY / Steer）<br/>确定性状态即时上报（completed/failed/interrupted/cancelled/blocked）· 纯观测告警（不暗改路由）<br/>按需拉取 Meter（人与模型共读）· 可选预算阈值信号 · 诚实 Live Steer · ask / gate 聚焦卡"]
-    end
-
-    subgraph L0["L0 · 已可依赖底座（已落地 · ADR 0018 + ProviderCore）"]
-        K["RuntimeHost · thread_inputs · runs · thread_events.seq · SSE · ProviderAdapter（当前装配 Codex，随驱动扩展）"]
-    end
-
-    L2 -->|"统一 Facade（桌面 oRPC / 本地 MCP / 工作台内部 Port）"| L1
-    L1 -->|"绑定 childThreadId，单向复用 Runtime Port"| L0
-    L1 <--> DB["host-state.db：协作会话 / 成员 / 消息 / 游标 / 交互卡 / Outbox"]
-    L1 <--> W["功能 Worktree（代码与文本真相）+ 隔离临时端口/数据源/无痕浏览器"]
+    U["L2 · 用户与 Agent<br/>按需使用 Skill<br/>决定分工与采纳"]
+    U -->|普通对话| K
+    U -->|显式协作| H
+    H["L1 · Host 协作机制<br/>创建、查询、取消与结果通知"]
+    H -->|复用子线程| K
+    H <--> D["host-state.db<br/>父子运行绑定<br/>结果引用"]
+    H -->|按需扩展| X["信箱与人工介入<br/>写租约与运行隔离"]
+    K["L0 · 单车道内核<br/>输入队列与 Run<br/>事件与恢复"]
+    K --> A["ProviderAdapter<br/>原生会话与执行"]
+    K <--> W["Worktree<br/>代码与文件产物"]
 ```
 
 ---
 
 ## 协作生命周期与消息游标流转
 
-Host 不写死串行步进状态机、固定回炉次数、内核默认总额度或“按轮数强行劫持路由”，但严格保证**消息可靠送达、进程状态即时回报（`SIGCHLD`）、投递暂缓可见以及交付责任清晰**：
+### 只读委派与结果回传
+
+**M1.7 目标。** 普通对话仍由当前 Agent 直接回答。显式启用协作后，用户在 [Composer](03-workbench-and-tools.md#composer-只编辑对话输入) 选中 `@Agent` 并发送，表示把本次指定的工作交给该执行者，主线程仍对用户负责。模型选择器决定独立会话的执行者；引用文件或线程只提供材料。三者互不替代。
 
 ```mermaid
 sequenceDiagram
-    participant U as 用户（玻璃盒工作台）
-    participant P as 根主线程（默认交付责任人）
-    participant H as Host 协作微内核（host-state.db）
-    participant M as 派生子成员（任意已接入模型）
-
-    U->>P: 发起任务（产品选择未定先出最小产物；标准明确则单循环或按需启用协作）
-    P->>H: agent_spawn(model, access, sandbox, prompt | preset)
-    H->>H: 校验驱动/MCP/可强制权限边界（不满足直返明确错误码）+ 原子预留并发槽位与深度
-    H->>M: 绑定 childThreadId，按父∩预设∩委派落盘有效权限与只读收窄
-    P->>H: msg_send(to=@M, body, wake=true, refs=[diff/文档路径], task_id)
-    H->>H: 同事务落库；过滤自触发、wake=false 与已终止收件人；合并唤醒；检查收件人未决 gate / 原生审批暂缓
-    H->>M: 向 M 的 thread_inputs 投递单条短唤醒指针（subagent_wake）
-    M->>H: 醒来调 msg_read(ack_cursor) 获取有界批次与 hasMore，下次确认再推游标
-    M->>M: 直读工作区文件与文本原件独立执行（需要时调 agent_ps 拉取 Meter，读数不注入提示前缀）
-    alt 正常回报结果
-        M->>H: msg_send(to=根主线程, body, wake=true, reply_to=task_id, refs=[证据路径])
-        Note over M: 回合正常结束隐式确认已返回批次并入 idle（释放活跃槽位，Host 原子复查 ack_cursor 之后的待办）
-    else 异常 / 中断 / 卡在提问或审批（SIGCHLD）
-        H-->>U: UI 卡片/抽屉即时提示 failed / interrupted / blocked 与原因
-        H-->>P: 向父线程送出确定性状态事件（问题被用户答完则自动撤回过时唤醒）
-    end
-    opt 需要产品拍板、纠偏或终止
-        U->>H: 审签最小产物 / 抽屉发 Live Steer / 动态增删成员 / 条件更新级联 agent_kill
-    end
+    participant U as 用户
+    participant P as 主 Agent
+    participant H as Host
+    participant M as 只读子线程
+    U->>P: 指定复核对象、执行者和必要材料
+    P->>H: agent_spawn（目标、只读范围、任务与引用）
+    H->>H: 校验能力与权限，预留槽位，绑定子运行
+    H->>M: 通过原有输入队列启动新上下文
+    M-->>H: 运行结束，返回输出或失败原因
+    H->>H: 条件结算，记录结果引用并排入父线程通知
+    H-->>U: 展示实际执行者、状态与结果入口
+    H-->>P: 投递本次运行的结果指针
+    P->>H: 按本次运行读取结果
+    H-->>P: 返回授权输出与引用，缺失时说明原因
+    P-->>U: 说明复核发现、采纳情况与未决项
 ```
+
+1. **发起。** 主 Agent 把目标、判定条件、候选和必要材料（`body + refs`）随 `agent_spawn` 一次提交。Host 核对用户指定的实例、模型、档位和本次授权，不按正文猜测目标，不静默替换或改走未受管的原生子代理。以本次委派请求身份防重，重放返回原绑定，同键不同内容拒绝。未受理不得展示为已派发。子线程不复制父会话历史、审批或实现轨迹。用户点名但主 Agent 未实际调用时，原对话标明未派发，不把主 Agent 自答算成复核。
+2. **执行。** 复用现有 Thread、Run、Attempt 和输入队列。Host 保存父线程、子线程与本次运行的关联；在父线程和抽屉显示请求目标与实际执行目标，未获驱动确认的字段标为未知。首次只开放一层只读派生；回合结束释放活跃槽位，成员可回到 `idle`，不要求销毁会话。
+3. **通知与读取。** `SIGCHLD` 类信号只报告状态，`blocked` 不是终态。按[取消裁决](#2-信箱文本文件通用介质防跨页沉睡与条件更新取消)结算时，在同一事务内记录本次 Run / Attempt 的结果引用或失败原因，并向父线程 `thread_inputs` 写入短指针。Host 在构造父线程输入时按原运行和当前权限解析最终答复及产物引用；父线程也能按同一绑定重读。没有可读结果时明确标缺失，不拿子线程的最新一轮顶替。无需子 Agent 主动发信，也不另建任务队列或逐 token 复制正文。
+4. **恢复与采纳。** 区分子运行结束、结果可读、通知送达、父线程消费和采纳。父线程忙时排队，遵守既有暂停与恢复条件；离线或投递中断后从原绑定恢复。按子运行身份去重，同一结果只对应一条有效父输入，不重新派生。父回合异常保留重读入口，不能仅凭已入队或回合结束推断主 Agent 已读取或采纳。取消后迟到的成功仅留审计，不唤醒父线程。主 Agent 核对候选是否变化、说明采纳与否；成员完成不等于业务验收。
+
+### 后续成员通信
+
+持续追问和成员互发消息才使用 `msg_send / msg_read` 与下述游标规则。首次派工和最终结果不经过通用信箱。成员可以引用既有结果继续讨论，普通消息的已读游标不确认结果已被采纳。
 
 ### 责任、状态与唤醒三条硬语义
 1. **主线程默认持有交付责任**：默认由发起任务的主线程持有交付责任。`msg_send` 可委派工作或直连队友协作，但**不转移最终交付责任**；成员异常、分歧未决、被撤出或全员空闲时，均由主线程基于同一候选汇总结论、明确未决分歧与缺失证据（成员全空闲 ≠ 完成）。
-2. **消息可见 ≠ 要求执行（防自触发与礼貌互聊）**：
+2. **消息可见 ≠ 要求执行（后续成员信箱）**：
    - `wake = false`（知会、确认如“收到/谢谢”、频道广播）默认**仅入账供查阅，不触发新模型回合**；
    - **防自触发**：成员发给自己的消息永不唤醒自己；
    - **唤醒只看 `wake` 字段，Host 只做三项确定性过滤**：发给自己、`wake = false`、收件人已处于不可逆终态（`dismissed / cancelled`）的消息仅入账；其余定向给具体收件人的 `wake = true` 消息一律使目标进入可唤醒状态；
@@ -109,11 +101,11 @@ sequenceDiagram
 ### 1. 进程与资源原语：去角色白名单、可配深度与诚实错误码
 
 - **`Role / Crew` 降级为可选 Shell Alias（预设别名），彻底消除角色白名单**：
-  - `agent_spawn` 底层只接收**正交参数**：`provider/model`、`access: "read" | "write"`、`workspace`（复用同 Worktree 或新建独立 Worktree）、`sandbox`（无 / 隔离端口与无痕浏览器）与 `prompt / skills`；
+  - `agent_spawn` 的参数彼此独立：执行目标（实例、模型和可用档位）、权限、工作区、任务说明与材料引用。M1.7 只开放当前 checkout 的只读复核；后续按能力扩展整 Worktree 写入、独立 Worktree、运行隔离与 Skill 预设。
   - 各工作台注册的 `Role` 与 `Crew`（如 `@coder / @reviewer / @qa` + 自然语言约定 `conventions`）只是**省打字的快捷预设**，不是准入白名单。模型与用户可覆盖预设中的任意模型槽位，也可以不依赖预设按正交参数临时派生新成员；默认仍以“单循环 + 按需 Skill”执行。
 - **最小正交协作工具（复用 [ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md) Host 本地 MCP Server）**：
-  - **前置现状**：Host 本地 MCP Server 尚未实现。编排器一期先落地只承载协作工具的最小 Server，ADR 0019 的知识工具随 M2 接入同一 Server；
-  - **驱动挂载**：Codex 原生支持 MCP；Pi coding-agent 内置独立 MCP 客户端（本地上游源码 `Reference/agent-runtimes/pi/packages/mcp`，收录说明见 [Pi 参考目录](../../Reference/catalog/agent-runtimes/pi/README.md)），Antigravity（`agy`）经 ACP 支持 MCP 挂载；各驱动的实际挂载路径在编排器一期开工时核实，挂载失败返回 `mcp_unavailable`。
+  - **前置现状**：Host 本地 MCP Server 尚未实现。M1.7 只开放 `agent_spawn / agent_ps / agent_kill`。输入框、抽屉、Skill 和工作台共用同一组 Host 操作，不为 `@Agent` 再建一套任务 API。`msg_send / msg_read` 留给持续通信，ADR 0019 的知识工具随 M2 接入同一 Server；
+  - **驱动挂载**：M1.6 能独立运行不代表能参与委派。M1.7 验证 Codex、Pi（[参考目录](../../Reference/catalog/agent-runtimes/pi/README.md)）或 Antigravity（`agy` / ACP）所需的 Host MCP 挂载、只读强制和结果读取能力，挂载失败返回 `mcp_unavailable`。
 
 | 原语 | 职责与权限边界 | 核心契约 |
 | --- | --- | --- |
@@ -139,7 +131,7 @@ sequenceDiagram
   - Provider 原生 `sessionId / attempt` 指针可作为同厂商或人工排障的补充引用，**严禁作为跨厂商接力的唯一依据**（Codex 原生会话不可直接被其他驱动读取，遵循 [07-knowledge-memory.md](07-knowledge-memory.md)）。四格交接（候选、变化摘要、证据指针、结论）仅作为正式转移责任时的推荐 Skill 写法，不对普通短消息做协议级必填校验。
   - **轨迹按需引用，不默认注入**：审查场景默认只传 `body + refs`，让审查者不受实现历史影响；转移写责任、需要保留隐含决策时，`refs` 可指向 Host 导出的子线程 `thread_events` 区间文件，由接收方按需读取。
 - **单账本只追加消息、以游标定义待办、防最后一页待办沉睡**：
-  - 协作消息落 `host-state.db` 只追加消息表，满足唤醒语义时同事务向目标 `childThreadId` 的 `thread_inputs` 合并投递单条短唤醒指针（`subagent_wake`），由 `OutboxWorker` 按车道 FIFO 派发；
+  - 协作消息落 `host-state.db` 只追加消息表，满足唤醒语义时同事务向收件线程的 `thread_inputs` 合并投递单条短唤醒指针（`subagent_wake`），复用现有单车道调度，不另建派发队列；
   - **待办 = 该成员 `ack_cursor` 之后、通过唤醒过滤的 `wake = true` 消息**，不另设逐条“办结”状态；游标由 `msg_read` 携带 `ack_cursor` 显式推进，或在回合**正常结束**时隐式确认本回合最后一次返回批次的 `end_cursor`；`failed / interrupted / cancelled` 不隐式确认，未确认批次在下次读取时重发；
   - 成员车道从运行态切回 `idle` 时，Host 原子复查 `ack_cursor` 之后是否仍有待办（例如前批全是 `wake = false`、待办落在下一页，或读完前崩溃），有则只补发 **1 次** 合并唤醒；**同一游标位置至多补发 1 次**：补唤醒后游标仍未推进即回 `idle` 的，不再循环补发，改在抽屉标出“N 条待办未读”观测提示，交由根主线程或用户处置。
 - **以同库条件更新为唯一取消生效点（无跨线程 `seq` 比较、锁外回收进程）**：
@@ -166,7 +158,7 @@ sequenceDiagram
 ### 4. 确定性生命周期信号（`SIGCHLD`）、纯观测告警与投递暂缓
 
 - **确定性生命周期信号即时上报（借鉴 T3 `DelegatedTaskQuestionReactor` / Unix `SIGCHLD`）**：
-  - 子成员发生确定性物理状态变迁——`completed`、`failed`（进程崩溃/驱动异常）、`interrupted`（断连/外部中断/上游限额停机）、`cancelled` 或 `blocked`（等待提问或原生审批请求）——Host 立即向 **UI 抽屉/状态卡片与父线程邮箱** 送出带明确原因的系统事件；
+  - 子成员发生确定性物理状态变迁——`completed`、`failed`（进程崩溃/驱动异常）、`interrupted`（断连/外部中断/上游限额停机）、`cancelled` 或 `blocked`（等待提问或原生审批请求）——Host 立即向 **UI 抽屉/状态卡片与父线程** 送出带明确原因的系统事件；
   - **自动撤回过时通知**：若 `blocked` 对应的提问或审批已被用户直接答完或撤回，Host 自动撤回尚未派发的排队父唤醒，不发过时噪音；
   - Host **只报事实、不暗替上层做业务重试或改写路由**，由父线程或用户决定重试、换模型、`steer` 还是 `agent_kill`（仅针对连续进程级崩溃沿用 [ADR 0017](../decisions/0017-optional-restart-continuation.md) 式的宿主保护熔断）。
 - **纯观测异常提醒（绝不暗改路由）**：
@@ -194,23 +186,30 @@ sequenceDiagram
 - **面向全工作台的插件注册（对齐 [ADR 0004](../decisions/0004-optional-plugin-composition.md)）**：
   - Host 启动装配时，研发、UI/UX 与项目管理工作台仅向本底座注册各自的**可选预设别名（`Role / Crew`）、专属工具包与前端结果呈现器（Presenter）**，不向内核注入业务状态机；[02-runtime-and-providers.md](02-runtime-and-providers.md#研发工作台中的开发流程) 中的 PM/UI/Dev 产品阶段定义交付物，不决定 Host 开几个线程或唤醒顺序；
   - 统一通过 `OrchestrationFacade`（桌面 oRPC / 本地 MCP / 工作台内部 Port）调用，跨工作台交接传递文本说明、文件路径引用与 `correlationId`。
-- **多模型务实落地顺序**：架构与协议层对 Provider 完全解耦；当前服务端仅装配 Codex 驱动，Pi 与 Antigravity（`agy` / ACP）驱动随 M1.6 接入。编排器一期不铺四厂商大矩阵：**先验收 Codex 编码 → Codex 新上下文只读 Review**（只依赖已装配驱动，验证派生、只读强制、状态信号与结果回传），再验收 **Codex 编码 → Pi / `agy` 只读 Review** 跨驱动闭环（验证驱动注册、挂载 Host 本地 MCP、跨厂商文本/文件交接与诚实前置错误码）。两者并行记录独有有效发现、耗时与 token，用于判断“同模型新会话”与“异构模型”的实际检出差异。后续新驱动接入同一 `ProviderAdapter` 与 MCP 协议即可平等参与任意环节。
-- **协议、同步与验证**：跨进程快照、消息流、生命周期信号、聚焦卡与命令统一定义在 `packages/contracts` 的 **oRPC + Zod**（[ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)），`Effect` 仅用于 Host 内部组合根与资源生命周期（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）。控制态走 `Snapshot + 单向 SSE (seq) + 带 version 乐观锁命令`，零逐 token 写库。M1.6 前置落地不依赖 M2 知识索引，待 M2 落地后平滑接入 Host MCP 知识渐进披露（历史恢复遵循 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)）。Desktop 协作抽屉与聚焦卡走 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) / [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 的 **4A 流程**；后端微内核的取消与迟到回执、`idle` 复查、唤醒合并等确定性并发行为难以靠人工观测覆盖，各期开工 Issue 应显式申请核心包写测授权，用精简确定性测试锁住这些语义。
+- **驱动接入与协作分开验证**：M1.6 在独立线程验证 Pi RPC 和 Antigravity ACP。M1.7 按[实施验收场景](#实施验收场景目标)先测同驱动新上下文，再测跨驱动只读复核。新增驱动遵循同一 `ProviderAdapter` 与 MCP 能力契约。
+- **协议、同步与验证**：跨进程快照、消息流、生命周期信号、聚焦卡与命令统一定义在 `packages/contracts` 的 **oRPC + Zod**（[ADR 0009](../decisions/0009-orpc-zod-protocol-contracts-and-boundaries.md)），`Effect` 仅用于 Host 内部组合根与资源生命周期（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)）。控制态走 `Snapshot + 单向 SSE (seq) + 带 version 乐观锁命令`，零逐 token 写库。独立运行与只读委派均不依赖 M2 知识索引，待 M2 落地后平滑接入 Host MCP 知识渐进披露（历史恢复遵循 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)）。Desktop 协作抽屉与聚焦卡走 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md) / [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 的 **4A 流程**；后端微内核的取消与迟到回执、`idle` 复查、唤醒合并等确定性并发行为难以靠人工观测覆盖，各期开工 Issue 应显式申请核心包写测授权，用精简确定性测试锁住这些语义。
 
 ---
 
 ## 分阶段落地路线
 
-按参考 02 的“第一梯队”原则，先用最少机制验证“单写者开发 ⇔ 独立只读复核”是否真的带来收益，再逐期加信箱、运行隔离与写协作。每期只依赖前序已验收能力，协议字段一次定义、分期兑现；里程碑范围以 [里程碑记录](../milestones/) 为准。
+里程碑以[本地记录](../milestones/)为准。M1.6、M1.7 均为草案，按前一期验收反馈锁定范围。
 
-| 期次 | 交付范围 | 前置 | 留给后期 |
-| --- | --- | --- | --- |
-| **M1.6（前置）** | Pi（RPC）与 Antigravity（`agy` / 通用 ACP）多驱动接入、独立线程可用与能力协商 | — | 不做同线程切驱动交接、终态 `EvidenceRef`、协作原语与 Host 本地 MCP Server |
-| **编排期 1 · 交接、只读成员与确定性信号** | 同线程跨驱动往返切换与跨实例上下文交接、终态 `EvidenceRef`；最小 Host 本地 MCP Server（仅协作工具）；`agent_spawn`（只读）/ `agent_ps` / `agent_kill`；活跃槽位与 `max_depth = 1`；`SIGCHLD` 状态上报与最终结果回传父线程；条件更新取消与迟到回执降级；诚实前置错误码；按需 Meter 与可选 `budget_exceeded`；右侧抽屉只读呈现成员与状态 | M1.6 多驱动底座 | 成员间互发消息、`Live Steer`、写权限成员 |
-| **编排期 2 · 成员信箱与人类通道** | `msg_send` / `msg_read` 极简信封与只追加消息表；`wake` 三项过滤、合并唤醒、`ack_cursor` 显式/隐式确认与 `idle` 复查；`ask` 聚焦卡与未决请求暂缓；停滞观测告警；诚实 `Live Steer`；抽屉消息 Feed 与动态增删成员 | 编排期 1 | 运行隔离巡检、写协作与 `gate` |
-| **编排期 3 · 运行隔离与写权限协作** | 临时端口、临时数据源与无痕浏览器的只读巡检；写权限子成员与两步权限映射（当前只读 / 整 Worktree 可写两档）；同 Worktree 共用单写租约；并行写独立 Worktree 与交付责任人合并；人工手改 `gate` 交接 | 编排期 2 | 跨工作台插件装配与业务验收留 M3.1 |
+| 阶段 | 用户能完成的事 | 所需机制 |
+| --- | --- | --- |
+| [M1.6 · 统一输入与多驱动独立执行](../milestones/M1.6.md) | 用模型选择器选择执行者，带着材料在独立线程工作 | 认证、能力协商、原生 Skill、命令、执行与恢复；不挂载协作工具 |
+| [M1.7 · 最小只读委派](../milestones/M1.7.md) | 在原对话指定一个执行者复核，由主 Agent 取回结果并答复 | 最小 Host MCP、只读派生、状态与取消、槽位与深度、可恢复的结果通知与读取 |
 
-各期都不建静态流程引擎、不设固定超时/轮次看门狗；编排期 1 验收后按 [ADR 0020 重议条件](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md#代价与重议条件)评估拆分收益，收益不显著时可推迟后续编排期次。具体里程碑编号与切片待 M1.6 验收复盘后在 [里程碑记录](../milestones/) 锁定。
+### 后续能力按收益选择
+
+[M1.8 及以后](../milestones/Later-Orchestrator.md)是可独立取舍的方向，不是一条必须依次实现的流水线：
+
+- **持续通信**：成员信箱、游标与合并唤醒、提问和暂缓、`Live Steer`、停滞提醒、按需 Meter 与可选预算信号。
+- **上下文交接**：同线程切换驱动或跨实例接续时，核对剩余工作和未决动作；[交付责任接管](#交付责任接管)另需人明确指定范围和接手者。
+- **写协作与运行隔离**：共享写租约、独立 Worktree 与人工手改交接按写入需求引入。实页巡检按需隔离端口、数据源和浏览器，不能因只读代码复核已通过就认定运行环境安全。
+- **交付证据**：按[候选、检查与证据契约](02-runtime-and-providers.md#候选检查与证据契约)核验成果。只读复核须标明候选与出处，不要求先建完整证据体系。
+
+不建静态流程引擎或固定轮次看门狗。按[ADR 0023](../decisions/0023-minimal-readonly-delegation.md)比较协作收益；若没有增益或独立隔离需求，保留单循环。
 
 ---
 
@@ -221,35 +220,35 @@ sequenceDiagram
 | 界面区域 | 承载内容 | 交互与防噪音原则 |
 | --- | --- | --- |
 | **主对话流（父线程）** | 需求澄清、最小可判断产物（Story/截图/Diff 入口）、交付责任汇总与最终验收 | 优先回答“当前需要你决定什么”；队友协作过程不刷屏污染主对话；左侧主侧栏仅显示父线程，隐藏 `childThreadId`。 |
-| **右侧协作抽屉** | 扁平平铺的协作成员列表（模型、读写权限、状态信号、暂缓原因与 `Meter` 读数，已配置预算阈值时附越线标记）、协作消息流（Feed，编排期 2 起）与按需展开的成员实时时间线 | 平时折叠，排障或收到异常/中断/停滞/`budget_exceeded` 信号时再展开订阅 `childThreadId` 日志流；按能力显隐 **`Live Steer` 插话框**（编排期 2 起）与 **`+ 添加 / 终止成员`**；成员因未决 `ask` / `gate` / 原生审批暂缓时标出原因与积压唤醒数，`idle` 补唤醒后游标仍未推进的标出“N 条待办未读”。 |
+| **右侧协作抽屉** | 扁平平铺的协作成员列表（模型、读写权限、状态信号、暂缓原因与 `Meter` 读数，已配置预算阈值时附越线标记）、协作消息流（Feed，持续通信阶段）与按需展开的成员实时时间线 | 平时折叠，排障或收到异常/中断/停滞/`budget_exceeded` 信号时再展开订阅 `childThreadId` 日志流；按能力显隐 **`Live Steer` 插话框**（持续通信阶段）与 **`+ 添加 / 终止成员`**；成员因未决 `ask` / `gate` / 原生审批暂缓时标出原因与积压唤醒数，`idle` 补唤醒后游标仍未推进的标出“N 条待办未读”。 |
 | **主对话框底部聚焦区** | 固定悬浮的 `1/N` 待决卡片队列 | 顶栏带归属成员徽章（点击定位抽屉对应 `childThreadId`）+ `1/N` 切换器；清晰区分 `ask` / `gate`（及受限模式下的 `approve`），提交带 `version` 乐观锁。 |
 
 ### 典型跨工作台路径
 
-以下路径描述全部分期落地后的目标体验，括注标出所依赖的最早期次。
+以下为全部相关能力具备后的示例，不规定 Host 必须按此顺序调度。
 
-- **路径 A（首要场景：先让人尽早拍板产品选择，再按需拼装多模型实施与实页复核）**：项目管理工作台澄清假设 → UI/UX 工作台在设计画布产出最小可判断原型并签字导出 `design-handoff` 交接包（或开发侧直接产出同构 Story）先请人确认产品方向 → 将交接包（或已签字 Story 路径、截图与决策摘要）交由研发工作台落地同构 Story 并接线实现 → 签字标准明确后按需用 `agent_spawn` 拉起只读代码复核成员（编排期 1）或运行隔离实页巡检成员（编排期 3）核验真实接线；跨工作台插件装配与业务验收归 M3.1。
-- **路径 B（研发工作台：单循环起步 → 自由组合模型与确定性异常回报）**：小改动直接主线程单循环完成；需独立复核时显式启用协作，通过正交参数（或预设别名）派生同模型新上下文或异构模型的只读成员（编排期 1），需实机交互巡检时派生运行隔离巡检成员（编排期 3）→ 内核不设默认总额度、不按轮数劫持路由；用户可选配置预算阈值，越线时 Host 只发 `budget_exceeded` 信号，不强杀、不改路由。若某成员报错、中断、等待确认或长时间无进展停滞，Host 即时发出状态信号或观测告警（停滞告警编排期 2 起），由主线程或人决定重试、换模型或终止。
-- **路径 C（玻璃盒中途轻纠偏、IDE 手改 `gate` 交接与安全取消）**：一键取消（编排期 1）时先经 SQLite 条件更新落盘终态，再在锁外回收子进程树与运行隔离资源，保留已完成代码与证据；用户在抽屉实时观察子成员，支持插话时直接发 `Live Steer`（编排期 2，不可插话时诚实提示 `SteerUnavailable` 并由用户选择排队）；在 IDE 手改代码后经 `gate` 卡（编排期 3）带 `(expected_worktree_fingerprint, expected_thread_seq)` 交接，任一失配返 `409` 重签。
+- **路径 A（首要场景：先让人尽早拍板产品选择，再按需拼装多模型实施与实页复核）**：项目管理工作台澄清假设 → UI/UX 工作台在设计画布产出最小可判断原型并签字导出 `design-handoff` 交接包（或开发侧直接产出同构 Story）先请人确认产品方向 → 将交接包（或已签字 Story 路径、截图与决策摘要）交由研发工作台落地同构 Story 并接线实现 → 签字标准明确后按需用 `agent_spawn` 拉起只读代码复核成员（M1.7）或运行隔离实页巡检成员（运行隔离阶段）核验真实接线；跨工作台插件装配与业务验收归 M3.1。
+- **路径 B（研发工作台：单循环起步 → 自由组合模型与确定性异常回报）**：小改动直接主线程单循环完成；需独立复核时显式启用协作，通过正交参数（或预设别名）派生同模型新上下文或异构模型的只读成员（M1.7），需实机交互巡检时派生运行隔离巡检成员（运行隔离阶段）→ 内核不设默认总额度、不按轮数劫持路由；用户可选配置预算阈值，越线时 Host 只发 `budget_exceeded` 信号，不强杀、不改路由。若某成员报错、中断、等待确认或长时间无进展停滞，Host 即时发出状态信号或观测告警（停滞告警持续通信阶段），由主线程或人决定重试、换模型或终止。
+- **路径 C（玻璃盒中途轻纠偏、IDE 手改 `gate` 交接与安全取消）**：一键取消（M1.7）时先经 SQLite 条件更新落盘终态，再在锁外回收子进程树与运行隔离资源，保留已完成代码与证据；用户在抽屉实时观察子成员，支持插话时直接发 `Live Steer`（持续通信阶段，不可插话时诚实提示 `SteerUnavailable` 并由用户选择排队）；在 IDE 手改代码后经 `gate` 卡（写协作阶段）带 `(expected_worktree_fingerprint, expected_thread_seq)` 交接，任一失配返 `409` 重签。
 
 ---
 
 ## 实施验收场景（目标）
 
-按 [分阶段落地路线](#分阶段落地路线) 逐期验收，后期验收不替代前期回归。
+**M1.7 · 最小只读委派**
 
-**编排期 1 · 交接、只读成员与确定性信号**
+1. **真实复核**：普通对话零挂载。显式启用后，先做 Codex 编码 → Codex 新上下文只读复核，再做 Codex 编码 → Pi 或 Antigravity（Gemini）只读复核。核对目标、只读强制、材料范围、结果来源和父线程答复。禁用通用信箱也能完成；下一条普通消息仍由原执行者负责。
+2. **中断与重放**：分别在受理后丢失回执、结果落账后父线程离线、父线程读回时中断。恢复后仍能取到同一子运行的结果或明确的失败原因，不重复派生。变更候选后旧报告保留出处，不直接当成当前结论。
+3. **拒绝与取消**：驱动、模型、权限、材料、MCP 或槽位不足时给出原因，不改派。并发请求不能越过活跃槽位和 `max_depth = 1`；子成员阻塞时向父线程与 UI 报告原因，解决后撤回过时唤醒。父取消与成功回执竞争时按单库条件更新裁决，锁外回收，迟到成功不得复活成员。
 
-1. **首条复核闭环按顺序验收**：先验收 **Codex 编码 → Codex 新上下文只读 Review**（只依赖已装配驱动，核对派生、只读强制、`SIGCHLD` 状态与最终结果回传父线程）；再验收 **Codex 编码 → Pi 只读 Review** 跨驱动闭环（核对驱动注册、Pi 挂载 Host 本地 MCP 与跨厂商文本/文件交接）。两者均记录独有有效发现、耗时与 token，交接默认只传 `body + refs`，不注入实现轨迹。
-2. **显式启用、零白名单与可选预算信号**：普通单人对话默认不挂载协作原语、不建协作会话；显式启用协作后，既可用预设别名也可按正交参数直接 `agent_spawn`；内核不设默认总额度与固定往返轮数，复杂 Feature 不会被中途掐断或暗改路由。用户配置预算阈值后，越线时 UI 与根主线程只收到 `budget_exceeded` 信号，成员不被强杀；未配置时不触发。模型可调 `agent_ps` 拉取 `Meter`，稳定提示前缀中不含动态读数，未回报的 token 或费用标“未知”。
-3. **诚实前置错误码、确定性信号与不可逆取消**：前置能力不足时准确返回 `driver_not_registered / mcp_unavailable / artifact_unreadable / slot_or_depth_limit`，不静默伪造成功；子成员 `failed / interrupted / blocked` 时 UI 与父线程即时收到带原因的系统信号，问题被答完后自动撤回过时父唤醒；并发派生严格受活跃槽位与 `max_depth` 原子约束；父取消经单库条件更新生效，锁外回收进程树并保留已完成产物，迟到回执降级 `disposed` 绝不复活。
-
-**编排期 2 · 成员信箱与人类通道**
+**后续 · 成员信箱与人类通道**
 
 4. **极简信封、游标待办与防沉睡**：普通追问无需填固定表格；同一成员积压 10 条 `wake = true` 待办时只触发 **1 次**唤醒；第 1 页全为 `wake = false` 而第 2 页存在待办，或 `msg_read` 回包断线时，`ack_cursor` 与 `idle` 原子复查保证待办不沉睡；同一游标位置至多补发 1 次唤醒，仍未推进时抽屉标出“N 条待办未读”；回合异常结束不隐式确认，未确认批次下次读取重发；发给自己、`wake = false` 或发给已终止成员的消息不启动新回合，`reply_to` 不影响唤醒判定。
 5. **未决请求暂缓与诚实 `Live Steer`**：成员存在未决 `ask` 或原生审批时，只暂缓该成员的自动唤醒，请求答完、撤回或作废后自动解除，抽屉标出暂缓原因与积压唤醒数；输入框草稿不触发暂缓；`Live Steer` 准确反馈已受理或 `Runtime:SteerUnavailable`，不可插话时由用户选择排队，绝不静默转投下一次 run；同一对成员往返多轮且 `worktree_fingerprint` 不变时只亮观测告警。
 
-**编排期 3 · 运行隔离与写权限协作**
+当开放 Meter 与预算信号时，确认读数按需获取、稳定提示前缀不变、缺失值显示未知；越线只通知，不强杀或换模型。
+
+**后续 · 运行隔离与写权限协作**
 
 6. **两档可强制权限与写协作**：当前只开放只读与整个 Worktree 可写两档委派，按目录、文件或外部发布收窄的写委派返回 `scope_not_enforceable`，改派只读分析时不冒充写完成；父会话 `full-access` 下已授权且可强制执行的委派不重复弹窗；根、子与 Host 写工具共用同一 Worktree 写租约；并行写使用独立 Worktree，合并与冲突裁决由交付责任人负责，Host 只提供指纹、diff 与冲突事实；人工手改后经 `gate` 交接，任一基线失配返回 `409`。
 7. **运行隔离巡检**：只读巡检成员由被测服务直接绑定空闲临时端口，注入独立临时数据源与无痕浏览器上下文；无法隔离数据源时拒绝启动本次巡检；截图、日志与报错摘录先移出临时目录持久化为 `EvidenceRef` 再清理，不触碰用户主仓端口与真实 `host-state.db`。
