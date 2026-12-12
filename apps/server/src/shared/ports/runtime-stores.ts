@@ -107,6 +107,8 @@ export interface RuntimeExecutionStore {
     readonly runId: RunId;
     readonly threadId: ThreadId;
     readonly prompt: string;
+    readonly inputId: string;
+    readonly references: ThreadInput["references"] | null;
     readonly attachmentRefs?: ThreadInput["attachments"];
     readonly firstContext: FirstExecutionContext;
   } | null;

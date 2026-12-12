@@ -29,7 +29,7 @@ export function ProjectContextMenu({ children, pinned, onAction }: {
   </>}>{children}</ContextActions>;
 }
 
-export type ThreadAction = "sameBranch" | "pin" | "settle" | "rename" | "unread" | "filter" | "copyTitle" | "copyId" | "copyBranch" | "copyPath" | "archive";
+export type ThreadAction = "sameBranch" | "pin" | "settle" | "rename" | "unread" | "filter" | "copyReference" | "copyTitle" | "copyId" | "copyBranch" | "copyPath" | "archive";
 export function ThreadContextMenu({ children, pinned, busy, completed, branch, path, settled, filtered, hasProject, pending, onAction }: {
   children: ReactNode; pinned: boolean; busy: boolean; completed: boolean; branch: string | null; path: string | null;
   settled: boolean; filtered: boolean; hasProject: boolean; pending: boolean;
@@ -45,6 +45,7 @@ export function ThreadContextMenu({ children, pinned, busy, completed, branch, p
     <Action onClick={() => onAction("filter")}><Filter />{t(filtered ? "allProjects" : "filterProject")}</Action>
     <Menu.SubmenuRoot><Menu.SubmenuTrigger className={item}><Copy />{t("copyMenu")}<ChevronRight className="ml-auto" /></Menu.SubmenuTrigger>
       <Menu.Portal><Menu.Positioner className="z-40" sideOffset={3}><Menu.Popup aria-label={t("copyMenu")} className={popup}>
+        <Action onClick={() => onAction("copyReference")}>{t("threadReference")}</Action>
         <Action onClick={() => onAction("copyTitle")}>{t("threadTitle")}</Action><Action onClick={() => onAction("copyId")}>{t("threadId")}</Action>
         <Action disabled={!branch} onClick={() => onAction("copyBranch")}>{t("branchName")}</Action><Action disabled={!path} onClick={() => onAction("copyPath")}>{t("workspacePath")}</Action>
       </Menu.Popup></Menu.Positioner></Menu.Portal>

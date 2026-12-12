@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/core";
+import { chipReferences, pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
@@ -23,6 +25,8 @@ import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
 export interface TiptapComposerProps {
   value?: string;
+  chipDoc?: JSONContent | undefined;
+  rejectedId?: string | undefined;
   primaryAction?: ReactNode;
   onEscape?: () => void;
   initialText?: string;
@@ -36,7 +40,7 @@ export interface TiptapComposerProps {
   attachmentTray?: ReactNode;
   queueTray?: ReactNode;
   footerRight?: ReactNode;
-  onChange?: (serializedText: string) => void;
+  onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
   onQueryFiles?: (query: string) => void;
   onRetryFiles?: (() => void) | undefined;
   onSubmit?: (serializedText: string, invert?: boolean) => void;
@@ -50,7 +54,7 @@ export interface TiptapComposerProps {
 }
 
 export function TiptapComposer({
-  value, primaryAction, onEscape, initialText = "",
+  value, chipDoc, rejectedId, primaryAction, onEscape, initialText = "",
   placeholder,
   projectName,
   fileState,
@@ -74,7 +78,7 @@ export function TiptapComposer({
 }: TiptapComposerProps) {
   const { t } = useTranslation("workbench");
   const inputAriaLabel = t("composer");
-  const [serialized, setSerialized] = useState(initialText);
+  const [serialized, setSerialized] = useState(value ?? initialText);
   const [trigger, setTrigger] = useState<ComposerTriggerMatch | null>(null);
   const [suppressedFrom, setSuppressedFrom] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -138,7 +142,7 @@ export function TiptapComposer({
 
   const editor = useEditor({
     editable: !disabled,
-    content: initialText ? `<p>${initialText.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>` : "",
+    content: chipDoc ?? (initialText ? `<p>${initialText.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>` : ""),
     extensions: COMPOSER_EDITOR_EXTENSIONS,
     editorProps: {
       attributes: {
@@ -150,6 +154,12 @@ export function TiptapComposer({
         class: "outline-none focus:outline-none focus-visible:outline-none -m-1 block min-h-[calc(2lh+0.5rem)] max-h-52 overflow-y-auto p-1 text-[14px]/relaxed text-primary",
       },
       handlePaste: (_view, event) => {
+        const content = event.clipboardData && pastedContent(event.clipboardData);
+        if (content) {
+          event.preventDefault();
+          editor?.commands.insertContent(content);
+          return true;
+        }
         const files = Array.from(event.clipboardData?.files ?? []);
         if (files.length > 0 && onPasteFiles) {
           event.preventDefault();
@@ -163,7 +173,7 @@ export function TiptapComposer({
         }
         if (plain && event.clipboardData?.types.includes("text/html")) {
           event.preventDefault();
-          editor?.commands.insertContent(plain);
+          editor?.commands.insertContent({ type: "text", text: plain });
           return true;
         }
         return false;
@@ -180,7 +190,9 @@ export function TiptapComposer({
       const nextText = instance.getText({ blockSeparator: "\n" });
       notifyUserEdit(nextText);
       setSerialized(nextText);
-      if (nextText !== value) onChange?.(nextText);
+      const doc = instance.getJSON();
+      const hasChips = chipReferences(doc).length > 0;
+      if (nextText !== value || hasChips || chipDoc) onChange?.(nextText, hasChips ? doc : undefined);
       syncTrigger(instance);
     },
     onSelectionUpdate: ({ editor: instance }) => {
@@ -216,8 +228,19 @@ export function TiptapComposer({
 
   useLayoutEffect(() => {
     if (!editor || value === undefined || value === editor.getText({ blockSeparator: "\n" })) return;
-    setEditorPlainContent(editor, value, true);
-  }, [editor, value]);
+    if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
+    else setEditorPlainContent(editor, value, true);
+  }, [editor, value, chipDoc]);
+
+  useLayoutEffect(() => {
+    if (!editor || !rejectedId) return;
+    const tr = editor.state.tr;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "composerChip" && node.attrs.kind === "thread" && node.attrs.value === rejectedId && node.attrs.status !== "unavailable")
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, status: "unavailable" });
+    });
+    if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+  }, [editor, rejectedId]);
 
   const handleSelectFile = useCallback(
     (file: ComposerFileCandidate) => {
@@ -278,10 +301,10 @@ export function TiptapComposer({
       setEditorPlainContent(editor, nextText, false);
       editor.commands.focus("end");
       setSerialized(nextText);
-      if (nextText !== value) onChange?.(nextText);
+      if (nextText !== value || chipDoc) onChange?.(nextText);
       syncTrigger(editor);
     });
-  }, [disabled, editor, handleArrowHistory, onChange, syncTrigger, value]);
+  }, [chipDoc, disabled, editor, handleArrowHistory, onChange, syncTrigger, value]);
 
   const handleSubmit = useCallback((invert = false) => {
     if (!editor || disabled) return;

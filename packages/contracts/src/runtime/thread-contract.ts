@@ -112,6 +112,7 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
     selection: sendCommandBodySchema.shape.selection,
     policy: sendCommandBodySchema.shape.policy,
     attachments: sendCommandBodySchema.shape.attachments,
+    references: sendCommandBodySchema.shape.references,
   }),
   z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("cancel") }),

@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/core";
+import { chipReferences } from "./reference-clipboard";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
@@ -15,6 +17,7 @@ export interface DraftSession {
   binding: ThreadBinding;
   attachments?: AttachmentRef[];
   prompt: string;
+  chipDoc?: JSONContent | undefined;
   selection?: ModelSelection;
   phase: "editing" | "promoting";
   pending?: LaunchThreadBody;
@@ -25,6 +28,7 @@ export interface DraftSession {
 export interface ThreadInput {
   attachments?: AttachmentRef[];
   prompt: string;
+  chipDoc?: JSONContent | undefined;
   selection?: ModelSelection;
   runtimeMode?: RuntimeMode;
   commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
@@ -35,7 +39,7 @@ export interface ThreadInput {
 
 interface DraftState {
   followUpBehavior: "steer" | "queue";
-  edits: Record<string, { inputId: string; prompt: string; attachments?: AttachmentRef[]; originalAttachmentIds?: string[]; originalPrompt: string } | undefined>;
+  edits: Record<string, { inputId: string; chipDoc?: JSONContent | undefined; prompt: string; attachments?: AttachmentRef[]; originalAttachmentIds?: string[]; originalPrompt: string } | undefined>;
   optionsByModel: Record<string, ProviderOptionSelections>;
   lastRuntimeMode: RuntimeMode;
   drafts: Record<string, DraftSession>;
@@ -121,7 +125,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environmentInitialized" | "runtimeMode" | "attachments" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -222,7 +226,7 @@ export function commitAcceptedSend(id: string, receipt: {
     const input = state.threadInputs[id];
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
-    const next: ThreadInput = { ...withoutCommand(input), prompt: "", attachments: [] };
+    const next: ThreadInput = { ...withoutCommand(input), prompt: "", chipDoc: undefined, attachments: [] };
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = { runId: receipt.runId, text: command.prompt, attachments: command.attachments };
       next.acceptedRun = receipt.runId;
@@ -249,6 +253,7 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
     binding: draft.isolateInWorktree && draft.binding.projectId && draft.isolateBaseBranch
       ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
     prompt: draft.prompt,
+    ...(draft.chipDoc && { references: chipReferences(draft.chipDoc) }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),
@@ -304,7 +309,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     result = await threads.launch(payload);
   } catch (error) {
     const code = error instanceof ApiClientError ? error.errorInfo.code : undefined;
-    const recovery = launchRecovery({ kind: "error", code });
+    const recovery = error instanceof ApiClientError && error.errorInfo.params?.referenceId ? "edit" : launchRecovery({ kind: "error", code });
     rollbackPromotion(id, payload.commandId, toThreadFailure(recovery === "retryOriginal" ? "promoteUnconfirmed" : "promoteRejected", error), recovery);
     return;
   }

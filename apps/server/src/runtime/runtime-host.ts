@@ -1,4 +1,4 @@
-import { authorizeReferences, createReferenceReader } from "./thread-reference.ts";
+import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { ProviderDriverKind, ServerSettings } from "@workloom/contracts";
@@ -84,6 +84,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
     }, executor.listPendingRequests);
+    const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
@@ -119,7 +120,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = canSteerPrompt(command.prompt, command.deliveryMode)
+        const target = !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
         return commands.accept(target ? { ...input, steerRunId: target } : input);
       },
@@ -163,7 +164,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const providerThreadId = yield* storeOperation(() => readStore.snapshot(claim.threadId)?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId);
-        yield* executor.dispatchClaimed(claim, providerThreadId, resolveRefs(claim.attachmentRefs));
+        const blocks = yield* Effect.promise(signal => referenceBlocks(claim, readReference, signal));
+        yield* executor.dispatchClaimed({ ...claim, blocks }, providerThreadId, resolveRefs(claim.attachmentRefs));
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {
         if (Cause.hasInterruptsOnly(cause)) return yield* Effect.failCause(cause);
         const error = Cause.squash(cause);
@@ -229,7 +231,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       attachments,
-      readReference: createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead),
+      readReference,
       async workspaceImageRoot(id: string) {
         await authorizeMutation(id);
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
@@ -304,6 +306,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
+        if (action.kind === "edit" && action.references?.length) await authorizeReferences({ scope: LOCAL_COMMAND_SCOPE, references: action.references }, authorizeThreadAccess);
         if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };
         const prompt = store.mutateInput(threadId, inputId, action, target, now());
         try {

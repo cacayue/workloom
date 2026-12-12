@@ -1,3 +1,4 @@
+import { copyThreadReference } from "@/features/thread/reference-clipboard";
 import { useSettings } from "@/features/settings/use-settings";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
@@ -116,6 +117,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         case "rename": mutation.reset(); setRename(thread); break;
         case "unread": if (!thread.activeRun && context?.completedAt) useUiStore.getState().markThreadUnread(thread.id, context.completedAt); break;
         case "filter": setFilter(filter === undefined ? thread.projectId : undefined); break;
+        case "copyReference": void copyThreadReference(thread).then(() => setCopyError(false), () => setCopyError(true)); break;
         case "copyTitle": void copyPath(thread.title); break;
         case "copyId": void copyPath(thread.id); break;
         case "copyBranch": if (row.branch) void copyPath(row.branch); break;

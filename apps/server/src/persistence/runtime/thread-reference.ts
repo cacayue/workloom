@@ -15,9 +15,9 @@ export function referenceSource(db: SqliteDb, sourceId: string, target: ThreadBi
   return other ? null : source;
 }
 
-export function checkReferences(db: SqliteDb, command: SendCommandInput, target: ThreadBinding) {
+export function checkReferences(db: SqliteDb, command: Pick<SendCommandInput, "threadId" | "references">, target: ThreadBinding) {
   for (const { threadId } of command.references ?? []) {
-    if (threadId === command.threadId || !referenceSource(db, threadId, target)) throw new RuntimeError("Thread:NotFound");
+    if (threadId === command.threadId || !referenceSource(db, threadId, target)) throw new RuntimeError("Thread:NotFound", threadId);
   }
 }
 

@@ -136,7 +136,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return item;
     }),
     claimNext: at => withWriteTx(db, db => {
-      const next = db.select({ inputId: threadInputs.id, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, attachmentRefs: threadInputs.attachmentsJson, firstContext: runs.firstContextJson })
+      const next = db.select({ inputId: threadInputs.id, references: threadInputs.referencesJson, runId: runs.id, threadId: runs.threadId, prompt: threadInputs.prompt, attachmentRefs: threadInputs.attachmentsJson, firstContext: runs.firstContextJson })
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))

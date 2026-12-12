@@ -1,6 +1,6 @@
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
-import type { ResolvedProviderAttachment } from "@workloom/provider-core";
+import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { ThreadId, RunId, ModelSelection, ProviderThreadId, AttemptId, ProviderSessionId, ProviderTurnId } from "@workloom/contracts";
 import { type ProviderRuntimePolicy, buildRuntimeInfoBlock, selectionReasoningEffort, type ProviderSessionError } from "@workloom/provider-core";
 import {
@@ -20,6 +20,7 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 
 interface DispatchRunInput {
+  readonly blocks: readonly HostInstructionBlock[];
   readonly checkpointRoot?: string;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -156,7 +157,7 @@ export function dispatchRun(state: ExecutorState, input: DispatchRunInput): Effe
             modelSlug: input.selection.model,
             reasoningEffort: selectionReasoningEffort(input.selection),
             runtimeMode: input.policy.runtimeMode,
-          })],
+          }), ...input.blocks],
         })
         .pipe(Effect.mapError((error) => mapSessionError(error, "Runtime:DispatchFailed"))),
     );

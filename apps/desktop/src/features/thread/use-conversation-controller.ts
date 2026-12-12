@@ -12,6 +12,8 @@ import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend } from "./draft-store";
+import type { JSONContent } from "@tiptap/core";
+import { chipReferences, queuedDocument } from "./reference-clipboard";
 import { extractSessionPromptHistory } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
@@ -144,7 +146,7 @@ export function useConversationController({ model, actions }: {
     if (!id || !edit || !staleEdit || pending) return;
     if (edit.prompt !== edit.originalPrompt || (edit.attachments ?? []).map(ref => ref.id).join(",") !== (edit.originalAttachmentIds ?? []).join(",")) {
       if (draft.prompt || draft.attachments?.length) return;
-      updateThreadInput(id, input => ({ ...input, prompt: edit.prompt, attachments: edit.attachments ?? [] }));
+      updateThreadInput(id, input => ({ ...input, prompt: edit.prompt, chipDoc: edit.chipDoc, attachments: edit.attachments ?? [] }));
       queueMicrotask(() => setNotice({ id, text: t("editRecovered") }));
     }
     setQueueEdit(id);
@@ -152,6 +154,7 @@ export function useConversationController({ model, actions }: {
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
   const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running";
+  const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
   const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
   function changeAttachments(change: (items: AttachmentRef[]) => AttachmentRef[]) {
@@ -174,7 +177,7 @@ export function useConversationController({ model, actions }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
+      steerCompatible: !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -187,7 +190,7 @@ export function useConversationController({ model, actions }: {
 
   function editQueued(key: string) {
     const item = queued.find(i => i.id === key);
-    if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, attachments: [...item.attachments], originalAttachmentIds: item.attachments.map(ref => ref.id), originalPrompt: item.prompt }); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }
+    if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, chipDoc: queuedDocument(item.prompt, item.references), attachments: [...item.attachments], originalAttachmentIds: item.attachments.map(ref => ref.id), originalPrompt: item.prompt }); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }
   }
 
   async function mutate(inputId?: string, change?: QueueAction) {
@@ -251,7 +254,7 @@ export function useConversationController({ model, actions }: {
     const operation = action(invert, text).mode;
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text, attachments });
+    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text, attachments, references: chipReferences(chipDoc) });
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
@@ -261,7 +264,7 @@ export function useConversationController({ model, actions }: {
     if (!thread || !id) return;
     const command = draft.pendingCommand ?? (selection && {
       commandId: draft.commandId ?? crypto.randomUUID(), prompt: text, selection, policy: { runtimeMode: mode },
-      ...(deliveryMode && { deliveryMode }), attachments,
+      ...(deliveryMode && { deliveryMode }), attachments, ...(chipDoc && { references: chipReferences(chipDoc) }),
     });
     if (!command) return;
     setPending("send");
@@ -327,12 +330,12 @@ export function useConversationController({ model, actions }: {
   }
 
   const contextDisabled = localDraft ? !!localDraft.pending : !!requests.length || !thread || !!error || !!runState || !!pending || settling;
-  function setPrompt(prompt: string) {
+  function setPrompt(prompt: string, chipDoc?: JSONContent) {
     if (draft.pendingCommand && !edit && prompt === draft.prompt) return;
-    if (draft.pendingCommand && !edit) setFailure(null);
-    if (id && edit) setQueueEdit(id, { ...edit, prompt });
-    else if (localDraft) editDraft(localDraft.id, { prompt });
-    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), prompt }));
+    if ((draft.pendingCommand && !edit) || failure?.params?.referenceId) setFailure(null);
+    if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
+    else if (localDraft) editDraft(localDraft.id, { prompt, chipDoc });
+    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), prompt, chipDoc }));
   }
   function setMode(value: typeof mode) {
     if (localDraft) editDraft(localDraft.id, { runtimeMode: value });
@@ -363,7 +366,7 @@ export function useConversationController({ model, actions }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, refresh, lastContextRun },
-    composer: { selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

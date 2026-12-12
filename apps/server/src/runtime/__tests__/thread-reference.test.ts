@@ -30,6 +30,11 @@ it.live("replays launch and send, projects only accepted references and leaves a
     } finally { abort.abort(); }
     const launch = { ...send, commandId: "ref", threadId: "t-replay", binding: { projectId: thread.projectId, worktreeId: null } };
     const accepted = await post(url, "/api/threads/launch", launch);
+    const dispatched = await Effect.runPromise(Queue.take(provider.started));
+    expect(dispatched.prompt).toBe(launch.prompt);
+    expect(dispatched.hostInstructions).toContainEqual(expect.objectContaining({
+      key: "thread_references", kind: "workspace_context", text: expect.stringContaining('"messages":[{"role":"user","text":"first"}]'),
+    }));
     const path = "/api/threads/t-replay";
     const read = (suffix = "") => fetch(url + path + "/reference?sourceId=t" + suffix).then(r => r.json());
     expect(await read()).toEqual({ status: "active", threadId: "t", title: "first" });

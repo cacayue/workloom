@@ -4,7 +4,7 @@ import { MessageMarkdown } from "@/features/thread/message-markdown";
 import { inspectorLinks } from "./inspector-links";
 
 function LinkExamples() {
-  return <MarkdownLinks.Provider value={{ ...inspectorLinks, threadKey: "story" }}>
+  return <MarkdownLinks.Provider value={{ ...inspectorLinks, openThread: undefined, threadKey: "story" }}>
     <MessageMarkdown threadId="story" files={[]} text={[
       "[旧产物](sandbox:/mnt/data/report.html) · [本地图片](file://localhost/workspace/预览.png)",
       "[范围](src/main.ts#L10-L20) · [行列](src/main.ts:10:5) · [下载](reports/资料.zip)",

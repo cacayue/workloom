@@ -13,7 +13,7 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
   if (blocked || !selection) return undefined;
   return async (input: ThreadInput) => {
     const command = unconfirmed.current.get(input.id) ?? {
-      commandId: crypto.randomUUID(), prompt: input.prompt, selection, policy: { runtimeMode }, attachments: [...input.attachments],
+      commandId: crypto.randomUUID(), prompt: input.prompt, ...(input.references && { references: [...input.references] }), selection, policy: { runtimeMode }, attachments: [...input.attachments],
     };
     unconfirmed.current.set(input.id, command);
     setBusy(true);

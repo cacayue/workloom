@@ -1,3 +1,4 @@
+import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { ACTIVE_RUN_STATUSES, canSteerPrompt } from "@workloom/contracts";
@@ -68,7 +69,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
-      return { runId: run.id, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
+      return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db, db => {
       const rows = inbox(threadId);
@@ -80,7 +81,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
         const expectedBindingJson = thread ? normalizeThreadBinding(thread) : null;
-        db.update(inputs).set({ prompt: action.prompt, attachmentsJson: action.attachments,
+        if (expectedBindingJson) checkReferences(db, { threadId, references: action.references ?? row.referencesJson ?? [] }, expectedBindingJson);
+        db.update(inputs).set({ referencesJson: action.references, prompt: action.prompt, attachmentsJson: action.attachments,
           ...(action.selection !== undefined && { selectionJson: action.selection }),
           ...(action.policy !== undefined && { policyJson: action.policy }), expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
       } else if (action.kind === "promote_to_steer") {
@@ -89,7 +91,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
             eq(threads.queueState, "active"), notExists(db.select().from(attempts)
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
-        if (!target || !canSteerPrompt(row.prompt) ||
+        if (!target || row.referencesJson?.length || !canSteerPrompt(row.prompt) ||
           (row.selectionJson && row.selectionJson.instanceId !== target.context.selection.instanceId) ||
           (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
           (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))

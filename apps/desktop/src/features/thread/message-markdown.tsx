@@ -18,6 +18,8 @@ import { InlineFileChip } from "./inline-file-chip";
 
 import { createMarkdownSplitter } from "./markdown-stream-blocks";
 
+import { decodeThreadLink } from "@workloom/contracts";
+import { VerifiedThreadLink } from "./verified-thread-link";
 import { MarkdownLinks } from "./markdown-links";
 
 const noFiles: readonly string[] = [];
@@ -27,6 +29,8 @@ const components: Components = {
   a: function Link({ href, children }) {
     const { threadId, basePath } = useContext(BodyContext);
     const links = useContext(MarkdownLinks);
+    const source = href && decodeThreadLink(href);
+    if (source) return <VerifiedThreadLink target={threadId || links.threadKey} source={source} />;
     return links.render(href ?? "", children, threadId || links.threadKey, basePath);
   },
   img: function Image({ src, alt }) {
@@ -60,7 +64,7 @@ export const MessageMarkdown = memo(function MarkdownBlock(props: BodyProps) {
   return <BodyContext.Provider value={props}><div data-i18n-preserve className="space-y-2 [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3
     [&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_code]:text-[0.92em]
     [&_h2]:text-base [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5">
-    <Markdown urlTransform={links.transform} components={components} skipHtml remarkPlugins={[remarkGfm]}>{props.text}</Markdown>
+    <Markdown urlTransform={(url, key) => key === "href" && decodeThreadLink(url) ? url : links.transform(url)} components={components} skipHtml remarkPlugins={[remarkGfm]}>{props.text}</Markdown>
   </div></BodyContext.Provider>;
 }, (a, b) => a.basePath === b.basePath && a.text === b.text && a.streaming === b.streaming && a.reveal === b.reveal && a.threadId === b.threadId &&
   (a.files === b.files || a.files.length === b.files.length && a.files.every((f, i) => f === b.files[i])));

@@ -11,11 +11,14 @@ export interface FollowUpCommand {
   selection: ModelSelection;
   policy: RequestedPolicy;
   deliveryMode?: DeliveryMode;
+  references?: NonNullable<LaunchThreadBody["references"]>;
   attachments: AttachmentRef[];
 }
 
 export const HISTORY_PAGE = 24;
 export const threads = {
+  reference: (threadId: string, sourceId: string, signal: AbortSignal) =>
+    api.threads.reference({ params: { threadId }, query: { sourceId } }, { signal }),
   launch: ({ selection, ...body }: LaunchThreadBody) => api.threads.launch({
     body: { ...body, ...(selection && { selection: wireSelection(selection) }) },
   }),

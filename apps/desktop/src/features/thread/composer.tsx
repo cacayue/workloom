@@ -28,7 +28,7 @@ import { ComposerControl } from "./composer-control";
 import { formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
-import { TiptapComposer } from "./tiptap-composer";
+import { TiptapComposer, type TiptapComposerProps } from "./tiptap-composer";
 import { useAttachmentInput } from "./use-attachment-input";
 
 const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow-auto");
@@ -205,7 +205,7 @@ export function ModelPicker({ anchor, open, setOpen, providers, selection, onCha
 }
 
 export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, selection, onSelection,
-  prompt, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  prompt, chipDoc, rejectedId, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -222,7 +222,9 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
   selection: ModelSelection | undefined;
   onSelection: (selection: ModelSelection) => void;
   prompt: string;
-  onPrompt: (prompt: string) => void;
+  onPrompt: NonNullable<TiptapComposerProps["onChange"]>;
+  chipDoc?: TiptapComposerProps["chipDoc"];
+  rejectedId?: string | undefined;
   action: (invert: boolean) => ComposerPrimaryActionProps;
   motionSuppressed: boolean;
   tray: ReactNode;
@@ -276,7 +278,7 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
       )}
       <TiptapComposer
         {...upload.props}
-        value={prompt}
+        value={prompt} chipDoc={chipDoc} rejectedId={rejectedId}
         onChange={onPrompt}
         placeholder={project ? t("projectPrompt") : t("generalPrompt")}
         projectName={project?.name}
