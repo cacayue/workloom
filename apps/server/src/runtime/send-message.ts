@@ -5,13 +5,17 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references);
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references, delegationTarget }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references, delegationTarget);
 }
 
-export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"]): string {
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], delegationTarget?: SendCommandPayload["delegationTarget"]): string {
   if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
+  if (delegationTarget) {
+    const targetOptions = delegationTarget.options?.map(({ id, value }) => [id, value]) ?? [];
+    payload = [...payload, ["delegationTarget", delegationTarget.instanceId, delegationTarget.model, targetOptions]];
+  }
   if (!selection) return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const options = selection.options?.map(({ id, value }) => [id, value]) ?? [];
   return createHash("sha256").update(JSON.stringify([...payload, selection.instanceId, selection.model, options])).digest("hex");

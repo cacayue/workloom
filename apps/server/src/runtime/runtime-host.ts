@@ -1,6 +1,7 @@
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
+import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
@@ -259,24 +260,32 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       requireOpen();
       return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
     }
+    const orchestrationFacade = createOrchestrationFacade({
+      store: delegations,
+      kernel: delegationKernel,
+      readStore,
+      providers: { resolveModel, resolveAdapter },
+      now,
+      async readBody(row) {
+        const snapshot = await threadRead.snapshot(row.childThreadId, true);
+        const attempt = snapshot?.attempts.find(a => a.id === row.boundAttemptId && a.runId === row.boundRunId);
+        if (!attempt || attempt.native.kind !== "terminal") return;
+        const turnId = attempt.native.turnId;
+        const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
+          && h.binding.providerThreadId === attempt.providerThreadId);
+        if (history?.status !== "available") return;
+        return history.value.messages.filter(m => m.role === "assistant" && m.providerTurnId === turnId)
+          .map(m => m.text).join("\n") || undefined;
+      },
+    });
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
       orchestration: {
         sessions,
+        facade: orchestrationFacade,
         call: createOrchestrationHandler({
-          sessions, store: delegations, kernel: delegationKernel, providers: { resolveModel, resolveAdapter }, now,
-          async readBody(row) {
-            const snapshot = await threadRead.snapshot(row.childThreadId, true);
-            const attempt = snapshot?.attempts.find(a => a.id === row.boundAttemptId && a.runId === row.boundRunId);
-            if (!attempt || attempt.native.kind !== "terminal") return;
-            const turnId = attempt.native.turnId;
-            const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
-              && h.binding.providerThreadId === attempt.providerThreadId);
-            if (history?.status !== "available") return;
-            return history.value.messages.filter(m => m.role === "assistant" && m.providerTurnId === turnId)
-              .map(m => m.text).join("\n") || undefined;
-          },
+          sessions, store: delegations, facade: orchestrationFacade,
         }),
       },
       attachments,
@@ -377,15 +386,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       usageSummary: readStore.usageSummary,
       async launchThread(command: Parameters<typeof launch>[0], collaboration?: OrchestrationInput) {
         requireOpen();
-        if (collaboration) command = { ...command, prompt: appendOrchestrationInput(command.prompt, collaboration) };
-        const result = await guarded(1, () => (collaboration ? collaborativeLaunch : launch)(command));
+        const effective = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
+        if (effective) command = { ...command, prompt: appendOrchestrationInput(command.prompt, effective) };
+        const result = await guarded(1, () => (effective ? collaborativeLaunch : launch)(command));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
       async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal, collaboration?: OrchestrationInput) {
         requireOpen();
-        if (collaboration) command = { ...command, prompt: appendOrchestrationInput(command.prompt, collaboration) };
-        const result = await guarded(1, () => (collaboration ? collaborativeSend : send)(command, signal));
+        const effective = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
+        if (effective) command = { ...command, prompt: appendOrchestrationInput(command.prompt, effective) };
+        const result = await guarded(1, () => (effective ? collaborativeSend : send)(command, signal));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },

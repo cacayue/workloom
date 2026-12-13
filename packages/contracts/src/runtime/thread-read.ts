@@ -79,6 +79,8 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+  z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
+  z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
 ]);
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
