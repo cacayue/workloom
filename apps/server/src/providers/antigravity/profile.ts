@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, constants, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { homedir } from "node:os";
 import { join, basename, delimiter, isAbsolute } from "node:path";
@@ -57,10 +57,9 @@ export function prepare(config: Launch, cwd?: string) {
           if (
             isAbsolute(path) &&
             /^agy(?:\.exe)?$/i.test(basename(path)) &&
-            (await access(path, 1).then(
-              () => true,
-              () => false,
-            ))
+            (await access(path, constants.X_OK)
+              .then(() => stat(path))
+              .then((file) => file.isFile(), () => false))
           )
             return path;
         throw Error();

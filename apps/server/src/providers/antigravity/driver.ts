@@ -10,15 +10,16 @@ import {
   defaultProviderContinuationIdentity,
   makeManagedProviderSnapshot,
   ProviderDriverError,
+  resolveProbeBudgetMs,
   type ProviderDriver,
 } from "@workloom/provider-core";
 import { NodeServices } from "@effect/platform-node";
 import { homedir } from "node:os";
-import { authenticated, loginRequired, type Launch } from "./profile.ts";
+import { loginRequired, prepare, signedIn, type Launch } from "./profile.ts";
 import { approvalMode, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
 import { openSession } from "./runtime.ts";
-import { failure } from "../acp/session.ts";
+import { connect, failure } from "../acp/session.ts";
 const capabilities: ProviderCapabilities = {
   supportsResume: true,
   supportsInterrupt: true,
@@ -104,12 +105,22 @@ export function antigravityDriver(
           skills: [],
           slashCommands: [],
         };
-        let last = initial;
-        const probe = Effect.scoped(
-          Effect.gen(function* () {
-            const { client, hello, cwd } = yield* authenticated(launch);
+        const probe = Effect.suspend(() => {
+          // Only the model catalog may outlive a probe, never its login or installation state.
+          let detected = initial;
+          const inspect = Effect.gen(function* () {
+            const profile = yield* prepare(launch);
+            detected = { ...initial, installed: true };
+            const loggedIn = yield* signedIn(profile);
+            detected = {
+              ...detected,
+              auth: { status: loggedIn ? "authenticated" : "unauthenticated" },
+            };
+            if (!loggedIn) return yield* Effect.fail(loginRequired);
+            const { client, hello } = yield* connect(profile);
+            detected = { ...detected, version: hello.agentInfo?.version ?? null };
             const session = yield* client.agent
-              .createSession({ cwd, mcpServers: [] })
+              .createSession({ cwd: profile.cwd, mcpServers: [] })
               .pipe(
                 Effect.timeout("30 seconds"),
                 Effect.mapError(() => failure("无法检测 Antigravity 模型")),
@@ -118,34 +129,34 @@ export function antigravityDriver(
             if (!models.length || !approvalMode(session))
               return yield* Effect.fail(failure("未能确认可用模型与审批模式"));
             catalogs.set(instanceId, models);
-            last = {
-              ...initial,
-              installed: true,
+            return {
+              ...detected,
               models,
               checkedAt: new Date().toISOString(),
-              status: models.length ? "ready" : "warning",
-              version: hello.agentInfo?.version ?? null,
-              auth: { status: "authenticated" },
-            };
-            return last;
-          }),
-        ).pipe(
-          Effect.catch((error) =>
-            Effect.succeed<ServerProvider>({
-              ...last,
-              auth: {
-                status: error === loginRequired ? "unauthenticated" : "unknown",
-              },
-              status: "error",
-              message:
-                error.message +
-                (last.models.length
-                  ? "。上次检测的模型列表已过期，请修正配置后重新检测。"
-                  : ""),
-              checkedAt: new Date().toISOString(),
+              status: "ready",
+            } satisfies ServerProvider;
+          });
+          return Effect.scoped(inspect).pipe(
+            Effect.timeoutOrElse({
+              duration: resolveProbeBudgetMs(process.env.WORKLOOM_PROBE_TIMEOUT_MS),
+              orElse: () => Effect.fail(failure("Antigravity 检测超时")),
             }),
-          ),
-        );
+            Effect.catch((error) => {
+              const models = catalogs.get(instanceId) ?? [];
+              return Effect.succeed<ServerProvider>({
+                ...detected,
+                models,
+                status: error === loginRequired ? "warning" : "error",
+                message:
+                  error.message +
+                  (models.length
+                    ? "。上次检测的模型列表已过期，请修正配置后重新检测。"
+                    : ""),
+                checkedAt: new Date().toISOString(),
+              });
+            }),
+          );
+        });
         const snapshot = yield* makeManagedProviderSnapshot(
           initial,
           host.shouldRunBackgroundWork({
