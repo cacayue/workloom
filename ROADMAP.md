@@ -2,11 +2,24 @@
 
 ## Now
 
+### [M1.6.1 · Linux 主力桌面应用与本地安装交付](docs/milestones/M1.6.1.md)
+
+用户从 Linux 系统菜单启动 Workloom，无需终端、源码或开发服务器，即可在原工作台使用本机 Agent。关窗后任务继续，重新打开能回到原线程；升级保留历史、附件、设置和草稿。以可安装版本交给 A1 连续使用。
+
+范围边界：保留 Web 入口。不做在线自动更新、Windows/macOS 发布、远程连接、多设备或多 Agent 委派。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 桌面启动与 Host 托管 | [前后端分离不等于安装复杂](docs/architecture/01-technology-stack.md#前后端分离不等于安装复杂)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/1 | 已拆解 |
+| 原生窗口、系统操作与后台任务 | [5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[前后端分离不等于安装复杂](docs/architecture/01-technology-stack.md#前后端分离不等于安装复杂) | 0/1 | 已拆解 |
+| 驱动发现与本地数据连续性 | [能力协商](docs/architecture/02-runtime-and-providers.md#能力协商)、[执行与恢复契约](docs/architecture/02-runtime-and-providers.md#执行与恢复契约) | 0/1 | 已拆解 |
+| Linux 安装、覆盖升级与恢复 | [前后端分离不等于安装复杂](docs/architecture/01-technology-stack.md#前后端分离不等于安装复杂) | 0/1 | 已拆解 |
+
 ## Next
 
 ### [A1 · 单线程主力开发人工验收与 Dogfood 收口](docs/milestones/A1.md)
 
-在 [M1.5](M1.5.md) 与 [M1.6](M1.6.md) 完成统一工作输入、多驱动独立执行与工作台底座后，将 Workloom 作为日常主力开发工具连续 Dogfooding；由人集中验收并统一签字收口单线程完整闭环（长对话/分支/跨线程引用、Worktree 管理、多驱动切换与能力协商、文件预览/Diff、设置持久化与 Loom Atelier 视觉细节），集中修复阻断日常使用的真实痛点，并将高频缺陷反哺为自动化门禁与 4A 旅程基线，再进入 [M1.7](M1.7.md) 多 Agent 协作。
+连续 2–3 天使用 M1.6.1 的 Linux 桌面安装包完成真实开发任务；由人集中验收并统一签字收口单线程完整闭环（长对话/分支/跨线程引用、Worktree 管理、多驱动切换与能力协商、文件预览/Diff、设置持久化与 Loom Atelier 视觉细节），集中修复阻断日常使用的真实痛点，并将高频缺陷反哺为自动化门禁与 4A 旅程基线，再进入 M1.7 多 Agent 协作。
 
 待当前里程碑验收后头脑风暴校准。
 
