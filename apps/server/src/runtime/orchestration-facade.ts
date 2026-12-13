@@ -374,7 +374,7 @@ export function createOrchestrationFacade({ store, kernel, readStore, providers,
         delegationId: updated.id,
         handle: updated.shortHandle,
         status: updated.status,
-        alreadyTerminal,
+        alreadyTerminal: alreadyTerminal || updated.status !== "cancelled",
         requestedTarget: updated.requestedTarget,
         actualTarget: updated.actualTarget,
       };
