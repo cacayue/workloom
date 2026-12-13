@@ -1,10 +1,51 @@
 import { Check, Copy, HardDrive, Server } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SettingsRow, SettingsSection } from "@/components/ui/settings-primitives";
 import type { SettingsDiagnosticState, SystemSettingsState } from "./settings-types";
+import { downloadDrafts, previewDrafts, type TransferTargets } from "@/features/thread/draft-transfer";
+
+function LocalDrafts({ targets }: { targets: TransferTargets }) {
+  const { t } = useTranslation("workbench");
+  const chooser = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewDrafts>>>();
+  const [checking, setChecking] = useState(false);
+  const [status, setStatus] = useState("");
+  const desktop = Boolean(window.workloomDesktop);
+  async function read(file: File) {
+    setChecking(true);
+    setStatus("");
+    try { setPreview(await previewDrafts(file, targets)); }
+    catch { setStatus(t("transferInvalid")); }
+    finally { setChecking(false); }
+  }
+  function save() {
+    try { setStatus(t("transferExported", { total: downloadDrafts(targets) })); }
+    catch { setStatus(t("transferExportError")); }
+  }
+  function merge() {
+    if (!preview) return;
+    try { preview.apply(); setStatus(t("transferDone", preview.summary)); }
+    catch { setStatus(t("transferChanged")); }
+    setPreview(undefined);
+  }
+  return <SettingsRow title={t("transferTitle")} description={t(desktop ? "transferImportHint" : "transferExportHint")}
+    status={<output>{checking ? t("transferChecking") : preview ? t("transferPreview", preview.summary) : status}</output>}
+    control={!desktop ? <Button variant="outline" onClick={save}>{t("transferExport")}</Button>
+      : preview ? <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => setPreview(undefined)}>{t("quitCancel")}</Button>
+        <Button disabled={!preview.summary.added && !preview.summary.preferences} onClick={merge}>{t("transferImport")}</Button>
+      </div> : <>
+        <input type="file" accept=".json,application/json" hidden ref={chooser} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void read(file);
+        }} />
+        <Button variant="outline" disabled={checking} onClick={() => chooser.current?.click()}>{t("transferChoose")}</Button>
+      </>} />;
+}
 
 export interface SettingsSystemSectionProps {
   readonly onReload?: () => void;
@@ -107,6 +148,7 @@ export function SettingsSystemSection({
         description={t("systemStorageDesc")}
         icon={<HardDrive />}
       >
+        {state.transfer && <LocalDrafts targets={state.transfer} />}
         {state.storageEntries.map((entry) => {
           const copied = copiedId === entry.id;
           return (

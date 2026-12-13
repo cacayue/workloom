@@ -83,7 +83,16 @@ function start() {
     disconnected() {
       sync({ running: "offline" });
     },
+    missingGit() {
+      void dialog.showMessageBox({
+        type: "warning", title: "Workloom", message: zh ? "找不到 Git" : "Git not found",
+        detail: zh ? "请安装 Git 或把它加入登录环境的 PATH，再重启 Workloom。"
+          : "Install Git or add it to your login PATH and restart Workloom.",
+      });
+    },
     async askRetry(detail) {
+      if (detail === "HOST_BUSY") detail = zh ? "此数据目录已被占用或无法确认写入者。请先退出使用它的 Web Host 或桌面应用，再重试。"
+        : "Cannot acquire the data directory. Quit any Web Host or desktop app using it, then retry.";
       const { response } = await dialog.showMessageBox({
         type: "error", title: "Workloom", message: zh ? "无法连接本地服务" : "Cannot connect to the local Host",
         detail, buttons: zh ? ["重试", "退出"] : ["Retry", "Quit"], defaultId: 0, cancelId: 1,

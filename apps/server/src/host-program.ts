@@ -5,7 +5,7 @@ import { NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
 import { Effect, Layer, Stream } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { prepareProviderSpawner } from "./process/provider-process-registry.ts";
+import { ownHostState, prepareProviderSpawner } from "./process/provider-process-registry.ts";
 import { createThreadEventSource } from "./persistence/runtime/thread-event-source.ts";
 import { createThreadReadStore } from "./persistence/runtime/thread-read-store.ts";
 import { ThreadEventBus } from "./runtime/thread-event-bus.ts";
@@ -49,13 +49,18 @@ export const createHostProgram = (
   session?: string,
 ) =>
   Effect.gen(function* () {
-    const services = yield* Layer.build(Layer.merge(makeSettingsLayer(paths), NodeServices.layer));
+    yield* ownHostState(paths.stateDir);
+    const node = yield* Layer.build(NodeServices.layer);
+    const base = yield* ChildProcessSpawner.ChildProcessSpawner.pipe(Effect.provide(node));
+    const { spawner, blockedWorkspaces } = yield* Effect.acquireRelease(
+      Effect.promise(() => prepareProviderSpawner(paths.stateDir, base)),
+      registration => Effect.sync(registration.release),
+    );
+    const settingsLayer = yield* Layer.build(makeSettingsLayer(paths));
     return yield* Effect.gen(function* () {
       const service = yield* SettingsService;
       const settings = service.snapshot();
       const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)), paths);
-      const base = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
       const providerDrivers = new ProviderDriverRegistry(providerHost);
       const registered: readonly ProviderDriver<unknown>[] = drivers === undefined
         ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>, piDriver(spawner), antigravityDriver(spawner)]
@@ -78,5 +83,5 @@ export const createHostProgram = (
 
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
       return yield* makeHttpTransport(providerDrivers, port, session).pipe(Effect.provide(context));
-    }).pipe(Effect.provide(services));
+    }).pipe(Effect.provide(settingsLayer), Effect.provide(node));
   });

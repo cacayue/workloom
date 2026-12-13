@@ -274,6 +274,7 @@ function OpenSettings({
         };
       })}
       system={{
+        transfer: { projects, rows },
         envLocks: data.meta.envLocks,
         hostStatus: health.isPending
           ? "checking"

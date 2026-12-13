@@ -1,6 +1,7 @@
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Effect, Exit, Runtime } from "effect";
 import { createHostProgram } from "./host-program.ts";
+import { HostOccupied } from "./process/provider-process-registry.ts";
 
 function desktopHost() {
   if (!process.send) throw new Error("Desktop Host requires a private IPC channel");
@@ -13,7 +14,11 @@ function desktopHost() {
         else reject(new Error("Invalid desktop handshake"));
       });
     }));
-    const { port, instance, buildId } = yield* createHostProgram(undefined, 0, undefined, session);
+    const { port, instance, buildId } = yield* createHostProgram(undefined, 0, undefined, session).pipe(
+      Effect.tapCause(cause => Effect.sync(() => {
+        if (Cause.squash(cause) instanceof HostOccupied) process.send!({ pid: process.pid, error: "HOST_BUSY" });
+      })),
+    );
     process.send!({ pid: process.pid, port, instance, buildId });
   });
 }
