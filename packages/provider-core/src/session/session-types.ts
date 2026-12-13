@@ -24,7 +24,18 @@ export type ProviderSelectionTransitionPlan =
   | { readonly kind: "reopen-session" }
   | { readonly kind: "unsupported"; readonly reason: ErrorInfo };
 
+export interface ProviderOrchestrationMcpMount {
+  readonly serverName: string;
+  readonly endpointUrl: string;
+  readonly bearerToken: string;
+  readonly tools: readonly string[];
+  readonly instructionFingerprint: string;
+  /** Empty when resuming a native thread with the same instruction fingerprint. */
+  readonly staticInstructions: string;
+}
+
 export interface ProviderOpenSessionInput {
+  readonly orchestrationMcp?: ProviderOrchestrationMcpMount;
   readonly selection: ModelSelection;
   readonly policy: ProviderRuntimePolicy;
 }

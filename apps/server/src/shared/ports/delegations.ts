@@ -79,6 +79,10 @@ export interface AdmitDelegationResult {
 }
 
 export interface DelegationStore {
+  isRoot(threadId: string): boolean;
+  activeCaller(threadId: string, sessionId: string, instanceId: string): {
+    runId: string; context: FirstExecutionContext;
+  } | undefined;
   admit(input: AdmitDelegationInput): AdmitDelegationResult;
   getById(id: string): DelegationRecord | null;
   getByHandle(parent: string, handle: string): DelegationRecord | null;

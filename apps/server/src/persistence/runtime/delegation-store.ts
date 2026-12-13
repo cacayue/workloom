@@ -4,6 +4,7 @@ import { and, count, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { deriveThreadTitle, type DelegationResultMeta, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
+  attempts,
   delegationAuditEvents,
   delegations,
   runs,
@@ -163,6 +164,18 @@ export function createDelegationStore(db: SqliteDb) {
   }
 
   return {
+    isRoot(threadId: string) {
+      return !!db.select({ id: threads.id }).from(threads).where(and(eq(threads.id, threadId),
+        isNull(threads.parentThreadId), eq(threads.readOnly, false), isNull(threads.archivedAt))).get();
+    },
+    activeCaller(threadId: string, sessionId: string, instanceId: string) {
+      return db.select({ runId: runs.id, context: runs.firstContextJson }).from(runs)
+        .innerJoin(attempts, eq(attempts.runId, runs.id))
+        .where(and(eq(runs.threadId, threadId), eq(runs.status, "running"),
+          eq(attempts.providerSessionId, sessionId), eq(attempts.instanceId, instanceId),
+          eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.lostAt),
+          isNull(attempts.cancelRequestedAt), isNull(attempts.nativeOutcome))).get();
+    },
     markBlocked: (runId: string, at: string) => withWriteTx(db, tx => setDelegationBlocked(tx, runId, true, at)),
     clearBlocked: (runId: string, at: string) => withWriteTx(db, tx => setDelegationBlocked(tx, runId, false, at)),
     settleDelegationCas: (key: DelegationResultMeta, result: Settlement, at: string) =>
