@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { Context, Effect, Layer, SubscriptionRef } from "effect";
@@ -9,39 +9,13 @@ import { defaultEditableConfigResolver } from "../providers/codex/_internal/edit
 import type { ProviderDriverRegistry } from "../providers/driver-registry.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
 import { loadServerSettings } from "./server-settings.ts";
-
-async function size(path: string): Promise<number | null> {
-  try {
-    const stat = await lstat(path);
-    if (!stat.isDirectory()) return stat.isFile() ? stat.size : 0;
-    let bytes = 0;
-    for (const item of await readdir(path)) {
-      const child = await size(join(path, item));
-      if (child === null) return null;
-      bytes += child;
-    }
-    return bytes;
-  } catch (e) { return e instanceof Error && "code" in e && e.code === "ENOENT" ? 0 : null; }
-}
+import { makeStorageCache } from "./storage.ts";
 
 function publicGenerators(generators: DiskSettings["textGenerators"]) {
   return Object.fromEntries(Object.entries(generators).map(([id, gen]) => [id, { ...gen, apiKey: "" as const }]));
 }
 function publicProviders(providers: DiskSettings["secretProviders"]) {
   return Object.fromEntries(Object.entries(providers).map(([id, { config: _config, ...provider }]) => [id, provider]));
-}
-function makeStorageCache() {
-  const sizes = new Map<string, { path: string; bytes: number | null; expires: number }>();
-  return function cachedSize(id: string, location: string) {
-    let entry = sizes.get(id);
-    if (!entry || entry.path !== location || entry.expires <= Date.now()) {
-      const next = { path: location, bytes: entry?.path === location ? entry.bytes : null, expires: Infinity };
-      sizes.set(id, next);
-      void size(location).then(bytes => { next.bytes = bytes; next.expires = Date.now() + 30_000; });
-      entry = next;
-    }
-    return entry.bytes;
-  }
 }
 
 export type EditableConfigResolver = Pick<ProviderDriverRegistry, "supportsEditableConfig" | "parseEditableConfig">;
@@ -92,7 +66,7 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     return next;
   }
   const cachedSize = makeStorageCache();
-  async function get(resolver = defaultResolver): Promise<SettingsSnapshot> {
+  async function get(resolver = defaultResolver, refreshStorage = false): Promise<SettingsSnapshot> {
     const { settings, diagnostics, partialCorrupt } = structuredClone({ settings: state().settings, diagnostics: state().diagnostics, partialCorrupt: state().partialCorrupt });
     if (partialCorrupt) diagnostics.push({ field: path, message: "部分设置无效，已禁止保存。请修复文件后重新加载，或备份并重置。" });
     const providerInstances = Object.fromEntries(Object.entries(settings.providerInstances).map(([id, { config, ...instance }]) => {
@@ -107,8 +81,8 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     settings.secretProviders = publicProviders(settings.secretProviders);
     const locations = { settings: path, stateDb: join(paths.stateDir,"host-state.db"), attachments: paths.attachmentsDir,
       scratch: join(paths.stateDir,"scratch"), worktrees: settings.worktreesDirectory || join(paths.baseDir,"worktrees") };
-    const storage: SettingsSnapshot["storage"] = [];
-    for (const id of Object.keys(locations) as (keyof typeof locations)[]) storage.push({ id, path: locations[id], bytes: cachedSize(id, locations[id]) });
+    const storage = await Promise.all((Object.keys(locations) as (keyof typeof locations)[]).map(id =>
+      cachedSize(id, locations[id], refreshStorage)));
     const envLocks: Record<string,string> = {};
     for (const [key, env] of Object.entries({ settingsPath: "WORKLOOM_SETTINGS_PATH", baseDir: "WORKLOOM_HOME", stateDir: "WORKLOOM_STATE_DIR" })) if (process.env[env] !== undefined) envLocks[key] = env;
     return { settings: { ...settings, providerInstances, textGenerators }, diagnostics, storage, meta: { settingsPath: path, schemaVersion: 1, envLocks } };
@@ -130,7 +104,7 @@ async function createSettings(defaultResolver: EditableConfigResolver = defaultE
     return get(resolver);
   });
   return { snapshot: () => state().settings, changes: SubscriptionRef.changes(current), get, update,
-    reload: (resolver = defaultResolver) => serial(async () => { await publish(await loadServerSettings(path, true)); return get(resolver); }),
+    reload: (resolver = defaultResolver) => serial(async () => { await publish(await loadServerSettings(path, true)); return get(resolver, true); }),
     overwriteDefaults: (resolver = defaultResolver) => serial(async () => {
       const disk = await loadServerSettings(path, true);
       if (!disk.corrupt || disk.originalText === undefined) throw new ORPCError("CONFLICT",{message:"仅可覆盖损坏的设置文件。"});

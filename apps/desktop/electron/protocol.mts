@@ -1,0 +1,51 @@
+import { net, protocol } from "electron";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { Connection } from "./host.mts";
+
+export const origin = "workloom://app";
+
+export function trustedPage(raw: string) {
+  const url = URL.parse(raw);
+  return url?.protocol === "workloom:" && url.host === "app" && !url.username && !url.password && url.pathname === "/";
+}
+
+async function forward(request: Request, url: URL, host: Connection | undefined) {
+  const from = request.headers.get("origin");
+  const site = request.headers.get("sec-fetch-site");
+  if ((from !== null && from !== origin) || (site && site !== "same-origin")) return new Response(null, { status: 403 });
+  if (!host || host.signal.aborted) return new Response(null, { status: 503 });
+  const headers = new Headers({ authorization: host.authorization });
+  for (const name of ["accept", "content-type", "x-workloom-local", "x-attachment-name", "x-attachment-kind", "x-attachment-source"]) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  const init: RequestInit & { duplex: "half" } = {
+    method: request.method, headers, body: request.body, duplex: "half", redirect: "error",
+    signal: AbortSignal.any([request.signal, host.signal]),
+  };
+  const response = await fetch(host.url + url.pathname + url.search, init);
+  const outgoing = new Headers(response.headers);
+  for (const name of ["transfer-encoding", "connection", "keep-alive", "set-cookie", "location", "x-workloom-file"]) outgoing.delete(name);
+  return new Response(response.body, { status: response.status, headers: outgoing });
+}
+
+export function serve(directory: string, current: () => Connection | undefined) {
+  const html = readFileSync(join(directory, "index.html"), "utf8");
+  protocol.handle("workloom", request => {
+    const url = new URL(request.url);
+    if (url.host !== "app" || url.username || url.password) return new Response(null, { status: 403 });
+    if (url.pathname.startsWith("/api/") || url.pathname === "/healthz") return forward(request, url, current());
+    if (request.method !== "GET") return new Response(null, { status: 405 });
+    if (/^\/assets\/[\w.-]+$/.test(url.pathname) || url.pathname === "/favicon.svg") {
+      return net.fetch(pathToFileURL(join(directory, url.pathname)).href);
+    }
+    const nonce = randomBytes(18).toString("base64");
+    return new Response(html.replace("<script>", '<script nonce="' + nonce + '">'), { headers: {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "default-src 'self'; script-src 'self' 'nonce-" + nonce + "' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    } });
+  });
+}

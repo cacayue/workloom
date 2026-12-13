@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "bundle:electron": "esbuild electron/main.mts --bundle --platform=node --format=esm --external:electron --outfile=dist/electron/main.js && esbuild electron/preload.mts --bundle --platform=node --format=cjs --external:electron --outfile=dist/electron/preload.cjs",
+    "package:electron": "pnpm run bundle:electron && node electron/package.mts",
     "preview": "vite preview",
     "typecheck": "tsc --build",
     "storybook:dev": "storybook dev --host 127.0.0.1 --port 6006 --exact-port --no-open",
@@ -41,6 +43,7 @@
     "remark-gfm": "4.0.1",
     "shiki": "^4.6.0",
     "tailwind-merge": "catalog:",
+    "zod": "catalog:",
     "zustand": "catalog:"
   },
   "devDependencies": {
@@ -52,6 +55,9 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "electron": "44.10.1",
+    "electron-builder": "26.16.1",
+    "esbuild": "0.28.2",
     "storybook": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

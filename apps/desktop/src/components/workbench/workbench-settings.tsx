@@ -115,6 +115,11 @@ function OpenSettings({
   const drivers = catalog.data?.drivers ?? [];
   const refresh = useRefreshProviders();
   const health = useQuery(healthQueryOptions());
+  const storage = useQuery(apiQuery.settings.get.queryOptions({
+    enabled: section === "system",
+    refetchInterval: ({ state }) => state.status === "success" && state.data?.storage.some(entry => entry.status === "measuring")
+      ? 750 : false,
+  }));
   const action = useMutation({
     mutationFn: (f: () => Promise<unknown>) => f(),
   });
@@ -208,7 +213,8 @@ function OpenSettings({
     scratch: "storageScratchDesc",
     worktrees: "storageWorktreesDesc",
   } as const;
-  const message = error ?? action.error ?? branches.remove.error ?? (section === "providers" ? refresh.error ?? catalog.error : null);
+  const message = error ?? action.error ?? branches.remove.error ?? (section === "providers" ? refresh.error ?? catalog.error
+    : section === "system" ? storage.error : null);
   return (
     <SettingsModal
       pending={busy || refresh.isPending || action.isPending || branches.remove.isPending}
@@ -274,6 +280,7 @@ function OpenSettings({
         };
       })}
       system={{
+        transfer: { projects, rows },
         envLocks: data.meta.envLocks,
         hostStatus: health.isPending
           ? "checking"
@@ -291,6 +298,7 @@ function OpenSettings({
         },
         storageEntries: data.storage.map((e) => ({
           ...e,
+          ...(storage.isError && e.status === "measuring" && { status: "unavailable" as const }),
           title: e.path.split("/").pop() ?? e.id,
           descriptionKey: descriptions[e.id],
           sizeLabel: e.bytes === null ? null : e.bytes + " B",

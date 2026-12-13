@@ -31,7 +31,12 @@ const result = z.object({
   settings: publicSettings,
   meta: z.object({ settingsPath: z.string(), schemaVersion: z.literal(1), envLocks: z.record(z.string(), z.string()) }),
   diagnostics: z.array(z.object({ field: z.string(), message: z.string() })),
-  storage: z.array(z.object({ id: z.enum(["settings","stateDb","attachments","scratch","worktrees"]), path: z.string(), bytes: z.number().nullable() })),
+  storage: z.array(z.object({
+    id: z.enum(["settings", "stateDb", "attachments", "scratch", "worktrees"]),
+    path: z.string(),
+    bytes: z.number().nullable(),
+    status: z.enum(["measuring", "ready", "missing", "unavailable"]).exactOptional(),
+  })),
 });
 function exactPatch<S extends z.ZodRawShape>(shape: S) {
   const fields = Object.fromEntries(Object.entries(shape).map(([key, field]) => [key, z.exactOptional(field)])) as {

@@ -34,6 +34,8 @@ Skill 定义专业方法，工作台提供对应界面。
 
 ## 阅读入口
 
+Linux x64 桌面候选：在仓库根运行 `pnpm desktop:package` 生成 deb 和 AppImage。[安装、数据迁入与离线恢复](apps/desktop/README.md)。
+
 | 入口 | 内容 |
 | --- | --- |
 | [全局路线图](ROADMAP.md) | 当前、候选和已交付的产品里程碑与范围边界 |

@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [M1.6.1 Linux 主力桌面应用与本地安装交付](2026-12-13-m1.6.1-desktop/PLAN.md)
 - [M1.6 F4 Antigravity（agy / ACP）独立驱动接入](2026-12-12-m1.6-antigravity-acp-driver/PLAN.md)
 - [M1.6 F3 Pi（RPC）独立驱动接入（m1.6-pi-rpc-driver）](2026-12-12-m1.6-pi-rpc-driver/PLAN.md)
 - [M1.6 F2 多驱动能力协商、三栏模型浮层、实例配置与用量（m1.6-provider-capability-and-model-picker）](2026-12-12-m1.6-provider-capability-and-model-picker/PLAN.md)

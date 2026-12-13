@@ -12,6 +12,8 @@ recheck_when: draft-store.ts、use-thread-stream.ts、api.ts 或 ADR 0014 变更
 
 [useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。编辑走 editDraft；首发走 promoteDraft。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
 
+[草稿迁移](draft-transfer.ts) 只在用户确认后合并编辑态内容和侧栏偏好。先按 Host 的项目、工作树、对话和附件核对目标；新草稿重新分配预留 ID。待确认命令、审批、模型权限和原生会话不随文件迁入。冲突另存，不调用发送入口。
+
 ## 依赖方向与外部契约
 
 [threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后交接原生历史。工作台在上层组合页面。

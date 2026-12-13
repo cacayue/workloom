@@ -11,6 +11,7 @@ import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { errorEnvelope, mapHttpError, runtimeResponse } from "./error-mapper.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { hostResources } from "../../shared/runtime-paths.ts";
 import { integerQuery } from "./query.ts";
 import { createRouter } from "./routers.ts";
 import { guardLoopbackHost, guardLocalFilesystemRead, guardWrite } from "./write-guard.ts";
@@ -33,9 +34,10 @@ interface TransportOptions {
   threadCursor: (id: string) => number | undefined;
   host: string;
   port: number;
+  session: string | undefined;
 }
 
-export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, host: hostname, port }: TransportOptions) => Effect.gen(function* () {
+export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
@@ -45,7 +47,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
     customErrorResponseBodyEncoder: errorEnvelope,
   });
   const instance = randomUUID();
-  const stamp = new URL("../../build-id", import.meta.url);
+  const stamp = new URL("build-id", hostResources);
   const buildId = import.meta.filename.endsWith(".ts") ? "dev-" + instance :
     existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
   const launch = process.env.WORKLOOM_DEV_LAUNCH;
@@ -59,6 +61,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
         void (async () => {
           try {
             guardLoopbackHost(req);
+            if (session !== undefined && req.headers.authorization !== "Bearer " + session) throw new ORPCError("UNAUTHORIZED");
             if (req.method === "GET" && req.url === "/healthz") {
               res.setHeader("x-workloom-instance", instance);
               if (buildId) res.setHeader("x-workloom-build", buildId);
@@ -67,7 +70,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
             }
             guardWrite(req);
             guardLocalFilesystemRead(req);
-            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
+            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
             const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;
@@ -144,5 +147,5 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
   }
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-  return { server, port: address.port, url: `http://${hostname}:${address.port}`, close: () => close(server) };
+  return { server, port: address.port, instance, buildId, url: `http://${hostname}:${address.port}`, close: () => close(server) };
 });

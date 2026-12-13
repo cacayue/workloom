@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+# AppImages cannot supply a privileged helper. Check the current user's mapping
+# before starting Chromium on systems with restricted user namespaces.
+restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+if [ -r "$restriction" ] && [ "$(cat "$restriction")" = 1 ] &&
+   [ -x /usr/bin/unshare ] && ! /usr/bin/unshare --user --map-current-user /bin/true 2>/dev/null; then
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    zh*) message="无法打开 Workloom AppImage。系统限制了用户命名空间，Chromium 沙箱无法启动。
+
+请安装 @DEB_PACKAGE@，然后从应用菜单打开 Workloom。" ;;
+    *) message="Workloom AppImage cannot start the Chromium sandbox because this system restricts user namespaces.
+
+Install @DEB_PACKAGE@, then open Workloom from the applications menu." ;;
+  esac
+  printf '%s\n' "$message" >&2
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    if [ -x /usr/bin/zenity ]; then
+      /usr/bin/zenity --error --no-markup --title=Workloom --text="$message" || :
+    elif [ -x /usr/bin/kdialog ]; then
+      /usr/bin/kdialog --title Workloom --error "$message" || :
+    elif [ -x /usr/bin/xmessage ]; then
+      /usr/bin/xmessage -center -title Workloom "$message" || :
+    fi
+  fi
+  exit 78
+fi
+
+APPDIR=$(dirname "$(readlink -f -- "$0")")
+export APPDIR
+export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$APPDIR/workloom" "$@"

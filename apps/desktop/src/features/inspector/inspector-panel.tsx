@@ -8,6 +8,7 @@ import {
   Eye,
   FileCode2,
   FileText,
+  FolderSearch,
   Globe,
   Image as ImageIcon,
   X,
@@ -50,6 +51,7 @@ export interface InspectorPanelProps {
   readonly onChangeViewMode: (tabId: string, mode: InspectorFileViewMode) => void;
   readonly onRetryFile?: ((path: string) => void) | undefined;
   readonly onCopyPath?: ((path: string) => void) | undefined;
+  readonly onRevealFile?: ((path: string) => void) | undefined;
   readonly onQuickLaunch?: ((action: "files" | "diff" | "browser" | "terminal") => void) | undefined;
   readonly renderMarkdown?: ((content: string, basePath: string) => ReactNode) | undefined;
 }
@@ -77,6 +79,7 @@ export function InspectorPanel({
   onChangeViewMode,
   onRetryFile,
   onCopyPath,
+  onRevealFile,
   onQuickLaunch,
   renderMarkdown,
 }: InspectorPanelProps) {
@@ -234,6 +237,11 @@ export function InspectorPanel({
                 </fieldset>
               )}
 
+              {onRevealFile && activeFilePayload?.status === "ready" && <Tooltip content={t("inspectorReveal")} side="bottom">
+                <Button size="iconSm" aria-label={t("inspectorReveal")} onClick={() => onRevealFile(activeFile.path)}>
+                  <FolderSearch aria-hidden="true" className="size-3.5" />
+                </Button>
+              </Tooltip>}
               <Tooltip content={copiedPath === activeFile.path ? t("inspectorCopiedPath") : t("inspectorCopyPath")} side="bottom">
                 <Button
                   size="iconSm"

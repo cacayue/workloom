@@ -110,3 +110,18 @@ export const useUiStore = create<UiState>((set, get) => ({
   settingsOpen: false,
   setSettingsOpen: settingsOpen => set({ settingsOpen, settingsTarget: null }),
 }));
+
+export function mergeSidebarPreferences(pinned: string[], projects: string[], collapsed: string[]) {
+  const current = useUiStore.getState();
+  function append(key: string, saved: readonly string[], incoming: string[]) {
+    if (!incoming.length) return saved;
+    const ids = [...new Set([...saved, ...incoming])];
+    localStorage.setItem(key, JSON.stringify(ids));
+    return ids;
+  }
+  useUiStore.setState({
+    pinnedThreadIds: append(pinsKey, current.pinnedThreadIds, pinned),
+    pinnedProjectIds: append(pinnedProjectsKey, current.pinnedProjectIds, projects),
+    collapsedProjectIds: append(collapsedKey, current.collapsedProjectIds, collapsed),
+  });
+}
