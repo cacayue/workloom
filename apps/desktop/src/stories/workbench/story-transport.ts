@@ -14,6 +14,7 @@ import { useRightPanelStore } from "@/stores/right-panel-store";
 type Fault = "outcomeUnknown" | "providerUnavailable" | "http500" | "unknownCode" | "missingCode" | "AlreadyExists" | "commandConflict" | "wrongReceipt";
 interface Options {
   workspace?: WorkspaceFixture;
+  workspaceCatalog?: boolean;
   surface?: boolean;
   inspectorFile?: boolean;
   settings?: boolean;
@@ -218,6 +219,10 @@ export function storyTransport(id: string, scene: Scene, options: Options = {}) 
     if ((method === "GET" && path === "/api/providers") || (method === "POST" && path === "/api/providers/refresh"))
       return json(providersContract[method === "GET" ? "list" : "refresh"]["~orpc"].outputSchema,
         { providers: options.providers ?? [{ ...provider, supportsSteer: true, status: scene === "degraded" ? "warning" : "ready" }] });
+    if (options.workspaceCatalog && method === "POST" && path === "/api/providers/workspace")
+      return json(providersContract.workspace["~orpc"].outputSchema, {
+        cwd: body.cwd, instanceId: body.instanceId, checkedAt: at, skills: [], slashCommands: [], invalidFiles: [], invalidReferences: [],
+      });
     if (readProject && (path.startsWith("/api/projects") || path.startsWith("/api/filesystem/"))) {
       const response = await readProject(request, body);
       if (response) { entry.status = response.status; return response; }
