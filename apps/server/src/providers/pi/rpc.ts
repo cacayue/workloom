@@ -1,8 +1,9 @@
+import { mountExtension } from "./orchestration-extension.ts";
 import policy from "./policy.ts";
 import { Effect, Queue, Stream } from "effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import type * as Spawner from "effect/process/ChildProcessSpawner";
-import { makeJsonlReader, ProviderSessionError } from "@workloom/provider-core";
+import { type ProviderOrchestrationMcpMount, makeJsonlReader, ProviderSessionError } from "@workloom/provider-core";
 
 export type Frame = Record<string, unknown>;
 export function record(value: unknown): Frame {
@@ -36,23 +37,31 @@ export function connect(
   cwd: string,
   mode: string,
   file?: string,
+  mount?: ProviderOrchestrationMcpMount,
 ) {
   return Effect.gen(function* () {
+    const extension = mount ? yield* mountExtension(mount).pipe(Effect.mapError(() => failure("无法准备 Pi 协作扩展"))) : undefined;
     const args = [
       "--mode",
       "rpc",
       "--no-extensions",
       "-e",
       policy.path,
+      ...(extension ? ["-e", extension] : []),
       ...(file ? ["--session", file] : ["--no-session"]),
-      ...(mode === "read-only" ? ["--tools", "read,grep,find,ls"] : []),
+      ...(mode === "read-only" ? ["--no-mcp", "--tools", ["read", "grep", "find", "ls", ...(mount?.tools ?? [])].join(",")] : []),
     ];
     const child = yield* config.spawner
       .spawn(
         ChildProcess.make(config.binary, args, {
           cwd,
           extendEnv: true,
-          env: { ...config.env, WORKLOOM_PI_MODE: mode },
+          env: {
+            ...config.env,
+            WORKLOOM_PI_MODE: mode,
+            WORKLOOM_PI_TOOLS: mount?.tools.join(",") ?? "",
+            ...(mount && { WORKLOOM_MCP_TOKEN: mount.bearerToken }),
+          },
           forceKillAfter: "2 seconds",
         }),
       )
@@ -61,6 +70,7 @@ export function connect(
     const pending = new Map<string, (response?: Frame) => void>();
     let closed = false;
     let ready = false;
+    let mounted = !extension;
     const rpc = {
       event: (_frame: Frame) => {},
       send(frame: Frame) {
@@ -111,6 +121,8 @@ export function connect(
           frame.message === "workloom:policy:v1:" + mode
         ) {
           ready = true;
+        } else if (frame.method === "notify" && frame.message === "workloom:mcp:v1") {
+          mounted = true;
         } else rpc.event(frame);
       } catch {
         disconnect();
@@ -135,6 +147,7 @@ export function connect(
       Effect.forkScoped,
     );
     const state = yield* task(() => rpc.call("get_state"));
+    if (!mounted) return yield* Effect.fail(failure("Pi 协作扩展未就绪"));
     if (!ready) return yield* Effect.fail(failure("Pi 权限扩展未就绪"));
     return {
       ...rpc,

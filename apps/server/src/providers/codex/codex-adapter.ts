@@ -65,6 +65,9 @@ export interface CreateCodexAdapterOptions {
 }
 
 export const CODEX_CAPABILITIES: ProviderCapabilities = {
+  supportsMcpConfig: true,
+  mcpToolsReachable: true,
+  canEnforceReadOnly: true,
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: true,
@@ -130,7 +133,9 @@ const makeSessionRuntime = (options: {
       Effect.forkScoped,
     );
 
-    const developerInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
+    const baseInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
+    const instructions = options.openInput.orchestrationMcp?.staticInstructions;
+    const developerInstructions = instructions ? baseInstructions + "\n\n" + instructions : baseInstructions;
     let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
@@ -286,8 +291,11 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     Effect.gen(function* () {
       const providerSessionId: ProviderSessionId = `codex:${randomUUID()}`;
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
-      const { client } = yield* (options.acquireClient?.(openInput.policy.cwd)
-        ?? openClient(options.settings, options.env, openInput.policy.cwd, options)).pipe(
+      const mount = openInput.orchestrationMcp;
+      const connection = !mount && options.acquireClient
+        ? options.acquireClient(openInput.policy.cwd)
+        : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
+      const { client } = yield* connection.pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
       return yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,

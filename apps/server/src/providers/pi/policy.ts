@@ -32,16 +32,21 @@ interface Extension {
 
 function policy(pi: Extension) {
   const mode = process.env.WORKLOOM_PI_MODE;
+  const mountedTools = new Set(process.env.WORKLOOM_PI_TOOLS?.split(","));
   const denied = {
     block: true,
     reason: "Workloom denied this operation",
   } as const;
   pi.on("tool_call", async (event, ctx) => {
-    if (mode === "full-access") return;
+    if (mode === "full-access" || mountedTools.has(event.toolName)) return;
     if (["read", "grep", "find", "ls"].includes(event.toolName)) {
-      const root = realpathSync(ctx.cwd);
-      const path = realpathSync(resolve(root, String(event.input.path ?? ".")));
-      if (path === root || path.startsWith(root + sep)) return;
+      try {
+        const root = realpathSync(ctx.cwd);
+        const path = realpathSync(resolve(root, String(event.input.path ?? ".")));
+        if (path === root || path.startsWith(root + sep)) return;
+      } catch {
+        return denied;
+      }
     }
     if (mode !== "approval-required") return denied;
     const approved = await ctx.ui.confirm(

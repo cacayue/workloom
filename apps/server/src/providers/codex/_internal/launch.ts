@@ -1,4 +1,4 @@
-import { buildProcessEnvironment, parseLaunchArgs } from "@workloom/provider-core";
+import { type ProviderOrchestrationMcpMount, buildProcessEnvironment, parseLaunchArgs } from "@workloom/provider-core";
 import type { CodexSettings } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import { homedir } from "node:os";
@@ -17,12 +17,28 @@ export function buildCodexClientOptions(
   settings: CodexSettings,
   env: InstanceEnv | undefined,
   cwd: string,
+  mount?: ProviderOrchestrationMcpMount,
 ) {
+  const args = [...parseLaunchArgs(settings.launchArgs)];
+  const inject: Record<string, string> = {};
+  if (settings.homePath) inject.CODEX_HOME = expandHomePath(settings.homePath);
+  if (mount) {
+    // Spawn errors include argv. Only the dedicated process receives the secret.
+    inject.WORKLOOM_MCP_TOKEN = mount.bearerToken;
+    // Only the explicitly mounted Host tools may run without a Codex approval prompt.
+    const server = [
+      `url=${JSON.stringify(mount.endpointUrl)}`,
+      'bearer_token_env_var="WORKLOOM_MCP_TOKEN"',
+      `enabled_tools=${JSON.stringify(mount.tools)}`,
+      'default_tools_approval_mode="approve"',
+    ];
+    args.push("-c", `mcp_servers.${mount.serverName}={${server.join(",")}}`);
+  }
   return {
     binaryPath: settings.binaryPath || "codex",
-    args: parseLaunchArgs(settings.launchArgs),
+    args,
     cwd,
-    env: buildProcessEnvironment(process.env, env, { inject: settings.homePath ? { CODEX_HOME: expandHomePath(settings.homePath) } : {} }),
+    env: buildProcessEnvironment(process.env, env, { inject }),
     extendEnv: false,
   } satisfies CodexAppServerClientOptions;
 }
