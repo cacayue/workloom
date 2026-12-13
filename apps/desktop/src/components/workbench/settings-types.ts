@@ -8,6 +8,7 @@ import type {
   ProjectGitState,
   RuntimeMode,
   ServerProvider,
+  SettingsSnapshot,
   ThreadEnvMode,
   WorktreeSlotView,
 } from "@workloom/contracts";
@@ -143,6 +144,7 @@ interface StorageDirectoryEntry {
   readonly descriptionKey: SettingsStorageDescKey;
   readonly path: string;
   readonly sizeLabel: string | null;
+  readonly status?: SettingsSnapshot["storage"][number]["status"];
 }
 
 export interface SystemSettingsState {

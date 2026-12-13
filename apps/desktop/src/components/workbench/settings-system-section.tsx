@@ -162,7 +162,8 @@ export function SettingsSystemSection({
               control={
                 <div className="flex items-center gap-2">
                   <span className="font-mono-code text-xs text-secondary">
-                    {entry.sizeLabel ?? t("systemPathNotCreated")}
+                    {entry.sizeLabel ?? t(entry.status === "missing" ? "systemPathNotCreated"
+                      : entry.status === "measuring" ? "systemMeasuring" : "systemSizeUnavailable")}
                   </span>
                   <Button
                     size="iconSm"
