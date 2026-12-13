@@ -4,9 +4,10 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Context, Effect, Layer } from "effect";
 import { openSqliteDatabaseScoped, type SqliteDb } from "./sqlite.ts";
+import { hostResources } from "../shared/runtime-paths.ts";
 
 export class HostStateDb extends Context.Service<HostStateDb, SqliteDb>()("HostStateDb") {}
-const defaultFolder = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "../../drizzle/" : "../drizzle/", import.meta.url));
+const defaultFolder = fileURLToPath(new URL("drizzle/", hostResources));
 export const HOST_STATE_BASELINE_USER_VERSION = 6;
 
 /**

@@ -6,7 +6,7 @@
 
 ## F1 先证明安装后能完成一轮任务
 
-新增 apps/electron 负责 main、preload 和打包入口，不重命名 apps/desktop（React）和 apps/server（Host）。桌面侧用 TypeScript，不把 Effect、数据库或 Provider 放进渲染进程。首个切片就产出 unpacked 样包，不能只跑 Vite。
+在 apps/desktop/electron 中单独编译 main、preload 和打包入口。独立 apps/electron 包会触发 C9 强制 Vitest 配置；沿用 desktop 的 4A 边界，由 tsconfig.node.json 检查壳，tsconfig.app.json 只编译渲染端。保留 apps/server（Host），不把 Electron、Effect、数据库或 Provider 放进渲染进程。首个切片就产出 unpacked 样包，不能只跑 Vite。
 
 1. 主进程设置独立开发与生产 profile，获取单实例锁；第二次启动只唤起原窗口。用独立可写目录启动一个 Host，绑定 127.0.0.1:0。用私有父子管道交换启动参数、一次性会话和实际监听信息，匹配本次进程、实例、构建与健康响应后才允许写入。不连接碰巧占用 3775 的服务。
 2. 先验证内置 Electron Node 模式加载编译后 Host、node:sqlite、迁移、Pi 扩展和三驱动。若 Node 24 契约或资源加载不兼容，记录具体反例再选择随包携带 Node 24；不依赖机器的开发 Node，也不把 Electron 专用环境变量传给 CLI。

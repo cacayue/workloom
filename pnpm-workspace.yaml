@@ -38,3 +38,5 @@ catalog:
 # esbuild uses the platform binary shipped as an optional dependency.
 allowBuilds:
   esbuild: false
+  # The Linux packager never needs the Windows installer.
+  electron-winstaller: false
