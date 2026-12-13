@@ -57,9 +57,10 @@ function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: 
     if (dbPath !== ":memory:" && db.prepare("PRAGMA journal_mode = WAL").get()?.journal_mode !== "wal") {
       throw new Error("SQLite WAL mode unavailable");
     }
-    db.exec(`PRAGMA foreign_keys = ON; PRAGMA busy_timeout = ${busyTimeoutMs}; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY`);
-    if (db.prepare("PRAGMA foreign_keys").get()?.foreign_keys !== 1 ||
-        db.prepare("PRAGMA busy_timeout").get()?.timeout !== busyTimeoutMs ||
+    // Drizzle wraps SQL migrations in a transaction where PRAGMA foreign_keys = OFF is a no-op;
+    // keep foreign_keys OFF during table-rebuilding migrations, then re-enable and verify integrity.
+    db.exec(`PRAGMA foreign_keys = OFF; PRAGMA busy_timeout = ${busyTimeoutMs}; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY`);
+    if (db.prepare("PRAGMA busy_timeout").get()?.timeout !== busyTimeoutMs ||
         db.prepare("PRAGMA synchronous").get()?.synchronous !== 1 ||
         db.prepare("PRAGMA temp_store").get()?.temp_store !== 2) {
       throw new Error("SQLite connection settings unavailable");
@@ -68,6 +69,14 @@ function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: 
       JSON.stringify(threadChangeSchema.parse({ kind: "inputUpdated", input: { id, status, position, deliveryMode, targetRunId, updatedAt } })));
     const database = drizzle({ client: db });
     migrate(database, { migrationsFolder });
+    db.exec("PRAGMA foreign_keys = ON");
+    if (db.prepare("PRAGMA foreign_keys").get()?.foreign_keys !== 1) {
+      throw new Error("SQLite connection settings unavailable");
+    }
+    const fkViolations = db.prepare("PRAGMA foreign_key_check").all();
+    if (fkViolations.length > 0) {
+      throw new Error(`SQLite foreign_key_check failed after migration (${fkViolations.length} violations)`);
+    }
     return database;
   } catch (error) {
     db.close();

@@ -1,6 +1,6 @@
 import { threadReferencesSchema } from "./thread-reference.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
-import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
+import { attachmentRefSchema, continuationMetaSchema, delegationResultMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
@@ -69,6 +69,7 @@ const inputFields = inputState.extend({
 const threadInputSchema = z.discriminatedUnion("sourceKind", [
   inputFields.extend({ sourceKind: z.literal("user"), continuation: z.null() }),
   inputFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
+  inputFields.extend({ sourceKind: z.literal("delegation_result"), continuation: z.null(), delegationResult: delegationResultMetaSchema }),
 ]);
 export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
 

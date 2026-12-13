@@ -69,6 +69,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
     if (!thread) throw new RuntimeError("Thread:NotFound");
     if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
+    if (thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
     if (thread.settledAt !== null) return "settled" as const;
     if (db.select().from(runs).where(and(eq(runs.threadId, threadId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).get()) return "busy" as const;
     if (pending) return "pending_request" as const;

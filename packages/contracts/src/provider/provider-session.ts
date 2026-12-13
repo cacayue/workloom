@@ -18,6 +18,8 @@ export interface ProviderCapabilities {
   readonly supportsEventSubscription: boolean;
   readonly supportedInteractionModes?: readonly ProviderInteractionMode[];
   readonly supportedRuntimeModes: readonly RuntimeMode[];
+  /** Whether this driver enforces read-only isolation natively; absent/false must be refused for read-only delegation. */
+  readonly canEnforceReadOnly?: boolean;
 }
 
 type ClosedRequest<T> = T extends PendingRequest
