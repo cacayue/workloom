@@ -63,6 +63,9 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      if (command.delegationTarget) {
+        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
+      }
       return { kind: "accepted", receipt, thread } as const;
     }),
     accept: ({ steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
@@ -97,11 +100,17 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
         db.update(threads).set({ updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
         if (thread.settledAt !== null) publishThreadState(db, threadId, at);
+        if (command.delegationTarget) {
+          appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId, target: command.delegationTarget } }, at);
+        }
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      if (command.delegationTarget) {
+        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
+      }
       const updated = db.update(threads).set({ settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
       if (thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
       return { kind: "accepted", receipt } as const;

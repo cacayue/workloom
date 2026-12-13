@@ -25,10 +25,11 @@ export const sendCommandBodySchema = z.object({
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
+  delegationTarget: modelSelectionSchema.exactOptional(),
 }).refine(hasMessageContent);
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection" | "policy" | "deliveryMode" | "attachments" | "references"> & { threadId: string }>;
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "delegationTarget"> & { threadId: string }>;
 
 export interface SendCommandInput extends SendCommandPayload {
   /** Authorization scope; the Host must check it before receipt lookup. */

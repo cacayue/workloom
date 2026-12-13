@@ -1,4 +1,29 @@
 export { canSteerPrompt, isMaintenanceCommand, normalizeDeliveryMode } from "./send-eligibility.ts";
+export {
+  DELEGATION_ACTIVE_STATUSES,
+  DELEGATION_TERMINAL_STATUSES,
+  DELEGATION_STATUSES,
+  DELEGATION_READONLY_VERIFICATIONS,
+  DELEGATION_CONSUMPTION_STATES,
+  delegationStatusSchema,
+  delegationReadonlyVerificationSchema,
+  delegationConsumptionStateSchema,
+  delegationTargetSchema,
+  delegationSummarySchema,
+  delegationNotDispatchedSchema,
+  delegationListResponseSchema,
+  delegationResultViewSchema,
+  cancelDelegationResultSchema,
+  type DelegationStatus,
+  type DelegationReadonlyVerification,
+  type DelegationConsumptionState,
+  type DelegationTarget,
+  type DelegationSummary,
+  type DelegationNotDispatched,
+  type DelegationListResponse,
+  type DelegationResultView,
+  type CancelDelegationResult,
+} from "./delegation.ts";
 export type * from "./attempt.ts";
 export type * from "./first-execution-context.ts";
 export type * from "./run.ts";

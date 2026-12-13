@@ -14,7 +14,7 @@ export function createLaunchThreadUseCase(deps: {
   return async (command: LaunchCommand): Promise<LaunchThreadResult> => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const { binding, threadId, prompt, selection } = command;
-    const payloadFingerprint = fingerprintCommand(["launch", threadId, binding.projectId, binding.worktreeId, ...(binding.isolateWorktree ? [binding.isolateWorktree] : []), prompt, ...(command.attachments?.length ? [command.attachments] : [])], selection, command.policy, command.references);
+    const payloadFingerprint = fingerprintCommand(["launch", threadId, binding.projectId, binding.worktreeId, ...(binding.isolateWorktree ? [binding.isolateWorktree] : []), prompt, ...(command.attachments?.length ? [command.attachments] : [])], selection, command.policy, command.references, command.delegationTarget);
     const replay = () => deps.store.replayLaunch(command, payloadFingerprint);
     const existing = replay();
     if (existing) return existing;

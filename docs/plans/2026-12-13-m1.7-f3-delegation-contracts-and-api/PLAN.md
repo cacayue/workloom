@@ -5,8 +5,8 @@ related_issues: [344]
 milestone: M1.7
 track: delegation-contracts-and-api
 status: active
-code_status: not_started
-verify_status: not_started
+code_status: implemented
+verify_status: passed
 prs: []
 created_at: 2026-12-13
 updated_at: 2026-12-13

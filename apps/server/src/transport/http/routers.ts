@@ -10,6 +10,7 @@ import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
 import { runtimeResponse } from "./error-mapper.ts";
 
 type RequestContext = { signal: AbortSignal };
@@ -170,6 +171,36 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
+      listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
+        runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
+          ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
+        }))),
+      readDelegationResult: threads.readDelegationResult.handler(({ input: { params, query } }) =>
+        runtimeResponse(async () => {
+          try {
+            return await host.orchestration.facade.readResult(
+              params.threadId,
+              { delegationId: params.delegationId, ...(query?.boundRunId && { boundRunId: query.boundRunId }) },
+              "readonly_view",
+            );
+          } catch (error) {
+            if (error instanceof OrchestrationFacadeError && error.code === "not_found") {
+              throw new ORPCError("NOT_FOUND", { data: { error: { code: "Delegation:NotFound", message: "委派记录不存在" } } });
+            }
+            throw error;
+          }
+        })),
+      cancelDelegation: threads.cancelDelegation.handler(({ input: { params } }) =>
+        runtimeResponse(async () => {
+          try {
+            return await host.orchestration.facade.cancel(params.threadId, { delegationId: params.delegationId });
+          } catch (error) {
+            if (error instanceof OrchestrationFacadeError && error.code === "not_found") {
+              throw new ORPCError("NOT_FOUND", { data: { error: { code: "Delegation:NotFound", message: "委派记录不存在" } } });
+            }
+            throw error;
+          }
+        })),
     },
   };
 }

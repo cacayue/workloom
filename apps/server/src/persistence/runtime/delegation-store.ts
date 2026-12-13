@@ -425,5 +425,28 @@ export function createDelegationStore(db: SqliteDb) {
     hasActiveDelegations(parentThreadId: string): boolean {
       return this.countActiveByParent(parentThreadId) > 0;
     },
+
+    recordRejection(
+      parentThreadId: string,
+      parentRunId: string,
+      target: AdmitDelegationInput["requestedTarget"],
+      errorCode: string,
+      errorMessage: string | undefined,
+      at: string,
+    ) {
+      withWriteTx(db, tx => {
+        if (!tx.select({ id: threads.id }).from(threads).where(eq(threads.id, parentThreadId)).get()) return;
+        appendThreadEvent(tx, parentThreadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "delegation_rejected",
+            parentRunId,
+            target,
+            errorCode,
+            ...(errorMessage ? { errorMessage } : {}),
+          },
+        }, at);
+      });
+    },
   };
 }

@@ -1,32 +1,17 @@
-import type { DelegationResultMeta, FirstExecutionContext, ModelSelection } from "@workloom/contracts";
+import {
+  DELEGATION_ACTIVE_STATUSES,
+  DELEGATION_STATUSES,
+  DELEGATION_READONLY_VERIFICATIONS,
+  type DelegationReadonlyVerification,
+  type DelegationResultMeta,
+  type DelegationStatus,
+  type DelegationTarget,
+  type FirstExecutionContext,
+} from "@workloom/contracts";
 
-export const DELEGATION_ACTIVE_STATUSES = [
-  "queued",
-  "starting",
-  "running",
-  "blocked",
-  "recovering",
-  "awaiting_restart_continuation",
-] as const;
-const DELEGATION_TERMINAL_STATUSES = [
-  "completed",
-  "failed",
-  "child_exited",
-  "interrupted",
-  "cancelled",
-] as const;
-export const DELEGATION_STATUSES = [...DELEGATION_ACTIVE_STATUSES, ...DELEGATION_TERMINAL_STATUSES] as const;
-type DelegationStatus = (typeof DELEGATION_STATUSES)[number];
+export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES, DELEGATION_READONLY_VERIFICATIONS };
 export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
 type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
-export const DELEGATION_READONLY_VERIFICATIONS = ["clean", "violation", "unverifiable"] as const;
-type DelegationReadonlyVerification = (typeof DELEGATION_READONLY_VERIFICATIONS)[number];
-
-interface DelegationTarget {
-  readonly instanceId: string;
-  readonly model: string;
-  readonly options?: ModelSelection["options"];
-}
 
 export interface DelegationRecord {
   readonly id: string;
@@ -95,4 +80,5 @@ export interface DelegationStore {
   readDelegationResult(key: DelegationResultMeta, at: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   fingerprintTarget(runId: string): { cwd: string; before: string | null } | undefined;
+  recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string): void;
 }

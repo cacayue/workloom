@@ -1,3 +1,11 @@
+import {
+  cancelDelegationResultSchema,
+  delegationListResponseSchema,
+  delegationResultViewSchema,
+  type CancelDelegationResult,
+  type DelegationListResponse,
+  type DelegationResultView,
+} from "./delegation.ts";
 import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
 import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
@@ -64,6 +72,7 @@ const launchThreadBodySchema = z.object({
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
+  delegationTarget: modelSelectionSchema.exactOptional(),
 }).refine(hasMessageContent);
 const launchInput = z.object({ body: launchThreadBodySchema });
 const launchResult = z.discriminatedUnion("kind", [
@@ -132,6 +141,10 @@ const queueResult = z.object({ inputId: nonBlank });
 const cancelInput = z.object({ params: params.extend({ runId: z.string().min(1) }), body: z.undefined().exactOptional() });
 const cancelResult = z.object({ runId: z.string(), status: z.enum(["requested", "cancelled"]) });
 export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
+const listDelegationsInput = z.object({ params, query: z.object({ includeTerminal: z.enum(["true", "false"]).exactOptional() }).exactOptional() });
+const delegationParams = params.extend({ delegationId: nonBlank });
+const readDelegationResultInput = z.object({ params: delegationParams, query: z.object({ boundRunId: nonBlank.exactOptional() }).exactOptional() });
+const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -157,6 +170,9 @@ export const threadsContract: {
   readonly resumeThread: ThreadProcedure<z.infer<typeof resumeInput>, ResumeResult, ConflictErrors>;
   readonly queueAction: ThreadProcedure<z.infer<typeof queueInput>, z.infer<typeof queueResult>, ConflictErrors>;
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
+  readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
+  readonly readDelegationResult: ThreadProcedure<z.infer<typeof readDelegationResultInput>, DelegationResultView>;
+  readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
   gitDiffPatch: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/patch" }).input(diffInput).output(diffPatchResponseSchema),
@@ -177,4 +193,7 @@ export const threadsContract: {
   resumeThread: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/resume" }).input(resumeInput).output(resumeResultSchema),
   queueAction: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/inputs/{inputId}" }).input(queueInput).output(queueResult),
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
+  listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),
+  readDelegationResult: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations/{delegationId}/result" }).input(readDelegationResultInput).output(delegationResultViewSchema),
+  cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
 };
