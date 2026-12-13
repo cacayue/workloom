@@ -12,6 +12,7 @@ import { observeTasks } from "./tasks.mts";
 
 const home = resolve(process.env.WORKLOOM_HOME ?? join(homedir(), app.isPackaged ? ".workloom" : ".workloom-dev"));
 const profile = join(home, app.isPackaged ? "desktop" : "desktop-dev");
+app.enableSandbox();
 mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setPath("userData", profile);
 app.setPath("sessionData", profile);

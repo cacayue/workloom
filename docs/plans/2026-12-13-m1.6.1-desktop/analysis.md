@@ -23,3 +23,9 @@
 | apps/server/src/transport/http/write-guard.ts:4–40 限制回环来源；http-server.ts:130–145 返回实际监听地址 | 自定义来源直连写入遭拒；放宽全局校验会影响 Web | 桌面专属会话与 Web 校验分开，拒绝错误来源和过期会话 |
 | apps/server/src/shared/runtime-paths.ts:4–16 与 apps/desktop/src/features/thread/draft-store.ts:58 分别管理磁盘和 localStorage | 线程能打开不代表草稿还在 | 既有库、附件、未发草稿、偏好分别读回 |
 | apps/server/src/host-program.ts:38–78 注册三驱动；persistence/host-state-db.ts:3 使用 node:sqlite；apps/server/package.json 的 build 复制 drizzle 和 build-id | 只打包 JS 可出现窗口正常但数据库或驱动无法启动 | 从无源码目录、无开发 PATH 的菜单启动，核对实际资源路径和驱动 |
+
+## 封装时发现的差异
+
+- electron-builder 26.16.1 的 `app-builder-lib/out/targets/appimage/AppImageTarget.js` 会给旧工具生成关闭沙箱的启动参数。即便用 1.0.3 静态运行时和空参数，`appImageUtil.js` 生成的 AppRun 仍会在用户命名空间探测失败时关闭沙箱。因此在 `afterPack` 中放入本仓 AppRun，利用该静态工具将应用目录覆盖到模板目录的顺序。工具升级时从最终镜像读回 AppRun 与 desktop 的 Exec，不能只查配置。
+- 本机 Electron 分发文件含 0777 的主程序和沙箱助手，直接封装后仍可被其他用户改写。组装完成后只处理独立复制的目录与常规文件，统一为 0755 或 0644。deb 的 postinst 在安装路径按系统能力配置自身助手和专用 AppArmor 配置；AppImage 需要系统允许创建用户命名空间。
+- deb 采用 `LinuxTargetHelper.getSanitizedVersion` 的预发布版本转换：`1.6.1-rc.1` 为 `1.6.1~rc.1`，低于 `1.6.1`。这是同源代码的两次封装，用于验收系统包升级；旧库迁移需另取停写副本。

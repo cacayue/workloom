@@ -2,7 +2,7 @@
 
 [里程碑与验收](../../milestones/M1.6.1.md) · [T3 源码调研](analysis.md) · [下游 A1](../../milestones/A1.md)
 
-交付一份能从系统菜单启动、在关窗后继续执行、重开后回到原任务的 Linux x64 桌面应用。保留本地 Web 入口。以下是实施设计，尚未签署 UI、验证运行或发布。
+交付一份能从系统菜单启动、在关窗后继续执行、重开后回到原任务的 Linux x64 桌面应用。保留本地 Web 入口。[窗口 Story 签字](../../work/m1.6.1-desktop-native-shell.md) · [构建与安装](../../../apps/desktop/README.md) · [数据迁入、备份与恢复](continuity.md)。
 
 ## F1 先证明安装后能完成一轮任务
 
