@@ -19,6 +19,7 @@
 | **回环 CSRF、渲染外泄与 SQLite 演进** | 空体 `POST` 跨端口 CSRF、Markdown 外链图片防外泄、路径守卫与 SQLite 回滚/索引 | [本机回环 CSRF、渲染外泄、路径守卫与 SQLite 事务演进](engineering/loopback-csrf-workspace-guard-and-sqlite-evolution.md) |
 | **Codex 协议超时、回放与探测降级** | RPC 缺少超时上限、MCP 失败 `error` 丢弃或无截断、探测吞没底层 `stderr` | [Codex 原生协议超时边界、回放保真与探测降级](engineering/codex-protocol-timeout-transcript-and-probe.md) |
 | **检查器、查找与设置生命周期隔离** | `DiffReview` 时间戳 key 重挂载、失败补丁重放、查找劫持滚动、设置跨项目错配 | [桌面端检查器、页内查找与设置面板的生命周期隔离](engineering/desktop-inspector-find-and-settings-lifecycle.md) |
+| **多 Agent 编排 MCP、只读与取消避坑** | M1.7 委派工具超预算截断/串台、假只读、前缀缓存断裂、父 Stop 连坐子任务或 `steer` 吞结果 | [多 Agent 编排的 MCP 挂载、双层只读与取消/唤醒生命周期避坑清单](engineering/orchestration-mcp-readonly-and-lifecycle-pitfalls.md) |
 
 ## 维护边界
 
