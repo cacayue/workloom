@@ -1,3 +1,4 @@
+import { delegationListResponseSchema, delegationSummarySchema } from "./delegation.ts";
 import { threadReferencesSchema } from "./thread-reference.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import { attachmentRefSchema, continuationMetaSchema, delegationResultMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
@@ -93,6 +94,7 @@ const threadSnapshotSchema = z.object({
   runs: z.array(runSchema),
   timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
   attempts: z.array(attemptSchema),
+  delegations: delegationListResponseSchema.exactOptional(),
 });
 
 const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
@@ -163,6 +165,7 @@ const sharedChanges = [
   z.object({ kind: z.literal("bindingUpdated"), binding: threadProviderBindingSchema }),
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),
   z.object({ kind: z.literal("attemptUpdated"), attempt: attemptSchema }),
+  z.object({ kind: z.literal("delegationUpdated"), delegation: delegationSummarySchema }),
 ] as const;
 export const threadChangeSchema = z.discriminatedUnion("kind", [...sharedChanges, z.object({ kind: z.literal("inputUpdated"), input: inputState })]);
 const threadChangeEntrySchema = z.object({

@@ -1,4 +1,4 @@
-import { settleDelegationCas } from "./delegation-store.ts";
+import { publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -80,13 +80,18 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
-      if (child) db.update(delegations).set({ status: "recovering", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
-        .where(eq(delegations.id, child.id)).run();
+      if (child) {
+        const recovering = db.update(delegations).set({ status: "recovering", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
+          .where(eq(delegations.id, child.id)).returning().get();
+        if (recovering) publishDelegationEvent(db, recovering, at);
+      }
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db, db => {
+      const targetThread = db.select({ readOnly: threads.readOnly }).from(threads).where(eq(threads.id, threadId)).get();
+      if (targetThread?.readOnly) throw new RuntimeError("Thread:ReadOnly");
       const rows = inbox(threadId);
       const index = rows.findIndex(r => r.id === id);
       const row = rows[index];

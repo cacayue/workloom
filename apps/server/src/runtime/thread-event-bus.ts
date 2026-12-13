@@ -34,7 +34,8 @@ export class ThreadEventBus {
   publishSummary(id: string) {
     if (!this.index.size) return;
     const summary = this.source.summary(id);
-    if (summary) for (const send of this.index) send(summary);
+    if (!summary || summary.readOnly || summary.parentThreadId) return;
+    for (const send of this.index) send(summary);
   }
 
   frames(entries: readonly ThreadChangeEntry[]): ThreadStreamEvent[] {

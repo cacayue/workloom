@@ -230,6 +230,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     async function createFork(threadId: string, runId: string, targetThreadId: string) {
       const source = readStore.snapshot(threadId);
       if (!source) throw new RuntimeError("Thread:NotFound");
+      if (source.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
       const existing = readStore.snapshot(targetThreadId);
       if (existing) {
         if (existing.systemMarkers?.some(({ marker }) => marker.markerKind === "branchOrigin" && marker.threadId === threadId && marker.runId === runId))
@@ -320,7 +321,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async setBinding(threadId: ThreadId, binding: ThreadBinding) {
         await authorizeMutation(threadId);
         return guarded(exclusive, async () => {
-          if (readStore.snapshot(threadId)?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
+          const snap = readStore.snapshot(threadId);
+          if (snap?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
+          if (snap?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
           return workspace.setBinding(threadId, binding, now());
         });
       },
@@ -363,6 +366,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async queueAction(threadId: string, inputId: string, action: QueueAction, signal?: AbortSignal) {
         await authorizeMutation(threadId);
+        if (readStore.snapshot(threadId)?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
         if (action.kind === "edit" && action.references?.length) await authorizeReferences({ scope: LOCAL_COMMAND_SCOPE, references: action.references }, authorizeThreadAccess);

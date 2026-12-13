@@ -1,0 +1,377 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect, Queue, Stream } from "effect";
+import { describe, expect, it, vi } from "vitest";
+import type { ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import type {
+  ProviderAdapter,
+  ProviderDriver,
+  ProviderOpenSessionInput,
+  ProviderSessionEvent,
+  ProviderTurnInput,
+} from "@workloom/provider-core";
+import { createHostProgram } from "../../host-program.ts";
+import { runtimePaths } from "../../shared/runtime-paths.ts";
+import { readFrames } from "./host-harness.testkit.ts";
+
+function makeDelegationProvider() {
+  const opens: ProviderOpenSessionInput[] = [];
+  const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
+  const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
+  const sessionByThread = new Map<string, string>();
+  const reportsByThread = new Map<string, { turnId: string; text: string }>();
+  let sessionCounter = 0;
+
+  function queueFor(key: string) {
+    let q = eventsByThread.get(key);
+    if (!q) {
+      q = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
+      eventsByThread.set(key, q);
+    }
+    return q;
+  }
+
+  const adapter: ProviderAdapter = {
+    instanceId: "codex",
+    driverKind: "codex",
+    getCapabilities: () => Effect.succeed({
+      supportsResume: true,
+      supportsInterrupt: true,
+      supportsSteer: false,
+      supportsRollback: false,
+      supportsFork: false,
+      supportsModelSelection: true,
+      supportsUnload: false,
+      supportsEventSubscription: true,
+      supportedRuntimeModes: ["read-only", "auto"],
+      supportsMcpConfig: true,
+      mcpToolsReachable: true,
+      canEnforceReadOnly: true,
+    }),
+    openSession: input => Effect.sync(() => {
+      opens.push(input);
+      const sessionId = `session-${++sessionCounter}`;
+      const q = queueFor(input.policy.cwd + ":" + sessionId);
+      return {
+        instanceId: "codex",
+        driverKind: "codex" as const,
+        providerSessionId: sessionId,
+        subscribeEvents: () => Effect.succeed({ events: Stream.fromQueue(q) }),
+        ensureThread: req => Effect.sync(() => {
+          eventsByThread.set(req.threadId, q);
+          sessionByThread.set(req.threadId, sessionId);
+          return "native-" + req.threadId;
+        }),
+        resumeThread: () => Effect.void,
+        startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
+        interruptTurn: req => Queue.offer(queueFor(req.threadId), {
+          ...req,
+          providerSessionId: sessionId,
+          at: new Date().toISOString(),
+          type: "turn.terminal",
+          status: "interrupted",
+        }).pipe(Effect.asVoid),
+        respondToRuntimeRequest: () => Effect.void,
+        readThreadSnapshot: req => Effect.sync(() => {
+          const report = reportsByThread.get(req.threadId);
+          return {
+            threadId: req.threadId,
+            providerThreadId: req.providerThreadId,
+            capturedAt: new Date().toISOString(),
+            title: "Thread",
+            latestTurn: report ? { providerTurnId: report.turnId, status: "completed" as const } : null,
+            messages: report
+              ? [{ messageId: "msg-1", providerTurnId: report.turnId, role: "assistant" as const, text: report.text }]
+              : [],
+            toolCalls: [],
+            pendingRequests: [],
+          };
+        }),
+      };
+    }),
+  };
+
+  const snapshot = Effect.succeed<ServerProvider>({
+    instanceId: "codex",
+    driver: "codex",
+    installed: true,
+    enabled: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: new Date().toISOString(),
+    supportedRuntimeModes: ["auto", "read-only"],
+    models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
+    skills: [],
+    slashCommands: [],
+  });
+
+  const driver: ProviderDriver<unknown> = {
+    driverKind: "codex",
+    metadata: { displayName: "Codex Test", hasDefaultInstance: true },
+    defaultConfig: () => ({}),
+    create: input => Effect.succeed({
+      instanceId: input.instanceId,
+      driverKind: "codex",
+      enabled: true,
+      displayName: "Codex Test",
+      adapter,
+      continuationIdentity: { driverKind: "codex", continuationKey: "test" },
+      snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
+    }),
+  };
+
+  async function completeTurn(turn: ProviderTurnInput, reportText?: string) {
+    const turnId = "turn-" + turn.runId;
+    if (reportText !== undefined) {
+      reportsByThread.set(turn.threadId, { turnId, text: reportText });
+    }
+    await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
+      ...turn,
+      type: "turn.terminal",
+      providerTurnId: turnId,
+      providerSessionId: sessionByThread.get(turn.threadId) ?? "session",
+      at: new Date().toISOString(),
+      status: "completed",
+    }));
+  }
+
+  return { driver, opens, started, completeTurn };
+}
+
+function withHost<T>(use: (ctx: { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> }) => Promise<T>) {
+  const root = mkdtempSync(join(tmpdir(), "workloom-f3b-"));
+  const repo = join(root, "repo");
+  const provider = makeDelegationProvider();
+  return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    mkdirSync(repo);
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
+    const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
+    const { url } = yield* createHostProgram(paths, 0, provider.driver);
+    return yield* Effect.promise(() => use({ url, repo, provider }));
+  }))).finally(() => rmSync(root, { recursive: true, force: true }));
+}
+
+async function httpJson<T>(url: string, path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
+  const res = await fetch(url + path, {
+    ...init,
+    headers: { "content-type": "application/json", ...init?.headers },
+  });
+  return { status: res.status, body: await res.json() as T };
+}
+
+async function mcpCall(endpointUrl: string, token: string, name: string, args: Record<string, unknown>) {
+  const res = await fetch(endpointUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  expect(res.status).toBe(200);
+  const payload = await res.json() as { result: { isError?: boolean; content: { text: string }[] } };
+  return { isError: !!payload.result.isError, data: JSON.parse(payload.result.content[0]!.text) };
+}
+
+async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean): Promise<T> {
+  return vi.waitFor(async () => {
+    const value = await fn();
+    if (!predicate(value)) throw new Error("condition not met yet");
+    return value;
+  }, { timeout: 4000, interval: 15 });
+}
+
+async function collectUntilReady(url: string, path: string) {
+  const abort = new AbortController();
+  try {
+    const next = await readFrames(url + path, abort.signal);
+    const frames: ThreadStreamEvent[] = [];
+    while (true) {
+      const frame = await next() as ThreadStreamEvent;
+      frames.push(frame);
+      if (frame.type === "sync.ready" || frame.type === "sync.resync_required") break;
+    }
+    return frames;
+  } finally {
+    abort.abort();
+  }
+}
+
+describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq SSE", () => {
+  it("hides readonly child from sidebar list/index SSE, blocks all writes with Thread:ReadOnly, and catches up parent/child streams independently", async () => {
+    await withHost(async ({ url, repo, provider }) => {
+      const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+        method: "POST",
+        body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+      });
+
+      const indexAbort = new AbortController();
+      const nextIndex = await readFrames(url + "/api/threads/stream", indexAbort.signal);
+      const initialIndex = await nextIndex() as ThreadIndexStreamEvent;
+      expect(initialIndex.type).toBe("threads.snapshot");
+
+      // Launch root thread with explicit @Agent target.
+      const launched = await httpJson(url, "/api/threads/launch", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "parent-sse",
+          commandId: "cmd-sse-1",
+          binding: { projectId: project.id, worktreeId: null },
+          prompt: "Delegate review",
+          selection: { instanceId: "codex", model: "test" },
+          delegationTarget: { instanceId: "codex", model: "test" },
+          policy: { runtimeMode: "auto" },
+        }),
+      });
+      expect(launched.status).toBe(200);
+      const parentTurn = await Effect.runPromise(Queue.take(provider.started));
+      const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
+      if (!mcpMount) throw new Error("Expected orchestrationMcp mount");
+
+      // Capture parent throughSeq before spawning delegation.
+      const parentSnapBefore = await httpJson<{ throughSeq: number; thread: { readOnly: boolean; parentThreadId: string | null } }>(
+        url,
+        "/api/threads/parent-sse",
+      );
+      expect(parentSnapBefore.status).toBe(200);
+      expect(parentSnapBefore.body.thread).toMatchObject({ readOnly: false, parentThreadId: null });
+      const seqBeforeSpawn = parentSnapBefore.body.throughSeq;
+
+      // Spawn child delegation via MCP.
+      const spawned = await waitFor(
+        () => mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, "agent_spawn", {
+          target: { instanceId: "codex", model: "test" },
+          prompt: "Inspect files read-only",
+          requestKey: "rk-sse-1",
+        }),
+        res => !res.isError || res.data.code !== "caller_not_authorized",
+      );
+      expect(spawned.isError).toBe(false);
+      const childTurn = await Effect.runPromise(Queue.take(provider.started));
+      const childThreadId = childTurn.threadId;
+
+      // Capture child thread's throughSeq while running, before completion.
+      const childSnapRunning = await waitFor(
+        () => httpJson<{ throughSeq: number; thread: { readOnly: boolean; parentThreadId: string | null } }>(
+          url,
+          `/api/threads/${childThreadId}`,
+        ),
+        res => res.status === 200 && res.body.throughSeq > 0,
+      );
+      const childSeqBeforeComplete = childSnapRunning.body.throughSeq;
+
+      // Complete child turn and wait for parent snapshot to reflect completed delegation.
+      await provider.completeTurn(childTurn, "Verified clean");
+      const parentSnapAfter = await waitFor(
+        () => httpJson<{
+          throughSeq: number;
+          delegations?: { items: { id: string; childThreadId: string; readOnly: boolean; status: string; readonlyVerification: string | null; consumptionState: string | null }[] };
+        }>(url, "/api/threads/parent-sse"),
+        res => res.body.delegations?.items.some(item => item.id === spawned.data.delegationId && item.status === "completed") === true,
+      );
+      expect(parentSnapAfter.body.delegations?.items[0]).toMatchObject({
+        id: spawned.data.delegationId,
+        childThreadId,
+        readOnly: true,
+        status: "completed",
+        readonlyVerification: "clean",
+        consumptionState: "awaiting_read",
+      });
+
+      // 1) Sidebar list must hide readonly child thread.
+      const listRes = await httpJson<{ id: string; readOnly?: boolean }[]>(url, "/api/threads");
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.map(t => t.id)).toEqual(["parent-sse"]);
+      expect(listRes.body[0]?.readOnly).toBe(false);
+
+      // 2) Child thread snapshot is readable on demand and explicitly marked readOnly: true + parentThreadId.
+      const childSnap = await httpJson<{
+        throughSeq: number;
+        thread: { id: string; readOnly: boolean; parentThreadId: string | null };
+        inputs?: { id: string }[];
+      }>(url, `/api/threads/${childThreadId}`);
+      expect(childSnap.status).toBe(200);
+      expect(childSnap.body.thread).toMatchObject({
+        id: childThreadId,
+        readOnly: true,
+        parentThreadId: "parent-sse",
+      });
+
+      // 3) Every write gateway on the readonly child thread rejects with 409 Thread:ReadOnly.
+      const writeChecks = [
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/send`, {
+          method: "POST",
+          body: JSON.stringify({ commandId: "cmd-child-write", prompt: "try continue" }),
+        }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/resume`, {
+          method: "POST",
+          body: JSON.stringify({ commandId: "cmd-child-resume" }),
+        }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/title`, {
+          method: "PATCH",
+          body: JSON.stringify({ title: "Renamed" }),
+        }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/binding`, {
+          method: "PATCH",
+          body: JSON.stringify({ projectId: null, worktreeId: null }),
+        }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/settle`, { method: "POST" }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/archive`, { method: "POST" }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/inputs/${childSnap.body.inputs?.[0]?.id ?? "in-1"}`, {
+          method: "POST",
+          body: JSON.stringify({ kind: "cancel" }),
+        }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/runs/${childTurn.runId}/fork`, {
+          method: "POST",
+          body: JSON.stringify({ targetThreadId: "11111111-1111-4111-8111-111111111111" }),
+        }),
+      ];
+      for (const res of await Promise.all(writeChecks)) {
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe("Thread:ReadOnly");
+      }
+
+      // 4) Parent reconnects from seqBeforeSpawn and catches up delegationUpdated events to parent's throughSeq.
+      const parentFrames = await collectUntilReady(url, `/api/threads/parent-sse/stream?afterSeq=${seqBeforeSpawn}`);
+      const delegationEvents = parentFrames
+        .filter((f): f is Extract<ThreadStreamEvent, { type: "sync.event" }> => f.type === "sync.event" && f.entry.change.kind === "delegationUpdated")
+        .map(f => f.entry.change.kind === "delegationUpdated" ? f.entry.change.delegation.status : "");
+      expect(delegationEvents).toContain("queued");
+      expect(delegationEvents).toContain("completed");
+      const parentReady = parentFrames.find((f): f is Extract<ThreadStreamEvent, { type: "sync.ready" }> => f.type === "sync.ready");
+      expect(parentReady?.throughSeq).toBeGreaterThanOrEqual(parentSnapAfter.body.throughSeq);
+
+      // 5) Child read-only SSE catches up independently from child's own throughSeq (before completion -> terminal).
+      const childFrames = await collectUntilReady(url, `/api/threads/${childThreadId}/stream?afterSeq=${childSeqBeforeComplete}`);
+      const childRunTerminal = childFrames.find(
+        (f): f is Extract<ThreadStreamEvent, { type: "sync.event" }> => f.type === "sync.event" && f.entry.change.kind === "runUpdated" && f.entry.change.run.status === "succeeded",
+      );
+      expect(childRunTerminal).toBeDefined();
+      const childReady = childFrames.find((f): f is Extract<ThreadStreamEvent, { type: "sync.ready" }> => f.type === "sync.ready");
+      expect(childReady?.throughSeq).toBe(childSnap.body.throughSeq);
+
+      // Child read-only /changes endpoint also exposes threadUpdated with readOnly: true.
+      const childChanges = await httpJson<{ resyncRequired: boolean; events: { change: { kind: string; thread?: { readOnly?: boolean } } }[] }>(
+        url,
+        `/api/threads/${childThreadId}/changes?afterSeq=0`,
+      );
+      expect(childChanges.status).toBe(200);
+      expect(childChanges.body.resyncRequired).toBe(false);
+      const childThreadUpdated = childChanges.body.events.find(e => e.change.kind === "threadUpdated");
+      expect(childThreadUpdated?.change.thread?.readOnly).toBe(true);
+
+      // 6) Verify index SSE stream never leaked childThreadId on subsequent thread.upserted events.
+      await provider.completeTurn(parentTurn);
+      indexAbort.abort();
+      const freshIndexAbort = new AbortController();
+      try {
+        const freshNext = await readFrames(url + "/api/threads/stream", freshIndexAbort.signal);
+        const freshSnap = await freshNext() as Extract<ThreadIndexStreamEvent, { type: "threads.snapshot" }>;
+        expect(freshSnap.threads.map(t => t.id)).toEqual(["parent-sse"]);
+      } finally {
+        freshIndexAbort.abort();
+      }
+    });
+  });
+});

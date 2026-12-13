@@ -7,7 +7,7 @@ track: delegation-contracts-and-api
 status: active
 code_status: implemented
 verify_status: passed
-prs: []
+prs: [345]
 created_at: 2026-12-13
 updated_at: 2026-12-13
 ---
