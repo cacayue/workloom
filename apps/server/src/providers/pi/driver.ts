@@ -16,7 +16,10 @@ import {
 import { connect, list, record, task, type Launch, type Rpc } from "./rpc.ts";
 import { openSession } from "./session.ts";
 
-const capabilities: ProviderCapabilities = {
+export const capabilities: ProviderCapabilities = {
+  supportsMcpConfig: true,
+  mcpToolsReachable: true,
+  canEnforceReadOnly: true,
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: false,

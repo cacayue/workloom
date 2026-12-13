@@ -7,6 +7,7 @@ import { isRuntimeModeAbove } from "@workloom/contracts";
 import {
   selectionReasoningEffort,
   type ProviderOpenSessionInput,
+  type ProviderOrchestrationMcpMount,
   type ProviderSessionRuntime,
   type ProviderSessionEvent,
   type ProviderThreadSnapshot,
@@ -23,6 +24,15 @@ function userPrompt(content: string) {
   if (!content.startsWith(start) || end < start.length) return content;
   const prompt = content.slice(start.length, end);
   return prompt.replace(/^<runtime_info>[^\n]*<\/runtime_info>\n\n/, "");
+}
+
+export function mcpServersFor(mount?: ProviderOrchestrationMcpMount) {
+  return mount ? [{
+    type: "http" as const,
+    name: mount.serverName,
+    url: mount.endpointUrl,
+    headers: [{ name: "Authorization", value: "Bearer " + mount.bearerToken }],
+  }] : [];
 }
 
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
@@ -87,14 +97,15 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
           });
         if (previous && !hello.agentCapabilities?.sessionCapabilities?.resume)
           return yield* Effect.fail(failure("当前 CLI 不支持恢复原会话"));
+        const mcpServers = mcpServersFor(input.orchestrationMcp);
         const session = yield* (
           previous
             ? client.agent
-                .resumeSession({ cwd, sessionId: previous, mcpServers: [] })
+                .resumeSession({ cwd, sessionId: previous, mcpServers })
                 .pipe(
                   Effect.map((result) => ({ ...result, sessionId: previous })),
                 )
-            : client.agent.createSession({ cwd, mcpServers: [] })
+            : client.agent.createSession({ cwd, mcpServers })
         ).pipe(
           Effect.timeout("30 seconds"),
           Effect.mapError(() =>
