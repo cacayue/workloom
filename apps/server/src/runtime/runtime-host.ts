@@ -320,7 +320,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async setBinding(threadId: ThreadId, binding: ThreadBinding) {
         await authorizeMutation(threadId);
         return guarded(exclusive, async () => {
-          if (readStore.snapshot(threadId)?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
+          const snap = readStore.snapshot(threadId);
+          if (snap?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
+          if (snap?.thread.activeRun) throw new RuntimeError("Workspace:Busy");
           return workspace.setBinding(threadId, binding, now());
         });
       },

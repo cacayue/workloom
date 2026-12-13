@@ -1,4 +1,4 @@
-import { markDelegationConsumed, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
+import { markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { skillReceipt } from "./skill-receipt.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -160,8 +160,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (!next) return null;
       const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
         .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
-      if (claimed.changes) db.update(delegations).set({ status: "starting", updatedAt: at })
-        .where(and(eq(delegations.boundRunId, next.runId), eq(delegations.status, "queued"))).run();
+      if (claimed.changes) {
+        const starting = db.update(delegations).set({ status: "starting", updatedAt: at })
+          .where(and(eq(delegations.boundRunId, next.runId), eq(delegations.status, "queued"))).returning().get();
+        if (starting) publishDelegationEvent(db, starting, at);
+      }
       return claimed.changes ? next : null;
     }),
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
@@ -188,8 +191,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         target: [bindings.threadId, bindings.instanceId], set: { providerThreadId: binding.providerThreadId, updatedAt: at },
       }).run();
       db.insert(attempts).values(attemptToRow(attempt, { providerSessionId, correlationKey: correlationKey ?? null })).run();
-      if (child) db.update(delegations).set({ boundAttemptId: attempt.id, updatedAt: at,
-        actualTargetJson: JSON.stringify(run.firstContextJson.selection) }).where(eq(delegations.id, child.id)).run();
+      if (child) {
+        const bound = db.update(delegations).set({ boundAttemptId: attempt.id, updatedAt: at,
+          actualTargetJson: JSON.stringify(run.firstContextJson.selection) }).where(eq(delegations.id, child.id)).returning().get();
+        if (bound) publishDelegationEvent(db, bound, at);
+      }
       appendThreadEvent(db, threadId, { kind: "bindingUpdated", binding }, at);
       appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt }, at);
       touch(threadId, at);
@@ -227,8 +233,9 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         if (!won) return;
       } else if (child) {
         if (child.boundAttemptId !== attemptId || child.settledAt) return;
-        db.update(delegations).set({ status: "running", updatedAt: at })
-          .where(and(eq(delegations.id, child.id), inArray(delegations.status, ["starting", "recovering"]))).run();
+        const running = db.update(delegations).set({ status: "running", updatedAt: at })
+          .where(and(eq(delegations.id, child.id), inArray(delegations.status, ["starting", "recovering"]))).returning().get();
+        if (running) publishDelegationEvent(db, running, at);
       }
       db.update(attempts).set(attemptToRow(attempt, row)).where(eq(attempts.id, row.id)).run();
       appendThreadEvent(db, run.threadId, { kind: "attemptUpdated", attempt }, at);
@@ -260,7 +267,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         if (count >= limit) return "limited";
         ancestor = getRun(source.sourceRunId)!;
       }
-      if (child) db.update(delegations).set({ status: "awaiting_restart_continuation", updatedAt: at }).where(eq(delegations.id, child.id)).run();
+      if (child) {
+        const awaitingRestart = db.update(delegations).set({ status: "awaiting_restart_continuation", updatedAt: at }).where(eq(delegations.id, child.id)).returning().get();
+        if (awaitingRestart) publishDelegationEvent(db, awaitingRestart, at);
+      }
       const inputId = continuation(db, latest, "restart_auto", prompt, at);
       db.insert(commandReceipts).values({ ...command, inputId, payloadHash: "restart_auto", createdAt: at }).run();
       touch(threadId, at);

@@ -28,6 +28,11 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     if (!row) throw new RuntimeError("Thread:NotFound");
     return row;
   };
+  const requireWritableThread = (id: string) => {
+    const row = getThread(id);
+    if (row.readOnly) throw new RuntimeError("Thread:ReadOnly");
+    return row;
+  };
   const getProject: WorkspaceStore["getProject"] = id => {
     const row = db.select().from(projects).where(eq(projects.id, id)).get();
     if (!row) throw new RuntimeError("Project:NotFound");
@@ -114,7 +119,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       return readWorkspaceBinding(db, normalizeThreadBinding({ projectId, worktreeId }));
     }),
     setBinding: (id, binding, at) => withWriteTx(db, db => {
-      getThread(id);
+      requireWritableThread(id);
       const { project, slot } = readWorkspaceBinding(db, binding);
       if ((binding.projectId !== null && project?.status !== "active") ||
           (binding.worktreeId !== null && (!project || slot?.projectId !== project.id))) {
@@ -122,23 +127,26 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       }
       return changeThread(db, id, binding, at);
     }),
-    rename: (id, title, at) => withWriteTx(db, db => changeThread(db, id, { title: title.trim() }, at)),
+    rename: (id, title, at) => withWriteTx(db, db => {
+      requireWritableThread(id);
+      return changeThread(db, id, { title: title.trim() }, at);
+    }),
     archive: (id, at) => withWriteTx(db, db => {
-      const row = getThread(id);
+      const row = requireWritableThread(id);
       if (readActiveRun(db, id)) throw new RuntimeError("Thread:BusyCannotArchive");
       return row.archivedAt !== null ? threadSummary(db, row) : changeThread(db, id, { archivedAt: at }, at);
     }),
     restore: (id, at) => withWriteTx(db, db => {
-      const row = getThread(id);
+      const row = requireWritableThread(id);
       return row.archivedAt === null ? threadSummary(db, row) : changeThread(db, id, { archivedAt: null }, at);
     }),
     settle: (id, at) => withWriteTx(db, db => {
-      const row = getThread(id);
+      const row = requireWritableThread(id);
       if (readActiveRun(db, id)) throw new RuntimeError("Thread:BusyCannotSettle");
       return row.settledAt !== null ? threadSummary(db, row) : changeThread(db, id, { settledAt: at }, at);
     }),
     unsettle: (id, at) => withWriteTx(db, db => {
-      const row = getThread(id);
+      const row = requireWritableThread(id);
       return row.settledAt === null ? threadSummary(db, row) : changeThread(db, id, { settledAt: null }, at);
     }),
   };

@@ -1,4 +1,5 @@
 import { DELEGATION_ACTIVE_STATUSES, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
+import { toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { deriveThreadTitle, type DelegationResultMeta, type Run } from "@workloom/contracts";
@@ -34,7 +35,7 @@ export class DelegationAdmissionError extends Error {
   }
 }
 
-function toRecord(row: typeof delegations.$inferSelect): DelegationRecord {
+export function toDelegationRecord(row: typeof delegations.$inferSelect): DelegationRecord {
   return {
     id: row.id,
     parentThreadId: row.parentThreadId,
@@ -68,6 +69,23 @@ function toRecord(row: typeof delegations.$inferSelect): DelegationRecord {
 }
 
 type Row = typeof delegations.$inferSelect;
+function toRecord(row: typeof delegations.$inferSelect): DelegationRecord {
+  return toDelegationRecord(row);
+}
+
+export function publishDelegationEvent(tx: WriteTxDb, row: Row, at: string) {
+  const parentRuns = tx.select().from(runs).where(eq(runs.threadId, row.parentThreadId)).all().map(r => ({
+    id: r.id,
+    inputId: r.inputId,
+    threadId: r.threadId,
+    status: r.status,
+    firstContext: r.firstContextJson,
+    createdAt: r.createdAt,
+  })) as unknown as Parameters<typeof toDelegationSummary>[1] extends infer S ? (S extends { runs: infer R } ? R : never) : never;
+  const delegation = toDelegationSummary(toDelegationRecord(row), { runs: parentRuns }, at);
+  appendThreadEvent(tx, row.parentThreadId, { kind: "delegationUpdated", delegation }, at);
+}
+
 const active = inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]);
 const matches = (key: DelegationResultMeta) => and(eq(delegations.id, key.delegationId),
   eq(delegations.boundRunId, key.boundRunId), key.boundAttemptId === null
@@ -117,6 +135,7 @@ export function setDelegationBlocked(tx: WriteTxDb, runId: string, awaiting: boo
   if (!row) return;
   if (!awaiting) withdraw(tx, row, at);
   audit(tx, binding(row), row.status, at, {});
+  publishDelegationEvent(tx, row, at);
 }
 
 interface Settlement {
@@ -142,15 +161,20 @@ export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, re
   tx.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(and(
     eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.sourceKind, "continuation"), eq(threadInputs.status, "queued"))).run();
   notify(tx, row, at);
+  const notified = tx.select().from(delegations).where(eq(delegations.id, row.id)).get() ?? row;
+  publishDelegationEvent(tx, notified, at);
   return true;
 }
 
 export function markDelegationConsumed(tx: WriteTxDb, key: DelegationResultMeta, runId: string, at: string) {
   const consumer = tx.select().from(runs).where(and(eq(runs.id, runId), eq(runs.status, "succeeded"))).get();
   if (!consumer) return false;
-  return !!tx.update(delegations).set({ consumedAt: at, consumedByRunId: runId })
+  const updated = tx.update(delegations).set({ consumedAt: at, consumedByRunId: runId })
     .where(and(matches(key), eq(delegations.parentThreadId, consumer.threadId),
-      eq(delegations.notifiedInputId, consumer.inputId), isNull(delegations.consumedAt))).run().changes;
+      eq(delegations.notifiedInputId, consumer.inputId), isNull(delegations.consumedAt))).returning().get();
+  if (!updated) return false;
+  publishDelegationEvent(tx, updated, at);
+  return true;
 }
 
 export function createDelegationStore(db: SqliteDb) {
@@ -193,6 +217,7 @@ export function createDelegationStore(db: SqliteDb) {
       withdraw(tx, row, at);
       tx.update(threadInputs).set({ status: "cancelled", updatedAt: at })
         .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.status, "queued"))).run();
+      publishDelegationEvent(tx, row, at);
       return toRecord(row);
     }),
 
@@ -234,7 +259,11 @@ export function createDelegationStore(db: SqliteDb) {
       const row = tx.select().from(delegations).where(matches(key)).get();
       if (!row?.settledAt) return null;
       if (!row.readAt) {
-        tx.update(delegations).set({ readAt: at }).where(matches(key)).run();
+        const updated = tx.update(delegations).set({ readAt: at }).where(matches(key)).returning().get();
+        if (updated) {
+          publishDelegationEvent(tx, updated, at);
+          return toRecord(updated);
+        }
         row.readAt = at;
       }
       return toRecord(row);
@@ -381,6 +410,7 @@ export function createDelegationStore(db: SqliteDb) {
 
         appendThreadEvent(tx, childThreadId, { kind: "threadUpdated", thread: threadSummary(tx, childThreadRow) }, input.at);
         appendThreadEvent(tx, childThreadId, { kind: "runUpdated", run }, input.at);
+        publishDelegationEvent(tx, inserted, input.at);
 
         return { kind: "admitted", delegation: toRecord(inserted) } as const;
       });

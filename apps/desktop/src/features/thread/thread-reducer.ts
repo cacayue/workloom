@@ -17,6 +17,7 @@ export function reduceChange(snapshot: ThreadSnapshotWithHistory, { threadId, se
     case "bindingUpdated": return { ...next, bindings: upsert(next.bindings, change.binding, b => b.instanceId) };
     case "systemMarkerRecorded": return { ...next, systemMarkers: [...next.systemMarkers ?? [], { seq, marker: change.marker }] };
     case "timelineItemRecorded": return { ...next, timelineByRun: { ...next.timelineByRun, [change.runId]: upsert(next.timelineByRun?.[change.runId] ?? [], change.item, timelineItemKey) } };
+    case "delegationUpdated": return { ...next, delegations: { items: upsert(next.delegations?.items ?? [], change.delegation, d => d.id), notDispatched: next.delegations?.notDispatched ?? [] } };
   }
 }
 export function optimisticMessage(runId: string, text: string) {
