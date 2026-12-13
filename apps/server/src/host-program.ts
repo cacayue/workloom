@@ -5,7 +5,7 @@ import { NodeServices } from "@effect/platform-node";
 import type { ProviderInstanceConfig, ProviderInstanceId } from "@workloom/contracts";
 import { Effect, Layer, Stream } from "effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { prepareProviderSpawner } from "./process/provider-process-registry.ts";
+import { ownHostState, prepareProviderSpawner } from "./process/provider-process-registry.ts";
 import { createThreadEventSource } from "./persistence/runtime/thread-event-source.ts";
 import { createThreadReadStore } from "./persistence/runtime/thread-read-store.ts";
 import { ThreadEventBus } from "./runtime/thread-event-bus.ts";
@@ -30,12 +30,12 @@ function defaultProviderInstances(
     .map(info => [info.driverKind, { driver: info.driverKind, displayName: info.displayName, enabled: true }] as const);
 }
 
-function makeHttpTransport(drivers: ProviderDriverRegistry, port: number) {
+function makeHttpTransport(drivers: ProviderDriverRegistry, port: number, session: string | undefined) {
   return Effect.gen(function* () {
     const db = yield* HostStateDb;
     const bus = yield* Effect.acquireRelease(Effect.sync(() => new ThreadEventBus(createThreadEventSource(db))), bus => Effect.sync(() => bus.close()));
     const cursor = db.$client.prepare("SELECT (SELECT coalesce(max(seq),0) FROM thread_events WHERE thread_id=threads.id) AS seq FROM threads WHERE id=?");
-    return yield* createHttpTransportServer({ drivers, bus, reads: createThreadReadStore(db), port, host: "127.0.0.1", threadCursor(id) {
+    return yield* createHttpTransportServer({ drivers, bus, reads: createThreadReadStore(db), port, session, host: "127.0.0.1", threadCursor(id) {
       const row = cursor.get(id);
       return row && Number(row.seq);
     } });
@@ -46,15 +46,21 @@ export const createHostProgram = (
   paths = runtimePaths(),
   port = Number(process.env.PORT ?? 3775),
   drivers?: ProviderDriver<unknown> | readonly ProviderDriver<unknown>[],
+  session?: string,
 ) =>
   Effect.gen(function* () {
-    const services = yield* Layer.build(Layer.merge(makeSettingsLayer(paths), NodeServices.layer));
+    yield* ownHostState(paths.stateDir);
+    const node = yield* Layer.build(NodeServices.layer);
+    const base = yield* ChildProcessSpawner.ChildProcessSpawner.pipe(Effect.provide(node));
+    const { spawner, blockedWorkspaces } = yield* Effect.acquireRelease(
+      Effect.promise(() => prepareProviderSpawner(paths.stateDir, base)),
+      registration => Effect.sync(registration.release),
+    );
+    const settingsLayer = yield* Layer.build(makeSettingsLayer(paths));
     return yield* Effect.gen(function* () {
       const service = yield* SettingsService;
       const settings = service.snapshot();
       const providerHost = createProviderHost(service.snapshot, service.changes.pipe(Stream.map(state => state.settings)), paths);
-      const base = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const { spawner, blockedWorkspaces } = yield* Effect.promise(() => prepareProviderSpawner(providerHost.paths.stateDir, base));
       const providerDrivers = new ProviderDriverRegistry(providerHost);
       const registered: readonly ProviderDriver<unknown>[] = drivers === undefined
         ? [createCodexDriver({ spawner }) as ProviderDriver<unknown>, piDriver(spawner), antigravityDriver(spawner)]
@@ -76,6 +82,6 @@ export const createHostProgram = (
         kind => providerDrivers.get(kind)?.metadata.displayName ?? kind, paths).pipe(Layer.provide(sqliteRuntimeStoresLayer));
 
       const context = yield* Layer.build(runtimeHostLayer.pipe(Layer.provideMerge(providerLayer), Layer.provideMerge(stateDbLayer)));
-      return yield* makeHttpTransport(providerDrivers, port).pipe(Effect.provide(context));
-    }).pipe(Effect.provide(services));
+      return yield* makeHttpTransport(providerDrivers, port, session).pipe(Effect.provide(context));
+    }).pipe(Effect.provide(settingsLayer), Effect.provide(node));
   });

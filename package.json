@@ -23,6 +23,8 @@
     "pm:roadmap": "node scripts/pm/scan.mts | node scripts/pm/view.mts --format roadmap --write ROADMAP.md",
     "typecheck": "pnpm -r run typecheck && pnpm run typecheck:scripts",
     "build": "pnpm -r run build",
+    "desktop:unpacked": "pnpm run build && pnpm --filter desktop run package:electron",
+    "desktop:package": "pnpm run build && pnpm --filter desktop run package:electron --linux",
     "test": "vitest run",
     "tokens:sync": "node scripts/design-tokens.mts --sync",
     "tokens:check": "node scripts/design-tokens.mts --check",

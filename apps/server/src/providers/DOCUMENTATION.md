@@ -30,7 +30,9 @@ recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts
 
 ## Antigravity ACP
 
-在设置中添加 Antigravity，使用 PATH 中的 agy 或指定绝对路径。直接运行 agy acp，各实例共享官方 CLI 登录。仅 agy login --status 确认未登录时显示 Google 入口。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。重新检测从原生会话读取模型，探测失败时上次目录仅供查看。
+在设置中添加 Antigravity，使用 PATH 中的 agy 或指定绝对路径。各实例共享官方 CLI 登录。[每次检测](antigravity/driver.ts)分别确认可执行文件、登录状态和模型能力。仅 `agy login --status` 明确未登录时显示 Google 入口，此时 CLI 已安装但不能发送。登录使用 [一次性流程](antigravity/auth.ts)，由 CLI 接收授权码或回调；Host 仅在流程存活时返回授权链接。
+
+已登录后才启动 `agy acp`。握手、模型或审批模式协商失败时，保留本次已核实的安装和登录状态，上次模型目录仅供查看。只有模型与审批模式均确认可用时实例才为 `ready`。
 
 [会话](antigravity/runtime.ts)使用 checkout 的绝对路径；恢复只走 session/resume。历史读取和恢复均须先核对实例登记的原生 ID、线程和 checkout，未登记的旧会话保留但不自动续接，不开放只读执行。仅在原生 default 模式下使用单次审批。[回合](acp/turn.ts)负责审批、取消和终态，[原生观察](antigravity/outcome.ts)只检查本轮起点以后的步骤。上下文通知不计入 Attempt。
 

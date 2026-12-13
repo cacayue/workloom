@@ -1,4 +1,5 @@
 import { MotionProvider } from "@/components/ui/motion";
+import { DesktopWindow } from "@/components/workbench/desktop-frame";
 import { initializeLocale } from "@/i18n/start";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createQueryClient } from "@/api/query-client.ts";
@@ -15,6 +16,8 @@ await initializeLocale();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MotionProvider><QueryClientProvider client={client}><TooltipProvider><RouterProvider router={router} /></TooltipProvider></QueryClientProvider></MotionProvider>
+    <MotionProvider><QueryClientProvider client={client}><TooltipProvider>
+      <DesktopWindow><RouterProvider router={router} /></DesktopWindow>
+    </TooltipProvider></QueryClientProvider></MotionProvider>
   </StrictMode>,
 )

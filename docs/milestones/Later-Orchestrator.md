@@ -2,7 +2,7 @@
 code: Orchestrator
 title: M1.8 及以后 · 持续通信、交接、写协作、运行隔离与交付证据
 status: draft
-order: 10
+order: 11
 ---
 
 ## 价值闭环

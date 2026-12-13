@@ -8,11 +8,13 @@ import type {
   ProjectGitState,
   RuntimeMode,
   ServerProvider,
+  SettingsSnapshot,
   ThreadEnvMode,
   WorktreeSlotView,
 } from "@workloom/contracts";
 import type { SettingsEnvLock } from "@/components/ui/settings-primitives";
 import type { LocalePreference } from "@/i18n/locale";
+import type { TransferTargets } from "@/features/thread/draft-transfer";
 
 type SettingsStorageDescKey =
   | "storageSettingsDesc"
@@ -142,9 +144,11 @@ interface StorageDirectoryEntry {
   readonly descriptionKey: SettingsStorageDescKey;
   readonly path: string;
   readonly sizeLabel: string | null;
+  readonly status?: SettingsSnapshot["storage"][number]["status"];
 }
 
 export interface SystemSettingsState {
+  readonly transfer?: TransferTargets;
   readonly envLocks?: Record<string,string>;
   readonly hostStatus: "online" | "offline" | "checking";
   readonly hostEndpoint: string;

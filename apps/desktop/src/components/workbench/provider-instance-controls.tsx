@@ -66,11 +66,12 @@ export function LoginGuide({ controls, instance }: { controls: InstanceControls;
   const [copy, setCopy] = useState<"instanceCopy" | "instanceCopied" | "instanceCopyFail">("instanceCopy");
   const { instanceId: id } = instance;
   const feedback = controls.feedback[id];
+  const ready = feedback === "success" && instance.status === "ready";
   const guide = controls.drivers.find(item => item.driverKind === instance.driver)?.authGuidance;
   const command = guide?.cliCommand;
   if (!instance.enabled) return null;
   if (instance.auth?.status === "authenticated" && instance.status !== "error" && feedback !== "failed") {
-    return feedback === "success" ? <output className="px-4 text-xs text-sage">{t("instanceSuccess")}</output> : null;
+    return ready ? <output className="px-4 text-xs text-sage">{t("instanceSuccess")}</output> : null;
   }
   return <div className="space-y-2 px-4 py-2 text-xs">
     <div className="flex flex-wrap items-center gap-2">
@@ -85,7 +86,7 @@ export function LoginGuide({ controls, instance }: { controls: InstanceControls;
       <Button variant="outline" size="sm" disabled={!instance.enabled || feedback === "pending"}
         onClick={() => controls.refresh(id)}>{t(feedback === "pending" ? "instancePending" : "instanceRefresh")}</Button>
       {feedback === "failed" && <span role="alert" className="text-danger">{t("instanceFailed")}</span>}
-      {feedback === "success" && <output className="text-sage">{t("instanceSuccess")}</output>}
+      {ready && <output className="text-sage">{t("instanceSuccess")}</output>}
     </div>
   </div>;
 }

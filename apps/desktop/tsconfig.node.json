@@ -15,8 +15,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
+  "exclude": ["electron/preload.mts"],
   "include": [
     "vite.config.ts",
+    "electron",
     ".storybook/main.ts"
   ]
 }

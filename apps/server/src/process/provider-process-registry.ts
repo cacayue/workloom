@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { Effect } from "effect";
@@ -10,6 +11,29 @@ import { createAgentScope } from "./agent-scope.ts";
 
 type Identity = { pid: number; startTime: string | null };
 type RecordFile = { owner: Identity; children: (Identity & { pgid: number | null; cwd?: string })[] };
+
+export class HostOccupied extends Error {
+  constructor(stateDir: string) {
+    super("无法独占 Host 状态目录，请先退出使用此目录的桌面应用或 Web Host：" + stateDir);
+  }
+}
+
+// Serialize new writers before loading settings or opening the actual Host DB.
+// The existing PID records below still detect older Hosts that lack this lock.
+export function ownHostState(stateDir: string) {
+  return Effect.acquireRelease(Effect.sync(() => {
+    mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    const lock = new DatabaseSync(join(stateDir, "host-owner.sqlite"));
+    try {
+      lock.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE");
+      return lock;
+    } catch (error) {
+      lock.close();
+      if (error instanceof Error && "errcode" in error && error.errcode === 5) throw new HostOccupied(stateDir);
+      throw error;
+    }
+  }), lock => Effect.sync(() => lock.close()));
+}
 
 function identify(pid: number): Identity {
   let startTime: string | null = null;
@@ -48,7 +72,6 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     renameSync(path + ".tmp", path);
   };
   save();
-  const scope = createAgentScope(realpathSync(stateDir));
   const stale = new Map<string, RecordFile>();
   let hasOtherLiveOwner = false;
   const files = readdirSync(dir);
@@ -63,16 +86,16 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
       else stale.set(other, record);
     } catch (error) {
       console.warn(other, error);
-      if (error instanceof SyntaxError) renameSync(other, other + ".corrupt");
-      else hasOtherLiveOwner = true;
+      hasOtherLiveOwner = true;
     }
   }
   if (hasOtherLiveOwner) {
     unlinkSync(path);
-    throw new Error("无法独占 Host 状态目录，未清理进程或恢复运行记录: " + stateDir);
+    throw new HostOccupied(stateDir);
   }
   for (const file of files) if (file.endsWith(".ready") || file.endsWith(".tmp")) rmSync(join(dir, file), { force: true });
   const blockedWorkspaces = new Set<string | undefined>();
+  const scope = createAgentScope(realpathSync(stateDir));
   scope.stop();
   for (const [file, record] of stale) {
     try {
@@ -115,5 +138,7 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     yield* handle.exitCode.pipe(Effect.ignore, Effect.andThen(afterProcessRelease), Effect.forkScoped);
     return handle;
   }));
-  return { spawner, blockedWorkspaces };
+  return { spawner, blockedWorkspaces, release() {
+    if (!own.children.length) rmSync(path, { force: true });
+  } };
 }

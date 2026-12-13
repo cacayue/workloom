@@ -6,9 +6,10 @@ import { openWorkspaceFile } from "../../runtime/workspace-file-guard.ts";
 
 const types: Record<string, string> = { ".html": "text/html", ".htm": "text/html", ".md": "text/markdown", ".markdown": "text/markdown", ".json": "application/json" };
 
-export async function serveWorkspaceFile(req: IncomingMessage, res: ServerResponse, workspaceRoot: (id: string) => Promise<string | undefined>) {
-  const match = req.method === "GET" && /^\/api\/threads\/([^/?]+)\/workspace-file(\/download)?$/.exec(req.url?.split("?")[0] ?? "");
-  if (!match) return false;
+export async function serveWorkspaceFile(req: IncomingMessage, res: ServerResponse, workspaceRoot: (id: string) => Promise<string | undefined>, desktop = false) {
+  const reveal = desktop && req.method === "HEAD" && req.headers["x-workloom-reveal"] === "1";
+  const match = (req.method === "GET" || reveal) && /^\/api\/threads\/([^/?]+)\/workspace-file(\/download)?$/.exec(req.url?.split("?")[0] ?? "");
+  if (!match || reveal && match[2]) return false;
   const send = (status: number, body: WorkspaceFileReadResponse | WorkspaceFileErrorResponse) => {
     res.writeHead(status, { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache" }).end(JSON.stringify(body));
     return true;
@@ -21,6 +22,10 @@ export async function serveWorkspaceFile(req: IncomingMessage, res: ServerRespon
     const path = new URL(req.url!, "http://localhost").searchParams.get("path") ?? "";
     const file = await openWorkspaceFile(root, path);
     try {
+      if (reveal) {
+        res.writeHead(204, { "x-workloom-file": encodeURIComponent(file.canonicalPath), "Cache-Control": "no-store" }).end();
+        return true;
+      }
       if (match[2]) {
         if (file.info.size > 50 * 1024 * 1024) return send(413, { code: "TOO_LARGE", message: "文件超过 50 MiB" });
         const name = basename(file.path);

@@ -154,7 +154,12 @@ export function AddProjectPalette({
   const canCreateProject = Boolean(!pending && projectsRoot.trim() && isValidFolderName(trimmedName));
   const previewPath = projectsRoot && trimmedName ? joinChildPath(projectsRoot, trimmedName, hostSeparator) : "";
 
-  const openBrowse = useCallback((startPath?: string) => {
+  const openBrowse = useCallback(async (startPath?: string) => {
+    if (!startPath && window.workloomDesktop) {
+      const selected = await window.workloomDesktop.chooseDirectory();
+      if (!selected) return;
+      startPath = ensureTrailingSeparator(selected, hostSeparator);
+    }
     setHighlightedId(null);
     setBrowseQuery(startPath ?? ensureTrailingSeparator("~", hostSeparator));
     setView("browse");

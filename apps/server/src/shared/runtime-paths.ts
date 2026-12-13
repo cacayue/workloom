@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
+export const hostResources = new URL(import.meta.filename.endsWith(".ts") ? "../../" : "../", import.meta.url);
+
 export function runtimePaths(env = process.env, cwd = process.cwd()) {
   const baseDir = env.WORKLOOM_HOME ?? join(homedir(), ".workloom");
   const stateDir = resolve(env.WORKLOOM_STATE_DIR ?? join(baseDir, "state"));
