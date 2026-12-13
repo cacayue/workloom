@@ -2,6 +2,7 @@ import {
   THREAD_RUNTIME_MODE,
   isRuntimeModeAbove,
   type FirstExecutionContext,
+  type ModelSelection,
   type ProviderCapabilities,
   type RuntimeMode,
   type RequestedPolicy,
@@ -34,7 +35,7 @@ export interface DelegationReadOnlyPolicyInput {
   readonly requestedMode?: RuntimeMode | undefined;
   readonly requestedInteraction?: RequestedPolicy["interactionMode"];
   readonly capabilities: Pick<ProviderCapabilities, "supportedRuntimeModes" | "canEnforceReadOnly">;
-  readonly selectedOptions?: readonly { readonly id: string; readonly value: string }[] | undefined;
+  readonly selectedOptions?: ModelSelection["options"];
   readonly modeOptionIds?: readonly string[] | undefined;
   readonly cwd: string;
 }

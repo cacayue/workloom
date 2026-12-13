@@ -25,6 +25,7 @@ export interface AttemptLease {
 }
 
 export interface ProviderSessionManagerOptions {
+  readonly hasActiveDelegations?: (threadId: ThreadId) => boolean;
   /** 消费回调不应抛 ProviderSessionError 打断整条会话泵，业务错误在回调内自行处理。 */
   readonly onEvent: (input: {
     readonly threadId: ThreadId;
@@ -150,7 +151,7 @@ function closeSession(
       threadId,
       Effect.gen(function*() {
         const current = state.entries.get(threadId);
-        if (!current || (idleOnly && current.owner)) return;
+        if (!current || (idleOnly && (current.owner || state.options.hasActiveDelegations?.(threadId)))) return;
 
         state.entries.delete(threadId);
         yield* Scope.close(current.scope, Exit.succeed(undefined));

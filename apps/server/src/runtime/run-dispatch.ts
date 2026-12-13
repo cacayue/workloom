@@ -1,3 +1,4 @@
+import { resolveDelegationReadOnlyPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
@@ -56,6 +57,15 @@ function prepareAttempt(
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
+    const delegated = state.options.delegations?.fingerprintTarget(input.runId);
+    const policy = delegated ? yield* Effect.try({
+      try: () => resolveDelegationReadOnlyPolicy({
+        parentRuntimeMode: "read-only", requestedMode: input.policy.runtimeMode,
+        requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
+        capabilities, selectedOptions: input.selection.options,
+      }),
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed", message: String(cause), cause }),
+    }).pipe(Effect.tapError(failPreparation)) : input.policy;
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
@@ -63,7 +73,7 @@ function prepareAttempt(
         runId: input.runId,
         attemptId,
         selection: input.selection,
-        policy: input.policy,
+        policy,
         ...(input.providerThreadId !== undefined
           ? { providerThreadId: input.providerThreadId }
           : {}),
