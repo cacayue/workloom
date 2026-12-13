@@ -322,6 +322,10 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
           method: "POST",
           body: JSON.stringify({ kind: "cancel" }),
         }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/runs/${childTurn.runId}/fork`, {
+          method: "POST",
+          body: JSON.stringify({ targetThreadId: "11111111-1111-4111-8111-111111111111" }),
+        }),
       ];
       for (const res of await Promise.all(writeChecks)) {
         expect(res.status).toBe(409);
