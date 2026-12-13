@@ -8,9 +8,14 @@
 
 以下命令在存放安装包的目录运行。首次安装前确认系统没有其他 Workloom 安装、同名菜单项、`/usr/bin/workloom`、`/opt/Workloom` 或同名 AppArmor 配置；有冲突先确认归属，不覆盖。升级仅针对本次安装，先完整退出应用、备份并保留旧包。
 
-- **deb**：`sudo apt install ./workloom_1.6.1_amd64.deb`。从系统菜单启动，或运行 `/opt/Workloom/workloom`。更新时安装新版本的 deb；用 `dpkg-query -W workloom` 核对版本。卸载本次安装用 `sudo apt remove workloom`，用户目录另行保留。
-- **AppImage**：`chmod +x ./Workloom-1.6.1-x86_64.AppImage` 后双击或运行该文件。文件可移到其他目录；若桌面已有 AppImage 集成工具，重新指定新的文件位置。普通桌面也可以按下节注册菜单。更新时先退出，再将入口切到新版文件；卸载只移除本次创建的菜单项、图标和镜像。
-- **受限 Ubuntu**：若出现 `SUID sandbox helper` 或用户命名空间被拒绝，换用由管理员安装的 deb。它带有专用 AppArmor 配置及包内沙箱助手。不关闭 Chromium 沙箱、不更改系统全局策略。仅缺 FUSE 挂载时可尝试镜像自带的 `--appimage-extract-and-run`；这不能解决命名空间限制。
+- **deb**：`sudo apt install ./workloom_1.6.2_amd64.deb`。从系统菜单启动，或运行 `/opt/Workloom/workloom`。更新时安装新版本的 deb；用 `dpkg-query -W workloom` 核对版本。卸载本次安装用 `sudo apt remove workloom`，用户目录另行保留。
+- **AppImage**：`chmod +x ./Workloom-1.6.2-x86_64.AppImage` 后双击或运行该文件。文件可移到其他目录；若桌面已有 AppImage 集成工具，重新指定新的文件位置。普通桌面也可以按下节注册菜单。更新时先退出，再将入口切到新版文件；卸载只移除本次创建的菜单项、图标和镜像。
+
+### Ubuntu 提示无法启动 Chromium 沙箱
+
+如果启动器提示系统限制了用户命名空间（退出码 78），或终端报 `SUID sandbox helper`，请改用上面的 **deb**。若已手动注册 AppImage 菜单，先移除自己创建的入口，避免仍然启动旧镜像。管理员安装的 deb 带有专用 AppArmor 配置及自己的沙箱助手。没有安装权限时，请联系管理员。
+
+不要关闭沙箱或修改系统安全策略。只有 FUSE 挂载失败时才可尝试镜像自带的 `--appimage-extract-and-run`；解包不能解决命名空间限制。
 
 ### 手动将 AppImage 加入当前用户菜单
 
@@ -18,7 +23,7 @@
 
 ```sh
 set -e
-image="$HOME/Applications/Workloom-1.6.1-x86_64.AppImage"
+image="$HOME/Applications/Workloom-1.6.2-x86_64.AppImage"
 data=${XDG_DATA_HOME:-"$HOME/.local/share"}
 entry="$data/applications/workloom.desktop"
 icon="$data/icons/workloom-appimage.png"
@@ -44,7 +49,7 @@ desktop-file-install --dir="$data/applications" --set-key=Icon --set-value="$ico
 
 在仓库根使用 Node 24 和锁定的 pnpm 运行 `pnpm install --frozen-lockfile`。保留本地 Web 开发入口 `pnpm dev`。
 
-- `pnpm desktop:unpacked`：生成 `.local/desktop/1.6.1/linux-unpacked/workloom`。
-- `pnpm desktop:package`：在 `.local/desktop/1.6.1-rc.1/` 和 `.local/desktop/1.6.1/` 各生成一份 deb 和 AppImage。两版来自同一源码，前一版供验证覆盖升级。deb 的包管理版本分别为 `1.6.1~rc.1` 和 `1.6.1`。
+- `pnpm desktop:unpacked`：生成 `.local/desktop/1.6.2/linux-unpacked/workloom`。
+- `pnpm desktop:package`：在 `.local/desktop/1.6.2-rc.1/` 和 `.local/desktop/1.6.2/` 各生成一份 deb 和 AppImage。两版来自同一源码，前一版供验证覆盖升级。deb 的包管理版本分别为 `1.6.2~rc.1` 和 `1.6.2`。
 
 构建中的 Electron 主进程、preload 和浏览器工作台分别检查类型。运行时由主进程启动私有 Host，工作台固定使用 `workloom://app`。首次构建需取得 Electron、AppImage 和 FPM 工具。制品只写到本地。

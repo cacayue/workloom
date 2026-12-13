@@ -13,7 +13,7 @@ const projectDir = mkdtempSync(join(output, "stage-"));
 const host = join(projectDir, "host");
 const pkg = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
 const distribution = process.argv.includes("--linux");
-const release = "1.6.1";
+const release = "1.6.2";
 const electronDist = dirname(createRequire(import.meta.url)("electron"));
 cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
 cpSync(join(desktop, "dist/electron/preload.cjs"), join(projectDir, "preload.cjs"));
@@ -57,6 +57,7 @@ function secureDistribution(directory: string) {
 
 // Keep both versions for local upgrade verification. Neither target publishes artifacts.
 for (const version of distribution ? [release + "-rc.1", release] : [release]) {
+  const debName = `workloom_${version}_amd64.deb`;
   writeFileSync(join(projectDir, "package.json"), JSON.stringify({
     name: "workloom", version, type: "module", main: "main.js", desktopName: "workloom.desktop",
     description: "Workloom local agent workbench", homepage: "https://github.com/cacayue/workloom",
@@ -75,11 +76,14 @@ for (const version of distribution ? [release + "-rc.1", release] : [release]) {
         rmSync(join(appOutDir, "resources/default_app.asar"), { force: true });
         // The builder's stock AppRun disables Chromium sandboxing when its userns probe fails.
         // The static image tool overlays the app directory on top of the launcher template.
-        if (distribution) cpSync(join(desktop, "electron/AppRun"), join(appOutDir, "AppRun"));
+        if (distribution) {
+          const launcher = readFileSync(join(desktop, "electron/AppRun"), "utf8");
+          writeFileSync(join(appOutDir, "AppRun"), launcher.replaceAll("@DEB_PACKAGE@", debName), { mode: 0o755 });
+        }
         secureDistribution(appOutDir);
       },
       appImage: { artifactName: "Workloom-${version}-x86_64.AppImage" },
-      deb: { artifactName: "workloom_${version}_amd64.deb" },
+      deb: { artifactName: debName },
     },
   });
 }

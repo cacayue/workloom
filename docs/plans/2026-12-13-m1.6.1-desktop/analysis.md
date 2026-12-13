@@ -29,3 +29,9 @@
 - electron-builder 26.16.1 的 `app-builder-lib/out/targets/appimage/AppImageTarget.js` 会给旧工具生成关闭沙箱的启动参数。即便用 1.0.3 静态运行时和空参数，`appImageUtil.js` 生成的 AppRun 仍会在用户命名空间探测失败时关闭沙箱。因此在 `afterPack` 中放入本仓 AppRun，利用该静态工具将应用目录覆盖到模板目录的顺序。工具升级时从最终镜像读回 AppRun 与 desktop 的 Exec，不能只查配置。
 - 本机 Electron 分发文件含 0777 的主程序和沙箱助手，直接封装后仍可被其他用户改写。组装完成后只处理独立复制的目录与常规文件，统一为 0755 或 0644。deb 的 postinst 在安装路径按系统能力配置自身助手和专用 AppArmor 配置；AppImage 需要系统允许创建用户命名空间。
 - deb 采用 `LinuxTargetHelper.getSanitizedVersion` 的预发布版本转换：`1.6.1-rc.1` 为 `1.6.1~rc.1`，低于 `1.6.1`。这是同源代码的两次封装，用于验收系统包升级；旧库迁移需另取停写副本。
+
+## Ubuntu 26.04.1 上的 AppImage 限制
+
+1.6.1 双版本在含空格目录都进入 Chromium 后以 133 退出。该机允许创建用户命名空间，但 AppArmor 的 `apparmor_restrict_unprivileged_userns` 为 1；`unshare --user --map-current-user /bin/true` 被拒绝写入 UID 映射。只检查系统开关会遗漏实际限制。移动镜像或解包都不能让普通用户持有特权助手。
+
+1.6.2 在限制开启且当前用户映射失败时，于 Electron 启动前提示对应的 deb 文件名和菜单入口，保留原来的沙箱要求。桌面提示使用系统的 Zenity、KDialog 或 xmessage；终端始终可读到同一原因。受限机器走 [deb 安装路径](../../../apps/desktop/README.md)，AppImage 窗口、移动与重开仍需在允许用户命名空间的 Linux 验真。
