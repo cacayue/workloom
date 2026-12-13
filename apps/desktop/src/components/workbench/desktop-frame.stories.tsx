@@ -4,11 +4,12 @@ import { userEvent, within } from "storybook/test";
 import { i18n } from "@/i18n/start";
 import { storyTransport } from "@/stories/workbench/story-transport";
 import { StoryWorkspace } from "@/stories/workbench/story-workspace";
-import { DesktopFrame, type WindowState } from "./desktop-frame";
+import type { WindowState, WindowAction } from "@/lib/desktop";
+import { DesktopFrame } from "./desktop-frame";
 
 function Preview({ initial }: { initial: WindowState }) {
   const [state, set] = useState(initial);
-  return <DesktopFrame state={state} act={action => {
+  return <DesktopFrame state={state} act={(action: WindowAction) => {
     if (action === "maximize") set({ ...state, maximized: !state.maximized });
     if (action === "quit" || action === "cancel") set({ ...state, confirming: action === "quit" });
     if (action === "retry") set({ ...state, running: 2 });

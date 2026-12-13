@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "bundle:electron": "esbuild electron/main.mts --bundle --platform=node --format=esm --external:electron --outfile=dist/electron/main.js",
+    "bundle:electron": "esbuild electron/main.mts --bundle --platform=node --format=esm --external:electron --outfile=dist/electron/main.js && esbuild electron/preload.mts --bundle --platform=node --format=cjs --external:electron --outfile=dist/electron/preload.cjs",
     "package:electron": "pnpm run bundle:electron && node electron/package.mts",
     "preview": "vite preview",
     "typecheck": "tsc --build",

@@ -29,7 +29,7 @@ export async function openWorkspaceFile(bound: string, path: string, image = fal
     if (await realpath(file) !== file) throw new ORPCError("FORBIDDEN");
     const current = await stat(file);
     if (current.ino !== info.ino || current.dev !== info.dev) throw new ORPCError("FORBIDDEN");
-    return { handle, info, path: child };
+    return { handle, info, path: child, canonicalPath: file };
   } catch (error) {
     await handle.close();
     throw error;

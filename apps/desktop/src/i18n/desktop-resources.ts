@@ -1,5 +1,6 @@
 export const desktopResources = {
   "zh-Hans": {
+    inspectorReveal: "在文件管理器中定位",
     appMenu: "Workloom 菜单", minimize: "最小化", maximize: "最大化", restoreWindow: "还原窗口",
     trayClose: "隐藏到托盘", windowClose: "关闭到任务栏", quitApp: "退出 Workloom", quitTitle: "退出 Workloom？",
     quitWarning_other: "退出会中断 {{count}} 个正在运行的任务。关闭窗口可以让任务继续在后台运行。",
@@ -8,6 +9,7 @@ export const desktopResources = {
     windowChecking: "正在获取任务状态", windowOffline: "正在重新连接", windowRetry: "重试连接",
   },
   en: {
+    inspectorReveal: "Show in file manager",
     appMenu: "Workloom menu", minimize: "Minimize", maximize: "Maximize", restoreWindow: "Restore window",
     trayClose: "Hide to tray", windowClose: "Close to taskbar", quitApp: "Quit Workloom", quitTitle: "Quit Workloom?",
     quitWarning_one: "Quitting will interrupt {{count}} active task. Close the window to keep it running in the background.",

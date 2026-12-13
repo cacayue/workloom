@@ -1,3 +1,4 @@
+import type { DesktopCommand } from "@/lib/desktop";
 import { ThreadSettings } from "@/features/thread/thread-settings";
 import { WorkbenchSettings } from "./workbench-settings";
 import { useSettings } from "@/features/settings/use-settings";
@@ -116,30 +117,41 @@ function IconRail({ openUsage, running, openDiagnostics, returnToConversation }:
   );
 }
 
-function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface }: {
+function useWorkbenchShortcuts({ openNew, toggleSidebar, toggleSurface, openThread }: {
   openNew: () => void;
   toggleSidebar: () => void;
   toggleSurface: () => void;
+  openThread: (threadId: string) => void;
 }) {
   useEffect(() => {
+    const commands = { settings: () => useUiStore.getState().setSettingsOpen(true), sidebar: toggleSidebar, new: openNew, surface: toggleSurface } satisfies Record<Extract<DesktopCommand, string>, () => void>;
+    function allowed(action: () => void, target: EventTarget | null) {
+      const dialog = target instanceof Element && target.closest('[role="dialog"]');
+      return !dialog || dialog.id === "thread-sidebar" && action === toggleSidebar ||
+        dialog.id === "thread-inspector-panel" && action === toggleSurface;
+    }
+    if (window.workloomDesktop) return window.workloomDesktop.onMenu(command => {
+      if (typeof command === "object") {
+        useUiStore.getState().setSettingsOpen(false);
+        openThread(command.threadId);
+      } else if (allowed(commands[command], document.activeElement)) commands[command]();
+    });
     function onKey(event: KeyboardEvent) {
       if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
-      const dialog = event.target instanceof Element && event.target.closest('[role="dialog"]');
       const actions: Readonly<Record<string, () => void>> = {
-        ",": () => useUiStore.getState().setSettingsOpen(true),
+        ",": commands.settings,
         b: toggleSidebar,
         n: openNew,
         "\\": toggleSurface,
       };
       const action = actions[event.code === "Backslash" ? "\\" : event.key.toLowerCase()];
-      if (!action || dialog && !(dialog.id === "thread-sidebar" && action === toggleSidebar ||
-        dialog.id === "thread-inspector-panel" && action === toggleSurface)) return;
+      if (!action || !allowed(action, event.target)) return;
       event.preventDefault();
       if (!event.repeat) action();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openNew, toggleSidebar, toggleSurface]);
+  }, [openNew, toggleSidebar, toggleSurface, openThread]);
 }
 
 export function WorkbenchShell() {
@@ -248,7 +260,7 @@ export function WorkbenchShell() {
     openNewDraft();
     focusActiveComposer();
   }, [focusActiveComposer, openNewDraft]);
-  useWorkbenchShortcuts({ openNew: openGeneral, toggleSidebar, toggleSurface });
+  useWorkbenchShortcuts({ openNew: openGeneral, toggleSidebar, toggleSurface, openThread: id => selectFromSidebar(`thread:${id}`) });
 
   useEffect(() => {
     if (activeId !== null || index.loading || index.error) return;

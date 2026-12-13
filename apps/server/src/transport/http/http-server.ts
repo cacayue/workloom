@@ -70,7 +70,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
             }
             guardWrite(req);
             guardLocalFilesystemRead(req);
-            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
+            if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
             const index = req.method === "GET" && req.url?.split("?")[0] === THREAD_INDEX_STREAM_PATH;

@@ -18,6 +18,8 @@ writeFileSync(join(projectDir, "package.json"), JSON.stringify({
   description: "Workloom local agent workbench", author: "cacayue", homepage: "https://github.com/cacayue/workloom",
 }));
 cpSync(join(desktop, "dist/electron/main.js"), join(projectDir, "main.js"));
+cpSync(join(desktop, "dist/electron/preload.cjs"), join(projectDir, "preload.cjs"));
+cpSync(join(desktop, "electron/workloom.png"), join(projectDir, "workloom.png"));
 cpSync(join(desktop, "dist"), join(projectDir, "renderer"), {
   recursive: true, filter: path => path !== join(desktop, "dist/electron"),
 });
@@ -44,7 +46,7 @@ await builder.build({
   config: {
     appId: "io.workloom.desktop", productName: "Workloom", electronVersion: pkg.devDependencies.electron, electronDist,
     npmRebuild: false,
-    directories: { output: join(output, version) }, files: ["main.js", "renderer/**/*"],
-    extraResources: [{ from: host, to: "host" }], linux: { executableName: "workloom", category: "Development" },
+    directories: { output: join(output, version) }, files: ["main.js", "preload.cjs", "workloom.png", "renderer/**/*"],
+    extraResources: [{ from: host, to: "host" }], linux: { icon: "workloom.png", executableName: "workloom", category: "Development" },
   },
 });

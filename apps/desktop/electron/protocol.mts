@@ -28,7 +28,7 @@ async function forward(request: Request, url: URL, host: Connection | undefined)
   };
   const response = await fetch(host.url + url.pathname + url.search, init);
   const outgoing = new Headers(response.headers);
-  for (const name of ["transfer-encoding", "connection", "keep-alive", "set-cookie", "location"]) outgoing.delete(name);
+  for (const name of ["transfer-encoding", "connection", "keep-alive", "set-cookie", "location", "x-workloom-file"]) outgoing.delete(name);
   return new Response(response.body, { status: response.status, headers: outgoing });
 }
 
