@@ -1,3 +1,5 @@
+import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
+import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
@@ -72,8 +74,9 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     let accepting = true;
+    const sessions = new McpSessionRegistry();
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, delegations, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({ store, sessions, delegations, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
       executor => Effect.orDie(executor.closeAll),
     );
     const delegationKernel = createDelegationKernel(delegations, now, async child => {
@@ -130,23 +133,34 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
-    const send = createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    const makeSend = (collaborative: boolean) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
+        const target = !collaborative && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
-        return commands.accept(target ? { ...input, steerRunId: target } : input);
+        const result = commands.accept(target ? { ...input, steerRunId: target } : input);
+        if (collaborative && result.kind === "accepted") sessions.setEnabled(command.threadId, true);
+        return result;
       },
     } });
-    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
+    const makeLaunch = (collaborative: boolean) => createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
       prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
-      acceptLaunch: input => { requireOpen(); return commands.acceptLaunch(input); },
+      acceptLaunch: input => {
+        requireOpen();
+        const result = commands.acceptLaunch(input);
+        if (collaborative && result.kind === "accepted") sessions.setEnabled(input.command.threadId, true);
+        return result;
+      },
     } });
+    const send = makeSend(false);
+    const launch = makeLaunch(false);
+    const collaborativeSend = makeSend(true);
+    const collaborativeLaunch = makeLaunch(true);
     const nextClaim = Effect.gen(function* () {
       const ready = yield* storeOperation(() => store.claimNext(now()));
       if (ready) return { claim: ready, recheck: true };
@@ -248,6 +262,23 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
+      orchestration: {
+        sessions,
+        call: createOrchestrationHandler({
+          sessions, store: delegations, kernel: delegationKernel, providers: { resolveModel, resolveAdapter }, now,
+          async readBody(row) {
+            const snapshot = await threadRead.snapshot(row.childThreadId, true);
+            const attempt = snapshot?.attempts.find(a => a.id === row.boundAttemptId && a.runId === row.boundRunId);
+            if (!attempt || attempt.native.kind !== "terminal") return;
+            const turnId = attempt.native.turnId;
+            const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
+              && h.binding.providerThreadId === attempt.providerThreadId);
+            if (history?.status !== "available") return;
+            return history.value.messages.filter(m => m.role === "assistant" && m.providerTurnId === turnId)
+              .map(m => m.text).join("\n") || undefined;
+          },
+        }),
+      },
       attachments,
       readReference,
       checkComposerTarget: checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess),
@@ -344,15 +375,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       threadRead, subscribeLiveStream: liveHub.subscribe.bind(liveHub),
       usageSummary: readStore.usageSummary,
-      async launchThread(command: Parameters<typeof launch>[0]) {
+      async launchThread(command: Parameters<typeof launch>[0], collaboration?: OrchestrationInput) {
         requireOpen();
-        const result = await guarded(1, () => launch(command));
+        if (collaboration) command = { ...command, prompt: appendOrchestrationInput(command.prompt, collaboration) };
+        const result = await guarded(1, () => (collaboration ? collaborativeLaunch : launch)(command));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
-      async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal) {
+      async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal, collaboration?: OrchestrationInput) {
         requireOpen();
-        const result = await guarded(1, () => send(command, signal));
+        if (collaboration) command = { ...command, prompt: appendOrchestrationInput(command.prompt, collaboration) };
+        const result = await guarded(1, () => (collaboration ? collaborativeSend : send)(command, signal));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },

@@ -1,3 +1,4 @@
+import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
@@ -31,6 +32,7 @@ import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attemp
 
 
 export interface RunExecutorOptions {
+  readonly sessions?: McpSessionRegistry;
   readonly delegations?: DelegationStore;
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;

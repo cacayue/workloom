@@ -1,3 +1,4 @@
+import { reachable } from "../mcp/orchestration-handlers.ts";
 import { resolveDelegationReadOnlyPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
@@ -66,9 +67,16 @@ function prepareAttempt(
       }),
       catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed", message: String(cause), cause }),
     }).pipe(Effect.tapError(failPreparation)) : input.policy;
+    const sessions = state.options.sessions;
+    const enabled = sessions?.isEnabled(input.threadId) && !delegated && state.options.delegations?.isRoot(input.threadId);
+    if (enabled && (!sessions?.endpointUrl || !reachable(capabilities))) {
+      return yield* Effect.fail(new RunExecutorError({ code: "Runtime:DispatchFailed:mcp_unavailable", message: "mcp_unavailable" }))
+        .pipe(Effect.tapError(failPreparation));
+    }
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
+        ...(enabled && { sessions }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,

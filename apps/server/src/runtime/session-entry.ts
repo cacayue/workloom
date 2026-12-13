@@ -1,3 +1,4 @@
+import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
 import { SESSION_ERROR_CODES, type SessionErrorCode, type ProviderOpenSessionInput, type ProviderAdapter, type ProviderSessionRuntime, ProviderSessionError } from "@workloom/provider-core";
 import type { ThreadId, RunId, AttemptId, ProviderThreadId } from "@workloom/contracts";
 import * as Scope from "effect/Scope";
@@ -9,7 +10,8 @@ import * as Cause from "effect/Cause";
 import * as Stream from "effect/Stream";
 import { isDeepStrictEqual } from "node:util";
 
-export type AcquireInput = ProviderOpenSessionInput & {
+export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & {
+  readonly sessions?: McpSessionRegistry;
   readonly adapter: ProviderAdapter;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -18,6 +20,7 @@ export type AcquireInput = ProviderOpenSessionInput & {
 };
 
 interface LiveEntry {
+  readonly mcpToken: string | undefined;
   readonly adapter: ProviderAdapter;
   readonly runtime: ProviderSessionRuntime;
   readonly scope: Scope.Closeable;
@@ -145,12 +148,18 @@ function openEntry(
     Effect.gen(function*() {
       const scope = yield* Scope.make();
 
+      const credential = input.sessions?.issue(input.threadId, input.selection.instanceId, resumeId);
       const setup = Effect.gen(function*() {
         const runtime = yield* input.adapter.openSession({
+          ...(credential && { orchestrationMcp: credential.mount }),
           selection: input.selection,
           policy: input.policy,
         });
 
+        if (credential) {
+          yield* Effect.addFinalizer(() => Effect.sync(credential.revoke));
+          credential.bind(runtime.providerSessionId);
+        }
         yield* startEventPump(state, input.threadId, runtime);
 
         const threadId = input.threadId;
@@ -162,7 +171,9 @@ function openEntry(
           providerThreadId = resumeId;
         }
 
+        credential?.remember(providerThreadId);
         return {
+          mcpToken: credential?.mount.bearerToken,
           runtime,
           adapter: input.adapter,
           scope,
@@ -174,9 +185,12 @@ function openEntry(
       });
 
       return yield* restore(setup.pipe(Scope.provide(scope))).pipe(
-        Effect.onExit((exit) =>
-          Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void,
-        ),
+        Effect.onExit((exit) => {
+          if (Exit.isSuccess(exit)) return Effect.void;
+          // openSession can fail before the normal scope finalizer is registered.
+          credential?.revoke();
+          return Scope.close(scope, exit);
+        }),
       );
     }),
   );
@@ -251,7 +265,8 @@ export function prepareEntry(
       return yield* fail(SESSION_ERROR_CODES.ThreadMismatch, "请求恢复的原生对话与当前连接不一");
     }
 
-    if (!current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
+    const sameMount = input.sessions ? current.mcpToken && input.sessions.lookup(current.mcpToken) : !current.mcpToken;
+    if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
       if (isDeepStrictEqual(current.selection, selection)) return current;
       const entry = yield* transitionSelection(input, current);
       if (entry) return entry;
