@@ -51,6 +51,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     recordFork: (sourceId, runId, turnNumber, childId, providerThreadId, context, at) => withWriteTx(db, db => {
       const source = getThread(sourceId);
       if (source.archivedAt) throw new RuntimeError("Thread:Archived");
+      if (source.readOnly) throw new RuntimeError("Thread:ReadOnly");
       if (source.projectId !== context.projectId || source.worktreeId !== context.worktreeId) throw new RuntimeError("Runtime:ThreadBindingChanged");
       const row = db.insert(threads).values({ ...normalizeThreadBinding(context), id: childId, title: source.title,
         createdAt: at, updatedAt: at }).returning().get()!;
@@ -107,8 +108,9 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     }),
     resolveBinding: binding => withReadTx(db.$client, () => readWorkspaceBinding(db, binding)),
     readBinding: (id, purpose) => withReadTx(db.$client, () => {
-      const { projectId, worktreeId, archivedAt } = getThread(id);
+      const { projectId, worktreeId, archivedAt, readOnly } = getThread(id);
       if (purpose === "send" && archivedAt !== null) throw new RuntimeError("Thread:Archived");
+      if (purpose === "send" && readOnly) throw new RuntimeError("Thread:ReadOnly");
       return readWorkspaceBinding(db, normalizeThreadBinding({ projectId, worktreeId }));
     }),
     setBinding: (id, binding, at) => withWriteTx(db, db => {

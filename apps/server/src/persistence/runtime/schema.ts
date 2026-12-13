@@ -2,9 +2,31 @@ import {
   DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
-import type { AttemptUsage, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const DELEGATION_ACTIVE_STATUSES = [
+  "queued",
+  "starting",
+  "running",
+  "blocked",
+  "recovering",
+  "awaiting_restart_continuation",
+] as const;
+export const DELEGATION_TERMINAL_STATUSES = [
+  "completed",
+  "failed",
+  "child_exited",
+  "interrupted",
+  "cancelled",
+] as const;
+export const DELEGATION_STATUSES = [...DELEGATION_ACTIVE_STATUSES, ...DELEGATION_TERMINAL_STATUSES] as const;
+export type DelegationStatus = (typeof DELEGATION_STATUSES)[number];
+export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
+export type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
+export const DELEGATION_READONLY_VERIFICATIONS = ["clean", "violation", "unverifiable"] as const;
+export type DelegationReadonlyVerification = (typeof DELEGATION_READONLY_VERIFICATIONS)[number];
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),
@@ -30,6 +52,8 @@ export const threads = sqliteTable("threads", {
   id: text("id").notNull().primaryKey(),
   projectId: text("project_id"),
   worktreeId: text("worktree_id"),
+  parentThreadId: text("parent_thread_id"),
+  readOnly: integer("read_only", { mode: "boolean" }).notNull().default(false),
   title: text("title").notNull(),
   queueState: text("queue_state", { enum: QUEUE_STATES }).notNull().default("active"),
   queuePauseReason: text("queue_pause_reason", { enum: QUEUE_PAUSE_REASONS }),
@@ -39,10 +63,12 @@ export const threads = sqliteTable("threads", {
   updatedAt: text("updated_at").notNull(),
 }, (t) => [
   check("threads_key_present", sql`id IS NOT NULL`),
+  check("thread_read_only", sql`read_only IN (0, 1)`),
   check("queue_flow", sql`queue_state IN ('active','paused') AND (queue_pause_reason IS NULL OR (queue_state = 'paused' AND queue_pause_reason IN ('user_stop','preflight_failed')))`),
   check("thread_scope", sql`project_id IS NOT NULL OR worktree_id IS NULL`),
   index("threads_visible_list").on(sql`updated_at DESC`, sql`id DESC`).where(sql`archived_at IS NULL`),
   index("threads_list").on(t.settledAt, sql`updated_at DESC`, sql`id DESC`),
+  index("threads_parent").on(t.parentThreadId).where(sql`parent_thread_id IS NOT NULL`),
 ]);
 
 export const threadProviderBindings = sqliteTable("thread_provider_bindings", {
@@ -59,6 +85,8 @@ export const threadInputs = sqliteTable("thread_inputs", {
   threadId: text("thread_id").notNull().references(() => threads.id),
   sourceKind: text("source_kind", { enum: INPUT_SOURCE_KINDS }).notNull(),
   continuationJson: text("continuation_json", { mode: "json" }).$type<NonNullable<ThreadInput["continuation"]>>(),
+  delegationId: text("delegation_id"),
+  delegationMetaJson: text("delegation_meta_json", { mode: "json" }).$type<DelegationResultMeta>(),
   deliveryMode: text("delivery_mode", { enum: DELIVERY_MODES }).notNull(),
   status: text("status", { enum: INPUT_STATUSES }).notNull(),
   createdAt: text("created_at").notNull(),
@@ -74,9 +102,10 @@ export const threadInputs = sqliteTable("thread_inputs", {
   lastPreflightErrorJson: text("last_preflight_error_json", { mode: "json" }).$type<ThreadInput["lastPreflightError"]>(),
 }, t => [
   index("thread_input_queue").on(t.threadId, t.status, t.position, t.createdAt, t.id),
+  uniqueIndex("thread_inputs_delegation_once").on(t.delegationId).where(sql`delegation_id IS NOT NULL`),
   check("input_status", sql`status IN ('queued','dispatched','cancelled')`),
   check("input_mode", sql`delivery_mode IN ('auto','steer','queue')`),
-  check("input_source", sql`(source_kind = 'user' AND continuation_json IS NULL) OR (source_kind = 'continuation' AND continuation_json IS NOT NULL)`),
+  check("input_source", sql`(source_kind = 'user' AND continuation_json IS NULL AND delegation_id IS NULL AND delegation_meta_json IS NULL) OR (source_kind = 'continuation' AND continuation_json IS NOT NULL AND delegation_id IS NULL AND delegation_meta_json IS NULL) OR (source_kind = 'delegation_result' AND continuation_json IS NULL AND delegation_id IS NOT NULL AND delegation_meta_json IS NOT NULL AND delivery_mode = 'queue')`),
 ]);
 
 const activeRun = sql`status IN (${sql.join(ACTIVE_RUN_STATUSES.map(status => sql`${status}`), sql`, `)})`.inlineParams();
@@ -167,4 +196,56 @@ export const threadEvents = sqliteTable("thread_events", {
   createdAt: text("created_at").notNull(),
 }, (t) => [
   primaryKey({ columns: [t.threadId, t.seq] }),
+]);
+
+export const delegations = sqliteTable("delegations", {
+  id: text("id").notNull().primaryKey(),
+  parentThreadId: text("parent_thread_id").notNull().references(() => threads.id),
+  parentRunId: text("parent_run_id").notNull().references(() => runs.id),
+  shortHandle: text("short_handle").notNull(),
+  requestKey: text("request_key").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  depth: integer("depth").notNull(),
+  requestedTargetJson: text("requested_target_json").notNull(),
+  actualTargetJson: text("actual_target_json"),
+  childThreadId: text("child_thread_id").notNull().references(() => threads.id),
+  boundRunId: text("bound_run_id").references(() => runs.id),
+  boundAttemptId: text("bound_attempt_id").references(() => attempts.id),
+  status: text("status", { enum: DELEGATION_STATUSES }).notNull(),
+  beforeFingerprint: text("before_fingerprint"),
+  afterFingerprint: text("after_fingerprint"),
+  readonlyVerification: text("readonly_verification", { enum: DELEGATION_READONLY_VERIFICATIONS }),
+  resultRefJson: text("result_ref_json"),
+  errorCode: text("error_code"),
+  errorMessage: text("error_message"),
+  cancelRequestedAt: text("cancel_requested_at"),
+  cleanupState: text("cleanup_state", { enum: DELEGATION_CLEANUP_STATES }).notNull().default("none"),
+  notifiedInputId: text("notified_input_id").references(() => threadInputs.id),
+  readAt: text("read_at"),
+  consumedByRunId: text("consumed_by_run_id").references(() => runs.id),
+  consumedAt: text("consumed_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  settledAt: text("settled_at"),
+}, (t) => [
+  uniqueIndex("delegations_parent_handle").on(t.parentThreadId, t.shortHandle),
+  uniqueIndex("delegations_parent_request").on(t.parentThreadId, t.requestKey),
+  uniqueIndex("delegations_child_thread").on(t.childThreadId),
+  index("delegations_parent_status").on(t.parentThreadId, t.status),
+  check("delegation_depth", sql`depth = 1`),
+  check("delegation_status", sql`status IN ('queued','starting','running','blocked','recovering','awaiting_restart_continuation','completed','failed','child_exited','interrupted','cancelled')`),
+  check("delegation_cleanup_state", sql`cleanup_state IN ('none','pending','done')`),
+  check("delegation_readonly_verification", sql`readonly_verification IS NULL OR readonly_verification IN ('clean','violation','unverifiable')`),
+]);
+
+export const delegationAuditEvents = sqliteTable("delegation_audit_events", {
+  id: text("id").notNull().primaryKey(),
+  delegationId: text("delegation_id").notNull().references(() => delegations.id),
+  eventKind: text("event_kind").notNull(),
+  runId: text("run_id"),
+  attemptId: text("attempt_id"),
+  payloadJson: text("payload_json").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (t) => [
+  index("delegation_audit_by_delegation").on(t.delegationId, t.createdAt, t.id),
 ]);

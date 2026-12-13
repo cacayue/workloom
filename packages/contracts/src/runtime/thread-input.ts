@@ -3,7 +3,7 @@ import { z } from "zod";
 export const DELIVERY_MODES = ["auto", "steer", "queue"] as const;
 export const deliveryModeSchema = z.enum(DELIVERY_MODES);
 export type DeliveryMode = typeof DELIVERY_MODES[number];
-export const INPUT_SOURCE_KINDS = ["user", "continuation"] as const;
+export const INPUT_SOURCE_KINDS = ["user", "continuation", "delegation_result"] as const;
 export type InputSourceKind = typeof INPUT_SOURCE_KINDS[number];
 export const INPUT_STATUSES = ["queued", "dispatched", "cancelled"] as const;
 export const inputStatusSchema = z.enum(INPUT_STATUSES);
@@ -29,3 +29,9 @@ export const hasMessageContent = (body: { prompt: string; attachments?: readonly
   body.prompt.trim().length > 0 || !!body.attachments?.length;
 export const continuationMetaSchema = z.object({ kind: z.enum(["restart_auto", "manual_resume"]), sourceRunId: z.string() });
 export type ContinuationMeta = z.infer<typeof continuationMetaSchema>;
+export const delegationResultMetaSchema = z.object({
+  delegationId: z.string().min(1),
+  boundRunId: z.string().min(1),
+  boundAttemptId: z.string().min(1).nullable(),
+});
+export type DelegationResultMeta = z.infer<typeof delegationResultMetaSchema>;
