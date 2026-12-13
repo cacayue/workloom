@@ -1,3 +1,4 @@
+import { verifyDelegation } from "./delegation-kernel.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
@@ -101,7 +102,7 @@ export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt)
   const awaiting = active.requests.size > 0;
   if (active.awaitingRequest === awaiting) return;
   active.awaitingRequest = awaiting;
-  state.options.store.setAwaitingRequest?.({ runId: active.runId, awaiting });
+  state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting });
 }
 
 export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
@@ -115,7 +116,10 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
       state.options.onPendingRequestsChanged?.(active.threadId);
     }
     active.awaitingRequest = false;
-    yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact }));
+    const ledger = state.options.delegations;
+    const verification = ledger && (yield* Effect.promise(() => verifyDelegation(ledger, active.runId)));
+    yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
+      ...(verification && { verification }) }));
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);

@@ -1,3 +1,4 @@
+import type { DelegationStore } from "./delegations.ts";
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
@@ -117,8 +118,8 @@ import type { RunTimelineEntry } from "@workloom/contracts";
 export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
-  /** Persist whether an active Run is currently awaiting a live runtime request (used only for restart recovery). */
-  setAwaitingRequest?: (input: { readonly runId: RunId; readonly awaiting: boolean }) => void;
+  /** Persist whether an active Run is currently awaiting a live runtime request. */
+  setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
   readonly claimNext: (at: IsoDateTime) => {
     readonly runId: RunId;
@@ -146,6 +147,7 @@ export interface RuntimeExecutionStore {
     readonly attemptId: AttemptId;
     readonly at: IsoDateTime;
     readonly fact: ExecutionFact;
+    readonly verification?: { afterFingerprint: string | null; readonlyVerification: "clean" | "violation" | "unverifiable" };
   }) => void;
   /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
   readonly shutdownActiveRuns: (at: IsoDateTime) => void;
@@ -187,6 +189,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  delegations: DelegationStore;
   commands: SendCommandStore;
   execution: HostExecutionStore;
   threads: ThreadReadStore;

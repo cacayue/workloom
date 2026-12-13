@@ -1,3 +1,5 @@
+import { markDelegationConsumed, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
+import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { skillReceipt } from "./skill-receipt.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
@@ -12,7 +14,7 @@ import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
-import { commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { delegations, commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
@@ -31,6 +33,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       ...(status !== "running" && { awaitingRequest: false }),
       resultJson: status === "succeeded" ? JSON.stringify(result) : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
       errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
+    if (status === "succeeded") {
+      const key = db.select({ key: threadInputs.delegationMetaJson }).from(threadInputs).where(eq(threadInputs.id, row.inputId)).get()?.key;
+      if (key) markDelegationConsumed(db, key, row.id, at);
+    }
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
   const settleActiveRuns = (at: string) => withWriteTx(db, db => {
@@ -125,7 +131,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return { kind, inputId };
     }),
     ...createQueueStore(db),
-    setAwaitingRequest: ({ runId, awaiting }) => withWriteTx(db, db => {
+    setAwaitingRequest: ({ runId, awaiting, at = new Date().toISOString() }) => withWriteTx(db, db => {
+      setDelegationBlocked(db, runId, awaiting, at);
       db.update(runs).set({ awaitingRequest: awaiting })
         .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
@@ -153,12 +160,18 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (!next) return null;
       const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
         .where(and(eq(threadInputs.id, next.inputId), eq(threadInputs.status, "queued"))).run();
+      if (claimed.changes) db.update(delegations).set({ status: "starting", updatedAt: at })
+        .where(and(eq(delegations.boundRunId, next.runId), eq(delegations.status, "queued"))).run();
       return claimed.changes ? next : null;
     }),
     failPreparation: ({ runId, at, error }) => withWriteTx(db, db => {
       const run = getRun(runId);
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
         eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
+      const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
+      if (child && !settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: null },
+        { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }),
+          afterFingerprint: null, readonlyVerification: "unverifiable" }, at)) return;
       updateRun(db, run, "failed", at, error);
       touch(run.threadId, at);
     }),
@@ -168,17 +181,21 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       const at = attempt.dispatchedAt;
       if (!db.select().from(threadInputs).where(and(eq(threadInputs.id, run.inputId), eq(threadInputs.status, "dispatched"))).get() ||
         db.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
+      const child = db.select().from(delegations).where(eq(delegations.childThreadId, threadId)).get();
+      if (child && (child.boundRunId !== run.id || (child.status !== "starting" && child.status !== "recovering"))) return false;
       const binding = { instanceId: attempt.instanceId, providerThreadId: attempt.providerThreadId };
       db.insert(bindings).values({ threadId, ...binding, updatedAt: at }).onConflictDoUpdate({
         target: [bindings.threadId, bindings.instanceId], set: { providerThreadId: binding.providerThreadId, updatedAt: at },
       }).run();
       db.insert(attempts).values(attemptToRow(attempt, { providerSessionId, correlationKey: correlationKey ?? null })).run();
+      if (child) db.update(delegations).set({ boundAttemptId: attempt.id, updatedAt: at,
+        actualTargetJson: JSON.stringify(run.firstContextJson.selection) }).where(eq(delegations.id, child.id)).run();
       appendThreadEvent(db, threadId, { kind: "bindingUpdated", binding }, at);
       appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt }, at);
       touch(threadId, at);
       return true;
     }),
-    recordFact: ({ runId, attemptId, fact, at }) => withWriteTx(db, db => {
+    recordFact: ({ runId, attemptId, fact, at, verification }) => withWriteTx(db, db => {
       const row = db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).get();
       if (!row || row.dispatchKind !== "possiblyDelivered" || row.nativeOutcome !== null) return;
       const run = getRun(runId)!;
@@ -197,6 +214,22 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         status = "failed";
         error = fact.kind === "possiblyDelivered" ? { code: fact.loss.reason, message: fact.loss.reason === "ackLost" ? "未收到 Provider 启动回执，连接已关闭" : "Provider 运行连接已中断" } : fact.error;
       }
+      const child = db.select().from(delegations).where(eq(delegations.childThreadId, run.threadId)).get();
+      if (child && fact.kind !== "identified") {
+        const outcome = fact.kind === "possiblyDelivered" ? "child_exited" : status === "succeeded" ? "completed"
+          : status === "cancelled" ? "interrupted" : "failed";
+        const won = settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: attemptId }, {
+          status: outcome, ...(verification ?? { afterFingerprint: null, readonlyVerification: "unverifiable" }),
+          ...(fact.kind === "terminal" && { turnId: fact.turnId }),
+          ...(error?.code && { errorCode: error.code }), ...(error && { errorMessage: error.message }),
+          ...(status === "cancelled" && { errorCode: "nativeInterrupted" }),
+        }, at);
+        if (!won) return;
+      } else if (child) {
+        if (child.boundAttemptId !== attemptId || child.settledAt) return;
+        db.update(delegations).set({ status: "running", updatedAt: at })
+          .where(and(eq(delegations.id, child.id), inArray(delegations.status, ["starting", "recovering"]))).run();
+      }
       db.update(attempts).set(attemptToRow(attempt, row)).where(eq(attempts.id, row.id)).run();
       appendThreadEvent(db, run.threadId, { kind: "attemptUpdated", attempt }, at);
       if (run.status === "queued" || (run.status === "running" && status !== "running")) updateRun(db, run, status, at, error, fact.kind === "terminal" ? fact.adoptedSkills : undefined);
@@ -214,7 +247,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
       if (thread?.queueState !== "active" || thread.archivedAt !== null || db.select({ id: threadInputs.id }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
-      if (source.awaitingRequest || blocked(threadId, false) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
+      const child = db.select().from(delegations).where(and(eq(delegations.childThreadId, threadId),
+        eq(delegations.boundRunId, runId), inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]))).get();
+      if (thread.readOnly && (!child || thread.settledAt !== null || latest?.firstContextJson.policy.runtimeMode !== "read-only")) return "skipped";
+      if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
       let ancestor = latest;
@@ -224,6 +260,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         if (count >= limit) return "limited";
         ancestor = getRun(source.sourceRunId)!;
       }
+      if (child) db.update(delegations).set({ status: "awaiting_restart_continuation", updatedAt: at }).where(eq(delegations.id, child.id)).run();
       const inputId = continuation(db, latest, "restart_auto", prompt, at);
       db.insert(commandReceipts).values({ ...command, inputId, payloadHash: "restart_auto", createdAt: at }).run();
       touch(threadId, at);

@@ -1,3 +1,4 @@
+import { createDelegationKernel } from "./delegation-kernel.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
@@ -40,7 +41,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
-    const { execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { delegations, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -72,9 +73,24 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     let accepting = true;
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({ store, delegations, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
       executor => Effect.orDie(executor.closeAll),
     );
+    const delegationKernel = createDelegationKernel(delegations, now, async child => {
+      const threadId = child.childThreadId;
+      try {
+        if (child.boundRunId && cancellation.read(threadId, child.boundRunId).status === "running") {
+          await executor.cancelRun(cancellation, threadId, child.boundRunId);
+        }
+      } catch (error) {
+        if (!(error instanceof RuntimeError)) throw error;
+        await Effect.runPromise(Effect.logWarning("子运行未确认中断，关闭所属会话", { threadId, code: error.code }));
+      } finally {
+        // Closing the owning scope releases the Provider process even without a native ACK.
+        await Effect.runPromise(executor.reclaimChild(threadId, child.boundAttemptId));
+      }
+    }, () => Queue.offerUnsafe(wake, undefined));
+    yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       if (live != null || signal?.aborted) return live;
@@ -231,6 +247,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
+      delegationKernel,
       attachments,
       readReference,
       checkComposerTarget: checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess),

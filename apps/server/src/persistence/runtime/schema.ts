@@ -6,27 +6,7 @@ import type { AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, Fi
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const DELEGATION_ACTIVE_STATUSES = [
-  "queued",
-  "starting",
-  "running",
-  "blocked",
-  "recovering",
-  "awaiting_restart_continuation",
-] as const;
-export const DELEGATION_TERMINAL_STATUSES = [
-  "completed",
-  "failed",
-  "child_exited",
-  "interrupted",
-  "cancelled",
-] as const;
-export const DELEGATION_STATUSES = [...DELEGATION_ACTIVE_STATUSES, ...DELEGATION_TERMINAL_STATUSES] as const;
-export type DelegationStatus = (typeof DELEGATION_STATUSES)[number];
-export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
-export type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
-export const DELEGATION_READONLY_VERIFICATIONS = ["clean", "violation", "unverifiable"] as const;
-export type DelegationReadonlyVerification = (typeof DELEGATION_READONLY_VERIFICATIONS)[number];
+import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, DELEGATION_READONLY_VERIFICATIONS } from "../../shared/ports/delegations.ts";
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),

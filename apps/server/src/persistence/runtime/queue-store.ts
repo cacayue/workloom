@@ -1,3 +1,4 @@
+import { settleDelegationCas } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -9,7 +10,7 @@ import type { Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { commandReceipts, attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
+import { delegations, commandReceipts, attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
@@ -59,6 +60,18 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const { code, message } = new RuntimeError("Runtime:ThreadBindingChanged");
         result = { error: { code, message } };
       }
+      const child = thread.readOnly ? db.select().from(delegations).where(eq(delegations.childThreadId, threadId)).get() : undefined;
+      if (thread.readOnly && (!child || head.continuation?.kind !== "restart_auto" ||
+          child.boundRunId !== head.continuation.sourceRunId || child.status !== "awaiting_restart_continuation")) {
+        db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, head.id)).run();
+        return null;
+      }
+      if (child && ("error" in result || result.firstContext.policy.runtimeMode !== "read-only")) {
+        settleDelegationCas(db, { delegationId: child.id, boundRunId: child.boundRunId!, boundAttemptId: child.boundAttemptId },
+          { status: "interrupted", errorCode: "restartPreflightFailed", readonlyVerification: "unverifiable",
+            afterFingerprint: null, errorMessage: "error" in result ? result.error.message : "Read-only policy required" }, at);
+        return null;
+      }
       if ("error" in result) {
         db.update(inputs).set({ lastPreflightErrorJson: result.error, updatedAt: at }).where(eq(inputs.id, head.id)).run();
         db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
@@ -67,6 +80,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
+      if (child) db.update(delegations).set({ status: "recovering", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
+        .where(eq(delegations.id, child.id)).run();
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
@@ -76,6 +91,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       const index = rows.findIndex(r => r.id === id);
       const row = rows[index];
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
+      if (row.continuationJson?.kind === "restart_auto" && db.select().from(delegations)
+        .where(eq(delegations.childThreadId, threadId)).get()) throw new RuntimeError("Runtime:QueueConflict");
+      if (row.sourceKind === "delegation_result" && (action.kind === "promote_to_steer" || action.kind === "edit"))
+        throw new RuntimeError("Runtime:QueueConflict");
       if (action.kind === "edit") {
         if (!(action.prompt ?? row.prompt).trim() && !(action.attachments ?? row.attachmentsJson).length) throw new RuntimeError("Runtime:QueueConflict");
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })

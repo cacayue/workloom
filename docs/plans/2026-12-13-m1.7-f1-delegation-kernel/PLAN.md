@@ -5,9 +5,9 @@ related_issues: [336]
 milestone: M1.7
 track: delegation-kernel
 status: active
-code_status: planning
-verify_status: pending
-prs: []
+code_status: implemented
+verify_status: passed
+prs: [337]
 created_at: 2026-12-13
 updated_at: 2026-12-13
 ---
@@ -91,4 +91,4 @@ updated_at: 2026-12-13
 
 - **基线分支**：`milestone/m1.7`
 - **必检门禁**：内环 `pnpm run check:fast`；切片交付 L2 `pnpm run check && pnpm test`
-- **进度记录**：待建单同步与 `F1-A` 切片启动后更新。
+- **进度记录**：F1-A 已由 [PR #337](https://github.com/cacayue/workloom/pull/337) 合入。F1-B 已完成事务、Host 生命周期和定向测试，L2、迁移与独立验真通过，证据见 [#336 工作项](../../work/m1.7-f1b-delegation-settlement-cancel-recovery.md#验收证据)。
