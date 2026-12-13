@@ -2,17 +2,29 @@
 
 ## Now
 
-## Next
-
 ### [M1.7 · 最小协作微内核与只读委派](docs/milestones/M1.7.md)
 
 在原对话用 `@Agent` 指定一位只读复核者。主 Agent 交代任务和必要材料，Host 在独立上下文中按指定目标派发，用户能在原线程查看实际执行者、进度、结果或失败原因并取消。主 Agent 取回报告、核对候选并答复，无需用户复制结果。
+
+范围边界：不开放递归派生、成员自由通信或子成员写入。结果回传不依赖通用信箱、跨实例接管或完整证据体系。不建设通用工具搜索代理或第二套调度器。按[收益复盘](../decisions/0023-minimal-readonly-delegation.md#重议条件)决定是否推进[后续能力](Later-Orchestrator.md)。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 协作微内核、账本与双层只读结算 | [只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[2. 信箱、文本/文件通用介质、防跨页沉睡与条件更新取消](docs/architecture/09-orchestrator.md#2-信箱文本文件通用介质防跨页沉睡与条件更新取消)、[3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离) | 0/0 | 待拆解 |
+| Host 本地 MCP 骨架与跨驱动只读挂载 | [1. 进程与资源原语：去角色白名单、可配深度与诚实错误码](docs/architecture/09-orchestrator.md#1-进程与资源原语去角色白名单可配深度与诚实错误码)、[能力协商](docs/architecture/02-runtime-and-providers.md#能力协商)、[3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离) | 0/0 | 待拆解 |
+| 跨端控制面契约与统一门面 | [6. 全工作台接入协议、多模型落地路径与验证对齐](docs/architecture/09-orchestrator.md#6-全工作台接入协议多模型落地路径与验证对齐)、[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传) | 0/0 | 待拆解 |
+| `@Agent` 交互入口、内联委派卡与最小协作抽屉 | [Composer 只编辑对话输入](docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入)、[三区 UI 职责分工](docs/architecture/09-orchestrator.md#三区-ui-职责分工)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标) | 0/0 | 待拆解 |
+
+## Next
+
+### [A2 · 只读委派实机复核验收与 M1.8 决策闸门](docs/milestones/A2.md)
+
+在 [M1.7](M1.7.md) 完成最小协作微内核与 `@Agent` 只读委派后，由人在真实研发任务中集中实机验收跨模型只读复核的收益、延迟、失败可观测性与取消可控性；按 [ADR 0023 重议条件](../decisions/0023-minimal-readonly-delegation.md#重议条件) 完成收益复盘与方向拍板，决定是否以及按何顺序推进 [Later-Orchestrator](Later-Orchestrator.md) 中的写协作、交接与持续通信能力。
 
 待当前里程碑验收后头脑风暴校准。
 
 ## Later
 
-- [A2 · 只读委派实机复核验收与 M1.8 决策闸门](docs/milestones/A2.md)：[重议条件](docs/decisions/0023-minimal-readonly-delegation.md#重议条件)、[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)
 - [Orchestrator · M1.8 及以后 · 持续通信、交接、写协作、运行隔离与交付证据](docs/milestones/Later-Orchestrator.md)：[后续能力按收益选择](docs/architecture/09-orchestrator.md#后续能力按收益选择)、[任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)、[3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离)、[候选、检查与证据契约](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
 - [Knowledge · 领域知识库、在线记忆与代码图谱](docs/milestones/Later-Knowledge.md)：[索引、双链与按需检索](docs/architecture/07-knowledge-memory.md#索引双链与按需检索)、[可控离线整理（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream)、[先由 Host 筛选，再交给 Agent](docs/architecture/06-code-intelligence.md#先由-host-筛选再交给-agent)
 - [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）](ui-design/DESIGN.md#51-项目与待办agent-first--左右-master-action-分栏)、[6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）](ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)
