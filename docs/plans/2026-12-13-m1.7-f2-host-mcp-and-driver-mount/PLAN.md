@@ -158,3 +158,4 @@ updated_at: 2026-12-13
   - 并发双协作线程零串台、无全局可变 MCP 缓存、每次调用实时按 `(parent_thread_id, parent_run_id)` 鉴权、子运行不可派生；
   - 协作父会话静态前缀多轮零漂移，重连按指令指纹去重，动态内容只追加；
   - `ProviderCapabilities` 严格区分协议接受、模型可达、强制禁写；未证组合诚实返回 `mcp_unavailable` 或 `scope_not_enforceable`，不改派。
+- **进度记录**：F2-A（`#339`）已由 `codex/gpt-6.3-astra` 实施并经 `antigravity/gemini-4-neon` 独立只读 `$verify` 通过（`44490e5c`）。
