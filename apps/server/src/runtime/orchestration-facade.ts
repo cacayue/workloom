@@ -1,4 +1,6 @@
 import type { workspaceGit } from "./workspace-git.ts";
+import { withChildRequests } from "./child-decisions.ts";
+import type { RunExecutorShape } from "./run-executor.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, realpath, stat } from "node:fs/promises";
@@ -106,6 +108,7 @@ interface ParentCaller {
 
 interface OrchestrationFacadeDeps {
   readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
+  readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
   readonly authorize?: (id: string) => Promise<void>;
   readonly send?: (body: FollowUpBody, caller?: ParentCaller) => Promise<AcceptSendResult>;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
@@ -117,7 +120,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ isolate, authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   function checkout(childThreadId: string, boundRunId: string | null) {
     if (!boundRunId) return;
@@ -143,6 +146,24 @@ export function createOrchestrationFacade({ isolate, authorize, send, segment, s
 
   return {
     checkout,
+    async answer(parent: ParentCaller, input: {
+      handle: string; boundRunId: string; attemptId: string; requestId: string;
+      answers: Readonly<Record<string, string | readonly string[]>>;
+    }) {
+      const row = resolveOwned(parent.parentThreadId, input);
+      if (!row || !decisions) throw new RuntimeError("Thread:NotFound");
+      await authorizeTarget(parent, row.childThreadId, false);
+      const current = resolveOwned(parent.parentThreadId, input);
+      if (!current || current.status !== "blocked" || current.boundRunId !== input.boundRunId ||
+          current.boundAttemptId !== input.attemptId) throw new RuntimeError("Runtime:RequestExpired");
+      const request = decisions.listPendingRequests(current.childThreadId)
+        .find(item => item.id === input.requestId && item.attemptId === input.attemptId);
+      if (!request) throw new RuntimeError("Runtime:RequestExpired");
+      if (request.kind !== "user_input" || request.questions.some(q => q.isSecret)) reject("caller_not_authorized");
+      await decisions.respondToRuntimeRequest(current.childThreadId, request.id,
+        { kind: "user_input", attemptId: input.attemptId, answers: input.answers }, undefined, parent.recheck);
+      return { status: "resolved" };
+    },
     async listTargets() {
       const snapshots = await Effect.runPromise(providers.listSnapshots);
       return Promise.all(snapshots.map(async snapshot => {
@@ -313,7 +334,7 @@ export function createOrchestrationFacade({ isolate, authorize, send, segment, s
         (options?.handle === undefined || row.handle === options.handle) &&
         (options?.delegationId === undefined || row.id === options.delegationId) &&
         (options?.boundRunId === undefined || row.boundRunId === options.boundRunId));
-      return { ...list, items };
+      return decisions ? withChildRequests({ ...list, items }, decisions.listPendingRequests) : { ...list, items };
     },
 
     async readResult(

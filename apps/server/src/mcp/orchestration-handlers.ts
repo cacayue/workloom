@@ -1,3 +1,4 @@
+import { agentRequests } from "../runtime/child-decisions.ts";
 import { Schema } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { RUNTIME_MODES, followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
@@ -25,6 +26,10 @@ const spawnArgs = Schema.Struct({
   runtimeMode: Schema.optionalKey(Schema.Literals(RUNTIME_MODES)),
   interactionMode: Schema.optionalKey(Schema.Literals(["default", "plan"])),
   prompt: text, refs: Schema.optionalKey(Schema.Array(text)), requestKey: Schema.optionalKey(text),
+});
+const answerArgs = Schema.Struct({
+  handle: text, boundRunId: text, attemptId: text, requestId: text,
+  answers: Schema.Array(Schema.Struct({ id: text, values: Schema.Array(text) })),
 });
 const readArgs = Schema.Struct({ handle: text, boundRunId: Schema.optionalKey(text) });
 const killArgs = Schema.Struct({ handle: text, reason: Schema.optionalKey(Schema.String) });
@@ -124,10 +129,16 @@ export function createOrchestrationHandler(deps: Dependencies) {
           childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
           writeScope: row.writeScope, canFollowUp: row.canFollowUp, readOnly: row.readOnly,
           checkout: facade.checkout(row.childThreadId, row.boundRunId),
+          pendingRequests: agentRequests(row),
           resultReady: row.resultReady,
           elapsedMs: row.elapsedMs,
           ...(row.blockedReason !== null && { blockedReason: row.blockedReason }),
         }));
+      }
+      if (name === "agent_answer") {
+        const { answers, ...key } = Schema.decodeUnknownSync(answerArgs)(args);
+        if (new Set(answers.map(item => item.id)).size !== answers.length) reject("invalid_arguments");
+        return await facade.answer(parent, { ...key, answers: Object.fromEntries(answers.map(item => [item.id, item.values])) });
       }
       if (name === "agent_kill") {
         const { handle } = Schema.decodeUnknownSync(killArgs)(args);

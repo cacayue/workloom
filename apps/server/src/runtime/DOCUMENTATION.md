@@ -24,6 +24,12 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 委派默认共享检出。并行开发使用 `agent_spawn` 的 `isolation: "worktree"`，同时明确请求 `writeScope: "workspace-write"`。Host 固定父检出当前 HEAD，忽略普通新工作树的远端起点偏好；子线程、槽位与首次执行上下文同事务登记。通过 `agent_ps` 的 checkout.root、branch、head 定位检出、分支与起始提交；工作区差异和提交均在该检出核对，不自动合并或删除。
 
+### 成员提问与审批
+
+父线程快照在 `delegations.items[].pendingRequests` 返回仍匹配绑定 Attempt 的子待办，父行计数包含自己的待办。父级与成员各自按 throughSeq 追平；收到成员阻塞或待办计数变化后重读快照，不能把旧事件当成仍可执行的请求。
+
+普通提问会排队唤醒父线程；答复或撤回会撤销尚未发出的通知。父 Agent 从 `agent_ps` 读取 handle、boundRunId、attemptId、requestId，用 `agent_answer` 提交 answers（每项为问题 id 与 values 数组）。审批和敏感输入交给用户，从所属子线程走原答复接口。托管子级不接受整会话或永久授权。通知不代表任务结算，查看待办不会核销结果。
+
 ## 不能破坏的约束
 
 取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。

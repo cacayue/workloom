@@ -37,10 +37,15 @@ function projectRequest(state: ExecutorState, active: ActiveAttempt, event: Requ
   const request = event.request;
   projectItem(state, active, "request", request.id, event.at, request.status !== "pending");
   const before = active.requests.size;
-  if (request.status === "pending") active.requests.set(request.id, { ...request, attemptId: active.attemptId, status: "pending" });
-  else active.requests.delete(request.id);
-  if (active.requests.size !== before) state.options.onPendingRequestsChanged?.(active.threadId);
+  if (request.status === "pending") {
+    const pending = { ...request, attemptId: active.attemptId, status: "pending" as const };
+    if (pending.kind === "approval" && state.options.delegations?.managedChild(active.threadId)) {
+      active.requests.set(request.id, { ...pending, allowedDecisions: pending.allowedDecisions.filter(
+        decision => decision !== "acceptAlways" && decision !== "acceptForSession") });
+    } else active.requests.set(request.id, pending);
+  } else active.requests.delete(request.id);
   syncAwaitingRequest(state, active);
+  if (active.requests.size !== before) state.options.onPendingRequestsChanged?.(active.threadId);
   state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
 }
 
