@@ -6,7 +6,7 @@ milestone: M1.7
 track: delegation-ui-surface
 status: active
 code_status: partial
-verify_status: story-human-pending
+verify_status: pending
 prs: []
 created_at: 2026-12-13
 updated_at: 2026-12-14
@@ -34,7 +34,7 @@ updated_at: 2026-12-14
 - **对应本地工作项**：
   - 切片 1（先行，停在人工 UI 签字闸门）：[F4-A · `@Agent` 入口、任务行、成员导航与完整子会话同构 UI 及页面级 Story](../../work/m1.7-f4a-delegation-ui-story-and-signoff.md)
   - 切片 2（依赖 `F4-A` 人工签字）：[F4-B · 签字后真实路由与 Host 接线、双流订阅及 4A 实页验真](../../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)
-- **设计方案（待签字）**：
+- **设计方案（F4-A.6 已签字）**：
   - **1A（成员悬浮卡与并排对话）**：成员问题与审批使用正式对话的 `composerLead` 和 `RuntimeRequestDock`，在输入框上方按来源原地处理，消息流仅保留只读记录。宽屏在右上角展示 280px 成员卡，打开任务后保留原对话，右侧并排展示成员对话。窄屏改用弹出列表与单栏返回。两侧复用消息流与完整编辑器，按会话保存草稿和滚动位置。
   - **2A（按任务展示可用性）**：按实际目标、权限、工作区及驱动能力判断。F4-A 仅用经过契约校验的 props，F4-B 接真实服务。新范围按 M1.7 的 B2、G1–G6 验收；原稿不算签字。
 - **明确不做（Non-Goals）**：
@@ -117,7 +117,7 @@ updated_at: 2026-12-14
 ## 验收与旅程映射
 
 - **变更与验收条款**：[M1.7.md F4](../../milestones/M1.7.md) & [09-orchestrator.md 实施验收场景](../../architecture/09-orchestrator.md#实施验收场景目标)
-- **旅程卡片与缺口**：4A 旅程目录目前暂无 M1.7 委派卡（F3 计划已登记缺口），在 `F4-B` 实页接线时补齐对应 4A 旅程卡并完成首轮实页取证。
+- **旅程卡片与缺口**：[F4-B 旅程与实页记录](../../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md#验收证据)已覆盖真实派发、追问、取消及未派发。原生待办和断线恢复仍待取证。
 - **分层验证位置**：
   - `F4-A`：Storybook 全状态矩阵 + `pnpm tokens:check` + `pnpm run check:fast` + `pnpm storybook:build` + `pnpm ui:inspect` 截图与 a11y 树 + **人工 UI 签字**；
   - `F4-B`：4A 实页端到端取证（真实 Host + 浏览器）+ L2 全量门禁 `pnpm run check && pnpm test`。

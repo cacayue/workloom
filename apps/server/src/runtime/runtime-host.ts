@@ -11,7 +11,7 @@ import type { ProviderDriverKind, ServerSettings } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
-import { LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
+import { DELEGATION_ACTIVE_STATUSES, LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { canSteerPrompt } from "@workloom/contracts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
@@ -127,10 +127,18 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
     }, () => Queue.offerUnsafe(wake, undefined));
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
-    const pendingRequestCount = (id: ThreadId) => executor.listPendingRequests(id).length +
-      delegations.listByParent(id).reduce((count, row) => row.status === "blocked" && row.boundAttemptId
-        ? count + executor.listPendingRequests(row.childThreadId).filter(r => r.attemptId === row.boundAttemptId).length
-        : count, 0);
+    const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
+    const threadCounts = (id: ThreadId) => {
+      let pendingRequestCount = executor.listPendingRequests(id).length;
+      const active = new Set<string>();
+      for (const row of delegations.listByParent(id)) {
+        if (activeStatuses.has(row.status)) active.add(row.childThreadId);
+        if (row.status === "blocked" && row.boundAttemptId) {
+          pendingRequestCount += executor.listPendingRequests(row.childThreadId).filter(r => r.attemptId === row.boundAttemptId).length;
+        }
+      }
+      return { pendingRequestCount, activeDelegationCount: active.size };
+    };
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       if (live != null || signal?.aborted) return live;
@@ -140,7 +148,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         cwd = await accessibleDirectory(slot?.checkoutPath ?? project?.workspaceRoot, signal);
       }
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
-    }, executor.listPendingRequests, pendingRequestCount);
+    }, executor.listPendingRequests, threadCounts);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -482,7 +490,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
       },
-      pendingRequestCount,
+      threadCounts,
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
         pendingListeners.add(listener);
         return () => { pendingListeners.delete(listener); };

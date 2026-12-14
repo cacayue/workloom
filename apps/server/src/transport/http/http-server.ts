@@ -44,7 +44,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
   const mcp = createMcpServer(host.orchestration.sessions, host.orchestration.call);
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
-  const enrich = (thread: ThreadSummary) => ({ ...thread, pendingRequestCount: host.pendingRequestCount(thread.id) });
+  const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
   const registry = yield* ProviderRegistry;
   const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,

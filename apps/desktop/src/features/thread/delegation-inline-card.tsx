@@ -1,3 +1,4 @@
+import { matchTask } from "./delegation-match";
 import type { DelegationNotDispatched, DelegationSummary, DelegationResultView, ThreadToolCall } from "@workloom/contracts";
 import { ChevronDown, ChevronRight, CircleStop, TriangleAlert } from "lucide-react";
 import { useState, useEffect } from "react";
@@ -20,19 +21,6 @@ export type DelegationEvent =
 
 type TaskGroup = { kind: "tasks"; turnId: string; tasks: DelegationSummary[] };
 
-function matchTask(call: ThreadToolCall, runId: string, tasks: readonly DelegationSummary[]) {
-  if (call.status !== "completed" || call.name !== "agent_spawn" || !call.detail?.output) return;
-  let value: unknown;
-  try {
-    value = JSON.parse(call.detail.output);
-  } catch {
-    return;
-  }
-  if (!value || typeof value !== "object" || !("delegationId" in value) || !("childThreadId" in value)) return;
-  return tasks.find(task => task.parentRunId === runId && task.id === value.delegationId &&
-    task.childThreadId === value.childThreadId);
-}
-
 function groupEvents(events: readonly DelegationEvent[], tasks: readonly DelegationSummary[]) {
   const rows: (DelegationEvent | TaskGroup)[] = [];
   for (const event of events) {
@@ -52,7 +40,7 @@ function groupEvents(events: readonly DelegationEvent[], tasks: readonly Delegat
   return rows;
 }
 
-interface TaskControls {
+export interface TaskControls {
   requests: DelegationRequests;
   results: Readonly<Record<string, DelegationResultView>>;
   cancellingIds: ReadonlySet<string>;
@@ -69,7 +57,7 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [ticking]);
-  const elapsed = task.elapsedMs + (ticking ? Math.max(0, now - Date.parse(task.updatedAt)) : 0);
+  const elapsed = ticking ? Math.max(task.elapsedMs, now - Date.parse(task.createdAt)) : task.elapsedMs;
   return <span className="shrink-0 text-xs text-muted tabular-nums">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
@@ -104,7 +92,7 @@ function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }
   );
 }
 
-function TaskRows({ tasks, ...controls }: TaskControls & { tasks: readonly DelegationSummary[] }) {
+export function TaskRows({ tasks, ...controls }: TaskControls & { tasks: readonly DelegationSummary[] }) {
   const { t } = useTranslation("workbench");
   const [expanded, setExpanded] = useState(true);
   return <div className="space-y-1">

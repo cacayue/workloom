@@ -20,10 +20,10 @@ export function createThreadRead(
   store: ThreadReadStore,
   readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) => Promise<HistoryValue | null>,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
-  countPending = (id: ThreadId) => listPendingRequests(id).length,
+  threadCounts = (id: ThreadId) => ({ pendingRequestCount: listPendingRequests(id).length }),
 ) {
   return {
-    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, pendingRequestCount: countPending(row.id) })),
+    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, ...threadCounts(row.id) })),
     changes: store.changes,
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
       const snapshot = store.snapshot(threadId);

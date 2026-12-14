@@ -176,6 +176,15 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
+      listDelegationTargets: threads.listDelegationTargets.handler(() => runtimeResponse(async () =>
+        (await host.orchestration.facade.listTargets(true)).map(target => ({
+          instanceId: target.instanceId, driver: target.driver, displayName: target.displayName,
+          supportedRuntimeModes: [...target.supportedRuntimeModes], workspaceWriteModes: [...target.workspaceWriteModes],
+          canEnforceReadOnly: target.canEnforceReadOnly,
+          available: target.available, mcpReachable: target.mcpReachable === true,
+          ...(target.unavailableReason && { unavailableReason: target.unavailableReason }),
+          models: target.models.map(({ slug }) => ({ slug })),
+        })))),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
         runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),

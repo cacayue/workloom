@@ -27,6 +27,7 @@ const activeRunSummarySchema = z.object({
 const summaryFields = {
   activeRun: activeRunSummarySchema.nullable(),
   pendingRequestCount: sequence.exactOptional(),
+  activeDelegationCount: sequence.exactOptional(),
   sidebarMeta: z.object({
     completedAt: timestamp.nullable(), failure: errorInfoSchema.nullable(),
     model: z.string().nullable(), branch: z.string().nullable(), path: z.string().nullable(),
