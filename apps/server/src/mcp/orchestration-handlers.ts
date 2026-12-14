@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import type { OrchestrationErrorCode } from "@workloom/contracts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
+import { followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
 import {
@@ -85,6 +86,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
           parsed,
         );
       }
+      const parent = { parentThreadId, parentRunId, recheck };
+      if (name === "agent_follow_up") {
+        const parsed = followUpBodySchema.safeParse(args);
+        if (!parsed.success) reject("invalid_arguments");
+        return await facade.sendFollowUp(parent, parsed.data);
+      }
+      if (name === "agent_read_thread") {
+        const parsed = threadSegmentQuerySchema.safeParse(args);
+        if (!parsed.success) reject("invalid_arguments");
+        return await facade.readThreadSegment(parent, parsed.data);
+      }
       if (name === "agent_ps") {
         const { includeTerminal } = Schema.decodeUnknownSync(psArgs)(args);
         const { items } = facade.list(parentThreadId, { includeTerminal: includeTerminal !== false });
@@ -93,7 +105,8 @@ export function createOrchestrationHandler(deps: Dependencies) {
           status: row.status,
           requestedTarget: row.requestedTarget,
           actualTarget: row.actualTarget,
-          readOnly: row.readOnly,
+          childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
+          writeScope: row.writeScope, canFollowUp: row.canFollowUp, readOnly: row.readOnly,
           resultReady: row.resultReady,
           elapsedMs: row.elapsedMs,
           ...(row.blockedReason !== null && { blockedReason: row.blockedReason }),
@@ -112,6 +125,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         recheck,
       );
     } catch (error) {
+      if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
       if (error instanceof OrchestrationFacadeError) reject(error.code);
       throw error;
     }

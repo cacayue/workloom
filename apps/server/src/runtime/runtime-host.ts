@@ -1,5 +1,6 @@
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
+import { captureWorktreeFingerprint } from "./worktree-fingerprint.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
@@ -114,6 +115,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined, command.policy?.interactionMode);
       const policy = resolveExecutionPolicy({
         requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
+        ...(command.policy?.runtimeMode === "read-only" && delegations.managedChild(command.threadId) && { hostCeiling: "read-only" }),
         supportedModes, slotReadonly: checkedBinding.slot?.readonly === true,
       });
       const { binding } = checkedBinding;
@@ -134,7 +136,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
-    const makeSend = (collaborative: boolean) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    type FollowUp = { parentThreadId: string; parentRunId: string; beforeFingerprint: string | null; recheck?: () => void };
+    const makeSend = (collaborative: boolean, followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
@@ -143,7 +146,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const { command } = input;
         const target = !collaborative && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
-        const result = commands.accept(target ? { ...input, steerRunId: target } : input);
+        followUp?.recheck?.();
+        const result = commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
         if (collaborative && result.kind === "accepted") sessions.setEnabled(command.threadId, true);
         return result;
       },
@@ -261,15 +265,64 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       requireOpen();
       return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
     }
+    async function sendManaged(command: SendCommandInput, signal?: AbortSignal,
+      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }) {
+      await authorizeThreadAccess(command.scope, command.threadId);
+      const child = delegations.managedChild(command.threadId);
+      if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
+      if (command.delegationTarget || command.references?.length ||
+          (command.policy?.runtimeMode && command.policy.runtimeMode !== "read-only") ||
+          (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
+            command.selection.model !== child.context.selection.model || command.selection.options?.length)))
+        throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const before = await captureWorktreeFingerprint(child.context.policy.cwd);
+      const submit = makeSend(false, {
+        parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
+        beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,
+        ...(caller && { recheck: caller.recheck }),
+      });
+      const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,
+        deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
+        policy: { runtimeMode: "read-only", interactionMode: child.context.policy.interactionMode } }, signal));
+      if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
+      return result;
+    }
     const orchestrationFacade = createOrchestrationFacade({
       store: delegations,
       kernel: delegationKernel,
+      authorize: authorizeMutation,
+      send: ({ childThreadId, ...body }, caller) =>
+        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller),
+      async segment({ threadId, offset = 0, limit = 10 }) {
+        const page = await threadRead.snapshot(threadId, true, undefined, { offset, limit });
+        if (!page) throw new RuntimeError("Thread:NotFound");
+        const next = offset + page.runs.length;
+        return { threadId, nextOffset: next < (page.totalRuns ?? 0) ? next : null,
+          runs: page.runs.map(run => {
+            const messages = (page.inputs ?? []).filter(i => i.id === run.inputId)
+              .map(i => ({ role: "user" as const, text: i.prompt }));
+            const replies = page.attempts.filter(a => a.runId === run.id).flatMap(a => {
+              if (a.native.kind === "unobserved") return [];
+              const turn = a.native.turnId;
+              const history = page.history?.find(h => h.binding.instanceId === a.instanceId &&
+                h.binding.providerThreadId === a.providerThreadId);
+              return history?.status === "available" ? history.value.messages
+                .filter(m => m.providerTurnId === turn && m.role === "assistant")
+                .map(m => ({ role: m.role, text: m.text })) : [];
+            });
+            return { runId: run.id, status: run.status, messages: [...messages, ...replies],
+              activities: page.timelineByRun?.[run.id] ?? [] };
+          }) };
+      },
       readStore,
       providers: { resolveModel, resolveAdapter },
       now,
       async readBody(row) {
         const snapshot = await threadRead.snapshot(row.childThreadId, true);
-        const attempt = snapshot?.attempts.find(a => a.id === row.boundAttemptId && a.runId === row.boundRunId);
+        const run = snapshot?.runs.find(r => r.id === row.boundRunId);
+        const input = snapshot?.inputs?.find(i => i.id === run?.inputId);
+        const ownerId = input?.deliveryMode === "steer" ? input.targetRunId : row.boundRunId;
+        const attempt = snapshot?.attempts.find(a => a.id === row.boundAttemptId && a.runId === ownerId);
         if (!attempt || attempt.native.kind !== "terminal") return;
         const turnId = attempt.native.turnId;
         const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
@@ -366,7 +419,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async queueAction(threadId: string, inputId: string, action: QueueAction, signal?: AbortSignal) {
         await authorizeMutation(threadId);
-        if (readStore.snapshot(threadId)?.thread.readOnly) throw new RuntimeError("Thread:ReadOnly");
+        const thread = readStore.snapshot(threadId)?.thread;
+        if (thread?.readOnly && !thread.canFollowUp) throw new RuntimeError("Thread:ReadOnly");
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
         if (action.kind === "edit" && action.references?.length) await authorizeReferences({ scope: LOCAL_COMMAND_SCOPE, references: action.references }, authorizeThreadAccess);
@@ -400,6 +454,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         requireOpen();
         const effective = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
         if (effective) command = { ...command, prompt: appendOrchestrationInput(command.prompt, effective) };
+        if (delegations.managedChild(command.threadId)) {
+          if (effective) throw new RuntimeError("Runtime:PolicyNotAllowed");
+          return sendManaged(command, signal);
+        }
         const result = await guarded(1, () => (effective ? collaborativeSend : send)(command, signal));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;

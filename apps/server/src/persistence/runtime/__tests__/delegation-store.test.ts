@@ -58,15 +58,15 @@ function seedParentThreadAndRun(db: SqliteDb, at: string) {
   return { parentThreadId: "thread-parent", parentRunId: launched.receipt.runId };
 }
 
-describe("F1-A delegation-store & v7 schema", () => {
-  it("applies v7 migration cleanly with triggers and delegation_result constraints", async () => {
+describe("F1-A delegation-store & v8 schema", () => {
+  it("applies v8 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(7);
+          expect(version).toBe(8);
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
@@ -191,9 +191,13 @@ describe("F1-A delegation-store & v7 schema", () => {
             expect((error as DelegationAdmissionError).code).toBe("slot_or_depth_limit");
           }
 
-          // Read-only child thread refuses direct user send / resume.
+          // Only an admitted managed child can pass the send gateway; raw sends cannot bypass the ledger.
           const workspaceStore = createWorkspaceStore(db);
-          expect(() => workspaceStore.readBinding(first.delegation.childThreadId, "send")).toThrow("Thread:ReadOnly");
+          expect(workspaceStore.readBinding(first.delegation.childThreadId, "send").binding.projectId).toBeNull();
+          db.insert(threads).values({ id: "observer", parentThreadId, readOnly: true,
+            title: "Native observation", createdAt: at, updatedAt: at }).run();
+          expect(() => workspaceStore.readBinding("observer", "send")).toThrow("Thread:ReadOnly");
+          expect(first.delegation.writeScope).toBe("read-only");
 
           const sendStore = createSendCommandStore(db);
           expect(() =>

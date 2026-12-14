@@ -188,6 +188,8 @@ export const delegations = sqliteTable("delegations", {
   depth: integer("depth").notNull(),
   requestedTargetJson: text("requested_target_json").notNull(),
   actualTargetJson: text("actual_target_json"),
+  followUpInputId: text("follow_up_input_id").references(() => threadInputs.id),
+  writeScope: text("write_scope", { enum: ["read-only", "workspace-write"] }).notNull().default("read-only"),
   childThreadId: text("child_thread_id").notNull().references(() => threads.id),
   boundRunId: text("bound_run_id").references(() => runs.id),
   boundAttemptId: text("bound_attempt_id").references(() => attempts.id),
@@ -210,7 +212,8 @@ export const delegations = sqliteTable("delegations", {
 }, (t) => [
   uniqueIndex("delegations_parent_handle").on(t.parentThreadId, t.shortHandle),
   uniqueIndex("delegations_parent_request").on(t.parentThreadId, t.requestKey),
-  uniqueIndex("delegations_child_thread").on(t.childThreadId),
+  uniqueIndex("delegations_follow_up_input").on(t.followUpInputId),
+  index("delegations_child_thread").on(t.childThreadId),
   index("delegations_parent_status").on(t.parentThreadId, t.status),
   check("delegation_depth", sql`depth = 1`),
   check("delegation_status", sql`status IN ('queued','starting','running','blocked','recovering','awaiting_restart_continuation','completed','failed','child_exited','interrupted','cancelled')`),

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
-import { ACTIVE_RUN_STATUSES, runSchema } from "./run.ts";
+import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
 import { threadSchema } from "./thread.ts";
 
@@ -56,6 +56,24 @@ export type RunTimelineEntry = DeepReadonly<z.infer<typeof runTimelineEntrySchem
 export function timelineItemKey(item: Pick<RunTimelineEntry, "kind" | "refId">): string {
   return `${item.kind}:${item.refId}`;
 }
+
+export const threadSegmentQuerySchema = z.object({
+  threadId: z.string().min(1),
+  offset: sequence.exactOptional(),
+  limit: z.int().min(1).max(50).exactOptional(),
+});
+export const threadSegmentSchema = z.object({
+  threadId: z.string(),
+  nextOffset: sequence.nullable(),
+  runs: z.array(z.object({
+    runId: z.string(),
+    status: z.enum(RUN_STATUSES),
+    messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string() })),
+    activities: z.array(runTimelineEntrySchema),
+  })),
+});
+export type ThreadSegmentQuery = DeepReadonly<z.infer<typeof threadSegmentQuerySchema>>;
+export type ThreadSegment = DeepReadonly<z.infer<typeof threadSegmentSchema>>;
 
 const inputState = z.object({
   id: z.string(), status: inputStatusSchema, position: sequence,

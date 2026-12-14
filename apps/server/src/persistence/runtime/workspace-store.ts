@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { projects, runs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
+import { delegations, projects, runs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
 
@@ -12,6 +12,15 @@ export function normalizeThreadBinding(
   { projectId, worktreeId }: Pick<ThreadBinding, "projectId" | "worktreeId">,
 ): ThreadBinding {
   return projectId === null ? { projectId: null, worktreeId: null } : { projectId, worktreeId };
+}
+
+export function managedChild(db: SqliteDb, threadId: string) {
+  return db.select({ parentThreadId: delegations.parentThreadId, parentRunId: delegations.parentRunId,
+    context: runs.firstContextJson }).from(delegations)
+    .innerJoin(threads, and(eq(threads.id, delegations.childThreadId), eq(threads.parentThreadId, delegations.parentThreadId)))
+    .innerJoin(runs, eq(runs.id, delegations.boundRunId))
+    .where(and(eq(delegations.childThreadId, threadId), eq(runs.threadId, threadId)))
+    .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
 }
 
 export function readWorkspaceBinding(db: SqliteDb, binding: ThreadBinding) {
@@ -115,7 +124,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     readBinding: (id, purpose) => withReadTx(db.$client, () => {
       const { projectId, worktreeId, archivedAt, readOnly } = getThread(id);
       if (purpose === "send" && archivedAt !== null) throw new RuntimeError("Thread:Archived");
-      if (purpose === "send" && readOnly) throw new RuntimeError("Thread:ReadOnly");
+      if (purpose === "send" && readOnly && !managedChild(db, id)) throw new RuntimeError("Thread:ReadOnly");
       return readWorkspaceBinding(db, normalizeThreadBinding({ projectId, worktreeId }));
     }),
     setBinding: (id, binding, at) => withWriteTx(db, db => {

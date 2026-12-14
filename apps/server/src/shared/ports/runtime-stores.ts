@@ -63,6 +63,7 @@ export interface SendCommandStore {
   /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly steerRunId?: string;
+    readonly followUp?: { parentThreadId: string; parentRunId: string; beforeFingerprint: string | null };
     readonly command: SendCommandInput;
     /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
     readonly payloadFingerprint: string;

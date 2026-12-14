@@ -4,6 +4,7 @@ import { access, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { Effect } from "effect";
 import type {
+  AcceptSendResult, FollowUpBody, ThreadSegment, ThreadSegmentQuery,
   CancelDelegationResult,
   DelegationListResponse,
   DelegationResultView,
@@ -90,7 +91,16 @@ export interface CancelDelegationKey {
   readonly handle?: string;
 }
 
+interface ParentCaller {
+  readonly parentThreadId: string;
+  readonly parentRunId: string;
+  readonly recheck: () => void;
+}
+
 interface OrchestrationFacadeDeps {
+  readonly authorize?: (id: string) => Promise<void>;
+  readonly send?: (body: FollowUpBody, caller?: ParentCaller) => Promise<AcceptSendResult>;
+  readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection">;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot">;
@@ -99,7 +109,7 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
   function resolveOwned(parentThreadId: string, key: { delegationId?: string; handle?: string }): DelegationRecord | null {
     if (key.delegationId) {
       const row = store?.getById(key.delegationId) ?? kernel.listByParent(parentThreadId).find(r => r.id === key.delegationId) ?? null;
@@ -109,7 +119,30 @@ export function createOrchestrationFacade({ store, kernel, readStore, providers,
     return null;
   }
 
+  async function authorizeTarget(parent: string | ParentCaller, target: string, allowSelf: boolean) {
+    const id = typeof parent === "string" ? parent : parent.parentThreadId;
+    await authorize?.(id);
+    if (!(allowSelf && id === target) && !kernel.listByParent(id).some(row => row.childThreadId === target))
+      throw new RuntimeError("Thread:NotFound");
+    await authorize?.(target);
+    if (typeof parent !== "string") parent.recheck();
+  }
+
   return {
+    async sendFollowUp(parent: string | ParentCaller, body: FollowUpBody) {
+      await authorizeTarget(parent, body.childThreadId, false);
+      if (!send) reject("caller_not_authorized");
+      return send(body, typeof parent === "string" ? undefined : parent);
+    },
+
+    async readThreadSegment(parent: string | ParentCaller, query: ThreadSegmentQuery) {
+      await authorizeTarget(parent, query.threadId, true);
+      if (!segment) reject("caller_not_authorized");
+      const page = await segment(query);
+      if (typeof parent !== "string") parent.recheck();
+      return page;
+    },
+
     async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
       const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
       const { target, prompt, refs = [], requestKey } = input;
@@ -168,6 +201,7 @@ export function createOrchestrationFacade({ store, kernel, readStore, providers,
           at: now(),
         });
         return {
+          childThreadId: delegation.childThreadId,
           delegationId: delegation.id,
           handle: delegation.shortHandle,
           status: delegation.status,
@@ -202,12 +236,14 @@ export function createOrchestrationFacade({ store, kernel, readStore, providers,
         return {
           delegationId: row.id,
           handle: row.shortHandle,
-          readOnly: true,
+          readOnly: row.writeScope === "read-only", writeScope: row.writeScope, canFollowUp: true,
           status: row.status,
           resultReady: false,
           refs: [],
         };
       }
+      const body = row.resultRefJson ? await readBody(row) : undefined;
+      recheck?.();
       const effective = mode === "mcp_consume"
         ? kernel.readDelegationResult({
           delegationId: row.id,
@@ -215,13 +251,11 @@ export function createOrchestrationFacade({ store, kernel, readStore, providers,
           boundAttemptId: row.boundAttemptId,
         }, now()) ?? reject("not_found")
         : row;
-      const body = effective.resultRefJson ? await readBody(effective) : undefined;
-      recheck?.();
       const error = effective.errorCode ?? (effective.status === "completed" && !body ? "artifact_unreadable" : undefined);
       return {
         delegationId: effective.id,
         handle: effective.shortHandle,
-        readOnly: true,
+        readOnly: effective.writeScope === "read-only", writeScope: effective.writeScope, canFollowUp: true,
         status: effective.status,
         resultReady: true,
         ...(effective.readonlyVerification !== null && { readonlyVerification: effective.readonlyVerification }),
