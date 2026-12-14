@@ -58,7 +58,7 @@ export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, instanceId?: string) => string | undefined;
   readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
-  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal) => Promise<void>;
+  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & { blocks: Effect.Effect<readonly HostInstructionBlock[]> }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
@@ -119,7 +119,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     steerTarget: (threadId, instanceId) => steerTarget(state, threadId, instanceId),
     steer: (runId, prompt, signal, attachments) => steer(state, runId, prompt, signal, attachments),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
-    respondToRuntimeRequest: (threadId, requestId, body, signal) => respondToPendingRequest(state, threadId, requestId, body, signal),
+    respondToRuntimeRequest: (threadId, requestId, body, signal, validateAgent) => respondToPendingRequest(state, threadId, requestId, body, signal, validateAgent),
     readLiveHistory: state.sessionManager.readLiveHistory,
     dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(claim.firstContext.checkout && claim.firstContext.policy.runtimeMode !== "read-only" && { checkpointRoot: claim.firstContext.checkout.root }), ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),

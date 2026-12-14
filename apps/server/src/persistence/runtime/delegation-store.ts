@@ -115,6 +115,7 @@ function batchFields(rows: Row[]) {
     delegationId: rows[0]!.id,
     delegationMetaJson: rows.map(binding),
     prompt: rows.map(row =>
+      row.status === "blocked" ? `${row.shortHandle}: 子成员提问，请用 agent_ps 查看，普通问题可用 agent_answer 回答。` :
       `[${row.writeScope === "read-only" ? "只读复核" : "开发任务"}] ${row.shortHandle}: ${row.status}`).join("\n"),
   };
 }
@@ -134,7 +135,21 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
   const id = input?.id ?? randomUUID();
   if (input) {
     const rows = members(tx, input, row.id);
-    tx.update(threadInputs).set({ ...batchFields([...rows, row]), updatedAt: at }).where(eq(threadInputs.id, id)).run();
+    // A member awaiting an answer can own the same checkout's write slot.
+    const question = row.status === "blocked";
+    tx.update(threadInputs).set({ ...batchFields([...rows, row]), updatedAt: at,
+      ...(question && { policyJson: { ...input.policyJson, runtimeMode: "read-only" as const } }),
+    }).where(eq(threadInputs.id, id)).run();
+    if (question) {
+      const reserved = tx.select().from(runs).where(and(eq(runs.inputId, id), eq(runs.status, "queued"))).get();
+      if (reserved && reserved.firstContextJson.policy.runtimeMode !== "read-only") {
+        const context = reserved.firstContextJson;
+        const narrowed = tx.update(runs).set({ firstContextJson: {
+          ...context, policy: { ...context.policy, runtimeMode: "read-only", maxRuntimeMode: "read-only" },
+        } }).where(eq(runs.id, reserved.id)).returning().get()!;
+        appendThreadEvent(tx, row.parentThreadId, { kind: "runUpdated", run: toRun(narrowed) }, at);
+      }
+    }
   } else {
     const parent = tx.select().from(runs).where(eq(runs.id, row.parentRunId)).get()!.firstContextJson;
     const tail = tx.select({ position: max(threadInputs.position) }).from(threadInputs)
@@ -143,7 +158,7 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
       id, threadId: row.parentThreadId, ...batchFields([row]),
       sourceKind: "delegation_result", deliveryMode: "queue", status: "queued", position: (tail?.position ?? -1) + 1,
       attachmentsJson: [], selectionJson: parent.selection, expectedBindingJson: normalizeThreadBinding(parent),
-      policyJson: { runtimeMode: parent.policy.runtimeMode, interactionMode: parent.policy.interactionMode },
+      policyJson: { runtimeMode: row.status === "blocked" ? "read-only" : parent.policy.runtimeMode, interactionMode: parent.policy.interactionMode },
       createdAt: at, updatedAt: at,
     }).run();
   }
@@ -166,11 +181,12 @@ function withdraw(tx: WriteTxDb, row: Row, at: string) {
   if (reserved) appendThreadEvent(tx, reserved.threadId, { kind: "runUpdated", run: toRun(reserved) }, at);
 }
 
-export function setDelegationBlocked(tx: WriteTxDb, runId: string, awaiting: boolean, at: string) {
+export function setDelegationBlocked(tx: WriteTxDb, runId: string, awaiting: boolean, at: string, answerable = false) {
   const row = tx.update(delegations).set({ status: awaiting ? "blocked" : "running", updatedAt: at })
-    .where(and(eq(delegations.boundRunId, runId), eq(delegations.status, awaiting ? "running" : "blocked"))).returning().get();
+    .where(and(eq(delegations.boundRunId, runId), awaiting ? inArray(delegations.status, ["running", "blocked"]) : eq(delegations.status, "blocked"))).returning().get();
   if (!row) return;
-  if (!awaiting) withdraw(tx, row, at);
+  if (awaiting && answerable) notify(tx, row, at);
+  else withdraw(tx, row, at);
   audit(tx, binding(row), row.status, at, {});
   publishDelegationEvent(tx, row, at);
 }

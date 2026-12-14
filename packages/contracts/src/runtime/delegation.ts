@@ -1,3 +1,4 @@
+import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -67,6 +68,7 @@ export const delegationSummarySchema = z.object({
   requestedTarget: delegationTargetSchema,
   actualTarget: delegationTargetSchema.nullable(),
   status: delegationStatusSchema,
+  pendingRequests: z.array(pendingRequestSchema).exactOptional(),
   blockedReason: z.string().nullable(),
   readonlyVerification: delegationReadonlyVerificationSchema.nullable(),
   resultReady: z.boolean(),

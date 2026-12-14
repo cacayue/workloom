@@ -77,7 +77,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
-  supportedInteractionModes: ["default"],
+  supportedInteractionModes: ["default", "plan"],
   supportedRuntimeModes: [
     "read-only",
     "approval-required",
@@ -181,7 +181,13 @@ const makeSessionRuntime = (options: {
         runId: input.runId,
         attemptId: input.attemptId,
       };
-      const additionalContext = buildAdditionalContext(input.hostInstructions ?? []);
+      const planning = options.openInput.policy.interactionMode === "plan";
+      const blocks = input.hostInstructions ?? [];
+      const additionalContext = buildAdditionalContext(planning ? [...blocks, {
+        kind: "runtime_info",
+        key: "workloom_plan_questions",
+        text: "Workloom can answer blocking request_user_input calls only. For questions use request_user_input, never request_user_input_async. Do not wait for an asynchronous reply.",
+      }] : blocks);
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
@@ -194,6 +200,11 @@ const makeSessionRuntime = (options: {
               cwd: options.openInput.policy.cwd,
               approvalPolicy: options.policy.approvalPolicy,
               sandboxPolicy: options.policy.sandboxPolicy,
+              ...(planning && {
+                collaborationMode: { mode: "plan" as const, settings: {
+                  model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null,
+                } },
+              }),
               ...(typeof tier === "string"
                 ? { serviceTier: tier === "default" ? null : tier }
                 : typeof fast === "boolean"

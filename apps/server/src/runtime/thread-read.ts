@@ -1,3 +1,4 @@
+import { withChildRequests } from "./child-decisions.ts";
 import type { ThreadHistoryEntry, ThreadId, ThreadProviderBinding, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 
@@ -19,16 +20,20 @@ export function createThreadRead(
   store: ThreadReadStore,
   readHistory: (binding: ThreadProviderBinding, threadId: ThreadId, signal?: AbortSignal, cwd?: string) => Promise<HistoryValue | null>,
   listPendingRequests: (id: ThreadId) => ThreadSnapshotWithHistory["pendingRequests"] = () => [],
+  countPending = (id: ThreadId) => listPendingRequests(id).length,
 ) {
   return {
-    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, pendingRequestCount: listPendingRequests(row.id).length })),
+    list: (input: Parameters<typeof store.list>[0]) => store.list(input).map(row => ({ ...row, pendingRequestCount: countPending(row.id) })),
     changes: store.changes,
     async snapshot(threadId: ThreadId, includeHistory = false, signal?: AbortSignal, window?: HistoryWindow): Promise<ThreadSnapshotWithHistory | null> {
       const snapshot = store.snapshot(threadId);
       if (!snapshot) return null;
       const pendingState = () => {
         const pendingRequests = listPendingRequests(threadId);
-        return { pendingRequests, thread: { ...snapshot.thread, pendingRequestCount: pendingRequests.length } };
+        const delegations = snapshot.delegations && withChildRequests(snapshot.delegations, listPendingRequests);
+        const childCount = delegations?.items.reduce((n, row) => n + (row.pendingRequests?.length ?? 0), 0) ?? 0;
+        return { pendingRequests, ...(delegations && { delegations }),
+          thread: { ...snapshot.thread, pendingRequestCount: pendingRequests.length + childCount } };
       };
       if (!includeHistory || signal?.aborted) return { ...snapshot, ...pendingState(), history: null };
       const runById = new Map(snapshot.runs.map(run => [run.id, run]));

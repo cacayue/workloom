@@ -25,6 +25,10 @@ export const orchestrationTools = [
   { name: "agent_read_thread", description: "Read a page of parent or child runs.", inputSchema: object({
     threadId: string, offset: { type: "integer" }, limit: { type: "integer" },
   }, ["threadId"]) },
+  { name: "agent_answer", description: "Answer non-secret child questions from agent_ps. Approvals require a human.", inputSchema: object({
+    handle: string, boundRunId: string, attemptId: string, requestId: string,
+    answers: { type: "array", items: object({ id: string, values: { type: "array", items: string } }, ["id", "values"]) },
+  }, ["handle", "boundRunId", "attemptId", "requestId", "answers"]) },
   { name: "agent_kill", description: "Cancel a child task.", inputSchema: object({ handle: string, reason: string }, ["handle"]) },
 ] as const;
 
