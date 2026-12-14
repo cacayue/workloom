@@ -4,7 +4,7 @@
 
 ## 当前计划
 
-- [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（待评审）](2026-12-14-unix-astra/PLAN.md)
+- [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（M1.8 启动时优先评审）](2026-12-14-unix-astra/PLAN.md)
 - [M1.7 工程脚本完整重构](2026-12-14-m1.7-unix-scripts/PLAN.md)
 
 - [M1.6.1 Linux 主力桌面应用与本地安装交付](2026-12-13-m1.6.1-desktop/PLAN.md)
