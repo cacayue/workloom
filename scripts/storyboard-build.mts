@@ -1,6 +1,5 @@
 import { report } from './lib/report.mts'
-import { read, readJson as json, entries, isFile, glob } from './lib/inputs.mts'
-import { writeFileSync } from 'node:fs'
+import { read, readJson as json, entries, isFile, glob, writeFileAtomic } from './lib/inputs.mts'
 import { resolve, relative, isAbsolute } from 'node:path'
 
 import { scanProject } from './pm/scan.mts'
@@ -127,7 +126,7 @@ export function buildStoryboards(checkOnly:boolean) {
     const html = template.replace(/\/\*(MODEL|STORIES)\*\//g, (_, key) =>
       JSON.stringify(key === 'MODEL' ? model : stories).replaceAll('<', '\\u003c'),
     )
-    writeFileSync('ui-design/logic-studio.html', html)
+    writeFileAtomic('ui-design/logic-studio.html', html)
   }
   report('log', stories.length + ' 个剧本，' + errors.length + ' 项错误')
 }

@@ -2,8 +2,9 @@ import { report } from './lib/report.mts'
 import { evaluateCommitGuard } from './flow-context.mts'
 import { classifySkillRequest, loadSkillInvocations } from './skill-invocation.mts'
 import { linkProblems, frontmatter } from './lib/markdown.mts'
-import { cliOptions, gitAt } from './lib/repo.mts'
-import { copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createSignalAbortController, runProcess } from './lib/process.mts'
+import { cliOptions } from './lib/repo.mts'
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +18,7 @@ const themes = new Set(['workloom', 'tools'])
 const preservedNonSkillDirs = new Map([['delivery-operations','pi-agent-cli']])
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']
 const legacy = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness|Orca Dark|T3 Light/i
-import { entries, exists as existsSync, read } from './lib/inputs.mts'
+import { entries, exists as existsSync, read, writeFileAtomic } from './lib/inputs.mts'
 
 function files(path: string): string[] {
   return entries(path).flatMap((entry) => {
@@ -155,26 +156,41 @@ export function checkSkills(directory = skillRoot, writeCatalog = false) {
     }
   }
   if (errors.length) throw new Error(errors.join('\n'))
-  if (writeCatalog) writeFileSync(catalogPath, expected)
+  if (writeCatalog) writeFileAtomic(catalogPath, expected)
   const mappings = sources.reduce((total, source) => total + source.mappings.length, 0)
   report('log', `${paths.length} SKILL.md = ${paths.length} catalog rows; ${rootSkills.size} verbs; ${themes.size} themes; 0 unexpected top-level single skills; 0 zombie directories; 0 broken links; 0 legacy terms; ${mappings} mappings valid`)
 }
 
-function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { latest: boolean | undefined; dryRun: boolean | undefined }) {
+async function sync(allSources: Source[], sources: Source[], { latest, dryRun, signal }: { latest: boolean | undefined; dryRun: boolean | undefined; signal?: AbortSignal }) {
   const temp = mkdtempSync(join(tmpdir(), 'workloom-skills-'))
   const candidate = join(temp, 'candidate')
-  const git = (directory:string,...args:string[]) => gitAt(directory,...args).trim()
+  const git = async (directory: string, ...args: string[]) => {
+    const res = await runProcess('git', ['-C', directory, ...args], {
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      timeoutMs: 60_000,
+      ...(signal ? { signal } : {}),
+    })
+    if (res.outcome !== 'succeeded') {
+      const err = new Error(res.stderr.trim() || res.error?.message || `git ${args[0] ?? ''} 失败 (${res.exitCode})`) as Error & { exitCode?: number }
+      if (res.outcome === 'cancelled' || res.outcome === 'timed_out') err.exitCode = res.exitCode
+      throw err
+    }
+    return res.stdout.trim()
+  }
   try {
     cpSync(skillRoot, candidate, { recursive: true })
     for (const source of sources) {
-      for (const {to, mode} of source.mappings) if (mode) console.log('Skipped ' + source.id + ': ' + to + ' (' + mode + ')')
+      for (const { to, mode } of source.mappings) if (mode) console.log('Skipped ' + source.id + ': ' + to + ' (' + mode + ')')
       if (source.mappings.every(m => m.mode)) continue
       const checkout = join(temp, source.id)
       mkdirSync(checkout)
-      git(checkout, 'init', '--quiet')
-      git(checkout, 'fetch', '--quiet', '--depth=1', '--', source.repo, latest ? 'HEAD' : source.ref)
-      git(checkout, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
-      source.ref = git(checkout, 'rev-parse', 'HEAD')
+      await git(checkout, 'init', '--quiet')
+      await git(checkout, 'fetch', '--quiet', '--depth=1', '--', source.repo, latest ? 'HEAD' : source.ref)
+      await git(checkout, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
+      source.ref = await git(checkout, 'rev-parse', 'HEAD')
       for (const { from, to, mode } of source.mappings) {
         if (mode) continue
         const origin = join(checkout, from)
@@ -192,17 +208,17 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
         })
         const upstream = read(entry)
         const adapted = upstream.replace(/^name:[ \t]*[^\r\n]+/m, (line) => name ?? line)
-        writeFileSync(entry, adapted)
+        writeFileAtomic(entry, adapted)
         console.log(`${dryRun ? 'Would sync' : 'Prepared'} ${source.id}@${source.ref}: ${from} → ${to}`)
       }
     }
-    writeFileSync(join(candidate, 'sources.json'), JSON.stringify(allSources, null, 2) + '\n')
+    writeFileAtomic(join(candidate, 'sources.json'), JSON.stringify(allSources, null, 2) + '\n')
     checkSkills(candidate, true)
     if (dryRun) return
     for (const source of sources) {
       for (const { to, mode } of source.mappings) if (!mode) cpSync(join(candidate, to), join(skillRoot, to), { recursive: true })
     }
-    for (const name of ['sources.json', 'CATALOG.md']) copyFileSync(join(candidate, name), join(skillRoot, name))
+    for (const name of ['sources.json', 'CATALOG.md']) writeFileAtomic(join(skillRoot, name), read(join(candidate, name)))
     checkSkills(skillRoot, false)
   } finally {
     rmSync(temp, { recursive: true, force: true })
@@ -210,6 +226,7 @@ function sync(allSources: Source[], sources: Source[], { latest, dryRun }: { lat
 }
 
 if (import.meta.main) {
+  const controller = createSignalAbortController()
   const [command, ...args] = process.argv.slice(2).filter((arg) => arg !== '--')
   try {
     if (command === 'check' && args.every((arg) => arg === '--write-catalog')) {
@@ -217,17 +234,28 @@ if (import.meta.main) {
     } else if (command === 'sync') {
       const { values } = parseArgs({
         args,
-        options:cliOptions(['source'],['latest','dry-run']),
+        options: cliOptions(['source'], ['latest', 'dry-run']),
       })
       const allSources = loadSources(skillRoot)
       const selected = allSources.filter((source) => !values.source || values.source === source.id)
       if (!selected.length) throw new Error(`Unknown source: ${values.source}`)
-      sync(allSources, selected, { latest: values.latest, dryRun: values['dry-run'] })
+      await sync(allSources, selected, { latest: values.latest, dryRun: values['dry-run'], signal: controller.signal })
     } else {
-      throw new Error('Usage: sync-skills.mts check [--write-catalog] | sync [--source <id>] [--latest] [--dry-run]')
+      console.error('Usage: sync-skills.mts check [--write-catalog] | sync [--source <id>] [--latest] [--dry-run]')
+      process.exitCode = 2
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
-    process.exitCode = 1
+    const code = (error as { exitCode?: number } | undefined)?.exitCode
+    process.exitCode = controller.receivedSignal()
+      ? controller.exitCode(1)
+      : typeof code === 'number' && code !== 0
+        ? code
+        : 1
+  } finally {
+    if (controller.receivedSignal() && (!process.exitCode || process.exitCode === 0)) {
+      process.exitCode = controller.exitCode(1)
+    }
+    controller.dispose()
   }
 }

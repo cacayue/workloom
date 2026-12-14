@@ -19,6 +19,7 @@ export function resolveReferenceRoots(
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
     }).trim();
     const commonDir = resolve(cwd, commonDirRaw);
     const mainWorkspaceRoot = dirname(commonDir);

@@ -61,7 +61,18 @@ export function serializeJsonl(records: PmRecord[]) {
   return sorted(records).map(r => JSON.stringify(r) + '\n').join('')
 }
 
-if (import.meta.main) runCli(() => {
-  const { values } = parseArgs({ options: { branches: { type: 'boolean', default: false }, root: { type: 'string' } } })
+if (import.meta.main) await runCli(() => {
+  const { values } = parseArgs({
+    options: {
+      branches: { type: 'boolean', default: false },
+      root: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  })
+  if (values.help) {
+    console.error('用法：pnpm pm:scan [--branches] [--root <dir>]')
+    return
+  }
+  if (values.root === '') throw Error('--root 需要非空路径')
   process.stdout.write(serializeJsonl(scanProject(values.root, { branches: values.branches })))
 })

@@ -89,7 +89,7 @@ Track B 的计划与实现均须绑定独立 worktree。先确认工作项、目
 1. 将尚未开工、可独立验收的 Feature 整体移出当前里程碑，保留其架构锚点和验收口径；若已有未开工工作项，同步更新归属，不移动工作项文件。下一期 `draft` 只记愿景，待锁定范围后再细化 Feature；更远主题只保留方向和架构链接，不预拆工作项或计算完成率。
 2. 将实机暴露的打磨项和遗留技术债按域归入现有 Feature；故障用 `bugfix`，底座治理用 `foundation`，不单开杂项里程碑。
 3. 同步受影响的故事板 `milestone`、`capabilityIds` 与路线图引用。只有同一切片修改了里程碑定义或 PM 生成器时，才在切片内运行 `pnpm pm:roadmap` 刷新 `ROADMAP.md`；其余情况由合入后的同步刷新，勿手改快照。
-4. 运行 `pnpm pm:scan | pnpm pm:check`，检查里程碑、Feature、工作项和架构引用；再核对受影响的故事板及路线图差量是否反映新归属。
+4. 运行 `pnpm pm:check --scan`（或经管道 `pnpm pm:scan | pnpm pm:check`），检查里程碑、Feature、工作项和架构引用；再核对受影响的故事板及路线图差量是否反映新归属。
 
 ## 里程碑收口
 

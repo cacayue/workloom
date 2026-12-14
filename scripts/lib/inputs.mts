@@ -1,9 +1,9 @@
 // The cache records what each rule actually observed, including missing link targets,
 // ignored files seen by directory walks, Git pathspec results and glob membership.
-import { hash } from 'node:crypto'
+import { hash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { relative } from 'node:path'
+import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative } from 'node:path'
 
 export const digest = (data: string | Buffer) => hash('sha256',data,'base64url')
 export type Inputs = Record<string, string>
@@ -93,4 +93,76 @@ export function unchanged(inputs:Inputs, current:Inputs, hashes:FileHashes) {
     }
     return true
   } catch { return false }
+}
+
+export function writeFileAtomic(path: string, content: string | Buffer, options: { mode?: number } = {}) {
+  const dir = dirname(path)
+  mkdirSync(dir, { recursive: true })
+  const temp = join(dir, `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`)
+  try {
+    writeFileSync(temp, content, options.mode !== undefined ? { mode: options.mode } : undefined)
+    renameSync(temp, path)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
+}
+
+export function readStdin(
+  signal?: AbortSignal,
+  options: { readonly timeoutMs?: number; readonly source?: string } = {},
+): Promise<string> {
+  if (signal?.aborted) {
+    const reason = signal.reason
+    return Promise.reject(reason instanceof Error ? reason : new Error(String(reason ?? '操作已取消')))
+  }
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const cleanup = () => {
+      if (timer) clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      process.stdin.off('data', onData)
+      process.stdin.off('end', onEnd)
+      process.stdin.off('error', onError)
+    }
+    const finish = (err?: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      if (err) {
+        process.stdin.pause()
+        reject(err instanceof Error ? err : new Error(String(err)))
+      } else {
+        resolve(Buffer.concat(chunks).toString('utf8'))
+      }
+    }
+    const onData = (chunk: string | Buffer) => {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk)
+    }
+    const onEnd = () => finish()
+    const onError = (err: Error) => finish(err)
+    const onAbort = () => {
+      const reason = signal?.reason
+      finish(reason instanceof Error ? reason : new Error(String(reason ?? '操作已取消')))
+    }
+
+    if (options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs)) {
+      timer = setTimeout(() => {
+        finish(Object.assign(
+          new Error(`等待输入超时（来源：${options.source ?? 'stdin'}，${options.timeoutMs}ms）`),
+          { exitCode: 124 },
+        ))
+      }, options.timeoutMs)
+      timer.unref?.()
+    }
+
+    signal?.addEventListener('abort', onAbort, { once: true })
+    process.stdin.on('data', onData)
+    process.stdin.once('end', onEnd)
+    process.stdin.once('error', onError)
+    process.stdin.resume()
+  })
 }

@@ -1,5 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { readStdin, writeFileAtomic } from '../lib/inputs.mts'
+import { fail } from '../lib/repo.mts'
 import { anchorKey, checkProject } from './check.mts'
 import { runCli } from './files.mts'
 import { featureProgress, indexProject } from './project.mts'
@@ -97,9 +99,22 @@ export function renderView(records: PmRecord[], format: string) {
   }
 }
 
-if (import.meta.main) runCli(() => {
-  const { values } = parseArgs({ options: { format: { type: 'string', default: 'status' }, write: { type: 'string' } } })
-  const content = renderView(parseJsonl(readFileSync(0, 'utf8')), values.format)
+if (import.meta.main) await runCli(async (signal) => {
+  const { values } = parseArgs({
+    options: {
+      format: { type: 'string', default: 'status' },
+      write: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  })
+  const usage = '用法：pnpm pm:scan | pnpm pm:view [--format status|roadmap|coverage|json] [--write <file>]'
+  if (values.help) {
+    console.error(usage)
+    return
+  }
+  if (values.write === '') fail('--write 需要非空路径', 2)
+  if (process.stdin.isTTY) fail(usage, 2)
+  const content = renderView(parseJsonl(await readStdin(signal)), values.format)
   if (!values.write) process.stdout.write(content)
-  else if (!existsSync(values.write) || readFileSync(values.write, 'utf8') !== content) writeFileSync(values.write, content)
+  else if (!existsSync(values.write) || readFileSync(values.write, 'utf8') !== content) writeFileAtomic(values.write, content)
 })

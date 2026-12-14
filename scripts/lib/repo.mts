@@ -37,8 +37,6 @@ export function fail(message: string, code = 1): never {
 export const gitAt = (cwd:string, ...args:string[]) =>
   execFileSync('git', ['-C',cwd,...args], {encoding:'utf8',maxBuffer:32*1024*1024})
 export const git = (...args: string[]) => gitAt(process.cwd(),...args).trimEnd()
-export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8' }).trimEnd()
-export const ghJson = (...args: string[]) => JSON.parse(gh(...args))
 export interface WorktreeRecord {
   readonly worktree: string
   readonly head?: string

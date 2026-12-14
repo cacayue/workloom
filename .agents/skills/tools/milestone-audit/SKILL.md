@@ -10,7 +10,7 @@ description: 完成一次或多次里程碑后的只读全维度体检：结合�
 ## 1. 定范围与零 Token 量化定靶
 
 先明确审查范围（单个里程碑、多里程碑区间 `base..HEAD` 或指定子系统），不盲扫全仓。先采集基线与热点：
-- 静态门禁：优先复用同候选已有的 `pnpm run check:fast` / `pnpm run check` 结果；若当前环境禁止写缓存或构建产物，跳过会写缓存/产物的命令并在 `Not checked` 注明，仅跑无写入命令（`pnpm skills:check`、`pnpm check:knip`、`pnpm storyboards:check`、`pnpm pm:scan | pnpm pm:check`）。
+- 静态门禁：优先复用同候选已有的 `pnpm run check:fast` / `pnpm run check` 结果；若当前环境禁止写缓存或构建产物，跳过会写缓存/产物的命令并在 `Not checked` 注明，仅跑无写入命令（`pnpm skills:check`、`pnpm check:knip`、`pnpm storyboards:check`、`pnpm pm:check --scan`）。
 - 指标热点：运行 `pnpm metrics:crap`、`pnpm metrics:dry` 时必须明确扫描范围并核对实际函数数、文件数与覆盖率来源；**空表、缺 LCOV 或未报告扫描范围的结果一律记为 `无有效样本` / `Not checked`，不得当作健康证据**。
 - 变更与历史：`git log --stat <range>` 识别高频 churn 与返工文件；读取对应 `docs/milestones/`、`docs/work/` 验收记录及[工程避坑经验](../../../../docs/lessons/README.md)。
 - 规模体检：对照产品手写代码与脚本/文档/Skill 行数，标注外围治理是否出现体量倒挂。大范围按高风险子域切片，明确记录未读区域。

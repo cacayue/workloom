@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { readStdin } from '../lib/inputs.mts'
 import { createAnchorChecker } from '../lib/markdown.mts'
+import { fail } from '../lib/repo.mts'
 import { localMarkdown, runCli } from './files.mts'
 import { parseJsonl, scanProject } from './scan.mts'
 import { isMilestoneStatus, isWorkStatus } from './jsonl.mts'
@@ -72,12 +74,24 @@ export function checkProject(records: PmRecord[], options: { root?: string; stri
   return issues
 }
 
-if (import.meta.main) runCli(() => {
-  const { values } = parseArgs({ options: { scan: { type: 'boolean' }, root: { type: 'string' }, 'strict-drift': { type: 'boolean', default: false } } })
+if (import.meta.main) await runCli(async (signal) => {
+  const { values } = parseArgs({
+    options: {
+      scan: { type: 'boolean', default: false },
+      root: { type: 'string' },
+      'strict-drift': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  })
+  if (values.help) {
+    console.error('用法：pnpm pm:check [--scan] [--root <dir>] [--strict-drift]（或从 stdin 传入 pm:scan JSONL）')
+    return
+  }
+  if (values.root === '') fail('--root 需要非空路径', 2)
   const scanRoot = values.root ?? process.cwd()
-  const input = !values.scan && (!values.root || !process.stdin.isTTY) ? readFileSync(0, 'utf8') : ''
-  const scanning = Boolean(values.scan || (values.root && !input))
-  const records = scanning ? scanProject(scanRoot) : parseJsonl(input)
+  // --scan ignores stdin explicitly; bare TTY defaults to local scan; non-TTY pipe/file validates stdin strictly.
+  const scanning = Boolean(values.scan || process.stdin.isTTY)
+  const records = scanning ? scanProject(scanRoot) : parseJsonl(await readStdin(signal))
   const checkRoot = values.root ?? (scanning ? scanRoot : undefined)
   for (const issue of checkProject(records, { ...(checkRoot !== undefined && { root: checkRoot }), strictDrift: values['strict-drift'] })) {
     console.error(issue.file + ':' + issue.line + ': ' + (issue.severity === 'warning' ? 'warning: ' : '') + issue.reason)

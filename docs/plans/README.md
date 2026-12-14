@@ -4,6 +4,8 @@
 
 ## 当前计划
 
+- [M1.7 工程脚本完整重构](2026-12-14-m1.7-unix-scripts/PLAN.md)
+
 - [M1.6.1 Linux 主力桌面应用与本地安装交付](2026-12-13-m1.6.1-desktop/PLAN.md)
 - [M1.6 F4 Antigravity（agy / ACP）独立驱动接入](2026-12-12-m1.6-antigravity-acp-driver/PLAN.md)
 - [M1.6 F3 Pi（RPC）独立驱动接入（m1.6-pi-rpc-driver）](2026-12-12-m1.6-pi-rpc-driver/PLAN.md)

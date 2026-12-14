@@ -1,23 +1,49 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { runProcess } from '../lib/process.mts';
 import type { ConflictReason, LocalRepoInspection } from './types.mts';
 
-function runGit(args: string[], cwd: string): { ok: boolean; stdout: string; stderr: string } {
-  try {
-    const stdout = execFileSync('git', args, {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-    }).trim();
-    return { ok: true, stdout, stderr: '' };
-  } catch (error) {
-    const err = error as { stdout?: string | Buffer; stderr?: string | Buffer; message?: string };
-    const stdout = typeof err.stdout === 'string' ? err.stdout.trim() : (err.stdout?.toString('utf8').trim() ?? '');
-    const stderr = typeof err.stderr === 'string' ? err.stderr.trim() : (err.stderr?.toString('utf8').trim() ?? err.message ?? '');
-    return { ok: false, stdout, stderr };
-  }
+export interface ReferenceGitTimeouts {
+  readonly localMs: number;
+  readonly fetchMs: number;
+  readonly cloneMs: number;
+}
+
+const REFERENCE_GIT_TIMEOUTS: ReferenceGitTimeouts = {
+  localMs: 15_000,
+  fetchMs: 60_000,
+  cloneMs: 180_000,
+};
+
+const nonInteractiveGitEnv = () => ({
+  ...process.env,
+  GIT_OPTIONAL_LOCKS: '0',
+  GIT_TERMINAL_PROMPT: '0',
+  GCM_INTERACTIVE: 'never',
+});
+
+async function runGit(
+  args: string[],
+  cwd: string,
+  options: { readonly timeoutMs: number; readonly signal?: AbortSignal | undefined },
+): Promise<{ ok: boolean; cancelled: boolean; timedOut: boolean; stdout: string; stderr: string; exitCode: number }> {
+  const res = await runProcess('git', args, {
+    cwd,
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: nonInteractiveGitEnv(),
+    timeoutMs: options.timeoutMs,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  return {
+    ok: res.outcome === 'succeeded',
+    cancelled: res.outcome === 'cancelled',
+    timedOut: res.outcome === 'timed_out',
+    stdout: res.stdout.trim(),
+    stderr: res.stderr.trim() || res.error?.message || '',
+    exitCode: res.exitCode,
+  };
 }
 
 export function normalizeGitHubRepo(url: string | null): string | null {
@@ -40,7 +66,18 @@ export function toCloneUrl(url: string): string {
   return trimmed;
 }
 
-export function inspectLocalRepo(repoDir: string, expectedRepo?: string): LocalRepoInspection {
+function throwIfCancelled(res: { cancelled: boolean; stderr: string; exitCode: number }) {
+  if (res.cancelled) {
+    throw Object.assign(new Error(res.stderr || '操作已取消'), { exitCode: res.exitCode });
+  }
+}
+
+export async function inspectLocalRepo(
+  repoDir: string,
+  expectedRepo?: string,
+  options: { readonly signal?: AbortSignal | undefined; readonly timeouts?: ReferenceGitTimeouts } = {},
+): Promise<LocalRepoInspection> {
+  const timeouts = options.timeouts ?? REFERENCE_GIT_TIMEOUTS;
   const st = statSync(repoDir, { throwIfNoEntry: false });
   if (!st?.isDirectory()) {
     return {
@@ -74,17 +111,22 @@ export function inspectLocalRepo(repoDir: string, expectedRepo?: string): LocalR
     };
   }
 
-  const remoteRes = runGit(['remote', 'get-url', 'origin'], repoDir);
+  const gitOpts = { timeoutMs: timeouts.localMs, signal: options.signal };
+  const remoteRes = await runGit(['remote', 'get-url', 'origin'], repoDir, gitOpts);
+  throwIfCancelled(remoteRes);
   const remoteUrl = remoteRes.ok ? remoteRes.stdout : null;
   const normalizedRepo = normalizeGitHubRepo(remoteUrl);
 
-  const headRes = runGit(['rev-parse', 'HEAD'], repoDir);
+  const headRes = await runGit(['rev-parse', 'HEAD'], repoDir, gitOpts);
+  throwIfCancelled(headRes);
   const headSha = headRes.ok && /^[0-9a-f]{40}$/.test(headRes.stdout) ? headRes.stdout : null;
 
-  const branchRes = runGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], repoDir);
+  const branchRes = await runGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], repoDir, gitOpts);
+  throwIfCancelled(branchRes);
   const branch = branchRes.ok && branchRes.stdout ? branchRes.stdout : null;
 
-  const statusRes = runGit(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'], repoDir);
+  const statusRes = await runGit(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'], repoDir, gitOpts);
+  throwIfCancelled(statusRes);
   const dirty = statusRes.ok ? statusRes.stdout.length > 0 : null;
 
   let conflict: ConflictReason | null = null;
@@ -120,13 +162,35 @@ export function inspectLocalRepo(repoDir: string, expectedRepo?: string): LocalR
   };
 }
 
-export function cloneRepo(url: string, destDir: string): { ok: boolean; headSha: string | null; error?: string } {
-  mkdirSync(dirname(destDir), { recursive: true });
-  const res = runGit(['clone', '--', toCloneUrl(url), destDir], dirname(destDir));
-  if (!res.ok) {
-    return { ok: false, headSha: null, error: res.stderr || 'git clone 失败' };
+export async function cloneRepo(
+  url: string,
+  destDir: string,
+  options: { readonly signal?: AbortSignal | undefined; readonly timeouts?: ReferenceGitTimeouts } = {},
+): Promise<{ ok: boolean; headSha: string | null; error?: string }> {
+  const timeouts = options.timeouts ?? REFERENCE_GIT_TIMEOUTS;
+  const parent = dirname(destDir);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(resolve(parent, '.clone-'));
+  try {
+    const res = await runGit(['clone', '--', toCloneUrl(url), staging], parent, {
+      timeoutMs: timeouts.cloneMs,
+      signal: options.signal,
+    });
+    throwIfCancelled(res);
+    if (!res.ok) return { ok: false, headSha: null, error: res.stderr || 'git clone 失败' };
+    try {
+      renameSync(staging, destDir);
+    } catch (error) {
+      return { ok: false, headSha: null, error: String(error) };
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
   }
-  const headRes = runGit(['rev-parse', 'HEAD'], destDir);
+  const headRes = await runGit(['rev-parse', 'HEAD'], destDir, {
+    timeoutMs: timeouts.localMs,
+    signal: options.signal,
+  });
+  throwIfCancelled(headRes);
   return {
     ok: true,
     headSha: headRes.ok && /^[0-9a-f]{40}$/.test(headRes.stdout) ? headRes.stdout : null,
@@ -141,11 +205,20 @@ export interface FastForwardResult {
   detail: string;
 }
 
-export function fetchAndFastForward(repoDir: string, branch: string): FastForwardResult {
-  const beforeRes = runGit(['rev-parse', 'HEAD'], repoDir);
+export async function fetchAndFastForward(
+  repoDir: string,
+  branch: string,
+  options: { readonly signal?: AbortSignal | undefined; readonly timeouts?: ReferenceGitTimeouts } = {},
+): Promise<FastForwardResult> {
+  const timeouts = options.timeouts ?? REFERENCE_GIT_TIMEOUTS;
+  const localOpts = { timeoutMs: timeouts.localMs, signal: options.signal };
+
+  const beforeRes = await runGit(['rev-parse', 'HEAD'], repoDir, localOpts);
+  throwIfCancelled(beforeRes);
   const previousSha = beforeRes.ok ? beforeRes.stdout : null;
 
-  const upstreamCheck = runGit(['rev-parse', '--symbolic-full-name', '@{u}'], repoDir);
+  const upstreamCheck = await runGit(['rev-parse', '--symbolic-full-name', '@{u}'], repoDir, localOpts);
+  throwIfCancelled(upstreamCheck);
   const upstream = upstreamCheck.ok ? upstreamCheck.stdout : `refs/remotes/origin/${branch}`;
   if (!upstream.startsWith('refs/remotes/origin/')) {
     return {
@@ -157,7 +230,11 @@ export function fetchAndFastForward(repoDir: string, branch: string): FastForwar
     };
   }
 
-  const fetchRes = runGit(['fetch', '--prune', 'origin'], repoDir);
+  const fetchRes = await runGit(['fetch', '--prune', 'origin'], repoDir, {
+    timeoutMs: timeouts.fetchMs,
+    signal: options.signal,
+  });
+  throwIfCancelled(fetchRes);
   if (!fetchRes.ok) {
     return {
       outcome: 'error',
@@ -167,7 +244,9 @@ export function fetchAndFastForward(repoDir: string, branch: string): FastForwar
     };
   }
 
-  if (!runGit(['rev-parse', '--verify', upstream], repoDir).ok) {
+  const verifyRes = await runGit(['rev-parse', '--verify', upstream], repoDir, localOpts);
+  throwIfCancelled(verifyRes);
+  if (!verifyRes.ok) {
     return {
       outcome: 'conflict',
       conflictReason: 'no-upstream',
@@ -177,7 +256,8 @@ export function fetchAndFastForward(repoDir: string, branch: string): FastForwar
     };
   }
 
-  const countRes = runGit(['rev-list', '--left-right', '--count', `HEAD...${upstream}`], repoDir);
+  const countRes = await runGit(['rev-list', '--left-right', '--count', `HEAD...${upstream}`], repoDir, localOpts);
+  throwIfCancelled(countRes);
   if (!countRes.ok) {
     return {
       outcome: 'error',
@@ -210,7 +290,8 @@ export function fetchAndFastForward(repoDir: string, branch: string): FastForwar
     };
   }
 
-  const mergeRes = runGit(['merge', '--ff-only', upstream], repoDir);
+  const mergeRes = await runGit(['merge', '--ff-only', upstream], repoDir, localOpts);
+  throwIfCancelled(mergeRes);
   if (!mergeRes.ok) {
     return {
       outcome: 'conflict',
@@ -221,7 +302,8 @@ export function fetchAndFastForward(repoDir: string, branch: string): FastForwar
     };
   }
 
-  const afterRes = runGit(['rev-parse', 'HEAD'], repoDir);
+  const afterRes = await runGit(['rev-parse', 'HEAD'], repoDir, localOpts);
+  throwIfCancelled(afterRes);
   const currentSha = afterRes.ok ? afterRes.stdout : previousSha;
   return {
     outcome: 'updated',
