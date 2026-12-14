@@ -9,9 +9,10 @@ const target = object({
 
 export const orchestrationTools = [
   { name: "agent_targets", description: "List delegation targets, options, permissions and availability.", inputSchema: object({}) },
-  { name: "agent_spawn", description: "Start a child task. Defaults to your model and read-only access.", inputSchema: object({
+  { name: "agent_spawn", description: "Spawn child (default shared, read-only). Worktree starts at HEAD.", inputSchema: object({
     target, prompt: string, refs: { type: "array", items: string }, requestKey: string,
     role: string, title: string,
+    isolation: { type: "string", enum: ["shared", "worktree"] },
     writeScope: { type: "string", enum: ["read-only", "workspace-write"] },
     runtimeMode: { type: "string", enum: RUNTIME_MODES },
     interactionMode: { type: "string", enum: ["default", "plan"] },

@@ -1,3 +1,4 @@
+import type { workspaceGit } from "./workspace-git.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, realpath, stat } from "node:fs/promises";
@@ -74,6 +75,7 @@ export interface SpawnDelegationCaller {
 }
 
 export interface SpawnDelegationInput {
+  readonly isolation?: "shared" | "worktree";
   readonly writeScope?: DelegationRecord["writeScope"];
   readonly runtimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
   readonly interactionMode?: FirstExecutionContext["policy"]["interactionMode"];
@@ -103,6 +105,7 @@ interface ParentCaller {
 }
 
 interface OrchestrationFacadeDeps {
+  readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
   readonly authorize?: (id: string) => Promise<void>;
   readonly send?: (body: FollowUpBody, caller?: ParentCaller) => Promise<AcceptSendResult>;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
@@ -114,7 +117,12 @@ interface OrchestrationFacadeDeps {
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ isolate, authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
+  const admissions = new Map<string, Promise<void>>();
+  function checkout(childThreadId: string, boundRunId: string | null) {
+    if (!boundRunId) return;
+    return readStore?.snapshot(childThreadId)?.runs.find(run => run.id === boundRunId)?.firstContext?.checkout;
+  }
   function resolveOwned(parentThreadId: string, key: { delegationId?: string; handle?: string }): DelegationRecord | null {
     if (key.delegationId) {
       const row = store?.getById(key.delegationId) ?? kernel.listByParent(parentThreadId).find(r => r.id === key.delegationId) ?? null;
@@ -134,6 +142,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
   }
 
   return {
+    checkout,
     async listTargets() {
       const snapshots = await Effect.runPromise(providers.listSnapshots);
       return Promise.all(snapshots.map(async snapshot => {
@@ -223,45 +232,75 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
       } catch (error) {
         throw failSpawn("scope_not_enforceable", error instanceof Error ? error.message : String(error));
       }
-      try {
-        await validateRefs(policy.cwd, refs);
-      } catch (error) {
-        if (error instanceof OrchestrationFacadeError) {
-          throw failSpawn(error.code, error.message);
-        }
-        throw failSpawn("artifact_unreadable");
-      }
-      const before = await captureWorktreeFingerprint(policy.cwd);
+      const isolated = input.isolation === "worktree";
       const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs, role, title,
         ...(writeScope !== "read-only" && { writeScope }), runtimeMode, interactionMode: input.interactionMode,
+        ...(isolated && { isolation: input.isolation }),
       })).digest("hex");
       recheck?.();
+      const describe = (row: DelegationRecord) => ({
+        checkout: checkout(row.childThreadId, row.boundRunId),
+        childThreadId: row.childThreadId, delegationId: row.id, handle: row.shortHandle,
+        status: row.status, requestedTarget: row.requestedTarget, actualTarget: row.actualTarget,
+      });
+      const key = requestKey && JSON.stringify([parentThreadId, requestKey]);
+      const previous = key && admissions.get(key);
+      let release!: () => void;
+      const turn = new Promise<void>(resolve => { release = resolve; });
+      if (key) admissions.set(key, turn);
       try {
-        const { delegation } = kernel.admit({
-          parentThreadId,
-          parentRunId,
-          requestKey: requestKey ?? randomUUID(),
-          payloadHash,
-          requestedTarget: target, writeScope,
-          ...(role && { role }), ...(title && { title }),
-          firstContext: { ...context, selection, policy },
-          prompt: refs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(refs) : prompt,
-          beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,
-          at: now(),
-        });
-        return {
-          childThreadId: delegation.childThreadId,
-          delegationId: delegation.id,
-          handle: delegation.shortHandle,
-          status: delegation.status,
-          requestedTarget: delegation.requestedTarget,
-          actualTarget: delegation.actualTarget,
-        };
-      } catch (error) {
-        if (error instanceof Error && "code" in error && (error.code === "scope_not_enforceable" || error.code === "slot_or_depth_limit" || error.code === "request_key_conflict")) {
-          throw failSpawn(error.code, error.message);
+        if (previous) await previous;
+        recheck?.();
+        const prior = requestKey && kernel.listByParent(parentThreadId).find(row => row.requestKey === requestKey);
+        if (prior) {
+          if (prior.payloadHash !== payloadHash) throw failSpawn("request_key_conflict");
+          return describe(prior);
         }
-        throw error;
+        const prepare = async () => {
+          if (!isolated) return;
+          if (!isolate || !context.projectId) throw failSpawn("scope_not_enforceable");
+          return isolate(context.projectId, policy.cwd).catch(() => { throw failSpawn("scope_not_enforceable"); });
+        };
+        const created = await prepare();
+        let pendingCleanup = created;
+        try {
+          const firstContext: FirstExecutionContext = created ? {
+            projectId: created.projectId, worktreeId: created.worktreeId,
+            checkout: { root: created.path, branch: created.branch, head: created.head },
+            selection, policy: { ...policy, cwd: created.path },
+          } : { ...context, selection, policy };
+          await validateRefs(firstContext.policy.cwd, refs);
+          const before = await captureWorktreeFingerprint(firstContext.policy.cwd);
+          recheck?.();
+          const { kind, delegation } = kernel.admit({
+            isolated, firstContext,
+            parentThreadId,
+            parentRunId,
+            requestKey: requestKey ?? randomUUID(),
+            payloadHash,
+            requestedTarget: target, writeScope,
+            ...(role && { role }), ...(title && { title }),
+            prompt: refs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(refs) : prompt,
+            beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,
+            at: now(),
+          });
+          pendingCleanup = undefined;
+          if (created) {
+            if (kind === "admitted") await created.unlock().catch(error => console.warn("Delegation unlock", created.path, error));
+            else await created.rollback();
+          }
+          return describe(delegation);
+        } catch (error) {
+          await pendingCleanup?.rollback();
+          if (error instanceof OrchestrationFacadeError) throw failSpawn(error.code, error.message);
+          if (error instanceof Error && "code" in error && (error.code === "scope_not_enforceable" || error.code === "slot_or_depth_limit" || error.code === "request_key_conflict")) {
+            throw failSpawn(error.code, error.message);
+          }
+          throw error;
+        }
+      } finally {
+        release();
+        if (key && admissions.get(key) === turn) admissions.delete(key);
       }
     },
 

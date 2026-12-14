@@ -20,9 +20,11 @@ import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./wo
 export function canClaimCheckout(db: WriteTxDb) {
   const owner = alias(runs, "write_owner");
   const reserved = alias(inputs, "reserved_input");
+  const cleanup = alias(delegations, "pending_cleanup");
   return or(sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') = 'read-only'`,
     notExists(db.select({ id: owner.id }).from(owner).innerJoin(reserved, eq(owner.inputId, reserved.id))
-      .where(and(inArray(owner.status, [...ACTIVE_RUN_STATUSES]), eq(reserved.status, "dispatched"),
+      .leftJoin(cleanup, eq(cleanup.boundRunId, owner.id))
+      .where(and(or(inArray(owner.status, [...ACTIVE_RUN_STATUSES]), eq(cleanup.cleanupState, "pending")), eq(reserved.status, "dispatched"),
         sql`json_extract(${owner.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`,
         sql`json_extract(${owner.firstContextJson}, '$.policy.cwd') = json_extract(${runs.firstContextJson}, '$.policy.cwd')`))));
 }

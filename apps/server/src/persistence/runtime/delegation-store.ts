@@ -11,6 +11,7 @@ import {
   delegations,
   runs,
   threadInputs,
+  worktreeSlots,
   threads,
 } from "./schema.ts";
 import { rowToAttempt } from "./attempt-row.ts";
@@ -461,7 +462,9 @@ export function createDelegationStore(db: SqliteDb) {
         if ((writeScope === "read-only" ? runtimeMode !== "read-only"
           : writeScope !== "workspace-write" || runtimeMode === "read-only" || runtimeMode === "full-access") ||
           isRuntimeModeAbove(runtimeMode, parentRun.context.policy.runtimeMode) ||
-          input.firstContext.policy.cwd !== parentRun.context.policy.cwd)
+          input.firstContext.projectId !== parentRun.context.projectId ||
+          (!input.isolated && (input.firstContext.policy.cwd !== parentRun.context.policy.cwd ||
+            input.firstContext.worktreeId !== parentRun.context.worktreeId)))
           throw new DelegationAdmissionError("scope_not_enforceable");
 
         const existing = tx.select().from(delegations)
@@ -489,6 +492,12 @@ export function createDelegationStore(db: SqliteDb) {
         const inputId = randomUUID();
         const boundRunId = randomUUID();
         const binding = normalizeThreadBinding(input.firstContext);
+        if (input.isolated) {
+          const { projectId, worktreeId, checkout, policy } = input.firstContext;
+          if (!projectId || !worktreeId || !checkout?.head || checkout.root !== policy.cwd ||
+              policy.cwd === parentRun.context.policy.cwd) throw new DelegationAdmissionError("scope_not_enforceable");
+          tx.insert(worktreeSlots).values({ id: worktreeId, projectId, checkoutPath: checkout.root, readonly: false }).run();
+        }
         const childThreadRow = {
           id: childThreadId,
           projectId: binding.projectId,
