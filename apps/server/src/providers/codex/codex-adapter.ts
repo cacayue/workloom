@@ -77,7 +77,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
-  supportedInteractionModes: ["default"],
+  supportedInteractionModes: ["default", "plan"],
   supportedRuntimeModes: [
     "read-only",
     "approval-required",
@@ -194,6 +194,11 @@ const makeSessionRuntime = (options: {
               cwd: options.openInput.policy.cwd,
               approvalPolicy: options.policy.approvalPolicy,
               sandboxPolicy: options.policy.sandboxPolicy,
+              ...(options.openInput.policy.interactionMode === "plan" && {
+                collaborationMode: { mode: "plan" as const, settings: {
+                  model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null,
+                } },
+              }),
               ...(typeof tier === "string"
                 ? { serviceTier: tier === "default" ? null : tier }
                 : typeof fast === "boolean"
