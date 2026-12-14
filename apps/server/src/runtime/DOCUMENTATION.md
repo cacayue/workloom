@@ -16,6 +16,12 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
+## 共享工作区委派
+
+[resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时分别核对父 Run 权限、驱动能力与交互模式。默认只读，要求驱动明确证明禁写；整工作区写入只用驱动声明的 `workspaceWriteModes`，不以 `full-access` 代替。越权、目录窄写或无法强制的请求返回 `scope_not_enforceable`；受理后能力变化会在派发前失败。托管追问沿用原档位，线程的 `readOnly` 仍限制直接发送，文件权限看任务的 `writeScope`。
+
+同一规范化工作目录内，写任务可入队，但仅当没有已认领且未终结的写 Run 时才可启动。[认领](../persistence/runtime/execution-store.ts)和[队列预检](../persistence/runtime/queue-store.ts)在写事务中检查并把输入转为 `dispatched`。竞争失败仍为 `queued`，不返回权限错误、不暂停队列；其他目录与只读任务可继续。终结或清理完成后唤醒队列。结算保留前后指纹，只读任务才判定是否违规；共享目录差异不能单独归因于某个 Run。
+
 ## 不能破坏的约束
 
 取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。

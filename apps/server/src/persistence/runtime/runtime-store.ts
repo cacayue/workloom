@@ -79,11 +79,11 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       const child = thread.readOnly ? managedChild(db, threadId) : undefined;
       if (thread.readOnly && (!child || !followUp || child.parentThreadId !== followUp.parentThreadId))
         throw new RuntimeError("Thread:ReadOnly");
-      if (followUp && (!child || firstContext.policy.runtimeMode !== "read-only" ||
+      if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy) ||
           !isDeepStrictEqual(child.context.selection, firstContext.selection) || command.delegationTarget))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
-        if (followUp) recordFollowUp(db, { ...followUp, childThreadId: threadId, inputId, runId,
+        if (followUp && child) recordFollowUp(db, { ...followUp, writeScope: child.writeScope, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
       };
       const activeRun = readActiveRun(db, threadId);

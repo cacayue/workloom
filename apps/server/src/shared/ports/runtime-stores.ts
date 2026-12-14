@@ -148,7 +148,7 @@ export interface RuntimeExecutionStore {
     readonly attemptId: AttemptId;
     readonly at: IsoDateTime;
     readonly fact: ExecutionFact;
-    readonly verification?: { afterFingerprint: string | null; readonlyVerification: "clean" | "violation" | "unverifiable" };
+    readonly verification?: { afterFingerprint: string | null; readonlyVerification: "clean" | "violation" | "unverifiable" | null };
   }) => void;
   /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
   readonly shutdownActiveRuns: (at: IsoDateTime) => void;

@@ -68,6 +68,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsMcpConfig: true,
   mcpToolsReachable: true,
   canEnforceReadOnly: true,
+  workspaceWriteModes: ["auto"],
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: true,

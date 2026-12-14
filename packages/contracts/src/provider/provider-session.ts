@@ -29,6 +29,8 @@ export interface ProviderCapabilities {
   readonly supportedRuntimeModes: readonly RuntimeMode[];
   /** Whether this driver enforces read-only isolation natively; absent/false must be refused for read-only delegation. */
   readonly canEnforceReadOnly?: boolean;
+  /** Runtime modes that enforce a writable workspace without granting unrestricted access. */
+  readonly workspaceWriteModes?: readonly RuntimeMode[];
 }
 
 type ClosedRequest<T> = T extends PendingRequest

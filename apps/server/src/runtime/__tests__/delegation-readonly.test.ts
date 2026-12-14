@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DelegationScopeError, resolveDelegationReadOnlyPolicy } from "../policy-resolver.ts";
+import { DelegationScopeError, resolveDelegationPolicy } from "../policy-resolver.ts";
 import { captureWorktreeFingerprint, verifyReadonlyFingerprint } from "../worktree-fingerprint.ts";
 
 const tempDirs: string[] = [];
@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe("F1-A two-step read-only policy resolver", () => {
   it("narrows parent full-access to read-only when driver proves enforcement", () => {
-    const policy = resolveDelegationReadOnlyPolicy({
+    const policy = resolveDelegationPolicy({
       parentRuntimeMode: "full-access",
       capabilities: { supportedRuntimeModes: ["read-only", "full-access"], canEnforceReadOnly: true },
       cwd: "/tmp/repo",
@@ -50,7 +50,7 @@ describe("F1-A two-step read-only policy resolver", () => {
 
   it("refuses any requested mode broader than read-only", () => {
     expect(() =>
-      resolveDelegationReadOnlyPolicy({
+      resolveDelegationPolicy({
         parentRuntimeMode: "full-access",
         requestedMode: "auto",
         capabilities: { supportedRuntimeModes: ["read-only", "auto", "full-access"], canEnforceReadOnly: true },
@@ -61,7 +61,7 @@ describe("F1-A two-step read-only policy resolver", () => {
 
   it("refuses when driver does not prove canEnforceReadOnly", () => {
     try {
-      resolveDelegationReadOnlyPolicy({
+      resolveDelegationPolicy({
         parentRuntimeMode: "full-access",
         capabilities: { supportedRuntimeModes: ["read-only", "approval-required"] },
         cwd: "/tmp/repo",
@@ -75,7 +75,7 @@ describe("F1-A two-step read-only policy resolver", () => {
 
   it("refuses provider-private session mode options that could bypass read-only", () => {
     expect(() =>
-      resolveDelegationReadOnlyPolicy({
+      resolveDelegationPolicy({
         parentRuntimeMode: "full-access",
         capabilities: { supportedRuntimeModes: ["read-only"], canEnforceReadOnly: true },
         selectedOptions: [{ id: "session_mode", value: "bypassPermissions" }],
@@ -84,7 +84,7 @@ describe("F1-A two-step read-only policy resolver", () => {
     ).toThrowError(DelegationScopeError);
 
     expect(() =>
-      resolveDelegationReadOnlyPolicy({
+      resolveDelegationPolicy({
         parentRuntimeMode: "full-access",
         capabilities: { supportedRuntimeModes: ["read-only"], canEnforceReadOnly: true },
         selectedOptions: [{ id: "custom_mode_flag", value: "write" }],
@@ -143,5 +143,31 @@ describe("F1-A three-part worktree fingerprint", () => {
     expect(verifyReadonlyFingerprint(null, "abc")).toBe("unverifiable");
     expect(verifyReadonlyFingerprint("abc", null)).toBe("unverifiable");
     expect(verifyReadonlyFingerprint(undefined, undefined)).toBe("unverifiable");
+  });
+});
+
+describe("F5-A delegation policy", () => {
+  const write = {
+    cwd: "/repo", writeScope: "workspace-write", parentRuntimeMode: "full-access", parentInteractionMode: "plan",
+    capabilities: { supportedInteractionModes: ["default", "plan"], supportedRuntimeModes: ["auto", "full-access"],
+      workspaceWriteModes: ["auto"] },
+  } as const;
+
+  it("narrows full access to the enforceable sandbox and negotiates interaction separately", () => {
+    expect(resolveDelegationPolicy(write)).toMatchObject({ runtimeMode: "auto", maxRuntimeMode: "auto", interactionMode: "plan" });
+    expect(resolveDelegationPolicy({ ...write, requestedInteraction: "default" }).interactionMode).toBe("default");
+  });
+
+  it("rejects narrow paths, escalation, unsupported interaction and unproven sandbox modes", () => {
+    for (const input of [
+      { ...write, writeScope: "directory:src" },
+      { ...write, parentRuntimeMode: "approval-required", requestedMode: "auto" },
+      { ...write, requestedMode: "full-access" },
+      { ...write, capabilities: { ...write.capabilities, supportedInteractionModes: ["default"] } },
+      { ...write, capabilities: { ...write.capabilities, workspaceWriteModes: [] } },
+      { ...write, capabilities: { ...write.capabilities, supportedRuntimeModes: ["full-access"] } },
+    ] as const) {
+      expect(() => resolveDelegationPolicy(input)).toThrowError(expect.objectContaining({ code: "scope_not_enforceable" }));
+    }
   });
 });

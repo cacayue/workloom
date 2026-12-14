@@ -2,7 +2,8 @@ import { DELEGATION_ACTIVE_STATUSES, type DelegationRecord, type AdmitDelegation
 import { toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
-import { deriveThreadTitle, type DelegationResultMeta, type Run } from "@workloom/contracts";
+import { alias } from "drizzle-orm/sqlite-core";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
   attempts,
@@ -19,6 +20,7 @@ import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
 const DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS = 3;
 
 export type DelegationAdmissionErrorCode =
+  | "scope_not_enforceable"
   | "parent_thread_not_found"
   | "parent_run_not_found"
   | "caller_not_authorized"
@@ -108,15 +110,16 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
     .where(and(eq(threadInputs.threadId, row.parentThreadId), eq(threadInputs.status, "queued"))).get();
   const input = tx.select().from(threadInputs).where(eq(threadInputs.delegationId, row.id)).get();
   const id = input?.id ?? randomUUID();
+  const prompt = `[${row.writeScope === "read-only" ? "只读复核" : "开发任务"}] ${row.shortHandle}: ${row.status}`;
   if (input && input.id === row.notifiedInputId && input.status !== "dispatched") {
     // Replace an obsolete, undispatched blocked notice without allocating another dedupe key.
-    tx.update(threadInputs).set({ status: "queued", prompt: `[只读复核] ${row.shortHandle}: ${row.status}`,
+    tx.update(threadInputs).set({ status: "queued", prompt,
       delegationMetaJson: binding(row), updatedAt: at }).where(eq(threadInputs.id, input.id)).run();
   } else if (!input) {
     tx.insert(threadInputs).values({
       id, threadId: row.parentThreadId, delegationId: row.id, delegationMetaJson: binding(row),
       sourceKind: "delegation_result", deliveryMode: "queue", status: "queued", position: (tail?.position ?? -1) + 1,
-      prompt: `[只读复核] ${row.shortHandle}: ${row.status}`, attachmentsJson: [],
+      prompt, attachmentsJson: [],
       selectionJson: parent.selection, expectedBindingJson: normalizeThreadBinding(parent),
       policyJson: { runtimeMode: parent.policy.runtimeMode, interactionMode: parent.policy.interactionMode },
       createdAt: at, updatedAt: at,
@@ -149,7 +152,7 @@ function withdrawRestart(tx: WriteTxDb, threadId: string, runId: string, at: str
 
 interface Settlement {
   status: "completed" | "failed" | "child_exited" | "interrupted";
-  readonlyVerification: NonNullable<Row["readonlyVerification"]>;
+  readonlyVerification: Row["readonlyVerification"];
   afterFingerprint: string | null;
   errorCode?: string;
   errorMessage?: string;
@@ -158,7 +161,9 @@ interface Settlement {
 
 export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, result: Settlement, at: string) {
   const { turnId, ...fields } = result;
-  const row = tx.update(delegations).set({ ...fields, settledAt: at, updatedAt: at,
+  const row = tx.update(delegations).set({ ...fields,
+    readonlyVerification: sql`CASE WHEN ${delegations.writeScope} = 'read-only' THEN ${fields.readonlyVerification ?? "unverifiable"} ELSE NULL END`,
+    settledAt: at, updatedAt: at,
     resultRefJson: turnId ? JSON.stringify({ ...key, turnId }) : null })
     .where(and(matches(key), active)).returning().get();
   if (!row) {
@@ -223,14 +228,19 @@ function allocateShortHandle(tx: SqliteDb, parentThreadId: string): string {
 export function recordFollowUp(tx: WriteTxDb, input: {
   parentThreadId: string; parentRunId: string; beforeFingerprint: string | null;
   childThreadId: string; inputId: string; runId: string | null; payloadHash: string;
+  writeScope: Row["writeScope"]; runtimeMode: AdmitDelegationInput["firstContext"]["policy"]["runtimeMode"];
   selection: AdmitDelegationInput["requestedTarget"]; at: string;
 }) {
   const { parentThreadId, parentRunId, childThreadId, inputId, at } = input;
   const parent = tx.select().from(threads).where(and(eq(threads.id, parentThreadId),
     isNull(threads.archivedAt), isNull(threads.parentThreadId), eq(threads.readOnly, false))).get();
-  if (!parent || !tx.select().from(runs).where(and(eq(runs.id, parentRunId), eq(runs.threadId, parentThreadId))).get())
+  const source = tx.select().from(runs).where(and(eq(runs.id, parentRunId), eq(runs.threadId, parentThreadId))).get();
+  if (!parent || !source)
     throw new DelegationAdmissionError("caller_not_authorized");
+  if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
+    throw new DelegationAdmissionError("scope_not_enforceable");
   const row = tx.insert(delegations).values({
+    writeScope: input.writeScope,
     id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
     requestKey: "follow-up:" + inputId, payloadHash: input.payloadHash,
     followUpInputId: inputId, boundRunId: input.runId, shortHandle: allocateShortHandle(tx, parentThreadId),
@@ -346,9 +356,13 @@ export function createDelegationStore(db: SqliteDb) {
     }),
 
     fingerprintTarget(runId: string) {
-      const row = db.select({ context: runs.firstContextJson, before: delegations.beforeFingerprint }).from(delegations)
+      const parent = alias(runs, "parent_run");
+      const row = db.select({ context: runs.firstContextJson, before: delegations.beforeFingerprint,
+        writeScope: delegations.writeScope, parent: parent.firstContextJson }).from(delegations)
+        .innerJoin(parent, eq(parent.id, delegations.parentRunId))
         .innerJoin(runs, eq(runs.id, delegations.boundRunId)).where(and(eq(runs.id, runId), active)).get();
-      return row && { cwd: row.context.policy.cwd, before: row.before };
+      return row && { cwd: row.context.policy.cwd, before: row.before, writeScope: row.writeScope,
+        parentRuntimeMode: row.parent.policy.runtimeMode };
     },
 
     readDelegationResult: (key: DelegationResultMeta, at: string) => withWriteTx(db, tx => {
@@ -369,9 +383,8 @@ export function createDelegationStore(db: SqliteDb) {
       withWriteTx(db, tx => markDelegationConsumed(tx, key, runId, at)),
 
     admit(input: AdmitDelegationInput): AdmitDelegationResult {
-      if (input.firstContext.policy.runtimeMode !== "read-only") {
-        throw new DelegationAdmissionError("caller_not_authorized", "M1.7 delegation requires read-only policy");
-      }
+      const { writeScope = "read-only" } = input;
+      const { runtimeMode } = input.firstContext.policy;
       const maxSlots = input.maxActiveSlots ?? DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS;
       if (!Number.isInteger(maxSlots) || maxSlots < 1) {
         throw new RangeError("maxActiveSlots must be a positive integer");
@@ -388,9 +401,15 @@ export function createDelegationStore(db: SqliteDb) {
           throw new DelegationAdmissionError("slot_or_depth_limit", "Delegation max_depth = 1 exceeded");
         }
 
-        const parentRun = tx.select({ id: runs.id }).from(runs)
+        const parentRun = tx.select({ context: runs.firstContextJson }).from(runs)
           .where(and(eq(runs.id, input.parentRunId), eq(runs.threadId, input.parentThreadId))).get();
         if (!parentRun) throw new DelegationAdmissionError("parent_run_not_found");
+
+        if ((writeScope === "read-only" ? runtimeMode !== "read-only"
+          : writeScope !== "workspace-write" || runtimeMode === "read-only" || runtimeMode === "full-access") ||
+          isRuntimeModeAbove(runtimeMode, parentRun.context.policy.runtimeMode) ||
+          input.firstContext.policy.cwd !== parentRun.context.policy.cwd)
+          throw new DelegationAdmissionError("scope_not_enforceable");
 
         const existing = tx.select().from(delegations)
           .where(and(eq(delegations.parentThreadId, input.parentThreadId), eq(delegations.requestKey, input.requestKey)))
@@ -474,7 +493,7 @@ export function createDelegationStore(db: SqliteDb) {
         }).run();
 
         const inserted = tx.insert(delegations).values({
-          id: delegationId,
+          id: delegationId, writeScope,
           parentThreadId: input.parentThreadId,
           parentRunId: input.parentRunId,
           shortHandle,
