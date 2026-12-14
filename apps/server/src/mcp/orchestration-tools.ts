@@ -16,7 +16,7 @@ export const orchestrationTools = [
     runtimeMode: { type: "string", enum: RUNTIME_MODES },
     interactionMode: { type: "string", enum: ["default", "plan"] },
   }, ["prompt"]) },
-  { name: "agent_ps", description: "List child tasks and status.", inputSchema: object({ includeTerminal: { type: "boolean" } }) },
+  { name: "agent_ps", description: "List child tasks and status.", inputSchema: object({ handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" } }) },
   { name: "agent_read_result", description: "Read a result by handle.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
   { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string, deliveryMode: string,

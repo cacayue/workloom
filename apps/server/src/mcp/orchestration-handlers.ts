@@ -27,7 +27,9 @@ const spawnArgs = Schema.Struct({
 });
 const readArgs = Schema.Struct({ handle: text, boundRunId: Schema.optionalKey(text) });
 const killArgs = Schema.Struct({ handle: text, reason: Schema.optionalKey(Schema.String) });
-const psArgs = Schema.Struct({ includeTerminal: Schema.optionalKey(Schema.Boolean) });
+const psArgs = Schema.Struct({
+  handle: Schema.optionalKey(text), delegationId: Schema.optionalKey(text), boundRunId: Schema.optionalKey(text),
+  includeTerminal: Schema.optionalKey(Schema.Boolean) });
 
 type Dependencies =
   | {
@@ -110,9 +112,10 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return await facade.readThreadSegment(parent, parsed.data);
       }
       if (name === "agent_ps") {
-        const { includeTerminal } = Schema.decodeUnknownSync(psArgs)(args);
-        const { items } = facade.list(parentThreadId, { includeTerminal: includeTerminal !== false });
+        const query = Schema.decodeUnknownSync(psArgs)(args);
+        const { items } = facade.list(parentThreadId, query);
         return items.map(row => ({
+          delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
           handle: row.handle, role: row.role, title: row.title,
           status: row.status,
           requestedTarget: row.requestedTarget,
@@ -133,8 +136,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
       return await facade.readResult(
         parentThreadId,
         { handle, ...(boundRunId !== undefined && { boundRunId }) },
-        "mcp_consume",
-        recheck,
+        { parentRunId, recheck },
       );
     } catch (error) {
       if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);

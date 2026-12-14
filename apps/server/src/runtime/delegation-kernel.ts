@@ -17,6 +17,10 @@ export function createDelegationKernel(store: DelegationStore, now: () => string
     getByHandle: store.getByHandle,
     listByParent: store.listByParent,
     readDelegationResult: store.readDelegationResult,
+    async cancelForThread(threadId: string, deleting: boolean) {
+      const pending = store.cancelForThread(threadId, now(), deleting);
+      for (const child of pending) await reclaim(child);
+    },
     async cancel(id: string) {
       const child = store.cancelDelegationCas(id, now());
       if (child?.cleanupState !== "pending") return child;

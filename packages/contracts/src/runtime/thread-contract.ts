@@ -172,6 +172,7 @@ export const threadsContract: {
   readonly respondRequest: ThreadProcedure<z.infer<typeof respondInput>, z.infer<typeof respondResult>, ConflictErrors>;
   readonly setBinding: ThreadProcedure<z.infer<typeof bindingInput>, ThreadSummary, ConflictErrors>;
   readonly rename: ThreadProcedure<z.infer<typeof renameInput>, ThreadSummary>;
+  readonly deleteThread: ThreadProcedure<z.infer<typeof lifecycleInput>, { threadId: string }, ConflictErrors>;
   readonly archive: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
   readonly restore: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary>;
   readonly settle: ThreadProcedure<z.infer<typeof lifecycleInput>, ThreadSummary, ConflictErrors>;
@@ -197,6 +198,8 @@ export const threadsContract: {
   respondRequest: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/requests/{requestId}/respond" }).input(respondInput).output(respondResult),
   setBinding: conflictProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/binding" }).input(bindingInput).output(threadSummarySchema),
   rename: threadProcedure.route({ method: "PATCH", path: "/api/threads/{threadId}/title" }).input(renameInput).output(threadSummarySchema),
+  deleteThread: conflictProcedure.route({ method: "DELETE", path: "/api/threads/{threadId}" })
+    .input(lifecycleInput).output(z.object({ threadId: z.string() })),
   archive: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/archive" }).input(lifecycleInput).output(threadSummarySchema),
   restore: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/restore" }).input(lifecycleInput).output(threadSummarySchema),
   settle: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/settle" }).input(lifecycleInput).output(threadSummarySchema),

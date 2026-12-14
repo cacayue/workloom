@@ -34,6 +34,8 @@ export interface DelegationRecord {
   readonly beforeFingerprint: string | null;
   readonly afterFingerprint: string | null;
   readonly readonlyVerification: DelegationReadonlyVerification | null;
+  readonly resultBody: string | null;
+  readonly readByRunId: string | null;
   readonly resultRefJson: string | null;
   readonly errorCode: string | null;
   readonly errorMessage: string | null;
@@ -79,12 +81,14 @@ export interface DelegationStore {
   getById(id: string): DelegationRecord | null;
   getByHandle(parent: string, handle: string): DelegationRecord | null;
   listByParent(parent: string): DelegationRecord[];
+  hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;
+  cancelForThread(threadId: string, at: string, deleting: boolean): DelegationRecord[];
   cancelDelegationCas(id: string, at: string): DelegationRecord | null;
   finishCleanup(id: string, at: string): void;
   pendingCleanup(): { delegation: DelegationRecord; cwd: string }[];
   recoverDelegations(at: string): void;
-  readDelegationResult(key: DelegationResultMeta, at: string): DelegationRecord | null;
+  readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   fingerprintTarget(runId: string): { cwd: string; before: string | null; writeScope: DelegationRecord["writeScope"]; parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string): void;

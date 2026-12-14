@@ -26,6 +26,7 @@ import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 export interface ActiveAttempt {
+  lastAnswer?: string;
   checkpointRoot?: string;
   readonly supportsSteer: boolean;
   timeline: Map<string, RunTimelineEntry>;
@@ -127,13 +128,20 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
     active.awaitingRequest = false;
     const ledger = state.options.delegations;
     const verification = ledger && (yield* Effect.promise(() => verifyDelegation(ledger, active.runId)));
+    let resultBody = fact.kind === "terminal" && verification ? active.lastAnswer : undefined;
+    if (verification && !resultBody && fact.kind === "terminal") {
+      const snapshot = yield* active.lease.runtime.readThreadSnapshot({
+        threadId: active.threadId, providerThreadId: active.providerThreadId,
+      }).pipe(Effect.timeout("5 seconds"), Effect.catch(() => Effect.succeed(null)));
+      resultBody = snapshot?.messages.findLast(m => m.role === "assistant" && m.providerTurnId === fact.turnId)?.text;
+    }
     yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
-      ...(verification && { verification }) }));
+      ...(verification && { verification }), ...(resultBody && { resultBody }) }));
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
-    state.options.onSettled?.();
+    state.options.onSettled?.(active.threadId);
   });
 }

@@ -11,6 +11,6 @@ export function toThreadInput(row: typeof threadInputs.$inferSelect): ThreadInpu
     // SQLite's input_source constraint pairs the discriminator with its metadata.
     ...(row.sourceKind === "user" ? { sourceKind: row.sourceKind, continuation: null }
       : row.sourceKind === "continuation" ? { sourceKind: row.sourceKind, continuation: row.continuationJson! }
-      : { sourceKind: row.sourceKind, continuation: null, delegationResult: row.delegationMetaJson! }),
+      : { sourceKind: row.sourceKind, continuation: null, delegationResult: row.delegationMetaJson![0]!, delegationResults: row.delegationMetaJson! }),
   };
 }

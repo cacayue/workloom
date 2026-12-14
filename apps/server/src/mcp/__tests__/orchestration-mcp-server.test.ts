@@ -25,7 +25,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_kill"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("f5abb9fa8334eb29fa72d420c0568c1c57083d2f6fee08a3aab7b1499765b7cb");
+  expect(mount.instructionFingerprint).toBe("2a406e16182dc2424fcbfcbe3a1c41c42f09a6b28f88f63595bb222629a809c0");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -164,10 +164,18 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const list = yield* tool(a.token, "agent_ps");
   expect(list[0]).toMatchObject({ ...handle, role: "auditor", title: "Review notes", status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
+  expect(list[0]).toMatchObject({ delegationId: child.delegationId, boundRunId: claim.runId,
+    consumptionState: "awaiting_read", errorCode: null, writeScope: "read-only", elapsedMs: 0 });
+  for (const key of [handle, { delegationId: child.delegationId }, { boundRunId: claim.runId }]) {
+    expect(yield* tool(a.token, "agent_ps", key)).toEqual(list);
+    expect(yield* tool(a.token, "agent_ps", { ...key, includeTerminal: false })).toEqual([]);
+    expect(yield* tool(b.token, "agent_ps", key)).toEqual([]);
+  }
+  expect(yield* tool(a.token, "agent_ps", { ...handle, boundRunId: "other" })).toEqual([]);
   expect(yield* tool(a.token, "agent_read_thread", { threadId: claim.threadId })).toMatchObject({ threadId: claim.threadId });
   expect(yield* tool(a.token, "agent_read_result", { ...handle, boundRunId: "wrong" })).toEqual({ code: "not_found" });
   expect(yield* tool(a.token, "agent_read_result", handle)).toMatchObject({
-    body: "report:" + claim.runId, readonlyVerification: "clean", refs: [{ boundRunId: claim.runId }],
+    body: "report:" + claim.runId, readonlyVerification: "clean", refs: [{ boundRunId: claim.runId }, { kind: "worktree_fingerprint", after: "ok" }],
   });
   expect(yield* tool(a.token, "agent_kill", handle)).toMatchObject({ status: "completed" });
   const next = yield* spawn();

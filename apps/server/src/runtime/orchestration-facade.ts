@@ -265,18 +265,22 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
       }
     },
 
-    list(parentThreadId: string, options?: { includeTerminal?: boolean }): DelegationListResponse {
+    list(parentThreadId: string, options?: { includeTerminal?: boolean; handle?: string; delegationId?: string; boundRunId?: string }): DelegationListResponse {
       const snapshot = readStore ? readStore.snapshot(parentThreadId) : null;
       if (readStore && !snapshot) throw new RuntimeError("Thread:NotFound");
-      const records = kernel.listByParent(parentThreadId);
-      return projectDelegations(records, snapshot, now(), options?.includeTerminal ?? true);
+      const list = snapshot?.delegations ?? projectDelegations(kernel.listByParent(parentThreadId), snapshot, now());
+      const items = list.items.filter(row =>
+        (options?.includeTerminal !== false || !row.settledAt) &&
+        (options?.handle === undefined || row.handle === options.handle) &&
+        (options?.delegationId === undefined || row.id === options.delegationId) &&
+        (options?.boundRunId === undefined || row.boundRunId === options.boundRunId));
+      return { ...list, items };
     },
 
     async readResult(
       parentThreadId: string,
       key: ReadDelegationKey,
-      mode: "mcp_consume" | "readonly_view",
-      recheck?: () => void,
+      mode: "readonly_view" | { parentRunId: string; recheck: () => void },
     ): Promise<DelegationResultView> {
       const row = resolveOwned(parentThreadId, key);
       if (!row) reject("not_found");
@@ -291,16 +295,16 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
           refs: [],
         };
       }
-      const body = row.resultRefJson ? await readBody(row) : undefined;
-      recheck?.();
-      const effective = mode === "mcp_consume"
+      const body = row.resultBody ?? (row.resultRefJson ? await readBody(row) : undefined);
+      if (mode !== "readonly_view") mode.recheck();
+      const effective = mode !== "readonly_view"
         ? kernel.readDelegationResult({
           delegationId: row.id,
           boundRunId: row.boundRunId,
           boundAttemptId: row.boundAttemptId,
-        }, now()) ?? reject("not_found")
+        }, now(), mode.parentRunId) ?? reject("not_found")
         : row;
-      const error = effective.errorCode ?? (effective.status === "completed" && !body ? "artifact_unreadable" : undefined);
+      const error = effective.errorCode ?? effective.errorMessage ?? (effective.status === "completed" && !body ? "artifact_unreadable" : undefined);
       return {
         delegationId: effective.id,
         handle: effective.shortHandle,
@@ -311,7 +315,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
         ...(body !== undefined && { body }),
         refs: [
           ...(effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : []),
-          ...(effective.writeScope === "workspace-write" ? [{ kind: "worktree_fingerprint",
+          ...(effective.beforeFingerprint || effective.afterFingerprint ? [{ kind: "worktree_fingerprint",
             before: effective.beforeFingerprint, after: effective.afterFingerprint }] : []),
         ],
         ...(error !== undefined && { error }),

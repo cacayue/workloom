@@ -85,10 +85,25 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
     let accepting = true;
     const sessions = new McpSessionRegistry();
+    // The session event pump cannot close its own scope while processing the terminal event.
+    const idle = yield* Queue.unbounded<ThreadId>();
     const executor = yield* Effect.acquireRelease(
-      Effect.sync(() => makeRunExecutor({ store, sessions, delegations, now, resolveAdapter, liveHub, onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); }, ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting, onSettled: () => { Queue.offerUnsafe(wake, undefined); } })),
+      Effect.sync(() => makeRunExecutor({
+        store, sessions, delegations, now, resolveAdapter, liveHub,
+        onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); },
+        ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting,
+        onSettled: threadId => {
+          Queue.offerUnsafe(idle, threadId);
+          Queue.offerUnsafe(wake, undefined);
+        },
+      })),
       executor => Effect.orDie(executor.closeAll),
     );
+    yield* Effect.gen(function* () {
+      const id = yield* Queue.take(idle);
+      if (!delegations.hasPendingWork(id)) yield* executor.closeIdleSession(id).pipe(
+        Effect.catch(error => Effect.logError("Could not close the idle thread session", { id, error })));
+    }).pipe(Effect.forever, Effect.forkScoped);
     const delegationKernel = createDelegationKernel(delegations, now, async child => {
       const threadId = child.childThreadId;
       try {
@@ -100,7 +115,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await Effect.runPromise(Effect.logWarning("子运行未确认中断，关闭所属会话", { threadId, code: error.code }));
       } finally {
         // Closing the owning scope releases the Provider process even without a native ACK.
-        await Effect.runPromise(executor.reclaimChild(threadId, child.boundAttemptId));
+        await Effect.runPromise(executor.reclaimThread(threadId));
+        Queue.offerUnsafe(idle, child.parentThreadId);
       }
     }, () => Queue.offerUnsafe(wake, undefined));
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
@@ -210,6 +226,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         yield* Effect.logError("派发失败", { runId: claim.runId, cause });
         yield* storeOperation(() => store.failPreparation({ runId: claim.runId, at: now(),
           error: { message: error instanceof Error ? error.message : String(error), ...(error instanceof RuntimeError && { code: error.code }) } }));
+        Queue.offerUnsafe(idle, claim.threadId);
       })), Effect.ensuring(Effect.sync(() => Queue.offerUnsafe(wake, undefined))));
     }
     Queue.offerUnsafe(wake, undefined);
@@ -331,8 +348,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const history = snapshot?.history?.find(h => h.binding.instanceId === attempt.instanceId
           && h.binding.providerThreadId === attempt.providerThreadId);
         if (history?.status !== "available") return;
-        return history.value.messages.filter(m => m.role === "assistant" && m.providerTurnId === turnId)
-          .map(m => m.text).join("\n") || undefined;
+        return history.value.messages.findLast(m => m.role === "assistant" && m.providerTurnId === turnId)?.text;
       },
     });
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
@@ -393,9 +409,24 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await closeIdleSession(threadId);
         return thread;
       },
+      async deleteThread(threadId: ThreadId) {
+        await authorizeMutation(threadId);
+        return guarded(exclusive, async () => {
+          const ids = workspaceStore.prepareDelete(threadId, now());
+          await delegationKernel.cancelForThread(threadId, true);
+          for (const id of ids) {
+            if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
+          }
+          await Effect.runPromise(executor.reclaimThread(threadId));
+          workspaceStore.deleteThread(threadId);
+          Queue.offerUnsafe(wake, undefined);
+          return { threadId };
+        });
+      },
       async archive(threadId: ThreadId) {
         await authorizeMutation(threadId);
         const thread = workspaceStore.archive(threadId, now());
+        await delegationKernel.cancelForThread(threadId, false);
         await closeIdleSession(threadId);
         return thread;
       },
