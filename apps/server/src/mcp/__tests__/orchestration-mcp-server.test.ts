@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FirstExecutionContext, ServerProvider } from "@workloom/contracts";
+import type { FirstExecutionContext, PendingRequest, ServerProvider } from "@workloom/contracts";
 import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
 import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
 import { createWorkspace } from "../../runtime/workspace.ts";
@@ -25,10 +25,10 @@ import { assertOrchestrationToolSchemas, orchestrationTools } from "../orchestra
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_kill"]);
+  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("fa044d79b425388d105ae8cee36bc60060dfabd69ea96db4af80d4a7e0436ac8");
+  expect(mount.instructionFingerprint).toBe("e6637ca93f782b441a89d4de166e0a212c69cbaea993d4e3f5d282c6c0346347");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -73,7 +73,16 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const slots = createWorkspaceStore(db);
   const workspace = createWorkspace(slots, undefined, cwd);
   let creations = 0;
+  let pending: PendingRequest[] = [];
+  const responses: unknown[] = [];
   const facade = createOrchestrationFacade({
+    decisions: {
+      listPendingRequests: () => pending,
+      respondToRuntimeRequest: async (threadId, requestId, body) => {
+        responses.push({ threadId, requestId, body });
+        pending = pending.filter(request => request.id !== requestId);
+      },
+    },
     isolate: (projectId, root) => {
       creations++;
       return workspace.isolateDelegation(projectId, root);
@@ -163,6 +172,32 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(b.token, "agent_follow_up", { childThreadId: claim.threadId, commandId: "other", prompt: "x" })).toEqual({ code: "not_found" });
   expect(claim.prompt).toContain("notes");
   const finish = start(claim);
+  const attemptId = "attempt-" + claim.runId;
+  const shared = { attemptId, providerSessionId: "session-" + claim.threadId, providerTurnId: "turn", status: "pending" as const };
+  pending = [
+    { ...shared, id: "question", kind: "user_input", questions: [{ id: "color", prompt: "Color?" }] },
+    { ...shared, id: "permission", kind: "approval", prompt: "Run?", allowedDecisions: ["accept", "decline"] },
+    { ...shared, id: "secret", kind: "user_input", questions: [{ id: "pass", prompt: "Sensitive", isSecret: true }] },
+  ];
+  exec.setAwaitingRequest!({ runId: claim.runId, at, awaiting: true, answerable: true });
+  const waiting = yield* tool(a.token, "agent_ps", handle);
+  expect(waiting[0]).toMatchObject({ status: "blocked", resultReady: false, pendingRequests: [
+    { requestId: "question", questions: [{ id: "color", prompt: "Color?" }] },
+    { requestId: "permission", requiresUser: true }, { requestId: "secret", requiresUser: true },
+  ] });
+  expect(waiting[0].pendingRequests[2]).not.toHaveProperty("questions");
+  const answer = { ...handle, boundRunId: claim.runId, attemptId, requestId: "question", answers: [{ id: "color", values: ["blue"] }] };
+  expect(yield* tool(b.token, "agent_answer", answer)).toEqual({ code: "not_found" });
+  for (const requestId of ["permission", "secret"]) {
+    expect(yield* tool(a.token, "agent_answer", { ...answer, requestId })).toEqual({ code: "caller_not_authorized" });
+  }
+  expect(yield* tool(a.token, "agent_answer", { ...answer, attemptId: "stale" })).toEqual({ code: "Runtime:RequestExpired" });
+  expect(yield* tool(a.token, "agent_answer", answer)).toEqual({ status: "resolved" });
+  expect(yield* tool(a.token, "agent_answer", answer)).toEqual({ code: "Runtime:RequestExpired" });
+  expect(responses).toEqual([{ threadId: claim.threadId, requestId: "question",
+    body: { kind: "user_input", attemptId, answers: { color: ["blue"] } } }]);
+  exec.setAwaitingRequest!({ runId: claim.runId, at, awaiting: false });
+  pending = [];
   expect(yield* tool(credential(claim.threadId), "agent_spawn", { target, prompt: "nested" })).toEqual({ code: "slot_or_depth_limit" });
   finish();
   a.finish();

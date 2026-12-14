@@ -120,7 +120,7 @@ export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
   /** Persist whether an active Run is currently awaiting a live runtime request. */
-  setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean }) => void;
+  setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
   readonly claimNext: (at: IsoDateTime) => {
     readonly runId: RunId;

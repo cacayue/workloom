@@ -90,7 +90,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const executor = yield* Effect.acquireRelease(
       Effect.sync(() => makeRunExecutor({
         store, sessions, delegations, now, resolveAdapter, liveHub,
-        onPendingRequestsChanged: id => { for (const notify of pendingListeners) notify(id); },
+        onPendingRequestsChanged: id => {
+          const parent = delegations.managedChild(id)?.parentThreadId;
+          if (parent) Queue.offerUnsafe(wake, undefined);
+          for (const notify of pendingListeners) {
+            notify(id);
+            if (parent) notify(parent);
+          }
+        },
         ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting,
         onSettled: threadId => {
           Queue.offerUnsafe(idle, threadId);
@@ -120,6 +127,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
     }, () => Queue.offerUnsafe(wake, undefined));
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
+    const pendingRequestCount = (id: ThreadId) => executor.listPendingRequests(id).length +
+      delegations.listByParent(id).reduce((count, row) => row.status === "blocked" && row.boundAttemptId
+        ? count + executor.listPendingRequests(row.childThreadId).filter(r => r.attemptId === row.boundAttemptId).length
+        : count, 0);
     const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       if (live != null || signal?.aborted) return live;
@@ -129,7 +140,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         cwd = await accessibleDirectory(slot?.checkoutPath ?? project?.workspaceRoot, signal);
       }
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
-    }, executor.listPendingRequests);
+    }, executor.listPendingRequests, pendingRequestCount);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -309,6 +320,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     const orchestrationFacade = createOrchestrationFacade({
       isolate: workspace.isolateDelegation,
+      decisions: executor,
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,
@@ -470,7 +482,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await authorizeMutation(threadId);
         return executor.cancelRun(cancellation, threadId, runId);
       },
-      pendingRequestCount: (id: ThreadId) => executor.listPendingRequests(id).length,
+      pendingRequestCount,
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {
         pendingListeners.add(listener);
         return () => { pendingListeners.delete(listener); };

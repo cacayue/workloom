@@ -138,8 +138,8 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       return { kind, inputId };
     }),
     ...createQueueStore(db),
-    setAwaitingRequest: ({ runId, awaiting, at = new Date().toISOString() }) => withWriteTx(db, db => {
-      setDelegationBlocked(db, runId, awaiting, at);
+    setAwaitingRequest: ({ runId, awaiting, answerable, at = new Date().toISOString() }) => withWriteTx(db, db => {
+      setDelegationBlocked(db, runId, awaiting, at, answerable);
       db.update(runs).set({ awaitingRequest: awaiting })
         .where(and(eq(runs.id, runId), inArray(runs.status, [...ACTIVE_RUN_STATUSES]))).run();
     }),
