@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { TranscriptReader } from "./transcript-reader";
 import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
-import { RuntimeRequestCard } from "./runtime-request-card";
+import { RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
-import { UnifiedComposer } from "./composer";
+import { ConnectedComposer } from "./composer";
 import { slotLabel, usableSlot, toQueueTrayItems } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
@@ -78,14 +78,14 @@ export function Conversation(props: Parameters<typeof useConversationController>
         }
         composerLead={
           <>
-            {requests.length > 0 && <div className="mb-2 max-h-[35dvh] space-y-2 overflow-y-auto">
+            {requests.length > 0 && <RuntimeRequestDock>
               {id && requests.map(request => <RuntimeRequestCard key={JSON.stringify([id, request.attemptId, request.id])} threadId={id} request={request} disabled={!requestsReady} refresh={refresh} />)}
-            </div>}
+            </RuntimeRequestDock>}
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }
         composer={thread?.archivedAt ? <p className="text-center text-sm text-secondary">{t("referenceArchived")} · {t("referenceReadonly")}</p> :
-          <UnifiedComposer branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
+          <ConnectedComposer branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}

@@ -1,5 +1,5 @@
-import { type KeyboardEvent, useState } from "react";
-import type { PendingRequest, ProviderUserInputQuestion, RuntimeRequestAnswer } from "@workloom/contracts";
+import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
+import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody, RuntimeRequestAnswer } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -13,19 +13,42 @@ const labels = { accept: "approveOnce", acceptForSession: "approveSession", acce
 const keys = { accept: "Y", acceptForSession: "A", decline: "N", cancel: undefined, acceptAlways: undefined } as const;
 
 type Draft = { selected: string[]; text: string; custom: boolean };
+export type AnswerDrafts = Map<string, Draft>;
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
+export function RuntimeRequestDock({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  return <div ref={ref} tabIndex={-1} className="mb-2 max-h-[35dvh] space-y-2 overflow-y-auto">
+    {children}
+  </div>;
+}
+
 export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void; disabled?: boolean }) {
+  return <RuntimeRequestView request={request} disabled={disabled} onRespond={async body => {
+    await threads.respondRequest(threadId, request.id, body);
+    refresh(true);
+  }} />;
+}
+
+export function RuntimeRequestView({ request, disabled, onRespond, source, saved, onDraft }: {
+  saved?: AnswerDrafts | undefined;
+  onDraft?: (answers: AnswerDrafts) => void;
+  request: PendingRequest;
+  source?: string;
+  disabled?: boolean | undefined;
+  onRespond: (body: RespondRuntimeRequestBody) => Promise<void>;
+}) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
   const attemptId = request.attemptId;
   const blocked = disabled || busy || !attemptId;
   const [error, setError] = useState<ThreadFailure>();
-  const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const [drafts, setDrafts] = useState(() => saved ?? new Map<string, Draft>());
   const questions = request.kind === "user_input" ? request.questions : [];
   const shortcutQuestion = questions.find(q => q.options?.length);
   function update(id: string, patch: Partial<Draft>) {
-    setDrafts(previous => new Map(previous).set(id, { ...emptyDraft, ...previous.get(id), ...patch }));
+    const next = new Map(drafts).set(id, { ...emptyDraft, ...drafts.get(id), ...patch });
+    setDrafts(next);
+    onDraft?.(next);
   }
   function choose(q: ProviderUserInputQuestion, id: string) {
     const { selected } = drafts.get(q.id) ?? emptyDraft;
@@ -42,8 +65,7 @@ export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { t
     setBusy(true);
     setError(undefined);
     try {
-      await threads.respondRequest(threadId, request.id, { ...body, attemptId });
-      refresh(true);
+      await onRespond({ ...body, attemptId });
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
       setBusy(false);
@@ -62,19 +84,19 @@ export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { t
       const decision = request.allowedDecisions.find(item => keys[item] === event.key.toUpperCase());
       if (decision) { event.preventDefault(); void submit({ kind: "approval", decision }); }
     }
-  return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className="p-3 text-sm">
-    <fieldset disabled={blocked} className="min-w-0 space-y-2">
-      <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
-      <p>{t("pendingRequestHint")}</p>
+  return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className={source ? "px-3 py-2 text-sm" : "p-3 text-sm"}>
+    <fieldset disabled={blocked} className={source ? "min-w-0 space-y-1.5" : "min-w-0 space-y-2"}>
+      <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}{source && <span data-i18n-preserve className="ml-2 text-xs font-normal text-secondary">{source}</span>}</legend>
+      {!source && <p>{t("pendingRequestHint")}</p>}
       {request.kind === "approval" ? <>
-        <p data-i18n-preserve className="whitespace-pre-wrap">{request.prompt}</p>
+        <p data-i18n-preserve className="whitespace-pre-wrap break-words">{request.prompt}</p>
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
-          <Button key={decision} onKeyDown={handleApprovalShortcut} aria-keyshortcuts={keys[decision]} variant={decision === "accept" ? "ink" : decision === "decline" || decision === "cancel" ? "danger" : "outline"} onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}{keys[decision] && <Kbd>{keys[decision]}</Kbd>}</Button>)}</div>
+          <Button key={decision} aria-label={t(labels[decision])} onKeyDown={handleApprovalShortcut} aria-keyshortcuts={keys[decision]} variant={decision === "accept" ? "ink" : decision === "decline" || decision === "cancel" ? "danger" : "outline"} onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}{keys[decision] && <Kbd><span aria-hidden="true" data-key={keys[decision]} className="after:content-[attr(data-key)]" /></Kbd>}</Button>)}</div>
       </> : <>
-        <p>{t("answerAll")}</p>
+        {(!source || questions.length > 1) && <p>{t("answerAll")}</p>}
         {questions.map(q => {
           const draft = drafts.get(q.id) ?? emptyDraft;
-          return <fieldset key={q.id} className="min-w-0 space-y-2">
+          return <fieldset key={q.id} className={source ? "min-w-0 space-y-1.5" : "min-w-0 space-y-2"}>
             <legend data-i18n-preserve>{q.header && <span className="block text-xs font-medium text-secondary">{q.header}</span>}{q.prompt}</legend>
             {q.options?.map((option, index) => <Button key={option.id} onKeyDown={handleShortcut}
               aria-pressed={draft.selected.includes(option.id)} variant={draft.selected.includes(option.id) ? "ink" : "outline"}

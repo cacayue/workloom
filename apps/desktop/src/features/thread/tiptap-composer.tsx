@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
-import { insertComposerChip, focusEditorAtCoords, handleComposerKeyDown, setEditorPlainContent, useComposerPromptHistory, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { insertComposerChip, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
+  filterComposerAgents,
   filterComposerSkills,
   filterSlashCommands,
+  type ComposerAgentCandidate,
   type ComposerFileCandidate,
   type ComposerFileSearchState,
   type ComposerSkillCandidate,
@@ -25,6 +27,7 @@ import {
 import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
 export interface TiptapComposerProps {
+  inputId?: string;
   value?: string;
   chipDoc?: JSONContent | undefined;
   rejectedId?: string | undefined;
@@ -34,10 +37,12 @@ export interface TiptapComposerProps {
   placeholder?: string;
   projectName?: string | undefined;
   fileState: ComposerFileSearchState;
+  agents?: readonly ComposerAgentCandidate[];
   commands?: readonly ComposerSlashCommand[];
   skills?: readonly ComposerSkillCandidate[];
   disabled?: boolean;
   onAddAttachment?: () => void;
+  delegationBanner?: ReactNode;
   attachmentTray?: ReactNode;
   queueTray?: ReactNode;
   footerRight?: ReactNode;
@@ -45,6 +50,7 @@ export interface TiptapComposerProps {
   onQueryFiles?: (query: string) => void;
   onRetryFiles?: (() => void) | undefined;
   onSubmit?: (serializedText: string, invert?: boolean) => void;
+  onSelectAgent?: (agent: ComposerAgentCandidate) => void;
   onSlashCommand?: (command: ComposerSlashCommand) => void;
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
@@ -55,14 +61,17 @@ export interface TiptapComposerProps {
 }
 
 export function TiptapComposer({
+  inputId = "message-input",
   value, chipDoc, rejectedId, primaryAction, onEscape, initialText = "",
   placeholder,
   projectName,
   fileState,
+  agents = [],
   commands,
   skills = [],
   disabled = false,
   onAddAttachment,
+  delegationBanner,
   attachmentTray,
   queueTray,
   footerRight,
@@ -70,6 +79,7 @@ export function TiptapComposer({
   onQueryFiles,
   onRetryFiles,
   onSubmit,
+  onSelectAgent,
   onSlashCommand,
   onSelectSkill,
   onPasteFiles,
@@ -95,21 +105,31 @@ export function TiptapComposer({
     [skills, trigger],
   );
 
+  const filteredAgents = useMemo(
+    () => (trigger?.kind === "file" ? filterComposerAgents(trigger.query, agents) : []),
+    [agents, trigger],
+  );
+
+  const selectableAgents = useMemo(
+    () => filteredAgents.filter(agent => agent.availability === "ready"),
+    [filteredAgents],
+  );
+
   const optionCount =
     trigger?.kind === "command"
       ? filteredCommands.length + filteredSkills.length
       : trigger?.kind === "skill"
         ? filteredSkills.length
-        : trigger?.kind === "file" && fileState.status === "ready"
-          ? fileState.items.length
+        : trigger?.kind === "file"
+          ? selectableAgents.length + (fileState.status === "ready" ? fileState.items.length : 0)
           : 0;
 
   const clampedIndex = optionCount > 0 ? Math.min(activeIndex, optionCount - 1) : 0;
 
   const bridgeRef = useRef<ComposerKeydownBridge>({
-    trigger: null, optionCount: 0, clampedIndex: 0, filteredCommands: [], filteredSkills: [], fileState,
+    trigger: null, optionCount: 0, clampedIndex: 0, selectableAgents: [], filteredCommands: [], filteredSkills: [], fileState,
     setSuppressedFrom: () => {}, setTrigger: () => {}, setActiveIndex: () => {},
-    selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
+    selectAgent: () => {}, selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
   });
 
   const syncTrigger = useCallback(
@@ -147,7 +167,7 @@ export function TiptapComposer({
     extensions: COMPOSER_EDITOR_EXTENSIONS,
     editorProps: {
       attributes: {
-        id: "message-input",
+        id: inputId,
         "data-i18n-preserve": "",
         role: "textbox",
         "aria-multiline": "true",
@@ -206,26 +226,7 @@ export function TiptapComposer({
     editor.view.dom.setAttribute("aria-label", inputAriaLabel);
   }, [editor, inputAriaLabel]);
 
-  const restoreFocusAfterDisableRef = useRef(false);
-
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    if (disabled) {
-      if (editor.isFocused || editor.view.dom.contains(document.activeElement)) {
-        restoreFocusAfterDisableRef.current = true;
-      }
-      editor.setEditable(false, false);
-      return;
-    }
-    editor.setEditable(true, false);
-    if (restoreFocusAfterDisableRef.current) {
-      restoreFocusAfterDisableRef.current = false;
-      const active = document.activeElement;
-      if (!active || active === document.body || active === document.documentElement) {
-        editor.commands.focus("end");
-      }
-    }
-  }, [disabled, editor]);
+  useComposerEditableSync(editor, disabled);
 
   useLayoutEffect(() => {
     if (!editor || value === undefined || value === editor.getText({ blockSeparator: "\n" })) return;
@@ -242,6 +243,16 @@ export function TiptapComposer({
     });
     if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
   }, [editor, rejectedId]);
+
+  const handleSelectAgent = useCallback(
+    (agent: ComposerAgentCandidate) => {
+      if (!editor || !trigger || agent.availability !== "ready") return;
+      editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).run();
+      setTrigger(null);
+      onSelectAgent?.(agent);
+    },
+    [editor, onSelectAgent, trigger],
+  );
 
   const handleSelectFile = useCallback(
     (file: ComposerFileCandidate) => {
@@ -293,30 +304,16 @@ export function TiptapComposer({
   }, [disabled, editor, onSubmit, primaryAction, resetHistoryCursor]);
 
   const shellRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const shell = shellRef.current;
-    if (!shell) return;
-    const handleMouseDown = (event: globalThis.MouseEvent) => {
-      if (!editor || disabled || event.button !== 0) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (!target || editor.view.dom.contains(target)) return;
-      if (target.closest("button, a, input, select, textarea, [role='button'], [data-composer-chip], [data-composer-footer], [data-composer-tray]")) return;
-      event.preventDefault();
-      focusEditorAtCoords(editor, event.clientX, event.clientY);
-    };
-    shell.addEventListener("mousedown", handleMouseDown);
-    return () => shell.removeEventListener("mousedown", handleMouseDown);
-  }, [disabled, editor]);
+  useComposerShellFocus(shellRef, editor, disabled);
 
   useEffect(() => {
     bridgeRef.current = {
-      trigger, optionCount, clampedIndex, filteredCommands, filteredSkills, fileState,
+      trigger, optionCount, clampedIndex, selectableAgents, filteredCommands, filteredSkills, fileState,
       setSuppressedFrom, setTrigger, setActiveIndex,
-      selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill,
+      selectAgent: handleSelectAgent, selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill,
       handleHistoryKey, onEscape, submit: handleSubmit,
     };
-  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectCommand, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, trigger]);
+  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectAgent, handleSelectCommand, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, selectableAgents, trigger]);
 
   const canSend = !disabled && serialized.trim().length > 0;
 
@@ -328,10 +325,12 @@ export function TiptapComposer({
         trigger={trigger}
         activeIndex={clampedIndex}
         fileState={fileState}
+        agents={filteredAgents}
         commands={filteredCommands}
         skills={filteredSkills}
         projectName={projectName}
         onHoverIndex={setActiveIndex}
+        onSelectAgent={handleSelectAgent}
         onSelectFile={handleSelectFile}
         onSelectCommand={handleSelectCommand}
         onSelectSkill={handleSelectSkill}
@@ -346,6 +345,10 @@ export function TiptapComposer({
         )}
       >
         <div className="px-4 pt-3.5 pb-2 sm:pt-4">
+          <AnimatedHeight open={Boolean(delegationBanner)}>
+            <div data-composer-tray="" className="mb-2.5">{delegationBanner}</div>
+          </AnimatedHeight>
+
           <AnimatedHeight open={Boolean(attachmentTray)}>
             <div data-composer-tray="" className="mb-2.5">{attachmentTray}</div>
           </AnimatedHeight>

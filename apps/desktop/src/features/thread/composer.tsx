@@ -16,7 +16,7 @@ import {
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { MotionMenuHighlight } from "@/components/ui/motion";
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type RefObject, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -42,7 +42,8 @@ function reasoningFor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
-export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading }: {
+export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel }: {
+  emptyLabel?: string | undefined;
   capabilities: {
     retry?: () => void;
     preference: "steer" | "queue";
@@ -117,7 +118,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
         <span className="truncate font-medium text-primary">
           {selectedModel && selectedProvider
             ? modelDisplay(selectedModel)
-            : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}
+            : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : emptyLabel ?? t("noReadyModel")}
         </span>
         {descriptor && (
           <span aria-live="polite" data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0 text-secondary">
@@ -229,7 +230,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   );
 }
 
-export function UnifiedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
+export function ConnectedComposer({ attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
@@ -327,46 +328,47 @@ export function UnifiedComposer({ attachments, changeAttachments, thread, projec
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
       )}
-      <TiptapComposer
-        {...upload.props}
-        value={prompt} chipDoc={chipDoc} rejectedId={rejectedId}
-        onChange={onPrompt}
-        placeholder={project ? t("projectPrompt") : t("generalPrompt")}
-        projectName={project?.name}
-        queueTray={tray}
-        disabled={sending || inputLocked || commands.pending}
-        onEscape={onEscape}
-        onSubmit={(text, inverted) => { if (!text || action(!!inverted).mode !== "stop") submit(!!inverted); }}
-        onQueryFiles={setQuery}
-        onRetryFiles={() => void files.refetch()}
-        fileState={!project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
-          files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" }}
-        skills={target.skills} commands={target.commands} onSlashCommand={commands.dispatch}
-        historyKey={historyKey}
-        promptHistory={promptHistory} olderPrompts={olderPrompts}
-        footerRight={<ModelPicker capabilities={{ preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
-          ...(retryProviders && { retry: retryProviders }) }} anchor={composerAnchor} open={modelOpen} setOpen={setModelOpen} providers={providers} selection={selection} onChange={onSelection} disabled={sending || inputLocked} loading={providersLoading} />}
-        primaryAction={<ComposerPrimaryAction motionSuppressed={motionSuppressed} {...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary)} type="button" onAction={submit} />}
-      />
-      <ComposerContextStrip
-        project={project}
-        projects={projects}
-        projectsRead={projectsRead}
-        selectedProjectId={thread?.projectId}
-        slots={slots}
-        branchControl={branchControl}
-        slotsLoading={slotsLoading}
-        selectedSlotId={thread?.worktreeId}
-        contextDisabled={contextDisabled}
-        sending={sending}
-        describedBy={worktreeIssue ? issueId : undefined}
-        mode={mode}
-        supported={supported}
-        allowed={allowed}
-        onProject={onProject}
-        onSlot={onSlot}
-        onMode={onMode}
+      <UnifiedComposer
+        editor={{
+          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt,
+          placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
+          queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
+          onSubmit: (text, inverted) => { if (!text || action(!!inverted).mode !== "stop") submit(!!inverted); },
+          onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
+          fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
+            files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },
+          skills: target.skills, commands: target.commands, onSlashCommand: commands.dispatch,
+          historyKey, promptHistory, olderPrompts,
+        }}
+        picker={{
+          capabilities: { preference, changePreference: toggleFollowUp, restore: restoreModelOptions,
+            ...(retryProviders && { retry: retryProviders }) },
+          anchor: composerAnchor, open: modelOpen, setOpen: setModelOpen, providers, selection,
+          onChange: onSelection, disabled: sending || inputLocked, loading: providersLoading,
+        }}
+        primary={{ motionSuppressed, ...(blocked && primary.mode !== "stop" ? { mode: "blocked" as const } : primary), onAction: submit }}
+        context={{
+          project, projects, projectsRead, selectedProjectId: thread?.projectId, slots, branchControl,
+          slotsLoading, selectedSlotId: thread?.worktreeId, contextDisabled, sending,
+          describedBy: worktreeIssue ? issueId : undefined, mode, supported, allowed, onProject, onSlot, onMode,
+        }}
       />
     </div>
   );
+}
+
+export function UnifiedComposer({ editor, picker, primary, context, delivery }: {
+  editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight">;
+  picker: ComponentProps<typeof ModelPicker>;
+  primary: ComposerPrimaryActionProps;
+  context: ComposerContextStripProps;
+  delivery?: ReactNode;
+}) {
+  return <>
+    <TiptapComposer {...editor}
+      footerRight={<>{delivery}<ModelPicker {...picker} /></>}
+      primaryAction={<ComposerPrimaryAction {...primary} type="button" />}
+    />
+    <ComposerContextStrip {...context} />
+  </>;
 }

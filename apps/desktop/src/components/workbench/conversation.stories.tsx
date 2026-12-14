@@ -6,7 +6,7 @@ import { StoryWorkspace } from "@/stories/workbench/story-workspace";
 import { storyTransport, type Scene } from "@/stories/workbench/story-transport";
 
 const meta = {
-  title: "Features/Conversation", component: StoryWorkspace, parameters: { layout: "fullscreen" },
+  title: "Features/Conversation", component: StoryWorkspace, parameters: { layout: "fullscreen", fixture: { workspaceCatalog: true } },
   beforeEach: ({ parameters, id }) => storyTransport(id, parameters.scene as Scene ?? "draft", parameters.fixture),
 } satisfies Meta<typeof StoryWorkspace>;
 export default meta;
