@@ -1,4 +1,5 @@
 import {
+  CODEX_REASONING_OPTION_ID,
   delegationNotDispatchedSchema,
   delegationResultViewSchema,
   delegationSummarySchema,
@@ -21,7 +22,7 @@ export const STORY_AGENTS: readonly ComposerAgentCandidate[] = [
     selection: delegationTargetSchema.parse({
       instanceId: "codex-main",
       model: "gpt-5.3-codex",
-      options: [{ id: "reasoning_effort", value: "high" }],
+      options: [{ id: CODEX_REASONING_OPTION_ID, value: "high" }],
     }),
     availability: "ready",
   },

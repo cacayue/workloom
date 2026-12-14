@@ -13,6 +13,7 @@ import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { ToolTimeline } from "./turn-run-details";
 
 export type DelegationEvent =
+  | { kind: "decision"; id: string; source: string; summary: string }
   | { kind: "message"; message: DisplayMessage }
   | { kind: "tool"; call: ThreadToolCall; runId: string }
   | { kind: "rejected"; record: DelegationNotDispatched };
@@ -122,6 +123,10 @@ export function DelegationConversation({ events, tasks, ...controls }: TaskContr
 }) {
   const { t } = useTranslation("workbench");
   return groupEvents(events, tasks).map(event => {
+    if (event.kind === "decision") return <div key={event.id} data-i18n-preserve className="border-l border-hairline pl-3 text-sm">
+      <p className="text-xs text-secondary">{event.source}</p>
+      <p className="whitespace-pre-wrap break-words">{event.summary}</p>
+    </div>;
     if (event.kind === "message") return renderMessage(event.message);
     if (event.kind === "tool") return <ToolTimeline key={event.call.toolCallId} calls={[event.call]} />;
     if (event.kind === "tasks") return <TaskRows key={event.tasks[0]?.id} tasks={event.tasks} {...controls} />;

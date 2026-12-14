@@ -5,7 +5,14 @@ import { useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DelegationWorkbench } from "@/components/workbench/delegation-workbench";
 import type { MemberView } from "@/features/thread/delegation-member";
+import { provider } from "./story-data";
 import { delegationScenario, parentMessage, STORY_AGENTS, STORY_FILES, type DelegationScene } from "./delegation-story-fixtures";
+
+const providers = STORY_AGENTS.filter(agent => agent.availability === "ready").map(agent => ({
+  ...provider, driver: agent.driver, instanceId: agent.selection.instanceId, displayName: agent.instanceLabel,
+  models: [{ ...(agent.driver === "codex" ? provider.models[0]! : { isCustom: false, isDefault: true, capabilities: {} }),
+    slug: agent.selection.model, name: agent.modelLabel }],
+}));
 
 interface Props {
   scene: DelegationScene;
@@ -48,7 +55,8 @@ function DelegationStory({ scene, selected, initialText, initialAgent, load }: P
 
   return <QueryClientProvider client={client}>
     <TooltipProvider>
-      <DelegationWorkbench title="订单导出 · 文件命名" project="Orders" model="Pi Local · Claude Sonnet 4.5"
+      <DelegationWorkbench title="订单导出 · 文件命名" providers={providers} model={STORY_AGENTS[1]!.selection}
+        project={{ id: "orders", name: "Orders", workspaceRoot: "/workspace/exports", status: "active", repositoryIdentity: null }}
         agents={STORY_AGENTS} fileState={{ status: "ready", items: STORY_FILES }}
         initialText={initialText} initialAgent={initialAgent === undefined ? undefined : STORY_AGENTS[initialAgent]}
         requests={tasks.flatMap(task => snapshots[task.childThreadId]!.pendingRequests
@@ -57,9 +65,9 @@ function DelegationStory({ scene, selected, initialText, initialAgent, load }: P
         initialTask={selected}
         events={events} tasks={tasks} conversations={conversations} results={scenario.results} cancellingIds={busy}
         onRetry={() => setFailure(undefined)}
-        onSend={(prompt, delegationTarget) => {
+        onSend={(prompt, delegationTarget, selection) => {
           const { body } = threadsContract.send["~orpc"].inputSchema!.parse({
-            params: { threadId: "export" }, body: { commandId: crypto.randomUUID(), prompt, ...(delegationTarget && { delegationTarget }) },
+            params: { threadId: "export" }, body: { commandId: crypto.randomUUID(), prompt, selection, ...(delegationTarget && { delegationTarget }) },
           });
           setEvents(previous => [...previous, parentMessage("user", body.prompt)]);
         }}
@@ -97,6 +105,26 @@ function DelegationStory({ scene, selected, initialText, initialAgent, load }: P
         }}
         onRespond={async (threadId, requestId, body) => {
           threadsContract.respondRequest["~orpc"].inputSchema!.parse({ params: { threadId, requestId }, body });
+          const task = tasks.find(item => item.childThreadId === threadId && item.boundAttemptId === body.attemptId);
+          const request = snapshots[threadId]?.pendingRequests.find(item => item.id === requestId && item.attemptId === body.attemptId);
+          if (!task || !request || request.kind !== body.kind) throw new Error("请求已失效");
+          let summary: string;
+          if (request.kind === "user_input" && body.kind === "user_input") {
+            summary = request.questions.map(question => {
+              if (question.isSecret) return question.prompt + " · 已回答";
+              const answer = body.answers[question.id];
+              const values = typeof answer === "string" ? [answer] : answer ?? [];
+              const labels = values.map(value => question.options?.find(option => option.id === value)?.label ?? value);
+              return question.prompt + " · " + labels.join("、");
+            }).join("\n");
+          } else if (request.kind === "approval" && body.kind === "approval" && request.allowedDecisions.includes(body.decision)) {
+            const decisions = { decline: "已拒绝", accept: "已允许本次", cancel: "已取消", acceptAlways: "始终允许", acceptForSession: "此会话允许" };
+            summary = request.prompt + " · " + decisions[body.decision];
+          } else {
+            throw new Error("回复与请求不匹配");
+          }
+          setEvents(previous => [...previous, { kind: "decision", id: JSON.stringify([threadId, body.attemptId, requestId]),
+            source: task.title ?? task.handle, summary }]);
           threadsContract.respondRequest["~orpc"].outputSchema!.parse({ status: "resolved" });
           updateSnapshot(threadId, snapshot => ({
             ...snapshot, pendingRequests: snapshot.pendingRequests.filter(request => request.id !== requestId || request.attemptId !== body.attemptId),
