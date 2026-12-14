@@ -160,6 +160,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.rename(params.threadId, body.title))),
       send: threads.send.handler(({ input: { params, body }, context }) =>
         runtimeResponse(() => host.sendMessage({ ...params, ...body, scope: LOCAL_COMMAND_SCOPE }, context.signal))),
+      deleteThread: threads.deleteThread.handler(({ input: { params } }) => runtimeResponse(() => host.deleteThread(params.threadId))),
       archive: threads.archive.handler(({ input: { params } }) => runtimeResponse(() => host.archive(params.threadId))),
       restore: threads.restore.handler(({ input: { params } }) => runtimeResponse(() => host.restore(params.threadId))),
       settle: threads.settle.handler(({ input: { params } }) =>

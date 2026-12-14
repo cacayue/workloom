@@ -12,7 +12,7 @@ import {
   type ThreadChange,
   type ThreadSummary,
 } from "@workloom/contracts";
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
@@ -162,7 +162,9 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
       const delegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(
-          db.select().from(delegations).where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id)).all().map(toDelegationRecord),
+          db.select({ ...getColumns(delegations), resultBody: sql<null>`NULL` }).from(delegations)
+            .where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id))
+            .all().map(toDelegationRecord),
           { runs: threadRuns, inputs, systemMarkers },
           new Date().toISOString(),
           true,

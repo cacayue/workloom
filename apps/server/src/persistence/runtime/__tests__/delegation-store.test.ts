@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,15 +59,39 @@ function seedParentThreadAndRun(db: SqliteDb, at: string) {
   return { parentThreadId: "thread-parent", parentRunId: launched.receipt.runId };
 }
 
-describe("F1-A delegation-store & v9 schema", () => {
-  it("applies v9 migration cleanly with triggers and delegation_result constraints", async () => {
+describe("delegation-store and result notification schema", () => {
+  it("upgrades a queued v9 pointer to a single-member batch without changing its identity", async () => {
+    const root = createTempDir("delegation-v9-");
+    const dbPath = join(root, "host.sqlite");
+    const old = join(root, "old");
+    for (const dir of readdirSync(migrationsFolder).filter(name => name <= "20261214081206_collaboration_targets"))
+      cpSync(join(migrationsFolder, dir), join(old, dir), { recursive: true });
+    const at = "2026-12-14T01:00:00.000Z";
+    const key = { delegationId: "d1", boundRunId: "child-run", boundAttemptId: "attempt" };
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: old });
+      const { parentThreadId } = seedParentThreadAndRun(db, at);
+      db.$client.prepare(`INSERT INTO thread_inputs(id,thread_id,source_kind,delivery_mode,status,created_at,updated_at,
+        position,prompt,attachments_json,delegation_id,delegation_meta_json)
+        VALUES ('notice',?,'delegation_result','queue','queued',?,?,1,'result','[]','d1',?)`)
+        .run(parentThreadId, at, at, JSON.stringify(key));
+    })));
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+      const input = db.select().from(threadInputs).where(eq(threadInputs.id, "notice")).get();
+      expect(input).toMatchObject({ status: "queued", delegationMetaJson: [key] });
+      expect(db.$client.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    })));
+  });
+
+  it("applies v10 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(9);
+          expect(version).toBe(10);
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
@@ -89,7 +113,7 @@ describe("F1-A delegation-store & v9 schema", () => {
               sourceKind: "delegation_result",
               continuationJson: null,
               delegationId: "del-1",
-              delegationMetaJson: { delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null },
+              delegationMetaJson: [{ delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null }],
               deliveryMode: "steer",
               status: "queued",
               position: 1,
@@ -100,14 +124,14 @@ describe("F1-A delegation-store & v9 schema", () => {
             }).run(),
           ).toThrow(/Failed query: insert into "thread_inputs"/);
 
-          // Unique delegation_id prevents duplicate result inputs for the same delegation.
+          // Batches retain the first identity and no longer rely on a unique input per delegation.
           db.insert(threadInputs).values({
             id: "input-ok-1",
             threadId: parentThreadId,
             sourceKind: "delegation_result",
             continuationJson: null,
             delegationId: "del-1",
-            delegationMetaJson: { delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null },
+            delegationMetaJson: [{ delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null }],
             deliveryMode: "queue",
             status: "queued",
             position: 1,
@@ -117,23 +141,8 @@ describe("F1-A delegation-store & v9 schema", () => {
             updatedAt: at,
           }).run();
 
-          expect(() =>
-            db.insert(threadInputs).values({
-              id: "input-dup-2",
-              threadId: parentThreadId,
-              sourceKind: "delegation_result",
-              continuationJson: null,
-              delegationId: "del-1",
-              delegationMetaJson: { delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null },
-              deliveryMode: "queue",
-              status: "queued",
-              position: 2,
-              prompt: "duplicate pointer",
-              attachmentsJson: [],
-              createdAt: at,
-              updatedAt: at,
-            }).run(),
-          ).toThrow(/Failed query: insert into "thread_inputs"/);
+          expect(db.$client.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='thread_inputs'").all()
+            .map(index => index.name)).toContain("queued_delegation_results");
         }),
       ),
     );

@@ -16,6 +16,7 @@ import { expect } from "vitest";
 import type { FirstExecutionContext } from "@workloom/contracts";
 import { onWriteCommit, openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
+import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
@@ -48,8 +49,7 @@ const makeFixture = (writable: boolean) => Effect.gen(function* () {
     checkedBinding, firstContext: parentContext });
   if (launch.kind !== "accepted" || !launch.receipt.runId) throw new Error("parent launch failed");
   const parentRunId = launch.receipt.runId;
-  function start() {
-    const claim = exec.claimNext(at)!;
+  function start(claim = exec.claimNext(at)!) {
     const { runId, threadId } = claim;
     const attemptId = "attempt-" + runId;
     expect(exec.recordIntent({ threadId, providerSessionId: "session", attempt: { id: attemptId, runId,
@@ -193,21 +193,17 @@ it.effect("rollback, queue-only delivery during approval, exact reread and succe
   expect(pointers()).toMatchObject([{ status: "queued", delivery_mode: "queue", target_run_id: null }]);
   expect(exec.nextInput()).toBeNull();
   expect(() => exec.mutateInput("parent", String(pointers()[0]!.id), { kind: "promote_to_steer" }, parent.runId, later)).toThrow();
-  const settled = peer.cancelDelegationCas(child.id, later);
+  const settled = peer.getById(child.id);
   expect(settled?.status).toBe("completed");
   expect(JSON.parse(settled!.resultRefJson!)).toMatchObject(key);
-  expect(store.readDelegationResult({ ...key, boundAttemptId: "different" }, at)).toBeNull();
-  expect(store.readDelegationResult({ ...key, boundRunId: parent.runId }, at)).toBeNull();
-  expect(store.readDelegationResult(key, at)).toEqual(peer.readDelegationResult(key, later));
+  expect(store.readDelegationResult({ ...key, boundAttemptId: "different" }, at, parent.runId)).toBeNull();
+  expect(store.readDelegationResult({ ...key, boundRunId: parent.runId }, at, parent.runId)).toBeNull();
   expect(store.getById(child.id)?.consumedAt).toBeNull();
   complete(parent);
   expect(store.markDelegationConsumed(key, parent.runId, later)).toBe(false);
-  const claim = exec.finishPreflight(exec.nextInput()!, { firstContext: context, binding: checkedBinding }, later)!;
-  const attemptId = "parent-wakeup";
-  exec.recordIntent({ threadId: "parent", providerSessionId: "ps", attempt: { id: attemptId, runId: claim.runId,
-    instanceId: context.selection.instanceId, providerThreadId: "native-parent", dispatchedAt: later,
-    dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" } } });
-  complete({ runId: claim.runId, attemptId });
+  const claim = start(exec.finishPreflight(exec.nextInput()!, { firstContext: context, binding: checkedBinding }, later)!);
+  expect(store.readDelegationResult(key, at, claim.runId)).toEqual(peer.readDelegationResult(key, later, claim.runId));
+  complete(claim);
   expect(store.getById(child.id)?.consumedByRunId).toBe(claim.runId);
   store.recoverDelegations(later);
   expect(pointers()).toHaveLength(1);
@@ -349,4 +345,109 @@ it.effect("a late result withdraws an unclaimed restart but cannot settle a rebo
   complete(b);
   expect(store.getById(second.id)).toMatchObject({ status: "recovering", boundRunId: claim.runId, boundAttemptId: null });
   expect(pointers()).toHaveLength(1);
+}));
+
+it.effect("coalesces results across connections, withdraws only one member and confirms only this Run's reads", () => Effect.gen(function* () {
+  const { db, store, peer, exec, parent, admit, start, complete, pointers, context } = yield* fixture;
+  const tasks = ["one", "two", "three"].map(name => {
+    const child = admit(name);
+    const attempt = start();
+    complete(attempt);
+    return { delegationId: child.id, boundRunId: attempt.runId, boundAttemptId: attempt.attemptId };
+  });
+  expect(pointers()).toHaveLength(1);
+  expect(JSON.parse(String(pointers()[0]!.delegation_meta_json))).toEqual(expect.arrayContaining(tasks));
+  peer.cancelDelegationCas(tasks[1]!.delegationId, later);
+  expect(pointers()[0]).toMatchObject({ status: "queued" });
+  expect(pointers()[0]!.prompt).not.toContain("d2");
+  complete(parent);
+  const input = exec.nextInput()!;
+  expect(input).toMatchObject({ delegationResults: expect.arrayContaining([tasks[0], tasks[2]]) });
+  const reader = start(exec.finishPreflight(input, { firstContext: context, binding: checkedBinding }, later)!);
+  const { runId } = reader;
+  store.readDelegationResult(tasks[0]!, later, runId);
+  complete(reader);
+  expect(peer.getById(tasks[0]!.delegationId)?.consumedByRunId).toBe(runId);
+  expect(peer.getById(tasks[2]!.delegationId)?.consumedAt).toBeNull();
+  expect(store.markDelegationConsumed(tasks[2]!, runId, later)).toBe(false);
+  expect(db.$client.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+}));
+
+it.effect("an interrupted reader must reread on a later Run before it can confirm", () => Effect.gen(function* () {
+  const { db, store, exec, parent, admit, start, complete, context } = yield* fixture;
+  const child = admit();
+  const target = start();
+  complete(target);
+  const key = { delegationId: child.id, boundRunId: target.runId, boundAttemptId: target.attemptId };
+  store.readDelegationResult(key, later, parent.runId);
+  exec.recordFact({ ...parent, at: later, fact: { kind: "terminal", turnId: "turn", startedAt: at,
+    observedAt: later, endedAt: later, outcome: "interrupted" } });
+  expect(store.getById(child.id)?.consumedAt).toBeNull();
+  const input = exec.nextInput()!;
+  expect(db.$client.prepare("SELECT json_extract(payload_json, '$.delegation.consumptionState') AS state FROM thread_events WHERE event_type='delegationUpdated' ORDER BY seq DESC LIMIT 1").get()?.state)
+    .toBe("interrupted_rereadable");
+  complete(start(exec.finishPreflight(input, { firstContext: context, binding: checkedBinding }, later)!));
+  expect(store.getById(child.id)?.consumedAt).toBeNull();
+  const next = admit("next");
+  complete(start());
+  expect(store.getById(next.id)?.notifiedInputId).not.toBe(input.id);
+  const reader = start(exec.finishPreflight(exec.nextInput()!, { firstContext: context, binding: checkedBinding }, later)!);
+  store.readDelegationResult(key, later, reader.runId);
+  complete(reader);
+  expect(store.getById(child.id)?.consumedByRunId).toBe(reader.runId);
+}));
+
+it.effect("deletes a batch member independently, archives active work and removes the entire tree without FK leaks", () => Effect.gen(function* () {
+  const { db, store, parent, admit, start, complete, pointers } = yield* fixture;
+  const workspace = createWorkspaceStore(db);
+  const cleaned: string[] = [];
+  const kernel = createDelegationKernel(store, () => later, async task => { cleaned.push(task.id); }, () => {});
+  const first = admit("one");
+  complete(start());
+  const second = admit("two");
+  complete(start());
+  const third = admit("three");
+  start();
+  const remove = (id: string) => Effect.promise(async () => {
+    workspace.prepareDelete(id, later);
+    await kernel.cancelForThread(id, true);
+    workspace.deleteThread(id);
+    expect(db.$client.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  });
+  yield* remove(first.childThreadId);
+  expect(store.getById(first.id)).toBeNull();
+  expect(JSON.parse(String(pointers()[0]!.delegation_meta_json))).toMatchObject([{ delegationId: second.id }]);
+  expect(pointers()[0]!.status).toBe("queued");
+  expect(store.getById(third.id)?.status).toBe("running");
+  yield* remove(second.childThreadId);
+  expect(pointers()[0]!.status).toBe("cancelled");
+  complete(parent);
+  workspace.archive("parent", later);
+  yield* Effect.promise(() => kernel.cancelForThread("parent", false));
+  expect(cleaned).toEqual([third.id]);
+  expect(store.getById(third.id)).toMatchObject({ status: "cancelled", cleanupState: "done" });
+  expect(db.$client.prepare("SELECT id FROM attempts WHERE native_outcome IS NULL AND lost_at IS NULL").all()).toEqual([]);
+  expect(db.$client.prepare("SELECT id FROM runs WHERE status IN ('queued','running')").all()).toEqual([]);
+  expect(db.$client.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+  workspace.restore("parent", later);
+  const last = admit("last");
+  start();
+  yield* remove("parent");
+  expect(cleaned).toEqual([third.id, last.id]);
+  for (const table of ["threads", "delegations", "delegation_audit_events", "thread_inputs", "runs", "attempts",
+    "thread_events", "thread_provider_bindings", "command_receipts"])
+    expect(db.$client.prepare("SELECT * FROM " + table).all()).toEqual([]);
+}));
+
+it.effect("drops a redundant queued wake when the current parent already delivered the result", () => Effect.gen(function* () {
+  const { store, exec, parent, admit, start, complete, pointers } = yield* fixture;
+  const child = admit();
+  const target = start();
+  complete(target);
+  store.readDelegationResult({ delegationId: child.id, boundRunId: target.runId,
+    boundAttemptId: target.attemptId }, later, parent.runId);
+  complete(parent);
+  expect(store.getById(child.id)?.consumedByRunId).toBe(parent.runId);
+  expect(pointers()[0]!.status).toBe("cancelled");
+  expect(exec.nextInput()).toBeNull();
 }));

@@ -19,13 +19,8 @@ function deriveConsumptionState(
   if (row.consumedAt) return "consumed";
   if (!row.readAt) return "awaiting_read";
   const runs = snapshot?.runs ?? [];
-  const consumerRun = row.notifiedInputId
-    ? runs.findLast(run => run.inputId === row.notifiedInputId)
-    : undefined;
-  if (consumerRun && activeRunStatusSet.has(consumerRun.status)) return "processing";
-  if (consumerRun && !activeRunStatusSet.has(consumerRun.status)) return "interrupted_rereadable";
-  const anyActiveParentRun = runs.some(run => activeRunStatusSet.has(run.status));
-  return anyActiveParentRun ? "processing" : "interrupted_rereadable";
+  const reader = runs.find(run => run.id === row.readByRunId);
+  return reader && activeRunStatusSet.has(reader.status) ? "processing" : "interrupted_rereadable";
 }
 
 export function toDelegationSummary(
@@ -53,7 +48,7 @@ export function toDelegationSummary(
     status: row.status,
     blockedReason: row.status === "blocked" ? (row.errorCode ?? "awaiting_request") : null,
     readonlyVerification: row.readonlyVerification,
-    resultReady: row.settledAt !== null,
+    resultReady: row.settledAt !== null && row.boundRunId !== null,
     consumptionState: deriveConsumptionState(row, snapshot),
     errorCode: row.errorCode,
     errorMessage: row.errorMessage,

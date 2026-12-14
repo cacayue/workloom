@@ -88,7 +88,7 @@ const inputFields = inputState.extend({
 const threadInputSchema = z.discriminatedUnion("sourceKind", [
   inputFields.extend({ sourceKind: z.literal("user"), continuation: z.null() }),
   inputFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
-  inputFields.extend({ sourceKind: z.literal("delegation_result"), continuation: z.null(), delegationResult: delegationResultMetaSchema }),
+  inputFields.extend({ sourceKind: z.literal("delegation_result"), continuation: z.null(), delegationResult: delegationResultMetaSchema, delegationResults: z.array(delegationResultMetaSchema).min(1) }),
 ]);
 export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
 

@@ -37,7 +37,7 @@ export interface RunExecutorOptions {
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
-  readonly onSettled?: () => void;
+  readonly onSettled?: (threadId: ThreadId) => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
@@ -67,7 +67,7 @@ export interface RunExecutorShape {
     readonly attemptId: AttemptId;
   }) => Effect.Effect<ProviderThreadSnapshot, RunExecutorError>;
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
-  readonly reclaimChild: (threadId: string, attemptId: string | null) => Effect.Effect<void, ProviderSessionError>;
+  readonly reclaimThread: (threadId: string) => Effect.Effect<void, ProviderSessionError>;
   readonly closeSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
 }
@@ -124,10 +124,10 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(claim.firstContext.checkout && claim.firstContext.policy.runtimeMode !== "read-only" && { checkpointRoot: claim.firstContext.checkout.root }), ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
-    reclaimChild: (threadId, attemptId) => Effect.gen(function* () {
+    reclaimThread: (threadId) => Effect.gen(function* () {
       yield* state.sessionManager.closeSession(threadId);
-      const active = attemptId && state.activeAttempts.get(attemptId);
-      if (!active || active.threadId !== threadId) return;
+      const active = [...state.activeAttempts.values()].find(attempt => attempt.threadId === threadId);
+      if (!active) return;
       active.status = "terminal";
       state.activeAttempts.delete(active.attemptId);
       if (active.requests.size) {

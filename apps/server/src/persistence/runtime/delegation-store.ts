@@ -1,7 +1,7 @@
 import { DELEGATION_ACTIVE_STATUSES, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
@@ -13,6 +13,7 @@ import {
   threadInputs,
   threads,
 } from "./schema.ts";
+import { rowToAttempt } from "./attempt-row.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { toRun, threadSummary } from "./thread-read-store.ts";
 import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
@@ -59,6 +60,8 @@ export function toDelegationRecord(row: typeof delegations.$inferSelect): Delega
     beforeFingerprint: row.beforeFingerprint,
     afterFingerprint: row.afterFingerprint,
     readonlyVerification: row.readonlyVerification,
+    resultBody: row.resultBody,
+    readByRunId: row.readByRunId,
     resultRefJson: row.resultRefJson,
     errorCode: row.errorCode,
     errorMessage: row.errorMessage,
@@ -106,23 +109,39 @@ function audit(tx: WriteTxDb, key: DelegationResultMeta, eventKind: string, at: 
     runId: key.boundRunId, attemptId: key.boundAttemptId, eventKind, createdAt: at, payloadJson: JSON.stringify(payload) }).run();
 }
 
+function batchFields(rows: Row[]) {
+  return {
+    delegationId: rows[0]!.id,
+    delegationMetaJson: rows.map(binding),
+    prompt: rows.map(row =>
+      `[${row.writeScope === "read-only" ? "只读复核" : "开发任务"}] ${row.shortHandle}: ${row.status}`).join("\n"),
+  };
+}
+
+function members(tx: WriteTxDb, input: typeof threadInputs.$inferSelect, exclude: string) {
+  const keys = input.delegationMetaJson!.filter(key => key.delegationId !== exclude);
+  if (!keys.length) return [];
+  const rows = tx.select().from(delegations).where(inArray(delegations.id, keys.map(key => key.delegationId))).all();
+  const byId = new Map(rows.map(row => [row.id, row]));
+  return keys.map(key => byId.get(key.delegationId)!);
+}
+
 function notify(tx: WriteTxDb, row: Row, at: string) {
-  const parent = tx.select().from(runs).where(eq(runs.id, row.parentRunId)).get()!.firstContextJson;
-  const tail = tx.select({ position: max(threadInputs.position) }).from(threadInputs)
-    .where(and(eq(threadInputs.threadId, row.parentThreadId), eq(threadInputs.status, "queued"))).get();
-  const input = tx.select().from(threadInputs).where(eq(threadInputs.delegationId, row.id)).get();
+  const input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
+    eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "queued")))
+    .orderBy(threadInputs.position, threadInputs.id).get();
   const id = input?.id ?? randomUUID();
-  const prompt = `[${row.writeScope === "read-only" ? "只读复核" : "开发任务"}] ${row.shortHandle}: ${row.status}`;
-  if (input && input.id === row.notifiedInputId && input.status !== "dispatched") {
-    // Replace an obsolete, undispatched blocked notice without allocating another dedupe key.
-    tx.update(threadInputs).set({ status: "queued", prompt,
-      delegationMetaJson: binding(row), updatedAt: at }).where(eq(threadInputs.id, input.id)).run();
-  } else if (!input) {
+  if (input) {
+    const rows = members(tx, input, row.id);
+    tx.update(threadInputs).set({ ...batchFields([...rows, row]), updatedAt: at }).where(eq(threadInputs.id, id)).run();
+  } else {
+    const parent = tx.select().from(runs).where(eq(runs.id, row.parentRunId)).get()!.firstContextJson;
+    const tail = tx.select({ position: max(threadInputs.position) }).from(threadInputs)
+      .where(and(eq(threadInputs.threadId, row.parentThreadId), eq(threadInputs.status, "queued"))).get();
     tx.insert(threadInputs).values({
-      id, threadId: row.parentThreadId, delegationId: row.id, delegationMetaJson: binding(row),
+      id, threadId: row.parentThreadId, ...batchFields([row]),
       sourceKind: "delegation_result", deliveryMode: "queue", status: "queued", position: (tail?.position ?? -1) + 1,
-      prompt, attachmentsJson: [],
-      selectionJson: parent.selection, expectedBindingJson: normalizeThreadBinding(parent),
+      attachmentsJson: [], selectionJson: parent.selection, expectedBindingJson: normalizeThreadBinding(parent),
       policyJson: { runtimeMode: parent.policy.runtimeMode, interactionMode: parent.policy.interactionMode },
       createdAt: at, updatedAt: at,
     }).run();
@@ -131,9 +150,19 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
 }
 
 function withdraw(tx: WriteTxDb, row: Row, at: string) {
-  if (!row.notifiedInputId) return;
-  tx.update(threadInputs).set({ status: "cancelled", updatedAt: at })
-    .where(and(eq(threadInputs.id, row.notifiedInputId), eq(threadInputs.status, "queued"))).run();
+  const id = row.notifiedInputId;
+  if (!id) return;
+  const input = tx.select().from(threadInputs).where(and(eq(threadInputs.id, id), eq(threadInputs.status, "queued"))).get();
+  if (!input) return;
+  const rows = members(tx, input, row.id);
+  if (rows.length) {
+    tx.update(threadInputs).set({ ...batchFields(rows), updatedAt: at }).where(eq(threadInputs.id, id)).run();
+    return;
+  }
+  tx.update(threadInputs).set({ status: "cancelled", updatedAt: at }).where(eq(threadInputs.id, id)).run();
+  const reserved = tx.update(runs).set({ status: "cancelled", finishedAt: at })
+    .where(and(eq(runs.inputId, id), eq(runs.status, "queued"))).returning().get();
+  if (reserved) appendThreadEvent(tx, reserved.threadId, { kind: "runUpdated", run: toRun(reserved) }, at);
 }
 
 export function setDelegationBlocked(tx: WriteTxDb, runId: string, awaiting: boolean, at: string) {
@@ -158,6 +187,7 @@ interface Settlement {
   afterFingerprint: string | null;
   errorCode?: string;
   errorMessage?: string;
+  resultBody?: string;
   turnId?: string;
 }
 
@@ -170,7 +200,7 @@ export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, re
     .where(and(matches(key), active)).returning().get();
   if (!row) {
     if (tx.select().from(delegations).where(eq(delegations.id, key.delegationId)).get())
-      audit(tx, key, "late_settlement", at, result);
+      audit(tx, key, "late_settlement", at, { ...result, resultBody: undefined });
     return false;
   }
   // A late terminal fact may beat a queued restart before its new Run is bound.
@@ -201,6 +231,7 @@ export function settleSteeredFollowUps(tx: WriteTxDb, targetRunId: string, at: s
     settleDelegationCas(tx, { delegationId: task.id, boundRunId: run.id, boundAttemptId: owner.boundAttemptId }, {
       status: owner.status === "completed" ? "completed" : owner.status === "failed" ? "failed" : "interrupted",
       readonlyVerification: owner.readonlyVerification ?? "unverifiable", afterFingerprint: owner.afterFingerprint,
+      ...(owner.resultBody && { resultBody: owner.resultBody }),
       ...(owner.resultRefJson && { turnId: JSON.parse(owner.resultRefJson).turnId }),
       ...(owner.errorCode && { errorCode: owner.errorCode }),
     }, at);
@@ -212,8 +243,9 @@ export function markDelegationConsumed(tx: WriteTxDb, key: DelegationResultMeta,
   if (!consumer) return false;
   const updated = tx.update(delegations).set({ consumedAt: at, consumedByRunId: runId })
     .where(and(matches(key), eq(delegations.parentThreadId, consumer.threadId),
-      eq(delegations.notifiedInputId, consumer.inputId), isNull(delegations.consumedAt))).returning().get();
+      isNotNull(delegations.readAt), eq(delegations.readByRunId, runId), isNull(delegations.consumedAt))).returning().get();
   if (!updated) return false;
+  withdraw(tx, updated, at);
   publishDelegationEvent(tx, updated, at);
   return true;
 }
@@ -258,6 +290,37 @@ export function cancelPendingFollowUp(tx: WriteTxDb, inputId: string, at: string
   if (row) publishDelegationEvent(tx, row, at);
 }
 
+function cancelTask(tx: WriteTxDb, id: string, at: string) {
+  const row = tx.update(delegations).set({ status: "cancelled", cancelRequestedAt: at,
+    cleanupState: "pending", settledAt: at, updatedAt: at }).where(and(eq(delegations.id, id), active)).returning().get();
+  if (!row) {
+    const current = tx.select().from(delegations).where(eq(delegations.id, id)).get();
+    if (!current) return null;
+    withdraw(tx, current, at);
+    if (current.status !== "cancelled" && current.boundRunId) audit(tx, binding(current), "late_cancel", at, {});
+    return toRecord(current);
+  }
+  withdraw(tx, row, at);
+  if (row.boundRunId) withdrawRestart(tx, row.childThreadId, row.boundRunId, at);
+  const inputId = row.boundRunId
+    ? tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get()?.inputId : row.followUpInputId;
+  if (inputId) {
+    tx.update(threadInputs).set({ status: "cancelled", updatedAt: at })
+      .where(and(eq(threadInputs.id, inputId), eq(threadInputs.status, "queued"))).run();
+    if (!tx.select({ id: threadInputs.id }).from(threadInputs)
+      .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.status, "queued"))).get()) {
+      tx.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at })
+        .where(and(eq(threads.id, row.childThreadId), eq(threads.queueState, "paused"))).run();
+    }
+  }
+  if (!row.boundRunId) {
+    row.cleanupState = "done";
+    tx.update(delegations).set({ cleanupState: "done" }).where(eq(delegations.id, id)).run();
+  }
+  publishDelegationEvent(tx, row, at);
+  return toRecord(row);
+}
+
 export function createDelegationStore(db: SqliteDb) {
   return {
     managedChild: (id: string) => managedChild(db, id),
@@ -278,34 +341,18 @@ export function createDelegationStore(db: SqliteDb) {
     settleDelegationCas: (key: DelegationResultMeta, result: Settlement, at: string) =>
       withWriteTx(db, tx => settleDelegationCas(tx, key, result, at)),
 
-    cancelDelegationCas: (id: string, at: string) => withWriteTx(db, tx => {
-      const row = tx.update(delegations).set({ status: "cancelled", cancelRequestedAt: at,
-        cleanupState: "pending", settledAt: at, updatedAt: at }).where(and(eq(delegations.id, id), active)).returning().get();
-      if (!row) {
-        const current = tx.select().from(delegations).where(eq(delegations.id, id)).get();
-        if (!current) return null;
-        if (current.status !== "cancelled" && current.boundRunId) audit(tx, binding(current), "late_cancel", at, {});
-        return toRecord(current);
+    cancelDelegationCas: (id: string, at: string) => withWriteTx(db, tx => cancelTask(tx, id, at)),
+
+    cancelForThread: (threadId: string, at: string, deleting: boolean) => withWriteTx(db, tx => {
+      const tasks = tx.select().from(delegations).where(or(eq(delegations.parentThreadId, threadId),
+        eq(delegations.childThreadId, threadId))).all();
+      const pending: DelegationRecord[] = [];
+      for (const task of tasks) {
+        if (deleting) withdraw(tx, task, at);
+        const child = task.settledAt ? toRecord(task) : cancelTask(tx, task.id, at);
+        if (child?.cleanupState === "pending") pending.push(child);
       }
-      withdraw(tx, row, at);
-      if (row.boundRunId) withdrawRestart(tx, row.childThreadId, row.boundRunId, at);
-      const inputId = row.boundRunId
-        ? tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get()?.inputId : row.followUpInputId;
-      if (inputId) {
-        tx.update(threadInputs).set({ status: "cancelled", updatedAt: at })
-          .where(and(eq(threadInputs.id, inputId), eq(threadInputs.status, "queued"))).run();
-        if (!tx.select({ id: threadInputs.id }).from(threadInputs)
-          .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.status, "queued"))).get()) {
-          tx.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at })
-            .where(and(eq(threads.id, row.childThreadId), eq(threads.queueState, "paused"))).run();
-        }
-      }
-      if (!row.boundRunId) {
-        row.cleanupState = "done";
-        tx.update(delegations).set({ cleanupState: "done" }).where(eq(delegations.id, id)).run();
-      }
-      publishDelegationEvent(tx, row, at);
-      return toRecord(row);
+      return pending;
     }),
 
     pendingCleanup: () => db.select({ row: delegations, context: runs.firstContextJson }).from(delegations)
@@ -316,6 +363,11 @@ export function createDelegationStore(db: SqliteDb) {
       const row = tx.update(delegations).set({ cleanupState: "done", updatedAt: at })
         .where(and(eq(delegations.id, id), eq(delegations.cleanupState, "pending"))).returning().get();
       if (!row?.boundRunId) return;
+      const lost = tx.update(attempts).set({ lostAt: at, lossReason: "streamLost" })
+        .where(and(eq(attempts.runId, row.boundRunId), eq(attempts.dispatchKind, "possiblyDelivered"),
+          isNull(attempts.nativeOutcome), isNull(attempts.lostAt))).returning().all();
+      for (const attempt of lost) appendThreadEvent(tx, row.childThreadId,
+        { kind: "attemptUpdated", attempt: rowToAttempt(attempt) }, at);
       const run = tx.update(runs).set({ status: "cancelled", finishedAt: at, awaitingRequest: false })
         .where(and(eq(runs.id, row.boundRunId), inArray(runs.status, ["queued", "running"]))).returning().get();
       if (run) appendThreadEvent(tx, run.threadId, { kind: "runUpdated", run: {
@@ -367,18 +419,17 @@ export function createDelegationStore(db: SqliteDb) {
         parentRuntimeMode: row.parent.policy.runtimeMode };
     },
 
-    readDelegationResult: (key: DelegationResultMeta, at: string) => withWriteTx(db, tx => {
+    readDelegationResult: (key: DelegationResultMeta, at: string, runId: string) => withWriteTx(db, tx => {
       const row = tx.select().from(delegations).where(matches(key)).get();
       if (!row?.settledAt) return null;
-      if (!row.readAt) {
-        const updated = tx.update(delegations).set({ readAt: at }).where(matches(key)).returning().get();
-        if (updated) {
-          publishDelegationEvent(tx, updated, at);
-          return toRecord(updated);
-        }
-        row.readAt = at;
-      }
-      return toRecord(row);
+      const reader = tx.select().from(runs).where(and(eq(runs.id, runId),
+        eq(runs.threadId, row.parentThreadId), eq(runs.status, "running"))).get();
+      if (!reader) return null;
+      if (row.consumedAt || row.readByRunId === runId) return toRecord(row);
+      const updated = tx.update(delegations).set({ readAt: row.readAt ?? at, readByRunId: runId })
+        .where(matches(key)).returning().get()!;
+      publishDelegationEvent(tx, updated, at);
+      return toRecord(updated);
     }),
 
     markDelegationConsumed: (key: DelegationResultMeta, runId: string, at: string) =>
@@ -512,6 +563,7 @@ export function createDelegationStore(db: SqliteDb) {
           beforeFingerprint: input.beforeFingerprint ?? null,
           afterFingerprint: null,
           readonlyVerification: null,
+          resultBody: null, readByRunId: null,
           resultRefJson: null,
           errorCode: null,
           errorMessage: null,
@@ -568,6 +620,15 @@ export function createDelegationStore(db: SqliteDb) {
             inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]),
           )).get()?.value ?? 0,
       );
+    },
+
+    hasPendingWork(threadId: string): boolean {
+      return !!db.select({ id: runs.id }).from(runs).where(and(eq(runs.threadId, threadId),
+        inArray(runs.status, ["queued", "running"]))).get() ||
+        !!db.select({ id: threadInputs.id }).from(threadInputs).where(and(eq(threadInputs.threadId, threadId),
+          eq(threadInputs.status, "queued"))).get() ||
+        !!db.select({ id: delegations.id }).from(delegations).where(and(active,
+          eq(delegations.childThreadId, threadId))).get() || this.hasActiveDelegations(threadId);
     },
 
     hasActiveDelegations(parentThreadId: string): boolean {

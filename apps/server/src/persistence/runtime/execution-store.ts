@@ -33,9 +33,15 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       ...(status !== "running" && { awaitingRequest: false }),
       resultJson: status === "succeeded" ? JSON.stringify(result) : null, errorCode: run.status === "failed" ? (error?.code ?? null) : null,
       errorMessage: run.status === "failed" ? run.error.message : null }).where(eq(runs.id, row.id)).run();
-    if (status === "succeeded") {
-      const key = db.select({ key: threadInputs.delegationMetaJson }).from(threadInputs).where(eq(threadInputs.id, row.inputId)).get()?.key;
-      if (key) markDelegationConsumed(db, key, row.id, at);
+    if (status !== "running") {
+      const reads = db.select().from(delegations).where(and(eq(delegations.parentThreadId, row.threadId),
+        eq(delegations.readByRunId, row.id), isNull(delegations.consumedAt))).all();
+      for (const task of reads) {
+        if (status !== "succeeded") publishDelegationEvent(db, task, at);
+        else markDelegationConsumed(db, {
+          delegationId: task.id, boundRunId: task.boundRunId!, boundAttemptId: task.boundAttemptId,
+        }, row.id, at);
+      }
     }
     appendThreadEvent(db, row.threadId, { kind: "runUpdated", run }, at);
   }
@@ -156,7 +162,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))
-        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active"), canClaimCheckout(db)))
+        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active"), isNull(threads.archivedAt), canClaimCheckout(db)))
         .orderBy(runs.createdAt, runs.id).get();
       if (!next) return null;
       const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
@@ -182,6 +188,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
     recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db, db => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
+      if (db.select().from(threads).where(eq(threads.id, threadId)).get()?.archivedAt) return false;
       const at = attempt.dispatchedAt;
       if (!db.select().from(threadInputs).where(and(eq(threadInputs.id, run.inputId), eq(threadInputs.status, "dispatched"))).get() ||
         db.select().from(attempts).where(eq(attempts.runId, run.id)).get()) return false;
@@ -202,7 +209,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       touch(threadId, at);
       return true;
     }),
-    recordFact: ({ runId, attemptId, fact, at, verification }) => withWriteTx(db, db => {
+    recordFact: ({ runId, attemptId, fact, at, verification, resultBody }) => withWriteTx(db, db => {
       const row = db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).get();
       if (!row || row.dispatchKind !== "possiblyDelivered" || row.nativeOutcome !== null) return;
       const run = getRun(runId)!;
@@ -227,7 +234,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           : status === "cancelled" ? "interrupted" : "failed";
         const won = settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: attemptId }, {
           status: outcome, ...(verification ?? { afterFingerprint: null, readonlyVerification: "unverifiable" }),
-          ...(fact.kind === "terminal" && { turnId: fact.turnId }),
+          ...(fact.kind === "terminal" && { turnId: fact.turnId, ...(resultBody && { resultBody }) }),
           ...(error?.code && { errorCode: error.code }), ...(error && { errorMessage: error.message }),
           ...(status === "cancelled" && { errorCode: "nativeInterrupted" }),
         }, at);

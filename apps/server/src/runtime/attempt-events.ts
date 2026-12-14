@@ -63,7 +63,10 @@ function projectTurnItem(state: ExecutorState, active: ActiveAttempt, event: Tur
     case "tool_call.updated": return projectItem(state, active, "tool_call", event.toolCall.toolCallId, event.at, event.toolCall.status !== "running");
     case "command_output.delta": return projectItem(state, active, "tool_call", event.toolCallId, event.at, false);
     case "message.updated":
-      if (event.message.role === "assistant") projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
+      if (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId) {
+        active.lastAnswer = event.message.text;
+        projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
+      }
   }
 }
 

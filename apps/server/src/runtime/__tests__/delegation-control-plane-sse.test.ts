@@ -65,7 +65,10 @@ function makeDelegationProvider() {
           sessionByThread.set(req.threadId, sessionId);
           return "native-" + req.threadId;
         }),
-        resumeThread: () => Effect.void,
+        resumeThread: req => Effect.sync(() => {
+          eventsByThread.set(req.threadId, q);
+          sessionByThread.set(req.threadId, sessionId);
+        }),
         steerTurn: req => Effect.sync(() => { steers.push(req.prompt); }),
         startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
         interruptTurn: req => Queue.offer(queueFor(req.threadId), {

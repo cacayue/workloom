@@ -148,6 +148,7 @@ export interface RuntimeExecutionStore {
     readonly attemptId: AttemptId;
     readonly at: IsoDateTime;
     readonly fact: ExecutionFact;
+    readonly resultBody?: string;
     readonly verification?: { afterFingerprint: string | null; readonlyVerification: "clean" | "violation" | "unverifiable" | null };
   }) => void;
   /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
@@ -222,6 +223,8 @@ export interface WorkspaceStore {
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
   readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly prepareDelete: (threadId: ThreadId, at: IsoDateTime) => string[];
+  readonly deleteThread: (threadId: ThreadId) => void;
   readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
   readonly restore: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
   readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;

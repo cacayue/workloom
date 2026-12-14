@@ -62,7 +62,7 @@ it("rejects an unreachable parent and an Antigravity child before admission", as
     },
     kernel: {
       admit: unexpected, getByHandle: unexpected, listByParent: unexpected,
-      readDelegationResult: unexpected, cancel: unexpected, recover: unexpected,
+      readDelegationResult: unexpected, cancel: unexpected, cancelForThread: unexpected, recover: unexpected,
     },
     providers: {
       listSnapshots: Effect.succeed([]),
