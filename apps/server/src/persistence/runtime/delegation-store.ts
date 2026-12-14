@@ -279,8 +279,15 @@ export function createDelegationStore(db: SqliteDb) {
       if (row.boundRunId) withdrawRestart(tx, row.childThreadId, row.boundRunId, at);
       const inputId = row.boundRunId
         ? tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get()?.inputId : row.followUpInputId;
-      if (inputId) tx.update(threadInputs).set({ status: "cancelled", updatedAt: at })
-        .where(and(eq(threadInputs.id, inputId), eq(threadInputs.status, "queued"))).run();
+      if (inputId) {
+        tx.update(threadInputs).set({ status: "cancelled", updatedAt: at })
+          .where(and(eq(threadInputs.id, inputId), eq(threadInputs.status, "queued"))).run();
+        if (!tx.select({ id: threadInputs.id }).from(threadInputs)
+          .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.status, "queued"))).get()) {
+          tx.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at })
+            .where(and(eq(threads.id, row.childThreadId), eq(threads.queueState, "paused"))).run();
+        }
+      }
       if (!row.boundRunId) {
         row.cleanupState = "done";
         tx.update(delegations).set({ cleanupState: "done" }).where(eq(delegations.id, id)).run();
@@ -315,6 +322,24 @@ export function createDelegationStore(db: SqliteDb) {
         settleDelegationCas(tx, binding(row), { status: "interrupted", errorCode: "hostRestart",
           readonlyVerification: "unverifiable", afterFingerprint: null }, at);
         settleSteeredFollowUps(tx, row.boundRunId, at);
+      }
+      // Settle delivered steer follow-ups whose original target Run already terminated on host restart
+      // (e.g. when the owner delegation entered awaiting_restart_continuation or pending cleanup).
+      const orphanSteers = tx.select({ task: delegations, input: threadInputs }).from(delegations)
+        .innerJoin(threadInputs, eq(threadInputs.id, delegations.followUpInputId))
+        .where(and(eq(delegations.status, "running"), isNull(delegations.boundRunId),
+          eq(threadInputs.deliveryMode, "steer"))).all();
+      for (const { task, input } of orphanSteers) {
+        if (!input.targetRunId) continue;
+        const target = tx.select().from(runs).where(eq(runs.id, input.targetRunId)).get();
+        if (!target?.finishedAt) continue;
+        const run = tx.insert(runs).values({ ...target, id: randomUUID(), inputId: input.id,
+          createdAt: input.createdAt, startedAt: input.createdAt, resultJson: null }).returning().get()!;
+        appendThreadEvent(tx, run.threadId, { kind: "runUpdated", run: toRun(run) }, at);
+        tx.update(delegations).set({ boundRunId: run.id }).where(eq(delegations.id, task.id)).run();
+        settleDelegationCas(tx, { delegationId: task.id, boundRunId: run.id, boundAttemptId: null }, {
+          status: "interrupted", errorCode: "hostRestart", readonlyVerification: "unverifiable", afterFingerprint: null,
+        }, at);
       }
       for (const row of tx.select().from(delegations).where(and(isNull(delegations.notifiedInputId),
         inArray(delegations.status, ["completed", "failed", "child_exited", "interrupted"]))).all()) notify(tx, row, at);

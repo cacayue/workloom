@@ -14,6 +14,7 @@ import { createRuntimeExecutionStore } from "../../persistence/runtime/execution
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
 import { RunExecutorError } from "../../shared/runtime-errors.ts";
 import { createDelegationKernel } from "../../runtime/delegation-kernel.ts";
+import { createOrchestrationFacade } from "../../runtime/orchestration-facade.ts";
 import { MCP_PATH, McpSessionRegistry } from "../mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
@@ -45,19 +46,21 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const kernel = createDelegationKernel(store, () => at, async row => { cleaned.push(row.id); }, () => {});
   let reachable = true;
   let enforced = true;
-  const call = createOrchestrationHandler({
-    sessions, store, kernel, now: () => at, readBody: async row => "report:" + row.boundRunId,
-    providers: {
-      resolveAdapter: id => id !== "test" && id !== "replacement" ? Effect.fail(new RunExecutorError({ code: "Runtime:ProviderNotFound", message: id }))
-        : Effect.succeed({ instanceId: id, driverKind: "codex", openSession: () => Effect.die("unexpected open"),
-          getCapabilities: () => Effect.succeed({
-            supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false,
-            supportsFork: false, supportsModelSelection: false, supportsUnload: false, supportsEventSubscription: true,
-            supportedRuntimeModes: ["read-only"], supportsMcpConfig: true, mcpToolsReachable: reachable, canEnforceReadOnly: enforced,
-          }) }),
-      resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only"] }),
-    },
+  const providers = {
+    resolveAdapter: (id: string) => id !== "test" && id !== "replacement" ? Effect.fail(new RunExecutorError({ code: "Runtime:ProviderNotFound", message: id }))
+      : Effect.succeed({ instanceId: id, driverKind: "codex" as const, openSession: () => Effect.die("unexpected open"),
+        getCapabilities: () => Effect.succeed({
+          supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false,
+          supportsFork: false, supportsModelSelection: false, supportsUnload: false, supportsEventSubscription: true,
+          supportedRuntimeModes: ["read-only" as const], supportsMcpConfig: true, mcpToolsReachable: reachable, canEnforceReadOnly: enforced,
+        }) }),
+    resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only" as const] }),
+  };
+  const facade = createOrchestrationFacade({
+    kernel, now: () => at, readBody: async row => "report:" + row.boundRunId, providers,
+    segment: async ({ threadId }) => ({ threadId, offset: 0, limit: 10, totalRuns: 1, nextOffset: null, runs: [] }),
   });
+  const call = createOrchestrationHandler({ sessions, store, facade });
   const server = createServer(createMcpServer(sessions, call));
   yield* Effect.addFinalizer(() => Effect.promise(() => new Promise<void>(resolve => {
     server.close(() => resolve());
@@ -139,6 +142,7 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const list = yield* tool(a.token, "agent_ps");
   expect(list[0]).toMatchObject({ ...handle, status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
+  expect(yield* tool(a.token, "agent_read_thread", { threadId: claim.threadId })).toMatchObject({ threadId: claim.threadId });
   expect(yield* tool(a.token, "agent_read_result", { ...handle, boundRunId: "wrong" })).toEqual({ code: "not_found" });
   expect(yield* tool(a.token, "agent_read_result", handle)).toMatchObject({
     body: "report:" + claim.runId, readonlyVerification: "clean", refs: [{ boundRunId: claim.runId }],
