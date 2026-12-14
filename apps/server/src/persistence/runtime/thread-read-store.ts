@@ -6,7 +6,7 @@ import { toDelegationRecord } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  threadChangeSchema,
+  delegationPermissions, threadChangeSchema,
   type Run,
   type RunUsageItem,
   type ThreadChange,
@@ -23,7 +23,16 @@ function requireRunField(value: string | null, runId: string, status: Run["statu
   return value;
 }
 
-function toRun(row: typeof runs.$inferSelect): Run {
+function decodeChange(payload: string): ThreadChange {
+  const change = threadChangeSchema.parse(JSON.parse(payload));
+  if (change.kind === "delegationUpdated")
+    return { ...change, delegation: { ...change.delegation, ...delegationPermissions(change.delegation) } };
+  if (change.kind === "threadUpdated" && change.thread.readOnly)
+    return { ...change, thread: { ...change.thread, ...delegationPermissions(change.thread) } };
+  return change;
+}
+
+export function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
   const base = { inputId: row.inputId, id, threadId, createdAt, firstContext: row.firstContextJson };
   const start = startedAt === null ? {} : { startedAt };
@@ -61,7 +70,12 @@ export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["ac
 }
 
 export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
-  return projectSummaries(db, [row])[0]!;
+  const thread = projectSummaries(db, [row])[0]!;
+  if (!row.readOnly || !row.parentThreadId) return thread;
+  const child = db.select({ writeScope: delegations.writeScope }).from(delegations)
+    .where(and(eq(delegations.childThreadId, row.id), eq(delegations.parentThreadId, row.parentThreadId)))
+    .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
+  return { ...thread, canFollowUp: !!child, writeScope: child?.writeScope ?? "read-only" };
 }
 
 function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {
@@ -173,7 +187,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
       const events = db.select().from(threadEvents).where(and(scope, gt(threadEvents.seq, afterSeq)))
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
-          threadId, seq: row.seq, at: row.createdAt, change: threadChangeSchema.parse(JSON.parse(row.payloadJson)),
+          threadId, seq: row.seq, at: row.createdAt, change: decodeChange(row.payloadJson),
         }));
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),

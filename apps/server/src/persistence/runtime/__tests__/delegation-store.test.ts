@@ -10,7 +10,8 @@ import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createDelegationStore, DelegationAdmissionError } from "../delegation-store.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
-import { threadInputs, threads } from "../schema.ts";
+import { eq } from "drizzle-orm";
+import { delegations, runs, threadInputs, threads } from "../schema.ts";
 import { createWorkspaceStore } from "../workspace-store.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
@@ -58,15 +59,15 @@ function seedParentThreadAndRun(db: SqliteDb, at: string) {
   return { parentThreadId: "thread-parent", parentRunId: launched.receipt.runId };
 }
 
-describe("F1-A delegation-store & v7 schema", () => {
-  it("applies v7 migration cleanly with triggers and delegation_result constraints", async () => {
+describe("F1-A delegation-store & v8 schema", () => {
+  it("applies v8 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(7);
+          expect(version).toBe(8);
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
@@ -191,9 +192,13 @@ describe("F1-A delegation-store & v7 schema", () => {
             expect((error as DelegationAdmissionError).code).toBe("slot_or_depth_limit");
           }
 
-          // Read-only child thread refuses direct user send / resume.
+          // Only an admitted managed child can pass the send gateway; raw sends cannot bypass the ledger.
           const workspaceStore = createWorkspaceStore(db);
-          expect(() => workspaceStore.readBinding(first.delegation.childThreadId, "send")).toThrow("Thread:ReadOnly");
+          expect(workspaceStore.readBinding(first.delegation.childThreadId, "send").binding.projectId).toBeNull();
+          db.insert(threads).values({ id: "observer", parentThreadId, readOnly: true,
+            title: "Native observation", createdAt: at, updatedAt: at }).run();
+          expect(() => workspaceStore.readBinding("observer", "send")).toThrow("Thread:ReadOnly");
+          expect(first.delegation.writeScope).toBe("read-only");
 
           const sendStore = createSendCommandStore(db);
           expect(() =>
@@ -280,6 +285,138 @@ describe("F1-A delegation-store & v7 schema", () => {
           expect(secondAdmitted).toBe(true);
           expect(firstStore.countActiveByParent(parentThreadId)).toBe(1);
           expect(firstStore.hasActiveDelegations(parentThreadId)).toBe(true);
+        }),
+      ),
+    );
+  });
+
+  it("settles delivered steer follow-ups on restart when owner enters restart continuation and unpauses empty child queue on cancel", async () => {
+    const dir = createTempDir("workloom-delegation-steer-recover-");
+    const dbPath = join(dir, "host-state.db");
+    const at = "2026-12-14T08:00:00.000Z";
+    const restartAt = "2026-12-14T08:01:00.000Z";
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+          const store = createDelegationStore(db);
+
+          const first = store.admit({
+            parentThreadId,
+            parentRunId,
+            requestKey: "steer-owner",
+            payloadHash: "hash-owner",
+            prompt: "初轮审查",
+            requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+            firstContext: makeFirstContext("read-only"),
+            at,
+          });
+          const ownerRunId = first.delegation.boundRunId!;
+          const childThreadId = first.delegation.childThreadId;
+          db.update(threadInputs).set({ status: "dispatched", updatedAt: at })
+            .where(eq(threadInputs.threadId, childThreadId)).run();
+
+          // Simulate a delivered steer follow-up whose original target Run is cancelled on host restart
+          // while the owner delegation enters awaiting_restart_continuation with a queued restart_auto input.
+          db.insert(threadInputs).values({
+            id: "inp-steer-1",
+            threadId: childThreadId,
+            sourceKind: "user",
+            continuationJson: null,
+            prompt: "插话补充",
+            attachmentsJson: [],
+            deliveryMode: "steer",
+            targetRunId: ownerRunId,
+            status: "dispatched",
+            position: 2,
+            createdAt: at,
+            updatedAt: at,
+          }).run();
+          db.insert(delegations).values({
+            id: "del-steer-1",
+            parentThreadId,
+            parentRunId,
+            childThreadId,
+            depth: 1,
+            requestKey: "follow-up:inp-steer-1",
+            payloadHash: "hash-steer",
+            followUpInputId: "inp-steer-1",
+            boundRunId: null,
+            shortHandle: "d2",
+            status: "running",
+            requestedTargetJson: JSON.stringify({ instanceId: "codex-default", model: "gpt-5.3-codex" }),
+            createdAt: at,
+            updatedAt: at,
+          }).run();
+          db.update(runs).set({ status: "cancelled", finishedAt: restartAt }).where(eq(runs.id, ownerRunId)).run();
+          db.update(delegations).set({ status: "awaiting_restart_continuation", updatedAt: restartAt })
+            .where(eq(delegations.id, first.delegation.id)).run();
+          db.insert(threadInputs).values({
+            id: "inp-restart-auto",
+            threadId: childThreadId,
+            sourceKind: "continuation",
+            continuationJson: { kind: "restart_auto", sourceRunId: ownerRunId },
+            prompt: "restart",
+            attachmentsJson: [],
+            deliveryMode: "queue",
+            status: "queued",
+            position: 3,
+            createdAt: restartAt,
+            updatedAt: restartAt,
+          }).run();
+
+          store.recoverDelegations(restartAt);
+
+          expect(store.getById(first.delegation.id)?.status).toBe("awaiting_restart_continuation");
+          const steer = store.getById("del-steer-1");
+          expect(steer?.status).toBe("interrupted");
+          expect(steer?.errorCode).toBe("hostRestart");
+          expect(steer?.boundRunId).toBeTruthy();
+          expect(steer?.notifiedInputId).toBeTruthy();
+          expect(store.countActiveByParent(parentThreadId)).toBe(1);
+
+          // Cancelling the sole queued follow-up on a paused child thread should unpause the queue.
+          db.update(threadInputs).set({ status: "cancelled", updatedAt: restartAt })
+            .where(eq(threadInputs.id, "inp-restart-auto")).run();
+          db.insert(threadInputs).values({
+            id: "inp-paused-followup",
+            threadId: childThreadId,
+            sourceKind: "user",
+            continuationJson: null,
+            prompt: "排队追问",
+            attachmentsJson: [],
+            deliveryMode: "queue",
+            status: "queued",
+            position: 4,
+            createdAt: restartAt,
+            updatedAt: restartAt,
+          }).run();
+          db.insert(delegations).values({
+            id: "del-queued-1",
+            parentThreadId,
+            parentRunId,
+            childThreadId,
+            depth: 1,
+            requestKey: "follow-up:inp-paused-followup",
+            payloadHash: "hash-queued",
+            followUpInputId: "inp-paused-followup",
+            boundRunId: null,
+            shortHandle: "d3",
+            status: "queued",
+            requestedTargetJson: JSON.stringify({ instanceId: "codex-default", model: "gpt-5.3-codex" }),
+            createdAt: restartAt,
+            updatedAt: restartAt,
+          }).run();
+          db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed" })
+            .where(eq(threads.id, childThreadId)).run();
+
+          const cancelled = store.cancelDelegationCas("del-queued-1", restartAt);
+          expect(cancelled?.status).toBe("cancelled");
+          const child = db.select().from(threads).where(eq(threads.id, childThreadId)).get();
+          expect(child?.queueState).toBe("active");
+          expect(child?.queuePauseReason).toBeNull();
         }),
       ),
     );

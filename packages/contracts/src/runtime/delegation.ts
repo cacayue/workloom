@@ -41,15 +41,27 @@ export type DelegationConsumptionState = (typeof DELEGATION_CONSUMPTION_STATES)[
 export const delegationTargetSchema = modelSelectionSchema;
 export type DelegationTarget = DeepReadonly<z.infer<typeof delegationTargetSchema>>;
 
+export const writeScopeSchema = z.enum(["read-only", "workspace-write"]);
+const permissions = {
+  writeScope: writeScopeSchema.exactOptional(),
+  canFollowUp: z.boolean().exactOptional(),
+  readOnly: z.boolean().exactOptional(),
+};
+
+export function delegationPermissions(value: Pick<DelegationSummary, "writeScope" | "canFollowUp">) {
+  return { writeScope: value.writeScope ?? "read-only", canFollowUp: value.canFollowUp ?? false };
+}
+
 export const delegationSummarySchema = z.object({
   id: z.string().min(1),
   parentThreadId: z.string().min(1),
   parentRunId: z.string().min(1),
   handle: z.string().min(1),
   childThreadId: z.string().min(1),
+  followUpInputId: z.string().min(1).nullable().exactOptional(),
   boundRunId: z.string().min(1).nullable(),
   boundAttemptId: z.string().min(1).nullable(),
-  readOnly: z.literal(true),
+  ...permissions,
   requestedTarget: delegationTargetSchema,
   actualTarget: delegationTargetSchema.nullable(),
   status: delegationStatusSchema,
@@ -88,7 +100,7 @@ export type DelegationListResponse = DeepReadonly<z.infer<typeof delegationListR
 export const delegationResultViewSchema = z.object({
   delegationId: z.string().min(1),
   handle: z.string().min(1),
-  readOnly: z.literal(true),
+  ...permissions,
   status: delegationStatusSchema,
   resultReady: z.boolean(),
   readonlyVerification: delegationReadonlyVerificationSchema.nullable().exactOptional(),

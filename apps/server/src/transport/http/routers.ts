@@ -171,6 +171,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.queueAction(params.threadId, params.inputId, body, context.signal))),
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
+      sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
+      readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
+        runtimeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
         runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),

@@ -1,4 +1,4 @@
-import { publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
+import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -12,7 +12,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { delegations, commandReceipts, attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
+import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
 /** Includes queued inbox messages reserved for an in-flight promotion; excludes direct steer commands. */
 export function pendingQueuedInput(db: SqliteDb) {
@@ -60,16 +60,22 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const { code, message } = new RuntimeError("Runtime:ThreadBindingChanged");
         result = { error: { code, message } };
       }
-      const child = thread.readOnly ? db.select().from(delegations).where(eq(delegations.childThreadId, threadId)).get() : undefined;
-      if (thread.readOnly && (!child || head.continuation?.kind !== "restart_auto" ||
-          child.boundRunId !== head.continuation.sourceRunId || child.status !== "awaiting_restart_continuation")) {
+      const restart = head.continuation?.kind === "restart_auto";
+      const child = thread.readOnly ? db.select().from(delegations).where(and(
+        eq(delegations.childThreadId, threadId), restart
+          ? and(eq(delegations.boundRunId, head.continuation.sourceRunId), eq(delegations.status, "awaiting_restart_continuation"))
+          : and(eq(delegations.followUpInputId, head.id), eq(delegations.status, "queued")),
+      )).get() : undefined;
+      if (thread.readOnly && !child) {
         db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, head.id)).run();
         return null;
       }
-      if (child && ("error" in result || result.firstContext.policy.runtimeMode !== "read-only")) {
+      if (child && !("error" in result) && result.firstContext.policy.runtimeMode !== "read-only")
+        result = { error: { code: "Runtime:PolicyNotAllowed", message: "Read-only policy required" } };
+      if (child && restart && "error" in result) {
         settleDelegationCas(db, { delegationId: child.id, boundRunId: child.boundRunId!, boundAttemptId: child.boundAttemptId },
           { status: "interrupted", errorCode: "restartPreflightFailed", readonlyVerification: "unverifiable",
-            afterFingerprint: null, errorMessage: "error" in result ? result.error.message : "Read-only policy required" }, at);
+            afterFingerprint: null, errorMessage: result.error.message }, at);
         return null;
       }
       if ("error" in result) {
@@ -81,7 +87,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
       if (child) {
-        const recovering = db.update(delegations).set({ status: "recovering", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
+        const recovering = db.update(delegations).set({ status: restart ? "recovering" : "starting", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();
         if (recovering) publishDelegationEvent(db, recovering, at);
       }
@@ -91,13 +97,15 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
     }),
     mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db, db => {
       const targetThread = db.select({ readOnly: threads.readOnly }).from(threads).where(eq(threads.id, threadId)).get();
-      if (targetThread?.readOnly) throw new RuntimeError("Thread:ReadOnly");
+      const managed = targetThread?.readOnly && managedChild(db, threadId);
+      if (targetThread?.readOnly && !managed) throw new RuntimeError("Thread:ReadOnly");
       const rows = inbox(threadId);
       const index = rows.findIndex(r => r.id === id);
       const row = rows[index];
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
-      if (row.continuationJson?.kind === "restart_auto" && db.select().from(delegations)
-        .where(eq(delegations.childThreadId, threadId)).get()) throw new RuntimeError("Runtime:QueueConflict");
+      if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
+      if (managed && action.kind === "edit" && (action.policy || action.selection || action.references))
+        throw new RuntimeError("Runtime:PolicyNotAllowed");
       if (row.sourceKind === "delegation_result" && (action.kind === "promote_to_steer" || action.kind === "edit"))
         throw new RuntimeError("Runtime:QueueConflict");
       if (action.kind === "edit") {
@@ -124,7 +132,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       } else {
         rows.splice(index, 1);
         if (action.kind === "reorder") rows.splice(action.position, 0, row);
-        else db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run();
+        else {
+          db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, id)).run();
+          if (managed) cancelPendingFollowUp(db, id, at);
+        }
         updatePositions(rows, at);
         if (!rows.length) {
           db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
@@ -144,6 +155,15 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         : row.deliveryMode === "queue" || fallback ? { deliveryMode: "queue" as const, targetRunId: null }
         : { status: "cancelled", deliveryMode: "steer" } as const;
       db.update(inputs).set({ ...outcome, updatedAt: at }).where(reserved).run();
+      if (outcome.status === "cancelled") cancelPendingFollowUp(db, id, at);
+      if (delivered && row.targetRunId) {
+        const updated = db.update(delegations).set({ status: "running", updatedAt: at })
+          .where(and(eq(delegations.followUpInputId, id), eq(delegations.status, "queued"))).returning().get();
+        if (updated) {
+          publishDelegationEvent(db, updated, at);
+          settleSteeredFollowUps(db, row.targetRunId, at);
+        }
+      }
       if (fallback) {
         db.update(commandReceipts).set({ runId: null }).where(eq(commandReceipts.inputId, id)).run();
       }

@@ -14,6 +14,7 @@ import { createRuntimeExecutionStore } from "../../persistence/runtime/execution
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
 import { RunExecutorError } from "../../shared/runtime-errors.ts";
 import { createDelegationKernel } from "../../runtime/delegation-kernel.ts";
+import { createOrchestrationFacade } from "../../runtime/orchestration-facade.ts";
 import { MCP_PATH, McpSessionRegistry } from "../mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../orchestration-handlers.ts";
 import { createMcpServer } from "../orchestration-mcp-server.ts";
@@ -21,7 +22,7 @@ import { assertOrchestrationToolSchemas, orchestrationTools } from "../orchestra
 
 it("keeps the eager tool definitions ordered and below 500 UTF-8 bytes", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_spawn", "agent_ps", "agent_read_result", "agent_kill"]);
+  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_kill"]);
   for (const tool of orchestrationTools) expect(Buffer.byteLength(JSON.stringify(tool), "utf8")).toBeLessThan(500);
 });
 
@@ -45,19 +46,21 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const kernel = createDelegationKernel(store, () => at, async row => { cleaned.push(row.id); }, () => {});
   let reachable = true;
   let enforced = true;
-  const call = createOrchestrationHandler({
-    sessions, store, kernel, now: () => at, readBody: async row => "report:" + row.boundRunId,
-    providers: {
-      resolveAdapter: id => id !== "test" ? Effect.fail(new RunExecutorError({ code: "Runtime:ProviderNotFound", message: id }))
-        : Effect.succeed({ instanceId: id, driverKind: "codex", openSession: () => Effect.die("unexpected open"),
-          getCapabilities: () => Effect.succeed({
-            supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false,
-            supportsFork: false, supportsModelSelection: false, supportsUnload: false, supportsEventSubscription: true,
-            supportedRuntimeModes: ["read-only"], supportsMcpConfig: true, mcpToolsReachable: reachable, canEnforceReadOnly: enforced,
-          }) }),
-      resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only"] }),
-    },
+  const providers = {
+    resolveAdapter: (id: string) => id !== "test" && id !== "replacement" ? Effect.fail(new RunExecutorError({ code: "Runtime:ProviderNotFound", message: id }))
+      : Effect.succeed({ instanceId: id, driverKind: "codex" as const, openSession: () => Effect.die("unexpected open"),
+        getCapabilities: () => Effect.succeed({
+          supportsResume: true, supportsInterrupt: true, supportsSteer: false, supportsRollback: false,
+          supportsFork: false, supportsModelSelection: false, supportsUnload: false, supportsEventSubscription: true,
+          supportedRuntimeModes: ["read-only" as const], supportsMcpConfig: true, mcpToolsReachable: reachable, canEnforceReadOnly: enforced,
+        }) }),
+    resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only" as const] }),
+  };
+  const facade = createOrchestrationFacade({
+    kernel, now: () => at, readBody: async row => "report:" + row.boundRunId, providers,
+    segment: async ({ threadId }) => ({ threadId, offset: 0, limit: 10, totalRuns: 1, nextOffset: null, runs: [] }),
   });
+  const call = createOrchestrationHandler({ sessions, store, facade });
   const server = createServer(createMcpServer(sessions, call));
   yield* Effect.addFinalizer(() => Effect.promise(() => new Promise<void>(resolve => {
     server.close(() => resolve());
@@ -68,16 +71,16 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("missing address");
   sessions.endpointUrl = "http://127.0.0.1:" + address.port + MCP_PATH;
-  function credential(threadId: string) {
+  function credential(threadId: string, instanceId = "test") {
     sessions.setEnabled(threadId, true);
-    const issued = sessions.issue(threadId, "test");
+    const issued = sessions.issue(threadId, instanceId);
     issued.bind("session-" + threadId);
     return issued.mount.bearerToken;
   }
-  function start({ threadId, runId }: { threadId: string; runId: string }) {
+  function start({ threadId, runId }: { threadId: string; runId: string }, instanceId = "test") {
     const attemptId = "attempt-" + runId;
     expect(exec.recordIntent({ threadId, providerSessionId: "session-" + threadId, attempt: {
-      id: attemptId, runId, instanceId: "test", providerThreadId: "native-" + threadId, dispatchedAt: at,
+      id: attemptId, runId, instanceId, providerThreadId: "native-" + threadId, dispatchedAt: at,
       dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" },
     } })).toBe(true);
     exec.recordFact({ runId, attemptId, at, fact: { kind: "identified", turnId: "turn", startedAt: at } });
@@ -124,16 +127,22 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(b.token, "agent_kill", handle)).toEqual({ code: "not_found" });
   expect(yield* tool(a.token, "agent_read_result", handle)).toMatchObject({ resultReady: false });
   const claim = exec.claimNext(at)!;
+  expect(yield* tool(b.token, "agent_read_thread", { threadId: claim.threadId })).toEqual({ code: "not_found" });
+  expect(yield* tool(b.token, "agent_follow_up", { childThreadId: claim.threadId, commandId: "other", prompt: "x" })).toEqual({ code: "not_found" });
   expect(claim.prompt).toContain("notes");
   const finish = start(claim);
   expect(yield* tool(credential(claim.threadId), "agent_spawn", { target, prompt: "nested" })).toEqual({ code: "slot_or_depth_limit" });
   finish();
   a.finish();
   expect(yield* tool(a.token, "agent_ps", { parentRunId: "spoof" })).toEqual({ code: "caller_not_authorized" });
-  start(exec.finishPreflight(exec.nextInput()!, { firstContext: context, binding: checkedBinding }, at)!);
+  const replacement = { ...context, selection: { ...target, instanceId: "replacement" } };
+  start(exec.finishPreflight(exec.nextInput()!, { firstContext: replacement, binding: checkedBinding }, at)!, "replacement");
+  expect(yield* tool(a.token, "agent_read_result", handle)).toEqual({ code: "caller_not_authorized" });
+  a.token = credential("parent", "replacement");
   const list = yield* tool(a.token, "agent_ps");
   expect(list[0]).toMatchObject({ ...handle, status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
+  expect(yield* tool(a.token, "agent_read_thread", { threadId: claim.threadId })).toMatchObject({ threadId: claim.threadId });
   expect(yield* tool(a.token, "agent_read_result", { ...handle, boundRunId: "wrong" })).toEqual({ code: "not_found" });
   expect(yield* tool(a.token, "agent_read_result", handle)).toMatchObject({
     body: "report:" + claim.runId, readonlyVerification: "clean", refs: [{ boundRunId: claim.runId }],

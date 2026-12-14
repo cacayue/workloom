@@ -17,11 +17,12 @@ import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { readFrames } from "./host-harness.testkit.ts";
 
 function makeDelegationProvider() {
+  const steers: string[] = [];
   const opens: ProviderOpenSessionInput[] = [];
   const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
   const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
   const sessionByThread = new Map<string, string>();
-  const reportsByThread = new Map<string, { turnId: string; text: string }>();
+  const reportsByThread = new Map<string, { turnId: string; text: string }[]>();
   let sessionCounter = 0;
 
   function queueFor(key: string) {
@@ -39,7 +40,7 @@ function makeDelegationProvider() {
     getCapabilities: () => Effect.succeed({
       supportsResume: true,
       supportsInterrupt: true,
-      supportsSteer: false,
+      supportsSteer: true,
       supportsRollback: false,
       supportsFork: false,
       supportsModelSelection: true,
@@ -65,6 +66,7 @@ function makeDelegationProvider() {
           return "native-" + req.threadId;
         }),
         resumeThread: () => Effect.void,
+        steerTurn: req => Effect.sync(() => { steers.push(req.prompt); }),
         startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
         interruptTurn: req => Queue.offer(queueFor(req.threadId), {
           ...req,
@@ -75,16 +77,17 @@ function makeDelegationProvider() {
         }).pipe(Effect.asVoid),
         respondToRuntimeRequest: () => Effect.void,
         readThreadSnapshot: req => Effect.sync(() => {
-          const report = reportsByThread.get(req.threadId);
+          const reports = reportsByThread.get(req.threadId) ?? [];
+          const report = reports.at(-1);
           return {
             threadId: req.threadId,
             providerThreadId: req.providerThreadId,
             capturedAt: new Date().toISOString(),
             title: "Thread",
             latestTurn: report ? { providerTurnId: report.turnId, status: "completed" as const } : null,
-            messages: report
-              ? [{ messageId: "msg-1", providerTurnId: report.turnId, role: "assistant" as const, text: report.text }]
-              : [],
+            messages: reports.map(({ turnId, text }) => ({
+              messageId: "msg-" + turnId, providerTurnId: turnId, role: "assistant" as const, text,
+            })),
             toolCalls: [],
             pendingRequests: [],
           };
@@ -126,7 +129,12 @@ function makeDelegationProvider() {
   async function completeTurn(turn: ProviderTurnInput, reportText?: string) {
     const turnId = "turn-" + turn.runId;
     if (reportText !== undefined) {
-      reportsByThread.set(turn.threadId, { turnId, text: reportText });
+      await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
+        ...turn, type: "message.updated", providerTurnId: turnId,
+        providerSessionId: sessionByThread.get(turn.threadId) ?? "session", at: new Date().toISOString(),
+        message: { messageId: "msg-" + turnId, providerTurnId: turnId, role: "assistant", text: reportText },
+      }));
+      reportsByThread.set(turn.threadId, [...(reportsByThread.get(turn.threadId) ?? []), { turnId, text: reportText }]);
     }
     await Effect.runPromise(Queue.offer(queueFor(turn.threadId), {
       ...turn,
@@ -138,7 +146,7 @@ function makeDelegationProvider() {
     }));
   }
 
-  return { driver, opens, started, completeTurn };
+  return { driver, opens, started, completeTurn, steers };
 }
 
 function withHost<T>(use: (ctx: { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> }) => Promise<T>) {
@@ -199,7 +207,7 @@ async function collectUntilReady(url: string, path: string) {
 }
 
 describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq SSE", () => {
-  it("hides readonly child from sidebar list/index SSE, blocks all writes with Thread:ReadOnly, and catches up parent/child streams independently", async () => {
+  it("hides readonly child from sidebar list/index SSE, blocks lifecycle changes with Thread:ReadOnly, and catches up parent/child streams independently", async () => {
     await withHost(async ({ url, repo, provider }) => {
       const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
         method: "POST",
@@ -298,12 +306,8 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         parentThreadId: "parent-sse",
       });
 
-      // 3) Every write gateway on the readonly child thread rejects with 409 Thread:ReadOnly.
+      // 3) Lifecycle mutations still fail with 409 Thread:ReadOnly.
       const writeChecks = [
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/send`, {
-          method: "POST",
-          body: JSON.stringify({ commandId: "cmd-child-write", prompt: "try continue" }),
-        }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/resume`, {
           method: "POST",
           body: JSON.stringify({ commandId: "cmd-child-resume" }),
@@ -318,10 +322,6 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/settle`, { method: "POST" }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/archive`, { method: "POST" }),
-        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/inputs/${childSnap.body.inputs?.[0]?.id ?? "in-1"}`, {
-          method: "POST",
-          body: JSON.stringify({ kind: "cancel" }),
-        }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/runs/${childTurn.runId}/fork`, {
           method: "POST",
           body: JSON.stringify({ targetThreadId: "11111111-1111-4111-8111-111111111111" }),
@@ -361,6 +361,51 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       const childThreadUpdated = childChanges.body.events.find(e => e.change.kind === "threadUpdated");
       expect(childThreadUpdated?.change.thread?.readOnly).toBe(true);
 
+      const post = (path: string, body: object) => httpJson(url, "/api/threads/" + path,
+        { method: "POST", body: JSON.stringify(body) });
+      const childPath = childThreadId + "/send";
+      expect(childSnap.body.thread).toMatchObject({ writeScope: "read-only", canFollowUp: true });
+      expect((await post(childPath, { commandId: "unsafe", prompt: "write", policy: { runtimeMode: "auto" } })).status).toBe(409);
+      expect((await post(childPath, { commandId: "idle", prompt: "interrupt", deliveryMode: "steer" })).body)
+        .toMatchObject({ error: { code: "Runtime:SteerUnavailable" } });
+      expect((await post("unrelated/segment", { threadId: childThreadId })).status).toBe(404);
+      const call = (name: string, args: Record<string, unknown>) =>
+        mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, name, args);
+      const follow = { childThreadId, prompt: "check again", commandId: "again" };
+      const second = await call("agent_follow_up", follow);
+      expect(second.data.kind).toBe("accepted");
+      expect((await call("agent_follow_up", follow)).data).toEqual(second.data);
+      const turn2 = await Effect.runPromise(Queue.take(provider.started));
+      expect(turn2.threadId).toBe(childThreadId);
+      expect(turn2.runId).not.toBe(childTurn.runId);
+      await waitFor(() => call("agent_ps", {}), res => res.data.some((item: { status: string }) => item.status === "running"));
+      expect((await post(childPath, { commandId: "steer", prompt: "focus", deliveryMode: "steer" })).status).toBe(200);
+      expect(provider.steers).toEqual(["focus"]);
+      expect((await post("parent-sse/follow-up", { childThreadId, commandId: "queued", prompt: "finish", deliveryMode: "queue" })).body)
+        .toMatchObject({ kind: "accepted", receipt: { runId: null } });
+      const spare = await call("agent_follow_up", { childThreadId, commandId: "withdraw", prompt: "withdraw me" });
+      const spareId = spare.data.receipt.inputId;
+      expect((await post(childThreadId + "/inputs/" + spareId, { kind: "cancel" })).status).toBe(200);
+      const segment = await call("agent_read_thread", { threadId: childThreadId, offset: 0, limit: 1 });
+      expect(segment.data).toMatchObject({ nextOffset: 1, runs: [{ runId: childTurn.runId,
+        activities: [{ kind: "assistant_message" }],
+        messages: [{ role: "user", text: "Inspect files read-only" }, { role: "assistant", text: "Verified clean" }] }] });
+      expect((await post("parent-sse/segment", { threadId: childThreadId, offset: 1, limit: 1 })).body)
+        .toMatchObject({ nextOffset: null, runs: [{ runId: turn2.runId, messages: [{ text: "check again" }] }] });
+      await provider.completeTurn(turn2, "second report");
+      const turn3 = await Effect.runPromise(Queue.take(provider.started));
+      expect(turn3.threadId).toBe(childThreadId);
+      expect(turn3.prompt).toBe("finish");
+      await provider.completeTurn(turn3, "final report");
+      const tasks = await waitFor(() => call("agent_ps", {}), res =>
+        res.data.filter((task: { status: string }) => task.status === "completed").length === 4);
+      expect(tasks.data).toHaveLength(5);
+      expect(tasks.data).toContainEqual(expect.objectContaining({ followUpInputId: spareId, status: "cancelled", boundRunId: null }));
+      const bound = tasks.data.map((item: { boundRunId: string | null }) => item.boundRunId).filter(Boolean);
+      expect(new Set(bound).size).toBe(4);
+      expect(tasks.data).toContainEqual(expect.objectContaining({ handle: spawned.data.handle, boundRunId: childTurn.runId }));
+      expect((await call("agent_read_result", { handle: spawned.data.handle, boundRunId: childTurn.runId })).data.body)
+        .toBe("Verified clean");
       // 6) Verify index SSE stream never leaked childThreadId on subsequent thread.upserted events.
       await provider.completeTurn(parentTurn);
       indexAbort.abort();

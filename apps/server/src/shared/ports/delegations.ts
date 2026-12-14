@@ -14,6 +14,7 @@ export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
 type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
 
 export interface DelegationRecord {
+  readonly writeScope: "read-only" | "workspace-write";
   readonly id: string;
   readonly parentThreadId: string;
   readonly parentRunId: string;
@@ -24,6 +25,7 @@ export interface DelegationRecord {
   readonly requestedTarget: DelegationTarget;
   readonly actualTarget: DelegationTarget | null;
   readonly childThreadId: string;
+  readonly followUpInputId: string | null;
   readonly boundRunId: string | null;
   readonly boundAttemptId: string | null;
   readonly status: DelegationStatus;
@@ -64,6 +66,7 @@ export interface AdmitDelegationResult {
 }
 
 export interface DelegationStore {
+  managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   isRoot(threadId: string): boolean;
   activeCaller(threadId: string, sessionId: string, instanceId: string): {
     runId: string; context: FirstExecutionContext;
