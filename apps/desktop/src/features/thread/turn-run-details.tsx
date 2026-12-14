@@ -5,13 +5,13 @@ import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from 
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Attempt, Run, ThreadToolCall, ThreadLiveSnapshot } from "@workloom/contracts";
+import { runLabelKeys, waitingLabelKey } from "@/lib/thread-status";
 import { StatusDot } from "@/components/ui/badge";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 
-const runLabelKeys = { queued: "queued", running: "running", succeeded: "completed", failed: "runFailed", cancelled: "cancelled" } as const;
 const nativeLabelKeys = { completed: "completed", interrupted: "interrupted", cancelled: "cancelled", failed: "runFailed" } as const;
 const lossLabelKeys = { ackLost: "lossAckLost", streamLost: "lossStreamLost", hostRestart: "lossHostRestart" } as const;
-const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding", waiting_request: "phaseWaitingRequest" } as const;
+const phaseKeys = { preparing: "phasePreparing", thinking: "phaseThinking", tool: "phaseTool", responding: "phaseResponding" } as const;
 
 function attemptLabel(attempt: Attempt, t: TFunction<"workbench">) {
   if (attempt.native.kind === "terminal") return t(nativeLabelKeys[attempt.native.outcome]);
@@ -76,15 +76,18 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
 }) {
   const { t } = useTranslation("workbench");
   const hostRestarted = run.status === "cancelled" && attempts.some(a => a.dispatch.kind === "possiblyDelivered" && a.dispatch.loss?.reason === "hostRestart");
-  const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(runLabelKeys[run.status]);
   const elapsed = runElapsed(run, t);
+  const phase = live && !elapsed && live.runId === run.id
+    ? live.phase === "waiting_request" ? waitingLabelKey(live.pendingRequests) : phaseKeys[live.phase]
+    : runLabelKeys[run.status];
+  const label = hostRestarted ? t("hostRestartInterrupted") : stopping ? t("interrupting") : t(phase);
   return (
     <Collapsible.Root>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary">
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <StatusDot tone={run.status === "running" ? "sage" : run.status === "failed" ? "danger" : "muted"} pulse={run.status === "running" && !stopping} />
           <span className="min-w-0">
-            {live && !stopping && !elapsed ? t(phaseKeys[live.phase]) : label}
+            {label}
             {elapsed && <span className="whitespace-nowrap">{t("runDuration", { duration: elapsed })}</span>}
             {!elapsed && (live || run.status === "running") && <WorkingTime start={resolveRunStartTime(run, live)} />}
           </span>

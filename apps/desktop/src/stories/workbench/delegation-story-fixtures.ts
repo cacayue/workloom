@@ -145,7 +145,7 @@ function taskFor(sample: Sample, now: number): DelegationSummary {
     boundAttemptId: status === "queued" ? null : "attempt-" + id,
     requestedTarget: target, actualTarget: status === "failed" || status === "queued" ? null : target,
     status, canFollowUp: !sample.observe, writeScope: sample.diff && !sample.observe ? "workspace-write" : "read-only",
-    blockedReason: status === "blocked" ? sample.reply : null,
+    blockedReason: status === "blocked" ? "awaiting_request" : null,
     readonlyVerification: sample.violation ? "violation" : sample.observe ? "clean" : null,
     resultReady: completed, consumptionState: consumption,
     errorCode: status === "failed" ? "mcp_unavailable" : null,
@@ -260,7 +260,7 @@ export function delegationScenario(scene: DelegationScene) {
       body: sample.reply, refs: [filename + (sample.id === "date" ? ":23" : ":41")],
     });
     if (index === 2) events.push(parentMessage("assistant", scene === "default"
-      ? "已读到扩展名的修改。接下来核对两个修改一起使用时的导出结果。" : "我会分别保留各项任务的记录。"));
+      ? "接下来一起验证长文件名和跨日导出的结果。" : "我会分别保留各项任务的记录。"));
     events.push(dispatchEvent(task));
   });
   if (scene === "issues") {

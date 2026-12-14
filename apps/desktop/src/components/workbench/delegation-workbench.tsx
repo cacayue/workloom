@@ -1,4 +1,4 @@
-import { delegationPermissions, type DelegationResultView, type DelegationSummary, type DelegationTarget, type ModelSelection, type Project, type ServerProvider, type PendingRequest } from "@workloom/contracts";
+import { delegationPermissions, type DelegationResultView, type DelegationSummary, type DelegationTarget, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -16,7 +16,7 @@ import { DelegationTargetChip } from "@/features/thread/delegation-target-chip";
 import { UnifiedComposer } from "@/features/thread/composer";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
-import { isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
+import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
 
 interface Props extends MemberActions {
   title: string;
@@ -33,7 +33,7 @@ interface Props extends MemberActions {
   agents: readonly ComposerAgentCandidate[];
   fileState: ComposerFileSearchState;
   initialTask?: string | undefined;
-  requests: readonly { task: DelegationSummary; request: PendingRequest }[];
+  requests: DelegationRequests;
   initialText?: string | undefined;
   initialAgent?: ComposerAgentCandidate | undefined;
 }
@@ -71,15 +71,14 @@ export function DelegationWorkbench(props: Props) {
   }
 
   function memberRow(task: DelegationSummary) {
-    const state = resolveDelegationDisplayState(task, t, props.cancellingIds.has(task.id));
+    const state = resolveDelegationDisplayState(task, t, "member", requests, props.cancellingIds.has(task.id));
     const name = task.title ?? task.role ?? task.handle;
-    const count = requests.filter(item => item.task.childThreadId === task.childThreadId).length;
     return <button key={task.id} type="button" aria-current={selected?.id === task.id}
       className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
       onClick={() => switchTo(task.id)}>
       <StatusDot tone={state.dotTone} pulse={state.pulse} />
       <span data-i18n-preserve className="min-w-0 flex-1 truncate" title={name}>{name}</span>
-      <span className={`shrink-0 text-xs ${state.textClass}`}>{count ? t("delegationPending", { count }) : state.label}</span>
+      <span className={`shrink-0 text-xs ${state.textClass}`}>{state.label}</span>
     </button>;
   }
   const membersCard = <nav aria-label={t("delegationListHeading")} className="p-2">
@@ -197,7 +196,7 @@ function ConversationPane({
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
             {selected ? <DelegationMember key={thread} task={selected} view={view ?? { status: "loading" }}
               result={results[selected.id]} onRetry={onRetry} /> :
-              <DelegationConversation events={events} tasks={tasks} results={results} cancellingIds={cancellingIds}
+              <DelegationConversation requests={requests} events={events} tasks={tasks} results={results} cancellingIds={cancellingIds}
                 onInspect={onInspect} onCancel={onCancel} />}
           </div>
         </div>

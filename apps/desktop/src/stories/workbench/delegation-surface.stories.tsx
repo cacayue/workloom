@@ -129,7 +129,9 @@ function DelegationStory({ scene, selected, initialText, initialAgent, load }: P
           updateSnapshot(threadId, snapshot => ({
             ...snapshot, pendingRequests: snapshot.pendingRequests.filter(request => request.id !== requestId || request.attemptId !== body.attemptId),
           }));
-          setTasks(previous => previous.map(task =>
+          const stillWaiting = snapshots[threadId]!.pendingRequests.some(item =>
+            item.attemptId === body.attemptId && item.id !== requestId);
+          if (!stillWaiting) setTasks(previous => previous.map(task =>
             task.childThreadId === threadId && task.boundAttemptId === body.attemptId
               ? delegationSummarySchema.parse({ ...task, status: "running", blockedReason: null }) : task));
         }} />

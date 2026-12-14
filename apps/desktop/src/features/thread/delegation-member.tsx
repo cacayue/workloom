@@ -49,7 +49,7 @@ export function DelegationMember({ task, view, result, onRetry }: {
   result: DelegationResultView | undefined;
   onRetry: MemberActions["onRetry"];
 }) {
-  const { t, i18n } = useTranslation("workbench");
+  const { t } = useTranslation("workbench");
   const [diff, setDiff] = useState<{ runId: string; path?: string | undefined }>();
   if (view.status === "loading") return <output className="m-auto text-sm text-secondary">{t("loading")}</output>;
   if (view.status === "error") return <div role="alert" className="m-auto space-y-2 p-4 text-center text-sm">
@@ -70,13 +70,13 @@ export function DelegationMember({ task, view, result, onRetry }: {
       </summary>
       <p data-i18n-preserve className="mt-2 break-all font-mono-code">{checkout.root}</p>
     </details>}
+    {task.readonlyVerification === "unverifiable" && <p role="alert" className="text-xs text-amber">{t("delegationVerifyUnverifiable")}</p>}
     {task.readonlyVerification === "violation" && <p role="alert" className="text-xs text-danger">{t("delegationVerifyViolationHint")}</p>}
-    {task.consumptionState === "interrupted_rereadable" && <p className="text-xs text-amber">{t("delegationReadAgain")}</p>}
     {snapshot.runs.length ?
       <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
         isStopping={() => false} pendingMessage={undefined}
         onOpenDiff={(runId, path) => setDiff({ runId, path })} />
-    : <p className="text-center text-sm text-secondary">{task.blockedReason ?? t("delegationNoHistory")}</p>}
+    : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
     {diff && <MemberDiff snapshot={snapshot} {...diff} onClose={() => setDiff(undefined)} />}
     {result && result.refs.length > 0 && <div className="space-y-1 text-xs text-secondary">
       <h2>{t("delegationRefsHeading")}</h2>
@@ -85,7 +85,6 @@ export function DelegationMember({ task, view, result, onRetry }: {
         return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
       })}
     </div>}
-    {task.readAt && <p className="text-xs text-secondary">{t("delegationReadByParent")} · <time dateTime={task.readAt}>{new Date(task.readAt).toLocaleTimeString(i18n.language)}</time></p>}
     {queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">{t("delegationQueuedMessage", { text: input.prompt })}</p>)}
   </>;
 }

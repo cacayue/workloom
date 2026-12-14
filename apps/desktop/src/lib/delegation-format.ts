@@ -1,10 +1,13 @@
 import {
   DELEGATION_ACTIVE_STATUSES,
+  delegationPermissions,
+  type PendingRequest,
   type DelegationReadonlyVerification,
   type DelegationStatus,
   type DelegationSummary,
   type DelegationTarget,
 } from "@workloom/contracts";
+import { runLabelKeys, waitingLabelKey } from "./thread-status";
 import type { TFunction } from "i18next";
 
 type DelegationDotTone = "sage" | "amber" | "danger" | "stale" | "muted";
@@ -37,55 +40,46 @@ export interface DelegationDisplayState {
   readonly pulse: boolean;
 }
 
-/**
- * Collapses lifecycle + parent consumption into a single T3-style user-facing state
- * (one dot + one concise status label, never stacked duplicate badges).
- */
+export type DelegationRequests = readonly { task: DelegationSummary; request: PendingRequest }[];
+
+// A task ends with its own run. Reading its result belongs to a different run.
 export function resolveDelegationDisplayState(
-  delegation: Pick<DelegationSummary, "status" | "consumptionState">,
+  task: DelegationSummary,
   t: TFunction<"workbench">,
-  cancelling = false,
+  surface: "task" | "member",
+  requests: DelegationRequests,
+  cancelling: boolean,
 ): DelegationDisplayState {
-  if (cancelling) {
-    return { label: t("delegationCancelling"), dotTone: "muted", textClass: "text-secondary", pulse: false };
+  if (isDelegationActive(task.status)) {
+    if (cancelling) return { label: t("interrupting"), dotTone: "muted", textClass: "text-secondary", pulse: false };
+    const pending = requests.filter(item => item.task.id === task.id).map(item => item.request);
+    if (pending.length) {
+      return { label: t(waitingLabelKey(pending)), dotTone: "amber", textClass: "text-amber", pulse: false };
+    }
   }
-
-  switch (delegation.status) {
+  switch (task.status) {
     case "queued":
-      return { label: t("delegationStatusQueued"), dotTone: "muted", textClass: "text-secondary", pulse: false };
+      return { label: t(runLabelKeys.queued), dotTone: "muted", textClass: "text-secondary", pulse: false };
     case "starting":
-      return { label: t("delegationStatusStarting"), dotTone: "sage", textClass: "text-sage", pulse: true };
-    case "running":
-      return { label: t("delegationStatusRunning"), dotTone: "sage", textClass: "text-sage", pulse: true };
-    case "blocked":
-      return { label: t("delegationStatusBlocked"), dotTone: "amber", textClass: "text-amber", pulse: false };
     case "recovering":
-      return { label: t("delegationStatusRecovering"), dotTone: "amber", textClass: "text-amber", pulse: true };
+      return { label: t("phasePreparing"), dotTone: "sage", textClass: "text-sage", pulse: true };
+    case "running":
+      return { label: t(runLabelKeys.running), dotTone: "sage", textClass: "text-sage", pulse: true };
+    case "blocked":
+      return { label: t("delegationWaiting"), dotTone: "amber", textClass: "text-amber", pulse: false };
     case "awaiting_restart_continuation":
-      return { label: t("delegationStatusAwaitingRestart"), dotTone: "amber", textClass: "text-amber", pulse: false };
+      return { label: t("delegationPaused"), dotTone: "amber", textClass: "text-amber", pulse: false };
     case "failed":
-      return { label: t("delegationStatusFailed"), dotTone: "danger", textClass: "text-danger", pulse: false };
+      return { label: t(runLabelKeys.failed), dotTone: "danger", textClass: "text-danger", pulse: false };
     case "child_exited":
-      return { label: t("delegationStatusChildExited"), dotTone: "stale", textClass: "text-stale", pulse: false };
     case "interrupted":
-      return { label: t("delegationStatusInterrupted"), dotTone: "amber", textClass: "text-amber", pulse: false };
+      return { label: t("interrupted"), dotTone: "amber", textClass: "text-amber", pulse: false };
     case "cancelled":
-      return { label: t("delegationStatusCancelled"), dotTone: "muted", textClass: "text-secondary", pulse: false };
+      return { label: t(runLabelKeys.cancelled), dotTone: "muted", textClass: "text-secondary", pulse: false };
     case "completed":
-      break;
-  }
-
-  switch (delegation.consumptionState) {
-    case "awaiting_read":
-      return { label: t("delegationConsumptionAwaitingRead"), dotTone: "sage", textClass: "text-blue", pulse: false };
-    case "processing":
-      return { label: t("delegationConsumptionProcessing"), dotTone: "amber", textClass: "text-amber", pulse: true };
-    case "consumed":
-      return { label: t("delegationConsumptionConsumed"), dotTone: "sage", textClass: "text-sage", pulse: false };
-    case "interrupted_rereadable":
-      return { label: t("delegationConsumptionInterrupted"), dotTone: "amber", textClass: "text-amber", pulse: false };
-    default:
-      return { label: t("delegationStatusCompleted"), dotTone: "sage", textClass: "text-sage", pulse: false };
+      return surface === "member" && delegationPermissions(task).canFollowUp
+        ? { label: t("idle"), dotTone: "muted", textClass: "text-muted", pulse: false }
+        : { label: t(runLabelKeys.succeeded), dotTone: "sage", textClass: "text-sage", pulse: false };
   }
 }
 

@@ -7,7 +7,7 @@ import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import {
   delegationVerificationWarning, formatDelegationElapsed, formatDelegationTarget,
-  isDelegationActive, resolveDelegationDisplayState,
+  isDelegationActive, resolveDelegationDisplayState, type DelegationRequests,
 } from "@/lib/delegation-format";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { ToolTimeline } from "./turn-run-details";
@@ -53,6 +53,7 @@ function groupEvents(events: readonly DelegationEvent[], tasks: readonly Delegat
 }
 
 interface TaskControls {
+  requests: DelegationRequests;
   results: Readonly<Record<string, DelegationResultView>>;
   cancellingIds: ReadonlySet<string>;
   onCancel: (id: string) => void;
@@ -72,13 +73,13 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
   return <span className="shrink-0 text-xs text-muted tabular-nums">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
-function TaskRow({ task, results, cancellingIds, onInspect, onCancel }: TaskControls & { task: DelegationSummary }) {
+function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }: TaskControls & { task: DelegationSummary }) {
   const { t } = useTranslation("workbench");
   const title = task.title ?? task.role ?? task.handle;
   const busy = cancellingIds.has(task.id);
-  const display = resolveDelegationDisplayState(task, t, busy);
+  const display = resolveDelegationDisplayState(task, t, "task", requests, busy);
   const warning = delegationVerificationWarning(task.readonlyVerification, t);
-  const preview = task.blockedReason ?? task.errorMessage ?? results[task.id]?.body;
+  const preview = task.errorMessage ?? results[task.id]?.body;
   return (
     <div className="rounded-lg px-2.5 py-2 hover:bg-hover">
       <div className="flex items-center gap-2">
@@ -97,7 +98,7 @@ function TaskRow({ task, results, cancellingIds, onInspect, onCancel }: TaskCont
         )}
       </div>
       {preview && <p data-i18n-preserve title={preview} className="truncate pl-4 text-xs leading-5 text-secondary">{preview}</p>}
-      {task.errorCode && <p className="pl-4 text-xs leading-5 text-danger">{t("delegationRetryHint")}</p>}
+      {task.status === "failed" && task.errorCode && <p className="pl-4 text-xs leading-5 text-danger">{t("delegationRetryHint")}</p>}
       {warning && <p role="alert" className="pl-4 text-xs leading-5 text-danger">{warning.label}</p>}
     </div>
   );
@@ -133,7 +134,7 @@ export function DelegationConversation({ events, tasks, ...controls }: TaskContr
     const { record } = event;
     return <section key={record.inputId} className="space-y-1 rounded-md bg-amber-soft px-3 py-2 text-xs leading-5">
       <p className="flex items-center gap-2 text-amber">
-        <TriangleAlert aria-hidden="true" className="size-3.5" />{t("delegationNotDispatched")}
+        <TriangleAlert aria-hidden="true" className="size-3.5" />{t("attemptNotSent")}
         <span data-i18n-preserve className="min-w-0 truncate">{formatDelegationTarget(record.requestedTarget)}</span>
       </p>
       <p>{t(record.reasonCode === "scope_not_enforceable" ? "delegationScopeHint" : "delegationRetryHint")}</p>
