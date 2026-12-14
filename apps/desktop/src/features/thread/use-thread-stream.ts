@@ -9,6 +9,19 @@ import { isThreadNotFound } from "./thread-failure";
 import { getView, putView, useThreadView } from "./thread-store";
 import { reduceChange, reduceLive } from "./thread-reducer";
 
+// A second member may transition while the Host is hydrating a blocked attempt.
+export async function refreshDelegations(id: string, signal: AbortSignal) {
+  while (!signal.aborted) {
+    const before = getView(id)?.snapshot.delegations;
+    const delegations = await threads.delegations(id, signal);
+    const latest = getView(id);
+    if (signal.aborted || !latest) return;
+    if (latest.snapshot.delegations !== before) continue;
+    putView({ ...latest, snapshot: { ...latest.snapshot, delegations } });
+    return;
+  }
+}
+
 export function useThreadStream(id: string | undefined, active: boolean) {
   const view = useThreadView(id);
   const [liveThread, setLiveThread] = useState<string>();
@@ -119,6 +132,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
               setLiveThread(id);
             }
             accept(snapshot);
+            if (change.kind === "delegationUpdated" && change.delegation.status === "blocked" ||
+              change.kind === "systemMarkerRecorded" && change.marker.markerKind === "delegation_rejected" ||
+              change.kind === "runUpdated" && "finishedAt" in change.run && snapshot.systemMarkers?.some(({ marker }) =>
+                marker.markerKind === "delegation_requested" && marker.inputId === change.run.inputId)) {
+              void refreshDelegations(id!, signal).catch(() => { if (!signal.aborted) void read(true); });
+            }
           }
         } else if (event.type === "live.terminal") {
           putView({ ...previous, settling: event }); accept(previous.snapshot, event.runId); void read();

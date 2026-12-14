@@ -82,6 +82,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const latest = new Map<string, string>();
   const settled: ThreadSummary[] = [];
   for (const row of index.rows) {
+    if (row.parentThreadId) continue;
     if (filter !== undefined && row.projectId !== filter) continue;
     if (groupByProject && row.projectId && index.projectsById.get(row.projectId)?.status === "archived") continue;
     const key = row.projectId ?? "";
@@ -150,7 +151,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     || name(a).localeCompare(name(b)));
 
   const visibleDrafts = Object.values(drafts).flatMap(draft => {
-    if (draft.phase !== "editing" || !draftHasUserContent(draft)) return [];
+    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.delegationTarget)) return [];
     const title = draftTitle(draft);
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];

@@ -164,7 +164,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         { kind: "user_input", attemptId: input.attemptId, answers: input.answers }, undefined, parent.recheck);
       return { status: "resolved" };
     },
-    async listTargets() {
+    async listTargets(includeParentCapability = false) {
       const snapshots = await Effect.runPromise(providers.listSnapshots);
       return Promise.all(snapshots.map(async snapshot => {
         const { instanceId, driver, displayName, enabled, status, installed, models } = snapshot;
@@ -180,6 +180,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           : !capabilities.canEnforceReadOnly && !capabilities.workspaceWriteModes?.length ? "scope_not_enforceable" : undefined);
         return {
           instanceId, driver, displayName: displayName ?? instanceId, enabled, status,
+          ...(includeParentCapability && { mcpReachable: !!capabilities && isMcpReachable(capabilities) }),
           available: unavailableReason === undefined,
           ...(unavailableReason && { unavailableReason, message: snapshot.message }),
           supportedRuntimeModes: capabilities?.supportedRuntimeModes ?? snapshot.supportedRuntimeModes ?? [],

@@ -21,6 +21,8 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
   const { t } = useTranslation("workbench");
   const name = project?.name ?? t(row.thread.projectId ? "projectMissing" : "noProject");
   const { thread, state } = row;
+  const running = thread.activeDelegationCount ?? 0;
+  const decisions = thread.pendingRequestCount ?? 0;
   const { icon: Icon, ink, text } = indicators[state];
   const status = state === "working" && thread.activeRun?.status === "queued" ? t("queued") : t(text);
   const context = (showProject ? name + " · " : "") + (row.branch ?? t(thread.worktreeId ? "branchUnknown" : thread.projectId ? "directory" : "noProject"));
@@ -52,6 +54,8 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
           >
             {thread.title}
           </span>
+          {running > 0 && <span className="text-xs text-secondary">{t("delegationRunningCount", { count: running })}</span>}
+          {decisions > 0 && <span className="text-xs text-amber">{t("delegationPending", { count: decisions })}</span>}
           <span className={ink} title={status}><span className="sr-only">{status}</span>{state === "idle" && quickActions ? <SidebarTime value={thread.updatedAt} /> : state !== "idle" && <Icon className={cn("size-3.5", state === "working" && "motion-safe:animate-spin")} />}</span></span>
         <span className="flex min-w-0 items-center gap-1.5 text-muted">
           {pinned ? (

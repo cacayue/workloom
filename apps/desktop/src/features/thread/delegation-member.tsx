@@ -7,6 +7,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ServerConversation } from "./conversation-stream";
+import { api } from "@/api/orpc-client";
+import { useQuery } from "@tanstack/react-query";
 import { groupRuns } from "./stream-merge";
 
 export type MemberView =
@@ -16,8 +18,23 @@ export type MemberView =
 
 export interface MemberActions {
   onRespond: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => Promise<void>;
-  onFollowUp: (command: FollowUpBody) => void;
+  onFollowUp: (command: FollowUpBody) => void | Promise<boolean>;
   onRetry: (id: string) => void;
+}
+
+function MemberPatch({ threadId, runId, path }: { threadId: string; runId: string; path: string }) {
+  const { t } = useTranslation("workbench");
+  const patch = useQuery({
+    queryKey: ["member-patch", threadId, runId, path],
+    queryFn: ({ signal }) => api.threads.gitDiffPatch({ params: { threadId }, query: { scope: "turn", runId, path } }, { signal }),
+  });
+  return <div className="space-y-1">
+    <p data-i18n-preserve className="break-all font-mono-code text-xs">{path}</p>
+    <pre data-i18n-preserve className="overflow-x-auto font-mono-code text-xs leading-5 text-secondary">
+      {patch.isPending ? t("loading") : patch.data?.patch ?? t("diffUnavailable")}
+    </pre>
+    {patch.data?.truncated && <p className="text-xs text-secondary">{t("streamIncomplete")}</p>}
+  </div>;
 }
 
 function MemberDiff({ snapshot, runId, path, onClose }: {
@@ -27,14 +44,22 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
   onClose: () => void;
 }) {
   const { t } = useTranslation("workbench");
-  const calls = groupRuns(snapshot).toolsByRun.get(runId);
+  const threadId = snapshot.thread.id;
+  const summary = useQuery({
+    queryKey: ["turn-diff", threadId, runId], staleTime: Infinity,
+    queryFn: ({ signal }) => api.threads.gitDiffSummary({ params: { threadId }, query: { scope: "turn", runId } }, { signal }),
+  });
+  const files = summary.data?.kind === "ready" ? summary.data.summary.files.filter(file => !path || path === file.path) : [];
+  const calls = [...groupRuns(snapshot).toolsByRun.get(runId)?.values() ?? []]
+    .filter(call => call.actionKind === "edit" && (!path || call.detail?.files?.some(file => file.path === path)));
   return <section className="rounded-md border border-hairline bg-canvas px-3 py-2">
     <header className="flex items-center justify-between gap-2 text-xs">
       <h2 className="truncate">{t("delegationDiff")}</h2>
       <Button size="iconSm" onClick={onClose} aria-label={t("delegationCloseDiff")}><X aria-hidden="true" /></Button>
     </header>
-    {Array.from(calls?.values() ?? []).map(call => {
-      if (call.actionKind !== "edit" || (path && !call.detail?.files?.some(file => file.path === path))) return null;
+    {summary.isPending ? <output>{t("loading")}</output> : files.length ? files.map(file =>
+      <MemberPatch key={file.path} threadId={threadId} runId={runId} path={file.path} />)
+      : !calls.length ? <p>{t("diffUnavailable")}</p> : calls.map(call => {
       return <div key={call.toolCallId} className="space-y-1">
         <p data-i18n-preserve className="break-all font-mono-code text-xs">{call.target}</p>
         <pre data-i18n-preserve className="overflow-x-auto font-mono-code text-xs leading-5 text-secondary">{call.detail?.diff ?? t("streamIncomplete")}</pre>
@@ -78,13 +103,13 @@ export function DelegationMember({ task, view, result, onRetry }: {
         onOpenDiff={(runId, path) => setDiff({ runId, path })} />
     : <p className="text-center text-sm text-secondary">{task.errorMessage ?? t("delegationNoHistory")}</p>}
     {diff && <MemberDiff snapshot={snapshot} {...diff} onClose={() => setDiff(undefined)} />}
-    {result && result.refs.length > 0 && <div className="space-y-1 text-xs text-secondary">
-      <h2>{t("delegationRefsHeading")}</h2>
+    {result && result.refs.length > 0 && <details className="space-y-1 text-xs text-secondary">
+      <summary className="cursor-pointer">{t("delegationRefsHeading")} · {result.refs.length}</summary>
       {result.refs.map(ref => {
         const label = typeof ref === "string" ? ref : JSON.stringify(ref);
         return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
       })}
-    </div>}
+    </details>}
     {queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">{t("delegationQueuedMessage", { text: input.prompt })}</p>)}
   </>;
 }

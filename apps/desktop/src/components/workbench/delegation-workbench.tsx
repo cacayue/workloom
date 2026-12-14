@@ -2,7 +2,6 @@ import { delegationPermissions, type DelegationResultView, type DelegationSummar
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
-import { useBreakpoint } from "./use-overlay-focus";
 import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,16 +19,19 @@ import { type DelegationRequests, isDelegationActive, resolveDelegationDisplaySt
 
 interface Props extends MemberActions {
   title: string;
-  project: Project;
+  project: Project | undefined;
   providers: readonly ServerProvider[];
-  model: ModelSelection;
+  model: ModelSelection | undefined;
   tasks: readonly DelegationSummary[];
   events: readonly DelegationEvent[];
   results: Readonly<Record<string, DelegationResultView>>;
   conversations: Readonly<Record<string, MemberView>>;
   cancellingIds: ReadonlySet<string>;
   onCancel: (id: string) => void;
-  onSend: (text: string, target: DelegationTarget | undefined, selection: ModelSelection) => void;
+  actionError?: React.ReactNode;
+  renderParent?: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
+  onMemberChange?: (id: string | undefined) => void;
+  onSend?: (text: string, target: DelegationTarget | undefined, selection: ModelSelection) => void;
   agents: readonly ComposerAgentCandidate[];
   fileState: ComposerFileSearchState;
   initialTask?: string | undefined;
@@ -40,8 +42,15 @@ interface Props extends MemberActions {
 
 export function DelegationWorkbench(props: Props) {
   const { t } = useTranslation("workbench");
-  const [viewport] = useState(() => window.matchMedia("(width < 1024px)"));
-  const narrow = useBreakpoint(viewport);
+  const container = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 1024);
+  useLayoutEffect(() => {
+    const node = container.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setNarrow(node.clientWidth < 1024));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const [selectedId, setSelectedId] = useState(props.initialTask);
   const [expanded, setExpanded] = useState(false);
   const inbox = useRef<HTMLDivElement>(null);
@@ -53,8 +62,7 @@ export function DelegationWorkbench(props: Props) {
     if (!current || Date.parse(task.createdAt) > Date.parse(current.createdAt)) members.set(task.childThreadId, task);
   }
   const list = [...members.values()];
-  const selectedThread = tasks.find(row => row.id === selectedId)?.childThreadId;
-  const selected = selectedThread ? members.get(selectedThread) : undefined;
+  const selected = tasks.find(row => row.id === selectedId);
   const active = list.filter(task => isDelegationActive(task.status));
   const history = list.filter(task => !isDelegationActive(task.status));
   const pending = selected && narrow ? requests.filter(item => item.task.childThreadId === selected.childThreadId) : requests;
@@ -83,13 +91,16 @@ export function DelegationWorkbench(props: Props) {
   function switchTo(id?: string) {
     setExpanded(false);
     setSelectedId(id);
-    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    props.onMemberChange?.(id);
   }
+  useLayoutEffect(() => {
+    if (selectedId || heading.current?.closest("section")?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
+  }, [selectedId]);
 
   function memberRow(task: DelegationSummary) {
     const state = resolveDelegationDisplayState(task, t, "member", requests, props.cancellingIds.has(task.id));
     const name = task.title ?? task.role ?? task.handle;
-    return <button key={task.id} type="button" aria-current={selected?.id === task.id}
+    return <button key={task.id} type="button" aria-current={selected?.childThreadId === task.childThreadId}
       className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
       onClick={() => switchTo(task.id)}>
       <StatusDot tone={state.dotTone} pulse={state.pulse} />
@@ -124,22 +135,24 @@ export function DelegationWorkbench(props: Props) {
     </Popover.Portal>
   </Popover.Root>;
 
-  return <main className="relative flex h-dvh min-w-0 overflow-hidden bg-surface text-primary">
+  return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.renderParent ? "h-full" : "h-dvh"}`}>
     <section aria-label={title} className={selected && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
+      {(!props.renderParent || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         <h1 ref={!selected ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>
         {(!selected || !narrow) && pendingButton}
         {!selected && !floating && picker}
-      </header>
+      </header>}
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
-        <ConversationPane {...props} onInspect={switchTo} dock={(!selected || !narrow) && dock} />
+        {!selected && props.actionError}
+        {props.renderParent ? props.renderParent((!selected || !narrow) && dock, switchTo) :
+          <ConversationPane {...props} onInspect={switchTo} dock={(!selected || !narrow) && dock} />}
         {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {membersCard}
         </aside>}
       </div>
     </section>
     <section hidden={!selected} aria-label={selected?.title ?? t("delegationListHeading")}
-      className={selected ? "flex min-w-0 flex-1 flex-col border-hairline lg:w-[42%] lg:max-w-[680px] lg:flex-none lg:border-l" : "hidden"}>
+      className={!selected ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
       {selected && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
         <h2 ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
@@ -149,9 +162,10 @@ export function DelegationWorkbench(props: Props) {
         {picker}
         {!narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
+      {selected && props.actionError}
       <ConversationPane {...props} selected={selected} member onInspect={switchTo} dock={narrow && dock} />
     </section>
-  </main>;
+  </div>;
 }
 
 function ConversationPane({
@@ -175,10 +189,13 @@ function ConversationPane({
   const draft = drafts[thread] ?? { text: "" };
   const visible = selected ? requests.filter(({ task }) => task.childThreadId === thread) : requests;
   const canSteer = selected?.status === "running" && view?.status === "ready" &&
-    view.snapshot.thread.activeRun?.runId === selected.boundRunId;
+    view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
+    providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer);
   const [selection, setSelection] = useState(model);
   const [modelOpen, setModelOpen] = useState(false);
-  const locked = !!selected && (view?.status !== "ready" || visible.length > 0);
+  const [sending, setSending] = useState(false);
+  const attempts = useRef(new Map<string, { prompt: string; deliveryMode: string; commandId: string }>());
+  const locked = sending || !!selected && (view?.status !== "ready" || visible.length > 0);
   const permission = selected ? selected.writeScope === "read-only" ? "read-only" : "auto" : "approval-required";
   const delivery = (invert: boolean) => canSteer && (mode === "steer") !== invert ? "steer" : "queue";
 
@@ -192,11 +209,22 @@ function ConversationPane({
   function updateDraft(text: string, doc?: TiptapComposerProps["chipDoc"]) {
     setDrafts(previous => ({ ...previous, [thread]: { text, doc } }));
   }
-  function submit(invert: boolean, prompt = draft.text) {
+  async function submit(invert: boolean, prompt = draft.text) {
     if (!prompt.trim() || locked) return;
     if (selected) {
-      onFollowUp({ commandId: crypto.randomUUID(), childThreadId: thread, prompt, deliveryMode: delivery(invert) });
+      setSending(true);
+      try {
+        const deliveryMode = delivery(invert);
+        const last = attempts.current.get(thread);
+        const commandId = last?.prompt === prompt && last.deliveryMode === deliveryMode ? last.commandId : crypto.randomUUID();
+        attempts.current.set(thread, { prompt, deliveryMode, commandId });
+        if (await onFollowUp({ commandId, childThreadId: thread, prompt, deliveryMode }) === false) return;
+        attempts.current.delete(thread);
+      } finally {
+        setSending(false);
+      }
     } else {
+      if (!selection || !onSend) return;
       onSend(prompt, agent?.selection, selection);
       setAgent(undefined);
     }
@@ -222,7 +250,7 @@ function ConversationPane({
         <UnifiedComposer key={thread}
           editor={{
             inputId: member ? "member-message-input" : "message-input",
-            value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project.name,
+            value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project?.name,
             disabled: locked, fileState, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
             ...(!selected && { agents, onSelectAgent: setAgent }),
             delegationBanner: !selected && agent && <DelegationTargetChip target={agent.selection} driver={agent.driver}
@@ -239,7 +267,7 @@ function ConversationPane({
           primary={{ mode: locked || !draft.text.trim() ? "blocked" : selected ? delivery(false) : "send",
             canSteer, onAction: submit }}
           context={{
-            project, projects: [project], projectsRead: true, selectedProjectId: project.id,
+            project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,
             mode: permission, supported: [permission], allowed: [permission],
             onProject: () => {}, onSlot: () => {}, onMode: () => {},

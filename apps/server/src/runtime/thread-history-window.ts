@@ -47,6 +47,10 @@ export function windowTranscript(snapshot: ThreadSnapshotWithHistory, window: Hi
       if (summary) summary.steps++;
       if (!keep(id)) return [];
       if (!item.detail || !defer(id)) return [item];
+      // Keep the dispatch identity available before the process fold is opened.
+      if (item.name === "agent_spawn" && item.status === "completed" && item.detail.output) {
+        return [{ ...item, detail: { output: item.detail.output } }];
+      }
       const { detail, ...brief } = item;
       return [{ ...brief, ...(detail.files && { detail: { files: detail.files } }) }];
     });

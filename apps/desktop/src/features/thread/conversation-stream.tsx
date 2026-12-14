@@ -5,7 +5,10 @@ import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
 import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
 import { Brain, ChevronRight, GitBranch } from "lucide-react";
-import { Fragment, memo, type ReactNode, useMemo, useState } from "react";
+import { DelegationContext } from "./delegation-context";
+import { matchTask } from "./delegation-match";
+import { DelegationConversation, TaskRows } from "./delegation-inline-card";
+import { useContext, Fragment, memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
 import { RunChangedFilesCard } from "./turn-changed-files-card";
@@ -59,15 +62,17 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   }
   const multiple = new Set(snapshot.runs.flatMap(r => r.firstContext ? [JSON.stringify([r.firstContext.selection.instanceId, r.firstContext.selection.model])] : [])).size > 1;
   const branches = new Map<string, number>();
+  const targets = new Map<string, ModelSelection>();
   const sources = new Map<string, ContinuationMeta>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
+    if (marker.markerKind === "delegation_requested") targets.set(marker.inputId, marker.target);
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
     if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
   }
   let previousSelection: ModelSelection | undefined;
   const turns = snapshot.runs.map((run, index) => {
     const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
-      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId),
+      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId), target: targets.get(run.inputId),
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
@@ -127,18 +132,29 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     },
     staleTime: Infinity, retry: false });
   const { tools, messages, order, reasons } = mergeTurn(threadId, run, { ...turn, ...details.data }, turn.timeline, current);
+  const delegation = useContext(DelegationContext);
+  const tasks = delegation?.items.filter(task => task.parentRunId === run.id) ?? [];
+  const rejected = delegation?.notDispatched.filter(record => record.parentRunId === run.id) ?? [];
   const entries = Array.from(tools.values(), call => ({ runId: run.id, call }));
   const rootPrefix = run.firstContext?.checkout?.root ? `${run.firstContext.checkout.root.replace(/\/+$/, "")}/` : "";
   const rawPaths = entries.flatMap(({ call }) => call.detail?.files?.map(file => file.path) ?? (call.actionKind === "read" && call.target ? [call.target] : []));
   const paths = Array.from(new Set(rawPaths.flatMap(file => rootPrefix && file.startsWith(rootPrefix) ? [file, file.slice(rootPrefix.length)] : [file])));
   const input = turn.input?.sourceKind === "user" ? turn.input : undefined;
   const receipt = run.status === "succeeded" ? skillReceiptSchema.safeParse(run.result).data : undefined;
-  const sentText = input?.prompt ?? pendingMessage?.text;
+  const suffix = turn.target && "\n\n@Agent " + JSON.stringify({ target: turn.target });
+  const visiblePrompt = (text: string) => suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+  const sentText = input ? visiblePrompt(input.prompt) : pendingMessage?.text;
+  const echo = messages.findIndex(message => message.role === "user");
+  if (echo >= 0) {
+    const message = messages[echo]!;
+    if (turn.input?.sourceKind === "delegation_result" && message.text === turn.input.prompt) messages.splice(echo, 1);
+    else if (suffix) messages[echo] = { ...message, text: visiblePrompt(message.text) };
+  }
   const promptIndex = sourceRunId === undefined ? -1 : messages.findIndex(message => message.role === "user");
   const continuationPrompt = promptIndex < 0 ? undefined : messages.splice(promptIndex, 1)[0]?.text;
   const firstReply = messages.findIndex(message => message.role === "assistant");
   const split = firstReply < 0 ? messages.length : firstReply;
-  const rows: { id: string; process: boolean; message?: DisplayMessage; node: ReactNode }[] = [];
+  const rows: { id: string; process: boolean; spawn?: { turnId: string; task: typeof tasks[number] }; message?: DisplayMessage; node: ReactNode }[] = [];
   for (const item of reasons.values()) rows.push({
     id: "reasoning:" + item.reasoningId, process: true, node: <RevealFold key={item.reasoningId} reveal={hit?.item === "reasoning:" + item.reasoningId}>
       <Collapsible.Trigger className="group min-h-6 min-w-6 flex max-w-full items-center gap-2 rounded-sm text-left text-xs text-secondary hover:text-primary">
@@ -149,7 +165,12 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
       <CollapsiblePanel data-find-body data-i18n-preserve className="mt-2 whitespace-pre-wrap break-words border-l border-hairline pl-3 text-sm text-secondary">{item.text}</CollapsiblePanel>
     </RevealFold>
   });
-  for (const call of tools.values()) rows.push({ id: "tool_call:" + call.toolCallId, process: true, node: <ToolTimeline reveal={hit?.item === "tool_call:" + call.toolCallId} calls={[call]} /> });
+  for (const call of tools.values()) {
+    const task = matchTask(call, run.id, tasks);
+    const id = "tool_call:" + call.toolCallId;
+    rows.push(task ? { id, process: false, spawn: { task, turnId: call.providerTurnId }, node: null }
+      : { id, process: true, node: <ToolTimeline reveal={hit?.item === id} calls={[call]} /> });
+  }
   const model = run.firstContext && (recordedModel(providers, run.firstContext.selection)?.name ?? run.firstContext.selection.model);
   for (const message of messages.slice(split)) rows.push({
     id: message.role + "_message:" + message.messageId, message,
@@ -157,8 +178,21 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     node: renderMessage(message, paths, multiple ? model : undefined, hit?.item === message.role + "_message:" + message.messageId),
   });
   rows.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+  const unmatched = new Set(tasks);
+  if (delegation) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (!row.spawn) continue;
+      const group = [row.spawn.task];
+      while (rows[i + 1]?.spawn?.turnId === row.spawn.turnId) {
+        group.push(rows.splice(i + 1, 1)[0]!.spawn!.task);
+      }
+      for (const task of group) unmatched.delete(task);
+      row.node = <TaskRows {...delegation} tasks={group} />;
+    }
+  }
   const answer = rows.findLast(row => row.message?.role === "assistant");
-  const process = rows.filter(row => row !== answer && row.process);
+  const process = rows.filter(row => row !== answer && row.process && (!tasks.length || !row.message));
   const duration = runElapsed(run, t);
   const content = rows.flatMap(row => {
     if (row === process[0]) return [<TurnProcessFold key="process" running={!("finishedAt" in run)} count={process.length} duration={duration} onOpenChange={setExpanded} reveal={process.some(step => step.id === hit?.item)}>
@@ -166,7 +200,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
       {details.isError && <button type="button" onClick={() => void details.refetch()}>{t("retryHistory")}</button>}
       {process.map(step => <div data-find-item={step.id} key={step.id}>{step.node}</div>)}
     </TurnProcessFold>];
-    if (row !== answer && row.process) return [];
+    if (process.includes(row)) return [];
     return [<Fragment key={row.id}><div data-find-item={row.id}>{row.node}</div>
       {row === answer && row.message && <AssistantTurnFooter markdown={row.message.text} model={model} duration={duration}
         timestamp={new Date("finishedAt" in run ? run.finishedAt : run.createdAt).toLocaleString(i18n.language)}
@@ -207,7 +241,11 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}
     {(!answer || run.status !== "succeeded") && <RunRow hasAnswer={!!answer} live={current} run={run} attempts={attemptGroup} stopping={stopping} />}
+    {delegation && rejected.length > 0 && <DelegationConversation {...delegation} tasks={tasks}
+      events={rejected.map(record => ({ kind: "rejected", record }))} />}
     {content}
+    {delegation && [...unmatched].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      .map(task => <TaskRows key={task.id} {...delegation} tasks={[task]} />)}
     {confirmedSteers?.map(item => <PendingConversationMessage key={item.id} runId={item.id} text={item.prompt} attachments={item.attachments} />)}
     {"finishedAt" in run && <RunChangedFilesCard threadId={threadId} runId={run.id} duration={duration} {...aggregateChanges(run.id, entries)} onOpenDiff={path => onOpenDiff?.(run.id, path)} />}
   </section>;

@@ -17,6 +17,7 @@ export interface DraftSession {
   binding: ThreadBinding;
   attachments?: AttachmentRef[];
   prompt: string;
+  delegationTarget?: ModelSelection | undefined;
   chipDoc?: JSONContent | undefined;
   selection?: ModelSelection;
   phase: "editing" | "promoting";
@@ -28,6 +29,7 @@ export interface DraftSession {
 export interface ThreadInput {
   attachments?: AttachmentRef[];
   prompt: string;
+  delegationTarget?: ModelSelection | undefined;
   chipDoc?: JSONContent | undefined;
   selection?: ModelSelection;
   runtimeMode?: RuntimeMode;
@@ -100,7 +102,7 @@ function editable(draft: DraftSession) {
 }
 
 function reusableDraft(draft: DraftSession) {
-  return editable(draft) && !draftHasUserContent(draft);
+  return editable(draft) && !draft.delegationTarget && !draftHasUserContent(draft);
 }
 
 function removeDraft(drafts: DraftState["drafts"], id: string) {
@@ -126,7 +128,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -228,7 +230,7 @@ export function commitAcceptedSend(id: string, receipt: {
     const input = state.threadInputs[id];
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
-    const next: ThreadInput = { ...withoutCommand(input), prompt: "", chipDoc: undefined, attachments: [] };
+    const next: ThreadInput = { ...withoutCommand(input), prompt: "", delegationTarget: undefined, chipDoc: undefined, attachments: [] };
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = { runId: receipt.runId, text: command.prompt, chipDoc: input.chipDoc, attachments: command.attachments };
       next.acceptedRun = receipt.runId;
@@ -255,6 +257,7 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
     binding: draft.isolateInWorktree && draft.binding.projectId && draft.isolateBaseBranch
       ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
     prompt: draft.prompt,
+    ...(draft.delegationTarget && { delegationTarget: draft.delegationTarget }),
     ...(draft.chipDoc && { references: chipReferences(draft.chipDoc) }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
