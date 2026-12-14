@@ -12,6 +12,13 @@ const dir = mkdtempSync(resolve(".local/sqlite-replay-"));
 const historical = join(dir, "historical");
 const dbPath = join(dir, "replay.sqlite");
 
+for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+  process.on(sig, () => {
+    rmSync(dir, { recursive: true, force: true });
+    process.exit(code);
+  });
+}
+
 function boot<T>(path: string, folder: string, inspect: (db: SqliteDb["$client"]) => T) {
   return Effect.runPromise(Effect.map(HostStateDb, db => inspect(db.$client)).pipe(
     Effect.provide(makeHostStateDbLayer(path, folder))));

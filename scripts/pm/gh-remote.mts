@@ -3,9 +3,24 @@ import type { PmRecord, WorkItemRecord } from './types.mts'
 
 export type GhRunner = (args: string[], input?: string) => string
 export function ghRunner(root: string): GhRunner {
-  return (args, input) => execFileSync('gh', args, {
-    cwd: root, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], timeout: 30_000,
-  })
+  return (args, input) => {
+    try {
+      return execFileSync('gh', args, {
+        cwd: root,
+        encoding: 'utf8',
+        input,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        timeout: 30_000,
+        env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+      })
+    } catch (error) {
+      const err = error as NodeJS.ErrnoException & { signal?: NodeJS.Signals | null; stderr?: string }
+      if (err.code === 'ETIMEDOUT' || err.signal) {
+        throw new Error(`gh ${args.slice(0, 2).join(' ')} 超时或被信号中断（${err.signal ?? 'ETIMEDOUT'}），结果未知；请先查询远端状态再决定后续操作`)
+      }
+      throw error
+    }
+  }
 }
 
 export function repository(run: GhRunner, repo?: string) {

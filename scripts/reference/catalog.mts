@@ -1,5 +1,6 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { writeFileAtomic } from '../lib/inputs.mts';
 import { inspectLocalRepo, toCloneUrl } from './git.mts';
 import { getCatalogDir, getProjectRelativePath, getProjectSourceDir, MAINTENANCE_DIRS } from './paths.mts';
 import type { ReferenceManifest, ReferenceProject } from './types.mts';
@@ -106,13 +107,14 @@ function extractDescriptionFromReadme(repoDir: string, fallbackName: string): st
   return truncateChars(`${fallbackName} 参考项目`, 50);
 }
 
-export function buildProjectFromLocalDir(
+export async function buildProjectFromLocalDir(
   sourceRoot: string,
   groupDir: string,
   name: string,
-): { project: ReferenceProject; headSha: string | null } | { error: string } {
+  options: { readonly signal?: AbortSignal | undefined } = {},
+): Promise<{ project: ReferenceProject; headSha: string | null } | { error: string }> {
   const sourceDir = getProjectSourceDir(sourceRoot, groupDir, name);
-  const info = inspectLocalRepo(sourceDir);
+  const info = await inspectLocalRepo(sourceDir, undefined, options);
   if (!info.isGitRepo) {
     return { error: '不是 Git 仓库，无法补登记' };
   }
@@ -256,7 +258,7 @@ export function syncProjectCatalog(
     ? readFileSync(upstreamReadmePath, 'utf8').replace(/\r\n?/g, '\n')
     : null;
   if (prevUpstreamText !== nextUpstreamText) {
-    writeFileSync(upstreamReadmePath, nextUpstreamText, 'utf8');
+    writeFileAtomic(upstreamReadmePath, nextUpstreamText);
     changed = true;
   }
 
@@ -268,7 +270,7 @@ export function syncProjectCatalog(
       ? readFileSync(destLicense)
       : null;
     if (!prevLicense || !prevLicense.equals(srcContent)) {
-      copyFileSync(srcLicense, destLicense);
+      writeFileAtomic(destLicense, srcContent);
       changed = true;
     }
   }
@@ -276,7 +278,7 @@ export function syncProjectCatalog(
   const nextReadme = createCatalogReadme(project, headSha, today, readmeSourceName, licenseSourceName);
 
   if (existingReadme !== nextReadme) {
-    writeFileSync(readmePath, nextReadme, 'utf8');
+    writeFileAtomic(readmePath, nextReadme);
     changed = true;
   }
 

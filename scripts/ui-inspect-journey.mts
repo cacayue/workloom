@@ -50,7 +50,7 @@ async function visibleMessages(page:Page,answer:Answer) {
   },{runId:answer.runId,messageIds:answer.messageIds})
 }
 
-export async function inspectJourney(url:URL,out:string,build:string,instance:string,mode:'journey-preflight'|'journey-reopen') {
+export async function inspectJourney(url:URL,out:string,build:string,instance:string,mode:'journey-preflight'|'journey-reopen',signal?:AbortSignal) {
   const interactive = mode === 'journey-reopen'
   if (interactive && !process.stdin.isTTY) throw Error('手选重开需要交互终端')
   await mkdir(out,{recursive:true,mode:0o700})
@@ -126,7 +126,7 @@ export async function inspectJourney(url:URL,out:string,build:string,instance:st
           continue
         }
         const snap = async(name:string,prompt:string)=>{
-          await cli.question(prompt+'后按 Enter：')
+          await cli.question(prompt+'后按 Enter：', signal ? { signal } : {})
           const route = new URL(page.url())
           if (route.origin !== url.origin) throw Error('页面已离开工作台')
           const threadId = route.searchParams.get('threadId')

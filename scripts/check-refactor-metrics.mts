@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { createSignalAbortController, runProcess } from './lib/process.mts'
 import { gitAt } from './lib/repo.mts'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -117,20 +117,23 @@ export function buildToolArgs(mode: string, rawArgs: string[], tempRoot: string,
 }
 
 if (import.meta.main) {
+  const controller = createSignalAbortController()
   const [mode = '', ...restArgs] = process.argv.slice(2)
   const toolName = TOOLS[mode]
   if (!toolName) {
     console.error('用法: node scripts/check-refactor-metrics.mts <crap|dry|mutate> [参数...]')
+    controller.dispose()
     process.exit(2)
   }
 
   const cwd = process.cwd()
   const argv = restArgs[0] === '--' ? restArgs.slice(1) : restArgs
   const separator = argv.indexOf('--')
-  const toolArgs = separator === -1 ? argv : argv.slice(0,separator)
-  if (forbiddenRoot(toolArgs)) { console.error('--root 固定为临时隔离目录'); process.exit(2) }
+  const toolArgs = separator === -1 ? argv : argv.slice(0, separator)
+  if (forbiddenRoot(toolArgs)) { console.error('--root 固定为临时隔离目录'); controller.dispose(); process.exit(2) }
   if (mode === 'mutate' && !toolArgs.length) {
     console.error('零变异目标；指定要检查的源文件')
+    controller.dispose()
     process.exit(2)
   }
 
@@ -138,29 +141,40 @@ if (import.meta.main) {
   if (!toolBin) {
     console.error(`BLOCKED: 未找到 ${toolName}（已检查 .local/ub-tools/.venv/bin）。安装命令：`)
     console.error(INSTALL_CMD)
+    controller.dispose()
     process.exit(1)
   }
 
   const tempRoot = mkdtempSync(join(tmpdir(), mode === 'mutate' ? 'workloom-mutate-' : 'workloom-metrics-'))
-  const cleanup = () => rmSync(tempRoot, { recursive: true, force: true })
-  for (const [signal,code] of [['SIGINT',130],['SIGTERM',143]] as const) {
-    process.on(signal, () => { cleanup(); process.exit(code) })
-  }
-
   try {
     if (mode === 'mutate') populateMutateWorkspace(cwd, tempRoot)
     else populateSymlinkWorkspace(cwd, tempRoot)
     for (const file of coverageFiles) {
-      if (existsSync(resolve(cwd,file))) cpSync(resolve(cwd,file),resolve(tempRoot,file))
+      if (existsSync(resolve(cwd, file))) cpSync(resolve(cwd, file), resolve(tempRoot, file))
     }
     const finalArgs = buildToolArgs(mode, restArgs, tempRoot, cwd)
-    const result = spawnSync(toolBin, finalArgs, {
+    const result = await runProcess(toolBin, finalArgs, {
       cwd: tempRoot,
-      stdio: 'inherit',
+      stdin: 'ignore',
+      stdout: 'inherit',
+      stderr: 'inherit',
+      signal: controller.signal,
     })
-    if (result.error) throw result.error
-    process.exitCode = result.status ?? 1
+    if (result.outcome === 'cancelled') {
+      process.exitCode = controller.exitCode(result.exitCode)
+    } else if (result.error) {
+      throw result.error
+    } else {
+      process.exitCode = result.exitCode
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exitCode = controller.receivedSignal() ? controller.exitCode(1) : 1
   } finally {
-    cleanup()
+    rmSync(tempRoot, { recursive: true, force: true })
+    if (controller.receivedSignal() && (!process.exitCode || process.exitCode === 0)) {
+      process.exitCode = controller.exitCode(1)
+    }
+    controller.dispose()
   }
 }

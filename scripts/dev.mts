@@ -1,5 +1,6 @@
 import { pnpmCommand } from './lib/repo.mts'
-import { spawn, spawnSync } from 'node:child_process'
+import { signalExitCode, terminateProcessTree } from './lib/process.mts'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { get } from 'node:http'
@@ -54,46 +55,23 @@ function probeHealth(signal: AbortSignal) {
   })
 }
 
-function signalGroup(pid: number, signal: NodeJS.Signals | 0) {
-  try {
-    process.kill(-pid, signal)
-    return true
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error) || error.code !== 'ESRCH') throw error
-    return false
-  }
-}
-
 async function cleanUp() {
-  const pids = children.flatMap(child => child.pid ? [child.pid] : [])
-  if (!posix) {
-    // shortcut: taskkill needs a live parent; use job objects if Windows tree ownership is required.
-    for (const child of children) {
-      if (!child.pid) continue
-      if (child.exitCode !== null || child.signalCode !== null) {
+  for (const child of children) {
+    if (!child.pid) continue
+    const ok = await terminateProcessTree(child.pid, { detached: posix, child })
+    if (!ok) {
+      if (!posix && (child.exitCode !== null || child.signalCode !== null)) {
         console.warn('[dev] 启动进程已退出，无法确认 Windows 子进程树已清理：', child.pid)
-        continue
-      }
-      const result = spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {stdio:'inherit'})
-      if (result.status !== 0) {
-        console.error('[dev] 无法确认子进程树已停止：', child.pid, result.error?.message ?? result.status)
+      } else {
+        console.error('[dev] 无法确认子进程树已停止：', child.pid)
         process.exitCode = 1
       }
     }
-    return
   }
-
-  // Watch workers can outlive their pnpm launcher, so signal its group even after an exit.
-  let active = pids.filter(pid => signalGroup(pid, 'SIGTERM'))
-  for (let attempt = 0; active.length && attempt < 40; attempt++) {
-    await delay(50)
-    active = active.filter(pid => signalGroup(pid, 0))
-  }
-  for (const pid of active) signalGroup(pid, 'SIGKILL')
 }
 
-process.on('SIGINT', () => stop(130))
-process.on('SIGTERM', () => stop(143))
+process.on('SIGINT', () => stop(signalExitCode('SIGINT')))
+process.on('SIGTERM', () => stop(signalExitCode('SIGTERM')))
 
 try {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {

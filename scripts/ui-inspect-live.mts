@@ -38,7 +38,7 @@ export async function hostIdentity(page: Page, url: URL, expected: string) {
   return {build:expected, instance:headers['x-workloom-instance']}
 }
 
-export async function inspectLive(url: URL, out: string, hostVersion?: string) {
+export async function inspectLive(url: URL, out: string, hostVersion?: string, signal?: AbortSignal) {
   await mkdir(out, {recursive:true})
   const dir = await mkdtemp(join(out,'live-'))
   const events: {time:number;kind:string;value:unknown}[] = []
@@ -65,7 +65,7 @@ export async function inspectLive(url: URL, out: string, hostVersion?: string) {
     },name=>record('invalid-stream-frame',name))
     await page.goto(url.href)
     for (const [index,action] of ['打开隔离项目的长历史线程，在末尾停留','向上翻阅至旧消息','保持阅读位置，等待新流到达并结束','返回会话末尾','切换到另一条有消息的线程','返回原线程并核对终态'].entries()) {
-      await cli.question(action+'后按 Enter：')
+      await cli.question(action+'后按 Enter：', signal ? { signal } : {})
       route = page.url()
       const state = await page.evaluate(readTranscript)
       if (new URL(route).origin !== url.origin || !state.threadId || !state.anchors.length) throw Error('未读回同源线程及可见消息：'+action)

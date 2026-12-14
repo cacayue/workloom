@@ -1,3 +1,5 @@
+import { readStdin } from './lib/inputs.mts'
+import { createSignalAbortController } from './lib/process.mts'
 import { gitAt, readJson, worktrees } from './lib/repo.mts'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { basename, posix, resolve, sep } from 'node:path'
@@ -257,31 +259,54 @@ function formatFlowSummary(ctx: ReturnType<typeof collectFlowContext>) {
   return lines.join('\n')
 }
 
-function runCli(mode?:string,arg?:string) {
-  const stagedOnly = ['--guard-push','--guard-msg','--guard-commit'].includes(mode ?? '')
-  const ctx = collectFlowContext({stagedOnly})
-  function reject(...details:string[]) {
-    console.error(...details.slice(0,-1), details.at(-1)+'\npnpm guidance retrieve branch-and-fast-verify')
+async function runCli(args: string[], signal: AbortSignal) {
+  const [mode, arg, ...rest] = args
+  if (mode === '-h' || mode === '--help') {
+    console.error('用法：pnpm flow [--json]')
+    return
+  }
+  const known = mode === undefined || ['--json', '--guard-push', '--guard-msg', '--guard-commit'].includes(mode)
+  if (!known || rest.length || (mode !== '--guard-msg' && arg !== undefined) || (mode === '--guard-msg' && !arg)) {
+    console.error('用法：pnpm flow [--json]')
+    process.exitCode = 2
+    return
+  }
+  const stagedOnly = ['--guard-push', '--guard-msg', '--guard-commit'].includes(mode ?? '')
+  const ctx = collectFlowContext({ stagedOnly })
+  function reject(...details: string[]) {
+    console.error(...details.slice(0, -1), details.at(-1) + '\npnpm guidance retrieve branch-and-fast-verify')
     process.exitCode = 1
   }
   if (mode === '--guard-push') {
-    const result = evaluatePushGuard(readFileSync(0,'utf8'),{...ctx,allowRootSlice:process.env.WORKLOOM_ALLOW_ROOT_SLICE === '1'})
-    if (!result.pushAllowed) reject('禁止推送：'+result.blocked.join('、')+'，请走 PR 合入。')
+    if (process.stdin.isTTY) {
+      console.error('用法：git pre-push 通过 stdin 传入引用更新列表')
+      process.exitCode = 2
+      return
+    }
+    const stdinText = await readStdin(signal)
+    const result = evaluatePushGuard(stdinText, { ...ctx, allowRootSlice: process.env.WORKLOOM_ALLOW_ROOT_SLICE === '1' })
+    if (!result.pushAllowed) reject('禁止推送：' + result.blocked.join('、') + '，请走 PR 合入。')
   } else if (mode === '--guard-msg') {
-    if (!validateCommitMessage(readFileSync(arg!,'utf8'),ctx.issue)) reject(`示例：fix(server): 修正启动失败 (#${ctx.issue ?? 64})`)
+    if (!validateCommitMessage(readFileSync(arg!, 'utf8'), ctx.issue)) reject(`示例：fix(server): 修正启动失败 (#${ctx.issue ?? 64})`)
   } else if (mode === '--guard-commit') {
     if (ctx.commitAllowed) return
     const hint = ctx.reasons.includes('切片禁止暂存')
       ? '\n提示：若正在同步最新里程碑基线，请优先使用 git rebase origin/milestone/<id> && git push --force-with-lease，避免 merge 带入 ROADMAP.md。' : ''
-    reject(...ctx.reasons,'\n'+ctx.actionCmd+hint)
+    reject(...ctx.reasons, '\n' + ctx.actionCmd + hint)
   } else console.log(mode === '--json' ? JSON.stringify(ctx) : formatFlowSummary(ctx))
 }
 
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {
+  const controller = createSignalAbortController()
   try {
-    runCli(process.argv[2], process.argv[3])
+    await runCli(process.argv.slice(2), controller.signal)
   } catch (error) {
     console.error((error as Error).message)
-    process.exitCode = 2
+    process.exitCode = controller.receivedSignal() ? controller.exitCode(2) : 2
+  } finally {
+    if (controller.receivedSignal() && !process.exitCode) {
+      process.exitCode = controller.exitCode(2)
+    }
+    controller.dispose()
   }
 }

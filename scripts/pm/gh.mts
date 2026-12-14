@@ -1,5 +1,7 @@
-import { fstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { fstatSync, readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { readStdin, writeFileAtomic } from '../lib/inputs.mts'
+import { fail } from '../lib/repo.mts'
 import { doneErrors } from './check.mts'
 import { localMarkdown, runCli } from './files.mts'
 import { enrichedJsonl, ghRunner, issueNumber, repository } from './gh-remote.mts'
@@ -61,7 +63,7 @@ function source(root: string, item: WorkItemRecord) {
     const next = /^ref:[ \t]*(?:#.*)?$/m.test(head)
       ? head.replace(/^ref:[ \t]*(?:#.*)?$/m, 'ref: ' + ref)
       : head + 'ref: ' + ref + front[1]
-    writeFileSync(path, '---' + front[1] + next + text.slice(3 + front[1]!.length + head.length))
+    writeFileAtomic(path, '---' + front[1] + next + text.slice(3 + front[1]!.length + head.length))
   }
   return { body, bind }
 }
@@ -183,8 +185,20 @@ export function pmGh(args: string[], input?: string, runner?: GhRunner, log: (s:
   return ''
 }
 
-if (import.meta.main) runCli(() => {
-  const args = process.argv.slice(2), stdin = fstatSync(0)
-  const piped = args[0] === 'enrich' || (args[0] === 'sync' && (stdin.isFIFO() || stdin.isFile() || stdin.isSocket()))
-  process.stdout.write(pmGh(args, piped ? readFileSync(0, 'utf8') : undefined))
+if (import.meta.main) await runCli(async (signal) => {
+  const args = process.argv.slice(2)
+  const usage = '用法：pnpm pm:gh sync [slug] [--dry-run] [--force] | import <N> | enrich（需管道或重定向 JSONL）'
+  if (!args.length) fail(usage, 2)
+  if (args.includes('-h') || args.includes('--help')) {
+    console.error(usage)
+    return
+  }
+  if (args[0] === 'enrich') {
+    if (process.stdin.isTTY) fail('用法：pnpm pm:scan | pnpm pm:gh enrich [--root <path>] [--repo <owner/name>]', 2)
+    process.stdout.write(pmGh(args, await readStdin(signal)))
+    return
+  }
+  const stdin = fstatSync(0)
+  const piped = args[0] === 'sync' && (stdin.isFIFO() || stdin.isFile() || stdin.isSocket())
+  process.stdout.write(pmGh(args, piped ? await readStdin(signal) : undefined))
 })
