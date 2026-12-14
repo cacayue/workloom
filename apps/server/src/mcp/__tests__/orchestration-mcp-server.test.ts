@@ -3,12 +3,15 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FirstExecutionContext, ServerProvider } from "@workloom/contracts";
 import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
+import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
+import { createWorkspace } from "../../runtime/workspace.ts";
+import { git } from "../../runtime/workspace-git.ts";
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
@@ -25,7 +28,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_kill"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("2a406e16182dc2424fcbfcbe3a1c41c42f09a6b28f88f63595bb222629a809c0");
+  expect(mount.instructionFingerprint).toBe("fa044d79b425388d105ae8cee36bc60060dfabd69ea96db4af80d4a7e0436ac8");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -67,7 +70,14 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
         }) }),
     resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only" as const] }),
   };
+  const slots = createWorkspaceStore(db);
+  const workspace = createWorkspace(slots, undefined, cwd);
+  let creations = 0;
   const facade = createOrchestrationFacade({
+    isolate: (projectId, root) => {
+      creations++;
+      return workspace.isolateDelegation(projectId, root);
+    },
     kernel, now: () => at, readBody: async row => "report:" + row.boundRunId, providers,
     segment: async ({ threadId }) => ({ threadId, offset: 0, limit: 10, totalRuns: 1, nextOffset: null, runs: [] }),
   });
@@ -181,6 +191,36 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const next = yield* spawn();
   expect(yield* tool(a.token, "agent_kill", { handle: next.handle })).toMatchObject({ status: "cancelled" });
   expect(cleaned).toEqual([next.delegationId]);
+  expect(yield* spawn({ isolation: "worktree" })).toEqual({ code: "scope_not_enforceable" });
+  const root = join(cwd, "repo");
+  mkdirSync(root);
+  const run = (...args: string[]) => Effect.promise(() => git(["-C", root, ...args]));
+  yield* run("init", "-q");
+  writeFileSync(join(root, "same"), "baseline");
+  yield* run("add", "same");
+  yield* run("-c", "user.name=Local", "-c", "user.email=local@example.invalid", "-c", "commit.gpgSign=false", "commit", "-qm", "base");
+  writeFileSync(join(root, "same"), "parent only");
+  const project = yield* Effect.promise(() => workspace.registerProject({ name: "Local", workspaceRoot: root }));
+  const projectBinding = { projectId: project.id, worktreeId: null };
+  const checked = slots.resolveBinding(projectBinding);
+  const checkout = yield* Effect.promise(() => workspace.prepare(checked, "read-only"));
+  createSendCommandStore(db).acceptLaunch({ at, payloadFingerprint: "git", checkedBinding: checked,
+    firstContext: { ...projectBinding, checkout, selection: target, policy: { ...context.policy, cwd: root } },
+    command: { scope: "local", collaborationEnabled: true, threadId: "git", commandId: "git", binding: projectBinding, prompt: "review" } });
+  start(exec.claimNext(at)!);
+  const gitToken = credential("git");
+  const request = { prompt: "inspect", isolation: "worktree", requestKey: "once" };
+  const [first, replay] = yield* Effect.all([tool(gitToken, "agent_spawn", request), tool(gitToken, "agent_spawn", request)], { concurrency: 2 });
+  expect(replay).toEqual(first);
+  expect(creations).toBe(1);
+  const isolated = exec.claimNext(at)!;
+  expect(isolated.threadId).toBe(first.childThreadId);
+  const childRoot = isolated.firstContext.policy.cwd;
+  expect(slots.readBinding(first.childThreadId).slot?.checkoutPath).toBe(childRoot);
+  expect(isolated.firstContext.checkout?.head).toBe(checkout?.head);
+  expect(readFileSync(join(childRoot, "same"), "utf8")).toBe("baseline");
+  expect(readFileSync(join(root, "same"), "utf8")).toBe("parent only");
+  expect(yield* tool(gitToken, "agent_spawn", { ...request, isolation: "shared" })).toEqual({ code: "request_key_conflict" });
   sessions.revoke(a.token);
   expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
   expect(yield* tool(b.token, "agent_ps")).toEqual([]);
