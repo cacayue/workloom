@@ -308,6 +308,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return result;
     }
     const orchestrationFacade = createOrchestrationFacade({
+      isolate: workspace.isolateDelegation,
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,

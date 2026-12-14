@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { runtimePaths } from "../shared/runtime-paths.ts";
 import type { ServerSettings } from "@workloom/contracts";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative, isAbsolute, sep } from "node:path";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { mkdir, realpath, lstat } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -56,23 +56,65 @@ async function gitRefExists(args: readonly string[], ref: string): Promise<boole
   }
 }
 
-async function createIsolation(root: string, base: string, baseDir: string, settings?: ServerSettings) {
+async function outsideCheckout(root: string, directory: string) {
+  let ancestor = directory;
+  while (true) {
+    try {
+      const path = await realpath(ancestor);
+      const rel = relative(root, join(path, relative(ancestor, directory)));
+      if (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep)) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      return;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT") || dirname(ancestor) === ancestor) throw error;
+      ancestor = dirname(ancestor);
+    }
+  }
+}
+
+async function createIsolation(root: string, base: string | { head: string }, baseDir: string, settings?: ServerSettings) {
   const args = ["-C", root];
-  if (!await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
+  if (typeof base === "string" && !await gitRefExists(args, "refs/heads/" + base)) throw new RuntimeError("Git:BranchNotFound");
   const uuid = randomUUID();
   const slug = new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" + uuid.slice(0, 6);
   const branch = "wl/" + slug;
   const parent = join(settings?.worktreesDirectory || join(baseDir, "worktrees"), basename(root));
+  if (typeof base !== "string") await outsideCheckout(root, parent);
   await mkdir(parent, { recursive: true });
   const path = join(await realpath(parent), slug);
-  let start = "refs/heads/" + base;
-  if (settings?.newWorktreesStartFromOrigin) {
+  let start = typeof base === "string" ? "refs/heads/" + base : base.head;
+  if (typeof base === "string" && settings?.newWorktreesStartFromOrigin) {
     const remote = "refs/remotes/origin/" + base;
     if (await gitRefExists(args, remote)) start = remote;
   }
-  await git([...args, "worktree", "add", "--lock", "--reason", "wl-create-" + uuid, "--no-track", "-b", branch, "--", path, start]);
   const unlock = () => git([...args, "worktree", "unlock", "--", path]);
-  return { path, unlock, async rollback() {
+  const reason = "wl-create-" + uuid;
+  try {
+    await git([...args, "worktree", "add", "--lock", "--reason", reason, "--no-track", "-b", branch, "--", path, start]);
+  } catch (error) {
+    if (typeof base !== "string") {
+      const records = await git([...args, "worktree", "list", "--porcelain", "-z"]);
+      const fields = records.split("\0\0").map(record => record.split("\0"))
+        .find(record => record[0] === "worktree " + path);
+      if (fields?.includes("locked " + reason) && fields.includes("branch refs/heads/" + branch)) {
+        console.warn("Delegation checkout failed; retained for recovery", path);
+        await unlock();
+      }
+    }
+    throw error;
+  }
+  return { path, branch, unlock, async rollback() {
+    if (typeof base !== "string") {
+      const state = (await readGitWorktrees(args)).get(path);
+      if (state?.head !== start || state.branch !== branch || await isDirty(path)) {
+        await unlock();
+        console.warn("Retained changed delegation worktree", path);
+        return;
+      }
+      await unlock();
+      await git([...args, "worktree", "remove", "--", path]);
+      await git([...args, "update-ref", "-d", "refs/heads/" + branch, start]);
+      return;
+    }
     await unlock().catch(error => console.warn("Worktree rollback: unlock", error));
     await git([...args, "worktree", "remove", "--", path]).catch(error => console.warn("Worktree rollback", error));
     await git([...args, "branch", "-D", "--", branch]).catch(error => console.warn("Worktree rollback", error));
@@ -120,6 +162,14 @@ export function workspaceGit(store: WorkspaceStore, inspectCheckout: (root: stri
   }
   return {
     gitOverview, listBranches, syncBranches: (projectId: string) => listBranches(projectId, true),
+    async isolateDelegation(projectId: string, root: string) {
+      const project = store.getProject(projectId);
+      if (project.status !== "active") throw unavailable();
+      const head = (await inspectCheckout(root, project, "read-only"))?.head;
+      if (!head) throw unavailable();
+      const created = await createIsolation(root, { head }, baseDir, settings?.());
+      return { ...created, head, projectId, worktreeId: randomUUID() };
+    },
     async isolate(projectId: string, base: string) {
       const project = store.getProject(projectId);
       if (project.status !== "active") throw new RuntimeError("Project:Archived");

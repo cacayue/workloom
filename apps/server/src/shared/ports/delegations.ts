@@ -51,6 +51,7 @@ export interface DelegationRecord {
 }
 
 export interface AdmitDelegationInput {
+  readonly isolated?: boolean;
   readonly writeScope?: DelegationRecord["writeScope"];
   readonly parentThreadId: string;
   readonly parentRunId: string;
