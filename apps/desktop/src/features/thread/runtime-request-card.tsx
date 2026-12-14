@@ -13,6 +13,7 @@ const labels = { accept: "approveOnce", acceptForSession: "approveSession", acce
 const keys = { accept: "Y", acceptForSession: "A", decline: "N", cancel: undefined, acceptAlways: undefined } as const;
 
 type Draft = { selected: string[]; text: string; custom: boolean };
+export type AnswerDrafts = Map<string, Draft>;
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
 export function RuntimeRequestDock({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
@@ -28,7 +29,9 @@ export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { t
   }} />;
 }
 
-export function RuntimeRequestView({ request, disabled, onRespond, source }: {
+export function RuntimeRequestView({ request, disabled, onRespond, source, saved, onDraft }: {
+  saved?: AnswerDrafts | undefined;
+  onDraft?: (answers: AnswerDrafts) => void;
   request: PendingRequest;
   source?: string;
   disabled?: boolean | undefined;
@@ -39,11 +42,13 @@ export function RuntimeRequestView({ request, disabled, onRespond, source }: {
   const attemptId = request.attemptId;
   const blocked = disabled || busy || !attemptId;
   const [error, setError] = useState<ThreadFailure>();
-  const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const [drafts, setDrafts] = useState(() => saved ?? new Map<string, Draft>());
   const questions = request.kind === "user_input" ? request.questions : [];
   const shortcutQuestion = questions.find(q => q.options?.length);
   function update(id: string, patch: Partial<Draft>) {
-    setDrafts(previous => new Map(previous).set(id, { ...emptyDraft, ...previous.get(id), ...patch }));
+    const next = new Map(drafts).set(id, { ...emptyDraft, ...drafts.get(id), ...patch });
+    setDrafts(next);
+    onDraft?.(next);
   }
   function choose(q: ProviderUserInputQuestion, id: string) {
     const { selected } = drafts.get(q.id) ?? emptyDraft;
@@ -86,7 +91,7 @@ export function RuntimeRequestView({ request, disabled, onRespond, source }: {
       {request.kind === "approval" ? <>
         <p data-i18n-preserve className="whitespace-pre-wrap break-words">{request.prompt}</p>
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
-          <Button key={decision} aria-label={t(labels[decision])} onKeyDown={handleApprovalShortcut} aria-keyshortcuts={keys[decision]} variant={decision === "accept" ? "ink" : decision === "decline" || decision === "cancel" ? "danger" : "outline"} onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}{keys[decision] && <Kbd>{keys[decision]}</Kbd>}</Button>)}</div>
+          <Button key={decision} aria-label={t(labels[decision])} onKeyDown={handleApprovalShortcut} aria-keyshortcuts={keys[decision]} variant={decision === "accept" ? "ink" : decision === "decline" || decision === "cancel" ? "danger" : "outline"} onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}{keys[decision] && <Kbd><span aria-hidden="true" data-key={keys[decision]} className="after:content-[attr(data-key)]" /></Kbd>}</Button>)}</div>
       </> : <>
         {(!source || questions.length > 1) && <p>{t("answerAll")}</p>}
         {questions.map(q => {

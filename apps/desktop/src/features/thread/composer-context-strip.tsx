@@ -79,7 +79,7 @@ export function ComposerContextStrip({
   const [policyOpen, setPolicyOpen] = useState(false);
 
   const chosen = slots.find(slot => slot.id === selectedSlotId);
-  const projectLocked = !!branchControl?.locked && !!project;
+  const projectLocked = !!project && (branchControl?.locked || contextDisabled);
   const useUnifiedGitControl = !!project && !!branchControl && branchControl.projectGit.isGit;
 
   return (

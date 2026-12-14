@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
+import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features/thread/composer-trigger";
 import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
@@ -58,6 +58,22 @@ export function DelegationWorkbench(props: Props) {
   const active = list.filter(task => isDelegationActive(task.status));
   const history = list.filter(task => !isDelegationActive(task.status));
   const pending = selected && narrow ? requests.filter(item => item.task.childThreadId === selected.childThreadId) : requests;
+  const [answers, setAnswers] = useState(() => new Map<string, AnswerDrafts>());
+  const requestKey = ({ task, request }: DelegationRequests[number]) =>
+    JSON.stringify([task.childThreadId, request.attemptId, request.id]);
+  if (answers.size && [...answers.keys()].some(key => !requests.some(item => requestKey(item) === key))) {
+    setAnswers(new Map([...answers].filter(([key]) => requests.some(item => requestKey(item) === key))));
+  }
+  const dock = pending.length > 0 && <RuntimeRequestDock ref={inbox}>
+    {pending.map(item => {
+      const { task, request } = item;
+      const key = requestKey(item);
+      return <RuntimeRequestView key={key} saved={answers.get(key)}
+        onDraft={value => setAnswers(previous => new Map(previous).set(key, value))}
+        source={task.title ?? task.role ?? task.handle} request={request}
+        onRespond={answer => props.onRespond(task.childThreadId, request.id, answer)} />;
+    })}
+  </RuntimeRequestDock>;
   const pendingButton = pending.length > 0 && <Button size="sm" className="text-amber" onClick={() => {
     inbox.current?.scrollTo({ top: 0 });
     inbox.current?.focus({ preventScroll: true });
@@ -116,7 +132,7 @@ export function DelegationWorkbench(props: Props) {
         {!selected && !floating && picker}
       </header>
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
-        <ConversationPane {...props} inbox={inbox} onInspect={switchTo} showRequests={!selected || !narrow} />
+        <ConversationPane {...props} onInspect={switchTo} dock={(!selected || !narrow) && dock} />
         {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {membersCard}
         </aside>}
@@ -133,21 +149,20 @@ export function DelegationWorkbench(props: Props) {
         {picker}
         {!narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
-      <ConversationPane {...props} selected={selected} member inbox={inbox} onInspect={switchTo} showRequests={narrow} />
+      <ConversationPane {...props} selected={selected} member onInspect={switchTo} dock={narrow && dock} />
     </section>
   </main>;
 }
 
 function ConversationPane({
   project, providers, model, tasks, events, agents, fileState, results, conversations, cancellingIds,
-  onCancel, onFollowUp, onRespond, onRetry, onSend, initialAgent, selected, onInspect, member, showRequests, inbox,
+  onCancel, onFollowUp, onRetry, onSend, initialAgent, selected, onInspect, member, dock,
   requests, initialText = "",
 }: Props & {
   selected?: DelegationSummary | undefined;
   member?: boolean;
-  inbox: React.RefObject<HTMLDivElement | null>;
+  dock: React.ReactNode;
   onInspect: (id: string) => void;
-  showRequests: boolean;
 }) {
   const { t } = useTranslation("workbench");
   const [agent, setAgent] = useState(initialAgent);
@@ -201,12 +216,7 @@ function ConversationPane({
           </div>
         </div>
       }
-      composerLead={showRequests && visible.length > 0 && <RuntimeRequestDock ref={inbox}>
-        {visible.map(({ task, request }) => <RuntimeRequestView
-          key={JSON.stringify([task.childThreadId, request.attemptId, request.id])}
-          source={task.title ?? task.role ?? task.handle} request={request}
-          onRespond={answer => onRespond(task.childThreadId, request.id, answer)} />)}
-      </RuntimeRequestDock>}
+      composerLead={dock}
       composer={selected && !delegationPermissions(selected).canFollowUp ?
         <p className="text-center text-sm text-muted">{t("delegationObserve")}</p> :
         <UnifiedComposer key={thread}
@@ -220,7 +230,7 @@ function ConversationPane({
               onClear={() => setAgent(undefined)} />,
           }}
           picker={{
-            providers, selection: selected ? selected.actualTarget ?? undefined : selection,
+            providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? undefined : selection,
             open: modelOpen, setOpen: setModelOpen, onChange: setSelection, disabled: !!selected, loading: false,
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}

@@ -42,7 +42,8 @@ function reasoningFor(model: ServerProviderModel | undefined) {
   return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
-export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading }: {
+export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel }: {
+  emptyLabel?: string | undefined;
   capabilities: {
     retry?: () => void;
     preference: "steer" | "queue";
@@ -117,7 +118,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
         <span className="truncate font-medium text-primary">
           {selectedModel && selectedProvider
             ? modelDisplay(selectedModel)
-            : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : t("noReadyModel")}
+            : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : emptyLabel ?? t("noReadyModel")}
         </span>
         {descriptor && (
           <span aria-live="polite" data-i18n-preserve={reasoning?.label ? true : undefined} className="shrink-0 text-secondary">

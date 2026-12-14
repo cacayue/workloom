@@ -14,7 +14,7 @@ updated_at: 2026-12-14
 
 # M1.7 Wave 3 · 委派任务行、成员导航与完整子会话
 
-[F4-A.6 审阅入口与实测记录](../../work/m1.7-f4a-delegation-ui-story-and-signoff.md#验收证据) · 11 个同构 Story 已更新，待人工签字。#348 仍未进入真实接线。
+[F4-A.6 审阅入口与实测记录](../../work/m1.7-f4a-delegation-ui-story-and-signoff.md#验收证据) · F4-A.6 已获人工签字，#348 复用同一套组件接线。
 
 ## #347 如何与 Wave 2 并行
 
