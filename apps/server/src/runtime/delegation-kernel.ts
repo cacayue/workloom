@@ -1,19 +1,11 @@
 import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
-import { captureWorktreeFingerprint, verifyReadonlyFingerprint } from "./worktree-fingerprint.ts";
-
-export async function verifyDelegation(store: DelegationStore, runId: string) {
-  const target = store.fingerprintTarget(runId);
-  if (!target) return;
-  const result = target.before && await captureWorktreeFingerprint(target.cwd);
-  const afterFingerprint = result && result.kind === "captured" ? result.fingerprint : null;
-  return { afterFingerprint, readonlyVerification: verifyReadonlyFingerprint(target.before, afterFingerprint) };
-}
 
 export function createDelegationKernel(store: DelegationStore, now: () => string,
   cleanup: (child: DelegationRecord) => Promise<void>, wake: () => void) {
   async function reclaim(child: DelegationRecord) {
     await cleanup(child);
     store.finishCleanup(child.id, now());
+    wake();
   }
 
   return {

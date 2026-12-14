@@ -2,7 +2,7 @@ import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent,
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { skillReceipt } from "./skill-receipt.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
+import { canClaimCheckout, createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -156,7 +156,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .from(threadInputs)
         .innerJoin(runs, eq(runs.inputId, threadInputs.id))
         .innerJoin(threads, eq(threadInputs.threadId, threads.id))
-        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active")))
+        .where(and(eq(runs.status, "queued"), eq(threadInputs.status, "queued"), eq(threads.queueState, "active"), canClaimCheckout(db)))
         .orderBy(runs.createdAt, runs.id).get();
       if (!next) return null;
       const claimed = db.update(threadInputs).set({ status: "dispatched", targetRunId: next.runId, updatedAt: at })
@@ -258,7 +258,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
       const child = db.select().from(delegations).where(and(eq(delegations.childThreadId, threadId),
         eq(delegations.boundRunId, runId), inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]))).get();
-      if (thread.readOnly && (!child || thread.settledAt !== null || latest?.firstContextJson.policy.runtimeMode !== "read-only")) return "skipped";
+      if (thread.readOnly && (!child || thread.settledAt !== null || !latest || (latest.firstContextJson.policy.runtimeMode === "read-only") !== (child.writeScope === "read-only"))) return "skipped";
       if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";

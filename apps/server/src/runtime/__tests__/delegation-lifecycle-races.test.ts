@@ -4,7 +4,9 @@ import { sqliteRuntimeStoresLayer } from "../../persistence/runtime/sqlite-runti
 import { ProviderRegistry } from "../../providers/provider-registry.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { makeRuntimeHostLayer, RuntimeHost } from "../runtime-host.ts";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { captureWorktreeFingerprint } from "../worktree-fingerprint.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -17,7 +19,8 @@ import { createDelegationStore } from "../../persistence/runtime/delegation-stor
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
-import { createDelegationKernel, verifyDelegation } from "../delegation-kernel.ts";
+import { verifyDelegation } from "../attempt-state.ts";
+import { createDelegationKernel } from "../delegation-kernel.ts";
 
 const at = "2026-12-13T01:00:00.000Z";
 const later = "2026-12-13T01:01:00.000Z";
@@ -25,7 +28,7 @@ const migrationsFolder = fileURLToPath(new URL("../../../drizzle/", import.meta.
 const binding = { projectId: null, worktreeId: null };
 const checkedBinding = { binding, project: null, slot: null };
 
-const fixture = Effect.gen(function* () {
+const makeFixture = (writable: boolean) => Effect.gen(function* () {
   const cwd = mkdtempSync(join(tmpdir(), "delegation-race-"));
   yield* Effect.addFinalizer(() => Effect.sync(() => rmSync(cwd, { recursive: true, force: true })));
   const options = { dbPath: join(cwd, "host.db"), migrationsFolder, busyTimeoutMs: 0 };
@@ -37,10 +40,12 @@ const fixture = Effect.gen(function* () {
   const context: FirstExecutionContext = { ...binding, checkout: null,
     selection: { instanceId: "codex-default", model: "gpt-5.3-codex" },
     policy: { cwd, runtimeMode: "read-only", maxRuntimeMode: "read-only", interactionMode: "default" } };
+  const parentContext: FirstExecutionContext = writable ? { ...context, policy: {
+    ...context.policy, runtimeMode: "auto", maxRuntimeMode: "auto" } } : context;
   const parentThreadId = "parent";
   const launch = createSendCommandStore(db).acceptLaunch({ at, payloadFingerprint: "parent",
     command: { scope: "local", commandId: "launch", threadId: parentThreadId, binding, prompt: "review" },
-    checkedBinding, firstContext: context });
+    checkedBinding, firstContext: parentContext });
   if (launch.kind !== "accepted" || !launch.receipt.runId) throw new Error("parent launch failed");
   const parentRunId = launch.receipt.runId;
   function start() {
@@ -58,13 +63,77 @@ const fixture = Effect.gen(function* () {
     return store.admit({ parentThreadId, parentRunId, requestKey, payloadHash: requestKey,
       prompt: "read", requestedTarget: context.selection, firstContext: context, at }).delegation;
   }
-  function complete(target: typeof parent) {
-    exec.recordFact({ ...target, at: later, fact: { kind: "terminal", turnId: "turn", startedAt: at,
+  function complete(target: typeof parent, verification?: Awaited<ReturnType<typeof verifyDelegation>>) {
+    exec.recordFact({ ...target, ...(verification && { verification }), at: later, fact: { kind: "terminal", turnId: "turn", startedAt: at,
       observedAt: later, endedAt: later, outcome: "completed" } });
   }
   const pointers = () => second.$client.prepare("SELECT * FROM thread_inputs WHERE source_kind='delegation_result'").all();
-  return { db, second, store, peer, exec, parent, admit, start, complete, pointers, cwd, context };
+  return { db, second, store, peer, exec, parent, admit, start, complete, pointers, cwd, context, parentContext };
 });
+
+const fixture = makeFixture(false);
+
+it.live("serializes claimed writers across connections, bypasses them for readers and verifies by scope", () =>
+  Effect.scoped(Effect.gen(function* () {
+    const { store, second, exec, parent, start, complete, context, parentContext, cwd } = yield* makeFixture(true);
+    const peer = createRuntimeExecutionStore(second);
+    execFileSync("git", ["init", "-q", cwd]);
+    writeFileSync(join(cwd, ".gitignore"), "host.db*\n");
+    const before = yield* Effect.promise(() => captureWorktreeFingerprint(cwd));
+    if (before.kind !== "captured") throw new Error(before.reason);
+    const enqueue = (requestKey: string, writeScope: "read-only" | "workspace-write") => store.admit({
+      parentThreadId: "parent", parentRunId: parent.runId, requestKey, payloadHash: requestKey, prompt: requestKey,
+      requestedTarget: context.selection, firstContext: writeScope === "read-only" ? context : parentContext,
+      beforeFingerprint: before.fingerprint, writeScope, at, maxActiveSlots: 4,
+    }).delegation;
+    enqueue("write1", "workspace-write");
+    enqueue("write2", "workspace-write");
+    expect(peer.claimNext(at)).toBeNull();
+    const readers = [enqueue("read1", "read-only"), enqueue("read2", "read-only")];
+    const a = start();
+    const b = start();
+    expect(readers.map(row => row.boundRunId)).toEqual(expect.arrayContaining([a.runId, b.runId]));
+    complete(parent);
+    const writer = start();
+    expect(peer.claimNext(at)).toBeNull();
+    writeFileSync(join(cwd, "changed.ts"), "export const n = 1;");
+    for (const target of [writer, a]) {
+      const verification = yield* Effect.promise(() => verifyDelegation(store, target.runId));
+      complete(target, verification);
+      const row = store.listByParent("parent").find(item => item.boundRunId === target.runId);
+      expect(row).toMatchObject({ status: "completed", beforeFingerprint: before.fingerprint,
+        readonlyVerification: target === writer ? null : "violation" });
+      expect(row?.afterFingerprint).toEqual(expect.any(String));
+      expect(row?.afterFingerprint).not.toBe(before.fingerprint);
+    }
+    expect(peer.claimNext(later)?.firstContext.policy.runtimeMode).toBe("auto");
+    expect(exec.claimNext(later)).toBeNull();
+  })));
+
+it.effect("locks follow-ups to the original write policy and defers parent preflight until release", () => Effect.gen(function* () {
+  const { db, store, exec, parent, complete, start, context, parentContext, pointers } = yield* makeFixture(true);
+  const child = store.admit({ parentThreadId: "parent", parentRunId: parent.runId, requestKey: "write",
+    payloadHash: "write", prompt: "write", requestedTarget: context.selection, firstContext: parentContext,
+    writeScope: "workspace-write", at }).delegation;
+  complete(parent);
+  complete(start());
+  expect(pointers()[0]?.prompt).toContain("开发任务");
+  const send = (firstContext: FirstExecutionContext) => createSendCommandStore(db).accept({
+    command: { scope: "local", commandId: "follow", threadId: child.childThreadId, prompt: "repair" },
+    followUp: { parentThreadId: "parent", parentRunId: parent.runId, beforeFingerprint: null },
+    payloadFingerprint: "follow", firstContext, at: later,
+  });
+  expect(() => send(context)).toThrow("Runtime:PolicyNotAllowed");
+  expect(send(parentContext).kind).toBe("accepted");
+  expect(store.listByParent("parent").find(row => row.followUpInputId)?.writeScope).toBe("workspace-write");
+  const follow = start();
+  const head = exec.nextInput()!;
+  expect(exec.finishPreflight(head, { firstContext: parentContext, binding: checkedBinding }, later)).toBeNull();
+  expect(exec.nextInput()).toBeNull();
+  expect(exec.claimNext(later)).toBeNull();
+  complete(follow);
+  expect(exec.claimNext(later)?.inputId).toBe(head.id);
+}));
 
 it.effect("cancel wins while a successful terminal callback is held; only audit survives", () => Effect.gen(function* () {
   const { db, peer, store, admit, start, complete, pointers } = yield* fixture;

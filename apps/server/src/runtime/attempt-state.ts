@@ -1,4 +1,5 @@
-import { verifyDelegation } from "./delegation-kernel.ts";
+import type { DelegationStore } from "../shared/ports/delegations.ts";
+import { captureWorktreeFingerprint, verifyReadonlyFingerprint } from "./worktree-fingerprint.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
@@ -103,6 +104,14 @@ export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt)
   if (active.awaitingRequest === awaiting) return;
   active.awaitingRequest = awaiting;
   state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting });
+}
+
+export async function verifyDelegation(store: DelegationStore, runId: string) {
+  const target = store.fingerprintTarget(runId);
+  if (!target) return;
+  const result = target.before && await captureWorktreeFingerprint(target.cwd);
+  const afterFingerprint = result && result.kind === "captured" ? result.fingerprint : null;
+  return { afterFingerprint, readonlyVerification: target.writeScope === "workspace-write" ? null : verifyReadonlyFingerprint(target.before, afterFingerprint) };
 }
 
 export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {

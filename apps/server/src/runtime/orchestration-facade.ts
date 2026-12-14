@@ -19,7 +19,7 @@ import type { DelegationRecord, DelegationStore } from "../shared/ports/delegati
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { createDelegationKernel } from "./delegation-kernel.ts";
-import { resolveDelegationReadOnlyPolicy } from "./policy-resolver.ts";
+import { resolveDelegationPolicy } from "./policy-resolver.ts";
 import { captureWorktreeFingerprint } from "./worktree-fingerprint.ts";
 
 export type OrchestrationFacadeErrorCode =
@@ -74,6 +74,9 @@ export interface SpawnDelegationCaller {
 }
 
 export interface SpawnDelegationInput {
+  readonly writeScope?: DelegationRecord["writeScope"];
+  readonly runtimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
+  readonly interactionMode?: FirstExecutionContext["policy"]["interactionMode"];
   readonly target: DelegationTarget;
   readonly prompt: string;
   readonly refs?: readonly string[];
@@ -132,7 +135,12 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
     async sendFollowUp(parent: string | ParentCaller, body: FollowUpBody) {
       await authorizeTarget(parent, body.childThreadId, false);
       if (!send) reject("caller_not_authorized");
-      return send(body, typeof parent === "string" ? undefined : parent);
+      try {
+        return await send(body, typeof parent === "string" ? undefined : parent);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "scope_not_enforceable") reject(error.code);
+        throw error;
+      }
     },
 
     async readThreadSegment(parent: string | ParentCaller, query: ThreadSegmentQuery) {
@@ -159,22 +167,24 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
         throw failSpawn("mcp_unavailable");
       }
       const capabilities = await Effect.runPromise(child.getCapabilities()).catch(() => { throw failSpawn("scope_not_enforceable"); });
-      const { selection } = await providers.resolveModel(target).catch(() => { throw failSpawn("driver_not_registered"); });
+      const { writeScope = "read-only", runtimeMode, interactionMode = context.policy.interactionMode } = input;
+      const { selection } = await providers.resolveModel(target, interactionMode).catch(error => {
+        throw failSpawn(error instanceof RuntimeError && error.code === "Runtime:PolicyNotAllowed"
+          ? "scope_not_enforceable" : "driver_not_registered");
+      });
       if (selection.instanceId !== target.instanceId || selection.model !== target.model) {
         throw failSpawn("driver_not_registered");
       }
-      let policy: ReturnType<typeof resolveDelegationReadOnlyPolicy>;
+      let policy: ReturnType<typeof resolveDelegationPolicy>;
       try {
-        policy = resolveDelegationReadOnlyPolicy({
-          parentRuntimeMode: context.policy.runtimeMode,
+        policy = resolveDelegationPolicy({
+          parentRuntimeMode: context.policy.runtimeMode, writeScope,
+          requestedMode: runtimeMode, requestedInteraction: interactionMode,
           cwd: context.policy.cwd,
           capabilities,
           selectedOptions: [...(target.options ?? []), ...(selection.options ?? [])],
         });
       } catch (error) {
-        if (error instanceof Error && error.message === "scope_not_enforceable") {
-          throw failSpawn("scope_not_enforceable");
-        }
         throw failSpawn("scope_not_enforceable", error instanceof Error ? error.message : String(error));
       }
       try {
@@ -186,7 +196,9 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
         throw failSpawn("artifact_unreadable");
       }
       const before = await captureWorktreeFingerprint(policy.cwd);
-      const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs })).digest("hex");
+      const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs,
+        ...(writeScope !== "read-only" && { writeScope }), runtimeMode, interactionMode: input.interactionMode,
+      })).digest("hex");
       recheck?.();
       try {
         const { delegation } = kernel.admit({
@@ -194,7 +206,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
           parentRunId,
           requestKey: requestKey ?? randomUUID(),
           payloadHash,
-          requestedTarget: target,
+          requestedTarget: target, writeScope,
           firstContext: { ...context, selection, policy },
           prompt: refs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(refs) : prompt,
           beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,
@@ -209,7 +221,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
           actualTarget: delegation.actualTarget,
         };
       } catch (error) {
-        if (error instanceof Error && "code" in error && (error.code === "slot_or_depth_limit" || error.code === "request_key_conflict")) {
+        if (error instanceof Error && "code" in error && (error.code === "scope_not_enforceable" || error.code === "slot_or_depth_limit" || error.code === "request_key_conflict")) {
           throw failSpawn(error.code, error.message);
         }
         throw error;
@@ -258,9 +270,13 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
         readOnly: effective.writeScope === "read-only", writeScope: effective.writeScope, canFollowUp: true,
         status: effective.status,
         resultReady: true,
-        ...(effective.readonlyVerification !== null && { readonlyVerification: effective.readonlyVerification }),
+        readonlyVerification: effective.readonlyVerification,
         ...(body !== undefined && { body }),
-        refs: effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : [],
+        refs: [
+          ...(effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : []),
+          ...(effective.writeScope === "workspace-write" ? [{ kind: "worktree_fingerprint",
+            before: effective.beforeFingerprint, after: effective.afterFingerprint }] : []),
+        ],
         ...(error !== undefined && { error }),
       };
     },

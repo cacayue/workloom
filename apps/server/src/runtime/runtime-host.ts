@@ -113,9 +113,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
       if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
       const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined, command.policy?.interactionMode);
+      const managed = delegations.managedChild(command.threadId);
       const policy = resolveExecutionPolicy({
         requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
-        ...(command.policy?.runtimeMode === "read-only" && delegations.managedChild(command.threadId) && { hostCeiling: "read-only" }),
+        ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
         supportedModes, slotReadonly: checkedBinding.slot?.readonly === true,
       });
       const { binding } = checkedBinding;
@@ -271,7 +272,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const child = delegations.managedChild(command.threadId);
       if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
       if (command.delegationTarget || command.references?.length ||
-          (command.policy?.runtimeMode && command.policy.runtimeMode !== "read-only") ||
+          (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
+          (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode) ||
           (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
             command.selection.model !== child.context.selection.model || command.selection.options?.length)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
@@ -283,7 +285,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       });
       const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
-        policy: { runtimeMode: "read-only", interactionMode: child.context.policy.interactionMode } }, signal));
+        policy: { runtimeMode: child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
       return result;
     }

@@ -1,5 +1,5 @@
 import { reachable } from "../mcp/orchestration-handlers.ts";
-import { resolveDelegationReadOnlyPolicy } from "./policy-resolver.ts";
+import { resolveDelegationPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
@@ -60,12 +60,12 @@ function prepareAttempt(
     );
     const delegated = state.options.delegations?.fingerprintTarget(input.runId);
     const policy = delegated ? yield* Effect.try({
-      try: () => resolveDelegationReadOnlyPolicy({
-        parentRuntimeMode: "read-only", requestedMode: input.policy.runtimeMode,
+      try: () => resolveDelegationPolicy({
+        parentRuntimeMode: delegated.parentRuntimeMode, writeScope: delegated.writeScope, requestedMode: input.policy.runtimeMode,
         requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
         capabilities, selectedOptions: input.selection.options,
       }),
-      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed", message: String(cause), cause }),
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
     }).pipe(Effect.tapError(failPreparation)) : input.policy;
     const sessions = state.options.sessions;
     const enabled = sessions?.isEnabled(input.threadId) && !delegated && state.options.delegations?.isRoot(input.threadId);

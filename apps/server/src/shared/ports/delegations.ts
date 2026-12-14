@@ -47,6 +47,7 @@ export interface DelegationRecord {
 }
 
 export interface AdmitDelegationInput {
+  readonly writeScope?: DelegationRecord["writeScope"];
   readonly parentThreadId: string;
   readonly parentRunId: string;
   readonly requestKey: string;
@@ -66,7 +67,7 @@ export interface AdmitDelegationResult {
 }
 
 export interface DelegationStore {
-  managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
+  managedChild(threadId: string): { writeScope: DelegationRecord["writeScope"]; parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   isRoot(threadId: string): boolean;
   activeCaller(threadId: string, sessionId: string, instanceId: string): {
     runId: string; context: FirstExecutionContext;
@@ -82,6 +83,6 @@ export interface DelegationStore {
   recoverDelegations(at: string): void;
   readDelegationResult(key: DelegationResultMeta, at: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
-  fingerprintTarget(runId: string): { cwd: string; before: string | null } | undefined;
+  fingerprintTarget(runId: string): { cwd: string; before: string | null; writeScope: DelegationRecord["writeScope"]; parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string): void;
 }

@@ -5,7 +5,8 @@ import { publishThreadState } from "./thread-read-store.ts";
 import { ACTIVE_RUN_STATUSES, canSteerPrompt } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
 import type { Run, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
@@ -13,6 +14,18 @@ import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { delegations, commandReceipts, attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
+
+// The input transition to dispatched reserves the checkout before provider startup.
+// Both claim paths check this predicate and reserve inside the same BEGIN IMMEDIATE.
+export function canClaimCheckout(db: WriteTxDb) {
+  const owner = alias(runs, "write_owner");
+  const reserved = alias(inputs, "reserved_input");
+  return or(sql`json_extract(${runs.firstContextJson}, '$.policy.runtimeMode') = 'read-only'`,
+    notExists(db.select({ id: owner.id }).from(owner).innerJoin(reserved, eq(owner.inputId, reserved.id))
+      .where(and(inArray(owner.status, [...ACTIVE_RUN_STATUSES]), eq(reserved.status, "dispatched"),
+        sql`json_extract(${owner.firstContextJson}, '$.policy.runtimeMode') <> 'read-only'`,
+        sql`json_extract(${owner.firstContextJson}, '$.policy.cwd') = json_extract(${runs.firstContextJson}, '$.policy.cwd')`))));
+}
 
 /** Includes queued inbox messages reserved for an in-flight promotion; excludes direct steer commands. */
 export function pendingQueuedInput(db: SqliteDb) {
@@ -70,8 +83,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, head.id)).run();
         return null;
       }
-      if (child && !("error" in result) && result.firstContext.policy.runtimeMode !== "read-only")
-        result = { error: { code: "Runtime:PolicyNotAllowed", message: "Read-only policy required" } };
+      if (child && !("error" in result) && (result.firstContext.policy.runtimeMode === "read-only") !== (child.writeScope === "read-only"))
+        result = { error: { code: "Runtime:PolicyNotAllowed", message: "Delegation scope mismatch" } };
       if (child && restart && "error" in result) {
         settleDelegationCas(db, { delegationId: child.id, boundRunId: child.boundRunId!, boundAttemptId: child.boundAttemptId },
           { status: "interrupted", errorCode: "restartPreflightFailed", readonlyVerification: "unverifiable",
@@ -86,13 +99,15 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       }
       const run = { id: randomUUID(), inputId: head.id, threadId, firstContext: result.firstContext, status: "queued", createdAt: at } satisfies Run;
       db.insert(runs).values({ ...run, firstContextJson: run.firstContext }).run();
+      const available = db.select({ id: runs.id }).from(runs).where(and(eq(runs.id, run.id), canClaimCheckout(db))).get();
       if (child) {
-        const recovering = db.update(delegations).set({ status: restart ? "recovering" : "starting", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
+        const recovering = db.update(delegations).set({ status: restart ? "recovering" : available ? "starting" : "queued", boundRunId: run.id, boundAttemptId: null, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();
         if (recovering) publishDelegationEvent(db, recovering, at);
       }
-      db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      if (!available) return null;
+      db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db, db => {
