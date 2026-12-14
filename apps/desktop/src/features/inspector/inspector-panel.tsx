@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Bot,
   Check,
   Code2,
   Copy,
@@ -38,6 +39,7 @@ const FILE_FORMAT_ICON: Record<InspectorFileFormat, typeof FileText> = {
 
 export interface InspectorPanelProps {
   readonly diffContent?: ReactNode;
+  readonly delegationContent?: ReactNode;
   readonly resizeHandle?: ReactNode;
   readonly open: boolean;
   readonly width?: number | undefined;
@@ -58,6 +60,7 @@ export interface InspectorPanelProps {
 
 function TabIcon({ tab }: { readonly tab: InspectorTab }) {
   if (tab.kind === "diff") return <FileCode2 aria-hidden="true" className="size-3.5 shrink-0" />;
+  if (tab.kind === "delegation") return <Bot aria-hidden="true" className="size-3.5 shrink-0 text-blue" />;
   if (tab.kind === "browser") {
     return <Globe aria-hidden="true" className="size-3.5 shrink-0 text-blue" />;
   }
@@ -67,7 +70,7 @@ function TabIcon({ tab }: { readonly tab: InspectorTab }) {
 
 export function InspectorPanel({
   open,
-  resizeHandle, diffContent,
+  resizeHandle, diffContent, delegationContent,
   width = 480,
   modal,
   tabs,
@@ -102,11 +105,11 @@ export function InspectorPanel({
   };
 
   return (
-    <aside
+    <section
       id="thread-inspector-panel"
       inert={!open}
       aria-hidden={!open || undefined}
-      role={open && modal ? "dialog" : undefined}
+      role={open && modal ? "dialog" : "complementary"}
       aria-modal={(open && modal) || undefined}
       aria-label={t("inspectorPanelLabel")}
       style={{ width: open ? width : 0 }}
@@ -118,8 +121,7 @@ export function InspectorPanel({
       >
         {resizeHandle}
         <header className="flex h-10 shrink-0 items-center border-b border-hairline bg-canvas">
-          <div
-            role="tablist"
+          <fieldset
             aria-label={t("inspectorTabListLabel")}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1.5 [scrollbar-width:none]"
           >
@@ -141,8 +143,7 @@ export function InspectorPanel({
                   >
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       title={tab.kind === "file" ? tab.path : tab.kind === "browser" ? tab.url : tab.title}
                       onClick={() => onSelectTab(tab.id)}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
@@ -168,7 +169,7 @@ export function InspectorPanel({
                 );
               })
             )}
-          </div>
+          </fieldset>
 
           <div className="flex shrink-0 items-center gap-1 border-l border-hairline px-2">
             <Kbd>⌘\</Kbd>
@@ -262,7 +263,7 @@ export function InspectorPanel({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {!activeTab ? (
             <EmptyLauncher onQuickLaunch={onQuickLaunch} />
-          ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "browser" ? (
+          ) : activeTab.kind === "diff" ? diffContent : activeTab.kind === "delegation" ? delegationContent : activeTab.kind === "browser" ? (
             <BrowserTabBody tab={activeTab} />
           ) : (
             <FileTabBody
@@ -275,6 +276,6 @@ export function InspectorPanel({
           )}
         </div>
       </div>
-    </aside>
+    </section>
   );
 }

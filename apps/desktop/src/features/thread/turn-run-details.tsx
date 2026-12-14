@@ -37,6 +37,14 @@ export function runElapsed(run: Run, t: TFunction<"workbench">) {
   return formatDuration(seconds, t);
 }
 
+/** Each run (including a wake-up consumption run) times from its own start, never inheriting an older live.startedAt. */
+function resolveRunStartTime(run: Run, live: ThreadLiveSnapshot | null): string {
+  const runStartedAt = "startedAt" in run ? run.startedAt : undefined;
+  if (runStartedAt) return runStartedAt;
+  if (live && live.runId === run.id) return live.startedAt;
+  return run.createdAt;
+}
+
 const WorkingTime = memo(function WorkingTime({ start }: { start: string }) {
   const { t } = useTranslation("workbench");
   const [now, setNow] = useState(Date.now);
@@ -78,7 +86,7 @@ export function RunRow({ live, run, attempts, stopping, hasAnswer }: {
           <span className="min-w-0">
             {live && !stopping && !elapsed ? t(phaseKeys[live.phase]) : label}
             {elapsed && <span className="whitespace-nowrap">{t("runDuration", { duration: elapsed })}</span>}
-            {!elapsed && (live || run.status === "running") && <WorkingTime start={live?.startedAt ?? ("startedAt" in run ? run.startedAt : undefined) ?? run.createdAt} />}
+            {!elapsed && (live || run.status === "running") && <WorkingTime start={resolveRunStartTime(run, live)} />}
           </span>
         </span>
         {!hasAnswer && <Collapsible.Trigger className="group inline-flex min-h-6 min-w-6 shrink-0 items-center gap-0.5 whitespace-nowrap text-muted hover:text-primary">{t("runDetails")}

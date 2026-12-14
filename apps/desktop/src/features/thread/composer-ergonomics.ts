@@ -1,8 +1,9 @@
 import type { Editor } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
 import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type {
+  ComposerAgentCandidate,
   ComposerFileCandidate,
   ComposerFileSearchState,
   ComposerSkillCandidate,
@@ -14,12 +15,14 @@ export interface ComposerKeydownBridge {
   trigger: ComposerTriggerMatch | null;
   optionCount: number;
   clampedIndex: number;
+  selectableAgents: readonly ComposerAgentCandidate[];
   filteredCommands: readonly ComposerSlashCommand[];
   filteredSkills: readonly ComposerSkillCandidate[];
   fileState: ComposerFileSearchState;
   setSuppressedFrom: (pos: number | null) => void;
   setTrigger: (trigger: ComposerTriggerMatch | null) => void;
   setActiveIndex: (fn: (prev: number) => number) => void;
+  selectAgent: (agent: ComposerAgentCandidate) => void;
   selectFile: (file: ComposerFileCandidate) => void;
   selectCommand: (cmd: ComposerSlashCommand) => void;
   selectSkill: (skill: ComposerSkillCandidate) => void;
@@ -87,8 +90,11 @@ export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, br
         } else if (bridge.trigger.kind === "skill") {
           const skill = bridge.filteredSkills[bridge.clampedIndex];
           if (skill) bridge.selectSkill(skill);
+        } else if (bridge.clampedIndex < bridge.selectableAgents.length) {
+          const agent = bridge.selectableAgents[bridge.clampedIndex];
+          if (agent) bridge.selectAgent(agent);
         } else if (bridge.fileState.status === "ready") {
-          const file = bridge.fileState.items[bridge.clampedIndex];
+          const file = bridge.fileState.items[bridge.clampedIndex - bridge.selectableAgents.length];
           if (file) bridge.selectFile(file);
         }
       }
@@ -112,7 +118,7 @@ export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, br
 }
 
 /** Focuses the Tiptap editor at the closest document position for outer shell clicks. */
-export function focusEditorAtCoords(editor: Editor | null | undefined, clientX: number, clientY: number): boolean {
+function focusEditorAtCoords(editor: Editor | null | undefined, clientX: number, clientY: number): boolean {
   if (!editor || editor.isDestroyed || !editor.isEditable) return false;
   const rect = editor.view.dom.getBoundingClientRect();
   if (rect.width === 0 || rect.height === 0) {
@@ -263,4 +269,43 @@ export function useComposerPromptHistory(
   );
 
   return { handleArrowHistory, notifyUserEdit, resetHistoryCursor };
+}
+
+export function useComposerEditableSync(editor: Editor | null, disabled: boolean) {
+  const restoreFocusAfterDisableRef = useRef(false);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (disabled) {
+      if (editor.isFocused || editor.view.dom.contains(document.activeElement)) {
+        restoreFocusAfterDisableRef.current = true;
+      }
+      editor.setEditable(false, false);
+      return;
+    }
+    editor.setEditable(true, false);
+    if (restoreFocusAfterDisableRef.current) {
+      restoreFocusAfterDisableRef.current = false;
+      const active = document.activeElement;
+      if (!active || active === document.body || active === document.documentElement) {
+        editor.commands.focus("end");
+      }
+    }
+  }, [disabled, editor]);
+}
+
+export function useComposerShellFocus(shellRef: RefObject<HTMLDivElement | null>, editor: Editor | null, disabled: boolean) {
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const handleMouseDown = (event: globalThis.MouseEvent) => {
+      if (!editor || disabled || event.button !== 0) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target || editor.view.dom.contains(target)) return;
+      if (target.closest("button, a, input, select, textarea, [role='button'], [data-composer-chip], [data-composer-footer], [data-composer-tray]")) return;
+      event.preventDefault();
+      focusEditorAtCoords(editor, event.clientX, event.clientY);
+    };
+    shell.addEventListener("mousedown", handleMouseDown);
+    return () => shell.removeEventListener("mousedown", handleMouseDown);
+  }, [disabled, editor, shellRef]);
 }

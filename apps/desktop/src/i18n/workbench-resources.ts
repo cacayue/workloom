@@ -1,9 +1,11 @@
+import { delegationResources } from "./delegation-resources.ts";
 import { projectResources } from "./project-resources.ts";
 import { providerResources } from "./provider-resources.ts";
 import { threadControls } from "./thread-controls.ts";
 
 export const workbenchResources = {
   "zh-Hans": {
+    ...delegationResources["zh-Hans"],
     ...threadControls["zh-Hans"],
     fastMode: "快速模式",
     runningThreads_other: "{{count}} 个线程运行中",
@@ -190,6 +192,7 @@ export const workbenchResources = {
     "draftRetryHint": "上次发送未确认，按 Enter 重试原消息。"
   },
   "en": {
+    ...delegationResources.en,
     ...threadControls["en"],
     fastMode: "Fast mode",
     runningThreads_other: "{{count}} running threads",

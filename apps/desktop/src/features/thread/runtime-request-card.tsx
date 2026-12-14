@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
-import type { PendingRequest, ProviderUserInputQuestion, RuntimeRequestAnswer } from "@workloom/contracts";
+import type { PendingRequest, ProviderUserInputQuestion, RespondRuntimeRequestBody, RuntimeRequestAnswer } from "@workloom/contracts";
 import { useTranslation } from "react-i18next";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
@@ -16,6 +16,17 @@ type Draft = { selected: string[]; text: string; custom: boolean };
 const emptyDraft: Draft = { selected: [], text: "", custom: false };
 
 export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { threadId: string; request: PendingRequest; refresh: (force: boolean) => void; disabled?: boolean }) {
+  return <RuntimeRequestView request={request} disabled={disabled} onRespond={async body => {
+    await threads.respondRequest(threadId, request.id, body);
+    refresh(true);
+  }} />;
+}
+
+export function RuntimeRequestView({ request, disabled, onRespond }: {
+  request: PendingRequest;
+  disabled?: boolean | undefined;
+  onRespond: (body: RespondRuntimeRequestBody) => Promise<void>;
+}) {
   const { t } = useTranslation("workbench");
   const [busy, setBusy] = useState(false);
   const attemptId = request.attemptId;
@@ -42,8 +53,7 @@ export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { t
     setBusy(true);
     setError(undefined);
     try {
-      await threads.respondRequest(threadId, request.id, { ...body, attemptId });
-      refresh(true);
+      await onRespond({ ...body, attemptId });
     } catch (cause) {
       setError(toThreadFailure("respondUnconfirmed", cause));
       setBusy(false);
