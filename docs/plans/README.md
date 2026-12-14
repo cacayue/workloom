@@ -4,6 +4,8 @@
 
 ## 当前计划
 
+- [M1.7 Wave 2 并行开发与子级提问、审批](2026-12-14-m1.7-wave2-parallel-and-decisions/PLAN.md)
+
 - [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（M1.8 启动时优先评审）](2026-12-14-unix-astra/PLAN.md)
 - [M1.7 工程脚本完整重构](2026-12-14-m1.7-unix-scripts/PLAN.md)
 
