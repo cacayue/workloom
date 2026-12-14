@@ -1,7 +1,7 @@
 # 多 Agent 编排的 MCP 挂载、双层只读与取消/唤醒生命周期避坑清单
 
 > **基线**：`milestone/m1.7` · **涉及 MECE 领域**：D2（线程运行时与执行调度）、D4（Provider 抽象与驱动托管）、D1（跨端契约与通信协议）、D7（桌面端工作台）
-> **状态**：工程经验与自检清单（面向 M1.7 F1–F4 开发与评审的防踩坑指南；溯源调研见 [三仓编排器调研与踩坑证据](../../refs/2026-12-13-peer-orchestrator-architecture-survey/05-issues-prs-pitfalls-and-optimizations.md)）
+> **状态**：工程经验与自检清单（面向 M1.7 F1–F5 开发与评审的防踩坑指南；溯源调研见 [三仓编排器调研与踩坑证据](../../refs/2026-12-13-peer-orchestrator-architecture-survey/05-issues-prs-pitfalls-and-optimizations.md)）
 
 ## 1. 症状与触发信号
 
@@ -18,7 +18,7 @@
 
 ### 2.1 MCP 串台、全局缓存竞争与超预算静默截断
 - **根因**：多会话共用同一桥接进程/全局 MCP 磁盘目录会导致上下文串台与文件覆盖（`t3code#53299`、`codeg#1357`、`orca#54475`）；`agy acp` 将 MCP 工具按 Eager 加载并设 ~53–64KB 共享预算，超限时从大到小静默丢弃 `>=570B` 工具且不报错（`t3code#46244`、`codeg#1363`、`orca#60413`）；非法 JSON Schema（如 array 缺 `items`）会直接终止会话（`codeg#1295`、`codeg#1443`）。
-- **有效方案**：M1.7 固定 4 个正交小工具（`agent_spawn`、`agent_ps`、`agent_read_result`、`agent_kill`），单工具 Schema 严格 `<500B` 且合规；跨会话不共享可变全局 MCP 缓存；每次工具调用由 Host 按 `(parent_thread_id, parent_run_id)` 实时鉴权。
+- **有效方案**：M1.7 初版提供 4 个正交小工具（`agent_spawn`、`agent_ps`、`agent_read_result`、`agent_kill`），单工具 Schema 严格 `<500B` 且合规；跨会话不共享可变全局 MCP 缓存；每次工具调用由 Host 按 `(parent_thread_id, parent_run_id)` 实时鉴权。
 - **失败/被拒方案**：
   - 把绕过 `agy` 字节限制的私有补丁塞进共享 ACP 适配器（`t3code#50060` 被维护者拒绝：不为单一 CLI 怪癖污染共享抽象）；
   - 工具很少时过早引入 `call_tool` 单一代理（`orca#60413` 讨论指出会折叠客户端按工具粒度的审批策略）。
@@ -26,7 +26,7 @@
 ### 2.2 “只读提示词 / 审批模式 / Worktree 隔离”均不等于强制禁写
 - **根因**：仅靠自然语言提示词无机械保障，受限审批模式可能被 CLI 持久化信任绕过（如 Claude CLI 默信本地 hooks/MCP，`t3code#44642`）或误卡合法只读查询（`t3code#52151`、`orca#59487`）；将 Agent 间消息标记为真人消息会造成平级提权（`orca#59765`）；协议接受 MCP 配置也不等于模型实际拿到工具（CodeG 区分 `agent_takes_codeg_mcp` 与 `agent_delivers_wire_mcp`）。
 - **有效方案**：
-  - **双层只读闭环**（吸收 `orca#65754` 与 `t3code#52350`）：Layer 1 驱动级禁写 + 只读子线程在列表/读取/发送网关统一标 `readOnly: true` 并拦截续写；Layer 2 派发前与结算时比对 `worktree_fingerprint`，产出 `readonlyVerification: clean | violation`（保留报告、不自动回滚）；
+  - **双层只读闭环**（吸收 `orca#65754` 与 `t3code#52350`）：Layer 1 驱动级禁写 + 网关按独立的通信权限控制续写（见 [ADR 0024](../../decisions/0024-general-subagent-delegation.md)）；Layer 2 派发前与结算时比对 `worktree_fingerprint`，产出 `readonlyVerification: clean | violation`（保留报告、不自动回滚）；
   - **驱动准入诚实拒绝**：对每个“父 → 子”组合实证工具可达与强制禁写，未证者返回 `mcp_unavailable` / `scope_not_enforceable`；子结果只由 Host 写回结构化指针，不借道“代发真人消息”。
 
 ### 2.3 Prompt Cache 前缀雪崩与重连指令重复灌入
@@ -45,11 +45,11 @@
 
 ## 3. M1.7 开发与评审自检清单
 
-- [ ] 新增或修改的协作 MCP 工具数量是否严格控制在 4 个以内，且单工具 JSON Schema 合规（array 带 `items`）且 `<500B`？
-- [ ] 多线程并发挂载 Host MCP 时是否完全隔离缓存目录与调用身份，且每次调用均校验 `(parent_thread_id, parent_run_id)` 与 `max_depth = 1`？
+- [ ] 新增或修改的协作 MCP 工具是否按会话能力稳定暴露，且单工具 JSON Schema 合规（array 带 `items`）且 `<500B`？
+- [ ] 多线程并发挂载 Host MCP 时是否完全隔离缓存目录与调用身份，且每次调用均校验 `(parent_thread_id, parent_run_id)` 与配置的派生深度？
 - [ ] 普通单人对话是否保持零挂载（INV-02），协作父会话的静态前缀在多轮中是否零漂移，动态目标/通知是否仅追加在输入末尾？
-- [ ] 只读委派是否同时落实“驱动级禁写 + 发送网关 `readOnly: true` 拦截 + 结算期 `worktree_fingerprint` 比对”？未证明禁写或工具可达的驱动组合是否诚实拒派？
-- [ ] `agent_spawn` 是否纯异步立即返回短句柄？停止父生成是否不误杀在跑子委派？显式取消是否覆盖等待续跑等全部非终态并区分 `child_exited` 与 `cancelled`？
+- [ ] 只读委派是否同时落实“驱动级禁写 + 独立的消息授权 + 结算期 `worktree_fingerprint` 比对”？未证明禁写或工具可达的驱动组合是否诚实拒派？
+- [ ] `agent_spawn` 是否默认异步返回短句柄、限时等待超时后保持执行？停止父生成是否不误杀在跑子委派？显式取消是否覆盖等待续跑等全部非终态并区分 `child_exited` 与 `cancelled`？
 - [ ] 子结果是否严禁 `steer` 注入活跃/待审批父 Turn，并在断线或父消费失败后可按原 `(bound_run_id, attempt_id)` 幂等重读？
-- [ ] UI 是否标明 `[只读复核]`、区分请求与实际执行者、唤醒 Run 独立计时，并等父消费 Run 结束后才归位完成态？
-- [ ] 是否未将单一外部 CLI 的私有补丁写进共享驱动抽象，且未把 M1.7 做成巨石 PR（坚持 F1–F4 垂直切片）？
+- [ ] UI 是否按任务显示进度和必要异常、区分请求与实际执行者、唤醒 Run 独立计时，并等父消费 Run 结束后才归位完成态？
+- [ ] 是否未将单一外部 CLI 的私有补丁写进共享驱动抽象，且未把 M1.7 做成巨石 PR（坚持 F1–F5 垂直切片）？
