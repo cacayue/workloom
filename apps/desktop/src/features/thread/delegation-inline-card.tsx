@@ -56,7 +56,6 @@ interface TaskControls {
   cancellingIds: ReadonlySet<string>;
   onCancel: (id: string) => void;
   onInspect: (id: string) => void;
-  selectedId: string | null;
 }
 
 function TaskElapsed({ task }: { task: DelegationSummary }) {
@@ -72,7 +71,7 @@ function TaskElapsed({ task }: { task: DelegationSummary }) {
   return <span className="shrink-0 text-xs text-muted tabular-nums">{formatDelegationElapsed(elapsed, t)}</span>;
 }
 
-function TaskRow({ task, results, cancellingIds, onInspect, onCancel, selectedId }: TaskControls & { task: DelegationSummary }) {
+function TaskRow({ task, results, cancellingIds, onInspect, onCancel }: TaskControls & { task: DelegationSummary }) {
   const { t } = useTranslation("workbench");
   const title = task.title ?? task.role ?? task.handle;
   const busy = cancellingIds.has(task.id);
@@ -80,9 +79,9 @@ function TaskRow({ task, results, cancellingIds, onInspect, onCancel, selectedId
   const warning = delegationVerificationWarning(task.readonlyVerification, t);
   const preview = task.blockedReason ?? task.errorMessage ?? results[task.id]?.body;
   return (
-    <div className={cn("rounded-lg px-2.5 py-2 hover:bg-hover", selectedId === task.id && "bg-subtle")}>
+    <div className="rounded-lg px-2.5 py-2 hover:bg-hover">
       <div className="flex items-center gap-2">
-        <button type="button" title={t("delegationOpen", { title })} aria-pressed={selectedId === task.id}
+        <button type="button" title={t("delegationOpen", { title })}
           className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left"
           onClick={() => onInspect(task.id)}>
           <StatusDot tone={display.dotTone} pulse={display.pulse} />

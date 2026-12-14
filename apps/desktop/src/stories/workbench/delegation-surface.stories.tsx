@@ -10,13 +10,12 @@ import { delegationScenario, parentMessage, STORY_AGENTS, STORY_FILES, type Dele
 interface Props {
   scene: DelegationScene;
   selected?: string;
-  layout?: "panel" | "closed" | "main";
   initialText?: string;
   initialAgent?: number;
   load?: "loading" | "error";
 }
 
-function DelegationStory({ scene, selected, layout, initialText, initialAgent, load }: Props) {
+function DelegationStory({ scene, selected, initialText, initialAgent, load }: Props) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { enabled: false } } }));
   const [scenario] = useState(() => delegationScenario(scene));
   const [tasks, setTasks] = useState(scenario.tasks);
@@ -52,7 +51,10 @@ function DelegationStory({ scene, selected, layout, initialText, initialAgent, l
       <DelegationWorkbench title="订单导出 · 文件命名" project="Orders" model="Pi Local · Claude Sonnet 4.5"
         agents={STORY_AGENTS} fileState={{ status: "ready", items: STORY_FILES }}
         initialText={initialText} initialAgent={initialAgent === undefined ? undefined : STORY_AGENTS[initialAgent]}
-        initialTask={selected} initialLocation={layout}
+        requests={tasks.flatMap(task => snapshots[task.childThreadId]!.pendingRequests
+          .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
+          .map(request => ({ task, request })))}
+        initialTask={selected}
         events={events} tasks={tasks} conversations={conversations} results={scenario.results} cancellingIds={busy}
         onRetry={() => setFailure(undefined)}
         onSend={(prompt, delegationTarget) => {
@@ -116,13 +118,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const DefaultWorkbench: Story = { args: { scene: "default", selected: "suffix" } };
-export const ComposerAgentPicker: Story = { args: { scene: "default", selected: "review", layout: "closed", initialText: "请检查导出规则 @" } };
+export const DefaultWorkbench: Story = { args: { scene: "default" } };
+export const ComposerAgentPicker: Story = { args: { scene: "default", initialText: "请检查导出规则 @" } };
 export const ActiveMember: Story = { args: { scene: "default", selected: "review" } };
-export const PendingDecisions: Story = { args: { scene: "decisions", selected: "suffix", layout: "closed" } };
+export const PendingDecisions: Story = { args: { scene: "decisions" } };
 export const ProcessingAndReread: Story = { args: { scene: "lifecycle", selected: "suffix" } };
-export const FailureViolationAndNotDispatched: Story = { args: { scene: "issues", selected: "suffix" } };
-export const ObserveOnly: Story = { args: { scene: "observe", selected: "review", layout: "main" } };
+export const FailureViolationAndNotDispatched: Story = { args: { scene: "issues" } };
+export const ObserveOnly: Story = { args: { scene: "observe", selected: "review" } };
 export const LoadingMember: Story = { args: { scene: "default", selected: "date", load: "loading" } };
 export const RetryMember: Story = { args: { scene: "default", selected: "date", load: "error" } };
 export const LoadingAndEmptyStates: Story = { args: { scene: "empty" } };

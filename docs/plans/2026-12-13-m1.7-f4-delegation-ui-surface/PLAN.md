@@ -14,7 +14,7 @@ updated_at: 2026-12-14
 
 # M1.7 Wave 3 · 委派任务行、成员导航与完整子会话
 
-[F4-A.2 审阅入口与实测记录](../../work/m1.7-f4a-delegation-ui-story-and-signoff.md#验收证据) · 11 个同构 Story 已更新，待人工签字。#348 仍未进入真实接线。
+[F4-A.3 审阅入口与实测记录](../../work/m1.7-f4a-delegation-ui-story-and-signoff.md#验收证据) · 11 个同构 Story 已更新，待人工签字。#348 仍未进入真实接线。
 
 ## #347 如何与 Wave 2 并行
 
@@ -23,7 +23,7 @@ updated_at: 2026-12-14
 | 时点 | 可展示的操作 | 验收读回 |
 |---|---|---|
 | 现在 · B2、G1、G6 | 选择并清除本次目标；连续派发两项，中间再插入普通消息；另演示拒派 | 默认模型不变；只合并相邻成功项，隐藏已匹配的重复工具行，失败保留原位与下一步，不虚增成员 |
-| 现在 · G2、G3、G4 | 从活跃列表切换两个同模型成员，进主视图再返回；结束后从历史打开 | 逐个核对父级原指令、成员工具、回复、变更和父级读回；追问展示排队或插话，旧结果仍可追溯；原生观察不出现输入框 |
+| 现在 · G2、G3、G4 | 从活跃列表切换两个同模型成员，在同一窗口切换并返回；结束后从历史打开 | 逐个核对父级原指令、成员工具、回复、变更和父级读回；追问展示排队或插话，旧结果仍可追溯；原生观察不出现输入框 |
 | 检出样例 · G3 | 查看两个成员对同名文件的差异 | 检出、基线与变更分别匹配，切换不残留上个成员的内容 |
 | 子快照样例 · G5 | 在父行发现两个待办，定位原问题并回答，再由有权用户处理审批 | 活跃数与待办数分开；只移除已处理项，重复答复不重复执行，Agent 无代批入口 |
 
@@ -35,7 +35,7 @@ updated_at: 2026-12-14
   - 切片 1（先行，停在人工 UI 签字闸门）：[F4-A · `@Agent` 入口、任务行、成员导航与完整子会话同构 UI 及页面级 Story](../../work/m1.7-f4a-delegation-ui-story-and-signoff.md)
   - 切片 2（依赖 `F4-A` 人工签字）：[F4-B · 签字后真实路由与 Host 接线、双流订阅及 4A 实页验真](../../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)
 - **设计方案（待签字）**：
-  - **1A（右侧抽屉承载）**：复用现有右侧 `InspectorPanel`（`useRightPanelStore` 新增 `kind: "delegation"` tab，对应 `03-workbench-and-tools.md` 的子 Agent Surface），复用宽度拖拽、窄屏全高遮罩与顶栏开关，不另建平行第二套右侧抽屉。
+  - **1A（单一对话窗口）**：成员问题与审批按来源直接显示在发起对话，用户可原地处理。打开任务仅切换会话，复用消息流与完整编辑器，按会话保存草稿和滚动位置。
   - **2A（按任务展示可用性）**：按实际目标、权限、工作区及驱动能力判断。F4-A 仅用经过契约校验的 props，F4-B 接真实服务。新范围按 M1.7 的 B2、G1–G6 验收；原稿不算签字。
 - **明确不做（Non-Goals）**：
   - 不另建工作流引擎或隔离巡检面板；不向无子线程的记录提供虚假导航。
@@ -61,10 +61,10 @@ updated_at: 2026-12-14
 1. **归属与模块化边界**：
    - **Composer 触发与目标胶囊（`apps/desktop/src/features/thread/`）**：扩展 `composer-trigger.ts` 与 `composer-trigger-menu.tsx` 支持 `@` 菜单「执行者 / 文件」分组；新增独立的委派目标胶囊纯展示组件，草稿态归属 `draft-store.ts`，与主线程默认模型选择器（`model-preferences`）严格解耦。
    - **原线程内联委派卡（`apps/desktop/src/features/thread/`）**：新增独立的纯展示/同构组件挂载于 `conversation-stream.tsx` 对应 `parentRunId` 下，不把委派卡片逻辑内联塞进已较大的流渲染文件。
-   - **成员视图**：复用 InspectorPanel 和已有聊天流，支持侧面板与主视图、父级返回、活跃与历史导航；订阅按线程隔离。
+   - **成员视图**：按任务切换同一个聊天窗口，保留返回、活跃与历史导航；订阅按线程隔离。
    - **契约依赖**：F1 任务树、F2 目标与来源、F3 通信与快照、F5 授权环境。契约缺口由相应 Feature 补齐，不用伪造字段绕过。
 2. **实现选择与关键权衡**：
-   - **复用现有 `InspectorPanel`（1A）**：遵守 `ui-design/DESIGN.md §4` 全局骨架约束，避免并行两套右侧栏导致窄屏遮罩与宽度状态冲突。
+   - **共用编辑器**：只按真实权限和运行状态调整可用操作，不为成员另建简版输入框。
    - **复用 F3 双流 SSE 与单库控制面**：父线程走现有 `/api/threads/:parentThreadId/stream` 接收 `delegationUpdated`；子线程仅在侧面板或主视图选中时按需订阅 `/api/threads/:childThreadId/stream?afterSeq=...`，父子各自维护独立 `throughSeq`；桌面读结果严格走 `threads.readDelegationResult`（服务端 `readonly_view`），绝不触发父消费核销。
    - **2A**：目标可用性区分托管与原生、可发送与可写。禁写能力只用于要求只读的任务。
 3. **多阶段状态与非法转换**：
@@ -99,13 +99,13 @@ updated_at: 2026-12-14
 
 1. 核对 F1、F2、F3、F5 对应真实能力；接入发送、提问、审批和取消。
    - 复用 F2 目标发现结果，分别判断目标可达性与任务权限；不能仅凭只读能力禁用开发目标。
-2. **右侧面板 Store 与快捷键接线**：在 `useRightPanelStore` 新增 `kind: "delegation"` tab 与打开/切换动作，接入 `InspectorPanel` 及内联卡「查看任务」跳转。
+2. **会话导航接线**：任务行和成员列表切换当前对话，返回时恢复原草稿与阅读位置。问题和审批按子线程、尝试和请求标识分别处理。
 3. **Composer 与控制面 API 接线**：
    - 接线 `draft-store.ts` 与 `threads.send` / `threads.launch` 透传 `delegationTarget`（发送后清空本次目标，不改主线程模型）；
    - 接线 `listDelegations`、`readDelegationResult`（只读查看，不核销）与 `cancelDelegation`。
 4. **双流同步与主侧栏防御**：
    - 补齐 `thread-reducer.ts` 对父快照 `delegations`（含 `notDispatched`）的同步；
-   - 实现侧面板或主视图选中成员时的按需 SSE 订阅（`/api/threads/:childThreadId/stream?afterSeq=...`，独立 `throughSeq`，最后一个视图离开时退订）；
+   - 实现切换到成员对话时的按需 SSE 订阅（`/api/threads/:childThreadId/stream?afterSeq=...`，独立 `throughSeq`，最后一个视图离开时退订）；
    - 按父子关系过滤主侧栏，不能用文件权限推断成员身份。
 5. **4A 实页验真与 L2 门禁**：
    - 补齐 M1.7 委派 4A 旅程卡并执行真实页面交互取证（覆盖并行开发、原成员追问、原生观察、提问审批、真实复核、取消与拒派、中断重读与独立计时）；

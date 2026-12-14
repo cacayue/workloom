@@ -14,13 +14,7 @@ export interface InspectorFileContent {
   readonly errorMessage?: string;
 }
 
-export type {
-  InspectorFileViewMode,
-  InspectorFileTab,
-  InspectorBrowserTab,
-  InspectorDiffTab,
-  InspectorTab,
-} from "@/stores/right-panel-store";
+export type { InspectorFileViewMode, InspectorFileTab, InspectorBrowserTab, InspectorDiffTab, InspectorTab } from "@/stores/right-panel-store";
 
 export function supportsPreviewToggle(format: InspectorFileFormat): boolean {
   return format === "html" || format === "markdown";

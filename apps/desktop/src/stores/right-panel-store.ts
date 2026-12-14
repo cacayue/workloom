@@ -35,22 +35,13 @@ export interface InspectorDiffTab {
   readonly viewMode: DiffViewMode;
 }
 
-export interface InspectorDelegationTab {
-  readonly id: "delegation:thread";
-  readonly kind: "delegation";
-  readonly title: string;
-  readonly selectedDelegationId?: string | undefined;
-}
-
-export type InspectorTab = InspectorFileTab | InspectorBrowserTab | InspectorDiffTab | InspectorDelegationTab;
+export type InspectorTab = InspectorFileTab | InspectorBrowserTab | InspectorDiffTab;
 
 interface Panel { open: boolean; activeTabId: string | null; tabs: readonly InspectorTab[] }
 export const emptyPanel: Panel = { open: false, activeTabId: null, tabs: [] };
 interface Store {
   byThreadId: Record<string, Panel>;
   openDiffTab(key: string, scope: DiffScope, runId?: string, path?: string): void;
-  openDelegationTab(key: string, delegationId?: string, title?: string): void;
-  selectDelegationItem(key: string, delegationId: string): void;
   setDiffScope(key: string, id: string, scope: DiffScope): void;
   setDiffViewMode(key: string, id: string, mode: DiffViewMode): void;
   openFileTab(key: string, path: string, line?: number): void;
@@ -77,24 +68,6 @@ export const useRightPanelStore = create<Store>()(persist((set) => {
   return {
     byThreadId: {},
     openDiffTab: (key, scope, runId, path) => update(key, p => openDiff(p, scope, runId, path)),
-    openDelegationTab: (key, delegationId, title = "Delegations") => update(key, panel => {
-      const id = "delegation:thread" as const;
-      const existing = panel.tabs.find((t): t is InspectorDelegationTab => t.kind === "delegation" && t.id === id);
-      const nextTab: InspectorDelegationTab = {
-        id,
-        kind: "delegation",
-        title: existing?.title ?? title,
-        selectedDelegationId: delegationId ?? existing?.selectedDelegationId,
-      };
-      const tabs: readonly InspectorTab[] = existing
-        ? panel.tabs.map(t => (t.id === id ? nextTab : t))
-        : [...panel.tabs, nextTab];
-      return { open: true, activeTabId: id, tabs };
-    }),
-    selectDelegationItem: (key, delegationId) => update(key, panel => ({
-      ...panel,
-      tabs: panel.tabs.map(t => (t.kind === "delegation" ? { ...t, selectedDelegationId: delegationId } : t)),
-    })),
     setDiffScope: (key, id, scope) => update(key, p => {
       const from = p.tabs.find(t => t.id === id);
       return from?.kind === "diff" && (scope !== "turn" || from.runId) ? openDiff(p, scope, from.runId, undefined, from) : p;

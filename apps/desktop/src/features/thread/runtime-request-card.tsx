@@ -22,8 +22,9 @@ export function RuntimeRequestCard({ threadId, request, refresh, disabled }: { t
   }} />;
 }
 
-export function RuntimeRequestView({ request, disabled, onRespond }: {
+export function RuntimeRequestView({ request, disabled, onRespond, source }: {
   request: PendingRequest;
+  source?: string;
   disabled?: boolean | undefined;
   onRespond: (body: RespondRuntimeRequestBody) => Promise<void>;
 }) {
@@ -74,14 +75,14 @@ export function RuntimeRequestView({ request, disabled, onRespond }: {
     }
   return <Card surface={request.kind === "approval" ? "instrument" : "workplane"} className="p-3 text-sm">
     <fieldset disabled={blocked} className="min-w-0 space-y-2">
-      <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}</legend>
-      <p>{t("pendingRequestHint")}</p>
+      <legend className="font-medium">{request.kind === "approval" && <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-signal ring-4 ring-signal-soft motion-pulse motion-reduce:animate-none" />}{request.kind === "approval" ? t("approvalRequest") : t("answerRequest")}{source && <span data-i18n-preserve className="ml-2 text-xs font-normal text-secondary">{source}</span>}</legend>
+      {!source && <p>{t("pendingRequestHint")}</p>}
       {request.kind === "approval" ? <>
         <p data-i18n-preserve className="whitespace-pre-wrap">{request.prompt}</p>
         <div className="flex flex-wrap gap-2">{request.allowedDecisions.map(decision =>
           <Button key={decision} onKeyDown={handleApprovalShortcut} aria-keyshortcuts={keys[decision]} variant={decision === "accept" ? "ink" : decision === "decline" || decision === "cancel" ? "danger" : "outline"} onClick={() => void submit({ kind: "approval", decision })}>{t(labels[decision])}{keys[decision] && <Kbd>{keys[decision]}</Kbd>}</Button>)}</div>
       </> : <>
-        <p>{t("answerAll")}</p>
+        {(!source || questions.length > 1) && <p>{t("answerAll")}</p>}
         {questions.map(q => {
           const draft = drafts.get(q.id) ?? emptyDraft;
           return <fieldset key={q.id} className="min-w-0 space-y-2">
