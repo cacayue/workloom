@@ -5,7 +5,7 @@ related_issues: [364]
 milestone: M1.7
 track: wave2-parallel-and-decisions
 status: active
-code_status: planning
+code_status: partial
 verify_status: pending
 prs: []
 created_at: 2026-12-14
