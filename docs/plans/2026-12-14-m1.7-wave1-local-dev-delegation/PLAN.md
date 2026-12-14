@@ -5,8 +5,9 @@ related_issues: [358, 356, 355]
 milestone: M1.7
 track: wave1-local-dev-delegation
 status: active
-code_status: planned
-verify_status: pending
+code_status: implemented
+verify_status: passed
+prs: [359, 360, 361]
 created_at: 2026-12-14
 updated_at: 2026-12-14
 ---
