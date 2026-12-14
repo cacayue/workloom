@@ -5,11 +5,11 @@ related_issues: [348]
 milestone: M1.7
 track: delegation-ui-surface
 status: active
-code_status: partial
-verify_status: pending
-prs: []
+code_status: implemented
+verify_status: passed
+prs: [367, 368, 369]
 created_at: 2026-12-13
-updated_at: 2026-12-14
+updated_at: 2026-12-15
 ---
 
 # M1.7 Wave 3 · 委派任务行、成员导航与完整子会话
@@ -117,7 +117,7 @@ updated_at: 2026-12-14
 ## 验收与旅程映射
 
 - **变更与验收条款**：[M1.7.md F4](../../milestones/M1.7.md) & [09-orchestrator.md 实施验收场景](../../architecture/09-orchestrator.md#实施验收场景目标)
-- **旅程卡片与缺口**：[F4-B 旅程与实页记录](../../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md#验收证据)已覆盖真实派发、追问、取消及未派发。原生待办和断线恢复仍待取证。
+- **旅程卡片与缺口**：[F4-B 旅程与实页记录](../../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md#验收证据)已覆盖真实派发、追问、取消及未派发。原生提问与单次审批、双流断线恢复、权限拒派和消费中断后重读均已实测。原生代理投影按 M1.7 范围延后，观察视图仅计 Story 验证。
 - **分层验证位置**：
   - `F4-A`：Storybook 全状态矩阵 + `pnpm tokens:check` + `pnpm run check:fast` + `pnpm storybook:build` + `pnpm ui:inspect` 截图与 a11y 树 + **人工 UI 签字**；
   - `F4-B`：4A 实页端到端取证（真实 Host + 浏览器）+ L2 全量门禁 `pnpm run check && pnpm test`。
