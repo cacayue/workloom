@@ -215,7 +215,8 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
   const previousTime = turn.previousTime && new Date(turn.previousTime);
   const showTime = previousTime && (created.getTime() - previousTime.getTime() > 15 * 60_000 || previousTime.toDateString() !== created.toDateString());
   // Provider history can arrive after the Host confirms a steer. Match each echo only once.
-  const userEchoes = messages.filter(message => message.role === "user").slice(1).map(message => message.text);
+  const hasPromptEcho = turn.input?.sourceKind !== "delegation_result" && promptIndex < 0;
+  const userEchoes = messages.filter(message => message.role === "user").slice(hasPromptEcho ? 1 : 0).map(message => message.text);
   const confirmedSteers = turn.steers?.filter(input => {
     const echo = userEchoes.indexOf(input.prompt);
     if (echo < 0) return true;
