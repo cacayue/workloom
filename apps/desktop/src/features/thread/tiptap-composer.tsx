@@ -27,6 +27,7 @@ import {
 import { ComposerTriggerMenu } from "./composer-trigger-menu";
 
 export interface TiptapComposerProps {
+  inputId?: string;
   value?: string;
   chipDoc?: JSONContent | undefined;
   rejectedId?: string | undefined;
@@ -60,6 +61,7 @@ export interface TiptapComposerProps {
 }
 
 export function TiptapComposer({
+  inputId = "message-input",
   value, chipDoc, rejectedId, primaryAction, onEscape, initialText = "",
   placeholder,
   projectName,
@@ -165,7 +167,7 @@ export function TiptapComposer({
     extensions: COMPOSER_EDITOR_EXTENSIONS,
     editorProps: {
       attributes: {
-        id: "message-input",
+        id: inputId,
         "data-i18n-preserve": "",
         role: "textbox",
         "aria-multiline": "true",
