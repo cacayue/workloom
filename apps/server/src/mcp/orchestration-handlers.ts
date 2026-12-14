@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
+import { RUNTIME_MODES, followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
 import {
@@ -14,10 +14,15 @@ import type { McpSessionRegistry } from "./mcp-session-registry.ts";
 
 const text = Schema.NonEmptyString;
 const spawnArgs = Schema.Struct({
-  target: Schema.Struct({
+  target: Schema.optionalKey(Schema.Struct({
     instanceId: text, model: text,
     options: Schema.optionalKey(Schema.Array(Schema.Struct({ id: text, value: Schema.Union([Schema.String, Schema.Boolean]) }))),
-  }),
+  })),
+  role: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/))),
+  title: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/))),
+  writeScope: Schema.optionalKey(Schema.Literals(["read-only", "workspace-write"])),
+  runtimeMode: Schema.optionalKey(Schema.Literals(RUNTIME_MODES)),
+  interactionMode: Schema.optionalKey(Schema.Literals(["default", "plan"])),
   prompt: text, refs: Schema.optionalKey(Schema.Array(text)), requestKey: Schema.optionalKey(text),
 });
 const readArgs = Schema.Struct({ handle: text, boundRunId: Schema.optionalKey(text) });
@@ -27,14 +32,14 @@ const psArgs = Schema.Struct({ includeTerminal: Schema.optionalKey(Schema.Boolea
 type Dependencies =
   | {
     sessions: McpSessionRegistry;
-    store: Pick<DelegationStore, "activeCaller" | "isRoot">;
+    store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
     facade: OrchestrationFacade;
   }
   | {
     sessions: McpSessionRegistry;
-    store: Pick<DelegationStore, "activeCaller" | "isRoot">;
+    store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
     kernel: ReturnType<typeof createDelegationKernel>;
-    providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel">;
+    providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
     readBody: (row: DelegationRecord) => Promise<string | undefined>;
     now: () => string;
   };
@@ -69,7 +74,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
     const { parentThreadId, providerSessionId, instanceId } = session;
     function authorize() {
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
-      if (!store.isRoot(parentThreadId)) reject("slot_or_depth_limit");
+      const enabled = store.rootCollaborationEnabled(parentThreadId);
+      if (enabled === undefined) reject("slot_or_depth_limit");
+      if (!enabled) reject("caller_not_authorized");
       const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
       if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
       return caller;
@@ -79,6 +86,11 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (authorize().runId !== parentRunId) reject("caller_not_authorized");
     }
     try {
+      if (name === "agent_targets") {
+        const targets = await facade.listTargets();
+        recheck();
+        return targets;
+      }
       if (name === "agent_spawn") {
         const parsed = Schema.decodeUnknownSync(spawnArgs)(args);
         return await facade.spawn(
@@ -101,7 +113,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         const { includeTerminal } = Schema.decodeUnknownSync(psArgs)(args);
         const { items } = facade.list(parentThreadId, { includeTerminal: includeTerminal !== false });
         return items.map(row => ({
-          handle: row.handle,
+          handle: row.handle, role: row.role, title: row.title,
           status: row.status,
           requestedTarget: row.requestedTarget,
           actualTarget: row.actualTarget,

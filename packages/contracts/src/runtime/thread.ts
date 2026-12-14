@@ -21,6 +21,7 @@ const threadFields = {
   archivedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
   writeScope: writeScopeSchema.exactOptional(),
   canFollowUp: z.boolean().exactOptional(),
+  collaborationEnabled: z.boolean().exactOptional(),
   readOnly: z.boolean().exactOptional(),
   parentThreadId: z.string().nullable().exactOptional(),
   settledAt: z.iso.datetime({ offset: true }).nullable(),

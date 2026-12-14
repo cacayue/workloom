@@ -35,6 +35,10 @@ export function mcpServersFor(mount?: ProviderOrchestrationMcpMount) {
   }] : [];
 }
 
+export function orchestrationPrompt(text: string, mount?: ProviderOrchestrationMcpMount) {
+  return mount?.staticInstructions ? mount.staticInstructions + "\n\n" + text : text;
+}
+
 export function openSession(config: Launch, input: ProviderOpenSessionInput) {
   return Effect.gen(function* () {
     const { policy, selection } = input;
@@ -224,7 +228,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
             turn.prompt,
           ].join("\n\n");
           yield* client.agent
-            .prompt({ sessionId, prompt: [{ type: "text", text }] })
+            .prompt({ sessionId, prompt: [{ type: "text", text: orchestrationPrompt(text, input.orchestrationMcp) }] })
             .pipe(
               Effect.tap((result) =>
                 Effect.sync(() => current.recordPrompt(result)),

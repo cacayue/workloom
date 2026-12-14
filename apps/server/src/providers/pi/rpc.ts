@@ -48,6 +48,7 @@ export function connect(
       "-e",
       policy.path,
       ...(extension ? ["-e", extension] : []),
+      ...(mount?.staticInstructions ? ["--append-system-prompt", mount.staticInstructions] : []),
       ...(file ? ["--session", file] : ["--no-session"]),
       ...(mode === "read-only" ? ["--no-mcp", "--tools", ["read", "grep", "find", "ls", ...(mount?.tools ?? [])].join(",")] : []),
     ];

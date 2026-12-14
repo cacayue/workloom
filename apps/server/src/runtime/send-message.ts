@@ -5,11 +5,12 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references, delegationTarget }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references, delegationTarget);
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references, delegationTarget, collaborationEnabled }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references, delegationTarget, collaborationEnabled);
 }
 
-export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], delegationTarget?: SendCommandPayload["delegationTarget"]): string {
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], delegationTarget?: SendCommandPayload["delegationTarget"], collaborationEnabled?: boolean): string {
+  if (collaborationEnabled !== undefined) payload = [...payload, ["collaborationEnabled", collaborationEnabled]];
   if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
   if (delegationTarget) {

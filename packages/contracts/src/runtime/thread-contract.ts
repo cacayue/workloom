@@ -73,6 +73,7 @@ const launchThreadBodySchema = z.object({
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
+  collaborationEnabled: z.boolean().exactOptional(),
   delegationTarget: modelSelectionSchema.exactOptional(),
 }).refine(hasMessageContent);
 const launchInput = z.object({ body: launchThreadBodySchema });

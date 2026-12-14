@@ -56,6 +56,8 @@ export const delegationSummarySchema = z.object({
   id: z.string().min(1),
   parentThreadId: z.string().min(1),
   parentRunId: z.string().min(1),
+  role: z.string().regex(/\S/).exactOptional(),
+  title: z.string().regex(/\S/).exactOptional(),
   handle: z.string().min(1),
   childThreadId: z.string().min(1),
   followUpInputId: z.string().min(1).nullable().exactOptional(),

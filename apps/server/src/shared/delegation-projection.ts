@@ -39,6 +39,8 @@ export function toDelegationSummary(
     parentThreadId: row.parentThreadId,
     parentRunId: row.parentRunId,
     handle: row.shortHandle,
+    ...(row.role && { role: row.role }),
+    ...(row.title && { title: row.title }),
     childThreadId: row.childThreadId,
     followUpInputId: row.followUpInputId,
     boundRunId: row.boundRunId,
