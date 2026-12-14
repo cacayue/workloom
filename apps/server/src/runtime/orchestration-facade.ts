@@ -77,7 +77,9 @@ export interface SpawnDelegationInput {
   readonly writeScope?: DelegationRecord["writeScope"];
   readonly runtimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
   readonly interactionMode?: FirstExecutionContext["policy"]["interactionMode"];
-  readonly target: DelegationTarget;
+  readonly target?: DelegationTarget;
+  readonly role?: string;
+  readonly title?: string;
   readonly prompt: string;
   readonly refs?: readonly string[];
   readonly requestKey?: string;
@@ -107,7 +109,7 @@ interface OrchestrationFacadeDeps {
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection">;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot">;
-  readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel">;
+  readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
   readonly now: () => string;
 }
@@ -132,6 +134,39 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
   }
 
   return {
+    async listTargets() {
+      const snapshots = await Effect.runPromise(providers.listSnapshots);
+      return Promise.all(snapshots.map(async snapshot => {
+        const { instanceId, driver, displayName, enabled, status, installed, models } = snapshot;
+        const reason = snapshot.unavailableReason ?? (!enabled ? "disabled" : !installed ? "not_installed"
+          : snapshot.availability === "unavailable" ? "unavailable" : status !== "ready" ? status
+          : !models.length ? "no_models" : undefined);
+        const capabilities = reason === undefined
+          ? await Effect.runPromise(providers.resolveAdapter(instanceId).pipe(
+            Effect.flatMap(adapter => adapter.getCapabilities()),
+          )).catch(() => undefined)
+          : undefined;
+        const unavailableReason = reason ?? (!capabilities ? "capabilities_unavailable"
+          : !capabilities.canEnforceReadOnly && !capabilities.workspaceWriteModes?.length ? "scope_not_enforceable" : undefined);
+        return {
+          instanceId, driver, displayName: displayName ?? instanceId, enabled, status,
+          available: unavailableReason === undefined,
+          ...(unavailableReason && { unavailableReason, message: snapshot.message }),
+          supportedRuntimeModes: capabilities?.supportedRuntimeModes ?? snapshot.supportedRuntimeModes ?? [],
+          workspaceWriteModes: capabilities?.workspaceWriteModes ?? [],
+          canEnforceReadOnly: capabilities?.canEnforceReadOnly === true,
+          supportedInteractionModes: capabilities ? capabilities.supportedInteractionModes ?? ["default"] : [],
+          models: models.map(model => ({
+            slug: model.slug, isDefault: model.isDefault ?? false,
+            options: (model.capabilities?.optionDescriptors ?? []).map(option => ({
+              id: option.id, type: option.type, currentValue: option.currentValue,
+              ...(option.type === "select" && { options: option.options.map(({ id, isDefault }) => ({ id, isDefault })) }),
+            })),
+          })),
+        };
+      }));
+    },
+
     async sendFollowUp(parent: string | ParentCaller, body: FollowUpBody) {
       await authorizeTarget(parent, body.childThreadId, false);
       if (!send) reject("caller_not_authorized");
@@ -153,7 +188,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
 
     async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
       const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
-      const { target, prompt, refs = [], requestKey } = input;
+      const { target = context.selection, prompt, refs = [], requestKey, role, title } = input;
       const failSpawn = (code: OrchestrationFacadeErrorCode, message?: string): OrchestrationFacadeError => {
         store?.recordRejection(parentThreadId, parentRunId, target, code, message, now());
         return new OrchestrationFacadeError(code, message);
@@ -172,7 +207,8 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
         throw failSpawn(error instanceof RuntimeError && error.code === "Runtime:PolicyNotAllowed"
           ? "scope_not_enforceable" : "driver_not_registered");
       });
-      if (selection.instanceId !== target.instanceId || selection.model !== target.model) {
+      if (selection.instanceId !== target.instanceId || selection.model !== target.model ||
+          target.options?.some(({ id, value }) => !selection.options?.some(option => option.id === id && option.value === value))) {
         throw failSpawn("driver_not_registered");
       }
       let policy: ReturnType<typeof resolveDelegationPolicy>;
@@ -196,7 +232,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
         throw failSpawn("artifact_unreadable");
       }
       const before = await captureWorktreeFingerprint(policy.cwd);
-      const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs,
+      const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs, role, title,
         ...(writeScope !== "read-only" && { writeScope }), runtimeMode, interactionMode: input.interactionMode,
       })).digest("hex");
       recheck?.();
@@ -207,6 +243,7 @@ export function createOrchestrationFacade({ authorize, send, segment, store, ker
           requestKey: requestKey ?? randomUUID(),
           payloadHash,
           requestedTarget: target, writeScope,
+          ...(role && { role }), ...(title && { title }),
           firstContext: { ...context, selection, policy },
           prompt: refs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(refs) : prompt,
           beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,

@@ -45,6 +45,8 @@ function makeDelegationProvider() {
       supportsUnload: false,
       supportsEventSubscription: true,
       supportedRuntimeModes: ["read-only", "auto"],
+      workspaceWriteModes: ["auto"],
+      supportedInteractionModes: ["default", "plan"],
       supportsMcpConfig: true,
       mcpToolsReachable: true,
       canEnforceReadOnly: true,
@@ -63,7 +65,10 @@ function makeDelegationProvider() {
           sessionByThread.set(req.threadId, sessionId);
           return "native-" + req.threadId;
         }),
-        resumeThread: () => Effect.void,
+        resumeThread: req => Effect.sync(() => {
+          eventsByThread.set(req.threadId, q);
+          sessionByThread.set(req.threadId, sessionId);
+        }),
         startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
         interruptTurn: req => Queue.offer(queueFor(req.threadId), {
           ...req,
@@ -140,18 +145,26 @@ function makeDelegationProvider() {
   return { driver, opens, started, completeTurn };
 }
 
-function withDelegationHost<T>(use: (ctx: { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> }) => Promise<T>) {
+type HostContext = { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> };
+
+async function withDelegationHost<T>(use: (ctx: HostContext) => Promise<T>, beforeRestart?: (ctx: HostContext) => Promise<void>) {
   const root = mkdtempSync(join(tmpdir(), "workloom-f3a-"));
   const repo = join(root, "repo");
-  const provider = makeDelegationProvider();
-  return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const boot = <R>(run: (ctx: HostContext) => Promise<R>) => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const provider = makeDelegationProvider();
+    const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
+    const { url } = yield* createHostProgram(paths, 0, provider.driver);
+    return yield* Effect.promise(() => run({ url, repo, provider }));
+  })));
+  try {
     mkdirSync(repo);
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"]);
-    const paths = runtimePaths({ WORKLOOM_HOME: root }, repo);
-    const { url } = yield* createHostProgram(paths, 0, provider.driver);
-    return yield* Effect.promise(() => use({ url, repo, provider }));
-  }))).finally(() => rmSync(root, { recursive: true, force: true }));
+    if (beforeRestart) await boot(beforeRestart);
+    return await boot(use);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 async function httpJson<T>(url: string, path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
@@ -180,6 +193,58 @@ async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean
     return value;
   }, { timeout: 4000, interval: 15 });
 }
+
+it("restores opt-in after Host restart and dispatches without a named target", async () => {
+  const threadId = "autonomous";
+  const path = "/api/threads/" + threadId;
+  const defaults = { selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" } };
+  const launch = async ({ url, repo, provider }: HostContext) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST", body: JSON.stringify({ ...defaults, threadId, commandId: "enable", collaborationEnabled: true,
+        prompt: "Start", binding: { projectId: project.id, worktreeId: null } }),
+    })).status).toBe(200);
+    const turn = await Effect.runPromise(Queue.take(provider.started));
+    expect(provider.opens[0]?.orchestrationMcp?.staticInstructions).toContain("agent_targets");
+    await provider.completeTurn(turn);
+    await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, path), r => r.body.runs[0]?.status === "succeeded");
+  };
+  await withDelegationHost(async ({ url, provider }) => {
+    const send = (commandId: string, collaborationEnabled?: boolean) => httpJson(url, path + "/send", {
+      method: "POST", body: JSON.stringify({ ...defaults, prompt: commandId, commandId, collaborationEnabled }),
+    });
+    expect((await send("Continue")).status).toBe(200);
+    const turn = await Effect.runPromise(Queue.take(provider.started));
+    expect(turn.prompt).toBe("Continue");
+    const mount = provider.opens.at(-1)?.orchestrationMcp;
+    if (!mount) throw new Error("missing restored mount");
+    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    const targets = await waitFor(() => call("agent_targets"), r => !r.isError);
+    expect(targets.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true, workspaceWriteModes: ["auto"] }));
+    const task = { prompt: "Implement", role: "builder", title: "Fix", requestKey: "build",
+      writeScope: "workspace-write", runtimeMode: "auto", interactionMode: "plan" };
+    const child = await call("agent_spawn", task);
+    expect(child.data).toMatchObject({ requestedTarget: defaults.selection });
+    expect((await call("agent_spawn", { ...task, role: "another" })).data.code).toBe("request_key_conflict");
+    const list = await httpJson<{ items: unknown[] }>(url, path + "/delegations");
+    expect(list.body.items).toMatchObject([{ role: "builder", title: "Fix", writeScope: "workspace-write" }]);
+    expect((await send("Solo", false)).status).toBe(200);
+    expect((await call("agent_targets")).data.code).toBe("caller_not_authorized");
+    expect((await httpJson(url, path)).body).toMatchObject({ thread: { collaborationEnabled: false } });
+    await provider.completeTurn(turn);
+    const childTurn = await Effect.runPromise(Queue.take(provider.started));
+    const opened = provider.opens.at(-1);
+    expect(opened?.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
+    expect(opened?.orchestrationMcp).toBeUndefined();
+    await provider.completeTurn(childTurn);
+    const solo = await Effect.runPromise(Queue.take(provider.started));
+    expect(solo.prompt).toBe("Solo");
+    expect(provider.opens.at(-1)?.orchestrationMcp).toBeUndefined();
+    await provider.completeTurn(solo);
+  }, launch);
+});
 
 describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
   it("keeps plain-text @Agent zero-mounted and marks explicit @Agent without spawn or with rejection as not_dispatched", async () => {

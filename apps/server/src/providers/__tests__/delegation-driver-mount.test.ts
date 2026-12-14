@@ -11,12 +11,13 @@ import { McpSessionRegistry } from "../../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler, reachable } from "../../mcp/orchestration-handlers.ts";
 import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
 import { capabilities as agy } from "../antigravity/driver.ts";
-import { mcpServersFor } from "../antigravity/runtime.ts";
+import { mcpServersFor, orchestrationPrompt } from "../antigravity/runtime.ts";
 import { CODEX_CAPABILITIES, createCodexAdapter } from "../codex/codex-adapter.ts";
 import type { AcquireClient } from "../codex/_internal/client-lease.ts";
 import { defaultCodexSettings } from "../codex/_internal/settings.ts";
 import { makeFakeCodexHarness, makeOpenInput, openReadySession, takeOutgoingRequest } from "../codex/__tests__/codex-adapter.testkit.ts";
 import { capabilities as pi } from "../pi/driver.ts";
+import { connect } from "../pi/rpc.ts";
 import { mountExtension } from "../pi/orchestration-extension.ts";
 import policy from "../pi/policy.ts";
 
@@ -33,6 +34,9 @@ it("separates ACP HTTP support, model reachability and child enforcement", () =>
   }
   expect(reachable({ ...agy, mcpToolsReachable: false })).toBe(false);
   const { mount } = registry().issue("parent", "agy");
+  expect(orchestrationPrompt("task")).toBe("task");
+  expect(orchestrationPrompt("task", mount)).toBe(mount.staticInstructions + "\n\ntask");
+  expect(orchestrationPrompt("task", { ...mount, staticInstructions: "" })).toBe("task");
   expect(mcpServersFor()).toEqual([]);
   expect(mcpServersFor(mount)).toEqual([{
     type: "http", name: mount.serverName, url: mount.endpointUrl,
@@ -50,7 +54,7 @@ it("rejects an unreachable parent and an Antigravity child before admission", as
   const call = createOrchestrationHandler({
     sessions, now: unexpected, readBody: unexpected,
     store: {
-      isRoot: () => true,
+      rootCollaborationEnabled: () => true,
       activeCaller: () => ({ runId: "run", context: {
         projectId: null, worktreeId: null, checkout: null, selection: target,
         policy: { cwd: "/workspace", runtimeMode: "approval-required", interactionMode: "default" },
@@ -61,6 +65,7 @@ it("rejects an unreachable parent and an Antigravity child before admission", as
       readDelegationResult: unexpected, cancel: unexpected, recover: unexpected,
     },
     providers: {
+      listSnapshots: Effect.succeed([]),
       resolveAdapter: instanceId => Effect.succeed({
         instanceId, driverKind: "antigravity", openSession: unexpected,
         getCapabilities: () => Effect.succeed({ ...agy, mcpToolsReachable: parentReachable }),
@@ -149,14 +154,30 @@ it("blocks missing and escaped Pi paths, writes and external tools without promp
   }
 });
 
-it.live("registers all four Pi tools, authenticates calls and removes the private extension", () => Effect.gen(function* () {
+it.live("passes only mounted guidance to the Pi system prompt", () => Effect.gen(function* () {
+  const { mount } = registry().issue("parent", "pi");
+  const spawn = vi.fn<ChildProcessSpawner.ChildProcessSpawner["Service"]["spawn"]>(() => Effect.die("stop at spawn"));
+  const config = { binary: "pi", spawner: ChildProcessSpawner.make(spawn), root: "/", env: {} };
+  for (const input of [mount, undefined]) {
+    yield* Effect.exit(connect(config, "/", "read-only", undefined, input));
+    const command = spawn.mock.calls.at(-1)?.[0];
+    assert(command?._tag === "StandardCommand");
+    const index = command.args.indexOf("--append-system-prompt");
+    if (input) {
+      expect(index).toBeGreaterThan(-1);
+      expect(command.args[index + 1]).toBe(mount.staticInstructions);
+    } else expect(index).toBe(-1);
+  }
+}));
+
+it.live("registers all seven Pi tools, authenticates calls and removes the private extension", () => Effect.gen(function* () {
   const { mount } = registry().issue("parent", "pi");
   const file = yield* Effect.scoped(Effect.gen(function* () {
     const path = yield* mountExtension(mount);
     expect(readFileSync(path, "utf8")).not.toContain(mount.bearerToken);
     yield* Effect.promise(async () => {
       const extension = await import(pathToFileURL(path).href);
-      type Tool = { name: string; parameters: object; execute(id: string, args: object): Promise<unknown> };
+      type Tool = { name: string; description: string; parameters: object; execute(id: string, args: object): Promise<unknown> };
       const registerTool = vi.fn<(tool: Tool) => void>();
       const post = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(async () =>
         Response.json({ result: { content: [{ type: "text", text: "[]" }] } }));
@@ -164,7 +185,7 @@ it.live("registers all four Pi tools, authenticates calls and removes the privat
         vi.stubGlobal("fetch", post);
         vi.stubEnv("WORKLOOM_MCP_TOKEN", mount.bearerToken);
         extension.default({ registerTool, on: () => {} });
-        expect(registerTool.mock.calls.map(([tool]) => ({ name: tool.name, inputSchema: tool.parameters }))).toEqual(orchestrationTools);
+        expect(registerTool.mock.calls.map(([tool]) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters }))).toEqual(orchestrationTools);
         for (const [tool] of registerTool.mock.calls) {
           await tool.execute("call", {});
           expect(post).toHaveBeenLastCalledWith(mount.endpointUrl, expect.objectContaining({

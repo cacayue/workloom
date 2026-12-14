@@ -1,8 +1,19 @@
 import { expect, it } from "vitest";
-import { delegationPermissions, delegationResultViewSchema } from "../delegation.ts";
+import { sendCommandBodySchema } from "../send-command.ts";
+import { delegationSummarySchema, delegationPermissions, delegationResultViewSchema } from "../delegation.ts";
 import { threadSchema } from "../thread.ts";
 import { threadSegmentQuerySchema } from "../thread-read.ts";
 import { followUpBodySchema } from "../thread-contract.ts";
+
+it("keeps collaboration opt-in independent of a named target and preserves delegation labels", () => {
+  const body = { commandId: "enable", prompt: "Implement" };
+  expect(sendCommandBodySchema.parse(body)).toEqual(body);
+  for (const collaborationEnabled of [true, false])
+    expect(sendCommandBodySchema.parse({ ...body, collaborationEnabled })).toEqual({ ...body, collaborationEnabled });
+  const labels = delegationSummarySchema.pick({ role: true, title: true });
+  expect(labels.parse({ role: "builder", title: "Fix" })).toEqual({ role: "builder", title: "Fix" });
+  expect(labels.safeParse({ role: " " }).success).toBe(false);
+});
 
 it("defaults legacy results to no write authority independently of conversation access", () => {
   const at = "2026-12-14T00:00:00.000Z";

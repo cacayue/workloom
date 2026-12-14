@@ -26,6 +26,14 @@ import { resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
+function withCollaboration<T extends SendCommandInput>(command: T, collaboration?: OrchestrationInput): T {
+  const input = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
+  if (!input) return command;
+  if (command.collaborationEnabled === false) throw new RuntimeError("Runtime:PolicyNotAllowed");
+  return { ...command, ...(!command.delegationTarget && { collaborationEnabled: true }),
+    prompt: appendOrchestrationInput(command.prompt, input) };
+}
+
 const MAX_CONTINUATION_CHAIN = 3;
 const CONTINUATION_LOOP_WINDOW_MS = 5 * 60_000;
 const CONTINUE_PROMPT = "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
@@ -46,7 +54,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
     const { delegations, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
-    const { resolveAdapter, resolveModel, readHistory } = yield* ProviderRegistry;
+    const { resolveAdapter, resolveModel, readHistory, listSnapshots } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
@@ -138,35 +146,28 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
     type FollowUp = { parentThreadId: string; parentRunId: string; beforeFingerprint: string | null; recheck?: () => void };
-    const makeSend = (collaborative: boolean, followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    const makeSend = (followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = !collaborative && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
+        const target = !command.delegationTarget && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
           ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
         followUp?.recheck?.();
-        const result = commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
-        if (collaborative && result.kind === "accepted") sessions.setEnabled(command.threadId, true);
-        return result;
+        return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
       },
     } });
-    const makeLaunch = (collaborative: boolean) => createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
+    const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
       prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => {
         requireOpen();
-        const result = commands.acceptLaunch(input);
-        if (collaborative && result.kind === "accepted") sessions.setEnabled(input.command.threadId, true);
-        return result;
+        return commands.acceptLaunch(input);
       },
     } });
-    const send = makeSend(false);
-    const launch = makeLaunch(false);
-    const collaborativeSend = makeSend(true);
-    const collaborativeLaunch = makeLaunch(true);
+    const send = makeSend();
     const nextClaim = Effect.gen(function* () {
       const ready = yield* storeOperation(() => store.claimNext(now()));
       if (ready) return { claim: ready, recheck: true };
@@ -271,14 +272,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await authorizeThreadAccess(command.scope, command.threadId);
       const child = delegations.managedChild(command.threadId);
       if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
-      if (command.delegationTarget || command.references?.length ||
+      if (command.collaborationEnabled !== undefined || command.delegationTarget || command.references?.length ||
           (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
           (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode) ||
           (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
             command.selection.model !== child.context.selection.model || command.selection.options?.length)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const before = await captureWorktreeFingerprint(child.context.policy.cwd);
-      const submit = makeSend(false, {
+      const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
         beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,
         ...(caller && { recheck: caller.recheck }),
@@ -317,7 +318,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           }) };
       },
       readStore,
-      providers: { resolveModel, resolveAdapter },
+      providers: { resolveModel, resolveAdapter, listSnapshots },
       now,
       async readBody(row) {
         const snapshot = await threadRead.snapshot(row.childThreadId, true);
@@ -446,21 +447,18 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       usageSummary: readStore.usageSummary,
       async launchThread(command: Parameters<typeof launch>[0], collaboration?: OrchestrationInput) {
         requireOpen();
-        const effective = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
-        if (effective) command = { ...command, prompt: appendOrchestrationInput(command.prompt, effective) };
-        const result = await guarded(1, () => (effective ? collaborativeLaunch : launch)(command));
+        command = withCollaboration(command, collaboration);
+        const result = await guarded(1, () => launch(command));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },
       async sendMessage(command: Parameters<typeof send>[0], signal?: AbortSignal, collaboration?: OrchestrationInput) {
         requireOpen();
-        const effective = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
-        if (effective) command = { ...command, prompt: appendOrchestrationInput(command.prompt, effective) };
+        command = withCollaboration(command, collaboration);
         if (delegations.managedChild(command.threadId)) {
-          if (effective) throw new RuntimeError("Runtime:PolicyNotAllowed");
           return sendManaged(command, signal);
         }
-        const result = await guarded(1, () => (effective ? collaborativeSend : send)(command, signal));
+        const result = await guarded(1, () => send(command, signal));
         if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
         return result;
       },

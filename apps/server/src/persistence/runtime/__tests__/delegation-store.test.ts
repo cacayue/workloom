@@ -59,15 +59,15 @@ function seedParentThreadAndRun(db: SqliteDb, at: string) {
   return { parentThreadId: "thread-parent", parentRunId: launched.receipt.runId };
 }
 
-describe("F1-A delegation-store & v8 schema", () => {
-  it("applies v8 migration cleanly with triggers and delegation_result constraints", async () => {
+describe("F1-A delegation-store & v9 schema", () => {
+  it("applies v9 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(8);
+          expect(version).toBe(9);
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
@@ -78,6 +78,8 @@ describe("F1-A delegation-store & v8 schema", () => {
 
           const at = "2026-12-13T08:00:00.000Z";
           const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+
+          expect(createDelegationStore(db).rootCollaborationEnabled(parentThreadId)).toBe(false);
 
           // delegation_result must use delivery_mode = 'queue' (steer is forbidden by CHECK constraint).
           expect(() =>

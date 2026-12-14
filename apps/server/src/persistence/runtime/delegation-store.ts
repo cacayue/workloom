@@ -47,6 +47,8 @@ export function toDelegationRecord(row: typeof delegations.$inferSelect): Delega
     requestKey: row.requestKey,
     payloadHash: row.payloadHash,
     depth: row.depth,
+    ...(row.role && { role: row.role }),
+    ...(row.title && { title: row.title }),
     requestedTarget: JSON.parse(row.requestedTargetJson) as DelegationRecord["requestedTarget"],
     actualTarget: row.actualTargetJson === null ? null : (JSON.parse(row.actualTargetJson) as DelegationRecord["requestedTarget"]),
     childThreadId: row.childThreadId,
@@ -259,9 +261,9 @@ export function cancelPendingFollowUp(tx: WriteTxDb, inputId: string, at: string
 export function createDelegationStore(db: SqliteDb) {
   return {
     managedChild: (id: string) => managedChild(db, id),
-    isRoot(threadId: string) {
-      return !!db.select({ id: threads.id }).from(threads).where(and(eq(threads.id, threadId),
-        isNull(threads.parentThreadId), eq(threads.readOnly, false), isNull(threads.archivedAt))).get();
+    rootCollaborationEnabled(threadId: string) {
+      return db.select({ enabled: threads.collaborationEnabled }).from(threads).where(and(eq(threads.id, threadId),
+        isNull(threads.parentThreadId), eq(threads.readOnly, false), isNull(threads.archivedAt))).get()?.enabled;
     },
     activeCaller(threadId: string, sessionId: string, instanceId: string) {
       return db.select({ runId: runs.id, context: runs.firstContextJson }).from(runs)
@@ -441,7 +443,7 @@ export function createDelegationStore(db: SqliteDb) {
           projectId: binding.projectId,
           worktreeId: binding.worktreeId,
           parentThreadId: input.parentThreadId,
-          readOnly: true,
+          readOnly: true, collaborationEnabled: false,
           title: input.title?.trim() || deriveThreadTitle(input.prompt),
           queueState: "active" as const,
           queuePauseReason: null,
@@ -500,6 +502,7 @@ export function createDelegationStore(db: SqliteDb) {
           requestKey: input.requestKey,
           payloadHash: input.payloadHash,
           depth: 1,
+          role: input.role, title: input.title,
           requestedTargetJson: JSON.stringify(input.requestedTarget),
           actualTargetJson: null,
           childThreadId,

@@ -32,7 +32,6 @@ it.effect("single-user opens without a credential; native resume rotates the tok
   expect(opens[0]).not.toHaveProperty("orchestrationMcp");
   expect(issue).not.toHaveBeenCalled();
   yield* solo.release;
-  sessions.setEnabled("parent", true);
   const acquire = (id: string) => manager.acquireForAttempt({ ...input, sessions, providerThreadId: "native", runId: id, attemptId: id });
   const first = yield* acquire("2");
   const mount = opens[1]!.orchestrationMcp!;
@@ -64,7 +63,6 @@ it("appends only this turn's target, refs and result pointer", () => {
 
 it.effect("failed open revokes the discovery token before returning", () => Effect.gen(function* () {
   const sessions = new McpSessionRegistry();
-  sessions.setEnabled("parent", true);
   const manager = makeProviderSessionManager({ onEvent: () => Effect.void });
   let token = "";
   const exit = yield* Effect.exit(manager.acquireForAttempt({

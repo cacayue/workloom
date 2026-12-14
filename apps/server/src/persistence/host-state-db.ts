@@ -8,7 +8,7 @@ import { hostResources } from "../shared/runtime-paths.ts";
 
 export class HostStateDb extends Context.Service<HostStateDb, SqliteDb>()("HostStateDb") {}
 const defaultFolder = fileURLToPath(new URL("drizzle/", hostResources));
-export const HOST_STATE_BASELINE_USER_VERSION = 8;
+export const HOST_STATE_BASELINE_USER_VERSION = 9;
 
 /**
  * Archive pre-baseline test databases before Drizzle opens and recreates the clean M1.4 baseline.
@@ -30,7 +30,7 @@ function archiveLegacyDatabase(path: string) {
   let archive: string | undefined;
   try {
     const version = db.prepare("PRAGMA user_version").get()?.user_version;
-    if (version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === HOST_STATE_BASELINE_USER_VERSION) return;
+    if (typeof version === "number" && version >= 2 && version <= HOST_STATE_BASELINE_USER_VERSION) return;
     if (version !== 0 && version !== 1) throw new Error(`Unsupported host database version: ${version}`);
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table'").get()) return;
     const expectedTable = version === 0 ? "outbox_dispatches" : "thread_inputs";

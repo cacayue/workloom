@@ -68,7 +68,7 @@ function prepareAttempt(
       catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
     }).pipe(Effect.tapError(failPreparation)) : input.policy;
     const sessions = state.options.sessions;
-    const enabled = sessions?.isEnabled(input.threadId) && !delegated && state.options.delegations?.isRoot(input.threadId);
+    const enabled = !delegated && state.options.delegations?.rootCollaborationEnabled(input.threadId);
     if (enabled && (!sessions?.endpointUrl || !reachable(capabilities))) {
       return yield* Effect.fail(new RunExecutorError({ code: "Runtime:DispatchFailed:mcp_unavailable", message: "mcp_unavailable" }))
         .pipe(Effect.tapError(failPreparation));

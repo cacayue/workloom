@@ -1,3 +1,5 @@
+import { RUNTIME_MODES } from "@workloom/contracts";
+
 const string = { type: "string" };
 const object = (properties: object, required: string[] = []) => ({ type: "object", properties, required });
 const target = object({
@@ -6,18 +8,23 @@ const target = object({
 }, ["instanceId", "model"]);
 
 export const orchestrationTools = [
-  { name: "agent_spawn", inputSchema: object({
+  { name: "agent_targets", description: "List delegation targets, options, permissions and availability.", inputSchema: object({}) },
+  { name: "agent_spawn", description: "Start a child task. Defaults to your model and read-only access.", inputSchema: object({
     target, prompt: string, refs: { type: "array", items: string }, requestKey: string,
-  }, ["target", "prompt"]) },
-  { name: "agent_ps", inputSchema: object({ includeTerminal: { type: "boolean" } }) },
-  { name: "agent_read_result", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
-  { name: "agent_follow_up", inputSchema: object({
+    role: string, title: string,
+    writeScope: { type: "string", enum: ["read-only", "workspace-write"] },
+    runtimeMode: { type: "string", enum: RUNTIME_MODES },
+    interactionMode: { type: "string", enum: ["default", "plan"] },
+  }, ["prompt"]) },
+  { name: "agent_ps", description: "List child tasks and status.", inputSchema: object({ includeTerminal: { type: "boolean" } }) },
+  { name: "agent_read_result", description: "Read a result by handle.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
+  { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string, deliveryMode: string,
   }, ["childThreadId", "commandId", "prompt"]) },
-  { name: "agent_read_thread", inputSchema: object({
+  { name: "agent_read_thread", description: "Read a page of parent or child runs.", inputSchema: object({
     threadId: string, offset: { type: "integer" }, limit: { type: "integer" },
   }, ["threadId"]) },
-  { name: "agent_kill", inputSchema: object({ handle: string, reason: string }, ["handle"]) },
+  { name: "agent_kill", description: "Cancel a child task.", inputSchema: object({ handle: string, reason: string }, ["handle"]) },
 ] as const;
 
 function check(schema: unknown) {
@@ -25,7 +32,7 @@ function check(schema: unknown) {
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   if (!types.length || types.some(t => !["object", "string", "boolean", "array", "integer"].includes(t)))
     throw new Error("Invalid MCP type");
-  if (Object.keys(schema).some(k => !["type", "properties", "items", "required"].includes(k)))
+  if (Object.keys(schema).some(k => !["type", "properties", "items", "required", "enum"].includes(k)))
     throw new Error("Unknown MCP keyword");
   if (types.includes("array")) check("items" in schema && schema.items);
   if (types.includes("object")) {
@@ -37,8 +44,9 @@ function check(schema: unknown) {
 }
 
 export function assertOrchestrationToolSchemas() {
+  if (Buffer.byteLength(JSON.stringify(orchestrationTools)) > 3072) throw new Error("Oversized MCP tool table");
   for (const tool of orchestrationTools) {
-    if (tool.inputSchema.type !== "object" || Buffer.byteLength(JSON.stringify(tool), "utf8") >= 500)
+    if (tool.inputSchema.type !== "object" || Buffer.byteLength(JSON.stringify(tool), "utf8") > 1024)
       throw new Error("Invalid MCP tool or size: " + tool.name);
     check(tool.inputSchema);
   }
