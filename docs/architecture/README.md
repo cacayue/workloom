@@ -20,9 +20,9 @@ Workloom 自身的技术栈不限制交付项目的技术栈。新建项目与�
 
 ### 从计划到交付（目标架构）
 
-用户在 Thread 里直接找 Agent。主 Agent 可以自己完成，也可在协作启用时安排其他成员。工作方法由 Skill 提供，知识与记忆按任务读取。重复使用的「执行目标 + Skill」保存为 [Agent Preset](09-orchestrator.md#执行预设与计划派发)，常用预设引用可存为 Crew。未配置团队时仍能任意指定可用目标。
+用户在 Thread 里直接找 Agent。主 Agent 可以自己完成，也可在协作启用时安排其他成员。工作方法由 Skill 提供，知识与记忆按任务读取。重复使用的「执行目标 + Skill」保存为 [Agent Preset](09-delegation.md#执行预设与计划派发)，常用预设引用可存为 Crew。未配置团队时仍能任意指定可用目标。
 
-[M1.8](../milestones/M1.8.md) 和 [M1.9](../milestones/M1.9.md) 的目标是让同一项工作在讨论、换模型和交付之间延续。先用[成员索引](09-orchestrator.md#成员索引与复用)找人，用[线程历史](02-runtime-and-providers.md#线程历史索引与回查)找原话。[工作底稿](09-orchestrator.md#共享工作底稿)按需整理决定和证据，获授权后再按 Plan 实施。见 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)。
+[M1.8](../milestones/M1.8.md) 和 [M1.9](../milestones/M1.9.md) 的目标是让同一项工作在讨论、换模型和交付之间延续。先用[成员索引](09-delegation.md#成员索引与复用)找人，用[线程历史](02-runtime-and-providers.md#线程历史索引与回查)找原话。[工作底稿](09-collaboration.md#共享工作底稿)按需整理决定和证据，获授权后再按 Plan 实施。见 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)。
 
 [工作台](03-workbench-and-tools.md#从原线程派发开发)提供工具和成果视图，切换团队不搬迁对话。原线程负责集成和答复；换执行者不自动[移交责任](09-orchestrator.md#交付责任接管)。
 
@@ -83,7 +83,7 @@ Host 在本地完成 FTS5 检索、代码 AST 提取与确定性关系筛选，�
 | 先跑通本机 | 03 | [工作台、插件与工具](03-workbench-and-tools.md) | 双布局如何共享对话，设计画布回嵌、文档、终端与浏览器如何接入 |
 | 完善个人版 | 07 | [知识与记忆](07-knowledge-memory.md) | 知识能力组合、资料生命周期与旧内容停止召回 |
 | 完善个人版 | 05 | [项目管理](05-project-management.md) | 项目如何选择工作项来源，计划与运行数据由谁维护 |
-| 完善个人版 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | [子代理对标矩阵](09-subagent-matrix.md)：派发、开发、通信、交付与成员会话 |
+| 完善个人版 | 09 | [多 Agent 协作编排底座](09-orchestrator.md) | [委派与执行](09-delegation.md) · [协作与成果](09-collaboration.md) · [子代理对标矩阵](09-subagent-matrix.md) |
 | 按需增强 | 06 | [代码图谱](06-code-intelligence.md) | CodeGraph 如何提供源码关系，如何处理过期与权限 |
 | 按需增强 | 10 | [UI 设计画布与设计交接管道](10-ui-design-canvas.md) | 纯设计画布 `design-studio` → `design-handoff` 交接包 → 开发侧按栈中间件如何解耦，画布如何单缝回嵌 `[对话 \| 画布]`（目标架构，尚未实现） |
 | 最后做协作 | 04 | [协作、评论与审计](04-collaboration.md) | 局域网、多 Agent、Yjs、决定和沟通如何留下可追溯记录 |
