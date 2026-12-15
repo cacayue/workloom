@@ -10,7 +10,7 @@
 - **零 Token 基线快照**（每项须标 `PASS / FAIL / BLOCKED / 无有效样本 / 未运行`）：
   - `pnpm run check` / `check:fast`：<状态 + 复用既有证据或跳过原因>
   - `pnpm metrics:crap` / `metrics:dry` / `check:knip`：<状态 + 实际扫描范围/函数数/覆盖率来源；空结果写无有效样本>
-  - `pnpm storyboards:check` / `pnpm pm:check --scan`：<状态 + 漂移与告警数>
+  - `pnpm storyboards:check` / `pnpm pm:check --scan`：<状态 + 剧本、引用或验收记录错误>
   - 规模比：产品代码 ~X 行 / 治理脚本 ~Y 行 / 文档与 Skill ~Z 行
 
 ## Findings（全局编号，上限 20 条；空分组省略）

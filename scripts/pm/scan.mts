@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { markdownHeadings } from '../lib/markdown.mts'
 import { localMarkdown, markdownFiles, runCli } from './files.mts'
-import { projectHistory } from './git.mts'
+import { scanBranches } from './git.mts'
 import { parseMilestoneMarkdown, parseWorkItemMarkdown } from './markdown.mts'
 import type { ArchAnchorRecord, PmRecord } from './types.mts'
 
@@ -26,16 +26,10 @@ function sorted(records: PmRecord[]) {
 
 export function scanProject(root = process.cwd(), options: { branches?: boolean } = {}): PmRecord[] {
   const read = (file: string) => readFileSync(resolve(root, file), 'utf8')
-  const history = projectHistory(root)
   const milestones = markdownFiles(root, 'docs/milestones').map(file => parseMilestoneMarkdown(read(file), file))
   const features = milestones.flatMap(m => m.features)
-  const items = markdownFiles(root, 'docs/work').map(file => {
-    const item = parseWorkItemMarkdown(read(file), file)
-    const date = history?.date(file)
-    if (date) item.lastCommitAt = date
-    return item
-  })
-  if (options.branches) history?.branches(items)
+  const items = markdownFiles(root, 'docs/work').map(file => parseWorkItemMarkdown(read(file), file))
+  if (options.branches) scanBranches(root, items)
   for (const item of items) {
     if (!item.arch.length) item.arch = features.find(f => f.milestone === item.milestone && f.slug === item.feature)?.arch ?? []
   }
@@ -49,10 +43,7 @@ export function scanProject(root = process.cwd(), options: { branches?: boolean 
     if (!path) continue
     const headings = markdownHeadings(readFileSync(path, 'utf8'))
     headings.set('', file)
-    const lastCommitAt = history?.date(file)
-    for (const [anchor, heading] of headings) anchors.push({
-      kind: 'arch_anchor', file, anchor, heading, ...(lastCommitAt && { lastCommitAt }),
-    })
+    for (const [anchor, heading] of headings) anchors.push({ kind: 'arch_anchor', file, anchor, heading })
   }
   return sorted([...anchors, ...milestones.map(m => m.milestone), ...features, ...items])
 }

@@ -8,4 +8,4 @@ implemented 表示分支均有实现依据；partial 只演示已落地的部分
 
 从仓库根运行 `pnpm storyboards:check` 检查结构、能力和路径；源码用仓库相对 path 和可选 symbol，文档可附 #标题（只核验文件）。运行 `pnpm storyboards:build` 将剧本与 player.html 模板合成为离线页面，不直接改生成文件。
 
-在「Roadmap 演进」按里程碑查看能力和红线，点 S 编号回到对应剧本。里程碑、Feature 与漂移检查直接读取本地架构和工作项；工作项总览按 open、verifying、done 分列。「架构依赖边界」统计静态 import 和 re-export（含类型引用）；点击节点或箭头查看证据。虚线表示规划，不计入实际依赖。
+在「Roadmap 演进」按里程碑查看能力和红线，点 S 编号回到对应剧本。里程碑和 Feature 直接读取本地记录，构建时校验架构引用和验收记录；工作项总览按 open、verifying、done 分列。「架构依赖边界」统计静态 import 和 re-export（含类型引用）；点击节点或箭头查看证据。虚线表示规划，不计入实际依赖。

@@ -20,11 +20,12 @@
 - [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md)：纠偏标记、内容哈希验证凭据与 `attempt` 消费账本归主库；Host 本地 MCP 负责知识读取、撤权与留痕，推导规范只生成 Diff 提案。
 - [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 与 [ADR 0023](0023-minimal-readonly-delegation.md)：Host 提供协作原语，不决定工作流程。按 [ADR 0024](0024-general-subagent-delegation.md) 交付通用子代理；结果回传不依赖成员信箱。
 
-- [ADR 0021](0021-arch-driven-local-pm.md)：Arch-PM 以本地 Markdown 为项目真源，以 JSONL 提供检查和视图；GitHub 是可选单向镜像。
+- [ADR 0021](0021-arch-driven-local-pm.md)：Arch-PM 以本地 Markdown 为项目真源，以 JSONL 提供检查和视图；GitHub 是可选单向镜像。检查范围由 [ADR 0030](0030-retire-pm-timestamp-drift.md) 修订。
 
 - [ADR 0022](0022-unix-ui-design-canvas-and-handoff-boundary.md)：UI 设计与工程开发按 Unix 单一职责解耦——纯设计画布 `design-studio`（只识别 HTML + CSS 沙盒与 PNG 对比两种原语）→ `design-handoff/<feature>/` 交接包 → 开发侧按栈插拔的 Token 转换与 Skill；取代 ADR 0005 的三源画布、生产 Inspector 与 AST 直写，保留 ADR 0015 / ADR 0012 作为开发与验收侧基线。
 
 ## 当前记录
+- [ADR 0030](0030-retire-pm-timestamp-drift.md)：修订 ADR 0021。PM 校验引用、状态和验收记录，不再用提交先后判定架构漂移。
 - [ADR 0024](0024-general-subagent-delegation.md)：M1.7 通用子代理与多模型开发；后续分期见 ADR 0025、0026。
 - [ADR 0025](0025-agent-presets-and-plan-dispatch.md)：可选 Agent 预设、Crew 与 Plan 派发；验收分期由 ADR 0026 修订。
 - [ADR 0026](0026-project-review-policy.md)：项目规则和 Skill 决定审查方式。M1.9 后核对编排器完成条件，进入 A2 人工终审。

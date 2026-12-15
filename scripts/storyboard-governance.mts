@@ -3,7 +3,7 @@ import { read, glob } from './lib/inputs.mts'
 import { posix, sep } from 'node:path'
 
 import { indexProject, featureProgress } from './pm/project.mts'
-import type { PmRecord, PmCheckIssue, WorkItemRecord } from './pm/types.mts'
+import type { PmRecord, WorkItemRecord } from './pm/types.mts'
 const roots = {
   desktop: 'apps/desktop/src',
   server: 'apps/server/src',
@@ -73,7 +73,7 @@ function scan() {
   return { nodes, edges, rule }
 }
 
-export function governance(records: PmRecord[], stories: {id:string; capabilityIds:string[]}[], drift: PmCheckIssue[]) {
+export function governance(records: PmRecord[], stories: {id:string; capabilityIds:string[]}[]) {
   const { milestones, features, items, children } = indexProject(records)
   const storyIds = (key: string) => stories.filter(s => s.capabilityIds.includes(key)).map(s => s.id)
   const workLink = ({ title, file, feature, status }: WorkItemRecord) => ({ title, file, feature, status })
@@ -86,5 +86,5 @@ export function governance(records: PmRecord[], stories: {id:string; capabilityI
     work: items.filter(i => i.milestone === m.code).map(workLink),
   }))
   const archive = milestones.find(m => m.code === 'Governance')
-  return { stages, drift, archive: archive && { file: archive.file, stories: storyIds(archive.code) }, ...scan() }
+  return { stages, archive: archive && { file: archive.file, stories: storyIds(archive.code) }, ...scan() }
 }
