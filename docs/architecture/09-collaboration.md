@@ -30,9 +30,13 @@
 
 - 首屏优先展示待用户决定的事项与可判断产物（差异、文件、结论入口）；展开成员后按该成员 `childThreadId` 独立订阅其 SSE 与历史，避免无关过程刷屏主对话。
 - **区分「可追问（`canFollowUp`）」与「此刻可插话（`canSteer`）」**：
-  - 托管子线程默认允许追问（`canFollowUp = true`），观察型或不可续写线程禁止输入；
-  - `canSteer` 是动态条件，须同时满足：子任务处于 `running`、视图快照就绪、子线程活跃 Run 匹配 `boundRunId`、目标实例声明 `supportsSteer` 且无未决待办（对齐 [delegation-workbench.tsx](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) 与 `attempt-control.ts`）。
-  - 显式 `steer` 在不可插话时由 Host 返回 `Runtime:SteerUnavailable`，必须交由用户决定是否改走排队（`queue`），**严禁静默转投给下一次 Run**；“插话已受理”不代表模型已采纳纠偏，送达未知按 [02 中断恢复](02-runtime-and-providers.md#发送原生回合与中断恢复) 暂停队列待核对。
+  - 托管子线程默认允许追问（`canFollowUp = true`），观察型或不可续写线程禁止输入；存在未决待办或快照未就绪时前端锁定输入（`locked`），Host 侧亦以 `Runtime:PendingRequestBlocksAction` 拒收新发送。
+  - `canSteer` 是动态条件，当前成员面板（[delegation-workbench.tsx:191–200](../../apps/desktop/src/components/workbench/delegation-workbench.tsx)）判定条件为：子任务 `running`、视图快照 `ready`、子线程活跃 Run 匹配 `boundRunId` 且目标实例声明 `supportsSteer`；Host 侧（[runtime-store.ts](../../apps/server/src/persistence/runtime/runtime-store.ts)、[attempt-control.ts](../../apps/server/src/runtime/attempt-control.ts)）在受理与投递时还会二次核验活跃运行、队列未暂停、无取消请求、策略一致及无未决请求。
+  - **插话三条路径区分与设计保留（实页端到端行为待测）**：
+    1. **已选插话、提交前前端重算变 `queue`（现行实现与设计差距）**：目标设计要求**不得静默变更用户已选插话意图**；但当前 [delegation-workbench.tsx:200,217](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) 在 `submit()` 时实时按 `canSteer && (mode === "steer") !== invert ? "steer" : "queue"` 重算 `deliveryMode`——若用户在选定插话后、点击发送前 `canSteer` 变为 `false`（如运行刚结束或快照切换），现行前端会在发往 Host 前改发 `queue`（详见下方差距表，保留原设计要求不迁就实现）。
+    2. **显式提交 `steer` 后被 Host 拒绝**：请求以 `deliveryMode: "steer"` 到达 Host 后，若已无有效插话目标、策略不匹配或驱动明确拒收/未发送，Host 返回 `Runtime:SteerUnavailable`（仅 `auto` 模式才退回排队），**绝不静默转投给下一次 Run**；前端（[managed-conversation.tsx](../../apps/desktop/src/components/workbench/managed-conversation.tsx)）保留草稿与同键 `commandId` 并提示可改为加入队列，由用户自行决定。
+    3. **显式提交 `steer` 后送达未知**：Host 已向驱动发起 `steerTurn` 但遭遇超时、断连或非明确拒收错误时，抛出 `Runtime:OutcomeUnknown`、保留 `targetRunId` 并**暂停该子线程队列**（详见 [02 中断恢复](02-runtime-and-providers.md#发送原生回合与中断恢复)），原 Run 结束不会自动重发，须由用户核对后取消该项或显式恢复队列；且“插话已受理”不代表模型已采纳纠偏。
+    - *验证边界*：Host 侧拒绝（`Runtime:SteerUnavailable`）与送达未知（`Runtime:OutcomeUnknown`）已有服务端单测覆盖，但成员面板上述三条路径的**实页端到端表现尚属实页待测**。
 
 ### 历史与多轮追问
 
@@ -60,6 +64,7 @@
 
 | 事项 | 目标设计 / 契约要求 | 当前实页现状（As-Is） | 归属与依据 |
 | --- | --- | --- | --- |
+| **已选插话提交前重算退回队列** | 用户显式选择插话后，条件失效时应拒绝或提示由人决定，**不得静默变更发送意图为 `queue`** | [delegation-workbench.tsx:191–221](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) 在 `submit()` 时实时按 `canSteer` 重算 `deliveryMode`，若 `canSteer` 在提交前变 `false` 会直接发 `queue`；显式 `steer` 拒收与送达未知的实页端到端链路均**实页待测** | [delegation-workbench.tsx](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) · [managed-conversation.tsx](../../apps/desktop/src/components/workbench/managed-conversation.tsx) |
 | **目标差异提示** | `requestedTarget ≠ actualTarget` 时在界面明确提示差异，未知不猜测 | 成员详情选择器展示 `actualTarget`（缺失标未知），未派发条展示 `requestedTarget`，尚未在任务行或成员头并列高亮两者差异 | [delegation-inline-card.tsx](../../apps/desktop/src/features/thread/delegation-inline-card.tsx) · [delegation-workbench.tsx](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) |
 | **父队列成员通知按钮** | 父队列中的 `delegation_result` 不提供普通消息的编辑或提拔插话入口 | [queue-tray.tsx](../../apps/desktop/src/features/thread/queue-tray.tsx) 仍可能渲染普通队列操作；点击后由 Host 返回 409 `Runtime:QueueConflict` 并映射通用提示 `queueChanged` | [runtime/DOCUMENTATION.md](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取) |
 | **宽屏浮卡收起与分栏调宽** | 降低协作噪音且不遮挡待办入口 | 宽屏关闭成员详情回成员浮卡，当前不能整体收起浮卡；成员详情分栏固定比例（`42%` / `max-w-[680px]`），不支持像右侧文件检查器那样拖拽调宽 | [ui-design/README.md#成员协作](../../ui-design/README.md#成员协作) |
