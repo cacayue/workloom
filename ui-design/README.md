@@ -23,9 +23,9 @@ pnpm storybook:build && pnpm storybook:preview
 
 | 用户动作 | 场景 | 评审要点 |
 |---|---|---|
-| 打开工作台 | DefaultWorkbench、LoadingAndEmptyStates | 加载中与空列表可辨 |
+| 打开工作台 | DefaultWorkbench、LoadingAndEmptyStates | 对比默认与空态；加载中见 LoadingMember |
 | 选择成员、查看会话 | ComposerAgentPicker、ActiveMember、ObserveOnly | 能识别当前成员和只读边界 |
-| 处理待办 | PendingDecisions | 谁在等谁？父 Agent 可答普通问题，不能替人审批 |
+| 处理待办 | PendingDecisions | 谁在等谁？父 Agent 可答普通问题；托管审批由用户决定本次允许或拒绝 |
 | 查看进度、重读结果 | ProcessingAndReread | 区分执行完成与结果消费 |
 | 恢复成员详情 | LoadingMember、RetryMember | 重读信息不重派任务 |
 | 排查异常、缩窄窗口 | FailureViolationAndNotDispatched、NarrowViewport | 区分失败与未派发，关键操作仍可达 |
