@@ -47,6 +47,8 @@ for name in current-architecture runtime-execution-recovery member-delegation wo
 done
 ```
 
+> **规范 XML 序列化要求**：若在无独立 `visual-answer-runtime` 依赖的工作树内改用仓内 `mermaid` + `playwright-core` + 本地 Chrome 导出，**必须使用 `new XMLSerializer().serializeToString(svgEl)` 输出 `.svg`**（禁止直接取 DOM `outerHTML` 或未 XML 归一化的 HTML 片段，否则 `<foreignObject>` 内的 `<br/>` 会退化为非法裸 `<br>`，导致独立 XML 解析与浏览器直接打开报 `parsererror`）。导出后须用 `python3` `xml.etree.ElementTree.parse` 逐一验证全部 `docs/architecture/diagrams/*.svg`，并用 Chrome 直接打开新 SVG 核验文字可见且无 `parsererror`。
+
 ### 2. 构建与导出目标架构堆叠图（`stack-draft.html` → `stack.html` + `stack.png` + `stack-dark.png`）
 
 ```bash
