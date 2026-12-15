@@ -2,7 +2,7 @@
 
 [M1.7](../milestones/M1.7.md) · [M1.8](../milestones/M1.8.md) · [M1.9](../milestones/M1.9.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [编排架构](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md)
 
-A–G 为 44 项对标基线，经 2026-12-14 架构瘦身校准后：**M1.7 锁定 35 项本机托管星型核心能力**，**8 项延后**至后续按需触发评估（`A2–A4`、`B4`、`C13`、`D4`、`D5`、`E4`），**1 项淘汰**（`D3` 45s 阻塞等待转异步）。[H 域](#h-执行预设与计划派发)是 M1.8 的 10 项 Workloom 扩展场景，与以下 I、J 两组草案一起单独校准，不纳入 A–G 统计。判定是 2026-12-14 的范围基线，进度以工作项为准。A1、A2 在表内是能力编号，不是人工验收里程碑。
+A–G 为 44 项对标基线，经 2026-12-14 架构瘦身校准后：**M1.7 锁定 35 项本机托管星型核心能力**，**8 项延后**至后续按需触发评估（`A2–A4`、`B4`、`C13`、`D4`、`D5`、`E4`），**1 项淘汰**（`D3` 45s 阻塞等待转异步）。[H 域](#h-执行预设与计划派发)是 M1.8 的 10 项 Workloom 扩展场景，与 I 域共同用于 M1.8 验收，J 域留给 M1.9 校准，不纳入 A–G 统计。判定是 2026-12-14 的范围基线，进度以工作项为准。A1、A2 在表内是能力编号，不是人工验收里程碑。
 
 [T3 Code](https://github.com/pingdotgg/t3code/tree/66cc44d75b95b76933443b6864054a5354d52c27) 66cc44d75b · Workloom 11a7d360 · F4-A 独立稿。按可观察行为归类，判定仅代表源码覆盖，不代表实机验收。
 
@@ -96,7 +96,7 @@ M1.7 聚焦单 Host、单层（`max_depth = 1`）、纯异步星型托管委派�
 
 ## H 执行预设与计划派发
 
-[M1.8 草案](../milestones/M1.8.md)的场景依据，非 T3 覆盖率或已实施声明。启动前结合 M1.7 的真实委派结果校准。交互见[原线程派发](03-workbench-and-tools.md#从原线程派发开发)，执行见[预设契约](09-orchestrator.md#执行预设与计划派发)。
+[M1.8](../milestones/M1.8.md#features) 的验收场景，实际进度见工作项。交互见[原线程派发](03-workbench-and-tools.md#从原线程派发开发)，执行见[预设契约](09-orchestrator.md#执行预设与计划派发)。
 
 | 编号 | 场景 | 需要观察的结果 |
 | --- | --- | --- |

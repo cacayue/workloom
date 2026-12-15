@@ -2,23 +2,40 @@
 
 ## Now
 
-## Next
-
 ### [M1.8 · 执行预设、成员复用与工作上下文](docs/milestones/M1.8.md)
 
 从常用预设开一个主线程讨论业务。用户可自己选模型做调研，也可限定主 Agent 的分工范围。第二天继续时，能找到谁查过什么、回到原来的子线程追问、从结论定位原话。单人或父子协作都可用共享工作底稿（Working Board）保留决定、依据和待答问题，不需要先建 Plan。
 
 用户授权实施后，再按项目约定建立 Issue、准备工作树、落地 Plan。主 Agent 先落实共享契约，再把可独立交付的前后端任务分开派发；一个目标不可用时只修正该项。主线程负责集成、验证和答复。
 
-待后续讨论（未排期）：父级频繁转述时再评估网状信箱和复核直返；多人反复需要同一线索时再讨论公共频道；单层分工跟不上调查变化时再评估自动蜂群。跨任务复用、历史漏查、任务停滞或成本失控有实证后，分别讨论跨项目底稿与长期 Bot、语义检索、监控告警、预算与自动路由。
+**工程配套**：#377 已在独立分支开展研发 Harness 清理，规则与工具已有逐项评审记录，Skill 启动对照和最终独立验证尚未收口。该项归 foundation，不计入下表的产品功能。
 
-本期启动时优先评审《研发 Harness Unix 化与 GPT-6.3 Astra 适配》（`2026-12-14-unix-astra`）。先对照 plan、debug 的 Skill 发现行为，再按证据逐项采用。每项采用后同步更新仓库指引和 Skill 入口，在新会话核实实际加载的版本；旧版仅用于对照或回退。
+**长期运行目标**：保持并发和关键交互体验，桌面与 Host 合计 PSS 的 P95 在同机同负载下不超过 T3 的 20% 且不超过 372 MiB。
+
+范围边界：沿用 M1.7 单层异步委派。普通任务不要求预设、Crew、底稿、Plan、知识库或 PM 插件。底稿不派工、不授权、不触发群发；预设不强制安排审查或工具。按项目规则做独立复核。不建设固定工作流或第二套任务状态。主、子线程执行者切换与正式接管归 M1.9。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 从结论回查原话 | [线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
+| 保存预设与复用 Crew | [执行预设与计划派发](docs/architecture/09-orchestrator.md#执行预设与计划派发) | 0/0 | 待拆解 |
+| 重验执行目标与 Skill 采用情况 | [委派目标与方法重验](docs/architecture/02-runtime-and-providers.md#委派目标与方法重验) | 0/0 | 待拆解 |
+| 找回原成员并续问 | [成员索引与复用](docs/architecture/09-orchestrator.md#成员索引与复用) | 0/0 | 待拆解 |
+| 共享决定、依据与待答问题 | [共享工作底稿](docs/architecture/09-orchestrator.md#共享工作底稿) | 0/0 | 待拆解 |
+| 从原线程授权派发并集成交付 | [从原线程派发开发](docs/architecture/03-workbench-and-tools.md#从原线程派发开发)、[从计划派发开发](docs/architecture/05-project-management.md#从计划派发开发) | 0/0 | 待拆解 |
+| 桌面与 Host 长期运行内存优化 | [一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
+
+## Next
+
+### [M1.9 · 执行者切换、上下文恢复与责任接管](docs/milestones/M1.9.md)
+
+一次讨论可能持续一两天，主线程和调研子线程都可能多次压缩上下文。用户在任一线程换模型、实例或驱动后，说“继续”即可回到原问题：知道用户最后改了什么、哪些结论已被推翻、哪些成员仍在工作。能沿用原生会话时继续使用；不能时说明新上下文的来源和缺口。没有底稿、驱动不发压缩通知时也有恢复路径。
+
+换执行者后，原线程仍负责原范围。只有用户明确把某项交付交给另一线程，才核对候选、写入、未决请求和验收证据并变更归属。同一范围只有一个责任线程，原执行的迟到回执仍可追溯。
 
 待当前里程碑验收后头脑风暴校准。
 
 ## Later
 
-- [M1.9 · 执行者切换、上下文恢复与责任接管](docs/milestones/M1.9.md)：[主执行者切换与任务续接](docs/architecture/09-orchestrator.md#主执行者切换与任务续接)、[任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)、[J 从切换到接管](docs/architecture/09-subagent-matrix.md#j-从切换到接管)、[后续能力按收益选择](docs/architecture/09-orchestrator.md#后续能力按收益选择)
 - [A2 · 编排器完成后的真实研发人工终审](docs/milestones/A2.md)：[编排器完成条件](docs/architecture/09-orchestrator.md#编排器完成条件)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)、[三区 UI 职责分工](docs/architecture/09-orchestrator.md#三区-ui-职责分工)
 - [Knowledge · 领域知识库、在线记忆与代码图谱](docs/milestones/Later-Knowledge.md)：[索引、双链与按需检索](docs/architecture/07-knowledge-memory.md#索引双链与按需检索)、[可控离线整理（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream)、[先由 Host 筛选，再交给 Agent](docs/architecture/06-code-intelligence.md#先由-host-筛选再交给-agent)
 - [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）](ui-design/DESIGN.md#51-项目与待办agent-first--左右-master-action-分栏)、[6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）](ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)
