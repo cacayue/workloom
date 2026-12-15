@@ -23,7 +23,6 @@
 | .agents/skills/ | 当前活动技能 |
 | [.agents/references/](../../.agents/references/README.md) | 活动技能与文档使用的离线技术手册 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |
-| .agents/policies/ | 有明确消费者的机器策略 |
 | .agents/mcp/ | 无密钥接入模板、工具清单和说明 |
 | .agents/servers/ | 自维护的研发工具服务源码 |
 | artifacts/issue-N/run/ | 执行日志、截图、测试结果；按敏感性和体积选择 Git 或受控外部存储 |

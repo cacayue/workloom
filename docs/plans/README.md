@@ -7,8 +7,8 @@
 - [Workloom 长期运行内存优化：同负载下不超过 T3 的 1/5，保持交互体验（M1.8 F7）](2026-12-15-desktop-memory/PLAN.md)
 - [M1.7 Wave 2 并行开发与子级提问、审批](2026-12-14-m1.7-wave2-parallel-and-decisions/PLAN.md)
 
-- [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（M1.8 启动时优先评审）](2026-12-14-unix-astra/PLAN.md)
-  - [治理清理执行顺序：基线 → Skill → 历史规则 → 工具与指标（待评审）](2026-12-14-unix-astra/cleanup/PLAN.md)
+- [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（M1.8 · #377）](2026-12-14-unix-astra/PLAN.md)
+  - [治理清理执行顺序：基线 → Skill → 历史规则 → 工具与指标（阶段 02 按修订预算执行）](2026-12-14-unix-astra/cleanup/PLAN.md)
 - [M1.7 工程脚本完整重构](2026-12-14-m1.7-unix-scripts/PLAN.md)
 
 - [M1.6.1 Linux 主力桌面应用与本地安装交付](2026-12-13-m1.6.1-desktop/PLAN.md)

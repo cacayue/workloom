@@ -1,5 +1,7 @@
 # 二｜让 Astra 按目标启动，保留项目硬边界
 
+> #377 执行修订：下文发现描述试改及四题配对为原设计。以[阶段 02](cleanup/02-skills.md)的 1 + 4 + 2 + 1 为准，不追加试次。
+
 [总纲](PLAN.md) · [官方依据](01-baseline.md) · [案例图解](phase2-explainer/answer.html)
 
 ## 启动时只给选路所需的信息

@@ -18,6 +18,8 @@ enforced_by: metrics:crap metrics:dry metrics:mutate review
 
 ## 三阶段用法
 
+纯移动或重命名先看差量和直接消费者，核对目录或文件名约定、配置 glob 的隐式发现及静态资源相对路径。仅路径、名称及对应引用变化，且导出、解析、初始化顺序与运行行为不变时，用差量和原入口验证代替三项指标，注明 `N/A`。动态加载、公开契约变化和混入的逻辑重构不享受此豁免。
+
 | 阶段 | 命令 | 过关标准 |
 | --- | --- | --- |
 | 1. 重构前（摸底定靶） | `pnpm metrics:crap <files>` 与 `pnpm metrics:dry <files>` | 列出 `CRAP >= 10`（或高 `CC`）热点函数，以及 `dryer --threshold 0.8` 报出的重复候选 |
@@ -41,12 +43,12 @@ pnpm metrics:mutate apps/server/src/runtime/run-executor.ts -- pnpm exec vitest 
 
 ## N/A 与 BLOCKED 判定边界
 
-- **标 `N/A`（不运行）**：纯文档、配置、`.d.ts` 类型声明、图片/样式调整、简单重命名；重构开始前或代码未稳定前不运行 `metrics:mutate`。
+- **标 `N/A`（不运行）**：纯文档、配置、`.d.ts` 类型声明、图片/样式调整、符合上述条件的纯移动或重命名；重构开始前或代码未稳定前不运行 `metrics:mutate`。
 - **标 `BLOCKED`（严禁口头宣称通过）**：本机未安装 `.local/ub-tools/.venv/bin/` 工具或目标语法不支持时，保留报错并如实标注原因。
 
 ## 交付证据模板
 
-重构类 Issue 验收清单固定包含：
+所有重构类 Issue 均保留以下验收项。纯移动或重命名只免跑指标，仍须写明 `N/A`、差量、显式和隐式消费者核对结果及原入口验证结果。
 
 ```markdown
 - [ ] 重构前后指标证据（crapper / dryer / mutator 或 N/A 说明）
