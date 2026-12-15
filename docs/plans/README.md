@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [Workloom 文档治理调整方案：统一术语、界面导航与后端状态说明（M1.8 F8，#381）](2026-12-15-agent-guidance/PLAN.md)
 - [Workloom 长期运行内存优化：同负载下不超过 T3 的 1/5，保持交互体验（M1.8 F7）](2026-12-15-desktop-memory/PLAN.md)
 - [M1.7 Wave 2 并行开发与子级提问、审批](2026-12-14-m1.7-wave2-parallel-and-decisions/PLAN.md)
 

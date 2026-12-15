@@ -17,6 +17,25 @@ pnpm storybook:build && pnpm storybook:preview
 
 以[可执行设计规范](DESIGN.md)（**Loom Atelier** 体系）维护视觉、交互与 Token 契约；已上线场景直接渲染生产 TSX。批准范围绑定 Issue、commit 和 Story ID。
 
+## 成员协作
+
+从 [DESIGN.md](DESIGN.md) §4.3 工作面、§5.3 对话工作台、§6.3 决策卡判断信息层次。对照[布局目标](../docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)，在 Storybook 打开 [Thread/DelegationSurface](../apps/desktop/src/stories/workbench/delegation-surface.stories.tsx)。下表是场景导出名。
+
+| 用户动作 | 场景 | 评审要点 |
+|---|---|---|
+| 打开工作台 | DefaultWorkbench、LoadingAndEmptyStates | 对比默认与空态；加载中见 LoadingMember |
+| 选择成员、查看会话 | ComposerAgentPicker、ActiveMember、ObserveOnly | 能识别当前成员和只读边界 |
+| 处理待办 | PendingDecisions | 谁在等谁？父 Agent 可答普通问题；托管审批由用户决定本次允许或拒绝 |
+| 查看进度、重读结果 | ProcessingAndReread | 区分执行完成与结果消费 |
+| 恢复成员详情 | LoadingMember、RetryMember | 重读信息不重派任务 |
+| 排查异常、缩窄窗口 | FailureViolationAndNotDispatched、NarrowViewport | 区分失败与未派发，关键操作仍可达 |
+
+复用 [DelegationWorkbench](../apps/desktop/src/components/workbench/delegation-workbench.tsx) 和[成员视图](../apps/desktop/src/features/thread/delegation-member.tsx)。订阅和恢复见[线程说明](../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。
+
+降低噪音时，先按[前端分流规则](../.agents/skills/workloom/workloom-frontend/SKILL.md)区分改动。只改间距或文案且布局、交互和状态矩阵不变，可直接开发。改变默认折叠或待办入口须核对批准范围，交互新稿重新评审。新面板或布局重构先走[同构 Story 人工签字](../.agents/skills/workloom/workloom-ui-design/SKILL.md)，再接真实路由和 Host。
+
+产品负责人确认行为，UI 作者同步受影响的文案、设计条款、索引和场景。交付者在工作项分别记录[批准版本与范围示例](../docs/work/m1.7-f4a-delegation-ui-story-and-signoff.md)和[真实接线证据示例](../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)。旧签字不覆盖新稿。
+
 ## 离屏取证与签字检查要点
 
 为单个场景留存离线截图与可访问性树（推荐覆盖宽屏 `1440x900` 与窄屏 `400x900`）：

@@ -80,6 +80,6 @@ node Reference/check-index.mts --catalog
 
 ## 开始开发
 
-除里程碑轻量直修外，开发先绑定 [GitHub Issue](https://github.com/cacayue/workloom/issues) 管理目标、授权、当前进度与验收。
+除符合条件的直修外，开发先绑定[本地工作项](docs/work/)，按[交付流程](docs/handbook/workflows/issue-driven-development.md)核对授权。进度和验收以本地记录为准，GitHub Issue 是单向镜像。
 
 阅读 [开发流程](docs/handbook/workflows/issue-driven-development.md)、[目录职责](docs/handbook/repository-layout.md) 和 [文档生命周期](docs/handbook/standards/document-lifecycle.md)。应用与共享包源码分别位于 `apps/` 与 `packages/`（职责与边界见 [应用目录](apps/AGENTS.md) 与 [共享包职责](packages/AGENTS.md)）。

@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/runtime
 last_verified_at: 2026-12-02
-recheck_when: runtime-host.ts、run-executor.ts、policy-resolver.ts 或 ADR 0013 变更
+recheck_when: runtime-host.ts、run-executor.ts、policy-resolver.ts、orchestration-handlers.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
 ---
 
 ## 职责与非职责
@@ -23,6 +23,12 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 `agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度，不重复创建任务。
 
 ## 共享工作区委派
+
+从 [MCP 调用](../mcp/orchestration-handlers.ts)进入[编排接口](orchestration-facade.ts)。[委派内核](delegation-kernel.ts)协调子级运行，[委派仓储](../persistence/runtime/delegation-store.ts)记录任务关系、结果消费与审计。子级阻塞只代表等待决策。答复后由原运行继续，不能据此判定任务结束；父级读取结果时另查消费记录。
+
+[待办投影](child-decisions.ts)筛选绑定尝试、隐藏敏感问题并标记 requiresUser，不负责裁决。父 Agent 答题时，[MCP 入口](../mcp/orchestration-handlers.ts)核验当前调用者，[编排接口](orchestration-facade.ts)核对所属任务、运行绑定与答题权限，[执行控制](attempt-control.ts)在锁内复核请求和会话，确保只裁决一次。[托管审批](attempt-events.ts)移除整会话及永久授权选项。
+
+两个成员可以同时持有原生请求 0；单凭请求号不能路由。错配 Attempt、重复裁决或已取消的旧请求不能产生新动作。拒绝审批只拒绝该动作，运行结果以驱动回报为准。见[同号竞答与重连记录](../../../../docs/work/m1.7-f3d-child-decisions.md)。
 
 [resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时核对父 Run 权限、适配器能力与交互模式。缺省继承，必要时收窄；显式指定的 `runtimeMode` 不支持或越权时返回 `scope_not_enforceable`。只读审查明确传 `read-only`，要求驱动能禁写。追问沿用原模式。线程的 `readOnly` 单独限制直接发送。
 
