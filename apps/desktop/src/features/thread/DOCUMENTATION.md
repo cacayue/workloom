@@ -20,7 +20,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 父子线程如何恢复
 
-[父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，仅在 `readable` 为真时按选中成员的 childThreadId 展示子线程快照并订阅实时流，避免本地重复推算或撤权后泄露缓存。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
+[父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
 
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 

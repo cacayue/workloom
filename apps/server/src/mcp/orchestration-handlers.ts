@@ -10,6 +10,7 @@ import {
   isMcpReachable,
   OrchestrationFacadeError,
   type OrchestrationFacade,
+  type OrchestrationFacadeDiagnostics,
   type OrchestrationFacadeErrorCode,
 } from "../runtime/orchestration-facade.ts";
 import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
@@ -71,14 +72,23 @@ type Dependencies =
 export const reachable = isMcpReachable;
 
 const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
+  "driver_not_registered",
+  "mcp_unavailable",
+  "model_unavailable",
+  "scope_not_enforceable",
+  "artifact_unreadable",
   "skill_missing",
   "skill_unreadable",
   "preset_missing",
   "preset_forbidden",
 ]);
 
-function reject(code: OrchestrationFacadeErrorCode, hint?: string): never {
-  throw new ToolError(code, hint);
+function reject(
+  code: OrchestrationFacadeErrorCode,
+  hint?: string,
+  diagnostics?: OrchestrationFacadeDiagnostics,
+): never {
+  throw new ToolError(code, hint, undefined, diagnostics);
 }
 
 export class ToolError extends Error {
@@ -86,12 +96,14 @@ export class ToolError extends Error {
 
   readonly hint: string | undefined;
   readonly field: string | undefined;
+  readonly diagnostics: OrchestrationFacadeDiagnostics | undefined;
 
-  constructor(code: string, hint?: string, field?: string) {
+  constructor(code: string, hint?: string, field?: string, diagnostics?: OrchestrationFacadeDiagnostics) {
     super(code);
     this.code = code;
     this.hint = hint;
     this.field = field;
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -228,7 +240,13 @@ export function createOrchestrationHandler(deps: Dependencies) {
       }
       if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
       if (error instanceof OrchestrationFacadeError) {
-        reject(error.code, detailedFacadeErrorCodes.has(error.code) ? error.message : undefined);
+        const hasMessage = error.message !== "" && error.message !== error.code;
+        const includeDetails = error.diagnostics !== undefined || (detailedFacadeErrorCodes.has(error.code) && hasMessage);
+        reject(
+          error.code,
+          includeDetails && hasMessage ? error.message : undefined,
+          error.diagnostics,
+        );
       }
       throw error;
     }

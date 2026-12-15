@@ -229,9 +229,9 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
       sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
+        facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
+        facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
       listDelegationTargets: threads.listDelegationTargets.handler(({ input }) => runtimeResponse(async () =>
         (await host.orchestration.facade.listTargets(true, input.query?.parentMode)).map(target => ({
           instanceId: target.instanceId, driver: target.driver, displayName: target.displayName,

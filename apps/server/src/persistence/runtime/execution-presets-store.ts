@@ -60,6 +60,10 @@ function scopeWhere(column: typeof agentPresets.projectId | typeof crews.project
   return scopeProjectId ? or(isNull(column), eq(column, scopeProjectId)) : isNull(column);
 }
 
+function isVisibleInScope(recordProjectId: string | null | undefined, scopeProjectId?: string | null): boolean {
+  return recordProjectId == null || (scopeProjectId != null && recordProjectId === scopeProjectId);
+}
+
 export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore {
   return {
     listVisiblePresets: (scopeProjectId) =>
@@ -86,11 +90,6 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
     },
 
     savePreset: (body: SaveAgentPresetBody, at) => withWriteTx(db, tx => {
-      const id = body.id ?? randomUUID();
-      const existing = tx.select({ createdAt: agentPresets.createdAt })
-        .from(agentPresets)
-        .where(eq(agentPresets.id, id))
-        .get();
       const values = {
         name: body.name,
         description: body.description,
@@ -111,10 +110,12 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
         projectId: body.projectId ?? null,
         updatedAt: at,
       };
-      const row = existing
-        ? tx.update(agentPresets).set(values).where(eq(agentPresets.id, id)).returning().get()!
-        : tx.insert(agentPresets).values({ id, ...values, createdAt: at }).returning().get()!;
-      return toAgentPreset(row);
+      if (body.id === undefined) {
+        const row = tx.insert(agentPresets).values({ id: randomUUID(), ...values, createdAt: at }).returning().get()!;
+        return toAgentPreset(row);
+      }
+      const row = tx.update(agentPresets).set(values).where(eq(agentPresets.id, body.id)).returning().get();
+      return row ? toAgentPreset(row) : null;
     }),
 
     deletePreset: (presetId) => withWriteTx(db, tx =>
@@ -134,22 +135,44 @@ export function createExecutionPresetsStore(db: SqliteDb): ExecutionPresetsStore
     },
 
     saveCrew: (body: SaveCrewBody, at) => withWriteTx(db, tx => {
-      const id = body.id ?? randomUUID();
-      const existing = tx.select({ createdAt: crews.createdAt })
-        .from(crews)
-        .where(eq(crews.id, id))
-        .get();
+      const existing = body.id !== undefined
+        ? tx.select().from(crews).where(eq(crews.id, body.id)).get()
+        : undefined;
+      if (body.id !== undefined && !existing) {
+        return { status: "crew_not_found" } as const;
+      }
+
+      const uniquePresetIds = dedupePresetIds(body.presetIds);
+      const existingPresetIds = new Set(existing?.presetIdsJson ?? []);
+      const presetsById = new Map<string, typeof agentPresets.$inferSelect>();
+      if (uniquePresetIds.length) {
+        for (const row of tx.select().from(agentPresets).where(inArray(agentPresets.id, uniquePresetIds)).all()) {
+          presetsById.set(row.id, row);
+        }
+      }
+      for (const presetId of uniquePresetIds) {
+        const preset = presetsById.get(presetId);
+        if (preset && !isVisibleInScope(preset.projectId, body.projectId)) {
+          return { status: "forbidden_preset_scope" } as const;
+        }
+        if (!preset && !existingPresetIds.has(presetId)) {
+          return { status: "preset_not_found", presetId } as const;
+        }
+      }
+
       const values = {
         name: body.name,
         description: body.description,
-        presetIdsJson: dedupePresetIds(body.presetIds),
+        presetIdsJson: uniquePresetIds,
         projectId: body.projectId ?? null,
         updatedAt: at,
       };
-      const row = existing
-        ? tx.update(crews).set(values).where(eq(crews.id, id)).returning().get()!
-        : tx.insert(crews).values({ id, ...values, createdAt: at }).returning().get()!;
-      return toCrew(row);
+      if (body.id === undefined) {
+        const row = tx.insert(crews).values({ id: randomUUID(), ...values, createdAt: at }).returning().get()!;
+        return { status: "saved", crew: toCrew(row) } as const;
+      }
+      const row = tx.update(crews).set(values).where(eq(crews.id, body.id)).returning().get();
+      return row ? ({ status: "saved", crew: toCrew(row) } as const) : ({ status: "crew_not_found" } as const);
     }),
 
     deleteCrew: (crewId) => withWriteTx(db, tx =>

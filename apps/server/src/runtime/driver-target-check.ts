@@ -722,6 +722,12 @@ async function checkSkillPathReadability(
   return checkFileEntryReadability(skillPath, requireExist);
 }
 
+function safeFsReason(error: unknown, fallback: string, includeRawMessage: boolean): string {
+  if (includeRawMessage && error instanceof Error && error.message) return error.message;
+  const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  return code ? `${fallback} (${code})` : fallback;
+}
+
 async function checkFileEntryReadability(
   filePath: string,
   requireExist: boolean,
@@ -736,7 +742,11 @@ async function checkFileEntryReadability(
         ? { ok: false, kind: "missing", reason: "Skill file does not exist in target directory" }
         : { ok: true };
     }
-    return { ok: false, kind: "unreadable", reason: error instanceof Error ? error.message : "Cannot inspect skill file" };
+    return {
+      ok: false,
+      kind: "unreadable",
+      reason: safeFsReason(error, "Cannot inspect skill file", confinedRoot !== undefined),
+    };
   }
   try {
     const resolved = await realpath(filePath);
@@ -749,7 +759,11 @@ async function checkFileEntryReadability(
     await access(resolved, constants.R_OK);
     return { ok: true };
   } catch (error) {
-    return { ok: false, kind: "unreadable", reason: error instanceof Error ? error.message : "Skill file is unreadable" };
+    return {
+      ok: false,
+      kind: "unreadable",
+      reason: safeFsReason(error, "Skill file is unreadable", confinedRoot !== undefined),
+    };
   }
 }
 
@@ -795,7 +809,8 @@ export async function verifyDriverSkills(input: {
       discovered = snapshot.skills;
     }
   } catch (error) {
-    scanError = error instanceof Error ? error.message : String(error);
+    const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    scanError = code ? `Skill scan failed (${code})` : (error instanceof Error ? error.message : String(error));
   }
 
   const verifications: SkillVerification[] = [];
@@ -917,6 +932,7 @@ export async function verifyDriverSkills(input: {
     if (match.path) {
       const pathCheck = await checkSkillPathReadability(canonicalCwd, match.path, false);
       if (!pathCheck.ok) {
+        const displayPath = !isAbsolute(match.path) || isInsideRoot(canonicalCwd, match.path) ? match.path : undefined;
         verifications.push({
           name: req.name,
           source: req.source,
@@ -930,8 +946,12 @@ export async function verifyDriverSkills(input: {
           code: pathCheck.kind === "unreadable" ? "skill_unreadable" : "skill_missing",
           item: req.name,
           cwd: canonicalCwd,
-          message: `Skill '${req.name}' at '${match.path}' is ${pathCheck.kind}: ${pathCheck.reason}`,
-          repairAction: `Ensure skill file '${match.path}' is readable in '${canonicalCwd}'`,
+          message: displayPath
+            ? `Skill '${req.name}' at '${displayPath}' is ${pathCheck.kind}: ${pathCheck.reason}`
+            : `Skill '${req.name}' is ${pathCheck.kind}: ${pathCheck.reason}`,
+          repairAction: displayPath
+            ? `Ensure skill file '${displayPath}' is readable in '${canonicalCwd}'`
+            : `Ensure skill '${req.name}' is readable or update its selection`,
           ...(req.source === "preset" && repairPath && { repairPath }),
         });
         continue;

@@ -27,6 +27,11 @@ export function putView(view: View) {
   }
 }
 
+export function clearView(id: string | undefined) {
+  if (!id) return;
+  threadViews.removeQueries({ queryKey: key(id), exact: true });
+}
+
 export function seedThreadView(thread: ThreadSummary) {
   if (!getView(thread.id)) {
     putView({ seeded: true, snapshot: { thread, throughSeq: 0, history: null, pendingRequests: [], attempts: [], runs: [], bindings: [] } });

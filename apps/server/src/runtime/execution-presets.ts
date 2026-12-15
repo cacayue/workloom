@@ -197,7 +197,9 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
     savePreset(body: SaveAgentPresetBody): Mutable<AgentPreset> {
       const parsed = saveAgentPresetBodySchema.parse(body);
       assertScopeProjectWritable(parsed.projectId);
-      return store.savePreset(parsed, now());
+      const saved = store.savePreset(parsed, now());
+      if (!saved) throw new ExecutionPresetError("not_found", "Preset:NotFound", "预设不存在。");
+      return saved;
     },
 
     deletePreset(presetId: string): { presetId: string } {
@@ -227,19 +229,17 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
     saveCrew(body: SaveCrewBody): Mutable<Crew> {
       const parsed = saveCrewBodySchema.parse(body);
       assertScopeProjectWritable(parsed.projectId);
-      const existing = parsed.id ? store.getCrewById(parsed.id) : null;
-      const existingPresetIds = new Set(existing?.presetIds ?? []);
-      const presetsById = store.getPresetsByIds(parsed.presetIds);
-      for (const presetId of parsed.presetIds) {
-        const preset = presetsById.get(presetId);
-        if (preset && !isVisibleInScope(preset.projectId, parsed.projectId)) {
+      const result = store.saveCrew(parsed, now());
+      switch (result.status) {
+        case "saved":
+          return result.crew;
+        case "crew_not_found":
+          throw new ExecutionPresetError("not_found", "Crew:NotFound", "Crew 不存在。");
+        case "forbidden_preset_scope":
           throw new ExecutionPresetError("forbidden", "Crew:ForbiddenPresetScope", "Crew 不能引用其他项目的预设。");
-        }
-        if (!preset && !existingPresetIds.has(presetId)) {
-          throw new ExecutionPresetError("not_found", "Preset:NotFound", `引用的预设不存在：${presetId}`);
-        }
+        case "preset_not_found":
+          throw new ExecutionPresetError("not_found", "Preset:NotFound", `引用的预设不存在：${result.presetId}`);
       }
-      return store.saveCrew(parsed, now());
     },
 
     deleteCrew(crewId: string): { crewId: string } {

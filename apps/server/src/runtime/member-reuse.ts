@@ -129,50 +129,67 @@ async function verifyTargetAvailability(
   return { canFollowUp: true };
 }
 
+export function unauthorizedReuseEligibility(): MemberReuseEligibility {
+  return {
+    canFollowUp: false,
+    reasonCode: "caller_not_authorized",
+    reasonMessage: "Caller is not authorized to access this member thread",
+  };
+}
+
+export async function isChildThreadAuthorized(
+  authorize: ((threadId: string) => Promise<void>) | undefined,
+  childThreadId: string,
+): Promise<boolean> {
+  if (!authorize) return true;
+  try {
+    await authorize(childThreadId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function evaluateMemberReuse(
   member: DelegationMemberSummary,
   fact: MemberReuseFactInput | undefined,
   deps: MemberReuseDeps,
 ): Promise<{ readonly reuse: MemberReuseEligibility; readonly authorized: boolean }> {
-  let authorized = true;
-  if (deps.authorize) {
-    try {
-      await deps.authorize(member.childThreadId);
-    } catch {
-      authorized = false;
-      return {
-        authorized: false,
-        reuse: {
-          canFollowUp: false,
-          reasonCode: "caller_not_authorized",
-          reasonMessage: "Caller is not authorized to access this member thread",
-        },
-      };
-    }
-  }
-  if (!member.reuse.canFollowUp) {
-    return { reuse: member.reuse, authorized };
-  }
-  const dir = fact?.checkoutRoot ?? (fact?.projectId !== null ? fact?.cwd : null);
-  if (dir && !(await isDirectoryAccessible(dir))) {
+  if (!(await isChildThreadAuthorized(deps.authorize, member.childThreadId))) {
     return {
-      authorized,
-      reuse: {
-        canFollowUp: false,
-        reasonCode: "checkout_unavailable",
-        reasonMessage: `Checkout directory is unavailable: ${dir}`,
-      },
+      authorized: false,
+      reuse: unauthorizedReuseEligibility(),
     };
   }
-  const selection = fact?.selection ?? member.actualTarget ?? member.requestedTarget;
-  const targetEligibility = await verifyTargetAvailability(
-    selection,
-    fact?.runtimeMode ?? member.runtimeMode,
-    fact?.interactionMode ?? "default",
-    fact?.parentRuntimeMode,
-    deps.providers,
-  );
-  return { reuse: targetEligibility, authorized };
+  if (!member.reuse.canFollowUp) {
+    return { reuse: member.reuse, authorized: true };
+  }
+  const dir = fact?.checkoutRoot ?? (fact?.projectId !== null ? fact?.cwd : null);
+  let reuse: MemberReuseEligibility;
+  if (dir && !(await isDirectoryAccessible(dir))) {
+    reuse = {
+      canFollowUp: false,
+      reasonCode: "checkout_unavailable",
+      reasonMessage: `Checkout directory is unavailable: ${dir}`,
+    };
+  } else {
+    const selection = fact?.selection ?? member.actualTarget ?? member.requestedTarget;
+    reuse = await verifyTargetAvailability(
+      selection,
+      fact?.runtimeMode ?? member.runtimeMode,
+      fact?.interactionMode ?? "default",
+      fact?.parentRuntimeMode,
+      deps.providers,
+    );
+  }
+  // Re-verify child authorization after async directory/driver checks before exposing reuse or corrections.
+  if (!(await isChildThreadAuthorized(deps.authorize, member.childThreadId))) {
+    return {
+      authorized: false,
+      reuse: unauthorizedReuseEligibility(),
+    };
+  }
+  return { reuse, authorized: true };
 }
 
 export function withoutRestrictedCorrections(

@@ -17,9 +17,12 @@ import {
   type MemberDirectoryQuery,
   type MemberDirectoryResponse,
   type MemberReuseEligibility,
+  type ModelSelection,
   type OrchestrationErrorCode,
+  type PresetRepairPath,
   type ProviderCapabilities,
   type TargetResolutionInput,
+  type TargetResolutionIssue,
   type TargetResolutionIssueCode,
   type TargetResolutionOverride,
 } from "@workloom/contracts";
@@ -34,6 +37,8 @@ import {
   buildFallbackMemberDetail,
   buildFallbackMemberDirectory,
   evaluateMemberReuse,
+  isChildThreadAuthorized,
+  unauthorizedReuseEligibility,
   withoutRestrictedCorrections,
   type MemberDetailSourceResult,
   type MemberDirectorySourceResult,
@@ -51,13 +56,42 @@ export type OrchestrationFacadeErrorCode =
   | "preset_missing"
   | "preset_forbidden";
 
+interface OrchestrationDiagnosticIssue {
+  readonly code: OrchestrationFacadeErrorCode;
+  readonly sourceCode: TargetResolutionIssueCode;
+  readonly item: string;
+  readonly cwd: string;
+  readonly message: string;
+  readonly repairAction: string;
+  readonly repairPath?: PresetRepairPath;
+}
+
+export interface OrchestrationFacadeDiagnostics {
+  readonly cwd: string;
+  readonly issues: readonly OrchestrationDiagnosticIssue[];
+  readonly resolvedSelection?: ModelSelection;
+  readonly resolvedPolicy?: {
+    readonly cwd: string;
+    readonly runtimeMode: FirstExecutionContext["policy"]["runtimeMode"];
+    readonly interactionMode: FirstExecutionContext["policy"]["interactionMode"];
+    readonly maxRuntimeMode?: FirstExecutionContext["policy"]["maxRuntimeMode"];
+  };
+  readonly canAgentReselect: boolean;
+}
+
 export class OrchestrationFacadeError extends Error {
   readonly code: OrchestrationFacadeErrorCode;
+  readonly diagnostics: OrchestrationFacadeDiagnostics | undefined;
 
-  constructor(code: OrchestrationFacadeErrorCode, message?: string) {
+  constructor(
+    code: OrchestrationFacadeErrorCode,
+    message?: string,
+    diagnostics?: OrchestrationFacadeDiagnostics,
+  ) {
     super(message ?? code);
     this.name = "OrchestrationFacadeError";
     this.code = code;
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -87,6 +121,50 @@ function mapResolutionIssueCode(code: TargetResolutionIssueCode): OrchestrationF
     case "preset_forbidden":
       return code;
   }
+}
+
+function buildTargetDiagnostics(
+  resolution: {
+    readonly cwd?: string | undefined;
+    readonly issues: readonly TargetResolutionIssue[];
+    readonly resolvedSelection?: ModelSelection | undefined;
+    readonly resolvedPolicy?: OrchestrationFacadeDiagnostics["resolvedPolicy"] | undefined;
+    readonly canAgentReselect: boolean;
+  },
+  fallbackCwd: string,
+): OrchestrationFacadeDiagnostics {
+  const effectiveCwd = resolution.cwd || fallbackCwd;
+  const issues: OrchestrationDiagnosticIssue[] = resolution.issues.length > 0
+    ? resolution.issues.map(issue => ({
+      code: mapResolutionIssueCode(issue.code),
+      sourceCode: issue.code,
+      item: issue.item,
+      cwd: issue.cwd || effectiveCwd,
+      message: issue.message,
+      repairAction: issue.repairAction,
+      ...(issue.repairPath && { repairPath: issue.repairPath }),
+    }))
+    : [{
+      code: "scope_not_enforceable",
+      sourceCode: "scope_not_enforceable",
+      item: effectiveCwd || "(target)",
+      cwd: effectiveCwd,
+      message: `Target resolution failed in '${effectiveCwd}'`,
+      repairAction: "Verify provider, model, runtime mode, skills, and workspace references",
+    }];
+  return {
+    cwd: effectiveCwd,
+    issues,
+    ...(resolution.resolvedSelection && { resolvedSelection: resolution.resolvedSelection }),
+    ...(resolution.resolvedPolicy && { resolvedPolicy: resolution.resolvedPolicy }),
+    canAgentReselect: resolution.canAgentReselect,
+  };
+}
+
+function formatTargetDiagnosticMessage(diagnostics: OrchestrationFacadeDiagnostics): string {
+  return diagnostics.issues
+    .map(issue => `${issue.message} [item=${issue.item}, cwd=${issue.cwd}; repair: ${issue.repairAction}]`)
+    .join("; ");
 }
 
 export interface SpawnDelegationCaller {
@@ -178,13 +256,25 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     return null;
   }
 
+  async function authorizeThread(id: string, httpCaller: boolean) {
+    if (!authorize) return;
+    try {
+      await authorize(id);
+    } catch (error) {
+      if (error instanceof RuntimeError || error instanceof OrchestrationFacadeError) throw error;
+      if (httpCaller) throw new RuntimeError("Thread:ReadOnly");
+      reject("caller_not_authorized");
+    }
+  }
+
   async function authorizeTarget(parent: string | ParentCaller, target: string, allowSelf: boolean) {
     const id = typeof parent === "string" ? parent : parent.parentThreadId;
-    await authorize?.(id);
+    const httpCaller = typeof parent === "string";
+    await authorizeThread(id, httpCaller);
     if (!allowSelf || id !== target) {
       const ownsTarget = () => kernel.listByParent(id).some(row => row.childThreadId === target);
       if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
-      await authorize?.(target);
+      await authorizeThread(target, httpCaller);
       if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
     }
     if (typeof parent !== "string") parent.recheck();
@@ -290,9 +380,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       query: Omit<MemberDirectoryQuery, "parentThreadId"> = {},
     ): Promise<MemberDirectoryResponse> {
       const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+      const httpCaller = typeof parent === "string";
       const parsed = memberDirectoryQuerySchema.safeParse({ parentThreadId, ...query });
       if (!parsed.success) reject("invalid_arguments");
-      await authorize?.(parentThreadId);
+      await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
 
       const source = loadMemberSource(parentThreadId, parsed.data);
@@ -307,23 +398,37 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
               source.factsByChild.get(member.childThreadId),
               { authorize, providers },
             );
-            return authorized ? { ...member, reuse } : withoutRestrictedCorrections(member, reuse);
+            return { member, reuse, authorized };
           }),
       );
-      await authorize?.(parentThreadId);
+      await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
       const stillOwned = owned();
+      const rechecked = await Promise.all(
+        evaluated
+          .filter(entry => stillOwned.has(entry.member.childThreadId))
+          .map(async entry => {
+            const childAuthorized = entry.authorized && (await isChildThreadAuthorized(authorize, entry.member.childThreadId));
+            return childAuthorized
+              ? { ...entry.member, reuse: entry.reuse }
+              : withoutRestrictedCorrections(entry.member, unauthorizedReuseEligibility());
+          }),
+      );
+      await authorizeThread(parentThreadId, httpCaller);
+      if (typeof parent !== "string") parent.recheck();
+      const finalOwned = owned();
       return memberDirectoryResponseSchema.parse({
         parentThreadId,
-        members: evaluated.filter(member => stillOwned.has(member.childThreadId)),
+        members: rechecked.filter(member => finalOwned.has(member.childThreadId)),
       });
     },
 
     async readMemberDetail(parent: string | ParentCaller, childThreadId: string): Promise<MemberDetailResponse> {
       const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+      const httpCaller = typeof parent === "string";
       const parsed = memberDirectoryQuerySchema.safeParse({ parentThreadId, childThreadId });
       if (!parsed.success) reject("invalid_arguments");
-      await authorize?.(parentThreadId);
+      await authorizeThread(parentThreadId, httpCaller);
       const owns = () => kernel.listByParent(parentThreadId).some(row => row.childThreadId === childThreadId);
       if (!owns()) throw new RuntimeError("Thread:NotFound");
       if (typeof parent !== "string") parent.recheck();
@@ -334,13 +439,14 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       if (!source) throw new RuntimeError("Thread:NotFound");
 
       const { reuse, authorized } = await evaluateMemberReuse(source.detail.member, source.fact, { authorize, providers });
-      await authorize?.(parentThreadId);
+      await authorizeThread(parentThreadId, httpCaller);
       if (!owns()) throw new RuntimeError("Thread:NotFound");
       if (typeof parent !== "string") parent.recheck();
+      const childAuthorized = authorized && (await isChildThreadAuthorized(authorize, childThreadId));
 
-      if (!authorized) {
+      if (!childAuthorized) {
         return memberDetailResponseSchema.parse({
-          member: withoutRestrictedCorrections(source.detail.member, reuse),
+          member: withoutRestrictedCorrections(source.detail.member, unauthorizedReuseEligibility()),
           runs: [],
           readable: false,
           gapReason: "caller_not_authorized",
@@ -360,7 +466,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       const member = source.directory.members[0];
       if (!member) throw new RuntimeError("Thread:NotFound");
       const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(childThreadId), { authorize, providers });
-      if (typeof parent !== "string") parent.recheck();
+      await authorizeTarget(parent, childThreadId, false);
       return reuse;
     },
 
@@ -372,7 +478,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       const member = source.directory.members[0];
       if (!member) throw new RuntimeError("Thread:NotFound");
       const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), { authorize, providers });
-      if (typeof parent !== "string") parent.recheck();
+      await authorizeTarget(parent, body.childThreadId, false);
       if (!reuse.canFollowUp) throwBlockedFollowUp(parent, reuse);
       try {
         return await send(body, typeof parent === "string" ? undefined : parent);
@@ -393,9 +499,13 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
       const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
       const { target = context.selection, prompt, refs = [], requestKey, role, title } = input;
-      const failSpawn = (code: OrchestrationFacadeErrorCode, message?: string): OrchestrationFacadeError => {
+      const failSpawn = (
+        code: OrchestrationFacadeErrorCode,
+        message?: string,
+        diagnostics?: OrchestrationFacadeDiagnostics,
+      ): OrchestrationFacadeError => {
         store?.recordRejection(parentThreadId, parentRunId, target, code, message, now());
-        return new OrchestrationFacadeError(code, message);
+        return new OrchestrationFacadeError(code, message, diagnostics);
       };
 
       const { runtimeMode, interactionMode } = input;
@@ -454,17 +564,48 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           { parentInstanceId: instanceId, requireMcp: true, projectId: context.projectId },
         );
         if (candidate.status !== "ready" || !candidate.resolvedSelection || !candidate.resolvedPolicy) {
-          const firstIssue = candidate.issues[0];
+          const diagnostics = buildTargetDiagnostics(candidate, context.policy.cwd);
           throw failSpawn(
-            firstIssue ? mapResolutionIssueCode(firstIssue.code) : "scope_not_enforceable",
-            firstIssue?.message,
+            diagnostics.issues[0]?.code ?? "scope_not_enforceable",
+            formatTargetDiagnosticMessage(diagnostics),
+            diagnostics,
           );
         }
 
         const prepare = async () => {
           if (!isolated) return;
-          if (!isolate || !context.projectId) throw failSpawn("scope_not_enforceable");
-          return isolate(context.projectId, context.policy.cwd).catch(() => { throw failSpawn("scope_not_enforceable"); });
+          if (!isolate || !context.projectId) {
+            const diagnostics = buildTargetDiagnostics({
+              cwd: context.policy.cwd,
+              resolvedSelection: candidate.resolvedSelection,
+              resolvedPolicy: candidate.resolvedPolicy,
+              canAgentReselect: false,
+              issues: [{
+                code: "scope_not_enforceable",
+                item: "worktree",
+                cwd: context.policy.cwd,
+                message: `Isolated worktree cannot be created for '${context.policy.cwd}'`,
+                repairAction: "Bind the thread to an active git project before spawning with isolation='worktree'",
+              }],
+            }, context.policy.cwd);
+            throw failSpawn("scope_not_enforceable", formatTargetDiagnosticMessage(diagnostics), diagnostics);
+          }
+          return isolate(context.projectId, context.policy.cwd).catch(() => {
+            const diagnostics = buildTargetDiagnostics({
+              cwd: context.policy.cwd,
+              resolvedSelection: candidate.resolvedSelection,
+              resolvedPolicy: candidate.resolvedPolicy,
+              canAgentReselect: false,
+              issues: [{
+                code: "scope_not_enforceable",
+                item: "worktree",
+                cwd: context.policy.cwd,
+                message: `Failed to prepare isolated worktree from '${context.policy.cwd}'`,
+                repairAction: `Ensure '${context.policy.cwd}' is a valid git workspace with available slots`,
+              }],
+            }, context.policy.cwd);
+            throw failSpawn("scope_not_enforceable", formatTargetDiagnosticMessage(diagnostics), diagnostics);
+          });
         };
         const created = await prepare();
         let pendingCleanup = created;
@@ -475,10 +616,11 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
             { parentInstanceId: instanceId, requireMcp: true, prompt, projectId: context.projectId },
           );
           if (verified.status !== "ready" || !verified.resolvedSelection || !verified.resolvedPolicy) {
-            const firstIssue = verified.issues[0];
+            const diagnostics = buildTargetDiagnostics(verified, targetCwd);
             throw new OrchestrationFacadeError(
-              firstIssue ? mapResolutionIssueCode(firstIssue.code) : "scope_not_enforceable",
-              firstIssue?.message,
+              diagnostics.issues[0]?.code ?? "scope_not_enforceable",
+              formatTargetDiagnosticMessage(diagnostics),
+              diagnostics,
             );
           }
           const firstContext: FirstExecutionContext = created ? {
@@ -510,7 +652,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           return describe(delegation);
         } catch (error) {
           await pendingCleanup?.rollback();
-          if (error instanceof OrchestrationFacadeError) throw failSpawn(error.code, error.message);
+          if (error instanceof OrchestrationFacadeError) throw failSpawn(error.code, error.message, error.diagnostics);
           if (error instanceof Error && "code" in error && (error.code === "scope_not_enforceable" || error.code === "slot_or_depth_limit" || error.code === "request_key_conflict")) {
             throw failSpawn(error.code, error.message);
           }
@@ -554,25 +696,33 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       const row = resolveOwned(parentThreadId, key);
       if (!row) reject("not_found");
       if (key.boundRunId !== undefined && key.boundRunId !== row.boundRunId) reject("not_found");
+      const targetParent: string | ParentCaller = mode === "readonly_view"
+        ? parentThreadId
+        : { parentThreadId, parentRunId: mode.parentRunId, recheck: mode.recheck };
+      await authorizeTarget(targetParent, row.childThreadId, false);
       const canFollowUpFor = async (target: DelegationRecord) => {
         const source = loadMemberSource(parentThreadId, { parentThreadId, childThreadId: target.childThreadId });
         const member = source.directory.members[0];
         if (!member) return false;
-        const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(target.childThreadId), { authorize, providers });
-        return reuse.canFollowUp;
+        const { reuse, authorized } = await evaluateMemberReuse(member, source.factsByChild.get(target.childThreadId), { authorize, providers });
+        return authorized && reuse.canFollowUp;
       };
       if (!row.settledAt || !row.boundRunId) {
+        const canFollowUp = await canFollowUpFor(row);
+        await authorizeTarget(targetParent, row.childThreadId, false);
         return {
           delegationId: row.id,
           handle: row.shortHandle,
-          readOnly: row.runtimeMode === "read-only", runtimeMode: row.runtimeMode, canFollowUp: await canFollowUpFor(row),
+          readOnly: row.runtimeMode === "read-only", runtimeMode: row.runtimeMode, canFollowUp,
           status: row.status,
           resultReady: false,
           refs: [],
         };
       }
       const body = row.resultBody ?? (row.resultRefJson ? await readBody(row) : undefined);
-      if (mode !== "readonly_view") mode.recheck();
+      await authorizeTarget(targetParent, row.childThreadId, false);
+      const canFollowUp = await canFollowUpFor(row);
+      await authorizeTarget(targetParent, row.childThreadId, false);
       const effective = mode !== "readonly_view"
         ? kernel.readDelegationResult({
           delegationId: row.id,
@@ -584,7 +734,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       return {
         delegationId: effective.id,
         handle: effective.shortHandle,
-        readOnly: effective.runtimeMode === "read-only", runtimeMode: effective.runtimeMode, canFollowUp: await canFollowUpFor(effective),
+        readOnly: effective.runtimeMode === "read-only", runtimeMode: effective.runtimeMode, canFollowUp,
         status: effective.status,
         resultReady: true,
         ...(body !== undefined && { body }),

@@ -53,6 +53,7 @@ export interface TargetResolutionContext {
 
 export interface TargetCandidateResult {
   readonly status: "ready" | "blocked";
+  readonly cwd: string;
   readonly resolvedSelection?: ModelSelection;
   readonly resolvedPolicy?: {
     readonly cwd: string;
@@ -201,6 +202,7 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
     const { presetResolution, selectionResult, policyResult, issues } = await resolveBaseCandidate(rawInput, context);
     return {
       status: issues.length === 0 ? "ready" : "blocked",
+      cwd: rawInput.targetCwd ?? "",
       ...(selectionResult.resolvedSelection && { resolvedSelection: selectionResult.resolvedSelection }),
       ...(policyResult.policy && { resolvedPolicy: policyResult.policy }),
       ...(presetResolution.presetSource && { presetSource: presetResolution.presetSource }),
