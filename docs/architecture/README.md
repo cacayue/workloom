@@ -82,7 +82,7 @@
 | 02 | [运行核心与 Provider](02-runtime-and-providers.md) | 身份、幂等受理、队列/插话/取消、Run/Attempt、动态能力、重连恢复、工作区、历史与切换 | M1.6/M1.7 现行 + M1.8/M1.9/Later 目标 |
 | 03 | [工作台、插件与工具呈现](03-workbench-and-tools.md) | 用户任务入口到返回、实页/样稿/规划区分、快捷键、Composer、插件与 Bootstrap | M1.5–M1.7 实页 + M1.8/Later 目标 |
 | 04 | [协作、并发与审计](04-collaboration.md) | 现行写 Run 互斥与独立 Worktree、未来受控通道、评论锚点、资源归属与局域网演进 | M1.7 写互斥 + Later 多人协作 |
-| 05 | [项目管理与本地迭代](05-project-management.md) | 本仓 `pnpm pm:gh`、M1.8 授权计划派发、Later PM 插件、依赖就绪与 Feature 验收 | 本仓工具 + M1.8 规划 + Later Workbench |
+| 05 | [项目管理与本地迭代](05-project-management.md) | 本仓 `pnpm pm:gh`、M1.8 自主交付验收、Later PM 插件、依赖就绪与 Feature 验收 | 本仓工具 + M1.8 规划 + Later Workbench |
 | 06 | [代码图谱与影响分析](06-code-intelligence.md) | 开发期 CodeGraph MCP 与产品侧 0-Token 代码图谱/偏差视图的分界 | 仓内开发工具 + Later Knowledge |
 | 07 | [知识库与记忆](07-knowledge-memory.md) | 原话、底稿、正式知识、派生索引与失效退役的边界、四级查漏斗与 Controlled Dream | Later Knowledge（不阻断 M1） |
 | 08 | [参考采纳索引](08-references.md) | 上游方法/参考项目与 Workloom 本地边界选择（含 `diagnosing-bugs` 等溯源） | 按需查阅，非实施阶段 |
@@ -98,7 +98,7 @@ UI 视觉规范、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）�
 | 阶段 | 当前定位 | 权威里程碑入口 | 关键边界 |
 | --- | --- | --- | --- |
 | **M1.1–M1.7** | 已交付底座 | [M1.6](../milestones/M1.6.md) · [M1.6.1](../milestones/M1.6.1.md) · [M1.7](../milestones/M1.7.md) | 本机单 Host 对话、三驱动独立执行、Linux 桌面安装与单层异步星型托管委派已交付 |
-| **M1.8（Now）** | 活跃里程碑 | [M1.8](../milestones/M1.8.md) | F1–F7（历史回查、预设/Crew、目标重验、成员复用、工作底稿、计划派发、长期内存）规划待拆解；F8（场景知识与导航）推进中 |
+| **M1.8（Now）** | 活跃里程碑 | [M1.8](../milestones/M1.8.md) | F1–F6（历史回查、预设/Crew、目标重验、子线程续问、共享 Board、自主编排实机验收）已拆为 10 个本地工作项，待实施授权；F7（长期内存）待拆解；F8（场景知识与导航）推进中 |
 | **M1.9（Next）** | 草案待校准 | [M1.9](../milestones/M1.9.md) | 主/子线程执行者切换、上下文恢复与明确责任接管；待 M1.8 复盘后校准 |
 | **A2（Later）** | 人工终审 | [A2](../milestones/A2.md) | 满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后，由人在真实项目中完成讨论与研发两条路径终审 |
 | **Later 主题** | 远期方向 | [Knowledge](../milestones/Later-Knowledge.md) · [Workbench](../milestones/Later-Workbench.md) · [Canvas-Collab](../milestones/Later-Canvas-Collab.md) | 知识库与代码图谱、插件装配与 PM 工作台、UI 设计画布回嵌与局域网多人协作；均按后续实证立项 |

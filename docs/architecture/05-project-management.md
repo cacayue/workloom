@@ -2,7 +2,7 @@
 
 本专题严格区分三层不同形态，避免把本仓研发脚本误当成已上线的桌面产品功能：
 1. **本仓现行研发治理工具（已落地 `scripts/pm/`）**：服务 Workloom 仓库自身开发的命令行流水线（`pnpm pm:scan/check/status/roadmap/new/gh`），基于 [ADR 0021](../decisions/0021-arch-driven-local-pm.md) 与 [ADR 0030](../decisions/0030-retire-pm-timestamp-drift.md)。
-2. **M1.8 规划 · 对话内从计划授权派发开发**：用户无需开启 PM 插件，直接从原线程的已确认计划、文件或工作项授权派发切片（见 [M1.8 F6](../milestones/M1.8.md#f6-plan-dispatch--从原线程授权派发并集成交付)）。
+2. **M1.8 · 自主编排实机验收**：从原线程给出目标即可，不依赖 PM 插件（见 [M1.8 F6](../milestones/M1.8.md#f6-plan-dispatch--自主编排与协作交付实机验收)）。
 3. **Later Workbench 目标 · 产品化 PM 插件与工作台**：面向被接入项目的可选插件、目标清单与待我处理（Blocked/Review）、PR 只读视图与外部适配器（见 [Later-Workbench](../milestones/Later-Workbench.md)，尚未实现）。
 
 [返回总览](README.md) · [ADR 0021 本地项目管理](../decisions/0021-arch-driven-local-pm.md)。
@@ -12,7 +12,7 @@
 | 层级 | 现行状态 | 消费者与入口 | 唯一真相与非目标 |
 | --- | --- | --- | --- |
 | **1. 本仓研发工具（`scripts/pm/`）** | **已落地（仅仓内研发 CLI）** | 开发者与研发 Agent：`pnpm pm:scan`、`pnpm pm:check --scan`、`pnpm pm:status`、`pnpm pm:roadmap`、`pnpm pm:new`、`pnpm pm:gh` | 本地 `docs/milestones/` + `docs/work/` 为唯一真源；`ROADMAP.md` 为确定性快照（切片不手改）；`pnpm pm:gh` 仅单向镜像 GitHub，不双向同步 |
-| **2. M1.8 对话内计划派发** | **M1.8 规划（尚未实现）** | Workloom 主线程用户与主 Agent（[03 从原线程派发开发](03-workbench-and-tools.md#从原线程派发开发)） | 直接消费已确认计划消息、文件或工作项引用，经用户授权后派发独立切片；不要求先开 PM 插件或建外部 Issue |
+| **2. M1.8 自主编排** | **待实机验收** | [原线程](03-workbench-and-tools.md#从原线程派发开发)用户与父 Agent | 可直接交付或引用计划、文件、工作项；不要求先开 PM 插件或建外部 Issue |
 | **3. Later PM 插件与工作台** | **Later Workbench 目标（尚未实现）** | 启用项目管理插件后的 Workloom 桌面工作台与 Host | 按 [ADR 0004](../decisions/0004-optional-plugin-composition.md) 可选装配；Host 订阅 `pm-scan --watch` JSONL 流渲染面板，不另建第二套任务主库 |
 
 ## 本仓现行工具：`scripts/pm/` 与 `pnpm pm:gh`
@@ -27,15 +27,15 @@ Workloom 本仓自身采用 Arch-PM 契约（`scripts/pm/`），用于离线校�
 
 ## 从计划派发开发
 
-*（M1.8 规划 · F6 `plan-dispatch`，尚未实现）*
+*（M1.8 F6 保留标识 `plan-dispatch`，是交付场景，不是新模块。）*
 
-[原线程派发入口](03-workbench-and-tools.md#从原线程派发开发)可直接消费对话计划、计划文件或已有工作项，不依赖 PM 插件；未来启用 PM 插件后也走同一委派路径。
+[原线程](03-workbench-and-tools.md#从原线程派发开发)既能直接处理无 Plan 的任务，也能引用对话计划、文件或已有工作项。父 Agent 依据用户授权和项目规则决定是否拆分、并行、建立 Plan、关联 Issue、隔离工作树和安排复核。Host 不新增计划工具、任务图或调度器。
 
-讨论期可用[共享工作底稿](09-collaboration.md#共享工作底稿)保存分歧与依据。人决定实施后，按项目规则建立或关联工作项、准备工作树并落地 Plan；**只确认方案或 Plan 绝不自动启动写入任务**。
+**确认方案不授权实施。** 用真实研发任务验证以下过程，允许[共享底稿](09-collaboration.md#共享工作底稿)为空：
 
 1. **保留原目标**：记录来源、已读版本、最新决定、验收条件与排除项。独立工作树无法读取父目录未提交文件时，显式提供授权摘录及出处或提示补齐；来源发生实质变化只复核受影响切片。
 2. **按责任派发**：主线程先落实共享契约，再按同一基线将可独立交付的切片（目标、范围、依赖、验收条件与必要材料）交由成员执行，不复制整段聊天；引用已有 Issue 的子任务不建第二个责任线程，也不逐条镜像成本地 Issue。
-3. **处理变化与部分失败**：原工作项的派发去重与各子任务 `requestKey` 分开；部分失败[仅修正并重试未受理切片](09-delegation.md#执行预设与计划派发)，重连不重复启动已受理任务；返工回原成员，独立复核用新上下文，主线程集成验证，子任务返回不自动勾选验收。
+3. **处理变化与部分失败**：按来源和派发意图去重（有工作项时关联其身份），与各子任务 `requestKey` 分开；回执丢失先查账本，部分失败仅修正并重试未受理切片，重连不重复启动已受理任务；返工回原成员，独立复核用新上下文，主线程集成验证，子任务返回不自动勾选验收。
 
 ## 本地台账与执行记录各有真相
 

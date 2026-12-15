@@ -2,7 +2,7 @@
 
 **阶段与现状分界**：
 - **已交付底座（M1.6 / M1.7 `shipped`）**：[ADR 0018](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md) 单车道运行内核（L0）与 [M1.7](../milestones/M1.7.md#交付记录) 单 Host、单层（`max_depth = 1`）、纯异步星型托管委派 35 项核心能力（产品候选 `9620271b` 已独立验真交付，含 8 个 Host 本地 MCP 协作工具、共享目录单活跃写 Run 互斥、独立 Worktree 并行开发、子级追问、L0 待办复用与成员协作工作台实页接线）。
-- **规划与草案（尚未实现）**：[M1.8](../milestones/M1.8.md) F1–F6（历史回查、执行预设与 Crew、目标与方法重验、成员复用、共享工作底稿、从计划授权派发）处于规划待拆解；[M1.9](../milestones/M1.9.md)（主/子线程执行者切换、上下文恢复与明确责任接管）为草案待校准（依据 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）；[A2](../milestones/A2.md) 为编排器完成后的人工终审（[ADR 0026](../decisions/0026-project-review-policy.md)）。
+- **规划与草案（尚未实现）**：[M1.8](../milestones/M1.8.md) F1–F6（历史回查、执行预设与 Crew、目标与方法重验、当前父线程内续问、共享 Board、自主编排实机验收）已拆为 10 个本地工作项，待实施授权；[M1.9](../milestones/M1.9.md)（主/子线程执行者切换、上下文恢复与明确责任接管）为草案待校准（依据 [ADR 0032](../decisions/0032-agent-led-orchestration.md) 与 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）；[A2](../milestones/A2.md) 为编排器完成后的人工终审（[ADR 0026](../decisions/0026-project-review-policy.md)）。
 
 **从一个人和一个主线程开始。** 人可直接指定执行者，也可授权主 Agent 在限定范围内分工；简单问题直接答，值得并行时才增加成员。Host 管身份、权限、执行、回执、写互斥与恢复；人和 Agent 决定如何调查、何时转实施、用哪些 Skill、如何判断交付。
 
@@ -19,7 +19,7 @@
 跨线程协作严格遵守 [总览全局公理](README.md#全局架构公理architectural-invariants)：
 
 - **INV-01（单协调中心）**：Host 持有父子谱系、槽位、写互斥、取消裁决与结果归属；前端重连按父/子各线程各自的 `throughSeq` 独立追平，不重发命令。
-- **INV-02（按需启用）**：普通单人对话零挂载协作 MCP、不建团队；仅当用户启用协作或进入对应工作台时才开放受权委派。单线程亦可按需使用未来工作底稿。
+- **INV-02（委派按需启用）**：普通单人对话不挂载委派 MCP、不建团队；仅当用户启用协作或进入对应工作台时才开放受权委派。M1.8 的线程 Board 默认可用，读写能力与委派权限分开，不自动注入内容。
 - **INV-03（事实各有来源）**：`host-state.db` 保留输入、回执、运行关联、委派账本、待决请求与未来底稿修订；对话正文归 Provider 原生会话；代码与文档以实际工作区和 Git 为准。不自动改写 Plan，不另建平行文件总线。
 - **INV-04（人的决定）**：业务取舍由人决定；原生审批与敏感问题仅由有权用户对单笔有效请求裁决，父 Agent 仅可按已有决定回答非敏感普通提问。
 - **INV-05（协作完成 ≠ 业务验收）**：成员空闲、任务返回、复核通过或父级已消费通知均不自动代表任务完成、主 Agent 采纳、业务验收通过、关闭 Issue 或发布。
@@ -31,7 +31,7 @@
 ```mermaid
 flowchart TB
     U["L2 · 分工策略<br/>人与主 Agent · 按需用 Skill<br/>（M1.8 扩展：预设 / 计划 / 底稿）"]
-    U -->|普通对话（零挂载 MCP）| K
+    U -->|普通对话（零挂载委派 MCP）| K
     U -->|显式协作（8 个本地 MCP 工具 / 桌面入口）| H
     H["L1 · Host 协作编排（OrchestrationFacade / DelegationKernel）<br/>鉴权、槽位、动态目标、单活跃写互斥、取消 CAS 与结果归属"]
     H -->|托管子线程| K
@@ -64,7 +64,7 @@ flowchart TB
 
 ### 主执行者切换与任务续接
 
-*（M1.9 草案待校准 · 依据 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）*
+*（M1.9 草案待校准 · 依据 [ADR 0032](../decisions/0032-agent-led-orchestration.md) 与 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）*
 
 用户可在主线程或受托子线程原地更换执行者：按[02 任务恢复与上下文选择](02-runtime-and-providers.md#任务恢复与上下文选择)决定复用兼容原生会话还是显式新建会话，不改写旧任务归属、不重派在途成员、不将只读调查扩权为开发、不迁移旧审批。仅当用户明确把某项交付交给另一线程时才触发下述接管。
 
@@ -101,7 +101,7 @@ flowchart TB
 | --- | --- | --- |
 | [M1.6](../milestones/M1.6.md) | 已交付 | 三驱动独立执行、统一输入与按目标发现 Skill；不挂载协作工具 |
 | [M1.7](../milestones/M1.7.md) | 已交付（`9620271b`） | 单层纯异步星型托管委派 35 项：8 工具 MCP、自主/点名派发、权限与工作树隔离、追问、L0 审批复用与成员工作台实页 |
-| [M1.8](../milestones/M1.8.md) | 活跃规划（F1–F7 待拆解，F8 推进中） | 线程历史回查、执行预设与 Crew、目标/方法重验、成员复用、共享工作底稿、从计划授权派发、长期内存优化 |
+| [M1.8](../milestones/M1.8.md) | 活跃规划（F1–F6 已拆解，F7 待拆解，F8 推进中） | 线程历史回查、执行预设与 Crew、目标/方法重验、当前父线程内续问、共享 Board、自主编排实机验收、长期内存优化 |
 | [M1.9](../milestones/M1.9.md) | 草案待校准 | 主/子线程执行者切换、跨压缩上下文恢复与显式交付责任接管 |
 | [A2](../milestones/A2.md) | 后续人工终审 | 达到下述完成条件后，由人在真实项目中完成讨论与研发交付两条终审路径 |
 
@@ -136,7 +136,7 @@ flowchart TB
 ## 实施验收场景（目标）
 
 - **M1.7（已交付，证据见 [m1.7-runtime-policy-recovery.md](../work/m1.7-runtime-policy-recovery.md) 与 [m1.7-f4b-delegation-ui-wiring-and-4a-verify.md](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)）**：覆盖[矩阵 A–G 35 项](09-subagent-matrix.md)的自主/点名派发、跨三驱动实调、共享目录写互斥与独立 Worktree 并行开发、只读禁写、追问返工、L0 审批与同号待办竞答、父级读后中断重读及取消/清理。
-- **M1.8（规划待实施）**：按 [H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 验证历史回查、预设起步、成员复用、底稿纠偏与计划授权派发。
+- **M1.8（规划待实施）**：按 [H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 验证历史回查、预设起步、子线程续问、Board 纠偏与自主交付。
 - **M1.9（草案待校准）**：按 [J 域](09-subagent-matrix.md#j-从切换到接管) 验证主/子线程换执行者、多次压缩、不同驱动压缩通知差异与并发接管。
 
 > 非规范性背景调研：[2026-12-09 多 Agent 编排蓝图](../refs/2026-12-09-multi-agent-orchestration-principles/README.md) · [2026-12-13 同类编排器调研](../refs/2026-12-13-peer-orchestrator-architecture-survey/README.md)。
