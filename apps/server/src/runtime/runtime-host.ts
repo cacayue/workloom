@@ -1,3 +1,4 @@
+import { createExecutionPresetsService } from "./execution-presets.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
@@ -53,7 +54,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
-    const { delegations, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -66,6 +67,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       try { return await action(); } finally { Effect.runSync(checkoutGate.release(permits)); }
     }
     const now = () => new Date().toISOString();
+    const presets = createExecutionPresetsService({ store: presetsStore, workspaceStore, listSnapshots, now });
     const at = now();
     const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
     const wake = yield* Queue.dropping<void>(1);
@@ -354,11 +356,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
+      presets,
       orchestration: {
         sessions,
         facade: orchestrationFacade,
         call: createOrchestrationHandler({
-          sessions, store: delegations, facade: orchestrationFacade,
+          sessions, store: delegations, facade: orchestrationFacade, presets,
         }),
       },
       attachments,

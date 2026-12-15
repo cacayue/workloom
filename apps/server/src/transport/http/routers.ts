@@ -2,7 +2,7 @@ import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts"
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -10,8 +10,26 @@ import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
 import { runtimeResponse } from "./error-mapper.ts";
+
+function presetResponse<T>(action: () => T | Promise<T>): Promise<T> {
+  return runtimeResponse(async () => {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof ExecutionPresetError) {
+        const status = error.status === "not_found" ? "NOT_FOUND"
+          : error.status === "forbidden" ? "FORBIDDEN"
+          : error.status === "bad_request" ? "BAD_REQUEST"
+          : "CONFLICT";
+        throw new ORPCError(status, { data: { error: { code: error.errorCode, message: error.message } } });
+      }
+      throw error;
+    }
+  });
+}
 
 type RequestContext = { signal: AbortSignal };
 
@@ -34,6 +52,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const filesystem = implement(filesystemContract).$context<RequestContext>();
   // The loopback Host serves one local user; guardWrite checks project mutations before routing.
   const projects = implement(projectsContract).$context<RequestContext>();
+  const presets = implement(presetsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
   const usage = implement(usageContract).$context<RequestContext>();
   return {
@@ -128,6 +147,26 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.projects.listSlots(params.projectId))),
       registerWorktreeSlot: projects.registerWorktreeSlot.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
+    },
+    presets: {
+      listPresets: presets.listPresets.handler(({ input }) =>
+        presetResponse(() => host.presets.listPresets(input.query?.projectId))),
+      getPreset: presets.getPreset.handler(({ input: { params, query } }) =>
+        presetResponse(() => host.presets.getPreset(params.presetId, query?.projectId))),
+      savePreset: presets.savePreset.handler(({ input: { body } }) =>
+        presetResponse(() => host.presets.savePreset(body))),
+      deletePreset: presets.deletePreset.handler(({ input: { params } }) =>
+        presetResponse(() => host.presets.deletePreset(params.presetId))),
+      listCrews: presets.listCrews.handler(({ input }) =>
+        presetResponse(() => host.presets.listCrews(input.query?.projectId))),
+      getCrew: presets.getCrew.handler(({ input: { params, query } }) =>
+        presetResponse(() => host.presets.getCrew(params.crewId, query?.projectId))),
+      saveCrew: presets.saveCrew.handler(({ input: { body } }) =>
+        presetResponse(() => host.presets.saveCrew(body))),
+      deleteCrew: presets.deleteCrew.handler(({ input: { params } }) =>
+        presetResponse(() => host.presets.deleteCrew(params.crewId))),
+      discoverCatalog: presets.discoverCatalog.handler(({ input: { query, body } }) =>
+        presetResponse(() => host.presets.discoverCatalog(body, query?.projectId))),
     },
     threads: {
       gitDiffPatch: threads.gitDiffPatch.handler(({ input: { params, query } }) => runtimeResponse(async () => gitDiffPatch(await host.workspaceImageRoot(params.threadId), query, params.threadId))),

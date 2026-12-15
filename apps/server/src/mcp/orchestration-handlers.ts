@@ -1,7 +1,8 @@
 import { agentRequests } from "../runtime/child-decisions.ts";
 import { Schema, SchemaIssue } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { RUNTIME_MODES, followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
+import { RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
+import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
 import {
@@ -23,6 +24,7 @@ const argumentHints: Record<string, string> = {
   agent_spawn: 'Use {"prompt":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit target to inherit.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
+  agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
@@ -53,6 +55,7 @@ type Dependencies =
     sessions: McpSessionRegistry;
     store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
     facade: OrchestrationFacade;
+    presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
   }
   | {
     sessions: McpSessionRegistry;
@@ -61,6 +64,7 @@ type Dependencies =
     providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
     readBody: (row: DelegationRecord) => Promise<string | undefined>;
     now: () => string;
+    presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
   };
 
 export const reachable = isMcpReachable;
@@ -171,6 +175,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_kill") {
         const { handle } = Schema.decodeUnknownSync(killArgs)(args);
         return await facade.cancel(parentThreadId, { handle });
+      }
+      if (name === "agent_presets") {
+        const parsed = presetCatalogQuerySchema.safeParse(args);
+        if (!parsed.success) {
+          const field = parsed.error.issues[0]?.path.join(".") || undefined;
+          throw new ToolError("invalid_arguments", argumentHints.agent_presets, field);
+        }
+        if (!deps.presets) reject("not_found");
+        const catalog = await deps.presets.discoverCatalog(parsed.data, context.projectId);
+        recheck();
+        return catalog;
       }
       if (name !== "agent_read_result") reject("invalid_arguments");
       const { handle, boundRunId } = Schema.decodeUnknownSync(readArgs, strict)(args);
