@@ -48,6 +48,7 @@ export function resolveDelegationDisplayState(
   surface: "task" | "member",
   requests: DelegationRequests,
   cancelling: boolean,
+  canFollowUp?: boolean,
 ): DelegationDisplayState {
   if (isDelegationActive(task.status)) {
     if (cancelling) return { label: t("interrupting"), dotTone: "muted", textClass: "text-secondary", pulse: false };
@@ -76,7 +77,7 @@ export function resolveDelegationDisplayState(
     case "cancelled":
       return { label: t(runLabelKeys.cancelled), dotTone: "muted", textClass: "text-secondary", pulse: false };
     case "completed":
-      return surface === "member" && delegationPermissions(task).canFollowUp
+      return surface === "member" && (canFollowUp ?? delegationPermissions(task).canFollowUp)
         ? { label: t("idle"), dotTone: "muted", textClass: "text-muted", pulse: false }
         : { label: t(runLabelKeys.succeeded), dotTone: "sage", textClass: "text-sage", pulse: false };
   }
