@@ -6,6 +6,11 @@ import { Conversation } from "@/features/thread/Threads";
 import { threads } from "@/features/thread/api";
 import { DelegationContext } from "@/features/thread/delegation-context";
 import type { MemberView } from "@/features/thread/delegation-member";
+import {
+  projectDelegationMembers,
+  representativeTaskForMember,
+  resolveSelectedMember,
+} from "@/features/thread/member-projection";
 import { formatApiFailure } from "@/features/thread/thread-failure";
 import { getView, useThreadView } from "@/features/thread/thread-store";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
@@ -19,9 +24,10 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
   const [cancelling, setCancelling] = useState(new Set<string>());
   const { t } = useTranslation("errors");
   const rows = parent?.delegations?.items ?? [];
-  const names = new Map(rows.flatMap(row => row.title ? [[row.childThreadId, row.title] as const] : []));
+  const baseMembers = projectDelegationMembers(threadId ?? "", rows);
+  const displayByChild = new Map(baseMembers.map(item => [item.childThreadId, item.displayName]));
   const tasks = rows.map(row => {
-    const title = names.get(row.childThreadId);
+    const title = displayByChild.get(row.childThreadId);
     return row.followUpInputId && !row.title && title ? { ...row, title } : row;
   });
   const count = props.model.initialThread?.pendingRequestCount;
@@ -34,9 +40,10 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
     });
     return () => controller.abort();
   }, [active, count, revision, threadId, t]);
-  const selected = tasks.find(task => task.id === taskId);
-  const member = selected?.childThreadId;
-  const child = useThreadStream(selected?.childThreadId, active && !!selected);
+  const initialSelected = resolveSelectedMember(baseMembers, taskId);
+  const selected = initialSelected ? representativeTaskForMember(initialSelected, tasks) : undefined;
+  const member = initialSelected?.childThreadId;
+  const child = useThreadStream(member, active && !!selected);
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId],
     enabled: !!(active && threadId && selected?.resultReady && selected.boundRunId),
@@ -45,6 +52,7 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
   const message = (error: unknown) => error instanceof Error ? formatApiFailure(error, t) : t("reconnect");
   const view: MemberView = child.error ? { status: "error", message: message(child.error.cause) }
     : child.snapshot ? { status: "ready", snapshot: child.snapshot, live: child.live ?? null } : { status: "loading" };
+  const members = projectDelegationMembers(threadId ?? "", rows, member ? { [member]: view } : undefined);
   const requests = tasks.flatMap(task => (task.pendingRequests ?? [])
     .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
     .map(request => ({ task, request })));
@@ -69,7 +77,7 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
   if (!threadId) return <Conversation {...props} />;
   return <DelegationWorkbench title={parent?.thread.title ?? ""} providers={providers}
     project={projectList.data?.find(project => project.id === parent?.thread.projectId)}
-    model={undefined} tasks={tasks} requests={requests} results={results}
+    model={undefined} tasks={tasks} members={members} requests={requests} results={results}
     conversations={member ? { [member]: view } : {}} cancellingIds={cancelling}
     agents={[]} events={[]} fileState={{ status: "unbound" }}
     actionError={(failure || result.error) && <Banner role="alert" tone="amber">{failure || message(result.error)}</Banner>}
