@@ -143,7 +143,7 @@ it('scaffolds a checkable, inheriting item, never overwrites and rejects unbound
   expect(cli('new', ['../escape', '--feature', 'bugfix']).status).toBe(1)
 })
 
-it('detects divergent branch tips, uncommitted worktree items and real Git drift', () => {
+it('ignores newer architecture commits but detects branch conflicts and uncommitted worktree items', () => {
   const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' })
   git('init', '-q', '-b', 'main')
   const entry = (path: string, text: string) => 'M 100644 inline ' + path + '\ndata ' + Buffer.byteLength(text) + '\n' + text + '\n'
@@ -154,8 +154,11 @@ it('detects divergent branch tips, uncommitted worktree items and real Git drift
   const other = commit('review', 300) + entry(work, spec.replace('status: done', 'status: verifying'))
   execFileSync('git', ['-C', root, 'fast-import', '--quiet'], { input: initial + '\n' + later + '\n' + other + '\ndone\n' })
   const plain = serializeJsonl(scanProject(root))
-  expect(cli('check', [], plain)).toMatchObject({ status: 0, stderr: expect.stringContaining('warning: 架构漂移') })
-  expect(cli('check', ['--strict-drift'], plain).status).toBe(1)
+  expect(plain).not.toContain('"lastCommitAt"')
+  expect(cli('check', [], plain)).toMatchObject({ status: 0, stderr: '' })
+  const retired = cli('check', ['--strict-drift'], plain)
+  expect(retired.status).toBe(1)
+  expect(retired.stderr).toContain("Unknown option '--strict-drift'")
   expect(checkProject(scanProject(root, { branches: true }))).toContainEqual(expect.objectContaining({ reason: '跨分支状态冲突：adapter' }))
   const tree = join(root, 'review-tree')
   git('worktree', 'add', '-q', tree, 'review')

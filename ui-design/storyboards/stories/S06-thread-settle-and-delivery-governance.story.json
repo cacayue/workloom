@@ -255,7 +255,7 @@
     },
     {
       "id": "tracks",
-      "title": "Track A（DIRECT_FIX）vs Track B（Worktree + PR + 漂移检测）交付流",
+      "title": "Track A（DIRECT_FIX）vs Track B（Worktree + PR）交付流",
       "steps": [
         {
           "id": "tracks-1",
@@ -365,16 +365,16 @@
           "id": "tracks-5",
           "fromLane": "交付工具",
           "toLane": "交付工具",
-          "label": "核对治理漂移",
-          "summary": "本地门禁检查里程碑、工作项与架构引用；已验收工作项的架构依据有更新时，报告漂移。",
+          "label": "检查工作项与架构引用",
+          "summary": "检查里程碑、工作项状态和架构引用。已完成的工作项须勾选全部验收标准并附验收证据。",
           "stateChanges": {
-            "交付": "漂移待核对或无警告"
+            "交付": "通过或返回错误位置与原因"
           },
           "payload": {
             "输出": "文件、行号与原因"
           },
           "guards": [
-            "警告不代替 PR 验收"
+            "引用有效不代表实现符合架构，仍须对照实际行为验收"
           ],
           "codeRefs": [
             {

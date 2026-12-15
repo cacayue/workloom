@@ -24,14 +24,14 @@ export function doneErrors(item: WorkItemRecord) {
   return errors
 }
 
-export function checkProject(records: PmRecord[], options: { root?: string; strictDrift?: boolean } = {}) {
+export function checkProject(records: PmRecord[], options: { root?: string } = {}) {
   const issues: PmCheckIssue[] = []
   const milestones = records.filter(r => r.kind === 'milestone')
   const features = records.filter(r => r.kind === 'feature')
-  const anchors = new Map(records.filter(r => r.kind === 'arch_anchor').map(r => [r.file + '#' + r.anchor, r]))
+  const anchors = new Set(records.filter(r => r.kind === 'arch_anchor').map(r => r.file + '#' + r.anchor))
   const hasAnchor = createAnchorChecker(path => readFileSync(path, 'utf8'))
-  function report(r: PmRecord, reason: string, severity: PmCheckIssue['severity'] = 'error') {
-    issues.push({ file: r.file, line: r.kind === 'feature' ? r.line : 1, reason, severity })
+  function report(r: PmRecord, reason: string) {
+    issues.push({ file: r.file, line: r.kind === 'feature' ? r.line : 1, reason })
   }
   function refs(r: PmRecord, paths: string[]) {
     for (const ref of paths) {
@@ -39,11 +39,6 @@ export function checkProject(records: PmRecord[], options: { root?: string; stri
       const target = options.root === undefined ? undefined : localMarkdown(options.root, file!)
       const valid = options.root === undefined ? anchors.has(anchorKey(ref)) : target && hasAnchor(target, fragment)
       if (!valid) report(r, '架构引用不存在：' + ref)
-      const date = anchors.get(anchorKey(ref))?.lastCommitAt
-      if (valid && date && r.kind === 'work_item' && r.status === 'done' && r.lastCommitAt &&
-          Date.parse(date) > Date.parse(r.lastCommitAt)) {
-        report(r, '架构漂移：' + ref + ' 在工作项验收后有新提交', options.strictDrift ? 'error' : 'warning')
-      }
     }
   }
   const active = milestones.filter(m => m.status === 'active')
@@ -79,12 +74,11 @@ if (import.meta.main) await runCli(async (signal) => {
     options: {
       scan: { type: 'boolean', default: false },
       root: { type: 'string' },
-      'strict-drift': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   })
   if (values.help) {
-    console.error('用法：pnpm pm:check [--scan] [--root <dir>] [--strict-drift]（或从 stdin 传入 pm:scan JSONL）')
+    console.error('用法：pnpm pm:check [--scan] [--root <dir>]（或从 stdin 传入 pm:scan JSONL）')
     return
   }
   if (values.root === '') fail('--root 需要非空路径', 2)
@@ -93,8 +87,8 @@ if (import.meta.main) await runCli(async (signal) => {
   const scanning = Boolean(values.scan || process.stdin.isTTY)
   const records = scanning ? scanProject(scanRoot) : parseJsonl(await readStdin(signal))
   const checkRoot = values.root ?? (scanning ? scanRoot : undefined)
-  for (const issue of checkProject(records, { ...(checkRoot !== undefined && { root: checkRoot }), strictDrift: values['strict-drift'] })) {
-    console.error(issue.file + ':' + issue.line + ': ' + (issue.severity === 'warning' ? 'warning: ' : '') + issue.reason)
-    if (issue.severity === 'error') process.exitCode = 1
+  for (const issue of checkProject(records, checkRoot === undefined ? {} : { root: checkRoot })) {
+    console.error(issue.file + ':' + issue.line + ': ' + issue.reason)
+    process.exitCode = 1
   }
 })

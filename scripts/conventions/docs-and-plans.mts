@@ -12,8 +12,7 @@ export function checkDocs() {
   try {
     for (const issue of checkProject(scanProject(), { root: process.cwd() })) {
       const location = issue.file + ':' + issue.line
-      if (issue.severity === 'warning') console.warn(location, 'PM warning:', issue.reason)
-      else fail(location, 'PM', issue.reason, 'branch-and-fast-verify')
+      fail(location, 'PM', issue.reason, 'branch-and-fast-verify')
     }
   } catch (error) {
     fail('pm:scan', 'PM', (error as Error).message, 'branch-and-fast-verify')
