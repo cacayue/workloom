@@ -1599,6 +1599,413 @@ export const V2ItemCompletedNotification__ThreadItem = Schema.Union(
   { mode: "oneOf" },
 ).annotate({ identifier: "V2ItemCompletedNotification__ThreadItem" });
 
+export type V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString = string;
+export const V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString =
+  Schema.String.annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource =
+  | "shell"
+  | "unifiedExec";
+export const V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource =
+  Schema.Literals(["shell", "unifiedExec"]).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__AbsolutePathBuf = string;
+export const V2ItemGuardianApprovalReviewCompletedNotification__AbsolutePathBuf =
+  Schema.String.annotate({
+    description:
+      "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__AbsolutePathBuf",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__NetworkApprovalProtocol =
+  | "http"
+  | "https"
+  | "socks5Tcp"
+  | "socks5Udp";
+export const V2ItemGuardianApprovalReviewCompletedNotification__NetworkApprovalProtocol =
+  Schema.Literals(["http", "https", "socks5Tcp", "socks5Udp"]).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__NetworkApprovalProtocol",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__FileSystemAccessMode =
+  | "read"
+  | "write"
+  | "deny";
+export const V2ItemGuardianApprovalReviewCompletedNotification__FileSystemAccessMode =
+  Schema.Literals(["read", "write", "deny"]).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__FileSystemAccessMode",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSpecialPath =
+  | { readonly kind: "root" }
+  | { readonly kind: "minimal" }
+  | {
+      readonly kind: "project_roots";
+      readonly subpath?: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString | null;
+    }
+  | { readonly kind: "tmpdir" }
+  | { readonly kind: "slash_tmp" }
+  | {
+      readonly kind: "unknown";
+      readonly path: string;
+      readonly subpath?: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString | null;
+    };
+export const V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSpecialPath =
+  Schema.Union(
+    [
+      Schema.Struct({ kind: Schema.Literal("root") }).annotate({
+        title: "RootFileSystemSpecialPath",
+      }),
+      Schema.Struct({ kind: Schema.Literal("minimal") }).annotate({
+        title: "MinimalFileSystemSpecialPath",
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("project_roots"),
+        subpath: Schema.optionalKey(
+          Schema.Union([
+            V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+            Schema.Null,
+          ]),
+        ),
+      }).annotate({ title: "KindFileSystemSpecialPath" }),
+      Schema.Struct({ kind: Schema.Literal("tmpdir") }).annotate({
+        title: "TmpdirFileSystemSpecialPath",
+      }),
+      Schema.Struct({ kind: Schema.Literal("slash_tmp") }).annotate({
+        title: "SlashTmpFileSystemSpecialPath",
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("unknown"),
+        path: Schema.String,
+        subpath: Schema.optionalKey(
+          Schema.Union([
+            V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+            Schema.Null,
+          ]),
+        ),
+      }),
+    ],
+    { mode: "oneOf" },
+  ).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSpecialPath",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__FileSystemPath =
+  | {
+      readonly path: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString;
+      readonly type: "path";
+    }
+  | { readonly pattern: string; readonly type: "glob_pattern" }
+  | {
+      readonly type: "special";
+      readonly value: V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSpecialPath;
+    };
+export const V2ItemGuardianApprovalReviewCompletedNotification__FileSystemPath = Schema.Union(
+  [
+    Schema.Struct({
+      path: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+      type: Schema.Literal("path").annotate({ title: "PathFileSystemPathType" }),
+    }).annotate({ title: "PathFileSystemPath" }),
+    Schema.Struct({
+      pattern: Schema.String,
+      type: Schema.Literal("glob_pattern").annotate({ title: "GlobPatternFileSystemPathType" }),
+    }).annotate({ title: "GlobPatternFileSystemPath" }),
+    Schema.Struct({
+      type: Schema.Literal("special").annotate({ title: "SpecialFileSystemPathType" }),
+      value: V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSpecialPath,
+    }).annotate({ title: "SpecialFileSystemPath" }),
+  ],
+  { mode: "oneOf" },
+).annotate({ identifier: "V2ItemGuardianApprovalReviewCompletedNotification__FileSystemPath" });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSandboxEntry = {
+  readonly access: V2ItemGuardianApprovalReviewCompletedNotification__FileSystemAccessMode;
+  readonly path: V2ItemGuardianApprovalReviewCompletedNotification__FileSystemPath;
+};
+export const V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSandboxEntry =
+  Schema.Struct({
+    access: V2ItemGuardianApprovalReviewCompletedNotification__FileSystemAccessMode,
+    path: V2ItemGuardianApprovalReviewCompletedNotification__FileSystemPath,
+  }).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSandboxEntry",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__AdditionalFileSystemPermissions = {
+  readonly entries?: globalThis.ReadonlyArray<V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSandboxEntry> | null;
+  readonly globScanMaxDepth?: number | null;
+  readonly read?: globalThis.ReadonlyArray<V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString> | null;
+  readonly write?: globalThis.ReadonlyArray<V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString> | null;
+};
+export const V2ItemGuardianApprovalReviewCompletedNotification__AdditionalFileSystemPermissions =
+  Schema.Struct({
+    entries: Schema.optionalKey(
+      Schema.Union([
+        Schema.Array(V2ItemGuardianApprovalReviewCompletedNotification__FileSystemSandboxEntry),
+        Schema.Null,
+      ]),
+    ),
+    globScanMaxDepth: Schema.optionalKey(
+      Schema.Union([
+        Schema.Number.annotate({ format: "uint" })
+          .check(Schema.isInt().annotate({ expected: "an integer" }))
+          .check(
+            Schema.isGreaterThanOrEqualTo(1).annotate({
+              expected: "a value greater than or equal to 1",
+            }),
+          ),
+        Schema.Null,
+      ]),
+    ),
+    read: Schema.optionalKey(
+      Schema.Union([
+        Schema.Array(
+          V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+        ).annotate({ description: "This will be removed in favor of `entries`." }),
+        Schema.Null,
+      ]),
+    ),
+    write: Schema.optionalKey(
+      Schema.Union([
+        Schema.Array(
+          V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+        ).annotate({ description: "This will be removed in favor of `entries`." }),
+        Schema.Null,
+      ]),
+    ),
+  }).annotate({
+    identifier:
+      "V2ItemGuardianApprovalReviewCompletedNotification__AdditionalFileSystemPermissions",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__AdditionalNetworkPermissions = {
+  readonly enabled?: boolean | null;
+};
+export const V2ItemGuardianApprovalReviewCompletedNotification__AdditionalNetworkPermissions =
+  Schema.Struct({
+    enabled: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])),
+  }).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__AdditionalNetworkPermissions",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__RequestPermissionProfile = {
+  readonly fileSystem?: V2ItemGuardianApprovalReviewCompletedNotification__AdditionalFileSystemPermissions | null;
+  readonly network?: V2ItemGuardianApprovalReviewCompletedNotification__AdditionalNetworkPermissions | null;
+};
+export const V2ItemGuardianApprovalReviewCompletedNotification__RequestPermissionProfile =
+  Schema.Struct({
+    fileSystem: Schema.optionalKey(
+      Schema.Union([
+        V2ItemGuardianApprovalReviewCompletedNotification__AdditionalFileSystemPermissions,
+        Schema.Null,
+      ]),
+    ),
+    network: Schema.optionalKey(
+      Schema.Union([
+        V2ItemGuardianApprovalReviewCompletedNotification__AdditionalNetworkPermissions,
+        Schema.Null,
+      ]),
+    ),
+  }).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__RequestPermissionProfile",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewAction =
+  | {
+      readonly command: string;
+      readonly cwd: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString;
+      readonly source: V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource;
+      readonly type: "command";
+    }
+  | {
+      readonly argv: globalThis.ReadonlyArray<string>;
+      readonly cwd: V2ItemGuardianApprovalReviewCompletedNotification__AbsolutePathBuf;
+      readonly program: string;
+      readonly source: V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource;
+      readonly type: "execve";
+    }
+  | {
+      readonly approvalId: string;
+      readonly cwd: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString;
+      readonly processId: string;
+      readonly stdin: string;
+      readonly type: "writeStdin";
+    }
+  | {
+      readonly cwd: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString;
+      readonly files: globalThis.ReadonlyArray<V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString>;
+      readonly type: "applyPatch";
+    }
+  | {
+      readonly host: string;
+      readonly port: number;
+      readonly protocol: V2ItemGuardianApprovalReviewCompletedNotification__NetworkApprovalProtocol;
+      readonly target: string;
+      readonly type: "networkAccess";
+    }
+  | {
+      readonly connectorId?: string | null;
+      readonly connectorName?: string | null;
+      readonly server: string;
+      readonly toolName: string;
+      readonly toolTitle?: string | null;
+      readonly type: "mcpToolCall";
+    }
+  | {
+      readonly permissions: V2ItemGuardianApprovalReviewCompletedNotification__RequestPermissionProfile;
+      readonly reason?: string | null;
+      readonly type: "requestPermissions";
+    };
+export const V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewAction =
+  Schema.Union(
+    [
+      Schema.Struct({
+        command: Schema.String,
+        cwd: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+        source: V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource,
+        type: Schema.Literal("command").annotate({
+          title: "CommandGuardianApprovalReviewActionType",
+        }),
+      }).annotate({ title: "CommandGuardianApprovalReviewAction" }),
+      Schema.Struct({
+        argv: Schema.Array(Schema.String),
+        cwd: V2ItemGuardianApprovalReviewCompletedNotification__AbsolutePathBuf,
+        program: Schema.String,
+        source: V2ItemGuardianApprovalReviewCompletedNotification__GuardianCommandSource,
+        type: Schema.Literal("execve").annotate({
+          title: "ExecveGuardianApprovalReviewActionType",
+        }),
+      }).annotate({ title: "ExecveGuardianApprovalReviewAction" }),
+      Schema.Struct({
+        approvalId: Schema.String,
+        cwd: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+        processId: Schema.String,
+        stdin: Schema.String,
+        type: Schema.Literal("writeStdin").annotate({
+          title: "WriteStdinGuardianApprovalReviewActionType",
+        }),
+      }).annotate({
+        title: "WriteStdinGuardianApprovalReviewAction",
+        description: "A child approval for input to an existing command execution item.",
+      }),
+      Schema.Struct({
+        cwd: V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString,
+        files: Schema.Array(V2ItemGuardianApprovalReviewCompletedNotification__LegacyAppPathString),
+        type: Schema.Literal("applyPatch").annotate({
+          title: "ApplyPatchGuardianApprovalReviewActionType",
+        }),
+      }).annotate({ title: "ApplyPatchGuardianApprovalReviewAction" }),
+      Schema.Struct({
+        host: Schema.String,
+        port: Schema.Number.annotate({ format: "uint16" })
+          .check(Schema.isInt().annotate({ expected: "an integer" }))
+          .check(
+            Schema.isGreaterThanOrEqualTo(0).annotate({
+              expected: "a value greater than or equal to 0",
+            }),
+          ),
+        protocol: V2ItemGuardianApprovalReviewCompletedNotification__NetworkApprovalProtocol,
+        target: Schema.String,
+        type: Schema.Literal("networkAccess").annotate({
+          title: "NetworkAccessGuardianApprovalReviewActionType",
+        }),
+      }).annotate({ title: "NetworkAccessGuardianApprovalReviewAction" }),
+      Schema.Struct({
+        connectorId: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        connectorName: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        server: Schema.String,
+        toolName: Schema.String,
+        toolTitle: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        type: Schema.Literal("mcpToolCall").annotate({
+          title: "McpToolCallGuardianApprovalReviewActionType",
+        }),
+      }).annotate({ title: "McpToolCallGuardianApprovalReviewAction" }),
+      Schema.Struct({
+        permissions: V2ItemGuardianApprovalReviewCompletedNotification__RequestPermissionProfile,
+        reason: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        type: Schema.Literal("requestPermissions").annotate({
+          title: "RequestPermissionsGuardianApprovalReviewActionType",
+        }),
+      }).annotate({ title: "RequestPermissionsGuardianApprovalReviewAction" }),
+    ],
+    { mode: "oneOf" },
+  ).annotate({
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewAction",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__AutoReviewDecisionSource = "agent";
+export const V2ItemGuardianApprovalReviewCompletedNotification__AutoReviewDecisionSource =
+  Schema.Literal("agent").annotate({
+    description: "[UNSTABLE] Source that produced a terminal approval auto-review decision.",
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__AutoReviewDecisionSource",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__GuardianRiskLevel =
+  | "low"
+  | "medium"
+  | "high"
+  | "critical";
+export const V2ItemGuardianApprovalReviewCompletedNotification__GuardianRiskLevel = Schema.Literals(
+  ["low", "medium", "high", "critical"],
+).annotate({
+  description: "[UNSTABLE] Risk level assigned by approval auto-review.",
+  identifier: "V2ItemGuardianApprovalReviewCompletedNotification__GuardianRiskLevel",
+});
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewStatus =
+  | "inProgress"
+  | "approved"
+  | "denied"
+  | "timedOut"
+  | "aborted";
+export const V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewStatus =
+  Schema.Literals(["inProgress", "approved", "denied", "timedOut", "aborted"]).annotate({
+    description: "[UNSTABLE] Lifecycle state for an approval auto-review.",
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewStatus",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__GuardianUserAuthorization =
+  | "unknown"
+  | "low"
+  | "medium"
+  | "high";
+export const V2ItemGuardianApprovalReviewCompletedNotification__GuardianUserAuthorization =
+  Schema.Literals(["unknown", "low", "medium", "high"]).annotate({
+    description: "[UNSTABLE] Authorization level assigned by approval auto-review.",
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__GuardianUserAuthorization",
+  });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReview = {
+  readonly rationale?: string | null;
+  readonly riskLevel?: V2ItemGuardianApprovalReviewCompletedNotification__GuardianRiskLevel | null;
+  readonly status: V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewStatus;
+  readonly userAuthorization?: V2ItemGuardianApprovalReviewCompletedNotification__GuardianUserAuthorization | null;
+};
+export const V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReview =
+  Schema.Struct({
+    rationale: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    riskLevel: Schema.optionalKey(
+      Schema.Union([
+        V2ItemGuardianApprovalReviewCompletedNotification__GuardianRiskLevel,
+        Schema.Null,
+      ]),
+    ),
+    status: V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewStatus,
+    userAuthorization: Schema.optionalKey(
+      Schema.Union([
+        V2ItemGuardianApprovalReviewCompletedNotification__GuardianUserAuthorization,
+        Schema.Null,
+      ]),
+    ),
+  }).annotate({
+    description:
+      "[UNSTABLE] Temporary approval auto-review payload used by `item/autoApprovalReview/*` notifications. This shape is expected to change soon.",
+    identifier: "V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReview",
+  });
+
 export type V2ItemStartedNotification__ByteRange = { readonly end: number; readonly start: number };
 export const V2ItemStartedNotification__ByteRange = Schema.Struct({
   end: Schema.Number.annotate({ format: "uint" })
@@ -14836,6 +15243,47 @@ export const V2ItemCompletedNotification = Schema.Struct({
   threadId: Schema.String,
   turnId: Schema.String,
 }).annotate({ title: "ItemCompletedNotification" });
+
+export type V2ItemGuardianApprovalReviewCompletedNotification = {
+  readonly action: V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewAction;
+  readonly completedAtMs: number;
+  readonly decisionSource: V2ItemGuardianApprovalReviewCompletedNotification__AutoReviewDecisionSource;
+  readonly review: V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReview;
+  readonly reviewId: string;
+  readonly startedAtMs: number;
+  readonly targetItemId?: string | null;
+  readonly threadId: string;
+  readonly turnId: string;
+};
+export const V2ItemGuardianApprovalReviewCompletedNotification = Schema.Struct({
+  action: V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReviewAction,
+  completedAtMs: Schema.Number.annotate({
+    description: "Unix timestamp (in milliseconds) when this review completed.",
+    format: "int64",
+  }).check(Schema.isInt().annotate({ expected: "an integer" })),
+  decisionSource: V2ItemGuardianApprovalReviewCompletedNotification__AutoReviewDecisionSource,
+  review: V2ItemGuardianApprovalReviewCompletedNotification__GuardianApprovalReview,
+  reviewId: Schema.String.annotate({ description: "Stable identifier for this review." }),
+  startedAtMs: Schema.Number.annotate({
+    description: "Unix timestamp (in milliseconds) when this review started.",
+    format: "int64",
+  }).check(Schema.isInt().annotate({ expected: "an integer" })),
+  targetItemId: Schema.optionalKey(
+    Schema.Union([
+      Schema.String.annotate({
+        description:
+          "Identifier for the reviewed item or tool call when one exists.\n\nIn most cases, one review maps to one target item. The exceptions are - execve reviews, where a single command may contain multiple execve calls to review (only possible when using the shell_zsh_fork feature) - stdin reviews, which refer to the existing parent command item and have a separate approval ID in the action payload - network policy reviews, where there is no target item\n\nA network call is triggered by a CommandExecution item, so having a target_item_id set to the CommandExecution item would be misleading because the review is about the network call, not the command execution. Therefore, target_item_id is set to None for network policy reviews.",
+      }),
+      Schema.Null,
+    ]),
+  ),
+  threadId: Schema.String,
+  turnId: Schema.String,
+}).annotate({
+  title: "ItemGuardianApprovalReviewCompletedNotification",
+  description:
+    "[UNSTABLE] Temporary notification payload for approval auto-review. This shape is expected to change soon.",
+});
 
 export type V2ItemStartedNotification = {
   readonly item: V2ItemStartedNotification__ThreadItem;

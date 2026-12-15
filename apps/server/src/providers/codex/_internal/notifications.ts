@@ -11,9 +11,9 @@ import type { TurnRegistry } from "@workloom/provider-core";
 
 type Known = Exclude<CodexServerNotification, { unknown: true }>;
 type Params<M extends Known["method"]> = Extract<Known, { method: M }>["params"];
-type ItemEvent = Extract<Known, { method: "item/started" | "item/completed" | "item/agentMessage/delta" |
+type ItemEvent = Extract<Known, { method: "item/started" | "item/completed" | "item/autoApprovalReview/completed" | "item/agentMessage/delta" |
   "item/commandExecution/outputDelta" | "item/reasoning/summaryPartAdded" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" }>;
-type TurnText = { reasoning: Map<string, { summary: string[]; content: string[] }>; messages: Map<string, string> };
+type TurnText = { denials: Map<string, string>; reasoning: Map<string, { summary: string[]; content: string[] }>; messages: Map<string, string> };
 interface Options {
   readonly applyUsageLimits?: ((limits: ServerProviderUsageLimits) => Effect.Effect<void>) | undefined;
   readonly providerSessionId: ProviderSessionId;
@@ -36,6 +36,12 @@ function publishItem(options: Options, ref: ProviderTurnRef, text: TurnText, eve
   const base = { ...ref, at: nowIso(), providerSessionId: options.providerSessionId };
   const publish = options.events.publish;
   switch (event.method) {
+    case "item/autoApprovalReview/completed": {
+      const { review, targetItemId } = event.params;
+      const reason = review.rationale?.trim();
+      if (targetItemId && review.status === "denied" && reason) text.denials.set(targetItemId, reason);
+      return Effect.void;
+    }
     case "item/reasoning/summaryPartAdded":
     case "item/reasoning/summaryTextDelta":
     case "item/reasoning/textDelta":
@@ -66,6 +72,11 @@ function publishItemLifecycle(options: Options, base: ProviderTurnRef & { at: st
   if (item.type === "agentMessage") {
     text.messages.set(item.id, item.text);
     return options.events.publish({ ...base, type: "message.updated", message: { messageId: item.id, providerTurnId, role: "assistant", text: item.text } });
+  }
+  if (!started && item.type === "commandExecution" && item.status === "declined") {
+    const reason = text.denials.get(item.id);
+    text.denials.delete(item.id);
+    if (reason && !item.aggregatedOutput) item = { ...item, aggregatedOutput: "Codex 自动审查拒绝了此命令：" + reason };
   }
   const toolCall = mapItemToToolCall(item, providerTurnId, started ? "running" : "completed");
   return toolCall ? options.events.publish({ ...base, type: "tool_call.updated", toolCall }) : Effect.void;
@@ -100,6 +111,7 @@ function finishTurn(options: Options, texts: Map<string, TurnText>, event: Extra
 
 function handleItem(options: Options, texts: Map<string, TurnText>, event: Known) {
   switch (event.method) {
+    case "item/autoApprovalReview/completed":
     case "item/started":
     case "item/completed":
     case "item/commandExecution/outputDelta":
@@ -111,7 +123,7 @@ function handleItem(options: Options, texts: Map<string, TurnText>, event: Known
         const ref = yield* options.turnRegistry.resolve(event.params.threadId, event.params.turnId);
         if (!ref) return;
         const key = JSON.stringify([ref.providerThreadId, ref.providerTurnId]);
-        const text = texts.get(key) ?? { messages: new Map(), reasoning: new Map() };
+        const text = texts.get(key) ?? { denials: new Map(), messages: new Map(), reasoning: new Map() };
         texts.set(key, text);
         yield* publishItem(options, ref, text, event);
       });

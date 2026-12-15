@@ -70,7 +70,7 @@ class GeneratorError extends Schema.TaggedError<GeneratorError>()("GeneratorErro
 const consumedMethods = new Set([
   "initialize", "initialized", "account/read", "model/list", "thread/start", "thread/resume",
   "thread/read", "thread/fork", "turn/start", "turn/interrupt", "turn/steer", "turn/started",
-  "turn/completed", "error", "item/started", "item/completed", "item/agentMessage/delta",
+  "turn/completed", "error", "item/started", "item/completed", "item/autoApprovalReview/completed", "item/agentMessage/delta",
   "item/commandExecution/outputDelta", "item/reasoning/summaryPartAdded",
   "item/reasoning/summaryTextDelta", "item/reasoning/textDelta", "mcpServer/startupStatus/updated",
   "serverRequest/resolved", "item/commandExecution/requestApproval", "item/fileChange/requestApproval",
