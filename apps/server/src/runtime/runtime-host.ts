@@ -1,3 +1,4 @@
+import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
@@ -138,7 +139,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return { pendingRequestCount, activeDelegationCount: active.size };
     };
-    const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
+    const loadHistory: LoadHistory = async (binding, threadId, signal, matchedCwd) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       if (live != null || signal?.aborted) return live;
       let cwd = await accessibleDirectory(matchedCwd, signal);
@@ -147,7 +148,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         cwd = await accessibleDirectory(slot?.checkoutPath ?? project?.workspaceRoot, signal);
       }
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
-    }, executor.listPendingRequests, threadCounts);
+    };
+    const threadRead = createThreadRead(readStore, loadHistory, executor.listPendingRequests, threadCounts);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
@@ -331,27 +333,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       authorize: authorizeMutation,
       send: ({ childThreadId, ...body }, caller) =>
         sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller),
-      async segment({ threadId, offset = 0, limit = 10 }) {
-        const page = await threadRead.snapshot(threadId, true, undefined, { offset, limit });
-        if (!page) throw new RuntimeError("Thread:NotFound");
-        const next = offset + page.runs.length;
-        return { threadId, nextOffset: next < (page.totalRuns ?? 0) ? next : null,
-          runs: page.runs.map(run => {
-            const messages = (page.inputs ?? []).filter(i => i.id === run.inputId)
-              .map(i => ({ role: "user" as const, text: i.prompt }));
-            const replies = page.attempts.filter(a => a.runId === run.id).flatMap(a => {
-              if (a.native.kind === "unobserved") return [];
-              const turn = a.native.turnId;
-              const history = page.history?.find(h => h.binding.instanceId === a.instanceId &&
-                h.binding.providerThreadId === a.providerThreadId);
-              return history?.status === "available" ? history.value.messages
-                .filter(m => m.providerTurnId === turn && m.role === "assistant")
-                .map(m => ({ role: m.role, text: m.text })) : [];
-            });
-            return { runId: run.id, status: run.status, messages: [...messages, ...replies],
-              activities: page.timelineByRun?.[run.id] ?? [] };
-          }) };
-      },
+      segment: createSegmentReader(readStore.history, threadRead, loadHistory),
       readStore,
       providers: { resolveModel, resolveAdapter, listSnapshots },
       now,

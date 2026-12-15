@@ -30,6 +30,14 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 `agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。
 
+用 `agent_read_thread({"threadId":"T","view":"rounds","limit":10})` 查受理记录，将返回的 `nextBeforeInputId` 作为下一页的 `beforeInputId`。用 `{"threadId":"T","view":"input","inputId":"I"}` 展开首条或补充所在的整轮。`inputs` 是本地指令，`turns` 按 Attempt 返回原生消息，只有同一线程内的 `deliverySeq` 可比较送达顺序。未识别回合、原生历史不可用、找不到回合或消息不全时看 `gap`。无 Attempt 时 `turns` 为空，先看输入状态。
+
+轮次中的 `first` 和 `supplements` 用 `sourceKind` 区分用户、委派首发（delegation）、委派追问（delegation_follow_up）、系统续跑（continuation）和委派通知（delegation_result）。追问不推断操作者。用 `delegationId` 查 `tasks` 的当前绑定；通知的 `delegationResults` 保留整批原始绑定，续跑用 `continuation.sourceRunId` 回溯。任务摘要不作为关联键。
+
+`resultAccess` 在轮次页为 native_lookup（可定位，未核实正文）或 unavailable。任务项另区分 pending 和本地已有结果的 available。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
+
+不传 `view` 仍按 `offset`、`limit` 读取 Run 页。两种入口都只允许当前线程和获授权的直属子线程。读取前和异步返回前复核权限，重连后使用当前会话凭据。
+
 `agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度，不重复创建任务。
 
 多个成员结果可能共用一个父输入。[委派仓储](../persistence/runtime/delegation-store.ts)先记录读取者；只有对应父 Run 成功且读取归属匹配才记消费。读后失败仍未消费，已消费也不等于采纳或业务验收。[普通队列编辑与插话](../persistence/runtime/queue-store.ts)不能用于成员通知。见[父级读后中断记录](../../../../docs/work/m1.7-runtime-policy-recovery.md)。
@@ -59,6 +67,10 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 ## 不能破坏的约束
 
 取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。
+
+[历史查询](../persistence/runtime/thread-history.ts)通过 ThreadReadStore.history.page 从最新受理的轮次向前翻页，使用同线程的 nextBeforeInputId。未建 Run 的输入也独立占一轮。用 expand(threadId, inputId) 从首条或插话读回整轮输入的当前持久化正文，不还原队列编辑前的版本。跨线程或找不到定位项时返回 null。
+
+acceptedSeq 是输入事件序号。deliverySeq 只给确认送达的输入：首条指令以原生回合确认为依据，位置取该 Attempt 的派发事件；插话取送达回执事件。缺少序号时保留 null，不用时间戳补排，不跨线程比较。
 
 每个 Thread 以 thread_events.seq 为唯一增量游标。输入行变更由同事务 SQLite 触发器记录状态；其余因果事实经 appendThreadEvent 写入。Run 内节点仅记录首现和终结的引用及时间，正文从原生会话读取。快照在同一读事务内投影节点、系统标记及 throughSeq；下一页使用 afterSeq = throughSeq。
 

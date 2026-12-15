@@ -1,11 +1,11 @@
 # 子代理能力验收矩阵：M1.7 历史对标（A–G）、M1.8（H/I）与 M1.9（J）
 
-[M1.7（已交付）](../milestones/M1.7.md#交付记录) · [M1.8（规划）](../milestones/M1.8.md) · [M1.9（草案）](../milestones/M1.9.md) · [编排总览](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)
+[M1.7（已交付）](../milestones/M1.7.md#交付记录) · [M1.8（实施中）](../milestones/M1.8.md) · [M1.9（草案）](../milestones/M1.9.md) · [编排总览](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)
 
 ## 分期与口径声明
 
 - **A–G（44 项对标基线 → M1.7 锁定 35 项已交付 / 8 项延后 / 1 项淘汰 `D3`）**：下表保留 2026-12-14 立项对标时的**历史基线判定**（对照 [T3 Code](https://github.com/pingdotgg/t3code/tree/66cc44d75b95b76933443b6864054a5354d52c27) `66cc44d75b` 与当时 Workloom `11a7d360` + F4-A 独立稿：已有 5 / 部分 16 / 缺失 9 / 稿件 5 / 延后 8 / 淘汰 1），**不代表今天仍处于缺失状态**。M1.7 锁定的 35 项本机托管星型能力已于 2026-12-15 随产品候选 `9620271b` 独立验真交付，实测证据见 [M1.7 交付记录](../milestones/M1.7.md#交付记录)、[运行策略与恢复实测](../work/m1.7-runtime-policy-recovery.md#独立验真通过)、[共享目录只读复核](../work/m1.7-remove-review-fingerprint.md) 与 [成员界面接线 4A 证据](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)。表内 `A1`/`A2` 为能力编号，不是人工验收里程碑。
-- **H 域（H1–H10）与 I 域（I1–I5）**：归属 [M1.8](../milestones/M1.8.md) 规划待拆解场景，不纳入 A–G 统计，**尚未实现**。
+- **H 域（H1–H10）与 I 域（I1–I5）**：归属 [M1.8](../milestones/M1.8.md)，不纳入 A–G 统计。I1 历史回查本地候选已通过独立验真，见 [F1-A](../work/m1.8-f1-a-history-lookup.md) 和 [F1-B](../work/m1.8-f1-b-history-lookup.md)；其余场景按各自工作项验收。
 - **J 域（J1–J4）**：归属 [M1.9](../milestones/M1.9.md) 草案待校准场景，待 M1.8 复盘后校准，**尚未实现**。
 - **跨阶段人工终审**：满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后进入 [A2](../milestones/A2.md) 真实研发人工终审。
 
@@ -110,7 +110,7 @@
 
 ## I 从讨论到派发
 
-[M1.8](../milestones/M1.8.md) 的五组设计场景。建议先做 I1，I2 与 I3 可并行，再验证 I4、I5。这个顺序说明建设依赖，不要求先有底稿再委派。H1–H10 继续覆盖预设与派发细节。
+[M1.8](../milestones/M1.8.md) 的五组设计场景。I1 已通过，I2 与 I3 可并行，再验证 I4、I5。这个顺序说明建设依赖，不要求先有底稿再委派。H1–H10 继续覆盖预设与派发细节。
 
 | 编号 | 操作 | 需要观察的结果 |
 | --- | --- | --- |

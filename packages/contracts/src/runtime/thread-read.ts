@@ -58,12 +58,42 @@ export function timelineItemKey(item: Pick<RunTimelineEntry, "kind" | "refId">):
   return `${item.kind}:${item.refId}`;
 }
 
-export const threadSegmentQuerySchema = z.object({
-  threadId: z.string().min(1),
-  offset: sequence.exactOptional(),
-  limit: z.int().min(1).max(50).exactOptional(),
+const segmentId = z.string().min(1);
+const segmentLimit = z.int().min(1).max(50).exactOptional();
+export const threadSegmentQuerySchema = z.union([
+  z.strictObject({ threadId: segmentId, view: z.literal("rounds"), beforeInputId: segmentId.exactOptional(), limit: segmentLimit }),
+  z.strictObject({ threadId: segmentId, view: z.literal("input"), inputId: segmentId }),
+  z.object({ threadId: segmentId, offset: sequence.exactOptional(), limit: segmentLimit,
+    view: z.never().exactOptional(), inputId: z.never().exactOptional(), beforeInputId: z.never().exactOptional() }),
+]);
+
+const historyTask = z.object({
+  delegationId: segmentId, handle: segmentId, parentRunId: segmentId, childThreadId: segmentId,
+  boundRunId: segmentId.nullable(), boundAttemptId: segmentId.nullable(),
+  resultAccess: z.enum(["pending", "available", "native_lookup", "unavailable"]),
 });
-export const threadSegmentSchema = z.object({
+const historyFields = z.object({
+  inputId: segmentId, task: z.string(),
+  attachments: z.array(attachmentRefSchema), references: threadReferencesSchema.exactOptional(),
+  acceptedSeq: sequence.nullable(), deliverySeq: sequence.nullable(),
+  delivery: z.enum(["queued", "withdrawn", "rejected", "notSent", "unknown", "delivered"]),
+});
+const historyInput = z.discriminatedUnion("sourceKind", [
+  historyFields.extend({ sourceKind: z.literal("user") }),
+  historyFields.extend({ sourceKind: z.enum(["delegation", "delegation_follow_up"]), delegationId: segmentId }),
+  historyFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
+  historyFields.extend({ sourceKind: z.literal("delegation_result"), delegationResults: z.array(delegationResultMetaSchema).min(1) }),
+]);
+const historyRound = z.object({
+  tasks: z.array(historyTask),
+  resultAccess: z.enum(["native_lookup", "unavailable", "available", "partial_history"]),
+  threadId: segmentId, run: z.object({ id: segmentId, status: z.enum(RUN_STATUSES) }).nullable(),
+  first: historyInput, supplements: z.array(historyInput),
+  attempts: z.array(attemptSchema.pick({ id: true, instanceId: true, providerThreadId: true, native: true, dispatch: true })),
+});
+export type HistoryRound = DeepReadonly<z.infer<typeof historyRound>>;
+
+const runSegment = z.object({
   threadId: z.string(),
   nextOffset: sequence.nullable(),
   runs: z.array(z.object({
@@ -73,6 +103,18 @@ export const threadSegmentSchema = z.object({
     activities: z.array(runTimelineEntrySchema),
   })),
 });
+export const threadSegmentSchema = z.union([
+  runSegment,
+  z.object({ threadId: segmentId, view: z.literal("rounds"), rounds: z.array(historyRound), nextBeforeInputId: segmentId.nullable() }),
+  historyRound.extend({
+    view: z.literal("input"),
+    inputs: z.array(z.object({ inputId: segmentId, prompt: z.string() })),
+    turns: z.array(z.object({
+      attemptId: segmentId, messages: z.array(threadHistoryMessageSchema),
+      gap: z.enum(["turn_unidentified", "history_unavailable", "turn_missing", "partial_history"]).nullable(),
+    })),
+  }),
+]);
 export type ThreadSegmentQuery = DeepReadonly<z.infer<typeof threadSegmentQuerySchema>>;
 export type ThreadSegment = DeepReadonly<z.infer<typeof threadSegmentSchema>>;
 

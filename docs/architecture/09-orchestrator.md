@@ -2,7 +2,7 @@
 
 **阶段与现状分界**：
 - **已交付底座（M1.6 / M1.7 `shipped`）**：[ADR 0018](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md) 单车道运行内核（L0）与 [M1.7](../milestones/M1.7.md#交付记录) 单 Host、单层（`max_depth = 1`）、纯异步星型托管委派 35 项核心能力（产品候选 `9620271b` 已独立验真交付，含 8 个 Host 本地 MCP 协作工具、共享目录单活跃写 Run 互斥、独立 Worktree 并行开发、子级追问、L0 待办复用与成员协作工作台实页接线）。
-- **规划与草案（尚未实现）**：[M1.8](../milestones/M1.8.md) F1–F6（历史回查、执行预设与 Crew、目标与方法重验、当前父线程内续问、共享 Board、自主编排实机验收）已拆为 10 个本地工作项，待实施授权；[M1.9](../milestones/M1.9.md)（主/子线程执行者切换、上下文恢复与明确责任接管）为草案待校准（依据 [ADR 0032](../decisions/0032-agent-led-orchestration.md) 与 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）；[A2](../milestones/A2.md) 为编排器完成后的人工终审（[ADR 0026](../decisions/0026-project-review-policy.md)）。
+- **实施与规划**：[M1.8](../milestones/M1.8.md) [F1 历史回查](02-runtime-and-providers.md#线程历史索引与回查)本地候选已通过独立验真。F2–F6（执行预设与 Crew、目标与方法重验、当前父线程内续问、共享 Board、自主编排实机验收）已拆分工作项；[M1.9](../milestones/M1.9.md)（主/子线程执行者切换、上下文恢复与明确责任接管）为草案待校准（依据 [ADR 0032](../decisions/0032-agent-led-orchestration.md) 与 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)）；[A2](../milestones/A2.md) 为编排器完成后的人工终审（[ADR 0026](../decisions/0026-project-review-policy.md)）。
 
 **从一个人和一个主线程开始。** 人可直接指定执行者，也可授权主 Agent 在限定范围内分工；简单问题直接答，值得并行时才增加成员。Host 管身份、权限、执行、回执、写互斥与恢复；人和 Agent 决定如何调查、何时转实施、用哪些 Skill、如何判断交付。
 
@@ -101,7 +101,7 @@ flowchart TB
 | --- | --- | --- |
 | [M1.6](../milestones/M1.6.md) | 已交付 | 三驱动独立执行、统一输入与按目标发现 Skill；不挂载协作工具 |
 | [M1.7](../milestones/M1.7.md) | 已交付（`9620271b`） | 单层纯异步星型托管委派 35 项：8 工具 MCP、自主/点名派发、权限与工作树隔离、追问、L0 审批复用与成员工作台实页 |
-| [M1.8](../milestones/M1.8.md) | 活跃规划（F1–F6 已拆解，F7 待拆解，F8 推进中） | 线程历史回查、执行预设与 Crew、目标/方法重验、当前父线程内续问、共享 Board、自主编排实机验收、长期内存优化 |
+| [M1.8](../milestones/M1.8.md) | 实施中（F1–F6 已拆解，F7 待拆解，F8 推进中） | 线程历史回查、执行预设与 Crew、目标/方法重验、当前父线程内续问、共享 Board、自主编排实机验收、长期内存优化 |
 | [M1.9](../milestones/M1.9.md) | 草案待校准 | 主/子线程执行者切换、跨压缩上下文恢复与显式交付责任接管 |
 | [A2](../milestones/A2.md) | 后续人工终审 | 达到下述完成条件后，由人在真实项目中完成讨论与研发交付两条终审路径 |
 
@@ -136,7 +136,7 @@ flowchart TB
 ## 实施验收场景（目标）
 
 - **M1.7（已交付，证据见 [m1.7-runtime-policy-recovery.md](../work/m1.7-runtime-policy-recovery.md) 与 [m1.7-f4b-delegation-ui-wiring-and-4a-verify.md](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)）**：覆盖[矩阵 A–G 35 项](09-subagent-matrix.md)的自主/点名派发、跨三驱动实调、共享目录写互斥与独立 Worktree 并行开发、只读禁写、追问返工、L0 审批与同号待办竞答、父级读后中断重读及取消/清理。
-- **M1.8（规划待实施）**：按 [H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 验证历史回查、预设起步、子线程续问、Board 纠偏与自主交付。
+- **M1.8（实施中）**：按 [H 域](09-subagent-matrix.md#h-执行预设与计划派发) 与 [I 域](09-subagent-matrix.md#i-从讨论到派发) 验证历史回查、预设起步、子线程续问、Board 纠偏与自主交付。
 - **M1.9（草案待校准）**：按 [J 域](09-subagent-matrix.md#j-从切换到接管) 验证主/子线程换执行者、多次压缩、不同驱动压缩通知差异与并发接管。
 
 > 非规范性背景调研：[2026-12-09 多 Agent 编排蓝图](../refs/2026-12-09-multi-agent-orchestration-principles/README.md) · [2026-12-13 同类编排器调研](../refs/2026-12-13-peer-orchestrator-architecture-survey/README.md)。

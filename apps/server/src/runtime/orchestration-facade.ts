@@ -136,9 +136,12 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
   async function authorizeTarget(parent: string | ParentCaller, target: string, allowSelf: boolean) {
     const id = typeof parent === "string" ? parent : parent.parentThreadId;
     await authorize?.(id);
-    if (!(allowSelf && id === target) && !kernel.listByParent(id).some(row => row.childThreadId === target))
-      throw new RuntimeError("Thread:NotFound");
-    await authorize?.(target);
+    if (!allowSelf || id !== target) {
+      const ownsTarget = () => kernel.listByParent(id).some(row => row.childThreadId === target);
+      if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
+      await authorize?.(target);
+      if (!ownsTarget()) throw new RuntimeError("Thread:NotFound");
+    }
     if (typeof parent !== "string") parent.recheck();
   }
 
@@ -211,7 +214,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       await authorizeTarget(parent, query.threadId, true);
       if (!segment) reject("caller_not_authorized");
       const page = await segment(query);
-      if (typeof parent !== "string") parent.recheck();
+      await authorizeTarget(parent, query.threadId, true);
       return page;
     },
 

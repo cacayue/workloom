@@ -20,7 +20,7 @@
 | `agent_ps` | `{ handle?, delegationId?, boundRunId?, includeTerminal? }` | 轻量查询任务列表与状态：短句柄、请求/实际目标、有效 `runtimeMode`、`canFollowUp`/`readOnly`、`checkout`、过滤后的非敏感 `pendingRequests`、`consumptionState`、`resultReady`、`elapsedMs`（不返回正文） |
 | `agent_read_result` | `handle`；可选 `boundRunId` | 按短句柄（可选限定原运行）读取该次委派正文、引用或失败原因；MCP 读取写入 `readAt`/`readByRunId`，不阻塞等待 |
 | `agent_follow_up` | `childThreadId`、`commandId`、`prompt`；可选 `deliveryMode` | 向托管子线程追加指令或返工，每次追加建立新任务与运行关联，不覆盖旧成果；复用 L0 排队/插话与 `commandId` 幂等 |
-| `agent_read_thread` | `threadId`；可选 `offset`、`limit` | 受权按需分段读取父线程或直属子线程的运行页，避免复制整段父历史 |
+| `agent_read_thread` | `threadId`；默认按 `offset`、`limit` 查 Run；`view: rounds` 用 `beforeInputId`、`limit`；`view: input` 指定 `inputId` | 只读当前线程或授权直属子线程。按轮列出未投递输入和送达顺序，按需展开本地指令与对应原生消息；返回前重验权限，缺失标明缺口 |
 | `agent_answer` | `handle`、`boundRunId`、`attemptId`、`requestId`、`answers: [{ id, values }]` | 仅回答 `agent_ps` 中暴露的非敏感 `user_input` 普通提问；拒绝原生审批与 `isSecret` 敏感问题，拒绝重复问题 `id` |
 | `agent_kill` | `handle`；可选 `reason` | 显式取消指定托管委派，与桌面用户取消走同一 Host CAS 路径；停止父生成不触发此操作 |
 
