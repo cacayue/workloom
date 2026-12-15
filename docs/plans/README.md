@@ -4,6 +4,8 @@
 
 ## 当前计划
 
+- [M1.8 F1–F6 开发计划：从可查证的委派到自主交付](2026-12-15-m1.8-orchestration/PLAN.md)
+
 - [Workloom 产品知识与 Agent 协作：完整场景与指引减半（设计评审稿，未实施）](2026-12-15-scenario-driven-knowledge/PLAN.md) · [减半口径与验收](2026-12-15-scenario-driven-knowledge/04-reduction.md) · [图文评审页](2026-12-15-scenario-driven-knowledge/review.html)
 - [架构正文整理：编排器、委派与协作（M1.8 F8，#390）](2026-12-15-architecture-edit/PLAN.md)
 

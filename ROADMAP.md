@@ -2,30 +2,30 @@
 
 ## Now
 
-### [M1.8 · 执行预设、成员复用与工作上下文](docs/milestones/M1.8.md)
+### [M1.8 · Agent 团队编排与协作交付](docs/milestones/M1.8.md)
 
-从常用预设开一个主线程讨论业务。用户可自己选模型做调研，也可限定主 Agent 的分工范围。第二天继续时，能找到谁查过什么、回到原来的子线程追问、从结论定位原话。单人或父子协作都可用共享工作底稿（Working Board）保留决定、依据和待答问题，不需要先建 Plan。
+用户在原线程给出研发目标，指定成员或授权主 Agent 在限定范围内分工。主 Agent 组织调研、核对更正、协调依赖。确认计划不启动开发；用户授权实施后，主 Agent 按项目规则决定是否需要 Plan、工作项和独立工作树，先落实共享契约，再派发独立切片，最终负责集成、验证和答复。
 
-用户授权实施后，再按项目约定建立 Issue、准备工作树、落地 Plan。主 Agent 先落实共享契约，再把可独立交付的前后端任务分开派发；一个目标不可用时只修正该项。主线程负责集成、验证和答复。
+**推进顺序**
 
-**工程配套**：#377 完成研发治理清理，Skill 对照未见明确收益，保留原版。发现描述证据与自然交接分别由 #378、#379 跟进，#385 统一 Host 与开发交接的写测授权边界。以上均归 foundation，不计入下表的产品功能。
+1. **先能查证（F1）**：主线程和成员线程都能按轮次回查原话。断线重连后仍能分清用户发过什么、成员实际收到什么。
+2. **并行推进团队编排（F2、F3、F4）**：一起设计配置、执行与成员身份。Host 保存用户配置的职责与执行预设，Crew 只组合预设引用，实际成员按子线程区分。用户可临时选人或复用组合；派发前核对实际目标，次日追问能找回原成员。
+3. **分别验证协作与交付（F5、F6）**：父子 Agent 默认共用一份线程底稿（Board），按需维护决定、依据和待答问题，用户只读，验证迟到答复不会覆盖新决定。另用一个真实研发任务验证从授权到交付的全过程，不使用底稿也能完成。
 
-**长期运行目标**：保持并发和关键交互体验，桌面与 Host 合计 PSS 的 P95 在同机同负载下不超过 T3 的 20% 且不超过 372 MiB。
+**交付验收**：从原线程派发两个基于同一契约的独立切片。一个目标不可用时，只修正受影响项；重连不重复启动。返工回原成员，独立复核使用新上下文。主线程须给出集成结果和验证证据，不能只看成员任务是否结束。
 
-**Agent 研发文档导航**：从现有术语表出发，让 Agent 接到任务后能找到适用规则、界面与 Story、后端状态变化和验收证据，知道改动后要同步哪些文档、何时需要停下来等人确认。
-
-**UI 设计能力（foundation）**：#383 用历史任务对照 UI Skill 的信息取舍、交互反例和小修边界，按实证决定是否采用候选。
+**独立工程线**：F7 并行建立桌面与 Host 的同负载基线，保留 24 小时和连续 7 天验收。F8 聚焦剩余的指引可达性、实际读入量与执行正确性核验。Skill 描述可见性（#378）和自然交接（#379）按 foundation 单独跟进。
 
 范围边界：沿用 M1.7 单层异步委派。普通任务不要求预设、Crew、底稿、Plan、知识库或 PM 插件。底稿不派工、不授权、不触发群发；预设不强制安排审查或工具。按项目规则做独立复核。不建设固定工作流或第二套任务状态。主、子线程执行者切换与正式接管归 M1.9。
 
 | Feature | 架构 | 已完成工作项 | 状态 |
 | --- | --- | ---: | --- |
-| 从结论回查原话 | [线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
-| 保存预设与复用 Crew | [执行预设与计划派发](docs/architecture/09-delegation.md#执行预设与计划派发) | 0/0 | 待拆解 |
-| 重验执行目标与 Skill 采用情况 | [委派目标与方法重验](docs/architecture/02-runtime-and-providers.md#委派目标与方法重验) | 0/0 | 待拆解 |
-| 找回原成员并续问 | [成员索引与复用](docs/architecture/09-delegation.md#成员索引与复用) | 0/0 | 待拆解 |
-| 共享决定、依据与待答问题 | [共享工作底稿](docs/architecture/09-collaboration.md#共享工作底稿) | 0/0 | 待拆解 |
-| 从原线程授权派发并集成交付 | [从原线程派发开发](docs/architecture/03-workbench-and-tools.md#从原线程派发开发)、[从计划派发开发](docs/architecture/05-project-management.md#从计划派发开发) | 0/0 | 待拆解 |
+| 从结论回查原话 | [线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/2 | 已拆解 |
+| 按职责发现和选用 Agent Preset 与 Crew | [执行预设与计划派发](docs/architecture/09-delegation.md#执行预设与计划派发) | 0/2 | 已拆解 |
+| 重验执行目标与 Skill 采用情况 | [委派目标与方法重验](docs/architecture/02-runtime-and-providers.md#委派目标与方法重验) | 0/2 | 已拆解 |
+| 当前父线程内查找与续问子线程 | [成员索引与复用](docs/architecture/09-delegation.md#成员索引与复用) | 0/1 | 已拆解 |
+| 父子 Agent 共用线程 Board | [共享工作底稿](docs/architecture/09-collaboration.md#共享工作底稿) | 0/2 | 已拆解 |
+| 自主编排与协作交付实机验收 | [从原线程派发开发](docs/architecture/03-workbench-and-tools.md#从原线程派发开发)、[从计划派发开发](docs/architecture/05-project-management.md#从计划派发开发) | 0/1 | 已拆解 |
 | 桌面与 Host 长期运行内存优化 | [一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
 | 统一术语、界面导航与后端状态说明 | [领域对象与身份](docs/architecture/02-runtime-and-providers.md#领域对象与身份)、[协作生命周期与消息游标流转](docs/architecture/09-orchestrator.md#协作生命周期与消息游标流转)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局) | 3/4 | 部分完成 |
 
