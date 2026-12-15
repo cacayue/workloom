@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [Workloom 非 UI Skill 优化：职责边界、自然交接与按需验证（M1.8 foundation，审查后修订，待裁决）](2026-12-15-non-ui-skill-composition/PLAN.md)
 - [Workloom UI Skill 重构：设计判断、反 AI Slop 与送审前自主返工（M1.8 foundation，#383）](2026-12-15-ui-skill-refactor/PLAN.md)
 - [Workloom 文档治理调整方案：统一术语、界面导航与后端状态说明（M1.8 F8，#381）](2026-12-15-agent-guidance/PLAN.md)
 - [Workloom 长期运行内存优化：同负载下不超过 T3 的 1/5，保持交互体验（M1.8 F7）](2026-12-15-desktop-memory/PLAN.md)
