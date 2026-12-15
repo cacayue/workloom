@@ -30,5 +30,5 @@ Before landing a new or edited skill in this repository:
 2. If adding/removing a skill, update the theme quota in `scripts/sync-skills.mts` (`themes` Map).
 3. Regenerate `.agents/skills/CATALOG.md` via `pnpm skills:check --write-catalog`, and update `.agents/skills/SKILLS_INDEX.md` plus the theme `README.md`.
 4. Only register external upstream skills (with a 40-char commit SHA) in `.agents/skills/sources.json`; mark locally trimmed upstream skills `"mode": "locked"`.
-5. Check `.agents/skills/workloom-guide/routing-graph.json` if the skill participates in automatic routing.
-6. Verify `pnpm run skills:check` passes with **0 broken links** and **0 legacy terms**.
+5. Check `.agents/servers/decision-router/routing-graph.json` if the skill participates in automatic routing.
+6. Verify `pnpm run skills:check` passes with **0 broken links** and **0 blocked project, tooling or path terms**.
