@@ -170,18 +170,38 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(a.token, "agent_read_result", { delegationId: "wrong" }))
     .toMatchObject({ code: "invalid_arguments", hint: expect.stringContaining('"handle"') });
   const spawn = (args = {}) => tool(a.token, "agent_spawn", { target, prompt: "review", ...args });
-  expect(yield* spawn({ target: { ...target, instanceId: "missing" } })).toEqual({ code: "driver_not_registered" });
-  expect(yield* spawn({ target: { ...target, model: "other" } })).toEqual({ code: "model_unavailable" });
-  expect(yield* spawn({ runtimeMode: "auto" })).toEqual({ code: "scope_not_enforceable" });
-  expect(yield* spawn({ interactionMode: "plan" })).toEqual({ code: "scope_not_enforceable" });
-  expect(yield* spawn({ target: { ...target, options: [{ id: "effort", value: "low" }] } })).toEqual({ code: "model_unavailable" });
+  const expectRejected = (args: object, code: string, item: string, repairAction: string, sourceCode = code) => Effect.promise(async () => {
+    const response = await post(a.token, "tools/call", { name: "agent_spawn", arguments: { target, prompt: "review", ...args } });
+    const { result } = await response.json() as { result: { isError: boolean; content: { type: string; text: string }[] } };
+    expect(result.isError).toBe(true);
+    expect(result.content.map(part => part.type)).toEqual(["text", "text"]);
+    const detail = JSON.parse(result.content[1]!.text);
+    expect(JSON.parse(result.content[0]!.text)).toEqual({ code });
+    expect(detail).toMatchObject({
+      code,
+      hint: expect.stringContaining(`[item=${item}, cwd=${cwd}; repair: ${repairAction}]`),
+      diagnostics: { cwd, issues: [{ code, sourceCode, item, cwd, repairAction }] },
+    });
+  });
+  const policyRepair = "Adjust runtimeMode, interactionMode, or options to comply with driver capabilities and ceiling 'read-only'";
+  yield* expectRejected({ target: { ...target, instanceId: "missing" } }, "driver_not_registered", "missing",
+    "Select an active registered provider instance instead of 'missing'");
+  yield* expectRejected({ target: { ...target, model: "other" } }, "model_unavailable", "other",
+    "Select an available model without silent fallback");
+  yield* expectRejected({ runtimeMode: "auto" }, "scope_not_enforceable", "auto", "Choose a runtimeMode within 'read-only'");
+  yield* expectRejected({ interactionMode: "plan" }, "scope_not_enforceable", "plan", policyRepair);
+  yield* expectRejected({ target: { ...target, options: [{ id: "effort", value: "low" }] } },
+    "model_unavailable", "effort", "Use a supported option value for 'effort' on model 'm'", "option_unavailable");
   reachable = false;
-  expect(yield* spawn()).toEqual({ code: "mcp_unavailable" });
+  yield* expectRejected({}, "mcp_unavailable", "test", "Enable MCP delegation support on 'test' before spawning subagents");
   reachable = true;
   enforced = false;
-  expect(yield* spawn()).toEqual({ code: "scope_not_enforceable" });
+  yield* expectRejected({}, "scope_not_enforceable", "default", policyRepair);
   enforced = true;
-  for (const ref of ["missing", "outside"]) expect(yield* spawn({ refs: [ref] })).toEqual({ code: "artifact_unreadable" });
+  for (const ref of ["missing", "outside"]) {
+    yield* expectRejected({ refs: [ref] }, "artifact_unreadable", ref,
+      `Ensure '${ref}' exists and is readable inside '${cwd}', or remove the stale reference`, "ref_unreadable");
+  }
   expect(yield* spawn({ parentThreadId: "other" })).toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
   expect(yield* spawn({ writeScope: "read-only" })).toMatchObject({ code: "invalid_arguments", field: "writeScope" });
   const child = yield* spawn({ target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });

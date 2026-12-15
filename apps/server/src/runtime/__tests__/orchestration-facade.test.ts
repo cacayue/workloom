@@ -205,7 +205,7 @@ async function mcpCall(endpointUrl: string, token: string, name: string, args: R
   });
   expect(res.status).toBe(200);
   const payload = await res.json() as { result: { isError?: boolean; content: { text: string }[] } };
-  return { isError: !!payload.result.isError, data: JSON.parse(payload.result.content[0]!.text) };
+  return { isError: !!payload.result.isError, content: payload.result.content, data: JSON.parse(payload.result.content[0]!.text) };
 }
 
 async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean): Promise<T> {
@@ -377,6 +377,16 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       );
       expect(rejCall.isError).toBe(true);
       expect(rejCall.data).toEqual({ code: "driver_not_registered" });
+      expect(rejCall.content).toHaveLength(2);
+      const repairAction = "Select an active registered provider instance instead of 'missing-driver'";
+      expect(JSON.parse(rejCall.content[1]!.text)).toMatchObject({
+        code: "driver_not_registered",
+        hint: expect.stringContaining(`[item=missing-driver, cwd=${repo}; repair: ${repairAction}]`),
+        diagnostics: {
+          cwd: repo,
+          issues: [{ code: "driver_not_registered", sourceCode: "driver_not_registered", item: "missing-driver", cwd: repo, repairAction }],
+        },
+      });
       await provider.completeTurn(turn2);
 
       const afterRejected = await waitFor(
