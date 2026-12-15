@@ -17,6 +17,7 @@
 | Provider 实例（ProviderInstance） | 同一驱动下可独立配置和选择的执行器实例。 | [Agent 接入采用 T3 Code 的多驱动路线](../architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线) |
 | 原生会话（Native Session） | 执行器维护的对话历史与恢复上下文，与 Host 的线程分别标识。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |
 | 原生回合（Native Turn） | 执行器在原生会话中处理的一轮交互，回合结束不等于 Host 的 Run 结束，也不标识一次 Attempt。 | [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
+| 委派（Delegation） | 父线程交给成员的任务关系。子线程承载成员对话，具体执行要看委派绑定的 Run。执行结束不等于父级已消费结果，也不等于线程已收尾。 | [协作生命周期](../architecture/09-orchestrator.md#协作生命周期与消息游标流转) · [结果读取](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取) |
 | 待处理请求（PendingRequest） | 界面也称“待确认请求”。执行器等待用户审批（`approval`）或补充输入（`user_input`）的请求。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
 | 草稿（Draft） | 首发前留在客户端的对话状态，首发成功受理后才原位晋升为原子创建的线程。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
 | 通用对话（General） | 界面称“无项目”或“无项目自由对话”。未绑定项目，在独立的非 Git 目录 `<stateDir>/scratch` 中执行。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
@@ -26,8 +27,18 @@
 | UI 设计画布（design-studio） | 按 ADR 0022 解耦的独立纯设计画布，仅识别 HTML/CSS 沙盒与 PNG 对比两种中立原语，支持 `画布态 / 审阅态 / 交互态` 三态交互并经 `WorkloomThreadStudioAdapter` 单缝回嵌至 `[ 对话 \| 画布 ]` 布局，不读写生产源码。 | [三段式管道](../architecture/10-ui-design-canvas.md#三段式管道) · [设计编辑器边界](../architecture/03-workbench-and-tools.md#设计编辑器边界) |
 | 设计交接包（design-handoff） | 画布签字导出的单次冻结设计输入目录 `design-handoff/<feature>/`，包含 `spec.md`、`tokens.json`、`screens/*.html`、由独立无 AI 过滤器 `html-to-layers` 生成的 `screens/*.layers.json` 与 `previews/*.png`，不与生产代码双向同步。 | [交接包契约](../architecture/10-ui-design-canvas.md#管道design-handoff-交接包契约) · [ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) |
 
+## 重试、重放与重连
+
+| 用户遇到的情况 | 要恢复什么 | 不能做什么 |
+|---|---|---|
+| 已知执行失败，明确要求再执行 | 显式重试是新意图，提交新命令与新输入。排队时可以还没有 Run | 不能给旧 Run 追加 Attempt |
+| 发送后没收到受理回执 | 重放原 commandId 与冻结的原载荷，确认原命令是否受理 | 不能换新 ID 重发，也不能按当前设置重组载荷 |
+| 断线或成员详情读取失败 | 重连订阅或重读视图，恢复已发生的事实 | 不重新派发任务 |
+
+按[运行与恢复](../architecture/codebase-domain-map.md#运行与恢复)定位具体写入方和恢复依据。
+
 ## 如何收录
 
-1. 先查现有条目。在对应 Issue 中用具体场景确认新术语的含义和适用范围。例如，显式重试是一次新输入；发送结果未知时，重放原 `commandId` 和原载荷以确认原命令是否受理。
+1. 先查现有条目。在对应 Issue 中用具体场景确认新术语的含义和适用范围。例如，先分清用户是要重新执行，还是确认原命令。
 2. 语义确认后，在本表新增或更新一行，写明标准名称、一句话定义和详细规则链接。业务规则、运行协议和状态迁移由各自正文维护。
 3. 同步本次变更涉及的界面、契约和文档用词。尚未确认的术语留在 Issue 或讨论稿中。

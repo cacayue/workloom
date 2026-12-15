@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
 last_verified_at: 2026-12-03
-recheck_when: draft-store.ts、use-thread-stream.ts、api.ts 或 ADR 0014 变更
+recheck_when: draft-store.ts、use-thread-stream.ts、api.ts、delegation-member.tsx、managed-conversation.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -17,6 +17,14 @@ recheck_when: draft-store.ts、use-thread-stream.ts、api.ts 或 ADR 0014 变更
 ## 依赖方向与外部契约
 
 [threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后交接原生历史。工作台在上层组合页面。
+
+## 父子线程如何恢复
+
+[父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)按选中成员的 childThreadId 另订阅子线程。两者各有快照和游标。父级显示委派摘要，成员页显示该线程的历史与实时变化；切换成员不能沿用上一人的进度。
+
+[流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
+
+[成员页](delegation-member.tsx)读取失败后的重试只恢复视图。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。
 
 ## 不能破坏的约束
 

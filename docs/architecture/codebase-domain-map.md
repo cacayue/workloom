@@ -2,12 +2,25 @@
 
 > **状态声明**：本文档描述**当前实现（As-Is）**，基于仓库源码静态盘点生成，不代表尚未落地的目标架构。目标架构请阅[架构总览](README.md)及 `01`–`10` 专题文档。
 
+## 运行与恢复
+
+先看[重试、重放与重连](../product/glossary.md#重试重放与重连)。下表按症状定位当前实现；目标分别见[运行契约](02-runtime-and-providers.md#领域对象与身份)与[协作生命周期](09-orchestrator.md#协作生命周期与消息游标流转)。
+
+| 问题 | 从哪里查 | 关键判断 |
+|---|---|---|
+| 命令是否已受理？ | [桌面冻结请求](../../apps/desktop/src/features/thread/DOCUMENTATION.md) → [Host 命令仓储](../../apps/server/src/persistence/runtime/runtime-store.ts) → [执行仓储](../../apps/server/src/persistence/runtime/execution-store.ts) | 同一命令重放查原回执；同键异载荷冲突。新输入可排队，Run 由 Host 调度，Attempt 记录具体派发。取消送达不等于原生终态 |
+| 成员在等谁？ | [成员工作台](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) → [MCP](../../apps/server/src/mcp/orchestration-handlers.ts) → [运行时委派说明](../../apps/server/src/runtime/DOCUMENTATION.md#共享工作区委派) | 区分原请求、父级投影与结果消费。反例见[同号请求与重放](../work/m1.7-f3d-child-decisions.md) |
+| 断线后如何恢复？ | [Host 事件与快照](../../apps/server/src/runtime/DOCUMENTATION.md#不能破坏的约束) → [父子订阅](../../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复) | 线程各自续读。Host 重启另查[原生历史与恢复](../decisions/0013-t3-restart-recovery-and-process-cleanup.md)，不重派已受理输入 |
+| 目标驱动是否可用？ | [默认装配](../../apps/server/src/host-program.ts) → [驱动与实例](../../apps/server/src/providers/DOCUMENTATION.md) → [委派能力](09-subagent-matrix.md) | 注册不保证实例登录、目标可用或支持委派。对照 [Pi](../work/m1.6-pi-rpc-driver.md) 与 [Antigravity](../work/m1.6-antigravity-acp-driver.md) 接入记录 |
+
+变更受理、派发或游标语义时，Host 作者核对契约、写入方与恢复条件，桌面作者核对直接消费者。两端同步相邻模块说明及受影响的导航；验证时对照原失败路径和候选读回。
+
 ## 1. 盘点范围与 MECE 划分原则
 
-- **纳入范围（自有源码 100% 覆盖）**：`packages/contracts/src`、`packages/provider-core/src`、`apps/server/src`、`apps/server/scripts`、`apps/desktop/src`、`apps/desktop/.storybook`、`ui-design/`、`scripts/`。
+- **纳入范围**：`packages/contracts/src`、`packages/provider-core/src`、`apps/server/src`、`apps/server/scripts`、`apps/desktop/src`、`apps/desktop/.storybook`、`ui-design/`、`scripts/`。
 - **排除范围（非自有运行源码）**：外部参考库 `Reference/` 与 `SourceProject/`、构建产物与依赖目录（`dist/`、`storybook-static/`、`node_modules/`）、本地运行缓存与证据目录（`.local/`、`artifacts/`）。
 - **MECE 约束**：
-  - **相互独立（Mutually Exclusive）**：按系统正交职责切分为 **2 大板块、9 个一级领域（D1–D9）** 与 **38 个二级功能组（F1.1–F9.4）**；任意源码文件仅归属唯一主领域与功能组，交叉引用不重复计数。
+  - **相互独立（Mutually Exclusive）**：按系统正交职责切分为 **2 大板块、9 个一级领域（D1–D9）** 与下列二级功能组；任意源码文件仅归属唯一主领域与功能组，交叉引用不重复计数。
   - **完全穷尽（Collectively Exhaustive）**：覆盖全仓所有自有代码目录与核心入口，并将“仅设计态预览（`design-only`）”与“已接入运行态”显式隔离。
 
 ## 2. 顶层领域总览矩阵
@@ -17,7 +30,7 @@
 | **产品运行** | **D1** | 跨端契约与通信协议域 | 跨端类型、Zod/oRPC 契约、错误信封、HTTP/SSE 接入与前端客户端 | `packages/contracts/src`、`apps/server/src/shared`、`apps/server/src/transport/http`、`apps/desktop/src/api` |
 | **产品运行** | **D2** | 线程运行时与执行调度域 | Thread 生命周期、输入队列、Run/Attempt 状态机、策略裁决、实时事件流与恢复 | `apps/server/src/main.ts`、`apps/server/src/runtime`（执行核心） |
 | **产品运行** | **D3** | 运行态持久化存储域 | 本机 SQLite (`host-state.db`) 引擎、Schema、触发器校验、迁移与仓储实现 | `apps/server/src/persistence`、`apps/server/scripts` |
-| **产品运行** | **D4** | Provider 抽象与驱动托管域 | 无关具体模型的 Provider 抽象、实例注册、Codex 原生协议适配与子进程托管 | `packages/provider-core/src`、`apps/server/src/providers`、`apps/server/src/process` |
+| **产品运行** | **D4** | Provider 抽象与驱动托管域 | 无关具体模型的 Provider 抽象、实例注册、多驱动协议适配与子进程托管 | `packages/provider-core/src`、`apps/server/src/providers`、`apps/server/src/process` |
 | **产品运行** | **D5** | 工作区、Git 与文件系统域 | 项目管理、Git 分支/概览/Diff、隔离 Worktree 槽位、目录浏览与路径安全守卫 | `apps/server/src/runtime`（`workspace*`、`filesystem`） |
 | **产品运行** | **D6** | 宿主设置与配置管理域 | 全局设置读写、校验、持久化、重载与恢复默认 | `apps/server/src/settings` |
 | **产品运行** | **D7** | 桌面端工作台与交互界面域 | React SPA 路由、状态库、i18n、UI 原语、工作台壳、对话流、检查器与设置中心 | `apps/desktop/src`（除 `api/` 与 `stories/`） |
@@ -52,6 +65,7 @@
 | **F2.3** | Attempt 状态机、会话管理与取消控制 | `apps/server/src/runtime/attempt-state.ts`<br>`apps/server/src/runtime/attempt-control.ts`<br>`apps/server/src/runtime/attempt-events.ts`<br>`apps/server/src/runtime/session-manager.ts`<br>`apps/server/src/runtime/session-entry.ts` | 跟踪 Attempt 派发证据、原生终态、取消投递 ACK 与原生结束的区分；维护活跃 Provider 会话缓存与重启清场收口。 |
 | **F2.4** | 因果事件总线、热流中心与读模型投影 | `apps/server/src/runtime/thread-event-bus.ts`<br>`apps/server/src/runtime/live-stream-hub.ts`<br>`apps/server/src/runtime/thread-read.ts`<br>`apps/server/src/runtime/thread-history-window.ts` | 基于 `thread_events.seq` 增量游标提供断线补帧与 `sync.resync_required`；内存广播热流（`LiveStreamHub`）；将快照与原生会话历史窗口投影为线程读视图。 |
 | **F2.5** | 线程附件存储 | `apps/server/src/runtime/attachment-store.ts` | 管理两阶段上传的线程附件落盘、校验、元数据索引与读取。 |
+| **F2.6** | 成员协作 | [编排接口](../../apps/server/src/runtime/orchestration-facade.ts)、[内核](../../apps/server/src/runtime/delegation-kernel.ts)、[决策](../../apps/server/src/runtime/child-decisions.ts) | 接收 MCP 工具调用，协调父子执行与答复权限。 |
 
 ---
 
@@ -61,11 +75,12 @@
 
 | 编号 | 功能 | 包含模块 / 文件 | 职责说明 |
 | --- | --- | --- | --- |
-| **F3.1** | SQLite 引擎、Schema 定义与迁移验证 | `apps/server/src/persistence/sqlite.ts`<br>`apps/server/src/persistence/host-state-db.ts`<br>`apps/server/src/persistence/runtime/schema.ts`<br>`apps/server/scripts/verify-sqlite-migration.mts` | 初始化 SQLite 连接、注册 `input_updated_payload` 触发器校验函数；定义 9 张核心表（`projects`、`worktree_slots`、`threads`、`thread_provider_bindings`、`thread_inputs`、`runs`、`command_receipts`、`attempts`、`thread_events`）；提供原地迁移验证脚本。 |
+| **F3.1** | SQLite 引擎、Schema 定义与迁移验证 | `apps/server/src/persistence/sqlite.ts`<br>`apps/server/src/persistence/host-state-db.ts`<br>`apps/server/src/persistence/runtime/schema.ts`<br>`apps/server/scripts/verify-sqlite-migration.mts` | 初始化 SQLite 连接、注册 `input_updated_payload` 触发器校验函数；按 [Schema](../../apps/server/src/persistence/runtime/schema.ts) 查项目、线程、运行、命令回执与委派数据。 |
 | **F3.2** | 命令幂等与输入队列仓储 | `apps/server/src/persistence/runtime/runtime-store.ts`<br>`apps/server/src/persistence/runtime/queue-store.ts`<br>`apps/server/src/persistence/runtime/input-row.ts`<br>`apps/server/src/persistence/runtime/sqlite-runtime-stores.ts` | 管理 `command_receipts` 幂等回执与 `thread_inputs` 排队、插话、重排、取消和恢复操作。 |
 | **F3.3** | Run / Attempt 执行与取消事实仓储 | `apps/server/src/persistence/runtime/execution-store.ts`<br>`apps/server/src/persistence/runtime/cancellation-store.ts`<br>`apps/server/src/persistence/runtime/attempt-row.ts` | 持久化 Run 状态转换、单线程活跃 Run 唯一性、Attempt 派发/丢失/终态证据及取消请求状态。 |
 | **F3.4** | 因果事件账本与线程读模型仓储 | `apps/server/src/persistence/runtime/thread-events.ts`<br>`apps/server/src/persistence/runtime/thread-event-source.ts`<br>`apps/server/src/persistence/runtime/thread-read-store.ts` | 同事务追加 `thread_events` 因果事件；支持按 `settled`、分页游标与 `afterSeq` 查询线程列表、快照与增量变更。 |
 | **F3.5** | 项目与 Worktree 槽位仓储 | `apps/server/src/persistence/runtime/workspace-store.ts` | 持久化项目记录（`projects`）及关联的工作树槽位（`worktree_slots`）。 |
+| **F3.6** | 委派持久化 | [委派仓储](../../apps/server/src/persistence/runtime/delegation-store.ts) | delegations 保存任务与运行绑定，delegation_audit_events 记录审计事件。 |
 
 ---
 
@@ -77,7 +92,7 @@
 | --- | --- | --- | --- |
 | **F4.1** | Provider 通用抽象核心（`@workloom/provider-core`） | `packages/provider-core/src/index.ts`<br>`packages/provider-core/src/driver/{provider-driver,provider-instance,snapshot}.ts`<br>`packages/provider-core/src/host/{provider-host,errors}.ts`<br>`packages/provider-core/src/session/{provider-adapter,session-runtime,session-types,events,runtime-instructions,tool-normalizer}.ts` | 定义驱动接口、实例能力快照、宿主错误分类、统一会话生命周期接口、事件模型、宿主指令注入与工具调用归一化器。 |
 | **F4.2** | 服务端驱动与实例注册表 | `apps/server/src/providers/driver-registry.ts`<br>`apps/server/src/providers/provider-registry.ts`<br>`apps/server/src/providers/provider-host.ts` | 按驱动类型创建实例、管理启用状态、执行模型与选项合法性校验（`resolveModel`）及定时/按需刷新能力快照。 |
-| **F4.3** | Codex 驱动与原生协议适配 | `apps/server/src/providers/codex/{codex-driver,codex-adapter,app-server-client,protocol,errors}.ts`<br>`apps/server/src/providers/codex/_internal/*`（14 个内部模块）<br>`apps/server/src/providers/codex/_generated/{meta,schema}.gen.ts`<br>`apps/server/src/providers/codex/script/generate.ts` | 当前唯一已装配的原生驱动：通过 stdio 与 Codex App Server 通信，实现启动探测、JSON-RPC 交互、审批/运行时请求映射、事件流转译、原生历史读取、Schema 生成及测试用 Mock Peer。 |
+| **F4.3** | 执行器协议适配 | [Codex](../../apps/server/src/providers/codex/)、[Pi](../../apps/server/src/providers/pi/)、[Antigravity](../../apps/server/src/providers/antigravity/) | Host 默认注册 Codex App Server、Pi RPC 和 Antigravity ACP。由各驱动探测实例能力、适配原生会话与事件。 |
 | **F4.4** | 受管子进程托管与孤儿清理 | `apps/server/src/process/provider-process-registry.ts`<br>`apps/server/src/process/agent-scope.ts` | 追踪受管 Provider 子进程 PID 与工作目录归属；Host 启动时检测未退出旧进程并阻断对应工作目录的自动续跑，防止并发写冲突。 |
 
 ---
@@ -117,6 +132,7 @@
 | **F7.4** | 线程对话流、富文本 Composer 与实时同步 | `apps/desktop/src/features/thread/Threads.tsx`<br>`apps/desktop/src/features/thread/{conversation-stream,transcript-reader,progressive-outline-rail,thread-find,draft-hero-layout}.tsx`<br>`apps/desktop/src/features/thread/{tiptap-composer,composer*,use-attachment-input,attachment-*,queue-tray}.ts(x)`<br>`apps/desktop/src/features/thread/{draft-store,thread-store,thread-reducer,thread-index,stream-merge,viewport-scroll-store,api}.ts`<br>`apps/desktop/src/features/thread/{use-thread-stream,use-conversation-controller,use-thread-intent-prefetch,use-turn-retry,use-workspace-branches}.ts`<br>`apps/desktop/src/features/thread/{message-markdown,markdown-*,fence-*,code-block,mermaid-diagram,static-html-preview,rich-code-previews,safe-markdown-image,inline-file-chip,message-attachments}.ts(x)`<br>`apps/desktop/src/features/thread/{runtime-request-card,turn-changed-files-card,turn-diff-tree-card,turn-run-details,assistant-turn-footer,selection-divider,thread-failure*,card-frame,aggregate-changes,thread-settings}.ts(x)` | 覆盖草稿本地持久化与复用、幂等首发/续发与失败重试、SSE 增量与热流合并、Tiptap 富文本与 `@` 触发器输入、附件上传与预览、排队托盘、审批交互卡片、流式 Markdown/代码高亮/Mermaid/HTML 渲染、回合变更卡片与页内查找。 |
 | **F7.5** | 右侧检查器与 Diff 审查 | `apps/desktop/src/features/inspector/{inspector-panel,thread-inspector-surface,inspector-tab-views,types}.ts(x)`<br>`apps/desktop/src/features/inspector/{diff-review,diff-tab-view,diff-mini-tree,diff-file-body,diff-status,file-link-chip}.ts(x)`<br>`apps/desktop/src/features/inspector/api/use-workspace-file.ts` | 提供右侧可折叠检查器面板，支持线程变更文件迷你树、Diff 补丁审查及工作区源码文件直接预览。 |
 | **F7.6** | 设置中心、宿主健康与 Provider 查询视图 | `apps/desktop/src/features/settings/{settings-container,use-settings}.ts(x)`<br>`apps/desktop/src/components/workbench/{workbench-settings,settings-shell,settings-general-section,settings-providers-section,settings-workspace-section,settings-project-panel,settings-keybindings-section,settings-system-section,settings-model-picker,settings-types,saved-model-preferences}.ts(x)`<br>`apps/desktop/src/features/host/{api,host-status}.ts(x)`<br>`apps/desktop/src/features/providers/{api/queries,provider-format}.ts` | 提供分栏设置弹窗（常规、Provider 与模型选择、工作区与项目、快捷键、系统恢复），以及宿主健康探测与 Provider 状态信号展示。 |
+| **F7.7** | 成员导航 | [会话组合](../../apps/desktop/src/components/workbench/managed-conversation.tsx)、[成员视图](../../apps/desktop/src/features/thread/delegation-member.tsx) | 选择成员、观察子会话和处理待办，见[交互场景](../../ui-design/README.md#成员协作)。 |
 
 ---
 
@@ -157,13 +173,14 @@
 | `packages/provider-core/src/` | D4（F4.1） | 100% 覆盖 |
 | `apps/server/src/shared/` | D1（F1.1） | 100% 覆盖 |
 | `apps/server/src/transport/` | D1（F1.3） | 100% 覆盖 |
+| `apps/server/src/mcp/` | D2（F2.6） | 委派工具入口 |
 | `apps/server/src/main.ts` | D2（F2.1） | 100% 覆盖 |
-| `apps/server/src/runtime/`（执行核心） | D2（F2.1–F2.5） | 100% 覆盖 |
+| `apps/server/src/runtime/`（执行核心） | D2（F2.1–F2.6） | 100% 覆盖 |
 | `apps/server/src/runtime/`（`workspace*`、`filesystem`） | D5（F5.1–F5.4） | 100% 覆盖 |
-| `apps/server/src/persistence/` + `apps/server/scripts/` | D3（F3.1–F3.5） | 100% 覆盖 |
+| `apps/server/src/persistence/` + `apps/server/scripts/` | D3（F3.1–F3.6） | 100% 覆盖 |
 | `apps/server/src/providers/` + `apps/server/src/process/` | D4（F4.2–F4.4） | 100% 覆盖 |
 | `apps/server/src/settings/` | D6（F6.1） | 100% 覆盖 |
 | `apps/desktop/src/api/` | D1（F1.4） | 100% 覆盖 |
-| `apps/desktop/src/{main.tsx,router.tsx,stores,styles,i18n,lib,components,features}/` | D7（F7.1–F7.6） | 100% 覆盖 |
+| `apps/desktop/src/{main.tsx,router.tsx,stores,styles,i18n,lib,components,features}/` | D7（F7.1–F7.7） | 100% 覆盖 |
 | `apps/desktop/.storybook/` + `apps/desktop/src/stories/` + `ui-design/` | D8（F8.1–F8.4） | 100% 覆盖 |
 | `scripts/` | D8（F8.1, F8.4, F8.5）+ D9（F9.1–F9.4） | 100% 覆盖（脚本按功能互斥划分） |
