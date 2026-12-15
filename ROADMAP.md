@@ -14,6 +14,8 @@
 
 **Agent 研发文档导航**：从现有术语表出发，让 Agent 接到任务后能找到适用规则、界面与 Story、后端状态变化和验收证据，知道改动后要同步哪些文档、何时需要停下来等人确认。
 
+**UI 设计能力（foundation）**：#383 用历史任务对照 UI Skill 的信息取舍、交互反例和小修边界，按实证决定是否采用候选。
+
 范围边界：沿用 M1.7 单层异步委派。普通任务不要求预设、Crew、底稿、Plan、知识库或 PM 插件。底稿不派工、不授权、不触发群发；预设不强制安排审查或工具。按项目规则做独立复核。不建设固定工作流或第二套任务状态。主、子线程执行者切换与正式接管归 M1.9。
 
 | Feature | 架构 | 已完成工作项 | 状态 |
@@ -25,7 +27,7 @@
 | 共享决定、依据与待答问题 | [共享工作底稿](docs/architecture/09-orchestrator.md#共享工作底稿) | 0/0 | 待拆解 |
 | 从原线程授权派发并集成交付 | [从原线程派发开发](docs/architecture/03-workbench-and-tools.md#从原线程派发开发)、[从计划派发开发](docs/architecture/05-project-management.md#从计划派发开发) | 0/0 | 待拆解 |
 | 桌面与 Host 长期运行内存优化 | [一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
-| 统一术语、界面导航与后端状态说明 | [领域对象与身份](docs/architecture/02-runtime-and-providers.md#领域对象与身份)、[协作生命周期与消息游标流转](docs/architecture/09-orchestrator.md#协作生命周期与消息游标流转)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局) | 0/0 | 待拆解 |
+| 统一术语、界面导航与后端状态说明 | [领域对象与身份](docs/architecture/02-runtime-and-providers.md#领域对象与身份)、[协作生命周期与消息游标流转](docs/architecture/09-orchestrator.md#协作生命周期与消息游标流转)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局) | 1/1 | 工作项已完成 |
 
 ## Next
 
