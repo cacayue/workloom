@@ -2,15 +2,11 @@
 
 ## 界面地图
 
-**从项目回到草稿** · 依据 [Workspace](../apps/desktop/src/components/workbench/workbench.stories.tsx)、[成员签字稿 F4-A.6](../docs/work/m1.7-f4a-delegation-ui-story-and-signoff.md) 与 [F4-B 实页记录](../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md) 绘制的区域示意（源码基准 e3329b24），不代表所有布局均已实测。
+**先在左侧选项目和对话，顶栏确认对象，底部写消息。** 右上角打开检查器；左下角进入设置。图中输入框上方是目标能力核对失败的提示，不表示消息已发送。
 
-```text
-宽窗   侧栏          主工作区                  右侧按任务展开
-       项目          对话标题                  成员卡 → 选中成员
-       └ 对话   →    指令、回复、任务行  ───→  原指令、过程、结果
-                     待办 → 请求               或：文件 / Diff 检查器
-       设置          主草稿                    成员可追问时有独立输入
-```
+![从侧栏定位当前对话，顶栏核对项目和标题，底部继续输入](views/workspace.png)
+
+本页图片导自 b93c94e4 的浅色中文 Story（工作台为 [Workspace / GroupedSidebar](../apps/desktop/src/components/workbench/workbench.stories.tsx)，成员图见下方，宽 1440×900、窄 400×900）。均为示例数据，实页覆盖范围见各场景记录。
 
 - 想知道成员为何停下：从任务行打开会话，对照过程，在父栏答复。只留一处请求，避免把同一个决定当成两件事。收起详情后接着写主草稿。
 - 窄窗不能并排时：主对话 → 成员会话 → 返回上一对话。进入后只看该成员，回来核对其余待办和原草稿。见[成员操作](../docs/product/README.md#成员协作)。
@@ -38,6 +34,12 @@
 
 ## 成员协作
 
+[打开前：两项待办](views/requests.png) → [答完文件名问题，时区审批仍在](views/remaining.png)。这两张来自同一次 PendingDecisions 操作。右上角计数从 2 变成 1；第一位成员继续，第二位仍需用户决定。
+
+![ActiveMember 宽屏，左边保留主任务和草稿，右边对照成员收到的要求、过程和独立输入](views/member.png)
+
+上图是另一个场景 ActiveMember。左边问的是整个导出任务，右边追问只给选中的检查者。右上角关闭详情回到列表。[同一成员的窄屏画面](views/member-narrow.png)只显示当前会话，点左上角箭头回去。
+
 从[成员待办与交付规则](../docs/product/README.md#成员协作)确认谁能处理。收起正常进度时保留待办入口，核对从入口到原请求再返回父线程的焦点和剩余计数。
 
 从 [DESIGN.md](DESIGN.md) §4.3 工作面、§5.3 对话工作台、§6.3 决策卡判断信息层次。对照[布局目标](../docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)，在 Storybook 打开 [Thread/DelegationSurface](../apps/desktop/src/stories/workbench/delegation-surface.stories.tsx)。下表是场景导出名。
@@ -50,6 +52,8 @@
 | 查看进度、重读结果 | ProcessingAndReread | 区分执行完成与结果消费 |
 | 恢复成员详情 | LoadingMember、RetryMember | 重读信息不重派任务 |
 | 排查异常、缩窄窗口 | FailureViolationAndNotDispatched、NarrowViewport | 区分失败与未派发，关键操作仍可达 |
+
+实页从[主输入区](../apps/desktop/src/features/thread/Threads.tsx)进入 [ConnectedComposer](../apps/desktop/src/features/thread/composer.tsx) 查询执行者，编辑消息和子线程不提供此选择。[父会话挂载点](../apps/desktop/src/components/workbench/managed-conversation.tsx)用 renderParent 替换示例输入区，不能根据外层空列表判断没有执行者。分组折叠见[任务行](../apps/desktop/src/features/thread/delegation-inline-card.tsx)。
 
 复用 [DelegationWorkbench](../apps/desktop/src/components/workbench/delegation-workbench.tsx) 和[成员视图](../apps/desktop/src/features/thread/delegation-member.tsx)。订阅和恢复见[线程说明](../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。
 
