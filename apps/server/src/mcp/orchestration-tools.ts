@@ -23,8 +23,9 @@ export const orchestrationTools = [
   { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string, deliveryMode: string,
   }, ["childThreadId", "commandId", "prompt"]) },
-  { name: "agent_read_thread", description: "Read a page of parent or child runs.", inputSchema: object({
+  { name: "agent_read_thread", description: "Self/direct child: omit view for runs, rounds for ledger, input + inputId for original messages.", inputSchema: object({
     threadId: string, offset: { type: "integer" }, limit: { type: "integer" },
+    view: { type: "string", enum: ["rounds", "input"] }, inputId: string, beforeInputId: string,
   }, ["threadId"]) },
   { name: "agent_answer", description: "Answer non-secret child questions from agent_ps. Approvals require a human.", inputSchema: object({
     handle: string, boundRunId: string, attemptId: string, requestId: string,

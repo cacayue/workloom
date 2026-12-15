@@ -1,3 +1,4 @@
+import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
@@ -135,6 +136,7 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
+    history: createThreadHistory(db),
     referenceSource: (id, target) => referenceSource(db, id, target),
     hasReference: (...args) => hasReference(db, ...args),
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),

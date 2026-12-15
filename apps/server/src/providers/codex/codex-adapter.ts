@@ -248,6 +248,8 @@ const makeSessionRuntime = (options: {
             includeTurns: true,
           })
           .pipe(Effect.mapError((error) => toProviderSessionError(error)));
+        if (res.thread.id !== input.providerThreadId)
+          return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
         const pendingRequests = yield* runtimeRequests.listForThread(
           input.providerThreadId,
         );
