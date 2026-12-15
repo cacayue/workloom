@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import {
   ACTIVE_RUN_STATUSES,
@@ -15,7 +14,7 @@ import {
   type MemberTaskEntry,
   type MemberUserCorrection,
 } from "@workloom/contracts";
-import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import {
   attempts,
@@ -425,26 +424,4 @@ export function readMemberCanFollowUpTx(tx: SqliteDb, parentThreadId: string, ch
     ? tx.select({ projectId: worktreeSlots.projectId }).from(worktreeSlots).where(eq(worktreeSlots.id, child.worktreeId)).get()
     : undefined;
   return computePersistenceReuse(parent, child, parentThreadId, rows, projectStatus, Boolean(child?.projectId && slot && slot.projectId === child.projectId));
-}
-
-export function recordAgentFollowUpAudit(db: SqliteDb, inputId: string, at: string): void {
-  withWriteTx(db, tx => {
-    const row = tx.select().from(delegations).where(eq(delegations.followUpInputId, inputId)).get();
-    if (!row) return;
-    const existing = tx
-      .select({ id: delegationAuditEvents.id })
-      .from(delegationAuditEvents)
-      .where(and(eq(delegationAuditEvents.delegationId, row.id), eq(delegationAuditEvents.eventKind, "agent_follow_up")))
-      .get();
-    if (existing) return;
-    tx.insert(delegationAuditEvents).values({
-      id: randomUUID(),
-      delegationId: row.id,
-      eventKind: "agent_follow_up",
-      runId: row.boundRunId,
-      attemptId: row.boundAttemptId,
-      payloadJson: JSON.stringify({ inputId }),
-      createdAt: at,
-    }).run();
-  });
 }

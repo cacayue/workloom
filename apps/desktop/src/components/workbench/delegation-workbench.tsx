@@ -266,7 +266,7 @@ function ConversationPane({
               onClear={() => setAgent(undefined)} />,
           }}
           picker={{
-            providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? undefined : selection,
+            providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? selectedMember?.actualTarget ?? undefined : selection,
             open: modelOpen, setOpen: setModelOpen, onChange: setSelection, disabled: !!selected, loading: false,
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}

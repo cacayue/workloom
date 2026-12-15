@@ -1,6 +1,6 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-03
+last_verified_at: 2026-12-16
 recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、delegation-member.tsx、managed-conversation.tsx 或 ADR 0014 变更
 ---
 
@@ -20,7 +20,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 父子线程如何恢复
 
-[父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)按选中成员的 childThreadId 另订阅子线程。两者各有快照和游标。父级显示委派摘要，成员页显示该线程的历史与实时变化；切换成员不能沿用上一人的进度。
+[父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，仅在 `readable` 为真时按选中成员的 childThreadId 展示子线程快照并订阅实时流，避免本地重复推算或撤权后泄露缓存。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
 
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 

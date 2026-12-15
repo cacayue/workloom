@@ -21,6 +21,10 @@ export const threads = {
   targets: (parentMode: RuntimeMode, signal: AbortSignal) => api.threads.listDelegationTargets({ query: { parentMode } }, { signal }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
+  members: (threadId: string, signal: AbortSignal) =>
+    api.threads.listMembers({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
+  memberDetail: (threadId: string, childThreadId: string, signal: AbortSignal) =>
+    api.threads.readMemberDetail({ params: { threadId, childThreadId } }, { signal }),
   delegationResult: (threadId: string, delegationId: string, boundRunId: string, signal: AbortSignal) =>
     api.threads.readDelegationResult({ params: { threadId, delegationId }, query: { boundRunId } }, { signal }),
   cancelDelegation: (threadId: string, delegationId: string) =>

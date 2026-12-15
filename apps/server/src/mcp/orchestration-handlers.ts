@@ -1,7 +1,7 @@
 import { agentRequests } from "../runtime/child-decisions.ts";
 import { Schema, SchemaIssue } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
+import { RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
@@ -10,6 +10,7 @@ import {
   isMcpReachable,
   OrchestrationFacadeError,
   type OrchestrationFacade,
+  type OrchestrationFacadeErrorCode,
 } from "../runtime/orchestration-facade.ts";
 import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
@@ -69,8 +70,15 @@ type Dependencies =
 
 export const reachable = isMcpReachable;
 
-function reject(code: OrchestrationErrorCode | "caller_not_authorized" | "not_found" | "invalid_arguments" | "request_key_conflict"): never {
-  throw new ToolError(code);
+const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
+  "skill_missing",
+  "skill_unreadable",
+  "preset_missing",
+  "preset_forbidden",
+]);
+
+function reject(code: OrchestrationFacadeErrorCode, hint?: string): never {
+  throw new ToolError(code, hint);
 }
 
 export class ToolError extends Error {
@@ -147,25 +155,44 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_read_thread") {
         const parsed = threadSegmentQuerySchema.safeParse(args);
         if (!parsed.success) reject("invalid_arguments");
-        return await facade.readThreadSegment(parent, parsed.data);
+        const segment = await facade.readThreadSegment(parent, parsed.data);
+        if (parsed.data.threadId !== parentThreadId && !parsed.data.view) {
+          const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
+          if (!detail.readable) reject("caller_not_authorized");
+          return { ...segment, member: detail.member, memberRuns: detail.runs };
+        }
+        return segment;
       }
       if (name === "agent_ps") {
         const query = Schema.decodeUnknownSync(psArgs)(args);
         const { items } = facade.list(parentThreadId, query);
-        return items.map(row => ({
-          delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
-          handle: row.handle, role: row.role, title: row.title,
-          status: row.status,
-          requestedTarget: row.requestedTarget,
-          actualTarget: row.actualTarget,
-          childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
-          runtimeMode: row.runtimeMode, canFollowUp: row.canFollowUp, readOnly: row.readOnly,
-          checkout: facade.checkout(row.childThreadId, row.boundRunId),
-          pendingRequests: agentRequests(row),
-          resultReady: row.resultReady,
-          elapsedMs: row.elapsedMs,
-          ...(row.blockedReason !== null && { blockedReason: row.blockedReason }),
-        }));
+        const directory = await facade.listMembers(parent, {
+          ...(query.includeTerminal !== undefined && { includeTerminal: query.includeTerminal }),
+        });
+        const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
+        return items.map(row => {
+          const member = membersByChild.get(row.childThreadId);
+          const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
+          return {
+            delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
+            handle: row.handle, role: row.role, title: row.title,
+            status: row.status,
+            requestedTarget: row.requestedTarget,
+            actualTarget: row.actualTarget,
+            childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
+            runtimeMode: row.runtimeMode, canFollowUp, readOnly: row.readOnly,
+            checkout: facade.checkout(row.childThreadId, row.boundRunId),
+            pendingRequests: agentRequests(row),
+            resultReady: row.resultReady,
+            elapsedMs: row.elapsedMs,
+            ...(row.blockedReason !== null && { blockedReason: row.blockedReason }),
+            ...(member && {
+              memberDisplayName: member.displayName,
+              reuse: member.reuse,
+              ...(member.corrections !== undefined && { corrections: member.corrections }),
+            }),
+          };
+        });
       }
       if (name === "agent_answer") {
         const { answers, ...key } = Schema.decodeUnknownSync(answerArgs)(args);
@@ -200,7 +227,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw new ToolError("invalid_arguments", argumentHints[name], field || undefined);
       }
       if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
-      if (error instanceof OrchestrationFacadeError) reject(error.code);
+      if (error instanceof OrchestrationFacadeError) {
+        reject(error.code, detailedFacadeErrorCodes.has(error.code) ? error.message : undefined);
+      }
       throw error;
     }
   };

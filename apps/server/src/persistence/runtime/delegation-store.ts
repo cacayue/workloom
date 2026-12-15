@@ -11,7 +11,6 @@ import {
   readMemberCanFollowUpTx,
   readMemberDetailProjection,
   readMemberDirectoryProjection,
-  recordAgentFollowUpAudit,
 } from "./member-projection.ts";
 import {
   attempts,
@@ -285,7 +284,7 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   parentThreadId: string; parentRunId: string;
   childThreadId: string; inputId: string; runId: string | null; payloadHash: string;
   runtimeMode: AdmitDelegationInput["firstContext"]["policy"]["runtimeMode"];
-  selection: AdmitDelegationInput["requestedTarget"]; at: string;
+  selection: AdmitDelegationInput["requestedTarget"]; agentFollowUp?: boolean; at: string;
 }) {
   const { parentThreadId, parentRunId, childThreadId, inputId, at } = input;
   const parent = tx.select().from(threads).where(and(eq(threads.id, parentThreadId),
@@ -315,6 +314,9 @@ export function recordFollowUp(tx: WriteTxDb, input: {
     status: "queued", requestedTargetJson: JSON.stringify(input.selection),
     createdAt: at, updatedAt: at,
   }).returning().get()!;
+  if (input.agentFollowUp) {
+    audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
+  }
   publishDelegationEvent(tx, row, at);
 }
 
@@ -678,10 +680,6 @@ export function createDelegationStore(db: SqliteDb) {
 
     memberReuse(parentThreadId: string, childThreadId: string) {
       return withReadTx(db.$client, () => readMemberCanFollowUpTx(db, parentThreadId, childThreadId));
-    },
-
-    markAgentFollowUp(inputId: string, at: string) {
-      recordAgentFollowUpAudit(db, inputId, at);
     },
 
     recordRejection(

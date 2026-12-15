@@ -29,7 +29,10 @@ type PresetLookupResult =
   | { readonly status: "available"; readonly preset: TargetResolutionPresetSnapshot }
   | { readonly status: "missing" | "forbidden"; readonly reason?: string };
 
-type PresetResolver = (presetId: string) => Promise<PresetLookupResult> | PresetLookupResult;
+type PresetResolver = (
+  presetId: string,
+  scopeProjectId?: string | null,
+) => Promise<PresetLookupResult> | PresetLookupResult;
 
 export interface TargetResolutionDeps {
   readonly providers: TargetResolutionProviderRegistry;
@@ -40,6 +43,7 @@ export interface TargetResolutionDeps {
 
 export interface TargetResolutionContext {
   readonly mode?: "delegation" | "thread";
+  readonly projectId?: string | null;
   readonly prompt?: string;
   readonly parentInstanceId?: string;
   readonly requireMcp?: boolean;
@@ -69,6 +73,7 @@ async function resolvePresetInput(
   input: Pick<TargetResolutionInput, "presetId" | "preset">,
   cwd: string,
   resolvePreset: PresetResolver | undefined,
+  scopeProjectId?: string | null,
 ): Promise<{
   readonly preset?: TargetResolutionPresetSnapshot;
   readonly presetSource?: PresetSourceVersion;
@@ -107,7 +112,7 @@ async function resolvePresetInput(
   if (!input.presetId) return { issues: [] };
 
   const lookedUp = resolvePreset
-    ? await resolvePreset(input.presetId)
+    ? await resolvePreset(input.presetId, scopeProjectId)
     : { status: "missing" as const, reason: `Preset '${input.presetId}' could not be resolved` };
   if (lookedUp.status === "available") {
     const presetSource: PresetSourceVersion = {
@@ -151,7 +156,7 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
   ) {
     const cwd = rawInput.targetCwd ?? "";
     const mode = context.mode ?? "delegation";
-    const presetResolution = await resolvePresetInput(rawInput, cwd, deps.resolvePreset);
+    const presetResolution = await resolvePresetInput(rawInput, cwd, deps.resolvePreset, context.projectId);
     const issues: TargetResolutionIssue[] = [...presetResolution.issues];
 
     const candidate = mergeSelectionInputs(rawInput.explicit, presetResolution.preset, rawInput.inherited.selection);

@@ -85,6 +85,7 @@ export function checkComposerTarget(
     return resolver.resolve(input, {
       ...context,
       mode: "thread",
+      projectId: context.projectId ?? matched?.binding.projectId ?? null,
       slotReadonly: context.slotReadonly ?? matched?.slotReadonly ?? false,
     });
   }

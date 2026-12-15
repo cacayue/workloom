@@ -417,7 +417,7 @@ export async function verifyDriverSelection(input: {
   let snapshot = snapshots.find(item => item.instanceId === candidate.selection.instanceId);
   const adapter = await Effect.runPromise(providers.resolveAdapter(candidate.selection.instanceId)).catch(() => null);
 
-  if (!adapter && !snapshot) {
+  if (!adapter && (!snapshot || requireMcp)) {
     issues.push({
       code: "driver_not_registered",
       item: candidate.selection.instanceId,

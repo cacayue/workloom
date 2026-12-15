@@ -1,3 +1,4 @@
+import type { MemberDetailResponse, MemberDirectoryResponse } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentProps, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +8,6 @@ import { threads } from "@/features/thread/api";
 import { DelegationContext } from "@/features/thread/delegation-context";
 import type { MemberView } from "@/features/thread/delegation-member";
 import {
-  projectDelegationMembers,
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
@@ -24,12 +24,6 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
   const [cancelling, setCancelling] = useState(new Set<string>());
   const { t } = useTranslation("errors");
   const rows = parent?.delegations?.items ?? [];
-  const baseMembers = projectDelegationMembers(threadId ?? "", rows);
-  const displayByChild = new Map(baseMembers.map(item => [item.childThreadId, item.displayName]));
-  const tasks = rows.map(row => {
-    const title = displayByChild.get(row.childThreadId);
-    return row.followUpInputId && !row.title && title ? { ...row, title } : row;
-  });
   const count = props.model.initialThread?.pendingRequestCount;
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -40,19 +34,58 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
     });
     return () => controller.abort();
   }, [active, count, revision, threadId, t]);
+  const memberDirectory = useQuery<MemberDirectoryResponse>({
+    queryKey: ["delegation-members", threadId, revision, parent?.throughSeq, rows.length],
+    enabled: !!(active && threadId && rows.length > 0),
+    placeholderData: previous => (previous && previous.parentThreadId === threadId ? previous : undefined),
+    queryFn: ({ signal }) => threads.members(threadId!, signal),
+  });
+  const baseMembers = rows.length > 0 ? (memberDirectory.data?.members ?? []) : [];
   const initialSelected = resolveSelectedMember(baseMembers, taskId);
-  const selected = initialSelected ? representativeTaskForMember(initialSelected, tasks) : undefined;
   const member = initialSelected?.childThreadId;
-  const child = useThreadStream(member, active && !!selected);
+  const cachedChild = useThreadView(member)?.snapshot;
+  const memberDetail = useQuery<MemberDetailResponse>({
+    queryKey: [
+      "delegation-member-detail",
+      threadId,
+      member,
+      revision,
+      parent?.throughSeq,
+      cachedChild?.thread.activeRun?.status ?? null,
+      cachedChild?.inputs?.length ?? 0,
+    ],
+    enabled: !!(active && threadId && member),
+    placeholderData: previous => (previous && previous.member.childThreadId === member ? previous : undefined),
+    queryFn: ({ signal }) => threads.memberDetail(threadId!, member!, signal),
+  });
+  const members = memberDetail.data
+    ? baseMembers.map(item => (item.childThreadId === memberDetail.data!.member.childThreadId ? memberDetail.data!.member : item))
+    : baseMembers;
+  const displayByChild = new Map(members.map(item => [item.childThreadId, item.displayName]));
+  const tasks = rows.map(row => {
+    const title = displayByChild.get(row.childThreadId);
+    return row.followUpInputId && !row.title && title ? { ...row, title } : row;
+  });
+  const selectedMember = resolveSelectedMember(members, taskId);
+  const selected = selectedMember ? representativeTaskForMember(selectedMember, tasks) : undefined;
+  const child = useThreadStream(member, active && !!selected && memberDetail.data?.readable !== false);
   const result = useQuery({
     queryKey: ["delegation-result", threadId, selected?.id, selected?.boundRunId],
-    enabled: !!(active && threadId && selected?.resultReady && selected.boundRunId),
+    enabled: !!(active && threadId && selected?.resultReady && selected.boundRunId && memberDetail.data?.readable === true),
     queryFn: ({ signal }) => threads.delegationResult(threadId!, selected!.id, selected!.boundRunId!, signal),
   });
   const message = (error: unknown) => error instanceof Error ? formatApiFailure(error, t) : t("reconnect");
-  const view: MemberView = child.error ? { status: "error", message: message(child.error.cause) }
-    : child.snapshot ? { status: "ready", snapshot: child.snapshot, live: child.live ?? null } : { status: "loading" };
-  const members = projectDelegationMembers(threadId ?? "", rows, member ? { [member]: view } : undefined);
+  const view: MemberView = memberDetail.isError
+    ? { status: "error", message: message(memberDetail.error) }
+    : memberDetail.data && !memberDetail.data.readable
+      ? { status: "error", message: memberDetail.data.member.reuse.reasonMessage ?? t("reconnect") }
+      : !memberDetail.data
+        ? { status: "loading" }
+        : child.error
+          ? { status: "error", message: message(child.error.cause) }
+          : child.snapshot
+            ? { status: "ready", snapshot: child.snapshot, live: child.live ?? null }
+            : { status: "loading" };
   const requests = tasks.flatMap(task => (task.pendingRequests ?? [])
     .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
     .map(request => ({ task, request })));
@@ -80,8 +113,9 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
     model={undefined} tasks={tasks} members={members} requests={requests} results={results}
     conversations={member ? { [member]: view } : {}} cancellingIds={cancelling}
     agents={[]} events={[]} fileState={{ status: "unbound" }}
-    actionError={(failure || result.error) && <Banner role="alert" tone="amber">{failure || message(result.error)}</Banner>}
-    onMemberChange={id => { setFailure(""); setTaskId(id); }} onCancel={cancel} onRetry={() => child.refresh(true)}
+    actionError={(failure || result.error || memberDirectory.error) && <Banner role="alert" tone="amber">{failure || message(result.error ?? memberDirectory.error)}</Banner>}
+    onMemberChange={id => { setFailure(""); setTaskId(id); }} onCancel={cancel}
+    onRetry={() => { void memberDirectory.refetch(); void memberDetail.refetch(); child.refresh(true); }}
     onRespond={async (id, requestId, body) => {
       await threads.respondRequest(id, requestId, body);
       setRevision(value => value + 1);

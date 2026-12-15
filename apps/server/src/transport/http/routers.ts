@@ -14,6 +14,23 @@ import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
 import { runtimeResponse } from "./error-mapper.ts";
 
+function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
+  return runtimeResponse(async () => {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof OrchestrationFacadeError) {
+        const status = error.code === "not_found" ? "NOT_FOUND"
+          : error.code === "caller_not_authorized" ? "FORBIDDEN"
+          : error.code === "invalid_arguments" ? "BAD_REQUEST"
+          : "CONFLICT";
+        throw new ORPCError(status, { data: { error: { code: error.code, message: error.message } } });
+      }
+      throw error;
+    }
+  });
+}
+
 function presetResponse<T>(action: () => T | Promise<T>): Promise<T> {
   return runtimeResponse(async () => {
     try {
@@ -228,6 +245,13 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
         }))),
+      listMembers: threads.listMembers.handler(({ input: { params, query } }) =>
+        facadeResponse(() => host.orchestration.facade.listMembers(params.threadId, {
+          ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
+          ...(query?.childThreadId !== undefined && { childThreadId: query.childThreadId }),
+        }))),
+      readMemberDetail: threads.readMemberDetail.handler(({ input: { params } }) =>
+        facadeResponse(() => host.orchestration.facade.readMemberDetail(params.threadId, params.childThreadId))),
       readDelegationResult: threads.readDelegationResult.handler(({ input: { params, query } }) =>
         runtimeResponse(async () => {
           try {
