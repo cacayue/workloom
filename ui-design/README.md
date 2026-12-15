@@ -1,14 +1,20 @@
 # Workloom 工作台设计
 
-在仓库根目录构建并打开离线评审包：
+## 界面地图
 
-```sh
-pnpm storybook:build && pnpm storybook:preview
+**从项目回到草稿** · 依据 [Workspace](../apps/desktop/src/components/workbench/workbench.stories.tsx)、[成员签字稿 F4-A.6](../docs/work/m1.7-f4a-delegation-ui-story-and-signoff.md) 与 [F4-B 实页记录](../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md) 绘制的区域示意（源码基准 e3329b24），不代表所有布局均已实测。
+
+```text
+宽窗   侧栏          主工作区                  右侧按任务展开
+       项目          对话标题                  成员卡 → 选中成员
+       └ 对话   →    指令、回复、任务行  ───→  原指令、过程、结果
+                     待办 → 请求               或：文件 / Diff 检查器
+       设置          主草稿                    成员可追问时有独立输入
 ```
 
-打开 [本机 Storybook](http://127.0.0.1:6007/)，在工具栏切换 **Loom Obsidian**（暗色默认）/ **Loom Vellum**（浅色）双主题与简体中文 / English。浏览评审包不需要 Host 或外网。
-
-## 界面地图
+- 想知道成员为何停下：从任务行打开会话，对照过程，在父栏答复。只留一处请求，避免把同一个决定当成两件事。收起详情后接着写主草稿。
+- 窄窗不能并排时：主对话 → 成员会话 → 返回上一对话。进入后只看该成员，回来核对其余待办和原草稿。见[成员操作](../docs/product/README.md#成员协作)。
+- 想核对改了什么：从回复中的文件链接或逐轮差异打开检查器，确认目录与轮次，返回原对话。要换实例则进设置的提供方页，回到输入区再核对所选目标。
 
 先按[用户动作](../docs/product/README.md)确认后果，再从区域找 Story。下表链接场景源码，名称对应 Storybook 分组。用 [DESIGN.md](DESIGN.md) 查布局、交互与 Token，用[前端总览](../apps/desktop/src/DOCUMENTATION.md)查实际挂载和状态。
 
@@ -52,6 +58,14 @@ pnpm storybook:build && pnpm storybook:preview
 产品负责人确认行为，UI 作者同步受影响的文案、设计条款、索引和场景。交付者在工作项分别记录[批准版本与范围示例](../docs/work/m1.7-f4a-delegation-ui-story-and-signoff.md)和[真实接线证据示例](../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)。旧签字不覆盖新稿。
 
 ## 离屏取证与签字检查要点
+
+在仓库根目录构建并打开离线评审包：
+
+```sh
+pnpm storybook:build && pnpm storybook:preview
+```
+
+打开 [本机 Storybook](http://127.0.0.1:6007/)，在工具栏切换 **Loom Obsidian**（暗色默认）/ **Loom Vellum**（浅色）双主题与简体中文 / English。浏览评审包不需要 Host 或外网。
 
 为单个场景留存离线截图与可访问性树（推荐覆盖宽屏 `1440x900` 与窄屏 `400x900`）：
 

@@ -31,7 +31,7 @@ M1.7 的分工、追问、提问和结果回传定义父子通信方向。M1.8 �
 
 - **产物优先 + 诚实 `Live Steer`**：
   - 首屏先展示需要用户决定的问题与可判断的产物（同构 Story、截图、Diff 或操作入口）。按需展开成员，再订阅其 `childThreadId` 对应的时间线。
-  - 抽屉内 `Live Steer` 入口按目标 `bound_run_id` 与 Provider 实时能力展示，严格对齐 `attempt-control.ts`：把**“可接手下一轮”**与**“此刻可插话”**分开呈现，明确区分**“已受理（不代表模型已采纳纠偏）”**与 **`Runtime:SteerUnavailable`**（Provider 不支持、无活动 Turn、取消中或存在未决原生请求）；不可插话时由用户选择改走排队（`queue`），**严禁静默转投给下一次 run**。
+  - [成员会话](../../ui-design/README.md#成员协作)的 `Live Steer` 入口按目标 `bound_run_id` 与 Provider 实时能力展示，严格对齐 `attempt-control.ts`：把**“可接手下一轮”**与**“此刻可插话”**分开呈现，明确区分**“已受理（不代表模型已采纳纠偏）”**与 **`Runtime:SteerUnavailable`**（Provider 不支持、无活动 Turn、取消中或存在未决原生请求）；不可插话时由用户选择改走排队（`queue`），**严禁静默转投给下一次 run**。
 - **成员提问与审批复用原生待办**：
   1. **提问**：只暂停等待答案的成员，回答不改变运行权限。
 
