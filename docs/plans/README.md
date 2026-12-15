@@ -4,6 +4,7 @@
 
 ## 当前计划
 
+- [Workloom 产品知识与 Agent 协作：以完整用户场景贯穿阅读、需求讨论和验收（设计评审稿，未实施）](2026-12-15-scenario-driven-knowledge/PLAN.md) · [图文样张](2026-12-15-scenario-driven-knowledge/review.html)
 - [架构正文整理：编排器、委派与协作（M1.8 F8，#390）](2026-12-15-architecture-edit/PLAN.md)
 
 - [Workloom 非 UI Skill 优化：职责边界、自然交接与按需验证（M1.8 foundation，工作包 A · #385）](2026-12-15-non-ui-skill-composition/PLAN.md)
