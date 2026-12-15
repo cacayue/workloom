@@ -6,6 +6,7 @@
 
 - [Workloom 非 UI Skill 优化：职责边界、自然交接与按需验证（M1.8 foundation，工作包 A · #385）](2026-12-15-non-ui-skill-composition/PLAN.md)
 - [Workloom UI Skill 重构：设计判断、反 AI Slop 与送审前自主返工（M1.8 foundation，#383）](2026-12-15-ui-skill-refactor/PLAN.md)
+- [Workloom F8 扩展计划：从用户动作查到产品规则、界面、实现与证据（M1.8）](2026-12-15-f8-agent-guidance-extension/PLAN.md) · [扩展工作项](../work/m1.8-f8-guidance-extension.md)
 - [Workloom 文档治理调整方案：统一术语、界面导航与后端状态说明（M1.8 F8，#381）](2026-12-15-agent-guidance/PLAN.md)
 - [Workloom 长期运行内存优化：同负载下不超过 T3 的 1/5，保持交互体验（M1.8 F7）](2026-12-15-desktop-memory/PLAN.md)
 - [M1.7 Wave 2 并行开发与子级提问、审批](2026-12-14-m1.7-wave2-parallel-and-decisions/PLAN.md)
