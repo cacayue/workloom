@@ -8,3 +8,5 @@
 这里维护 Workloom 已采用的规范。研究资料仍在 SourceProject。
 
 [部署与恢复](workflows/deployment-and-recovery.md)
+
+[跨端 HTTP 接口](workflows/cross-end-http-api.md)

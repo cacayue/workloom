@@ -1,0 +1,51 @@
+---
+title: UI 设计画布与冻结交接管道（Later Canvas-Collab · ADR 0022）
+config:
+  theme: base
+  themeVariables:
+    primaryColor: '#f5f3ff'
+    primaryBorderColor: '#7c3aed'
+    primaryTextColor: '#172033'
+    lineColor: '#64748b'
+    fontSize: 15px
+  flowchart:
+    curve: linear
+    nodeSpacing: 22
+    rankSpacing: 26
+    wrappingWidth: 270
+---
+flowchart TB
+  subgraph T1["工具 1 · design-studio（纯设计画布 · Later 尚未实现）"]
+    direction TB
+    DM["只读注入<br/>DESIGN.md · tokens.css · 组件角色清单"]
+    HB["HTML + CSS 沙盒画板<br/>画布态 / 审阅态 / 交互态<br/>单回合 AnnotationBundle + baseRevision"]
+    PB["PNG 对比画板（可选）<br/>真机截图与基准并排框选"]
+    DM --> HB
+  end
+
+  subgraph PIPE["管道 · design-handoff/&lt;feature&gt;/（单次冻结 · 不可双向回写）"]
+    direction TB
+    SPEC["spec.md（签字元信息 + 状态矩阵）<br/>tokens.json（语义令牌）"]
+    HTML["screens/*.html + screens/*.layers.json<br/>（html-to-layers 0-Token 蒸馏）"]
+    PREV["previews/*.png（锁定视口/主题基准）<br/>可选 review-diff.md + review/*.png"]
+  end
+
+  subgraph T2["工具 2 · 开发侧落地与人工签字（ADR 0015 + ADR 0012）"]
+    direction TB
+    TOK["确定性 Token 转换<br/>DESIGN.md → pnpm tokens:sync / check"]
+    STORY["同构 Story 实现 → 人工 UI 签字<br/>（画布导出与 PNG 对比均不替代签字）"]
+    ACC["真实路由/Host 接线<br/>静态护栏 C14–C19 + 4A 实页验收"]
+    TOK --> STORY --> ACC
+  end
+
+  HB -->|"设计签字导出（单次冻结）"| PIPE
+  PB -->|"框选最后 10% 偏差"| PREV
+  PIPE --> T2
+  ACC -.->|"pnpm ui:inspect / 真机截图回贴"| PB
+
+  classDef later fill:#f5f3ff,stroke:#7c3aed,color:#3b0764;
+  classDef pipe fill:#fffbeb,stroke:#d97706,color:#78350f;
+  classDef gate fill:#ecfdf5,stroke:#15803d,color:#14532d;
+  class DM,HB,PB later;
+  class SPEC,HTML,PREV pipe;
+  class TOK,STORY,ACC gate;

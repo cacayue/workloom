@@ -1,0 +1,49 @@
+---
+title: 成员委派与 8 工具协作闭环（M1.7 已交付）
+config:
+  theme: base
+  themeVariables:
+    primaryColor: '#eff6ff'
+    primaryBorderColor: '#2563eb'
+    primaryTextColor: '#172033'
+    lineColor: '#64748b'
+    fontSize: 15px
+---
+sequenceDiagram
+  autonumber
+  actor U as 用户
+  participant P as 父线程 / 主 Agent
+  participant H as Host（OrchestrationFacade + 8 工具 MCP）
+  participant C as 托管子线程（独立上下文）
+
+  P->>H: agent_targets（按父权限上限动态查询实例/模型/选项）
+  H-->>P: 返回可用目标与不可用原因
+  P->>H: agent_spawn（prompt + 可选 target / isolation / runtimeMode / refs / requestKey）
+  Note over H: 1. 严格验参 · 目标与两步权限边界 · requestKey 幂等初查<br/>2. isolation=worktree 事务外建锁定检出，再按目标目录验 validateRefs<br/>3. 重验调用者 · 数据库单事务 store.admit（验深度/槽位、登记槽位/子线程/queued Run），提交后立即 wake()<br/>4. 事务外 Git 解锁（失败可仅警告）或失败/重放回滚（工作树有改动仅解锁保留现场，不保证无条件回滚）
+  par 受理提交后并发推进（不保证 MCP 回执先于异步认领）
+    H-->>P: 事务外解锁后返回 MCP 短句柄与 checkout（纯异步，不阻塞于写互斥）
+  and
+    H->>C: 异步调度 claimNext：同目录写任务在此验单活跃写 Run 互斥（冲突保持 queued）后启动执行
+  end
+
+  opt 子成员提问或触发审批（复用 L0 PendingRequest）
+    C-->>H: 发出 user_input（非敏感）或 approval / isSecret
+    H-->>U: 状态事件刷新待办计数（状态事件不唤醒父模型）
+    alt 非敏感普通提问
+      H-->>P: 队列唤醒父线程（已答则撤回过时唤醒）
+      P->>H: agent_answer（按 handle+run+attempt+requestId 锁内裁决）
+    else 原生审批或敏感问题
+      U->>H: 用户单次裁决（移除整会话/永久选项；父 Agent 调用报未授权）
+    end
+  end
+
+  opt 追问返工或显式取消
+    P->>H: agent_follow_up / agent_read_thread / agent_kill
+    H->>H: 追问建新任务不覆旧成果；取消经单库 CAS 落终态并锁外回收
+  end
+
+  C-->>H: 子运行落终态（取消后迟到成功仅审计不复活）
+  H->>H: 条件结算，向父队列写入 delegation_result 短指针（禁普通编辑/插话）
+  P->>H: agent_read_result（handle, boundRunId?）
+  H-->>P: 返回正文与引用，记 readAt/readByRunId（processing）
+  Note over P,H: 仅当同一 readByRunId 父 Run 成功才核销 consumed；消费 ≠ 采纳 ≠ 业务验收

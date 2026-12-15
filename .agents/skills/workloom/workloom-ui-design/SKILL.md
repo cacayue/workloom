@@ -1,44 +1,22 @@
 ---
 name: workloom-ui-design
-description: Workloom 新页面、新面板、复杂弹窗或布局重构的 UI 设计。用真实原语和契约 fixture 生成页面级 Story，供人工签字后接线。
+description: 对已确认需求制作同构页面 Story，停在人工签字。签字后接线用前端。
 ---
 
 # 从用户任务到可签字的页面
 
-先说清谁要完成什么，过程中什么不能丢。按任务选择下面的做法，不必逐项写报告。
-
 ## 先定范围
 
-- 只问方案或评审：给出观察、影响和推荐，把推断与未知分开；不制作候选。
-- 仅微调既有文案或间距，语义、布局结构、交互和状态矩阵均不变：交 [Frontend](../workloom-frontend/SKILL.md) 在授权内直修，核对相邻布局和操作可达性，到此为止。
-- 新增默认信息或调整优先级：先判断是否值得显示，再核对已批准范围。超出直修范围先确认，不直接改实页。
-- 新页面、面板、复杂弹窗或布局重构：按 [Plan](../../plan/SKILL.md) 已确认的规格与状态矩阵制作同构 Story。已有设计若改变交互（包括悬浮详情）、布局结构或状态矩阵，用受影响的 Story 重新送审。
-
-若关键操作、权限、对象归属或失败后果未定，只暂停相关行为，回 Plan 请产品或架构负责人裁决。
+只问方案就给观察、影响与推荐，不做候选。仅文案间距且语义、结构、交互和状态不变交前端核相邻布局与可达性。新增默认信息先核批准范围；交互（含悬浮）、布局或状态矩阵变更重审。对象、权限或失败后果未定退 plan。
 
 ## 决定默认显示什么
 
-从[界面动作索引](../../../../ui-design/README.md)找相近场景。用户指定参考时，先走一遍入口、操作和返回路径，再说明借用什么、哪里因本产品契约而不同。
-
-**试删一项，再做原任务。** 少了它，用户会找错对象、改变判断、无法操作、漏掉风险或找不到必要证据吗？若都不会，就说明为什么不必常驻。把过程细节收起后，试着从页面找回所需证据；异常在操作处说明原因和恢复办法。
-
-**沿受影响的操作追踪对象。** 谁能对哪个对象做什么？请求受理后，凭什么知道已生效？失败后还能从哪里继续？切换或并发时，分别核对其他未决请求、草稿、焦点和返回位置。见[跨对象操作与签字交接](references/page-story.md)。
+沿[界面地图](../../../../ui-design/README.md)与指定参考走入口到返回。同数据同窗口比较前后。试删一项：不影响判断、操作、风险或找证据就不常驻。讲后果和恢复，不直译内部状态。收起进度再找过程、决定与结果；切换和并发查剩余请求、草稿、焦点与归属。
 
 ## 制作同构候选
 
-- 读 [DESIGN.md](../../../../ui-design/DESIGN.md) 的布局、禁区与底部 `yaml design-tokens`，使用生成的 `tokens.css`。文案对照[术语表](../../../../docs/product/glossary.md)与[双语资源](../../../../apps/desktop/src/i18n/resources.ts)。运行 `pnpm guidance search "场景"`，将“场景”换成实际关键词。
-- 用开发态 Storybook MCP 的 `docs-list` / `docs-show` 或查 [components/ui](../../../../apps/desktop/src/components/ui)。按 `index.json` 的 `componentPath` 或 `@/components/ui/*` 导入，不照搬 `from 'desktop'`。确有缺口才加展示原语或 CVA 变体。遵守 C11：原语只收属性与回调，不读业务 Store 或 API。
-- 仅在方向未定时用一次性草图比较方案，选定即丢弃，不作签字稿。在试验分支编写页面和同目录的页面级 `*.stories.tsx`。Story 与未来路由导入同一页面 TSX，仅在传输边界注入经 `@workloom/contracts` 运行时校验的 fixture，不虚构产品能力。
-- desktop 采用 4A，不设自动化断言套件。`play` 只操作、查询和等待，不写断言、mock 或金图。UI 阶段不调用或修改真实 Host 接口，不访问数据库或实现业务写入，不擅改受保护场景或视觉基线。
+草图只比方向。试验分支按[设计](../../../../ui-design/DESIGN.md)、词典和生成 Token，用 docs-list/docs-show 或 components/ui 找真实原语，按 componentPath 导入，缺口才扩 CVA。页面与同目录 Story 共用未来路由 TSX，仅传输边界注入 contracts 校验的 fixture。play 只操作查询等待，禁断言、mock、金图、真实 Host、数据库和业务写入；不改保护基线。
 
 ## 送审前，找一个能推翻设计的反例
 
-从仓库根运行 `pnpm tokens:check`、`pnpm run check:fast`（含 C11–C18）和 `pnpm storybook:build && pnpm storybook:preview`。在 Storybook 切换双主题与宽窄视口，实看默认、加载、空、失败重试和长文本，核对 addon-a11y 的 Accessibility 面板。
-
-选最容易让用户卡住的一步，从前一个状态连续操作过去，观察变化途中和结束后用户看到什么、还能做什么。例如布局变化时，选一行正在读的文字作参照，观察哪个区域占位、哪里在滚动、文字有没有被遮住。
-
-用 `pnpm ui:inspect --story <id> --snap --tree --viewport 1440x900,400x900` 留存截图和可访问性树，连续操作加 `--script <file>`。默认只取宽屏，末帧截图不能证明过程。
-
-先记录操作、实际结果与影响，再解释原因。权限误导、对象串写、操作受阻、关键内容被遮挡或丢失，先修再送审；有证据的噪音和偏差也由作者修订。用相同输入、视口和动作复验并检查相邻功能。仍失败就保留原反例；工具受阻说明缺哪段观察、如何恢复。没有新证据就停止审美反复。
-
-按[页面交接说明](references/page-story.md)提交候选，停在人工签字处。不得自行批准；仅在对应版本获明确签字且有开发授权后，才交 Frontend 接入真实路由与 Host。
+根跑 pnpm tokens:check、pnpm run check:fast、pnpm storybook:build && pnpm storybook:preview。双主题实看默认、加载、空、失败重试、长文本及 a11y。用 pnpm ui:inspect --story <id> --snap --tree --viewport 1440x900,400x900，加 --script 回放连续操作，查途中遮挡和结果。误导、串写、阻断、丢失或实证偏差先修，同条件复验和查相邻功能；受阻留反例及恢复条件。按[交接](references/page-story.md)等人签对应版本，另需开发权。

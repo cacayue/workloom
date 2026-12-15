@@ -1,5 +1,7 @@
 # Workloom 文档
 
+Workloom 让个人和小团队在同一工作台派发任务、对照成果并做决定。[工作台全景与返回路径](../ui-design/README.md#界面地图) · [产品定位](../README.md) · [目标与现状](architecture/README.md)
+
 ## 按任务查找
 
 - **开始使用**：[安装、迁入与退出](product/README.md#安装与迁入) · [接入项目、切分支和清理工作树](product/README.md#项目与工作树)

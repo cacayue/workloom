@@ -1,18 +1,15 @@
-# 子代理能力验收矩阵：M1.7 通用委派、M1.8 工作上下文与 M1.9 续接
+# 子代理能力验收矩阵：M1.7 历史对标（A–G）、M1.8（H/I）与 M1.9（J）
 
-[M1.7](../milestones/M1.7.md) · [M1.8](../milestones/M1.8.md) · [M1.9](../milestones/M1.9.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [编排架构](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md)
+[M1.7（已交付）](../milestones/M1.7.md#交付记录) · [M1.8（规划）](../milestones/M1.8.md) · [M1.9（草案）](../milestones/M1.9.md) · [编排总览](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)
 
-A–G 为 44 项对标基线，经 2026-12-14 架构瘦身校准后：**M1.7 锁定 35 项本机托管星型核心能力**，**8 项延后**至后续按需触发评估（`A2–A4`、`B4`、`C13`、`D4`、`D5`、`E4`），**1 项淘汰**（`D3` 45s 阻塞等待转异步）。[H 域](#h-执行预设与计划派发)是 M1.8 的 10 项 Workloom 扩展场景，与 I 域共同用于 M1.8 验收，J 域留给 M1.9 校准，不纳入 A–G 统计。判定是 2026-12-14 的范围基线，进度以工作项为准。A1、A2 在表内是能力编号，不是人工验收里程碑。
+## 分期与口径声明
 
-[T3 Code](https://github.com/pingdotgg/t3code/tree/66cc44d75b95b76933443b6864054a5354d52c27) 66cc44d75b · Workloom 11a7d360 · F4-A 独立稿。按可观察行为归类，判定仅代表源码覆盖，不代表实机验收。
+- **A–G（44 项对标基线 → M1.7 锁定 35 项已交付 / 8 项延后 / 1 项淘汰 `D3`）**：下表保留 2026-12-14 立项对标时的**历史基线判定**（对照 [T3 Code](https://github.com/pingdotgg/t3code/tree/66cc44d75b95b76933443b6864054a5354d52c27) `66cc44d75b` 与当时 Workloom `11a7d360` + F4-A 独立稿：已有 5 / 部分 16 / 缺失 9 / 稿件 5 / 延后 8 / 淘汰 1），**不代表今天仍处于缺失状态**。M1.7 锁定的 35 项本机托管星型能力已于 2026-12-15 随产品候选 `9620271b` 独立验真交付，实测证据见 [M1.7 交付记录](../milestones/M1.7.md#交付记录)、[运行策略与恢复实测](../work/m1.7-runtime-policy-recovery.md#独立验真通过)、[共享目录只读复核](../work/m1.7-remove-review-fingerprint.md) 与 [成员界面接线 4A 证据](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)。表内 `A1`/`A2` 为能力编号，不是人工验收里程碑。
+- **H 域（H1–H10）与 I 域（I1–I5）**：归属 [M1.8](../milestones/M1.8.md) 规划待拆解场景，不纳入 A–G 统计，**尚未实现**。
+- **J 域（J1–J4）**：归属 [M1.9](../milestones/M1.9.md) 草案待校准场景，待 M1.8 复盘后校准，**尚未实现**。
+- **跨阶段人工终审**：满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后进入 [A2](../milestones/A2.md) 真实研发人工终审。
 
-**7 个能力域 · 44 项（M1.7 锁定 35 项 / 延后 8 项 / 淘汰 1 项）**　已有 5　部分 16　缺失 9　稿件 5　延后 8　淘汰 1。表中判定是 2026-12-14 的对标基线，不能相加当作完成率。运行权限与重启续跑的后续实测见[验收记录](../work/m1.7-runtime-policy-recovery.md)。
-
-M1.7 聚焦单 Host、单层（`max_depth = 1`）、纯异步星型托管委派的派发、开发、追问、只读复核与集成闭环。B2 的 `@Agent` 选择器是 Workloom 入口。
-
-**M1.7 实机路径（[A2](../milestones/A2.md) 在编排器完成后统一终审）**：主代理派两名成员在不同工作树开发，第三名只读审查。发现问题后退回原成员修复，主代理核对差异、集成并验证。另测取消、掉线重读、目标不可用及无需审查的普通资料任务。自动合并 PR 不属于本次对标。
-
-已有：本行核心路径可见。部分：路径存在但条件不全。稿件：只有界面样稿。缺失：当前委派路径未提供。
+历史判定图例（2026-12-14 立项快照）：`已有`＝当时核心路径可见；`部分`＝路径存在但条件不全；`稿件`＝当时仅有界面样稿；`缺失`＝当时委派路径未提供；`延后`＝按需触发评估（`A2–A4`、`B4`、`C13`、`D4`、`D5`、`E4`）；`淘汰`＝明确不实施（`D3` 45s 同步阻塞等待）。
 
 
 ## A 任务身份与来源
