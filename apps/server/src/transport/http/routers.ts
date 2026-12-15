@@ -2,7 +2,7 @@ import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts"
 import { gitDiffPatch } from "../../runtime/workspace-git-diff.ts";
 import { gitDiffSummary } from "../../runtime/git-diff-summary.ts";
 import { implement, ORPCError } from "@orpc/server";
-import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
+import { LOCAL_COMMAND_SCOPE, defaultServerSettings, settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, threadsContract, usageContract, usageSummaryResponseSchema, type ProviderDriverInfo, type ServerProvider } from "@workloom/contracts";
 import { Effect, Fiber } from "effect";
 import type { EditableConfigResolver, SettingsService } from "../../settings/settings-service.ts";
 import { providersRouteTimeoutMs, type ProviderRegistry } from "../../providers/provider-registry.ts";
@@ -10,8 +10,43 @@ import { browseDirectories } from "../../runtime/filesystem.ts";
 import type { RuntimeHost } from "../../runtime/runtime-host.ts";
 import { booleanQuery, integerQuery } from "./query.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
+import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { OrchestrationFacadeError } from "../../runtime/orchestration-facade.ts";
 import { runtimeResponse } from "./error-mapper.ts";
+
+function facadeResponse<T>(action: () => T | Promise<T>): Promise<T> {
+  return runtimeResponse(async () => {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof OrchestrationFacadeError) {
+        const status = error.code === "not_found" ? "NOT_FOUND"
+          : error.code === "caller_not_authorized" ? "FORBIDDEN"
+          : error.code === "invalid_arguments" ? "BAD_REQUEST"
+          : "CONFLICT";
+        throw new ORPCError(status, { data: { error: { code: error.code, message: error.message } } });
+      }
+      throw error;
+    }
+  });
+}
+
+function presetResponse<T>(action: () => T | Promise<T>): Promise<T> {
+  return runtimeResponse(async () => {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof ExecutionPresetError) {
+        const status = error.status === "not_found" ? "NOT_FOUND"
+          : error.status === "forbidden" ? "FORBIDDEN"
+          : error.status === "bad_request" ? "BAD_REQUEST"
+          : "CONFLICT";
+        throw new ORPCError(status, { data: { error: { code: error.errorCode, message: error.message } } });
+      }
+      throw error;
+    }
+  });
+}
 
 type RequestContext = { signal: AbortSignal };
 
@@ -34,6 +69,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
   const filesystem = implement(filesystemContract).$context<RequestContext>();
   // The loopback Host serves one local user; guardWrite checks project mutations before routing.
   const projects = implement(projectsContract).$context<RequestContext>();
+  const presets = implement(presetsContract).$context<RequestContext>();
   const threads = implement(threadsContract).$context<RequestContext>();
   const usage = implement(usageContract).$context<RequestContext>();
   return {
@@ -129,6 +165,26 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       registerWorktreeSlot: projects.registerWorktreeSlot.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
+    presets: {
+      listPresets: presets.listPresets.handler(({ input }) =>
+        presetResponse(() => host.presets.listPresets(input.query?.projectId))),
+      getPreset: presets.getPreset.handler(({ input: { params, query } }) =>
+        presetResponse(() => host.presets.getPreset(params.presetId, query?.projectId))),
+      savePreset: presets.savePreset.handler(({ input: { body } }) =>
+        presetResponse(() => host.presets.savePreset(body))),
+      deletePreset: presets.deletePreset.handler(({ input: { params } }) =>
+        presetResponse(() => host.presets.deletePreset(params.presetId))),
+      listCrews: presets.listCrews.handler(({ input }) =>
+        presetResponse(() => host.presets.listCrews(input.query?.projectId))),
+      getCrew: presets.getCrew.handler(({ input: { params, query } }) =>
+        presetResponse(() => host.presets.getCrew(params.crewId, query?.projectId))),
+      saveCrew: presets.saveCrew.handler(({ input: { body } }) =>
+        presetResponse(() => host.presets.saveCrew(body))),
+      deleteCrew: presets.deleteCrew.handler(({ input: { params } }) =>
+        presetResponse(() => host.presets.deleteCrew(params.crewId))),
+      discoverCatalog: presets.discoverCatalog.handler(({ input: { query, body } }) =>
+        presetResponse(() => host.presets.discoverCatalog(body, query?.projectId))),
+    },
     threads: {
       gitDiffPatch: threads.gitDiffPatch.handler(({ input: { params, query } }) => runtimeResponse(async () => gitDiffPatch(await host.workspaceImageRoot(params.threadId), query, params.threadId))),
       gitDiffSummary: threads.gitDiffSummary.handler(({ input: { params, query } }) => runtimeResponse(async () => gitDiffSummary(await host.workspaceImageRoot(params.threadId), query, params.threadId))),
@@ -173,9 +229,9 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
       cancelRun: threads.cancelRun.handler(({ input: { params } }) =>
         runtimeResponse(() => host.cancelRun(params.threadId, params.runId))),
       sendFollowUp: threads.sendFollowUp.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
+        facadeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
-        runtimeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
+        facadeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
       listDelegationTargets: threads.listDelegationTargets.handler(({ input }) => runtimeResponse(async () =>
         (await host.orchestration.facade.listTargets(true, input.query?.parentMode)).map(target => ({
           instanceId: target.instanceId, driver: target.driver, displayName: target.displayName,
@@ -189,6 +245,13 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.orchestration.facade.list(params.threadId, {
           ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
         }))),
+      listMembers: threads.listMembers.handler(({ input: { params, query } }) =>
+        facadeResponse(() => host.orchestration.facade.listMembers(params.threadId, {
+          ...(query?.includeTerminal !== undefined && { includeTerminal: booleanQuery(query.includeTerminal) }),
+          ...(query?.childThreadId !== undefined && { childThreadId: query.childThreadId }),
+        }))),
+      readMemberDetail: threads.readMemberDetail.handler(({ input: { params } }) =>
+        facadeResponse(() => host.orchestration.facade.readMemberDetail(params.threadId, params.childThreadId))),
       readDelegationResult: threads.readDelegationResult.handler(({ input: { params, query } }) =>
         runtimeResponse(async () => {
           try {

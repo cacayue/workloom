@@ -1,4 +1,4 @@
-import { delegationPermissions, type DelegationResultView, type DelegationSummary, type DelegationTarget, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
+import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type DelegationTarget, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -12,6 +12,12 @@ import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features
 import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
 import { DelegationTargetChip } from "@/features/thread/delegation-target-chip";
+import {
+  memberReuseStatusMessage,
+  projectDelegationMembers,
+  representativeTaskForMember,
+  resolveSelectedMember,
+} from "@/features/thread/member-projection";
 import { UnifiedComposer } from "@/features/thread/composer";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
@@ -23,6 +29,7 @@ interface Props extends MemberActions {
   providers: readonly ServerProvider[];
   model: ModelSelection | undefined;
   tasks: readonly DelegationSummary[];
+  members?: readonly DelegationMemberSummary[] | undefined;
   events: readonly DelegationEvent[];
   results: Readonly<Record<string, DelegationResultView>>;
   conversations: Readonly<Record<string, MemberView>>;
@@ -56,15 +63,11 @@ export function DelegationWorkbench(props: Props) {
   const inbox = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { tasks, requests, title } = props;
-  const members = new Map<string, DelegationSummary>();
-  for (const task of tasks) {
-    const current = members.get(task.childThreadId);
-    if (!current || Date.parse(task.createdAt) > Date.parse(current.createdAt)) members.set(task.childThreadId, task);
-  }
-  const list = [...members.values()];
-  const selected = tasks.find(row => row.id === selectedId);
-  const active = list.filter(task => isDelegationActive(task.status));
-  const history = list.filter(task => !isDelegationActive(task.status));
+  const list = props.members ?? projectDelegationMembers(tasks[0]?.parentThreadId ?? "", tasks, props.conversations);
+  const selectedMember = resolveSelectedMember(list, selectedId);
+  const selected = selectedMember ? representativeTaskForMember(selectedMember, tasks) : undefined;
+  const active = list.filter(member => isDelegationActive(member.latestStatus));
+  const history = list.filter(member => !isDelegationActive(member.latestStatus));
   const pending = selected && narrow ? requests.filter(item => item.task.childThreadId === selected.childThreadId) : requests;
   const [answers, setAnswers] = useState(() => new Map<string, AnswerDrafts>());
   const requestKey = ({ task, request }: DelegationRequests[number]) =>
@@ -97,12 +100,14 @@ export function DelegationWorkbench(props: Props) {
     if (selectedId || heading.current?.closest("section")?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
   }, [selectedId]);
 
-  function memberRow(task: DelegationSummary) {
-    const state = resolveDelegationDisplayState(task, t, "member", requests, props.cancellingIds.has(task.id));
-    const name = task.title ?? task.role ?? task.handle;
-    return <button key={task.id} type="button" aria-current={selected?.childThreadId === task.childThreadId}
+  function memberRow(member: DelegationMemberSummary) {
+    const task = representativeTaskForMember(member, tasks);
+    if (!task) return null;
+    const state = resolveDelegationDisplayState(task, t, "member", requests, props.cancellingIds.has(task.id), member.reuse.canFollowUp);
+    const name = member.displayName;
+    return <button key={member.childThreadId} type="button" aria-current={selectedMember?.childThreadId === member.childThreadId}
       className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[13px] hover:bg-hover aria-current:bg-active"
-      onClick={() => switchTo(task.id)}>
+      onClick={() => switchTo(member.childThreadId)}>
       <StatusDot tone={state.dotTone} pulse={state.pulse} />
       <span data-i18n-preserve className="min-w-0 flex-1 truncate" title={name}>{name}</span>
       <span className={`shrink-0 text-xs ${state.textClass}`}>{state.label}</span>
@@ -151,29 +156,30 @@ export function DelegationWorkbench(props: Props) {
         </aside>}
       </div>
     </section>
-    <section hidden={!selected} aria-label={selected?.title ?? t("delegationListHeading")}
+    <section hidden={!selected} aria-label={selectedMember?.displayName ?? t("delegationListHeading")}
       className={!selected ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
       {selected && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         {narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><ArrowLeft /></Button>}
         <h2 ref={heading} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate text-sm font-medium">
-          {selected.title ?? selected.role ?? selected.handle}
+          {selectedMember?.displayName ?? selected.title ?? selected.role ?? selected.handle}
         </h2>
         {narrow && pendingButton}
         {picker}
         {!narrow && <Button size="icon" aria-label={t("delegationBack")} onClick={() => switchTo()}><X /></Button>}
       </header>}
       {selected && props.actionError}
-      <ConversationPane {...props} selected={selected} member onInspect={switchTo} dock={narrow && dock} />
+      <ConversationPane {...props} selected={selected} selectedMember={selectedMember} member onInspect={switchTo} dock={narrow && dock} />
     </section>
   </div>;
 }
 
 function ConversationPane({
   project, providers, model, tasks, events, agents, fileState, results, conversations, cancellingIds,
-  onCancel, onFollowUp, onRetry, onSend, initialAgent, selected, onInspect, member, dock,
+  onCancel, onFollowUp, onRetry, onSend, initialAgent, selected, selectedMember, onInspect, member, dock,
   requests, initialText = "",
 }: Props & {
   selected?: DelegationSummary | undefined;
+  selectedMember?: DelegationMemberSummary | undefined;
   member?: boolean;
   dock: React.ReactNode;
   onInspect: (id: string) => void;
@@ -237,7 +243,7 @@ function ConversationPane({
       conversation={
         <div ref={scroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[792px] space-y-4 px-4 py-5 text-sm leading-relaxed">
-            {selected ? <DelegationMember key={thread} task={selected} view={view ?? { status: "loading" }}
+            {selected ? <DelegationMember key={thread} task={selected} member={selectedMember} view={view ?? { status: "loading" }}
               result={results[selected.id]} onRetry={onRetry} /> :
               <DelegationConversation requests={requests} events={events} tasks={tasks} results={results} cancellingIds={cancellingIds}
                 onInspect={onInspect} onCancel={onCancel} />}
@@ -245,8 +251,10 @@ function ConversationPane({
         </div>
       }
       composerLead={dock}
-      composer={selected && !delegationPermissions(selected).canFollowUp ?
-        <p className="text-center text-sm text-muted">{t("delegationObserve")}</p> :
+      composer={selected && !(selectedMember?.reuse.canFollowUp ?? delegationPermissions(selected).canFollowUp) ?
+        <p className="text-center text-sm text-muted">
+          {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
+        </p> :
         <UnifiedComposer key={thread}
           editor={{
             inputId: member ? "member-message-input" : "message-input",
@@ -258,7 +266,7 @@ function ConversationPane({
               onClear={() => setAgent(undefined)} />,
           }}
           picker={{
-            providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? undefined : selection,
+            providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? selectedMember?.actualTarget ?? undefined : selection,
             open: modelOpen, setOpen: setModelOpen, onChange: setSelection, disabled: !!selected, loading: false,
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}

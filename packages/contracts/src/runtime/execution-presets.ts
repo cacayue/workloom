@@ -43,6 +43,7 @@ export const agentPresetSchema = z.object({
 export type AgentPreset = DeepReadonly<z.infer<typeof agentPresetSchema>>;
 
 export const saveAgentPresetBodySchema = z.object({
+  // Omit id to create with a Host-generated ID; pass id only to update an existing preset (missing id rejects with NOT_FOUND).
   id: nonBlank.exactOptional(),
   name: nonBlank,
   description: z.string(),
@@ -66,6 +67,7 @@ export const crewSchema = z.object({
 export type Crew = DeepReadonly<z.infer<typeof crewSchema>>;
 
 export const saveCrewBodySchema = z.object({
+  // Omit id to create with a Host-generated ID; pass id only to update an existing crew (missing id rejects with NOT_FOUND).
   id: nonBlank.exactOptional(),
   name: nonBlank,
   description: z.string(),
@@ -170,6 +172,7 @@ export const presetsContract = {
     .input(z.object({ query: scopeQuery })).output(z.array(agentPresetSchema)),
   getPreset: procedure.route({ method: "GET", path: "/api/presets/{presetId}" })
     .input(z.object({ params: presetParams, query: scopeQuery })).output(agentPresetSchema),
+  // Without id: Host creates a new preset; with id: updates only an existing preset (404 Preset:NotFound if missing).
   savePreset: procedure.route({ method: "PUT", path: "/api/presets" })
     .input(z.object({ body: saveAgentPresetBodySchema })).output(agentPresetSchema),
   deletePreset: procedure.route({ method: "DELETE", path: "/api/presets/{presetId}" })
@@ -178,6 +181,7 @@ export const presetsContract = {
     .input(z.object({ query: scopeQuery })).output(z.array(crewSchema)),
   getCrew: procedure.route({ method: "GET", path: "/api/crews/{crewId}" })
     .input(z.object({ params: crewParams, query: scopeQuery })).output(crewDetailSchema),
+  // Without id: Host creates a new crew; with id: updates only an existing crew (404 Crew:NotFound if missing).
   saveCrew: procedure.route({ method: "PUT", path: "/api/crews" })
     .input(z.object({ body: saveCrewBodySchema })).output(crewSchema),
   deleteCrew: procedure.route({ method: "DELETE", path: "/api/crews/{crewId}" })

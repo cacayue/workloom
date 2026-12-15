@@ -1,5 +1,6 @@
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
+import type { ExecutionPresetsStore } from "./execution-presets.ts";
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
@@ -193,6 +194,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 
 export interface RuntimeStores {
   delegations: DelegationStore;
+  presets: ExecutionPresetsStore;
   commands: SendCommandStore;
   execution: HostExecutionStore;
   threads: ThreadReadStore;

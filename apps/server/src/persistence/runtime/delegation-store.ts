@@ -1,10 +1,17 @@
 import { DELEGATION_ACTIVE_STATUSES, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
 import { toDelegationSummary } from "../../shared/delegation-projection.ts";
+import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type Run } from "@workloom/contracts";
+import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type MemberDirectoryQuery, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import {
+  isMemberCancelled,
+  readMemberCanFollowUpTx,
+  readMemberDetailProjection,
+  readMemberDirectoryProjection,
+} from "./member-projection.ts";
 import {
   attempts,
   delegationAuditEvents,
@@ -89,7 +96,11 @@ export function publishDelegationEvent(tx: WriteTxDb, row: Row, at: string) {
     firstContext: r.firstContextJson,
     createdAt: r.createdAt,
   })) as unknown as Parameters<typeof toDelegationSummary>[1] extends infer S ? (S extends { runs: infer R } ? R : never) : never;
-  const delegation = toDelegationSummary(toDelegationRecord(row), { runs: parentRuns }, at);
+  const summary = toDelegationSummary(toDelegationRecord(row), { runs: parentRuns }, at);
+  const delegation = {
+    ...summary,
+    canFollowUp: readMemberCanFollowUpTx(tx, row.parentThreadId, row.childThreadId).canFollowUp,
+  };
   appendThreadEvent(tx, row.parentThreadId, { kind: "delegationUpdated", delegation }, at);
 }
 
@@ -273,7 +284,7 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   parentThreadId: string; parentRunId: string;
   childThreadId: string; inputId: string; runId: string | null; payloadHash: string;
   runtimeMode: AdmitDelegationInput["firstContext"]["policy"]["runtimeMode"];
-  selection: AdmitDelegationInput["requestedTarget"]; at: string;
+  selection: AdmitDelegationInput["requestedTarget"]; agentFollowUp?: boolean; at: string;
 }) {
   const { parentThreadId, parentRunId, childThreadId, inputId, at } = input;
   const parent = tx.select().from(threads).where(and(eq(threads.id, parentThreadId),
@@ -281,6 +292,18 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   const source = tx.select().from(runs).where(and(eq(runs.id, parentRunId), eq(runs.threadId, parentThreadId))).get();
   if (!parent || !source)
     throw new DelegationAdmissionError("caller_not_authorized");
+  const child = tx.select().from(threads).where(eq(threads.id, childThreadId)).get();
+  if (!child || child.parentThreadId !== parentThreadId || !child.readOnly)
+    throw new RuntimeError("Thread:NotFound");
+  if (child.archivedAt !== null)
+    throw new RuntimeError("Thread:Archived");
+  const existing = tx.select({
+    status: delegations.status,
+    cancelRequestedAt: delegations.cancelRequestedAt,
+    followUpInputId: delegations.followUpInputId,
+  }).from(delegations).where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.childThreadId, childThreadId))).all();
+  if (!existing.length || isMemberCancelled(existing))
+    throw new RuntimeError("Thread:ReadOnly");
   if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
   const row = tx.insert(delegations).values({
@@ -291,6 +314,9 @@ export function recordFollowUp(tx: WriteTxDb, input: {
     status: "queued", requestedTargetJson: JSON.stringify(input.selection),
     createdAt: at, updatedAt: at,
   }).returning().get()!;
+  if (input.agentFollowUp) {
+    audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
+  }
   publishDelegationEvent(tx, row, at);
 }
 
@@ -642,6 +668,18 @@ export function createDelegationStore(db: SqliteDb) {
 
     hasActiveDelegations(parentThreadId: string): boolean {
       return this.countActiveByParent(parentThreadId) > 0;
+    },
+
+    projectMembers(query: MemberDirectoryQuery) {
+      return readMemberDirectoryProjection(db, query);
+    },
+
+    projectMemberDetail(parentThreadId: string, childThreadId: string) {
+      return readMemberDetailProjection(db, parentThreadId, childThreadId);
+    },
+
+    memberReuse(parentThreadId: string, childThreadId: string) {
+      return withReadTx(db.$client, () => readMemberCanFollowUpTx(db, parentThreadId, childThreadId));
     },
 
     recordRejection(

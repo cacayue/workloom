@@ -52,7 +52,23 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       if (Schema.isSchemaError(cause)) return error(-32602, "Invalid params");
       const code = cause instanceof ToolError ? cause.code : cause instanceof DelegationScopeError ? cause.code : undefined;
       if (!code) return error(-32603, "Internal error");
-      send({ result: { isError: true, content: [{ type: "text", text: JSON.stringify(cause instanceof ToolError ? { code, field: cause.field, hint: cause.hint } : { code }) }] } });
+      const primary = cause instanceof ToolError
+        ? {
+          code,
+          ...(cause.field !== undefined && { field: cause.field }),
+          ...(cause.diagnostics === undefined && cause.hint !== undefined && { hint: cause.hint }),
+        }
+        : { code };
+      const content: { type: "text"; text: string }[] = [{ type: "text", text: JSON.stringify(primary) }];
+      if (cause instanceof ToolError && cause.diagnostics !== undefined) {
+        const detail = {
+          code,
+          ...(cause.hint !== undefined && { hint: cause.hint }),
+          diagnostics: cause.diagnostics,
+        };
+        content.push({ type: "text", text: JSON.stringify(detail, null, 2) });
+      }
+      send({ result: { isError: true, content } });
     }
   };
 }

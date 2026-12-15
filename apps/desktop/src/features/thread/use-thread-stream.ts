@@ -1,3 +1,4 @@
+import { ApiClientError } from "@/api/orpc-client";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { THREAD_STREAM_PATH, threadStreamEventSchema, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
@@ -25,10 +26,22 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
 export function useThreadStream(id: string | undefined, active: boolean) {
   const view = useThreadView(id);
   const [liveThread, setLiveThread] = useState<string>();
-  const [error, setError] = useState<{ cause: unknown } | null>(null);
+  const streamScope = active && id ? id : null;
+  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1 }));
+  if (sessionState.scope !== streamScope) {
+    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
+  }
+  const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
+  const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
+  const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
+    ? { cause: errorState.cause }
+    : null;
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
   useEffect(() => {
     if (!active || !id) return;
+    const setError = (value: { cause: unknown } | null) => {
+      setErrorState(value ? { scope: id, session: activeSession, cause: value.cause } : null);
+    };
     const controller = new AbortController();
     const signal = controller.signal;
     const current = () => getView(id);
@@ -68,7 +81,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         accept(value);
         setError(null);
         connect();
-      } catch (cause) { if (!signal.aborted && request === session.generation) { setError({ cause }); if (!isThreadNotFound(cause)) retry(read); } }
+      } catch (cause) {
+        if (!signal.aborted && request === session.generation) {
+          setError({ cause });
+          if (!isThreadNotFound(cause) && !(cause instanceof ApiClientError && cause.status === 403)) retry(read);
+        }
+      }
     }
     function connect() {
       const cached = current();
@@ -161,7 +179,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       clearTimeout(session.timer);
       setLiveThread(undefined);
     };
-  }, [id, active]);
+  }, [id, active, activeSession]);
   return {
     snapshot: view?.snapshot, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,

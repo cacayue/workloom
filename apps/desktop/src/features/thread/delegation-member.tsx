@@ -1,5 +1,5 @@
 import type {
-  DelegationResultView, DelegationSummary, FollowUpBody,
+  DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
   RespondRuntimeRequestBody, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
 } from "@workloom/contracts";
 import { GitBranch, X } from "lucide-react";
@@ -68,8 +68,9 @@ function MemberDiff({ snapshot, runId, path, onClose }: {
   </section>;
 }
 
-export function DelegationMember({ task, view, result, onRetry }: {
+export function DelegationMember({ task, member, view, result, onRetry }: {
   task: DelegationSummary;
+  member?: DelegationMemberSummary | undefined;
   view: MemberView;
   result: DelegationResultView | undefined;
   onRetry: MemberActions["onRetry"];
@@ -83,7 +84,8 @@ export function DelegationMember({ task, view, result, onRetry }: {
   </div>;
 
   const { snapshot } = view;
-  const run = snapshot.runs.find(item => item.id === task.boundRunId);
+  const boundRunId = task.boundRunId ?? [...(member?.tasks ?? [])].reverse().find(item => item.boundRunId !== null)?.boundRunId ?? null;
+  const run = boundRunId ? snapshot.runs.find(item => item.id === boundRunId) : undefined;
   const checkout = run?.firstContext?.checkout;
   const queue = snapshot.inputs?.filter(input => input.status === "queued") ?? [];
   return <>

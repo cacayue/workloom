@@ -1,3 +1,4 @@
+import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
@@ -53,8 +54,8 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
-    const { delegations, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
-    const { resolveAdapter, resolveModel, readHistory, listSnapshots } = yield* ProviderRegistry;
+    const { delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
@@ -66,6 +67,26 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       try { return await action(); } finally { Effect.runSync(checkoutGate.release(permits)); }
     }
     const now = () => new Date().toISOString();
+    const presets = createExecutionPresetsService({ store: presetsStore, workspaceStore, listSnapshots, now });
+    const targetResolutionDeps = {
+      providers: { resolveAdapter, resolveModel, listSnapshots, composer },
+      resolvePreset(presetId: string, scopeProjectId?: string | null) {
+        try {
+          return { status: "available" as const, preset: presets.getPreset(presetId, scopeProjectId) };
+        } catch (error) {
+          if (error instanceof ExecutionPresetError) {
+            return {
+              status: error.status === "forbidden" ? "forbidden" as const : "missing" as const,
+              reason: error.message,
+            };
+          }
+          if (error instanceof RuntimeError && error.code === "Project:NotFound") {
+            return { status: "forbidden" as const, reason: error.message };
+          }
+          throw error;
+        }
+      },
+    };
     const at = now();
     const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
     const wake = yield* Queue.dropping<void>(1);
@@ -125,7 +146,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await Effect.runPromise(executor.reclaimThread(threadId));
         Queue.offerUnsafe(idle, child.parentThreadId);
       }
-    }, () => Queue.offerUnsafe(wake, undefined));
+    }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
     const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
     const threadCounts = (id: ThreadId) => {
@@ -181,7 +202,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
-    type FollowUp = { parentThreadId: string; parentRunId: string; recheck?: () => void };
+    type FollowUp = { parentThreadId: string; parentRunId: string; agentFollowUp?: boolean; recheck?: () => void };
     const makeSend = (followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
@@ -317,7 +338,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
-        ...(caller && { recheck: caller.recheck }),
+        ...(caller && { agentFollowUp: true, recheck: caller.recheck }),
       });
       const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
@@ -354,16 +375,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
+      presets,
       orchestration: {
         sessions,
         facade: orchestrationFacade,
         call: createOrchestrationHandler({
-          sessions, store: delegations, facade: orchestrationFacade,
+          sessions, store: delegations, facade: orchestrationFacade, presets,
         }),
       },
       attachments,
       readReference,
-      checkComposerTarget: checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess),
+      checkComposerTarget: checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess, targetResolutionDeps),
       async workspaceImageRoot(id: string) {
         await authorizeMutation(id);
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;

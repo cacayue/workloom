@@ -56,6 +56,7 @@ export function createSendMessageUseCase(deps: {
     }
     const concurrent = checkAdmission();
     if (concurrent) return concurrent;
+    await deps.authorizeThreadAccess(command.scope, command.threadId);
     const result = deps.store.accept({ command, payloadFingerprint, ...workspace, at: deps.now() });
     if (result.kind !== "accepted") return result;
     if (result.steerRunId) {

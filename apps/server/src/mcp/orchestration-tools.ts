@@ -32,6 +32,9 @@ export const orchestrationTools = [
     answers: { type: "array", items: object({ id: string, values: { type: "array", items: string } }, ["id", "values"]) },
   }, ["handle", "boundRunId", "attemptId", "requestId", "answers"]) },
   { name: "agent_kill", description: "Cancel a child task.", inputSchema: object({ handle: string, reason: string }, ["handle"]) },
+  { name: "agent_presets", description: "Read-only presets and crews: omit view for catalog, crew + crewId, or preset + presetId.", inputSchema: object({
+    view: { type: "string", enum: ["catalog", "crew", "preset"] }, crewId: string, presetId: string,
+  }) },
 ] as const;
 
 function check(schema: unknown) {

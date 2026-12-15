@@ -1,7 +1,8 @@
 import { agentRequests } from "../runtime/child-decisions.ts";
 import { Schema, SchemaIssue } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { RUNTIME_MODES, followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
+import { RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
+import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
 import {
@@ -9,6 +10,8 @@ import {
   isMcpReachable,
   OrchestrationFacadeError,
   type OrchestrationFacade,
+  type OrchestrationFacadeDiagnostics,
+  type OrchestrationFacadeErrorCode,
 } from "../runtime/orchestration-facade.ts";
 import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
@@ -23,6 +26,7 @@ const argumentHints: Record<string, string> = {
   agent_spawn: 'Use {"prompt":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit target to inherit.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
+  agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
@@ -53,6 +57,7 @@ type Dependencies =
     sessions: McpSessionRegistry;
     store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
     facade: OrchestrationFacade;
+    presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
   }
   | {
     sessions: McpSessionRegistry;
@@ -61,12 +66,24 @@ type Dependencies =
     providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
     readBody: (row: DelegationRecord) => Promise<string | undefined>;
     now: () => string;
+    presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
   };
 
 export const reachable = isMcpReachable;
 
-function reject(code: OrchestrationErrorCode | "caller_not_authorized" | "not_found" | "invalid_arguments" | "request_key_conflict"): never {
-  throw new ToolError(code);
+const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
+  "skill_missing",
+  "skill_unreadable",
+  "preset_missing",
+  "preset_forbidden",
+]);
+
+function reject(
+  code: OrchestrationFacadeErrorCode,
+  hint?: string,
+  diagnostics?: OrchestrationFacadeDiagnostics,
+): never {
+  throw new ToolError(code, hint, undefined, diagnostics);
 }
 
 export class ToolError extends Error {
@@ -74,12 +91,14 @@ export class ToolError extends Error {
 
   readonly hint: string | undefined;
   readonly field: string | undefined;
+  readonly diagnostics: OrchestrationFacadeDiagnostics | undefined;
 
-  constructor(code: string, hint?: string, field?: string) {
+  constructor(code: string, hint?: string, field?: string, diagnostics?: OrchestrationFacadeDiagnostics) {
     super(code);
     this.code = code;
     this.hint = hint;
     this.field = field;
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -143,25 +162,44 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_read_thread") {
         const parsed = threadSegmentQuerySchema.safeParse(args);
         if (!parsed.success) reject("invalid_arguments");
-        return await facade.readThreadSegment(parent, parsed.data);
+        const segment = await facade.readThreadSegment(parent, parsed.data);
+        if (parsed.data.threadId !== parentThreadId && !parsed.data.view) {
+          const detail = await facade.readMemberDetail(parent, parsed.data.threadId);
+          if (!detail.readable) reject("caller_not_authorized");
+          return { ...segment, member: detail.member, memberRuns: detail.runs };
+        }
+        return segment;
       }
       if (name === "agent_ps") {
         const query = Schema.decodeUnknownSync(psArgs)(args);
         const { items } = facade.list(parentThreadId, query);
-        return items.map(row => ({
-          delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
-          handle: row.handle, role: row.role, title: row.title,
-          status: row.status,
-          requestedTarget: row.requestedTarget,
-          actualTarget: row.actualTarget,
-          childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
-          runtimeMode: row.runtimeMode, canFollowUp: row.canFollowUp, readOnly: row.readOnly,
-          checkout: facade.checkout(row.childThreadId, row.boundRunId),
-          pendingRequests: agentRequests(row),
-          resultReady: row.resultReady,
-          elapsedMs: row.elapsedMs,
-          ...(row.blockedReason !== null && { blockedReason: row.blockedReason }),
-        }));
+        const directory = await facade.listMembers(parent, {
+          ...(query.includeTerminal !== undefined && { includeTerminal: query.includeTerminal }),
+        });
+        const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
+        return items.map(row => {
+          const member = membersByChild.get(row.childThreadId);
+          const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
+          return {
+            delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
+            handle: row.handle, role: row.role, title: row.title,
+            status: row.status,
+            requestedTarget: row.requestedTarget,
+            actualTarget: row.actualTarget,
+            childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
+            runtimeMode: row.runtimeMode, canFollowUp, readOnly: row.readOnly,
+            checkout: facade.checkout(row.childThreadId, row.boundRunId),
+            pendingRequests: agentRequests(row),
+            resultReady: row.resultReady,
+            elapsedMs: row.elapsedMs,
+            ...(row.blockedReason !== null && { blockedReason: row.blockedReason }),
+            ...(member && {
+              memberDisplayName: member.displayName,
+              reuse: member.reuse,
+              ...(member.corrections !== undefined && { corrections: member.corrections }),
+            }),
+          };
+        });
       }
       if (name === "agent_answer") {
         const { answers, ...key } = Schema.decodeUnknownSync(answerArgs)(args);
@@ -171,6 +209,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_kill") {
         const { handle } = Schema.decodeUnknownSync(killArgs)(args);
         return await facade.cancel(parentThreadId, { handle });
+      }
+      if (name === "agent_presets") {
+        const parsed = presetCatalogQuerySchema.safeParse(args);
+        if (!parsed.success) {
+          const field = parsed.error.issues[0]?.path.join(".") || undefined;
+          throw new ToolError("invalid_arguments", argumentHints.agent_presets, field);
+        }
+        if (!deps.presets) reject("not_found");
+        const catalog = await deps.presets.discoverCatalog(parsed.data, context.projectId);
+        recheck();
+        return catalog;
       }
       if (name !== "agent_read_result") reject("invalid_arguments");
       const { handle, boundRunId } = Schema.decodeUnknownSync(readArgs, strict)(args);
@@ -185,7 +234,15 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw new ToolError("invalid_arguments", argumentHints[name], field || undefined);
       }
       if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
-      if (error instanceof OrchestrationFacadeError) reject(error.code);
+      if (error instanceof OrchestrationFacadeError) {
+        const hasMessage = error.message !== "" && error.message !== error.code;
+        const includeDetails = error.diagnostics !== undefined || (detailedFacadeErrorCodes.has(error.code) && hasMessage);
+        reject(
+          error.code,
+          includeDetails && hasMessage ? error.message : undefined,
+          error.diagnostics,
+        );
+      }
       throw error;
     }
   };

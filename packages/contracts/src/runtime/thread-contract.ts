@@ -6,6 +6,12 @@ import {
   type DelegationListResponse,
   type DelegationResultView,
 } from "./delegation.ts";
+import {
+  memberDetailResponseSchema,
+  memberDirectoryResponseSchema,
+  type MemberDetailResponse,
+  type MemberDirectoryResponse,
+} from "./member-projection.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
@@ -159,6 +165,14 @@ const targetList = z.array(z.object({
   models: z.array(z.object({ slug: nonBlank })),
 }));
 const listDelegationsInput = z.object({ params, query: z.object({ includeTerminal: z.enum(["true", "false"]).exactOptional() }).exactOptional() });
+const listMembersInput = z.object({
+  params,
+  query: z.object({
+    includeTerminal: z.enum(["true", "false"]).exactOptional(),
+    childThreadId: nonBlank.exactOptional(),
+  }).exactOptional(),
+});
+const readMemberDetailInput = z.object({ params: params.extend({ childThreadId: nonBlank }) });
 const delegationParams = params.extend({ delegationId: nonBlank });
 const readDelegationResultInput = z.object({ params: delegationParams, query: z.object({ boundRunId: nonBlank.exactOptional() }).exactOptional() });
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
@@ -192,6 +206,8 @@ export const threadsContract: {
   readonly readThreadSegment: ThreadProcedure<z.infer<typeof segmentInput>, ThreadSegment>;
   readonly listDelegationTargets: ThreadProcedure<z.infer<typeof targetListInput>, z.infer<typeof targetList>>;
   readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
+  readonly listMembers: ThreadProcedure<z.infer<typeof listMembersInput>, MemberDirectoryResponse>;
+  readonly readMemberDetail: ThreadProcedure<z.infer<typeof readMemberDetailInput>, MemberDetailResponse>;
   readonly readDelegationResult: ThreadProcedure<z.infer<typeof readDelegationResultInput>, DelegationResultView>;
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
 } = {
@@ -220,6 +236,8 @@ export const threadsContract: {
   readThreadSegment: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/segment" }).input(segmentInput).output(threadSegmentSchema),
   listDelegationTargets: threadProcedure.route({ method: "GET", path: "/api/delegation-targets" }).input(targetListInput).output(targetList),
   listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),
+  listMembers: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members" }).input(listMembersInput).output(memberDirectoryResponseSchema),
+  readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(readMemberDetailInput).output(memberDetailResponseSchema),
   readDelegationResult: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations/{delegationId}/result" }).input(readDelegationResultInput).output(delegationResultViewSchema),
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
 };
