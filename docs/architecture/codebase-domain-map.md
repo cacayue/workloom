@@ -10,18 +10,32 @@
 |---|---|---|
 | 命令是否已受理？ | [桌面冻结请求](../../apps/desktop/src/features/thread/DOCUMENTATION.md) → [Host 命令仓储](../../apps/server/src/persistence/runtime/runtime-store.ts) → [执行仓储](../../apps/server/src/persistence/runtime/execution-store.ts) | 同一命令重放查原回执；同键异载荷冲突。新输入可排队，Run 由 Host 调度，Attempt 记录具体派发。取消送达不等于原生终态 |
 | 成员在等谁？ | [成员工作台](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) → [MCP](../../apps/server/src/mcp/orchestration-handlers.ts) → [运行时委派说明](../../apps/server/src/runtime/DOCUMENTATION.md#共享工作区委派) | 区分原请求、父级投影与结果消费。反例见[同号请求与重放](../work/m1.7-f3d-child-decisions.md) |
-| 断线后如何恢复？ | [Host 事件与快照](../../apps/server/src/runtime/DOCUMENTATION.md#不能破坏的约束) → [父子订阅](../../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复) | 线程各自续读。Host 重启另查[原生历史与恢复](../decisions/0013-t3-restart-recovery-and-process-cleanup.md)，不重派已受理输入 |
+| 断线后如何恢复？ | [Host 事件与快照](../../apps/server/src/runtime/DOCUMENTATION.md#不能破坏的约束) → [父子订阅](../../apps/desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复) | 线程各自续读。Host 重启另查[原生历史与恢复](../decisions/0013-t3-restart-recovery-and-process-cleanup.md)，订阅补读不会重发；符合条件的自动续跑是新输入 |
 | 目标驱动是否可用？ | [默认装配](../../apps/server/src/host-program.ts) → [驱动与实例](../../apps/server/src/providers/DOCUMENTATION.md) → [委派能力](09-subagent-matrix.md) | 注册不保证实例登录、目标可用或支持委派。对照 [Pi](../work/m1.6-pi-rpc-driver.md) 与 [Antigravity](../work/m1.6-antigravity-acp-driver.md) 接入记录 |
 
 变更受理、派发或游标语义时，Host 作者核对契约、写入方与恢复条件，桌面作者核对直接消费者。两端同步相邻模块说明及受影响的导航；验证时对照原失败路径和候选读回。
 
+### 设置与诊断
+
+从[设置页当前分区与回调](../../apps/desktop/src/DOCUMENTATION.md#设置与连接)经[契约](../../packages/contracts/DOCUMENTATION.md#按动作查报文)追到[路由](../../apps/server/src/transport/http/routers.ts)和[设置服务](../../apps/server/src/settings/settings-service.ts)。`get` 取内存快照；`reload` 重新读盘并发布。不能从同名按钮推断是哪一种。
+
+- `update` 串行重读、校验，写临时文件再替换，之后发布快照。损坏时发布诊断并拒写。[逐字段读取](../../apps/server/src/settings/server-settings.ts)可以保留部分有效值。
+- `resetWorkbench` 只提交工作台偏好；续跑开关由客户端按需另发更新。这两笔没有共同回滚边界。覆盖重置另检查损坏状态与原文，备份成功才替换整份配置。见[用户选择与读回](../product/settings-and-recovery.md)。
+- [存储测量](../../apps/server/src/settings/storage.ts)与配置写入分开；测量中、缺失、不可用都不能按零字节解读。在线状态分歧先比对同一健康查询的错误与缓存。
+
+### 归档与删除
+
+[线程操作](../../apps/server/src/runtime/runtime-host.ts)中，归档设置标记、取消相关委派并关闭空闲会话。恢复线程只移除归档状态，不重派成员。项目恢复与线程恢复是两条路径。[引用回看](../../apps/desktop/src/features/thread/Threads.tsx)可只读，不能证明[常规列表](../../apps/desktop/src/features/thread/thread-index.ts)有长期自助恢复入口。
+
+另有独立的物理删除路径：[仓储](../../apps/server/src/persistence/runtime/workspace-store.ts)先封锁目标和直属子线程，Host 取消委派、关闭会话并清退执行资源，再由事务删除关联记录。遇到 `Workspace:Busy` 先核对仍在清退的任务；列表消失不能证明删除完成。该路径与[软归档目标](02-runtime-and-providers.md#项目选择与执行绑定)存在差异，不把接口当作用户入口。待产品和架构负责人裁决，见[扩展工作项](../work/m1.8-f8-guidance-extension.md)。
+
 ## 1. 盘点范围与 MECE 划分原则
 
-- **纳入范围**：`packages/contracts/src`、`packages/provider-core/src`、`apps/server/src`、`apps/server/scripts`、`apps/desktop/src`、`apps/desktop/.storybook`、`ui-design/`、`scripts/`。
+- **纳入范围**：`packages/contracts/src`、`packages/provider-core/src`、`apps/server/src`、`apps/server/scripts`、`apps/desktop/src`、`apps/desktop/electron`、`apps/desktop/.storybook`、`ui-design/`、`scripts/`。
 - **排除范围（非自有运行源码）**：外部参考库 `Reference/` 与 `SourceProject/`、构建产物与依赖目录（`dist/`、`storybook-static/`、`node_modules/`）、本地运行缓存与证据目录（`.local/`、`artifacts/`）。
 - **MECE 约束**：
   - **相互独立（Mutually Exclusive）**：按系统正交职责切分为 **2 大板块、9 个一级领域（D1–D9）** 与下列二级功能组；任意源码文件仅归属唯一主领域与功能组，交叉引用不重复计数。
-  - **完全穷尽（Collectively Exhaustive）**：覆盖全仓所有自有代码目录与核心入口，并将“仅设计态预览（`design-only`）”与“已接入运行态”显式隔离。
+  - **查阅口径**：按职责列出代表入口，不从目录归属推断逐文件覆盖或上线率。场景分类与实页接线分别查证。
 
 ## 2. 顶层领域总览矩阵
 
@@ -71,7 +85,7 @@
 
 ### D3 · 运行态持久化存储域
 
-> 边界：维护本机 SQLite 事实账本（`host-state.db`）的物理存储、Schema 约束、触发器校验与迁移验证；对话正文留在 Provider 原生会话，不重复入库。
+> 边界：维护本机 SQLite 事实账本（`host-state.db`）的物理存储、Schema 约束、触发器校验与迁移验证；原生历史与高频增量不整份复制，但[表结构](../../apps/server/src/persistence/runtime/schema.ts)保存输入 prompt、成员 result_body 等业务正文。
 
 | 编号 | 功能 | 包含模块 / 文件 | 职责说明 |
 | --- | --- | --- | --- |
@@ -104,8 +118,8 @@
 | 编号 | 功能 | 包含模块 / 文件 | 职责说明 |
 | --- | --- | --- | --- |
 | **F5.1** | 项目与 Worktree 槽位管理 | `apps/server/src/runtime/workspace.ts` | 实现项目注册、新建、重命名、归档/恢复，工作树槽位注册、列出与移除，以及工作区文件模糊搜索。 |
-| **F5.2** | Git 仓库概览与分支操作 | `apps/server/src/runtime/workspace-git.ts` | 读取 Git 仓库概览（当前分支、脏状态、远程信息）、列出分支、切换分支（`checkoutBranch`）与同步远端分支（`syncBranches`）。 |
-| **F5.3** | Git Diff 摘要与补丁计算 | `apps/server/src/runtime/workspace-git-diff.ts` | 按线程绑定工作区计算变更文件摘要列表（`gitDiffSummary`）与单文件完整 Diff Patch（`gitDiffPatch`）。 |
+| **F5.2** | Git 仓库概览与分支操作 | `apps/server/src/runtime/workspace-git.ts` | 读取 Git 仓库概览（是否为 Git 仓库、当前分支、HEAD、脏状态）、列出分支、切换分支（`checkoutBranch`）与同步本地登记（`syncBranches` 可补登记活动项目的工作树槽位，不执行 fetch）。 |
+| **F5.3** | Git Diff 摘要与补丁计算 | [摘要](../../apps/server/src/runtime/git-diff-summary.ts) · [补丁](../../apps/server/src/runtime/workspace-git-diff.ts) | [路由](../../apps/server/src/transport/http/routers.ts)按线程绑定取根目录，分别计算文件列表与单文件补丁。改绑后对照[两个查询的失效顺序](../../apps/desktop/src/DOCUMENTATION.md#目录与检查器)。 |
 | **F5.4** | 本地目录浏览与文件访问守卫 | `apps/server/src/runtime/filesystem.ts`<br>`apps/server/src/runtime/workspace-file-guard.ts` | 提供安全目录树浏览（用于添加项目），以及解析并拦截越界/符号链接逃逸的工作区文件访问守卫。 |
 
 ---
@@ -122,16 +136,16 @@
 
 ### D7 · 桌面端工作台与交互界面域
 
-> 边界：无状态视图与交互壳（`apps/desktop/src`），承担导航、持续对话、富文本编辑、Diff 审查、配置界面与诊断展示；不直接执行 Shell 或持有密钥。
+> 边界：[前端总览](../../apps/desktop/src/DOCUMENTATION.md)负责解释路由、本地编辑态、Query 缓存和订阅如何形成画面。查报文沿 D1，查交互与签字沿 D8 [界面地图](../../ui-design/README.md#界面地图)。
 
 | 编号 | 功能 | 包含模块 / 文件 | 职责说明 |
 | --- | --- | --- | --- |
 | **F7.1** | 应用引导、路由、全局状态、样式与国际化 | `apps/desktop/src/{main.tsx,router.tsx}`<br>`apps/desktop/src/stores/{ui-store,right-panel-store,theme-key}.ts`<br>`apps/desktop/src/styles/{tokens,globals,workbench}.css`<br>`apps/desktop/src/i18n/*`（11 个模块）<br>`apps/desktop/src/lib/{cn,diff-tree,workspace-links}.ts` | TanStack Router 路由（`/` 与 `/threads` 重定向）；Zustand UI/右侧栏/主题状态；深浅双主题 CSS Tokens；中英文资源与完整性校验；路径链接与 Diff 树工具函数。 |
 | **F7.2** | 通用基础 UI 原语库 | `apps/desktop/src/components/ui/*`（`badge`, `banner`, `button`, `card`, `collapsible-panel`, `command-palette`, `dialog`, `form-field`, `kbd`, `motion`, `popover-surface`, `settings-primitives`, `tooltip`） | 封装基于设计 Token 的无业务基础交互组件与动效原语（含对应组件级 `*.stories.tsx`）。 |
-| **F7.3** | 工作台主壳、侧边栏与项目管理交互 | `apps/desktop/src/components/workbench/{workbench-shell,workbench-top-bar,thread-sidebar}.tsx`<br>`apps/desktop/src/components/workbench/sidebar-*.{ts,tsx}`<br>`apps/desktop/src/components/workbench/{use-thread-tabs,use-overlay-focus,resize-handle,resize-state,thread-hover-card,inspector-links}.ts(x)`<br>`apps/desktop/src/components/workbench/{add-project-palette*,project-badge,project-dialogs,project-worktrees-section,rename-thread-dialog,host-overview,diagnostic-error,not-found-view}.ts(x)` | 组织左图标轨、可缩放项目/线程分组侧边栏、顶部多标签栏、全局快捷键、撤销提示、添加/管理项目弹窗、工作树清理、线程重命名与宿主诊断概览。 |
+| **F7.3** | 工作台主壳、侧边栏与项目管理交互 | `apps/desktop/src/components/workbench/{workbench-shell,workbench-top-bar,thread-sidebar}.tsx`<br>`apps/desktop/src/components/workbench/sidebar-*.{ts,tsx}`<br>`apps/desktop/src/components/workbench/{use-thread-tabs,use-overlay-focus,resize-handle,resize-state,thread-hover-card,inspector-links}.ts(x)`<br>`apps/desktop/src/components/workbench/{add-project-palette*,project-badge,project-dialogs,project-worktrees-section,rename-thread-dialog,host-overview,diagnostic-error,not-found-view}.ts(x)` | 组织左图标轨、可缩放项目/线程分组侧边栏、顶部上下文与操作区、全局快捷键、撤销提示、添加/管理项目弹窗、工作树清理、线程重命名与设置诊断入口。 |
 | **F7.4** | 线程对话流、富文本 Composer 与实时同步 | `apps/desktop/src/features/thread/Threads.tsx`<br>`apps/desktop/src/features/thread/{conversation-stream,transcript-reader,progressive-outline-rail,thread-find,draft-hero-layout}.tsx`<br>`apps/desktop/src/features/thread/{tiptap-composer,composer*,use-attachment-input,attachment-*,queue-tray}.ts(x)`<br>`apps/desktop/src/features/thread/{draft-store,thread-store,thread-reducer,thread-index,stream-merge,viewport-scroll-store,api}.ts`<br>`apps/desktop/src/features/thread/{use-thread-stream,use-conversation-controller,use-thread-intent-prefetch,use-turn-retry,use-workspace-branches}.ts`<br>`apps/desktop/src/features/thread/{message-markdown,markdown-*,fence-*,code-block,mermaid-diagram,static-html-preview,rich-code-previews,safe-markdown-image,inline-file-chip,message-attachments}.ts(x)`<br>`apps/desktop/src/features/thread/{runtime-request-card,turn-changed-files-card,turn-diff-tree-card,turn-run-details,assistant-turn-footer,selection-divider,thread-failure*,card-frame,aggregate-changes,thread-settings}.ts(x)` | 覆盖草稿本地持久化与复用、幂等首发/续发与失败重试、SSE 增量与热流合并、Tiptap 富文本与 `@` 触发器输入、附件上传与预览、排队托盘、审批交互卡片、流式 Markdown/代码高亮/Mermaid/HTML 渲染、回合变更卡片与页内查找。 |
 | **F7.5** | 右侧检查器与 Diff 审查 | `apps/desktop/src/features/inspector/{inspector-panel,thread-inspector-surface,inspector-tab-views,types}.ts(x)`<br>`apps/desktop/src/features/inspector/{diff-review,diff-tab-view,diff-mini-tree,diff-file-body,diff-status,file-link-chip}.ts(x)`<br>`apps/desktop/src/features/inspector/api/use-workspace-file.ts` | 提供右侧可折叠检查器面板，支持线程变更文件迷你树、Diff 补丁审查及工作区源码文件直接预览。 |
-| **F7.6** | 设置中心、宿主健康与 Provider 查询视图 | `apps/desktop/src/features/settings/{settings-container,use-settings}.ts(x)`<br>`apps/desktop/src/components/workbench/{workbench-settings,settings-shell,settings-general-section,settings-providers-section,settings-workspace-section,settings-project-panel,settings-keybindings-section,settings-system-section,settings-model-picker,settings-types,saved-model-preferences}.ts(x)`<br>`apps/desktop/src/features/host/{api,host-status}.ts(x)`<br>`apps/desktop/src/features/providers/{api/queries,provider-format}.ts` | 提供分栏设置弹窗（常规、Provider 与模型选择、工作区与项目、快捷键、系统恢复），以及宿主健康探测与 Provider 状态信号展示。 |
+| **F7.6** | 设置、诊断、实例与用量 | [设置容器](../../apps/desktop/src/components/workbench/workbench-settings.tsx) · [登录](../../apps/desktop/src/features/providers/api/login.ts) · [检测](../../apps/desktop/src/features/providers/api/queries.ts) · [用量](../../apps/desktop/src/features/usage/usage-dialog.tsx) | 确认实例身份、刷新与失效；费用按[尝试与已知值](../product/README.md#登录与用量)解释。 |
 | **F7.7** | 成员导航 | [会话组合](../../apps/desktop/src/components/workbench/managed-conversation.tsx)、[成员视图](../../apps/desktop/src/features/thread/delegation-member.tsx) | 选择成员、观察子会话和处理待办，见[交互场景](../../ui-design/README.md#成员协作)。 |
 
 ---
@@ -145,7 +159,7 @@
 | 编号 | 功能 | 包含模块 / 文件 | 职责说明 |
 | --- | --- | --- | --- |
 | **F8.1** | 设计规范与 Token 同步 | `ui-design/DESIGN.md`<br>`scripts/design-tokens.mts` | 维护深浅双主题视觉规范，并校验/同步设计 Token 至前端 CSS 变量。 |
-| **F8.2** | Storybook 评审环境与同构故事 | `apps/desktop/.storybook/*`<br>`apps/desktop/src/stories/workbench/*`（运行态同构 Story）<br>`apps/desktop/src/components/workbench/*.stories.tsx`、`apps/desktop/src/features/**/*.stories.tsx` | 提供真实组件与契约 Fixture 驱动的运行态同构故事（附件、插话与队列、流式阅读体验、Diff 检查器、工作台、项目生命周期、分支管理、设置页等）。 |
+| **F8.2** | Storybook 评审环境与同构故事 | `apps/desktop/.storybook/*`<br>`apps/desktop/src/stories/workbench/*`（含复用产品组件的设计场景，见[界面地图](../../ui-design/README.md#界面地图)）<br>`apps/desktop/src/components/workbench/*.stories.tsx`、`apps/desktop/src/features/**/*.stories.tsx` | 提供真实组件与契约 Fixture 驱动的运行态同构故事（附件、插话与队列、流式阅读体验、Diff 检查器、工作台、项目生命周期、分支管理、设置页等）。 |
 | **F8.3** | 前瞻设计态预览（Design-Only） | `apps/desktop/src/stories/design-only/*`（`canvas*`, `knowledge*`, `projects*`, `pull-requests*`, `thread-tools*`, `composer-extras*`, `modals*`, `review-frame`, `review-options`） | **仅用于人工视觉评审的设计态故事**，展示画布、知识库、项目看板、PR 审查与线程工具等未来里程碑界面，尚未接入真实 Host 路由。 |
 | **F8.4** | Logic Studio 剧本与治理 | `ui-design/storyboards/{player.html,schema.json}`<br>`ui-design/storyboards/stories/S01–S09.story.json`<br>`scripts/storyboard-build.mts`<br>`scripts/storyboard-governance.mts` | 用结构化 JSON 剧本验证核心状态机链路（原子首发、崩溃恢复、策略审批、SSE 投影、热切换配置、线程结算、驱动能力交集、插话队列、两阶段附件上传）。 |
 | **F8.5** | 离屏 Playwright UI 观测 | `scripts/ui-inspect.mts`<br>`scripts/ui-inspect-live.mts`<br>`scripts/ui-inspect-state.mts` | 驱动无头 Chromium 在双语言、多视口与深浅主题下抓取截图、DOM/AX 树与实页状态，服务 `pnpm ui:verify`。 |
@@ -165,22 +179,23 @@
 
 ---
 
-## 5. MECE 完整性核对表
+## 5. 按代码目录反查领域
 
-| 代码根目录 | 唯一主归属领域 | 覆盖状态 |
+| 代码根目录 | 唯一主归属领域 | 查阅范围 |
 | --- | --- | --- |
-| `packages/contracts/src/` | D1（F1.1–F1.2） | 100% 覆盖 |
-| `packages/provider-core/src/` | D4（F4.1） | 100% 覆盖 |
-| `apps/server/src/shared/` | D1（F1.1） | 100% 覆盖 |
-| `apps/server/src/transport/` | D1（F1.3） | 100% 覆盖 |
+| `packages/contracts/src/` | D1（F1.1–F1.2） | 按目录定位 |
+| `packages/provider-core/src/` | D4（F4.1） | 按目录定位 |
+| `apps/server/src/shared/` | D1（F1.1） | 按目录定位 |
+| `apps/server/src/transport/` | D1（F1.3） | 按目录定位 |
 | `apps/server/src/mcp/` | D2（F2.6） | 委派工具入口 |
-| `apps/server/src/main.ts` | D2（F2.1） | 100% 覆盖 |
-| `apps/server/src/runtime/`（执行核心） | D2（F2.1–F2.6） | 100% 覆盖 |
-| `apps/server/src/runtime/`（`workspace*`、`filesystem`） | D5（F5.1–F5.4） | 100% 覆盖 |
-| `apps/server/src/persistence/` + `apps/server/scripts/` | D3（F3.1–F3.6） | 100% 覆盖 |
-| `apps/server/src/providers/` + `apps/server/src/process/` | D4（F4.2–F4.4） | 100% 覆盖 |
-| `apps/server/src/settings/` | D6（F6.1） | 100% 覆盖 |
-| `apps/desktop/src/api/` | D1（F1.4） | 100% 覆盖 |
-| `apps/desktop/src/{main.tsx,router.tsx,stores,styles,i18n,lib,components,features}/` | D7（F7.1–F7.7） | 100% 覆盖 |
-| `apps/desktop/.storybook/` + `apps/desktop/src/stories/` + `ui-design/` | D8（F8.1–F8.4） | 100% 覆盖 |
-| `scripts/` | D8（F8.1, F8.4, F8.5）+ D9（F9.1–F9.4） | 100% 覆盖（脚本按功能互斥划分） |
+| `apps/server/src/main.ts` | D2（F2.1） | 按目录定位 |
+| `apps/server/src/runtime/`（执行核心） | D2（F2.1–F2.6） | 按目录定位 |
+| `apps/server/src/runtime/`（`workspace*`、`filesystem`） | D5（F5.1–F5.4） | 按目录定位 |
+| `apps/server/src/persistence/` + `apps/server/scripts/` | D3（F3.1–F3.6） | 按目录定位 |
+| `apps/server/src/providers/` + `apps/server/src/process/` | D4（F4.2–F4.4） | 按目录定位 |
+| `apps/server/src/settings/` | D6（F6.1） | 按目录定位 |
+| `apps/desktop/electron/` | D7 | 原生窗口、菜单、任务通知与 Host 托管 |
+| `apps/desktop/src/api/` | D1（F1.4） | 按目录定位 |
+| `apps/desktop/src/{main.tsx,router.tsx,stores,styles,i18n,lib,components,features}/` | D7（F7.1–F7.7） | 按目录定位 |
+| `apps/desktop/.storybook/` + `apps/desktop/src/stories/` + `ui-design/` | D8（F8.1–F8.4） | 按目录定位 |
+| `scripts/` | D8（F8.1, F8.4, F8.5）+ D9（F9.1–F9.4） | 按目录定位（脚本按功能互斥划分） |

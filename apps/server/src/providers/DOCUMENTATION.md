@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/providers
 last_verified_at: 2026-12-12
-recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts、pi/driver.ts 或 ADR 0010 变更
+recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts、pi/driver.ts 或 ADR 0010 变更
 ---
 
 ## 职责与非职责
@@ -19,6 +19,14 @@ recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts
 ## 不能破坏的约束
 
 显式请求不可用模型或非法选项时抛 Runtime:ModelUnavailable，不用其他模型顶替。找不到启用的适配器时报 Runtime:ProviderNotFound。不能把协议不支持的操作报告为成功。
+
+## 登录、检测与可发送性
+
+[默认 Host](../host-program.ts)装配 Codex App Server、Pi RPC、Antigravity ACP。按实例查驱动、认证、能力快照和运行模式，再单独核对[委派边界](../../../../docs/architecture/09-subagent-matrix.md)。只查 Codex 会漏掉另外两条协议路径。
+
+[实例控件](../../../desktop/src/components/workbench/provider-instance-controls.tsx)按驱动展示 CLI 指引或 Antigravity 登录入口。[登录流程](antigravity/auth.ts)在继续、取消和查询时核对 owner 与 flow；[桌面](../../../desktop/src/features/providers/api/login.ts)按当前实例发起请求并丢弃过期响应。切换后不要把旧窗口的成功反馈当作新实例已就绪。实例间共享 CLI 登录也不共享检测结果。
+
+[路由](../transport/http/routers.ts)分别提供快照、全量检测与单实例检测。按实例读回可用状态、模型和选项；用量汇总来自[历史读仓](../persistence/runtime/thread-read-store.ts)，不是当前账号限额。见[登录探测与发送限制](../../../../docs/work/m1.6.1-agy-probe.md)。
 
 ## Pi RPC
 

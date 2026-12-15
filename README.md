@@ -25,12 +25,12 @@ Workloom 希望减少使用编码 Agent 前的准备工作。
 Skill 定义专业方法，工作台提供对应界面。
 默认对话直接执行，知识按任务推荐 Skill。
 显式进入研发工作台后，才选择轻量或标准开发流程。
-项目文档维护当前正文，Git 保存历史，双向索引自动生成。
+从[用户问题](docs/README.md#按任务查找)找产品说明、设计与工程依据。项目文档维护当前正文，Git 保存历史。
 
 - 默认装配一组能力，减少手工启动和连接步骤。
 - 通过插件替换工具，不绑定单一项目管理后端。
 - 标准工作台按需借鉴 [RD Harness 方法](SourceProject/skills/rd-harness-auto.source.md)，不加载旧仓工作流。
-- 将 Codex、Pi 作为候选执行器，具体接入方式仍需验证。
+- [默认 Host](apps/server/src/host-program.ts) 已接入 Codex、Pi 和 Antigravity；能否运行取决于[本机实例与所选模型](docs/product/README.md#登录与用量)。
 
 ## 阅读入口
 

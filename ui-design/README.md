@@ -8,16 +8,31 @@ pnpm storybook:build && pnpm storybook:preview
 
 打开 [本机 Storybook](http://127.0.0.1:6007/)，在工具栏切换 **Loom Obsidian**（暗色默认）/ **Loom Vellum**（浅色）双主题与简体中文 / English。浏览评审包不需要 Host 或外网。
 
-| 想审阅什么 | 在 Storybook 打开 |
-| --- | --- |
-| 工作台、侧栏、设置、404 和 Host 诊断 | `Workbench/Workspace`、`Workbench/Host Diagnostics`、`Workbench/Providers Surface` |
-| 对话、模型与权限、审批、失败重试 | `Features/Conversation` |
-| 尚未上线的项目、知识库、PR、ADR 0022 画布、扩展工具和弹窗 | `Design-Only`；页面标明使用示例数据，不代表产品入口 |
-| 按钮、选择器、分段开关、徽标与对话框等公共原语 | `UI` |
+## 界面地图
 
-以[可执行设计规范](DESIGN.md)（**Loom Atelier** 体系）维护视觉、交互与 Token 契约；已上线场景直接渲染生产 TSX。批准范围绑定 Issue、commit 和 Story ID。
+先按[用户动作](../docs/product/README.md)确认后果，再从区域找 Story。下表链接场景源码，名称对应 Storybook 分组。用 [DESIGN.md](DESIGN.md) 查布局、交互与 Token，用[前端总览](../apps/desktop/src/DOCUMENTATION.md)查实际挂载和状态。
+
+| 在哪里操作 | 代表场景与组件 | 评审时看什么 |
+|---|---|---|
+| 窗口与全局导航 | [Desktop Window](../apps/desktop/src/components/workbench/desktop-frame.stories.tsx) · [Workspace](../apps/desktop/src/components/workbench/workbench.stories.tsx) | 区分原生菜单与 Web 导航，检查首焦、关窗与完整退出。顶栏显示上下文和操作 |
+| 侧栏与项目 | [ProjectLifecycle](../apps/desktop/src/components/workbench/project-lifecycle.stories.tsx) · [AddProjectPalette](../apps/desktop/src/components/workbench/add-project-palette.stories.tsx) · [分支管理](../apps/desktop/src/components/workbench/workspace-branch-management.stories.tsx) | 从添加到改绑、占用与撤回；本地项目不同于 PM 看板原型 |
+| 对话与输入 | [Conversation](../apps/desktop/src/components/workbench/conversation.stories.tsx) · [编辑器](../apps/desktop/src/features/thread/tiptap-composer.stories.tsx) · [附件](../apps/desktop/src/stories/workbench/attachments.stories.tsx) · [Steer & Queue](../apps/desktop/src/stories/workbench/steer-and-queue.stories.tsx) | 上传失败、排队、插话、审批。多题卡片要对照当前题与数字键作用对象 |
+| 阅读与回跳 | [Stream Ergonomics](../apps/desktop/src/stories/workbench/stream-ergonomics.stories.tsx) · [Thread reference](../apps/desktop/src/features/thread/thread-reference.stories.tsx) | 输入框增高后末行仍可见，回看归档只读，返回核对位置和焦点 |
+| 成员区 | [从待办到结果](#成员协作) | 区分只读、待答、审批、异常和未派发 |
+| 检查器 | [Right Inspector Panel](../apps/desktop/src/features/inspector/inspector-panel.stories.tsx) · [Thread Diff Inspector](../apps/desktop/src/stories/workbench/thread-diff-inspector.stories.tsx) · [File links](../apps/desktop/src/components/workbench/inspector-links.stories.tsx) | 文件不可读、逐轮与工作区差异、窄屏返回、改绑后的旧响应 |
+| 设置与用量 | [Settings Page](../apps/desktop/src/components/workbench/settings-page.stories.tsx) · [Model Picker](../apps/desktop/src/features/thread/model-picker.stories.tsx) · [Usage](../apps/desktop/src/features/usage/usage-panel.stories.tsx) | [诊断与实例](#诊断与实例)分开。核对模型不可用、估算与费用未知 |
+| 公共原语 | [UI 组件](../apps/desktop/src/components/ui/) · [设计契约](DESIGN.md#9-设计-token-契约) | 对照双主题、键盘焦点、窄屏和长文本；生成样式不代替实看 |
+
+**判断是否上线**：`Design-Only` 中的 Desktop Window、Right Inspector Panel、Thread Diff Inspector 也复用实际组件。看[工作台调用方](../apps/desktop/src/components/workbench/workbench-shell.tsx)和[桌面入口](../apps/desktop/src/main.tsx)确定哪些操作可达。PM、知识库、画布等设计稿本身不能证明接入。找不到对应版本的签字或实页记录时，向该区域负责人核实，不能由 Story 推定批准。
+
+### 诊断与实例
+
+- 诊断按钮 → 设置「系统与存储」：查 `SystemAndStorage`。独立 [Host Diagnostics](../apps/desktop/src/components/workbench/host.stories.tsx) 不接实页断连。文件损坏查 `CorruptAndEnvLocked`，对照[三处“重新读取”的两种行为](../docs/product/settings-and-recovery.md)。
+- 设置「提供方」→ 实例：查 `Providers`、`ProvidersPending`、`ProvidersFailed`、`ProvidersEmpty` 和 `ProvidersLong`。失败场景只演示检测反馈与重试；旧详情返回、实例移除后的还焦没有等价场景。需复核时由桌面作者在对应版本查实际触发控件与返回焦点，不能用检测重试代验。
 
 ## 成员协作
+
+从[成员待办与交付规则](../docs/product/README.md#成员协作)确认谁能处理。收起正常进度时保留待办入口，核对从入口到原请求再返回父线程的焦点和剩余计数。
 
 从 [DESIGN.md](DESIGN.md) §4.3 工作面、§5.3 对话工作台、§6.3 决策卡判断信息层次。对照[布局目标](../docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)，在 Storybook 打开 [Thread/DelegationSurface](../apps/desktop/src/stories/workbench/delegation-surface.stories.tsx)。下表是场景导出名。
 
@@ -25,7 +40,7 @@ pnpm storybook:build && pnpm storybook:preview
 |---|---|---|
 | 打开工作台 | DefaultWorkbench、LoadingAndEmptyStates | 对比默认与空态；加载中见 LoadingMember |
 | 选择成员、查看会话 | ComposerAgentPicker、ActiveMember、ObserveOnly | 能识别当前成员和只读边界 |
-| 处理待办 | PendingDecisions | 谁在等谁？父 Agent 可答普通问题；托管审批由用户决定本次允许或拒绝 |
+| 处理待办 | PendingDecisions | 谁在等谁？可见不等于获权；若改变审批人，先查[Host 裁决](../apps/server/src/runtime/DOCUMENTATION.md#成员提问与审批) |
 | 查看进度、重读结果 | ProcessingAndReread | 区分执行完成与结果消费 |
 | 恢复成员详情 | LoadingMember、RetryMember | 重读信息不重派任务 |
 | 排查异常、缩窄窗口 | FailureViolationAndNotDispatched、NarrowViewport | 区分失败与未派发，关键操作仍可达 |

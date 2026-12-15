@@ -45,7 +45,7 @@ Composer、项目管理、项目知识共享 activeProject，按项目记忆 las
 
 project = null 可直接对话。中途绑定项目与 Worktree 保留原 Thread 和历史；Host 从下一回合起按绑定组装 adoptedContext（规则来源、Skill 修订、必要检查与缺项），不把新增上下文追记到旧 Attempt。
 
-项目支持接入已有目录、新建本地目录（可选 `git init`）、改名、软归档（`status = 'archived'`，不删除磁盘目录）与恢复；线程与项目均采用软归档（线程以 `archived_at` 标记），不做物理硬删除，保留历史决定与 Attempt 轻引用并支持恢复撤回。存在排队或运行中 `activeRun` 时，禁止收尾或软归档该线程，并禁止软归档所属项目（返回 `409`）。
+项目支持接入已有目录、新建本地目录（可选 `git init`）、改名、软归档（`status = 'archived'`，不删除磁盘目录）与恢复；线程以 `archived_at` 标记。**目标约束**是采用软归档、不做物理硬删除，保留历史决定与 Attempt 轻引用并支持恢复撤回。**当前差异**：Host 还有[独立删除路径](codebase-domain-map.md#归档与删除)，不等于归档操作，也不保证用户能在撤回提示消失后自行恢复。存在排队或运行中 `activeRun` 时，禁止收尾或软归档该线程，并禁止软归档所属项目（返回 `409`）。
 
 桌面首发可从选定的基准分支创建隔离 worktree 并绑定新线程；也可在项目主目录切换分支，已被其他槽位占用的分支不可切入。设置页按所选槽位清理单个 worktree，不做整仓 prune；删除已合并分支是独立选项。
 
@@ -284,7 +284,7 @@ Host 按动作检查主体、资源、项目规则和 Provider 权限；权限�
 
 Run 记录 Host 编排，Attempt 记录一次派发并直接挂接可空的原生回合引用与观察字段（本地标识与原生引用分开，未确认结束不写原生结束时间；首跑单 Attempt 对应单回合，不提前建独立的 `1:N ProviderTurn` 表，未来真有多回合需求再拆分）。Host 消费事件失败或进程中断可以结束本地编排，不证明外部动作失败或停止。不新增 Run 的 `unknown` 或 `awaiting_reconciliation` 状态，也不从 `Run.failed` 反推原生终态。
 
-1. **判重。** Host 在固定 `local` 作用域内按 `commandId` 查回执。续发指纹覆盖 `threadId`、原始 `prompt`（含空白）、`deliveryMode`（默认 `auto`）、有序 `attachments` 引用（默认 `[]`），以及显式请求的 `policy.runtimeMode`、`policy.interactionMode`、`selection.instanceId`、`selection.model` 和有序 `selection.options`（`id`、`value`）。首发指纹同样包含线程、原文、非空附件、显式模型选择和策略；用 `launch` 标记及原始 `binding.projectId`、`binding.worktreeId`、可选 `binding.isolateWorktree` 区分首发，不含 `deliveryMode`。两者均不把 Host 解析的默认模型、有效策略或实际 checkout 写入指纹。回执未知时重放同一命令和载荷：已受理则返回原回执或已记录的插话错误，不重复派发；同键异载荷返回 `commandConflict`。
+1. **判重。** Host 在固定 `local` 作用域内按 `commandId` 查回执。续发指纹覆盖 `threadId`、原始 `prompt`（含空白）、`deliveryMode`（默认 `auto`）、有序 `attachments` 引用（默认 `[]`），以及显式请求的 `policy.runtimeMode`、`policy.interactionMode`、`selection.instanceId`、`selection.model` 和有序 `selection.options`（`id`、`value`）。首发指纹同样包含线程、原文、非空附件、显式模型选择和策略；用 `launch` 标记及原始 `binding.projectId`、`binding.worktreeId`、可选 `binding.isolateWorktree` 区分首发，不含 `deliveryMode`。[首发](../../apps/server/src/runtime/launch-thread.ts)和[续发](../../apps/server/src/runtime/send-message.ts)还共同计入显式 `collaborationEnabled`（包括 `false`）、非空 `references` 中按原顺序排列的 `threadId`，以及 `delegationTarget` 的实例、模型和有序选项（`instanceId`、`model`、`options` 中的 `id` 与 `value`）。两者均不把 Host 解析的默认模型、有效策略或实际 checkout 写入指纹。回执未知时重放同一命令和载荷：已受理则返回原回执或已记录的插话错误，不重复派发；同键异载荷返回 `commandConflict`。
 2. **受理与派发。** Host 在事务外校验绑定、模型与权限；待确认请求会阻止新发送。写事务内复核后持久化 `thread_inputs` 和回执。线程空闲且无积压时同时创建 queued Run；忙或已有积压时，普通排队回执有 `inputId`、`runId: null`，到队首再预检并创建 Run。支持插话且策略匹配时，Steer 投向当前 Run，回执指向该 Run，不创建新 Run。显式 `steer` 无可用目标时拒绝；`auto` 无插话目标时按普通输入处理。Provider 调用在提交后执行；创建新回合前先记录 Attempt，原生事件按实际 Attempt 和回合归属结算。
 3. **插话送达结果。** 明确未送达时，直接插话标记为取消；从队列提拔的输入解除目标绑定，仍可排队。超时、断连或重启时发现尚未确认的提拔，Host 保留输入及 `targetRunId`，标记 `Runtime:OutcomeUnknown` 并暂停队列。原 Run 结束不会自动重发；用户核对后可取消该输入，或显式恢复队列。
 4. **重启后续跑。** Host 启动时把旧 `queued` / `running` Run 收口为 `cancelled`；缺少原生终态的 Attempt 只记录通道丢失，不推断外部动作已停止。在运行期丢失启动回执或事件通道，则记录编排失败。重启自动续跑默认关闭。开启后，仅对符合资格的原 `running` Run 新建输入 `continuation: { kind: "restart_auto", sourceRunId }`；队列已暂停或有待处理输入、待答请求、已请求取消或触发 5 分钟 3 次熔断时不续跑。旧进程未确认退出时跳过对应工作目录；无法确定目录时阻断全部自动续跑。见 [ADR 0017](../decisions/0017-optional-restart-continuation.md)。

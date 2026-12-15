@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/runtime
 last_verified_at: 2026-12-02
-recheck_when: runtime-host.ts、run-executor.ts、policy-resolver.ts、orchestration-handlers.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
+recheck_when: runtime-store.ts、queue-store.ts、execution-store.ts、runtime-host.ts、run-executor.ts、policy-resolver.ts、orchestration-handlers.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
 ---
 
 ## 职责与非职责
@@ -16,11 +16,25 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
+## 命令受理与恢复
+
+从[首发](launch-thread.ts)或[续发](send-message.ts)追到[受理事务](../persistence/runtime/runtime-store.ts)。先以 scope 和 commandId 找回执，原载荷一致才算重放；同键异载荷冲突。新请求校验模型、权限、绑定与待办，通过后写输入和回执。空闲可同时建 Run；积压时先入队，插话可指向现有 Run。提交后才派发。
+
+- **明确再执行一次**：用户提交的是新意图，需要独立输入与回执。Attempt 记录某次 Run 的派发事实，不能给旧 Run 追加尝试来冒充新请求。[桌面重试](../../../desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)能否复用命令取决于保存位置。
+- **受理已知，插话送达未知**：[队列仓储](../persistence/runtime/queue-store.ts)保留目标、标记 Runtime:OutcomeUnknown 并暂停。原运行结束不会重送。用户核对后可取消，或[显式恢复](../persistence/runtime/execution-store.ts)解除不确定输入的目标绑定。没有待排输入时，手动续跑另建延续输入。
+- **恢复显示**：索引流提示列表变化，单线程流按自己的游标补读。序号缺口、重同步要求或载荷无法还原时，[桌面分别重取父子快照](../../../desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。Host 重启另按[续跑条件](../../../../docs/decisions/0017-optional-restart-continuation.md)判断，不从断线事件发命令。
+
+[附件](attachment-store.ts)上传临时文件完成后进入 pending，claim 时校验归属并生成线程副本。清扫按修改时间处理超过一小时的残片或孤儿副本、超过一天的待绑定文件；存活线程的副本不按此期限删除。上传成功不是输入已受理。
+
 ## MCP 目标发现与结果读取
 
 `agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。
 
 `agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度，不重复创建任务。
+
+多个成员结果可能共用一个父输入。[委派仓储](../persistence/runtime/delegation-store.ts)先记录读取者；只有对应父 Run 成功且读取归属匹配才记消费。读后失败仍未消费，已消费也不等于采纳或业务验收。[普通队列编辑与插话](../persistence/runtime/queue-store.ts)不能用于成员通知。见[父级读后中断记录](../../../../docs/work/m1.7-runtime-policy-recovery.md)。
+
+[显示端](../../../desktop/src/features/thread/queue-tray.tsx)可能仍提供普通消息操作。对父队列中的 `delegation_result` 编辑或提为插话时，Host 拒绝并返回 409 `Runtime:QueueConflict`。[控制器](../../../desktop/src/features/thread/use-conversation-controller.ts)映射到[通用冲突提示](../../../desktop/src/i18n/thread-controls.ts) `queueChanged`，不能从提示推断执行或消费。BD-TW-02 验证的是审批期间发送和保留队列，不覆盖通知编辑。
 
 ## 共享工作区委派
 

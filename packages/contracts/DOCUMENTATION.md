@@ -1,7 +1,7 @@
 ---
 owner: packages/contracts
 last_verified_at: 2026-12-02
-recheck_when: src/index.ts、src/runtime/thread-contract.ts 或 ADR 0009 变更
+recheck_when: src/index.ts、src/provider/providers-contract.ts、src/runtime/thread-read.ts、src/settings/settings-contract.ts、src/runtime/thread-contract.ts 或 ADR 0009 变更
 ---
 
 ## 职责与非职责
@@ -15,6 +15,12 @@ recheck_when: src/index.ts、src/runtime/thread-contract.ts 或 ADR 0009 变更
 ## 依赖方向与外部契约
 
 消费方只从 `@workloom/contracts` 导入；公开符号在 [src/index.ts](src/index.ts) 导出。仅真实线协议使用 Zod 与 oRPC；内部类型保持纯 TypeScript。
+
+## 按动作查报文
+
+- [线程读取](src/runtime/thread-read.ts)保留成员通知来源。排队受理时已有输入 ID，运行 ID 仍可为空；[回执存储](../../apps/server/src/persistence/runtime/runtime-store.ts)与[桌面重放](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)按命令身份核对。
+- [实例列表、全量和单实例检测](src/provider/providers-contract.ts)共用[响应](src/provider/provider-protocol.ts)，providers 必有，drivers 可以省略。认证另传 instanceId、owner 与 flow；不从模型列表推断登录结果。
+- [设置契约](src/settings/settings-contract.ts)区分取快照、重读、局部更新与确认覆盖。[Host 路由](../../apps/server/src/transport/http/routers.ts)逐次提交；[桌面的一次点击](../../apps/desktop/src/DOCUMENTATION.md#设置与连接)可能组合多次请求。
 
 ## 不能破坏的约束
 
