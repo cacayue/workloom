@@ -21,13 +21,13 @@
 | Feature | 架构 | 已完成工作项 | 状态 |
 | --- | --- | ---: | --- |
 | 从结论回查原话 | [线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
-| 保存预设与复用 Crew | [执行预设与计划派发](docs/architecture/09-orchestrator.md#执行预设与计划派发) | 0/0 | 待拆解 |
+| 保存预设与复用 Crew | [执行预设与计划派发](docs/architecture/09-delegation.md#执行预设与计划派发) | 0/0 | 待拆解 |
 | 重验执行目标与 Skill 采用情况 | [委派目标与方法重验](docs/architecture/02-runtime-and-providers.md#委派目标与方法重验) | 0/0 | 待拆解 |
-| 找回原成员并续问 | [成员索引与复用](docs/architecture/09-orchestrator.md#成员索引与复用) | 0/0 | 待拆解 |
-| 共享决定、依据与待答问题 | [共享工作底稿](docs/architecture/09-orchestrator.md#共享工作底稿) | 0/0 | 待拆解 |
+| 找回原成员并续问 | [成员索引与复用](docs/architecture/09-delegation.md#成员索引与复用) | 0/0 | 待拆解 |
+| 共享决定、依据与待答问题 | [共享工作底稿](docs/architecture/09-collaboration.md#共享工作底稿) | 0/0 | 待拆解 |
 | 从原线程授权派发并集成交付 | [从原线程派发开发](docs/architecture/03-workbench-and-tools.md#从原线程派发开发)、[从计划派发开发](docs/architecture/05-project-management.md#从计划派发开发) | 0/0 | 待拆解 |
 | 桌面与 Host 长期运行内存优化 | [一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/0 | 待拆解 |
-| 统一术语、界面导航与后端状态说明 | [领域对象与身份](docs/architecture/02-runtime-and-providers.md#领域对象与身份)、[协作生命周期与消息游标流转](docs/architecture/09-orchestrator.md#协作生命周期与消息游标流转)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局) | 1/1 | 工作项已完成 |
+| 统一术语、界面导航与后端状态说明 | [领域对象与身份](docs/architecture/02-runtime-and-providers.md#领域对象与身份)、[协作生命周期与消息游标流转](docs/architecture/09-orchestrator.md#协作生命周期与消息游标流转)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局) | 2/3 | 部分完成 |
 
 ## Next
 

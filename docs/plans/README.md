@@ -4,6 +4,8 @@
 
 ## 当前计划
 
+- [架构正文整理：编排器、委派与协作（M1.8 F8，#390）](2026-12-15-architecture-edit/PLAN.md)
+
 - [Workloom 非 UI Skill 优化：职责边界、自然交接与按需验证（M1.8 foundation，工作包 A · #385）](2026-12-15-non-ui-skill-composition/PLAN.md)
 - [Workloom UI Skill 重构：设计判断、反 AI Slop 与送审前自主返工（M1.8 foundation，#383）](2026-12-15-ui-skill-refactor/PLAN.md)
 - [Workloom F8 扩展计划：从用户动作查到产品规则、界面、实现与证据（M1.8）](2026-12-15-f8-agent-guidance-extension/PLAN.md) · [扩展工作项](../work/m1.8-f8-guidance-extension.md)

@@ -10,7 +10,7 @@
 | 图 02 · 协作泳道图 | 谁维护正文，谁保存文件，谁更新索引 | [collaboration-swimlane.mmd](collaboration-swimlane.mmd) | [SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) |
 | 图 03 · 架构堆叠图 | 系统各层负责什么，集成能力位于哪里 | [stack-draft.html](stack-draft.html) 与 [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) |
 
-编排专题的[三层架构](../09-orchestrator.md#总体架构与三层分层)描述完整目标；[只读委派时序](../09-orchestrator.md#只读委派与结果回传)仅描述 M1.7 的只读复核路径，不代表全部派发能力。两图的 Mermaid 源码与正文同处维护。M1.8 增加[预设与 Plan 派发](../09-orchestrator.md#执行预设与计划派发)、成员索引和[可选底稿](../09-orchestrator.md#共享工作底稿)，底稿不负责通信或调度；[分期和编排器完成条件](../09-orchestrator.md#分阶段落地路线)区分 M1.7 委派、M1.9 主子线程切换、恢复与接管与之后的 A2。审查按项目规则和 Skill 执行。
+编排专题的[三层架构](../09-orchestrator.md#总体架构与三层分层)描述完整目标；[只读委派时序](../09-delegation.md#只读委派与结果回传)仅描述 M1.7 的只读复核路径，不代表全部派发能力。两图的 Mermaid 源码与正文同处维护。M1.8 增加[预设与 Plan 派发](../09-delegation.md#执行预设与计划派发)、成员索引和[可选底稿](../09-collaboration.md#共享工作底稿)，底稿不负责通信或调度；[分期和编排器完成条件](../09-orchestrator.md#分阶段落地路线)区分 M1.7 委派、M1.9 主子线程切换、恢复与接管与之后的 A2。审查按项目规则和 Skill 执行。
 
 知识专题另提供[图 04–06 阅读页](knowledge.html)。
 

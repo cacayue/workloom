@@ -28,7 +28,7 @@ Composer、源码/Diff 与文档预览的职责拆分，以及两层知识和规
 | 先跑通本机 | 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) |
 | 完善个人版 | 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
 | 完善个人版 | 05 | [项目管理与本地迭代](../05-project-management.md) |
-| 完善个人版 | 09 | [多 Agent 协作编排底座](../09-orchestrator.md) · [M1.7–M1.9 协作验收矩阵](../09-subagent-matrix.md) · [编排器分期](../09-orchestrator.md#分阶段落地路线) |
+| 完善个人版 | 09 | [多 Agent 协作编排底座](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [M1.7–M1.9 协作验收矩阵](../09-subagent-matrix.md) · [编排器分期](../09-orchestrator.md#分阶段落地路线) |
 | 按需增强 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
 | 按需增强 | 10 | [UI 设计画布与设计交接管道](../10-ui-design-canvas.md) |
 | 最后做协作 | 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
