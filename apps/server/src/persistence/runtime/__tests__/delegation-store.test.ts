@@ -91,7 +91,7 @@ describe("delegation-store and result notification schema", () => {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(11);
+          expect(version).toBe(12);
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")

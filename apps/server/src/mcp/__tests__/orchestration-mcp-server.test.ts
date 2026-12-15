@@ -25,10 +25,10 @@ import { assertOrchestrationToolSchemas, orchestrationTools } from "../orchestra
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill"]);
+  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill", "agent_presets"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("40f0cd40bbf12288a2d0f85b228e62564fbfe78359613ea892a071f98ee62e74");
+  expect(mount.instructionFingerprint).toBe("488de945995ba8faa81170863ab183fc02eb6458cf3a662b3190f30bdd612299");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
