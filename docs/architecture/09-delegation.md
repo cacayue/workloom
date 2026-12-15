@@ -49,7 +49,7 @@
 ### 跨模型通用介质：文件可读性与模型理解严格分开
 
 - **通用介质**：跨成员、跨厂商交接一律以**纯文本 `prompt` + 工作区相对路径 `refs`**（代码、Diff、文档、截图路径）传递，严禁把某驱动私有 `sessionId` 当跨厂商接力依据。
-- **文件可读性 ≠ 模型理解（重要边界）**：`agent_spawn`（[orchestration-facade.ts:284–310](../../apps/server/src/runtime/orchestration-facade.ts)）在校验参数、目标与两步权限边界后，若请求 `isolation: "worktree"` 会**先准备隔离工作树**，再按**目标工作目录**调用 `validateRefs` 逐项核验 `refs` 为相对路径、经 `realpath` 后仍在目标根内、`stat.isFile()` 且本机 `R_OK` 可读（失败回滚隔离检出并返回 `artifact_unreadable`），随后重验调用者并经 `kernel.admit` 单事务受理（核验深度/槽位上限、登记子线程与入队 Run、解锁或回滚工作树）再立即返回短句柄。**文件系统可读只证明文件能被读取，不自动证明目标驱动或模型能理解图片、PDF 或其他二进制多模态内容**——多模态理解能力须对照目标模型能力单独确认，不可混为一谈。
+- **文件可读性 ≠ 模型理解（重要边界）**：`agent_spawn`（[orchestration-facade.ts:284–313](../../apps/server/src/runtime/orchestration-facade.ts)、[delegation-kernel.ts:12–15](../../apps/server/src/runtime/delegation-kernel.ts)）在校验参数、目标与两步权限边界后，若请求 `isolation: "worktree"` 会**先在数据库事务外准备锁定态隔离工作树**，再按**目标工作目录**调用 `validateRefs` 逐项核验 `refs` 为相对路径、经 `realpath` 后仍在目标根内、`stat.isFile()` 且本机 `R_OK` 可读（前置校验或受理失败时在事务外尝试回滚隔离检出并返回对应错误码）。随后重验调用者并经 `kernel.admit` 执行**数据库单事务受理**（核验深度/槽位上限、登记工作树槽位/子线程与 `queued` Run），**事务提交后立即 `wake()` 唤醒后台调度**；Git 工作树解锁或回滚均在**数据库事务外**执行（[orchestration-facade.ts:306–312](../../apps/server/src/runtime/orchestration-facade.ts)、[workspace-git.ts:105–116](../../apps/server/src/runtime/workspace-git.ts)）——受理成功后的 `unlock` 失败仅记警告、不回滚数据库受理，失败或幂等重放触发回滚时若工作树 `HEAD`/分支已变或存在脏改动则仅解锁并**保留现场**（不保证无条件删除回滚）。因提交后即唤醒调度，MCP 短句柄回执与后台异步认领并发推进，不承诺回执必然先于异步认领。**文件系统可读只证明文件能被读取，不自动证明目标驱动或模型能理解图片、PDF 或其他二进制多模态内容**——多模态理解能力须对照目标模型能力单独确认，不可混为一谈。
 
 ### 单库条件更新取消与锁外清理（M1.7 已实现）
 
@@ -65,9 +65,9 @@
   2. 再映射到目标适配器能**真实强制执行**的模式与工具集。若目标适配器无法强制落实（例如无法强制禁写却请求 `read-only`，或尝试传递当前接口不支持的窄目录写授权），直接返回 `scope_not_enforceable` 拒绝，绝不靠自然语言提示或“不弹窗”假装隔离。
 - **结算与目录变化解耦**：共享目录可能同时存在父线程或用户的合法修改；Host 只按绑定 Run 与 Attempt 结算结果，不以目录指纹归因只读审查成员越权。
 - **工作区写入隔离与异步写互斥时机**：
-  - **受理与写互斥分离**：`agent_spawn` 同步受理阶段仅做参数/权限/隔离检出/`validateRefs`/槽位与深度校验，写入 `queued` 子 Run 后即返回短句柄；**单活跃写 Run 互斥**在后台调度器异步认领（`claimNext` / `canClaimCheckout`，见 [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts)）时执行，而非同步阻断受理。
+  - **受理与写互斥分离**：`agent_spawn` 受理阶段仅做参数/权限/隔离检出/`validateRefs`/槽位与深度校验并在数据库单事务内写入 `queued` 子 Run；提交后 `kernel.admit`（[delegation-kernel.ts:12–15](../../apps/server/src/runtime/delegation-kernel.ts)）立即 `wake()` 唤醒后台调度，与返回 MCP 短句柄并发推进（不承诺回执必然先于异步认领），而**单活跃写 Run 互斥**在后台调度器异步认领（`claimNext` / `canClaimCheckout`，见 [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts)）时执行，不在受理期同步阻塞。
   - **共享检出（默认）**：子成员可见父目录当前未提交修改；同一规范化目录内由异步认领时的**单活跃写 Run 互斥**保证至多 1 个活跃写 Run，竞争失败保持 `queued`，不报权限错、不暂停队列；只读任务与其他目录并行。不对外部 CLI 承诺物理代次拒写（见 [04 协作与并发](04-collaboration.md)）。
-  - **独立工作树（`isolation: "worktree"`）**：在 `agent_spawn` 校验 `refs` 前即从父目录当前 `HEAD` 创建独立检出（忽略普通新工作树的远端起点偏好，不夹带父未提交/未跟踪编辑），受理事务内同批登记工作树槽位、子线程与首次执行上下文（受理失败或幂等重放时自动回滚）；经 `agent_ps` 的 `checkout` 字段定位 `root`/`branch`/`head`。差异审阅、合并与冲突裁决归交付责任人，Host 不自动合并或删除。
+  - **独立工作树（`isolation: "worktree"`）**：在 `agent_spawn` 校验 `refs` 前即在事务外从父目录当前 `HEAD` 创建锁定态独立检出（忽略普通新工作树的远端起点偏好，不夹带父未提交/未跟踪编辑），再于数据库受理事务内同批登记工作树槽位、子线程与首次执行上下文。数据库事务外的 Git 解锁与回滚独立于受理事务（[orchestration-facade.ts:306–312](../../apps/server/src/runtime/orchestration-facade.ts)、[workspace-git.ts:105–116](../../apps/server/src/runtime/workspace-git.ts)）：受理成功时 `unlock` 失败可仅记录警告而不撤销数据库受理；前置失败或幂等重放触发回滚时，仅在工作树仍处于原 `HEAD`/分支且干净时删除检出与分支，若工作树已被修改则仅解锁并**保留现场**，不保证无条件回滚。经 `agent_ps` 的 `checkout` 字段定位 `root`/`branch`/`head`。差异审阅、合并与冲突裁决归交付责任人，Host 不自动合并或删除。
 - **受托资源归属**：结束、失败或取消仅释放本次登记的托管资源，不关闭用户自有服务。
 
 ## 4. 生命周期信号与父级通知
