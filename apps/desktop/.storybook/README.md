@@ -23,13 +23,12 @@ desktop 不设自动化断言套件。Story 的 `play` 负责操作与等待；�
 在仓库根运行 `pnpm storybook:build` 后，指定 Story ID，无需另开服务：
 
 ```sh
-pnpm ui:inspect --story workbench-providers-surface--ready --snap --tree --viewport 1440x900,400x900
-pnpm ui:inspect --story workbench-providers-surface--detail-return-focus --tree \
-  --script '[{"action":"focus","selector":"#provider-card-codex"},{"action":"press","key":"Enter"},{"action":"press","key":"Enter"}]'
+pnpm ui:inspect --story workbench-settings-page--providers --snap --tree --viewport 1440x900,400x900
+pnpm ui:inspect --story workbench-settings-page--providers-failed --tree --script '[{"action":"press","key":"Tab"}]'
 ```
 
 CLI 使用本机 Chrome 或 Chromium，可用 `CHROME_PATH` 指向可执行文件。默认输出到 `.local/ui-inspect/`，两种主题各取 1440×900；用 `--theme light|dark|both`、`--viewport` 和 `--out` 调整。配合 `--story` 的 `--base-url` 可复用运行中的 Storybook；查本地实页则改用 `--url http://127.0.0.1:<port>/...`。
 
-`--script` 接受 JSON 数组或文件路径。用 `click` / `focus` 加 `selector` 定位控件，`press` 加 `key` 操作键盘，`waitText` 加 `text` 等待可见文案。每步的焦点与可访问性树都在 JSON 的 `steps` 中；截图和顶层树对应最后一帧。刷新失败场景初始保留三张卡片并播报错误，重新检测可恢复。焦点场景进入详情后可点「模拟当前实例离线移除」观察标题接收焦点。
+`--script` 接受 JSON 数组或文件路径。用 `click` / `focus` 加 `selector` 定位控件，`press` 加 `key` 操作键盘，`waitText` 加 `text` 等待可见文案。每步的焦点与可访问性树都在 JSON 的 `steps` 中；截图和顶层树对应最后一帧。[设置页](../../../ui-design/README.md#诊断与实例)的检测失败场景可观察重试反馈。Tab 示例只读焦点变化，不验证旧详情返回或移除实例后的还焦。
 
 按主题与视口检查 JSON 的 `overflowX`、`activeElement`、`activeOutlineStyle`、`consoleErrors` 和 `pageErrors`。非回环网络请求会被拦截并列入 `blockedExternalUrls`。对比交互前后时使用不同的 `--out`，避免同名证据被覆盖。

@@ -129,7 +129,7 @@
 - **`44px` 常驻全局图标轨（`L0 Floor` · `bg-canvas`，`border-r`）**：不受 `⌘B` 折叠影响，随时一键切换一级空间：
   - **顶部品牌徽标**：克制几何织机徽标，点击返回最近活跃对话。
   - **上半区（4 个一级空间图标，未上线空间按里程碑隐藏）**：`对话与执行`（有运行中线程时右上角带铜绿呼吸点）、`项目与待办`（待处理数 > 0 时带极简朱砂/琥珀数字角标）、`领域知识库`、`Pull requests`。
-  - **下半区（系统控件）**：`Provider 诊断`（带 Host / Provider 健康状态点，点击打开右侧运行概览）、`Usage`（额度遥测上线后展示）、`主题切换`（`Loom Obsidian` / `Loom Vellum`）、`设置`（设置弹窗）。
+  - **下半区（系统控件）**：`Provider 诊断`（带 Host / Provider 健康状态点，当前打开设置「系统与存储」，见[诊断与实例](README.md#诊断与实例)）、`Usage`（用量统计）、`主题切换`（`Loom Obsidian` / `Loom Vellum`）、`设置`（设置弹窗）。
 - **`228px` 可折叠上下文面板（`L1 Workplane` · `bg-surface`，`border-r`，受 `⌘B` 控制）**：按当前激活空间动态切换两套内容，消除双侧边栏嵌套：
   - **窄屏（`< 768px`）全高抽屉零穿帮契约（L4）**：窄屏展开时必须全高覆盖视口（`inset-y-0`），下方附 `--overlay` 遮罩层并锁定主区域 `inert`，点击遮罩或按 `Esc` 关闭并还焦；**抽屉打开后自动聚焦首个控件时严禁自动弹出 Tooltip**（见 §7）。
   - **模式 1（对话 / 待办 / PR 空间）**：
@@ -148,7 +148,7 @@
 ### 4.3 右侧统一工具面（Surface，默认宽 `400px`，支持 `320px–680px` 拖拽及收起，`border-l`）
 
 [成员协作：场景、组件与签字范围](README.md#成员协作)
-- 当前基线直接呈现 **「运行概览 / Provider 详情」**（Host 状态、Provider 列表与单实例诊断详情，详情返回时准确恢复原触发卡焦点）。
+- **当前接线**：[右侧检查器](README.md#界面地图)查看文件和 Diff。[诊断按钮](../apps/desktop/src/components/workbench/workbench-shell.tsx)已改到设置，实例管理在「提供方」。旧「运行概览 / Provider 详情」返回原卡片的焦点要求保留为历史设计依据，不代表现有入口或新签字。
 - 随工具面能力扩展，在 `对话` 布局未打开具体工具时呈现 **「Open a surface」快捷键启动器**，支持单键瞬切：
   - `B` **UI/UX 预览**：关联视图与设计基线预览；
   - `D` **代码与规则 Diff**：审查变更与单文件回滚；
@@ -296,7 +296,7 @@
 
 [Button](../apps/desktop/src/components/ui/button.tsx) 仅用于单行操作按钮；多行卡片或双行列表项使用原生 `<button type="button">` 或独立子组件，禁止写 `[&_svg]:size-auto` 对抗默认图标尺寸（`check:conventions` C13 强制拦截）。同一元数据行避免并排两个同类线框图标；轻量内联卡片（如未发送草稿卡）优先以低饱和底色差区分层级，默认态避免硬描边与发虚投影。工作台复合组件超过约 250–300 行时，按职责拆出同目录子组件，不向过载文件堆叠新分支。
 
-以 [Banner](../apps/desktop/src/components/ui/banner.tsx) 为例，`tone` 决定文字、背景与边框颜色，`role` 决定辅助技术如何感知消息。普通说明沿用默认的 `role="note"`；[Provider 页](../apps/desktop/src/features/providers/providers-view.tsx)在请求失败时显式传入 `tone="danger"` 和 `role="alert"`。
+以 [Banner](../apps/desktop/src/components/ui/banner.tsx) 为例，`tone` 决定文字、背景与边框颜色，`role` 决定辅助技术如何感知消息。普通说明沿用默认的 `role="note"`；[对话工作台](../apps/desktop/src/components/workbench/managed-conversation.tsx)在操作失败时显式传入 `tone="amber"` 和 `role="alert"`。
 
 检查改动时，从实际页面或 Storybook 触发受影响的状态，在 **Loom Obsidian** 与 **Loom Vellum** 双主题及宽/窄屏下核对图标实际像素尺寸、文字、背景、边框、默认/hover/active 三态以及多条数据堆叠效果；涉及交互的控件同时检查键盘操作与焦点，状态提示应有可读文案。未实际查看画面时，须在交付说明中显式标注「未做视觉核对」。
 

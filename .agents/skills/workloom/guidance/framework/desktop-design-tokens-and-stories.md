@@ -18,6 +18,6 @@ enforced_by: tokens:check / check-repo-conventions/C15/C16/C17/C18
 - **组件导入**：开发态用 Storybook MCP 的 `docs-list` / `docs-show` 查组件。按 `index.json` 的 `componentPath` 或 `@/components/ui/*` 导入真实源码，不照搬 `from 'desktop'`。
 - **页面级 Story 最小覆盖**：Story 导入产品要用的同一页面 TSX；用契约校验的 fixture 呈现默认、加载、空、失败及重试恢复、长文本。切换窄屏、[设计契约](../../../../../ui-design/DESIGN.md)规定的双主题，检查关键操作、可见焦点和 Accessibility 面板。按[离线评审说明](../../../../../apps/desktop/.storybook/README.md)打开候选；双主题都能渲染仍需人工签字。
 
-用 `pnpm ui:inspect --story workbench-providers-surface--refresh-error-keeps-list --viewport 1440x900,400x900 --snap --tree` 留存双主题证据；键盘步骤与输出字段见[离线评审说明](../../../../../apps/desktop/.storybook/README.md)。
+用 `pnpm ui:inspect --story workbench-settings-page--providers-failed --viewport 1440x900,400x900 --snap --tree` 留存双主题证据；键盘步骤与输出字段见[离线评审说明](../../../../../apps/desktop/.storybook/README.md)。
 
 Tailwind v4 通过 CSS 主题变量暴露语义工具类；新增色值先登记到设计契约，避免在组件中维护平行色板。

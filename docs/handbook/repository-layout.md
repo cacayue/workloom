@@ -12,14 +12,14 @@
 | [TODOS.md](../../TODOS.md) | 范围外延迟项与小债清单 |
 | apps/ | Workloom 应用入口及产品运行实现 |
 | packages/ | 应用间复用的契约与实现；按[工程规范](standards/engineering-and-writing.md#工程变更)维护公开入口和依赖 |
-| docs/product/ | 产品目标、稳定业务规则、使用说明 |
+| [docs/product/](../product/README.md) | 按用户动作查产品规则、使用说明与[术语](../product/glossary.md) |
 | docs/architecture/ | 当前架构、模块、接口与数据流；目标架构明确标注 |
 | docs/decisions/ | 重要技术取舍、理由、后果、批准和替代关系 |
 | docs/lessons/ | 产品、开发、测试和发布经验 |
 | docs/handbook/ | 已采用的流程和规范 |
 | [docs/plans/](../plans/README.md) | 历史计划档案与已绑定的迁移工作包 |
 | [docs/refs/](../refs/README.md) | 非规范性外部讨论与预研参考区（按专题 MECE 提炼，`raw/` 只读溯源，不作现行规范） |
-| ui-design/ | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
+| [ui-design/](../../ui-design/README.md#界面地图) | 工作台可执行设计规范、Storybook 评审入口与独立 Logic Studio 剧本 |
 | .agents/skills/ | 当前活动技能 |
 | [.agents/references/](../../.agents/references/README.md) | 活动技能与文档使用的离线技术手册 |
 | .agents/notes/ | Agent 工具、技能和宿主操作经验 |

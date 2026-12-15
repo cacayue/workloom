@@ -10,6 +10,6 @@
 
 ## 现有案例：Provider 列表与刷新
 
-[Host 路由](../../../apps/server/src/main.ts)中，`GET /api/providers` 读取快照，`POST /api/providers/refresh` 重新检测，两者都返回 `{ providers }`。空列表的成功响应为 `{"providers":[]}`。两处共同遵循[列表响应契约](../../../packages/contracts/src/provider/provider-protocol.ts)。
+[Host 路由](../../../apps/server/src/transport/http/routers.ts)对应[三个入口](../../../packages/contracts/src/provider/providers-contract.ts)：`GET /api/providers` 读快照，`POST /api/providers/refresh` 全量检测，`POST /api/providers/refresh-instance` 按 `instanceId` 检测。共用[列表响应契约](../../../packages/contracts/src/provider/provider-protocol.ts)：`providers` 必有，`drivers` 可选。
 
 桌面端的[列表查询](../../../apps/desktop/src/features/providers/api/queries.ts)复用 [oRPC 客户端](../../../apps/desktop/src/api/orpc-client.ts)，由契约校验响应。
