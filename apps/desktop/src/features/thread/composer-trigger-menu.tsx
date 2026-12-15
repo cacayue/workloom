@@ -3,7 +3,10 @@ import { AlertCircle, FileCode2, FolderOpen, Loader2, RefreshCw, Sparkles, Termi
 import { Button } from "@/components/ui/button";
 import { MotionMenuHighlight, MotionPopup } from "@/components/ui/motion";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import type {
+  ComposerAgentCandidate,
+  ComposerAgentUnavailableReason,
   ComposerFileCandidate,
   ComposerFileSearchState,
   ComposerSkillCandidate,
@@ -11,14 +14,27 @@ import type {
   ComposerTriggerMatch,
 } from "./composer-trigger";
 
+function agentUnavailableLabel(
+  reason: ComposerAgentUnavailableReason | undefined,
+  fallback: string | undefined,
+  t: ReturnType<typeof useTranslation<"workbench">>["t"],
+): string {
+  if (fallback) return fallback;
+  if (reason === "scope_not_enforceable") return t("delegationAgentUnavailableScope");
+  if (reason === "mcp_unavailable") return t("delegationAgentUnavailableMcp");
+  return t("delegationAgentUnavailableProvider");
+}
+
 export function ComposerTriggerMenu({
   trigger,
   activeIndex,
   fileState,
+  agents = [],
   commands,
   skills,
   projectName,
   onHoverIndex,
+  onSelectAgent,
   onSelectFile,
   onSelectCommand,
   onSelectSkill,
@@ -27,10 +43,12 @@ export function ComposerTriggerMenu({
   trigger: ComposerTriggerMatch | null;
   activeIndex: number;
   fileState: ComposerFileSearchState;
+  agents?: readonly ComposerAgentCandidate[] | undefined;
   commands: readonly ComposerSlashCommand[];
   skills: readonly ComposerSkillCandidate[];
   projectName?: string | undefined;
   onHoverIndex: (index: number) => void;
+  onSelectAgent?: ((agent: ComposerAgentCandidate) => void) | undefined;
   onSelectFile: (file: ComposerFileCandidate) => void;
   onSelectCommand: (command: ComposerSlashCommand) => void;
   onSelectSkill: (skill: ComposerSkillCandidate) => void;
@@ -41,6 +59,8 @@ export function ComposerTriggerMenu({
   const isCommand = trigger?.kind === "command";
   const isSkillOnly = trigger?.kind === "skill";
   const skillOffset = isCommand ? commands.length : 0;
+  const selectableAgents = agents.filter(agent => agent.availability === "ready");
+  const fileOffset = selectableAgents.length;
 
   return (
     <MotionPopup
@@ -48,7 +68,7 @@ export function ComposerTriggerMenu({
       className={popoverSurfaceClass("mb-2 p-1")}
     >
       {isCommand || isSkillOnly ? (
-        <div aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} className="max-h-64 space-y-1 overflow-y-auto">
+        <section aria-label={isSkillOnly ? t("availableSkills") : t("slashAndSkills")} className="max-h-64 space-y-1 overflow-y-auto">
           {isCommand && commands.length > 0 && (
             <section aria-label={t("slashCommands")}>
               <p className="px-2.5 py-1 text-[11px] text-muted">{t("commandsHeading")}</p>
@@ -124,76 +144,126 @@ export function ComposerTriggerMenu({
               {isSkillOnly ? t("noSkillMatch") : t("noCommandMatch")}
             </p>
           )}
-        </div>
+        </section>
       ) : (
-        <div aria-label={t("workspaceFiles")} className="max-h-56 space-y-0.5 overflow-y-auto">
-          {fileState.status === "unbound" && (
-            <div className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
-              <FolderOpen className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-              <span>{t("bindForFiles")}</span>
-            </div>
+        <section aria-label={t("workspaceFiles")} className="max-h-64 space-y-1 overflow-y-auto">
+          {agents.length > 0 && (
+            <section aria-label={t("delegationAgentsHeading")}>
+              <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationAgentsHeading")}</p>
+              <ul className="space-y-0.5">
+                {agents.map(agent => {
+                  const ready = agent.availability === "ready";
+                  const readyIdx = ready ? selectableAgents.findIndex(item => item.id === agent.id) : -1;
+                  const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
+                  const reasonText = ready
+                    ? t("delegationAgentReady")
+                    : agentUnavailableLabel(agent.unavailableReason, agent.unavailableMessage, t);
+                  return (
+                    <li key={agent.id}>
+                      <button
+                        id={readyIdx >= 0 ? `composer-option-${readyIdx}` : undefined}
+                        type="button"
+                        disabled={!ready}
+                        aria-pressed={selected}
+                        title={`${agent.instanceLabel} / ${agent.modelLabel} · ${reasonText}`}
+                        onMouseDown={event => event.preventDefault()}
+                        onMouseEnter={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
+                        onClick={() => { if (ready) onSelectAgent?.(agent); }}
+                        className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
+                      >
+                        {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                          <ProviderGlyph driver={agent.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+                          <span data-i18n-preserve className="shrink-0 font-medium text-primary">{agent.instanceLabel}</span>
+                          <span data-i18n-preserve className="min-w-0 truncate font-mono-code text-[11px] text-secondary">
+                            {agent.modelLabel}{agent.optionLabel ? ` · ${agent.optionLabel}` : ""}
+                          </span>
+                        </span>
+                        {!ready && <span className="relative z-10 shrink-0 text-xs text-secondary">{reasonText}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
 
-          {fileState.status === "loading" && (
-            <output className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
-              <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-              <span>{projectName ? t("searchProjectFiles", { project: projectName }) : t("searchWorkspaceFiles")}</span>
-            </output>
-          )}
+          <section
+            aria-label={t("delegationFilesHeading")}
+            className={agents.length > 0 ? "border-t border-hairline pt-1" : undefined}
+          >
+            {agents.length > 0 && (
+              <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationFilesHeading")}</p>
+            )}
+            {fileState.status === "unbound" && (
+              <div className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
+                <FolderOpen className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+                <span>{t("bindForFiles")}</span>
+              </div>
+            )}
 
-          {fileState.status === "empty" && (
-            <p className="px-2.5 py-2 text-[12px] text-secondary">
-              {trigger?.query ? t("noFileMatch", { query: trigger.query }) : t("noWorkspaceFiles")}
-            </p>
-          )}
+            {fileState.status === "loading" && (
+              <output className="flex items-center gap-2 px-2.5 py-2 text-[12px] text-secondary">
+                <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                <span>{projectName ? t("searchProjectFiles", { project: projectName }) : t("searchWorkspaceFiles")}</span>
+              </output>
+            )}
 
-          {fileState.status === "error" && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 text-[12px]">
-              <span className="flex min-w-0 items-center gap-1.5 text-danger">
-                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{fileState.message}</span>
-              </span>
-              {onRetryFiles && (
-                <Button size="xs" variant="outline" onClick={onRetryFiles}>
-                  <RefreshCw className="size-3" aria-hidden="true" />
-                  {t("retryFiles")}
-                </Button>
-              )}
-            </div>
-          )}
+            {fileState.status === "empty" && (
+              <p className="px-2.5 py-2 text-[12px] text-secondary">
+                {trigger?.query ? t("noFileMatch", { query: trigger.query }) : t("noWorkspaceFiles")}
+              </p>
+            )}
 
-          {fileState.status === "ready" && (
-            <ul aria-label={t("matchingFiles")} className="space-y-0.5">
-              {fileState.items.map((file, index) => {
-                const selected = activeIndex === index;
-                const segments = file.path.split("/");
-                const fileName = segments.at(-1) ?? file.path;
-                const dir = file.directory ?? segments.slice(0, -1).join("/");
-                return (
-                  <li key={file.path}>
-                    <button
-                      id={`composer-option-${index}`}
-                      type="button"
-                      aria-pressed={selected}
-                      title={file.path}
-                      onMouseDown={event => event.preventDefault()}
-                      onMouseEnter={() => onHoverIndex(index)}
-                      onClick={() => onSelectFile(file)}
-                      className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
-                    >
-                      {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                      <span className="relative z-10 flex min-w-0 items-center gap-2">
-                        <FileCode2 className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                        <span className="min-w-0 truncate font-mono-code text-primary">{fileName}</span>
-                        {dir && <span className="hidden min-w-0 truncate font-mono-code text-[11px] text-muted sm:inline">{dir}</span>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+            {fileState.status === "error" && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 text-[12px]">
+                <span className="flex min-w-0 items-center gap-1.5 text-danger">
+                  <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{fileState.message}</span>
+                </span>
+                {onRetryFiles && (
+                  <Button size="xs" variant="outline" onClick={onRetryFiles}>
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                    {t("retryFiles")}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {fileState.status === "ready" && (
+              <ul aria-label={t("matchingFiles")} className="space-y-0.5">
+                {fileState.items.map((file, idx) => {
+                  const index = fileOffset + idx;
+                  const selected = activeIndex === index;
+                  const segments = file.path.split("/");
+                  const fileName = segments.at(-1) ?? file.path;
+                  const dir = file.directory ?? segments.slice(0, -1).join("/");
+                  return (
+                    <li key={file.path}>
+                      <button
+                        id={`composer-option-${index}`}
+                        type="button"
+                        aria-pressed={selected}
+                        title={file.path}
+                        onMouseDown={event => event.preventDefault()}
+                        onMouseEnter={() => onHoverIndex(index)}
+                        onClick={() => onSelectFile(file)}
+                        className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
+                      >
+                        {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
+                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                          <FileCode2 className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+                          <span className="min-w-0 truncate font-mono-code text-primary">{fileName}</span>
+                          {dir && <span className="hidden min-w-0 truncate font-mono-code text-[11px] text-muted sm:inline">{dir}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </section>
       )}
     </MotionPopup>
   );

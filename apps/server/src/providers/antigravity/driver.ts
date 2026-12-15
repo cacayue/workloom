@@ -20,7 +20,10 @@ import { approvalMode, models as catalog } from "./models.ts";
 import { discoverAntigravitySkills } from "./skills.ts";
 import { openSession } from "./runtime.ts";
 import { connect, failure } from "../acp/session.ts";
-const capabilities: ProviderCapabilities = {
+export const capabilities: ProviderCapabilities = {
+  supportsMcpConfig: true,
+  mcpToolsReachable: true,
+  canEnforceReadOnly: false,
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: false,

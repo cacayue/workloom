@@ -1,15 +1,21 @@
 import { createHash } from "node:crypto";
 import { Effect, type Scope } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { makeWarmProcessLease, ProbeStageError } from "@workloom/provider-core";
+import { type ProviderOrchestrationMcpMount, makeWarmProcessLease, ProbeStageError } from "@workloom/provider-core";
 import type { CodexSettings } from "@workloom/contracts";
 import type { CreateCodexDriverOptions } from "../codex-driver.ts";
 import { makeCodexAppServerClient, type CodexAppServerClient } from "../app-server-client.ts";
 import { buildCodexClientOptions, initializeCodexClient } from "./launch.ts";
 
-export function openClient(settings: CodexSettings, env: Readonly<Record<string, string | undefined>> | undefined, cwd: string, options: CreateCodexDriverOptions) {
+export function openClient(
+  settings: CodexSettings,
+  env: Readonly<Record<string, string | undefined>> | undefined,
+  cwd: string,
+  options: CreateCodexDriverOptions,
+  mount?: ProviderOrchestrationMcpMount,
+) {
   return Effect.gen(function* () {
-    const client = yield* makeCodexAppServerClient(buildCodexClientOptions(settings, env, cwd)).pipe(
+    const client = yield* makeCodexAppServerClient(buildCodexClientOptions(settings, env, cwd, mount)).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, options.spawner),
       Effect.mapError(cause => new ProbeStageError("spawn", cause)));
     const initialize = yield* initializeCodexClient(client, options.clientInfo).pipe(

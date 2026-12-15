@@ -130,7 +130,7 @@ export function openSession(config: Launch, input: ProviderOpenSessionInput) {
         const file = join(dir, key + ".jsonl");
         if (native) yield* task(() => verify(file, native, cwd));
         else yield* task(() => mkdir(dir, { recursive: true, mode: 0o700 }));
-        const client = yield* connect(config, cwd, runtimeMode, file).pipe(
+        const client = yield* connect(config, cwd, runtimeMode, file, input.orchestrationMcp).pipe(
           Scope.provide(scope),
         );
         const id = client.state.sessionId;

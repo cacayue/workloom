@@ -1,5 +1,7 @@
 # ADR 0020：Unix 机制/策略分离的多 Agent 协作微内核、正交原语、SQLite 单账本与确定性信号边界
 
+> 当前分期和权限边界见 [ADR 0024](0024-general-subagent-delegation.md)。预设见 [ADR 0025](0025-agent-presets-and-plan-dispatch.md)。项目审查、运行隔离与终审分期见 [ADR 0026](0026-project-review-policy.md)。下文保留原决定，原只读阶段的限制不适用于整个 M1.7。 只读结算依据由 [ADR 0027](0027-delegation-readonly-enforcement.md) 修订。
+
 日期：2026-12-03（初版）；2026-12-10（未实现期架构重构，保留决策编号与历史溯源）。  
 状态：已接受的目标架构（尚未实现）。2026-12-12 由[ADR 0023](0023-minimal-readonly-delegation.md)修订委派结果通道与分期；原分期仅作决策历史。
 

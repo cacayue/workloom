@@ -1,0 +1,58 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Schema } from "effect";
+import { DelegationScopeError } from "../runtime/policy-resolver.ts";
+import { ToolError, type createOrchestrationHandler } from "./orchestration-handlers.ts";
+import type { McpSessionRegistry } from "./mcp-session-registry.ts";
+import { orchestrationTools } from "./orchestration-tools.ts";
+
+const rpc = Schema.Struct({
+  jsonrpc: Schema.Literal("2.0"), method: Schema.String,
+  id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
+  params: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+});
+
+export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<typeof createOrchestrationHandler>) {
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? ""))
+      return res.writeHead(403).end();
+    if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
+    const token = /^Bearer ([\w-]+)$/.exec(req.headers.authorization ?? "")?.[1];
+    if (!token || !sessions.lookup(token)) return res.writeHead(401).end();
+    let id: string | number | null = null;
+    function send(value: object) {
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id, ...value }));
+    }
+    const error = (code: number, message: string) => send({ error: { code, message } });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 1024 * 1024) return res.writeHead(413).end();
+      chunks.push(chunk);
+    }
+    if (!sessions.lookup(token)) return res.writeHead(401).end();
+    let raw: unknown;
+    try { raw = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+    catch { return error(-32700, "Parse error"); }
+    if (!Schema.is(rpc)(raw)) return error(-32600, "Invalid Request");
+    const { method, params } = raw;
+    if (raw.id === undefined) return res.writeHead(202).end();
+    id = raw.id;
+    if (method === "initialize") return send({ result: {
+      protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "workloom", version: "1" },
+    } });
+    if (method === "tools/list") return send({ result: { tools: orchestrationTools } });
+    if (method !== "tools/call") return error(-32601, "Method not found");
+    if (typeof params?.name !== "string") return error(-32602, "Invalid params");
+    try {
+      const value = await call(token, params.name, params.arguments ?? {});
+      send({ result: { content: [{ type: "text", text: JSON.stringify(value) }] } });
+    } catch (cause) {
+      if (Schema.isSchemaError(cause)) return error(-32602, "Invalid params");
+      const code = cause instanceof ToolError ? cause.code : cause instanceof DelegationScopeError ? cause.code : undefined;
+      if (!code) return error(-32603, "Internal error");
+      send({ result: { isError: true, content: [{ type: "text", text: JSON.stringify(cause instanceof ToolError ? { code, field: cause.field, hint: cause.hint } : { code }) }] } });
+    }
+  };
+}

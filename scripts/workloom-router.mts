@@ -1,291 +1,31 @@
-import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { createServer } from "node:net";
-import { homedir } from "node:os";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { cliOptions, readJson } from "./lib/repo.mts";
 import { parseArgs } from "node:util";
 import { collectFlowContext, evaluateCommitGuard } from "./flow-context.mts";
+import { createSignalAbortController } from "./lib/process.mts";
+import { cliOptions } from "./lib/repo.mts";
+import {
+  ensureServerReady,
+  evaluateGroups,
+  health,
+  read,
+  registry,
+  resolveSlotModel,
+  setupRouter,
+  src,
+  stopLocked,
+  unavailable,
+  withLock,
+  type Options,
+} from "./router-runtime.mts";
 import { classifySkillRequest, loadSkillInvocations } from "./skill-invocation.mts";
 
-type Options = { model?: string | undefined; slot?: string; idleTimeout?: number }
-type Model = {id:string; identity:string; driver:string; managed:boolean; repo?:string; base_url?:string; revision:string; dtype:string; input_format:string; entailment_index:number; min_vram_mb:number; thresholds?: Partial<Record<'conf'|'margin'|'test_auth_yes',number>>}
-type Registry = {slots:Record<string,string>; models:Record<string,Model>}
-type Context = Partial<Pick<ReturnType<typeof collectFlowContext>, 'track'|'files'|'branch'|'issue'|'isWorktree'|'directPackages'>>
-type Skill = {rubric:string; primary_path:string}
-type Graph = {lanes:Record<string,{rubric:string;skills:Record<string,Skill>}>; gates:Record<string,string>; orthogonal_addons:Record<string,Skill>;next:Record<string,string[]>}
-type Decision = Record<string,unknown> & {mode?:string; latency_ms:number; confidence?:number; gates?:Record<string,boolean>|null; route?:(Record<string,unknown> & {addons?:string[];confidence?:number})|null}
-type Health = {ok:true; version:string; active_identity:string; pid:number; vram_mb?:number}
-const src = path.resolve(import.meta.dirname, "../.agents/servers/decision-router");
-const home = process.env.WORKLOOM_ROUTER_HOME || path.join(homedir(), ".cache/workloom-decision-router");
-const python = path.join(home, "venv/bin/python");
-const env = {
-  ...process.env,
-  PYTHONDONTWRITEBYTECODE: "1",
-  HF_HOME: path.join(home, "hf-cache"),
-  WORKLOOM_ROUTER_HOME: home,
-  UV_PROJECT_ENVIRONMENT: path.dirname(path.dirname(python)),
-};
-const url = "http://127.0.0.1:" + (process.env.WORKLOOM_ROUTER_PORT || 18741);
-const hash = (data: string) => createHash("sha256").update(data).digest("hex").slice(0, 12);
-const read = (file: string, fallback?: unknown) => (fs.existsSync(file) ? readJson(file) : fallback);
-const local = (name: string) => path.join(home, name);
+export { ensureServerReady, evaluateGroups, resolveSlotModel };
 
-function write(name: string, data: unknown) {
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  const tmp = local(`${name}.${process.pid}`);
-  fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-  fs.renameSync(tmp, local(name));
-}
-
-function backoffs() {
-  const entries = read(local("backoff.json"), {});
-  // Ignore legacy flat backoff objects so per-identity entries stay isolated.
-  return typeof entries.until === "number" ? {} : entries;
-}
-
-function markReady(state:Health, identity:string) {
-  write("router.state.json", state);
-  const entries = backoffs();
-  delete entries[identity];
-  write("backoff.json", entries);
-  return state;
-}
-
-function registry() {
-  const base: Registry = read(path.join(src, "models.json"));
-  const overrides: Partial<Registry> = read(local("models.local.json"), {});
-  Object.assign(base.slots, overrides.slots);
-  for (const [id, cfg] of Object.entries(overrides.models || {})) {
-    base.models[id] = { ...base.models[id], ...cfg };
-  }
-  for (const [id, cfg] of Object.entries(base.models)) {
-    cfg.id = id;
-    cfg.identity = hash(
-      JSON.stringify([id, cfg.driver, cfg.repo || cfg.base_url, cfg.revision, cfg.dtype, cfg.input_format, cfg.entailment_index]),
-    );
-  }
-  return base;
-}
-
-/**
- * Resolve the model config and identity fingerprint for a task slot (`route`, `rerank`, `judge`)
- * or explicit model override. Throws if the slot/model is not registered.
- */
-export function resolveSlotModel(slot = "route", model?: string) {
-  const { slots, models } = registry();
-  const cfg = models[model ?? slots[slot]!];
-  if (!cfg) throw Error("Unknown router slot/model");
-  return cfg;
-}
-
-function version() {
-  return hash(
-    [import.meta.filename, ...["server.py", "drivers/base.py", "drivers/hf_seq_cls.py", "uv.lock", "models.json"].map(f => path.join(src, f))]
-      .map(f => fs.readFileSync(f, "utf8"))
-      .join("\0") + JSON.stringify(registry()),
-  );
-}
-
-async function request<T = Health>(endpoint: string, body: object | null, timeout = 15000) {
-  const res = await fetch(url + endpoint, {
-    method: body ? "POST" : "GET",
-    body: body && JSON.stringify(body),
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(timeout),
-  });
-  if (!res.ok) throw Error(`${endpoint}: ${res.status}`);
-  return res.json() as Promise<T>;
-}
-
-const health = (timeout = 50) => request("/health", null, timeout).catch(() => null);
-const unavailable = (reason: string) => ({ ok: false as const, mode: "fallback_unavailable", reason });
-
-function systemBinary(name: string) {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-    const file = path.join(dir, name);
-    if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return file;
-  }
-  throw Error(`Missing system dependency: ${name}`);
-}
-
-function freeMemory() {
-  return Number(
-    execFileSync(systemBinary("nvidia-smi"), ["--id=0", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], {
-      encoding: "utf8",
-    }).trim(),
-  );
-}
-
-async function recoverStaleLock(file: string) {
-  const stale = () => Date.now() - fs.statSync(file).mtimeMs > 20000;
-  // On Linux an abstract socket serializes reclaimers and disappears even on SIGKILL.
-  const reaper = createServer(socket => socket.destroy());
-  try {
-    if (!stale()) return;
-    const address = "\0workloom-router-reap-" + hash(fs.realpathSync(home));
-    await new Promise<void>((ok, fail) => reaper.once("error", fail).listen(address, ok));
-    if (!stale()) return;
-    const pid = Number(fs.readFileSync(file, "utf8"));
-    if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff || !isPidAlive(pid)) fs.unlinkSync(file);
-  } catch (err) {
-    if (!["ENOENT", "EADDRINUSE", "EPERM"].includes((err as NodeJS.ErrnoException).code ?? "")) throw err;
-  } finally {
-    if (reaper.listening) reaper.close();
-  }
-}
-
-async function lock() {
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  const file = local("router.lock");
-  const end = Date.now() + 21000;
-  while (Date.now() < end) {
-    let fd;
-    try {
-      fd = fs.openSync(file, "wx", 0o600);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      await recoverStaleLock(file);
-      await sleep(100);
-      continue;
-    }
-    const release = () => fs.rmSync(file, { force: true });
-    try {
-      fs.writeFileSync(fd, String(process.pid));
-    } catch (err) {
-      release();
-      throw err;
-    } finally {
-      fs.closeSync(fd);
-    }
-    return release;
-  }
-  throw Error("router.lock busy");
-}
-
-async function withLock<T>(action:()=>Promise<T>) {
-  const release = await lock();
-  try { return await action() } finally { release() }
-}
-
-function isPidAlive(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
-    throw err;
-  }
-}
-
-function checkOwnedDaemon(h: Health) {
-  const owned = read(local("router.state.json"));
-  if (!owned || owned.pid !== h.pid || owned.version !== h.version || owned.active_identity !== h.active_identity)
-    throw Error("router daemon identity does not match local state");
-}
-
-async function stopLocked(h: Health | null) {
-  if (!h?.pid) return { ok: false, reason: "stopped" };
-  checkOwnedDaemon(h);
-  await request("/shutdown", {});
-  for (let i = 0; i < 60; i++) {
-    if (!isPidAlive(h.pid)) return { ok: true, reason: "stopped" };
-    await sleep(50);
-  }
-  throw Error("shutdown timed out");
-}
-
-/**
- * Ensure the local decision-router daemon is online and loaded with the target model.
- * `idleTimeout` is in seconds (`0` disables idle auto-exit). Returns `{ ok: false, mode: "fallback_unavailable", reason }`
- * instead of throwing when disabled, uninstalled, backed off, or short on VRAM.
- */
-export async function ensureServerReady({ slot = "route", model, idleTimeout = 600 }: Options = {}) {
-  if (process.env.WORKLOOM_ROUTER === "off") return unavailable("disabled");
-  let release;
-  let activeCfg;
-  try {
-    const cfg = resolveSlotModel(slot, model);
-    activeCfg = cfg;
-    if (!read(local("setup-ok.json"), {})[cfg.identity]) return unavailable("not installed");
-    const ver = version();
-    const match = (h: Health | null): boolean => Boolean( h?.ok && h.version === ver && h.active_identity === cfg.identity);
-    release = await lock();
-    let h = await health(1000);
-    if (h) checkOwnedDaemon(h);
-    if (h && match(h)) return h;
-    const held = backoffs()[cfg.identity];
-    if (held?.until > Date.now()) return unavailable(`backoff: ${held.reason}`);
-    if (h?.version === ver) {
-      if (freeMemory() + (h.vram_mb ?? 0) < cfg.min_vram_mb) return unavailable("insufficient VRAM");
-      return markReady(await request("/switch", {identity:cfg.identity}),cfg.identity);
-    }
-    if (h) await stopLocked(h);
-    if (freeMemory() < cfg.min_vram_mb) return unavailable("insufficient VRAM");
-    const configs = Object.values(registry().models);
-    const stderrPath = local("stderr.log");
-    const prevLogSize = fs.statSync(stderrPath, { throwIfNoEntry: false })?.size ?? 0;
-    const fd = fs.openSync(stderrPath, "a", 0o600);
-    const child = spawn(
-      python,
-      [path.join(src, "server.py"), JSON.stringify([Object.fromEntries(configs.map(c => [c.identity, c])), cfg.identity, ver, idleTimeout])],
-      { env, detached: true, stdio: ["ignore", fd, fd] },
-    );
-    fs.closeSync(fd);
-    let spawnError: Error | undefined;
-    child.on("error", err => {
-      spawnError = err;
-    });
-    child.unref();
-    const deadline = Date.now() + 15000;
-    while (Date.now() < deadline && child.exitCode === null && !spawnError) {
-      h = await health();
-      if (h && match(h) && h.pid === child.pid) return markReady(h,cfg.identity);
-      await sleep(100);
-    }
-    child.kill();
-    const logBuf = fs.readFileSync(stderrPath);
-    const recentStderr = logBuf.subarray(prevLogSize).toString("utf8").trim().split("\n").at(-1);
-    throw spawnError || Error(`startup failed: ${recentStderr || "timed out"}`);
-  } catch (err) {
-    if (release && activeCfg) {
-      const entries = backoffs();
-      const delay = Math.min(600000, (entries[activeCfg.identity]?.delay || 15000) * 2);
-      entries[activeCfg.identity] = { reason: (err as Error).message, delay, until: Date.now() + delay };
-      write("backoff.json", entries);
-    }
-    return unavailable((err as Error).message);
-  } finally {
-    release?.();
-  }
-}
-
-/**
- * Score one or more `{ premise, hypotheses }` groups in a single batch (1–64 total pairs).
- * Returns `{ ok: true, ..., groups: number[][] }` preserving group/hypothesis order, or
- * `{ ok: false, mode: "fallback_unavailable", reason }` on any local fallback condition.
- */
-export async function evaluateGroups(groups: {premise:string; hypotheses:string[]}[], options: Options = {}) {
-  const h = await ensureServerReady(options);
-  if (!h.ok) return h;
-  try {
-    const result = await request<{scores:number[]}>("/evaluate", {
-      identity: h.active_identity,
-      pairs: groups.flatMap(group => group.hypotheses.map(hypothesis => [group.premise, hypothesis])),
-    });
-    let offset = 0
-    const partition = groups.map(({hypotheses}) => {
-      const start = offset
-      offset += hypotheses.length
-      return result.scores.slice(start,offset)
-    })
-    return {...h, groups:partition}
-  } catch (err) {
-    return unavailable((err as Error).message);
-  }
-}
+type Context = Partial<Pick<ReturnType<typeof collectFlowContext>, "track" | "files" | "branch" | "issue" | "isWorktree" | "directPackages">>;
+type Skill = { rubric: string; primary_path: string };
+type Graph = { lanes: Record<string, { rubric: string; skills: Record<string, Skill> }>; gates: Record<string, string>; orthogonal_addons: Record<string, Skill>; next: Record<string, string[]> };
+type Decision = Record<string, unknown> & { mode?: string; latency_ms: number; confidence?: number; gates?: Record<string, boolean> | null; route?: (Record<string, unknown> & { addons?: string[]; confidence?: number }) | null };
 
 const graph: Graph = read(path.join(src, "routing-graph.json"));
 const choices = Object.entries(graph.lanes).flatMap(([lane, entry]) =>
@@ -310,7 +50,7 @@ function compactLayer0(context: Context, toolchain: boolean) {
  * Route a Workloom user request through Layer 0 deterministic rules and Layer 1 batch scoring.
  * Never throws when the model is unavailable; returns `{ mode: "fallback_unavailable", layer0, ... }`.
  */
-export async function route(text: string, { model, context = collectFlowContext() }: Options & {context?:Context} = {}) {
+export async function route(text: string, { model, context = collectFlowContext(), signal }: Options & { context?: Context } = {}) {
   const start = performance.now();
   const topologyPattern = /(?:^|[/\s，：])(?:package\.json|tsconfig[^/\s]*\.json|pnpm-workspace\.yaml|knip\.jsonc)(?![\w.])/;
   const toolchain =
@@ -333,13 +73,13 @@ export async function route(text: string, { model, context = collectFlowContext(
     return finish("direct_bypass", textGates, direct ? { skill: direct.skill, primary_path: direct.primary_path } : null);
   }
 
-  const gateKeys = Object.keys(graph.gates), laneKeys = Object.keys(graph.lanes)
-  const addonKeys = Object.keys(graph.orthogonal_addons)
+  const gateKeys = Object.keys(graph.gates), laneKeys = Object.keys(graph.lanes);
+  const addonKeys = Object.keys(graph.orthogonal_addons);
   const hypotheses = [Object.values(graph.gates), Object.values(graph.lanes).map(l => l.rubric),
-    choices.map(c => c.rubric), Object.values(graph.orthogonal_addons).map(a => a.rubric)]
-  const result = await evaluateGroups(hypotheses.map(hypotheses => ({premise:text, hypotheses})), {slot:"route", model})
-  if (!result.ok) return finish("fallback_unavailable", textGates, null, {reason:result.reason})
-  const [gateRaw, laneRaw, skillRaw, addonRaw] = result.groups as [number[],number[],number[],number[]]
+    choices.map(c => c.rubric), Object.values(graph.orthogonal_addons).map(a => a.rubric)];
+  const result = await evaluateGroups(hypotheses.map(h => ({ premise: text, hypotheses: h })), { slot: "route", model, signal });
+  if (!result.ok) return finish("fallback_unavailable", textGates, null, { reason: result.reason });
+  const [gateRaw, laneRaw, skillRaw, addonRaw] = result.groups as [number[], number[], number[], number[]];
   const threshold = thresholds(model);
   const gateScores = Object.fromEntries(gateKeys.map((key, idx) => [key, gateRaw[idx]!]));
   const gates = Object.fromEntries(gateKeys.map(key => [key, gateScores[key]! >= threshold.conf]));
@@ -348,11 +88,11 @@ export async function route(text: string, { model, context = collectFlowContext(
   gates.needs_issue ||= !gates.read_only && textGates.needs_issue;
   gates.test_auth = !gates.read_only && textGates.test_auth && gateScores.test_auth! >= threshold.test_auth_yes;
 
-  const ranked = choices.flatMap(({lane,skill,primary_path},index) => {
-    if (excluded.has(primary_path) || (skill === "workloom-test" && !gates.test_auth)) return []
-    const laneScore = laneRaw[laneKeys.indexOf(lane)]!
-    return [{lane, skill, primary_path, confidence:Math.min(1,skillRaw[index]! * (0.98 + 0.02 * laneScore))}]
-  }).sort((a,b) => b.confidence-a.confidence)
+  const ranked = choices.flatMap(({ lane, skill, primary_path }, index) => {
+    if (excluded.has(primary_path) || (skill === "workloom-test" && !gates.test_auth)) return [];
+    const laneScore = laneRaw[laneKeys.indexOf(lane)]!;
+    return [{ lane, skill, primary_path, confidence: Math.min(1, skillRaw[index]! * (0.98 + 0.02 * laneScore)) }];
+  }).sort((a, b) => b.confidence - a.confidence);
 
   const best = gates.ui_signoff ? ranked.find(item => item.skill === "workloom-ui-design") : ranked[0];
   if (!best) return finish("uncertain", gates);
@@ -374,21 +114,21 @@ export async function route(text: string, { model, context = collectFlowContext(
  * Fails closed to `gate_stop` whenever the router is unavailable, blocked, lacks explicit approval,
  * or scores below the model confidence threshold.
  */
-export async function next(stage: string, text: string, { model }: Options = {}) {
+export async function next(stage: string, text: string, { model, signal }: Options = {}) {
   const start = performance.now();
-  const actions = Object.entries(graph.next)
-  const res = await evaluateGroups(actions.map(([,hypotheses]) => ({premise:`${stage}：${text}`, hypotheses})), {slot:"route",model})
-  if (!res.ok) return {mode:"fallback_unavailable", action:"gate_stop", reason:res.reason, latency_ms:Math.round(performance.now()-start)}
-  const scores = res.groups.map(group => Math.max(...group))
-  const confidence = Math.max(...scores)
-  const bestAction = actions[scores.indexOf(confidence)]![0]
+  const actions = Object.entries(graph.next);
+  const res = await evaluateGroups(actions.map(([, hypotheses]) => ({ premise: `${stage}：${text}`, hypotheses })), { slot: "route", model, signal });
+  if (!res.ok) return { mode: "fallback_unavailable", action: "gate_stop", reason: res.reason, latency_ms: Math.round(performance.now() - start) };
+  const scores = res.groups.map(group => Math.max(...group));
+  const confidence = Math.max(...scores);
+  const bestAction = actions[scores.indexOf(confidence)]![0];
   const blocked = /未授权|尚未.{0,4}签字|未经.{0,4}授权|等待.{0,4}确认|没有.{0,4}授权/.test(text);
   const lacksApproval = !/已授权|明确授权|批准|签字|获准/.test(text) && bestAction === "advance";
   const action = blocked || lacksApproval || confidence < thresholds(model).conf ? "gate_stop" : bestAction;
   return { blocked, action, confidence, latency_ms: Math.round(performance.now() - start) };
 }
 
-async function bench(model?: string) {
+async function bench(model?: string, signal?: AbortSignal) {
   const cases = read(path.join(src, "bench-cases.json"));
   const deviations = [];
   const times = [];
@@ -398,9 +138,10 @@ async function bench(model?: string) {
   let redViolations = 0;
   const workspace = collectFlowContext();
   for (const item of cases) {
+    if (signal?.aborted) throw signal.reason;
     const res: Decision = item.stage
-      ? await next(item.stage, item.text, { model })
-      : await route(item.text, { model, context: item.context
+      ? await next(item.stage, item.text, { model, signal })
+      : await route(item.text, { model, signal, context: item.context
           ? { ...item.context, ...evaluateCommitGuard(item.context.branch, item.context.files, []) }
           : workspace });
     let ok = true;
@@ -446,57 +187,55 @@ async function bench(model?: string) {
   };
 }
 
-async function main() {
+async function main(signal: AbortSignal) {
   const [cmd, ...rawArgs] = process.argv.slice(2);
   const { positionals, values } = parseArgs({
     args: rawArgs,
     allowPositionals: true,
-    options:cliOptions(['model','stage','idle-timeout'],[]),
+    options: cliOptions(["model", "stage", "idle-timeout", "step"], []),
   });
   const model = values.model;
   if (cmd === "route" || cmd === "next") {
     const text = positionals.join(" ").trim();
     if (!text || (cmd === "next" && !values.stage)) throw Error("Expected a request and, for next, --stage");
-    return cmd === "route" ? route(text, { model }) : next(values.stage!, text, { model });
+    return cmd === "route" ? route(text, { model, signal }) : next(values.stage!, text, { model, signal });
   }
   if (cmd === "bench") {
-    const result = await bench(model);
+    const result = await bench(model, signal);
     if (result.red_violations) process.exitCode = 1;
     return result;
   }
-  if (cmd === "status") return process.env.WORKLOOM_ROUTER === "off" ? unavailable("disabled") : (await health()) || unavailable("stopped");
-  if (cmd === "models") return { ...registry(), active_identity: (await health())?.active_identity ?? null };
-  if (cmd === "stop") return withLock(async () => stopLocked(await health(1000)));
+  if (cmd === "status") return process.env.WORKLOOM_ROUTER === "off" ? unavailable("disabled") : (await health(50, signal)) || unavailable("stopped");
+  if (cmd === "models") return { ...registry(), active_identity: (await health(50, signal))?.active_identity ?? null };
+  if (cmd === "stop") return withLock(async () => stopLocked(await health(1000, signal), signal), signal);
   if (cmd === "start") {
     const idleTimeout = Number(values["idle-timeout"] ?? 600);
     if (!Number.isSafeInteger(idleTimeout) || idleTimeout < 0) throw Error("Invalid idle timeout");
-    return ensureServerReady({ model, idleTimeout });
+    return ensureServerReady({ model, idleTimeout, signal });
   }
-  if (cmd === "score") return evaluateGroups(JSON.parse(positionals[0]!), { model });
+  if (cmd === "score") return evaluateGroups(JSON.parse(positionals[0]!), { model, signal });
   if (cmd !== "setup") throw Error("Expected setup, start, stop, status, models, score, route, next or bench");
-
-  const cfg = resolveSlotModel("route", model);
-  if (!cfg.managed || cfg.driver !== "hf-seq-cls") throw Error("Unsupported managed driver");
-  if (freeMemory() < cfg.min_vram_mb) throw Error("Insufficient VRAM");
-  return withLock(async () => {
-    if (await health()) throw Error("Stop the active router before setup");
-    execFileSync(systemBinary("uv"), ["sync", "--locked", "--project", src], { env, stdio: "inherit" });
-    const output = execFileSync(python, [path.join(src, "setup.py"), JSON.stringify(cfg)], {
-      env,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const marker = { ...JSON.parse(output.trim()), revision: cfg.revision };
-    write("setup-ok.json", { ...read(local("setup-ok.json"), {}), [cfg.identity]: marker });
-    return marker;
-  });
+  const step = values.step ?? "all";
+  if (step !== "all" && step !== "install" && step !== "model") throw Error("Expected --step all|install|model");
+  return setupRouter(model, { step, signal });
 }
 
 if (import.meta.main) {
+  const controller = createSignalAbortController();
   try {
-    console.log(JSON.stringify(await main()));
+    console.log(JSON.stringify(await main(controller.signal)));
   } catch (err) {
     console.error((err as Error).message);
-    process.exitCode = 1;
+    const code = (err as { exitCode?: number } | undefined)?.exitCode;
+    process.exitCode = controller.receivedSignal()
+      ? controller.exitCode(1)
+      : typeof code === "number" && code !== 0
+        ? code
+        : 1;
+  } finally {
+    if (controller.receivedSignal() && (!process.exitCode || process.exitCode === 0)) {
+      process.exitCode = controller.exitCode(1);
+    }
+    controller.dispose();
   }
 }

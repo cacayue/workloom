@@ -15,6 +15,7 @@ import {
 } from './reference/manifest.mts';
 import { getProjectSourceDir, resolveReferenceRoots } from './reference/paths.mts';
 import type { ProjectActionResult, ReferenceManifest, ReferenceProject } from './reference/types.mts';
+import { createSignalAbortController } from './lib/process.mts';
 
 interface CliOptions {
   command: 'check' | 'update';
@@ -108,7 +109,19 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function runCheck(options: CliOptions): number {
+function matchesFilter(entry: { group: string; name: string }, options: CliOptions): boolean {
+  return (options.groups.size === 0 || options.groups.has(entry.group)) &&
+    (options.projects.size === 0 || options.projects.has(entry.name));
+}
+
+function setAgentsMd(project: ReferenceProject, hasAgentsMd: boolean): boolean {
+  if (Boolean(project.agentsMd) === hasAgentsMd) return false;
+  if (hasAgentsMd) project.agentsMd = true;
+  else delete project.agentsMd;
+  return true;
+}
+
+async function runCheck(options: CliOptions, signal: AbortSignal): Promise<number> {
   const roots = resolveReferenceRoots(process.cwd(), {
     refRoot: options.refRoot,
     sourceRoot: options.sourceRoot,
@@ -118,19 +131,14 @@ function runCheck(options: CliOptions): number {
   const readmeSynced = isReadmeInSync(roots.refRoot, manifest);
   const indexCheck = runOfflineIndexCheck(roots.refRoot, true);
   const targets = manifestErrors.length === 0 ? filterProjects(manifest, options) : [];
-
   const unregistered = options.noRegister || manifestErrors.length > 0
     ? []
-    : findUnregisteredDirs(manifest, roots.sourceRoot).filter(entry => {
-        if (options.groups.size > 0 && !options.groups.has(entry.group)) return false;
-        if (options.projects.size > 0 && !options.projects.has(entry.name)) return false;
-        return true;
-      });
+    : findUnregisteredDirs(manifest, roots.sourceRoot).filter(entry => matchesFilter(entry, options));
 
   const results: ProjectActionResult[] = [];
   for (const project of targets) {
     const sourceDir = getProjectSourceDir(roots.sourceRoot, project.group, project.name);
-    const info = inspectLocalRepo(sourceDir, project.repo);
+    const info = await inspectLocalRepo(sourceDir, project.repo, { signal });
     if (!info.exists) {
       results.push({ group: project.group, name: project.name, status: 'missing', detail: '本地未克隆（update 将克隆）' });
       continue;
@@ -146,8 +154,8 @@ function runCheck(options: CliOptions): number {
       continue;
     }
     const recordedSha = getCatalogRecordedSha(roots.refRoot, project.group, project.name);
-    const catalogComplete = isCatalogComplete(roots.refRoot, project.group, project.name);
-    const catalogStale = !catalogComplete || (info.headSha !== null && recordedSha !== info.headSha);
+    const catalogStale = !isCatalogComplete(roots.refRoot, project.group, project.name) ||
+      (info.headSha !== null && recordedSha !== info.headSha);
     results.push({
       group: project.group,
       name: project.name,
@@ -213,7 +221,7 @@ function runCheck(options: CliOptions): number {
   return hasHardError || (options.strict && hasStrictIssue) ? 1 : 0;
 }
 
-function runUpdate(options: CliOptions): number {
+async function runUpdate(options: CliOptions, signal: AbortSignal): Promise<number> {
   const roots = resolveReferenceRoots(process.cwd(), {
     refRoot: options.refRoot,
     sourceRoot: options.sourceRoot,
@@ -230,26 +238,14 @@ function runUpdate(options: CliOptions): number {
   const results: ProjectActionResult[] = [];
   let dataMutated = false;
 
-  // 1. Discover and backfill unregistered local directories
   if (!options.noRegister) {
-    const unregistered = findUnregisteredDirs(manifest, roots.sourceRoot).filter(entry => {
-      if (options.groups.size > 0 && !options.groups.has(entry.group)) return false;
-      if (options.projects.size > 0 && !options.projects.has(entry.name)) return false;
-      return true;
-    });
-
+    const unregistered = findUnregisteredDirs(manifest, roots.sourceRoot).filter(entry => matchesFilter(entry, options));
     for (const entry of unregistered) {
-      const built = buildProjectFromLocalDir(roots.sourceRoot, entry.group, entry.name);
+      const built = await buildProjectFromLocalDir(roots.sourceRoot, entry.group, entry.name, { signal });
       if ('error' in built) {
-        results.push({
-          group: entry.group,
-          name: entry.name,
-          status: 'conflict',
-          detail: `补登记跳过: ${built.error}`,
-        });
+        results.push({ group: entry.group, name: entry.name, status: 'conflict', detail: `补登记跳过: ${built.error}` });
         continue;
       }
-
       if (options.dryRun) {
         results.push({
           group: entry.group,
@@ -260,12 +256,9 @@ function runUpdate(options: CliOptions): number {
         });
         continue;
       }
-
       manifest.projects.push(built.project);
       dataMutated = true;
-      if (built.headSha) {
-        syncProjectCatalog(roots.refRoot, roots.sourceRoot, built.project, built.headSha, today);
-      }
+      if (built.headSha) syncProjectCatalog(roots.refRoot, roots.sourceRoot, built.project, built.headSha, today);
       results.push({
         group: entry.group,
         name: entry.name,
@@ -277,48 +270,38 @@ function runUpdate(options: CliOptions): number {
     }
   }
 
-  // 2. Clone missing or fast-forward clean existing projects
-  const targets = filterProjects(manifest, options);
   const alreadyRegisteredKeys = new Set(results.filter(r => r.status === 'registered').map(r => `${r.group}/${r.name}`));
-
-  for (const project of targets) {
+  for (const project of filterProjects(manifest, options)) {
     if (alreadyRegisteredKeys.has(`${project.group}/${project.name}`)) continue;
-
     const sourceDir = getProjectSourceDir(roots.sourceRoot, project.group, project.name);
-    const info = inspectLocalRepo(sourceDir, project.repo);
+    const info = await inspectLocalRepo(sourceDir, project.repo, { signal });
 
     if (!info.exists) {
       if (options.offline) {
         results.push({ group: project.group, name: project.name, status: 'skipped', detail: '离线模式，跳过克隆' });
-        continue;
-      }
-      if (options.dryRun) {
+      } else if (options.dryRun) {
         results.push({ group: project.group, name: project.name, status: 'would-clone', detail: `将克隆 ${project.url}` });
-        continue;
+      } else {
+        const cloned = await cloneRepo(project.url, sourceDir, { signal });
+        if (!cloned.ok) {
+          results.push({ group: project.group, name: project.name, status: 'error', detail: cloned.error ?? '克隆失败' });
+          continue;
+        }
+        const postInfo = await inspectLocalRepo(sourceDir, project.repo, { signal });
+        if (setAgentsMd(project, postInfo.hasAgentsMd)) dataMutated = true;
+        const cat = cloned.headSha
+          ? syncProjectCatalog(roots.refRoot, roots.sourceRoot, project, cloned.headSha, today)
+          : { changed: false };
+        if (cat.changed) dataMutated = true;
+        results.push({
+          group: project.group,
+          name: project.name,
+          status: 'cloned',
+          detail: `已克隆 (${cloned.headSha?.slice(0, 8) ?? '?'})`,
+          currentSha: cloned.headSha,
+          catalogUpdated: cat.changed,
+        });
       }
-      const cloned = cloneRepo(project.url, sourceDir);
-      if (!cloned.ok) {
-        results.push({ group: project.group, name: project.name, status: 'error', detail: cloned.error ?? '克隆失败' });
-        continue;
-      }
-      const postInfo = inspectLocalRepo(sourceDir, project.repo);
-      if (Boolean(project.agentsMd) !== postInfo.hasAgentsMd) {
-        if (postInfo.hasAgentsMd) project.agentsMd = true;
-        else delete project.agentsMd;
-        dataMutated = true;
-      }
-      const cat = cloned.headSha
-        ? syncProjectCatalog(roots.refRoot, roots.sourceRoot, project, cloned.headSha, today)
-        : { changed: false };
-      if (cat.changed) dataMutated = true;
-      results.push({
-        group: project.group,
-        name: project.name,
-        status: 'cloned',
-        detail: `已克隆 (${cloned.headSha?.slice(0, 8) ?? '?'})`,
-        currentSha: cloned.headSha,
-        catalogUpdated: cat.changed,
-      });
       continue;
     }
 
@@ -333,12 +316,7 @@ function runUpdate(options: CliOptions): number {
       continue;
     }
 
-    // Update agentsMd flag from local source if present
-    if (!options.dryRun && Boolean(project.agentsMd) !== info.hasAgentsMd) {
-      if (info.hasAgentsMd) project.agentsMd = true;
-      else delete project.agentsMd;
-      dataMutated = true;
-    }
+    if (!options.dryRun && setAgentsMd(project, info.hasAgentsMd)) dataMutated = true;
 
     if (options.offline) {
       const cat = !options.dryRun && info.headSha
@@ -367,14 +345,10 @@ function runUpdate(options: CliOptions): number {
       continue;
     }
 
-    const ff = fetchAndFastForward(sourceDir, info.branch!);
+    const ff = await fetchAndFastForward(sourceDir, info.branch!, { signal });
     if (ff.outcome === 'updated') {
-      const { hasAgentsMd } = inspectLocalRepo(sourceDir, project.repo);
-      if (Boolean(project.agentsMd) !== hasAgentsMd) {
-        if (hasAgentsMd) project.agentsMd = true;
-        else delete project.agentsMd;
-        dataMutated = true;
-      }
+      const { hasAgentsMd } = await inspectLocalRepo(sourceDir, project.repo, { signal });
+      if (setAgentsMd(project, hasAgentsMd)) dataMutated = true;
     }
     const cat = ff.currentSha && (ff.outcome === 'updated' || ff.outcome === 'up-to-date')
       ? syncProjectCatalog(roots.refRoot, roots.sourceRoot, project, ff.currentSha, today)
@@ -392,19 +366,15 @@ function runUpdate(options: CliOptions): number {
     });
   }
 
-  // 3. Save manifest & README only if changed (idempotent: repeat run produces 0 diff)
   let saved = { manifestChanged: false, readmeChanged: false };
   if (!options.dryRun) {
-    if (dataMutated) {
-      manifest.updatedAt = today;
-    }
+    if (dataMutated) manifest.updatedAt = today;
     saved = saveManifestAndReadme(roots.refRoot, manifest);
   }
 
   const indexCheck = runOfflineIndexCheck(roots.refRoot, true);
   const errorCount = results.filter(r => r.status === 'error').length;
   const conflictCount = results.filter(r => r.status === 'conflict').length;
-
   const summary = {
     mode: options.dryRun ? 'update:dry-run' : 'update',
     roots,
@@ -444,13 +414,31 @@ function runUpdate(options: CliOptions): number {
 }
 
 if (import.meta.main) {
-  const parsed = parseArgs(process.argv.slice(2));
-  if (parsed === 'help') {
-    printHelp();
-  } else if ('error' in parsed) {
-    console.error(`reference: error: ${parsed.error}`);
-    process.exitCode = 2;
-  } else {
-    process.exitCode = parsed.command === 'check' ? runCheck(parsed) : runUpdate(parsed);
+  const controller = createSignalAbortController();
+  try {
+    const parsed = parseArgs(process.argv.slice(2));
+    if (parsed === 'help') {
+      printHelp();
+    } else if ('error' in parsed) {
+      console.error(`reference: error: ${parsed.error}`);
+      process.exitCode = 2;
+    } else {
+      process.exitCode = parsed.command === 'check'
+        ? await runCheck(parsed, controller.signal)
+        : await runUpdate(parsed, controller.signal);
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    const code = (error as { exitCode?: number } | undefined)?.exitCode;
+    process.exitCode = controller.receivedSignal()
+      ? controller.exitCode(1)
+      : typeof code === 'number' && code !== 0
+        ? code
+        : 1;
+  } finally {
+    if (controller.receivedSignal() && (!process.exitCode || process.exitCode === 0)) {
+      process.exitCode = controller.exitCode(1);
+    }
+    controller.dispose();
   }
 }

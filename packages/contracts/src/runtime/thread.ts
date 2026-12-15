@@ -1,3 +1,4 @@
+import { delegationModeSchema } from "./delegation.ts";
 import type { DomainId } from "../shared/primitives.ts";
 import { queueStateSchema, queuePauseReasonSchema } from "./thread-input.ts";
 import { z } from "zod";
@@ -18,6 +19,11 @@ const threadFields = {
   title: z.string().min(1),
   // Historical threadUpdated events predate archiving; current Host summaries always include this field.
   archivedAt: z.iso.datetime({ offset: true }).nullable().exactOptional(),
+  runtimeMode: delegationModeSchema.exactOptional(),
+  canFollowUp: z.boolean().exactOptional(),
+  collaborationEnabled: z.boolean().exactOptional(),
+  readOnly: z.boolean().exactOptional(),
+  parentThreadId: z.string().nullable().exactOptional(),
   settledAt: z.iso.datetime({ offset: true }).nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

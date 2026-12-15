@@ -1,6 +1,6 @@
 # 02 运行核心、可选研发流程与 Agent Provider
 
-本机线程、输入队列、Codex 驱动和工作树管理已接线；可选研发流程与多驱动交接是目标设计。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)。
+本机线程、输入队列、工作树和多驱动独立执行已接线；可选研发流程与多驱动交接是目标设计。架构基线：[Issue #4](https://github.com/cacayue/workloom/issues/4)；本轮优化：[Issue #23](https://github.com/cacayue/workloom/issues/23)。
 [返回总览](README.md)。
 
 ## 默认直接执行，工作台按需启用
@@ -65,6 +65,8 @@ Host 的上下文装配器解析[项目绑定](03-workbench-and-tools.md#项目�
 默认方法更新从下一回合生效；历史 Run 保留实际采用记录。活跃任务后续动作依赖变化来源时重新读取，必要检查随任务范围重新核对，不静默删除失败项。未提交来源只保留解释本次执行所需的受控快照/差异，不冒充 HEAD；知识正文保存后立即可读并触发索引刷新；业务效力依决定与范围判定，不等待这份记录批准。
 
 ## 候选、检查与证据契约
+
+项目决定检查对象、方法与通过标准。下述契约用于关联实际执行的工程检查，不要求每次委派都启动检查、生成报告或创建独立审查线程。仅收到成员答复时，记录本次运行及返回内容，不据此判定业务通过。
 
 ### CandidateRef 标识实际被检查的输入
 
@@ -142,7 +144,7 @@ Plan 按修改范围列出必要检查，包括适用的测试、Lint 与类型�
 
 Host 仅在所有必要检查有匹配当前候选的通过证据时，允许将 Dev 标记为“完成”。失败、缺失、跳过、取消、结果未知或因后续修改而失效的证据均阻断完成；在 Dev 内修复并补齐受影响检查，保留原失败记录。用户暂缓检查只表示工作未完成，不改写为通过。
 
-此门禁只属于显式启用的研发流程，不成为普通对话的前置条件。Dev 完成仍不代表业务验收、Issue 关闭或发布（INV-02/05）；验收材料的聚合见[测试与验收视图](03-workbench-and-tools.md#测试与验收视图)。需要多模型 `Crew` 协作、单账本游标消息、本地端口/浏览器运行隔离与玻璃盒 `Live Steer` 时，启用架在本专题单车道运行内核之上的[多 Agent 协作编排底座](09-orchestrator.md)（边界决策见 [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)）。
+此门禁只属于显式启用的研发流程，不成为普通对话的前置条件。Dev 完成仍不代表业务验收、Issue 关闭或发布（INV-02/05）；验收材料的聚合见[测试与验收视图](03-workbench-and-tools.md#测试与验收视图)。需要多模型协作、单账本游标消息、本地端口/浏览器运行隔离与玻璃盒 `Live Steer` 时，启用架在本专题单车道运行内核之上的[多 Agent 协作编排底座](09-orchestrator.md)（边界决策见 [ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)）。
 
 ### 研发流程图
 
@@ -166,21 +168,30 @@ Host 仅在所有必要检查有匹配当前候选的通过证据时，允许将
 
 ### Skill 发现与多级目录对齐
 
-当前产品只装配 Codex，能力快照返回 `skills: []`，尚未发现原生 Skill。以下是后续接入要求：前端消费结构化元数据，各 Provider 驱动须**严格对齐对应执行器的原生加载规则**，不做跨驱动“一刀切递归扫描”，避免对话框 `$` 菜单列出一批目标执行器无法识别的幽灵 Skill：
+[M1.6](../milestones/M1.6.md) 已提供按实例和工作目录发现 Skill 的独立线程入口，空列表只说明这次查询没有可选项。前端消费结构化元数据，各 Provider 驱动须**严格对齐对应执行器的原生加载规则**，不做跨驱动“一刀切递归扫描”，避免对话框 `$` 菜单列出一批目标执行器无法识别的幽灵 Skill：
 
 1. **分驱动镜像真实目录深度**：Codex、Pi、OpenCode 等原生支持递归或协议上报的运行时直接消费其原生结果；Antigravity（Gemini）、Claude Code 等默认仅自动扫描单层 `<root>/<skill>/SKILL.md` 的运行时，驱动须忠实镜像单层边界，不私自递归伪造可用性。
 2. **多级分类目录的清单投影**：针对默认仅扫单层但仓库采用多级领域目录（如 `.agents/skills/<domain>/<skill>/SKILL.md`）的场景，支持项目级清单文件（如 Antigravity/Gemini 的 `.agents/skills.json` / `.agent/skills.json`）通过 `entries`、`inherits` 与 `include_only` / `exclude` 显式暴露所需二级目录或精选高频 Skill，既不压平仓库目录结构，也避免把全量 Skill 描述塞爆系统提示词。
 3. **流式 Frontmatter 预算保护**：文件系统扫描须设定总条目、单文件与总字节预算，读取 `SKILL.md` 时流式读至第二个 `---` Frontmatter 结束即止，不读取完整正文。
 
+### 委派目标与方法重验
+
+指定模型与默认模型共用有超时的首次探测。Host 重启续跑先等目标实例完成探测，再核对原模型和选项；不把初始空快照当作模型被移除，也不静默换模。委派目标列表按父运行模式和适配器能力过滤，派发时在 Host 复核，见 [ADR 0028](../decisions/0028-delegation-runtime-mode.md)。
+
+M1.7 先验证目标可用于本次委派；独立线程能运行不代表已支持委派。M1.8 的[执行预设](09-orchestrator.md#执行预设与计划派发)复用同一入口。桌面和主 Agent 都传递目标与方法引用，不以拼接 `$名字` 到提示词替代实际选择。
+
+- **发起前**：在真正执行的环境、实例和工作树重查模型、档位、Skill 来源与兼容性。项目同名 Skill 不替代指定来源。父目录的未提交 Skill 可能不在独立工作树中。指定项缺失、冲突或不可强制执行时，列出受影响项和可选修复，保留草稿，不静默删项、安装或改派。
+- **受理后**：随任务保留本次选择和解析结果，按 Run / Attempt 记录实际模型与各 Skill 的采用依据。区分可选、已选择和已采用；驱动未提供可靠依据时显示采用未知。预设变化只影响以后重新选择的任务；重试已受理请求时先读原回执。
+
 ## Agent 接入采用 T3 Code 的多驱动路线
 
 Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通过 Agent Provider 接口统一处理回合启动、事件接收与停止请求，各驱动将这些操作映射到对应执行器的原生协议。ACP 是用于 Client 与 Agent 通信的接入协议，而非执行器或所有驱动的必经层。
 
-| 接入顺序 | 驱动与职责 |
+| 独立执行范围 | 驱动与职责 |
 | --- | --- |
-| 当前：Codex | 通过 Codex 原生 `app-server` 接口管理会话和回合。 |
-| 计划（M1.6）：Pi | 以 `pi --mode rpc` 启动 Pi，通过 RPC 发送指令并接收事件。 |
-| 计划（M1.6）：Antigravity（`agy` / ACP） | 参考 T3 Code 的通用 ACP Client 驱动栈（`effect-acp` / `provider-acp`）接入 Antigravity `agy`，验证通用 ACP 会话、回合、认证、单层 Skill 边界、用量与能力协商。 |
+| M1.6：Codex | 通过 Codex 原生 `app-server` 接口管理会话和回合。 |
+| M1.6：Pi | 以 `pi --mode rpc` 启动 Pi，通过 RPC 发送指令并接收事件。 |
+| M1.6：Antigravity（`agy` / ACP） | 参考 T3 Code 的通用 ACP Client 驱动栈（`effect-acp` / `provider-acp`）接入 Antigravity `agy`，验证通用 ACP 会话、回合、认证、单层 Skill 边界、用量与能力协商。 |
 | 后续：DSH | 通过 SDK 或协议适配，不嵌入另一套宿主运行循环。 |
 
 执行器维护原生会话，沿用自身的模型配置和凭据直接调用 Model Provider（模型 API）；Workloom 不增设模型网关或模型 API Proxy（Magpie 仅作记忆参考）。[ACP](https://agentclientprotocol.com/protocol/overview) 负责 Client 与 Agent 通信，MCP 负责向 Agent 提供工具。Workloom 将 Run / Attempt 与原生会话标识关联，完整记录委派、审批与执行结果（遵守 [INV-05](README.md#全局架构公理architectural-invariants)）。
@@ -189,13 +200,15 @@ Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通
 
 多驱动接入后，Composer 按各驱动的能力展示驱动支持的模型、五档 Reasoning 中可用的档位及 Standard/Fast；不支持的选项不可用，不静默替换。Read only 禁写，Ask on write 在写入前询问，Full access 仅表示本回合授权上限。Host 始终取用户权限、项目范围、本次授权及 Provider 约束的交集；删除文档、对外发布等仍须各自确认。
 
+Codex 的“自动编辑”和“自动”都使用 `workspace-write` 与 `on-request`，差别在谁审查额外权限。前者由用户决定，后者由 Codex 原生 `auto_review` 判断。新建、恢复、分叉和每轮启动都显式指定审批人。自动审查拒绝命令时，如果命令没有输出，实时工具记录显示该次拒绝的理由。详见 [ADR 0029](../decisions/0029-codex-auto-review.md)。
+
 Usage 按 Attempt 去重汇总 Run 的 Cost 和 Tokens，记录 inputTokens、cachedReadTokens、outputTokens 及缓存是否已计入输入，不重复加总。估算费用注明依据，缺失计量显示未知。Limits 读取 Provider 账户级 rateLimits、窗口与重置时间，不按 Thread 相加。
 
 Working 展示有活跃 Run（`queued` 或 `running`）的线程。没有活跃 Run 时才可收尾：Host 记录 `settledAt`，尝试释放空闲 Provider 会话，历史仍可读；取消收尾或受理新消息都会清除收尾标记。归档另记 `archivedAt`，归档线程不能靠发送新消息唤醒，须先恢复。关闭标签不停止 Run。
 
 适配器在接入时声明启动、停止、恢复、图片、工具、审批、计划、分叉与回滚能力，界面仅开放当前执行器真实支持的动作，并将权限拒绝精确透传给执行器。
 
-**独立运行与委派分别协商。** M1.6 在选定 checkout 用模型选择器启动独立线程，绑定实际实例、模型、档位和权限。核对启动、取消、重连恢复和用量；会话不可恢复时说明原因，不把另开会话称为恢复。M1.7 的[只读委派](09-orchestrator.md#只读委派与结果回传)另验协作工具、材料访问、只读强制和结果回读；不具备协作能力的驱动仍可按原能力独立运行。
+**独立运行与委派分别协商。** M1.6 在选定 checkout 用模型选择器启动独立线程，绑定实际实例、模型、档位和权限。核对启动、取消、重连恢复和用量；会话不可恢复时说明原因，不把另开会话称为恢复。M1.7 的[子代理](09-orchestrator.md#托管任务与原生成员)另验模型可达性、原生能力、材料访问、授权写入或强制禁写、追问及结果回传；不具备协作能力的驱动仍可按原能力独立运行。
 
 后续同线程切换 Provider 时保留任务与成果引用并创建新的原生会话，通过当前目标、相关文档与实际结果交接，不迁移模型私有推理，也不自动转移交付责任。
 
@@ -238,6 +251,8 @@ Host 按动作检查主体、资源、项目规则和 Provider 权限；权限�
 | 手动切换至另一 Provider | 保留任务与成果引用，为目标执行器新建原生会话并传入目标、文档与实际结果 | 不迁移原会话私有推理，界面仅显示新 Provider 协商支持的能力 |
 
 ### 任务恢复与上下文选择
+
+**M1.9 · 在同一 Thread 换执行者。** 明确切换生效的下一次输入，保留原 Run / Attempt 的真实归属；已有运行未结算前不并发启动第二个写者。切换实例或驱动时按新目标重验材料与方法，失效则保留草稿和原关联，提示重选。原生会话不能迁移时，用下述范围创建新上下文，不声称恢复了旧会话。只有[显式接管](09-orchestrator.md#交付责任接管)才更换责任线程。
 
 **目标架构。** 恢复任务先确定还欠什么，再决定是否续用原生会话。重新打开页面只同步状态。一次 Run 成功后，若用户要求继续推进，先重读原目标与完成条件；已经满足就停止，仍有缺项才在原授权内继续。正常续做、失败重试和等待人的决定是三种不同情况，不共用一个自动重试条件。
 

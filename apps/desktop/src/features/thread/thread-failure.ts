@@ -49,6 +49,7 @@ const codeKeys = {
   [RUNTIME_ERROR_CODES.WorkspaceBusy]: "codeWorkspaceBusy",
   [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: "codeThreadBusyCannotArchive",
   [RUNTIME_ERROR_CODES.ThreadArchived]: "codeThreadArchived",
+  [RUNTIME_ERROR_CODES.ThreadReadOnly]: "codeThreadReadOnly",
   [RUNTIME_ERROR_CODES.ProjectNotFound]: "codeProjectNotFound",
   [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: "codeThreadAlreadyExists",
   [RUNTIME_ERROR_CODES.ThreadNotFound]: "codeThreadNotFound",

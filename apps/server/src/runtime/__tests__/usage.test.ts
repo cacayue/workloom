@@ -2,9 +2,10 @@ import { expect, it } from "@effect/vitest";
 import { Deferred, Effect, Queue } from "effect";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHostProgram } from "../../host-program.ts";
+import { HOST_STATE_BASELINE_USER_VERSION } from "../../persistence/host-state-db.ts";
 import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { fakeProvider } from "./fake-provider.testkit.ts";
@@ -17,7 +18,7 @@ it.live("upgrades v5, refreshes one provider, and reads the latest attempt usage
     const paths = runtimePaths({ WORKLOOM_HOME: root }, root);
     const migrationsFolder = join(root, "v5");
     cpSync(join(import.meta.dirname, "../../../drizzle"), migrationsFolder, { recursive: true,
-      filter: path => !path.endsWith("_attempt_usage") });
+      filter: path => (basename(path).match(/^(\d{14})_/)?.[1] ?? "") <= "20261212083851" });
     const version = (db: DatabaseSync) => db.prepare("PRAGMA user_version").get()?.user_version;
     yield* Effect.scoped(Effect.gen(function* () {
       const db = yield* openSqliteDatabaseScoped({ dbPath: paths.dbPath, migrationsFolder });
@@ -53,7 +54,7 @@ it.live("upgrades v5, refreshes one provider, and reads the latest attempt usage
     expect(yield* get("/api/usage?threadId=other")).toMatchObject({ totals: { attemptCount: 0 } });
     const db = new DatabaseSync(paths.dbPath);
     try {
-      expect(version(db)).toBe(6);
+      expect(version(db)).toBe(HOST_STATE_BASELINE_USER_VERSION);
       expect(db.prepare("SELECT json_extract(usage_json, '$.outputTokens') AS tokens FROM attempts").get()).toEqual({ tokens: 4 });
       db.prepare("UPDATE runs SET created_at = ? WHERE id = ?").run(new Date(Date.now() - 48 * 3600000).toISOString(), turn.runId);
       expect(yield* get("/api/usage?range=24h")).toMatchObject({ byDay: [], byModel: [], byRun: [], providerLimits: [{ instanceId: "codex" }] });

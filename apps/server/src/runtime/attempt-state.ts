@@ -24,11 +24,13 @@ import * as Effect from "effect/Effect";
 import type { ExecutionFact } from "../shared/ports/runtime-stores.ts";
 
 export interface ActiveAttempt {
+  lastAnswer?: string;
   checkpointRoot?: string;
   readonly supportsSteer: boolean;
   timeline: Map<string, RunTimelineEntry>;
   readonly requests: Map<string, PendingRequest>;
   awaitingRequest: boolean;
+  answerableIds?: ReadonlySet<string>;
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly attemptId: AttemptId;
@@ -99,9 +101,14 @@ export function projectItem(state: ExecutorState, active: ActiveAttempt, kind: R
 
 export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt) {
   const awaiting = active.requests.size > 0;
-  if (active.awaitingRequest === awaiting) return;
+  const ids = new Set([...active.requests.values()].filter(request =>
+    request.kind === "user_input" && !request.questions.some(question => question.isSecret)).map(request => request.id));
+  const added = [...ids].some(id => !active.answerableIds?.has(id));
+  const cleared = !ids.size && active.answerableIds?.size;
+  if (active.awaitingRequest === awaiting && !added && !cleared) return;
+  state.options.store.setAwaitingRequest?.({ runId: active.runId, at: state.now(), awaiting, answerable: ids.size > 0 });
   active.awaitingRequest = awaiting;
-  state.options.store.setAwaitingRequest?.({ runId: active.runId, awaiting });
+  active.answerableIds = ids;
 }
 
 export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
@@ -115,12 +122,21 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
       state.options.onPendingRequestsChanged?.(active.threadId);
     }
     active.awaitingRequest = false;
-    yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact }));
+    const delegated = fact.kind === "terminal" && state.options.delegations?.activePolicyForRun(active.runId);
+    let resultBody = delegated ? active.lastAnswer : undefined;
+    if (delegated && !resultBody && fact.kind === "terminal") {
+      const snapshot = yield* active.lease.runtime.readThreadSnapshot({
+        threadId: active.threadId, providerThreadId: active.providerThreadId,
+      }).pipe(Effect.timeout("5 seconds"), Effect.catch(() => Effect.succeed(null)));
+      resultBody = snapshot?.messages.findLast(m => m.role === "assistant" && m.providerTurnId === fact.turnId)?.text;
+    }
+    yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
+      ...(resultBody && { resultBody }) }));
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);
     yield* Deferred.succeed(active.interruptReady, false);
     if (release) yield* active.lease.release;
-    state.options.onSettled?.();
+    state.options.onSettled?.(active.threadId);
   });
 }

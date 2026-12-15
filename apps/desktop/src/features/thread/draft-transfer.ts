@@ -1,8 +1,9 @@
 import { z } from "zod";
 import {
-  attachmentRefSchema, MAX_MESSAGE_ATTACHMENTS, type Project, type ThreadBinding, type ThreadSummary,
+  delegationTargetSchema, attachmentRefSchema, MAX_MESSAGE_ATTACHMENTS, type Project, type ThreadBinding, type ThreadSummary,
 } from "@workloom/contracts";
 import { api } from "@/api/orpc-client";
+import { wireSelection } from "./api";
 import { mergeSidebarPreferences, useUiStore } from "@/stores/ui-store";
 import { usableSlot } from "./composer-options";
 import { useDraftStore, type DraftSession, type ThreadInput } from "./draft-store";
@@ -19,15 +20,16 @@ const binding = z.union([
 const archive = z.strictObject({
   format: z.literal("workloom.local"), version: z.literal(1),
   drafts: z.array(z.strictObject({
-    id: key, target: z.enum(["draft", "thread"]), binding, prompt: z.string(),
+    id: key, target: z.enum(["draft", "thread"]), binding, prompt: z.string(), delegationTarget: delegationTargetSchema.exactOptional(),
     attachments: z.array(attachmentRefSchema).max(MAX_MESSAGE_ATTACHMENTS), references: ids,
-  }).refine(item => item.prompt.trim() || item.attachments.length)).max(2000),
+  }).refine(item => item.prompt.trim() || item.attachments.length || item.delegationTarget)).max(2000),
   preferences: z.strictObject({ pinnedThreadIds: ids, pinnedProjectIds: ids, collapsedProjectIds: ids }),
 });
 type RecordEntry = z.infer<typeof archive>["drafts"][number];
 
 function content(input: ThreadInput) {
-  return { prompt: input.prompt, attachments: input.attachments ?? [], references: chipReferences(input.chipDoc).map(ref => ref.threadId) };
+  return { prompt: input.prompt, ...(input.delegationTarget && { delegationTarget: wireSelection(input.delegationTarget) }),
+    attachments: input.attachments ?? [], references: chipReferences(input.chipDoc).map(ref => ref.threadId) };
 }
 
 function bindingOf({ projectId, worktreeId }: ThreadBinding): ThreadBinding {
@@ -39,12 +41,12 @@ export function downloadDrafts({ rows }: TransferTargets) {
   const drafts: RecordEntry[] = [];
   const threads = new Map(rows.map(row => [row.id, row]));
   for (const input of Object.values(local.drafts)) {
-    if (input.phase !== "editing" || input.pending || !(input.prompt.trim() || input.attachments?.length)) continue;
+    if (input.phase !== "editing" || input.pending || !(input.prompt.trim() || input.attachments?.length || input.delegationTarget)) continue;
     drafts.push({ target: "draft", id: input.id, binding: bindingOf(input.binding), ...content(input) });
   }
   for (const [id, input] of Object.entries(local.threadInputs)) {
     const thread = threads.get(id);
-    if (!thread || input.pendingCommand || input.commandId || !(input.prompt.trim() || input.attachments?.length)) continue;
+    if (!thread || input.pendingCommand || input.commandId || !(input.prompt.trim() || input.attachments?.length || input.delegationTarget)) continue;
     drafts.push({ target: "thread", id, binding: bindingOf(thread), ...content(input) });
   }
   const { pinnedThreadIds, pinnedProjectIds, collapsedProjectIds } = useUiStore.getState();
@@ -102,7 +104,7 @@ export async function previewDrafts(file: File, { projects, rows }: TransferTarg
   for (const entry of data.drafts) {
     if (!await valid(entry)) { summary.skipped++; continue; }
     const { id, target, prompt, attachments, references } = entry;
-    const input = { prompt, attachments, chipDoc: queuedDocument(prompt, references.map(threadId => ({ threadId }))) };
+    const input = { prompt, delegationTarget: entry.delegationTarget, attachments, chipDoc: queuedDocument(prompt, references.map(threadId => ({ threadId }))) };
     const existing: ThreadInput | undefined = target === "draft" ? drafts[id] : threadInputs[id];
     const matches = (saved: ThreadInput) => JSON.stringify(content(saved)) === JSON.stringify(content(input));
     const sameDraft = (saved: DraftSession) => !saved.pending && saved.phase === "editing"

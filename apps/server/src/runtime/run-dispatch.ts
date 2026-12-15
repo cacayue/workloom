@@ -1,3 +1,5 @@
+import { reachable } from "../mcp/orchestration-handlers.ts";
+import { resolveDelegationPolicy } from "./policy-resolver.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
@@ -56,14 +58,30 @@ function prepareAttempt(
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
+    const delegated = state.options.delegations?.activePolicyForRun(input.runId);
+    const policy = delegated ? yield* Effect.try({
+      try: () => resolveDelegationPolicy({
+        parentRuntimeMode: delegated.parentRuntimeMode, requestedMode: input.policy.runtimeMode,
+        requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
+        capabilities, selectedOptions: input.selection.options,
+      }),
+      catch: cause => new RunExecutorError({ code: "Runtime:DispatchFailed:scope_not_enforceable", message: String(cause), cause }),
+    }).pipe(Effect.tapError(failPreparation)) : input.policy;
+    const sessions = state.options.sessions;
+    const enabled = !delegated && state.options.delegations?.rootCollaborationEnabled(input.threadId);
+    if (enabled && (!sessions?.endpointUrl || !reachable(capabilities))) {
+      return yield* Effect.fail(new RunExecutorError({ code: "Runtime:DispatchFailed:mcp_unavailable", message: "mcp_unavailable" }))
+        .pipe(Effect.tapError(failPreparation));
+    }
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
+        ...(enabled && { sessions }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,
         selection: input.selection,
-        policy: input.policy,
+        policy,
         ...(input.providerThreadId !== undefined
           ? { providerThreadId: input.providerThreadId }
           : {}),

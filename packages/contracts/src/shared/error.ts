@@ -22,6 +22,7 @@ export const RUNTIME_ERROR_CODES = {
   WorkspaceBusy: "Workspace:Busy",
   ThreadBusyCannotArchive: "Thread:BusyCannotArchive",
   ThreadArchived: "Thread:Archived",
+  ThreadReadOnly: "Thread:ReadOnly",
   ProjectNotFound: "Project:NotFound",
   ThreadAlreadyExists: "Thread:AlreadyExists",
   ThreadNotFound: "Thread:NotFound",

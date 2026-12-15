@@ -1,0 +1,394 @@
+import type { workspaceGit } from "./workspace-git.ts";
+import { withChildRequests } from "./child-decisions.ts";
+import type { RunExecutorShape } from "./run-executor.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { access, realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { Effect } from "effect";
+import type {
+  AcceptSendResult, FollowUpBody, ThreadSegment, ThreadSegmentQuery,
+  CancelDelegationResult,
+  DelegationListResponse,
+  DelegationResultView,
+  DelegationTarget,
+  FirstExecutionContext,
+  OrchestrationErrorCode,
+  ProviderCapabilities,
+} from "@workloom/contracts";
+import type { ProviderRegistry } from "../providers/provider-registry.ts";
+import { projectDelegations } from "../shared/delegation-projection.ts";
+import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
+import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
+import { RuntimeError } from "../shared/runtime-errors.ts";
+import type { createDelegationKernel } from "./delegation-kernel.ts";
+import { delegationModes, resolveDelegationPolicy } from "./policy-resolver.ts";
+
+export type OrchestrationFacadeErrorCode =
+  | OrchestrationErrorCode
+  | "caller_not_authorized"
+  | "not_found"
+  | "invalid_arguments"
+  | "request_key_conflict";
+
+export class OrchestrationFacadeError extends Error {
+  readonly code: OrchestrationFacadeErrorCode;
+
+  constructor(code: OrchestrationFacadeErrorCode, message?: string) {
+    super(message ?? code);
+    this.name = "OrchestrationFacadeError";
+    this.code = code;
+  }
+}
+
+export function isMcpReachable(capabilities: ProviderCapabilities) {
+  return capabilities.supportsMcpConfig === true && capabilities.mcpToolsReachable === true;
+}
+
+function reject(code: OrchestrationFacadeErrorCode, message?: string): never {
+  throw new OrchestrationFacadeError(code, message);
+}
+
+async function validateRefs(cwd: string, refs: readonly string[]) {
+  if (!refs.length) return;
+  try {
+    const root = await realpath(cwd);
+    for (const ref of refs) {
+      const path = await realpath(resolve(root, ref));
+      const rel = relative(root, path);
+      if (isAbsolute(ref) || isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep) || !(await stat(path)).isFile()) {
+        reject("artifact_unreadable");
+      }
+      await access(path, constants.R_OK);
+    }
+  } catch (error) {
+    if (error instanceof OrchestrationFacadeError) throw error;
+    reject("artifact_unreadable");
+  }
+}
+
+export interface SpawnDelegationCaller {
+  readonly parentThreadId: string;
+  readonly parentRunId: string;
+  readonly instanceId: string;
+  readonly context: FirstExecutionContext;
+  readonly recheck?: () => void;
+}
+
+export interface SpawnDelegationInput {
+  readonly isolation?: "shared" | "worktree";
+  readonly runtimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
+  readonly interactionMode?: FirstExecutionContext["policy"]["interactionMode"];
+  readonly target?: DelegationTarget;
+  readonly role?: string;
+  readonly title?: string;
+  readonly prompt: string;
+  readonly refs?: readonly string[];
+  readonly requestKey?: string;
+}
+
+export interface ReadDelegationKey {
+  readonly delegationId?: string;
+  readonly handle?: string;
+  readonly boundRunId?: string;
+}
+
+export interface CancelDelegationKey {
+  readonly delegationId?: string;
+  readonly handle?: string;
+}
+
+interface ParentCaller {
+  readonly parentThreadId: string;
+  readonly parentRunId: string;
+  readonly recheck: () => void;
+}
+
+interface OrchestrationFacadeDeps {
+  readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
+  readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
+  readonly authorize?: (id: string) => Promise<void>;
+  readonly send?: (body: FollowUpBody, caller?: ParentCaller) => Promise<AcceptSendResult>;
+  readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
+  readonly store?: Pick<DelegationStore, "getById" | "recordRejection">;
+  readonly kernel: ReturnType<typeof createDelegationKernel>;
+  readonly readStore?: Pick<ThreadReadStore, "snapshot">;
+  readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
+  readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
+  readonly now: () => string;
+}
+
+export function createOrchestrationFacade({ decisions, isolate, authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
+  const admissions = new Map<string, Promise<void>>();
+  function checkout(childThreadId: string, boundRunId: string | null) {
+    if (!boundRunId) return;
+    return readStore?.snapshot(childThreadId)?.runs.find(run => run.id === boundRunId)?.firstContext?.checkout;
+  }
+  function resolveOwned(parentThreadId: string, key: { delegationId?: string; handle?: string }): DelegationRecord | null {
+    if (key.delegationId) {
+      const row = store?.getById(key.delegationId) ?? kernel.listByParent(parentThreadId).find(r => r.id === key.delegationId) ?? null;
+      return row && row.parentThreadId === parentThreadId ? row : null;
+    }
+    if (key.handle) return kernel.getByHandle(parentThreadId, key.handle);
+    return null;
+  }
+
+  async function authorizeTarget(parent: string | ParentCaller, target: string, allowSelf: boolean) {
+    const id = typeof parent === "string" ? parent : parent.parentThreadId;
+    await authorize?.(id);
+    if (!(allowSelf && id === target) && !kernel.listByParent(id).some(row => row.childThreadId === target))
+      throw new RuntimeError("Thread:NotFound");
+    await authorize?.(target);
+    if (typeof parent !== "string") parent.recheck();
+  }
+
+  return {
+    checkout,
+    async answer(parent: ParentCaller, input: {
+      handle: string; boundRunId: string; attemptId: string; requestId: string;
+      answers: Readonly<Record<string, string | readonly string[]>>;
+    }) {
+      const row = resolveOwned(parent.parentThreadId, input);
+      if (!row || !decisions) throw new RuntimeError("Thread:NotFound");
+      await authorizeTarget(parent, row.childThreadId, false);
+      const current = resolveOwned(parent.parentThreadId, input);
+      if (!current || current.status !== "blocked" || current.boundRunId !== input.boundRunId ||
+          current.boundAttemptId !== input.attemptId) throw new RuntimeError("Runtime:RequestExpired");
+      const request = decisions.listPendingRequests(current.childThreadId)
+        .find(item => item.id === input.requestId && item.attemptId === input.attemptId);
+      if (!request) throw new RuntimeError("Runtime:RequestExpired");
+      if (request.kind !== "user_input" || request.questions.some(q => q.isSecret)) reject("caller_not_authorized");
+      await decisions.respondToRuntimeRequest(current.childThreadId, request.id,
+        { kind: "user_input", attemptId: input.attemptId, answers: input.answers }, undefined, parent.recheck);
+      return { status: "resolved" };
+    },
+    async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"]) {
+      const snapshots = await Effect.runPromise(providers.listSnapshots);
+      return Promise.all(snapshots.map(async snapshot => {
+        const { instanceId, driver, displayName, enabled, status, installed, models } = snapshot;
+        const reason = snapshot.unavailableReason ?? (!enabled ? "disabled" : !installed ? "not_installed"
+          : snapshot.availability === "unavailable" ? "unavailable" : status !== "ready" ? status
+          : !models.length ? "no_models" : undefined);
+        const capabilities = reason === undefined
+          ? await Effect.runPromise(providers.resolveAdapter(instanceId).pipe(
+            Effect.flatMap(adapter => adapter.getCapabilities()),
+          )).catch(() => undefined)
+          : undefined;
+        const modes = capabilities ? delegationModes(capabilities, ceiling) : [];
+        const unavailableReason = reason ?? (!capabilities ? "capabilities_unavailable"
+          : !modes.length ? "scope_not_enforceable" : undefined);
+        return {
+          instanceId, driver, displayName: displayName ?? instanceId, enabled, status,
+          ...(includeParentCapability && { mcpReachable: !!capabilities && isMcpReachable(capabilities) }),
+          available: unavailableReason === undefined,
+          ...(unavailableReason && { unavailableReason, message: snapshot.message }),
+          supportedRuntimeModes: modes,
+          canEnforceReadOnly: capabilities?.canEnforceReadOnly === true,
+          supportedInteractionModes: capabilities ? capabilities.supportedInteractionModes ?? ["default"] : [],
+          models: models.map(model => ({
+            slug: model.slug, isDefault: model.isDefault ?? false,
+            options: (model.capabilities?.optionDescriptors ?? []).map(option => ({
+              id: option.id, type: option.type, currentValue: option.currentValue,
+              ...(option.type === "select" && { options: option.options.map(({ id, isDefault }) => ({ id, isDefault })) }),
+            })),
+          })),
+        };
+      }));
+    },
+
+    async sendFollowUp(parent: string | ParentCaller, body: FollowUpBody) {
+      await authorizeTarget(parent, body.childThreadId, false);
+      if (!send) reject("caller_not_authorized");
+      try {
+        return await send(body, typeof parent === "string" ? undefined : parent);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "scope_not_enforceable") reject(error.code);
+        throw error;
+      }
+    },
+
+    async readThreadSegment(parent: string | ParentCaller, query: ThreadSegmentQuery) {
+      await authorizeTarget(parent, query.threadId, true);
+      if (!segment) reject("caller_not_authorized");
+      const page = await segment(query);
+      if (typeof parent !== "string") parent.recheck();
+      return page;
+    },
+
+    async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
+      const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
+      const { target = context.selection, prompt, refs = [], requestKey, role, title } = input;
+      const failSpawn = (code: OrchestrationFacadeErrorCode, message?: string): OrchestrationFacadeError => {
+        store?.recordRejection(parentThreadId, parentRunId, target, code, message, now());
+        return new OrchestrationFacadeError(code, message);
+      };
+
+      const resolveAdapter = (id: string) =>
+        Effect.runPromise(providers.resolveAdapter(id)).catch(() => { throw failSpawn("driver_not_registered"); });
+      const child = await resolveAdapter(target.instanceId);
+      const parent = await resolveAdapter(instanceId);
+      if (!isMcpReachable(await Effect.runPromise(parent.getCapabilities()).catch(() => { throw failSpawn("mcp_unavailable"); }))) {
+        throw failSpawn("mcp_unavailable");
+      }
+      const capabilities = await Effect.runPromise(child.getCapabilities()).catch(() => { throw failSpawn("scope_not_enforceable"); });
+      const { runtimeMode, interactionMode = context.policy.interactionMode } = input;
+      const { selection } = await providers.resolveModel(target, interactionMode).catch(error => {
+        throw failSpawn(error instanceof RuntimeError && error.code === "Runtime:PolicyNotAllowed"
+          ? "scope_not_enforceable" : "model_unavailable");
+      });
+      if (selection.instanceId !== target.instanceId || selection.model !== target.model ||
+          target.options?.some(({ id, value }) => !selection.options?.some(option => option.id === id && option.value === value))) {
+        throw failSpawn("model_unavailable");
+      }
+      let policy: ReturnType<typeof resolveDelegationPolicy>;
+      try {
+        policy = resolveDelegationPolicy({
+          parentRuntimeMode: context.policy.runtimeMode,
+          requestedMode: runtimeMode, requestedInteraction: interactionMode,
+          cwd: context.policy.cwd,
+          capabilities,
+          selectedOptions: [...(target.options ?? []), ...(selection.options ?? [])],
+        });
+      } catch (error) {
+        throw failSpawn("scope_not_enforceable", error instanceof Error ? error.message : String(error));
+      }
+      const isolated = input.isolation === "worktree";
+      const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs, role, title,
+        runtimeMode, interactionMode: input.interactionMode,
+        ...(isolated && { isolation: input.isolation }),
+      })).digest("hex");
+      recheck?.();
+      const describe = (row: DelegationRecord) => ({
+        checkout: checkout(row.childThreadId, row.boundRunId),
+        childThreadId: row.childThreadId, delegationId: row.id, handle: row.shortHandle,
+        status: row.status, requestedTarget: row.requestedTarget, actualTarget: row.actualTarget,
+      });
+      const key = requestKey && JSON.stringify([parentThreadId, requestKey]);
+      const previous = key && admissions.get(key);
+      let release!: () => void;
+      const turn = new Promise<void>(resolve => { release = resolve; });
+      if (key) admissions.set(key, turn);
+      try {
+        if (previous) await previous;
+        recheck?.();
+        const prior = requestKey && kernel.listByParent(parentThreadId).find(row => row.requestKey === requestKey);
+        if (prior) {
+          if (prior.payloadHash !== payloadHash) throw failSpawn("request_key_conflict");
+          return describe(prior);
+        }
+        const prepare = async () => {
+          if (!isolated) return;
+          if (!isolate || !context.projectId) throw failSpawn("scope_not_enforceable");
+          return isolate(context.projectId, policy.cwd).catch(() => { throw failSpawn("scope_not_enforceable"); });
+        };
+        const created = await prepare();
+        let pendingCleanup = created;
+        try {
+          const firstContext: FirstExecutionContext = created ? {
+            projectId: created.projectId, worktreeId: created.worktreeId,
+            checkout: { root: created.path, branch: created.branch, head: created.head },
+            selection, policy: { ...policy, cwd: created.path },
+          } : { ...context, selection, policy };
+          await validateRefs(firstContext.policy.cwd, refs);
+          recheck?.();
+          const { kind, delegation } = kernel.admit({
+            isolated, firstContext,
+            parentThreadId,
+            parentRunId,
+            requestKey: requestKey ?? randomUUID(),
+            payloadHash,
+            requestedTarget: target,
+            ...(role && { role }), ...(title && { title }),
+            prompt: refs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(refs) : prompt,
+            at: now(),
+          });
+          pendingCleanup = undefined;
+          if (created) {
+            if (kind === "admitted") await created.unlock().catch(error => console.warn("Delegation unlock", created.path, error));
+            else await created.rollback();
+          }
+          return describe(delegation);
+        } catch (error) {
+          await pendingCleanup?.rollback();
+          if (error instanceof OrchestrationFacadeError) throw failSpawn(error.code, error.message);
+          if (error instanceof Error && "code" in error && (error.code === "scope_not_enforceable" || error.code === "slot_or_depth_limit" || error.code === "request_key_conflict")) {
+            throw failSpawn(error.code, error.message);
+          }
+          throw error;
+        }
+      } finally {
+        release();
+        if (key && admissions.get(key) === turn) admissions.delete(key);
+      }
+    },
+
+    list(parentThreadId: string, options?: { includeTerminal?: boolean; handle?: string; delegationId?: string; boundRunId?: string }): DelegationListResponse {
+      const snapshot = readStore ? readStore.snapshot(parentThreadId) : null;
+      if (readStore && !snapshot) throw new RuntimeError("Thread:NotFound");
+      const list = snapshot?.delegations ?? projectDelegations(kernel.listByParent(parentThreadId), snapshot, now());
+      const items = list.items.filter(row =>
+        (options?.includeTerminal !== false || !row.settledAt) &&
+        (options?.handle === undefined || row.handle === options.handle) &&
+        (options?.delegationId === undefined || row.id === options.delegationId) &&
+        (options?.boundRunId === undefined || row.boundRunId === options.boundRunId));
+      return decisions ? withChildRequests({ ...list, items }, decisions.listPendingRequests) : { ...list, items };
+    },
+
+    async readResult(
+      parentThreadId: string,
+      key: ReadDelegationKey,
+      mode: "readonly_view" | { parentRunId: string; recheck: () => void },
+    ): Promise<DelegationResultView> {
+      const row = resolveOwned(parentThreadId, key);
+      if (!row) reject("not_found");
+      if (key.boundRunId !== undefined && key.boundRunId !== row.boundRunId) reject("not_found");
+      if (!row.settledAt || !row.boundRunId) {
+        return {
+          delegationId: row.id,
+          handle: row.shortHandle,
+          readOnly: row.runtimeMode === "read-only", runtimeMode: row.runtimeMode, canFollowUp: true,
+          status: row.status,
+          resultReady: false,
+          refs: [],
+        };
+      }
+      const body = row.resultBody ?? (row.resultRefJson ? await readBody(row) : undefined);
+      if (mode !== "readonly_view") mode.recheck();
+      const effective = mode !== "readonly_view"
+        ? kernel.readDelegationResult({
+          delegationId: row.id,
+          boundRunId: row.boundRunId,
+          boundAttemptId: row.boundAttemptId,
+        }, now(), mode.parentRunId) ?? reject("not_found")
+        : row;
+      const error = effective.errorCode ?? effective.errorMessage ?? (effective.status === "completed" && !body ? "artifact_unreadable" : undefined);
+      return {
+        delegationId: effective.id,
+        handle: effective.shortHandle,
+        readOnly: effective.runtimeMode === "read-only", runtimeMode: effective.runtimeMode, canFollowUp: true,
+        status: effective.status,
+        resultReady: true,
+        ...(body !== undefined && { body }),
+        refs: effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : [],
+        ...(error !== undefined && { error }),
+      };
+    },
+
+    async cancel(parentThreadId: string, key: CancelDelegationKey): Promise<CancelDelegationResult> {
+      const row = resolveOwned(parentThreadId, key);
+      if (!row) reject("not_found");
+      const alreadyTerminal = row.settledAt !== null;
+      const updated = await kernel.cancel(row.id) ?? reject("not_found");
+      return {
+        delegationId: updated.id,
+        handle: updated.shortHandle,
+        status: updated.status,
+        alreadyTerminal: alreadyTerminal || updated.status !== "cancelled",
+        requestedTarget: updated.requestedTarget,
+        actualTarget: updated.actualTarget,
+      };
+    },
+  };
+}
+
+export type OrchestrationFacade = ReturnType<typeof createOrchestrationFacade>;

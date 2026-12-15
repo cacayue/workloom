@@ -22,6 +22,7 @@ const statuses = {
   [RUNTIME_ERROR_CODES.WorkspaceBusy]: 409,
   [RUNTIME_ERROR_CODES.ThreadBusyCannotArchive]: 409,
   [RUNTIME_ERROR_CODES.ThreadArchived]: 409,
+  [RUNTIME_ERROR_CODES.ThreadReadOnly]: 409,
   [RUNTIME_ERROR_CODES.ProjectNotFound]: 404,
   [RUNTIME_ERROR_CODES.ThreadAlreadyExists]: 409,
   [RUNTIME_ERROR_CODES.ThreadNotFound]: 404,

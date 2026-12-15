@@ -1,0 +1,89 @@
+import {
+  DELEGATION_ACTIVE_STATUSES,
+  DELEGATION_STATUSES,
+  type DelegationResultMeta,
+  type DelegationStatus,
+  type DelegationTarget,
+  type FirstExecutionContext,
+} from "@workloom/contracts";
+
+export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES };
+export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
+type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
+
+export interface DelegationRecord {
+  readonly role?: string;
+  readonly title?: string;
+  readonly runtimeMode: FirstExecutionContext["policy"]["runtimeMode"];
+  readonly id: string;
+  readonly parentThreadId: string;
+  readonly parentRunId: string;
+  readonly shortHandle: string;
+  readonly requestKey: string;
+  readonly payloadHash: string;
+  readonly depth: number;
+  readonly requestedTarget: DelegationTarget;
+  readonly actualTarget: DelegationTarget | null;
+  readonly childThreadId: string;
+  readonly followUpInputId: string | null;
+  readonly boundRunId: string | null;
+  readonly boundAttemptId: string | null;
+  readonly status: DelegationStatus;
+  readonly resultBody: string | null;
+  readonly readByRunId: string | null;
+  readonly resultRefJson: string | null;
+  readonly errorCode: string | null;
+  readonly errorMessage: string | null;
+  readonly cancelRequestedAt: string | null;
+  readonly cleanupState: DelegationCleanupState;
+  readonly notifiedInputId: string | null;
+  readonly readAt: string | null;
+  readonly consumedByRunId: string | null;
+  readonly consumedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly settledAt: string | null;
+}
+
+export interface AdmitDelegationInput {
+  readonly isolated?: boolean;
+  readonly parentThreadId: string;
+  readonly parentRunId: string;
+  readonly requestKey: string;
+  readonly payloadHash: string;
+  readonly prompt: string;
+  readonly role?: string;
+  readonly title?: string;
+  readonly requestedTarget: DelegationTarget;
+  readonly firstContext: FirstExecutionContext;
+  readonly maxActiveSlots?: number;
+  readonly at: string;
+}
+
+export interface AdmitDelegationResult {
+  readonly kind: "admitted" | "replayed";
+  readonly delegation: DelegationRecord;
+}
+
+export interface DelegationStore {
+  managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
+  rootCollaborationEnabled(threadId: string): boolean | undefined;
+  activeCaller(threadId: string, sessionId: string, instanceId: string): {
+    runId: string; context: FirstExecutionContext;
+  } | undefined;
+  admit(input: AdmitDelegationInput): AdmitDelegationResult;
+  getById(id: string): DelegationRecord | null;
+  getByHandle(parent: string, handle: string): DelegationRecord | null;
+  listByParent(parent: string): DelegationRecord[];
+  hasPendingWork(threadId: string): boolean;
+  hasActiveDelegations(parent: string): boolean;
+  cancelForThread(threadId: string, at: string, deleting: boolean): DelegationRecord[];
+  cancelDelegationCas(id: string, at: string): DelegationRecord | null;
+  finishCleanup(id: string, at: string): void;
+  pendingCleanup(): { delegation: DelegationRecord; cwd: string }[];
+  recoverDelegations(at: string): void;
+  readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
+  markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
+  activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
+  recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string): void;
+}

@@ -62,7 +62,7 @@ function requestInterrupt(state: ExecutorState, store: CancellationStore, active
 export async function cancelRun(state: ExecutorState, store: CancellationStore, threadId: ThreadId, runId: RunId): Promise<CancelRunResult> {
   const observed = store.read(threadId, runId);
   if (observed.status === "queued" && !observed.attemptId && store.cancelQueued(threadId, runId, state.now())) {
-    state.options.onSettled?.();
+    state.options.onSettled?.(threadId);
     return { runId, status: "cancelled" };
   }
   const previous = cancelResult(runId, observed);
@@ -134,7 +134,7 @@ function validResponse(request: PendingRequest, body: RuntimeRequestAnswer) {
       });
 }
 
-export async function respondToPendingRequest(state: ExecutorState, threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal) {
+export async function respondToPendingRequest(state: ExecutorState, threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) {
   const { attemptId, ...answer } = body;
   const active = attemptId === undefined
     ? [...state.activeAttempts.values()].find(a => a.threadId === threadId && a.requests.has(requestId))
@@ -145,10 +145,13 @@ export async function respondToPendingRequest(state: ExecutorState, threadId: Th
   if (!active) throw new RuntimeError("Runtime:RequestNotFound");
   const response = Semaphore.withPermit(active.lock, Effect.gen(function* () {
     const request = active.requests.get(requestId);
-    if (active.status === "terminal" || !request) return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));
+    if (active.status === "terminal" || active.cancelRequested || !request) return yield* Effect.fail(new RuntimeError("Runtime:RequestNotFound"));
     if (request.attemptId !== active.attemptId || request.providerSessionId !== active.providerSessionId) {
       return yield* Effect.fail(new RuntimeError("Runtime:RequestExpired"));
     }
+    if (body.kind === "user_input" && request.kind === "user_input" && request.questions.some(q => q.isSecret) && validateAgent)
+      return yield* Effect.fail(new RuntimeError("Runtime:InvalidResponse"));
+    validateAgent?.();
     if (!validResponse(request, body)) return yield* Effect.fail(new RuntimeError("Runtime:InvalidResponse"));
     const result = yield* Effect.result(respondToRuntimeRequest(state, {
       threadId, attemptId: active.attemptId, response: { requestId, ...answer },
@@ -157,8 +160,8 @@ export async function respondToPendingRequest(state: ExecutorState, threadId: Th
       if (active.requests.get(requestId) !== request) return;
       projectItem(state, active, "request", requestId, state.now(), true);
       active.requests.delete(requestId);
-      state.options.onPendingRequestsChanged?.(active.threadId);
       syncAwaitingRequest(state, active);
+      state.options.onPendingRequestsChanged?.(active.threadId);
       state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
     };
     if (result._tag === "Failure") {

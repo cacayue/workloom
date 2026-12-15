@@ -65,6 +65,9 @@ export interface CreateCodexAdapterOptions {
 }
 
 export const CODEX_CAPABILITIES: ProviderCapabilities = {
+  supportsMcpConfig: true,
+  mcpToolsReachable: true,
+  canEnforceReadOnly: true,
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: true,
@@ -73,10 +76,11 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsModelSelection: true,
   supportsUnload: false,
   supportsEventSubscription: true,
-  supportedInteractionModes: ["default"],
+  supportedInteractionModes: ["default", "plan"],
   supportedRuntimeModes: [
     "read-only",
     "approval-required",
+    "auto-accept-edits",
     "auto",
     "full-access",
   ],
@@ -130,7 +134,9 @@ const makeSessionRuntime = (options: {
       Effect.forkScoped,
     );
 
-    const developerInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
+    const baseInstructions = "Reference source files using paths relative to the current workspace or absolute paths inside it. Write previewable HTML and other artifacts inside that workspace. Do not use sandbox:/mnt/data/ links.";
+    const instructions = options.openInput.orchestrationMcp?.staticInstructions;
+    const developerInstructions = instructions ? baseInstructions + "\n\n" + instructions : baseInstructions;
     let activeSelection = options.openInput.selection;
     const ensureThread: ProviderSessionRuntime["ensureThread"] = (
       _input: ProviderEnsureThreadInput,
@@ -140,6 +146,7 @@ const makeSessionRuntime = (options: {
           developerInstructions,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
+          approvalsReviewer: options.policy.approvalsReviewer,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -157,6 +164,7 @@ const makeSessionRuntime = (options: {
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
+          approvalsReviewer: options.policy.approvalsReviewer,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -175,7 +183,13 @@ const makeSessionRuntime = (options: {
         runId: input.runId,
         attemptId: input.attemptId,
       };
-      const additionalContext = buildAdditionalContext(input.hostInstructions ?? []);
+      const planning = options.openInput.policy.interactionMode === "plan";
+      const blocks = input.hostInstructions ?? [];
+      const additionalContext = buildAdditionalContext(planning ? [...blocks, {
+        kind: "runtime_info",
+        key: "workloom_plan_questions",
+        text: "Workloom can answer blocking request_user_input calls only. For questions use request_user_input, never request_user_input_async. Do not wait for an asynchronous reply.",
+      }] : blocks);
 
       return Effect.acquireUseRelease(
         turnRegistry.beginStart(pendingTurnContext),
@@ -186,8 +200,14 @@ const makeSessionRuntime = (options: {
               input: items,
               model: activeSelection.model,
               cwd: options.openInput.policy.cwd,
+              approvalsReviewer: options.policy.approvalsReviewer,
               approvalPolicy: options.policy.approvalPolicy,
               sandboxPolicy: options.policy.sandboxPolicy,
+              ...(planning && {
+                collaborationMode: { mode: "plan" as const, settings: {
+                  model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null,
+                } },
+              }),
               ...(typeof tier === "string"
                 ? { serviceTier: tier === "default" ? null : tier }
                 : typeof fast === "boolean"
@@ -242,6 +262,7 @@ const makeSessionRuntime = (options: {
       resumeThread,
       forkThread: ({ providerThreadId, keepThroughTurnId }) => options.client.request("thread/fork", {
         threadId: providerThreadId, ...(keepThroughTurnId !== undefined && { lastTurnId: keepThroughTurnId }), cwd: options.openInput.policy.cwd,
+        approvalsReviewer: options.policy.approvalsReviewer,
         approvalPolicy: options.policy.approvalPolicy, sandbox: options.policy.sandbox, model: activeSelection.model,
       }).pipe(Effect.mapError(toProviderSessionError), Effect.flatMap(({ thread }) =>
         thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)
@@ -286,8 +307,11 @@ export function createCodexAdapter(options: CreateCodexAdapterOptions): Provider
     Effect.gen(function* () {
       const providerSessionId: ProviderSessionId = `codex:${randomUUID()}`;
       const policy = mapRuntimeModeToCodexPolicy(openInput.policy.runtimeMode);
-      const { client } = yield* (options.acquireClient?.(openInput.policy.cwd)
-        ?? openClient(options.settings, options.env, openInput.policy.cwd, options)).pipe(
+      const mount = openInput.orchestrationMcp;
+      const connection = !mount && options.acquireClient
+        ? options.acquireClient(openInput.policy.cwd)
+        : openClient(options.settings, options.env, openInput.policy.cwd, options, mount);
+      const { client } = yield* connection.pipe(
           Effect.mapError(error => isCodexAppServerError(error.cause) ? toProviderSessionError(error.cause) : codexSessionError("codex.session_error", { message: error.message, cause: error })));
       return yield* makeSessionRuntime({
         applyUsageLimits: options.applyUsageLimits,

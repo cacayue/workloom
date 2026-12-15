@@ -1,3 +1,4 @@
+import type { DelegationStore } from "./delegations.ts";
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
@@ -62,6 +63,7 @@ export interface SendCommandStore {
   /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly steerRunId?: string;
+    readonly followUp?: { parentThreadId: string; parentRunId: string };
     readonly command: SendCommandInput;
     /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
     readonly payloadFingerprint: string;
@@ -117,8 +119,8 @@ import type { RunTimelineEntry } from "@workloom/contracts";
 export interface RuntimeExecutionStore {
   recordTimelineItem?: (runId: string, entry: RunTimelineEntry) => RunTimelineEntry;
   recordAttemptUsage?: (input: { readonly runId: RunId; readonly attemptId: AttemptId; readonly usage: AttemptUsage }) => void;
-  /** Persist whether an active Run is currently awaiting a live runtime request (used only for restart recovery). */
-  setAwaitingRequest?: (input: { readonly runId: RunId; readonly awaiting: boolean }) => void;
+  /** Persist whether an active Run is currently awaiting a live runtime request. */
+  setAwaitingRequest?: (input: { readonly runId: RunId; readonly at?: string; readonly awaiting: boolean; readonly answerable?: boolean }) => void;
   /** Claim the next pre-prepared queued Run whose thread queue is `active`. */
   readonly claimNext: (at: IsoDateTime) => {
     readonly runId: RunId;
@@ -146,6 +148,7 @@ export interface RuntimeExecutionStore {
     readonly attemptId: AttemptId;
     readonly at: IsoDateTime;
     readonly fact: ExecutionFact;
+    readonly resultBody?: string;
   }) => void;
   /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
   readonly shutdownActiveRuns: (at: IsoDateTime) => void;
@@ -187,6 +190,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  delegations: DelegationStore;
   commands: SendCommandStore;
   execution: HostExecutionStore;
   threads: ThreadReadStore;
@@ -218,6 +222,8 @@ export interface WorkspaceStore {
   readonly setBinding: (threadId: ThreadId, binding: ThreadBinding, at: IsoDateTime) => ThreadSummary;
   readonly rename: (threadId: ThreadId, title: string, at: IsoDateTime) => ThreadSummary;
   readonly settle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
+  readonly prepareDelete: (threadId: ThreadId, at: IsoDateTime) => string[];
+  readonly deleteThread: (threadId: ThreadId) => void;
   readonly archive: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
   readonly restore: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;
   readonly unsettle: (threadId: ThreadId, at: IsoDateTime) => ThreadSummary;

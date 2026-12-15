@@ -18,7 +18,7 @@ export class ThreadEventBus {
           list.push({ threadId: row.threadId, seq: row.seq, at: row.at, change });
           byThread.set(row.threadId, list);
         }
-        if (change.kind === "threadUpdated" || change.kind === "runUpdated") changed.add(row.threadId);
+        if (change.kind === "threadUpdated" || change.kind === "runUpdated" || change.kind === "delegationUpdated") changed.add(row.threadId);
       }
       for (const [threadId, entries] of byThread) {
         const sinks = this.listeners.get(threadId);
@@ -34,7 +34,8 @@ export class ThreadEventBus {
   publishSummary(id: string) {
     if (!this.index.size) return;
     const summary = this.source.summary(id);
-    if (summary) for (const send of this.index) send(summary);
+    if (!summary || summary.readOnly || summary.parentThreadId) return;
+    for (const send of this.index) send(summary);
   }
 
   frames(entries: readonly ThreadChangeEntry[]): ThreadStreamEvent[] {

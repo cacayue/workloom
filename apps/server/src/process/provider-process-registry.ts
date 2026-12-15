@@ -114,7 +114,7 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
     } catch (error) { blockedWorkspaces.add(undefined); console.warn(file, error); }
   }
   const spawner = Spawner.make(command => Effect.gen(function* () {
-    const wrapped = scope.wrap(command);
+    const { command: wrapped, stopUnit } = scope.wrap(command);
     const gate = process.platform !== "win32" && wrapped._tag === "StandardCommand"
       ? join(realpathSync(dir), randomUUID() + ".ready") : null;
     // On POSIX the launcher keeps its PID across exec and cannot run the CLI before registration.
@@ -123,6 +123,7 @@ export async function prepareProviderSpawner(stateDir: string, base: Spawner.Chi
       "workloom-provider", gate, String(process.pid), wrapped.command, ...wrapped.args,
     ], wrapped.options) : wrapped;
     let afterProcessRelease = Effect.void;
+    if (stopUnit) yield* Effect.addFinalizer(() => Effect.sync(stopUnit));
     // Registered before spawn so the spawner releases the child first (LIFO).
     yield* Effect.addFinalizer(() => afterProcessRelease.pipe(Effect.ensuring(Effect.sync(() => { if (gate) rmSync(gate, { force: true }); }))));
     const handle = yield* base.spawn(launch);

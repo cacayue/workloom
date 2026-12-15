@@ -1,6 +1,7 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { check as checkIndex } from '../../Reference/check-index.mts';
+import { writeFileAtomic } from '../lib/inputs.mts';
 import { normalizeGitHubRepo } from './git.mts';
 import { encodeMarkdownPath, getCatalogFolder, getProjectRelativePath } from './paths.mts';
 import type { ReferenceManifest } from './types.mts';
@@ -158,7 +159,7 @@ export function saveManifestAndReadme(
     : null;
   const manifestChanged = prevManifestText !== nextManifestText;
   if (manifestChanged) {
-    writeFileSync(manifestPath, nextManifestText, 'utf8');
+    writeFileAtomic(manifestPath, nextManifestText);
   }
 
   const prevReadmeText = statSync(readmePath, { throwIfNoEntry: false })?.isFile()
@@ -167,7 +168,7 @@ export function saveManifestAndReadme(
   const nextReadmeText = renderReadme(manifest, prevReadmeText);
   const readmeChanged = prevReadmeText !== nextReadmeText;
   if (readmeChanged) {
-    writeFileSync(readmePath, nextReadmeText, 'utf8');
+    writeFileAtomic(readmePath, nextReadmeText);
   }
 
   return { manifestChanged, readmeChanged };

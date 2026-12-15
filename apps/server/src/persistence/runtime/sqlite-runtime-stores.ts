@@ -1,3 +1,4 @@
+import { createDelegationStore } from "./delegation-store.ts";
 import { createRuntimeExecutionStore } from "./execution-store.ts";
 import { createWorkspaceStore } from "./workspace-store.ts";
 import { createCancellationStore } from "./cancellation-store.ts";
@@ -9,7 +10,7 @@ import { RuntimeStores } from "../../shared/ports/runtime-stores.ts";
 
 export const sqliteRuntimeStoresLayer = Layer.effect(RuntimeStores, Effect.gen(function* () {
   const db = yield* HostStateDb;
-  return { commands: createSendCommandStore(db), execution: createRuntimeExecutionStore(db),
+  return { delegations: createDelegationStore(db), commands: createSendCommandStore(db), execution: createRuntimeExecutionStore(db),
     threads: createThreadReadStore(db),
     workspace: createWorkspaceStore(db), cancellation: createCancellationStore(db) };
 }));

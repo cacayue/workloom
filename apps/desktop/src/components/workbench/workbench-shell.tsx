@@ -15,7 +15,7 @@ import type { ThreadBinding, ThreadSummary } from "@workloom/contracts";
 import { UsageDialog } from "@/features/usage/usage-dialog";
 import { ChartColumn, Activity, MessageSquare, Moon, Settings, Sun } from "lucide-react";
 import { useUiStore } from "@/stores/ui-store";
-import { Conversation } from "@/features/thread/Threads";
+import { ManagedConversation as Conversation } from "./managed-conversation";
 import { discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadIndex } from "@/features/thread/thread-index";
 import { healthQueryOptions } from "@/features/host/api";

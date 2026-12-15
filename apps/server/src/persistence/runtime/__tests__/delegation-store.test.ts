@@ -1,0 +1,434 @@
+import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { FirstExecutionContext } from "@workloom/contracts";
+import * as Effect from "effect/Effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HOST_STATE_BASELINE_USER_VERSION } from "../../host-state-db.ts";
+import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
+import { createDelegationStore, DelegationAdmissionError } from "../delegation-store.ts";
+import { createRuntimeExecutionStore } from "../execution-store.ts";
+import { createSendCommandStore } from "../runtime-store.ts";
+import { eq } from "drizzle-orm";
+import { delegations, runs, threadInputs, threads } from "../schema.ts";
+import { createWorkspaceStore } from "../workspace-store.ts";
+
+const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
+const tempDirs: string[] = [];
+
+function createTempDir(prefix: string) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function makeFirstContext(runtimeMode: FirstExecutionContext["policy"]["runtimeMode"] = "read-only"): FirstExecutionContext {
+  return {
+    projectId: null,
+    worktreeId: null,
+    checkout: null,
+    selection: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+    policy: { cwd: "/tmp/workloom-test", runtimeMode, interactionMode: "default", maxRuntimeMode: runtimeMode },
+  };
+}
+
+function seedParentThreadAndRun(db: SqliteDb, at: string) {
+  const commands = createSendCommandStore(db);
+  const launched = commands.acceptLaunch({
+    command: {
+      scope: "local",
+      commandId: "cmd-parent-launch",
+      threadId: "thread-parent",
+      binding: { projectId: null, worktreeId: null },
+      prompt: "主线程任务",
+    },
+    payloadFingerprint: "fp-parent",
+    firstContext: makeFirstContext("full-access"),
+    checkedBinding: { binding: { projectId: null, worktreeId: null }, project: null, slot: null },
+    at,
+  });
+  if (launched.kind !== "accepted" || !launched.receipt.runId) throw new Error("Failed to seed parent thread");
+  return { parentThreadId: "thread-parent", parentRunId: launched.receipt.runId };
+}
+
+describe("delegation-store and result notification schema", () => {
+  it("upgrades a queued v9 pointer to a single-member batch without changing its identity", async () => {
+    const root = createTempDir("delegation-v9-");
+    const dbPath = join(root, "host.sqlite");
+    const old = join(root, "old");
+    for (const dir of readdirSync(migrationsFolder).filter(name => name <= "20261214081206_collaboration_targets"))
+      cpSync(join(migrationsFolder, dir), join(old, dir), { recursive: true });
+    const at = "2026-12-14T01:00:00.000Z";
+    const key = { delegationId: "d1", boundRunId: "child-run", boundAttemptId: "attempt" };
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: old });
+      const { parentThreadId } = seedParentThreadAndRun(db, at);
+      db.$client.prepare(`INSERT INTO thread_inputs(id,thread_id,source_kind,delivery_mode,status,created_at,updated_at,
+        position,prompt,attachments_json,delegation_id,delegation_meta_json)
+        VALUES ('notice',?,'delegation_result','queue','queued',?,?,1,'result','[]','d1',?)`)
+        .run(parentThreadId, at, at, JSON.stringify(key));
+    })));
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+      const input = db.select().from(threadInputs).where(eq(threadInputs.id, "notice")).get();
+      expect(input).toMatchObject({ status: "queued", delegationMetaJson: [key] });
+      expect(db.$client.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    })));
+  });
+
+  it("applies v11 migration cleanly with triggers and delegation_result constraints", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+          const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
+          expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
+          expect(version).toBe(11);
+
+          const triggers = db.$client
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+            .all()
+            .map(r => String(r.name));
+          expect(triggers).toContain("ledger_input_insert");
+          expect(triggers).toContain("ledger_input_update");
+
+          const at = "2026-12-13T08:00:00.000Z";
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+
+          expect(createDelegationStore(db).rootCollaborationEnabled(parentThreadId)).toBe(false);
+
+          // delegation_result must use delivery_mode = 'queue' (steer is forbidden by CHECK constraint).
+          expect(() =>
+            db.insert(threadInputs).values({
+              id: "input-bad-steer",
+              threadId: parentThreadId,
+              sourceKind: "delegation_result",
+              continuationJson: null,
+              delegationId: "del-1",
+              delegationMetaJson: [{ delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null }],
+              deliveryMode: "steer",
+              status: "queued",
+              position: 1,
+              prompt: "result pointer",
+              attachmentsJson: [],
+              createdAt: at,
+              updatedAt: at,
+            }).run(),
+          ).toThrow(/Failed query: insert into "thread_inputs"/);
+
+          // Batches retain the first identity and no longer rely on a unique input per delegation.
+          db.insert(threadInputs).values({
+            id: "input-ok-1",
+            threadId: parentThreadId,
+            sourceKind: "delegation_result",
+            continuationJson: null,
+            delegationId: "del-1",
+            delegationMetaJson: [{ delegationId: "del-1", boundRunId: parentRunId, boundAttemptId: null }],
+            deliveryMode: "queue",
+            status: "queued",
+            position: 1,
+            prompt: "result pointer",
+            attachmentsJson: [],
+            createdAt: at,
+            updatedAt: at,
+          }).run();
+
+          expect(db.$client.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='thread_inputs'").all()
+            .map(index => index.name)).toContain("queued_delegation_results");
+        }),
+      ),
+    );
+  });
+
+  it("enforces idempotent replay, request_key conflict, max_depth = 1, and readOnly send blocking", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
+          const at = "2026-12-13T08:01:00.000Z";
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+          const store = createDelegationStore(db);
+
+          const baseInput = {
+            parentThreadId,
+            parentRunId,
+            requestKey: "req-1",
+            payloadHash: "hash-a",
+            prompt: "只读复核当前 diff",
+            requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+            firstContext: makeFirstContext("read-only"),
+            at,
+          };
+
+          const first = store.admit(baseInput);
+          expect(first.kind).toBe("admitted");
+          expect(first.delegation.shortHandle).toBe("d1");
+          expect(first.delegation.depth).toBe(1);
+          expect(first.delegation.status).toBe("queued");
+
+          // Same requestKey + same payloadHash returns the exact same short handle.
+          const replayed = store.admit(baseInput);
+          expect(replayed.kind).toBe("replayed");
+          expect(replayed.delegation.id).toBe(first.delegation.id);
+          expect(replayed.delegation.shortHandle).toBe("d1");
+
+          // Same requestKey + different payloadHash is rejected.
+          expect(() => store.admit({ ...baseInput, payloadHash: "hash-b" })).toThrowError(DelegationAdmissionError);
+          try {
+            store.admit({ ...baseInput, payloadHash: "hash-b" });
+          } catch (error) {
+            expect((error as DelegationAdmissionError).code).toBe("request_key_conflict");
+          }
+
+          // max_depth = 1: child thread cannot spawn another delegation.
+          try {
+            store.admit({
+              ...baseInput,
+              parentThreadId: first.delegation.childThreadId,
+              parentRunId: first.delegation.boundRunId!,
+              requestKey: "req-grandchild",
+            });
+            expect.fail("expected slot_or_depth_limit");
+          } catch (error) {
+            expect(error).toBeInstanceOf(DelegationAdmissionError);
+            expect((error as DelegationAdmissionError).code).toBe("slot_or_depth_limit");
+          }
+
+          // Only an admitted managed child can pass the send gateway; raw sends cannot bypass the ledger.
+          const workspaceStore = createWorkspaceStore(db);
+          expect(workspaceStore.readBinding(first.delegation.childThreadId, "send").binding.projectId).toBeNull();
+          db.insert(threads).values({ id: "observer", parentThreadId, readOnly: true,
+            title: "Native observation", createdAt: at, updatedAt: at }).run();
+          expect(() => workspaceStore.readBinding("observer", "send")).toThrow("Thread:ReadOnly");
+          expect(first.delegation.runtimeMode).toBe("read-only");
+
+          const sendStore = createSendCommandStore(db);
+          expect(() =>
+            sendStore.accept({
+              command: {
+                scope: "local",
+                commandId: "cmd-direct-child-send",
+                threadId: first.delegation.childThreadId,
+                prompt: "偷偷续写",
+                deliveryMode: "queue",
+              },
+              payloadFingerprint: "fp-child-send",
+              firstContext: makeFirstContext("read-only"),
+              at,
+            }),
+          ).toThrow("Thread:ReadOnly");
+
+          const execStore = createRuntimeExecutionStore(db);
+          expect(() => execStore.resumeThread(first.delegation.childThreadId, "cmd-resume-child", "continue", at, false)).toThrow("Thread:ReadOnly");
+
+          const childRow = db.select().from(threads).where(() => undefined).all().find(t => t.id === first.delegation.childThreadId);
+          expect(childRow?.readOnly).toBe(true);
+          expect(childRow?.parentThreadId).toBe(parentThreadId);
+        }),
+      ),
+    );
+  });
+
+  it("prevents concurrent slot oversubscription across two SQLite connections racing BEGIN IMMEDIATE", async () => {
+    const dir = createTempDir("workloom-delegation-race-");
+    const dbPath = join(dir, "host-state.db");
+    const at = "2026-12-13T08:02:00.000Z";
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const firstDb = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const secondDb = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder, busyTimeoutMs: 0 });
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(firstDb, at);
+
+          const firstStore = createDelegationStore(firstDb);
+          const secondStore = createDelegationStore(secondDb);
+
+          // Inject second connection winning the slot right before first connection enters BEGIN IMMEDIATE.
+          const origExec = firstDb.$client.exec.bind(firstDb.$client);
+          let secondAdmitted = false;
+          vi.spyOn(firstDb.$client, "exec").mockImplementation((sql: string) => {
+            if (!secondAdmitted && sql === "BEGIN IMMEDIATE") {
+              secondAdmitted = true;
+              const win = secondStore.admit({
+                parentThreadId,
+                parentRunId,
+                requestKey: "race-req-2",
+                payloadHash: "hash-2",
+                prompt: "竞争者 2",
+                requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+                firstContext: makeFirstContext("read-only"),
+                maxActiveSlots: 1,
+                at,
+              });
+              expect(win.kind).toBe("admitted");
+            }
+            return origExec(sql);
+          });
+
+          try {
+            firstStore.admit({
+              parentThreadId,
+              parentRunId,
+              requestKey: "race-req-1",
+              payloadHash: "hash-1",
+              prompt: "竞争者 1",
+              requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+              firstContext: makeFirstContext("read-only"),
+              maxActiveSlots: 1,
+              at,
+            });
+            expect.fail("expected slot_or_depth_limit");
+          } catch (error) {
+            expect(error).toBeInstanceOf(DelegationAdmissionError);
+            expect((error as DelegationAdmissionError).code).toBe("slot_or_depth_limit");
+          }
+
+          expect(secondAdmitted).toBe(true);
+          expect(firstStore.countActiveByParent(parentThreadId)).toBe(1);
+          expect(firstStore.hasActiveDelegations(parentThreadId)).toBe(true);
+        }),
+      ),
+    );
+  });
+
+  it("settles delivered steer follow-ups on restart when owner enters restart continuation and unpauses empty child queue on cancel", async () => {
+    const dir = createTempDir("workloom-delegation-steer-recover-");
+    const dbPath = join(dir, "host-state.db");
+    const at = "2026-12-14T08:00:00.000Z";
+    const restartAt = "2026-12-14T08:01:00.000Z";
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+          const { parentThreadId, parentRunId } = seedParentThreadAndRun(db, at);
+          const store = createDelegationStore(db);
+
+          const first = store.admit({
+            parentThreadId,
+            parentRunId,
+            requestKey: "steer-owner",
+            payloadHash: "hash-owner",
+            prompt: "初轮审查",
+            requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
+            firstContext: makeFirstContext("read-only"),
+            at,
+          });
+          const ownerRunId = first.delegation.boundRunId!;
+          const childThreadId = first.delegation.childThreadId;
+          db.update(threadInputs).set({ status: "dispatched", updatedAt: at })
+            .where(eq(threadInputs.threadId, childThreadId)).run();
+
+          // Simulate a delivered steer follow-up whose original target Run is cancelled on host restart
+          // while the owner delegation enters awaiting_restart_continuation with a queued restart_auto input.
+          db.insert(threadInputs).values({
+            id: "inp-steer-1",
+            threadId: childThreadId,
+            sourceKind: "user",
+            continuationJson: null,
+            prompt: "插话补充",
+            attachmentsJson: [],
+            deliveryMode: "steer",
+            targetRunId: ownerRunId,
+            status: "dispatched",
+            position: 2,
+            createdAt: at,
+            updatedAt: at,
+          }).run();
+          db.insert(delegations).values({
+            id: "del-steer-1",
+            parentThreadId,
+            parentRunId,
+            childThreadId,
+            depth: 1,
+            requestKey: "follow-up:inp-steer-1",
+            payloadHash: "hash-steer",
+            followUpInputId: "inp-steer-1",
+            boundRunId: null,
+            shortHandle: "d2",
+            status: "running",
+            requestedTargetJson: JSON.stringify({ instanceId: "codex-default", model: "gpt-5.3-codex" }),
+            createdAt: at,
+            updatedAt: at,
+          }).run();
+          db.update(runs).set({ status: "cancelled", finishedAt: restartAt }).where(eq(runs.id, ownerRunId)).run();
+          db.update(delegations).set({ status: "awaiting_restart_continuation", updatedAt: restartAt })
+            .where(eq(delegations.id, first.delegation.id)).run();
+          db.insert(threadInputs).values({
+            id: "inp-restart-auto",
+            threadId: childThreadId,
+            sourceKind: "continuation",
+            continuationJson: { kind: "restart_auto", sourceRunId: ownerRunId },
+            prompt: "restart",
+            attachmentsJson: [],
+            deliveryMode: "queue",
+            status: "queued",
+            position: 3,
+            createdAt: restartAt,
+            updatedAt: restartAt,
+          }).run();
+
+          store.recoverDelegations(restartAt);
+
+          expect(store.getById(first.delegation.id)?.status).toBe("awaiting_restart_continuation");
+          const steer = store.getById("del-steer-1");
+          expect(steer?.status).toBe("interrupted");
+          expect(steer?.errorCode).toBe("hostRestart");
+          expect(steer?.boundRunId).toBeTruthy();
+          expect(steer?.notifiedInputId).toBeTruthy();
+          expect(store.countActiveByParent(parentThreadId)).toBe(1);
+
+          // Cancelling the sole queued follow-up on a paused child thread should unpause the queue.
+          db.update(threadInputs).set({ status: "cancelled", updatedAt: restartAt })
+            .where(eq(threadInputs.id, "inp-restart-auto")).run();
+          db.insert(threadInputs).values({
+            id: "inp-paused-followup",
+            threadId: childThreadId,
+            sourceKind: "user",
+            continuationJson: null,
+            prompt: "排队追问",
+            attachmentsJson: [],
+            deliveryMode: "queue",
+            status: "queued",
+            position: 4,
+            createdAt: restartAt,
+            updatedAt: restartAt,
+          }).run();
+          db.insert(delegations).values({
+            id: "del-queued-1",
+            parentThreadId,
+            parentRunId,
+            childThreadId,
+            depth: 1,
+            requestKey: "follow-up:inp-paused-followup",
+            payloadHash: "hash-queued",
+            followUpInputId: "inp-paused-followup",
+            boundRunId: null,
+            shortHandle: "d3",
+            status: "queued",
+            requestedTargetJson: JSON.stringify({ instanceId: "codex-default", model: "gpt-5.3-codex" }),
+            createdAt: restartAt,
+            updatedAt: restartAt,
+          }).run();
+          db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed" })
+            .where(eq(threads.id, childThreadId)).run();
+
+          const cancelled = store.cancelDelegationCas("del-queued-1", restartAt);
+          expect(cancelled?.status).toBe("cancelled");
+          const child = db.select().from(threads).where(eq(threads.id, childThreadId)).get();
+          expect(child?.queueState).toBe("active");
+          expect(child?.queuePauseReason).toBeNull();
+        }),
+      ),
+    );
+  });
+});

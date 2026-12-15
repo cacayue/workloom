@@ -2,18 +2,34 @@
 
 ## Now
 
+### [M1.7 · 完整子代理与多模型协同开发](docs/milestones/M1.7.md)
+
+用户交代一个研发目标，主 Agent 可自行分工，也可按用户指定的实例、模型和档位派发托管子代理。多个成员能在独立工作树并行开发、独立复核、提问和返工；用户在原对话跟进，进入任意子会话查看或直接追问。主 Agent 取回变更与检查结果，负责集成、验证和答复。
+
+范围边界：不把复核设为开发前置，不以角色白名单限制任务，不新建静态工作流引擎。本期聚焦单 Host 单层（`max_depth = 1`）纯异步星型托管委派：延后跨环境远端派发（C13）、多层嵌套收敛（D4/D5）、原生代理分流与工作流停止（A2–A4/B4）、专用私密输入（E4）及网状成员信箱/停滞告警/预算阈值；明确淘汰 45s 同步等待转异步（D3）、外部 CLI 代次写租约、人工手改 gate 409 重签卡与独立聚焦卡/Delivery Hold 状态机。保存预设与按 Plan 派发归 M1.8，主执行者切换与责任移交归 M1.9。审查按项目要求和 Skill 执行，不内置通用巡检流程。派发不自动授予发布、合并或扩大权限的许可。工作项计数仅覆盖当前分支已登记的切片，不能代替 35 项 M1.7 能力验收。
+
+| Feature | 架构 | 已完成工作项 | 状态 |
+| --- | --- | ---: | --- |
+| 单层异步调度、谱系与可靠交付 | [托管任务与原生成员](docs/architecture/09-orchestrator.md#托管任务与原生成员)、[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传) | 4/4 | 工作项已完成 |
+| 自主派发与跨模型目标选择 | [1. 进程与资源原语：去角色白名单、可配深度与诚实错误码](docs/architecture/09-orchestrator.md#1-进程与资源原语去角色白名单可配深度与诚实错误码)、[能力协商](docs/architecture/02-runtime-and-providers.md#能力协商) | 3/3 | 工作项已完成 |
+| 跨端控制面契约、追问与决策复用 | [6. 全工作台接入协议、多模型落地路径与验证对齐](docs/architecture/09-orchestrator.md#6-全工作台接入协议多模型落地路径与验证对齐)、[成员通信与人工决策](docs/architecture/09-orchestrator.md#成员通信与人工决策) | 4/4 | 工作项已完成 |
+| 主对话、成员导航与完整子会话 | [Composer 只编辑对话输入](docs/architecture/03-workbench-and-tools.md#composer-只编辑对话输入)、[三区 UI 职责分工](docs/architecture/09-orchestrator.md#三区-ui-职责分工) | 2/2 | 工作项已完成 |
+| 授权开发与工作树隔离 | [3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离)、[托管任务与原生成员](docs/architecture/09-orchestrator.md#托管任务与原生成员) | 3/3 | 工作项已完成 |
+
 ## Next
 
-### [M1.7 · 最小协作微内核与只读委派](docs/milestones/M1.7.md)
+### [M1.8 · 执行预设与 Plan 派发](docs/milestones/M1.8.md)
 
-在原对话用 `@Agent` 指定一位只读复核者。主 Agent 交代任务和必要材料，Host 在独立上下文中按指定目标派发，用户能在原线程查看实际执行者、进度、结果或失败原因并取消。主 Agent 取回报告、核对候选并答复，无需用户复制结果。
+用户保存常用 Agent 的实例、模型、档位和 Skill 组合。计划确定并获实施授权后，在原线程选一个或多个预设、选用 Crew 的部分成员或交给主 Agent 分工，不必重写交接提示词。某一目标不可用时，只修正受影响的任务。主线程仍负责集成、验证与答复。
+
+本期启动时优先评审《研发 Harness Unix 化与 GPT-6.3 Astra 适配》（`2026-12-14-unix-astra`）。先对照 plan、debug 的 Skill 发现行为，再按证据逐项采用。每项采用后同步更新仓库指引和 Skill 入口，在新会话核实实际加载的版本；旧版仅用于对照或回退。
 
 待当前里程碑验收后头脑风暴校准。
 
 ## Later
 
-- [A2 · 只读委派实机复核验收与 M1.8 决策闸门](docs/milestones/A2.md)：[重议条件](docs/decisions/0023-minimal-readonly-delegation.md#重议条件)、[只读委派与结果回传](docs/architecture/09-orchestrator.md#只读委派与结果回传)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)
-- [Orchestrator · M1.8 及以后 · 持续通信、交接、写协作、运行隔离与交付证据](docs/milestones/Later-Orchestrator.md)：[后续能力按收益选择](docs/architecture/09-orchestrator.md#后续能力按收益选择)、[任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)、[3. 权限两步强制边界与运行隔离](docs/architecture/09-orchestrator.md#3-权限两步强制边界与运行隔离)、[候选、检查与证据契约](docs/architecture/02-runtime-and-providers.md#候选检查与证据契约)
+- [M1.9 · 主执行者切换、任务续接与责任接管](docs/milestones/M1.9.md)：[主执行者切换与任务续接](docs/architecture/09-orchestrator.md#主执行者切换与任务续接)、[任务恢复与上下文选择](docs/architecture/02-runtime-and-providers.md#任务恢复与上下文选择)、[交付责任接管](docs/architecture/09-orchestrator.md#交付责任接管)
+- [A2 · 编排器完成后的真实研发人工终审](docs/milestones/A2.md)：[编排器完成条件](docs/architecture/09-orchestrator.md#编排器完成条件)、[实施验收场景（目标）](docs/architecture/09-orchestrator.md#实施验收场景目标)、[三区 UI 职责分工](docs/architecture/09-orchestrator.md#三区-ui-职责分工)
 - [Knowledge · 领域知识库、在线记忆与代码图谱](docs/milestones/Later-Knowledge.md)：[索引、双链与按需检索](docs/architecture/07-knowledge-memory.md#索引双链与按需检索)、[可控离线整理（Controlled Dream）](docs/architecture/07-knowledge-memory.md#可控离线整理controlled-dream)、[先由 Host 筛选，再交给 Agent](docs/architecture/06-code-intelligence.md#先由-host-筛选再交给-agent)
 - [Workbench · 可选研发工作台、项目管理与插件装配](docs/milestones/Later-Workbench.md)：[目标清单与待我处理](docs/architecture/05-project-management.md#目标清单与待我处理)、[核心始终可用，工作台按需装配](docs/architecture/03-workbench-and-tools.md#核心始终可用工作台按需装配)、[项目分析与一键启动（Bootstrap）](docs/architecture/03-workbench-and-tools.md#项目分析与一键启动bootstrap)、[5.1 项目与待办（Agent-First · 左右 Master-Action 分栏）](ui-design/DESIGN.md#51-项目与待办agent-first--左右-master-action-分栏)、[6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）](ui-design/DESIGN.md#63-阻塞级审批卡决策卡与验收证据卡30-秒拍板协议)
 - [Canvas-Collab · UX/UI 批注画布、测试验收与团队协作审计](docs/milestones/Later-Canvas-Collab.md)：[D1：三段式 Unix 解耦](docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md#d1三段式-unix-解耦)、[三段式管道](docs/architecture/10-ui-design-canvas.md#三段式管道)、[设计编辑器边界](docs/architecture/03-workbench-and-tools.md#设计编辑器边界)、[测试与验收视图](docs/architecture/03-workbench-and-tools.md#测试与验收视图)、[一个 Thread，两种布局](docs/architecture/03-workbench-and-tools.md#一个-thread两种布局)、[验证期间的候选与资源归属](docs/architecture/04-collaboration.md#验证期间的候选与资源归属)、[5.3 统一对话工作台（Unified Thread Workbench）](ui-design/DESIGN.md#53-统一对话工作台unified-thread-workbench)、[两种中立原语](docs/architecture/10-ui-design-canvas.md#两种中立原语)

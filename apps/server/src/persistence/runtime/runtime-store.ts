@@ -1,3 +1,4 @@
+import { recordFollowUp } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
@@ -9,7 +10,7 @@ import type { SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
+import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
 
@@ -57,21 +58,35 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (!isDeepStrictEqual(readWorkspaceBinding(db, binding), checkedBinding)) throw new RuntimeError("Runtime:WorktreeUnavailable");
 
       checkReferences(db, command, binding);
-      const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
+      const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
+        collaborationEnabled: command.collaborationEnabled ?? !!command.delegationTarget, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       const thread = threadSummary(db, row);
       appendThreadEvent(db, threadId, { kind: "threadUpdated", thread }, at);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
+      if (command.delegationTarget) {
+        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
+      }
       return { kind: "accepted", receipt, thread } as const;
     }),
-    accept: ({ steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
+    accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
       const { threadId } = command;
       const stored = lookup(command);
       if (stored) return matchReceipt(stored, threadId, payloadFingerprint);
       const thread = findThread(threadId);
       if (!thread) throw new RuntimeError("Thread:NotFound");
       if (thread.archivedAt !== null) throw new RuntimeError("Thread:Archived");
+      const child = thread.readOnly ? managedChild(db, threadId) : undefined;
+      if (thread.readOnly && (!child || !followUp || child.parentThreadId !== followUp.parentThreadId))
+        throw new RuntimeError("Thread:ReadOnly");
+      if (followUp && (!child || !isDeepStrictEqual(child.context.policy, firstContext.policy) ||
+          !isDeepStrictEqual(child.context.selection, firstContext.selection) || command.delegationTarget))
+        throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const bind = (inputId: string, runId: string | null) => {
+        if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
+          payloadHash: payloadFingerprint, selection: firstContext.selection, at });
+      };
       const activeRun = readActiveRun(db, threadId);
 
       if (checkedBinding && !isDeepStrictEqual(readWorkspaceBinding(db, normalizeThreadBinding(thread)), checkedBinding)) {
@@ -79,6 +94,8 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       }
 
       checkReferences(db, command, normalizeThreadBinding(thread));
+      const collaborationEnabled = command.collaborationEnabled ?? (command.delegationTarget ? true : undefined);
+      const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
       const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
       if (activeRun || tail != null) {
@@ -94,15 +111,23 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           position: target && command.deliveryMode === "steer" ? 0 : (tail ?? -1) + 1, expectedBindingJson: normalizeThreadBinding(firstContext),
           selectionJson: command.selection, policyJson: command.policy, referencesJson: command.references, attachmentsJson: command.attachments ?? [], createdAt: at, updatedAt: at }).run();
         db.insert(commandReceipts).values({ ...receipt, payloadHash: payloadFingerprint, createdAt: at }).run();
-        db.update(threads).set({ updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
-        if (thread.settledAt !== null) publishThreadState(db, threadId, at);
+        db.update(threads).set({ collaborationEnabled, updatedAt: at, settledAt: null }).where(eq(threads.id, threadId)).run();
+        if (changed || thread.settledAt !== null) publishThreadState(db, threadId, at);
+        if (command.delegationTarget) {
+          appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId, target: command.delegationTarget } }, at);
+        }
+        bind(inputId, null);
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
       if (command.deliveryMode === "steer") throw new RuntimeError("Runtime:SteerUnavailable");
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
+      bind(run.inputId, run.id);
       appendThreadEvent(db, threadId, { kind: "runUpdated", run }, at);
-      const updated = db.update(threads).set({ settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
-      if (thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
+      if (command.delegationTarget) {
+        appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
+      }
+      const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
+      if (changed || thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
       return { kind: "accepted", receipt } as const;
     }),
   };

@@ -1,27 +1,38 @@
 import { referenceSource, hasReference } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { projectDelegations } from "../../shared/delegation-projection.ts";
+import { toDelegationRecord } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  threadChangeSchema,
+  delegationPermissions, threadChangeSchema,
   type Run,
   type RunUsageItem,
   type ThreadChange,
   type ThreadSummary,
 } from "@workloom/contracts";
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
+import { and, desc, eq, getColumns, gt, gte, inArray, isNotNull, isNull, max, min, sql } from "drizzle-orm";
 import type { ThreadReadStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx } from "../sqlite.ts";
 import { rowToAttempt } from "./attempt-row.ts";
-import { attempts, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
+import { attempts, delegations, runs, threadInputs, threadEvents, threadProviderBindings as bindings, threads } from "./schema.ts";
 
 function requireRunField(value: string | null, runId: string, status: Run["status"], field: string): string {
   if (value === null) throw new Error(`Corrupt run row ${runId} (${status}): missing ${field}`);
   return value;
 }
 
-function toRun(row: typeof runs.$inferSelect): Run {
+function decodeChange(payload: string): ThreadChange {
+  const change = threadChangeSchema.parse(JSON.parse(payload));
+  if (change.kind === "delegationUpdated")
+    return { ...change, delegation: { ...change.delegation, ...delegationPermissions(change.delegation) } };
+  if (change.kind === "threadUpdated" && change.thread.readOnly)
+    return { ...change, thread: { ...change.thread, ...delegationPermissions(change.thread) } };
+  return change;
+}
+
+export function toRun(row: typeof runs.$inferSelect): Run {
   const { id, threadId, createdAt, status, startedAt, finishedAt } = row;
   const base = { inputId: row.inputId, id, threadId, createdAt, firstContext: row.firstContextJson };
   const start = startedAt === null ? {} : { startedAt };
@@ -59,7 +70,12 @@ export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["ac
 }
 
 export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
-  return projectSummaries(db, [row])[0]!;
+  const thread = projectSummaries(db, [row])[0]!;
+  if (!row.readOnly || !row.parentThreadId) return thread;
+  const child = db.select({ runtimeMode: delegations.runtimeMode }).from(delegations)
+    .where(and(eq(delegations.childThreadId, row.id), eq(delegations.parentThreadId, row.parentThreadId)))
+    .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
+  return { ...thread, canFollowUp: !!child, runtimeMode: child?.runtimeMode ?? "read-only" };
 }
 
 function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {
@@ -102,8 +118,14 @@ function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {
 }
 
 function summary(row: typeof threads.$inferSelect, latestProvider: string | null, activeRun: ThreadSummary["activeRun"]): ThreadSummary {
-  return { ...row, ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
-    latestProvider, activeRun };
+  return {
+    ...row,
+    readOnly: row.readOnly,
+    parentThreadId: row.parentThreadId,
+    ...(row.projectId === null ? { projectId: null, worktreeId: null } : { projectId: row.projectId }),
+    latestProvider,
+    activeRun,
+  };
 }
 
 export function publishThreadState(db: WriteTxDb, threadId: string, at: string) {
@@ -118,8 +140,13 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
     list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
       const page = db.select().from(threads)
-        .where(and(isNull(threads.archivedAt), settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
-        after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`))
+        .where(and(
+          isNull(threads.archivedAt),
+          isNull(threads.parentThreadId),
+          eq(threads.readOnly, false),
+          settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
+          after && sql`(${threads.updatedAt}, ${threads.id}) < (${after.updatedAt}, ${after.threadId})`,
+        ))
         .orderBy(desc(threads.updatedAt), desc(threads.id)).limit(limit).all();
       if (!page.length) return [];
       return projectSummaries(db, page);
@@ -129,15 +156,29 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (!row) return null;
       const evidence = readAttempts(db, threadId);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
+      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
+      const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
+        .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }));
+      const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
+      const delegationSummary = !row.readOnly && row.parentThreadId === null
+        ? projectDelegations(
+          db.select({ ...getColumns(delegations), resultBody: sql<null>`NULL` }).from(delegations)
+            .where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id))
+            .all().map(toDelegationRecord),
+          { runs: threadRuns, inputs, systemMarkers },
+          new Date().toISOString(),
+          true,
+        )
+        : undefined;
       return {
-        inputs: db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput),
-        systemMarkers: db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
-          .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker })),
+        inputs,
+        systemMarkers,
         ...(Object.keys(timelineByRun).length && { timelineByRun }),
         thread: threadSummary(db, row), attempts: evidence,
         bindings: db.select({ instanceId: bindings.instanceId, providerThreadId: bindings.providerThreadId })
           .from(bindings).where(eq(bindings.threadId, threadId)).orderBy(bindings.instanceId).all(),
-        runs: db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun),
+        runs: threadRuns,
+        ...(delegationSummary && { delegations: delegationSummary }),
         throughSeq: db.select({ seq: sql<number>`coalesce(max(${threadEvents.seq}), 0)`.mapWith(Number) }).from(threadEvents)
           .where(eq(threadEvents.threadId, threadId)).get()?.seq ?? 0,
       };
@@ -148,7 +189,7 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (afterSeq < (lo === null ? 0 : lo - 1) || afterSeq > (hi ?? 0)) return { resyncRequired: true };
       const events = db.select().from(threadEvents).where(and(scope, gt(threadEvents.seq, afterSeq)))
         .orderBy(threadEvents.seq).limit(Math.max(0, limit)).all().map(row => ({
-          threadId, seq: row.seq, at: row.createdAt, change: threadChangeSchema.parse(JSON.parse(row.payloadJson)),
+          threadId, seq: row.seq, at: row.createdAt, change: decodeChange(row.payloadJson),
         }));
       return { resyncRequired: false, events, nextAfterSeq: events.at(-1)?.seq ?? afterSeq };
     }),

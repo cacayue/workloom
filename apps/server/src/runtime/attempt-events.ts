@@ -37,10 +37,15 @@ function projectRequest(state: ExecutorState, active: ActiveAttempt, event: Requ
   const request = event.request;
   projectItem(state, active, "request", request.id, event.at, request.status !== "pending");
   const before = active.requests.size;
-  if (request.status === "pending") active.requests.set(request.id, { ...request, attemptId: active.attemptId, status: "pending" });
-  else active.requests.delete(request.id);
-  if (active.requests.size !== before) state.options.onPendingRequestsChanged?.(active.threadId);
+  if (request.status === "pending") {
+    const pending = { ...request, attemptId: active.attemptId, status: "pending" as const };
+    if (pending.kind === "approval" && state.options.delegations?.managedChild(active.threadId)) {
+      active.requests.set(request.id, { ...pending, allowedDecisions: pending.allowedDecisions.filter(
+        decision => decision !== "acceptAlways" && decision !== "acceptForSession") });
+    } else active.requests.set(request.id, pending);
+  } else active.requests.delete(request.id);
   syncAwaitingRequest(state, active);
+  if (active.requests.size !== before) state.options.onPendingRequestsChanged?.(active.threadId);
   state.options.liveHub?.updateRequests(active, [...active.requests.values()]);
 }
 
@@ -63,7 +68,10 @@ function projectTurnItem(state: ExecutorState, active: ActiveAttempt, event: Tur
     case "tool_call.updated": return projectItem(state, active, "tool_call", event.toolCall.toolCallId, event.at, event.toolCall.status !== "running");
     case "command_output.delta": return projectItem(state, active, "tool_call", event.toolCallId, event.at, false);
     case "message.updated":
-      if (event.message.role === "assistant") projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
+      if (event.message.role === "assistant" && event.message.providerTurnId === event.providerTurnId) {
+        active.lastAnswer = event.message.text;
+        projectItem(state, active, "assistant_message", event.message.messageId, event.at, false);
+      }
   }
 }
 

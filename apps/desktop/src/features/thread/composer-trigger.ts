@@ -1,6 +1,25 @@
+import type { DelegationTarget } from "@workloom/contracts";
 import type { TFunction } from "i18next";
 
 type ComposerTriggerKind = "file" | "command" | "skill";
+
+type ComposerAgentAvailability = "ready" | "unavailable";
+export type ComposerAgentUnavailableReason =
+  | "scope_not_enforceable"
+  | "mcp_unavailable"
+  | "provider_unready";
+
+export interface ComposerAgentCandidate {
+  readonly id: string;
+  readonly driver: string;
+  readonly instanceLabel: string;
+  readonly modelLabel: string;
+  readonly optionLabel?: string | undefined;
+  readonly selection: DelegationTarget;
+  readonly availability: ComposerAgentAvailability;
+  readonly unavailableReason?: ComposerAgentUnavailableReason | undefined;
+  readonly unavailableMessage?: string | undefined;
+}
 
 export interface ComposerTriggerMatch {
   readonly kind: ComposerTriggerKind;
@@ -118,5 +137,21 @@ export function filterComposerSkills(
     skill =>
       skill.name.toLowerCase().includes(normalized) ||
       skill.description.toLowerCase().includes(normalized),
+  );
+}
+
+export function filterComposerAgents(
+  query: string,
+  agents: readonly ComposerAgentCandidate[],
+): readonly ComposerAgentCandidate[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return agents;
+  return agents.filter(
+    agent =>
+      agent.instanceLabel.toLowerCase().includes(normalized) ||
+      agent.modelLabel.toLowerCase().includes(normalized) ||
+      agent.selection.instanceId.toLowerCase().includes(normalized) ||
+      agent.selection.model.toLowerCase().includes(normalized) ||
+      agent.driver.toLowerCase().includes(normalized),
   );
 }

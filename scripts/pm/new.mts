@@ -29,10 +29,15 @@ export function newWorkItem(root: string, slug: string, options: {
   return file
 }
 
-if (import.meta.main) runCli(() => {
+if (import.meta.main) await runCli(() => {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     feature: { type: 'string' }, milestone: { type: 'string' }, title: { type: 'string' }, ref: { type: 'string' }, root: { type: 'string' },
+    help: { type: 'boolean', short: 'h', default: false },
   } })
+  if (values.help) {
+    console.error('用法：pnpm pm:new <slug> --feature <slug|foundation|bugfix> [--milestone <code >] [--title <text>] [--ref <url>] [--root <dir>]')
+    return
+  }
   if (positionals.length !== 1 || !values.feature) throw Error('用法：pm:new <slug> --feature <slug|foundation|bugfix>')
   console.log(newWorkItem(values.root ?? process.cwd(), positionals[0]!, { ...values, feature: values.feature }))
 })

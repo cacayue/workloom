@@ -1,5 +1,4 @@
-import { read } from './lib/inputs.mts'
-import { writeFileSync } from 'node:fs'
+import { read, writeFileAtomic } from './lib/inputs.mts'
 
 const design = 'ui-design/DESIGN.md'
 const css = 'apps/desktop/src/styles/tokens.css'
@@ -132,7 +131,7 @@ function loadSpec() {
 }
 
 function syncTokens() {
-  writeFileSync(css, renderTokensCss(loadSpec()))
+  writeFileAtomic(css, renderTokensCss(loadSpec()))
 }
 
 export function checkTokens() {

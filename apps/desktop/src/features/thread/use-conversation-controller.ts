@@ -158,6 +158,11 @@ export function useConversationController({ model, actions }: {
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
   const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running";
+  const delegationTarget = edit ? undefined : (localDraft ?? draft).delegationTarget;
+  function setDelegationTarget(target: ModelSelection | undefined) {
+    if (localDraft) editDraft(localDraft.id, { delegationTarget: target });
+    else if (id && !edit) updateThreadInput(id, input => ({ ...withoutCommand(input), delegationTarget: target }));
+  }
   const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
   const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
@@ -181,7 +186,7 @@ export function useConversationController({ model, actions }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
+      steerCompatible: !delegationTarget && !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -270,6 +275,7 @@ export function useConversationController({ model, actions }: {
     if (!thread || !id) return;
     const command = draft.pendingCommand ?? (selection && {
       commandId: draft.commandId ?? crypto.randomUUID(), prompt: text, selection, policy: { runtimeMode: mode },
+      ...(delegationTarget && { delegationTarget }),
       ...(deliveryMode && { deliveryMode }), attachments, ...(chipDoc && { references: chipReferences(chipDoc) }),
     });
     if (!command) return;
@@ -372,7 +378,7 @@ export function useConversationController({ model, actions }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { chipDoc, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, delegationTarget, setDelegationTarget, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

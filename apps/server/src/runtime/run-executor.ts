@@ -1,3 +1,5 @@
+import type { McpSessionRegistry } from "../mcp/mcp-session-registry.ts";
+import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { HostInstructionBlock, ResolvedProviderAttachment } from "@workloom/provider-core";
 import type { LiveStreamHub } from "./live-stream-hub.ts";
 import type {
@@ -30,10 +32,12 @@ import { cancelRun, respondToPendingRequest, steer, steerTarget } from "./attemp
 
 
 export interface RunExecutorOptions {
+  readonly sessions?: McpSessionRegistry;
+  readonly delegations?: DelegationStore;
   readonly onPendingRequestsChanged?: (threadId: ThreadId) => void;
   readonly resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string;
   readonly isHostClosing?: () => boolean;
-  readonly onSettled?: () => void;
+  readonly onSettled?: (threadId: ThreadId) => void;
   readonly liveHub?: LiveStreamHub;
   readonly resolveAdapter: (
     instanceId: ProviderInstanceId,
@@ -54,7 +58,7 @@ export interface RunExecutorShape {
   readonly steerTarget: (threadId: string, instanceId?: string) => string | undefined;
   readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
-  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal) => Promise<void>;
+  readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
   readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & { blocks: Effect.Effect<readonly HostInstructionBlock[]> }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
@@ -63,6 +67,7 @@ export interface RunExecutorShape {
     readonly attemptId: AttemptId;
   }) => Effect.Effect<ProviderThreadSnapshot, RunExecutorError>;
   readonly closeIdleSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
+  readonly reclaimThread: (threadId: string) => Effect.Effect<void, ProviderSessionError>;
   readonly closeSession: (threadId: ThreadId) => Effect.Effect<void, ProviderSessionError>;
   readonly closeAll: Effect.Effect<void, ProviderSessionError>;
 }
@@ -105,6 +110,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     sessionManager: undefined as unknown as ProviderSessionManagerShape,
   };
   state.sessionManager = createSessionManager({
+    ...(options.delegations && { hasActiveDelegations: (id: string) => options.delegations!.hasActiveDelegations(id) }),
     onEvent: eventInput => handleSessionEvent(state, eventInput),
     onSessionBroken: brokenInput => handleSessionBroken(state, brokenInput),
   });
@@ -113,11 +119,23 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
     steerTarget: (threadId, instanceId) => steerTarget(state, threadId, instanceId),
     steer: (runId, prompt, signal, attachments) => steer(state, runId, prompt, signal, attachments),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
-    respondToRuntimeRequest: (threadId, requestId, body, signal) => respondToPendingRequest(state, threadId, requestId, body, signal),
+    respondToRuntimeRequest: (threadId, requestId, body, signal, validateAgent) => respondToPendingRequest(state, threadId, requestId, body, signal, validateAgent),
     readLiveHistory: state.sessionManager.readLiveHistory,
     dispatchClaimed: (claim, providerThreadId, attachments) => dispatchRun(state, { ...claim, ...(claim.firstContext.checkout && claim.firstContext.policy.runtimeMode !== "read-only" && { checkpointRoot: claim.firstContext.checkout.root }), ...(attachments?.length && { attachments }), selection: claim.firstContext.selection, policy: claim.firstContext.policy, ...(providerThreadId === undefined ? {} : { providerThreadId }) }),
     cancelRun: (store, threadId, runId) => cancelRun(state, store, threadId, runId),
     readThreadSnapshot: (input) => readThreadSnapshot(state, input),
+    reclaimThread: (threadId) => Effect.gen(function* () {
+      yield* state.sessionManager.closeSession(threadId);
+      const active = [...state.activeAttempts.values()].find(attempt => attempt.threadId === threadId);
+      if (!active) return;
+      active.status = "terminal";
+      state.activeAttempts.delete(active.attemptId);
+      if (active.requests.size) {
+        active.requests.clear();
+        options.onPendingRequestsChanged?.(threadId);
+      }
+      options.liveHub?.onAttemptSettled(active);
+    }),
     closeSession: (threadId) => state.sessionManager.closeSession(threadId).pipe(Effect.ensuring(Effect.sync(() => {
       for (const a of state.activeAttempts.values()) if (a.threadId === threadId && a.requests.size) { a.requests.clear(); options.onPendingRequestsChanged?.(threadId); }
     }))),

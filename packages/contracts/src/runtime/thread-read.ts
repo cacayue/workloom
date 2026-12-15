@@ -1,12 +1,13 @@
+import { delegationListResponseSchema, delegationSummarySchema } from "./delegation.ts";
 import { threadReferencesSchema } from "./thread-reference.ts";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
-import { attachmentRefSchema, continuationMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
+import { attachmentRefSchema, continuationMetaSchema, delegationResultMetaSchema, deliveryModeSchema, inputStatusSchema } from "./thread-input.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
-import { ACTIVE_RUN_STATUSES, runSchema } from "./run.ts";
+import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
 import { threadSchema } from "./thread.ts";
 
@@ -26,6 +27,7 @@ const activeRunSummarySchema = z.object({
 const summaryFields = {
   activeRun: activeRunSummarySchema.nullable(),
   pendingRequestCount: sequence.exactOptional(),
+  activeDelegationCount: sequence.exactOptional(),
   sidebarMeta: z.object({
     completedAt: timestamp.nullable(), failure: errorInfoSchema.nullable(),
     model: z.string().nullable(), branch: z.string().nullable(), path: z.string().nullable(),
@@ -56,6 +58,24 @@ export function timelineItemKey(item: Pick<RunTimelineEntry, "kind" | "refId">):
   return `${item.kind}:${item.refId}`;
 }
 
+export const threadSegmentQuerySchema = z.object({
+  threadId: z.string().min(1),
+  offset: sequence.exactOptional(),
+  limit: z.int().min(1).max(50).exactOptional(),
+});
+export const threadSegmentSchema = z.object({
+  threadId: z.string(),
+  nextOffset: sequence.nullable(),
+  runs: z.array(z.object({
+    runId: z.string(),
+    status: z.enum(RUN_STATUSES),
+    messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string() })),
+    activities: z.array(runTimelineEntrySchema),
+  })),
+});
+export type ThreadSegmentQuery = DeepReadonly<z.infer<typeof threadSegmentQuerySchema>>;
+export type ThreadSegment = DeepReadonly<z.infer<typeof threadSegmentSchema>>;
+
 const inputState = z.object({
   id: z.string(), status: inputStatusSchema, position: sequence,
   deliveryMode: deliveryModeSchema, targetRunId: z.string().nullable(), updatedAt: timestamp,
@@ -69,6 +89,7 @@ const inputFields = inputState.extend({
 const threadInputSchema = z.discriminatedUnion("sourceKind", [
   inputFields.extend({ sourceKind: z.literal("user"), continuation: z.null() }),
   inputFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
+  inputFields.extend({ sourceKind: z.literal("delegation_result"), continuation: z.null(), delegationResult: delegationResultMetaSchema, delegationResults: z.array(delegationResultMetaSchema).min(1) }),
 ]);
 export type ThreadInput = DeepReadonly<z.infer<typeof threadInputSchema>>;
 
@@ -78,6 +99,8 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+  z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
+  z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
 ]);
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),
@@ -90,6 +113,7 @@ const threadSnapshotSchema = z.object({
   runs: z.array(runSchema),
   timelineByRun: z.record(z.string(), z.array(runTimelineEntrySchema)).exactOptional(),
   attempts: z.array(attemptSchema),
+  delegations: delegationListResponseSchema.exactOptional(),
 });
 
 const TOOL_ACTION_KINDS = ["read", "edit", "command", "search", "web", "mcp", "other"] as const;
@@ -160,6 +184,7 @@ const sharedChanges = [
   z.object({ kind: z.literal("bindingUpdated"), binding: threadProviderBindingSchema }),
   z.object({ kind: z.literal("runUpdated"), run: runSchema }),
   z.object({ kind: z.literal("attemptUpdated"), attempt: attemptSchema }),
+  z.object({ kind: z.literal("delegationUpdated"), delegation: delegationSummarySchema }),
 ] as const;
 export const threadChangeSchema = z.discriminatedUnion("kind", [...sharedChanges, z.object({ kind: z.literal("inputUpdated"), input: inputState })]);
 const threadChangeEntrySchema = z.object({

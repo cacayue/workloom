@@ -1,75 +1,45 @@
-import { cliOptions } from './lib/repo.mts'
-import { inspectJourney } from './ui-inspect-journey.mts'
-import { inspectLive, launchInspectBrowser } from './ui-inspect-live.mts'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
+import type { Browser, Page, Request } from 'playwright-core'
+import { createSignalAbortController } from './lib/process.mts'
+import { cliOptions } from './lib/repo.mts'
+import { inspectJourney } from './ui-inspect-journey.mts'
+import { inspectLive, launchInspectBrowser } from './ui-inspect-live.mts'
 import { readPageState } from './ui-inspect-state.mts'
-import type { AddressInfo } from 'node:net'
-import type { Page, Browser, Request } from 'playwright-core'
-declare global { interface Window { __STORYBOOK_PREVIEW__?: { currentRender?: { phase: string } }; __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void }; workbenchFixture?: { requests: unknown[] } } }
 
-const { values: opts, tokens } = parseArgs({ tokens:true, options: {
-  ...cliOptions(['mode','host-version','instance','story','stories','locale','url','base-url','script'], ['help','snap','tree']),
-  theme: { type: 'string', default: 'both' }, viewport: { type: 'string', default: '1440x900' },
-  out: { type: 'string', default: '.local/ui-inspect' },
-} })
-if (opts.help) {
-  console.log('旅程：--mode journey-preflight（零发送）或 journey-reopen（交互手选） --url <隔离工作台根地址> --host-version <构建标识> --instance <隔离实例标识>；不自动发送。')
-  console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <dist/build-id 或开发 Host 启动日志标识>；按终端提示操作。Story 观测：--story <id> --snap')
-  process.exit(0)
+declare global {
+  interface Window {
+    __STORYBOOK_PREVIEW__?: { currentRender?: { phase: string } }
+    __STORYBOOK_ADDONS_CHANNEL__: { emit(event: string, data: unknown): void }
+    workbenchFixture?: { requests: unknown[] }
+  }
 }
+
+const { values: opts, tokens } = parseArgs({
+  tokens: true,
+  options: {
+    ...cliOptions(['mode', 'host-version', 'instance', 'story', 'stories', 'locale', 'url', 'base-url', 'script'], ['help', 'snap', 'tree']),
+    theme: { type: 'string', default: 'both' },
+    viewport: { type: 'string', default: '1440x900' },
+    out: { type: 'string', default: '.local/ui-inspect' },
+  },
+})
+
 const loopback = (url: URL) => ['127.0.0.1', 'localhost'].includes(url.hostname)
 const localHttp = (url: URL) => ['http:', 'https:'].includes(url.protocol) && loopback(url)
-if (opts.mode !== undefined) {
-  if (!opts.url) throw Error('请指定 --url')
-  const url = new URL(opts.url)
-  if (!localHttp(url)) throw Error('仅允许本机 Host')
-  if (opts.mode === 'live-thread') await inspectLive(url,opts.out,opts['host-version'])
-  else if (opts.mode === 'journey-preflight' || opts.mode === 'journey-reopen') {
-    const unsupported = tokens.find(t=>t.kind==='option' && !['mode','url','host-version','instance','out'].includes(t.name))
-    if (unsupported?.kind === 'option') throw Error('旅程模式不支持 '+unsupported.rawName)
-    if (url.href !== url.origin+'/' || !opts.instance?.trim() || !opts['host-version']?.trim())
-      throw Error('旅程要求隔离工作台根地址、--host-version 和 --instance')
-    await inspectJourney(url, opts.out, opts['host-version'].trim(), opts.instance.trim(), opts.mode)
-  } else throw Error('未知观测模式')
-  process.exit(process.exitCode ?? 0)
-}
-if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== undefined).length !== 1 || (opts.url && opts['base-url'])) {
-  throw new Error('指定 --story <id>、--stories <id1,id2,...> 或 --url <url> 之一')
-}
-if (!opts.snap && !opts.tree && !opts.script) throw new Error('选择 --snap、--tree 或 --script <file-or-json>')
-const stories = opts.url ? [null] : opts.stories !== undefined ? opts.stories.split(',') : [opts.story!]
-if (!opts.url && stories.some(id => !/^[a-z0-9_-]+$/i.test(id!))) throw new Error('Story ID 须来自 Storybook index.json')
-if (opts.locale !== undefined && !['both', 'zh-Hans', 'en'].includes(opts.locale)) throw new Error('--locale zh-Hans|en|both')
-const locales = opts.locale === 'both' ? ['zh-Hans', 'en'] : [opts.locale ?? (opts.url ? null : 'zh-Hans')]
-if (!['both', 'dark', 'light'].includes(opts.theme)) throw new Error('--theme dark|light|both')
-const themes = opts.theme === 'both' ? ['dark', 'light'] : [opts.theme]
-const viewports = opts.viewport.split(',').map(value => {
-  if (!/^[1-9]\d*x[1-9]\d*$/.test(value)) throw new Error('--viewport 1440x900,400x900')
-  const [width, height] = value.split('x').map(Number)
-  return { width: width!, height: height! }
-})
-const steps = !opts.script ? [] : JSON.parse(opts.script.trimStart().startsWith('[') ? opts.script : await readFile(opts.script, 'utf8'))
-const required: Record<string, string[]> = { click: ['selector'], focus: ['selector'], press: ['key'], waitText: ['text'], type: ['selector', 'text'],
-  select: ['selector', 'value'], setLocale: ['locale'], reload: [] }
-if (!Array.isArray(steps) || steps.some(s => !s || !Object.hasOwn(required, s.action) ||
-  required[s.action]!.some((key) => typeof s[key] !== 'string' || (!s[key] && key !== 'text' && key !== 'value')) ||
-  (s.action === 'type' && s.clear !== undefined && typeof s.clear !== 'boolean') ||
-  (s.action === 'setLocale' && !['zh-Hans', 'en'].includes(s.locale)))) throw new Error('无效观测动作或参数：' + JSON.stringify(steps))
-
-const allowed = (url: URL) => localHttp(url) || ['data:', 'blob:'].includes(url.protocol)
-const supplied = opts.url || opts['base-url']
-if (supplied && !localHttp(new URL(supplied))) throw new Error('仅允许 localhost 或 127.0.0.1 的 HTTP(S) 地址')
 
 async function hostStorybook() {
   const output = resolve('apps/desktop/storybook-static')
   if (!existsSync(join(output, 'iframe.html'))) throw new Error('请先运行 pnpm storybook:build')
   const root = await realpath(output)
-  const mime: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
-    '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
+  const mime: Record<string, string> = {
+    '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+    '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png',
+  }
   const server = createServer(async (req, res) => {
     try {
       if (req.headers.host !== `127.0.0.1:${(server!.address() as AddressInfo).port}`) { res.writeHead(403).end(); return }
@@ -119,12 +89,27 @@ async function setLocale(page: Page, story: string | null, locale: string) {
   await page.waitForFunction((value) => document.documentElement.lang === value, locale)
 }
 
-async function observe(browser: Browser, target: URL, viewport: typeof viewports[number], theme: "light" | "dark", story: string | null, locale: string | null) {
+type InspectStep = { action: string; selector?: string; text?: string; clear?: boolean; value?: string; locale?: string; key?: string }
+
+async function observe(
+  browser: Browser,
+  target: URL,
+  viewport: { width: number; height: number },
+  theme: 'light' | 'dark',
+  story: string | null,
+  locale: string | null,
+  out: string,
+  steps: InspectStep[],
+  allowed: (url: URL) => boolean,
+) {
   const context = await browser.newContext({ viewport, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' })
   const file = `${story ?? 'page'}-${theme}${opts.locale ? '-' + locale : ''}-${viewport.width}x${viewport.height}`
   const stem = join(out, file)
   const blocked = new Set<string>()
-  const report: Partial<ReturnType<typeof readPageState>> & {url: string; story: typeof story; viewport: typeof viewport; requestedTheme: string; requestedLocale: typeof locale; consoleErrors: string[]; pageErrors: string[]; steps: unknown[]; tree?: string; inspectionError?: string; blockedExternalUrls?: string[]} = { url: target.href, story, viewport, requestedTheme: theme, requestedLocale: locale, consoleErrors: [], pageErrors: [], steps: [] }
+  const report: Partial<ReturnType<typeof readPageState>> & {
+    url: string; story: typeof story; viewport: typeof viewport; requestedTheme: string; requestedLocale: typeof locale
+    consoleErrors: string[]; pageErrors: string[]; steps: unknown[]; tree?: string; inspectionError?: string; blockedExternalUrls?: string[]
+  } = { url: target.href, story, viewport, requestedTheme: theme, requestedLocale: locale, consoleErrors: [], pageErrors: [], steps: [] }
   try {
     await context.route('**/*', route => {
       const url = new URL(route.request().url())
@@ -148,7 +133,7 @@ async function observe(browser: Browser, target: URL, viewport: typeof viewports
     }, { origin: target.origin, theme, locale })
     const page = await context.newPage()
     const requests: unknown[] = []
-    const network = new Map<Request, {status: number | null}>()
+    const network = new Map<Request, { status: number | null }>()
     let fixtureOffset = 0
     page.on('request', req => {
       const url = new URL(req.url())
@@ -178,24 +163,24 @@ async function observe(browser: Browser, target: URL, viewport: typeof viewports
     for (const step of steps) {
       const from = requests.length
       switch (step.action) {
-        case 'click': await page.locator(step.selector).click(); break
+        case 'click': await page.locator(step.selector!).click(); break
         case 'type': {
-          const field = page.locator(step.selector)
+          const field = page.locator(step.selector!)
           if (step.clear) await field.fill('')
-          await field.pressSequentially(step.text)
+          await field.pressSequentially(step.text!)
           break
         }
         case 'select': {
-          const control = page.locator(step.selector)
-          if (await control.evaluate(el => el instanceof HTMLSelectElement)) await control.selectOption(step.value)
+          const control = page.locator(step.selector!)
+          if (await control.evaluate(el => el instanceof HTMLSelectElement)) await control.selectOption(step.value!)
           else {
             await control.click()
             const list = page.getByRole('listbox')
-            await list.getByRole('option', { name: step.value, exact: true }).click()
+            await list.getByRole('option', { name: step.value!, exact: true }).click()
           }
           break
         }
-        case 'setLocale': await setLocale(page, story, step.locale); break
+        case 'setLocale': await setLocale(page, story, step.locale!); break
         case 'reload': {
           if (new URL(page.url()).origin !== target.origin) throw new Error('Cannot reload a different origin')
           const response = await page.reload()
@@ -204,9 +189,9 @@ async function observe(browser: Browser, target: URL, viewport: typeof viewports
           if (story) await storyReady(page)
           break
         }
-        case 'focus': await page.locator(step.selector).focus(); break
-        case 'press': await page.keyboard.press(step.key); break
-        case 'waitText': await page.getByText(step.text, { exact: false }).first().waitFor({ state: 'visible' }); break
+        case 'focus': await page.locator(step.selector!).focus(); break
+        case 'press': await page.keyboard.press(step.key!); break
+        case 'waitText': await page.getByText(step.text!, { exact: false }).first().waitFor({ state: 'visible' }); break
       }
       await settle(page)
       await collectRequests()
@@ -222,33 +207,104 @@ async function observe(browser: Browser, target: URL, viewport: typeof viewports
     report.blockedExternalUrls = [...blocked]
     await context.close()
     await writeFile(stem + '.json', JSON.stringify(report, null, 2) + '\n')
-    console.log(stem + '.json', JSON.stringify({ overflowX: report.overflowX, consoleErrors: report.consoleErrors,
-      pageErrors: report.pageErrors, blockedExternalUrls: report.blockedExternalUrls, inspectionError: report.inspectionError }))
+    console.log(stem + '.json', JSON.stringify({
+      overflowX: report.overflowX, consoleErrors: report.consoleErrors,
+      pageErrors: report.pageErrors, blockedExternalUrls: report.blockedExternalUrls, inspectionError: report.inspectionError,
+    }))
   }
-  return { file: file + '.json', ...(opts.snap && !report.inspectionError && { screenshot: file + '.png' }), story, theme, locale, viewport,
+  return {
+    file: file + '.json', ...(opts.snap && !report.inspectionError && { screenshot: file + '.png' }), story, theme, locale, viewport,
     observedTheme: report.theme, observedLocale: report.locale, inspectionError: report.inspectionError, consoleErrors: report.consoleErrors,
     pageErrors: report.pageErrors, blockedExternalUrls: report.blockedExternalUrls, overflowX: report.overflowX,
-    cjk: report.cjk, truncated: report.truncated, wrapped: report.wrapped }
+    cjk: report.cjk, truncated: report.truncated, wrapped: report.wrapped,
+  }
 }
 
-await mkdir(opts.out, { recursive: true })
-const out = await mkdtemp(join(opts.out, 'run-'))
-console.log('本轮取证目录:',out)
-const server = supplied ? null : await hostStorybook()
-let browser
+const controller = createSignalAbortController()
 try {
-  browser = await launchInspectBrowser(false)
-  const results = []
-  for (const story of stories) for (const theme of themes) for (const locale of locales) {
-    const target = opts.url ? new URL(opts.url) : new URL('iframe.html', (supplied ?? `http://127.0.0.1:${(server!.address() as AddressInfo).port}`).replace(/\/?$/, '/'))
-    if (story) {
-      target.searchParams.set('id', story)
-      target.searchParams.set('globals', `theme:${theme};locale:${locale}`)
+  if (opts.help) {
+    console.log('旅程：--mode journey-preflight（零发送）或 journey-reopen（交互手选） --url <隔离工作台根地址> --host-version <构建标识> --instance <隔离实例标识>；不自动发送。')
+    console.log('真实 Host 长对话取证：--mode live-thread --url <隔离项目本机地址> --host-version <dist/build-id 或开发 Host 启动日志标识>；按终端提示操作。Story 观测：--story <id> --snap')
+  } else if (opts.mode !== undefined) {
+    if (!opts.url) throw Error('请指定 --url')
+    const url = new URL(opts.url)
+    if (!localHttp(url)) throw Error('仅允许本机 Host')
+    if (opts.mode === 'live-thread') await inspectLive(url, opts.out, opts['host-version'], controller.signal)
+    else if (opts.mode === 'journey-preflight' || opts.mode === 'journey-reopen') {
+      const unsupported = tokens.find(t => t.kind === 'option' && !['mode', 'url', 'host-version', 'instance', 'out'].includes(t.name))
+      if (unsupported?.kind === 'option') throw Error('旅程模式不支持 ' + unsupported.rawName)
+      if (url.href !== url.origin + '/' || !opts.instance?.trim() || !opts['host-version']?.trim())
+        throw Error('旅程要求隔离工作台根地址、--host-version 和 --instance')
+      await inspectJourney(url, opts.out, opts['host-version'].trim(), opts.instance.trim(), opts.mode, controller.signal)
+    } else throw Error('未知观测模式')
+  } else {
+    if (opts.url === '' || [opts.story, opts.stories, opts.url].filter(v => v !== undefined).length !== 1 || (opts.url && opts['base-url'])) {
+      throw new Error('指定 --story <id>、--stories <id1,id2,...> 或 --url <url> 之一')
     }
-    for (const viewport of viewports) results.push(await observe(browser, target, viewport, theme as "light" | "dark", story, locale))
+    if (!opts.snap && !opts.tree && !opts.script) throw new Error('选择 --snap、--tree 或 --script <file-or-json>')
+    const stories = opts.url ? [null] : opts.stories !== undefined ? opts.stories.split(',') : [opts.story!]
+    if (!opts.url && stories.some(id => !/^[a-z0-9_-]+$/i.test(id!))) throw new Error('Story ID 须来自 Storybook index.json')
+    if (opts.locale !== undefined && !['both', 'zh-Hans', 'en'].includes(opts.locale)) throw new Error('--locale zh-Hans|en|both')
+    const locales = opts.locale === 'both' ? ['zh-Hans', 'en'] : [opts.locale ?? (opts.url ? null : 'zh-Hans')]
+    if (!['both', 'dark', 'light'].includes(opts.theme)) throw new Error('--theme dark|light|both')
+    const themes = opts.theme === 'both' ? ['dark', 'light'] : [opts.theme]
+    const viewports = opts.viewport.split(',').map(value => {
+      if (!/^[1-9]\d*x[1-9]\d*$/.test(value)) throw new Error('--viewport 1440x900,400x900')
+      const [width, height] = value.split('x').map(Number)
+      return { width: width!, height: height! }
+    })
+    const steps: InspectStep[] = !opts.script ? [] : JSON.parse(opts.script.trimStart().startsWith('[') ? opts.script : await readFile(opts.script, 'utf8'))
+    const required: Record<string, string[]> = {
+      click: ['selector'], focus: ['selector'], press: ['key'], waitText: ['text'], type: ['selector', 'text'],
+      select: ['selector', 'value'], setLocale: ['locale'], reload: [],
+    }
+    if (!Array.isArray(steps) || steps.some(s => !s || !Object.hasOwn(required, s.action) ||
+      required[s.action]!.some((key) => typeof (s as Record<string, unknown>)[key] !== 'string' || (!(s as Record<string, unknown>)[key] && key !== 'text' && key !== 'value')) ||
+      (s.action === 'type' && s.clear !== undefined && typeof s.clear !== 'boolean') ||
+      (s.action === 'setLocale' && !['zh-Hans', 'en'].includes(s.locale!)))) throw new Error('无效观测动作或参数：' + JSON.stringify(steps))
+
+    const allowed = (url: URL) => localHttp(url) || ['data:', 'blob:'].includes(url.protocol)
+    const supplied = opts.url || opts['base-url']
+    if (supplied && !localHttp(new URL(supplied))) throw new Error('仅允许 localhost 或 127.0.0.1 的 HTTP(S) 地址')
+
+    await mkdir(opts.out, { recursive: true })
+    const out = await mkdtemp(join(opts.out, 'run-'))
+    console.log('本轮取证目录:', out)
+    const server = supplied ? null : await hostStorybook()
+    let browser: Browser | undefined
+    try {
+      browser = await launchInspectBrowser(false)
+      const results = []
+      for (const story of stories) {
+        if (controller.signal.aborted) break
+        for (const theme of themes) {
+          if (controller.signal.aborted) break
+          for (const locale of locales) {
+            if (controller.signal.aborted) break
+            const target = opts.url ? new URL(opts.url) : new URL('iframe.html', (supplied ?? `http://127.0.0.1:${(server!.address() as AddressInfo).port}`).replace(/\/?$/, '/'))
+            if (story) {
+              target.searchParams.set('id', story)
+              target.searchParams.set('globals', `theme:${theme};locale:${locale}`)
+            }
+            for (const viewport of viewports) {
+              if (controller.signal.aborted) break
+              results.push(await observe(browser, target, viewport, theme as 'light' | 'dark', story, locale, out, steps, allowed))
+            }
+          }
+        }
+      }
+      if (opts.stories && !controller.signal.aborted) await writeFile(join(out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
+    } finally {
+      await browser?.close()
+      server?.close()
+    }
   }
-  if (opts.stories) await writeFile(join(out, 'summary.json'), JSON.stringify({ results }, null, 2) + '\n')
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exitCode = controller.receivedSignal() ? controller.exitCode(1) : 1
 } finally {
-  await browser?.close()
-  server?.close()
+  if (controller.receivedSignal() && (!process.exitCode || process.exitCode === 0)) {
+    process.exitCode = controller.exitCode(1)
+  }
+  controller.dispose()
 }

@@ -31,8 +31,11 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-          pnpm pm:scan | pnpm pm:check
-          pnpm pm:scan | pnpm pm:gh sync --repo "$GITHUB_REPOSITORY"
+          snapshot="$(mktemp)"
+          trap 'rm -f "$snapshot"' EXIT
+          pnpm pm:scan > "$snapshot"
+          pnpm pm:check < "$snapshot"
+          pnpm pm:gh sync --repo "$GITHUB_REPOSITORY" < "$snapshot"
           pnpm pm:roadmap
       - name: Save new bindings and changed roadmap
         run: |

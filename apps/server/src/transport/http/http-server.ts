@@ -1,3 +1,5 @@
+import { MCP_PATH } from "../../mcp/mcp-session-registry.ts";
+import { createMcpServer } from "../../mcp/orchestration-mcp-server.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
@@ -39,9 +41,10 @@ interface TransportOptions {
 
 export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, host: hostname, port, session }: TransportOptions) => Effect.gen(function* () {
   const host = yield* RuntimeHost;
+  const mcp = createMcpServer(host.orchestration.sessions, host.orchestration.call);
   const unsubscribePending = host.subscribePendingRequestChanges(id => bus.publishSummary(id));
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribePending));
-  const enrich = (thread: ThreadSummary) => ({ ...thread, pendingRequestCount: host.pendingRequestCount(thread.id) });
+  const enrich = (thread: ThreadSummary) => ({ ...thread, ...host.threadCounts(thread.id) });
   const registry = yield* ProviderRegistry;
   const handler = new OpenAPIHandler(createRouter(drivers, host, registry, yield* SettingsService), {
     customErrorResponseBodyEncoder: errorEnvelope,
@@ -61,6 +64,11 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
         void (async () => {
           try {
             guardLoopbackHost(req);
+            if (req.url === MCP_PATH) {
+              guardWrite(req);
+              await mcp(req, res);
+              return;
+            }
             if (session !== undefined && req.headers.authorization !== "Bearer " + session) throw new ORPCError("UNAUTHORIZED");
             if (req.method === "GET" && req.url === "/healthz") {
               res.setHeader("x-workloom-instance", instance);
@@ -147,5 +155,6 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
   }
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+  host.orchestration.sessions.endpointUrl = `http://${hostname.includes(":") ? "[" + hostname + "]" : hostname}:${address.port}${MCP_PATH}`;
   return { server, port: address.port, instance, buildId, url: `http://${hostname}:${address.port}`, close: () => close(server) };
 });
