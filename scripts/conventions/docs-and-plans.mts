@@ -34,7 +34,7 @@ export function checkDocs() {
     'docs/*.md', '**/DOCUMENTATION.md',
     'AGENTS.md', 'apps/AGENTS.md', 'artifacts/AGENTS.md', 'packages/AGENTS.md', 'ui-design/AGENTS.md',
     '.agents/AGENTS.md', '.agents/README.md', '.agents/mcp/README.md', ':(glob).agents/notes/*.md',
-    '.agents/policies/README.md', '.agents/servers/README.md', ':(glob).agents/servers/*/README.md',
+    '.agents/servers/README.md', ':(glob).agents/servers/*/README.md',
     ':(exclude)docs/plans/archive/**', ':(exclude,glob)docs/refs/**/raw/**',
     ':(exclude)Reference/**', ':(exclude)SourceProject/**',
   )
