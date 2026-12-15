@@ -20,7 +20,7 @@
 
 | Feature | 架构 | 已完成工作项 | 状态 |
 | --- | --- | ---: | --- |
-| 从结论回查原话 | [线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 0/2 | 已拆解 |
+| 从结论回查原话 | [线程历史索引与回查](docs/architecture/02-runtime-and-providers.md#线程历史索引与回查) | 2/2 | 工作项已完成 |
 | 按职责发现和选用 Agent Preset 与 Crew | [执行预设与计划派发](docs/architecture/09-delegation.md#执行预设与计划派发) | 0/2 | 已拆解 |
 | 重验执行目标与 Skill 采用情况 | [委派目标与方法重验](docs/architecture/02-runtime-and-providers.md#委派目标与方法重验) | 0/2 | 已拆解 |
 | 当前父线程内查找与续问子线程 | [成员索引与复用](docs/architecture/09-delegation.md#成员索引与复用) | 0/1 | 已拆解 |
