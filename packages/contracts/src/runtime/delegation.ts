@@ -1,3 +1,4 @@
+import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
@@ -26,9 +27,6 @@ export const DELEGATION_STATUSES = [...DELEGATION_ACTIVE_STATUSES, ...DELEGATION
 export const delegationStatusSchema = z.enum(DELEGATION_STATUSES);
 export type DelegationStatus = (typeof DELEGATION_STATUSES)[number];
 
-export const DELEGATION_READONLY_VERIFICATIONS = ["clean", "violation", "unverifiable"] as const;
-export const delegationReadonlyVerificationSchema = z.enum(DELEGATION_READONLY_VERIFICATIONS);
-export type DelegationReadonlyVerification = (typeof DELEGATION_READONLY_VERIFICATIONS)[number];
 
 export const DELEGATION_CONSUMPTION_STATES = [
   "awaiting_read",
@@ -42,15 +40,15 @@ export type DelegationConsumptionState = (typeof DELEGATION_CONSUMPTION_STATES)[
 export const delegationTargetSchema = modelSelectionSchema;
 export type DelegationTarget = DeepReadonly<z.infer<typeof delegationTargetSchema>>;
 
-export const writeScopeSchema = z.enum(["read-only", "workspace-write"]);
+export const delegationModeSchema = z.enum(RUNTIME_MODES);
 const permissions = {
-  writeScope: writeScopeSchema.exactOptional(),
+  runtimeMode: delegationModeSchema.exactOptional(),
   canFollowUp: z.boolean().exactOptional(),
   readOnly: z.boolean().exactOptional(),
 };
 
-export function delegationPermissions(value: Pick<DelegationSummary, "writeScope" | "canFollowUp">) {
-  return { writeScope: value.writeScope ?? "read-only", canFollowUp: value.canFollowUp ?? false };
+export function delegationPermissions(value: Pick<DelegationSummary, "runtimeMode" | "canFollowUp">) {
+  return { runtimeMode: value.runtimeMode ?? "read-only", canFollowUp: value.canFollowUp ?? false };
 }
 
 export const delegationSummarySchema = z.object({
@@ -70,7 +68,6 @@ export const delegationSummarySchema = z.object({
   status: delegationStatusSchema,
   pendingRequests: z.array(pendingRequestSchema).exactOptional(),
   blockedReason: z.string().nullable(),
-  readonlyVerification: delegationReadonlyVerificationSchema.nullable(),
   resultReady: z.boolean(),
   consumptionState: delegationConsumptionStateSchema.nullable(),
   errorCode: z.string().nullable(),
@@ -107,7 +104,6 @@ export const delegationResultViewSchema = z.object({
   ...permissions,
   status: delegationStatusSchema,
   resultReady: z.boolean(),
-  readonlyVerification: delegationReadonlyVerificationSchema.nullable().exactOptional(),
   body: z.string().exactOptional(),
   refs: z.array(z.unknown()),
   error: z.string().exactOptional(),

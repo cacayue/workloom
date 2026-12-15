@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import {
-  delegationVerificationWarning, formatDelegationElapsed, formatDelegationTarget,
+  formatDelegationElapsed, formatDelegationTarget,
   isDelegationActive, resolveDelegationDisplayState, type DelegationRequests,
 } from "@/lib/delegation-format";
 import { renderMessage, type DisplayMessage } from "./message-markdown";
@@ -66,7 +66,6 @@ function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }
   const title = task.title ?? task.role ?? task.handle;
   const busy = cancellingIds.has(task.id);
   const display = resolveDelegationDisplayState(task, t, "task", requests, busy);
-  const warning = delegationVerificationWarning(task.readonlyVerification, t);
   const preview = task.errorMessage ?? results[task.id]?.body;
   return (
     <div className="rounded-lg px-2.5 py-2 hover:bg-hover">
@@ -87,7 +86,6 @@ function TaskRow({ task, requests, results, cancellingIds, onInspect, onCancel }
       </div>
       {preview && <p data-i18n-preserve title={preview} className="truncate pl-4 text-xs leading-5 text-secondary">{preview}</p>}
       {task.status === "failed" && task.errorCode && <p className="pl-4 text-xs leading-5 text-danger">{t("delegationRetryHint")}</p>}
-      {warning && <p role="alert" className="pl-4 text-xs leading-5 text-danger">{warning.label}</p>}
     </div>
   );
 }

@@ -2,6 +2,8 @@
 
 日期：2026-12-14。状态：目标范围已确认，完整能力待实施与 A2 人工验收。依据：用户明确要求当前里程碑完成 T3 范围的任意派发并重构里程碑。关联工作：#335、#336、#339、#340、#343、#344 的既有基础及 #347、#348 的界面交付。
 
+运行模式的继承与收窄见 [ADR 0028](0028-delegation-runtime-mode.md)。
+
 本决定修订（amends）[ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 的派生深度及分期和 [ADR 0023](0023-minimal-readonly-delegation.md) 的首期范围、工具上限、发送限制与重议条件。保留单一 Host、原生历史、单车道输入、权限不扩大、结果不依赖主动发信、主线程负责交付。
 
 > [ADR 0025](0025-agent-presets-and-plan-dispatch.md) 明确 M1.8 预设与 Plan 派发、M1.9 接管。[ADR 0026](0026-project-review-policy.md) 明确项目审查边界及 M1.9 后的 A2 终审。2026-12-14 架构瘦身修订：M1.7 聚焦单 Host、单层（`max_depth = 1`）、纯异步星型托管委派（35 项，5 Feature）；延后 `C13` 远端派发、`D4/D5` 嵌套、`A2–A4/B4` 原生与工作流、`E4` 私密输入及网状信箱，淘汰 `D3` 45s 阻塞等待、外部 CLI 代次写租约、`gate` 409 重签与独立聚焦卡/Delivery Hold（见 [M1.7](../milestones/M1.7.md) 与 [09-orchestrator](../architecture/09-orchestrator.md#后续能力按收益选择)）。下文保留原分期背景。

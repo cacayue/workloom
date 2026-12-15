@@ -16,7 +16,7 @@ export function normalizeThreadBinding(
 }
 
 export function managedChild(db: SqliteDb, threadId: string) {
-  return db.select({ writeScope: delegations.writeScope, parentThreadId: delegations.parentThreadId, parentRunId: delegations.parentRunId,
+  return db.select({ parentThreadId: delegations.parentThreadId, parentRunId: delegations.parentRunId,
     context: runs.firstContextJson }).from(delegations)
     .innerJoin(threads, and(eq(threads.id, delegations.childThreadId), eq(threads.parentThreadId, delegations.parentThreadId)))
     .innerJoin(runs, eq(runs.id, delegations.boundRunId))

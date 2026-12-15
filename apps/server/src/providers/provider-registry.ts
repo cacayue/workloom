@@ -58,12 +58,15 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
     const firstChecks = new Map(entries.map(entry => [entry.instance.instanceId, entry.firstCheck]));
     const findEnabled = (id: ProviderInstanceId) => instances.find(i => i.enabled && i.instanceId === id);
     const readyForExecution = (snapshot: ServerProvider) => snapshot.installed && snapshot.status === "ready";
+    const initialSnapshot = (instance: ProviderInstance) => Effect.gen(function* () {
+      const check = firstChecks.get(instance.instanceId);
+      if (check) yield* Fiber.join(check);
+      return yield* instance.snapshot.getSnapshot;
+    }).pipe(Effect.timeout(instanceProbeTimeoutMs()), Effect.mapError(() => new RuntimeError("Runtime:ModelUnavailable")));
     const selectionFor = (instance: ProviderInstance, purpose: "execution" | "history") => Effect.gen(function* () {
-      const firstCheck = firstChecks.get(instance.instanceId);
-      if (firstCheck) yield* Fiber.join(firstCheck);
+      const snapshot = yield* initialSnapshot(instance);
       const global = settings ? settings().defaultModelSelection : defaultModelSelection;
       const configured = global?.instanceId === instance.instanceId ? global : settings?.().providerModelPreferences?.[instance.instanceId]?.defaultModelSelection;
-      const snapshot = yield* instance.snapshot.getSnapshot;
       if (purpose === "execution" && !readyForExecution(snapshot)) return yield* Effect.fail(new RuntimeError("Runtime:ModelUnavailable"));
       const { models } = snapshot;
       const model = models.find(m => m.slug === configured?.model)
@@ -81,7 +84,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
       async composer(instanceId: string) {
         const instance = findEnabled(instanceId);
         if (!instance) throw new RuntimeError("Runtime:ModelUnavailable");
-        const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
+        const snapshot = await Effect.runPromise(initialSnapshot(instance));
         if (snapshot.status !== "ready") throw new RuntimeError("Runtime:ModelUnavailable");
         return { instance, snapshot };
       },
@@ -105,7 +108,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
         if (requested) {
           instance = findEnabled(requested.instanceId);
           if (!instance) throw unavailable();
-          const snapshot = await Effect.runPromise(instance.snapshot.getSnapshot);
+          const snapshot = await Effect.runPromise(initialSnapshot(instance));
           const model = snapshot.models.find(model => model.slug === requested.model);
           if (!model || !readyForExecution(snapshot)) throw unavailable();
           const seen = new Set<string>();
@@ -123,7 +126,7 @@ function registryView(owner: Scope.Scope, { cwd: defaultCwd, preferredDefaultDri
           instance = configured ?? preferredDefaultDrivers.map(kind => instances.find(i => i.enabled && i.driverKind === kind)).find(i => i !== undefined)
             ?? instances.find(i => i.enabled);
           if (!instance) throw unavailable();
-          selection = await Effect.runPromise(selectionFor(instance, "execution").pipe(Effect.timeout(instanceProbeTimeoutMs()), Effect.mapError(unavailable)));
+          selection = await Effect.runPromise(selectionFor(instance, "execution"));
         }
         const { supportedRuntimeModes, supportedInteractionModes } = await Effect.runPromise(instance.adapter.getCapabilities().pipe(Effect.mapError(unavailable)));
         if (!(supportedInteractionModes ?? ["default"]).includes(interactionMode ?? "default")) throw new RuntimeError("Runtime:PolicyNotAllowed");

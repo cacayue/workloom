@@ -1,5 +1,3 @@
-import type { DelegationStore } from "../shared/ports/delegations.ts";
-import { captureWorktreeFingerprint, verifyReadonlyFingerprint } from "./worktree-fingerprint.ts";
 import { storeOperation } from "./retry-store.ts";
 import { captureCheckpoint } from "./turn-checkpoint.ts";
 import {
@@ -113,14 +111,6 @@ export function syncAwaitingRequest(state: ExecutorState, active: ActiveAttempt)
   active.answerableIds = ids;
 }
 
-export async function verifyDelegation(store: DelegationStore, runId: string) {
-  const target = store.fingerprintTarget(runId);
-  if (!target) return;
-  const result = target.before && await captureWorktreeFingerprint(target.cwd);
-  const afterFingerprint = result && result.kind === "captured" ? result.fingerprint : null;
-  return { afterFingerprint, readonlyVerification: target.writeScope === "workspace-write" ? null : verifyReadonlyFingerprint(target.before, afterFingerprint) };
-}
-
 export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt, fact: Exclude<ExecutionFact, {kind: "identified"}>, at: IsoDateTime, release = true) {
   return Effect.gen(function* () {
     if (active.status === "terminal") return;
@@ -132,17 +122,16 @@ export function settleAttemptLocked(state: ExecutorState, active: ActiveAttempt,
       state.options.onPendingRequestsChanged?.(active.threadId);
     }
     active.awaitingRequest = false;
-    const ledger = state.options.delegations;
-    const verification = ledger && (yield* Effect.promise(() => verifyDelegation(ledger, active.runId)));
-    let resultBody = fact.kind === "terminal" && verification ? active.lastAnswer : undefined;
-    if (verification && !resultBody && fact.kind === "terminal") {
+    const delegated = fact.kind === "terminal" && state.options.delegations?.activePolicyForRun(active.runId);
+    let resultBody = delegated ? active.lastAnswer : undefined;
+    if (delegated && !resultBody && fact.kind === "terminal") {
       const snapshot = yield* active.lease.runtime.readThreadSnapshot({
         threadId: active.threadId, providerThreadId: active.providerThreadId,
       }).pipe(Effect.timeout("5 seconds"), Effect.catch(() => Effect.succeed(null)));
       resultBody = snapshot?.messages.findLast(m => m.role === "assistant" && m.providerTurnId === fact.turnId)?.text;
     }
     yield* storeOperation(() => state.options.store.recordFact({ runId: active.runId, attemptId: active.attemptId, at, fact,
-      ...(verification && { verification }), ...(resultBody && { resultBody }) }));
+      ...(resultBody && { resultBody }) }));
     active.status = "terminal";
     state.activeAttempts.delete(active.attemptId);
     state.options.liveHub?.onAttemptSettled(active);

@@ -3,7 +3,6 @@ import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
 import { useQuery } from "@tanstack/react-query";
 import {
-  isRuntimeModeAbove,
   mergeModelOptionSelection,
   type AttachmentRef,
   type ModelSelection,
@@ -282,17 +281,14 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, attach
   const [query, setQuery] = useState<string | null>(null);
   const files = useQuery({ ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""), enabled: !!project && query !== null });
   const catalog = useQuery({
-    queryKey: ["delegation-targets"], queryFn: ({ signal }) => threads.targets(signal),
+    queryKey: ["delegation-targets", mode], queryFn: ({ signal }) => threads.targets(mode, signal),
     enabled: !!onDelegationTarget && query !== null, staleTime: 30_000, retry: false,
   });
   const canDispatch = catalog.data?.find(item => item.instanceId === selection?.instanceId)?.mcpReachable;
   const agents = onDelegationTarget ? catalog.data?.flatMap(instance => {
-    const readable = instance.canEnforceReadOnly && instance.supportedRuntimeModes.includes("read-only");
-    const writable = instance.workspaceWriteModes.some(candidate => candidate !== "read-only" && candidate !== "full-access"
-      && instance.supportedRuntimeModes.includes(candidate) && !isRuntimeModeAbove(candidate, mode));
     const reason = !canDispatch ? "mcp_unavailable"
-      : !instance.available && instance.unavailableReason !== "scope_not_enforceable" ? "provider_unready"
-      : !readable && !writable ? "scope_not_enforceable" : undefined;
+      : instance.available ? undefined
+      : instance.unavailableReason === "scope_not_enforceable" ? "scope_not_enforceable" : "provider_unready";
     return instance.models.map(({ slug }): ComposerAgentCandidate => ({
       id: JSON.stringify([instance.instanceId, slug]), driver: instance.driver, instanceLabel: instance.displayName,
       modelLabel: slug, selection: { instanceId: instance.instanceId, model: slug },

@@ -1,12 +1,12 @@
 import {
-  DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
+  RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
 import type { AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES, DELEGATION_READONLY_VERIFICATIONS } from "../../shared/ports/delegations.ts";
+import { DELEGATION_STATUSES, DELEGATION_CLEANUP_STATES } from "../../shared/ports/delegations.ts";
 
 export const projects = sqliteTable("projects", {
   id: text("id").notNull().primaryKey(),
@@ -192,14 +192,11 @@ export const delegations = sqliteTable("delegations", {
   requestedTargetJson: text("requested_target_json").notNull(),
   actualTargetJson: text("actual_target_json"),
   followUpInputId: text("follow_up_input_id").references(() => threadInputs.id),
-  writeScope: text("write_scope", { enum: ["read-only", "workspace-write"] }).notNull().default("read-only"),
+  runtimeMode: text("runtime_mode", { enum: RUNTIME_MODES }).notNull().default("read-only"),
   childThreadId: text("child_thread_id").notNull().references(() => threads.id),
   boundRunId: text("bound_run_id").references(() => runs.id),
   boundAttemptId: text("bound_attempt_id").references(() => attempts.id),
   status: text("status", { enum: DELEGATION_STATUSES }).notNull(),
-  beforeFingerprint: text("before_fingerprint"),
-  afterFingerprint: text("after_fingerprint"),
-  readonlyVerification: text("readonly_verification", { enum: DELEGATION_READONLY_VERIFICATIONS }),
   resultBody: text("result_body"),
   readByRunId: text("read_by_run_id").references(() => runs.id),
   resultRefJson: text("result_ref_json"),
@@ -223,7 +220,6 @@ export const delegations = sqliteTable("delegations", {
   check("delegation_depth", sql`depth = 1`),
   check("delegation_status", sql`status IN ('queued','starting','running','blocked','recovering','awaiting_restart_continuation','completed','failed','child_exited','interrupted','cancelled')`),
   check("delegation_cleanup_state", sql`cleanup_state IN ('none','pending','done')`),
-  check("delegation_readonly_verification", sql`readonly_verification IS NULL OR readonly_verification IN ('clean','violation','unverifiable')`),
 ]);
 
 export const delegationAuditEvents = sqliteTable("delegation_audit_events", {

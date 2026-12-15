@@ -85,12 +85,11 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         db.update(inputs).set({ status: "cancelled", updatedAt: at }).where(eq(inputs.id, head.id)).run();
         return null;
       }
-      if (child && !("error" in result) && (result.firstContext.policy.runtimeMode === "read-only") !== (child.writeScope === "read-only"))
+      if (child && !("error" in result) && result.firstContext.policy.runtimeMode !== child.runtimeMode)
         result = { error: { code: "Runtime:PolicyNotAllowed", message: "Delegation scope mismatch" } };
       if (child && restart && "error" in result) {
         settleDelegationCas(db, { delegationId: child.id, boundRunId: child.boundRunId!, boundAttemptId: child.boundAttemptId },
-          { status: "interrupted", errorCode: "restartPreflightFailed", readonlyVerification: "unverifiable",
-            afterFingerprint: null, errorMessage: result.error.message }, at);
+          { status: "interrupted", errorCode: "restartPreflightFailed", errorMessage: result.error.message }, at);
         return null;
       }
       if ("error" in result) {

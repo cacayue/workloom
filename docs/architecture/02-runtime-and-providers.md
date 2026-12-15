@@ -176,6 +176,8 @@ Host 仅在所有必要检查有匹配当前候选的通过证据时，允许将
 
 ### 委派目标与方法重验
 
+指定模型与默认模型共用有超时的首次探测。Host 重启续跑先等目标实例完成探测，再核对原模型和选项；不把初始空快照当作模型被移除，也不静默换模。委派目标列表按父运行模式和适配器能力过滤，派发时在 Host 复核，见 [ADR 0028](../decisions/0028-delegation-runtime-mode.md)。
+
 M1.7 先验证目标可用于本次委派；独立线程能运行不代表已支持委派。M1.8 的[执行预设](09-orchestrator.md#执行预设与计划派发)复用同一入口。桌面和主 Agent 都传递目标与方法引用，不以拼接 `$名字` 到提示词替代实际选择。
 
 - **发起前**：在真正执行的环境、实例和工作树重查模型、档位、Skill 来源与兼容性。项目同名 Skill 不替代指定来源。父目录的未提交 Skill 可能不在独立工作树中。指定项缺失、冲突或不可强制执行时，列出受影响项和可选修复，保留草稿，不静默删项、安装或改派。
@@ -197,6 +199,8 @@ Workloom 采用 [T3 Code 的 Provider 驱动模式](08-references.md)：Host 通
 ## 能力协商
 
 多驱动接入后，Composer 按各驱动的能力展示驱动支持的模型、五档 Reasoning 中可用的档位及 Standard/Fast；不支持的选项不可用，不静默替换。Read only 禁写，Ask on write 在写入前询问，Full access 仅表示本回合授权上限。Host 始终取用户权限、项目范围、本次授权及 Provider 约束的交集；删除文档、对外发布等仍须各自确认。
+
+Codex 的“自动编辑”和“自动”都使用 `workspace-write` 与 `on-request`，差别在谁审查额外权限。前者由用户决定，后者由 Codex 原生 `auto_review` 判断。新建、恢复、分叉和每轮启动都显式指定审批人。自动审查拒绝命令时，如果命令没有输出，实时工具记录显示该次拒绝的理由。详见 [ADR 0029](../decisions/0029-codex-auto-review.md)。
 
 Usage 按 Attempt 去重汇总 Run 的 Cost 和 Tokens，记录 inputTokens、cachedReadTokens、outputTokens 及缓存是否已计入输入，不重复加总。估算费用注明依据，缺失计量显示未知。Limits 读取 Provider 账户级 rateLimits、窗口与重置时间，不按 Thread 相加。
 

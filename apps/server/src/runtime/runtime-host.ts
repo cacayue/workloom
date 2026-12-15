@@ -1,6 +1,5 @@
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
-import { captureWorktreeFingerprint } from "./worktree-fingerprint.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
@@ -180,7 +179,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
-    type FollowUp = { parentThreadId: string; parentRunId: string; beforeFingerprint: string | null; recheck?: () => void };
+    type FollowUp = { parentThreadId: string; parentRunId: string; recheck?: () => void };
     const makeSend = (followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
       prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
@@ -314,10 +313,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
             command.selection.model !== child.context.selection.model || command.selection.options?.length)))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
-      const before = await captureWorktreeFingerprint(child.context.policy.cwd);
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
-        beforeFingerprint: before.kind === "captured" ? before.fingerprint : null,
         ...(caller && { recheck: caller.recheck }),
       });
       const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,

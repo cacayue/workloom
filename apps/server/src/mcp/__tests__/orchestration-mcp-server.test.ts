@@ -28,7 +28,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("e6637ca93f782b441a89d4de166e0a212c69cbaea993d4e3f5d282c6c0346347");
+  expect(mount.instructionFingerprint).toBe("4498595faefb61aec748dd882af15554d83c9cd52663459117d3da99e67a395e");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -56,7 +56,9 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     checkedAt: at, auth: { status: "authenticated" }, skills: [], slashCommands: [],
     models: [{ slug: "m", name: "Model", isDefault: true, isCustom: false, capabilities: {
       optionDescriptors: [{ id: "effort", label: "Effort", type: "select", options: [{ id: "high", label: "High" }] }],
-    } }],
+    } }, ...Array.from({ length: 21 }, (_, i) => ({
+      slug: "extra-" + i, name: "Extra", isCustom: false, capabilities: null,
+    }))],
   };
   const providers = {
     listSnapshots: Effect.succeed([snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
@@ -113,7 +115,7 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
       dispatch: { kind: "possiblyDelivered", loss: null }, native: { kind: "unobserved" },
     } })).toBe(true);
     exec.recordFact({ runId, attemptId, at, fact: { kind: "identified", turnId: "turn", startedAt: at } });
-    return () => exec.recordFact({ runId, attemptId, at, verification: { readonlyVerification: "clean", afterFingerprint: "ok" },
+    return () => exec.recordFact({ runId, attemptId, at,
       fact: { kind: "terminal", turnId: "turn", outcome: "completed", startedAt: at, observedAt: at, endedAt: at } });
   }
   function launch(threadId: string) {
@@ -144,17 +146,35 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const targets = yield* tool(a.token, "agent_targets");
   expect(targets).toMatchObject([
     { instanceId: "test", available: true, canEnforceReadOnly: true, supportedRuntimeModes: ["read-only"],
-      models: [{ slug: "m", isDefault: true, options: [{ id: "effort", options: [{ id: "high" }] }] }] },
+      modelCount: 22, nextOffset: 3 },
     { instanceId: "off", available: false, unavailableReason: "disabled" },
     { instanceId: "missing", available: false, unavailableReason: "missing binary" },
   ]);
   expect(targets[0]).not.toHaveProperty("auth");
+  expect(targets[0].models).toHaveLength(3);
+  expect(targets[0].models[0]).toEqual({ slug: "m", isDefault: true });
+  const query = (args: object) => tool(a.token, "agent_targets", args);
+  const [page] = yield* query({ instanceId: "test" });
+  expect(page.models).toHaveLength(20);
+  expect(page.nextOffset).toBe(20);
+  const [last] = yield* query({ instanceId: "test", offset: page.nextOffset });
+  expect(last.models.map((m: { slug: string }) => m.slug)).toEqual(["extra-19", "extra-20"]);
+  expect(last).not.toHaveProperty("nextOffset");
+  expect(yield* query({ instanceId: "test", model: "m" })).toMatchObject([{
+    models: [{ slug: "m", isDefault: true, options: [{ id: "effort", options: [{ id: "high" }] }] }],
+  }]);
+  expect(yield* query({ model: "m" })).toMatchObject({ code: "invalid_arguments", field: "instanceId" });
+  expect(yield* query({ instanceId: "test", offset: -1 })).toMatchObject({ code: "invalid_arguments", field: "offset" });
+  expect(yield* tool(a.token, "agent_spawn", { instance: "test", model: "m", prompt: "review" }))
+    .toMatchObject({ code: "invalid_arguments", field: "instance", hint: expect.stringContaining('"target"') });
+  expect(yield* tool(a.token, "agent_read_result", { delegationId: "wrong" }))
+    .toMatchObject({ code: "invalid_arguments", hint: expect.stringContaining('"handle"') });
   const spawn = (args = {}) => tool(a.token, "agent_spawn", { target, prompt: "review", ...args });
   expect(yield* spawn({ target: { ...target, instanceId: "missing" } })).toEqual({ code: "driver_not_registered" });
-  expect(yield* spawn({ target: { ...target, model: "other" } })).toEqual({ code: "driver_not_registered" });
-  expect(yield* spawn({ writeScope: "workspace-write" })).toEqual({ code: "scope_not_enforceable" });
+  expect(yield* spawn({ target: { ...target, model: "other" } })).toEqual({ code: "model_unavailable" });
+  expect(yield* spawn({ runtimeMode: "auto" })).toEqual({ code: "scope_not_enforceable" });
   expect(yield* spawn({ interactionMode: "plan" })).toEqual({ code: "scope_not_enforceable" });
-  expect(yield* spawn({ target: { ...target, options: [{ id: "effort", value: "low" }] } })).toEqual({ code: "driver_not_registered" });
+  expect(yield* spawn({ target: { ...target, options: [{ id: "effort", value: "low" }] } })).toEqual({ code: "model_unavailable" });
   reachable = false;
   expect(yield* spawn()).toEqual({ code: "mcp_unavailable" });
   reachable = true;
@@ -162,9 +182,12 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* spawn()).toEqual({ code: "scope_not_enforceable" });
   enforced = true;
   for (const ref of ["missing", "outside"]) expect(yield* spawn({ refs: [ref] })).toEqual({ code: "artifact_unreadable" });
-  const child = yield* spawn({ target: undefined, role: "auditor", title: "Review notes", refs: ["notes"], parentThreadId: "other" });
+  expect(yield* spawn({ parentThreadId: "other" })).toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
+  expect(yield* spawn({ writeScope: "read-only" })).toMatchObject({ code: "invalid_arguments", field: "writeScope" });
+  const child = yield* spawn({ target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
   expect(child).toMatchObject({ status: "queued", requestedTarget: target });
   const handle = { handle: child.handle };
+  expect(child.readResult).toEqual({ name: "agent_read_result", arguments: handle });
   expect(yield* tool(b.token, "agent_kill", handle)).toEqual({ code: "not_found" });
   expect(yield* tool(a.token, "agent_read_result", handle)).toMatchObject({ resultReady: false });
   const claim = exec.claimNext(at)!;
@@ -210,7 +233,7 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(list[0]).toMatchObject({ ...handle, role: "auditor", title: "Review notes", status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
   expect(list[0]).toMatchObject({ delegationId: child.delegationId, boundRunId: claim.runId,
-    consumptionState: "awaiting_read", errorCode: null, writeScope: "read-only", elapsedMs: 0 });
+    consumptionState: "awaiting_read", errorCode: null, runtimeMode: "read-only", elapsedMs: 0 });
   for (const key of [handle, { delegationId: child.delegationId }, { boundRunId: claim.runId }]) {
     expect(yield* tool(a.token, "agent_ps", key)).toEqual(list);
     expect(yield* tool(a.token, "agent_ps", { ...key, includeTerminal: false })).toEqual([]);
@@ -220,7 +243,7 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(a.token, "agent_read_thread", { threadId: claim.threadId })).toMatchObject({ threadId: claim.threadId });
   expect(yield* tool(a.token, "agent_read_result", { ...handle, boundRunId: "wrong" })).toEqual({ code: "not_found" });
   expect(yield* tool(a.token, "agent_read_result", handle)).toMatchObject({
-    body: "report:" + claim.runId, readonlyVerification: "clean", refs: [{ boundRunId: claim.runId }, { kind: "worktree_fingerprint", after: "ok" }],
+    body: "report:" + claim.runId, refs: [{ boundRunId: claim.runId }],
   });
   expect(yield* tool(a.token, "agent_kill", handle)).toMatchObject({ status: "completed" });
   const next = yield* spawn();

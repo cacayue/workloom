@@ -3,6 +3,8 @@
 日期：2026-11-29。所属任务：[Issue #76](https://github.com/cacayue/workloom/issues/76)。
 状态：已接受的目标架构（策略裁决、Codex 宿主指令与 SSE 热流已落地；后续 ACP 接入仍属目标，见[实施计划](../plans/archive/2026-11-29-issue-76-provider-policy-live-stream/PLAN.md)）。
 
+Codex 仅声明四档的历史决定已由 [ADR 0029](0029-codex-auto-review.md) 修订。
+
 本决定不推翻 [ADR 0007](0007-knowledge-and-native-session-ownership.md)、[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md) 与 [ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)，在其既有边界之上细化面向多 Provider（Codex、Pi 及后续 ACP）的**策略裁决、人机审批回路、高频实时对话流分流、标准化活动项与可信宿主指令通道**，避免“直接透传原始文本”和“每接一个 Provider 在前端与编排层维护多套逻辑”。后续轻量时间线元数据投影、Turn 级配置热切与运行中默认 Steer 边界经 [ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md) 增补；Host 本地 MCP 知识工具边界、单次原生会话内稳定指令冻结与 `attempt` 诚实消费留痕经 [ADR 0019](0019-knowledge-flags-hash-verifications-and-host-mcp.md) 增补；多 Agent 协作微内核的主对话权限直接透传放开（只读岗位收窄、不另设阻断性二次硬红线弹窗）与聚焦卡边界经 [ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 增补。
 
 ## 决定与范围

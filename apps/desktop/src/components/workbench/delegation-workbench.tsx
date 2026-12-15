@@ -196,7 +196,7 @@ function ConversationPane({
   const [sending, setSending] = useState(false);
   const attempts = useRef(new Map<string, { prompt: string; deliveryMode: string; commandId: string }>());
   const locked = sending || !!selected && (view?.status !== "ready" || visible.length > 0);
-  const permission = selected ? selected.writeScope === "read-only" ? "read-only" : "auto" : "approval-required";
+  const permission = selected ? delegationPermissions(selected).runtimeMode : "approval-required";
   const delivery = (invert: boolean) => canSteer && (mode === "steer") !== invert ? "steer" : "queue";
 
   useLayoutEffect(() => {

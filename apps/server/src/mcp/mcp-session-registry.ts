@@ -4,9 +4,9 @@ import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
 import { orchestrationTools } from "./orchestration-tools.ts";
 
 const instructions = [
-  "Delegate independent tasks as needed. Use agent_targets to discover instances, models, options and permissions.",
-  "agent_spawn inherits your target unless specified. Default read-only; request workspace-write only for authorized development.",
-  "Use agent_ps, agent_read_result and agent_read_thread for progress and evidence. Check readonlyVerification for reviews.",
+  "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
+  "agent_spawn({prompt, target:{instanceId, model, options:[{id,value}]}}): omit target to inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
+  "Use agent_ps for progress and agent_read_thread for context. Read results with agent_read_result({handle}) using the returned handle, not delegationId.",
   "Use agent_follow_up with a fresh commandId to queue or steer; agent_kill only for explicit cancellation.",
 ].join("\n");
 const fingerprint = createHash("sha256").update(JSON.stringify([instructions, orchestrationTools])).digest("hex");

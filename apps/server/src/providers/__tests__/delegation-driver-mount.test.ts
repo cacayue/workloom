@@ -44,7 +44,7 @@ it("separates ACP HTTP support, model reachability and child enforcement", () =>
   }]);
 });
 
-it("rejects an unreachable parent and an Antigravity child before admission", async () => {
+it("rejects an unreachable parent and an explicitly read-only Antigravity child before admission", async () => {
   const sessions = registry();
   const credential = sessions.issue("parent", "agy");
   credential.bind("session");
@@ -73,7 +73,7 @@ it("rejects an unreachable parent and an Antigravity child before admission", as
       resolveModel: async () => ({ selection: target, supportedRuntimeModes: agy.supportedRuntimeModes }),
     },
   });
-  const spawn = () => call(credential.mount.bearerToken, "agent_spawn", { target, prompt: "read" });
+  const spawn = () => call(credential.mount.bearerToken, "agent_spawn", { target, prompt: "read", runtimeMode: "read-only" });
   await expect(spawn()).rejects.toThrow("mcp_unavailable");
   parentReachable = true;
   await expect(spawn()).rejects.toMatchObject({ code: "scope_not_enforceable" });

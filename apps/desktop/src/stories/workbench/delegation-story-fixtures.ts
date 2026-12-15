@@ -85,7 +85,6 @@ interface Sample {
   request?: "approval" | "user_input";
   elapsed: number;
   observe?: boolean;
-  violation?: boolean;
 }
 
 const extension: Sample = {
@@ -117,7 +116,7 @@ const cases = {
     { ...extension, consumption: "interrupted_rereadable" },
   ],
   issues: [
-    { ...extension, title: "核对导出结果与所有超长门店名称、特殊字符和重复分隔符的截断边界", violation: true, observe: true,
+    { ...extension, title: "核对导出结果与所有超长门店名称、特殊字符和重复分隔符的截断边界", observe: true,
       reply: "检查期间文件发生变化，请比对工作区后再采用结论。" },
     { ...date, status: "failed", reply: "连接执行者失败。" },
     { ...review, status: "cancelled", reply: "已停止核对。" },
@@ -144,9 +143,8 @@ function taskFor(sample: Sample, now: number): DelegationSummary {
     childThreadId: "member-" + id, boundRunId: status === "queued" ? null : "run-" + id,
     boundAttemptId: status === "queued" ? null : "attempt-" + id,
     requestedTarget: target, actualTarget: status === "failed" || status === "queued" ? null : target,
-    status, canFollowUp: !sample.observe, writeScope: sample.diff && !sample.observe ? "workspace-write" : "read-only",
+    status, canFollowUp: !sample.observe, runtimeMode: sample.diff && !sample.observe ? "auto" : "read-only",
     blockedReason: status === "blocked" ? "awaiting_request" : null,
-    readonlyVerification: sample.violation ? "violation" : sample.observe ? "clean" : null,
     resultReady: completed, consumptionState: consumption,
     errorCode: status === "failed" ? "mcp_unavailable" : null,
     errorMessage: status === "failed" ? sample.reply : null,
@@ -185,7 +183,7 @@ function snapshotFor(sample: Sample, task: DelegationSummary): ThreadSnapshotWit
     finishedAt: task.settledAt, result: sample.reply,
     firstContext: {
       projectId: "orders", worktreeId, checkout: { root, branch: "export/" + sample.id, head: "63960d84" },
-      selection: target, policy: { cwd: root, runtimeMode: task.writeScope === "read-only" ? "read-only" : "auto", interactionMode: "default" },
+      selection: target, policy: { cwd: root, runtimeMode: task.runtimeMode ?? "read-only", interactionMode: "default" },
     },
   };
   const toolCalls = [{ toolCallId: "read-" + sample.id, providerTurnId: turnId, name: "read", actionKind: "read", status: "completed", target: filename },
@@ -198,7 +196,7 @@ function snapshotFor(sample: Sample, task: DelegationSummary): ThreadSnapshotWit
       id: threadId, projectId: "orders", parentThreadId: task.parentThreadId, worktreeId,
       title: sample.title, queueState: "active", queuePauseReason: null, settledAt: null, createdAt, updatedAt,
       activeRun: active ? { runId, status: "running" } : null, latestProvider: binding.instanceId,
-      canFollowUp: task.canFollowUp, writeScope: task.writeScope,
+      canFollowUp: task.canFollowUp, runtimeMode: task.runtimeMode,
     },
     throughSeq: 7, pendingRequests, bindings: [binding], runs: runId ? [run] : [],
     attempts: runId ? [{
@@ -255,8 +253,8 @@ export function delegationScenario(scene: DelegationScene) {
     const sample = samples[index]!;
     snapshots[task.childThreadId] = snapshotFor(sample, task);
     if (task.resultReady) results[task.id] = delegationResultViewSchema.parse({
-      delegationId: task.id, handle: task.handle, writeScope: task.writeScope, canFollowUp: task.canFollowUp,
-      resultReady: true, status: task.status, readonlyVerification: task.readonlyVerification,
+      delegationId: task.id, handle: task.handle, runtimeMode: task.runtimeMode, canFollowUp: task.canFollowUp,
+      resultReady: true, status: task.status,
       body: sample.reply, refs: [filename + (sample.id === "date" ? ":23" : ":41")],
     });
     if (index === 2) events.push(parentMessage("assistant", scene === "default"

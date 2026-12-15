@@ -95,8 +95,6 @@ export function DelegationMember({ task, view, result, onRetry }: {
       </summary>
       <p data-i18n-preserve className="mt-2 break-all font-mono-code">{checkout.root}</p>
     </details>}
-    {task.readonlyVerification === "unverifiable" && <p role="alert" className="text-xs text-amber">{t("delegationVerifyUnverifiable")}</p>}
-    {task.readonlyVerification === "violation" && <p role="alert" className="text-xs text-danger">{t("delegationVerifyViolationHint")}</p>}
     {snapshot.runs.length ?
       <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}
         isStopping={() => false} pendingMessage={undefined}
