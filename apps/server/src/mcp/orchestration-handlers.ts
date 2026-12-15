@@ -72,11 +72,6 @@ type Dependencies =
 export const reachable = isMcpReachable;
 
 const detailedFacadeErrorCodes = new Set<OrchestrationFacadeErrorCode>([
-  "driver_not_registered",
-  "mcp_unavailable",
-  "model_unavailable",
-  "scope_not_enforceable",
-  "artifact_unreadable",
   "skill_missing",
   "skill_unreadable",
   "preset_missing",
