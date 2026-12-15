@@ -1,5 +1,7 @@
 # ADR 0025：用 Agent 预设复用专业方法，从原线程按 Plan 派发
 
+> 2026-12-15 由 [ADR 0031](0031-thread-work-context-and-continuity.md) 修订。预设可直接开启讨论，Plan 仅用于计划派发。M1.8 增补历史回查、成员复用与可选底稿；M1.9 覆盖主、子线程切换和压缩恢复。
+
 日期：2026-12-14。状态：已接受的目标架构，待实施。依据：用户确认保留 M1.7 的完整子代理目标，按独立交付结果分期建设执行预设、续接和巡检能力，将 A2 移至编排器完成后。#347、#348 覆盖既有成员视图，不把预设设计并入已启动的成员视图切片。
 
 本决定修订（amends）[ADR 0020](0020-workbench-step-orchestrator-and-interaction-boundaries.md) 的 Role / Crew 预设形式和 [ADR 0024](0024-general-subagent-delegation.md) 的验收分期。保留单一 Host、自由派发、权限不扩大与主线程交付责任。

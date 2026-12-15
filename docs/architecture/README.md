@@ -22,6 +22,8 @@ Workloom 自身的技术栈不限制交付项目的技术栈。新建项目与�
 
 用户在 Thread 里直接找 Agent。主 Agent 可以自己完成，也可在协作启用时安排其他成员。工作方法由 Skill 提供，知识与记忆按任务读取。重复使用的「执行目标 + Skill」保存为 [Agent Preset](09-orchestrator.md#执行预设与计划派发)，常用预设引用可存为 Crew。未配置团队时仍能任意指定可用目标。
 
+[M1.8](../milestones/M1.8.md) 和 [M1.9](../milestones/M1.9.md) 的目标是让同一项工作在讨论、换模型和交付之间延续。先用[成员索引](09-orchestrator.md#成员索引与复用)找人，用[线程历史](02-runtime-and-providers.md#线程历史索引与回查)找原话。[工作底稿](09-orchestrator.md#共享工作底稿)按需整理决定和证据，获授权后再按 Plan 实施。见 [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)。
+
 [工作台](03-workbench-and-tools.md#从原线程派发开发)提供工具和成果视图，切换团队不搬迁对话。原线程负责集成和答复；换执行者不自动[移交责任](09-orchestrator.md#交付责任接管)。
 
 项目规则和用户要求决定是否需要审查、是否必须由独立成员执行。审查复用普通委派，Agent 通过 Skill 和项目工具完成。Host 负责权限、结果归属和资源回收，不预设审查岗位或流程。见 [ADR 0026](../decisions/0026-project-review-policy.md)。
@@ -178,7 +180,7 @@ Workloom 直接调用 Agent Provider，由执行器按自身配置访问模型�
 
 | 宏观阶段 | 核心演进焦点 | 权威架构入口 | 延后边界 |
 | --- | --- | --- | --- |
-| **M1 · 多驱动与多模型协同开发** | 一键启动、单车道输入信箱与因果流（M1.4/M1.5）；[M1.6](../milestones/M1.6.md) 统一输入与多驱动独立执行（Codex / Pi RPC / Antigravity ACP）；[M1.7](../milestones/M1.7.md) 通用委派 → [M1.8](../milestones/M1.8.md) 预设与 Plan 派发 → [M1.9](../milestones/M1.9.md) 切换与接管。满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后进入 [A2](../milestones/A2.md) 人工终审 | [01 技术栈](01-technology-stack.md) · [02 运行核心](02-runtime-and-providers.md) · [09 编排底座](09-orchestrator.md#分阶段落地路线) | 不建静态流程图引擎与平行 `.ndjson` 文件总线；插件配置 UI 与待办聚合留 M3 |
+| **M1 · 多驱动与多模型协同开发** | 一键启动、单车道输入信箱与因果流（M1.4/M1.5）；[M1.6](../milestones/M1.6.md) 统一输入与多驱动独立执行（Codex / Pi RPC / Antigravity ACP）；[M1.7](../milestones/M1.7.md) 通用委派 → [M1.8](../milestones/M1.8.md) 预设、成员复用与工作上下文 → [M1.9](../milestones/M1.9.md) 主子线程切换、恢复与接管。满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后进入 [A2](../milestones/A2.md) 人工终审 | [01 技术栈](01-technology-stack.md) · [02 运行核心](02-runtime-and-providers.md) · [09 编排底座](09-orchestrator.md#分阶段落地路线) | 不建静态流程图引擎与平行 `.ndjson` 文件总线；插件配置 UI 与待办聚合留 M3 |
 | **M2 · 项目画像、记忆与代码感知** | 静态画像、`knowledge-index.db` 中文 FTS5/双链与 0 Token 召回、在线决定持久化、CodeGraph 代码图谱及可控离线整理（Controlled Dream） | [03 工作台与工具](03-workbench-and-tools.md) · [06 代码图谱](06-code-intelligence.md) · [07 知识与记忆](07-knowledge-memory.md) | 不引入向量检索或全库无人值守裁判 |
 | **M3 · 插件装配与项目/研发工作台** | 启动期插件装配骨架（[ADR 0004](../decisions/0004-optional-plugin-composition.md)）、目标清单与待我处理、本地 Markdown 台账及 GitHub 可选适配 | [03 插件装配](03-workbench-and-tools.md#核心始终可用工作台按需装配) · [05 项目管理](05-project-management.md) | 不强制 Backlog.md 或全局研发门禁；画布留 M4 |
 | **M4 · UI/UX 设计画布回嵌与验收视图** | 独立 `design-studio` 画布经 `WorkloomThreadStudioAdapter` 回嵌 `[对话 \| 画布]` 原位分屏与 `@Node` 批注，以 `design-handoff` 交接包接入开发侧同构 Story 与 4A，PNG 对比与 `review-diff.md` 收敛最后 10%，Chromium/Playwright 可见预览与验收聚合（[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 部分取代 [ADR 0005](../decisions/0005-code-as-canvas.md)） | [10 UI 设计画布](10-ui-design-canvas.md#分期落地路线) · [03 设计编辑器](03-workbench-and-tools.md#设计编辑器边界) · [03 验收视图](03-workbench-and-tools.md#测试与验收视图) | 不引入矢量节点树；画布不做三源切换、生产 Inspector 或 AST 直写；独立画布 Phase 1–3 可先于回嵌推进；多人在线协作留 M5 |

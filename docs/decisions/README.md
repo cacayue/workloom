@@ -26,12 +26,13 @@
 
 ## 当前记录
 - [ADR 0030](0030-retire-pm-timestamp-drift.md)：修订 ADR 0021。PM 校验引用、状态和验收记录，不再用提交先后判定架构漂移。
-- [ADR 0024](0024-general-subagent-delegation.md)：M1.7 通用子代理与多模型开发；后续分期见 ADR 0025、0026。
+- [ADR 0024](0024-general-subagent-delegation.md)：M1.7 通用子代理与多模型开发；后续分期见 ADR 0025、0026、0031。
 - [ADR 0025](0025-agent-presets-and-plan-dispatch.md)：可选 Agent 预设、Crew 与 Plan 派发；验收分期由 ADR 0026 修订。
 - [ADR 0026](0026-project-review-policy.md)：项目规则和 Skill 决定审查方式。M1.9 后核对编排器完成条件，进入 A2 人工终审。
 - [ADR 0029](0029-codex-auto-review.md)：Codex 自动编辑由用户审批额外权限，自动模式由 Codex 原生审查。
 - [ADR 0028](0028-delegation-runtime-mode.md)：托管委派复用运行模式，按适配器能力收窄父权限。
 - [ADR 0027](0027-delegation-readonly-enforcement.md)：修订 ADR 0020、0023 的只读结算依据。
+- [ADR 0031](0031-thread-work-context-and-continuity.md)：以线程和原始依据延续工作。M1.8 支持预设起步、成员复用与可选底稿，M1.9 支持主、子线程换执行者、恢复和责任接管。
 - [ADR 0023：独立执行与只读委派分期，结果回传不依赖成员信箱](0023-minimal-readonly-delegation.md)：修订 ADR 0020，定义首次开放 `@Agent` 的交付边界及协作收益复盘条件。
 - [ADR 0022：UI 设计画布与工程开发按 Unix 单一职责解耦，以设计交接包为唯一管道](0022-unix-ui-design-canvas-and-handoff-boundary.md)：部分取代（supersedes）并修订（amends）ADR 0005 的设计编辑器形态，保留并对齐 ADR 0015 / ADR 0012；确立三段式解耦、HTML 沙盒与 PNG 对比两种中立原语、`design-handoff` 交接包契约、按栈确定性 Token 转换、全量 MIT / Apache-2.0 画布栈与排除清单、沙盒消息桥护栏及 `StudioHostAdapter` 单缝回嵌（目标架构，尚未实现）。
 - [ADR 0021：架构文档驱动的本地项目管理](0021-arch-driven-local-pm.md)：细化 ADR 0002 的 D6，确定四层规划、滚动校准、战略快照与实时进度的分工。

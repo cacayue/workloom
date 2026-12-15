@@ -11,7 +11,7 @@
 核心目标：下次推进项目功能或排障时，人和多驱动 Agent 能以受控上下文成本快速定位当前适用规则、理解关键取舍理由、核对实现偏差，并将新的明确结论写回唯一维护源；无新认知时不生成空复盘。
 
 1. **唯一可写正文事实源与结构化协调分工（[INV-03](README.md#全局架构公理architectural-invariants)）**：工作区 Markdown + Git 是正式知识与轻量工作笔记的唯一可写正文事实源；主库 `host-state.db` 是人类业务决定（含按目标文件的正文同步记录）、批注、纠偏标记、内容哈希验证凭据与调度检查点的唯一结构化协调事实源；检索索引与启动目录导航快照均为可随时清空重建的派生视图。拒绝在 Git 外建立 `Candidate → Active → Approved` 第二套记忆正文库，也不维护 `v1/v2` 等现行副本。
-2. **无审批维护与决策分界（[INV-04](README.md#全局架构公理architectural-invariants)）**：已有授权和明确结论范围内的增改、提炼与索引刷新直接执行，不设文件保存审批状态机；未决业务取舍回对话或[结构化决策卡片](02-runtime-and-providers.md#结构化决策卡片) / [聚焦卡](09-orchestrator.md#5-产物优先工作面诚实-live-steer-与聚焦卡边界)由人决定；仅物理删除文件须经一次具体操作确认（原决定见 [ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)，本次修订见 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)）。
+2. **无审批维护与决策分界（[INV-04](README.md#全局架构公理architectural-invariants)）**：已有授权和明确结论范围内的增改、提炼与索引刷新直接执行，不设文件保存审批状态机；未决业务取舍回对话或[结构化决策卡片](02-runtime-and-providers.md#结构化决策卡片)或[原线程提问](09-orchestrator.md#成员通信与人工决策)由人决定；仅物理删除文件须经一次具体操作确认（原决定见 [ADR 0003](../decisions/0003-agent-knowledge-without-approval.md)，本次修订见 [ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)）。
 3. **正交三维分离**：保存后立即可读并触发索引刷新，仅代表可见性，不自动赋予业务效力。以下三维严格分离：
 
 | 维度 | 回答的问题 | 承载依据 |
@@ -93,7 +93,7 @@ flowchart TB
 | Provider（Codex / Claude Code / Pi） | 保存原生 session、消息与工具记录，负责原生续接 | 格式与覆盖度由执行器决定，Host 不复制第二套聊天主库 |
 | Workloom Thread / Run / Attempt | 管理项目上下文、checkout 绑定、执行记录与按 `attempt` 粒度的 session 轻引用；引用外部任务而不镜像合同 | 不充当聊天正文事实源；显示缓存仅辅助界面，不替代原生历史 |
 | 项目 Git 仓库（L3 正文真源） | 保存唯一现行正式领域正文、冻结历史件/ADR、轻量工作笔记与已提交历史 | 脱离 Workloom 后仍可直接阅读、编辑与用 Git 追溯 |
-| SQLite 主库（`host-state.db`，L3 协调真源） | 保存人类决定（含按目标文件的正文同步记录）、批注、Thread/Run/Attempt 绑定、执行记录、多 Agent 协作消息/游标与聚焦卡、可控 Dream 增量游标/处置记录，以及 `knowledge_flags`（纠偏标记）、`rule_verifications`（内容哈希验证凭据）与 `attempt_knowledge_ledger`（消费留痕） | **不可丢弃**；迁移失败阻断启动，重建派生索引绝不触碰主库（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)、[ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)） |
+| SQLite 主库（`host-state.db`，L3 协调真源） | 保存人类决定（含按目标文件的正文同步记录）、批注、Thread/Run/Attempt 绑定、执行记录、委派回执、待决请求、工作底稿修订与来源位置、可控 Dream 增量游标/处置记录，以及 `knowledge_flags`（纠偏标记）、`rule_verifications`（内容哈希验证凭据）与 `attempt_knowledge_ledger`（消费留痕） | **不可丢弃**；迁移失败阻断启动，重建派生索引绝不触碰主库（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)、[ADR 0019](../decisions/0019-knowledge-flags-hash-verifications-and-host-mcp.md)、[ADR 0020](../decisions/0020-workbench-step-orchestrator-and-interaction-boundaries.md)） |
 | SQLite 派生索引库（`knowledge-index.db`，L2 派生层） | 保存按 `repo + checkout` 隔离的 FTS5/CJK 全文切片、标题、可选属性、关键词/显式别名锚点、出链、反链与定位 | **纯派生缓存，可随时清空重建**；故障时降级并后台单次自愈，不阻断 Host 对话与工作区直读（[ADR 0008](../decisions/0008-host-dual-sqlite-and-layer-boundaries.md)） |
 
 ### 两层知识与存储作用域
@@ -157,14 +157,16 @@ Host 在本地以 **0 模型调用**完成权限过滤、FTS5/CJK 检索、Markd
 
 #### 按情境取证与协作交接分工
 
+[共享工作底稿](09-orchestrator.md#共享工作底稿)是本次讨论的可修订记录，不是项目知识文件、长期 Agent 记忆或原生历史副本。临时假设不进入规范；已确认结论需要跨任务复用时，按现有知识维护规则回到对应正文，再从底稿引用。M1.8 的[线程索引](02-runtime-and-providers.md#线程历史索引与回查)按原执行定位，不依赖本章的知识检索。
+
 执行预设引用方法和可选资料，不保存知识副本、历史聊天或私有记忆。Skill 提供方法，项目资料提供可核对的事实，记忆只补充在当前范围仍适用的经验。同一预设的不同实例不因同名而互读上下文。按接收者的项目、工作树与权限重新解析来源；复核者优先取得原验收条件、候选版本和必要证据，独立形成结论。
 
-结合[多 Agent 协作编排底座](09-orchestrator.md)的“单循环优先、跨功能独立 Worktree 并发、同功能共享单写租约 + 多读并发”边界（注：M1.7 通用委派与 M1.8 [计划派发](09-orchestrator.md#执行预设与计划派发)均不依赖 `M2` 索引，跨成员/跨模型交接以纯文本与工作区文件路径/证据指针为通用介质；`M2` 落地后平滑接入下表 MCP 渐进披露）。[运行专题](02-runtime-and-providers.md#研发工作台中的开发流程)中的 PM / UI / Dev 产品阶段描述的是**交付物与过程知识**，**不决定 Host 创建几个线程或按什么顺序唤醒**：
+结合[多 Agent 协作编排底座](09-orchestrator.md)的“单循环优先、跨功能独立 Worktree 并发、同一 checkout 单活跃写 Run + 多读并发”边界（注：M1.7 通用委派与 M1.8 [计划派发](09-orchestrator.md#执行预设与计划派发)均不依赖 `M2` 索引，跨成员/跨模型交接以纯文本与工作区文件路径/证据指针为通用介质；`M2` 落地后平滑接入下表 MCP 渐进披露）。[运行专题](02-runtime-and-providers.md#研发工作台中的开发流程)中的 PM / UI / Dev 产品阶段描述的是**交付物与过程知识**，**不决定 Host 创建几个线程或按什么顺序唤醒**：
 
 | 典型情境 | 取证主体 | 查什么与怎么交接 |
 | --- | --- | --- |
 | **1. 单人实施（默认基线）** | 当前主线程 Agent | 看 T0 导航快照 → T1 `search_knowledge` + 代码轨定位 → T2 `read_knowledge` 试读/精读现行正文（改旧约定时补查冻结决定）；优先直读本 checkout 源码与目录局部 `AGENTS.md`；排障时先读报错日志与 `git diff`，再按报错特征词查工作笔记与反例；遇口径冲突立即 `flag_knowledge` 或弹 `ask` 卡由人拍板 |
-| **2. 按需跨成员 / 跨驱动委派** | 发起主线程 + 受委派成员 | 主线程经 `agent_spawn` / `msg_send` 委派独立复核、只读巡检或换驱动接力时，**以纯文本说明、当前候选路径与必读 `path#anchor` / `EvidenceRef` 指针传递上下文（绝不复制二手长文或依赖单厂商私有 `sessionId`）**；受委派成员直读本 checkout 源码并按指针调 `read_knowledge` 验真，不越界翻阅其他分支或他人私有会话 |
+| **2. 按需跨成员 / 跨驱动委派** | 发起主线程 + 受委派成员 | 主线程派发独立复核、只读调查或在原线程换驱动时，**以纯文本说明、当前候选路径与必读 `path#anchor` / `EvidenceRef` 指针传递上下文（绝不复制二手长文或依赖单厂商私有 `sessionId`）**；受委派成员直读本 checkout 源码并按指针调 `read_knowledge` 验真，不越界翻阅其他分支或他人私有会话 |
 | **3. 收尾对账与交付验收** | 交付责任主线程 + 人 | 由持有交付责任的主线程基于同一候选汇总代码 `git diff`、已同步规则变更 Diff 与终态 `EvidenceRef`（标明未决分歧与缺口），经 Host 跑 0 Token Lint、偏差对账与 `attempt_knowledge_ledger` 核查，并列交付人工验收 |
 
 ## 分论二 · 写（Write）：闭合四桶准入与两级落点
@@ -313,11 +315,11 @@ sequenceDiagram
     H->>G: 原位更新 03 正文 + 在既有或缺省 .agents/notes/working.md 记联调约定（附复核条件）
     G-->>H: 文件变更事件通知
     H->>DB: 补记目标文件已同步 + 刷新本 checkout 索引与 0-Token Lint
-    C->>H: MCP agent_spawn + msg_send（纯文本与候选/path#anchor 指针，不抄二手长文）
-    H->>DB: 落盘协作消息与短唤醒指针，不转移交付责任
+    C->>H: MCP agent_spawn（纯文本与候选/path#anchor 指针，不抄二手长文）
+    H->>DB: 记录委派、子线程与输入关联，不转移交付责任
 
     Note over U,G: 幕 3【查+改】跨驱动协作、纠偏打标与显式 Steer 分离（套路 D & C）
-    H->>P: 唤醒 Pi 成员线程，调 msg_read() 拉取有界未读 JSON 与必读指针
+    H->>P: 向 Pi 成员线程交付本次说明与必读指针
     P->>G: 直读本 checkout 源码编码
     U->>H: 见 Pi 拟写桌面单测，点击「标记纠偏」（仅记事实，非 Steer、不授权改正文）
     H->>DB: 写入 knowledge_flags（绑定当前 Pi attempt_id）
