@@ -28,7 +28,7 @@ subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构�
 
 ### 当前实现架构（As-Is · M1.7 底座）
 
-![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 8 工具 MCP、node:sqlite 与三驱动](current-architecture.png)
+![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 8 工具 MCP、stateDir（host-state.db 与 attachments）及三驱动](current-architecture.png)
 
 [放大 SVG](current-architecture.svg) · [PNG](current-architecture.png) · [Mermaid 源](current-architecture.mmd) · [代码领域地图](../codebase-domain-map.md)
 

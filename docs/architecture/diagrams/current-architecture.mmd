@@ -35,12 +35,13 @@ flowchart TB
   end
 
   subgraph DATA["持久化与外部执行边界"]
-    DB[("host-state.db<br/>node:sqlite + Drizzle WAL<br/>触发器校验 · 委派账本与审计")]
+    DB[("Host 状态目录（stateDir）<br/>host-state.db（node:sqlite WAL · 委派/审计）<br/>stateDir/attachments（两阶段附件）")]
     PROV["ProviderRegistry 三驱动<br/>Codex app-server · Pi RPC · Antigravity ACP<br/>原生会话持有对话正文"]
-    WS["项目工作区与 Git Worktree<br/>源码 · 隔离检出 · 附件目录"]
+    WS["项目工作区与 Git Worktree<br/>源码 · 文档 · 隔离检出"]
   end
 
   CLIENT <-->|"oRPC HTTP + 双路 SSE"| HTTP
+  HTTP -.->|"附件上传/读取"| DB
   RT --> DB
   ORCH --> DB
   RT --> PROV

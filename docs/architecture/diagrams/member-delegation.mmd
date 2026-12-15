@@ -18,10 +18,10 @@ sequenceDiagram
 
   P->>H: agent_targets（按父权限上限动态查询实例/模型/选项）
   H-->>P: 返回可用目标与不可用原因
-  P->>H: agent_spawn（prompt + 可选 target / isolation / runtimeMode / refs）
-  H->>H: 严格校验参数 · validateRefs 文件可读性 · 两步权限边界 · 槽位/写互斥
-  H-->>P: 立即返回短句柄与 readResult 示例（纯异步不阻塞）
-  H->>C: 创建子线程/工作树（共享或独立 HEAD）并派发执行
+  P->>H: agent_spawn（prompt + 可选 target / isolation / runtimeMode / refs / requestKey）
+  Note over H: 1. 严格验参 · 目标与两步权限边界 · requestKey 幂等校验<br/>2. isolation=worktree 先准备隔离检出，再按目标目录验 validateRefs（失败回滚）<br/>3. 重验调用者 · kernel.admit 单事务受理（验深度/槽位、建子线程与 queued Run）
+  H-->>P: 立即返回短句柄与 checkout（纯异步不阻塞，受理期不阻塞于写互斥）
+  H->>C: 异步调度 claimNext：同目录写任务在此验单活跃写 Run 互斥（冲突保持 queued）后启动执行
 
   opt 子成员提问或触发审批（复用 L0 PendingRequest）
     C-->>H: 发出 user_input（非敏感）或 approval / isSecret
