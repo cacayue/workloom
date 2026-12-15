@@ -1,6 +1,6 @@
 ---
 name: debug
-description: 只读定位未知根因，给最小反例、位置和修复建议。
+description: 只读定位未知根因，给最小反例、位置和修复建议。根因明确且获权才转 build。
 ---
 
 # debug

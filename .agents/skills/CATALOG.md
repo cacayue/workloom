@@ -6,20 +6,20 @@
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `plan` | 澄清需求、比较方案、拆分里程碑与可验收工作项；不实施。 | [入口](plan/SKILL.md) |
-| `build` | 按已确认规格和授权实现、重构、接线、交付。 | [入口](build/SKILL.md) |
-| `verify` | 独立审查候选、运行门禁和 4A，报告证据与盲区。 | [入口](verify/SKILL.md) |
-| `evolve` | 复盘退回、重复漏检与里程碑，提出治理修订。 | [入口](evolve/SKILL.md) |
-| `debug` | 只读定位未知根因，给最小反例、位置和修复建议。 | [入口](debug/SKILL.md) |
+| `plan` | 澄清需求、比较方案、拆分里程碑与可验收工作项；不实施。明确直修交 build。 | [入口](plan/SKILL.md) |
+| `build` | 按已确认规格和授权实现、重构、接线、交付。未知根因先 debug，独立验收用 verify。 | [入口](build/SKILL.md) |
+| `verify` | 独立审查候选、运行门禁和 4A，报告证据与盲区。不代实施或人工签字。 | [入口](verify/SKILL.md) |
+| `evolve` | 复盘退回、重复漏检与里程碑，提出治理修订。单次实现缺陷交 build。 | [入口](evolve/SKILL.md) |
+| `debug` | 只读定位未知根因，给最小反例、位置和修复建议。根因明确且获权才转 build。 | [入口](debug/SKILL.md) |
 
 ## workloom
 
 | Skill | 用途 | 入口 |
 | --- | --- | --- |
-| `workloom-frontend` | 桌面接线、微调、审查与排障。 | [入口](workloom/workloom-frontend/SKILL.md) |
-| `workloom-host` | Host 服务、协议、持久化、执行器与协作的实现审查排障。 | [入口](workloom/workloom-host/SKILL.md) |
-| `workloom-test` | 仅明确获准的核心包或治理 4B 测试与协议回放。 | [入口](workloom/workloom-test/SKILL.md) |
-| `workloom-ui-design` | 对已确认需求制作同构页面 Story，停在人工签字。 | [入口](workloom/workloom-ui-design/SKILL.md) |
+| `workloom-frontend` | 桌面接线、微调、审查与排障。新布局先走设计。 | [入口](workloom/workloom-frontend/SKILL.md) |
+| `workloom-host` | Host 服务、协议、持久化、执行器与协作的实现审查排障。桌面状态归前端。 | [入口](workloom/workloom-host/SKILL.md) |
+| `workloom-test` | 仅明确获准的核心包或治理 4B 测试与协议回放。桌面仅 4A。 | [入口](workloom/workloom-test/SKILL.md) |
+| `workloom-ui-design` | 对已确认需求制作同构页面 Story，停在人工签字。签字后接线用前端。 | [入口](workloom/workloom-ui-design/SKILL.md) |
 
 ## tools
 

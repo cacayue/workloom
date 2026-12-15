@@ -1,6 +1,6 @@
 ---
 name: workloom-test
-description: 仅明确获准的核心包或治理 4B 测试与协议回放。
+description: 仅明确获准的核心包或治理 4B 测试与协议回放。桌面仅 4A。
 ---
 
 # Workloom 测试与验收

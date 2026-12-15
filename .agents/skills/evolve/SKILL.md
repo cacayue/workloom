@@ -1,6 +1,6 @@
 ---
 name: evolve
-description: 复盘退回、重复漏检与里程碑，提出治理修订。
+description: 复盘退回、重复漏检与里程碑，提出治理修订。单次实现缺陷交 build。
 ---
 
 # evolve

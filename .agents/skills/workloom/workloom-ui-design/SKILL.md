@@ -1,6 +1,6 @@
 ---
 name: workloom-ui-design
-description: 对已确认需求制作同构页面 Story，停在人工签字。
+description: 对已确认需求制作同构页面 Story，停在人工签字。签字后接线用前端。
 ---
 
 # 从用户任务到可签字的页面

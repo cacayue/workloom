@@ -1,6 +1,6 @@
 ---
 name: build
-description: 按已确认规格和授权实现、重构、接线、交付。
+description: 按已确认规格和授权实现、重构、接线、交付。未知根因先 debug，独立验收用 verify。
 ---
 
 # build

@@ -1,6 +1,6 @@
 ---
 name: plan
-description: 澄清需求、比较方案、拆分里程碑与可验收工作项；不实施。
+description: 澄清需求、比较方案、拆分里程碑与可验收工作项；不实施。明确直修交 build。
 ---
 
 # plan

@@ -46,7 +46,7 @@ GitHub 交付从 ref 取号，未绑定获权后 pnpm pm:gh sync <slug>，再 pn
 
 - M1.x 独立 Verifier 完成 L2、4A 实机并归档证据才可 done，PR 用 Closes #N。A1/A2 或指定人工项 verifying，用 Refs #N，退回 open，通过补证后 done。
 - pm:gh sync 按 ID 幂等同步里程碑和 Issue，仅首次回填 ref，保留评论。先核远端关闭或标签漂移；import 仅一次性导入，enrich 仅视图。
-- 获权后按 pnpm delivery push、pnpm delivery pr create、pnpm delivery pr status、pnpm delivery pr merge 执行。落后时优先 git rebase origin/milestone/<id> 后获权 git push --force-with-lease。切片回里程碑、里程碑回 dev 用 merge commit。合后 pnpm delivery sync；--cleanup 仅清已合、干净、非当前且无活跃占用的树。Squash 核目标、最终 head 与合入提交，远端不可查记 unknown。
+- 获权后按 pnpm delivery push、pnpm delivery pr create、pnpm delivery pr status、pnpm delivery pr merge 执行。落后时优先 git rebase origin/milestone/<id> 后获权 git push --force-with-lease。切片回里程碑、里程碑回 dev 用 merge commit。避免 merge 混入 ROADMAP 快照。合后 pnpm delivery sync；--cleanup 仅清已合、干净、非当前且无活跃占用的树。未合、脏树或归属不明严禁清理。Squash 核目标、最终 head 与合入提交，远端不可查记 unknown。
 
 ## 验证与交接
 
