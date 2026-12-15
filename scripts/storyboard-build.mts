@@ -52,7 +52,7 @@ export function buildStoryboards(checkOnly:boolean) {
   }
 
   const stories: Story[] = []
-  const errors = findings.filter(f => f.severity === 'error').map(f => f.file + ':' + f.line + ': ' + f.reason)
+  const errors = findings.map(f => f.file + ':' + f.line + ': ' + f.reason)
   const ids = new Set()
 
   function unique(keys:string[]) {
@@ -112,7 +112,7 @@ export function buildStoryboards(checkOnly:boolean) {
   }
 
   stories.sort((a, b) => a.id.localeCompare(b.id))
-  const model = governance(records, stories, findings)
+  const model = governance(records, stories)
   report('log',
     'G01:',
     model.stages.length,

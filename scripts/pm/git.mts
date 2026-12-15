@@ -10,64 +10,56 @@ const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 })
 
-export function projectHistory(root: string) {
+export function scanBranches(root: string, items: WorkItemRecord[]) {
   if (!existsSync(join(root, '.git'))) return
   const refs = git(root, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads').trim()
   const heads = refs ? refs.split('\n').map(line => {
     const [ref, tip] = line.split(' ') as [string, string]
     return { branch: ref.slice('refs/heads/'.length), tip }
   }) : []
-  // An unborn HEAD has no dates, but a detached checkout can have history without any branches.
-  const head = git(root, 'rev-parse', '--revs-only', 'HEAD').trim()
-  const date = (file: string, rev = head) => rev ? git(root, 'log', '-1', '--format=%cI', rev, '--', file).trim() : ''
-  function branches(items: WorkItemRecord[]) {
-    const trees = new Map<string, string>()
-    const snapshots: { branch: string; tip: string; tree?: string }[] = heads.slice()
-    for (const record of parseWorktreeRecords(git(root, 'worktree', 'list', '--porcelain', '-z'))) {
-      if (record.bare || !existsSync(record.worktree)) continue
-      if (record.branch) trees.set(record.branch, record.worktree)
-      else if (record.detached && record.head) {
-        snapshots.push({ branch: 'detached@' + record.head.slice(0, 12), tip: record.head, tree: record.worktree })
-      }
+  const trees = new Map<string, string>()
+  const snapshots: { branch: string; tip: string; tree?: string }[] = heads.slice()
+  for (const record of parseWorktreeRecords(git(root, 'worktree', 'list', '--porcelain', '-z'))) {
+    if (record.bare || !existsSync(record.worktree)) continue
+    if (record.branch) trees.set(record.branch, record.worktree)
+    else if (record.detached && record.head) {
+      snapshots.push({ branch: 'detached@' + record.head.slice(0, 12), tip: record.head, tree: record.worktree })
     }
-    const currentBranch = git(root, 'branch', '--show-current').trim()
-    const byFile = new Map(items.map(item => [item.file, item]))
-    const blobs = new Map<string, string>()
-    function observe(item: WorkItemRecord, branch: string, tip: string, changed: boolean) {
-      let local = byFile.get(item.file)
-      if (!local) {
-        local = item
-        const at = date(item.file, tip)
-        if (at) local.lastCommitAt = at
-        items.push(local)
-        byFile.set(local.file, local)
-        changed = true
-      }
-      if (local.status !== item.status) local.branchConflict = true
-      const issue = item.ref?.match(/\/issues\/(\d+)\/?$/)?.[1]
-      const assigned = branch === item.id || branch.endsWith('/' + item.id) ||
-        (issue && branch.split('/').at(-1)?.split('-').slice(0, 2).join('-') === 'issue-' + issue)
-      if ((assigned || changed) && (!local.activeBranch || branch === currentBranch)) local.activeBranch = branch
+  }
+  const currentBranch = git(root, 'branch', '--show-current').trim()
+  const byFile = new Map(items.map(item => [item.file, item]))
+  const blobs = new Map<string, string>()
+  function observe(item: WorkItemRecord, branch: string, changed: boolean) {
+    let local = byFile.get(item.file)
+    if (!local) {
+      local = item
+      items.push(local)
+      byFile.set(local.file, local)
+      changed = true
     }
-    for (const { branch, tip, tree: detached } of snapshots) {
-      const tree = detached ?? trees.get(branch)
-      if (tree) {
-        const dirty = new Set(git(tree, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', 'docs/work')
-          .split('\0').map(row => row.slice(3)))
-        for (const file of markdownFiles(tree, 'docs/work')) {
-          const item = (branch === currentBranch ? byFile.get(file) : undefined) ?? parseWorkItemMarkdown(readFileSync(join(tree, file), 'utf8'), file)
-          observe(item, branch, tip, dirty.has(file))
-        }
-      } else {
-        for (const row of git(root, 'ls-tree', '-rz', tip, '--', 'docs/work').split('\0')) {
-          const entry = /^100(?:644|755) blob ([0-9a-f]+)\t(docs\/work\/[^/]+\.md)$/.exec(row)
-          if (!entry) continue
-          const oid = entry[1]!, file = entry[2]!
-          if (!blobs.has(oid)) blobs.set(oid, git(root, 'cat-file', 'blob', oid))
-          observe(parseWorkItemMarkdown(blobs.get(oid)!, file), branch, tip, false)
-        }
+    if (local.status !== item.status) local.branchConflict = true
+    const issue = item.ref?.match(/\/issues\/(\d+)\/?$/)?.[1]
+    const assigned = branch === item.id || branch.endsWith('/' + item.id) ||
+      (issue && branch.split('/').at(-1)?.split('-').slice(0, 2).join('-') === 'issue-' + issue)
+    if ((assigned || changed) && (!local.activeBranch || branch === currentBranch)) local.activeBranch = branch
+  }
+  for (const { branch, tip, tree: detached } of snapshots) {
+    const tree = detached ?? trees.get(branch)
+    if (tree) {
+      const dirty = new Set(git(tree, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', 'docs/work')
+        .split('\0').map(row => row.slice(3)))
+      for (const file of markdownFiles(tree, 'docs/work')) {
+        const item = (branch === currentBranch ? byFile.get(file) : undefined) ?? parseWorkItemMarkdown(readFileSync(join(tree, file), 'utf8'), file)
+        observe(item, branch, dirty.has(file))
+      }
+    } else {
+      for (const row of git(root, 'ls-tree', '-rz', tip, '--', 'docs/work').split('\0')) {
+        const entry = /^100(?:644|755) blob ([0-9a-f]+)\t(docs\/work\/[^/]+\.md)$/.exec(row)
+        if (!entry) continue
+        const oid = entry[1]!, file = entry[2]!
+        if (!blobs.has(oid)) blobs.set(oid, git(root, 'cat-file', 'blob', oid))
+        observe(parseWorkItemMarkdown(blobs.get(oid)!, file), branch, false)
       }
     }
   }
-  return { date, branches }
 }

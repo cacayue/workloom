@@ -22,6 +22,8 @@
 
 ## 管道与视图
 
+> 2026-12-15 由 [ADR 0030](0030-retire-pm-timestamp-drift.md) 修订：取消下文按提交时间报告架构漂移的规则。引用、状态与验收记录校验继续生效。
+
 工具归 `scripts/pm/`：`types.mts` 定义四类记录（架构锚点、里程碑、Feature、工作项）；`scan.mts` 按稳定顺序向标准输出写 JSONL。`check.mts` 和 `view.mts` 分别从标准输入消费同一记录流：前者检查引用、状态、验收证据并报告架构漂移，后者渲染视图。`new.mts` 从 Feature 建工作项，`gh.mts` 单独适配 GitHub。JSONL 是工具间唯一接口；本地检查与视图不依赖网络或 GitHub 登录。Host PM 插件订阅 `pm-scan --watch`，不另建任务主库。
 
 **决策 1b（模式 B）**：Git 仅保留确定性战略快照 `ROADMAP.md`，展示 Now / Next / Later / Shipped。同一输入产生相同字节，不含生成日期或手写区；切片不改，合入后刷新，离线可用 `pnpm pm:roadmap`。战术进度由 `pnpm pm:status` 现算，Obsidian 用 `docs/progress.base` 直接筛选工作项。`PROGRESS.md` 的历史治理索引先迁至 `docs/milestones/Governance.md`，再退出 Git。

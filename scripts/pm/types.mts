@@ -6,7 +6,6 @@ export interface ArchAnchorRecord {
   file: string
   anchor: string
   heading: string
-  lastCommitAt?: string
 }
 
 export interface MilestoneRecord {
@@ -50,7 +49,6 @@ export interface WorkItemRecord {
   sections: string[]
   activeBranch?: string
   branchConflict?: boolean
-  lastCommitAt?: string
   external?: { prUrl?: string; ci?: string; issueState?: string }
 }
 
@@ -58,7 +56,6 @@ export type PmRecord = ArchAnchorRecord | MilestoneRecord | FeatureRecord | Work
 export interface PmCheckIssue {
   file: string
   line: number
-  severity: 'error' | 'warning'
   reason: string
 }
 export const workSections = ['验收标准', '执行步骤（Tasks）', '验收证据'] as const

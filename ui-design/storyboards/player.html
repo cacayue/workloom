@@ -519,19 +519,6 @@ svg .lane-label { font-family: var(--font-mono); font-size: 11.5px; font-weight:
 .wave-section:last-child { border-bottom: 0; }
 .wave-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.drift-item {
-  padding: 10px 11px;
-  border-radius: 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-.drift-msg { color: var(--text-primary); line-height: 1.45; }
-.drift-act { color: var(--text-secondary); font-size: 11.5px; }
-
 /* Topology */
 .topo-stage {
   background: var(--bg-canvas);
@@ -601,7 +588,7 @@ svg .lane-label { font-family: var(--font-mono); font-size: 11.5px; font-weight:
 .matrix th:first-child { text-align:left; }
 .matrix .on { border-color:var(--sage); }
 details > summary { cursor:pointer; }
-.ref-item + .ref-item,.drift-item { margin-top:5px; }
+.ref-item + .ref-item { margin-top:5px; }
 @media (max-width:720px) {
   .topbar { gap:6px; }
   .topbar-right { margin-left:0; }
@@ -704,18 +691,18 @@ function panorama() {
     <thead><tr><th scope="col">里程碑</th><th scope="col">状态</th><th scope="col">Feature</th>${each(Object.values(workStatus),s=>`<th scope="col">${esc(s)}</th>`)}</tr></thead>
     <tbody>${each(model.stages,(m,n)=>`<tr><th scope="row">${btn(m.code,'overview',n,null)}</th><td>${esc(stageStatus[m.status])}</td><td>${m.features.length}</td>${each(Object.keys(workStatus),s=>`<td>${m.work.filter(i=>i.status===s).length}</td>`)}</tr>`)}</tbody></table></div></section>`;
 }
-function radar() {
+function governanceArchive() {
   const archive = model.archive;
-  return `<section class="lane-block"><h2 class="section-title">架构与工作项检查</h2>
-    ${each(model.drift,d=>`<div class="drift-item"><small>${link(d.file,d.file+':'+d.line)}</small><div class="drift-msg">${esc(d.reason)}</div></div>`) || '<p>未发现漂移或无效记录。</p>'}</section>
-    ${archive?`<section class="lane-block"><h2 class="section-title">工程治理</h2>${link(archive.file,'查看历史治理主题与 Issue')}${jumps(archive.stories)}</section>`:''}`;
+  if (!archive) return '';
+  return `<aside class="col-aside"><section class="lane-block"><h2 class="section-title">工程治理</h2>
+    ${link(archive.file,'查看历史治理主题与 Issue')}${jumps(archive.stories)}</section></aside>`;
 }
 function roadmap() {
   const features = model.stages.flatMap(m=>m.features);
   return `<main class="page-shell"><header class="page-head"><h1 class="page-title">Roadmap 演进</h1>
     <div class="kpi-strip"><span><b class="kpi-val">${model.stages.length}</b> 个产品里程碑</span><span><b class="kpi-val">${features.length}</b> 个 Feature</span><span><b class="kpi-val">${features.filter(f=>f.stories.length).length}</b> 个有对应剧本</span></div>
     <div class="seg" role="group" aria-label="路线图视角">${btn('里程碑时间轴','view','time',!matrix)}${btn('工作项总览','view','work',matrix)}</div></header>
-    <div class="two-col"><section class="col-primary">${!model.stages.length?'暂无里程碑':matrix?panorama():timeline()}</section><aside class="col-aside">${radar()}</aside></div></main>`;
+    <div class="two-col"><section class="col-primary">${!model.stages.length?'暂无里程碑':matrix?panorama():timeline()}</section>${governanceArchive()}</div></main>`;
 }
 const packages = ['desktop','server','contracts','provider-core'];
 const proposals = [['server','M2 · 知识索引'],['server','M3 · 插件装配'],['desktop','M4 · 代码画布']];
