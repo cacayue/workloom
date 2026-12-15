@@ -1,76 +1,74 @@
 ---
 template: doc
 theme: paper
-title: Workloom 架构阅读目录
-subtitle: 文档 00–10 · 图 01–03 · 目标设计
+title: Workloom 架构阅读目录与核心图示
+subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构）
 ---
-先读本机对话与 Git 分支协作，再看后续的多人设计。
+本页聚合 Workloom 现行架构文档与同步导出的六组核心图示。每张图均标明「当前实现（As-Is）」或「目标架构（Target / Later）」，以所属专题正文为唯一维护源，进度以 [ROADMAP.md](../../../ROADMAP.md) 与 `pnpm pm:status` 为准。
 
-本页展示目标架构。多驱动独立执行和只读委派已有基础。M1.7 目标是通用委派，M1.8 支持预设起步、成员复用与工作底稿，M1.9 支持主子线程换执行者、恢复与接管。M1.9 后满足完成条件再进行 A2 人工终审。项目按需选用审查方法和工具。
+早期历史图（原图 01、02 与 04–06）已退出默认入口。原件保留于 [图示维护说明 · 历史图存档](README.md#历史图存档保留证据退出默认入口)，用于证据追溯。
 
-画像驱动接入、Token 效率与新分期尚未绘入原图。
-Composer、源码/Diff 与文档预览的职责拆分，以及两层知识和规则 Diff 也待同步。
-图 01 保留旧的工作台入口。新入口是 Thread 内的阶段动作；项目管理改为左侧派发、右侧处理决策与验收。
-画布通过设计交接包衔接开发侧 Storybook 与 DesignLinter，原图不代表首版必选依赖。
+## A 按专题查阅架构正文
 
-项目绑定、本次采用记录、候选与检查证据也尚未绘入。
-工作区与预览候选分开；证据适用性变化不改写历史结果。
-
-请结合[正文路线图](../README.md#分阶段交付路线图m1m4)与[图示待更新项](README.md#待更新项)阅读。
-
-## A 从本机运行到多人协作
-
-| 优先级 | 编号 | 文档 |
+| 编号 | 专题正文 | 阶段边界 |
 | --- | --- | --- |
-| 从这里开始 | 00 | [架构总览](../README.md) |
-| 先跑通本机 | 01 | [技术栈与构建边界](../01-technology-stack.md) |
-| 先跑通本机 | 02 | [运行核心、可选研发流程与 Provider](../02-runtime-and-providers.md) |
-| 先跑通本机 | 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) |
-| 完善个人版 | 07 | [Agent 知识库、双链、属性与记忆](../07-knowledge-memory.md) |
-| 完善个人版 | 05 | [项目管理与本地迭代](../05-project-management.md) |
-| 完善个人版 | 09 | [多 Agent 协作编排底座](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [M1.7–M1.9 协作验收矩阵](../09-subagent-matrix.md) · [编排器分期](../09-orchestrator.md#分阶段落地路线) |
-| 按需增强 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) |
-| 按需增强 | 10 | [UI 设计画布与设计交接管道](../10-ui-design-canvas.md) |
-| 最后做协作 | 04 | [局域网、多 Agent、评论与审计](../04-collaboration.md) |
+| 00 | [架构总览](../README.md) · [现行代码领域地图](../codebase-domain-map.md) | 场景导航、不变量与现行组合根 |
+| 01 | [技术栈与构建边界](../01-technology-stack.md) | 选型理由、现行栈与未来路径 |
+| 02 | [运行核心与 Provider](../02-runtime-and-providers.md) | M1.6/M1.7 现行 + M1.8/M1.9/Later |
+| 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) | 实页、样稿、规划与快捷键边界 |
+| 04 | [协作、写入并发与审计](../04-collaboration.md) | 现行写互斥 vs 未来受控通道 |
+| 05 | [项目管理与本地迭代](../05-project-management.md) | 仓内 `pnpm pm:gh`、M1.8 派发与 Later PM |
+| 06 | [代码图谱与影响分析](../06-code-intelligence.md) | 开发期 CodeGraph 与 Later 产品能力分开 |
+| 07 | [知识库与记忆](../07-knowledge-memory.md) | 五类上下文边界与 Later Knowledge |
+| 08 | [参考采纳索引](../08-references.md) | 上游方法原件与本地选择分开 |
+| 09 | [编排总览](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [子代理验收矩阵](../09-subagent-matrix.md) | M1.7 已交付 + M1.8 规划 + M1.9 草案 |
+| 10 | [UI 设计画布与设计交接](../10-ui-design-canvas.md) | Later Canvas-Collab、冻结交接与人工签字 |
 
-[参考采纳索引](../08-references.md)按需查阅，不属于实施阶段。
+## B 图 1 · 当前实现与目标架构
 
-[图 04–06 · 知识架构、资料维护与生命周期](knowledge.html)
+### 当前实现架构（As-Is · M1.7 底座）
 
-[图 01 · 研发流程](delivery-flow.svg) · [图 02 · 协作泳道](collaboration-swimlane.svg) · [图 03 · 架构堆叠](stack.html)
+![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 8 工具 MCP、node:sqlite 与三驱动](current-architecture.png)
 
-## B 图 01 · 默认执行，研发按需
+[放大 SVG](current-architecture.svg) · [PNG](current-architecture.png) · [Mermaid 源](current-architecture.mmd) · [代码领域地图](../codebase-domain-map.md)
 
-![图 01 · 普通对话直接执行；工作台内选择轻量后端、轻量 UI 或标准开发](delivery-flow.png)
+### 目标架构堆叠（Target · 分期演进全景）
 
-Bug 修复和独立验证不进入开发流程。
-轻量 Dev 包含测试、修复、必要审查和文档同步。
-实际权限与运行恢复适用于所有模式，不额外创建阶段批准。
+![目标架构堆叠图：前端工作台、Host 接入、运行与编排、能力端口与持久化](stack.png)
 
-[放大 SVG](delivery-flow.svg) · [PNG](delivery-flow.png) · [Mermaid 源](delivery-flow.mmd) · [流程正文](../02-runtime-and-providers.md)
+[交互式 HTML](stack.html) · [深色 PNG](stack-dark.png) · [可编辑源](stack-draft.html) · [架构总览](../README.md)
 
-## C 图 02 · 正文唯一，索引派生
+## C 图 2 · 输入受理、执行与中断恢复
 
-![图 02 · 用户提出目标，Agent 修改已有正文，Host 保存文件并刷新反向导航](collaboration-swimlane.png)
+![输入受理、排队插话、Run/Attempt 派发、断线补读与重启恢复](runtime-execution-recovery.png)
 
-Markdown 保存当前正文，Git 保存提交历史。
-反向链接由正向引用派生，不维护第二份关系清单。
-知识维护不引入审批流程；删除文档仅做操作确认。
-缓存自动更新、随时重建；属性与标签提供主题筛选。
+[放大 SVG](runtime-execution-recovery.svg) · [PNG](runtime-execution-recovery.png) · [Mermaid 源](runtime-execution-recovery.mmd) · [运行正文](../02-runtime-and-providers.md#发送原生回合与中断恢复)
 
-[放大 SVG](collaboration-swimlane.svg) · [PNG](collaboration-swimlane.png) · [Mermaid 源](collaboration-swimlane.mmd) · [协作正文](../04-collaboration.md)
+## D 图 3 · 成员委派与 8 工具协作闭环
 
-## D 图 03 · 架构堆叠：一个核心，可替换能力
+![成员委派时序：动态目标、8 工具 MCP、普通提问与审批分流、单库 CAS 取消与同父 Run 消费](member-delegation.png)
 
-![图 03 · 五层目标架构：双布局前端、Host 接入、运行核心与可选流程、能力端口与持久化](stack.png)
+[放大 SVG](member-delegation.svg) · [PNG](member-delegation.png) · [Mermaid 源](member-delegation.mmd) · [委派正文](../09-delegation.md) · [协作正文](../09-collaboration.md)
 
-分层不等于微服务，Agent Provider 不等于模型网关。
-当前命令与快照走 oRPC HTTP；线程列表与单线程事件分别订阅 `/api/threads/stream` 和 `/api/threads/:threadId/stream`。WebSocket 留给后续终端与多人协作。
-文档与记忆服务所有模式，派生索引可重建。
+## E 图 4 · 工作区并发与写入隔离
 
-[架构 HTML](stack.html) · [深色 PNG](stack-dark.png) · [可编辑源](stack-draft.html) · [架构总览](../README.md)
+![工作区并发隔离：现行单活跃写 Run 互斥与独立 Worktree，对比未来 Host 受控写入通道](workspace-concurrency.png)
 
-[源文件与更新方法](README.md) · [本轮验证](../../plans/archive/legacy-work-items/issue-23/verification.md) · [原图验证](../../plans/archive/legacy-work-items/issue-4/verification.md)
+[放大 SVG](workspace-concurrency.svg) · [PNG](workspace-concurrency.png) · [Mermaid 源](workspace-concurrency.mmd) · [协作与并发正文](../04-collaboration.md)
+
+## F 图 5 · 上下文与知识五类关系
+
+![上下文与知识五类边界：原话、工作底稿、正式知识、派生索引与失效退役](context-and-knowledge.png)
+
+[放大 SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) · [Mermaid 源](context-and-knowledge.mmd) · [知识正文](../07-knowledge-memory.md)
+
+## G 图 6 · 设计交接三段式管道与人工签字
+
+![设计交接管道：design-studio、单次冻结 design-handoff 交接包、开发侧转换与同构 Story 人工签字/4A 验收](design-handoff-pipeline.png)
+
+[放大 SVG](design-handoff-pipeline.svg) · [PNG](design-handoff-pipeline.png) · [Mermaid 源](design-handoff-pipeline.mmd) · [画布与交接正文](../10-ui-design-canvas.md#三段式管道)
+
+[图示维护方法与历史图存档](README.md)
 
 ```html
 <style>
