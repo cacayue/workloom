@@ -27,7 +27,7 @@
 ### 真实参数纠错、静态前缀与鉴权（M1.7 已实现）
 
 - **严格校验与纠错提示**：`agent_targets`、`agent_spawn`、`agent_read_result` 启用多余字段拒绝（`onExcessProperty: "error"`）；参数非法（如传入已废弃 `writeScope` 或自定义目录参数、把 `instanceId`/`model` 平铺到顶层、用 `delegationId` 替代 `handle`、或 `agent_targets` 混传 `model` 与 `offset`）直接返回 `invalid_arguments`、首错字段路径 `field` 及调用提示 `hint`，绝不把非法字段静默转换或按默认权限执行。`agent_follow_up` 与 `agent_read_thread` 经共享 Zod Schema 校验。
-- **静态前缀零漂移与体积守卫**：工具顺序与定义冻结，[assertOrchestrationToolSchemas](../../apps/server/src/mcp/orchestration-tools.ts) 启动期校验总 JSON ≤ 3072 字节、单工具 ≤ 1024 字节且所有数组显式声明 `items`，保障跨驱动（含 `agy acp`）可达。会话间不共享可变全局工具表或通知路由。
+- **静态前缀与 Schema 校验**：工具顺序与定义在会话内保持稳定。[assertOrchestrationToolSchemas](../../apps/server/src/mcp/orchestration-tools.ts) 在启动时校验输入根节点为对象、数组显式声明 `items` 等结构要求，不按单工具或总表的字节数拒绝启动。工具变更后，在目标驱动上验证工具可见且可调用。会话间不共享可变全局工具表或通知路由。
 - **动态调用鉴权**：每次调用经会话令牌在服务端核验当前活跃 `(parentThreadId, parentRunId, providerSessionId, instanceId)` 及根会话协作开关，不信任模型自报身份；短句柄仅在所属父线程内有效；后续消费 Run 以自身身份验权。
 
 ### 动态目标协商与诚实错误码

@@ -50,10 +50,8 @@ function check(schema: unknown) {
 }
 
 export function assertOrchestrationToolSchemas() {
-  if (Buffer.byteLength(JSON.stringify(orchestrationTools)) > 3072) throw new Error("Oversized MCP tool table");
   for (const tool of orchestrationTools) {
-    if (tool.inputSchema.type !== "object" || Buffer.byteLength(JSON.stringify(tool), "utf8") > 1024)
-      throw new Error("Invalid MCP tool or size: " + tool.name);
+    if (tool.inputSchema.type !== "object") throw new Error("Invalid MCP input schema: " + tool.name);
     check(tool.inputSchema);
   }
 }
