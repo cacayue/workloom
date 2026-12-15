@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Workloom · 场景阅读样张</title>
+<title>Workloom · 完整用户场景与指引减半</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.65 var(--font-sans,system-ui);color:var(--foreground,CanvasText);--edge:var(--border,color-mix(in srgb,currentColor 20%,transparent));--ink:var(--chart-2,teal);--soft:color-mix(in srgb,currentColor 5%,transparent)}
@@ -29,11 +29,36 @@ th{background:var(--soft)}
 @media(max-width:540px){figure{padding:12px}.pane{padding:6px}.route{gap:3px}.route span{padding:5px 2px;font-size:.87em}th,td{padding:5px}}
 @media(min-width:850px){main{margin:20px auto;font-size:16px}}
 h1{font-size:1.36em;margin:8px 0} .jump{font-size:1.1em}figcaption{margin-bottom:12px} @media(max-width:480px){#panel-B .scene{grid-template-columns:1fr}}
+.legend,.metric{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.legend{justify-content:flex-start;gap:18px;margin-top:0;font-size:.94em}
+.legend span:before,.legend b:before{content:"";display:inline-block;width:18px;height:9px;background:var(--muted-foreground,GrayText);margin-right:6px}
+.legend b:before,.pair.slim i{background:var(--ink)}
+.pair{display:flex;white-space:nowrap;width:calc(100% - 65px);gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.pair i{height:11px;flex-shrink:0;background:var(--muted-foreground,GrayText);border-radius:2px}
+summary{font-weight:600;cursor:pointer;padding-top:10px}
 </style>
 </head>
 <body>
 <main>
 <small>Workloom · 产品知识与 Agent 协作设计 · 评审样张</small>
+<h1>指引减半后，换人还能把同一件事做对吗？</h1>
+<section id="budget">
+<p>阅读、讨论和验收沿用同一条用户场景。每个领域维护自己的规则；先删重复解释，保留决定权限、操作后果和恢复办法的依据。</p>
+<p><strong>待验证目标：</strong>53 份研发指引从 60,364 降到不超过 30,182 个非空白字符；七道题逐题读入的指引量也要减半，补读计入。两项都达标，原任务还得做对。</p>
+<details open>
+<summary>已完成的只是两段文字试写</summary>
+<figure>
+<div class="legend"><span>原有相关段落</span><b>试写</b></div>
+<div class="metric"><strong>成员待办与裁决</strong><span>减少 51.4%</span></div>
+<div class="pair"><i style="width:67.05%"></i>1,005</div>
+<div class="pair slim"><i style="width:32.56%"></i>488</div>
+<div class="metric"><strong>重试与断线恢复</strong><span>减少 67.2%</span></div>
+<div class="pair"><i style="width:100%"></i>1,499</div>
+<div class="pair slim"><i style="width:32.82%"></i>492</div>
+</figure>
+<small>比较同题选段与试写的正文篇幅，不是实际阅读量或任务通过率。仍需检验同号请求、重复执行、行为改变后漏更等风险。</small>
+</details>
+</section>
 <section class="am-panel" id="panel-A">
 <header class="am-panel-head"><span class="am-panel-id">A</span><h2>查看成员在做什么，处理一项待办再回来</h2></header>
 <div class="am-panel-body"><div class="am-md"><p>我在主对话写到一半，看到两项待办。先看清谁在等我，处理一项，再接着写。</p>
@@ -81,7 +106,7 @@ h1{font-size:1.36em;margin:8px 0} .jump{font-size:1.1em}figcaption{margin-bottom
 </tr>
 <tr>
 <td>没收到发送回执</td>
-<td>核对原来那一次，不按新设置重发</td>
+<td>核对原请求；刷新后找不到原命令时，不要照原文再发</td>
 </tr>
 <tr>
 <td>已确认失败，想重新执行</td>
