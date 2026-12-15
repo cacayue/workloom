@@ -180,8 +180,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
       if (child && !settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: null },
-        { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }),
-          afterFingerprint: null, readonlyVerification: "unverifiable" }, at)) return;
+        { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }) }, at)) return;
       updateRun(db, run, "failed", at, error);
       touch(run.threadId, at);
     }),
@@ -209,7 +208,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       touch(threadId, at);
       return true;
     }),
-    recordFact: ({ runId, attemptId, fact, at, verification, resultBody }) => withWriteTx(db, db => {
+    recordFact: ({ runId, attemptId, fact, at, resultBody }) => withWriteTx(db, db => {
       const row = db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.runId, runId))).get();
       if (!row || row.dispatchKind !== "possiblyDelivered" || row.nativeOutcome !== null) return;
       const run = getRun(runId)!;
@@ -233,7 +232,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         const outcome = fact.kind === "possiblyDelivered" ? "child_exited" : status === "succeeded" ? "completed"
           : status === "cancelled" ? "interrupted" : "failed";
         const won = settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: attemptId }, {
-          status: outcome, ...(verification ?? { afterFingerprint: null, readonlyVerification: "unverifiable" }),
+          status: outcome,
           ...(fact.kind === "terminal" && { turnId: fact.turnId, ...(resultBody && { resultBody }) }),
           ...(error?.code && { errorCode: error.code }), ...(error && { errorMessage: error.message }),
           ...(status === "cancelled" && { errorCode: "nativeInterrupted" }),
@@ -265,7 +264,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"))).get()) return "skipped";
       const child = db.select().from(delegations).where(and(eq(delegations.childThreadId, threadId),
         eq(delegations.boundRunId, runId), inArray(delegations.status, [...DELEGATION_ACTIVE_STATUSES]))).get();
-      if (thread.readOnly && (!child || thread.settledAt !== null || !latest || (latest.firstContextJson.policy.runtimeMode === "read-only") !== (child.writeScope === "read-only"))) return "skipped";
+      if (thread.readOnly && (!child || thread.settledAt !== null || !latest || latest.firstContextJson.policy.runtimeMode !== child.runtimeMode)) return "skipped";
       if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";

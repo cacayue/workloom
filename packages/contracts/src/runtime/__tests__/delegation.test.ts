@@ -19,11 +19,11 @@ it("defaults legacy results to no write authority independently of conversation 
   const at = "2026-12-14T00:00:00.000Z";
   expect(delegationPermissions(threadSchema.parse({ id: "observer", title: "Legacy", projectId: null, worktreeId: null,
     createdAt: at, updatedAt: at, queueState: "active", queuePauseReason: null, settledAt: null, readOnly: true })))
-    .toMatchObject({ writeScope: "read-only" });
+    .toMatchObject({ runtimeMode: "read-only" });
   const old = { delegationId: "review", handle: "d1", readOnly: true, status: "completed", resultReady: true, refs: [] };
-  expect(delegationPermissions(delegationResultViewSchema.parse(old))).toMatchObject({ writeScope: "read-only", canFollowUp: false });
-  for (const writeScope of ["read-only", "workspace-write"]) {
-    const current = { ...old, writeScope, canFollowUp: true, readOnly: writeScope === "read-only" };
+  expect(delegationPermissions(delegationResultViewSchema.parse(old))).toMatchObject({ runtimeMode: "read-only", canFollowUp: false });
+  for (const runtimeMode of ["read-only", "approval-required", "auto", "full-access"]) {
+    const current = { ...old, runtimeMode, canFollowUp: true, readOnly: runtimeMode === "read-only" };
     expect(delegationResultViewSchema.parse(current)).toEqual(current);
   }
 });

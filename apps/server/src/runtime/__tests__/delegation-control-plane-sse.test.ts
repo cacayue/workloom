@@ -253,7 +253,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       const spawned = await waitFor(
         () => mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, "agent_spawn", {
           target: { instanceId: "codex", model: "test" },
-          prompt: "Inspect files read-only",
+          prompt: "Inspect files read-only", runtimeMode: "read-only",
           requestKey: "rk-sse-1",
         }),
         res => !res.isError || res.data.code !== "caller_not_authorized",
@@ -277,7 +277,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       const parentSnapAfter = await waitFor(
         () => httpJson<{
           throughSeq: number;
-          delegations?: { items: { id: string; childThreadId: string; readOnly: boolean; status: string; readonlyVerification: string | null; consumptionState: string | null }[] };
+          delegations?: { items: { id: string; childThreadId: string; readOnly: boolean; status: string; consumptionState: string | null }[] };
         }>(url, "/api/threads/parent-sse"),
         res => res.body.delegations?.items.some(item => item.id === spawned.data.delegationId && item.status === "completed") === true,
       );
@@ -286,7 +286,6 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         childThreadId,
         readOnly: true,
         status: "completed",
-        readonlyVerification: "clean",
         consumptionState: "awaiting_read",
       });
 
@@ -367,7 +366,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       const post = (path: string, body: object) => httpJson(url, "/api/threads/" + path,
         { method: "POST", body: JSON.stringify(body) });
       const childPath = childThreadId + "/send";
-      expect(childSnap.body.thread).toMatchObject({ writeScope: "read-only", canFollowUp: true });
+      expect(childSnap.body.thread).toMatchObject({ runtimeMode: "read-only", canFollowUp: true });
       expect((await post(childPath, { commandId: "unsafe", prompt: "write", policy: { runtimeMode: "auto" } })).status).toBe(409);
       expect((await post(childPath, { commandId: "idle", prompt: "interrupt", deliveryMode: "steer" })).body)
         .toMatchObject({ error: { code: "Runtime:SteerUnavailable" } });

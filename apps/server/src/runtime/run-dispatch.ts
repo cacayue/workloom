@@ -58,10 +58,10 @@ function prepareAttempt(
     const capabilities = yield* adapter.getCapabilities().pipe(
       Effect.mapError(error => mapSessionError(error, "Runtime:DispatchFailed")), Effect.tapError(failPreparation),
     );
-    const delegated = state.options.delegations?.fingerprintTarget(input.runId);
+    const delegated = state.options.delegations?.activePolicyForRun(input.runId);
     const policy = delegated ? yield* Effect.try({
       try: () => resolveDelegationPolicy({
-        parentRuntimeMode: delegated.parentRuntimeMode, writeScope: delegated.writeScope, requestedMode: input.policy.runtimeMode,
+        parentRuntimeMode: delegated.parentRuntimeMode, requestedMode: input.policy.runtimeMode,
         requestedInteraction: input.policy.interactionMode, cwd: input.policy.cwd,
         capabilities, selectedOptions: input.selection.options,
       }),

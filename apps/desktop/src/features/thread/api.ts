@@ -1,4 +1,4 @@
-import type { FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy, LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding } from "@workloom/contracts";
+import type { RuntimeMode, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy, LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding } from "@workloom/contracts";
 import { api, apiQuery } from "@/api/orpc-client.ts";
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
@@ -18,7 +18,7 @@ export interface FollowUpCommand {
 
 export const HISTORY_PAGE = 24;
 export const threads = {
-  targets: (signal: AbortSignal) => api.threads.listDelegationTargets({}, { signal }),
+  targets: (parentMode: RuntimeMode, signal: AbortSignal) => api.threads.listDelegationTargets({ query: { parentMode } }, { signal }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),
   delegationResult: (threadId: string, delegationId: string, boundRunId: string, signal: AbortSignal) =>

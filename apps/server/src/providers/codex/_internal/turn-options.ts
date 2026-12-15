@@ -54,6 +54,7 @@ export function buildAdditionalContext(
 }
 
 export interface CodexExecutionPolicy {
+  readonly approvalsReviewer: "user" | "auto_review";
   readonly approvalPolicy: "untrusted" | "on-request" | "never";
   readonly sandbox: "read-only" | "workspace-write" | "danger-full-access";
   readonly sandboxPolicy:
@@ -65,9 +66,10 @@ export interface CodexExecutionPolicy {
 export function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPolicy {
   switch (mode) {
     case "read-only":
-      return { approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } };
+      return { approvalsReviewer: "user", approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } };
     case "approval-required":
       return {
+        approvalsReviewer: "user",
         approvalPolicy: "untrusted",
         sandbox: "read-only",
         sandboxPolicy: { type: "readOnly" },
@@ -75,12 +77,14 @@ export function mapRuntimeModeToCodexPolicy(mode: RuntimeMode): CodexExecutionPo
     case "auto-accept-edits":
     case "auto":
       return {
+        approvalsReviewer: mode === "auto" ? "auto_review" : "user",
         approvalPolicy: "on-request",
         sandbox: "workspace-write",
         sandboxPolicy: { type: "workspaceWrite" },
       };
     case "full-access":
       return {
+        approvalsReviewer: "user",
         approvalPolicy: "never",
         sandbox: "danger-full-access",
         sandboxPolicy: { type: "dangerFullAccess" },

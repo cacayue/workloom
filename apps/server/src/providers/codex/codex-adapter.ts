@@ -68,7 +68,6 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportsMcpConfig: true,
   mcpToolsReachable: true,
   canEnforceReadOnly: true,
-  workspaceWriteModes: ["auto"],
   supportsResume: true,
   supportsInterrupt: true,
   supportsSteer: true,
@@ -81,6 +80,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   supportedRuntimeModes: [
     "read-only",
     "approval-required",
+    "auto-accept-edits",
     "auto",
     "full-access",
   ],
@@ -146,6 +146,7 @@ const makeSessionRuntime = (options: {
           developerInstructions,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
+          approvalsReviewer: options.policy.approvalsReviewer,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -163,6 +164,7 @@ const makeSessionRuntime = (options: {
           threadId: input.providerThreadId,
           cwd: options.openInput.policy.cwd,
           model: activeSelection.model,
+          approvalsReviewer: options.policy.approvalsReviewer,
           approvalPolicy: options.policy.approvalPolicy,
           sandbox: options.policy.sandbox,
         })
@@ -198,6 +200,7 @@ const makeSessionRuntime = (options: {
               input: items,
               model: activeSelection.model,
               cwd: options.openInput.policy.cwd,
+              approvalsReviewer: options.policy.approvalsReviewer,
               approvalPolicy: options.policy.approvalPolicy,
               sandboxPolicy: options.policy.sandboxPolicy,
               ...(planning && {
@@ -259,6 +262,7 @@ const makeSessionRuntime = (options: {
       resumeThread,
       forkThread: ({ providerThreadId, keepThroughTurnId }) => options.client.request("thread/fork", {
         threadId: providerThreadId, ...(keepThroughTurnId !== undefined && { lastTurnId: keepThroughTurnId }), cwd: options.openInput.policy.cwd,
+        approvalsReviewer: options.policy.approvalsReviewer,
         approvalPolicy: options.policy.approvalPolicy, sandbox: options.policy.sandbox, model: activeSelection.model,
       }).pipe(Effect.mapError(toProviderSessionError), Effect.flatMap(({ thread }) =>
         thread.id !== providerThreadId && thread.forkedFromId === providerThreadId && (keepThroughTurnId === undefined || thread.turns.at(-1)?.id === keepThroughTurnId)

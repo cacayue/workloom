@@ -10,7 +10,7 @@
 | --- | --- |
 | 存储 | Host 主库已落地，知识索引按目标架构独立分库（[ADR 0008](0008-host-dual-sqlite-and-layer-boundaries.md)）；线程首发才落库，收尾用独立的 `settled_at`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)）；输入信箱 `thread_inputs` 与单车道 `runs` 解耦，因果锚点统一写入 `thread_events`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | 协议 | 跨进程请求和响应以 contracts 的 oRPC/Zod 契约为准（[ADR 0009](0009-orpc-zod-protocol-contracts-and-boundaries.md)），创建线程使用原子 `threads.launch`（[ADR 0014](0014-lazy-thread-launch-draft-reuse-and-settle.md)），幂等回执锚定 `input_id`（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
-| 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)），以单一线程单调 `seq` 账本承接 7 类因果事件与队列流控（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
+| 运行时与流 | Host 按槽位上限和 Provider 能力裁决执行策略，SSE 传实时增量（[ADR 0010](0010-provider-policy-live-stream-and-host-instructions.md)），时间线只持久化低频结构而不存正文（[ADR 0011](0011-conversation-timeline-hot-switch-and-attachments.md)），以单一线程单调 `seq` 账本承接 7 类因果事件与队列流控（[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 只读委派由驱动禁写（[ADR 0027](0027-delegation-readonly-enforcement.md)）。 |
 | 恢复与进程 | Provider 原生历史提供对话内容（[ADR 0007](0007-knowledge-and-native-session-ownership.md)），Host 在启动屏障内清理旧进程并结算中断执行，不设人工解锁（[ADR 0013](0013-t3-restart-recovery-and-process-cleanup.md)）；可选重启自动续跑与人工一键续跑统一归口 `thread_inputs` 续跑原语并保留 5 分钟 3 次熔断（[ADR 0017](0017-optional-restart-continuation.md)、[ADR 0018](0018-inbox-continuation-and-causal-timeline-kernel.md)）。 |
 | UI 与验证 | desktop 按 4A 检验真实页面（[ADR 0012](0012-desktop-verification-without-test-suite.md)），使用同构 Story 和设计令牌（[ADR 0015](0015-ui-engineering-contract-and-isomorphic-storybook.md)，已合入，开发与验收侧现行基线），在构建时校验双语词典（[ADR 0016](0016-desktop-bilingual-i18n-architecture.md)）。UI 设计画布按目标架构与工程开发解耦，见下方 ADR 0022。 |
 | 治理 | 开发流程可选，阶段动作留在同一 Thread（[ADR 0002](0002-optional-flow-and-document-source.md)、[ADR 0006](0006-thread-stage-actions.md)）；知识保存后可读，未决业务取舍由人决定（[ADR 0007](0007-knowledge-and-native-session-ownership.md)）。 |
@@ -28,6 +28,9 @@
 - [ADR 0024](0024-general-subagent-delegation.md)：M1.7 通用子代理与多模型开发；后续分期见 ADR 0025、0026。
 - [ADR 0025](0025-agent-presets-and-plan-dispatch.md)：可选 Agent 预设、Crew 与 Plan 派发；验收分期由 ADR 0026 修订。
 - [ADR 0026](0026-project-review-policy.md)：项目规则和 Skill 决定审查方式。M1.9 后核对编排器完成条件，进入 A2 人工终审。
+- [ADR 0029](0029-codex-auto-review.md)：Codex 自动编辑由用户审批额外权限，自动模式由 Codex 原生审查。
+- [ADR 0028](0028-delegation-runtime-mode.md)：托管委派复用运行模式，按适配器能力收窄父权限。
+- [ADR 0027](0027-delegation-readonly-enforcement.md)：修订 ADR 0020、0023 的只读结算依据。
 - [ADR 0023：独立执行与只读委派分期，结果回传不依赖成员信箱](0023-minimal-readonly-delegation.md)：修订 ADR 0020，定义首次开放 `@Agent` 的交付边界及协作收益复盘条件。
 - [ADR 0022：UI 设计画布与工程开发按 Unix 单一职责解耦，以设计交接包为唯一管道](0022-unix-ui-design-canvas-and-handoff-boundary.md)：部分取代（supersedes）并修订（amends）ADR 0005 的设计编辑器形态，保留并对齐 ADR 0015 / ADR 0012；确立三段式解耦、HTML 沙盒与 PNG 对比两种中立原语、`design-handoff` 交接包契约、按栈确定性 Token 转换、全量 MIT / Apache-2.0 画布栈与排除清单、沙盒消息桥护栏及 `StudioHostAdapter` 单缝回嵌（目标架构，尚未实现）。
 - [ADR 0021：架构文档驱动的本地项目管理](0021-arch-driven-local-pm.md)：细化 ADR 0002 的 D6，确定四层规划、滚动校准、战略快照与实时进度的分工。

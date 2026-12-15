@@ -1,5 +1,5 @@
 import {
-  THREAD_RUNTIME_MODE,
+  THREAD_RUNTIME_MODE, RUNTIME_MODES,
   isRuntimeModeAbove,
   type FirstExecutionContext,
   type ModelSelection,
@@ -31,12 +31,11 @@ export class DelegationScopeError extends Error {
 const DEFAULT_MODE_OPTION_IDS = new Set(["session_mode", "mode", "acp_session_mode"]);
 
 interface DelegationPolicyInput {
-  readonly writeScope?: string;
   readonly parentInteractionMode?: RequestedPolicy["interactionMode"];
   readonly parentRuntimeMode: RuntimeMode;
   readonly requestedMode?: RuntimeMode | undefined;
   readonly requestedInteraction?: RequestedPolicy["interactionMode"];
-  readonly capabilities: Pick<ProviderCapabilities, "supportedRuntimeModes" | "canEnforceReadOnly" | "workspaceWriteModes" | "supportedInteractionModes">;
+  readonly capabilities: Pick<ProviderCapabilities, "supportedRuntimeModes" | "canEnforceReadOnly" | "supportedInteractionModes">;
   readonly selectedOptions?: ModelSelection["options"];
   readonly modeOptionIds?: readonly string[] | undefined;
   readonly cwd: string;
@@ -51,21 +50,22 @@ export function resolveExecutionPolicy({ requestedMode, requestedInteraction, su
   return { ...(cwd !== undefined && { cwd }), runtimeMode, interactionMode: requestedInteraction ?? "default", ...(ceiling && { maxRuntimeMode: ceiling }) };
 }
 
+export function delegationModes(capabilities: DelegationPolicyInput["capabilities"], ceiling?: RuntimeMode) {
+  return RUNTIME_MODES.filter(mode => capabilities.supportedRuntimeModes.includes(mode)
+    && !isRuntimeModeAbove(mode, ceiling)
+    && (mode !== "read-only" || capabilities.canEnforceReadOnly === true));
+}
+
 export function resolveDelegationPolicy(input: DelegationPolicyInput): Policy {
-  const { capabilities, parentRuntimeMode, writeScope = "read-only" } = input;
+  const { capabilities, parentRuntimeMode } = input;
   const interactionMode = input.requestedInteraction ?? input.parentInteractionMode ?? "default";
   if (!(capabilities.supportedInteractionModes ?? ["default"]).includes(interactionMode))
     throw new DelegationScopeError("Unsupported delegation interaction mode");
 
-  if (writeScope !== "read-only" && writeScope !== "workspace-write")
-    throw new DelegationScopeError("Only whole-workspace delegation is enforceable");
-  const allowed = (mode: RuntimeMode) => !isRuntimeModeAbove(mode, parentRuntimeMode)
-    && capabilities.supportedRuntimeModes.includes(mode);
-  const modes = writeScope === "read-only"
-    ? capabilities.canEnforceReadOnly === true ? ["read-only" as const] : []
-    : capabilities.workspaceWriteModes?.filter(mode => mode !== "read-only" && mode !== "full-access") ?? [];
-  const runtimeMode = modes.find(mode => allowed(mode) && (input.requestedMode === undefined || input.requestedMode === mode));
-  if (!runtimeMode) throw new DelegationScopeError("Target cannot enforce the requested scope within parent permissions");
+  const modes = delegationModes(capabilities, parentRuntimeMode);
+  const runtimeMode = input.requestedMode ?? modes.at(-1);
+  if (!runtimeMode || !modes.includes(runtimeMode))
+    throw new DelegationScopeError("Requested mode is unavailable within parent permissions");
 
   const forbiddenOptionIds = input.modeOptionIds?.length
     ? new Set([...DEFAULT_MODE_OPTION_IDS, ...input.modeOptionIds])

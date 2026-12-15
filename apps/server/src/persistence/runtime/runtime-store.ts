@@ -84,7 +84,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
           !isDeepStrictEqual(child.context.selection, firstContext.selection) || command.delegationTarget))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const bind = (inputId: string, runId: string | null) => {
-        if (followUp && child) recordFollowUp(db, { ...followUp, writeScope: child.writeScope, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
+        if (followUp && child) recordFollowUp(db, { ...followUp, runtimeMode: firstContext.policy.runtimeMode, childThreadId: threadId, inputId, runId,
           payloadHash: payloadFingerprint, selection: firstContext.selection, at });
       };
       const activeRun = readActiveRun(db, threadId);

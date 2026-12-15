@@ -1,6 +1,6 @@
 # ADR 0023：独立执行与只读委派分期，结果回传不依赖成员信箱
 
-> 通用委派见 [ADR 0024](0024-general-subagent-delegation.md)，后续分期见 [ADR 0025](0025-agent-presets-and-plan-dispatch.md)。下文保留原决定，原只读阶段的限制不适用于整个 M1.7。
+> 通用委派见 [ADR 0024](0024-general-subagent-delegation.md)，后续分期见 [ADR 0025](0025-agent-presets-and-plan-dispatch.md)。下文保留原决定，原只读阶段的限制不适用于整个 M1.7。 只读结算依据由 [ADR 0027](0027-delegation-readonly-enforcement.md) 修订。
 
 日期：2026-12-12。状态：已接受的目标架构，尚未实现。本决定沿用 [#273](https://github.com/cacayue/workloom/issues/273) 的机制与策略分离边界。
 

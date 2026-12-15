@@ -8,17 +8,18 @@ const target = object({
 }, ["instanceId", "model"]);
 
 export const orchestrationTools = [
-  { name: "agent_targets", description: "List delegation targets, options, permissions and availability.", inputSchema: object({}) },
-  { name: "agent_spawn", description: "Spawn child (default shared, read-only). Worktree starts at HEAD.", inputSchema: object({
+  { name: "agent_targets", description: "List instances. instanceId pages models; add model for options. Use nextOffset as offset.", inputSchema: object({
+    instanceId: string, model: string, offset: { type: "integer" },
+  }) },
+  { name: "agent_spawn", description: "Spawn; shared, inherits mode. Example: {\"prompt\":\"...\",\"target\":{\"instanceId\":\"i\",\"model\":\"m\"}}", inputSchema: object({
     target, prompt: string, refs: { type: "array", items: string }, requestKey: string,
     role: string, title: string,
     isolation: { type: "string", enum: ["shared", "worktree"] },
-    writeScope: { type: "string", enum: ["read-only", "workspace-write"] },
     runtimeMode: { type: "string", enum: RUNTIME_MODES },
     interactionMode: { type: "string", enum: ["default", "plan"] },
   }, ["prompt"]) },
   { name: "agent_ps", description: "List child tasks and status.", inputSchema: object({ handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" } }) },
-  { name: "agent_read_result", description: "Read a result by handle.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
+  { name: "agent_read_result", description: "Read with handle from spawn, e.g. {\"handle\":\"d1\"}, not delegationId.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
   { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string, deliveryMode: string,
   }, ["childThreadId", "commandId", "prompt"]) },

@@ -2,7 +2,6 @@ import {
   DELEGATION_ACTIVE_STATUSES,
   delegationPermissions,
   type PendingRequest,
-  type DelegationReadonlyVerification,
   type DelegationStatus,
   type DelegationSummary,
   type DelegationTarget,
@@ -81,14 +80,4 @@ export function resolveDelegationDisplayState(
         ? { label: t("idle"), dotTone: "muted", textClass: "text-muted", pulse: false }
         : { label: t(runLabelKeys.succeeded), dotTone: "sage", textClass: "text-sage", pulse: false };
   }
-}
-
-/** Only abnormal verification states are surfaced; `clean` is the quiet default baseline. */
-export function delegationVerificationWarning(
-  verification: DelegationReadonlyVerification | null,
-  t: TFunction<"workbench">,
-): { label: string; tone: "danger" | "stale" } | null {
-  if (verification === "violation") return { label: t("delegationVerifyViolation"), tone: "danger" };
-  if (verification === "unverifiable") return { label: t("delegationVerifyUnverifiable"), tone: "stale" };
-  return null;
 }

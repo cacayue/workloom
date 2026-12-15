@@ -42,7 +42,7 @@ export class DelegationAdmissionError extends Error {
 export function toDelegationRecord(row: typeof delegations.$inferSelect): DelegationRecord {
   return {
     id: row.id,
-    writeScope: row.writeScope,
+    runtimeMode: row.runtimeMode,
     parentThreadId: row.parentThreadId,
     parentRunId: row.parentRunId,
     shortHandle: row.shortHandle,
@@ -58,9 +58,6 @@ export function toDelegationRecord(row: typeof delegations.$inferSelect): Delega
     boundRunId: row.boundRunId,
     boundAttemptId: row.boundAttemptId,
     status: row.status,
-    beforeFingerprint: row.beforeFingerprint,
-    afterFingerprint: row.afterFingerprint,
-    readonlyVerification: row.readonlyVerification,
     resultBody: row.resultBody,
     readByRunId: row.readByRunId,
     resultRefJson: row.resultRefJson,
@@ -116,7 +113,7 @@ function batchFields(rows: Row[]) {
     delegationMetaJson: rows.map(binding),
     prompt: rows.map(row =>
       row.status === "blocked" ? `${row.shortHandle}: 子成员提问，请用 agent_ps 查看，普通问题可用 agent_answer 回答。` :
-      `[${row.writeScope === "read-only" ? "只读复核" : "开发任务"}] ${row.shortHandle}: ${row.status}`).join("\n"),
+      `[${row.runtimeMode}] ${row.shortHandle}: ${row.status}`).join("\n"),
   };
 }
 
@@ -200,8 +197,6 @@ function withdrawRestart(tx: WriteTxDb, threadId: string, runId: string, at: str
 
 interface Settlement {
   status: "completed" | "failed" | "child_exited" | "interrupted";
-  readonlyVerification: Row["readonlyVerification"];
-  afterFingerprint: string | null;
   errorCode?: string;
   errorMessage?: string;
   resultBody?: string;
@@ -211,7 +206,6 @@ interface Settlement {
 export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, result: Settlement, at: string) {
   const { turnId, ...fields } = result;
   const row = tx.update(delegations).set({ ...fields,
-    readonlyVerification: sql`CASE WHEN ${delegations.writeScope} = 'read-only' THEN ${fields.readonlyVerification ?? "unverifiable"} ELSE NULL END`,
     settledAt: at, updatedAt: at,
     resultRefJson: turnId ? JSON.stringify({ ...key, turnId }) : null })
     .where(and(matches(key), active)).returning().get();
@@ -247,7 +241,6 @@ export function settleSteeredFollowUps(tx: WriteTxDb, targetRunId: string, at: s
       actualTargetJson: owner.actualTargetJson }).where(eq(delegations.id, task.id)).run();
     settleDelegationCas(tx, { delegationId: task.id, boundRunId: run.id, boundAttemptId: owner.boundAttemptId }, {
       status: owner.status === "completed" ? "completed" : owner.status === "failed" ? "failed" : "interrupted",
-      readonlyVerification: owner.readonlyVerification ?? "unverifiable", afterFingerprint: owner.afterFingerprint,
       ...(owner.resultBody && { resultBody: owner.resultBody }),
       ...(owner.resultRefJson && { turnId: JSON.parse(owner.resultRefJson).turnId }),
       ...(owner.errorCode && { errorCode: owner.errorCode }),
@@ -277,9 +270,9 @@ function allocateShortHandle(tx: SqliteDb, parentThreadId: string): string {
 }
 
 export function recordFollowUp(tx: WriteTxDb, input: {
-  parentThreadId: string; parentRunId: string; beforeFingerprint: string | null;
+  parentThreadId: string; parentRunId: string;
   childThreadId: string; inputId: string; runId: string | null; payloadHash: string;
-  writeScope: Row["writeScope"]; runtimeMode: AdmitDelegationInput["firstContext"]["policy"]["runtimeMode"];
+  runtimeMode: AdmitDelegationInput["firstContext"]["policy"]["runtimeMode"];
   selection: AdmitDelegationInput["requestedTarget"]; at: string;
 }) {
   const { parentThreadId, parentRunId, childThreadId, inputId, at } = input;
@@ -291,12 +284,12 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
   const row = tx.insert(delegations).values({
-    writeScope: input.writeScope,
+    runtimeMode: input.runtimeMode,
     id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
     requestKey: "follow-up:" + inputId, payloadHash: input.payloadHash,
     followUpInputId: inputId, boundRunId: input.runId, shortHandle: allocateShortHandle(tx, parentThreadId),
     status: "queued", requestedTargetJson: JSON.stringify(input.selection),
-    beforeFingerprint: input.beforeFingerprint, createdAt: at, updatedAt: at,
+    createdAt: at, updatedAt: at,
   }).returning().get()!;
   publishDelegationEvent(tx, row, at);
 }
@@ -400,8 +393,7 @@ export function createDelegationStore(db: SqliteDb) {
         if (row.status === "awaiting_restart_continuation" && tx.select().from(threadInputs)
           .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.sourceKind, "continuation"),
             eq(threadInputs.status, "queued"))).get()) continue;
-        settleDelegationCas(tx, binding(row), { status: "interrupted", errorCode: "hostRestart",
-          readonlyVerification: "unverifiable", afterFingerprint: null }, at);
+        settleDelegationCas(tx, binding(row), { status: "interrupted", errorCode: "hostRestart" }, at);
         settleSteeredFollowUps(tx, row.boundRunId, at);
       }
       // Settle delivered steer follow-ups whose original target Run already terminated on host restart
@@ -419,21 +411,19 @@ export function createDelegationStore(db: SqliteDb) {
         appendThreadEvent(tx, run.threadId, { kind: "runUpdated", run: toRun(run) }, at);
         tx.update(delegations).set({ boundRunId: run.id }).where(eq(delegations.id, task.id)).run();
         settleDelegationCas(tx, { delegationId: task.id, boundRunId: run.id, boundAttemptId: null }, {
-          status: "interrupted", errorCode: "hostRestart", readonlyVerification: "unverifiable", afterFingerprint: null,
+          status: "interrupted", errorCode: "hostRestart",
         }, at);
       }
       for (const row of tx.select().from(delegations).where(and(isNull(delegations.notifiedInputId),
         inArray(delegations.status, ["completed", "failed", "child_exited", "interrupted"]))).all()) notify(tx, row, at);
     }),
 
-    fingerprintTarget(runId: string) {
+    activePolicyForRun(runId: string) {
       const parent = alias(runs, "parent_run");
-      const row = db.select({ context: runs.firstContextJson, before: delegations.beforeFingerprint,
-        writeScope: delegations.writeScope, parent: parent.firstContextJson }).from(delegations)
+      const row = db.select({ parent: parent.firstContextJson }).from(delegations)
         .innerJoin(parent, eq(parent.id, delegations.parentRunId))
-        .innerJoin(runs, eq(runs.id, delegations.boundRunId)).where(and(eq(runs.id, runId), active)).get();
-      return row && { cwd: row.context.policy.cwd, before: row.before, writeScope: row.writeScope,
-        parentRuntimeMode: row.parent.policy.runtimeMode };
+        .where(and(eq(delegations.boundRunId, runId), active)).get();
+      return row && { parentRuntimeMode: row.parent.policy.runtimeMode };
     },
 
     readDelegationResult: (key: DelegationResultMeta, at: string, runId: string) => withWriteTx(db, tx => {
@@ -453,7 +443,6 @@ export function createDelegationStore(db: SqliteDb) {
       withWriteTx(db, tx => markDelegationConsumed(tx, key, runId, at)),
 
     admit(input: AdmitDelegationInput): AdmitDelegationResult {
-      const { writeScope = "read-only" } = input;
       const { runtimeMode } = input.firstContext.policy;
       const maxSlots = input.maxActiveSlots ?? DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS;
       if (!Number.isInteger(maxSlots) || maxSlots < 1) {
@@ -475,9 +464,7 @@ export function createDelegationStore(db: SqliteDb) {
           .where(and(eq(runs.id, input.parentRunId), eq(runs.threadId, input.parentThreadId))).get();
         if (!parentRun) throw new DelegationAdmissionError("parent_run_not_found");
 
-        if ((writeScope === "read-only" ? runtimeMode !== "read-only"
-          : writeScope !== "workspace-write" || runtimeMode === "read-only" || runtimeMode === "full-access") ||
-          isRuntimeModeAbove(runtimeMode, parentRun.context.policy.runtimeMode) ||
+        if (isRuntimeModeAbove(runtimeMode, parentRun.context.policy.runtimeMode) ||
           input.firstContext.projectId !== parentRun.context.projectId ||
           (!input.isolated && (input.firstContext.policy.cwd !== parentRun.context.policy.cwd ||
             input.firstContext.worktreeId !== parentRun.context.worktreeId)))
@@ -571,7 +558,7 @@ export function createDelegationStore(db: SqliteDb) {
         }).run();
 
         const inserted = tx.insert(delegations).values({
-          id: delegationId, writeScope,
+          id: delegationId, runtimeMode,
           parentThreadId: input.parentThreadId,
           parentRunId: input.parentRunId,
           shortHandle,
@@ -585,9 +572,6 @@ export function createDelegationStore(db: SqliteDb) {
           boundRunId,
           boundAttemptId: null,
           status: "queued",
-          beforeFingerprint: input.beforeFingerprint ?? null,
-          afterFingerprint: null,
-          readonlyVerification: null,
           resultBody: null, readByRunId: null,
           resultRefJson: null,
           errorCode: null,

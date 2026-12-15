@@ -16,13 +16,19 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
+## MCP 目标发现与结果读取
+
+`agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。
+
+`agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度，不重复创建任务。
+
 ## 共享工作区委派
 
-[resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时分别核对父 Run 权限、驱动能力与交互模式。默认只读，要求驱动明确证明禁写；整工作区写入只用驱动声明的 `workspaceWriteModes`，不以 `full-access` 代替。越权、目录窄写或无法强制的请求返回 `scope_not_enforceable`；受理后能力变化会在派发前失败。托管追问沿用原档位，线程的 `readOnly` 仍限制直接发送，文件权限看任务的 `writeScope`。
+[resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时核对父 Run 权限、适配器能力与交互模式。缺省继承，必要时收窄；显式指定的 `runtimeMode` 不支持或越权时返回 `scope_not_enforceable`。只读审查明确传 `read-only`，要求驱动能禁写。追问沿用原模式。线程的 `readOnly` 单独限制直接发送。
 
-同一规范化工作目录内，写任务可入队，但仅当没有已认领且未终结的写 Run 时才可启动。[认领](../persistence/runtime/execution-store.ts)和[队列预检](../persistence/runtime/queue-store.ts)在写事务中检查并把输入转为 `dispatched`。竞争失败仍为 `queued`，不返回权限错误、不暂停队列；其他目录与只读任务可继续。终结或清理完成后唤醒队列。结算保留前后指纹，只读任务才判定是否违规；共享目录差异不能单独归因于某个 Run。
+同一规范化工作目录内，写任务可入队，但仅当没有已认领且未终结的写 Run 时才可启动。[认领](../persistence/runtime/execution-store.ts)和[队列预检](../persistence/runtime/queue-store.ts)在写事务中检查并把输入转为 `dispatched`。竞争失败仍为 `queued`，不返回权限错误、不暂停队列；其他目录与只读任务可继续。终结或清理完成后唤醒队列。结算只读取绑定的 Run 与 Attempt，不采集目录指纹。
 
-委派默认共享检出。并行开发使用 `agent_spawn` 的 `isolation: "worktree"`，同时明确请求 `writeScope: "workspace-write"`。Host 固定父检出当前 HEAD，忽略普通新工作树的远端起点偏好；子线程、槽位与首次执行上下文同事务登记。通过 `agent_ps` 的 checkout.root、branch、head 定位检出、分支与起始提交；工作区差异和提交均在该检出核对，不自动合并或删除。
+委派默认共享检出。并行开发使用 `agent_spawn` 的 `isolation: "worktree"`，运行权限由父级上限与适配器能力确定。Host 固定父检出当前 HEAD，忽略普通新工作树的远端起点偏好；子线程、槽位与首次执行上下文同事务登记。通过 `agent_ps` 的 checkout.root、branch、head 定位检出、分支与起始提交；工作区差异和提交均在该检出核对，不自动合并或删除。
 
 ### 成员提问与审批
 

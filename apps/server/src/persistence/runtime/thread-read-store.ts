@@ -72,10 +72,10 @@ export function readActiveRun(db: SqliteDb, threadId: string): ThreadSummary["ac
 export function threadSummary(db: SqliteDb, row: typeof threads.$inferSelect): ThreadSummary {
   const thread = projectSummaries(db, [row])[0]!;
   if (!row.readOnly || !row.parentThreadId) return thread;
-  const child = db.select({ writeScope: delegations.writeScope }).from(delegations)
+  const child = db.select({ runtimeMode: delegations.runtimeMode }).from(delegations)
     .where(and(eq(delegations.childThreadId, row.id), eq(delegations.parentThreadId, row.parentThreadId)))
     .orderBy(desc(delegations.createdAt), desc(delegations.id)).get();
-  return { ...thread, canFollowUp: !!child, writeScope: child?.writeScope ?? "read-only" };
+  return { ...thread, canFollowUp: !!child, runtimeMode: child?.runtimeMode ?? "read-only" };
 }
 
 function projectSummaries(db: SqliteDb, page: (typeof threads.$inferSelect)[]) {

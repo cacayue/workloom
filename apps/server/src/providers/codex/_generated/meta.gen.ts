@@ -31,6 +31,7 @@ export const SERVER_NOTIFICATION_METHODS = {
   "turn/started": "turn/started",
   "turn/completed": "turn/completed",
   "item/started": "item/started",
+  "item/autoApprovalReview/completed": "item/autoApprovalReview/completed",
   "item/completed": "item/completed",
   "item/agentMessage/delta": "item/agentMessage/delta",
   "item/commandExecution/outputDelta": "item/commandExecution/outputDelta",
@@ -93,6 +94,7 @@ export interface ServerNotificationParamsByMethod {
   readonly "turn/started": CodexSchema.V2TurnStartedNotification;
   readonly "turn/completed": CodexSchema.V2TurnCompletedNotification;
   readonly "item/started": CodexSchema.V2ItemStartedNotification;
+  readonly "item/autoApprovalReview/completed": CodexSchema.V2ItemGuardianApprovalReviewCompletedNotification;
   readonly "item/completed": CodexSchema.V2ItemCompletedNotification;
   readonly "item/agentMessage/delta": CodexSchema.V2AgentMessageDeltaNotification;
   readonly "item/commandExecution/outputDelta": CodexSchema.V2CommandExecutionOutputDeltaNotification;
@@ -150,6 +152,8 @@ export const SERVER_NOTIFICATION_PARAMS = {
   "turn/started": CodexSchema.V2TurnStartedNotification,
   "turn/completed": CodexSchema.V2TurnCompletedNotification,
   "item/started": CodexSchema.V2ItemStartedNotification,
+  "item/autoApprovalReview/completed":
+    CodexSchema.V2ItemGuardianApprovalReviewCompletedNotification,
   "item/completed": CodexSchema.V2ItemCompletedNotification,
   "item/agentMessage/delta": CodexSchema.V2AgentMessageDeltaNotification,
   "item/commandExecution/outputDelta": CodexSchema.V2CommandExecutionOutputDeltaNotification,

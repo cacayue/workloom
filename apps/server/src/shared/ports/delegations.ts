@@ -1,22 +1,20 @@
 import {
   DELEGATION_ACTIVE_STATUSES,
   DELEGATION_STATUSES,
-  DELEGATION_READONLY_VERIFICATIONS,
-  type DelegationReadonlyVerification,
   type DelegationResultMeta,
   type DelegationStatus,
   type DelegationTarget,
   type FirstExecutionContext,
 } from "@workloom/contracts";
 
-export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES, DELEGATION_READONLY_VERIFICATIONS };
+export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES };
 export const DELEGATION_CLEANUP_STATES = ["none", "pending", "done"] as const;
 type DelegationCleanupState = (typeof DELEGATION_CLEANUP_STATES)[number];
 
 export interface DelegationRecord {
   readonly role?: string;
   readonly title?: string;
-  readonly writeScope: "read-only" | "workspace-write";
+  readonly runtimeMode: FirstExecutionContext["policy"]["runtimeMode"];
   readonly id: string;
   readonly parentThreadId: string;
   readonly parentRunId: string;
@@ -31,9 +29,6 @@ export interface DelegationRecord {
   readonly boundRunId: string | null;
   readonly boundAttemptId: string | null;
   readonly status: DelegationStatus;
-  readonly beforeFingerprint: string | null;
-  readonly afterFingerprint: string | null;
-  readonly readonlyVerification: DelegationReadonlyVerification | null;
   readonly resultBody: string | null;
   readonly readByRunId: string | null;
   readonly resultRefJson: string | null;
@@ -52,7 +47,6 @@ export interface DelegationRecord {
 
 export interface AdmitDelegationInput {
   readonly isolated?: boolean;
-  readonly writeScope?: DelegationRecord["writeScope"];
   readonly parentThreadId: string;
   readonly parentRunId: string;
   readonly requestKey: string;
@@ -62,7 +56,6 @@ export interface AdmitDelegationInput {
   readonly title?: string;
   readonly requestedTarget: DelegationTarget;
   readonly firstContext: FirstExecutionContext;
-  readonly beforeFingerprint?: string | null;
   readonly maxActiveSlots?: number;
   readonly at: string;
 }
@@ -73,7 +66,7 @@ export interface AdmitDelegationResult {
 }
 
 export interface DelegationStore {
-  managedChild(threadId: string): { writeScope: DelegationRecord["writeScope"]; parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
+  managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   rootCollaborationEnabled(threadId: string): boolean | undefined;
   activeCaller(threadId: string, sessionId: string, instanceId: string): {
     runId: string; context: FirstExecutionContext;
@@ -91,6 +84,6 @@ export interface DelegationStore {
   recoverDelegations(at: string): void;
   readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
-  fingerprintTarget(runId: string): { cwd: string; before: string | null; writeScope: DelegationRecord["writeScope"]; parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
+  activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
   recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string): void;
 }

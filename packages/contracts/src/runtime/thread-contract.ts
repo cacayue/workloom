@@ -151,10 +151,10 @@ export const followUpBodySchema = z.object({
 export type FollowUpBody = z.infer<typeof followUpBodySchema>;
 const followUpInput = z.object({ params, body: followUpBodySchema });
 const segmentInput = z.object({ params, body: threadSegmentQuerySchema });
-const targetListInput = z.object({});
+const targetListInput = z.object({ query: z.object({ parentMode: z.enum(RUNTIME_MODES).exactOptional() }).exactOptional() });
 const targetList = z.array(z.object({
   instanceId: nonBlank, driver: nonBlank, displayName: z.string(), available: z.boolean(),
-  supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)), workspaceWriteModes: z.array(z.enum(RUNTIME_MODES)),
+  supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)),
   canEnforceReadOnly: z.boolean(), mcpReachable: z.boolean(), unavailableReason: z.string().exactOptional(),
   models: z.array(z.object({ slug: nonBlank })),
 }));

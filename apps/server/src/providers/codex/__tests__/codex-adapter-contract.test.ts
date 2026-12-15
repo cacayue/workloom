@@ -323,6 +323,37 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
     }),
   );
 
+  it.effect("attaches the native auto-review denial only to its declined command", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeFakeCodexHarness();
+      const runtime = yield* openReadySession(harness);
+      const turn = yield* startTestTurn(harness, runtime, {
+        threadId: "review", runId: "run", attemptId: "attempt",
+      });
+      const ids = { threadId: turn.providerThreadId, turnId: turn.providerTurnId };
+      const sub = yield* runtime.subscribeEvents();
+      const received = yield* collectEventsUntil(sub.events,
+        items => items.filter(item => item.type === "tool_call.updated").length === 2,
+      ).pipe(Effect.forkChild);
+      yield* harness.sendJsonl({ method: "item/autoApprovalReview/completed", params: {
+        ...ids, reviewId: "r", targetItemId: "b", startedAtMs: 1, completedAtMs: 2, decisionSource: "agent",
+        action: { type: "command", source: "shell", command: "git add calc.mjs", cwd: "/repo" },
+        review: { status: "denied", rationale: "permission denied", riskLevel: null, userAuthorization: null },
+      } });
+      for (const id of ["a", "b"]) {
+        yield* harness.sendJsonl({ method: "item/completed", params: { ...ids, completedAtMs: WIRE_TS_MS, item: {
+          id, type: "commandExecution", command: "git add calc.mjs", cwd: "/repo", source: "agent",
+          status: "declined", commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null,
+          pluginId: null, scriptPath: null, processId: null,
+        } } });
+      }
+      const events = yield* withLiveTimeout(Fiber.join(received), "declined commands");
+      const calls = events.filter(event => event.type === "tool_call.updated").map(event => event.toolCall);
+      expect(calls[0]?.detail?.output).toBeUndefined();
+      expect(calls[1]?.detail?.output).toContain("permission denied");
+    }),
+  );
+
   const modeCases: ReadonlyArray<{
     readonly mode: RuntimeMode;
     readonly approvalPolicy: string;
@@ -382,6 +413,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           developerInstructions: expect.any(String),
           cwd: "/repo/app",
           model: "test-model-a",
+          approvalsReviewer: mode === "auto" ? "auto_review" : "user",
           approvalPolicy,
           sandbox,
         });
@@ -396,6 +428,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           developerInstructions: expect.any(String),
           cwd: "/repo/app",
           model: "test-model-a",
+          approvalsReviewer: mode === "auto" ? "auto_review" : "user",
           approvalPolicy,
           sandbox,
         });
@@ -414,6 +447,7 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           input: [{ type: "text", text: "hello codex" }],
           model: "test-model-a",
           cwd: "/repo/app",
+          approvalsReviewer: mode === "auto" ? "auto_review" : "user",
           approvalPolicy,
           sandboxPolicy: { type: sandboxPolicyType },
           effort: "high",

@@ -1,5 +1,5 @@
 import { agentRequests } from "../runtime/child-decisions.ts";
-import { Schema } from "effect";
+import { Schema, SchemaIssue } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { RUNTIME_MODES, followUpBodySchema, threadSegmentQuerySchema, type OrchestrationErrorCode } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
@@ -14,6 +14,18 @@ import type { DelegationRecord, DelegationStore } from "../shared/ports/delegati
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
 
 const text = Schema.NonEmptyString;
+const targetQuery = Schema.Struct({
+  instanceId: Schema.optionalKey(text), model: Schema.optionalKey(text),
+  offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+});
+const strict = { onExcessProperty: "error" } as const;
+const argumentHints: Record<string, string> = {
+  agent_spawn: 'Use {"prompt":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit target to inherit.',
+  agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
+  agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
+};
+const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
+
 const spawnArgs = Schema.Struct({
   target: Schema.optionalKey(Schema.Struct({
     instanceId: text, model: text,
@@ -22,7 +34,6 @@ const spawnArgs = Schema.Struct({
   role: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/))),
   title: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/))),
   isolation: Schema.optionalKey(Schema.Literals(["shared", "worktree"])),
-  writeScope: Schema.optionalKey(Schema.Literals(["read-only", "workspace-write"])),
   runtimeMode: Schema.optionalKey(Schema.Literals(RUNTIME_MODES)),
   interactionMode: Schema.optionalKey(Schema.Literals(["default", "plan"])),
   prompt: text, refs: Schema.optionalKey(Schema.Array(text)), requestKey: Schema.optionalKey(text),
@@ -61,9 +72,14 @@ function reject(code: OrchestrationErrorCode | "caller_not_authorized" | "not_fo
 export class ToolError extends Error {
   readonly code: string;
 
-  constructor(code: string) {
+  readonly hint: string | undefined;
+  readonly field: string | undefined;
+
+  constructor(code: string, hint?: string, field?: string) {
     super(code);
     this.code = code;
+    this.hint = hint;
+    this.field = field;
   }
 }
 
@@ -95,16 +111,28 @@ export function createOrchestrationHandler(deps: Dependencies) {
     }
     try {
       if (name === "agent_targets") {
-        const targets = await facade.listTargets();
+        const { instanceId: filter, model, offset } = Schema.decodeUnknownSync(targetQuery, strict)(args);
+        if ((!filter && (model || offset !== undefined)) || (model && offset !== undefined))
+          throw new ToolError("invalid_arguments", argumentHints.agent_targets, filter ? "offset" : "instanceId");
+        const targets = await facade.listTargets(false, context.policy.runtimeMode);
         recheck();
-        return targets;
+        const start = offset ?? 0;
+        const end = start + (filter ? 20 : 3);
+        return targets.filter(t => !filter || t.instanceId === filter).map(({ models, ...instance }) => ({
+          ...instance,
+          modelCount: models.length,
+          models: model ? models.filter(m => m.slug === model)
+            : models.slice(start, end).map(({ slug, isDefault }) => ({ slug, isDefault })),
+          ...(!model && end < models.length && { nextOffset: end }),
+        }));
       }
       if (name === "agent_spawn") {
-        const parsed = Schema.decodeUnknownSync(spawnArgs)(args);
-        return await facade.spawn(
+        const input = Schema.decodeUnknownSync(spawnArgs, strict)(args);
+        const receipt = await facade.spawn(
           { parentThreadId, parentRunId, instanceId, context, recheck },
-          parsed,
+          input,
         );
+        return { ...receipt, readResult: { name: "agent_read_result", arguments: { handle: receipt.handle } } };
       }
       const parent = { parentThreadId, parentRunId, recheck };
       if (name === "agent_follow_up") {
@@ -127,7 +155,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
           requestedTarget: row.requestedTarget,
           actualTarget: row.actualTarget,
           childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
-          writeScope: row.writeScope, canFollowUp: row.canFollowUp, readOnly: row.readOnly,
+          runtimeMode: row.runtimeMode, canFollowUp: row.canFollowUp, readOnly: row.readOnly,
           checkout: facade.checkout(row.childThreadId, row.boundRunId),
           pendingRequests: agentRequests(row),
           resultReady: row.resultReady,
@@ -145,13 +173,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return await facade.cancel(parentThreadId, { handle });
       }
       if (name !== "agent_read_result") reject("invalid_arguments");
-      const { handle, boundRunId } = Schema.decodeUnknownSync(readArgs)(args);
+      const { handle, boundRunId } = Schema.decodeUnknownSync(readArgs, strict)(args);
       return await facade.readResult(
         parentThreadId,
         { handle, ...(boundRunId !== undefined && { boundRunId }) },
         { parentRunId, recheck },
       );
     } catch (error) {
+      if (Schema.isSchemaError(error) && Object.hasOwn(argumentHints, name)) {
+        const field = formatIssues(error.issue).issues[0]?.path?.join(".");
+        throw new ToolError("invalid_arguments", argumentHints[name], field || undefined);
+      }
       if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
       if (error instanceof OrchestrationFacadeError) reject(error.code);
       throw error;

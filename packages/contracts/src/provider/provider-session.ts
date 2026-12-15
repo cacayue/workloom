@@ -8,7 +8,7 @@ export type ProviderTurnId = DomainId<"ProviderTurnId">;
 export type RuntimeRequestId = string;
 export type ProviderInteractionMode = "default" | "plan";
 export const ORCHESTRATION_ERROR_CODES = [
-  "driver_not_registered", "mcp_unavailable", "scope_not_enforceable",
+  "driver_not_registered", "model_unavailable", "mcp_unavailable", "scope_not_enforceable",
   "artifact_unreadable", "slot_or_depth_limit",
 ] as const;
 export type OrchestrationErrorCode = (typeof ORCHESTRATION_ERROR_CODES)[number];
@@ -29,8 +29,6 @@ export interface ProviderCapabilities {
   readonly supportedRuntimeModes: readonly RuntimeMode[];
   /** Whether this driver enforces read-only isolation natively; absent/false must be refused for read-only delegation. */
   readonly canEnforceReadOnly?: boolean;
-  /** Runtime modes that enforce a writable workspace without granting unrestricted access. */
-  readonly workspaceWriteModes?: readonly RuntimeMode[];
 }
 
 type ClosedRequest<T> = T extends PendingRequest

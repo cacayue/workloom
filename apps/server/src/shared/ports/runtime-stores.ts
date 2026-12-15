@@ -63,7 +63,7 @@ export interface SendCommandStore {
   /** Recheck the receipt, active run, and queue state in the same transaction as the acceptance writes. */
   readonly accept: (input: {
     readonly steerRunId?: string;
-    readonly followUp?: { parentThreadId: string; parentRunId: string; beforeFingerprint: string | null };
+    readonly followUp?: { parentThreadId: string; parentRunId: string };
     readonly command: SendCommandInput;
     /** SHA-256 fingerprint of the user-controlled payload (persisted in `command_receipts.payload_hash`). */
     readonly payloadFingerprint: string;
@@ -149,7 +149,6 @@ export interface RuntimeExecutionStore {
     readonly at: IsoDateTime;
     readonly fact: ExecutionFact;
     readonly resultBody?: string;
-    readonly verification?: { afterFingerprint: string | null; readonlyVerification: "clean" | "violation" | "unverifiable" | null };
   }) => void;
   /** Before accepting or claiming commands, cancel active runs/inputs and mark lost channels. */
   readonly shutdownActiveRuns: (at: IsoDateTime) => void;

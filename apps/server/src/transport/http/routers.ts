@@ -176,10 +176,10 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.orchestration.facade.sendFollowUp(params.threadId, body))),
       readThreadSegment: threads.readThreadSegment.handler(({ input: { params, body } }) =>
         runtimeResponse(() => host.orchestration.facade.readThreadSegment(params.threadId, body))),
-      listDelegationTargets: threads.listDelegationTargets.handler(() => runtimeResponse(async () =>
-        (await host.orchestration.facade.listTargets(true)).map(target => ({
+      listDelegationTargets: threads.listDelegationTargets.handler(({ input }) => runtimeResponse(async () =>
+        (await host.orchestration.facade.listTargets(true, input.query?.parentMode)).map(target => ({
           instanceId: target.instanceId, driver: target.driver, displayName: target.displayName,
-          supportedRuntimeModes: [...target.supportedRuntimeModes], workspaceWriteModes: [...target.workspaceWriteModes],
+          supportedRuntimeModes: [...target.supportedRuntimeModes],
           canEnforceReadOnly: target.canEnforceReadOnly,
           available: target.available, mcpReachable: target.mcpReachable === true,
           ...(target.unavailableReason && { unavailableReason: target.unavailableReason }),

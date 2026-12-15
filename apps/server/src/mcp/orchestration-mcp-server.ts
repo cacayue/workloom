@@ -50,9 +50,9 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       send({ result: { content: [{ type: "text", text: JSON.stringify(value) }] } });
     } catch (cause) {
       if (Schema.isSchemaError(cause)) return error(-32602, "Invalid params");
-      const code = cause instanceof ToolError ? cause.message : cause instanceof DelegationScopeError ? cause.code : undefined;
+      const code = cause instanceof ToolError ? cause.code : cause instanceof DelegationScopeError ? cause.code : undefined;
       if (!code) return error(-32603, "Internal error");
-      send({ result: { isError: true, content: [{ type: "text", text: JSON.stringify({ code }) }] } });
+      send({ result: { isError: true, content: [{ type: "text", text: JSON.stringify(cause instanceof ToolError ? { code, field: cause.field, hint: cause.hint } : { code }) }] } });
     }
   };
 }

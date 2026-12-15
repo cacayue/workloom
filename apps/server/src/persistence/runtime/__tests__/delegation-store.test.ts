@@ -84,14 +84,14 @@ describe("delegation-store and result notification schema", () => {
     })));
   });
 
-  it("applies v10 migration cleanly with triggers and delegation_result constraints", async () => {
+  it("applies v11 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(10);
+          expect(version).toBe(11);
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
@@ -165,7 +165,6 @@ describe("delegation-store and result notification schema", () => {
             prompt: "只读复核当前 diff",
             requestedTarget: { instanceId: "codex-default", model: "gpt-5.3-codex" },
             firstContext: makeFirstContext("read-only"),
-            beforeFingerprint: "fp-before-1",
             at,
           };
 
@@ -209,7 +208,7 @@ describe("delegation-store and result notification schema", () => {
           db.insert(threads).values({ id: "observer", parentThreadId, readOnly: true,
             title: "Native observation", createdAt: at, updatedAt: at }).run();
           expect(() => workspaceStore.readBinding("observer", "send")).toThrow("Thread:ReadOnly");
-          expect(first.delegation.writeScope).toBe("read-only");
+          expect(first.delegation.runtimeMode).toBe("read-only");
 
           const sendStore = createSendCommandStore(db);
           expect(() =>

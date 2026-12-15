@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { ServerProvider } from "@workloom/contracts";
+import { defaultServerSettings, type ServerProvider } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -15,7 +15,11 @@ import type {
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 
-function makeDelegationProvider() {
+import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
+import { createProviderHost } from "../../providers/provider-host.ts";
+import { makeProviderRegistryLayer, ProviderRegistry } from "../../providers/provider-registry.ts";
+
+function makeDelegationProvider(firstProbe?: Promise<void>) {
   const closed = Effect.runSync(Queue.unbounded<string>());
   const opens: ProviderOpenSessionInput[] = [];
   const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
@@ -46,7 +50,6 @@ function makeDelegationProvider() {
       supportsUnload: false,
       supportsEventSubscription: true,
       supportedRuntimeModes: ["read-only", "auto"],
-      workspaceWriteModes: ["auto"],
       supportedInteractionModes: ["default", "plan"],
       supportsMcpConfig: true,
       mcpToolsReachable: true,
@@ -124,6 +127,13 @@ function makeDelegationProvider() {
     slashCommands: [],
   });
 
+  let ready = !firstProbe;
+  const getSnapshot = snapshot.pipe(Effect.map(value => ready ? value : { ...value, models: [] }));
+  const ensureFirstCheck = Effect.promise(async () => {
+    await firstProbe;
+    ready = true;
+  }).pipe(Effect.andThen(snapshot));
+
   const driver: ProviderDriver<unknown> = {
     driverKind: "codex",
     metadata: { displayName: "Codex Test", hasDefaultInstance: true },
@@ -135,7 +145,7 @@ function makeDelegationProvider() {
       displayName: "Codex Test",
       adapter,
       continuationIdentity: { driverKind: "codex", continuationKey: "test" },
-      snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
+      snapshot: { getSnapshot, ensureFirstCheck, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
     }),
   };
 
@@ -206,6 +216,31 @@ async function waitFor<T>(fn: () => Promise<T>, predicate: (value: T) => boolean
   }, { timeout: 4000, interval: 15 });
 }
 
+it("waits for cold-start discovery before resolving a persisted model and never substitutes another", async () => {
+  let release!: () => void;
+  const probe = new Promise<void>(resolve => { release = resolve; });
+  const drivers = new ProviderDriverRegistry(createProviderHost(defaultServerSettings));
+  drivers.register(makeDelegationProvider(probe).driver);
+  const layer = makeProviderRegistryLayer({
+    providerDrivers: drivers, instanceEntries: [["codex", { driver: "codex", enabled: true }]],
+    cwd: tmpdir(), defaultModelSelection: null,
+  });
+  await Effect.runPromise(Effect.gen(function* () {
+    const registry = yield* ProviderRegistry;
+    yield* Effect.promise(async () => {
+      const saved = { instanceId: "codex", model: "test" };
+      let selected!: () => void;
+      const selecting = new Promise<void>(resolve => { selected = resolve; });
+      const request = { ...saved, get instanceId() { selected(); return saved.instanceId; } };
+      const pending = expect(registry.resolveModel(request)).resolves.toMatchObject({ selection: saved });
+      await selecting;
+      release();
+      await pending;
+      await expect(registry.resolveModel({ ...saved, model: "removed" })).rejects.toThrow("Runtime:ModelUnavailable");
+    });
+  }).pipe(Effect.provide(layer)));
+});
+
 it("restores opt-in after Host restart and dispatches without a named target", async () => {
   const threadId = "autonomous";
   const path = "/api/threads/" + threadId;
@@ -234,14 +269,14 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     if (!mount) throw new Error("missing restored mount");
     const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
     const targets = await waitFor(() => call("agent_targets"), r => !r.isError);
-    expect(targets.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true, workspaceWriteModes: ["auto"] }));
+    expect(targets.data).toContainEqual(expect.objectContaining({ instanceId: "codex", available: true, supportedRuntimeModes: ["read-only", "auto"] }));
     const task = { prompt: "Implement", role: "builder", title: "Fix", requestKey: "build",
-      writeScope: "workspace-write", runtimeMode: "auto", interactionMode: "plan" };
+      runtimeMode: "auto", interactionMode: "plan" };
     const child = await call("agent_spawn", task);
     expect(child.data).toMatchObject({ requestedTarget: defaults.selection });
     expect((await call("agent_spawn", { ...task, role: "another" })).data.code).toBe("request_key_conflict");
     const list = await httpJson<{ items: unknown[] }>(url, path + "/delegations");
-    expect(list.body.items).toMatchObject([{ role: "builder", title: "Fix", writeScope: "workspace-write" }]);
+    expect(list.body.items).toMatchObject([{ role: "builder", title: "Fix", runtimeMode: "auto" }]);
     expect((await send("Solo", false)).status).toBe(200);
     expect((await call("agent_targets")).data.code).toBe("caller_not_authorized");
     expect((await httpJson(url, path)).body).toMatchObject({ thread: { collaborationEnabled: false } });
@@ -382,7 +417,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       const s1 = await waitFor(
         () => mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, "agent_spawn", {
           target: { instanceId: "codex", model: "test" },
-          prompt: "Review part 1",
+          prompt: "Review part 1", runtimeMode: "read-only",
           requestKey: "rk-1",
         }),
         res => !res.isError || res.data.code !== "caller_not_authorized",
@@ -411,7 +446,6 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         handle: string;
         readOnly: boolean;
         resultReady: boolean;
-        readonlyVerification: string;
         body: string;
       }>(url, `/api/threads/parent-shared/delegations/${d1.id}/result`);
       expect(desktopView.status).toBe(200);
@@ -420,10 +454,8 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         handle: d1.handle,
         readOnly: true,
         resultReady: true,
-        readonlyVerification: "clean",
         body: report,
-        refs: [{ boundRunId: childTurn1.runId, boundAttemptId: childTurn1.attemptId },
-          { kind: "worktree_fingerprint", before: expect.any(String), after: expect.any(String) }],
+        refs: [{ boundRunId: childTurn1.runId, boundAttemptId: childTurn1.attemptId }],
       });
 
       const afterDesktopView = await httpJson<{ items: { id: string; readAt: string | null; consumptionState: string | null }[] }>(
@@ -450,7 +482,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       // Manual desktop cancel vs MCP agent_kill return the exact same verdict shape & CAS semantics.
       const s2 = await mcpCall(mcpMount.endpointUrl, mcpMount.bearerToken, "agent_spawn", {
         target: { instanceId: "codex", model: "test" },
-        prompt: "Review part 2",
+        prompt: "Review part 2", runtimeMode: "read-only",
         requestKey: "rk-2",
       });
       const childTurn2 = await Effect.runPromise(Queue.take(provider.started));
@@ -511,7 +543,7 @@ it("reclaims active children on DELETE and archive without terminating a sibling
       const mount = provider.opens.at(-1)!.orchestrationMcp!;
       async function spawn(requestKey: string) {
         const result = await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
-          { prompt: requestKey, requestKey }), res => !res.isError);
+          { prompt: requestKey, requestKey, runtimeMode: "read-only" }), res => !res.isError);
         const turn = await Effect.runPromise(Queue.take(provider.started));
         expect(turn.threadId).toBe(result.data.childThreadId);
         return turn.threadId;
