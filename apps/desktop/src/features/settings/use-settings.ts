@@ -30,7 +30,8 @@ export function useSettings() {
     mutationFn: applyChange,
     onSuccess: async (data, change) => {
       client.setQueryData(options.queryKey, data);
-      if (typeof change === "object" && change.providerInstances) {
+      if (change === "overwriteDefaults" || change === "reload" ||
+          (typeof change === "object" && change.providerInstances)) {
         await client.invalidateQueries({ queryKey: apiQuery.providers.list.key() });
       }
     },
