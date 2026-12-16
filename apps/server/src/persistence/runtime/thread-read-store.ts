@@ -3,7 +3,7 @@ import { referenceSource, hasReference } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
-import { toDelegationRecord } from "./delegation-store.ts";
+import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
@@ -164,9 +164,12 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
       const delegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(
-          db.select({ ...getColumns(delegations), resultBody: sql<null>`NULL` }).from(delegations)
-            .where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id))
-            .all().map(toDelegationRecord),
+          enrichDelegationRecords(
+            db,
+            db.select({ ...getColumns(delegations), resultBody: sql<null>`NULL` }).from(delegations)
+              .where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id))
+              .all(),
+          ),
           { runs: threadRuns, inputs, systemMarkers },
           new Date().toISOString(),
           true,

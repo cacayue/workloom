@@ -21,6 +21,8 @@ import {
   type OrchestrationErrorCode,
   type PresetRepairPath,
   type ProviderCapabilities,
+  type RefVerification,
+  type SkillVerification,
   type TargetResolutionInput,
   type TargetResolutionIssue,
   type TargetResolutionIssueCode,
@@ -32,7 +34,7 @@ import type { DelegationRecord, DelegationStore } from "../shared/ports/delegati
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { createDelegationKernel } from "./delegation-kernel.ts";
-import { createTargetResolver, type TargetResolutionContext } from "./target-resolution.ts";
+import { createTargetResolver, type TargetResolutionContext, type TargetResolutionDeps } from "./target-resolution.ts";
 import {
   buildFallbackMemberDetail,
   buildFallbackMemberDirectory,
@@ -76,6 +78,8 @@ export interface OrchestrationFacadeDiagnostics {
     readonly interactionMode: FirstExecutionContext["policy"]["interactionMode"];
     readonly maxRuntimeMode?: FirstExecutionContext["policy"]["maxRuntimeMode"];
   };
+  readonly skills?: readonly SkillVerification[];
+  readonly refs?: readonly RefVerification[];
   readonly canAgentReselect: boolean;
 }
 
@@ -129,6 +133,8 @@ function buildTargetDiagnostics(
     readonly issues: readonly TargetResolutionIssue[];
     readonly resolvedSelection?: ModelSelection | undefined;
     readonly resolvedPolicy?: OrchestrationFacadeDiagnostics["resolvedPolicy"] | undefined;
+    readonly skills?: readonly SkillVerification[] | undefined;
+    readonly refs?: readonly RefVerification[] | undefined;
     readonly canAgentReselect: boolean;
   },
   fallbackCwd: string,
@@ -157,6 +163,8 @@ function buildTargetDiagnostics(
     issues,
     ...(resolution.resolvedSelection && { resolvedSelection: resolution.resolvedSelection }),
     ...(resolution.resolvedPolicy && { resolvedPolicy: resolution.resolvedPolicy }),
+    ...(resolution.skills?.length && { skills: resolution.skills }),
+    ...(resolution.refs?.length && { refs: resolution.refs }),
     canAgentReselect: resolution.canAgentReselect,
   };
 }
@@ -179,6 +187,7 @@ export interface SpawnDelegationInput {
   readonly isolation?: "shared" | "worktree";
   readonly runtimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
   readonly interactionMode?: FirstExecutionContext["policy"]["interactionMode"];
+  readonly presetId?: string;
   readonly target?: DelegationTarget;
   readonly role?: string;
   readonly title?: string;
@@ -219,12 +228,13 @@ interface OrchestrationFacadeDeps {
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
   readonly readStore?: Pick<ThreadReadStore, "snapshot">;
+  readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
   readonly now: () => string;
 }
 
-export function createOrchestrationFacade({ decisions, isolate, authorize, send, segment, store, kernel, readStore, providers, readBody, now }: OrchestrationFacadeDeps) {
+export function createOrchestrationFacade({ decisions, isolate, authorize, send, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
   const fallbackResolver = kernel.resolveCandidate && kernel.verifyBeforeLaunch
     ? undefined
@@ -498,30 +508,33 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
 
     async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
       const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
-      const { target = context.selection, prompt, refs = [], requestKey, role, title } = input;
+      const { target, prompt, refs = [], requestKey, role, title, presetId, runtimeMode, interactionMode } = input;
+      let rejectionTarget = target ?? context.selection;
       const failSpawn = (
         code: OrchestrationFacadeErrorCode,
         message?: string,
         diagnostics?: OrchestrationFacadeDiagnostics,
       ): OrchestrationFacadeError => {
-        store?.recordRejection(parentThreadId, parentRunId, target, code, message, now());
+        store?.recordRejection(parentThreadId, parentRunId, rejectionTarget, code, message, now());
         return new OrchestrationFacadeError(code, message, diagnostics);
       };
 
-      const { runtimeMode, interactionMode } = input;
       const isolated = input.isolation === "worktree";
-      const payloadHash = createHash("sha256").update(JSON.stringify({ target, prompt, refs, role, title,
+      const payloadHash = createHash("sha256").update(JSON.stringify({
+        ...(presetId !== undefined && { presetId }),
+        target: presetId !== undefined ? (target ?? null) : (target ?? context.selection),
+        prompt, refs, role, title,
         runtimeMode, interactionMode,
         ...(isolated && { isolation: input.isolation }),
       })).digest("hex");
       const explicit: TargetResolutionOverride | undefined =
-        input.target || runtimeMode !== undefined || interactionMode !== undefined || refs.length > 0
+        target || runtimeMode !== undefined || interactionMode !== undefined || refs.length > 0
           ? {
-            ...(input.target && {
+            ...(target && {
               selection: {
-                instanceId: input.target.instanceId,
-                model: input.target.model,
-                ...(input.target.options && { options: input.target.options }),
+                instanceId: target.instanceId,
+                model: target.model,
+                ...(target.options && { options: target.options }),
               },
             }),
             ...(runtimeMode !== undefined && { runtimeMode }),
@@ -529,21 +542,13 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
             ...(refs.length > 0 && { refs }),
           }
           : undefined;
-      const resolutionInput = {
-        ...(explicit && { explicit }),
-        inherited: {
-          selection: context.selection,
-          runtimeMode: context.policy.runtimeMode,
-          interactionMode: context.policy.interactionMode,
-          ...(context.policy.maxRuntimeMode !== undefined && { maxRuntimeMode: context.policy.maxRuntimeMode }),
-        },
-        callerKind: "autonomous" as const,
-      };
       recheck?.();
       const describe = (row: DelegationRecord) => ({
         checkout: checkout(row.childThreadId, row.boundRunId),
         childThreadId: row.childThreadId, delegationId: row.id, handle: row.shortHandle,
         status: row.status, requestedTarget: row.requestedTarget, actualTarget: row.actualTarget,
+        ...(row.presetSource && { presetSource: row.presetSource }),
+        ...(row.adoption && { adoption: row.adoption }),
       });
       const key = requestKey && JSON.stringify([parentThreadId, requestKey]);
       const previous = key && admissions.get(key);
@@ -559,10 +564,31 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           return describe(prior);
         }
 
+        const presetResolver = resolvePreset ?? kernel.resolvePreset;
+        const presetLookup = presetId !== undefined && presetResolver
+          ? await presetResolver(presetId, context.projectId)
+          : undefined;
+        const presetSnapshot = presetLookup?.status === "available" ? presetLookup.preset : undefined;
+        if (presetSnapshot && !target) rejectionTarget = presetSnapshot.selection;
+
+        const resolutionInput = {
+          ...(explicit && { explicit }),
+          ...(presetId !== undefined && { presetId }),
+          ...(presetSnapshot && { preset: presetSnapshot }),
+          inherited: {
+            selection: context.selection,
+            runtimeMode: context.policy.runtimeMode,
+            interactionMode: context.policy.interactionMode,
+            ...(context.policy.maxRuntimeMode !== undefined && { maxRuntimeMode: context.policy.maxRuntimeMode }),
+          },
+          callerKind: "autonomous" as const,
+        };
+
         const candidate = await resolveCandidate(
           { ...resolutionInput, targetCwd: context.policy.cwd },
           { parentInstanceId: instanceId, requireMcp: true, projectId: context.projectId },
         );
+        if (candidate.resolvedSelection) rejectionTarget = candidate.resolvedSelection;
         if (candidate.status !== "ready" || !candidate.resolvedSelection || !candidate.resolvedPolicy) {
           const diagnostics = buildTargetDiagnostics(candidate, context.policy.cwd);
           throw failSpawn(
@@ -615,6 +641,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
             { ...resolutionInput, targetCwd },
             { parentInstanceId: instanceId, requireMcp: true, prompt, projectId: context.projectId },
           );
+          if (verified.resolvedSelection) rejectionTarget = verified.resolvedSelection;
           if (verified.status !== "ready" || !verified.resolvedSelection || !verified.resolvedPolicy) {
             const diagnostics = buildTargetDiagnostics(verified, targetCwd);
             throw new OrchestrationFacadeError(
@@ -623,6 +650,14 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
               diagnostics,
             );
           }
+          const effectiveRefs = verified.refs.map(item => item.ref);
+          const selectedSkills = verified.skills.map(skill => ({
+            name: skill.name,
+            source: skill.source,
+            ...(skill.scope !== undefined && { scope: skill.scope }),
+            ...(skill.path !== undefined && { path: skill.path }),
+          }));
+          const requestedRuntimeMode = runtimeMode ?? verified.resolvedPolicy.runtimeMode;
           const firstContext: FirstExecutionContext = created ? {
             projectId: created.projectId, worktreeId: created.worktreeId,
             checkout: { root: created.path, branch: created.branch, head: created.head },
@@ -639,9 +674,15 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
             parentRunId,
             requestKey: requestKey ?? randomUUID(),
             payloadHash,
-            requestedTarget: target,
+            requestedTarget: verified.resolvedSelection,
+            requestedRuntimeMode,
+            ...(presetId !== undefined && { presetId }),
+            ...(verified.presetSource && { presetSource: verified.presetSource }),
+            ...(presetSnapshot?.prompt !== undefined && { presetPrompt: presetSnapshot.prompt }),
+            ...(selectedSkills.length > 0 && { selectedSkills }),
+            ...(effectiveRefs.length > 0 && { refs: effectiveRefs }),
             ...(role && { role }), ...(title && { title }),
-            prompt: refs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(refs) : prompt,
+            prompt: effectiveRefs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(effectiveRefs) : prompt,
             at: now(),
           });
           pendingCleanup = undefined;
@@ -739,6 +780,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         resultReady: true,
         ...(body !== undefined && { body }),
         refs: effective.resultRefJson ? [JSON.parse(effective.resultRefJson)] : [],
+        ...(effective.presetSource && { presetSource: effective.presetSource }),
+        ...(effective.adoption && { adoption: effective.adoption }),
         ...(error !== undefined && { error }),
       };
     },

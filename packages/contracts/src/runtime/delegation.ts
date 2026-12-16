@@ -1,5 +1,6 @@
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { pendingRequestSchema } from "./runtime-request.ts";
+import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -65,6 +66,9 @@ export const delegationSummarySchema = z.object({
   ...permissions,
   requestedTarget: delegationTargetSchema,
   actualTarget: delegationTargetSchema.nullable(),
+  presetId: z.string().regex(/\S/).exactOptional(),
+  presetSource: presetSourceVersionSchema.exactOptional(),
+  adoption: executionAdoptionRecordSchema.exactOptional(),
   status: delegationStatusSchema,
   pendingRequests: z.array(pendingRequestSchema).exactOptional(),
   blockedReason: z.string().nullable(),
@@ -106,6 +110,8 @@ export const delegationResultViewSchema = z.object({
   resultReady: z.boolean(),
   body: z.string().exactOptional(),
   refs: z.array(z.unknown()),
+  presetSource: presetSourceVersionSchema.exactOptional(),
+  adoption: executionAdoptionRecordSchema.exactOptional(),
   error: z.string().exactOptional(),
 });
 export type DelegationResultView = DeepReadonly<z.infer<typeof delegationResultViewSchema>>;

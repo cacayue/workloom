@@ -15,6 +15,7 @@ import {
   type MemberUserCorrection,
 } from "@workloom/contracts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
+import { readDelegationAdoptions, type ProjectedDelegationAdoption } from "./adoption-record.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import {
   attempts,
@@ -82,6 +83,7 @@ function deriveConsumptionState(
 function toMemberTaskEntry(
   row: DelegationRow,
   parentRunStatuses: ReadonlyMap<string, string>,
+  adoptionMeta?: ProjectedDelegationAdoption,
 ): MemberTaskEntry {
   return {
     delegationId: row.id,
@@ -96,6 +98,9 @@ function toMemberTaskEntry(
     requestedTarget: JSON.parse(row.requestedTargetJson) as DelegationTarget,
     actualTarget: row.actualTargetJson === null ? null : (JSON.parse(row.actualTargetJson) as DelegationTarget),
     runtimeMode: row.runtimeMode,
+    ...(adoptionMeta?.presetId && { presetId: adoptionMeta.presetId }),
+    ...(adoptionMeta?.presetSource && { presetSource: adoptionMeta.presetSource }),
+    ...(adoptionMeta?.adoption && { adoption: adoptionMeta.adoption }),
     resultReady: row.settledAt !== null && row.boundRunId !== null,
     consumptionState: deriveConsumptionState(row, parentRunStatuses),
     createdAt: row.createdAt,
@@ -303,6 +308,7 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     }
   }
 
+  const adoptionsById = readDelegationAdoptions(db, rows);
   const members: DelegationMemberSummary[] = [];
   const factsByChild = new Map<string, MemberReuseFact>();
 
@@ -310,7 +316,7 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     const child = childById.get(id);
     const childRuns = runsByChild.get(id) ?? [];
     const childInputs = inputsByChild.get(id) ?? [];
-    const tasks = groupRows.map(row => toMemberTaskEntry(row, parentRunStatuses));
+    const tasks = groupRows.map(row => toMemberTaskEntry(row, parentRunStatuses, adoptionsById.get(row.id)));
     const latestTask = tasks.at(-1)!;
     if (includeTerminal === false && !activeDelegationStatusSet.has(latestTask.status) && !tasks.some(t => activeDelegationStatusSet.has(t.status))) {
       continue;
@@ -320,6 +326,8 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     const role = [...tasks].reverse().find(t => t.role?.trim())?.role?.trim();
     const displayName = title || role || child?.title?.trim() || latestTask.handle;
     const actualTarget = latestTask.actualTarget ?? [...tasks].reverse().find(t => t.actualTarget !== null)?.actualTarget ?? null;
+    const presetSource = [...tasks].reverse().find(t => t.presetSource !== undefined)?.presetSource;
+    const presetId = presetSource?.presetId ?? [...tasks].reverse().find(t => t.presetId !== undefined)?.presetId;
 
     const projectStatus = child?.projectId ? (projectById.get(child.projectId)?.status ?? null) : null;
     const slot = child?.worktreeId ? slotById.get(child.worktreeId) : undefined;
@@ -337,6 +345,8 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
       runtimeMode: latestTask.runtimeMode,
       requestedTarget: latestTask.requestedTarget,
       actualTarget,
+      ...(presetId && { presetId }),
+      ...(presetSource && { presetSource }),
       reuse,
       taskCount: tasks.length,
       latestTaskAt: latestTask.createdAt,

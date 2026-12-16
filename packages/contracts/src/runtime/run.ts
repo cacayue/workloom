@@ -2,6 +2,7 @@ import { z } from "zod";
 import { errorInfoSchema } from "../shared/error.ts";
 import type { DeepReadonly, DomainId } from "../shared/primitives.ts";
 import { firstExecutionContextSchema } from "./first-execution-context.ts";
+import { executionAdoptionRecordSchema } from "./target-resolution.ts";
 
 export type RunId = DomainId<"RunId">;
 
@@ -13,6 +14,12 @@ const timestamp = z.iso.datetime({ offset: true });
 export const skillReceiptSchema = z.object({
   skills: z.array(z.object({ name: z.string(), status: z.enum(["adopted", "unknown"]) })),
 });
+
+export const runExecutionResultSchema = z.object({
+  skills: skillReceiptSchema.shape.skills.exactOptional(),
+  adoption: executionAdoptionRecordSchema.exactOptional(),
+});
+export type RunExecutionResult = DeepReadonly<z.infer<typeof runExecutionResultSchema>>;
 
 const runFields = {
   inputId: z.string(),

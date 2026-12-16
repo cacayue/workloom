@@ -23,7 +23,7 @@ const targetQuery = Schema.Struct({
 });
 const strict = { onExcessProperty: "error" } as const;
 const argumentHints: Record<string, string> = {
-  agent_spawn: 'Use {"prompt":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit target to inherit.',
+  agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
@@ -31,6 +31,7 @@ const argumentHints: Record<string, string> = {
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
 const spawnArgs = Schema.Struct({
+  presetId: Schema.optionalKey(text),
   target: Schema.optionalKey(Schema.Struct({
     instanceId: text, model: text,
     options: Schema.optionalKey(Schema.Array(Schema.Struct({ id: text, value: Schema.Union([Schema.String, Schema.Boolean]) }))),
@@ -186,6 +187,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
             status: row.status,
             requestedTarget: row.requestedTarget,
             actualTarget: row.actualTarget,
+            ...(row.presetId && { presetId: row.presetId }),
+            ...(row.presetSource && { presetSource: row.presetSource }),
+            ...(row.adoption && { adoption: row.adoption }),
             childThreadId: row.childThreadId, followUpInputId: row.followUpInputId, boundRunId: row.boundRunId,
             runtimeMode: row.runtimeMode, canFollowUp, readOnly: row.readOnly,
             checkout: facade.checkout(row.childThreadId, row.boundRunId),

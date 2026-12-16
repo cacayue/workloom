@@ -1,6 +1,6 @@
 import { settleSteeredFollowUps, markDelegationConsumed, publishDelegationEvent, setDelegationBlocked, settleDelegationCas } from "./delegation-store.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
-import { skillReceipt } from "./skill-receipt.ts";
+import { buildRunAdoptionAndReceipt } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { canClaimCheckout, createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
 import { ACTIVE_RUN_STATUSES, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
@@ -20,8 +20,10 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
   const getRun = (id: string) => db.select().from(runs).where(eq(runs.id, id)).get();
   const touch = (id: string, at: string) => db.update(threads).set({ updatedAt: at }).where(eq(threads.id, id)).run();
   function updateRun(db: WriteTxDb, row: typeof runs.$inferSelect, status: Exclude<Run["status"], "queued">, at: string, error?: ErrorInfo, adoptedSkills?: readonly string[]) {
-    const result = status === "succeeded" ? skillReceipt(db.select({ prompt: threadInputs.prompt }).from(threadInputs)
-      .where(eq(threadInputs.id, row.inputId)).get()!.prompt, adoptedSkills) : null;
+    const built = status === "succeeded" ? buildRunAdoptionAndReceipt(db, row, status, adoptedSkills) : null;
+    const result = status === "succeeded" && built && (built.skillReceipt || built.adoption)
+      ? { ...(built.skillReceipt ?? {}), ...(built.adoption && { adoption: built.adoption }) }
+      : null;
     const base = { inputId: row.inputId, id: row.id, threadId: row.threadId, createdAt: row.createdAt, firstContext: row.firstContextJson };
     const startedAt = row.startedAt ?? at;
     const timing = row.startedAt === null ? {} : { startedAt };
@@ -179,8 +181,11 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (run?.status !== "queued" || db.select().from(attempts).where(and(eq(attempts.runId, runId),
         eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.nativeOutcome))).get()) return;
       const child = db.select().from(delegations).where(eq(delegations.boundRunId, runId)).get();
-      if (child && !settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: null },
-        { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }) }, at)) return;
+      if (child) {
+        const built = buildRunAdoptionAndReceipt(db, run, "failed");
+        if (!settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: null },
+          { status: "failed", errorMessage: error.message, ...(error.code && { errorCode: error.code }), ...(built.adoption && { adoption: built.adoption }) }, at)) return;
+      }
       updateRun(db, run, "failed", at, error);
       touch(run.threadId, at);
     }),
@@ -231,11 +236,14 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (child && fact.kind !== "identified") {
         const outcome = fact.kind === "possiblyDelivered" ? "child_exited" : status === "succeeded" ? "completed"
           : status === "cancelled" ? "interrupted" : "failed";
+        const adoptedSkills = fact.kind === "terminal" ? fact.adoptedSkills : undefined;
+        const settledAdoption = buildRunAdoptionAndReceipt(db, run, status, adoptedSkills).adoption;
         const won = settleDelegationCas(db, { delegationId: child.id, boundRunId: runId, boundAttemptId: attemptId }, {
           status: outcome,
           ...(fact.kind === "terminal" && { turnId: fact.turnId, ...(resultBody && { resultBody }) }),
           ...(error?.code && { errorCode: error.code }), ...(error && { errorMessage: error.message }),
           ...(status === "cancelled" && { errorCode: "nativeInterrupted" }),
+          ...(settledAdoption && { adoption: settledAdoption }),
         }, at);
         if (!won) return;
       } else if (child) {

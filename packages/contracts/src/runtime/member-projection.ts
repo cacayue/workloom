@@ -8,6 +8,7 @@ import {
   delegationTargetSchema,
 } from "./delegation.ts";
 import { RUN_STATUSES } from "./run.ts";
+import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
 const nonBlank = z.string().regex(/\S/);
@@ -43,6 +44,8 @@ export const memberTaskEntrySchema = z.object({
   actualTarget: delegationTargetSchema.nullable(),
   runtimeMode: delegationModeSchema,
   presetId: nonBlank.exactOptional(),
+  presetSource: presetSourceVersionSchema.exactOptional(),
+  adoption: executionAdoptionRecordSchema.exactOptional(),
   resultReady: z.boolean(),
   consumptionState: delegationConsumptionStateSchema.nullable(),
   createdAt: timestamp,
@@ -71,6 +74,7 @@ export const delegationMemberSummarySchema = z.object({
   requestedTarget: delegationTargetSchema,
   actualTarget: delegationTargetSchema.nullable(),
   presetId: nonBlank.exactOptional(),
+  presetSource: presetSourceVersionSchema.exactOptional(),
   reuse: memberReuseEligibilitySchema,
   taskCount: z.number().int().nonnegative(),
   latestTaskAt: timestamp,

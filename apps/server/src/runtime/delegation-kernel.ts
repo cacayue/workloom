@@ -22,6 +22,7 @@ interface DelegationKernelBase {
 }
 
 interface DelegationKernelTargetVerifier {
+  readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   resolveCandidate(
     input: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string },
     context?: Omit<TargetResolutionContext, "mode">,
@@ -99,6 +100,7 @@ export function createDelegationKernel(
 
   return {
     ...base,
+    ...(options?.targetResolution?.resolvePreset && { resolvePreset: options.targetResolution.resolvePreset }),
     resolveCandidate(
       input: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string },
       context: Omit<TargetResolutionContext, "mode"> = {},

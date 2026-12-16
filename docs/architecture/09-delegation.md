@@ -16,7 +16,7 @@
 | 工具名 | 必填与核心参数 | 职责与权限边界 |
 | --- | --- | --- |
 | `agent_targets` | `{ instanceId?, model?, offset? }` | 按父 Run 权限上限实时发现可用实例、分页模型列表（空参返回各实例与前 3 模型；传 `instanceId` 每页 20 个并返回 `nextOffset`）与单模型选项（`{ instanceId, model }`） |
-| `agent_spawn` | `prompt`；可选嵌套 `target: { instanceId, model, options? }`、`isolation`（`shared`\|`worktree`）、`runtimeMode`、`interactionMode`（`default`\|`plan`）、`refs`、`requestKey`、`role`、`title` | 异步派发托管子线程，省略 `target` 时继承调用方配置；立即返回短句柄及 `readResult` 调用示例，不阻塞等待 |
+| `agent_spawn` | `prompt`；可选 `presetId`、嵌套 `target: { instanceId, model, options? }`、`isolation`（`shared`\|`worktree`）、`runtimeMode`、`interactionMode`（`default`\|`plan`）、`refs`、`requestKey`、`role`、`title` | 异步派发托管子线程（支持 `presetId` 并按 `explicit > preset > inherited` 解析，先按原请求身份查重，冻结请求/预设版本快照与实际 Run/Attempt 及逐项 Skill 回执，省略 `target` 与 `presetId` 时继承调用方配置）；立即返回短句柄及 `readResult` 调用示例，不阻塞等待 |
 | `agent_ps` | `{ handle?, delegationId?, boundRunId?, includeTerminal? }` | 轻量查询任务列表与状态：短句柄、请求/实际目标、有效 `runtimeMode`、`canFollowUp`/`readOnly`、`checkout`、过滤后的非敏感 `pendingRequests`、`consumptionState`、`resultReady`、`elapsedMs`（不返回正文） |
 | `agent_read_result` | `handle`；可选 `boundRunId` | 按短句柄（可选限定原运行）读取该次委派正文、引用或失败原因；MCP 读取写入 `readAt`/`readByRunId`，不阻塞等待 |
 | `agent_follow_up` | `childThreadId`、`commandId`、`prompt`；可选 `deliveryMode` | 向托管子线程追加指令或返工，每次追加建立新任务与运行关联，不覆盖旧成果；复用 L0 排队/插话与 `commandId` 幂等 |
@@ -89,7 +89,7 @@ M1.7 只读复核路径作为上述通用委派的特例完整保留：主输入
 
 ## 执行预设与计划派发
 
-*（M1.8 实施中 · F2-A/F2-B/F3-A/F4-A 预设/Crew 目录、目标重验与输入区点名已接线；F3-B `agent_spawn(presetId)`、采用回执与 F6 仍待完成）*
+*（M1.8 实施中 · F2-A/F2-B/F3-A/F3-B/F4-A 预设/Crew 目录、目标重验、输入区点名、`agent_spawn(presetId)` 与逐项采用回执已接线；F5/F6 仍待完成）*
 
 | 对象 | 维护与生效边界 |
 | --- | --- |
@@ -99,7 +99,7 @@ M1.7 只读复核路径作为上述通用委派的特例完整保留：主输入
 
 **管理与发现。** 只有用户能创建、修改或删除配置。父 Agent 按需通过只读工具先列出可见项的 ID、名称和描述，再展开 Crew 引用，最后读取所需预设。缺失或失效时给出可跳转的配置入口和操作说明，不代用户保存。Host 按当前访问范围过滤，引用不扩大私有资料的可见性。
 
-**调用。** 不逐轮注入目录，不为每个预设注册工具。沿用 M1.7 直接委派，拟由 `agent_spawn` 可选传入 `presetId`，Host 解析并记录本次选择。发现能力扩展 `agent_targets` 还是单列目录工具留待接口设计。内部沿用 MCP 或驱动原生工具；面向脚本的 Host CLI 可另行提供，不要求适配器改走 CLI。
+**调用。** 不逐轮注入目录，不为每个预设注册工具。沿用 M1.7 直接委派，由 `agent_spawn` 可选传入 `presetId`，Host 先按原请求 `requestKey` 判重，再按真实项目可见范围与真实目录解析并冻结本次选择、版本快照和实际 Run/Attempt 采用回执；发现能力单列 `agent_presets` 只读工具，不改变 `agent_targets` 的分页语义。内部沿用 MCP 或驱动原生工具；面向脚本的 Host CLI 可另行提供，不要求适配器改走 CLI。
 
 本次显式覆盖优先于预设，其次才是能力继承或项目默认。受理前按目标环境与真实工作树[重验目标与 Skill](02-runtime-and-providers.md#委派目标与方法重验)。按计划与直接委派使用同一路径，见[交付验收](05-project-management.md#从计划派发开发)。
 

@@ -9,8 +9,9 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
 import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
+import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { executionMentionMarkerEntrySchema, executionMentionsSchema, presetSkillRefSchema } from "./execution-presets.ts";
-import { presetSourceVersionSchema } from "./target-resolution.ts";
+import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 import { threadSchema } from "./thread.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
@@ -93,6 +94,7 @@ const historyRound = z.object({
   threadId: segmentId, run: z.object({ id: segmentId, status: z.enum(RUN_STATUSES) }).nullable(),
   first: historyInput, supplements: z.array(historyInput),
   attempts: z.array(attemptSchema.pick({ id: true, instanceId: true, providerThreadId: true, native: true, dispatch: true })),
+  adoption: executionAdoptionRecordSchema.exactOptional(),
 });
 export type HistoryRound = DeepReadonly<z.infer<typeof historyRound>>;
 
@@ -154,6 +156,32 @@ const marker = z.discriminatedUnion("markerKind", [
     skills: z.array(presetSkillRefSchema).exactOptional(),
     refs: z.array(z.string().regex(/\S/)).exactOptional(),
     prompt: z.string().exactOptional(),
+  }),
+  z.object({
+    markerKind: z.literal("delegation_adoption"),
+    delegationId: z.string(),
+    inputId: z.string(),
+    runId: z.string().nullable(),
+    presetSource: presetSourceVersionSchema.exactOptional(),
+    presetPrompt: z.string().exactOptional(),
+    skills: z.array(z.object({
+      name: z.string().regex(/\S/),
+      source: z.enum(["explicit", "preset", "prompt"]),
+      scope: z.string().exactOptional(),
+      path: z.string().exactOptional(),
+    })).exactOptional(),
+    refs: z.array(z.string().regex(/\S/)).exactOptional(),
+    requestedTarget: modelSelectionSchema,
+    requestedRuntimeMode: z.enum(RUNTIME_MODES),
+    cwd: z.string(),
+    reselectionReason: z.string().exactOptional(),
+  }),
+  z.object({
+    markerKind: z.literal("delegation_adoption_settled"),
+    delegationId: z.string(),
+    runId: z.string().nullable(),
+    attemptId: z.string().nullable(),
+    adoption: executionAdoptionRecordSchema,
   }),
 ]);
 const threadSnapshotSchema = z.object({

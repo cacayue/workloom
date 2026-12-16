@@ -43,6 +43,10 @@ export const delegationResources = {
     delegationResultError: "未能读取会话",
     delegationTask: "任务",
     delegationQueuedMessage: "排队中：{{text}}",
+    delegationAdoptionHeading: "目标与采用记录",
+    delegationPresetLabel: "执行预设",
+    delegationModeLabel: "运行权限",
+    delegationSkillsHeading: "Skill 回执",
   },
   en: {
     delegationResultRetry: "Retry",
@@ -91,5 +95,9 @@ export const delegationResources = {
     delegationResultError: "Could not load conversation",
     delegationTask: "Task",
     delegationQueuedMessage: "Queued: {{text}}",
+    delegationAdoptionHeading: "Target & adoption",
+    delegationPresetLabel: "Preset",
+    delegationModeLabel: "Runtime mode",
+    delegationSkillsHeading: "Skill receipts",
   },
 } as const;

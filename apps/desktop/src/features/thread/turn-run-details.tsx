@@ -4,7 +4,8 @@ import type { TFunction } from "i18next";
 import { Eye, FilePenLine, Terminal, Search, Globe, Wrench, ChevronRight } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Attempt, Run, ThreadToolCall, ThreadLiveSnapshot } from "@workloom/contracts";
+import { runExecutionResultSchema, type Attempt, type Run, type ThreadToolCall, type ThreadLiveSnapshot } from "@workloom/contracts";
+import { formatDelegationTarget } from "@/lib/delegation-format";
 import { runLabelKeys, waitingLabelKey } from "@/lib/thread-status";
 import { StatusDot } from "@/components/ui/badge";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
@@ -60,11 +61,30 @@ export function RunDetails({ run, attempts }: { run: Run; attempts: readonly Att
   const { t, i18n } = useTranslation("workbench");
   const context = run.firstContext;
   const formattedCreatedAt = new Date(run.createdAt).toLocaleString(i18n.language);
+  const adoption = run.status === "succeeded"
+    ? runExecutionResultSchema.safeParse(run.result).data?.adoption
+    : undefined;
   return <>
         <p>{t("runIdLabel")} <span className="text-primary">{run.id}</span> · <time dateTime={run.createdAt}>{formattedCreatedAt}</time></p>
         {context && <p>{context.selection.instanceId} · {context.selection.model}
           {context.checkout?.branch && ` · ${context.checkout.branch}`}</p>}
         {context?.checkout && <p>{context.checkout.root}</p>}
+        {adoption?.presetSource && (
+          <p data-i18n-preserve>{t("delegationPresetLabel")}: {adoption.presetSource.presetName} ({adoption.presetSource.presetId})</p>
+        )}
+        {adoption && (
+          <p data-i18n-preserve>
+            {t("delegationRequestedTarget")}: {formatDelegationTarget(adoption.requestedTarget)} [{adoption.requestedRuntimeMode}]
+            {" · "}
+            {t("delegationActualTarget")}: {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
+            {adoption.actualRuntimeMode ? ` [${adoption.actualRuntimeMode}]` : ""}
+          </p>
+        )}
+        {adoption?.skills.map(skill => (
+          <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve>
+            ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
+          </p>
+        ))}
         {attempts.map(attempt => <p key={attempt.id}>
           {t("attemptIdLabel")} <span className="text-primary">{attempt.id}</span> · {attemptLabel(attempt, t)}
         </p>)}

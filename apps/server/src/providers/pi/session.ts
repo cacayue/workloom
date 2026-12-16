@@ -53,6 +53,7 @@ function userText(raw: string) {
       "",
     )
     .replace(/^<main_thread_preset>[^\n]*<\/main_thread_preset>\n\n/u, "")
+    .replace(/^<delegation_preset>[^\n]*<\/delegation_preset>\n\n/u, "")
     .replace(/^<execution_mentions>[^\n]*<\/execution_mentions>\n\n/u, "");
 }
 

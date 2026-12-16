@@ -1,4 +1,4 @@
-import type { Attempt, ExecutionMentionRef, HistoryRound, ThreadChange, ThreadInput } from "@workloom/contracts";
+import { runExecutionResultSchema, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type ThreadChange, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { ThreadHistory } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
@@ -21,7 +21,7 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
 
 function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand") {
   if (!ids.length) return [];
-  const runRows = db.select({ id: runs.id, inputId: runs.inputId, status: runs.status }).from(runs)
+  const runRows = db.select({ id: runs.id, inputId: runs.inputId, status: runs.status, resultJson: runs.resultJson }).from(runs)
     .where(and(eq(runs.threadId, threadId), inArray(runs.inputId, ids))).all();
   const runIds = runRows.map(run => run.id);
   const prompt = view === "page" ? sql<string>`substr(${inputs.prompt}, 1, 160)` : inputs.prompt;
@@ -100,11 +100,20 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     const supplements = extra.map(entry);
     const resultAccess: HistoryRound["resultAccess"] = history.some(a => a.native.kind !== "unobserved")
       ? "native_lookup" : "unavailable";
+    let adoption: ExecutionAdoptionRecord | undefined;
+    if (run?.resultJson) {
+      try {
+        adoption = runExecutionResultSchema.safeParse(JSON.parse(run.resultJson)).data?.adoption;
+      } catch {
+        // Ignore malformed legacy resultJson.
+      }
+    }
     return {
       tasks: [...linked].flatMap(key => tasks.byId.get(key) ?? []), resultAccess,
       threadId, run: run ? { id: run.id, status: run.status } : null,
       attempts: history.map(({ id, instanceId, providerThreadId, native, dispatch }) =>
         ({ id, instanceId, providerThreadId, native, dispatch })),
+      ...(adoption && { adoption }),
       first: firstEntry, supplements, inputs: [first, ...extra],
     };
   });

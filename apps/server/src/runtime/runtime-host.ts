@@ -51,11 +51,19 @@ function executionContextBlocks(
     readonly refs?: readonly string[];
     readonly prompt?: string;
   } | undefined;
+  let delegationAdoptionMarker: {
+    readonly presetSource?: { readonly presetId: string; readonly presetName: string; readonly presetUpdatedAt: string };
+    readonly presetPrompt?: string;
+    readonly skills?: readonly unknown[];
+    readonly refs?: readonly string[];
+  } | undefined;
   for (const { marker } of snapshot?.systemMarkers ?? []) {
     if (marker.markerKind === "execution_mentions_attached" && marker.inputId === inputId && "mentions" in marker) {
       latestMentions = marker.mentions as readonly ExecutionMentionMarkerEntry[];
     } else if (marker.markerKind === "main_preset_applied" && marker.inputId === inputId && "preset" in marker) {
       mainPresetMarker = marker as typeof mainPresetMarker;
+    } else if (marker.markerKind === "delegation_adoption" && marker.inputId === inputId) {
+      delegationAdoptionMarker = marker as typeof delegationAdoptionMarker;
     }
   }
   if (mainPresetMarker) {
@@ -70,6 +78,22 @@ function executionContextBlocks(
         ...(mainPresetMarker.refs?.length && { refs: mainPresetMarker.refs }),
         ...(mainPresetMarker.prompt && { prompt: mainPresetMarker.prompt }),
       })}</main_thread_preset>`,
+    });
+  }
+  if (delegationAdoptionMarker && (delegationAdoptionMarker.presetSource || delegationAdoptionMarker.skills?.length || delegationAdoptionMarker.refs?.length || delegationAdoptionMarker.presetPrompt)) {
+    blocks.push({
+      key: "delegation_preset",
+      kind: "workspace_context",
+      text: `<delegation_preset>${JSON.stringify({
+        ...(delegationAdoptionMarker.presetSource && {
+          presetId: delegationAdoptionMarker.presetSource.presetId,
+          presetName: delegationAdoptionMarker.presetSource.presetName,
+          presetUpdatedAt: delegationAdoptionMarker.presetSource.presetUpdatedAt,
+        }),
+        ...(delegationAdoptionMarker.skills?.length && { skills: delegationAdoptionMarker.skills }),
+        ...(delegationAdoptionMarker.refs?.length && { refs: delegationAdoptionMarker.refs }),
+        ...(delegationAdoptionMarker.presetPrompt && { prompt: delegationAdoptionMarker.presetPrompt }),
+      })}</delegation_preset>`,
     });
   }
   if (latestMentions?.length) {
@@ -276,8 +300,15 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     }
     async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, isLaunch = false) {
       if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
-      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined, command.policy?.interactionMode);
       const managed = delegations.managedChild(command.threadId);
+      if (command.mainPresetId && (!isLaunch || managed)) throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const mainPresetRecord = command.mainPresetId
+        ? presets.getPreset(command.mainPresetId, checkedBinding.binding.projectId)
+        : undefined;
+      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(
+        command.selection ?? mainPresetRecord?.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined,
+        command.policy?.interactionMode,
+      );
       const policy = resolveExecutionPolicy({
         requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
         ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
@@ -295,9 +326,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         isLaunch ? undefined : command.threadId,
       );
       let mainPreset: ResolvedExecutionMetadata["mainPreset"];
-      if (command.mainPresetId) {
-        if (!isLaunch || managed) throw new RuntimeError("Runtime:PolicyNotAllowed");
-        const preset = presets.getPreset(command.mainPresetId, binding.projectId);
+      if (mainPresetRecord) {
+        const preset = mainPresetRecord;
         const resolution = await composerTarget.resolveTarget({
           presetId: preset.id,
           preset: {
@@ -310,7 +340,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             ...(preset.prompt && { prompt: preset.prompt }),
           },
           explicit: {
-            selection,
+            ...(command.selection && { selection }),
             runtimeMode: policy.runtimeMode,
             interactionMode: policy.interactionMode,
           },
@@ -524,6 +554,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller),
       segment: createSegmentReader(readStore.history, threadRead, loadHistory),
       readStore,
+      resolvePreset: targetResolutionDeps.resolvePreset,
       providers: { resolveModel, resolveAdapter, listSnapshots },
       now,
       async readBody(row) {

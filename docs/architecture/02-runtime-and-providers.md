@@ -143,7 +143,7 @@ Composer 与委派派发均动态读取实例快照与适配器 `getCapabilities
 
 ## 本次任务采用记录
 
-*（M1.8 F3 规划 / Later Workbench 扩展，尚未完整落地）*
+*（M1.8 F3-B 已接线目标/预设快照与逐项 Skill 采用回执；Later Workbench `DocumentRef`/`EvidenceRef` 扩展仍待落地）*
 
 随 Run 记录本次实际采用的目标与规则 `DocumentRef`、Skill 来源/修订及选择理由、必要检查及缺项、执行前提（不含凭据明文）。默认方法变更从下一回合生效，不改写历史 Run；采用记录不替代业务决定或权限裁决。
 
