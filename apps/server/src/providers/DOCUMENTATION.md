@@ -1,6 +1,6 @@
 ---
 owner: apps/server/src/providers
-last_verified_at: 2026-12-12
+last_verified_at: 2026-12-16
 recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts、pi/driver.ts 或 ADR 0010 变更
 ---
 
@@ -27,6 +27,12 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 [实例控件](../../../desktop/src/components/workbench/provider-instance-controls.tsx)按驱动展示 CLI 指引或 Antigravity 登录入口。[登录流程](antigravity/auth.ts)在继续、取消和查询时核对 owner 与 flow；[桌面](../../../desktop/src/features/providers/api/login.ts)按当前实例发起请求并丢弃过期响应。切换后不要把旧窗口的成功反馈当作新实例已就绪。实例间共享 CLI 登录也不共享检测结果。
 
 [路由](../transport/http/routers.ts)分别提供快照、全量检测与单实例检测。按实例读回可用状态、模型和选项；用量汇总来自[历史读仓](../persistence/runtime/thread-read-store.ts)，不是当前账号限额。见[登录探测与发送限制](../../../../docs/work/m1.6.1-agy-probe.md)。
+
+## Codex 原生计划
+
+[适配器](codex/codex-adapter.ts)每轮在 `turn/start` 显式发送 `collaborationMode`（`plan` 或 `default`）。省略它可能让恢复的原生线程沿用计划模式。模式设置优先于顶层选型，因此其中的模型和推理档位取自本轮选择；沙箱和审批仍按有效权限下发。确认方案本身不构成执行授权。
+
+[通知](codex/_internal/notifications.ts)按原生条目 ID 累积 `item/plan/delta`，完成时用 `plan.text` 替换草稿，不能假定拼接结果等于终稿。[历史](codex/_internal/transcript.ts)从 `thread/read` 按同一 ID 读回一条助手消息。提案正文与 `turn/plan/updated` 的执行进度分开。
 
 ## Pi RPC
 

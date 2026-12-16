@@ -145,7 +145,7 @@ export function mapThreadSnapshot(
         });
         continue;
       }
-      if (item.type === "agentMessage") {
+      if (item.type === "agentMessage" || item.type === "plan") {
         messages.push({
           messageId: item.id,
           providerTurnId: turn.id,

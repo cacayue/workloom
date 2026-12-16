@@ -93,7 +93,7 @@ export const makeOpenInput = (
 
 export const WIRE_TS_MS = 1_700_000_000_000;
 
-const makeWireThread = (
+export const makeWireThread = (
   overrides: {
     readonly id?: string;
     readonly name?: string | null;

@@ -12,6 +12,7 @@ import {
   collectEventsUntil,
   makeFakeCodexHarness,
   makeOpenInput,
+  makeWireThread,
   openReadySession,
   startTestTurn,
   takeOutgoingRequest,
@@ -318,8 +319,50 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
       assert(runtime.applyModelSelection !== undefined);
       yield* runtime.applyModelSelection({ threadId, providerThreadId, selection: requested });
       yield* runtime.startTurn({ threadId, providerThreadId, runId: "run", attemptId: "attempt", prompt: "continue" });
-      expect((yield* takeOutgoingRequest(harness, "turn/start")).params).toMatchObject({ model: "b", effort: "high" });
+      expect((yield* takeOutgoingRequest(harness, "turn/start")).params).toMatchObject({
+        model: "b", effort: "high",
+        collaborationMode: { mode: "default", settings: { model: "b", reasoning_effort: "high" } },
+      });
       expect(harness.commands).toHaveLength(1);
+    }),
+  );
+
+  it.effect("replaces streamed plan text with one authoritative proposal in live and reopened history", () =>
+    Effect.gen(function* () {
+      const item = { type: "plan", id: "proposal", text: "Final proposal" };
+      const turn = { id: "prov-turn-1", status: "completed", error: null, items: [item] };
+      const harness = yield* makeFakeCodexHarness({ handlers: {
+        "thread/read": () => Effect.succeed({ kind: "result", value: { thread: makeWireThread({ turns: [turn] }) } }),
+      } });
+      const runtime = yield* openReadySession(harness, makeOpenInput({
+        policy: { interactionMode: "plan", runtimeMode: "read-only" },
+        selection: { instanceId: "codex-default", model: "b", options: [{ id: "reasoningEffort", value: "high" }] },
+      }));
+      const threadId = "planning";
+      const providerThreadId = yield* runtime.ensureThread({ threadId });
+      yield* takeOutgoingRequest(harness, "thread/start");
+      const turnId = yield* runtime.startTurn({ threadId, providerThreadId, runId: "run", attemptId: "attempt", prompt: "plan" });
+      expect((yield* takeOutgoingRequest(harness, "turn/start")).params).toMatchObject({
+        collaborationMode: { mode: "plan", settings: { model: "b", reasoning_effort: "high", developer_instructions: null } },
+        sandboxPolicy: { type: "readOnly" }, approvalPolicy: "never",
+      });
+      const ids = { threadId: providerThreadId, turnId };
+      const sub = yield* runtime.subscribeEvents();
+      const received = yield* collectEventsUntil(sub.events,
+        events => events.some(e => e.type === "turn.terminal")).pipe(Effect.forkChild);
+      yield* harness.sendJsonl({ method: "item/started", params: { ...ids, startedAtMs: WIRE_TS_MS, item: { ...item, text: "" } } });
+      for (const delta of ["Draft", " proposal"]) {
+        yield* harness.sendJsonl({ method: "item/plan/delta", params: { ...ids, itemId: item.id, delta } });
+      }
+      yield* harness.sendJsonl({ method: "item/completed", params: { ...ids, completedAtMs: WIRE_TS_MS, item } });
+      yield* harness.sendJsonl({ method: "turn/completed", params: { threadId: providerThreadId, turn } });
+      const events = yield* withLiveTimeout(Fiber.join(received), "plan completion");
+      const messages = events.filter(e => e.type === "message.updated").map(e => e.message);
+      const message = { messageId: item.id, providerTurnId: turnId, role: "assistant", text: item.text };
+      expect(messages).toEqual(["", "Draft", "Draft proposal", item.text].map(text => ({ ...message, text })));
+      const history = yield* runtime.readThreadSnapshot({ threadId, providerThreadId });
+      expect(history.messages).toEqual([message]);
+      expect(history.toolCalls).toEqual([]);
     }),
   );
 
@@ -450,6 +493,10 @@ describe("CodexAdapter: server requests, approvals, user input, and error branch
           approvalsReviewer: mode === "auto" ? "auto_review" : "user",
           approvalPolicy,
           sandboxPolicy: { type: sandboxPolicyType },
+          collaborationMode: {
+            mode: "default",
+            settings: { model: "test-model-a", reasoning_effort: "high", developer_instructions: null },
+          },
           effort: "high",
         });
       }),
