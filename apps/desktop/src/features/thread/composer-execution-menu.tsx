@@ -65,27 +65,27 @@ export function ComposerExecutionMenuSections({
                     type="button"
                     disabled={!ready}
                     aria-pressed={selected}
-                    title={`${item.name}${item.description ? ` · ${item.description}` : ""}`}
+                    title={`${item.name}${item.modelLabel ? ` · ${item.modelLabel}${item.optionLabel ? ` · ${item.optionLabel}` : ""}` : ""}${item.description ? ` · ${item.description}` : ""} · ${reasonText}`}
                     onMouseDown={event => event.preventDefault()}
                     onMouseEnter={() => { if (readyIdx >= 0) onHoverIndex(readyIdx); }}
                     onClick={() => { if (ready) onSelectPreset?.(item); }}
                     className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                   >
                     {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                    <span className="relative z-10 flex min-w-0 items-center gap-2">
+                    <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                       {item.driver ? (
                         <ProviderGlyph driver={item.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                       ) : (
                         <SlidersHorizontal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                       )}
-                      <span data-i18n-preserve className="shrink-0 font-medium text-primary">{item.name}</span>
+                      <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{item.name}</span>
                       {item.modelLabel && (
-                        <span data-i18n-preserve className="min-w-0 truncate font-mono-code text-[11px] text-secondary">
+                        <span data-i18n-preserve className="min-w-0 flex-1 truncate font-mono-code text-[11px] text-secondary">
                           {item.modelLabel}{item.optionLabel ? ` · ${item.optionLabel}` : ""}
                         </span>
                       )}
                     </span>
-                    <span className={`relative z-10 shrink-0 text-[11px] ${ready ? "text-muted" : "text-danger"}`}>
+                    <span className={`relative z-10 max-w-[50%] shrink-0 truncate text-right text-[11px] ${ready ? "text-muted" : "text-danger"}`}>
                       {reasonText}
                     </span>
                   </button>
@@ -120,21 +120,21 @@ export function ComposerExecutionMenuSections({
                     type="button"
                     disabled={!ready}
                     aria-pressed={selected}
-                    title={`${item.name}${item.description ? ` · ${item.description}` : ""}`}
+                    title={`${item.name}${item.description ? ` · ${item.description}` : ""} · ${suffix}`}
                     onMouseDown={event => event.preventDefault()}
                     onMouseEnter={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
                     onClick={() => { if (ready) onSelectCrew?.(item); }}
                     className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                   >
                     {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                    <span className="relative z-10 flex min-w-0 items-center gap-2">
+                    <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                       <Users className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                      <span data-i18n-preserve className="shrink-0 font-medium text-primary">{item.name}</span>
+                      <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{item.name}</span>
                       {item.description && (
-                        <span className="min-w-0 truncate text-secondary">{item.description}</span>
+                        <span className="min-w-0 flex-1 truncate text-secondary">{item.description}</span>
                       )}
                     </span>
-                    <span className={`relative z-10 shrink-0 text-[11px] ${!ready ? "text-danger" : item.invalidCount ? "text-amber" : "text-muted"}`}>
+                    <span className={`relative z-10 max-w-[50%] shrink-0 truncate text-right text-[11px] ${!ready ? "text-danger" : item.invalidCount ? "text-amber" : "text-muted"}`}>
                       {suffix}
                     </span>
                   </button>
@@ -165,23 +165,23 @@ export function ComposerExecutionMenuSections({
                     type="button"
                     disabled={!ready}
                     aria-pressed={selected}
-                    title={`${item.name} · ${note}`}
+                    title={`${item.name}${item.modelLabel ? ` · ${item.modelLabel}` : ""} · ${note}`}
                     onMouseDown={event => event.preventDefault()}
                     onMouseEnter={() => { if (globalIdx >= 0) onHoverIndex(globalIdx); }}
                     onClick={() => { if (ready) onSelectMember?.(item); }}
                     className="relative flex min-h-7 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                   >
                     {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                    <span className="relative z-10 flex min-w-0 items-center gap-2">
+                    <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                       <CornerDownRight className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                      <span data-i18n-preserve className="truncate font-medium text-primary">{item.name}</span>
+                      <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{item.name}</span>
                       {item.modelLabel && (
-                        <span data-i18n-preserve className="hidden min-w-0 truncate font-mono-code text-[11px] text-secondary sm:inline">
+                        <span data-i18n-preserve className="hidden min-w-0 flex-1 truncate font-mono-code text-[11px] text-secondary sm:block">
                           {item.modelLabel}
                         </span>
                       )}
                     </span>
-                    <span className={`relative z-10 shrink-0 text-[11px] ${ready ? "text-muted" : "text-danger"}`}>
+                    <span className={`relative z-10 max-w-[52%] shrink-0 truncate text-right text-[11px] ${ready ? "text-muted" : "text-danger"}`}>
                       {note}
                     </span>
                   </button>

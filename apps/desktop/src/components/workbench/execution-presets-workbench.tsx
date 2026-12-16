@@ -54,9 +54,9 @@ import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedMember } from "@/features/thread/member-projection";
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
-import { type DelegationRequests, formatDelegationTarget, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
+import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import { CrewFloatingSection, type CrewMixSelection } from "./crew-popover";
-import { BrokenMentionRepairBar, MainThreadPresetBar, PresetsConversationStream, type PresetWorkbenchEvent } from "./execution-preset-bars";
+import { BrokenMentionRepairBar, MainThreadPresetBar, PresetsConversationStream, TemporaryOverrideBanner, type PresetWorkbenchEvent } from "./execution-preset-bars";
 import { ExecutionPresetEditorDialog } from "./execution-preset-editor";
 
 export interface ExecutionPresetsWorkbenchProps extends MemberActions {
@@ -122,7 +122,9 @@ function describeSelectionOverride(
 ): string | null {
   const parts: string[] = [];
   if (baseline.model !== current.model || baseline.instanceId !== current.instanceId) {
-    parts.push(t("presetOverrideModel", { from: baseline.model, to: current.model }));
+    const fromLabel = baseline.instanceId !== current.instanceId ? `${baseline.instanceId}/${baseline.model}` : baseline.model;
+    const toLabel = baseline.instanceId !== current.instanceId ? `${current.instanceId}/${current.model}` : current.model;
+    parts.push(t("presetOverrideModel", { from: fromLabel, to: toLabel }));
   } else {
     const baseEffort = typeof baseline.options?.find(o => o.id === "reasoningEffort")?.value === "string"
       ? String(baseline.options?.find(o => o.id === "reasoningEffort")?.value) : t("optionDefault");
@@ -418,7 +420,13 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               </Popover.Portal>
             </Popover.Root>
           )}
-          <Button size="sm" variant="ghost" onClick={() => setEditorState({ open: true })}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t("presetManageButton")}
+            title={t("presetManageButton")}
+            onClick={() => setEditorState({ open: true })}
+          >
             <SlidersHorizontal className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{t("presetManageButton")}</span>
           </Button>
@@ -449,13 +457,12 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                     setDrafts(prev => ({ ...prev, root: { text: updated.text, doc: updated.doc } }));
                   }}
                 />
-                {!isDraft && overrideSummary && (
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber/30 bg-amber-soft px-3 py-1.5 text-xs text-amber">
-                    <span>{t("presetOverrideLabel", { summary: overrideSummary })}</span>
-                    <Button size="xs" variant="outline" onClick={() => { setSelection(props.defaultSelection); setRuntimeMode(baseMode); }}>
-                      {t("presetOverrideUndo")}
-                    </Button>
-                  </div>
+                {!isDraft && (
+                  <TemporaryOverrideBanner
+                    className="mb-2"
+                    overrideSummary={overrideSummary}
+                    onUndoOverride={() => { setSelection(props.defaultSelection); setRuntimeMode(baseMode); }}
+                  />
                 )}
               </>
             }
@@ -508,9 +515,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                     onProject: () => {}, onSlot: () => {}, onMode: setRuntimeMode,
                   }}
                 />
-                <p className="mt-1.5 px-1.5 text-[11px] text-muted">
-                  {t("defaultModelReadback", { target: formatDelegationTarget(props.defaultSelection) })} · {t("presetDefaultUnchangedHint")}
-                </p>
               </div>
             }
           />

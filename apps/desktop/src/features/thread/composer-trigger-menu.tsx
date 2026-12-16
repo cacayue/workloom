@@ -102,16 +102,17 @@ export function ComposerTriggerMenu({
                         id={`composer-option-${index}`}
                         type="button"
                         aria-pressed={selected}
+                        title={`${command.name} · ${command.description}`}
                         onMouseDown={event => event.preventDefault()}
                         onMouseEnter={() => onHoverIndex(index)}
                         onClick={() => onSelectCommand(command)}
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <Terminal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                          <span className="shrink-0 font-mono-code font-medium text-primary">{command.name}</span>
-                          <span className="min-w-0 truncate text-secondary">{command.description}</span>
+                          <span className="min-w-0 truncate font-mono-code font-medium text-primary">{command.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-secondary">{command.description}</span>
                         </span>
                         <span className="relative z-10 shrink-0 rounded border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] text-secondary">
                           {command.routing === "local" ? t("commandLocal") : t("commandSession")}
@@ -137,17 +138,17 @@ export function ComposerTriggerMenu({
                         id={`composer-option-${index}`}
                         type="button"
                         aria-pressed={selected}
-                        title={skill.path ?? skill.name}
+                        title={`${skill.name}${skill.description ? ` · ${skill.description}` : ""}${skill.path ? ` (${skill.path})` : ""}`}
                         onMouseDown={event => event.preventDefault()}
                         onMouseEnter={() => onHoverIndex(index)}
                         onClick={() => onSelectSkill(skill)}
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <Sparkles className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                          <span className="shrink-0 font-mono-code font-medium text-primary">{skill.name}</span>
-                          <span className="min-w-0 truncate text-secondary">{skill.description}</span>
+                          <span className="min-w-0 truncate font-mono-code font-medium text-primary">{skill.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-secondary">{skill.description}</span>
                         </span>
                         <span className="relative z-10 shrink-0 rounded border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] text-secondary">
                           {skill.scope === "project" ? t("skillProject") : t("skillGlobal")}
@@ -210,14 +211,14 @@ export function ComposerTriggerMenu({
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <ProviderGlyph driver={agent.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                          <span data-i18n-preserve className="shrink-0 font-medium text-primary">{agent.instanceLabel}</span>
-                          <span data-i18n-preserve className="min-w-0 truncate font-mono-code text-[11px] text-secondary">
+                          <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{agent.instanceLabel}</span>
+                          <span data-i18n-preserve className="min-w-0 flex-1 truncate font-mono-code text-[11px] text-secondary">
                             {agent.modelLabel}{agent.optionLabel ? ` · ${agent.optionLabel}` : ""}
                           </span>
                         </span>
-                        {!ready && <span className="relative z-10 shrink-0 text-xs text-secondary">{reasonText}</span>}
+                        {!ready && <span className="relative z-10 max-w-[50%] shrink-0 truncate text-right text-xs text-secondary">{reasonText}</span>}
                       </button>
                     </li>
                   );
@@ -289,10 +290,10 @@ export function ComposerTriggerMenu({
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <FileCode2 className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                           <span className="min-w-0 truncate font-mono-code text-primary">{fileName}</span>
-                          {dir && <span className="hidden min-w-0 truncate font-mono-code text-[11px] text-muted sm:inline">{dir}</span>}
+                          {dir && <span className="hidden min-w-0 flex-1 truncate font-mono-code text-[11px] text-muted sm:block">{dir}</span>}
                         </span>
                       </button>
                     </li>

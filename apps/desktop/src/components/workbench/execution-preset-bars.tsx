@@ -52,6 +52,28 @@ function optionEffort(selection: ModelSelection): string | undefined {
   return typeof opt?.value === "string" ? opt.value : undefined;
 }
 
+export function TemporaryOverrideBanner({
+  overrideSummary,
+  onUndoOverride,
+  className,
+}: {
+  overrideSummary: string | null;
+  onUndoOverride: () => void;
+  className?: string | undefined;
+}) {
+  const { t } = useTranslation("workbench");
+  if (!overrideSummary) return null;
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber/30 bg-amber-soft px-3 py-1.5 text-xs text-amber${className ? ` ${className}` : ""}`}>
+      <span className="min-w-0 break-words">{t("presetOverrideLabel", { summary: overrideSummary })}</span>
+      <Button size="xs" variant="outline" className="shrink-0" onClick={onUndoOverride}>
+        <RotateCcw className="size-3" aria-hidden="true" />
+        {t("presetOverrideUndo")}
+      </Button>
+    </div>
+  );
+}
+
 export function MainThreadPresetBar({
   presets,
   presetSummaries,
@@ -106,7 +128,7 @@ export function MainThreadPresetBar({
       <div className="space-y-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="shrink-0 font-medium text-secondary">{t("presetMainThreadLabel")}</span>
-          <div className="min-w-[160px] flex-1">
+          <div className="min-w-[160px] flex-1" title={selectedPreset?.name}>
             <Select
               size="sm"
               aria-label={t("presetMainThreadLabel")}
@@ -155,15 +177,7 @@ export function MainThreadPresetBar({
         )}
       </div>
 
-      {overrideSummary && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber/30 bg-amber-soft px-3 py-1.5 text-xs text-amber">
-          <span>{t("presetOverrideLabel", { summary: overrideSummary })}</span>
-          <Button size="xs" variant="outline" onClick={onUndoOverride}>
-            <RotateCcw className="size-3" aria-hidden="true" />
-            {t("presetOverrideUndo")}
-          </Button>
-        </div>
-      )}
+      <TemporaryOverrideBanner overrideSummary={overrideSummary} onUndoOverride={onUndoOverride} />
 
       {resolution && resolution.status === "blocked" && resolution.issues.length > 0 && (
         <Banner tone="amber" role="alert">
@@ -283,9 +297,9 @@ export function PresetsConversationStream({
         <div className="ml-auto flex max-w-[85%] flex-wrap items-center justify-end gap-1.5 text-[11px] text-secondary">
           {meta.mainPresetName && (
             <Badge tone="neutral">
-              <span className="inline-flex items-center gap-1 py-0.5">
-                <SlidersHorizontal className="size-3" aria-hidden="true" />
-                {t("presetMainThreadLabel")}: {meta.mainPresetName}
+              <span className="inline-flex max-w-[260px] items-center gap-1 py-0.5" title={meta.mainPresetName}>
+                <SlidersHorizontal className="size-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t("presetMainThreadLabel")}: {meta.mainPresetName}</span>
               </span>
             </Badge>
           )}
@@ -298,11 +312,12 @@ export function PresetsConversationStream({
                   ? t("executionMentionRoleCrew")
                   : t("executionMentionRoleMember");
             const memberExists = ref.kind !== "child_thread" || members.some(m => m.childThreadId === ref.id);
+            const fullBadgeText = `@${ref.label} · ${roleText}`;
             return (
               <Badge key={`${ref.kind}:${ref.id}`} tone={memberExists ? "blue" : "amber"}>
-                <span data-i18n-preserve className="inline-flex items-center gap-1 py-0.5">
-                  <Icon className="size-3" aria-hidden="true" />
-                  @{ref.label} · {roleText}
+                <span data-i18n-preserve className="inline-flex max-w-[260px] items-center gap-1 py-0.5" title={fullBadgeText}>
+                  <Icon className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{fullBadgeText}</span>
                 </span>
               </Badge>
             );

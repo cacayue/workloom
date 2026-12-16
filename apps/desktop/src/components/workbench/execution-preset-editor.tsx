@@ -272,6 +272,7 @@ function PresetEditorBody({
                   key={preset.id}
                   type="button"
                   aria-current={active ? "true" : undefined}
+                  title={`${preset.name} · ${preset.selection.model}`}
                   onClick={() => selectPreset(preset)}
                   className={cn(
                     "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-left text-xs motion-interactive",
@@ -428,13 +429,13 @@ function PresetEditorBody({
           <div className="flex flex-wrap gap-1.5">
             {draft.refs.map(ref => (
               <Badge key={ref} tone="neutral">
-                <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
-                  {ref}
+                <span className="inline-flex max-w-[260px] items-center gap-1 py-0.5 font-mono-code" title={ref}>
+                  <span className="truncate">{ref}</span>
                   <button
                     type="button"
                     aria-label={t("executionMentionRemove", { label: ref })}
                     onClick={() => setDraft(prev => ({ ...prev, refs: prev.refs.filter(item => item !== ref) }))}
-                    className="cursor-pointer hover:text-primary"
+                    className="shrink-0 cursor-pointer hover:text-primary"
                   >
                     <X className="size-3" aria-hidden="true" />
                   </button>
@@ -466,8 +467,8 @@ function PresetEditorBody({
                 .filter(file => !draft.refs.includes(file.path))
                 .slice(0, 4)
                 .map(file => (
-                  <Button key={file.path} size="xs" variant="ghost" onClick={() => addRef(file.path)}>
-                    + <span className="font-mono-code">{file.path}</span>
+                  <Button key={file.path} size="xs" variant="ghost" className="max-w-full" title={file.path} onClick={() => addRef(file.path)}>
+                    + <span className="min-w-0 truncate font-mono-code">{file.path}</span>
                   </Button>
                 ))}
             </div>

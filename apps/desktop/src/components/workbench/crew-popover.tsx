@@ -104,7 +104,11 @@ export function CrewFloatingSection(props: CrewPopoverProps) {
           </div>
           {summaryLabel && (
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
-              <Badge tone={isIntactCrew ? "neutral" : "amber"}>{summaryLabel}</Badge>
+              <Badge tone={isIntactCrew ? "neutral" : "amber"}>
+                <span data-i18n-preserve className="max-w-[190px] truncate" title={summaryLabel}>
+                  {summaryLabel}
+                </span>
+              </Badge>
               <Button
                 size="xs"
                 variant="ghost"
@@ -179,6 +183,13 @@ function CrewPopoverBody({
   const extraPresets = presets.filter(p => !crewMemberIds.has(p.id));
   const selectedPresets = presets.filter(p => selectedSet.has(p.id));
 
+  const applyLabel =
+    isIntactCrew && activeCrew
+      ? t("crewApplyWholeLabel", { name: activeCrew.name })
+      : value.selectedPresetIds.length > 0
+        ? t("crewApplyMixLabel", { selected: value.selectedPresetIds.length })
+        : t("crewApplyToMessage");
+
   function selectCrew(crew: CrewSummary, crewDetail: CrewDetail | undefined) {
     const validIds = crewDetail
       ? crewDetail.members.filter(m => m.status === "available").map(m => m.presetId)
@@ -241,10 +252,10 @@ function CrewPopoverBody({
 
       {catalogStatus === "error" && (
         <Banner tone="danger" role="alert">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate">{t("crewCatalogError", { message: catalogError ?? "" })}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="min-w-0 flex-1 break-words">{t("crewCatalogError", { message: catalogError ?? "" })}</span>
             {onRetryCatalog && (
-              <Button size="xs" variant="outline" onClick={onRetryCatalog}>
+              <Button size="xs" variant="outline" className="shrink-0" onClick={onRetryCatalog}>
                 <RefreshCw className="size-3" aria-hidden="true" />
                 {t("crewCatalogRetry")}
               </Button>
@@ -275,6 +286,7 @@ function CrewPopoverBody({
                       key={crew.id}
                       type="button"
                       aria-pressed={selected}
+                      title={`${crew.name}${crew.description ? ` · ${crew.description}` : ""}`}
                       onClick={() => selectCrew(crew, crewDetails[crew.id])}
                       className={cn(
                         "flex w-full cursor-pointer items-start justify-between gap-2 rounded-lg border px-2.5 py-2 text-left motion-interactive",
@@ -316,13 +328,17 @@ function CrewPopoverBody({
                         key={member.presetId}
                         className="flex items-center justify-between gap-2 rounded-md border border-danger/30 bg-danger-soft px-2 py-1.5 text-danger"
                       >
-                        <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="flex min-w-0 flex-1 items-center gap-1.5"
+                          title={t("crewMissingPresetLabel", { id: member.presetId })}
+                        >
                           <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                           <span className="truncate">{t("crewMissingPresetLabel", { id: member.presetId })}</span>
                         </span>
                         <Button
                           size="xs"
                           variant="outline"
+                          className="shrink-0"
                           onClick={() => {
                             onOpenChange(false);
                             onOpenPresetEditor(member.repairPath);
@@ -335,19 +351,23 @@ function CrewPopoverBody({
                     );
                   }
                   const checked = selectedSet.has(member.presetId);
+                  const memberTitle = !member.preset.available && member.preset.unavailableReason
+                    ? `${member.preset.name} · ${member.preset.unavailableReason}`
+                    : member.preset.name;
                   return (
                     <button
                       key={member.presetId}
                       type="button"
                       aria-pressed={checked}
-                      aria-label={member.preset.name}
+                      aria-label={memberTitle}
+                      title={memberTitle}
                       onClick={() => togglePreset(member.presetId)}
                       className={cn(
                         "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left motion-interactive",
                         checked ? "border-hairline bg-elevated text-primary" : "border-transparent bg-canvas text-secondary hover:bg-hover",
                       )}
                     >
-                      <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
                         <span
                           aria-hidden="true"
                           className={cn(
@@ -357,7 +377,7 @@ function CrewPopoverBody({
                         >
                           {checked && <Check className="size-3" />}
                         </span>
-                        <span className="min-w-0">
+                        <span className="min-w-0 flex-1">
                           <span data-i18n-preserve className="block truncate font-medium">{member.preset.name}</span>
                           {!member.preset.available && member.preset.unavailableReason && (
                             <span className="block truncate text-[11px] text-amber">{member.preset.unavailableReason}</span>
@@ -373,22 +393,13 @@ function CrewPopoverBody({
 
           {extraPresets.length > 0 && (
             <section aria-label={t("crewExtraPresetsHeading")} className="space-y-1.5 border-t border-hairline pt-2.5">
-              <div className="flex items-center justify-between gap-1.5">
-                <h3 className="text-[11px] font-medium text-muted">{t("crewExtraPresetsHeading")}</h3>
-                {activeCrew && isModifiedMix && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => onChange({ baseCrewId: activeCrew.id, selectedPresetIds: validCrewPresetIds })}
-                  >
-                    <RotateCcw className="size-3" aria-hidden="true" />
-                    {t("crewRestoreSelection")}
-                  </Button>
-                )}
-              </div>
+              <h3 className="text-[11px] font-medium text-muted">{t("crewExtraPresetsHeading")}</h3>
               <div className="flex flex-wrap gap-1.5">
                 {extraPresets.map(preset => {
                   const checked = selectedSet.has(preset.id);
+                  const pillTitle = !preset.available
+                    ? `${preset.name}${preset.unavailableReason ? ` · ${preset.unavailableReason}` : ""}`
+                    : `${preset.name}${preset.description ? ` · ${preset.description}` : ""}`;
                   return (
                     <Button
                       key={preset.id}
@@ -396,7 +407,7 @@ function CrewPopoverBody({
                       variant={checked ? "secondary" : "outline"}
                       aria-pressed={checked}
                       disabled={!preset.available}
-                      title={!preset.available ? preset.unavailableReason : preset.description}
+                      title={pillTitle}
                       onClick={() => togglePreset(preset.id)}
                     >
                       <Sparkles className="size-3" aria-hidden="true" />
@@ -409,8 +420,18 @@ function CrewPopoverBody({
           )}
 
           {isModifiedMix && (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-amber/30 bg-amber-soft px-2.5 py-1.5 text-[11px] text-amber">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber/30 bg-amber-soft px-2.5 py-1.5 text-[11px] text-amber">
               <span>{t("crewTempMixStatus")}</span>
+              {activeCrew && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => onChange({ baseCrewId: activeCrew.id, selectedPresetIds: validCrewPresetIds })}
+                >
+                  <RotateCcw className="size-3" aria-hidden="true" />
+                  {t("crewRestoreSelection")}
+                </Button>
+              )}
             </div>
           )}
 
@@ -452,6 +473,7 @@ function CrewPopoverBody({
               <Button
                 size="sm"
                 variant="ink"
+                className="max-w-full"
                 disabled={value.selectedPresetIds.length === 0 && !isIntactCrew}
                 onClick={() => {
                   if (isIntactCrew && activeCrew) {
@@ -462,11 +484,9 @@ function CrewPopoverBody({
                   onOpenChange(false);
                 }}
               >
-                {isIntactCrew && activeCrew
-                  ? t("crewApplyWholeLabel", { name: activeCrew.name })
-                  : value.selectedPresetIds.length > 0
-                    ? t("crewApplyMixLabel", { selected: value.selectedPresetIds.length })
-                    : t("crewApplyToMessage")}
+                <span className="min-w-0 truncate" title={applyLabel}>
+                  {applyLabel}
+                </span>
               </Button>
             </div>
           )}
