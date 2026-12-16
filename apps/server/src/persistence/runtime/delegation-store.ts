@@ -811,12 +811,12 @@ export function createDelegationStore(db: SqliteDb) {
       return this.countActiveByParent(parentThreadId) > 0;
     },
 
-    projectMembers(query: MemberDirectoryQuery) {
-      return readMemberDirectoryProjection(db, query);
+    projectMembers(query: MemberDirectoryQuery, currentParentRunId?: string) {
+      return readMemberDirectoryProjection(db, query, currentParentRunId);
     },
 
-    projectMemberDetail(parentThreadId: string, childThreadId: string) {
-      return readMemberDetailProjection(db, parentThreadId, childThreadId);
+    projectMemberDetail(parentThreadId: string, childThreadId: string, currentParentRunId?: string) {
+      return readMemberDetailProjection(db, parentThreadId, childThreadId, currentParentRunId);
     },
 
     memberReuse(parentThreadId: string, childThreadId: string) {

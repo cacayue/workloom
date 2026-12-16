@@ -393,9 +393,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
     type FollowUp = { parentThreadId: string; parentRunId: string; agentFollowUp?: boolean; recheck?: () => void };
-    const makeSend = (followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    const makeSend = (followUp?: FollowUp, checkAdmission?: () => Promise<void>) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
-      prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
+      prepare: async command => {
+        // Receipt replay precedes prepare, so only new follow-ups need a live target.
+        if (checkAdmission) await checkAdmission();
+        return prepare(command, workspaceStore.readBinding(command.threadId, "send"));
+      }, store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
@@ -520,7 +524,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
     }
     async function sendManaged(command: SendCommandInput, signal?: AbortSignal,
-      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }) {
+      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }, checkAdmission?: () => Promise<void>) {
       await authorizeThreadAccess(command.scope, command.threadId);
       const child = delegations.managedChild(command.threadId);
       if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
@@ -534,7 +538,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
         ...(caller && { agentFollowUp: true, recheck: caller.recheck }),
-      });
+      }, checkAdmission);
       const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
         policy: { runtimeMode: child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
@@ -547,8 +551,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,
-      send: ({ childThreadId, ...body }, caller) =>
-        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller),
+      send: ({ childThreadId, ...body }, caller, checkAdmission) =>
+        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission),
       segment: createSegmentReader(readStore.history, threadRead, loadHistory),
       readStore,
       resolvePreset: targetResolutionDeps.resolvePreset,
@@ -692,6 +696,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async queueAction(threadId: string, inputId: string, action: QueueAction, signal?: AbortSignal) {
         await authorizeMutation(threadId);
         const thread = readStore.snapshot(threadId)?.thread;
+        if (thread?.archivedAt) throw new RuntimeError("Thread:Archived");
         if (thread?.readOnly && !thread.canFollowUp) throw new RuntimeError("Thread:ReadOnly");
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);

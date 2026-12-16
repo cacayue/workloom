@@ -222,10 +222,12 @@ export function buildFallbackMemberDirectory(
   query: MemberDirectoryQuery,
   records: readonly DelegationRecord[],
   readStore?: Pick<ThreadReadStore, "snapshot">,
+  currentParentRunId?: string,
 ): MemberDirectorySourceResult {
   const { parentThreadId, childThreadId, includeTerminal } = query;
   const parentSnapshot = readStore?.snapshot(parentThreadId) ?? null;
   const parentRuns = parentSnapshot?.runs ?? [];
+  const parentCtx = (currentParentRunId ? parentRuns.find(run => run.id === currentParentRunId) : parentRuns.at(-1))?.firstContext;
   const filtered = records
     .filter(row => !childThreadId || row.childThreadId === childThreadId)
     .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
@@ -295,7 +297,6 @@ export function buildFallbackMemberDirectory(
 
     const latestRun = childRuns.at(-1);
     const latestCtx = latestRun?.firstContext;
-    const parentCtx = parentRuns.find(run => run.id === latest.parentRunId)?.firstContext;
 
     members.push({
       childThreadId: id,
@@ -338,8 +339,9 @@ export function buildFallbackMemberDetail(
   childThreadId: string,
   records: readonly DelegationRecord[],
   readStore?: Pick<ThreadReadStore, "snapshot">,
+  currentParentRunId?: string,
 ): MemberDetailSourceResult | null {
-  const { directory, factsByChild } = buildFallbackMemberDirectory({ parentThreadId, childThreadId }, records, readStore);
+  const { directory, factsByChild } = buildFallbackMemberDirectory({ parentThreadId, childThreadId }, records, readStore, currentParentRunId);
   const member = directory.members[0];
   const fact = factsByChild.get(childThreadId);
   if (!member || !fact) return null;

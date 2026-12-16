@@ -218,8 +218,8 @@ interface ParentCaller {
 }
 
 interface MemberStorePort {
-  readonly projectMembers?: (query: MemberDirectoryQuery) => MemberDirectorySourceResult | null;
-  readonly projectMemberDetail?: (parentThreadId: string, childThreadId: string) => MemberDetailSourceResult | null;
+  readonly projectMembers?: (query: MemberDirectoryQuery, currentParentRunId?: string) => MemberDirectorySourceResult | null;
+  readonly projectMemberDetail?: (parentThreadId: string, childThreadId: string, currentParentRunId?: string) => MemberDetailSourceResult | null;
   readonly memberReuse?: (parentThreadId: string, childThreadId: string) => MemberReuseEligibility;
 }
 
@@ -227,7 +227,7 @@ interface OrchestrationFacadeDeps {
   readonly isolate?: ReturnType<typeof workspaceGit>["isolateDelegation"];
   readonly decisions?: Pick<RunExecutorShape, "listPendingRequests" | "respondToRuntimeRequest">;
   readonly authorize?: (id: string) => Promise<void>;
-  readonly send?: (body: FollowUpBody, caller?: ParentCaller) => Promise<AcceptSendResult>;
+  readonly send?: (body: FollowUpBody, caller: ParentCaller | undefined, checkAdmission: () => Promise<void>) => Promise<AcceptSendResult>;
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
@@ -332,13 +332,14 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     }
   }
 
-  function loadMemberSource(parentThreadId: string, query: MemberDirectoryQuery): MemberDirectorySourceResult {
+  function loadMemberSource(parent: string | ParentCaller, query: MemberDirectoryQuery): MemberDirectorySourceResult {
+    const currentParentRunId = typeof parent === "string" ? undefined : parent.parentRunId;
     if (store?.projectMembers) {
-      const projected = store.projectMembers(query);
+      const projected = store.projectMembers(query, currentParentRunId);
       if (!projected) throw new RuntimeError("Thread:NotFound");
       return projected;
     }
-    return buildFallbackMemberDirectory(query, kernel.listByParent(parentThreadId, query.childThreadId), readStore);
+    return buildFallbackMemberDirectory(query, kernel.listByParent(query.parentThreadId, query.childThreadId), readStore, currentParentRunId);
   }
 
   return {
@@ -411,7 +412,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
 
-      const source = loadMemberSource(parentThreadId, parsed.data);
+      const source = loadMemberSource(parent, parsed.data);
       const { childThreadId } = parsed.data;
       const owned = () => {
         if (childThreadId !== undefined) {
@@ -464,9 +465,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       if (!owns()) throw new RuntimeError("Thread:NotFound");
       if (typeof parent !== "string") parent.recheck();
 
+      const currentParentRunId = typeof parent === "string" ? undefined : parent.parentRunId;
       const source = store?.projectMemberDetail
-        ? store.projectMemberDetail(parentThreadId, childThreadId)
-        : buildFallbackMemberDetail(parentThreadId, childThreadId, kernel.listByParent(parentThreadId), readStore);
+        ? store.projectMemberDetail(parentThreadId, childThreadId, currentParentRunId)
+        : buildFallbackMemberDetail(parentThreadId, childThreadId, kernel.listByParent(parentThreadId), readStore, currentParentRunId);
       if (!source) throw new RuntimeError("Thread:NotFound");
 
       const { reuse, authorized } = await evaluateMemberReuse(source.detail.member, source.fact, { authorize, providers });
@@ -493,7 +495,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     async checkMemberReuse(parent: string | ParentCaller, childThreadId: string): Promise<MemberReuseEligibility> {
       await authorizeTarget(parent, childThreadId, false);
       const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
-      const source = loadMemberSource(parentThreadId, { parentThreadId, childThreadId });
+      const source = loadMemberSource(parent, { parentThreadId, childThreadId });
       const member = source.directory.members[0];
       if (!member) throw new RuntimeError("Thread:NotFound");
       const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(childThreadId), { authorize, providers });
@@ -504,23 +506,24 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     async sendFollowUp(parent: string | ParentCaller, body: FollowUpBody) {
       await authorizeTarget(parent, body.childThreadId, false);
       if (!send) reject("caller_not_authorized");
-      const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
-      const source = loadMemberSource(parentThreadId, { parentThreadId, childThreadId: body.childThreadId });
-      const member = source.directory.members[0];
-      if (!member) throw new RuntimeError("Thread:NotFound");
-      const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), { authorize, providers });
-      await authorizeTarget(parent, body.childThreadId, false);
-      if (!reuse.canFollowUp) throwBlockedFollowUp(parent, reuse);
+      const checkAdmission = async () => {
+        const parentThreadId = typeof parent === "string" ? parent : parent.parentThreadId;
+        const source = loadMemberSource(parent, { parentThreadId, childThreadId: body.childThreadId });
+        const member = source.directory.members[0];
+        if (!member) throw new RuntimeError("Thread:NotFound");
+        const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), { authorize, providers });
+        await authorizeTarget(parent, body.childThreadId, false);
+        if (!reuse.canFollowUp) throwBlockedFollowUp(parent, reuse);
+      };
       try {
-        if (typeof parent === "string") return await send(body);
-        // The send path replays an existing receipt before this new-admission check.
+        if (typeof parent === "string") return await send(body, undefined, checkAdmission);
         return await send(body, {
           ...parent,
           recheck() {
             parent.recheck();
             if (!callerSelection(parent).permitsFollowUp(body.childThreadId)) reject("scope_not_enforceable");
           },
-        });
+        }, checkAdmission);
       } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "scope_not_enforceable") reject(error.code);
         throw error;
@@ -789,7 +792,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         : { parentThreadId, parentRunId: mode.parentRunId, recheck: mode.recheck };
       await authorizeTarget(targetParent, row.childThreadId, false);
       const canFollowUpFor = async (target: DelegationRecord) => {
-        const source = loadMemberSource(parentThreadId, { parentThreadId, childThreadId: target.childThreadId });
+        const source = loadMemberSource(targetParent, { parentThreadId, childThreadId: target.childThreadId });
         const member = source.directory.members[0];
         if (!member) return false;
         const { reuse, authorized } = await evaluateMemberReuse(member, source.factsByChild.get(target.childThreadId), { authorize, providers });

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   ACTIVE_RUN_STATUSES,
   DELEGATION_ACTIVE_STATUSES,
@@ -187,12 +187,11 @@ function resolveMemberFact(
   child: ThreadRow | undefined,
   rows: readonly DelegationRow[],
   childRuns: readonly RunRow[],
-  parentRunContexts: ReadonlyMap<string, FirstExecutionContext>,
+  parentRuntimeMode: MemberReuseFact["parentRuntimeMode"],
 ): MemberReuseFact {
   const latestRun = childRuns.at(-1);
   const latestContext = latestRun?.firstContextJson;
   const latestRow = rows.at(-1)!;
-  const latestParentContext = parentRunContexts.get(latestRow.parentRunId);
   return {
     childThreadId,
     projectId: child?.projectId ?? latestContext?.projectId ?? null,
@@ -202,11 +201,11 @@ function resolveMemberFact(
     selection: latestContext?.selection ?? null,
     interactionMode: latestContext?.policy.interactionMode ?? "default",
     runtimeMode: latestContext?.policy.runtimeMode ?? latestRow.runtimeMode,
-    parentRuntimeMode: latestParentContext?.policy.runtimeMode,
+    parentRuntimeMode,
   };
 }
 
-function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): MemberDirectoryProjection | null {
+function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery, currentParentRunId?: string): MemberDirectoryProjection | null {
   const { parentThreadId, childThreadId, includeTerminal } = query;
   const parent = db.select().from(threads).where(eq(threads.id, parentThreadId)).get();
   if (!parent) return null;
@@ -234,12 +233,14 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     ? [...new Set(rows.flatMap(row => row.readByRunId ? [row.parentRunId, row.readByRunId] : [row.parentRunId]))]
     : undefined;
   const parentRunRows = db
-    .select({ id: runs.id, status: runs.status, firstContextJson: runs.firstContextJson })
+    .select({ id: runs.id, status: runs.status })
     .from(runs)
     .where(and(eq(runs.threadId, parentThreadId), parentRunIds && inArray(runs.id, parentRunIds)))
     .all();
   const parentRunStatuses = new Map(parentRunRows.map(run => [run.id, run.status]));
-  const parentRunContexts = new Map(parentRunRows.map(run => [run.id, run.firstContextJson]));
+  const parentRuntimeMode = db.select({ context: runs.firstContextJson }).from(runs)
+    .where(and(eq(runs.threadId, parentThreadId), currentParentRunId ? eq(runs.id, currentParentRunId) : undefined))
+    .orderBy(desc(runs.createdAt), sql`rowid DESC`).get()?.context.policy.runtimeMode;
 
   const rowsByChild = new Map<string, DelegationRow[]>();
   for (const row of rows) {
@@ -352,7 +353,7 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
       tasks,
       corrections,
     });
-    factsByChild.set(id, resolveMemberFact(id, child, groupRows, childRuns, parentRunContexts));
+    factsByChild.set(id, resolveMemberFact(id, child, groupRows, childRuns, parentRuntimeMode));
   }
 
   members.sort((a, b) => b.latestTaskAt.localeCompare(a.latestTaskAt) || a.childThreadId.localeCompare(b.childThreadId));
@@ -362,13 +363,13 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
   };
 }
 
-export function readMemberDirectoryProjection(db: SqliteDb, query: MemberDirectoryQuery): MemberDirectoryProjection | null {
-  return withReadTx(db.$client, () => queryMemberDirectory(db, query));
+export function readMemberDirectoryProjection(db: SqliteDb, query: MemberDirectoryQuery, currentParentRunId?: string): MemberDirectoryProjection | null {
+  return withReadTx(db.$client, () => queryMemberDirectory(db, query, currentParentRunId));
 }
 
-export function readMemberDetailProjection(db: SqliteDb, parentThreadId: string, childThreadId: string): MemberDetailProjection | null {
+export function readMemberDetailProjection(db: SqliteDb, parentThreadId: string, childThreadId: string, currentParentRunId?: string): MemberDetailProjection | null {
   return withReadTx(db.$client, () => {
-    const projected = queryMemberDirectory(db, { parentThreadId, childThreadId });
+    const projected = queryMemberDirectory(db, { parentThreadId, childThreadId }, currentParentRunId);
     const member = projected?.directory.members[0];
     const fact = projected?.factsByChild.get(childThreadId);
     if (!member || !fact) return null;

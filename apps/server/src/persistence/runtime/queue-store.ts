@@ -44,26 +44,31 @@ export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, a
 }
 
 function readLatestInputMarkers(db: WriteTxDb, threadId: string, inputId: string): {
+  readonly delegationRequested: boolean;
   readonly mentions: readonly ExecutionMentionMarkerEntry[];
   readonly fragments: readonly PromptFragment[] | undefined;
 } {
+  let delegationRequested = false;
   let mentions: readonly ExecutionMentionMarkerEntry[] = [];
   let fragments: readonly PromptFragment[] | undefined;
   for (const row of db.select({ payloadJson: threadEvents.payloadJson }).from(threadEvents)
     .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
     .orderBy(threadEvents.seq).all()) {
     const parsed = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>;
-    if (parsed.marker.markerKind === "execution_mentions_attached" && parsed.marker.inputId === inputId) {
+    if (parsed.marker.markerKind === "delegation_requested" && parsed.marker.inputId === inputId) {
+      delegationRequested = true;
+    } else if (parsed.marker.markerKind === "execution_mentions_attached" && parsed.marker.inputId === inputId) {
       mentions = parsed.marker.mentions;
     } else if (parsed.marker.markerKind === "prompt_fragments_recorded" && parsed.marker.inputId === inputId) {
       fragments = parsed.marker.fragments;
     }
   }
-  return { mentions, fragments };
+  return { mentions, fragments, delegationRequested };
 }
 
-function hasAttachedExecutionMentions(db: WriteTxDb, threadId: string, inputId: string): boolean {
-  return readLatestInputMarkers(db, threadId, inputId).mentions.length > 0;
+function hasSteerBlockingTarget(db: WriteTxDb, threadId: string, inputId: string): boolean {
+  const markers = readLatestInputMarkers(db, threadId, inputId);
+  return markers.delegationRequested || markers.mentions.length > 0;
 }
 
 function mentionEntryKey(entry: ExecutionMentionMarkerEntry): string {
@@ -183,8 +188,9 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => withWriteTx(db, db => {
-      const targetThread = db.select({ readOnly: threads.readOnly, collaborationEnabled: threads.collaborationEnabled })
+      const targetThread = db.select({ archivedAt: threads.archivedAt, readOnly: threads.readOnly, collaborationEnabled: threads.collaborationEnabled })
         .from(threads).where(eq(threads.id, threadId)).get();
+      if (targetThread?.archivedAt != null) throw new RuntimeError("Thread:Archived");
       const managed = targetThread?.readOnly && managedChild(db, threadId);
       if (targetThread?.readOnly && !managed) throw new RuntimeError("Thread:ReadOnly");
       const rows = inbox(threadId);
@@ -275,7 +281,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
             eq(threads.queueState, "active"), notExists(db.select().from(attempts)
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
-        if (!target || row.referencesJson?.length || hasAttachedExecutionMentions(db, threadId, id) || !canSteerPrompt(row.prompt) ||
+        if (!target || row.referencesJson?.length || hasSteerBlockingTarget(db, threadId, id) || !canSteerPrompt(row.prompt) ||
           (row.selectionJson && row.selectionJson.instanceId !== target.context.selection.instanceId) ||
           (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
           (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))
