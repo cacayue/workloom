@@ -45,7 +45,7 @@ import {
   type MemberDetailSourceResult,
   type MemberDirectorySourceResult,
 } from "./member-reuse.ts";
-import { spawnSelection } from "./spawn-selection.ts";
+import { runSelection } from "./spawn-selection.ts";
 import { delegationModes } from "./policy-resolver.ts";
 
 export type OrchestrationFacadeErrorCode =
@@ -257,6 +257,12 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         mode: "delegation",
         ...(context.parentInstanceId !== undefined && context.requireMcp === undefined && { requireMcp: true }),
       }));
+  function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
+    const snapshot = readStore?.snapshot(parentThreadId);
+    if (readStore && !snapshot?.runs.some(run => run.id === parentRunId)) reject("caller_not_authorized");
+    return runSelection(snapshot, parentRunId, requestKey);
+  }
+
   function checkout(childThreadId: string, boundRunId: string | null) {
     if (!boundRunId) return;
     return readStore?.snapshot(childThreadId)?.runs.find(run => run.id === boundRunId)?.firstContext?.checkout;
@@ -495,7 +501,15 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       await authorizeTarget(parent, body.childThreadId, false);
       if (!reuse.canFollowUp) throwBlockedFollowUp(parent, reuse);
       try {
-        return await send(body, typeof parent === "string" ? undefined : parent);
+        if (typeof parent === "string") return await send(body);
+        // The send path replays an existing receipt before this new-admission check.
+        return await send(body, {
+          ...parent,
+          recheck() {
+            parent.recheck();
+            if (!callerSelection(parent).permitsFollowUp(body.childThreadId)) reject("scope_not_enforceable");
+          },
+        });
       } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "scope_not_enforceable") reject(error.code);
         throw error;
@@ -569,9 +583,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           return describe(prior);
         }
 
-        const parent = readStore?.snapshot(parentThreadId);
-        if (readStore && !parent?.runs.some(run => run.id === parentRunId)) reject("caller_not_authorized");
-        const selection = spawnSelection(parent, parentRunId, requestKey);
+        const selection = callerSelection(caller, requestKey);
         const outsideSelection = () => {
           const cwd = context.policy.cwd;
           const message = "Spawn is outside the user's selection for this Run";
@@ -587,7 +599,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           ? await presetResolver(presetId, context.projectId)
           : undefined;
         const presetSnapshot = presetLookup?.status === "available" ? presetLookup.preset : undefined;
-        if (!selection.permitsTarget(target, presetSnapshot?.selection)) throw outsideSelection();
+        if (!selection.permitsTarget(presetId, target, presetSnapshot?.selection)) throw outsideSelection();
         if (presetSnapshot && !target) rejectionTarget = presetSnapshot.selection;
 
         const resolutionInput = {
