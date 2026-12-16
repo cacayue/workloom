@@ -40,6 +40,8 @@ const CLIENT_REQUEST_RESPONSES = {
 const tokens = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const SERVER_NOTIFICATION_PARAMS = {
   ...notifications,
+  // Experimental plan deltas use the same thread/turn/item envelope and text delta.
+  "item/plan/delta": notifications["item/agentMessage/delta"],
   "account/rateLimits/updated": Schema.Struct({ rateLimits: limits }),
   "thread/tokenUsage/updated": Schema.Struct({
     threadId: Schema.String, turnId: Schema.String,
@@ -53,10 +55,11 @@ type ClientRequestResponsesByMethod = { [M in ClientRequestMethod]: (typeof CLIE
 type ServerNotificationMethod = keyof typeof SERVER_NOTIFICATION_PARAMS;
 type ServerNotificationParamsByMethod = { [M in ServerNotificationMethod]: (typeof SERVER_NOTIFICATION_PARAMS)[M]["Type"] };
 
-// The generated schema omits this application-owned turn context.
+// Generated turn/start omits experimental mode selection and application-owned context.
 export type ClientRequestParamsByMethod = Omit<GeneratedRequestParams, "turn/start"> & {
   readonly "account/rateLimits/read": Record<string, never>;
   readonly "turn/start": GeneratedRequestParams["turn/start"] & {
+    readonly collaborationMode: NonNullable<ClientRequestResponsesByMethod["thread/resume"]["collaborationMode"]>;
     readonly additionalContext?: Record<string, { readonly kind: "application"; readonly value: string }>;
   };
 };

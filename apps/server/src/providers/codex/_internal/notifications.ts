@@ -11,7 +11,7 @@ import type { TurnRegistry } from "@workloom/provider-core";
 
 type Known = Exclude<CodexServerNotification, { unknown: true }>;
 type Params<M extends Known["method"]> = Extract<Known, { method: M }>["params"];
-type ItemEvent = Extract<Known, { method: "item/started" | "item/completed" | "item/autoApprovalReview/completed" | "item/agentMessage/delta" |
+type ItemEvent = Extract<Known, { method: "item/started" | "item/completed" | "item/autoApprovalReview/completed" | "item/agentMessage/delta" | "item/plan/delta" |
   "item/commandExecution/outputDelta" | "item/reasoning/summaryPartAdded" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" }>;
 type TurnText = { denials: Map<string, string>; reasoning: Map<string, { summary: string[]; content: string[] }>; messages: Map<string, string> };
 interface Options {
@@ -48,6 +48,7 @@ function publishItem(options: Options, ref: ProviderTurnRef, text: TurnText, eve
       return publish({ ...base, type: "reasoning.updated", reasoning: applyReasoningDelta(text, event.params) });
     case "item/commandExecution/outputDelta":
       return publish({ ...base, type: "command_output.delta", toolCallId: event.params.itemId, stream: "stdout", delta: event.params.delta });
+    case "item/plan/delta":
     case "item/agentMessage/delta": {
       const { itemId, delta } = event.params;
       const next = (text.messages.get(itemId) ?? "") + delta;
@@ -69,7 +70,7 @@ function publishItemLifecycle(options: Options, base: ProviderTurnRef & { at: st
     return options.events.publish({ ...base, type: "reasoning.updated",
       reasoning: { reasoningId: item.id, providerTurnId, text: reasoningText(parts), streaming: started } });
   }
-  if (item.type === "agentMessage") {
+  if (item.type === "agentMessage" || item.type === "plan") {
     text.messages.set(item.id, item.text);
     return options.events.publish({ ...base, type: "message.updated", message: { messageId: item.id, providerTurnId, role: "assistant", text: item.text } });
   }
@@ -115,6 +116,7 @@ function handleItem(options: Options, texts: Map<string, TurnText>, event: Known
     case "item/started":
     case "item/completed":
     case "item/commandExecution/outputDelta":
+    case "item/plan/delta":
     case "item/agentMessage/delta":
     case "item/reasoning/summaryPartAdded":
     case "item/reasoning/summaryTextDelta":
