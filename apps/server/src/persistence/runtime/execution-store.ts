@@ -3,7 +3,7 @@ import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import { buildRunAdoptionAndReceipt, isAttemptConfirmed } from "./adoption-record.ts";
 import { publishThreadState } from "./thread-read-store.ts";
 import { canClaimCheckout, createQueueStore, pauseUnknownSteer, pendingQueuedInput } from "./queue-store.ts";
-import { ACTIVE_RUN_STATUSES, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, LOCAL_COMMAND_SCOPE, timelineItemKey, type ErrorInfo, type Run, type Attempt } from "@workloom/contracts";
 import { and, or, desc, eq, sql, inArray, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { isMaintenanceCommand } from "@workloom/contracts";
@@ -132,10 +132,19 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (head) {
         const thread = db.select().from(threads).where(eq(threads.id, threadId)).get();
         if (thread?.queueState !== "paused") return { kind: "blocked", reason: "queue_active" };
-        // Explicit resume releases uncertain deliveries; finishing the original Run never does.
-        db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
+        // The resume receipt names only the head. Record each released send in the same transaction.
+        const released = db.update(threadInputs).set({ targetRunId: null, lastPreflightErrorJson: null, updatedAt: at })
           .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.status, "queued"),
-            sql`json_extract(${threadInputs.lastPreflightErrorJson}, '$.code') = 'Runtime:OutcomeUnknown'`)).run();
+            sql`json_extract(${threadInputs.lastPreflightErrorJson}, '$.code') = 'Runtime:OutcomeUnknown'`))
+          .returning({ id: threadInputs.id }).all();
+        if (released.length) {
+          const sends = db.select({ inputId: commandReceipts.inputId, commandId: commandReceipts.commandId })
+            .from(commandReceipts).where(and(eq(commandReceipts.threadId, threadId), eq(commandReceipts.scope, LOCAL_COMMAND_SCOPE),
+              inArray(commandReceipts.inputId, released.map(item => item.id)))).all();
+          for (const send of sends) appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded", marker: { markerKind: "steer_released", ...send },
+          }, at);
+        }
         inputId = head.id;
         const currentBinding = normalizeThreadBinding(thread);
         db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })

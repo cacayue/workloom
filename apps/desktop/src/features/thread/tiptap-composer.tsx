@@ -57,6 +57,7 @@ export interface TiptapComposerProps {
   queueTray?: ReactNode;
   footerLeft?: ReactNode;
   footerRight?: ReactNode;
+  onNativeEdit?: (() => void) | undefined;
   onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
   onQueryFiles?: (query: string) => void;
   onRetryFiles?: (() => void) | undefined;
@@ -92,6 +93,7 @@ export function TiptapComposer({
   footerLeft,
   footerRight,
   onChange,
+  onNativeEdit,
   onQueryFiles,
   onRetryFiles,
   onSubmit,
@@ -238,13 +240,17 @@ export function TiptapComposer({
         syncTrigger(instance);
       }
     },
-    onUpdate: ({ editor: instance }) => {
+    // Tiptap suppresses update for equal documents. Replacing a selection with
+    // the same text is still a new draft; controlled writes use preventUpdate.
+    onTransaction: ({ editor: instance, transaction, appendedTransactions }) => {
+      if (!transaction.docChanged && !appendedTransactions.some(tr => tr.docChanged)) return;
+      if (transaction.getMeta("preventUpdate")) return syncTrigger(instance);
       const nextText = instance.getText({ blockSeparator: "\n" });
       notifyUserEdit(nextText);
       setSerialized(nextText);
       const doc = instance.getJSON();
       const hasChips = composerChips(doc).length > 0;
-      if (nextText !== value || hasChips || chipDoc) onChange?.(nextText, hasChips ? doc : undefined);
+      onChange?.(nextText, hasChips ? doc : undefined);
       syncTrigger(instance);
     },
     onSelectionUpdate: ({ editor: instance }) => {
@@ -273,7 +279,7 @@ export function TiptapComposer({
       return;
     }
     if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
-    else setEditorPlainContent(editor, value, true);
+    else setEditorPlainContent(editor, value);
   }, [editor, value, chipDoc]);
 
   useLayoutEffect(() => {
@@ -360,10 +366,10 @@ export function TiptapComposer({
       setEditorPlainContent(editor, nextText, false);
       editor.commands.focus("end");
       setSerialized(nextText);
-      if (nextText !== value || chipDoc) onChange?.(nextText);
+      onChange?.(nextText);
       syncTrigger(editor);
     });
-  }, [chipDoc, disabled, editor, handleArrowHistory, onChange, syncTrigger, value]);
+  }, [disabled, editor, handleArrowHistory, onChange, syncTrigger]);
 
   const handleSubmit = useCallback((invert = false) => {
     if (!editor || disabled) return;
@@ -440,7 +446,8 @@ export function TiptapComposer({
                 {placeholder ?? t(projectName ? "projectPrompt" : "generalPrompt")}
               </span>
             )}
-            <EditorContent editor={editor} />
+            {/* A native same-text replacement can leave ProseMirror with no document transaction. */}
+            <EditorContent editor={editor} onInput={onNativeEdit} />
           </div>
         </div>
 

@@ -134,6 +134,7 @@ export function QueueTray({
   const visibleItems = effectiveExpanded ? items : items.slice(0, collapseLimit);
   const hiddenCount = items.length - visibleItems.length;
 
+  const unknownSteer = items.some(item => item.lastPreflightError?.code === "Runtime:OutcomeUnknown");
   const resolvedPreflightError = preflightError ?? items[0]?.lastPreflightError ?? null;
   const isUserStop = queueState === "paused" && queuePauseReason === "user_stop";
   const isPreflightFailed = queueState === "paused" && queuePauseReason === "preflight_failed";
@@ -188,14 +189,14 @@ export function QueueTray({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2">
               <StatusDot tone="danger" />
-              <span className="font-medium text-primary">{t("queuePausedPreflight")}</span>
+              <span className="font-medium text-primary">{t(unknownSteer ? "queuePausedUnknown" : "queuePausedPreflight")}</span>
             </div>
-            {resolvedPreflightError && (
+            {resolvedPreflightError && resolvedPreflightError.code !== "Runtime:OutcomeUnknown" && (
               <p className="pl-3.5 text-[12px] text-danger">
                 {resolvedPreflightError.message}
               </p>
             )}
-            <p className="pl-3.5 text-[11px] text-secondary">{t("queuePreflightGuide")}</p>
+            <p className="pl-3.5 text-[11px] text-secondary">{t(unknownSteer ? "queueUnknownSteerGuide" : "queuePreflightGuide")}</p>
           </div>
           {onResumeQueue && (
             <Button

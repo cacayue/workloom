@@ -258,7 +258,7 @@ export interface ConnectedComposerExecution {
 }
 
 export function ConnectedComposer({ delegationTarget, onDelegationTarget, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
-  prompt, chipDoc, rejectedId, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
+  prompt, chipDoc, rejectedId, onPrompt, onNativeEdit, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   delegationTarget: ModelSelection | undefined;
   onDelegationTarget: ((target: ModelSelection | undefined) => void) | undefined;
   execution?: ConnectedComposerExecution | undefined;
@@ -279,6 +279,7 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, execut
   selection: ModelSelection | undefined;
   onSelection: (selection: ModelSelection) => void;
   prompt: string;
+  onNativeEdit?: TiptapComposerProps["onNativeEdit"];
   onPrompt: NonNullable<TiptapComposerProps["onChange"]>;
   chipDoc?: TiptapComposerProps["chipDoc"];
   rejectedId?: string | undefined;
@@ -388,10 +389,10 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, execut
           delegationBanner: delegationTarget && onDelegationTarget && <DelegationTargetChip target={delegationTarget}
             driver={providers.find(item => item.instanceId === delegationTarget.instanceId)?.driver}
             disabled={sending || inputLocked} onClear={() => onDelegationTarget(undefined)} />,
-          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt,
+          ...upload.props, value: prompt, chipDoc, rejectedId, onChange: onPrompt, onNativeEdit,
           placeholder: project ? t("projectPrompt") : t("generalPrompt"), projectName: project?.name,
           queueTray: tray, disabled: sending || inputLocked || commands.pending, onEscape,
-          onSubmit: (text, inverted) => { if (!text || action(!!inverted).mode !== "stop") submit(!!inverted); },
+          onSubmit: (_, inverted) => { if (action(!!inverted).mode !== "stop") submit(!!inverted); },
           onQueryFiles: setQuery, onRetryFiles: () => void files.refetch(),
           fileState: !project ? { status: "unbound" } : files.isPending ? { status: "loading" } :
             files.isError ? { status: "error", message: files.error.message } : files.data.items.length ? { status: "ready", items: files.data.items } : { status: "empty" },

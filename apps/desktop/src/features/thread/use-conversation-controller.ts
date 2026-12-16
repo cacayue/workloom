@@ -160,7 +160,7 @@ export function useConversationController({ model, actions, stream }: {
     if (!id || !edit || !staleEdit || pending) return;
     if (edit.prompt !== edit.originalPrompt || (edit.attachments ?? []).map(ref => ref.id).join(",") !== (edit.originalAttachmentIds ?? []).join(",")) {
       if (draft.prompt || draft.attachments?.length) return;
-      updateThreadInput(id, input => ({ ...input, prompt: edit.prompt, chipDoc: edit.chipDoc, attachments: edit.attachments ?? [] }));
+      updateThreadInput(id, input => ({ ...withoutCommand(input), prompt: edit.prompt, chipDoc: edit.chipDoc, attachments: edit.attachments ?? [] }));
       queueMicrotask(() => setNotice({ id, text: t("editRecovered") }));
     }
     setQueueEdit(id);
@@ -271,7 +271,10 @@ export function useConversationController({ model, actions, stream }: {
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 409 && error.errorInfo.code === "Runtime:QueueConflict")
         setNotice({ id, text: t("queueChanged") });
-      else setFailure(toThreadFailure("sendRejected", error));
+      else if (!inputId) {
+        setFailure(toThreadFailure("resumeUnconfirmed", error));
+        refresh(true);
+      } else setFailure(toThreadFailure("sendRejected", error));
     } finally {
       setPending(undefined);
     }
@@ -424,8 +427,12 @@ export function useConversationController({ model, actions, stream }: {
   }
 
   const contextDisabled = localDraft ? !!localDraft.pending : !!requests.length || !thread || !!error || !!runState || !!pending || settling;
+  const onNativeEdit = id && draft.pendingCommand && !edit ? () => {
+    if (useDraftStore.getState().threadInputs[id]?.pendingCommand !== draft.pendingCommand) return;
+    updateThreadInput(id, withoutCommand);
+    setFailure(null);
+  } : undefined;
   function setPrompt(prompt: string, chipDoc?: JSONContent) {
-    if (draft.pendingCommand && !edit && prompt === draft.prompt) return;
     if ((draft.pendingCommand && !edit) || failure?.params?.referenceId) setFailure(null);
     if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
     else if (localDraft) {
@@ -470,7 +477,7 @@ export function useConversationController({ model, actions, stream }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { chipDoc, delegationTarget, setDelegationTarget, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, delegationTarget, setDelegationTarget, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

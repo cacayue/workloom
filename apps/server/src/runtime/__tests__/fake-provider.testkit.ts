@@ -1,11 +1,12 @@
 import { Deferred, Effect, Queue, Stream } from "effect";
-import type { ProviderAdapter, ProviderDriver, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
+import type { ProviderAdapter, ProviderDriver, ProviderSessionError, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
 import type { ServerProvider } from "@workloom/contracts";
 
 export function fakeProvider(supportsSteer = false, supportsMcp = false) {
   const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
   const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
   const steered: string[] = [];
+  const steerFailures: ProviderSessionError[] = [];
   const gate = Deferred.makeUnsafe<void>();
   const adapter: ProviderAdapter = {
     instanceId: "codex", driverKind: "codex",
@@ -21,7 +22,11 @@ export function fakeProvider(supportsSteer = false, supportsMcp = false) {
       ensureThread: input => Effect.succeed("thread-" + input.threadId),
       resumeThread: () => Effect.void,
       startTurn: input => Queue.offer(started, input).pipe(Effect.andThen(Deferred.await(gate)), Effect.as("turn-" + input.runId)),
-      steerTurn: input => Effect.sync(() => { steered.push(input.prompt); }),
+      steerTurn: input => Effect.suspend(() => {
+        steered.push(input.prompt);
+        const failure = steerFailures.shift();
+        return failure ? Effect.fail(failure) : Effect.void;
+      }),
       forkThread: input => Effect.succeed("fork-" + input.targetThreadId),
       interruptTurn: input => Queue.offer(events, { ...input, providerSessionId: "session", at: new Date().toISOString(),
         type: "turn.terminal", status: "interrupted" }).pipe(Effect.asVoid),
@@ -44,5 +49,5 @@ export function fakeProvider(supportsSteer = false, supportsMcp = false) {
       snapshot: { getSnapshot: snapshot, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
     }),
   };
-  return { driver, adapter, gate, started, events, steered };
+  return { driver, adapter, gate, started, events, steered, steerFailures };
 }
