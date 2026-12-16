@@ -185,6 +185,9 @@ export type CancelRunResult = DeepReadonly<z.infer<typeof cancelResult>>;
 export const followUpBodySchema = z.object({
   childThreadId: nonBlank, commandId: nonBlank, prompt: nonBlank,
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
+  expectedRunId: nonBlank.exactOptional(),
+}).refine(body => body.expectedRunId === undefined || body.deliveryMode === "steer", {
+  path: ["expectedRunId"], message: "Only steer can target a specific Run",
 });
 export type FollowUpBody = z.infer<typeof followUpBodySchema>;
 const followUpInput = z.object({ params, body: followUpBodySchema });

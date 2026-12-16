@@ -37,7 +37,7 @@ export const orchestrationTools = [
   { name: "agent_ps", description: "List child tasks and status.", inputSchema: object({ handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" } }) },
   { name: "agent_read_result", description: "Read with handle from spawn, e.g. {\"handle\":\"d1\"}, not delegationId.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
   { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
-    childThreadId: string, commandId: string, prompt: string, deliveryMode: string,
+    childThreadId: string, commandId: string, prompt: string, deliveryMode: string, expectedRunId: string,
   }, ["childThreadId", "commandId", "prompt"]) },
   { name: "agent_read_thread", description: "Self/direct child: omit view for runs, rounds for ledger, input + inputId for original messages.", inputSchema: object({
     threadId: string, offset: { type: "integer" }, limit: { type: "integer" },

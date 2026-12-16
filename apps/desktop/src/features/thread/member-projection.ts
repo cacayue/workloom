@@ -72,16 +72,11 @@ function computeMemberReuse(
 }
 
 function deriveCorrections(
-  tasks: readonly DelegationSummary[],
   view: MemberView | undefined,
 ): MemberUserCorrection[] | undefined {
   if (view?.status !== "ready") return undefined;
   const { snapshot } = view;
-  const initialRunId = tasks.find(task => task.followUpInputId == null)?.boundRunId;
-  const initialInputId =
-    (initialRunId ? snapshot.runs.find(run => run.id === initialRunId)?.inputId : undefined) ??
-    snapshot.runs[0]?.inputId ??
-    snapshot.inputs?.find(input => input.sourceKind === "user")?.id;
+  const initialInputId = snapshot.runs[0]?.inputId;
   const runIdByInput = new Map(snapshot.runs.map(run => [run.inputId, run.id]));
   return (snapshot.inputs ?? [])
     .filter(input => input.sourceKind === "user" && input.id !== initialInputId)
@@ -90,6 +85,7 @@ function deriveCorrections(
       runId: runIdByInput.get(input.id) ?? input.targetRunId ?? null,
       promptSummary: summarizePrompt(input.prompt),
       status: input.status,
+      ...(input.lastPreflightError?.code === "Runtime:OutcomeUnknown" && { deliveryUnknown: true as const }),
       createdAt: input.createdAt,
     }));
 }
@@ -119,7 +115,7 @@ export function projectDelegationMembers(
     const actualTarget = latest.actualTarget ?? [...group].reverse().find(item => item.actualTarget !== null)?.actualTarget ?? null;
     const presetSource = [...group].reverse().find(item => item.presetSource !== undefined)?.presetSource;
     const presetId = presetSource?.presetId ?? [...group].reverse().find(item => item.presetId !== undefined)?.presetId;
-    const corrections = deriveCorrections(group, view);
+    const corrections = deriveCorrections(view);
 
     members.push({
       childThreadId,

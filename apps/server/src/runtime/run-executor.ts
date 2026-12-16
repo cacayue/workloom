@@ -55,7 +55,7 @@ export interface RunExecutorOptions {
 }
 
 export interface RunExecutorShape {
-  readonly steerTarget: (threadId: string, instanceId?: string) => string | undefined;
+  readonly steerTarget: (threadId: string, instanceId?: string, expectedRunId?: RunId) => string | undefined;
   readonly steer: (runId: string, prompt: string, signal?: AbortSignal, attachments?: readonly ResolvedProviderAttachment[]) => Promise<void>;
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
@@ -116,7 +116,7 @@ export function makeRunExecutor(options: RunExecutorOptions): RunExecutorShape {
   });
 
   return {
-    steerTarget: (threadId, instanceId) => steerTarget(state, threadId, instanceId),
+    steerTarget: (threadId, instanceId, expectedRunId) => steerTarget(state, threadId, instanceId, expectedRunId),
     steer: (runId, prompt, signal, attachments) => steer(state, runId, prompt, signal, attachments),
     listPendingRequests: threadId => [...state.activeAttempts.values()].filter(a => a.threadId === threadId).flatMap(a => [...a.requests.values()]),
     respondToRuntimeRequest: (threadId, requestId, body, signal, validateAgent) => respondToPendingRequest(state, threadId, requestId, body, signal, validateAgent),

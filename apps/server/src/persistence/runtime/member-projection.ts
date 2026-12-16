@@ -16,6 +16,7 @@ import {
 } from "@workloom/contracts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { readDelegationAdoptions, type ProjectedDelegationAdoption } from "./adoption-record.ts";
+import { runInsertionOrder } from "./history-tasks.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import {
   attempts,
@@ -70,10 +71,10 @@ export function isMemberCancelled(rows: readonly Pick<DelegationRow, "status" | 
 }
 
 function deriveConsumptionState(
-  row: Pick<DelegationRow, "settledAt" | "consumedAt" | "readAt" | "readByRunId">,
+  row: Pick<DelegationRow, "boundRunId" | "settledAt" | "consumedAt" | "readAt" | "readByRunId">,
   parentRunStatuses: ReadonlyMap<string, string>,
 ): DelegationConsumptionState | null {
-  if (!row.settledAt) return null;
+  if (!row.settledAt || !row.boundRunId) return null;
   if (row.consumedAt) return "consumed";
   if (!row.readAt) return "awaiting_read";
   const status = row.readByRunId ? parentRunStatuses.get(row.readByRunId) : undefined;
@@ -163,17 +164,11 @@ function computePersistenceReuse(
 }
 
 function buildCorrections(
-  rows: readonly DelegationRow[],
   childInputs: readonly (typeof threadInputs.$inferSelect)[],
   childRuns: readonly RunRow[],
   agentFollowUpInputIds: ReadonlySet<string>,
 ): MemberUserCorrection[] {
-  const followUpIds = new Set(rows.flatMap(row => (row.followUpInputId ? [row.followUpInputId] : [])));
-  const initialRunId = rows.find(row => row.followUpInputId === null)?.boundRunId;
-  const initialInputId =
-    (initialRunId ? childRuns.find(run => run.id === initialRunId)?.inputId : undefined) ??
-    childRuns[0]?.inputId ??
-    childInputs.find(input => !followUpIds.has(input.id))?.id;
+  const initialInputId = childRuns[0]?.inputId;
   const runIdByInputId = new Map(childRuns.map(run => [run.inputId, run.id]));
   return childInputs
     .filter(input => input.id !== initialInputId && !agentFollowUpInputIds.has(input.id))
@@ -182,6 +177,7 @@ function buildCorrections(
       runId: runIdByInputId.get(input.id) ?? input.targetRunId ?? null,
       promptSummary: summarizePrompt(input.prompt),
       status: input.status,
+      ...(input.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown" && { deliveryUnknown: true as const }),
       createdAt: input.createdAt,
     }));
 }
@@ -267,7 +263,7 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     .select()
     .from(runs)
     .where(inArray(runs.threadId, childIds))
-    .orderBy(asc(runs.createdAt), asc(runs.id))
+    .orderBy(runInsertionOrder)
     .all();
   const runsByChild = new Map<string, RunRow[]>();
   for (const run of childRunsAll) {
@@ -333,7 +329,7 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     const slot = child?.worktreeId ? slotById.get(child.worktreeId) : undefined;
     const slotMatchesProject = Boolean(child?.projectId && slot && slot.projectId === child.projectId);
     const reuse = computePersistenceReuse(parent, child, parentThreadId, groupRows, projectStatus, slotMatchesProject);
-    const corrections = buildCorrections(groupRows, childInputs, childRuns, agentFollowUpInputIds);
+    const corrections = buildCorrections(childInputs, childRuns, agentFollowUpInputIds);
 
     members.push({
       childThreadId: id,
@@ -378,7 +374,7 @@ export function readMemberDetailProjection(db: SqliteDb, parentThreadId: string,
       .select()
       .from(runs)
       .where(eq(runs.threadId, childThreadId))
-      .orderBy(asc(runs.createdAt), asc(runs.id))
+      .orderBy(runInsertionOrder)
       .all();
     const runIds = childRuns.map(run => run.id);
     const runAttempts = runIds.length

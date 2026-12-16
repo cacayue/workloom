@@ -15,7 +15,7 @@ function deriveConsumptionState(
   row: DelegationRecord,
   snapshot: Pick<ThreadSnapshot, "runs" | "inputs"> | null,
 ): DelegationConsumptionState | null {
-  if (!row.settledAt) return null;
+  if (!row.settledAt || !row.boundRunId) return null;
   if (row.consumedAt) return "consumed";
   if (!row.readAt) return "awaiting_read";
   const runs = snapshot?.runs ?? [];
