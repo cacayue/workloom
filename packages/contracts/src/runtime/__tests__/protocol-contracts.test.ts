@@ -1,4 +1,4 @@
-import { boardReadSchema, boardWriteSchema } from "../working-board.ts";
+import { boardSourceQuerySchema, boardReadSchema, boardWriteSchema } from "../working-board.ts";
 import { expect, it } from "vitest";
 import { deriveThreadTitle } from "../thread.ts";
 import { launchRecovery, matchesLaunchReceipt } from "../thread-promotion.ts";
@@ -252,6 +252,10 @@ it("requires a MIME type and enforces the image-specific size bound", () => {
 });
 
 it("allows only scoped Board queries, complete CAS keys and attributed decisions", () => {
+  const citation = { blockId: "one", threadId: "main", inputId: "i", acceptedSeq: 3 };
+  expect(boardSourceQuerySchema.parse(citation)).toEqual(citation);
+  for (const invalid of [{ acceptedSeq: 0 }, { blockId: "" }, { inputId: undefined }, { viewer: "other" }])
+    expect(boardSourceQuerySchema.safeParse({ ...citation, ...invalid }).success).toBe(false);
   for (const query of [{}, { blockId: "one" }, { after: 0 }]) expect(boardReadSchema.parse(query)).toEqual(query);
   for (const query of [{ after: -1 }, { blockId: "one", after: 3 }, { rootId: "other" }])
     expect(boardReadSchema.safeParse(query).success).toBe(false);

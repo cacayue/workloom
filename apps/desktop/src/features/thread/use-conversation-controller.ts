@@ -4,7 +4,7 @@ import { releaseAttachment } from "./attachment-client";
 import type { AttachmentRef } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { getView } from "./thread-store";
-import { useThreadStream } from "./use-thread-stream";
+import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type PromptFragment, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
@@ -25,7 +25,8 @@ import { useOutlineGutter } from "./progressive-outline-rail";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
-export function useConversationController({ model, actions }: {
+export function useConversationController({ model, actions, stream }: {
+  stream: ReturnType<typeof useThreadStream>;
   model: {
     lifecycleTarget: HTMLDivElement | null;
     threadId: string | undefined;
@@ -53,7 +54,7 @@ export function useConversationController({ model, actions }: {
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
-  const { board, snapshot, error, refresh, live, notices, requestsReady } = useThreadStream(id, active);
+  const { snapshot, error, refresh, live, notices, requestsReady } = stream;
   const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
@@ -461,7 +462,7 @@ export function useConversationController({ model, actions }: {
   } : undefined;
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
-    transcript: { id, board, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
+    transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
     composer: { chipDoc, delegationTarget, setDelegationTarget, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };

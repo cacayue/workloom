@@ -29,6 +29,7 @@ function project(scope: BoardScope, block: BoardBlock, all: Heads): BoardBlock {
   const target = supersedes && all.get(supersedes.blockId);
   return {
     ...rest,
+    ...(scope.viewer === scope.rootId && !mayReadSource(scope, block.authorThreadId) && { authorHidden: true as const }),
     ...(memberThreadIds && scope.rootId === scope.viewer && { memberThreadIds: memberThreadIds.filter(id => scope.members.has(id)) }),
     ...(target && visible(scope, target.block) && { supersedes }),
     sources: sources.filter(s => mayReadSource(scope, s.threadId)),

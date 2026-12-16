@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { BoardBlock, BoardView } from "@workloom/contracts";
+import type { BoardSourceQuery, BoardView } from "@workloom/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { userEvent, within } from "storybook/test";
@@ -25,9 +25,9 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
   const team = { crews: catalog.crewSummaries, crewDetails: catalog.crewDetails, presets: INITIAL_PRESETS, presetSummaries: catalog.presetSummaries };
   const fixture = useMemo(() => boardFixture(en, scene), [en, scene]);
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useState<BoardView | "loading" | "error">("loading");
+  const [view, setView] = useState<BoardView | "loading" | "refreshing" | "error">("loading");
   const refresh = useCallback(() => {
-    setView(previous => previous === "error" ? "loading" : previous);
+    setView(previous => previous === "error" ? "loading" : "refreshing");
     setAttempt(previous => previous + 1);
   }, []);
   useEffect(() => {
@@ -40,7 +40,7 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
   const sourceAttempts = useRef(new Map<string, number>());
   const timer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const readSource = useCallback(async (source: BoardBlock["sources"][number]) => {
+  const readSource = useCallback(async (source: BoardSourceQuery) => {
     if ((scene === "revoked" || scene === "pending-revocation") && source.threadId === "child-timezone") {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
@@ -55,7 +55,7 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
 
   return <QueryClientProvider client={client}><TooltipProvider>
     <WorkingBoardWorkbench title={en ? "Orders · Export filenames" : "订单导出 · 文件命名"}
-      board={{ parentThreadId: fixture.parentThreadId, view, readSource, inputTimes: fixture.inputTimes(view), retry: refresh }}
+      board={{ parentThreadId: fixture.parentThreadId, view, readSource, retry: refresh }}
       team={{ open: teamOpen, onOpen: () => setTeamOpen(true), badgeCount: mix.selectedPresetIds.length }}
       selectedCrew={{ ...team, value: mix }}
       project={STORY_PROJECTS[0]} providers={STORY_PROVIDERS} model={STORY_AGENTS[0]!.selection}

@@ -1,4 +1,5 @@
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
+import { readBoardSource } from "./board-source.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
@@ -9,7 +10,7 @@ import { referenceBlocks, authorizeReferences, createReferenceReader } from "./t
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, TargetResolutionInput, ThreadBinding, ThreadId } from "@workloom/contracts";
+import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, TargetResolutionInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -576,6 +577,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     return {
       delegationKernel,
       presets,
+      readBoardSource(threadId: string, query: BoardSourceQuery) {
+        requireOpen();
+        return readBoardSource(board, readStore.history, threadId, query);
+      },
       readBoard(threadId: string) {
         requireOpen();
         const result = board.view(threadId);

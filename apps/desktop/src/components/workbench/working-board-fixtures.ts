@@ -1,4 +1,4 @@
-import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, threadStreamEventSchema, type BoardBlock, type BoardView } from "@workloom/contracts";
+import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, threadStreamEventSchema, type BoardBlock, type BoardSourceQuery, type BoardView } from "@workloom/contracts";
 import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { projectDelegationMembers } from "@/features/thread/member-projection";
 import { createStoryMemberData } from "./execution-presets-fixtures";
@@ -157,19 +157,14 @@ export function boardFixture(en: boolean, scene: BoardScene) {
     turn.messages.map(message => ({ kind: "message" as const, message: { ...message, threadId: parent, instance: "codex-main" } }))));
   return {
     events, parentThreadId: parent, conversations: team.conversations, results: team.results,
-    inputTimes(view: BoardView | "loading" | "error") {
-      if (typeof view === "string") return [];
-      return times.filter(input => view.blocks.some(block => block.sources.some(source =>
-        source.threadId === input.threadId && source.inputId === input.id)));
-    },
-    participants(view: BoardView | "loading" | "error") {
+    participants(view: BoardView | "loading" | "refreshing" | "error") {
       const restricted = typeof view !== "string" && view.blocks.some(block => block.blockId === "midnight" && !block.sources.length);
       const visible = ({ childThreadId }: { childThreadId: string }) =>
         scene !== "empty" && (childThreadId !== child || (!restricted && scene !== "unknown"));
       const response = directory.outputSchema!.parse({ parentThreadId: parent, members: members.filter(visible) });
       return { tasks: tasks.filter(visible), members: response.members };
     },
-    async readSource(source: BoardBlock["sources"][number], attempt: number) {
+    async readSource(source: BoardSourceQuery, attempt: number) {
       const page = segment(source);
       if (scene === "source-failure" && !attempt && source.inputId === current.inputId) {
         throw errorEnvelopeSchema.parse({ error: { message: "Input request timed out" } });
@@ -177,7 +172,12 @@ export function boardFixture(en: boolean, scene: BoardScene) {
       if (scene === "pending-revocation" && source.threadId === child) {
         await new Promise(resolve => window.setTimeout(resolve, 1400));
       }
-      return page;
+      const entry = [page.first, ...page.supplements].find(i => i.inputId === source.inputId && i.acceptedSeq === source.acceptedSeq);
+      const createdAt = times.find(i => i.threadId === source.threadId && i.id === source.inputId)?.createdAt;
+      return threadsContract.boardSource["~orpc"].outputSchema!.parse({
+        ...source, sourceKind: entry?.sourceKind, supplement: entry !== page.first,
+        prompt: page.inputs.find(i => i.inputId === source.inputId)?.prompt, ...(createdAt && { createdAt }),
+      });
     },
     async read(attempt: number) {
       if (scene === "loading") return new Promise<BoardView>(() => {});

@@ -29,7 +29,9 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill", "agent_presets", "board_read", "board_write"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("9c01fe6988ce73b987f0641a9ef8735086d0458cc6512a4f697e374056d960b8");
+  expect(mount.staticInstructions).toContain("per authorized thread");
+  expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
+  expect(mount.instructionFingerprint).toBe("a832e2aeca35f5958279e7f7ffd6aa8def415af2d26b7cfd33fded6679cc4273");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {

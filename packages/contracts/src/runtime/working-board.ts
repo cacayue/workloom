@@ -5,6 +5,15 @@ const id = z.string().min(1).max(256).regex(/\S/);
 const revision = z.int().positive();
 const position = z.strictObject({ threadId: id, inputId: id });
 const source = position.extend({ acceptedSeq: revision });
+export const boardSourceQuerySchema = source.extend({ blockId: id });
+export const boardQuoteSchema = boardSourceQuerySchema.extend({
+  prompt: z.string(), createdAt: z.iso.datetime({ offset: true }).exactOptional(),
+  sourceKind: z.enum(["user", "delegation", "delegation_follow_up", "continuation", "delegation_result"]),
+  supplement: z.boolean(),
+});
+export type BoardSourceQuery = DeepReadonly<z.infer<typeof boardSourceQuerySchema>>;
+export type BoardQuote = DeepReadonly<z.infer<typeof boardQuoteSchema>>;
+
 const kind = z.enum(["proposal", "decision", "counterexample", "question", "note"]);
 const visibility = z.enum(["parent", "members", "shared"]);
 const reference = z.strictObject({ blockId: id, revision });
@@ -32,7 +41,7 @@ export const boardWriteSchema = z.strictObject({
 
 const block = z.object({
   blockId: id, revision, title: z.string(), markdown: z.string(), kind,
-  ownerThreadId: id, authorThreadId: id, authorRunId: id, updatedAt: z.string(),
+  ownerThreadId: id, authorThreadId: id, authorHidden: z.literal(true).exactOptional(), authorRunId: id, updatedAt: z.string(),
   visibility, memberThreadIds: z.array(id).exactOptional(),
   sources: z.array(source), supersedes: reference.exactOptional(),
   superseded: z.boolean(),

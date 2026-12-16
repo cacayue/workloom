@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
 last_verified_at: 2026-12-16
-recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、thread-reducer.ts、delegation-member.tsx、managed-conversation.tsx 或 ADR 0014 变更
+recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -20,9 +20,13 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 父子线程如何恢复
 
-[父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
+[工作台](../../components/workbench/managed-conversation.tsx)订阅一次父线程，把同一条流交给[父会话控制器](use-conversation-controller.ts)和底稿；通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
 
-共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取。断线、重同步、切换成员、撤权或读取失败时不沿用旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。F5-B 的阅读界面另行验收。
+共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取。断线、重同步、切换成员、撤权或读取失败时不沿用旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。
+
+已有主对话的[工作底稿](../../components/workbench/working-board.tsx)在宽屏从成员列表上方打开，在窄屏从顶栏打开；未启用协作也可查看。已选 Crew 只读，配置仍在输入区。关闭或 Esc 还焦入口，对话输入框保留草稿。用户在对话中更正，已替代的决定默认收起。
+
+署名来自最后写入线程，不代表发言人。只在展开时通过 [boardSource](api.ts) 按区块、来源线程、输入和受理序号取单条原文与时间；委派追问不猜操作者，缺时间不借用修订时间。在线失效和回合结束时只保留阅读位置，用新投影重新核对已展开的定位；失权处移除入口并提示，原文请求取消。断线或切线程清除位置和内容，重连从新投影开始。
 
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 

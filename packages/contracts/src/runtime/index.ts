@@ -1,4 +1,4 @@
-export { boardReadSchema, boardWriteSchema, type BoardRead, type BoardWrite, type BoardBlock, type BoardView } from "./working-board.ts";
+export { boardReadSchema, boardWriteSchema, type BoardRead, type BoardWrite, type BoardBlock, type BoardView, type BoardSourceQuery, type BoardQuote } from "./working-board.ts";
 export { canSteerPrompt, isMaintenanceCommand, normalizeDeliveryMode } from "./send-eligibility.ts";
 export {
   DELEGATION_ACTIVE_STATUSES,
