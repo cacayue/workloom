@@ -1,3 +1,4 @@
+import { describeSelectionOverride } from "./preset-selection";
 import type { MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useState } from "react";
@@ -30,7 +31,6 @@ import { DelegationWorkbench } from "./delegation-workbench";
 import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "./execution-preset-bars";
 import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
 import {
-  describeSelectionOverride,
   useExecutionPresetsCatalog,
   useMainPresetResolution,
 } from "./use-execution-presets";
@@ -214,6 +214,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     draftEffectiveSelection,
     draftDefaultMode,
     draftEffectiveMode,
+    providers,
     tWorkbench,
   );
   const mainPresetResolution = useMainPresetResolution({
@@ -250,6 +251,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       ctx.selection,
       ctx.baselineMode,
       ctx.mode,
+      ctx.providers,
       tWorkbench,
     );
     const invalidExecutionRefs = catalog.computeInvalidRefs(ctx.chipDoc);
@@ -371,6 +373,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           activeProjectId={ctx.project?.id ?? null}
           activeMainPresetId={ctx.mainPresetId}
           currentSelection={ctx.selection}
+          skillCwd={activeTargetCwd}
           availableSkills={skills}
           availableFiles={files}
           crewMix={ctx.crewMix}

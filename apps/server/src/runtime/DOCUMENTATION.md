@@ -56,6 +56,13 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 不传 `view` 仍按 `offset`、`limit` 读取 Run 页。两种入口都只允许当前线程和获授权的直属子线程。读取前和异步返回前复核权限，重连后使用当前会话凭据。
 
+[派发与续问](spawn-selection.ts)和发给父 Agent 的指令块共用当前 Run 的选择。按输入 ID 读取最后一组点名；队列编辑整组替换，空列表清除。手动或重启续跑沿 `continuation_notice.sourceRunId` 回溯原请求，普通新消息不继承上轮点名。
+
+- `agent_spawn`：整组 Crew 使用受理时冻结的预设 ID，子集不回查整组。若同时点名预设 A 和独立目标 B，分别传 `{presetId: A}` 或 `{target: B}`，不能借 B 改写 A 的模型或档位。只点名原成员不能新建替代线程。
+- `agent_follow_up`：点名已有成员时，新追问只能发给列出的 `childThreadId`。只选新建目标时可追问本次请求实际派出的成员，不能借用其他历史线程。无点名时可自主续问。原命令先按原载荷重放；[新命令受理前](orchestration-facade.ts)重验父 Run 与点名，越界返回 `scope_not_enforceable`，不写入子输入或任务。用户直接追问仍按线程权限与可续问状态判断。
+
+目标不可用或越界时，点名派发返回 `canAgentReselect: false`。无点名时可在权限上限内重选未受理项；同一父 Run 重用同一 `requestKey` 时，拒绝标记记录原目标和预设，变更后的采用记录用 `reselectionReason` 关联原选择及拒绝码。无请求键时独立记录各次请求，不按相似文字推断关联。
+
 `agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度（同时附带权威成员标识、`reuse` 续问资格、授权 `corrections` 与 `presetSource`/`adoption` 采用对照），不重复创建任务。`agent_spawn` 支持可选 `presetId`：先按原请求参数（`presetId`/`target`/`prompt`/`refs`/`role`/`title`/权限/隔离）计算载荷指纹并对同 `requestKey` 幂等重放或冲突拒绝，已受理重放不重新读取可变预设或目录；新请求按当前线程 `projectId` 可见范围读取预设并按 `explicit > preset > inherited` 合并选型，在隔离工作树前先经 [目标解析](target-resolution.ts) `resolveCandidate` 核对实例、模型、选项、MCP 与权限上限；工作树就绪后、入库 `admit` 前在真实目录运行 `verifyBeforeLaunch`（`verifyDriverSkills` 与 `verifyWorkspaceRefs`）重验 Skill 与参考文件，任一阻断即回滚临时工作树并记录拒绝原因，同时保留兼容错误码与有效选择并把安全诊断（具体缺项、实际目录、修复动作与 `repairPath`）透传至最终 MCP，不静默降级或破坏同 `requestKey` 重放。受理后在 `delegation_audit_events` 与 `delegation_adoption` 标记内固化请求目标、解析策略、预设版本快照（`presetSource`）、补充提示词及已选 Skill/资料，派发时以 `<delegation_preset>` 只读指令块送达子运行（不把 Skill 名称拼入提示词冒充调用），并在 [执行仓储](../persistence/runtime/execution-store.ts) 结算时复用 [skill-receipt.ts](../persistence/runtime/skill-receipt.ts) 只承认匹配的原生 `adoptedSkills` 回执、缺回执标 `"unknown"`，随 `Run.result`、`agent_ps`、`agent_read_result` 与成员目录读回真实对照记录。[MCP 服务](../mcp/orchestration-mcp-server.ts) 保持 `isError: true`，在 `content[0].text` 保留严格兼容对象（旧派发错误为 `{ code }`，`invalid_arguments` 保留 `field` 与 `hint`），并将目标复核新增的 `hint` 与完整 `diagnostics`（含 `sourceCode` 原码与脱敏字段）写入第二段可读 JSON `content[1].text`。`agent_follow_up` 与成员读写在异步目录/驱动/正文检查后复核父级与目标子线程授权；由父 Agent 经 MCP 发起续问时在 [委派仓储](../persistence/runtime/delegation-store.ts) `recordFollowUp` 同一写事务内原子写入 `agent_follow_up` 审计事件，与用户直发更正严格区分。
 
 多个成员结果可能共用一个父输入。[委派仓储](../persistence/runtime/delegation-store.ts)先记录读取者；只有对应父 Run 成功且读取归属匹配才记消费。读后失败仍未消费，已消费也不等于采纳或业务验收。[普通队列编辑与插话](../persistence/runtime/queue-store.ts)不能用于成员通知。见[父级读后中断记录](../../../../docs/work/m1.7-runtime-policy-recovery.md)。

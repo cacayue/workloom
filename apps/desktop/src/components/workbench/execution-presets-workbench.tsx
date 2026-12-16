@@ -1,3 +1,4 @@
+import { describeSelectionOverride, optionEffort } from "./preset-selection";
 import { Popover } from "@base-ui/react/popover";
 import type { JSONContent } from "@tiptap/core";
 import {
@@ -116,33 +117,6 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly initialSelectedMemberId?: string | undefined;
 }
 
-function describeSelectionOverride(
-  baseline: ModelSelection,
-  current: ModelSelection,
-  baselineMode: RuntimeMode,
-  currentMode: RuntimeMode,
-  t: ReturnType<typeof useTranslation<"workbench">>["t"],
-): string | null {
-  const parts: string[] = [];
-  if (baseline.model !== current.model || baseline.instanceId !== current.instanceId) {
-    const fromLabel = baseline.instanceId !== current.instanceId ? `${baseline.instanceId}/${baseline.model}` : baseline.model;
-    const toLabel = baseline.instanceId !== current.instanceId ? `${current.instanceId}/${current.model}` : current.model;
-    parts.push(t("presetOverrideModel", { from: fromLabel, to: toLabel }));
-  } else {
-    const baseEffort = typeof baseline.options?.find(o => o.id === "reasoningEffort")?.value === "string"
-      ? String(baseline.options?.find(o => o.id === "reasoningEffort")?.value) : t("optionDefault");
-    const curEffort = typeof current.options?.find(o => o.id === "reasoningEffort")?.value === "string"
-      ? String(current.options?.find(o => o.id === "reasoningEffort")?.value) : t("optionDefault");
-    if (baseEffort !== curEffort) {
-      parts.push(t("presetOverrideEffort", { from: baseEffort, to: curEffort }));
-    }
-  }
-  if (baselineMode !== currentMode) {
-    parts.push(t("presetOverrideMode", { from: baselineMode, to: currentMode }));
-  }
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
-
 export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps) {
   const { t } = useTranslation("workbench");
   const container = useRef<HTMLDivElement>(null);
@@ -202,7 +176,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   const floating = !narrow && !selectedTask && (props.members.length > 0 || hasConfirmedCrew);
 
   const presetBaseline = activeMainPreset?.selection ?? props.defaultSelection;
-  const overrideSummary = describeSelectionOverride(presetBaseline, selection, baseMode, runtimeMode, t);
+  const overrideSummary = describeSelectionOverride(presetBaseline, selection, baseMode, runtimeMode, props.providers, t);
 
   const presetResolution = useMemo(() => {
     if (!props.resolveTarget || !mainPresetId) return undefined;
@@ -227,7 +201,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   const presetMentions = useMemo<ComposerPresetMentionCandidate[]>(() => props.presets.map(preset => {
     const summary = props.presetSummaries.find(s => s.id === preset.id);
     const prov = props.providers.find(p => p.instanceId === preset.selection.instanceId);
-    const effort = preset.selection.options?.find(o => o.id === "reasoningEffort")?.value;
+    const effort = optionEffort(preset.selection, props.providers);
     const forbidden = !!(preset.projectId && preset.projectId !== props.project?.id);
     const available = !forbidden && (summary?.available ?? true);
     return {

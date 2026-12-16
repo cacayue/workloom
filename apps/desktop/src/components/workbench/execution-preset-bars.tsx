@@ -1,10 +1,10 @@
+import { optionEffort } from "./preset-selection";
 import type {
   AgentPreset,
   DelegationMemberSummary,
   DelegationResultView,
   DelegationSummary,
   ExecutionMentionRef,
-  ModelSelection,
   PresetRepairPath,
   ServerProvider,
   TargetResolutionResult,
@@ -44,11 +44,6 @@ interface PresetSentMessageMeta {
 export type PresetWorkbenchEvent =
   | DelegationEvent
   | { kind: "preset_user_message"; meta: PresetSentMessageMeta };
-
-function optionEffort(selection: ModelSelection): string | undefined {
-  const opt = selection.options?.find(item => item.id === "reasoningEffort");
-  return typeof opt?.value === "string" ? opt.value : undefined;
-}
 
 export function TemporaryOverrideBanner({
   overrideSummary,
@@ -98,7 +93,7 @@ export function MainThreadPresetBar({
   const driver = selectedPreset
     ? providers.find(p => p.instanceId === selectedPreset.selection.instanceId)?.driver
     : undefined;
-  const effort = selectedPreset ? optionEffort(selectedPreset.selection) : undefined;
+  const effort = selectedPreset ? optionEffort(selectedPreset.selection, providers) : undefined;
 
   return (
     <div className="mb-2.5 space-y-2">

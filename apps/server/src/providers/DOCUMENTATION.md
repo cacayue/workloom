@@ -40,7 +40,7 @@ recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、pr
 
 [驱动](pi/driver.ts)为每个活动线程启动独立的 [RPC 进程](pi/rpc.ts)，关闭扩展自动发现并显式加载[审批扩展](pi/policy.ts)。只读工具白名单和单次审批是客户端策略，不是系统沙箱。审批超过五分钟默认拒绝。完整访问仍受 Host 上限约束。
 
-[会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。
+[会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。Pi 的 message_end 可原样回显用户输入，包括形似 Skill 展开的 XML。当前没有独立的原生采用回执，已选 Skill 记为 unknown；命令可见、已请求和正文回显均不能确认采用。
 
 ## Antigravity ACP
 

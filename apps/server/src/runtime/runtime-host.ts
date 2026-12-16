@@ -4,13 +4,14 @@ import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
+import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, TargetResolutionInput, ThreadBinding, ThreadId } from "@workloom/contracts";
+import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, TargetResolutionInput, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -41,33 +42,18 @@ function withCollaboration<T extends SendCommandInput>(command: T, collaboration
 }
 
 function executionContextBlocks(
-  snapshot: { readonly systemMarkers?: readonly { readonly marker: { readonly markerKind: string; readonly inputId?: string } }[] } | null | undefined,
+  snapshot: Pick<ThreadSnapshot, "runs" | "systemMarkers"> | null,
   inputId: string,
+  runId: string,
 ): HostInstructionBlock[] {
   const blocks: HostInstructionBlock[] = [];
-  let latestMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
-  let mainPresetMarker: {
-    readonly preset: { readonly presetId: string; readonly presetName: string; readonly presetUpdatedAt: string };
-    readonly skills?: readonly unknown[];
-    readonly refs?: readonly string[];
-    readonly prompt?: string;
-  } | undefined;
-  let delegationAdoptionMarker: {
-    readonly presetSource?: { readonly presetId: string; readonly presetName: string; readonly presetUpdatedAt: string };
-    readonly presetPrompt?: string;
-    readonly skills?: readonly unknown[];
-    readonly refs?: readonly string[];
-  } | undefined;
-  for (const { marker } of snapshot?.systemMarkers ?? []) {
-    if (marker.markerKind === "execution_mentions_attached" && marker.inputId === inputId && "mentions" in marker) {
-      latestMentions = marker.mentions as readonly ExecutionMentionMarkerEntry[];
-    } else if (marker.markerKind === "main_preset_applied" && marker.inputId === inputId && "preset" in marker) {
-      mainPresetMarker = marker as typeof mainPresetMarker;
-    } else if (marker.markerKind === "delegation_adoption" && marker.inputId === inputId) {
-      delegationAdoptionMarker = marker as typeof delegationAdoptionMarker;
-    }
-  }
-  if (mainPresetMarker) {
+  const { mentions, requested } = runSelection(snapshot, runId);
+  const markers = snapshot?.systemMarkers ?? [];
+  const mainPresetMarker = markers.findLast(({ marker }) =>
+    marker.markerKind === "main_preset_applied" && marker.inputId === inputId)?.marker;
+  const delegationAdoptionMarker = markers.findLast(({ marker }) =>
+    marker.markerKind === "delegation_adoption" && marker.inputId === inputId)?.marker;
+  if (mainPresetMarker?.markerKind === "main_preset_applied") {
     blocks.push({
       key: "main_thread_preset",
       kind: "workspace_context",
@@ -81,7 +67,7 @@ function executionContextBlocks(
       })}</main_thread_preset>`,
     });
   }
-  if (delegationAdoptionMarker && (delegationAdoptionMarker.presetSource || delegationAdoptionMarker.skills?.length || delegationAdoptionMarker.refs?.length || delegationAdoptionMarker.presetPrompt)) {
+  if (delegationAdoptionMarker?.markerKind === "delegation_adoption" && (delegationAdoptionMarker.presetSource || delegationAdoptionMarker.skills?.length || delegationAdoptionMarker.refs?.length || delegationAdoptionMarker.presetPrompt)) {
     blocks.push({
       key: "delegation_preset",
       kind: "workspace_context",
@@ -97,13 +83,14 @@ function executionContextBlocks(
       })}</delegation_preset>`,
     });
   }
-  if (latestMentions?.length) {
+  if (mentions.length || requested) {
     blocks.push({
       key: "execution_mentions",
       kind: "workspace_context",
       text: `<execution_mentions>${JSON.stringify({
-        note: "User-selected @ mentions for this message only. Never match plain text names or expand a preset subset into a full crew. Use agent_presets to inspect preset/crew details, agent_spawn for preset/crew members, and agent_follow_up for child_thread.",
-        mentions: latestMentions,
+        note: "For this request, spawn listed presets or Crew members by presetId. Spawn a separate target without presetId. Follow up named child_thread IDs exactly. Never substitute or expand a selection; ask the user to fix unavailable choices.",
+        mentions,
+        ...(requested && { target: requested }),
       })}</execution_mentions>`,
     });
   }
@@ -274,7 +261,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (crew.members.some(member => member.status === "missing")) {
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
           }
-          resolved.push({ kind: "crew", crewId: crew.id, label: crew.name });
+          resolved.push({ kind: "crew", crewId: crew.id, label: crew.name, presetIds: [...crew.presetIds] });
         } else {
           if (!parentThreadId) {
             throw new ExecutionPresetError("bad_request", "Runtime:PolicyNotAllowed", "新建主线程不能引用已有子成员。");
@@ -457,7 +444,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         )?.providerThreadId;
         const blocks = Effect.promise(async signal => [
           ...(await referenceBlocks(claim, readReference, signal)),
-          ...executionContextBlocks(threadSnapshot, claim.inputId),
+          ...executionContextBlocks(threadSnapshot, claim.inputId, claim.runId),
         ]);
         yield* executor.dispatchClaimed({ ...claim, blocks }, providerThreadId, resolveRefs(claim.attachmentRefs));
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {

@@ -150,7 +150,7 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
-  z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
+  z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), requestKey: z.string().exactOptional(), presetId: z.string().exactOptional(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
   z.object({ markerKind: z.literal("execution_mentions_attached"), inputId: z.string(), mentions: z.array(executionMentionMarkerEntrySchema) }),
   z.object({ markerKind: z.literal("prompt_fragments_recorded"), inputId: z.string(), fragments: promptFragmentsSchema }),
   z.object({

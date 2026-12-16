@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
@@ -12,12 +13,33 @@ import type {
   ProviderSessionEvent,
   ProviderTurnInput,
 } from "@workloom/provider-core";
+import { scanSkills } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 
 import { ProviderDriverRegistry } from "../../providers/driver-registry.ts";
 import { createProviderHost } from "../../providers/provider-host.ts";
 import { makeProviderRegistryLayer, ProviderRegistry } from "../../providers/provider-registry.ts";
+
+async function workspaceSkills(cwd: string) {
+  const root = join(cwd, ".agents/skills");
+  const { skills } = await scanSkills({
+    async *children(directory) {
+      for (const entry of await readdir(join(root, directory), { withFileTypes: true })) {
+        yield { name: entry.name, directory: entry.isDirectory() };
+      }
+    },
+    async *chunks(file) {
+      try {
+        yield await readFile(join(root, file));
+      } catch (error) {
+        // A single-layer scan also probes the optional skills.json manifest.
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      }
+    },
+  }, "single-layer");
+  return skills.map(skill => ({ ...skill, path: join(root, skill.path), enabled: true, scope: "project" }));
+}
 
 function makeDelegationProvider(firstProbe?: Promise<void>) {
   const closed = Effect.runSync(Queue.unbounded<string>());
@@ -122,7 +144,10 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
     auth: { status: "authenticated" },
     checkedAt: new Date().toISOString(),
     supportedRuntimeModes: ["auto", "read-only"],
-    models: [{ slug: "test", name: "Test", isCustom: false, capabilities: null }],
+    models: [
+      { slug: "test", name: "Test", isCustom: false, capabilities: null },
+      { slug: "other", name: "Other", isCustom: false, capabilities: null },
+    ],
     skills: [],
     slashCommands: [],
   });
@@ -144,12 +169,13 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
       enabled: true,
       displayName: "Codex Test",
       adapter,
+      workspaceSkills,
       continuationIdentity: { driverKind: "codex", continuationKey: "test" },
       snapshot: { getSnapshot, ensureFirstCheck, refresh: snapshot, streamChanges: Stream.empty, applyUsageLimits: () => Effect.void },
     }),
   };
 
-  async function completeTurn(turn: ProviderTurnInput, reportText?: string) {
+  async function completeTurn(turn: ProviderTurnInput, reportText?: string, status: "completed" | "interrupted" = "completed") {
     const turnId = "turn-" + turn.runId;
     if (reportText !== undefined) {
       reportsByThread.set(turn.threadId, { turnId, text: reportText });
@@ -160,7 +186,7 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
       providerTurnId: turnId,
       providerSessionId: sessionByThread.get(turn.threadId) ?? "session",
       at: new Date().toISOString(),
-      status: "completed",
+      status,
     }));
   }
 
@@ -383,6 +409,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         code: "driver_not_registered",
         hint: expect.stringContaining(`[item=missing-driver, cwd=${repo}; repair: ${repairAction}]`),
         diagnostics: {
+          canAgentReselect: false,
           cwd: repo,
           issues: [{ code: "driver_not_registered", sourceCode: "driver_not_registered", item: "missing-driver", cwd: repo, repairAction }],
         },
@@ -582,5 +609,243 @@ it("reclaims active children on DELETE and archive without terminating a sibling
     expect(await Effect.runPromise(Queue.take(provider.closed))).toBe(child);
     expect(await Effect.runPromise(Queue.take(provider.closed))).toBe("archive");
     expect((await httpJson(url, root + "archive/delegations")).body).toMatchObject({ items: [{ status: "cancelled" }] });
+  });
+});
+
+it("binds spawn to the current input, freezes Crew membership and records autonomous reselection", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const write = async (path: string, body: unknown, method = "POST") => {
+      const response = await httpJson<{ id: string }>(url, "/api/" + path, { method, body: JSON.stringify(body) });
+      expect(response.status).toBe(200);
+      return response.body.id;
+    };
+    const projectId = await write("projects", { name: "Demo", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    const create = (name: string, model: string) => write("presets", {
+      projectId, name, description: "", selection: { ...selection, model },
+    }, "PUT");
+    const a = await create("Reviewer", "removed");
+    const b = await create("Builder", "test");
+    const crew = { projectId, name: "Team", description: "", presetIds: [a] };
+    const crewId = await write("crews", crew, "PUT");
+    const threadId = "named";
+    const send = async (commandId: string, executionMentions: unknown[]) => {
+      const launch = commandId === "one";
+      await write(launch ? "threads/launch" : "threads/named/send", {
+        ...(launch && { threadId, binding: { projectId, worktreeId: null } }),
+        commandId, selection, prompt: "@Reviewer", executionMentions, collaborationEnabled: true,
+      });
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const spawn = (args: Record<string, unknown>) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
+        { prompt: "Review", runtimeMode: "read-only", requestKey: "same", ...args });
+      await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {}), res => !res.isError);
+      return { turn, spawn };
+    };
+    const subset = await send("one", [{ kind: "preset", presetId: a }]);
+    for (const input of [{ presetId: a }, { presetId: b }, {}, { presetId: a, target: selection }]) {
+      const failure = await subset.spawn(input);
+      expect(failure.isError).toBe(true);
+      expect(JSON.parse(failure.content[1]!.text).diagnostics.canAgentReselect).toBe(false);
+    }
+    await provider.completeTurn(subset.turn);
+    const full = await send("two", [{ kind: "crew", crewId }]);
+    await write("crews", { ...crew, id: crewId, presetIds: [a, b] }, "PUT");
+    expect((await full.spawn({ presetId: b })).data.code).toBe("scope_not_enforceable");
+    expect((await full.spawn({ presetId: a })).data.code).toBe("model_unavailable");
+    await provider.completeTurn(full.turn);
+    const auto = await send("three", []);
+    const failed = await auto.spawn({ presetId: a });
+    expect(JSON.parse(failed.content[1]!.text).diagnostics.canAgentReselect).toBe(true);
+    const accepted = await auto.spawn({ presetId: b });
+    expect(accepted.data.presetSource.presetId).toBe(b);
+    expect(JSON.parse(accepted.data.adoption.reselectionReason)).toMatchObject({
+      presetId: a, code: "model_unavailable", rejected: { model: "removed" },
+    });
+    expect((await auto.spawn({ presetId: a })).data.code).toBe("request_key_conflict");
+    expect((await auto.spawn({ presetId: b })).data.delegationId).toBe(accepted.data.delegationId);
+  });
+});
+
+it("admits a named preset and a separate target independently, never as a cross-override", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    const selection = { instanceId: "codex", model: "test" };
+    const target = { ...selection, model: "other" };
+    const { body: { id: presetId } } = await httpJson<{ id: string }>(url, "/api/presets", {
+      method: "PUT", body: JSON.stringify({ projectId: project.id, name: "Reviewer", description: "", selection }),
+    });
+    const launch = await httpJson(url, "/api/threads/launch", {
+      method: "POST", body: JSON.stringify({ threadId: "mixed", commandId: "launch", prompt: "Review", selection,
+        binding: { projectId: project.id, worktreeId: null }, delegationTarget: target,
+        executionMentions: [{ kind: "preset", presetId }] }),
+    });
+    expect(launch.status).toBe(200);
+    const turn = await Effect.runPromise(Queue.take(provider.started));
+    const context = turn.hostInstructions?.find(block => block.key === "execution_mentions")?.text;
+    expect(context).toContain(presetId);
+    expect(context).toContain(target.model);
+    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    await waitFor(() => call("agent_targets"), r => !r.isError);
+    const spawn = (args: object) => call("agent_spawn", { prompt: "Review", runtimeMode: "read-only", ...args });
+    const worktrees = () => execFileSync("git", ["-C", repo, "worktree", "list", "--porcelain"], { encoding: "utf8" });
+    const before = worktrees();
+    for (const args of [{ presetId, target }, {}, { target: selection }, { presetId: "outside", target }]) {
+      const rejected = await spawn({ ...args, isolation: "worktree" });
+      expect(rejected.data.code).toBe("scope_not_enforceable");
+      expect(JSON.parse(rejected.content[1]!.text).diagnostics.canAgentReselect).toBe(false);
+    }
+    expect(worktrees()).toBe(before);
+    expect((await call("agent_ps", { includeTerminal: true })).data).toEqual([]);
+    const first = await spawn({ presetId, requestKey: "preset" });
+    expect(first.data).toMatchObject({ presetSource: { presetId }, requestedTarget: selection });
+    const second = await spawn({ target, requestKey: "direct" });
+    expect(second.data.requestedTarget).toEqual(target);
+    expect(second.data.presetSource).toBeUndefined();
+    expect(second.data.childThreadId).not.toBe(first.data.childThreadId);
+    expect((await call("agent_ps", { includeTerminal: true })).data).toHaveLength(2);
+  });
+});
+
+it("fences MCP follow-ups by the active input across queue edits and continuation, preserving direct sends and replay", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const parent = "/api/threads/owner";
+    const post = async <T = unknown>(path: string, body?: object) => {
+      const response = await httpJson<T>(url, path, { method: "POST", body: JSON.stringify(body) });
+      expect(response.status).toBe(200);
+      return response.body;
+    };
+    const project = await post<{ id: string }>("/api/projects", { name: "Demo", workspaceRoot: repo });
+    const selection = { instanceId: "codex", model: "test" };
+    await post("/api/threads/launch", { threadId: "owner", commandId: "launch", prompt: "Start", selection,
+      collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } });
+    const call = (name: string, args = {}) => {
+      const mount = provider.opens.findLast(open => open.orchestrationMcp?.tools.includes("agent_follow_up"))!.orchestrationMcp!;
+      return mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    };
+    const activeParent = async () => {
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      expect(turn.threadId).toBe("owner");
+      await waitFor(() => call("agent_targets"), r => !r.isError);
+      return turn;
+    };
+    const first = await activeParent();
+    const spawn = async (requestKey: string) => {
+      const result = await call("agent_spawn", { prompt: "Review", title: "Reviewer", runtimeMode: "read-only", requestKey });
+      expect(result.isError).toBe(false);
+      const child = await Effect.runPromise(Queue.take(provider.started));
+      expect(child.threadId).toBe(result.data.childThreadId);
+      return child.threadId;
+    };
+    const a = await spawn("a");
+    const b = await spawn("b");
+    const follow = (childThreadId: string, commandId: string) => call("agent_follow_up", { childThreadId, commandId, prompt: "Review again" });
+    const named = (childThreadId: string) => ({ kind: "child_thread", childThreadId });
+    const focus = (id: string) => ({
+      prompt: "@Reviewer", promptFragments: [{ ...named(id), label: "Reviewer" }], executionMentions: [named(id)],
+    });
+    const queued = await post<{ receipt: { inputId: string } }>(parent + "/send", {
+      commandId: "next", selection, ...focus(b), deliveryMode: "queue",
+    });
+    await post(parent + "/inputs/" + queued.receipt.inputId, { kind: "edit", ...focus(a) });
+    const original = await follow(b, "original");
+    expect(original.data.kind).toBe("accepted");
+    await provider.completeTurn(first);
+    const focused = await activeParent();
+    const readB = async () => {
+      const { body } = await httpJson<{ inputs: unknown[]; runs: unknown[]; throughSeq: number }>(url, "/api/threads/" + b);
+      const tasks = (await call("agent_ps", { includeTerminal: true })).data;
+      return { inputs: body.inputs, runs: body.runs, throughSeq: body.throughSeq, tasks: tasks.length };
+    };
+    const before = await readB();
+    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
+    expect((await call("agent_follow_up", { childThreadId: b, commandId: "steer", prompt: "Focus", deliveryMode: "steer" })).data.code)
+      .toBe("scope_not_enforceable");
+    expect((await follow(b, "original")).data).toEqual(original.data);
+    expect((await follow(a, "original")).data.kind).toBe("commandConflict");
+    expect(await readB()).toEqual(before);
+    expect((await follow(a, "selected")).data.kind).toBe("accepted");
+    expect((await call("agent_spawn", { prompt: "Replace" })).data.code).toBe("scope_not_enforceable");
+    await provider.completeTurn(focused, undefined, "interrupted");
+    await waitFor(() => httpJson<{ runs: { id: string; status: string }[] }>(url, parent),
+      r => r.body.runs.some(run => run.id === focused.runId && run.status === "cancelled"));
+    expect(await post(parent + "/resume", { commandId: "resume" })).toMatchObject({ kind: "manual_resume" });
+    const resumed = await activeParent();
+    expect(resumed.hostInstructions?.find(block => block.key === "execution_mentions")?.text).toContain(a);
+    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
+    expect((await follow(a, "resumed")).data.kind).toBe("accepted");
+    expect(await post(parent + "/follow-up", { childThreadId: b, commandId: "human", prompt: "Correction" }))
+      .toMatchObject({ kind: "accepted" });
+    await post(parent + "/send", { commandId: "mix", selection, prompt: "Mix", delegationTarget: selection,
+      executionMentions: [named(a)] });
+    await provider.completeTurn(resumed);
+    const mixed = await activeParent();
+    expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
+    expect((await follow(a, "mixed")).data.kind).toBe("accepted");
+    await post(parent + "/send", { commandId: "both", prompt: "Both", selection, executionMentions: [named(a), named(b)] });
+    await provider.completeTurn(mixed);
+    const both = await activeParent();
+    expect((await follow(a, "both-a")).data.kind).toBe("accepted");
+    expect((await follow(b, "both-b")).data.kind).toBe("accepted");
+    await post(parent + "/send", { commandId: "free", prompt: "Choose", selection });
+    await provider.completeTurn(both);
+    await activeParent();
+    expect((await follow(b, "wrong")).data.kind).toBe("accepted");
+  });
+});
+
+it("requires the exact project Skill in the actual worktree, including legacy editor paths", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    const selection = { instanceId: "codex", model: "test" };
+    const path = ".agents/skills/method/SKILL.md";
+    const commit = (directory: string) => {
+      mkdirSync(join(repo, ".agents/skills", directory), { recursive: true });
+      writeFileSync(join(repo, ".agents/skills", directory, "SKILL.md"), "---\nname: method\ndescription: example\n---\n");
+      execFileSync("git", ["-C", repo, "add", ".agents"]);
+      execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", directory]);
+    };
+    commit("other");
+    const save = async (skillPath: string) => {
+      const { body } = await httpJson<{ id: string }>(url, "/api/presets", {
+        method: "PUT", body: JSON.stringify({ name: skillPath, description: "", projectId: project.id, selection,
+          skills: [{ name: "method", scope: "project", path: skillPath }] }),
+      });
+      return body.id;
+    };
+    const ids = [await save(path), await save(join(repo, path))];
+    const launched = await httpJson(url, "/api/threads/launch", {
+      method: "POST", body: JSON.stringify({ threadId: "project", commandId: "one", prompt: "Review", selection,
+        binding: { projectId: project.id, worktreeId: null }, policy: { runtimeMode: "auto" },
+        executionMentions: ids.map(presetId => ({ kind: "preset", presetId })) }),
+    });
+    expect(launched.status).toBe(200);
+    await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const spawn = (presetId: string) => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn",
+      { presetId, prompt: "Review", isolation: "worktree", requestKey: presetId });
+    await waitFor(() => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_targets", {}), res => !res.isError);
+    for (const id of ids) {
+      const rejected = await spawn(id);
+      expect(rejected.data.code).toBe("skill_missing");
+      expect(JSON.parse(rejected.content[1]!.text).diagnostics.canAgentReselect).toBe(false);
+    }
+    execFileSync("git", ["-C", repo, "mv", ".agents/skills/other", ".agents/skills/method"]);
+    commit("method");
+    for (const id of ids) {
+      const child = await spawn(id);
+      expect(child.data).toMatchObject({ presetSource: { presetId: id }, adoption: {
+        skills: [{ name: "method", selected: true, status: "unknown" }],
+      } });
+      expect(child.data.checkout.root).not.toBe(repo);
+      const turn = await Effect.runPromise(Queue.take(provider.started));
+      expect(turn.threadId).toBe(child.data.childThreadId);
+      await provider.completeTurn(turn);
+    }
   });
 });

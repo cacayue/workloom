@@ -46,6 +46,7 @@ export interface TargetResolutionContext {
   readonly projectId?: string | null;
   readonly prompt?: string;
   readonly parentInstanceId?: string;
+  readonly sourceCwd?: string;
   readonly requireMcp?: boolean;
   readonly slotReadonly?: boolean;
   readonly modeOptionIds?: readonly string[];
@@ -236,6 +237,7 @@ export function createTargetResolver(deps: TargetResolutionDeps) {
       input.explicit?.skills,
       presetResolution.preset?.skills,
       [presetResolution.preset?.prompt, context.prompt],
+      context.sourceCwd,
     );
     const requestedRefs = buildRequestedRefs(input.explicit?.refs, presetResolution.preset?.refs);
 
