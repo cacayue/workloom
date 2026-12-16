@@ -20,7 +20,8 @@ import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
-import { isSendRejected, isThreadNotFound, toThreadFailure, type ThreadFailure } from "./thread-failure";
+import { isSendRejected, isThreadNotFound, toThreadFailure } from "./thread-failure";
+import { canReviseQueued, queueFailure, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 import { useOutlineGutter } from "./progressive-outline-rail";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
@@ -70,11 +71,11 @@ export function useConversationController({ model, actions, stream }: {
   }
   const [stoppingRun, setStoppingRun] = useState<string>();
   const [requestedStop, setRequestedStop] = useState<string>();
-  const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
+  const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ActionFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "id" | "projectId" | "worktreeId">>();
   const { paneRef, sideGutter } = useOutlineGutter();
   const currentTarget = id ?? draftId;
-  const setFailure = (failure: ThreadFailure | null) =>
+  const setFailure = (failure: ActionFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
 
   const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt)
@@ -155,7 +156,8 @@ export function useConversationController({ model, actions, stream }: {
   }, [id, runId]);
   const inputs = snapshot?.inputs;
   const queued = (inputs ?? []).filter(item => item.status === "queued").sort((a,b) => a.position - b.position);
-  const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId);
+  const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId && canReviseQueued(item));
+  useQueueEditFocus(id, edit?.inputId, staleEdit && !pending);
   useLayoutEffect(() => {
     if (!id || !edit || !staleEdit || pending) return;
     if (edit.prompt !== edit.originalPrompt || (edit.attachments ?? []).map(ref => ref.id).join(",") !== (edit.originalAttachmentIds ?? []).join(",")) {
@@ -167,7 +169,7 @@ export function useConversationController({ model, actions, stream }: {
   }, [id, edit, staleEdit, pending, draft.prompt, draft.attachments, t]);
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
-  const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running";
+  const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running" && thread?.queueState !== "paused";
   const delegationTarget = edit ? undefined : (localDraft ?? draft).delegationTarget;
   function setDelegationTarget(target: ModelSelection | undefined) {
     if (localDraft) editDraft(localDraft.id, { delegationTarget: target });
@@ -202,9 +204,12 @@ export function useConversationController({ model, actions, stream }: {
   const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
   const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
+  function clearDraftFailure() {
+    if (failure?.kind === "sendRejected" || failure?.kind === "sendUnconfirmed") setFailure(null);
+  }
   function changeAttachments(change: (items: AttachmentRef[]) => AttachmentRef[]) {
     const state = useDraftStore.getState();
-    if (draft.pendingCommand && !edit) setFailure(null);
+    if (draft.pendingCommand && !edit) clearDraftFailure();
     if (id && edit) { const current = state.edits[id]; if (current?.inputId === edit.inputId) setQueueEdit(id, { ...current, attachments: change(current.attachments ?? []) }); }
     else if (localDraft) editDraft(localDraft.id, { attachments: change(state.drafts[localDraft.id]?.attachments ?? []) });
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), attachments: change(input.attachments ?? []) }));
@@ -222,7 +227,7 @@ export function useConversationController({ model, actions, stream }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !delegationTarget && !chipDoc && !extractExecutionMentionRefs(chipDoc).length && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
+      steerCompatible: !delegationTarget && !chipDoc && !extractExecutionMentionRefs(chipDoc).length && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -235,7 +240,9 @@ export function useConversationController({ model, actions, stream }: {
 
   function editQueued(key: string) {
     const item = queued.find(i => i.id === key);
-    if (id && item && !edit) {
+    if (id && item && canReviseQueued(item) && !edit) {
+      if (actionFailure?.target === id && actionFailure.failure.editInputId) setFailure(null);
+      setNotice(undefined);
       let itemMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
       let itemFragments: readonly PromptFragment[] | undefined = item.promptFragments;
       for (const { marker } of snapshot?.systemMarkers ?? []) {
@@ -250,12 +257,13 @@ export function useConversationController({ model, actions, stream }: {
         originalAttachmentIds: item.attachments.map(ref => ref.id),
         originalPrompt: item.prompt,
       });
-      requestAnimationFrame(() => document.getElementById("message-input")?.focus());
     }
   }
 
   async function mutate(inputId?: string, change?: QueueAction) {
-    if (!id || pending) return;
+    if (!id || !snapshot || pending) return;
+    if ((change?.kind === "edit" || change?.kind === "promote_to_steer") &&
+      !queued.some(item => item.id === inputId && canReviseQueued(item))) return;
     setPending("send");
     setFailure(null);
     setNotice(undefined);
@@ -267,15 +275,10 @@ export function useConversationController({ model, actions, stream }: {
         const result = await threads.resumeThread(id, crypto.randomUUID());
         if (result.kind === "blocked" || result.kind === "commandConflict") setNotice({ id, text: t("resumeUnavailable") });
       }
-      refresh(true);
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 409 && error.errorInfo.code === "Runtime:QueueConflict")
-        setNotice({ id, text: t("queueChanged") });
-      else if (!inputId) {
-        setFailure(toThreadFailure("resumeUnconfirmed", error));
-        refresh(true);
-      } else setFailure(toThreadFailure("sendRejected", error));
+      setFailure(queueFailure(error, snapshot, queued, inputId, change));
     } finally {
+      refresh(true);
       setPending(undefined);
     }
   }
@@ -373,6 +376,7 @@ export function useConversationController({ model, actions, stream }: {
       const result = await threads.send(id, command);
       if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
       if (result.kind === "accepted") {
+        setNotice(undefined);
         const { runId } = result.receipt;
         const latest = getView(id);
         commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
@@ -430,10 +434,11 @@ export function useConversationController({ model, actions, stream }: {
   const onNativeEdit = id && draft.pendingCommand && !edit ? () => {
     if (useDraftStore.getState().threadInputs[id]?.pendingCommand !== draft.pendingCommand) return;
     updateThreadInput(id, withoutCommand);
-    setFailure(null);
+    clearDraftFailure();
   } : undefined;
   function setPrompt(prompt: string, chipDoc?: JSONContent) {
-    if ((draft.pendingCommand && !edit) || failure?.params?.referenceId) setFailure(null);
+    if (failure?.params?.referenceId) setFailure(null);
+    else if (draft.pendingCommand && !edit) clearDraftFailure();
     if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
     else if (localDraft) {
       const nextCrewMix = localDraft.crewMix ? syncCrewMixWithDoc(chipDoc, localDraft.crewMix) : undefined;
@@ -450,19 +455,21 @@ export function useConversationController({ model, actions, stream }: {
   function setMode(value: typeof mode) {
     if (localDraft) editDraft(localDraft.id, { runtimeMode: value });
     else {
-      if (id && draft.pendingCommand) setFailure(null);
+      if (id && draft.pendingCommand) clearDraftFailure();
       if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), runtimeMode: value }));
       if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
   function setSelection(selection: ModelSelection) {
-    if (draft.pendingCommand) setFailure(null);
+    if (draft.pendingCommand) clearDraftFailure();
     if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), selection }));
   }
   const pendingMessage = draft.pendingMessage;
-  const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
+  const failure = localDraft ? localDraft.failure : visibleActionFailure(
+    actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
+  );
   const composerHint = presetBaseline === null && !selection ? t("presetBaselineUnknown")
     : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
