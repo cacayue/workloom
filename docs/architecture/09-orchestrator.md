@@ -31,11 +31,11 @@
 ```mermaid
 flowchart TB
     U["L2 · 分工策略<br/>人与主 Agent · 按需用 Skill<br/>（M1.8 扩展：预设 / 计划 / 底稿）"]
-    U -->|普通对话（零挂载委派 MCP）| K
-    U -->|显式协作（8 个本地 MCP 工具 / 桌面入口）| H
+    U -->|普通对话（底稿可用，无委派工具）| K
+    U -->|显式协作（委派与预设工具 / 桌面入口）| H
     H["L1 · Host 协作编排（OrchestrationFacade / DelegationKernel）<br/>鉴权、槽位、动态目标、单活跃写互斥、取消 CAS 与结果归属"]
     H -->|托管子线程| K
-    H <--> D[("host-state.db<br/>thread_inputs · runs · attempts · thread_events<br/>delegations · delegation_audit_events")]
+    H <--> D[("host-state.db<br/>thread_inputs · runs · attempts · thread_events<br/>delegations · delegation_audit_events · board_revisions")]
     K <--> D
     H -->|并行写隔离 & 决策复用| X["独立 Git Worktree + L0 PendingRequest"]
     K["L0 · 单车道运行内核<br/>命令幂等、队列/插话、事件游标与恢复"]
@@ -53,7 +53,7 @@ flowchart TB
 | <a id="成员索引与复用"></a>成员索引与复用（M1.8 规划） | [09 委派与执行 · 成员索引与复用](09-delegation.md#成员索引与复用) |
 | <a id="托管任务与原生成员"></a>托管任务与原生成员（M1.7 已交付核心） | [09 委派与执行 · 托管任务与原生成员](09-delegation.md#托管任务与原生成员) |
 | <a id="只读委派与结果回传"></a>只读委派与结果回传（M1.7 已交付） | [09 委派与执行 · 只读委派与结果回传](09-delegation.md#只读委派与结果回传) · [消费与采纳](09-collaboration.md#消费与采纳) |
-| <a id="共享工作底稿"></a>共享工作底稿（M1.8 规划） | [09 协作与成果 · 共享工作底稿](09-collaboration.md#共享工作底稿) |
+| <a id="共享工作底稿"></a>共享工作底稿（F5-A 读写，F5-B 界面目标） | [09 协作与成果 · 共享工作底稿](09-collaboration.md#共享工作底稿) |
 | <a id="成员通信与人工决策"></a>成员通信与人工决策（M1.7 已交付） | [09 协作与成果 · 成员通信与人工决策](09-collaboration.md#成员通信与人工决策) |
 
 ### 责任、状态与唤醒三条硬语义

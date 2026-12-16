@@ -2,7 +2,7 @@ import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
-import type { AgentPreset, AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -267,4 +267,22 @@ export const crews = sqliteTable("crews", {
   check("crews_key_present", sql`id IS NOT NULL AND length(id) > 0`),
   check("crews_name_nonblank", sql`length(trim(name, ' ' || char(9) || char(10) || char(13))) > 0`),
   index("crews_project_name").on(t.projectId, t.name, t.id),
+]);
+
+// One append-only ledger per root. The unique request and block keys fence replays and stale writes.
+export const boardRevisions = sqliteTable("board_revisions", {
+  rootId: text("root_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  cursor: integer("cursor").notNull(),
+  blockId: text("block_id").notNull(),
+  revision: integer("revision").notNull(),
+  authorThreadId: text("author_thread_id").notNull(),
+  requestKey: text("request_key").notNull(),
+  request: text("request", { mode: "json" }).$type<BoardWrite>().notNull(),
+  block: text("block", { mode: "json" }).$type<BoardBlock>().notNull(),
+  checkedThrough: text("checked_through", { mode: "json" }).$type<BoardBlock["sources"]>().notNull(),
+}, t => [
+  primaryKey({ columns: [t.rootId, t.cursor] }),
+  uniqueIndex("board_revision").on(t.rootId, t.blockId, t.revision),
+  uniqueIndex("board_request").on(t.rootId, t.authorThreadId, t.requestKey),
+  check("board_version_positive", sql`cursor > 0 AND revision > 0`),
 ]);

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import type { BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -420,5 +420,203 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         freshIndexAbort.abort();
       }
     });
+  });
+});
+
+it("keeps one Board across solo and delegated runs, fences stale decisions and revokes replay safely", async () => {
+  await withHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Board", workspaceRoot: repo }),
+    });
+    const path = "/api/threads/board-root";
+    const defaults = { selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" } };
+    const launch = await httpJson(url, "/api/threads/launch", {
+      method: "POST", body: JSON.stringify({ ...defaults, threadId: "board-root", commandId: "first",
+        prompt: "Use A", binding: { projectId: project.id, worktreeId: null } }),
+    });
+    expect(launch.status).toBe(200);
+    const take = () => Effect.runPromise(Queue.take(provider.started));
+    const send = (prompt: string, collaborationEnabled: boolean) => httpJson(url, path + "/send", {
+      method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, collaborationEnabled }),
+    });
+    const connect = async () => {
+      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const tools = await httpJson<{ result: { tools: { name: string }[] } }>(mount.endpointUrl, "", {
+        method: "POST", headers: { authorization: "Bearer " + mount.bearerToken },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      expect(tools.body.result.tools.map(tool => tool.name)).toEqual(mount.tools);
+      const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+      const directory = await waitFor(() => call("board_read"), r => !r.isError);
+      return { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
+    };
+    const boardOnly = async () => {
+      const client = await connect();
+      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      expect(mount.tools).toEqual(["board_read", "board_write"]);
+      expect(mount.staticInstructions).not.toContain("agent_spawn");
+      expect((await client.call("agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
+      return client;
+    };
+    const solo = await take();
+    const first = await boardOnly();
+    expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
+    const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
+      sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
+    const original = await first.write(initial);
+    expect(original).toMatchObject({ status: "written", revision: 1, cursor: 1 });
+    expect((await httpJson(url, path + "/board", { method: "POST", body: JSON.stringify(initial) })).status).not.toBe(200);
+    await provider.completeTurn(solo);
+    await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, path), r => r.body.runs[0]?.status === "succeeded");
+    expect((await send("Reject A because of cost", true)).status).toBe(200);
+    await take();
+    const parent = await connect();
+    expect(parent.directory.blocks[0]).not.toHaveProperty("markdown");
+    expect(parent.directory.checkedThrough[0]).toMatchObject(first.directory.currentInput);
+    expect(await parent.write(initial)).toEqual(original);
+    const stale = { code: "stale_decision" };
+    expect(await parent.write({ ...initial, requestKey: "before-denial" })).toEqual(stale);
+    expect(await parent.write({ ...initial, requestKey: "unchecked", checkedThrough: [] })).toEqual(stale);
+    const mixed = { ...initial, sources: [first.directory.currentInput, parent.directory.currentInput],
+      checkedThrough: [parent.directory.currentInput] };
+    expect(await parent.write({ ...mixed, requestKey: "mixed" })).toEqual(stale);
+    const decision = { ...initial, requestKey: "deny", markdown: "A denied", visibility: "shared",
+      sources: [parent.directory.currentInput], checkedThrough: [parent.directory.currentInput],
+      supersedes: { blockId: original.blockId, revision: 1 } };
+    const current = await parent.write(decision);
+    expect(current).toMatchObject({ status: "written", cursor: 2 });
+    expect(await parent.write({ ...initial, requestKey: "late" })).toEqual(stale);
+    expect(await parent.write({ ...initial, requestKey: "relabel", checkedThrough: decision.checkedThrough })).toEqual(stale);
+    expect(await parent.write({ ...mixed, requestKey: "mixed-late", sources: mixed.sources.toReversed() })).toEqual(stale);
+    expect(await parent.write(initial)).toEqual(original);
+    expect((await parent.call("board_read", { after: 0 })).data.blocks).toMatchObject([
+      { blockId: original.blockId, superseded: true }, { blockId: current.blockId, superseded: false },
+    ]);
+    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
+    expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
+    const childTurn = await take();
+    const childPath = "/api/threads/" + childTurn.threadId;
+    const child = await boardOnly();
+    expect(child.directory).not.toHaveProperty("latestUserInput");
+    expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
+    expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");
+    expect((await child.call("board_read", { blockId: original.blockId })).data.code).toBe("not_found");
+    const note = { title: "Finding", kind: "counterexample", markdown: "Late A report" };
+    expect(await child.write({ ...note, requestKey: "forge", blockId: current.blockId, baseRevision: 1 }))
+      .toEqual({ code: "caller_not_authorized" });
+    expect(await child.write({ ...initial, requestKey: "decide" })).toEqual({ code: "caller_not_authorized" });
+    expect(await child.write({ ...note, requestKey: "source", sources: decision.sources })).toEqual({ code: "caller_not_authorized" });
+    expect(await parent.write({ ...note, requestKey: "bad", visibility: "members", memberThreadIds: ["foreign"] }))
+      .toEqual({ code: "caller_not_authorized" });
+
+    const [mine, theirs] = await Promise.all([
+      parent.write({ ...note, requestKey: "shared-key", visibility: "members", memberThreadIds: [childTurn.threadId] }),
+      child.write({ ...note, requestKey: "shared-key", sources: [child.directory.currentInput] }),
+    ]);
+    expect([mine.status, theirs.status]).toEqual(["written", "written"]);
+    const increment = (await parent.call("board_read", { after: current.cursor })).data;
+    expect(increment.blocks.map((b: { blockId: string }) => b.blockId).sort()).toEqual([mine.blockId, theirs.blockId].sort());
+    const edit = { ...note, requestKey: "edit", blockId: theirs.blockId, baseRevision: 1, markdown: "Amended" };
+    const [a, b] = await Promise.all([child.write(edit), child.write(edit)]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ status: "written", revision: 2, cursor: 5 });
+    expect(await child.write({ ...edit, markdown: "different" })).toEqual({ code: "request_key_conflict" });
+    expect(await child.write({ ...edit, requestKey: "stale" })).toMatchObject({
+      status: "conflict", current: { revision: 2, markdown: "Amended" },
+    });
+    const seq = (await httpJson<{ throughSeq: number }>(url, childPath)).body.throughSeq;
+    const stream = childPath + "/stream?afterSeq=" + seq;
+    const abort = new AbortController();
+    try {
+      const next = await readFrames(url + stream, abort.signal);
+      while ((await next()).type !== "sync.ready") { /* catch up */ }
+      const restrict = { ...note, requestKey: "restrict", blockId: mine.blockId, baseRevision: 1,
+        visibility: "parent", markdown: "restricted" };
+      expect(await parent.write(restrict)).toMatchObject({ status: "written", cursor: 6 });
+      let frame;
+      do { frame = await next(); } while (frame.type !== "sync.event");
+      expect(frame.entry.change).toEqual({ kind: "boardChanged" });
+      expect((await child.call("board_read", { after: a.cursor })).data).toMatchObject({ removedBlockIds: [mine.blockId], blocks: [] });
+      expect((await child.call("board_read", { blockId: mine.blockId })).data).toEqual({ code: "not_found" });
+      expect(await parent.write({ ...restrict, requestKey: "hidden", baseRevision: 2 })).toMatchObject({ cursor: 7 });
+    } finally {
+      abort.abort();
+    }
+    const frames = await collectUntilReady(url, stream);
+    expect(frames.filter(f => f.type === "sync.event" && f.entry.change.kind === "boardChanged")).toHaveLength(1);
+    expect(JSON.stringify(frames)).not.toContain("restricted");
+    const memberView = await httpJson<{ blocks: { blockId: string }[] }>(url, childPath + "/board");
+    expect(memberView.body.blocks.map(block => block.blockId)).toEqual([current.blockId, theirs.blockId]);
+    expect((await httpJson(url, path + "/board")).body).toMatchObject({ cursor: 7, checkedThrough: [parent.directory.currentInput] });
+    expect((await httpJson(url, path)).body).toMatchObject({ inputs: [{ prompt: "Use A" }, { prompt: "Reject A because of cost" }] });
+    expect(provider.opens).toHaveLength(3);
+    expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources)
+      .toMatchObject([child.directory.currentInput]);
+    const race = await Promise.all(["left", "right"].map(markdown =>
+      child.write({ ...edit, baseRevision: 2, requestKey: markdown, markdown })));
+    expect(race.map(r => r.status).sort()).toEqual(["conflict", "written"]);
+    const winner = race.findIndex(r => r.status === "written");
+    expect(race[1 - winner].current).toMatchObject({ revision: 3, markdown: ["left", "right"][winner] });
+    // Only the target changes revision. Its replacement must lose and regain the link in the same delta.
+    const before = (await httpJson<BoardView>(url, childPath + "/board")).body;
+    const cache = new Map(before.blocks.map(block => [block.blockId, block]));
+    const linkSeq = (await httpJson<{ throughSeq: number }>(url, childPath)).body.throughSeq;
+    let cursor = before.cursor;
+    for (const [index, visibility] of ["shared", "parent", "shared"].entries()) {
+      const change = await parent.write({ ...initial, requestKey: "access-" + index,
+        blockId: original.blockId, baseRevision: index + 1, visibility });
+      expect(change).toMatchObject({ status: "written", revision: index + 2 });
+      const delta: BoardView = (await child.call("board_read", { after: cursor })).data;
+      expect(delta.cursor).toBe(change.cursor);
+      expect(delta.removedBlockIds).toEqual(visibility === "parent" ? [original.blockId] : []);
+      for (const id of delta.removedBlockIds) cache.delete(id);
+      for (const block of delta.blocks) cache.set(block.blockId, block);
+      const full = (await httpJson<BoardView>(url, childPath + "/board")).body;
+      expect(cache).toEqual(new Map(full.blocks.map(block => [block.blockId, block])));
+      const replacement = cache.get(current.blockId);
+      expect(replacement?.revision).toBe(1);
+      expect(replacement?.supersedes).toEqual(visibility === "parent" ? undefined : decision.supersedes);
+      expect(cache.get(original.blockId)?.superseded).toBe(visibility === "parent" ? undefined : true);
+      cursor = delta.cursor;
+    }
+    const changes = await collectUntilReady(url, childPath + "/stream?afterSeq=" + linkSeq);
+    expect(changes.flatMap(f => f.type === "sync.event" ? [f.entry.change] : []))
+      .toEqual(Array(3).fill({ kind: "boardChanged" }));
+    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
+    // A delivered steer changes the input frontier without changing the active Run or its first input.
+    const steer = async (prompt: string) => {
+      const response = await httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
+        method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, deliveryMode: "steer" }),
+      });
+      expect(response.status).toBe(200);
+      const input = { threadId: "board-root", inputId: response.body.receipt.inputId };
+      expect((await parent.call("board_read")).data).toMatchObject({
+        currentInput: parent.directory.currentInput, latestUserInput: input,
+      });
+      return input;
+    };
+    const format = await steer("Export PDF");
+    const color = await steer("Use blue");
+    const amend = { ...initial, blockId: current.blockId, baseRevision: 1, markdown: "A denied for cost",
+      sources: decision.sources, checkedThrough: decision.checkedThrough, requestKey: "amend" };
+    expect(await parent.write(amend)).toEqual(stale);
+    expect(await parent.write({ ...initial, requestKey: "color", title: "Color", markdown: "Blue",
+      sources: [color], checkedThrough: [color] })).toMatchObject({ status: "written" });
+    const independent = { ...initial, requestKey: "format", title: "Export", markdown: "PDF", sources: [format] };
+    expect(await parent.write({ ...independent, checkedThrough: [] })).toEqual(stale);
+    expect(await parent.write({ ...independent, checkedThrough: [color] })).toMatchObject({ status: "written" });
+    expect(await parent.write({ ...amend, checkedThrough: [color] })).toMatchObject({ status: "written", revision: 2 });
+    expect(await parent.write({ ...initial, requestKey: "reverse", checkedThrough: [color],
+      supersedes: { blockId: current.blockId, revision: 2 } })).toEqual(stale);
+    const approved = await steer("The discount is enough. Use A after all.");
+    expect(await parent.write({ ...initial, blockId: current.blockId, baseRevision: 2, requestKey: "approved",
+      sources: [approved], checkedThrough: [approved] })).toMatchObject({ status: "written", revision: 3 });
+    expect(await parent.write({ ...initial, markdown: "A denied", requestKey: "revive-denial",
+      sources: decision.sources, checkedThrough: [approved] })).toEqual(stale);
+    expect((await send("Disable collaboration", false)).status).toBe(200);
+    expect((await child.call("board_read")).data).toEqual({ code: "caller_not_authorized" });
+    expect(await child.write(edit)).toEqual({ code: "caller_not_authorized" });
+    expect((await httpJson(url, childPath + "/board")).status).toBe(404);
+    expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources).toEqual([]);
   });
 });

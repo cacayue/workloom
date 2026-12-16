@@ -25,7 +25,7 @@
 | **修改成员协作界面或降噪** | [界面地图 · 成员协作](../../ui-design/README.md#成员协作) → [09 协作与成果](09-collaboration.md) → [03 工作台与工具](03-workbench-and-tools.md#一个-thread两种布局) | 区分实页、Story 与目标差距；改变折叠/待办入口须经同构 Story 人工签字，不迁就实现 |
 | **排查发送、断线重试或插话未知** | [术语 · 重试重放与重连](../product/glossary.md#重试重放与重连) → [代码地图 · 运行与恢复](codebase-domain-map.md#运行与恢复) → [02 发送与恢复](02-runtime-and-providers.md#发送原生回合与中断恢复) | 显式重试是新输入，不向旧 Run 追加 Attempt；空快照不等于未受理；重连不重发 |
 | **在线程内换模型、实例或驱动** | [02 能力协商](02-runtime-and-providers.md#能力协商) → [02 任务恢复与上下文选择](02-runtime-and-providers.md#任务恢复与上下文选择) → [Provider 模块说明](../../apps/server/src/providers/DOCUMENTATION.md) | 现行 `(threadId, instanceId)` 分开绑定，换驱动不保证自动上下文交接；M1.9 才规划原地切换与续接 |
-| **排查成员委派、权限或工作区冲突** | [09 委派与执行](09-delegation.md) → [04 协作与并发](04-collaboration.md) → [运行时模块说明](../../apps/server/src/runtime/DOCUMENTATION.md#共享工作区委派) | 8 个 Host MCP 工具；同检出单活跃写 Run 互斥，并行写用独立 Worktree；消费需同一父 Run 读取并成功 |
+| **排查成员委派、权限或工作区冲突** | [09 委派与执行](09-delegation.md) → [04 协作与并发](04-collaboration.md) → [运行时模块说明](../../apps/server/src/runtime/DOCUMENTATION.md#共享工作区委派) | 委派工具与底稿授权分开；同检出单活跃写 Run 互斥，并行写用独立 Worktree；消费需同一父 Run 读取并成功 |
 | **排查设置损坏、重载或存储状态** | [设置恢复说明](../product/settings-and-recovery.md) → [代码地图 · 设置与诊断](codebase-domain-map.md#设置与诊断) → [前端总览](../../apps/desktop/src/DOCUMENTATION.md#设置与连接) | 区分 `settings.get` 与 `settings.reload`；`resetWorkbench` 与续跑开关无共同回滚 |
 | **核对归档、恢复与物理删除** | [产品 · 对话与归档](../product/README.md#对话与归档) → [代码地图 · 归档与删除](codebase-domain-map.md#归档与删除) → [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定) | 软归档撤回提示约 6 秒；现行 Host 另有物理删除路径，与软归档目标存在差距 |
 | **规划预设、底稿、知识库或画布** | [09 委派](09-delegation.md#执行预设与计划派发) · [09 协作](09-collaboration.md#共享工作底稿) · [07 知识与记忆](07-knowledge-memory.md) · [10 UI 设计画布](10-ui-design-canvas.md) | M1.8 F1–F7、M1.9、Later 主题均为目标设计，立项实施前以里程碑与工作项核权 |
@@ -42,8 +42,8 @@
 
 当前已交付核心闭环：
 - **客户端**：`apps/desktop`（React 19 + Vite + TanStack Router）与可选 Electron 壳（`apps/desktop/electron/`）通过 oRPC HTTP 与两条单向 SSE 流（`/api/threads/stream`、`/api/threads/:threadId/stream`）连接本机 Host；前端草稿与面板偏好落 `localStorage`，线程快照缓存于 `threadViews`（TanStack QueryClient）。
-- **本机 Host**：`apps/server/src/host-program.ts` 用 Effect Layer 装配 `SettingsService`、`ProviderRegistry`（Codex App Server、Pi RPC、Antigravity ACP）、`HostStateDb`（`node:sqlite` + Drizzle ORM，WAL + 触发器校验）与 `RuntimeHost`；协作会话按需挂载 8 个 Host 本地 MCP 工具，执行单层纯异步星型委派、共享目录单活跃写 Run 互斥与独立 Worktree 并行开发。
-- **真相边界**：对话正文与原生续接归各 Provider 原生会话；`host-state.db` 持有输入、回执、Run/Attempt、因果事件、委派账本与审计；代码与文档归项目工作区与 Git。
+- **本机 Host**：`apps/server/src/host-program.ts` 用 Effect Layer 装配 `SettingsService`、`ProviderRegistry`（Codex App Server、Pi RPC、Antigravity ACP）、`HostStateDb`（`node:sqlite` + Drizzle ORM，WAL + 触发器校验）与 `RuntimeHost`；MCP 可达时默认提供底稿读写，协作父线程另挂载委派和预设工具，执行单层纯异步星型委派、共享目录单活跃写 Run 互斥与独立 Worktree 并行开发。
+- **真相边界**：对话正文与原生续接归各 Provider 原生会话；`host-state.db` 持有输入、回执、Run/Attempt、因果事件、底稿修订、委派账本与审计；代码与文档归项目工作区与 Git。
 
 ### 目标架构图（Target · 演进全景）
 

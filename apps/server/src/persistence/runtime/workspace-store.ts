@@ -6,7 +6,7 @@ import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { attempts, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
-import { appendThreadEvent } from "./thread-events.ts";
+import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
 
 export function normalizeThreadBinding(
@@ -51,6 +51,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
   function changeThread(db: WriteTxDb, id: string, fields: Partial<Pick<typeof threads.$inferInsert, "projectId" | "worktreeId" | "title" | "settledAt" | "archivedAt">>, at: string) {
     const row = db.update(threads).set({ ...fields, updatedAt: at }).where(eq(threads.id, id)).returning().get();
     if (!row) throw new RuntimeError("Thread:NotFound");
+    if ("archivedAt" in fields) invalidateBoard(db, id, at);
     const thread = threadSummary(db, row);
     appendThreadEvent(db, id, { kind: "threadUpdated", thread }, at);
     return thread;
@@ -144,6 +145,7 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     prepareDelete: (id, at) => withWriteTx(db, tx => {
       const row = getThread(id);
       if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
+      invalidateBoard(tx, row.parentThreadId ?? id, at);
       // Fence admission while the Host releases Provider scopes outside the transaction.
       return tx.update(threads).set({ archivedAt: at, updatedAt: at })
         .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).returning({ id: threads.id }).all().map(t => t.id);

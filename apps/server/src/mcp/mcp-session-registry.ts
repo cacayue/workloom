@@ -1,7 +1,7 @@
 import type { DelegationResultMeta, ModelSelection } from "@workloom/contracts";
 import { createHash, randomBytes } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
-import { orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
 
 const instructions = [
   "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
@@ -10,12 +10,19 @@ const instructions = [
   "Use agent_ps for progress and agent_read_thread for context. Read results with agent_read_result({handle}) using the returned handle, not delegationId.",
   "Use agent_follow_up with a fresh commandId to queue or steer; agent_kill only for explicit cancellation.",
 ].join("\n");
-const fingerprint = createHash("sha256").update(JSON.stringify([instructions, orchestrationTools])).digest("hex");
-const tools = Object.freeze(orchestrationTools.map(tool => tool.name));
+function profile(prefix: string, definitions: typeof orchestrationTools | typeof boardTools) {
+  return {
+    instructions: prefix,
+    fingerprint: createHash("sha256").update(JSON.stringify([prefix, definitions])).digest("hex"),
+    tools: Object.freeze(definitions.map(tool => tool.name)),
+  };
+}
+const profiles = { board: profile("", boardTools), parent: profile(instructions, orchestrationTools) };
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {
-  readonly parentThreadId: string;
+  readonly threadId: string;
+  readonly scope: keyof typeof profiles;
   readonly instanceId: string;
   readonly providerSessionId?: string;
   readonly createdAt: number;
@@ -30,15 +37,16 @@ export class McpSessionRegistry {
   lookup(token: string) { return this.sessions.get(token); }
   revoke(token: string) { this.sessions.delete(token); }
 
-  issue(parentThreadId: string, instanceId: string, resumeId?: string) {
-    const key = (id: string) => JSON.stringify([parentThreadId, instanceId, id]);
+  issue(threadId: string, instanceId: string, resumeId?: string, scope: keyof typeof profiles = "parent") {
+    const { fingerprint, tools, instructions: prefix } = profiles[scope];
+    const key = (id: string) => JSON.stringify([threadId, instanceId, id]);
     const bearerToken = randomBytes(32).toString("base64url");
-    const identity = { parentThreadId, instanceId, createdAt: Date.now() };
+    const identity = { threadId, scope, instanceId, createdAt: Date.now() };
     this.sessions.set(bearerToken, identity);
     const mount: ProviderOrchestrationMcpMount = {
       serverName: "workloom_orchestration", endpointUrl: this.endpointUrl, bearerToken, tools,
       instructionFingerprint: fingerprint,
-      staticInstructions: resumeId && this.prefixes.get(key(resumeId)) === fingerprint ? "" : instructions,
+      staticInstructions: resumeId && this.prefixes.get(key(resumeId)) === fingerprint ? "" : prefix,
     };
     return {
       mount,

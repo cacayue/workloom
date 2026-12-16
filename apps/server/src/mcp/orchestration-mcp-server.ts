@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { DelegationScopeError } from "../runtime/policy-resolver.ts";
 import { ToolError, type createOrchestrationHandler } from "./orchestration-handlers.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
-import { orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
 
 const rpc = Schema.Struct({
   jsonrpc: Schema.Literal("2.0"), method: Schema.String,
@@ -42,7 +42,10 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
     if (method === "initialize") return send({ result: {
       protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "workloom", version: "1" },
     } });
-    if (method === "tools/list") return send({ result: { tools: orchestrationTools } });
+    if (method === "tools/list") {
+      const tools = sessions.lookup(token)?.scope === "parent" ? orchestrationTools : boardTools;
+      return send({ result: { tools } });
+    }
     if (method !== "tools/call") return error(-32601, "Method not found");
     if (typeof params?.name !== "string") return error(-32602, "Invalid params");
     try {

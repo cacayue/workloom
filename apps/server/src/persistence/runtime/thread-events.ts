@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type RunTimelineEntry, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
 import { and, desc, ne, eq, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
-import { runs, threadEvents } from "./schema.ts";
+import { boardRevisions, delegations, runs, threadEvents } from "./schema.ts";
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
 export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime) {
@@ -32,4 +32,12 @@ export function timelineProjection(db: SqliteDb, threadId: string, runId?: strin
     (byRun[row.runId!] ??= new Map()).set(timelineItemKey(item), item);
   }
   return byRun;
+}
+
+// Membership changes invalidate both sides, even when the new scope has no visible blocks.
+export function invalidateBoard(tx: WriteTxDb, rootId: string, at: string) {
+  if (!tx.select({ cursor: boardRevisions.cursor }).from(boardRevisions).where(eq(boardRevisions.rootId, rootId)).get()) return;
+  appendThreadEvent(tx, rootId, { kind: "boardChanged" }, at);
+  for (const child of tx.selectDistinct({ id: delegations.childThreadId }).from(delegations).where(eq(delegations.parentThreadId, rootId)).all())
+    appendThreadEvent(tx, child.id, { kind: "boardChanged" }, at);
 }

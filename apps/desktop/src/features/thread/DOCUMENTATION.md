@@ -22,6 +22,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [父会话控制器](use-conversation-controller.ts)订阅父线程；[工作台](../../components/workbench/managed-conversation.tsx)通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
 
+共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取。断线、重同步、切换成员、撤权或读取失败时不沿用旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。F5-B 的阅读界面另行验收。
+
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 
 [成员页](delegation-member.tsx)读取失败后的重试只恢复视图。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。

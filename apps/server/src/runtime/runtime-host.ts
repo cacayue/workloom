@@ -128,7 +128,7 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
-    const { delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -576,11 +576,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     return {
       delegationKernel,
       presets,
+      readBoard(threadId: string) {
+        requireOpen();
+        const result = board.view(threadId);
+        if (!result) throw new RuntimeError("Thread:NotFound");
+        return result;
+      },
       orchestration: {
         sessions,
         facade: orchestrationFacade,
         call: createOrchestrationHandler({
-          sessions, store: delegations, facade: orchestrationFacade, presets,
+          sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
         }),
       },
       attachments,

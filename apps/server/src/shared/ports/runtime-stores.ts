@@ -1,3 +1,4 @@
+import type { WorkingBoardStore } from "./working-board.ts";
 import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
 import type { ExecutionPresetsStore } from "./execution-presets.ts";
@@ -208,6 +209,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  board: WorkingBoardStore;
   delegations: DelegationStore;
   presets: ExecutionPresetsStore;
   commands: SendCommandStore;

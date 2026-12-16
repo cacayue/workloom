@@ -1,3 +1,4 @@
+import { boardViewSchema, type BoardView } from "./working-board.ts";
 import {
   cancelDelegationResultSchema,
   delegationListResponseSchema,
@@ -57,6 +58,7 @@ const decimal = (min: number, max: number) => z.string().regex(/^\d+$/)
 const limit = decimal(1, 500).exactOptional();
 const threadId = z.string().min(1);
 const params = z.object({ threadId });
+const boardInput = z.object({ params });
 
 const diffInput = z.object({ params, query: diffQuerySchema });
 const listInput = z.object({ query: z.object({
@@ -239,6 +241,7 @@ export const threadsContract: {
   readonly sendFollowUp: ThreadProcedure<z.infer<typeof followUpInput>, AcceptSendResult, ConflictErrors>;
   readonly readThreadSegment: ThreadProcedure<z.infer<typeof segmentInput>, ThreadSegment>;
   readonly listDelegationTargets: ThreadProcedure<z.infer<typeof targetListInput>, z.infer<typeof targetList>>;
+  readonly board: ThreadProcedure<z.infer<typeof boardInput>, BoardView>;
   readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
   readonly listMembers: ThreadProcedure<z.infer<typeof listMembersInput>, MemberDirectoryResponse>;
   readonly readMemberDetail: ThreadProcedure<z.infer<typeof readMemberDetailInput>, MemberDetailResponse>;
@@ -270,6 +273,7 @@ export const threadsContract: {
   sendFollowUp: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/follow-up" }).input(followUpInput).output(acceptSendResultSchema),
   readThreadSegment: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/segment" }).input(segmentInput).output(threadSegmentSchema),
   listDelegationTargets: threadProcedure.route({ method: "GET", path: "/api/delegation-targets" }).input(targetListInput).output(targetList),
+  board: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/board" }).input(boardInput).output(boardViewSchema),
   listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),
   listMembers: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members" }).input(listMembersInput).output(memberDirectoryResponseSchema),
   readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(readMemberDetailInput).output(memberDetailResponseSchema),

@@ -1,7 +1,7 @@
 import { recordFollowUp } from "./delegation-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { pendingQueuedInput } from "./queue-store.ts";
-import { appendThreadEvent } from "./thread-events.ts";
+import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { deriveThreadTitle, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
@@ -127,6 +127,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       checkReferences(db, command, normalizeThreadBinding(thread));
       const collaborationEnabled = command.collaborationEnabled ?? (command.delegationTarget || command.executionMentions?.length ? true : undefined);
       const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
+      if (changed) invalidateBoard(db, threadId, at);
       const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
       if (activeRun || tail != null) {

@@ -52,7 +52,7 @@ it("rejects an unreachable parent and an explicitly read-only Antigravity child 
   const unexpected = (): never => { throw new Error("unexpected delegation"); };
   let parentReachable = false;
   const call = createOrchestrationHandler({
-    sessions, now: unexpected, readBody: unexpected,
+    sessions, board: { read: unexpected, view: unexpected, write: unexpected }, now: unexpected, readBody: unexpected,
     store: {
       rootCollaborationEnabled: () => true,
       activeCaller: () => ({ runId: "run", context: {
@@ -170,7 +170,7 @@ it.live("passes only mounted guidance to the Pi system prompt", () => Effect.gen
   }
 }));
 
-it.live("registers all seven Pi tools, authenticates calls and removes the private extension", () => Effect.gen(function* () {
+it.live("registers all mounted Pi tools, authenticates calls and removes the private extension", () => Effect.gen(function* () {
   const { mount } = registry().issue("parent", "pi");
   const file = yield* Effect.scoped(Effect.gen(function* () {
     const path = yield* mountExtension(mount);
