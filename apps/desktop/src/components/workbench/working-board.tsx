@@ -1,5 +1,5 @@
-import type { BoardBlock, BoardView, ThreadSegment } from "@workloom/contracts";
-import { BookOpen, ChevronDown, ChevronRight, X } from "lucide-react";
+import type { BoardBlock, BoardView, DelegationMemberSummary, HistoryRound, ThreadSegment } from "@workloom/contracts";
+import { BookOpen, Bot, ChevronDown, ChevronRight, X } from "lucide-react";
 import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
@@ -10,6 +10,7 @@ import { DelegationWorkbench } from "./delegation-workbench";
 
 type Source = BoardBlock["sources"][number];
 type BoardProps = {
+  parentThreadId: string;
   view: BoardView | "loading" | "error";
   retry: () => void;
   readSource: (source: Source) => Promise<ThreadSegment>;
@@ -39,7 +40,7 @@ export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentPro
         {!compact && <ChevronRight aria-hidden="true" className="ml-auto size-3.5 text-secondary" />}
       </Button>
     </div>,
-    panel: open && <BoardReader {...board} onClose={() => { restore.current = true; setOpen(false); }} />,
+    panel: open && <BoardReader {...board} members={workbench.members ?? []} onClose={() => { restore.current = true; setOpen(false); }} />,
   }} />;
 }
 
@@ -48,8 +49,40 @@ const labels = {
   question: "boardQuestion", note: "boardNote",
 } as const;
 
-function BoardDocument({ view, readSource }: Pick<BoardProps, "readSource"> & { view: BoardView }) {
+type Directory = { parentThreadId: string; members: readonly DelegationMemberSummary[] };
+
+function useBoardNames({ parentThreadId, members }: Directory) {
   const { t } = useTranslation("workbench");
+  const names = new Map<string, string>();
+  const directory = members.filter(member => member.parentThreadId === parentThreadId);
+  for (const member of directory) {
+    const name = member.displayName.trim();
+    const roleOnly = !member.tasks.some(task => task.title?.trim()) && member.tasks.some(task => task.role?.trim() === name);
+    if (!name || roleOnly || name === member.latestHandle || name === member.childThreadId) continue;
+    const matches = directory.filter(other => other.displayName.trim() === name)
+      .sort((a, b) => a.childThreadId.localeCompare(b.childThreadId));
+    // The task role can distinguish two known members, never identify an author by itself.
+    const role = member.tasks.at(-1)?.role?.trim();
+    const detail = role && matches.every(other => other === member || other.tasks.at(-1)?.role?.trim() !== role)
+      ? role : matches.indexOf(member) + 1;
+    names.set(member.childThreadId, matches.length === 1 ? name : t("boardNamesake", { name, detail }));
+  }
+  return {
+    byline(threadId: string) {
+      const name = threadId === parentThreadId ? t("boardMain") : names.get(threadId);
+      return name ? t("boardBy", { name }) : t("boardUnknown");
+    },
+    chat(threadId: string) {
+      if (threadId === parentThreadId) return t("boardMainChat");
+      const name = names.get(threadId);
+      return name ? t("boardMemberChat", { name }) : t("boardUnknownChat");
+    },
+  };
+}
+
+function BoardDocument({ view, readSource, ...directory }: Directory & Pick<BoardProps, "readSource"> & { view: BoardView }) {
+  const { t } = useTranslation("workbench");
+  const names = useBoardNames(directory);
   const current = (block: BoardBlock) => block.kind === "decision" && !block.superseded;
   const blocks = [...view.blocks].sort((a, b) => Number(current(b)) - Number(current(a)));
   if (!blocks.length) return <div className="space-y-2 py-8">
@@ -57,23 +90,35 @@ function BoardDocument({ view, readSource }: Pick<BoardProps, "readSource"> & { 
     <p className="text-sm text-secondary">{t("boardEmptyHint")}</p>
   </div>;
 
-  return <article className="space-y-8 [overflow-wrap:anywhere]">
-    {blocks.map(block => <section key={block.blockId}>
-      <p className={cn("mb-1.5 text-xs font-medium", current(block) ? "text-sage" : "text-secondary")}>
-        {t(block.superseded ? "boardPrevious" : labels[block.kind])}
-      </p>
-      <h3 data-i18n-preserve className={cn("mb-2 font-semibold", current(block) ? "text-xl" : "text-base", block.superseded && "text-secondary")}>{block.title}</h3>
-      <div data-i18n-preserve className={cn("space-y-2 text-[15px] leading-7 [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3",
-        "[&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_pre]:whitespace-pre-wrap",
-        "[&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:w-full [&_td]:p-1",
-        !current(block) && "text-secondary")}>
-        <Markdown skipHtml remarkPlugins={[remarkGfm]} components={{
-          h1: "h4", h2: "h4", h3: "h4", h4: "h4", h5: "h4", h6: "h4",
-          a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>, input: ({ checked }) => checked ? "☑" : "☐",
-        }}>{block.markdown}</Markdown>
-      </div>
-      <References block={block} readSource={readSource} />
-    </section>)}
+  return <article className="space-y-5 [overflow-wrap:anywhere]">
+    {blocks.map(block => {
+      const content = <>
+        <div data-i18n-preserve className={cn("space-y-2 text-[15px] leading-7 [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3",
+          "[&_code]:rounded-sm [&_code]:bg-subtle [&_code]:px-1 [&_code]:font-mono-code [&_pre]:whitespace-pre-wrap",
+          "[&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_table]:w-full [&_td]:p-1",
+          block.superseded && "text-secondary")}>
+          <Markdown skipHtml remarkPlugins={[remarkGfm]} components={{
+            h1: "h4", h2: "h4", h3: "h4", h4: "h4", h5: "h4", h6: "h4",
+            a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>, input: ({ checked }) => checked ? "☑" : "☐",
+          }}>{block.markdown}</Markdown>
+        </div>
+        <References block={block} names={names} readSource={readSource} />
+      </>;
+      if (block.superseded) return <details key={block.blockId} className="group/old text-secondary">
+        <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm hover:text-primary">
+          <ChevronRight className="size-4 shrink-0 group-open/old:rotate-90" aria-hidden="true" />
+          <span>{t("boardPrevious")} · <span data-i18n-preserve>{block.title}</span></span>
+        </summary>
+        <div className="pt-2 pl-5">{content}</div>
+      </details>;
+      return <section key={block.blockId}>
+        <p className={cn("mb-1 text-[13px] font-medium", current(block) ? "text-sage" : "text-secondary")}>
+          {t(labels[block.kind])}
+        </p>
+        <h3 data-i18n-preserve className={cn("mb-1.5 font-semibold", current(block) ? "text-xl" : "text-base")}>{block.title}</h3>
+        {content}
+      </section>;
+    })}
   </article>;
 }
 
@@ -81,7 +126,9 @@ function sourceKey({ threadId, inputId, acceptedSeq }: Source) {
   return JSON.stringify([threadId, inputId, acceptedSeq]);
 }
 
-function References({ block, readSource }: Pick<BoardProps, "readSource"> & { block: BoardBlock }) {
+function References({ block, readSource, names }: Pick<BoardProps, "readSource"> & {
+  block: BoardBlock; names: ReturnType<typeof useBoardNames>;
+}) {
   const { t } = useTranslation("workbench");
   const [expanded, setExpanded] = useState<string[]>([]);
   const [changed, setChanged] = useState(false);
@@ -92,28 +139,35 @@ function References({ block, readSource }: Pick<BoardProps, "readSource"> & { bl
     setChanged(true);
   }
 
-  if (!block.sources.length && !changed) return null;
+  const byline = <span className="inline-flex items-center gap-1.5 text-[13px] text-secondary">
+    <Bot className="size-4 shrink-0" aria-hidden="true" />
+    <span data-i18n-preserve>{names.byline(block.authorThreadId)}</span>
+  </span>;
   return <div tabIndex={-1} className="mt-1.5 space-y-1">
+    {!block.sources.length && byline}
     {block.sources.map((source, index) => {
       const key = sourceKey(source);
       const open = expanded.includes(key);
+      const label = t("boardSource") + names.chat(source.threadId);
+      const position = t("boardPosition", { seq: source.acceptedSeq });
+      const sameChat = block.sources.some(other => other !== source && other.threadId === source.threadId);
       return <Reference key={key} block={block} source={source} readSource={readSource}
-        label={block.sources.length > 1 ? t("boardSource") + " " + (index + 1) : t("boardSource")}
+        byline={index === 0 && byline} label={label} position={position} sameChat={sameChat}
         open={open} toggle={() => {
           setChanged(false);
           setExpanded(open ? expanded.filter(item => item !== key) : [...expanded, key]);
         }} />;
     })}
-    {changed && <output className="text-sm text-secondary">{t("boardChanged")}</output>}
+    {changed && <output className="block text-sm text-secondary">{t("boardChanged")}</output>}
   </div>;
 }
 
 type ReferenceProps = Pick<BoardProps, "readSource"> & {
-  block: BoardBlock; source: Source; label: string; open: boolean; toggle: () => void;
+  block: BoardBlock; source: Source; byline: React.ReactNode; label: string; position: string;
+  sameChat: boolean; open: boolean; toggle: () => void;
 };
 
-function Reference({ block, source, label, open, toggle, readSource }: ReferenceProps) {
-  const { t } = useTranslation("workbench");
+function Reference({ block, source, byline, label, position, sameChat, open, toggle, readSource }: ReferenceProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -150,21 +204,31 @@ function Reference({ block, source, label, open, toggle, readSource }: Reference
   }, [open]);
 
   return <div ref={container}>
-    <Button size="sm" ref={button} data-board-source={block.blockId} className="-ml-2 h-8 text-[13px]"
-      aria-expanded={open} aria-controls={id} onClick={toggle}
-      aria-label={label + " · " + block.title + " · " + t("boardPosition", { seq: source.acceptedSeq })}>
-      {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}{label}
-    </Button>
+    <div className="flex flex-wrap items-center gap-x-4">
+      {byline}
+      <button type="button" ref={button} data-board-source={block.blockId}
+        className="-ml-1 inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-md px-1 text-left text-[13px] text-sage hover:bg-hover hover:underline aria-expanded:text-primary"
+        aria-expanded={open} aria-controls={id} onClick={toggle}
+        aria-label={label + " · " + position + " · " + block.title}>
+        <span data-i18n-preserve>{label}{sameChat && " · " + position}</span>
+        {open ? <ChevronDown className="size-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
+      </button>
+    </div>
     <div id={id} hidden={!open} aria-live="polite">
       {open && <Original source={source} readSource={readSource} onRetry={() => button.current?.focus({ preventScroll: true })} />}
     </div>
   </div>;
 }
 
+const inputKinds = {
+  user: "boardUser", delegation: "boardTask", delegation_follow_up: "boardFollowUp",
+  continuation: "boardContinuation", delegation_result: "boardResult",
+} as const;
+
 function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"> & { source: Source; onRetry: () => void }) {
   const { t } = useTranslation("workbench");
   const [attempt, setAttempt] = useState(0);
-  const [original, setOriginal] = useState<{ prompt: string; user: boolean } | "failed" | "unavailable">();
+  const [original, setOriginal] = useState<{ prompt: string; kind: HistoryRound["first"]["sourceKind"] } | "failed" | "unavailable">();
   const { threadId, inputId, acceptedSeq } = source;
   useEffect(() => {
     let active = true;
@@ -173,7 +237,7 @@ function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"
       if (!("view" in page) || page.view !== "input" || page.threadId !== threadId) return setOriginal("unavailable");
       const input = [page.first, ...page.supplements].find(item => item.inputId === inputId && item.acceptedSeq === acceptedSeq);
       const prompt = page.inputs.find(item => item.inputId === input?.inputId)?.prompt;
-      setOriginal(input && prompt ? { prompt, user: input.sourceKind === "user" } : "unavailable");
+      setOriginal(input && prompt ? { prompt, kind: input.sourceKind } : "unavailable");
     }, () => { if (active) setOriginal("failed"); });
     return () => { active = false; };
   }, [threadId, inputId, acceptedSeq, readSource, attempt]);
@@ -190,12 +254,12 @@ function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"
     {t(original ? "boardUnavailable" : "boardReading")}
   </p>;
   return <blockquote className="mt-1 border-l-2 border-strong pl-3">
-    <p className="mb-1 text-xs text-secondary">{t(original.user ? "boardUser" : "boardInput")}</p>
+    <p className="mb-1 text-xs text-secondary"><span>{t(inputKinds[original.kind])}</span> · {t("boardPosition", { seq: acceptedSeq })}</p>
     <p data-i18n-preserve className="whitespace-pre-wrap text-sm leading-6">{original.prompt}</p>
   </blockquote>;
 }
 
-function BoardReader({ view, retry, readSource, onClose }: BoardProps & { onClose: () => void }) {
+function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
   const { t } = useTranslation("workbench");
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -221,7 +285,7 @@ function BoardReader({ view, retry, readSource, onClose }: BoardProps & { onClos
         : view === "error" ? <div className="space-y-3 text-sm">
           <p role="alert">{t("boardFailed")}</p>
           <Button id="board-retry" variant="secondary" onClick={() => { close.current?.focus(); retry(); }}>{t("delegationResultRetry")}</Button>
-        </div> : <BoardDocument view={view} readSource={readSource} />}
+        </div> : <BoardDocument {...directory} view={view} readSource={readSource} />}
     </section>
   </aside>;
 }

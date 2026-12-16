@@ -1,9 +1,13 @@
-import { errorEnvelopeSchema, threadChangeSchema, threadsContract, type BoardBlock, type BoardView } from "@workloom/contracts";
+import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, type BoardBlock, type BoardView } from "@workloom/contracts";
 import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
+import { projectDelegationMembers } from "@/features/thread/member-projection";
+import { createStoryMemberData } from "./execution-presets-fixtures";
 
-export type BoardScene = "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
+export type BoardScene = "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
 const parent = "thread-main";
 const child = "child-timezone";
+const filename = "child-filename";
+const extension = { threadId: filename, inputId: "keep-extension", acceptedSeq: 3 };
 const old = { threadId: parent, inputId: "use-utc", acceptedSeq: 1 };
 const current = { threadId: parent, inputId: "store-day", acceptedSeq: 8 };
 const late = { threadId: child, inputId: "input-task-timezone", acceptedSeq: 1 };
@@ -15,6 +19,9 @@ export function boardFixture(en: boolean, scene: BoardScene) {
     : "不要用 UTC 日期命名了，门店按当地营业日对账。文件名改用门店时区，表里的时间戳别动。";
   const evidence = en ? "Compare Shanghai and London in batch E-1216. Do both files have the same date at 00:30 Shanghai time?"
     : "请核查批次 E-1216：上海时间 00:30 同时导出上海店和伦敦店，两份文件的日期是否相同？";
+  const filenameTask = en ? "Check filenames when store names are too long." : "请检查门店名过长时生成的文件名。";
+  const supplement = en ? "Shorten the store name if needed, but keep the full date and .csv so I can still open the file."
+    : "门店名太长可以截短，日期和 .csv 要留全，不然文件打不开。";
   const messages = [
     first,
     en ? "For an order at 00:30 in Shanghai on Dec 16, that would put Dec 15 in the filename. Is that what the store expects?"
@@ -24,26 +31,46 @@ export function boardFixture(en: boolean, scene: BoardScene) {
       : "文件名按门店当地日期生成。上面这笔订单会导出为 `上海店_2026-12-16.csv`，表内时间戳保持不变。\n\n我会再核对跨日边界，以及门店名过长时能否保留扩展名。",
   ];
 
-
+  const team = createStoryMemberData();
+  const tasks = team.tasks.filter(task => task.childThreadId === child || task.childThreadId === filename).map(task => {
+    const timezone = task.childThreadId === child;
+    const title = timezone || scene === "namesakes" ? (en ? "Lin Chen" : "林澈") : (en ? "Zhou Ning" : "周宁");
+    const role = timezone ? (en ? "Time zones" : "时区核对") : (en ? "Filenames" : "文件命名");
+    return delegationSummarySchema.parse({ ...task, title, role });
+  });
+  const directory = threadsContract.listMembers["~orpc"];
+  directory.inputSchema!.parse({ params: { threadId: parent }, query: { includeTerminal: "true" } });
+  const members = projectDelegationMembers(parent, tasks);
   const shared = {
     revision: 1, ownerThreadId: parent, authorThreadId: parent, authorRunId: "run-parent-1",
     visibility: "shared", superseded: false,
   } as const;
   const blocks: BoardBlock[] = [
     { ...shared, blockId: "utc", kind: "decision", sources: [old], superseded: true, updatedAt: "2026-12-16T07:40:00Z",
-      title: en ? "Previous rule: UTC dates" : "原方案：所有门店统一用 UTC 日期",
+      title: en ? "Use UTC dates for all stores" : "所有门店统一用 UTC 日期",
       markdown: en ? "The user rejected this rule. Early orders could appear under the previous day, unlike the store ledger."
         : "用户已否决。凌晨的订单可能落到前一天，和门店日账对不上。" },
     { ...shared, blockId: "local", kind: "decision", sources: [current], updatedAt: "2026-12-16T07:45:00Z",
       supersedes: { blockId: "utc", revision: 1 },
       title: en ? "Name exports by the store’s local date" : "文件名按门店当地日期生成",
-      markdown: en ? "Use **the store’s time zone** for the date in the filename. Keep the store name and `.csv` extension. Timestamps inside the file stay unchanged."
-        : "以**门店所在时区**计算文件名中的日期，保留门店名和 `.csv` 扩展名。表内时间戳不变。" },
+      markdown: en ? "For example, `Shanghai_2026-12-16.csv`. Leave timestamps inside the file **unchanged**."
+        : "例如 `上海店_2026-12-16.csv`。表内时间戳**保持不变**。" },
     { ...shared, blockId: "midnight", kind: "counterexample", ownerThreadId: child, authorThreadId: child,
       authorRunId: "run-timezone", sources: [late], updatedAt: "2026-12-16T07:52:00Z",
-      title: en ? "Late report: one batch, two dates" : "迟到的反馈：同一批次有两个日期",
-      markdown: en ? "At 00:30 on Dec 16 in Shanghai, it is still Dec 15 in London. Dates alone cannot identify a batch across stores. Keep local dates and verify how to match the files."
-        : "上海店已是 12 月 16 日，伦敦店仍是 12 月 15 日。跨店汇总不能只靠日期识别批次。\n\n仍按当地日期命名，批次如何关联待确认。" },
+      title: en ? "One batch, two dates" : "同一批次，上海和伦敦的日期不同",
+      markdown: en ? "At 00:30 on Dec 16 in Shanghai, it is still Dec 15 in London. Dates alone cannot identify a batch."
+        : "上海店 12 月 16 日凌晨 00:30 导出时，伦敦店还是 12 月 15 日。跨店汇总不能只靠日期匹配。" },
+    // In Edited the parent revises a member-owned note without changing its owner.
+    { ...shared, blockId: "extension", kind: "note", ownerThreadId: filename,
+      title: en ? "Shorten only the store name" : "文件名过长时，只截短门店名",
+      ...(scene === "edited" ? {
+        revision: 2, authorRunId: "run-parent-2", sources: [extension, current], updatedAt: "2026-12-16T07:56:00Z",
+        markdown: en ? "Keep both the local date and `.csv`. Shorten the store name only if needed."
+          : "门店当地日期和 `.csv` 必须完整保留，长度超限时再截短门店名。",
+      } : {
+        authorThreadId: filename, authorRunId: "run-filename", sources: [extension], updatedAt: "2026-12-16T07:54:00Z",
+        markdown: en ? "Reserve space for the full date and the `.csv` extension." : "完整保留日期和 `.csv` 扩展名。",
+      }) },
   ];
   if (scene === "conflict") blocks.push({
     ...shared, kind: "question", blockId: "cutoff", sources: [], updatedAt: "2026-12-16T07:56:00Z",
@@ -65,7 +92,7 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   function projection(restricted = false): BoardView {
     threadsContract.board["~orpc"].inputSchema!.parse({ params: { threadId: parent } });
     return threadsContract.board["~orpc"].outputSchema!.parse({
-      cursor: scene === "empty" ? 0 : blocks.length, removedBlockIds: [], checkedThrough: [],
+      cursor: scene === "empty" ? 0 : blocks.length + Number(scene === "edited"), removedBlockIds: [], checkedThrough: [],
       blocks: scene === "empty" ? [] : blocks.map(block =>
         restricted && block.blockId === "midnight" ? { ...block, sources: [] } : block),
     });
@@ -76,17 +103,24 @@ export function boardFixture(en: boolean, scene: BoardScene) {
     threadsContract.readThreadSegment["~orpc"].inputSchema!.parse({
       params: { threadId: parent }, body: { threadId, inputId, view: "input" },
     });
-    const delegated = threadId === child;
-    const prompt = delegated ? evidence : inputId === old.inputId ? first : correction;
+    const member = tasks.find(task => task.childThreadId === threadId);
+    const prompt = member ? (threadId === child ? evidence : filenameTask) : inputId === old.inputId ? first : correction;
     const offset = inputId === old.inputId ? 0 : 2;
+    const initialId = member ? "input-" + member.id : inputId;
+    const seq = member ? 1 : acceptedSeq;
+    const extra = threadId === filename ? [{ inputId, task: supplement, attachments: [], acceptedSeq,
+      deliverySeq: acceptedSeq + 1, delivery: "delivered", sourceKind: "user" }] : [];
     const page = threadsContract.readThreadSegment["~orpc"].outputSchema!.parse({
-      threadId, view: "input", tasks: [], attempts: [], supplements: [],
-      resultAccess: delegated ? "unavailable" : "available",
-      run: { id: delegated ? "run-timezone" : "run-" + inputId, status: delegated ? "running" : "succeeded" },
-      first: { inputId, task: prompt, attachments: [], acceptedSeq, deliverySeq: acceptedSeq + 1, delivery: "delivered",
-        ...(delegated ? { sourceKind: "delegation", delegationId: "task-timezone" } : { sourceKind: "user" }) },
-      inputs: [{ inputId, prompt }],
-      turns: delegated ? [] : [{ attemptId: "attempt-" + inputId, gap: null, messages: messages.slice(offset, offset + 2).map((text, index) => ({
+      threadId, view: "input", attempts: [], supplements: extra,
+      tasks: member ? [{ delegationId: member.id, handle: member.handle, parentRunId: member.parentRunId,
+        childThreadId: threadId, boundRunId: member.boundRunId, boundAttemptId: member.boundAttemptId,
+        resultAccess: member.resultReady ? "available" : "pending" }] : [],
+      resultAccess: threadId === child ? "unavailable" : "available",
+      run: { id: member?.boundRunId ?? "run-" + inputId, status: threadId === child ? "running" : "succeeded" },
+      first: { inputId: initialId, task: prompt, attachments: [], acceptedSeq: seq, deliverySeq: seq + 1, delivery: "delivered",
+        ...(member ? { sourceKind: "delegation", delegationId: member.id } : { sourceKind: "user" }) },
+      inputs: [{ inputId: initialId, prompt }, ...extra.map(item => ({ inputId: item.inputId, prompt: item.task }))],
+      turns: member ? [] : [{ attemptId: "attempt-" + inputId, gap: null, messages: messages.slice(offset, offset + 2).map((text, index) => ({
         messageId: inputId + "-" + index, providerTurnId: "turn-" + inputId, role: index ? "assistant" : "user", text,
       })) }],
     });
@@ -97,7 +131,14 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   const events: DelegationEvent[] = [old, current].flatMap(source => segment(source).turns.flatMap(turn =>
     turn.messages.map(message => ({ kind: "message" as const, message: { ...message, threadId: parent, instance: "codex-main" } }))));
   return {
-    events,
+    events, parentThreadId: parent, conversations: team.conversations, results: team.results,
+    participants(view: BoardView | "loading" | "error") {
+      const restricted = typeof view !== "string" && view.blocks.some(block => block.blockId === "midnight" && !block.sources.length);
+      const visible = ({ childThreadId }: { childThreadId: string }) =>
+        scene !== "empty" && (childThreadId !== child || (!restricted && scene !== "unknown"));
+      const response = directory.outputSchema!.parse({ parentThreadId: parent, members: members.filter(visible) });
+      return { tasks: tasks.filter(visible), members: response.members };
+    },
     async readSource(source: BoardBlock["sources"][number], attempt: number) {
       const page = segment(source);
       if (scene === "source-failure" && !attempt && source.inputId === current.inputId) {

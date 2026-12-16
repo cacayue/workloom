@@ -8,7 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { i18n } from "@/i18n/start";
 import type { CrewMixSelection } from "./crew-popover";
 import {
-  createStoryMemberData, INITIAL_CREWS, INITIAL_PRESETS, STORY_AGENTS, STORY_FILES, STORY_PROJECTS, STORY_PROVIDERS,
+  INITIAL_CREWS, INITIAL_PRESETS, STORY_AGENTS, STORY_FILES, STORY_PROJECTS, STORY_PROVIDERS,
   STORY_SKILLS, validateCatalogSnapshot, validateSaveCrew, validateSavePreset,
 } from "./execution-presets-fixtures";
 import { ExecutionTeamDialog } from "./execution-team-dialog";
@@ -17,7 +17,6 @@ import { boardFixture, type BoardScene } from "./working-board-fixtures";
 
 function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boolean }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { enabled: false } } }));
-  const [members] = useState(createStoryMemberData);
   const [teamOpen, setTeamOpen] = useState(false);
   const solo = scene === "empty";
   const [mix, setMix] = useState<CrewMixSelection>(() => solo ? { baseCrewId: null, selectedPresetIds: [] }
@@ -55,13 +54,13 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
 
   return <QueryClientProvider client={client}><TooltipProvider>
     <WorkingBoardWorkbench title={en ? "Orders · Export filenames" : "订单导出 · 文件命名"}
-      board={{ view, readSource, retry: refresh }}
+      board={{ parentThreadId: fixture.parentThreadId, view, readSource, retry: refresh }}
       team={{ open: teamOpen, onOpen: () => setTeamOpen(true), badgeCount: mix.selectedPresetIds.length }}
       selectedCrew={{ ...team, value: mix }}
       project={STORY_PROJECTS[0]} providers={STORY_PROVIDERS} model={STORY_AGENTS[0]!.selection}
       agents={STORY_AGENTS} fileState={{ status: "ready", items: STORY_FILES }}
-      events={fixture.events} tasks={solo ? [] : members.tasks} members={solo ? [] : members.members}
-      conversations={members.conversations} results={members.results} requests={[]} cancellingIds={new Set()}
+      events={fixture.events} {...fixture.participants(view)}
+      conversations={fixture.conversations} results={fixture.results} requests={[]} cancellingIds={new Set()}
       onCancel={() => {}} onFollowUp={async () => false} onRespond={async () => {}} onRetry={() => {}} />
     <ExecutionTeamDialog {...team} open={teamOpen} onOpenChange={setTeamOpen} initialTab="crew"
       providers={STORY_PROVIDERS} projects={STORY_PROJECTS} activeProjectId={STORY_PROJECTS[0]!.id} activeMainPresetId={null}
@@ -90,26 +89,48 @@ async function openBoard() {
 
 export const Collapsed: Story = {};
 export const Expanded: Story = { play: openBoard };
+async function sourceButton(block: string) {
+  return within(document.body).findByText(text => text.startsWith(i18n.t("boardSource").trim()), {
+    selector: `[data-board-source="${block}"] > span`,
+  });
+}
+
 async function openSource() {
   await openBoard();
   const ui = within(document.body);
-  const sources = await ui.findAllByRole("button", { name: name => name.startsWith(i18n.t("boardSource")) });
-  await userEvent.click(sources[0]!);
-  return { ui, sources };
+  await userEvent.click(await sourceButton("local"));
+  return ui;
 }
 
 export const Source: Story = { play: async () => {
-  const { ui } = await openSource();
+  const ui = await openSource();
   await ui.findByText(i18n.t("boardUser"));
 } };
 export const Compare: Story = { play: async () => {
-  const { ui, sources } = await openSource();
-  await userEvent.click(sources[1]!);
-  await userEvent.click(sources[2]!);
-  await ui.findByText(i18n.t("boardInput"));
+  const ui = await openSource();
+  await userEvent.click(await ui.findByText(text => text.startsWith(i18n.t("boardPrevious")), { selector: "summary > span" }));
+  await userEvent.click(await sourceButton("utc"));
+  await userEvent.click(await sourceButton("midnight"));
+  await ui.findByText(i18n.t("boardTask"));
 } };
+export const MemberInput: Story = { play: async () => {
+  await openBoard();
+  await userEvent.click(await sourceButton("extension"));
+  await within(document.body).findByText(i18n.t("boardUser"));
+} };
+export const Edited: Story = { args: { scene: "edited" }, play: async () => {
+  await openBoard();
+  const ui = within(document.body);
+  const buttons = await ui.findAllByText(text => text.startsWith(i18n.t("boardSource").trim()), {
+    selector: "[data-board-source=extension] > span",
+  });
+  for (const button of buttons) await userEvent.click(button);
+  await ui.findByText(i18n.t("boardPosition", { seq: 8 }), { exact: false });
+} };
+export const Namesakes: Story = { args: { scene: "namesakes" }, play: openBoard };
+export const Unknown: Story = { args: { scene: "unknown" }, play: openBoard };
 export const SourceFailure: Story = { args: { scene: "source-failure" }, play: async () => {
-  const { ui } = await openSource();
+  const ui = await openSource();
   await ui.findByText(i18n.t("boardSourceFailed"));
 } };
 export const Empty: Story = { args: { scene: "empty" }, play: openBoard };
@@ -119,10 +140,10 @@ export const Conflict: Story = { args: { scene: "conflict" }, play: openBoard };
 export const LongDocument: Story = { args: { scene: "long" }, play: openBoard };
 
 async function revoke(pending: boolean) {
-  const { ui, sources } = await openSource();
+  const ui = await openSource();
   await ui.findByText(i18n.t("boardUser"));
-  await userEvent.click(sources[2]!);
-  await ui.findByText(i18n.t(pending ? "boardReading" : "boardInput"));
+  await userEvent.click(await sourceButton("midnight"));
+  await ui.findByText(i18n.t(pending ? "boardReading" : "boardTask"));
   await ui.findByText(i18n.t("boardChanged"), {}, { timeout: 3000 });
 }
 
