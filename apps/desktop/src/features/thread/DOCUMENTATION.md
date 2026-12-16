@@ -18,6 +18,12 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后交接原生历史。工作台在上层组合页面。
 
+## 切回线程时如何恢复阅读位置
+
+[TranscriptReader](transcript-reader.tsx) 按线程重挂载。即使视图缓存已淘汰，也要等末页到达后再选择锚点所在页；占位页不写回位置。[阅读视口](viewport-scroll-store.ts) 在内存中保存实际页起点、首个相交 Run 及它相对阅读区顶部的像素偏移。翻页会重叠一轮，按固定页长取整可能把锚点挤到页尾。长输入先测量再折叠，因此在尺寸通知时定位，而不是用首次渲染的高度滚动。跨页点目录也要等新页完成折叠再量目标。
+
+贴底时跟随新内容，主动上滚后保留阅读位置。展开或收起内容时优先保持按钮位置，正在进行的滚动不被尺寸校正打断。此状态只用于当前桌面会话内切换，与草稿持久化分开。
+
 ## 父子线程如何恢复
 
 [工作台](../../components/workbench/managed-conversation.tsx)订阅一次父线程，把同一条流交给[父会话控制器](use-conversation-controller.ts)和底稿；通过 Host HTTP `listMembers` 与 `readMemberDetail` 获取权威成员标识、续问资格与授权更正，按访问/切换/重试会话号要求新鲜明确授权（`readable === true` 且非失效/报错）后才展示子线程快照、拉取结果并订阅实时流，后台刷新保持当前授权视图不闪退且动态撤权后立即断开并清除缓存；[流处理](use-thread-stream.ts)在作用域或激活切换时重置旧流错误状态且对 403/404 不再循环重试。两者各有快照和游标；切换成员不能沿用上一人的进度。Storybook 无真实 Host 时沿用 [member-projection](member-projection.ts) 回退投影。
