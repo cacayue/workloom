@@ -11,6 +11,7 @@ import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { executionMentionMarkerEntrySchema, executionMentionsSchema, presetSkillRefSchema } from "./execution-presets.ts";
+import { promptFragmentsSchema } from "./prompt-fragments.ts";
 import { executionAdoptionRecordSchema, presetSourceVersionSchema } from "./target-resolution.ts";
 import { threadSchema } from "./thread.ts";
 
@@ -78,6 +79,7 @@ const historyTask = z.object({
 const historyFields = z.object({
   inputId: segmentId, task: z.string(),
   attachments: z.array(attachmentRefSchema), references: threadReferencesSchema.exactOptional(),
+  promptFragments: promptFragmentsSchema.exactOptional(),
   executionMentions: executionMentionsSchema.exactOptional(),
   acceptedSeq: sequence.nullable(), deliverySeq: sequence.nullable(),
   delivery: z.enum(["queued", "withdrawn", "rejected", "notSent", "unknown", "delivered"]),
@@ -130,6 +132,7 @@ const inputState = z.object({
 const inputFields = inputState.extend({
   threadId: z.string(),
   references: threadReferencesSchema.exactOptional(),
+  promptFragments: promptFragmentsSchema.exactOptional(),
   createdAt: timestamp, prompt: z.string(), attachments: z.array(attachmentRefSchema), selection: modelSelectionSchema.nullable(),
   policy: requestedPolicySchema.nullable(), lastPreflightError: errorInfoSchema.nullable(),
 });
@@ -149,6 +152,7 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
   z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
   z.object({ markerKind: z.literal("execution_mentions_attached"), inputId: z.string(), mentions: z.array(executionMentionMarkerEntrySchema) }),
+  z.object({ markerKind: z.literal("prompt_fragments_recorded"), inputId: z.string(), fragments: promptFragmentsSchema }),
   z.object({
     markerKind: z.literal("main_preset_applied"),
     inputId: z.string(),

@@ -10,6 +10,7 @@ import { openSqliteDatabaseScoped, type SqliteDb } from "../sqlite.ts";
 import { createRuntimeExecutionStore } from "../runtime/execution-store.ts";
 import { createSendCommandStore } from "../runtime/runtime-store.ts";
 import { threadInputs, runs, threads } from "../runtime/schema.ts";
+import { createThreadEventSource } from "../runtime/thread-event-source.ts";
 import { createThreadReadStore } from "../runtime/thread-read-store.ts";
 
 import { createSendMessageUseCase } from "../../runtime/send-message.ts";
@@ -260,4 +261,64 @@ it("rejects invalid writes and awards one active head to only one connection", a
     try { expect(() => left.claimNext(at)).toThrow(/locked/); }
     finally { b.$client.exec("ROLLBACK"); }
   }));
+});
+
+it("persists, updates, hydrates, and invalidates queued promptFragments across edits", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const commands = createSendCommandStore(db);
+    const store = createRuntimeExecutionStore(db);
+    const readStore = createThreadReadStore(db);
+    const eventSource = createThreadEventSource(db);
+    const at = "2026-12-16T01:00:00.000Z";
+    const fragments = [
+      { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
+      { kind: "preset" as const, presetId: "preset-amber", label: "Amber" },
+    ];
+    const prompt = "普通文本 @Amber；真正点名 @Amber";
+
+    commands.acceptLaunch({
+      command: { scope: "local", commandId: "launch-1", threadId: "t", binding: generalBinding, prompt: "active" },
+      payloadFingerprint: "launch-1",
+      firstContext,
+      checkedBinding: checkedGeneral,
+      at,
+    });
+    const queued = commands.accept({
+      command: {
+        scope: "local",
+        commandId: "q-1",
+        threadId: "t",
+        prompt,
+        promptFragments: fragments,
+        executionMentions: [{ kind: "preset", presetId: "preset-amber" }],
+      },
+      payloadFingerprint: "q-1",
+      firstContext,
+      checkedBinding: checkedGeneral,
+      at,
+    });
+    if (queued.kind !== "accepted") throw new Error("Expected accepted");
+    const inputId = queued.receipt.inputId;
+
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(fragments);
+    const hydratedBefore = eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    });
+    expect(hydratedBefore?.promptFragments).toEqual(fragments);
+
+    // Mismatched fragments on edit must fail with Runtime:QueueConflict.
+    expect(() => store.mutateInput("t", inputId, {
+      kind: "edit",
+      prompt: "changed",
+      promptFragments: fragments,
+    }, undefined, at)).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+
+    // Metadata-only edit preserves promptFragments.
+    store.mutateInput("t", inputId, { kind: "edit", selection: firstContext.selection }, undefined, at);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(fragments);
+
+    // Rewriting prompt without promptFragments clears stale fragments so reopen won't mis-bind.
+    store.mutateInput("t", inputId, { kind: "edit", prompt: "rewritten plain text @Amber" }, undefined, at);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toBeUndefined();
+  });
 });

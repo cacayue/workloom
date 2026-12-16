@@ -1,4 +1,5 @@
-import type { DelegationTarget } from "@workloom/contracts";
+import { formatFileMentionToken, type DelegationTarget } from "@workloom/contracts";
+export { formatFileMentionToken };
 import type { TFunction } from "i18next";
 
 type ComposerTriggerKind = "file" | "command" | "skill";
@@ -146,9 +147,7 @@ export function detectComposerTrigger(
   return null;
 }
 
-export function formatFileMentionToken(filePath: string): string {
-  return /\s/.test(filePath) ? `@"${filePath}"` : `@${filePath}`;
-}
+/* formatFileMentionToken re-exported from @workloom/contracts */
 
 export function filterSlashCommands(
   query: string,

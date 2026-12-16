@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type {
+  Attempt,
   ExecutionAdoptionRecord,
   ModelSelection,
   PresetSourceVersion,
@@ -8,9 +9,20 @@ import type {
   ThreadChange,
 } from "@workloom/contracts";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
+import { rowToAttempt } from "./attempt-row.ts";
 import { attempts, type delegations, runs, threadEvents, threadInputs } from "./schema.ts";
 import { extractSkillMentions, skillReceipt, type SelectedSkillInput } from "./skill-receipt.ts";
 import { appendThreadEvent } from "./thread-events.ts";
+
+export function isAttemptConfirmed(attempt: Pick<Attempt, "dispatch" | "native">): boolean {
+  return attempt.dispatch.kind === "possiblyDelivered" && attempt.native.kind !== "unobserved";
+}
+
+export function isAttemptRowConfirmed(
+  row: Pick<typeof attempts.$inferSelect, "dispatchKind" | "providerTurnId">,
+): boolean {
+  return row.dispatchKind === "possiblyDelivered" && row.providerTurnId !== null;
+}
 
 interface FrozenSelectedSkill {
   readonly name: string;
@@ -134,6 +146,18 @@ export function readDelegationAdoptions(
       .where(inArray(runs.id, runIds)).all().map(r => [r.id, r.firstContextJson]))
     : new Map<string, typeof runs.$inferSelect.firstContextJson>();
 
+  const attemptIds = [...new Set(rows.flatMap(row => (row.boundAttemptId ? [row.boundAttemptId] : [])))];
+  const attemptConfirmedById = attemptIds.length
+    ? new Map(
+      db.select({
+        id: attempts.id,
+        dispatchKind: attempts.dispatchKind,
+        providerTurnId: attempts.providerTurnId,
+      }).from(attempts).where(inArray(attempts.id, attemptIds)).all()
+        .map(a => [a.id, isAttemptRowConfirmed(a)]),
+    )
+    : new Map<string, boolean>();
+
   for (const row of rows) {
     const settled = settledById.get(row.id);
     if (settled) {
@@ -151,11 +175,11 @@ export function readDelegationAdoptions(
     if (!snapshot) continue;
 
     const runContext = row.boundRunId ? runContextById.get(row.boundRunId) : undefined;
-    const dispatched = row.boundAttemptId !== null;
-    const actualTarget = dispatched
+    const confirmed = row.boundAttemptId !== null && attemptConfirmedById.get(row.boundAttemptId) === true;
+    const actualTarget = confirmed
       ? (row.actualTargetJson !== null ? JSON.parse(row.actualTargetJson) as ModelSelection : runContext?.selection ?? null)
       : null;
-    const actualRuntimeMode = dispatched ? (runContext?.policy.runtimeMode ?? row.runtimeMode) : undefined;
+    const actualRuntimeMode = confirmed ? (runContext?.policy.runtimeMode ?? row.runtimeMode) : undefined;
     const adoption: ExecutionAdoptionRecord = {
       requestedTarget: snapshot.requestedTarget,
       actualTarget,
@@ -186,8 +210,9 @@ export function readDelegationAdoptions(
 export function buildRunAdoptionAndReceipt(
   db: SqliteDb,
   row: typeof runs.$inferSelect,
-  status: Exclude<Run["status"], "queued">,
+  _status: Exclude<Run["status"], "queued">,
   adoptedSkills?: readonly string[],
+  attemptRef?: { readonly attempt?: Attempt; readonly boundAttemptId?: string | null },
 ): {
   readonly skillReceipt: { readonly skills: { readonly name: string; readonly status: "adopted" | "unknown" }[] } | null;
   readonly adoption?: ExecutionAdoptionRecord;
@@ -237,12 +262,24 @@ export function buildRunAdoptionAndReceipt(
     }
   }
 
-  const receipt = skillReceipt(prompt, adoptedSkills, selectedSkills);
+  let effectiveAttempt: Attempt | undefined = attemptRef?.attempt;
+  if (!effectiveAttempt) {
+    if (attemptRef && "boundAttemptId" in attemptRef) {
+      if (attemptRef.boundAttemptId) {
+        const boundRow = db.select().from(attempts).where(eq(attempts.id, attemptRef.boundAttemptId)).get();
+        if (boundRow) effectiveAttempt = rowToAttempt(boundRow);
+      }
+    } else {
+      const latestRow = db.select().from(attempts).where(eq(attempts.runId, row.id))
+        .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
+      if (latestRow) effectiveAttempt = rowToAttempt(latestRow);
+    }
+  }
+  const confirmed = effectiveAttempt !== undefined && isAttemptConfirmed(effectiveAttempt);
+
+  const receipt = skillReceipt(prompt, confirmed ? adoptedSkills : undefined, selectedSkills);
   const skills = receipt?.skills ?? [];
   const entries = receipt?.entries ?? [];
-  const attemptRows = db.select({ dispatchKind: attempts.dispatchKind }).from(attempts)
-    .where(eq(attempts.runId, row.id)).all();
-  const wasDispatched = status === "succeeded" || attemptRows.some(a => a.dispatchKind === "possiblyDelivered");
 
   const runSkillReceipt = skills.length ? { skills } : null;
   if (!hasPresetOrDelegation && entries.length === 0) {
@@ -251,9 +288,9 @@ export function buildRunAdoptionAndReceipt(
 
   const adoption: ExecutionAdoptionRecord = {
     requestedTarget: requestedTarget ?? inputRow?.selectionJson ?? row.firstContextJson.selection,
-    actualTarget: wasDispatched ? row.firstContextJson.selection : null,
+    actualTarget: confirmed ? row.firstContextJson.selection : null,
     requestedRuntimeMode: requestedRuntimeMode ?? inputRow?.policyJson?.runtimeMode ?? row.firstContextJson.policy.runtimeMode,
-    ...(wasDispatched && { actualRuntimeMode: row.firstContextJson.policy.runtimeMode }),
+    ...(confirmed && { actualRuntimeMode: row.firstContextJson.policy.runtimeMode }),
     ...(presetSource && { presetSource }),
     skills: entries,
     ...(refs?.length && { refs }),

@@ -1,4 +1,4 @@
-import { runExecutionResultSchema, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type ThreadChange, type ThreadInput } from "@workloom/contracts";
+import { runExecutionResultSchema, serializePromptFragments, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type PromptFragment, type ThreadChange, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { ThreadHistory } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
@@ -48,6 +48,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     .groupBy(events.attemptId).all();
   const dispatchSeq = new Map(dispatched.map(row => [row.id, row.seq]));
   const mentionsByInput = new Map<string, ExecutionMentionRef[]>();
+  const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
   for (const row of db.select({ payloadJson: events.payloadJson }).from(events)
     .where(and(eq(events.threadId, threadId), eq(events.eventType, "systemMarkerRecorded")))
     .orderBy(events.seq).all()) {
@@ -60,6 +61,8 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
             ? { kind: "crew", crewId: entry.crewId }
             : { kind: "child_thread", childThreadId: entry.childThreadId }
       )));
+    } else if (parsed.marker.markerKind === "prompt_fragments_recorded" && byId.has(parsed.marker.inputId)) {
+      fragmentsByInput.set(parsed.marker.inputId, parsed.marker.fragments);
     }
   }
   return ids.map(id => {
@@ -75,9 +78,14 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
       const delivery = outcome(input, first, active);
       const seq = anchor.get(input.id);
       const mentions = mentionsByInput.get(input.id);
+      const rawFragments = fragmentsByInput.get(input.id);
+      const promptFragments = view === "expand" && rawFragments?.length && serializePromptFragments(rawFragments) === input.prompt
+        ? rawFragments
+        : undefined;
       const fields = {
         inputId: input.id, task: input.prompt.match(/^.{0,160}/su)![0],
         attachments: input.attachments, ...(input.references && { references: input.references }),
+        ...(promptFragments && { promptFragments }),
         ...(mentions?.length && { executionMentions: mentions }),
         acceptedSeq: seq?.accepted ?? null,
         delivery, deliverySeq: delivery !== "delivered" ? null

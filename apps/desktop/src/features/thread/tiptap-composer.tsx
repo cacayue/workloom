@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
-import { insertComposerChip, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { extractPromptFragments, insertComposerChip, handleComposerKeyDown, promptFragmentsEqual, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
@@ -260,7 +260,18 @@ export function TiptapComposer({
   useComposerEditableSync(editor, disabled);
 
   useLayoutEffect(() => {
-    if (!editor || value === undefined || value === editor.getText({ blockSeparator: "\n" })) return;
+    if (!editor || value === undefined) return;
+    const currentText = editor.getText({ blockSeparator: "\n" });
+    if (value === currentText) {
+      const currentDoc = editor.getJSON();
+      if (chipDoc) {
+        if (promptFragmentsEqual(extractPromptFragments(currentDoc), extractPromptFragments(chipDoc))) return;
+        editor.commands.setContent(chipDoc, { emitUpdate: false });
+      } else if (composerChips(currentDoc).length > 0) {
+        setEditorPlainContent(editor, value, false);
+      }
+      return;
+    }
     if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
     else setEditorPlainContent(editor, value, true);
   }, [editor, value, chipDoc]);

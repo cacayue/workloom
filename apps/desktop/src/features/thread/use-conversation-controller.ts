@@ -7,14 +7,14 @@ import { getView } from "./thread-store";
 import { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type PromptFragment, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
 import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { chipReferences, queuedDocument } from "./reference-clipboard";
-import { extractExecutionMentionRefs, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
+import { extractExecutionMentionRefs, extractPromptFragments, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
@@ -230,13 +230,15 @@ export function useConversationController({ model, actions }: {
     const item = queued.find(i => i.id === key);
     if (id && item && !edit) {
       let itemMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
+      let itemFragments: readonly PromptFragment[] | undefined = item.promptFragments;
       for (const { marker } of snapshot?.systemMarkers ?? []) {
         if (marker.markerKind === "execution_mentions_attached" && marker.inputId === item.id) itemMentions = marker.mentions;
+        if (marker.markerKind === "prompt_fragments_recorded" && marker.inputId === item.id) itemFragments = marker.fragments;
       }
       setQueueEdit(id, {
         inputId: key,
         prompt: item.prompt,
-        chipDoc: queuedDocument(item.prompt, item.references, itemMentions),
+        chipDoc: queuedDocument(item.prompt, item.references, itemMentions, itemFragments),
         attachments: [...item.attachments],
         originalAttachmentIds: item.attachments.map(ref => ref.id),
         originalPrompt: item.prompt,
@@ -308,7 +310,17 @@ export function useConversationController({ model, actions }: {
     const operation = action(invert, text).mode;
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text, attachments, references: chipReferences(chipDoc), executionMentions: extractExecutionMentionRefs(chipDoc) });
+    if (operation === "edit_save" && edit) {
+      const editFragments = chipDoc ? extractPromptFragments(chipDoc) : [];
+      return mutate(edit.inputId, {
+        kind: "edit",
+        prompt: text,
+        promptFragments: editFragments,
+        attachments,
+        references: chipReferences(chipDoc),
+        executionMentions: extractExecutionMentionRefs(chipDoc),
+      });
+    }
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
@@ -317,6 +329,7 @@ export function useConversationController({ model, actions }: {
     }
     if (!thread || !id) return;
     const executionMentions = extractExecutionMentionRefs(chipDoc);
+    const promptFragments = chipDoc ? extractPromptFragments(chipDoc) : undefined;
     const chipLabels = new Map(
       (chipDoc?.content ?? [])
         .flatMap(b => b.content ?? [])
@@ -334,6 +347,7 @@ export function useConversationController({ model, actions }: {
       ...(deliveryMode && { deliveryMode }), attachments,
       ...(chipDoc && { references: chipReferences(chipDoc) }),
       ...(executionMentions.length > 0 && { executionMentions }),
+      ...(promptFragments?.length && { promptFragments }),
     });
     if (!command) return;
     setPending("send");

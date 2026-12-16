@@ -40,6 +40,16 @@ export { threadSegmentQuerySchema } from "./thread-read.ts";
 export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./thread-contract.ts";
 export * from "./thread-reference.ts";
 export {
+  formatFileMentionToken,
+  promptFragmentSchema,
+  promptFragmentsSchema,
+  serializePromptFragments,
+  extractThreadRefsFromFragments,
+  extractExecutionRefsFromFragments,
+  validatePromptFragmentsConsistency,
+  type PromptFragment,
+} from "./prompt-fragments.ts";
+export {
   attemptUsageSchema,
   usageAggregateSchema,
   usageSummaryResponseSchema,

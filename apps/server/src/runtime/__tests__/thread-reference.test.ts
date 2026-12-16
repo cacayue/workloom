@@ -84,3 +84,105 @@ it.live("rejects missing, foreign project and isolated checkout references witho
       expect(await response.json()).toEqual({ status: "unavailable" });
     }
   })));
+
+it.live("round-trips structured promptFragments across queued send, edit, reopen, multiline Unicode, duplicate same-name IDs, and rejects mismatches", () =>
+  Effect.promise(() => withHost(async ({ url, repo, provider }) => {
+    const { thread } = await projectThread(url, repo);
+    await Effect.runPromise(Queue.take(provider.started));
+
+    const putPreset = async (body: unknown) => {
+      const response = await fetch(url + "/api/presets", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error("/api/presets: " + await response.text());
+      return response.json();
+    };
+    const presetA = await putPreset({
+      name: "Amber",
+      description: "First Amber preset",
+      selection: { instanceId: "codex", model: "test" },
+      projectId: thread.projectId,
+    });
+    const presetB = await putPreset({
+      name: "Amber",
+      description: "Second Amber preset",
+      selection: { instanceId: "codex", model: "test" },
+      projectId: thread.projectId,
+    });
+
+    const fragments = [
+      { kind: "text" as const, text: "第一行 😀\n普通文本 @Amber；真正点名 " },
+      { kind: "preset" as const, presetId: presetA.id, label: "Amber" },
+      { kind: "text" as const, text: " 与同名 " },
+      { kind: "preset" as const, presetId: presetB.id, label: "Amber" },
+      { kind: "text" as const, text: " 结束" },
+    ];
+    const prompt = "第一行 😀\n普通文本 @Amber；真正点名 @Amber 与同名 @Amber 结束";
+    const sendCmd = {
+      commandId: "cmd-queued-fragments",
+      prompt,
+      promptFragments: fragments,
+      deliveryMode: "queue",
+      selection,
+      executionMentions: [
+        { kind: "preset" as const, presetId: presetA.id },
+        { kind: "preset" as const, presetId: presetB.id },
+      ],
+    };
+
+    // Mismatched fragments must be rejected with 400 and different fragments on same commandId must conflict.
+    const badRes = await fetch(url + "/api/threads/t/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...sendCmd, commandId: "cmd-bad", prompt: "changed prompt" }),
+    });
+    expect(badRes.status).toBe(400);
+
+    const accepted = await post(url, "/api/threads/t/send", sendCmd);
+    const inputId = accepted.receipt.inputId as string;
+
+    const altFragments = [
+      { kind: "text" as const, text: "第一行 😀\n普通文本 " },
+      { kind: "preset" as const, presetId: presetA.id, label: "Amber" },
+      { kind: "text" as const, text: "；真正点名 @Amber 与同名 " },
+      { kind: "preset" as const, presetId: presetB.id, label: "Amber" },
+      { kind: "text" as const, text: " 结束" },
+    ];
+    expect((await post(url, "/api/threads/t/send", { ...sendCmd, promptFragments: altFragments })).kind).toBe("commandConflict");
+
+    const snapBeforeEdit = await fetch(url + "/api/threads/t").then(r => r.json());
+    const queuedBeforeEdit = snapBeforeEdit.inputs.find((i: { id: string }) => i.id === inputId);
+    expect(queuedBeforeEdit.promptFragments).toEqual(fragments);
+
+    // Edit queued message: remove plain-text `@Amber` prefix, keeping both real chips intact.
+    const editedFragments = [
+      { kind: "text" as const, text: "真正点名 " },
+      { kind: "preset" as const, presetId: presetA.id, label: "Amber" },
+      { kind: "text" as const, text: " 与同名 " },
+      { kind: "preset" as const, presetId: presetB.id, label: "Amber" },
+      { kind: "text" as const, text: " 结束" },
+    ];
+    await post(url, `/api/threads/t/inputs/${inputId}`, {
+      kind: "edit",
+      prompt: "真正点名 @Amber 与同名 @Amber 结束",
+      promptFragments: editedFragments,
+      executionMentions: [
+        { kind: "preset", presetId: presetA.id },
+        { kind: "preset", presetId: presetB.id },
+      ],
+      references: [],
+    });
+
+    const snapAfterEdit = await fetch(url + "/api/threads/t").then(r => r.json());
+    const queuedAfterEdit = snapAfterEdit.inputs.find((i: { id: string }) => i.id === inputId);
+    expect(queuedAfterEdit.prompt).toBe("真正点名 @Amber 与同名 @Amber 结束");
+    expect(queuedAfterEdit.promptFragments).toEqual(editedFragments);
+    const expandAfterEdit = await post(url, "/api/threads/t/segment", { threadId: "t", view: "input", inputId });
+    expect(expandAfterEdit.first.promptFragments).toEqual(editedFragments);
+    expect(expandAfterEdit.first.executionMentions).toEqual([
+      { kind: "preset", presetId: presetA.id },
+      { kind: "preset", presetId: presetB.id },
+    ]);
+  })));

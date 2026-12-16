@@ -14,6 +14,7 @@ import {
 } from "./member-projection.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { executionMentionsSchema } from "./execution-presets.ts";
+import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./prompt-fragments.ts";
 import { targetResolutionInputSchema, targetResolutionResultSchema, type TargetResolutionResult } from "./target-resolution.ts";
 import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
@@ -78,6 +79,7 @@ const launchThreadBodySchema = z.object({
     z.object({ projectId: z.null(), worktreeId: z.null(), isolateWorktree: z.never().exactOptional() }),
   ]),
   prompt: z.string(),
+  promptFragments: promptFragmentsSchema.exactOptional(),
   references: threadReferencesSchema.exactOptional(),
   executionMentions: executionMentionsSchema.exactOptional(),
   mainPresetId: nonBlank.exactOptional(),
@@ -86,7 +88,17 @@ const launchThreadBodySchema = z.object({
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
   delegationTarget: modelSelectionSchema.exactOptional(),
-}).refine(hasMessageContent);
+}).refine(hasMessageContent).superRefine((body, ctx) => {
+  const issue = validatePromptFragmentsConsistency({
+    prompt: body.prompt,
+    promptFragments: body.promptFragments,
+    references: body.references,
+    executionMentions: body.executionMentions,
+    checkReferences: true,
+    checkExecutionMentions: true,
+  });
+  if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
+});
 const launchInput = z.object({ body: launchThreadBodySchema });
 const launchResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema, thread: threadSummarySchema }),
@@ -131,6 +143,7 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("edit"),
     // Omitted fields retain their queued values; an empty attachments list clears attachments.
     prompt: sendCommandBodySchema.shape.prompt.exactOptional(),
+    promptFragments: sendCommandBodySchema.shape.promptFragments,
     selection: sendCommandBodySchema.shape.selection,
     policy: sendCommandBodySchema.shape.policy,
     attachments: sendCommandBodySchema.shape.attachments,
@@ -140,7 +153,18 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("cancel") }),
   z.object({ kind: z.literal("promote_to_steer") }),
-]);
+]).superRefine((action, ctx) => {
+  if (action.kind !== "edit" || action.promptFragments === undefined) return;
+  const issue = validatePromptFragmentsConsistency({
+    prompt: action.prompt,
+    promptFragments: action.promptFragments,
+    references: action.references,
+    executionMentions: action.executionMentions,
+    checkReferences: action.references !== undefined,
+    checkExecutionMentions: action.executionMentions !== undefined,
+  });
+  if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
+});
 export type QueueAction = DeepReadonly<z.infer<typeof queueActionSchema>>;
 const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) });
 export const resumeResultSchema = z.discriminatedUnion("kind", [

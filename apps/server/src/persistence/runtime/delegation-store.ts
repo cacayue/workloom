@@ -7,6 +7,8 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { isRuntimeModeAbove, deriveThreadTitle, type DelegationResultMeta, type ExecutionAdoptionRecord, type MemberDirectoryQuery, type Run } from "@workloom/contracts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import {
+  buildRunAdoptionAndReceipt,
+  isAttemptRowConfirmed,
   readDelegationAdoptions,
   writeDelegationAdoptionSettled,
   writeDelegationAdoptionSnapshot,
@@ -236,12 +238,14 @@ interface Settlement {
   errorMessage?: string;
   resultBody?: string;
   turnId?: string;
+  actualTargetJson?: string | null;
   adoption?: ExecutionAdoptionRecord;
 }
 
 export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, result: Settlement, at: string) {
-  const { turnId, adoption, ...fields } = result;
+  const { turnId, adoption, actualTargetJson, ...fields } = result;
   const row = tx.update(delegations).set({ ...fields,
+    ...(actualTargetJson !== undefined && { actualTargetJson }),
     settledAt: at, updatedAt: at,
     resultRefJson: turnId ? JSON.stringify({ ...key, turnId }) : null })
     .where(and(matches(key), active)).returning().get();
@@ -285,11 +289,15 @@ export function settleSteeredFollowUps(tx: WriteTxDb, targetRunId: string, at: s
     appendThreadEvent(tx, run.threadId, { kind: "runUpdated", run: toRun(run) }, at);
     tx.update(delegations).set({ boundRunId: run.id, boundAttemptId: owner.boundAttemptId,
       actualTargetJson: owner.actualTargetJson }).where(eq(delegations.id, task.id)).run();
+    const runStatus = owner.status === "completed" ? "succeeded" : owner.status === "failed" ? "failed" : "cancelled";
+    const built = buildRunAdoptionAndReceipt(tx, run, runStatus, undefined, { boundAttemptId: owner.boundAttemptId });
     settleDelegationCas(tx, { delegationId: task.id, boundRunId: run.id, boundAttemptId: owner.boundAttemptId }, {
       status: owner.status === "completed" ? "completed" : owner.status === "failed" ? "failed" : "interrupted",
       ...(owner.resultBody && { resultBody: owner.resultBody }),
       ...(owner.resultRefJson && { turnId: JSON.parse(owner.resultRefJson).turnId }),
       ...(owner.errorCode && { errorCode: owner.errorCode }),
+      actualTargetJson: owner.actualTargetJson,
+      ...(built.adoption && { adoption: built.adoption }),
     }, at);
   }
 }
@@ -405,7 +413,33 @@ function cancelTask(tx: WriteTxDb, id: string, at: string) {
   }
   if (!row.boundRunId) {
     row.cleanupState = "done";
-    tx.update(delegations).set({ cleanupState: "done" }).where(eq(delegations.id, id)).run();
+    tx.update(delegations).set({ cleanupState: "done", actualTargetJson: null }).where(eq(delegations.id, id)).run();
+    row.actualTargetJson = null;
+  } else {
+    const run = tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get();
+    if (run) {
+      const built = buildRunAdoptionAndReceipt(tx, run, "cancelled", undefined, { boundAttemptId: row.boundAttemptId });
+      const attemptRow = row.boundAttemptId
+        ? tx.select({ dispatchKind: attempts.dispatchKind, providerTurnId: attempts.providerTurnId })
+          .from(attempts).where(eq(attempts.id, row.boundAttemptId)).get()
+        : undefined;
+      const confirmed = attemptRow !== undefined && isAttemptRowConfirmed(attemptRow);
+      const nextActualTargetJson = confirmed ? JSON.stringify(run.firstContextJson.selection) : null;
+      if (row.actualTargetJson !== nextActualTargetJson) {
+        tx.update(delegations).set({ actualTargetJson: nextActualTargetJson }).where(eq(delegations.id, id)).run();
+        row.actualTargetJson = nextActualTargetJson;
+      }
+      if (built.adoption) {
+        writeDelegationAdoptionSettled(tx, {
+          delegationId: row.id,
+          childThreadId: row.childThreadId,
+          runId: row.boundRunId,
+          attemptId: row.boundAttemptId,
+          adoption: built.adoption,
+          at,
+        });
+      }
+    }
   }
   publishDelegationEvent(tx, row, at);
   return enrichDelegationRecord(tx, row);
@@ -473,7 +507,21 @@ export function createDelegationStore(db: SqliteDb) {
         if (row.status === "awaiting_restart_continuation" && tx.select().from(threadInputs)
           .where(and(eq(threadInputs.threadId, row.childThreadId), eq(threadInputs.sourceKind, "continuation"),
             eq(threadInputs.status, "queued"))).get()) continue;
-        settleDelegationCas(tx, binding(row), { status: "interrupted", errorCode: "hostRestart" }, at);
+        const run = tx.select().from(runs).where(eq(runs.id, row.boundRunId)).get();
+        const built = run
+          ? buildRunAdoptionAndReceipt(tx, run, "cancelled", undefined, { boundAttemptId: row.boundAttemptId })
+          : undefined;
+        const attemptRow = row.boundAttemptId
+          ? tx.select({ dispatchKind: attempts.dispatchKind, providerTurnId: attempts.providerTurnId })
+            .from(attempts).where(eq(attempts.id, row.boundAttemptId)).get()
+          : undefined;
+        const confirmed = attemptRow !== undefined && isAttemptRowConfirmed(attemptRow);
+        settleDelegationCas(tx, binding(row), {
+          status: "interrupted",
+          errorCode: "hostRestart",
+          actualTargetJson: confirmed && run ? JSON.stringify(run.firstContextJson.selection) : null,
+          ...(built?.adoption && { adoption: built.adoption }),
+        }, at);
         settleSteeredFollowUps(tx, row.boundRunId, at);
       }
       // Settle delivered steer follow-ups whose original target Run already terminated on host restart
@@ -489,9 +537,13 @@ export function createDelegationStore(db: SqliteDb) {
         const run = tx.insert(runs).values({ ...target, id: randomUUID(), inputId: input.id,
           createdAt: input.createdAt, startedAt: input.createdAt, resultJson: null }).returning().get()!;
         appendThreadEvent(tx, run.threadId, { kind: "runUpdated", run: toRun(run) }, at);
-        tx.update(delegations).set({ boundRunId: run.id }).where(eq(delegations.id, task.id)).run();
+        tx.update(delegations).set({ boundRunId: run.id, actualTargetJson: null }).where(eq(delegations.id, task.id)).run();
+        const built = buildRunAdoptionAndReceipt(tx, run, "cancelled", undefined, { boundAttemptId: null });
         settleDelegationCas(tx, { delegationId: task.id, boundRunId: run.id, boundAttemptId: null }, {
-          status: "interrupted", errorCode: "hostRestart",
+          status: "interrupted",
+          errorCode: "hostRestart",
+          actualTargetJson: null,
+          ...(built.adoption && { adoption: built.adoption }),
         }, at);
       }
       for (const row of tx.select().from(delegations).where(and(isNull(delegations.notifiedInputId),

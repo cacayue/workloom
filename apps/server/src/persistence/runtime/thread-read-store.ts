@@ -7,7 +7,8 @@ import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  delegationPermissions, threadChangeSchema,
+  delegationPermissions, serializePromptFragments, threadChangeSchema,
+  type PromptFragment,
   type Run,
   type RunUsageItem,
   type ThreadChange,
@@ -158,9 +159,22 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (!row) return null;
       const evidence = readAttempts(db, threadId);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
-      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }));
+      const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
+      for (const { marker } of systemMarkers) {
+        if (marker.markerKind === "prompt_fragments_recorded") {
+          fragmentsByInput.set(marker.inputId, marker.fragments);
+        }
+      }
+      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
+        .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(item => {
+          const base = toThreadInput(item);
+          const fragments = fragmentsByInput.get(base.id);
+          return fragments?.length && serializePromptFragments(fragments) === base.prompt
+            ? { ...base, promptFragments: fragments }
+            : base;
+        });
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
       const delegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(

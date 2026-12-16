@@ -32,7 +32,7 @@ function recordExecutionMarkers(
   db: WriteTxDb,
   threadId: string,
   inputId: string,
-  command: Pick<SendCommandInput, "executionMentions">,
+  command: Pick<SendCommandInput, "executionMentions" | "promptFragments">,
   resolvedExecution: ResolvedExecutionMetadata | undefined,
   at: string,
 ) {
@@ -42,6 +42,12 @@ function recordExecutionMarkers(
     appendThreadEvent(db, threadId, {
       kind: "systemMarkerRecorded",
       marker: { markerKind: "execution_mentions_attached", inputId, mentions },
+    }, at);
+  }
+  if (command.promptFragments?.length) {
+    appendThreadEvent(db, threadId, {
+      kind: "systemMarkerRecorded",
+      marker: { markerKind: "prompt_fragments_recorded", inputId, fragments: command.promptFragments },
     }, at);
   }
   if (resolvedExecution?.mainPreset) {

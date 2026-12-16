@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { extractExecutionMentionRefs } from "./composer-ergonomics";
+import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import { chipReferences } from "./reference-clipboard";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -283,6 +283,7 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
   const draft = drafts[id];
   if (!draft || draft.phase !== "editing" || !draftHasUserContent(draft)) return;
   const executionMentions = extractExecutionMentionRefs(draft.chipDoc);
+  const promptFragments = draft.chipDoc ? extractPromptFragments(draft.chipDoc) : undefined;
   const pending = draft.pending ?? {
     commandId: crypto.randomUUID(),
     threadId: draft.reservedThreadId,
@@ -293,6 +294,7 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
     ...(draft.mainPresetId && { mainPresetId: draft.mainPresetId }),
     ...(draft.chipDoc && { references: chipReferences(draft.chipDoc) }),
     ...(executionMentions.length > 0 && { executionMentions }),
+    ...(promptFragments?.length && { promptFragments }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),

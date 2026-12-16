@@ -1,18 +1,17 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
-import { executionMentionRefSchema, threadMarkdown, type ExecutionMentionRef, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { executionMentionRefSchema, serializePromptFragments, type ExecutionMentionRef, type PromptFragment, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import {
-  formatFileMentionToken,
-  type ComposerAgentCandidate,
-  type ComposerCrewMentionCandidate,
-  type ComposerFileCandidate,
-  type ComposerFileSearchState,
-  type ComposerMemberMentionCandidate,
-  type ComposerPresetMentionCandidate,
-  type ComposerSkillCandidate,
-  type ComposerSlashCommand,
-  type ComposerTriggerMatch,
+import type {
+  ComposerAgentCandidate,
+  ComposerCrewMentionCandidate,
+  ComposerFileCandidate,
+  ComposerFileSearchState,
+  ComposerMemberMentionCandidate,
+  ComposerPresetMentionCandidate,
+  ComposerSkillCandidate,
+  ComposerSlashCommand,
+  ComposerTriggerMatch,
 } from "./composer-trigger";
 
 export interface ComposerKeydownBridge {
@@ -57,26 +56,62 @@ export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch
   ]).run();
 }
 
+export function extractPromptFragments(doc?: JSONContent): PromptFragment[] {
+  if (!doc?.content?.length) return [];
+  const fragments: PromptFragment[] = [];
+  const pushText = (text: string) => {
+    if (!text) return;
+    const last = fragments.at(-1);
+    if (last?.kind === "text") {
+      fragments[fragments.length - 1] = { kind: "text", text: last.text + text };
+    } else {
+      fragments.push({ kind: "text", text });
+    }
+  };
+  doc.content.forEach((block, blockIndex) => {
+    if (blockIndex > 0) pushText("\n");
+    for (const node of block.content ?? []) {
+      if (node.type === "text") {
+        pushText(node.text ?? "");
+        continue;
+      }
+      if (node.type === "hardBreak") {
+        pushText("\n");
+        continue;
+      }
+      if (node.type !== "composerChip" || !node.attrs) continue;
+      const kind = typeof node.attrs.kind === "string" ? node.attrs.kind : "";
+      const value = typeof node.attrs.value === "string" ? node.attrs.value : "";
+      const label = typeof node.attrs.label === "string" ? node.attrs.label : "";
+      const meta = typeof node.attrs.meta === "string" && node.attrs.meta ? node.attrs.meta : undefined;
+      const skillPath = typeof node.attrs.skillPath === "string" && node.attrs.skillPath ? node.attrs.skillPath : undefined;
+      if (kind === "preset" && value) {
+        fragments.push({ kind: "preset", presetId: value, label: label || value, ...(meta && { meta }) });
+      } else if (kind === "crew" && value) {
+        fragments.push({ kind: "crew", crewId: value, label: label || value });
+      } else if (kind === "child_thread" && value) {
+        fragments.push({ kind: "child_thread", childThreadId: value, label: label || value, ...(meta && { meta }) });
+      } else if (kind === "thread" && value) {
+        fragments.push({ kind: "thread", threadId: value, label: label || value });
+      } else if (kind === "file" && value) {
+        fragments.push({ kind: "file", path: value, label: label || value.split("/").at(-1) || value });
+      } else if (kind === "skill" && value) {
+        fragments.push({ kind: "skill", name: value, ...(skillPath && { path: skillPath }) });
+      } else {
+        pushText(`[${label || "attachment"}]`);
+      }
+    }
+  });
+  return fragments;
+}
+
+export function promptFragmentsEqual(left: readonly PromptFragment[], right: readonly PromptFragment[]): boolean {
+  if (left.length !== right.length) return false;
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
 export function serializeComposerDocText(doc?: JSONContent): string {
-  if (!doc?.content?.length) return "";
-  return doc.content
-    .map(block =>
-      (block.content ?? [])
-        .map(node => {
-          if (node.type === "text") return node.text ?? "";
-          if (node.type !== "composerChip" || !node.attrs) return "";
-          const { kind, label = "", value = "" } = node.attrs;
-          if (kind === "file" && value) return formatFileMentionToken(String(value));
-          if (kind === "skill" && value) return `$${value}`;
-          if (kind === "thread" && value) return threadMarkdown({ threadId: String(value), title: String(label || value) });
-          if ((kind === "preset" || kind === "crew" || kind === "child_thread") && (label || value)) {
-            return `@${label || value}`;
-          }
-          return `[${label || "attachment"}]`;
-        })
-        .join(""),
-    )
-    .join("\n");
+  return serializePromptFragments(extractPromptFragments(doc));
 }
 
 export function appendExecutionMentionChips(

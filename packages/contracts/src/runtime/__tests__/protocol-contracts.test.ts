@@ -4,6 +4,8 @@ import { launchRecovery, matchesLaunchReceipt } from "../thread-promotion.ts";
 import type { LaunchThreadResult } from "../thread-contract.ts";
 import { threadChangesPageSchema } from "../thread-read.ts";
 import { queueActionSchema, resumeResultSchema } from "../thread-contract.ts";
+import { sendCommandBodySchema } from "../send-command.ts";
+import { serializePromptFragments } from "../prompt-fragments.ts";
 import { normalizeDeliveryMode } from "../send-eligibility.ts";
 import { attachmentRefSchema, MAX_IMAGE_BYTES } from "../thread-input.ts";
 
@@ -54,6 +56,34 @@ it.each(["Server:InternalError", undefined])("replays an unconfirmed launch for 
 it("accepts editable input fields and only nonnegative integral queue positions", () => {
   const edit = { kind: "edit", prompt: "next", attachments: [{ id: "file", kind: "file", source: "pasted-text", name: "paste.txt", mimeType: "text/plain", sizeBytes: 8, sha256: "0".repeat(64) }], policy: { runtimeMode: "read-only" } };
   expect(queueActionSchema.parse(edit)).toEqual(edit);
+  const fragments = [
+    { kind: "text", text: "普通文本 @Amber；真正点名 " },
+    { kind: "preset", presetId: "preset-1", label: "Amber" },
+  ] as const;
+  const sendWithFragments = {
+    commandId: "cmd-frag",
+    prompt: serializePromptFragments(fragments),
+    promptFragments: fragments,
+    executionMentions: [{ kind: "preset", presetId: "preset-1" }],
+  };
+  expect(sendCommandBodySchema.safeParse(sendWithFragments).success).toBe(true);
+  expect(sendCommandBodySchema.safeParse({ ...sendWithFragments, prompt: "wrong text" }).success).toBe(false);
+  expect(sendCommandBodySchema.safeParse({ ...sendWithFragments, executionMentions: [] }).success).toBe(false);
+  expect(queueActionSchema.safeParse({
+    kind: "edit",
+    prompt: sendWithFragments.prompt,
+    promptFragments: fragments,
+    executionMentions: [{ kind: "preset", presetId: "preset-1" }],
+    references: [],
+  }).success).toBe(true);
+  expect(queueActionSchema.safeParse({
+    kind: "edit",
+    prompt: "plain text only",
+    promptFragments: [],
+    executionMentions: [],
+    references: [],
+  }).success).toBe(true);
+  expect(queueActionSchema.safeParse({ kind: "edit", promptFragments: fragments }).success).toBe(false);
   for (const position of [-1, 0.5]) expect(queueActionSchema.safeParse({ kind: "reorder", position }).success).toBe(false);
   for (const kind of ["cancel", "promote_to_steer"]) expect(queueActionSchema.parse({ kind })).toEqual({ kind });
 });
