@@ -1,9 +1,9 @@
 import type {
-  RuntimeMode, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
+  BoardSourceQuery, RuntimeMode, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
   ExecutionMentionRef, PromptFragment, SaveAgentPresetBody, SaveCrewBody, TargetResolutionInput,
 } from "@workloom/contracts";
-import { api, apiQuery } from "@/api/orpc-client.ts";
+import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 
 export function wireSelection({ instanceId, model, options }: ModelSelection) {
   return { instanceId, model, ...(options && { options: [...options] }) };
@@ -24,6 +24,14 @@ export interface FollowUpCommand {
 
 export const HISTORY_PAGE = 24;
 export const threads = {
+  async boardSource(threadId: string, body: BoardSourceQuery, signal: AbortSignal) {
+    try {
+      return await api.threads.boardSource({ params: { threadId }, body }, { signal });
+    } catch (error) {
+      if (error instanceof ApiClientError && (error.status === 403 || error.status === 404)) return null;
+      throw error;
+    }
+  },
   board: (threadId: string, signal: AbortSignal) => api.threads.board({ params: { threadId } }, { signal }),
   targets: (parentMode: RuntimeMode, signal: AbortSignal) => api.threads.listDelegationTargets({ query: { parentMode } }, { signal }),
   delegations: (threadId: string, signal: AbortSignal) =>

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import type { BoardQuote, BoardSourceQuery, BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -455,8 +455,19 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       const mount = provider.opens.at(-1)!.orchestrationMcp!;
       expect(mount.tools).toEqual(["board_read", "board_write"]);
       expect(mount.staticInstructions).not.toContain("agent_spawn");
+      expect(mount.staticInstructions).not.toContain("agent_read_thread");
+      expect(mount.staticInstructions).toContain("vetoes, key findings and handoffs, not every turn");
+      expect(mount.staticInstructions).toContain("Late evidence is a counterexample");
+      expect(mount.staticInstructions).toContain("task result");
       expect((await client.call("agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
       return client;
+    };
+    const quote = async (query: BoardSourceQuery, viewer = path) => {
+      const response = await fetch(url + viewer + "/board/source", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(query),
+      });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      return { status: response.status, body: await response.json() as BoardQuote };
     };
     const solo = await take();
     const first = await boardOnly();
@@ -516,6 +527,18 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect([mine.status, theirs.status]).toEqual(["written", "written"]);
     const increment = (await parent.call("board_read", { after: current.cursor })).data;
     expect(increment.blocks.map((b: { blockId: string }) => b.blockId).sort()).toEqual([mine.blockId, theirs.blockId].sort());
+    const cited = increment.blocks.find((block: BoardView["blocks"][number]) => block.blockId === theirs.blockId);
+    const query = { blockId: theirs.blockId, ...cited.sources[0] };
+    const childQuote = await quote(query);
+    expect(childQuote.status).toBe(200);
+    const { body: snapshot } = await httpJson<{ inputs: { id: string; createdAt: string }[] }>(url, childPath);
+    const createdAt = snapshot.inputs.find(i => i.id === query.inputId)!.createdAt;
+    expect(childQuote.body).toEqual({ ...query, sourceKind: "delegation", supplement: false, prompt: "Review", createdAt });
+    for (const patch of [{ blockId: mine.blockId }, { acceptedSeq: query.acceptedSeq + 1 },
+      { threadId: path }, { inputId: original.blockId }])
+      expect((await quote({ ...query, ...patch })).status).toBe(404);
+    const parentSource = increment.checkedThrough.find((source: BoardView["checkedThrough"][number]) => source.threadId === "board-root");
+    expect((await quote({ blockId: current.blockId, ...parentSource }, childPath)).status).toBe(404);
     const edit = { ...note, requestKey: "edit", blockId: theirs.blockId, baseRevision: 1, markdown: "Amended" };
     const [a, b] = await Promise.all([child.write(edit), child.write(edit)]);
     expect(a).toEqual(b);
@@ -606,6 +629,10 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(await parent.write({ ...independent, checkedThrough: [] })).toEqual(stale);
     expect(await parent.write({ ...independent, checkedThrough: [color] })).toMatchObject({ status: "written" });
     expect(await parent.write({ ...amend, checkedThrough: [color] })).toMatchObject({ status: "written", revision: 2 });
+    const formatBlock = (await parent.call("board_read")).data.blocks.find((block: BoardView["blocks"][number]) => block.title === "Export");
+    const supplement = await quote({ blockId: formatBlock.blockId, ...formatBlock.sources[0] });
+    expect(supplement.body).toMatchObject({ prompt: "Export PDF", sourceKind: "user", supplement: true });
+    expect(supplement.body).not.toHaveProperty("turns");
     expect(await parent.write({ ...initial, requestKey: "reverse", checkedThrough: [color],
       supersedes: { blockId: current.blockId, revision: 2 } })).toEqual(stale);
     const approved = await steer("The discount is enough. Use A after all.");
@@ -617,6 +644,10 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect((await child.call("board_read")).data).toEqual({ code: "caller_not_authorized" });
     expect(await child.write(edit)).toEqual({ code: "caller_not_authorized" });
     expect((await httpJson(url, childPath + "/board")).status).toBe(404);
+    expect((await quote(query)).status).toBe(404);
+    expect((await quote(query, childPath)).status).toBe(404);
+    const revoked = (await httpJson<BoardView>(url, path + "/board")).body.blocks.find(block => block.blockId === theirs.blockId);
+    expect(revoked).toMatchObject({ authorHidden: true, sources: [] });
     expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources).toEqual([]);
   });
 });

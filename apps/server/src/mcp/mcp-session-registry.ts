@@ -3,7 +3,14 @@ import { createHash, randomBytes } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
 import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
 
+const boardInstructions = [
+  "Proactively use board_read({}) then board_write for lasting goals, changes, vetoes, key findings and handoffs, not every turn. Keep it brief; no secrets or private history.",
+  "Cite sources and mark checkedThrough per reviewed thread with {threadId,inputId} (see currentInput). Only the main agent records decisions: cite one explicit user input, supersede a rejected decision with supersedes:{blockId,revision} and why. Late evidence is a counterexample, not approval.",
+  "On recovery check newer inputs per thread; ask if evidence is missing. Send actionable findings directly via a follow-up or task result; the board wakes nobody.",
+].join("\n");
 const instructions = [
+  boardInstructions,
+  "For gaps use agent_read_thread per authorized thread: page view rounds back to checkedThrough (include supplements), then view input for relevant originals. Never compare positions across threads.",
   "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
   "Use agent_presets({}) to list saved presets/crews, then view crew or preset for details; direct users to settings to repair invalid items.",
   "agent_spawn({prompt, presetId?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
@@ -17,7 +24,7 @@ function profile(prefix: string, definitions: typeof orchestrationTools | typeof
     tools: Object.freeze(definitions.map(tool => tool.name)),
   };
 }
-const profiles = { board: profile("", boardTools), parent: profile(instructions, orchestrationTools) };
+const profiles = { board: profile(boardInstructions, boardTools), parent: profile(instructions, orchestrationTools) };
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {

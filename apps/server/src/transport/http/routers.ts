@@ -241,6 +241,7 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
           ...(target.unavailableReason && { unavailableReason: target.unavailableReason }),
           models: target.models.map(({ slug }) => ({ slug })),
         })))),
+      boardSource: threads.boardSource.handler(({ input: { params, body } }) => runtimeResponse(() => host.readBoardSource(params.threadId, body))),
       board: threads.board.handler(({ input: { params } }) => runtimeResponse(() => host.readBoard(params.threadId))),
       listDelegations: threads.listDelegations.handler(({ input: { params, query } }) =>
         runtimeResponse(() => host.orchestration.facade.list(params.threadId, {

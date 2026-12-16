@@ -1,6 +1,6 @@
 import type { MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@/components/ui/banner";
 import { Conversation, type ConversationExecutionContext } from "@/features/thread/Threads";
@@ -25,6 +25,7 @@ import { formatApiFailure } from "@/features/thread/thread-failure";
 import { clearView, getView, useThreadView } from "@/features/thread/thread-store";
 import { useThreadSettings } from "@/features/thread/thread-settings";
 import { refreshDelegations, useThreadStream } from "@/features/thread/use-thread-stream";
+import { WorkingBoardWorkbench } from "./working-board";
 import { DelegationWorkbench } from "./delegation-workbench";
 import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "./execution-preset-bars";
 import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
@@ -34,9 +35,13 @@ import {
   useMainPresetResolution,
 } from "./use-execution-presets";
 
-export function ManagedConversation(props: ComponentProps<typeof Conversation>) {
+export function ManagedConversation(props: Omit<ComponentProps<typeof Conversation>, "stream">) {
   const { threadId, draftId, active, providers, projectList } = props.model;
-  const parent = useThreadView(threadId)?.snapshot;
+  const stream = useThreadStream(threadId, active);
+  const parent = stream.snapshot;
+  const readSource = useCallback<ComponentProps<typeof WorkingBoardWorkbench>["board"]["readSource"]>(
+    (source, signal) => threads.boardSource(threadId!, source, signal), [threadId],
+  );
   const localDraft = useDraftStore(state => (draftId ? state.drafts[draftId] : undefined));
   const threadInput = useDraftStore(state => (threadId ? state.threadInputs[threadId] : undefined));
   const lastRuntimeMode = useDraftStore(state => state.lastRuntimeMode);
@@ -446,29 +451,29 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
         onRespond={async () => {}}
         onFollowUp={async () => false}
         onRetry={() => {}}
-        renderParent={() => <Conversation {...props} renderExecution={renderExecution} />}
+        renderParent={() => <Conversation {...props} stream={stream} renderExecution={renderExecution} />}
       />
     );
   }
-  return <DelegationWorkbench title={parent?.thread.title ?? ""} providers={providers}
-    project={projectList.data?.find(project => project.id === parent?.thread.projectId)}
-    model={undefined} tasks={tasks} members={members} requests={requests} results={results}
-    conversations={member ? { [member]: view } : {}} cancellingIds={cancelling}
-    agents={[]} events={[]} fileState={{ status: "unbound" }}
-    selectedCrew={selectedCrewProps}
-    actionError={(failure || result.error || memberDirectory.error) && <Banner role="alert" tone="amber">{failure || message(result.error ?? memberDirectory.error)}</Banner>}
-    onMemberChange={id => { setFailure(""); setTaskId(id); }} onCancel={cancel}
-    onRetry={() => {
+  const workbench: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> = {
+    title: parent?.thread.title ?? "", providers,
+    project: activeProject, model: undefined, tasks, members, requests, results,
+    conversations: member ? { [member]: view } : {}, cancellingIds: cancelling,
+    agents: [], events: [], fileState: { status: "unbound" },
+    selectedCrew: selectedCrewProps,
+    actionError: (failure || result.error || memberDirectory.error) && <Banner role="alert" tone="amber">{failure || message(result.error ?? memberDirectory.error)}</Banner>,
+    onMemberChange: id => { setFailure(""); setTaskId(id); }, onCancel: cancel,
+    onRetry: () => {
       if (member) clearView(member);
       setAuthSession(prev => ({ scope: selectionScope, nonce: prev.nonce + 1 }));
       void memberDirectory.refetch();
-    }}
-    onRespond={async (id, requestId, body) => {
+    },
+    onRespond: async (id, requestId, body) => {
       await threads.respondRequest(id, requestId, body);
       setRevision(value => value + 1);
       if (id === member) child.refresh(true);
-    }}
-    onFollowUp={async command => {
+    },
+    onFollowUp: async command => {
       setFailure("");
       try {
         const response = await threads.followUp(threadId, command);
@@ -483,11 +488,16 @@ export function ManagedConversation(props: ComponentProps<typeof Conversation>) 
         void memberDetail.refetch();
       }
       return false;
-    }}
-    renderParent={(dock, onInspect) => <DelegationContext.Provider value={{
+    },
+    renderParent: (dock, onInspect) => <DelegationContext.Provider value={{
       items: tasks, notDispatched: parent?.delegations?.notDispatched ?? [], dock,
       members, results, requests, cancellingIds: cancelling, onCancel: cancel, onInspect,
     }}>
-      <Conversation {...props} renderExecution={renderExecution} />
-    </DelegationContext.Provider>} />;
+      <Conversation {...props} stream={stream} renderExecution={renderExecution} />
+    </DelegationContext.Provider>,
+  };
+  if (isChildThread || parent?.thread.archivedAt) return <DelegationWorkbench {...workbench} />;
+  return <WorkingBoardWorkbench {...workbench} board={{
+    parentThreadId: threadId, view: stream.board, retry: stream.retryBoard, readSource,
+  }} />;
 }

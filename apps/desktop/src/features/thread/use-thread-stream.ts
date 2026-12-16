@@ -32,11 +32,12 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
-  const [board, setBoard] = useState<{ session: number; value: BoardView }>();
+  const [board, setBoard] = useState<{ session: number; value: BoardView | "refreshing" | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
     ? { cause: errorState.cause }
     : null;
+  const retryBoard = useRef<() => void>(() => {});
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
   useEffect(() => {
     if (!active || !id) return;
@@ -48,18 +49,20 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
     const session: { generation: number; source?: EventSource; boardRequest?: AbortController; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
-    function clearBoard() {
+    function clearBoard(keepPosition = false) {
+      retryBoard.current = () => {};
       session.boardRequest?.abort();
-      setBoard(undefined);
+      setBoard(keepPosition ? { session: activeSession, value: "refreshing" } : undefined);
     }
     function refreshBoard() {
-      clearBoard();
+      session.boardRequest?.abort();
+      retryBoard.current = () => { clearBoard(); refreshBoard(); };
       const request = new AbortController();
       session.boardRequest = request;
       void threads.board(id!, request.signal).then(value => {
         if (!request.signal.aborted) setBoard({ session: activeSession, value });
       }, () => {
-        if (!request.signal.aborted) setBoard(undefined);
+        if (!request.signal.aborted) setBoard({ session: activeSession, value: "error" });
       });
     }
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
@@ -68,7 +71,8 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     }
     async function read(force = false) {
       clearTimeout(session.timer);
-      clearBoard();
+      // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
+      clearBoard(!!current()?.settling);
       const request = ++session.generation;
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
@@ -100,6 +104,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         connect();
       } catch (cause) {
         if (!signal.aborted && request === session.generation) {
+          clearBoard();
           setError({ cause });
           if (!isThreadNotFound(cause) && !(cause instanceof ApiClientError && cause.status === 403)) retry(read);
         }
@@ -153,7 +158,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
-          if (ready && change.kind === "boardChanged") refreshBoard();
+          if (ready && change.kind === "boardChanged") {
+            clearBoard(true);
+            refreshBoard();
+          }
           if (!ready && change.kind === "attemptUpdated") {
             const { id: attemptId, runId, native, dispatch } = change.attempt;
             // A Host restart settles the attempt without a native terminal event.
@@ -192,6 +200,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     if (!cached || cached.seeded || cached.settling) void read();
     else { putView(cached); accept(cached.snapshot); connect(); }
     return () => {
+      retryBoard.current = () => {};
       refreshRef.current = () => {};
       session.boardRequest?.abort();
       controller.abort();
@@ -202,7 +211,8 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     };
   }, [id, active, activeSession]);
   return {
-    board: active && board?.session === activeSession ? board.value : undefined,
+    board: active && board?.session === activeSession ? board.value : "loading" as const,
+    retryBoard: useCallback(() => retryBoard.current(), []),
     snapshot: view?.snapshot, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),

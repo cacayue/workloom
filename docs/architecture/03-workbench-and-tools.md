@@ -16,7 +16,7 @@
 | **设置中心、提供方实例登录/探测、用量弹窗、存储诊断** | **实页已接线**（M1.5–M1.6.1） | [workbench-settings.tsx](../../apps/desktop/src/components/workbench/workbench-settings.tsx) · [usage-dialog.tsx](../../apps/desktop/src/features/usage/usage-dialog.tsx) |
 | **同构组件/工作台 Story** | **离线评审样稿**（复用产品组件） | `apps/desktop/src/{components,features,stories/workbench}/**/*.stories.tsx`；用于签字与 `pnpm ui:inspect` |
 | **PM 看板、知识库、PR 视图、设计画布、终端/工具抽屉** | **Design-Only 样稿 / Later 规划**（未接真实路由） | `apps/desktop/src/stories/design-only/*`；见 [Later-Workbench](../milestones/Later-Workbench.md) · [Later-Knowledge](../milestones/Later-Knowledge.md) · [Later-Canvas-Collab](../milestones/Later-Canvas-Collab.md) |
-| **执行预设、Crew、输入区点名与实际采用（F2-A/F2-B/F3-B）** | **实页已接线（M1.8 F2-B/F3-B）；F5/F6 待完成** | [managed-conversation.tsx](../../apps/desktop/src/components/workbench/managed-conversation.tsx) · [delegation-member.tsx](../../apps/desktop/src/features/thread/delegation-member.tsx) · [m1.8-f3-b-target-resolution.md](../work/m1.8-f3-b-target-resolution.md) · [M1.8](../milestones/M1.8.md) |
+| **执行预设、Crew、输入区点名与实际采用（F2-A/F2-B/F3-B）** | **实页已接线（M1.8 F2-B/F3-B）；F5-B 底稿实页已接线** | [managed-conversation.tsx](../../apps/desktop/src/components/workbench/managed-conversation.tsx) · [delegation-member.tsx](../../apps/desktop/src/features/thread/delegation-member.tsx) · [m1.8-f3-b-target-resolution.md](../work/m1.8-f3-b-target-resolution.md) · [M1.8](../milestones/M1.8.md) |
 
 ## 从入口到返回：现行用户任务闭环
 
@@ -66,9 +66,9 @@
 
 ### 从原线程派发开发
 
-*（M1.8 推进中 · F2-B/F3-B 预设/Crew/点名界面与 `agent_spawn(presetId)` 采用对照已实页接线；F5/F6 仍在规划或实施中）*
+*（M1.8 推进中 · F2-B/F3-B 预设/Crew/点名界面与 `agent_spawn(presetId)` 采用对照已实页接线；F5-B 在单人和协作主对话中复用同一份底稿）*
 
-- **右侧悬浮窗**：在已有子代理列表上方放[共享 Board](09-collaboration.md#共享工作底稿)只读入口（展开阅读全部有权查看的内容并在对话中提出更正），以及**已选 Crew 纯只读展示区**——仅在用户确认选择 Crew 或临时混搭后出现，只保留组合名、已选人数、成员名称（及异常文本标记），删除模型、状态徽章与重复说明，无任何按钮、`×`、编辑、展开、跳转或悬浮/点击动作；未选择时不占位，窄屏一致且原有成员业务入口独立保留。
+- **右侧悬浮窗**：宽屏从成员列表上方、窄屏从顶栏打开[工作底稿](09-collaboration.md#共享工作底稿)，无成员时也可用。署名标识整理人，点对话名在段下核对输入类型、原文与时间，已替代决定默认折叠；更正仍通过对话。**已选 Crew 纯只读展示区**——仅在用户确认选择 Crew 或临时混搭后出现，只保留组合名、已选人数、成员名称（及异常文本标记），删除模型、状态徽章与重复说明，无任何按钮、`×`、编辑、展开、跳转或悬浮/点击动作；未选择时不占位，窄屏一致且原有成员业务入口独立保留。
 - **输入区预设与 Crew 统一居中弹窗**：在 `UnifiedComposer` 左下角附件回形针紧右侧提供团队按钮（主线程起步与对话均可用，原附件功能不变），点击打开视口水平垂直居中、随内容自适应高度并限高内滚的统一模态，默认呈现自动聚焦搜索的预设与 Crew 轻量选择列表：预设每行突出当前语境主动作（起步态用于主线程、对话态插入引用），编辑/复制新建及次要动作收于更多菜单；Crew 支持整组一键选用回草稿，仅在点击调整成员或混搭时展开子集勾选与另存；新建预设沿用当前可用模型、支持复制已有配置并按需展开 Skill/提示词/资料；所有子视图与确认均在同一居中弹窗内切换，取消编辑保留原选择，不在右侧或顶部放置选择器或重复入口。
 - **本条消息点名**：用 `@` 选择对象，消息携带类型和稳定 ID，不从普通文本猜人。预设指向新子线程，Crew 提供候选组合，[已有子线程](09-delegation.md#成员索引与复用)指向续问。引用交给父 Agent 结合用户要求处理，不直接执行、不绑定后续轮次。用户也可用[预设](09-delegation.md#执行预设与计划派发)开主线程。
 - **自主分工**：不点名也能直接说目标。父 Agent 在授权范围内决定是否委派、找谁和何时复核。确认计划不等于批准开发；授权后沿用对话和现有委派能力，不设专门派发弹窗或流程按钮。

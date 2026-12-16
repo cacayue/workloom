@@ -78,7 +78,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
             }
             guardWrite(req);
             guardLocalFilesystemRead(req);
-            if (req.method === "GET" && /^\/api\/threads\/[^/]+\/board(?:\?|$)/.test(req.url ?? ""))
+            if (/^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
               res.setHeader("cache-control", "private, no-store");
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;

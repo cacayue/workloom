@@ -9,10 +9,10 @@ const target = object({
 
 const position = object({ threadId: string, inputId: string }, ["threadId", "inputId"]);
 export const boardTools = [
-  { name: "board_read", description: "Read {}, blockId or after cursor. Replace whole blocks. No secrets or private history.", inputSchema: object({
+  { name: "board_read", description: "Read {} for input IDs and directory, blockId for one body or after for changes. Replace blocks.", inputSchema: object({
     blockId: string, after: { type: "integer" },
   }) },
-  { name: "board_write", description: "Edit: blockId + baseRevision. Decisions: one user source; checkedThrough latestUserInput if older.", inputSchema: object({
+  { name: "board_write", description: "Save goal changes, vetoes, key findings or handoffs. Edit with blockId + baseRevision.", inputSchema: object({
     requestKey: string, blockId: string, baseRevision: { type: "integer" }, title: string, markdown: string,
     kind: { type: "string", enum: ["proposal", "decision", "counterexample", "question", "note"] },
     visibility: { type: "string", enum: ["parent", "members", "shared"] },

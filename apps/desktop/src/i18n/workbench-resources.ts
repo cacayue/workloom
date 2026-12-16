@@ -1,3 +1,4 @@
+import { boardResources } from "./board-resources.ts";
 import { delegationResources } from "./delegation-resources.ts";
 import { executionPresetResources } from "./execution-preset-resources.ts";
 import { projectResources } from "./project-resources.ts";
@@ -6,6 +7,7 @@ import { threadControls } from "./thread-controls.ts";
 
 export const workbenchResources = {
   "zh-Hans": {
+    ...boardResources["zh-Hans"],
     ...delegationResources["zh-Hans"],
     ...executionPresetResources["zh-Hans"],
     ...threadControls["zh-Hans"],
@@ -196,6 +198,7 @@ export const workbenchResources = {
     "draftRetryHint": "上次发送未确认，按 Enter 重试原消息。"
   },
   "en": {
+    ...boardResources.en,
     ...delegationResources.en,
     ...executionPresetResources.en,
     ...threadControls["en"],
