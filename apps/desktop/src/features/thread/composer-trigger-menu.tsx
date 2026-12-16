@@ -4,11 +4,15 @@ import { Button } from "@/components/ui/button";
 import { MotionMenuHighlight, MotionPopup } from "@/components/ui/motion";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { ComposerExecutionMenuSections } from "./composer-execution-menu";
 import type {
   ComposerAgentCandidate,
   ComposerAgentUnavailableReason,
+  ComposerCrewMentionCandidate,
   ComposerFileCandidate,
   ComposerFileSearchState,
+  ComposerMemberMentionCandidate,
+  ComposerPresetMentionCandidate,
   ComposerSkillCandidate,
   ComposerSlashCommand,
   ComposerTriggerMatch,
@@ -29,11 +33,17 @@ export function ComposerTriggerMenu({
   trigger,
   activeIndex,
   fileState,
+  presetMentions = [],
+  crewMentions = [],
+  memberMentions = [],
   agents = [],
   commands,
   skills,
   projectName,
   onHoverIndex,
+  onSelectPresetMention,
+  onSelectCrewMention,
+  onSelectMemberMention,
   onSelectAgent,
   onSelectFile,
   onSelectCommand,
@@ -43,11 +53,17 @@ export function ComposerTriggerMenu({
   trigger: ComposerTriggerMatch | null;
   activeIndex: number;
   fileState: ComposerFileSearchState;
+  presetMentions?: readonly ComposerPresetMentionCandidate[] | undefined;
+  crewMentions?: readonly ComposerCrewMentionCandidate[] | undefined;
+  memberMentions?: readonly ComposerMemberMentionCandidate[] | undefined;
   agents?: readonly ComposerAgentCandidate[] | undefined;
   commands: readonly ComposerSlashCommand[];
   skills: readonly ComposerSkillCandidate[];
   projectName?: string | undefined;
   onHoverIndex: (index: number) => void;
+  onSelectPresetMention?: ((item: ComposerPresetMentionCandidate) => void) | undefined;
+  onSelectCrewMention?: ((item: ComposerCrewMentionCandidate) => void) | undefined;
+  onSelectMemberMention?: ((item: ComposerMemberMentionCandidate) => void) | undefined;
   onSelectAgent?: ((agent: ComposerAgentCandidate) => void) | undefined;
   onSelectFile: (file: ComposerFileCandidate) => void;
   onSelectCommand: (command: ComposerSlashCommand) => void;
@@ -59,8 +75,13 @@ export function ComposerTriggerMenu({
   const isCommand = trigger?.kind === "command";
   const isSkillOnly = trigger?.kind === "skill";
   const skillOffset = isCommand ? commands.length : 0;
+  const readyPresetsCount = presetMentions.filter(item => item.status === "ready").length;
+  const readyCrewsCount = crewMentions.filter(item => item.status === "ready").length;
+  const readyMembersCount = memberMentions.filter(item => item.status === "ready").length;
+  const agentOffset = readyPresetsCount + readyCrewsCount + readyMembersCount;
   const selectableAgents = agents.filter(agent => agent.availability === "ready");
-  const fileOffset = selectableAgents.length;
+  const fileOffset = agentOffset + selectableAgents.length;
+  const hasExecutionMentions = presetMentions.length > 0 || crewMentions.length > 0 || memberMentions.length > 0;
 
   return (
     <MotionPopup
@@ -146,14 +167,31 @@ export function ComposerTriggerMenu({
           )}
         </section>
       ) : (
-        <section aria-label={t("workspaceFiles")} className="max-h-64 space-y-1 overflow-y-auto">
+        <section aria-label={t("workspaceFiles")} className="max-h-80 space-y-1 overflow-y-auto">
+          {hasExecutionMentions && (
+            <ComposerExecutionMenuSections
+              presetMentions={presetMentions}
+              crewMentions={crewMentions}
+              memberMentions={memberMentions}
+              activeIndex={activeIndex}
+              onHoverIndex={onHoverIndex}
+              onSelectPreset={onSelectPresetMention}
+              onSelectCrew={onSelectCrewMention}
+              onSelectMember={onSelectMemberMention}
+            />
+          )}
+
           {agents.length > 0 && (
-            <section aria-label={t("delegationAgentsHeading")}>
+            <section
+              aria-label={t("delegationAgentsHeading")}
+              className={hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
+            >
               <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationAgentsHeading")}</p>
               <ul className="space-y-0.5">
                 {agents.map(agent => {
                   const ready = agent.availability === "ready";
-                  const readyIdx = ready ? selectableAgents.findIndex(item => item.id === agent.id) : -1;
+                  const localIdx = ready ? selectableAgents.findIndex(item => item.id === agent.id) : -1;
+                  const readyIdx = localIdx >= 0 ? agentOffset + localIdx : -1;
                   const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
                   const reasonText = ready
                     ? t("delegationAgentReady")
@@ -190,9 +228,9 @@ export function ComposerTriggerMenu({
 
           <section
             aria-label={t("delegationFilesHeading")}
-            className={agents.length > 0 ? "border-t border-hairline pt-1" : undefined}
+            className={agents.length > 0 || hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
           >
-            {agents.length > 0 && (
+            {(agents.length > 0 || hasExecutionMentions) && (
               <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationFilesHeading")}</p>
             )}
             {fileState.status === "unbound" && (

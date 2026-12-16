@@ -1,20 +1,27 @@
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
-import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { executionMentionRefSchema, threadMarkdown, type ExecutionMentionRef, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import type {
-  ComposerAgentCandidate,
-  ComposerFileCandidate,
-  ComposerFileSearchState,
-  ComposerSkillCandidate,
-  ComposerSlashCommand,
-  ComposerTriggerMatch,
+import {
+  formatFileMentionToken,
+  type ComposerAgentCandidate,
+  type ComposerCrewMentionCandidate,
+  type ComposerFileCandidate,
+  type ComposerFileSearchState,
+  type ComposerMemberMentionCandidate,
+  type ComposerPresetMentionCandidate,
+  type ComposerSkillCandidate,
+  type ComposerSlashCommand,
+  type ComposerTriggerMatch,
 } from "./composer-trigger";
 
 export interface ComposerKeydownBridge {
   trigger: ComposerTriggerMatch | null;
   optionCount: number;
   clampedIndex: number;
+  selectablePresets: readonly ComposerPresetMentionCandidate[];
+  selectableCrews: readonly ComposerCrewMentionCandidate[];
+  selectableMembers: readonly ComposerMemberMentionCandidate[];
   selectableAgents: readonly ComposerAgentCandidate[];
   filteredCommands: readonly ComposerSlashCommand[];
   filteredSkills: readonly ComposerSkillCandidate[];
@@ -22,6 +29,9 @@ export interface ComposerKeydownBridge {
   setSuppressedFrom: (pos: number | null) => void;
   setTrigger: (trigger: ComposerTriggerMatch | null) => void;
   setActiveIndex: (fn: (prev: number) => number) => void;
+  selectPresetMention: (item: ComposerPresetMentionCandidate) => void;
+  selectCrewMention: (item: ComposerCrewMentionCandidate) => void;
+  selectMemberMention: (item: ComposerMemberMentionCandidate) => void;
   selectAgent: (agent: ComposerAgentCandidate) => void;
   selectFile: (file: ComposerFileCandidate) => void;
   selectCommand: (cmd: ComposerSlashCommand) => void;
@@ -32,11 +42,169 @@ export interface ComposerKeydownBridge {
 }
 
 export function insertComposerChip(editor: Editor, trigger: ComposerTriggerMatch,
-  attrs: { kind: "file" | "skill"; label: string; value: string; skillPath?: string | undefined }) {
+  attrs: {
+    kind: "file" | "skill" | "preset" | "crew" | "child_thread";
+    label: string;
+    value: string;
+    meta?: string | undefined;
+    skillPath?: string | undefined;
+    status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
+    reason?: string | undefined;
+  }) {
   editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).insertContent([
     { type: "composerChip", attrs },
     { type: "text", text: " " },
   ]).run();
+}
+
+export function serializeComposerDocText(doc?: JSONContent): string {
+  if (!doc?.content?.length) return "";
+  return doc.content
+    .map(block =>
+      (block.content ?? [])
+        .map(node => {
+          if (node.type === "text") return node.text ?? "";
+          if (node.type !== "composerChip" || !node.attrs) return "";
+          const { kind, label = "", value = "" } = node.attrs;
+          if (kind === "file" && value) return formatFileMentionToken(String(value));
+          if (kind === "skill" && value) return `$${value}`;
+          if (kind === "thread" && value) return threadMarkdown({ threadId: String(value), title: String(label || value) });
+          if ((kind === "preset" || kind === "crew" || kind === "child_thread") && (label || value)) {
+            return `@${label || value}`;
+          }
+          return `[${label || "attachment"}]`;
+        })
+        .join(""),
+    )
+    .join("\n");
+}
+
+export function appendExecutionMentionChips(
+  doc: JSONContent | undefined,
+  text: string,
+  chips: readonly {
+    kind: "preset" | "crew" | "child_thread";
+    label: string;
+    value: string;
+    meta?: string | undefined;
+    status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
+    reason?: string | undefined;
+  }[],
+): { text: string; doc: JSONContent | undefined } {
+  if (!chips.length) return { text, doc };
+  const baseBlocks: JSONContent[] = doc?.content?.length
+    ? structuredClone(doc.content)
+    : text.split("\n").map(line => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
+  const first = baseBlocks[0] ?? { type: "paragraph", content: [] };
+  const existing = [...(first.content ?? [])];
+  const existingKeys = new Set(
+    baseBlocks.flatMap(b => b.content ?? [])
+      .filter(n => n.type === "composerChip" && n.attrs)
+      .map(n => `${n.attrs!.kind}:${n.attrs!.value}`),
+  );
+  const appended: JSONContent[] = [];
+  for (const chip of chips) {
+    if (existingKeys.has(`${chip.kind}:${chip.value}`)) continue;
+    appended.push({ type: "composerChip", attrs: { status: "active", ...chip } }, { type: "text", text: " " });
+  }
+  if (!appended.length) return { text, doc };
+  baseBlocks[0] = { ...first, content: [...appended, ...existing] };
+  const nextDoc: JSONContent = { type: "doc", content: baseBlocks };
+  return { text: serializeComposerDocText(nextDoc), doc: nextDoc };
+}
+
+export interface BrokenExecutionChipInfo {
+  readonly kind: "preset" | "crew" | "child_thread";
+  readonly id: string;
+  readonly label: string;
+  readonly status: "missing" | "forbidden" | "unavailable";
+  readonly reason?: string | undefined;
+}
+
+const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread"]);
+
+function collectChipAttrs(doc?: JSONContent) {
+  return (doc?.content ?? [])
+    .flatMap(block => block.content ?? [])
+    .filter(node => node.type === "composerChip" && node.attrs)
+    .map(node => node.attrs!);
+}
+
+export function extractExecutionMentionRefs(doc?: JSONContent): ExecutionMentionRef[] {
+  const refs: ExecutionMentionRef[] = [];
+  const seen = new Set<string>();
+  for (const attrs of collectChipAttrs(doc)) {
+    const kind = attrs.kind;
+    const value = typeof attrs.value === "string" ? attrs.value : "";
+    if (!value) continue;
+    const candidate =
+      kind === "preset"
+        ? { kind: "preset" as const, presetId: value }
+        : kind === "crew"
+          ? { kind: "crew" as const, crewId: value }
+          : kind === "child_thread"
+            ? { kind: "child_thread" as const, childThreadId: value }
+            : null;
+    if (!candidate) continue;
+    const parsed = executionMentionRefSchema.safeParse(candidate);
+    if (!parsed.success) continue;
+    const key = `${parsed.data.kind}:${value}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      refs.push(parsed.data);
+    }
+  }
+  return refs;
+}
+
+export function findBrokenExecutionChips(doc?: JSONContent): BrokenExecutionChipInfo[] {
+  const broken: BrokenExecutionChipInfo[] = [];
+  const seen = new Set<string>();
+  for (const attrs of collectChipAttrs(doc)) {
+    if (typeof attrs.kind !== "string" || !EXECUTION_CHIP_KINDS.has(attrs.kind)) continue;
+    const status = attrs.status;
+    if (status !== "missing" && status !== "forbidden" && status !== "unavailable") continue;
+    const id = typeof attrs.value === "string" ? attrs.value : "";
+    if (!id) continue;
+    const key = `${attrs.kind}:${id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    broken.push({
+      kind: attrs.kind as BrokenExecutionChipInfo["kind"],
+      id,
+      label: typeof attrs.label === "string" && attrs.label ? attrs.label : id,
+      status,
+      reason: typeof attrs.reason === "string" && attrs.reason ? attrs.reason : undefined,
+    });
+  }
+  return broken;
+}
+
+export function removeExecutionMentionChip(
+  doc: JSONContent | undefined,
+  kind: "preset" | "crew" | "child_thread",
+  value: string,
+): { text: string; doc: JSONContent | undefined } {
+  if (!doc?.content?.length) return { text: "", doc: undefined };
+  let removed = false;
+  const nextBlocks = doc.content.map(block => {
+    const content = block.content ?? [];
+    const filtered: JSONContent[] = [];
+    for (let i = 0; i < content.length; i++) {
+      const node = content[i]!;
+      if (node.type === "composerChip" && node.attrs?.kind === kind && node.attrs?.value === value) {
+        removed = true;
+        if (content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
+        continue;
+      }
+      filtered.push(node);
+    }
+    return { ...block, content: filtered };
+  });
+  if (!removed) return { text: serializeComposerDocText(doc), doc };
+  const hasChips = nextBlocks.some(b => b.content?.some(n => n.type === "composerChip"));
+  const nextDoc: JSONContent = { type: "doc", content: nextBlocks };
+  return { text: serializeComposerDocText(nextDoc), doc: hasChips ? nextDoc : undefined };
 }
 
 export function setEditorPlainContent(editor: Editor, text: string, emitUpdate = false) {
@@ -90,12 +258,24 @@ export function handleComposerKeyDown(view: EditorView, event: KeyboardEvent, br
         } else if (bridge.trigger.kind === "skill") {
           const skill = bridge.filteredSkills[bridge.clampedIndex];
           if (skill) bridge.selectSkill(skill);
-        } else if (bridge.clampedIndex < bridge.selectableAgents.length) {
-          const agent = bridge.selectableAgents[bridge.clampedIndex];
-          if (agent) bridge.selectAgent(agent);
-        } else if (bridge.fileState.status === "ready") {
-          const file = bridge.fileState.items[bridge.clampedIndex - bridge.selectableAgents.length];
-          if (file) bridge.selectFile(file);
+        } else {
+          let cursor = bridge.clampedIndex;
+          if (cursor < bridge.selectablePresets.length) {
+            const item = bridge.selectablePresets[cursor];
+            if (item) bridge.selectPresetMention(item);
+          } else if ((cursor -= bridge.selectablePresets.length) < bridge.selectableCrews.length) {
+            const item = bridge.selectableCrews[cursor];
+            if (item) bridge.selectCrewMention(item);
+          } else if ((cursor -= bridge.selectableCrews.length) < bridge.selectableMembers.length) {
+            const item = bridge.selectableMembers[cursor];
+            if (item) bridge.selectMemberMention(item);
+          } else if ((cursor -= bridge.selectableMembers.length) < bridge.selectableAgents.length) {
+            const agent = bridge.selectableAgents[cursor];
+            if (agent) bridge.selectAgent(agent);
+          } else if (bridge.fileState.status === "ready") {
+            const file = bridge.fileState.items[cursor - bridge.selectableAgents.length];
+            if (file) bridge.selectFile(file);
+          }
         }
       }
       return true;
