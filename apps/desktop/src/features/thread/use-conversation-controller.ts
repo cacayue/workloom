@@ -158,6 +158,15 @@ export function useConversationController({ model, actions, stream }: {
   const queued = (inputs ?? []).filter(item => item.status === "queued").sort((a,b) => a.position - b.position);
   const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId && canReviseQueued(item));
   useQueueEditFocus(id, edit?.inputId, staleEdit && !pending);
+  const failedEdit = actionFailure?.target === id && edit && actionFailure?.failure.editInputId === edit.inputId;
+  useLayoutEffect(() => {
+    if (!failedEdit || pending || staleEdit) return;
+    const frame = requestAnimationFrame(() => {
+      // Disabling Save can drop focus. Leave any deliberate focus change alone.
+      if (document.activeElement === document.body) document.getElementById("message-input")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [failedEdit, pending, staleEdit, id]);
   useLayoutEffect(() => {
     if (!id || !edit || !staleEdit || pending) return;
     if (edit.prompt !== edit.originalPrompt || (edit.attachments ?? []).map(ref => ref.id).join(",") !== (edit.originalAttachmentIds ?? []).join(",")) {
