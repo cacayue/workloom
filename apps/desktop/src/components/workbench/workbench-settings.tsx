@@ -8,9 +8,8 @@ import {
   type Project,
   type ThreadSummary,
   type SettingsSnapshot,
-  type SettingsPatch,
 } from "@workloom/contracts";
-import { api, apiQuery } from "@/api/orpc-client";
+import { apiQuery } from "@/api/orpc-client";
 import { SettingsModal } from "@/components/workbench/settings-shell";
 import { savedModelPreferences } from "./saved-model-preferences";
 import type {
@@ -18,7 +17,7 @@ import type {
   SettingsPageCallbacks,
   SettingsSectionId,
 } from "@/components/workbench/settings-types";
-import { healthQueryOptions } from "@/features/host/api";
+import { useHostStatus } from "@/features/host/api";
 import type { InstanceControls } from "./provider-instance-controls";
 import { providersQueryOptions, useRefreshProviders } from "@/features/providers/api/queries";
 import { projectCommands, projectsQuery } from "@/features/thread/api";
@@ -76,9 +75,7 @@ export function WorkbenchSettings({
     <OpenSettings
       {...props}
       data={snapshot.data}
-      update={change.mutate}
-      error={change.error}
-      busy={change.isPending}
+      change={change}
     />
   );
 }
@@ -86,16 +83,13 @@ function OpenSettings({
   projects,
   rows,
   data,
-  update,
-  error,
-  busy,
+  change,
 }: Props & {
   data: SettingsSnapshot;
-  update(p: SettingsPatch): void;
-  error: Error | null;
-  busy: boolean;
+  change: ReturnType<typeof useSettings>["change"];
 }) {
   const { t } = useTranslation("workbench");
+  const { mutate: update, error, isPending: busy } = change;
   const ui = useUiStore();
   const [section, setSection] = useState<SettingsSectionId>(
     ui.settingsTarget?.section ?? "general",
@@ -114,7 +108,7 @@ function OpenSettings({
   const providers = catalog.data?.providers ?? [];
   const drivers = catalog.data?.drivers ?? [];
   const refresh = useRefreshProviders();
-  const health = useQuery(healthQueryOptions());
+  const hostStatus = useHostStatus();
   const storage = useQuery(apiQuery.settings.get.queryOptions({
     enabled: section === "system",
     refetchInterval: ({ state }) => state.status === "success" && state.data?.storage.some(entry => entry.status === "measuring")
@@ -123,10 +117,6 @@ function OpenSettings({
   const action = useMutation({
     mutationFn: (f: () => Promise<unknown>) => f(),
   });
-  const reset = (f: () => Promise<SettingsSnapshot>) =>
-    action.mutate(async () =>
-      client.setQueryData(apiQuery.settings.get.queryKey(), await f()),
-    );
   const projectAction = (f: () => Promise<Project>) =>
     action.mutate(async () => {
       const updated = await f();
@@ -234,7 +224,7 @@ function OpenSettings({
         errorDetail: data.diagnostics
           .map((d) => d.field + ": " + d.message)
           .join("; "),
-        pending: action.isPending,
+        pending: busy,
       }}
       providers={{
         controls,
@@ -282,11 +272,7 @@ function OpenSettings({
       system={{
         transfer: { projects, rows },
         envLocks: data.meta.envLocks,
-        hostStatus: health.isPending
-          ? "checking"
-          : health.data?.status === "ok"
-            ? "online"
-            : "offline",
+        hostStatus,
         hostEndpoint: location.origin,
         hostVersion: "—",
         providerCounts: {
@@ -308,24 +294,9 @@ function OpenSettings({
         onChangeSection: setSection,
         onChangeGeneral,
         onResetGeneralField: (k) => onChangeGeneral(k, general(defaults)[k]),
-        onRestoreGeneralDefaults: () =>
-          reset(async () => {
-            const snapshot = await api.settings.resetWorkbench();
-            return snapshot.settings.continueThreadsAfterRestart ===
-              defaults.continueThreadsAfterRestart
-              ? snapshot
-              : api.settings.update({
-                  body: {
-                    continueThreadsAfterRestart:
-                      defaults.continueThreadsAfterRestart,
-                  },
-                });
-          }),
-        onReloadDiagnostic: () => reset(() => api.settings.reload()),
-        onResetDiagnosticOverwrite: () =>
-          reset(() =>
-            api.settings.overwriteDefaults({ body: { confirm: true } }),
-          ),
+        onRestoreGeneralDefaults: () => update("restoreGeneral"),
+        onReloadDiagnostic: () => update("reload"),
+        onResetDiagnosticOverwrite: () => update("overwriteDefaults"),
         onChangeDefaultRuntimeMode: (v) => update({ defaultRuntimeMode: v }),
         onResetDefaultRuntimeMode: () =>
           update({ defaultRuntimeMode: defaults.defaultRuntimeMode }),

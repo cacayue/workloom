@@ -37,7 +37,7 @@ Workloom 当前由「一个桌面端（Web SPA + 可选 Electron 壳）+ 一个�
 - `settings.get` 读取内存快照；`settings.reload` 重新读盘并发布新快照（损坏横幅与「系统与存储」重载走 `reload`，首次加载失败重试走 `get`）。
 - `settings.update` 串行重读、校验后写临时文件再原子替换；文件损坏时发布诊断并拒绝写入，[server-settings.ts](../../apps/server/src/settings/server-settings.ts) 逐字段读取以保留可识别的有效值。
 - `resetWorkbench` 与 `continueThreadsAfterRestart` 更新为两笔独立提交，无共同回滚边界；覆盖重置先校验损坏状态与原文并备份成功才替换。操作后果见[设置与恢复](../product/settings-and-recovery.md)。
-- [storage.ts](../../apps/server/src/settings/storage.ts) 单独负责存储占用测量；诊断离线与系统页在线分歧先核对同一健康查询（[features/host/api.ts](../../apps/desktop/src/features/host/api.ts)）的 `error` 与旧 `data`。
+- [storage.ts](../../apps/server/src/settings/storage.ts) 单独负责存储占用测量；侧栏与系统页共用 [useHostStatus](../../apps/desktop/src/features/host/api.ts) 判断连接状态，健康重取失败时不沿用上次在线结果。
 
 ### 归档与删除
 

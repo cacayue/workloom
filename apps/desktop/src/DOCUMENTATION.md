@@ -25,8 +25,9 @@ recheck_when: main.tsx、router.tsx、workbench-shell.tsx、workbench-settings.t
 | 症状 | 从哪个动作追查 | 读回点 |
 |---|---|---|
 | 点重新读取仍是旧配置 | 首次加载失败走 snapshot.refetch → settings.get；损坏横幅和文件正常时的[系统分区](components/workbench/settings-system-section.tsx)都走 onReloadDiagnostic → settings.reload | 后两处重读磁盘。按[服务边界](../../../docs/architecture/codebase-domain-map.md#设置与诊断)核对返回快照与诊断 |
-| 恢复通用默认中途失败 | onRestoreGeneralDefaults 先 resetWorkbench，返回的 continueThreadsAfterRestart 偏离默认时再 update。reset 回调等整段成功才发布返回值 | [设置查询](features/settings/settings-container.tsx)不随弹窗关闭而卸载。失败时等重读磁盘成功后分别核对两项持久值，见[操作后果](../../../docs/product/settings-and-recovery.md) |
-| 诊断离线，系统页在线 | 诊断按钮用 openSettings 打开 system。壳检查[健康查询](features/host/api.ts)的 health.error；系统分区在非 pending 时看 health.data，失败时可能仍有旧值 | 同一 Host 先在线、重取失败、恢复，同次比较两处和最新请求。独立诊断 Story 无法验证此路径 |
+| 保存失败后重读或确认覆盖 | 普通保存、重读、恢复通用默认与确认覆盖共用 useSettings 的 change。当前操作决定错误提示，文件诊断来自快照 | 取消确认不发请求。覆盖失败显示本次错误；成功后检查新快照、文件诊断与备份。重读仍可能返回损坏诊断 |
+| 恢复通用默认中途失败 | restoreGeneral 先 resetWorkbench，返回的 continueThreadsAfterRestart 偏离默认时再 update。change 等整段成功才发布返回值 | [设置查询](features/settings/settings-container.tsx)不随弹窗关闭而卸载。失败时等重读磁盘成功后分别核对两项持久值，见[操作后果](../../../docs/product/settings-and-recovery.md) |
+| 诊断离线，系统页在线 | 侧栏、系统分区与诊断组件共用 [useHostStatus](features/host/api.ts)。首次待定为 checking，仅查询成功且状态为 ok 才是 online；失败时即使保留旧数据也为 offline | 同一 Host 先在线、重取失败、恢复，同次比较两处和最新请求。独立诊断 Story 无法验证此路径 |
 | 已切换实例却收到旧反馈 | [登录 Hook](features/providers/api/login.ts)按身份和请求序号忽略迟到结果，卸载请求取消。[检测](features/providers/api/queries.ts)成功后先取消在途列表查询，再写新列表并使用量汇总失效 | 对照当前 instanceId 和 [Host 能力](../../server/src/providers/DOCUMENTATION.md)。失败后旧列表可见不代表检测成功 |
 
 ### 目录与检查器
