@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { capture } from './capture.mjs'
+import { observeReading } from './reading.mjs'
 import { populate } from './history.mjs'
 
 const desktop = realpathSync(process.argv[2])
@@ -66,7 +67,9 @@ async function run(phase) {
       if (performance.now() - start > 15000) throw Error('No Workloom page')
       await delay(100)
     }
-    browser = await chromium.connectOverCDP(log.match(/ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\w-]+/)[0])
+    browser = await chromium.connectOverCDP(
+      log.match(/ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\w-]+/)[0],
+    )
     const page = browser
       .contexts()
       .flatMap((ctx) => ctx.pages())
@@ -92,48 +95,17 @@ async function run(phase) {
       db.prepare('SELECT count(*) threads FROM threads').get(),
     )
     db.close()
-    const snap = async (name) => {
-      await page.screenshot({ path: join(home, name + '.png') })
-      console.log(
-        name,
-        await page.evaluate(() => ({
-          draft: document.querySelector('[contenteditable=true]')?.innerText,
-          visible: [...document.querySelectorAll('p')]
-            .filter((p) => p.getBoundingClientRect().top > 70 && p.getBoundingClientRect().top < 710)
-            .map((p) => [p.innerText.slice(0, 16), Math.round(p.getBoundingClientRect().top)])
-            .slice(0, 6),
-        })),
-      )
-    }
     await delay(5000)
     sampler = capture({ scope, desktop }, phase, (row) => {
       appendFileSync(join(home, phase + '.jsonl'), JSON.stringify(row) + '\n')
       if (row.errors?.length || row.report) console.log(row.errors ?? row.report)
     })
-    await snap(phase)
     if (phase === 'history') {
-      const open = async (id) => {
-        await page.getByText(id, { exact: true }).first().click()
-        await page.mouse.move(660, 380)
-        await delay(900)
-      }
-      await open('Alpha-000')
-      await snap('long')
-      await page.locator('[contenteditable=true]').first().fill('Resume review at line 77')
-      await page.mouse.move(660, 380)
-      await page.mouse.wheel(0, -1700)
-      await delay(800)
-      await snap('before')
-      sampler.mark('peak')
-      await open('Beta-000')
-      await snap('other')
-      for (let i = 1; i <= 12; i++) await open('Alpha-' + String(i).padStart(3, '0'))
-      await open('Alpha-000')
-      await delay(2000)
-      await snap('return')
+      await observeReading(page, home, sampler, info)
       sampler.mark('rest')
     }
-    await delay(11000)
+    await delay(31000)
+    sampler.mark('peak')
   } finally {
     sampler?.finish()
     await browser?.close()

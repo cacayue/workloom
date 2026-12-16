@@ -10,7 +10,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { post } from '../../../apps/server/src/runtime/__tests__/host-harness.testkit.ts'
+import { post, readFrames } from '../../../apps/server/src/runtime/__tests__/host-harness.testkit.ts'
+import { observeReading } from './reading.mjs'
 import { capture } from './capture.mjs'
 
 const home = mkdtempSync(join(tmpdir(), 'f7a-replay-'))
@@ -36,6 +37,7 @@ const child = spawn(
   { cwd: home, stdio: ['pipe', 'pipe', 'inherit'] },
 )
 const exited = once(child, 'exit')
+const streams = new AbortController()
 let browser, server, sampler, db
 
 async function observe({ url, instance, buildId }) {
@@ -66,29 +68,28 @@ async function observe({ url, instance, buildId }) {
   db = new DatabaseSync(join(home, 'state-home/state/host-state.db'), { readOnly: true })
   console.log(buildId, db.prepare('PRAGMA user_version').get())
   const record = (event) =>
-    appendFileSync(join(home, 'actions.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...event }) + '\n')
+    appendFileSync(
+      join(home, 'actions.jsonl'),
+      JSON.stringify({ at: new Date().toISOString(), ...event }) + '\n',
+    )
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname
     if (path.endsWith('/respond') || path.endsWith('/cancel')) record({ path, status: response.status() })
   })
+  const readRuns = db.prepare(
+    "SELECT thread_id,id,status,awaiting_request FROM runs WHERE thread_id IN ('A','B','C') ORDER BY thread_id",
+  )
+  const latest = {}
+  const runIds = {}
+  const snapshot = (name) => {
+    record({ name, runs: readRuns.all(), latest })
+  }
   const inspect = async (name) => {
     await page.screenshot({ path: join(home, name + '.png') })
-    const runs = db
-      .prepare("SELECT thread_id,status,awaiting_request FROM runs WHERE thread_id IN ('A','B','C') ORDER BY thread_id")
-      .all()
-    const visible = await page.evaluate(() =>
-      [...document.querySelectorAll('p')].flatMap((p) => {
-        const y = Math.round(p.getBoundingClientRect().top)
-        return y > 40 && y < 720 && p.innerText.startsWith('Alpha-000/')
-          ? [{ line: p.innerText.split('\n')[0], y }]
-          : []
-      }),
-    )
     const text = (await page.locator('body').innerText()).match(
       /(?:A|B) update \d+|Approve offline review\?|Resume review[^\n]*/g,
     )
-    record({ name, runs, visible, text })
-    console.log(name, visible, text)
+    record({ name, runs: readRuns.all(), latest, text })
   }
   const open = async (title) => {
     await page.getByText(title, { exact: true }).first().click()
@@ -100,16 +101,7 @@ async function observe({ url, instance, buildId }) {
   sampler = capture({ scope, host }, 'history', (row) =>
     appendFileSync(join(home, 'host.jsonl'), JSON.stringify(row) + '\n'),
   )
-  await open('Alpha-000')
-  await page.locator('[contenteditable=true]').first().fill('Resume review at line 77')
-  await page.mouse.wheel(0, -1700)
-  await delay(900)
-  await inspect('before')
-  await open('Beta-000')
-  for (let i = 1; i <= 12; i++) await open('Alpha-' + String(i).padStart(3, '0'))
-  await open('Alpha-000')
-  await delay(2000)
-  await inspect('return')
+  await observeReading(page, home, sampler, { buildId, instance })
   sampler.mark('transition')
   for (const threadId of ['A', 'B', 'C']) {
     const projectId = threadId === 'B' ? 'Beta' : 'Alpha'
@@ -120,36 +112,104 @@ async function observe({ url, instance, buildId }) {
       policy: { runtimeMode: 'auto' },
       selection: { instanceId: 'codex', model: 'test' },
       binding:
-        threadId === 'C' ? { projectId: null, worktreeId: null } : { projectId, worktreeId: projectId + '-slot' },
+        threadId === 'C'
+          ? { projectId: null, worktreeId: null }
+          : { projectId, worktreeId: projectId + '-slot' },
     })
-    console.log(threadId, result.kind)
+    runIds[threadId] = result.receipt.runId
   }
-  await delay(1600)
-  await inspect('concurrent')
-  const active = db
-    .prepare(
-      "SELECT count(*) AS n FROM runs WHERE status='running' AND ((thread_id IN ('A','B') AND awaiting_request=0) OR (thread_id='C' AND awaiting_request=1))",
+  record({ name: 'launch', runIds })
+  const channels = ['A', 'B']
+  const terminal = new Set()
+  const updates = { A: 0, B: 0 }
+  let failure
+  async function follow(id) {
+    const next = await readFrames(url + '/api/threads/' + id + '/stream', streams.signal)
+    for (;;) {
+      const frame = await next()
+      if (frame.type === 'live.terminal') {
+        if (frame.runId !== runIds[id] || frame.threadId !== id) throw Error('Wrong terminal: ' + id)
+        terminal.add(id)
+        record({ name: frame.type, threadId: id, runId: frame.runId })
+        return
+      }
+      if (frame.type !== 'live.message') continue
+      const seq = Number(frame.message.text.match(/^([AB]) update (\d+)\n/)?.[2])
+      if (
+        frame.threadId !== id ||
+        frame.runId !== runIds[id] ||
+        !frame.message.text.startsWith(id + ' ') ||
+        !seq ||
+        (latest[id] && seq !== latest[id].seq + 1)
+      )
+        throw Error('Invalid stream: ' + id)
+      updates[id]++
+      latest[id] = { runId: frame.runId, seq, at: new Date().toISOString() }
+      record({ name: frame.type, threadId: id, ...latest[id] })
+    }
+  }
+  const readers = channels.map((id) =>
+    follow(id).catch((error) => {
+      failure = error
+    }),
+  )
+  function pending() {
+    const runs = readRuns.all()
+    return (
+      runs.length === 3 &&
+      runs.every(
+        (r) =>
+          r.id === runIds[r.thread_id] &&
+          r.status === 'running' &&
+          r.awaiting_request === Number(r.thread_id === 'C'),
+      )
     )
-    .get()
-  if (active.n !== 3) throw Error('No concurrent segment with C pending')
+  }
+  const readyBy = Date.now() + 10000
+  while (!pending()) {
+    if (Date.now() > readyBy) throw Error('No simultaneous A/B with pending C')
+    await delay(100)
+  }
+  snapshot('window-start')
+  const start = Date.now()
+  const fresh = () => channels.every((id) => latest[id] && Date.now() - Date.parse(latest[id].at) < 1500)
+  const base = { ...updates }
+  for (;;) {
+    if (failure) throw failure
+    if (!pending() || Date.now() > start + 4000) throw Error('No continuous A/B output with pending C')
+    if (fresh() && channels.every((id) => updates[id] - base[id] >= 2)) break
+    await delay(100)
+  }
+  function requireActive() {
+    if (failure) throw failure
+    if (!pending() || !fresh()) throw Error('Lost concurrent window')
+  }
+  snapshot('active-start')
   sampler.mark('active')
   await open('Offline B')
   await inspect('stream')
-  await delay(8000)
+  const activeUntil = performance.now() + 30000
+  while (performance.now() < activeUntil) {
+    requireActive()
+    snapshot('concurrent')
+    await delay(1000)
+  }
   await open('Offline C')
   await inspect('request')
+  requireActive()
   sampler.mark('transition')
   await page.getByRole('button', { name: 'Allow once', exact: true }).click()
   await delay(500)
   await inspect('answered')
   await open('Offline A')
   await inspect('before-stop')
+  snapshot('stop-click')
   await page.getByRole('button', { name: 'Stop run', exact: true }).click()
+  snapshot('stop-dispatched')
   await delay(600)
   await inspect('stopped')
-  const { id } = db.prepare("SELECT id FROM runs WHERE thread_id='C'").get()
-  const cancel = await fetch(url + '/api/threads/C/runs/' + id + '/cancel', { method: 'POST' })
-  record({ name: 'end-C', status: cancel.status })
+  const cancel = await fetch(url + '/api/threads/C/runs/' + runIds.C + '/cancel', { method: 'POST' })
+  record({ name: 'end-C', runId: runIds.C, status: cancel.status })
   await open('Offline B')
   await inspect('after-stop')
   sampler.mark('peak')
@@ -159,9 +219,15 @@ async function observe({ url, instance, buildId }) {
     if (Date.now() > deadline) throw Error('Tasks still active')
     await delay(200)
   }
+  while (!failure && terminal.size !== channels.length) {
+    if (Date.now() > deadline) throw Error('Missing terminal frame')
+    await delay(100)
+  }
+  if (failure) throw failure
+  await Promise.all(readers)
   await inspect('terminal')
   sampler.mark('rest')
-  await delay(11500)
+  await delay(31000)
   sampler.mark('transition')
   await page.reload()
   await delay(2500)
@@ -181,6 +247,7 @@ try {
   if (!ready) throw Error('Host did not start')
   await observe(ready)
 } finally {
+  streams.abort()
   sampler?.finish()
   db?.close()
   child.stdin.end()

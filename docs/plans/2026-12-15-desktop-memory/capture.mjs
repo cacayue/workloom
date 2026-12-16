@@ -31,7 +31,12 @@ function identity(pid) {
   const stat = read('/proc/' + pid + '/stat')
   // comm can contain spaces and parentheses; fields after it start with state (3).
   const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
-  return { pid, start: Number(fields[19]), cpuTicks: Number(fields[11]) + Number(fields[12]) }
+  return {
+    pid,
+    ppid: Number(fields[1]),
+    start: Number(fields[19]),
+    cpuTicks: Number(fields[11]) + Number(fields[12]),
+  }
 }
 
 function metric(source, name) {
@@ -40,29 +45,55 @@ function metric(source, name) {
   return Number(value[1])
 }
 
-function measure(pid, classify) {
+function measure(pid, scope, classify) {
   const stat = identity(pid)
   const root = '/proc/' + pid
-  const role = classify(readlinkSync(root + '/exe'), read(root + '/cmdline').split('\0'))
+  const attribution = classify(scope, readlinkSync(root + '/exe'), read(root + '/cmdline').split('\0'))
   const memory = read(root + '/smaps_rollup')
   const readBytes = metric(read(root + '/io'), 'read_bytes')
   if (identity(pid).start !== stat.start) throw Error('PID reused')
-  return { ...stat, role, pss: metric(memory, 'Pss'), swap: metric(memory, 'SwapPss'), readBytes }
+  return {
+    ...stat,
+    scope,
+    ...attribution,
+    pss: metric(memory, 'Pss'),
+    swap: metric(memory, 'SwapPss'),
+    readBytes,
+  }
 }
 
-function classifier({ desktop, host, external = [] }) {
+function classifier({ scope, desktop, host, external = [] }) {
   const app = desktop && realpathSync(desktop)
-  const tools = new Set(external.map((path) => realpathSync(path)))
-  return (exe, args) => {
-    if (args.includes('--desktop-host') && exe === app) return 'host'
-    if (host && args.includes(host)) return 'host'
-    if (tools.has(exe)) return 'external'
-    if (exe !== app) return 'unknown'
-    const kind = args.join(' ').match(/(?:^|\s)(--type=[^\s]+)/)?.[1]
-    if (kind === '--type=renderer') return 'renderer'
-    if (kind === '--type=gpu-process') return 'gpu'
-    return kind ? 'helper' : 'main'
+  const tools = external.map((path) => realpathSync(path))
+  return (unit, exe, args) => {
+    // Emit only the matched rule, not argv, paths, or arbitrary --type values.
+    if (unit !== scope) return { role: 'external', basis: 'external-scope' }
+    if (args.includes('--desktop-host') && exe === app)
+      return { role: 'host', basis: 'desktop:--desktop-host' }
+    if (host && args.includes(host)) return { role: 'host', basis: 'configured-host-arg' }
+    const tool = tools.indexOf(exe)
+    if (tool >= 0) return { role: 'external', basis: 'external-exe:' + tool }
+    if (exe !== app) return { role: 'unknown', basis: 'unmatched' }
+    // Electron rewrites child argv into a single space-separated process title.
+    const kind = args.join(' ').match(/(?:^|\s)--type=([^\s]+)/)?.[1]
+    if (!kind) return { role: 'main', basis: 'desktop:no-type' }
+    if (kind === 'renderer') return { role: 'renderer', basis: 'desktop:renderer' }
+    if (kind === 'gpu-process') return { role: 'gpu', basis: 'desktop:gpu-process' }
+    return {
+      role: 'helper',
+      basis: 'desktop:' + (['zygote', 'utility'].includes(kind) ? kind : 'other-type'),
+    }
   }
+}
+
+// Check direct children of every thread without inspecting unrelated processes.
+function children(pid) {
+  const tasks = '/proc/' + pid + '/task'
+  const result = new Set()
+  for (const tid of readdirSync(tasks)) {
+    for (const child of read(join(tasks, tid, 'children')).split(/\s+/)) if (child) result.add(Number(child))
+  }
+  return result
 }
 
 function distribution(rows, key) {
@@ -92,21 +123,29 @@ export function summarize(samples) {
 
 export function capture(config, phase, emit) {
   if (!phases.includes(phase)) throw Error('Missing phase')
-  const root = scopePath(config.scope)
+  const externalScopes = config.externalScopes ?? []
+  const scopes = [config.scope, ...externalScopes].map((name) => [name, scopePath(name)])
   const classify = classifier(config)
-  const additional = (config.externalScopes ?? []).map(scopePath)
-  const inventory = () => {
-    const app = members(root)
-    const external = new Set()
-    for (const path of additional) members(path, external)
-    if ([...external].some((pid) => app.has(pid))) throw Error('Overlapping scopes')
-    const roles = new Map()
-    for (const pid of app) roles.set(pid, classify)
-    for (const pid of external) roles.set(pid, () => 'external')
-    return roles
+  const inventory = (errors) => {
+    const units = new Map()
+    for (const [name, path] of scopes) {
+      let pids
+      try {
+        pids = members(path)
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+        errors.push('missing-scope:' + name)
+        continue
+      }
+      for (const pid of pids) {
+        if (units.has(pid)) throw Error('Overlapping scopes')
+        units.set(pid, name)
+      }
+    }
+    return units
   }
-  const required = config.desktop ? ['main', 'renderer', 'host'] : ['host']
-  const history = new Map()
+  const required = config.desktop ? ['main', 'renderer', 'host', 'gpu', 'helper'] : ['host']
+  let previous
   const samples = []
   const begin = performance.now()
   let due = begin
@@ -119,6 +158,8 @@ export function capture(config, phase, emit) {
     period,
     ticksPerSecond: Number(execFileSync('getconf', ['CLK_TCK'])),
     scope: config.scope,
+    externalScopes,
+    externalExeCount: config.external?.length ?? 0,
     required,
   })
 
@@ -131,38 +172,45 @@ export function capture(config, phase, emit) {
     const now = performance.now()
     const row = { phase, kind, ms: Math.round(now - begin), errors: [], processes: [] }
     try {
-      const before = inventory()
-      for (const [pid, roleOf] of before) {
+      const before = inventory(row.errors)
+      row.members = Object.fromEntries(before)
+      const descendants = new Set()
+      for (const [pid, scope] of before) {
         try {
-          const proc = measure(pid, roleOf)
+          const proc = measure(pid, scope, classify)
           row.processes.push(proc)
           if (proc.role === 'unknown') row.errors.push('unclassified:' + pid)
+          for (const child of children(pid)) descendants.add(child)
         } catch (error) {
           row.errors.push(pid + ':' + (error.code ?? error.message))
         }
       }
-      const after = inventory()
-      if (before.size !== after.size || [...before.keys()].some((pid) => !after.has(pid)))
+      const after = inventory(row.errors)
+      if (before.size !== after.size || [...before].some(([pid, scope]) => after.get(pid) !== scope))
         row.errors.push('scope changed')
+      row.errors = [...new Set(row.errors)]
+      row.outside = [...descendants].filter((pid) => !after.has(pid))
+      if (row.outside.length) row.errors.push('child outside inventory or exited')
+      if (before.size === row.processes.length) {
+        const current = new Set(row.processes.map((p) => [p.role, p.scope, p.pid, p.start].join(':')))
+        row.entered = [...current].filter((id) => !previous?.has(id))
+        row.left = previous ? [...previous].filter((id) => !current.has(id)) : []
+        if (previous && (row.entered.length || row.left.length)) row.errors.push('membership changed')
+        previous = current
+      }
     } catch (error) {
       row.errors.push('scope:' + (error.code ?? error.message))
     }
 
     for (const role of required) {
-      const ids = row.processes
-        .filter((p) => p.role === role)
-        .map((p) => p.pid + ':' + p.start)
-        .sort()
-        .join(',')
-      if (!ids) row.errors.push('missing:' + role)
-      else {
-        if (history.has(role) && history.get(role) !== ids) row.errors.push('changed:' + role)
-        history.set(role, ids)
-      }
+      if (!row.processes.some((p) => p.role === role)) row.errors.push('missing:' + role)
     }
-    if (phase === 'active' && config.desktop && !row.processes.some((p) => p.role === 'external')) {
+    if (
+      phase === 'active' &&
+      (config.desktop || externalScopes.length || config.external?.length) &&
+      !row.processes.some((p) => p.role === 'external')
+    )
       row.errors.push('missing:external')
-    }
     if (!row.errors.length) {
       const app = row.processes.filter((p) => p.role !== 'external')
       row.app = app.reduce((n, p) => n + p.pss, 0)
@@ -196,7 +244,12 @@ export function capture(config, phase, emit) {
     },
     finish() {
       clearTimeout(timer)
-      emit({ type: 'summary', unit: 'MiB', report: summarize(samples) })
+      emit({
+        type: 'summary',
+        ms: Math.round(performance.now() - begin),
+        unit: 'MiB',
+        report: summarize(samples),
+      })
     },
   }
 }

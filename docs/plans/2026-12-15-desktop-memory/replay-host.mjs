@@ -64,7 +64,7 @@ provider.adapter.openSession = (options) =>
               type: 'message.updated',
               message: { messageId: 'answer', role: 'assistant', text, providerTurnId },
             })
-            if (count === 48) {
+            if (count === 96) {
               clearInterval(timer)
               event({ type: 'turn.terminal', status: 'completed' })
             }
