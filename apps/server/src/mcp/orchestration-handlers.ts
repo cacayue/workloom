@@ -194,11 +194,17 @@ export function createOrchestrationHandler(deps: Dependencies) {
       if (name === "agent_ps") {
         const query = Schema.decodeUnknownSync(psArgs, strict)(args);
         const { items } = facade.list(parentThreadId, query);
+        const match = query.requestKey !== undefined ? items[0] : undefined;
+        if (query.requestKey !== undefined && !match) {
+          await facade.recheckParent(parent);
+          return [];
+        }
         const directory = await facade.listMembers(parent, {
-          ...(query.requestKey !== undefined && items[0] && { childThreadId: items[0].childThreadId }),
+          ...(match && { childThreadId: match.childThreadId }),
           ...(query.includeTerminal !== undefined && { includeTerminal: query.includeTerminal }),
         });
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
+        if (match && !membersByChild.has(match.childThreadId)) return [];
         return items.map(row => {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;

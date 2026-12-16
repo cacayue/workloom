@@ -29,8 +29,8 @@ import {
   type TargetResolutionOverride,
 } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
-import { projectDelegations, toDelegationSummary } from "../shared/delegation-projection.ts";
-import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
+import { matchesDelegation, projectDelegations, toDelegationSummary } from "../shared/delegation-projection.ts";
+import type { DelegationFilters, DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { createDelegationKernel } from "./delegation-kernel.ts";
@@ -231,7 +231,7 @@ interface OrchestrationFacadeDeps {
   readonly segment?: (query: ThreadSegmentQuery) => Promise<ThreadSegment>;
   readonly store?: Pick<DelegationStore, "getById" | "recordRejection"> & MemberStorePort;
   readonly kernel: ReturnType<typeof createDelegationKernel>;
-  readonly readStore?: Pick<ThreadReadStore, "snapshot">;
+  readonly readStore?: Pick<ThreadReadStore, "snapshot" | "activeRun" | "runCheckout">;
   readonly resolvePreset?: TargetResolutionDeps["resolvePreset"];
   readonly providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
   readonly readBody: (row: DelegationRecord) => Promise<string | undefined>;
@@ -265,7 +265,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
 
   function checkout(childThreadId: string, boundRunId: string | null) {
     if (!boundRunId) return;
-    return readStore?.snapshot(childThreadId)?.runs.find(run => run.id === boundRunId)?.firstContext?.checkout;
+    return readStore?.runCheckout(childThreadId, boundRunId);
   }
   function resolveOwned(parentThreadId: string, key: { delegationId?: string; handle?: string }): DelegationRecord | null {
     if (key.delegationId) {
@@ -338,7 +338,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       if (!projected) throw new RuntimeError("Thread:NotFound");
       return projected;
     }
-    return buildFallbackMemberDirectory(query, kernel.listByParent(parentThreadId), readStore);
+    return buildFallbackMemberDirectory(query, kernel.listByParent(parentThreadId, query.childThreadId), readStore);
   }
 
   return {
@@ -395,6 +395,11 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       }));
     },
 
+    async recheckParent(parent: ParentCaller) {
+      await authorizeThread(parent.parentThreadId, false);
+      parent.recheck();
+    },
+
     async listMembers(
       parent: string | ParentCaller,
       query: Omit<MemberDirectoryQuery, "parentThreadId"> = {},
@@ -407,7 +412,13 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       if (typeof parent !== "string") parent.recheck();
 
       const source = loadMemberSource(parentThreadId, parsed.data);
-      const owned = () => new Set(kernel.listByParent(parentThreadId).map(row => row.childThreadId));
+      const { childThreadId } = parsed.data;
+      const owned = () => {
+        if (childThreadId !== undefined) {
+          return new Set(kernel.ownsChild(parentThreadId, childThreadId) ? [childThreadId] : []);
+        }
+        return new Set(kernel.listByParent(parentThreadId).map(row => row.childThreadId));
+      };
       const initialOwned = owned();
       const evaluated = await Promise.all(
         source.directory.members
@@ -738,14 +749,16 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       }
     },
 
-    list(parentThreadId: string, options?: { includeTerminal?: boolean; requestKey?: string; handle?: string; delegationId?: string; boundRunId?: string }): DelegationListResponse {
-      const snapshot = readStore ? readStore.snapshot(parentThreadId) : null;
-      if (readStore && !snapshot) throw new RuntimeError("Thread:NotFound");
+    list(parentThreadId: string, options: DelegationFilters & { requestKey?: string } = {}): DelegationListResponse {
       let list: DelegationListResponse;
-      if (options?.requestKey !== undefined) {
-        const match = kernel.getByRequestKey(parentThreadId, options.requestKey);
-        list = { items: match ? [toDelegationSummary(match, snapshot, now())] : [], notDispatched: [] };
+      if (options.requestKey !== undefined) {
+        const active = readStore?.activeRun(parentThreadId);
+        if (readStore && active === undefined) throw new RuntimeError("Thread:NotFound");
+        const match = kernel.getByRequestKey(parentThreadId, options.requestKey, options);
+        list = { items: match ? [toDelegationSummary(match, active?.runId, now())] : [], notDispatched: [] };
       } else {
+        const snapshot = readStore?.snapshot(parentThreadId) ?? null;
+        if (readStore && !snapshot) throw new RuntimeError("Thread:NotFound");
         list = snapshot?.delegations ?? projectDelegations(kernel.listByParent(parentThreadId), snapshot, now());
       }
       const reuseByChild = new Map<string, boolean>();
@@ -758,13 +771,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         reuseByChild.set(childThreadId, value);
         return value;
       };
-      const items = list.items
-        .filter(row =>
-          (options?.includeTerminal !== false || !row.settledAt) &&
-          (options?.handle === undefined || row.handle === options.handle) &&
-          (options?.delegationId === undefined || row.id === options.delegationId) &&
-          (options?.boundRunId === undefined || row.boundRunId === options.boundRunId))
-        .map(row => ({ ...row, canFollowUp: row.canFollowUp !== false && canFollowUpChild(row.childThreadId) }));
+      const selected = options.requestKey !== undefined ? list.items : list.items.filter(row => matchesDelegation(row, options));
+      const items = selected.map(row => ({ ...row, canFollowUp: row.canFollowUp !== false && canFollowUpChild(row.childThreadId) }));
       return decisions ? withChildRequests({ ...list, items }, decisions.listPendingRequests) : { ...list, items };
     },
 

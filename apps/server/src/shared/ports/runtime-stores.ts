@@ -96,6 +96,9 @@ export interface ThreadReadStore {
   readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
   readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
   readonly threadIds: () => readonly string[];
+  /** Undefined for a missing thread, null when the thread is idle. */
+  readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;
+  readonly runCheckout: (threadId: ThreadId, runId: RunId) => FirstExecutionContext["checkout"] | undefined;
   /** Order by updatedAt DESC, id DESC. Omit settled to include all non-archived threads. */
   readonly list: (input: {
     readonly settled?: boolean;

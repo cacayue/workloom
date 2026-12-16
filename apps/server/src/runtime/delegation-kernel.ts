@@ -15,6 +15,7 @@ interface DelegationKernelBase {
   admit(input: Parameters<DelegationStore["admit"]>[0]): ReturnType<DelegationStore["admit"]>;
   getByHandle: DelegationStore["getByHandle"];
   getByRequestKey: DelegationStore["getByRequestKey"];
+  ownsChild: DelegationStore["ownsChild"];
   listByParent: DelegationStore["listByParent"];
   readDelegationResult: DelegationStore["readDelegationResult"];
   cancelForThread(threadId: string, deleting: boolean): Promise<void>;
@@ -77,6 +78,7 @@ export function createDelegationKernel(
     },
     getByHandle: store.getByHandle,
     getByRequestKey: store.getByRequestKey,
+    ownsChild: store.ownsChild,
     listByParent: store.listByParent,
     readDelegationResult: store.readDelegationResult,
     async cancelForThread(threadId: string, deleting: boolean) {

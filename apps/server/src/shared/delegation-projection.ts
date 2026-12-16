@@ -7,25 +7,33 @@ import {
   type DelegationTarget,
   type ThreadSnapshot,
 } from "@workloom/contracts";
-import type { DelegationRecord } from "./ports/delegations.ts";
+import type { DelegationFilters, DelegationRecord } from "./ports/delegations.ts";
 
 const activeRunStatusSet = new Set<string>(ACTIVE_RUN_STATUSES);
 
+export function matchesDelegation(
+  row: Pick<DelegationSummary, "id" | "handle" | "boundRunId" | "settledAt">,
+  filters: DelegationFilters,
+): boolean {
+  return (filters.includeTerminal !== false || !row.settledAt) &&
+    (filters.handle === undefined || row.handle === filters.handle) &&
+    (filters.delegationId === undefined || row.id === filters.delegationId) &&
+    (filters.boundRunId === undefined || row.boundRunId === filters.boundRunId);
+}
+
 function deriveConsumptionState(
   row: DelegationRecord,
-  snapshot: Pick<ThreadSnapshot, "runs" | "inputs"> | null,
+  activeRunId: string | undefined,
 ): DelegationConsumptionState | null {
   if (!row.settledAt || !row.boundRunId) return null;
   if (row.consumedAt) return "consumed";
   if (!row.readAt) return "awaiting_read";
-  const runs = snapshot?.runs ?? [];
-  const reader = runs.find(run => run.id === row.readByRunId);
-  return reader && activeRunStatusSet.has(reader.status) ? "processing" : "interrupted_rereadable";
+  return row.readByRunId === activeRunId ? "processing" : "interrupted_rereadable";
 }
 
 export function toDelegationSummary(
   row: DelegationRecord,
-  snapshot: Pick<ThreadSnapshot, "runs" | "inputs"> | null,
+  activeRunId: string | undefined,
   nowIso: string,
 ): DelegationSummary {
   const elapsedMs = Math.max(0, Date.parse(row.settledAt ?? nowIso) - Date.parse(row.createdAt));
@@ -51,7 +59,7 @@ export function toDelegationSummary(
     status: row.status,
     blockedReason: row.status === "blocked" ? (row.errorCode ?? "awaiting_request") : null,
     resultReady: row.settledAt !== null && row.boundRunId !== null,
-    consumptionState: deriveConsumptionState(row, snapshot),
+    consumptionState: deriveConsumptionState(row, activeRunId),
     errorCode: row.errorCode,
     errorMessage: row.errorMessage,
     createdAt: row.createdAt,
@@ -69,9 +77,10 @@ export function projectDelegations(
   nowIso: string,
   includeTerminal = true,
 ): DelegationListResponse {
+  const activeRunId = snapshot?.runs.find(run => activeRunStatusSet.has(run.status))?.id;
   const items = records
     .filter(row => includeTerminal || !row.settledAt)
-    .map(row => toDelegationSummary(row, snapshot, nowIso));
+    .map(row => toDelegationSummary(row, activeRunId, nowIso));
 
   const spawnedRuns = new Set(records.map(row => row.parentRunId));
   const runs = snapshot?.runs ?? [];

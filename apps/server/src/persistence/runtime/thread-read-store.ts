@@ -139,6 +139,11 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
     history: createThreadHistory(db),
+    activeRun: threadId => withReadTx(db.$client, () =>
+      db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
+        ? readActiveRun(db, threadId) : undefined),
+    runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
+      .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     referenceSource: (id, target) => referenceSource(db, id, target),
     hasReference: (...args) => hasReference(db, ...args),
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
