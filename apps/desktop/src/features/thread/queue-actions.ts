@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { InputSourceKind, QueueAction, ThreadInput, ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
@@ -6,16 +6,25 @@ export function canReviseQueued(item: { sourceKind: InputSourceKind; targetRunId
   return item.sourceKind !== "delegation_result" && item.targetRunId == null;
 }
 
-// Entering or leaving an edit remounts the composer. A late save must not focus another thread.
-export function useQueueEditFocus(id: string | undefined, inputId: string | undefined, stale: boolean) {
-  const previous = useRef({ id, inputId, stale });
-  useLayoutEffect(() => {
+// Entering/leaving an edit remounts the composer. A failed save reuses it:
+// wait for the child's useComposerEditableSync effect to unlock the editor.
+export function useQueueEditFocus(id: string | undefined, inputId: string | undefined, recover: boolean) {
+  const previous = useRef({ id, inputId, recover });
+  useEffect(() => {
     const before = previous.current;
-    previous.current = { id, inputId, stale };
-    if (before.id !== id || (before.inputId === inputId && before.stale === stale)) return;
-    const frame = requestAnimationFrame(() => document.getElementById("message-input")?.focus());
+    previous.current = { id, inputId, recover };
+    if (before.id !== id) return;
+    const editor = document.getElementById("message-input");
+    const restore = () => {
+      if (document.activeElement === document.body) editor?.focus();
+    };
+    if (before.inputId === inputId) {
+      if (recover && !before.recover) restore();
+      return;
+    }
+    const frame = requestAnimationFrame(restore);
     return () => cancelAnimationFrame(frame);
-  }, [id, inputId, stale]);
+  }, [id, inputId, recover]);
 }
 
 export type ActionFailure = ThreadFailure & {
