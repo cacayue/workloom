@@ -24,6 +24,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 共享底稿只读投影由 [useThreadStream](use-thread-stream.ts) 在当前订阅会话持有。收到 `sync.ready` 或在线 `boardChanged` 后，从 [threads.board](api.ts) 按此线程重新读取。断线、重同步、切换成员、撤权或读取失败时不沿用旧投影，已取消的请求不能覆盖新结果。正文不写入线程快照缓存或本地草稿。
 
+[预设编辑器](../../components/workbench/execution-preset-editor.tsx)保留整组选项。修改推理档位时按模型描述符写入 Pi、Antigravity 的 `thinking` 或 Codex 的 `reasoningEffort`，改名不重建选项。列表、点名菜单、主线程预设栏和临时覆盖共用[档位读法](../../components/workbench/preset-selection.ts)。项目 Skill 按当前 checkout 的相对路径、作用域与名称选中，用户级 Skill 保持原路径；同名但来源不同的条目不能顶替缺项。
+
 已有主对话的[工作底稿](../../components/workbench/working-board.tsx)在宽屏从成员列表上方打开，在窄屏从顶栏打开；未启用协作也可查看。已选 Crew 只读，配置仍在输入区。关闭或 Esc 还焦入口，对话输入框保留草稿。用户在对话中更正，已替代的决定默认收起。
 
 署名来自最后写入线程，不代表发言人。只在展开时通过 [boardSource](api.ts) 按区块、来源线程、输入和受理序号取单条原文与时间；委派追问不猜操作者，缺时间不借用修订时间。在线失效和回合结束时只保留阅读位置，用新投影重新核对已展开的定位；失权处移除入口并提示，原文请求取消。断线或切线程清除位置和内容，重连从新投影开始。

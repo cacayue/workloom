@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { Effect } from "effect";
 import {
   editableProviderConfigSchema,
@@ -32,17 +32,20 @@ export const capabilities: ProviderCapabilities = {
   supportedRuntimeModes: ["read-only", "approval-required", "full-access"],
 };
 
-async function skills(rpc: Rpc): Promise<ServerProvider["skills"]> {
+async function skills(rpc: Rpc, cwd: string): Promise<ServerProvider["skills"]> {
   const { commands } = await rpc.call("get_commands");
   return list(commands).flatMap((command) => {
     if (command.source !== "skill" || typeof command.name !== "string")
       return [];
     const path = record(command.sourceInfo).path;
     if (typeof path !== "string") return [];
+    const local = cwd && relative(cwd, path);
+    const project = local && !isAbsolute(local) && local !== ".." && !local.startsWith(".." + sep);
     return [
       {
         name: command.name.replace(/^skill:/u, ""),
         path,
+        scope: project ? "project" : "user",
         enabled: true,
         description: String(command.description ?? ""),
       },
@@ -227,7 +230,7 @@ export function piDriver(spawner: Launch["spawner"]): ProviderDriver<unknown> {
                     cwd || host.paths.cwd,
                     "read-only",
                   );
-                  return yield* task(() => skills(rpc));
+                  return yield* task(() => skills(rpc, cwd));
                 }),
               ),
             ),

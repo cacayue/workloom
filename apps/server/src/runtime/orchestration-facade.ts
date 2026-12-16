@@ -45,6 +45,7 @@ import {
   type MemberDetailSourceResult,
   type MemberDirectorySourceResult,
 } from "./member-reuse.ts";
+import { spawnSelection } from "./spawn-selection.ts";
 import { delegationModes } from "./policy-resolver.ts";
 
 export type OrchestrationFacadeErrorCode =
@@ -170,9 +171,12 @@ function buildTargetDiagnostics(
 }
 
 function formatTargetDiagnosticMessage(diagnostics: OrchestrationFacadeDiagnostics): string {
-  return diagnostics.issues
+  const details = diagnostics.issues
     .map(issue => `${issue.message} [item=${issue.item}, cwd=${issue.cwd}; repair: ${issue.repairAction}]`)
     .join("; ");
+  return diagnostics.canAgentReselect
+    ? details + " Reuse the requestKey to record a new choice within the original authorization."
+    : details;
 }
 
 export interface SpawnDelegationCaller {
@@ -515,7 +519,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         message?: string,
         diagnostics?: OrchestrationFacadeDiagnostics,
       ): OrchestrationFacadeError => {
-        store?.recordRejection(parentThreadId, parentRunId, rejectionTarget, code, message, now());
+        store?.recordRejection(parentThreadId, parentRunId, rejectionTarget, code, message, now(),
+          requestKey ? { requestKey, ...(presetId && { presetId }) } : undefined);
         return new OrchestrationFacadeError(code, message, diagnostics);
       };
 
@@ -564,11 +569,25 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           return describe(prior);
         }
 
+        const parent = readStore?.snapshot(parentThreadId);
+        if (readStore && !parent?.runs.some(run => run.id === parentRunId)) reject("caller_not_authorized");
+        const selection = spawnSelection(parent, parentRunId, requestKey);
+        const outsideSelection = () => {
+          const cwd = context.policy.cwd;
+          const message = "Spawn is outside the user's selection for this Run";
+          return failSpawn("scope_not_enforceable", message, buildTargetDiagnostics({
+            cwd, canAgentReselect: false,
+            issues: [{ code: "scope_not_enforceable", item: presetId ?? "target", cwd, message,
+              repairAction: "Use the selected preset or target, follow up a named child, or ask the user to revise the selection" }],
+          }, cwd));
+        };
+        if (!selection.permitsPreset(presetId)) throw outsideSelection();
         const presetResolver = resolvePreset ?? kernel.resolvePreset;
         const presetLookup = presetId !== undefined && presetResolver
           ? await presetResolver(presetId, context.projectId)
           : undefined;
         const presetSnapshot = presetLookup?.status === "available" ? presetLookup.preset : undefined;
+        if (!selection.permitsTarget(target, presetSnapshot?.selection)) throw outsideSelection();
         if (presetSnapshot && !target) rejectionTarget = presetSnapshot.selection;
 
         const resolutionInput = {
@@ -581,7 +600,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
             interactionMode: context.policy.interactionMode,
             ...(context.policy.maxRuntimeMode !== undefined && { maxRuntimeMode: context.policy.maxRuntimeMode }),
           },
-          callerKind: "autonomous" as const,
+          callerKind: selection.callerKind,
         };
 
         const candidate = await resolveCandidate(
@@ -639,7 +658,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           const targetCwd = created ? created.path : context.policy.cwd;
           const verified = await verifyBeforeLaunch(
             { ...resolutionInput, targetCwd },
-            { parentInstanceId: instanceId, requireMcp: true, prompt, projectId: context.projectId },
+            { parentInstanceId: instanceId, requireMcp: true, prompt, projectId: context.projectId, sourceCwd: context.policy.cwd },
           );
           if (verified.resolvedSelection) rejectionTarget = verified.resolvedSelection;
           if (verified.status !== "ready" || !verified.resolvedSelection || !verified.resolvedPolicy) {
@@ -668,7 +687,9 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
             policy: { ...verified.resolvedPolicy, cwd: context.policy.cwd },
           };
           recheck?.();
+          const reselectionReason = selection.reselectionReason(verified.resolvedSelection, presetId);
           const { kind, delegation } = kernel.admit({
+            ...(reselectionReason && { reselectionReason }),
             isolated, firstContext,
             parentThreadId,
             parentRunId,

@@ -1,7 +1,11 @@
+import { findReasoningDescriptor } from "@/features/thread/composer-options";
+import { optionEffort, presetSkillRef, sameSkill } from "./preset-selection";
 import { Input } from "@base-ui/react/input";
 import { Menu } from "@base-ui/react/menu";
 import {
+  isReasoningOptionId,
   saveAgentPresetBodySchema,
+  type ProviderOptionSelections,
   type AgentPreset,
   type AgentPresetSummary,
   type ModelSelection,
@@ -160,7 +164,7 @@ export function PresetListView({
             {filteredPresets.map(preset => {
               const summary = presetSummaries.find(item => item.id === preset.id);
               const provider = providers.find(item => item.instanceId === preset.selection.instanceId);
-              const effort = preset.selection.options?.find(o => o.id === "reasoningEffort")?.value;
+              const effort = optionEffort(preset.selection, providers);
               const forbidden = !!(preset.projectId && preset.projectId !== activeProjectId);
               const available = !forbidden && (summary?.available ?? true);
               const isMainActive = activeMainPresetId === preset.id;
@@ -320,6 +324,7 @@ export interface PresetEditorViewProps {
   readonly projects: readonly Project[];
   readonly activeProjectId: string | null;
   readonly defaultSelection?: ModelSelection | undefined;
+  readonly skillCwd?: string | undefined;
   readonly availableSkills: readonly ComposerSkillCandidate[];
   readonly availableFiles: readonly ComposerFileCandidate[];
   readonly initialPresetId?: string | undefined;
@@ -342,7 +347,7 @@ interface PresetDraft {
   readonly projectId: string | null;
   readonly instanceId: string;
   readonly model: string;
-  readonly effort: string;
+  readonly options: ProviderOptionSelections;
   readonly skills: readonly PresetSkillRef[];
   readonly prompt: string;
   readonly refs: readonly string[];
@@ -351,27 +356,19 @@ interface PresetDraft {
 function resolveDefaultModelSelection(
   defaultSelection: ModelSelection | undefined,
   providers: readonly ServerProvider[],
-): { instanceId: string; model: string; effort: string } {
+): ModelSelection {
   if (defaultSelection) {
     const prov = providers.find(
       p => p.instanceId === defaultSelection.instanceId
         && p.status === "ready"
         && p.models.some(m => m.slug === defaultSelection.model),
     );
-    if (prov) {
-      const eff = defaultSelection.options?.find(o => o.id === "reasoningEffort")?.value;
-      return {
-        instanceId: prov.instanceId,
-        model: defaultSelection.model,
-        effort: typeof eff === "string" ? eff : "__default__",
-      };
-    }
+    if (prov) return defaultSelection;
   }
   const readyProvider = providers.find(p => p.status === "ready" && p.models.length > 0) ?? providers[0];
   return {
     instanceId: readyProvider?.instanceId ?? "",
     model: readyProvider?.models[0]?.slug ?? "",
-    effort: "__default__",
   };
 }
 
@@ -389,13 +386,12 @@ function buildDraftFromPreset(
       projectId: activeProjectId,
       instanceId: inherited.instanceId,
       model: inherited.model,
-      effort: inherited.effort,
+      options: inherited.options ?? [],
       skills: [],
       prompt: "",
       refs: [],
     };
   }
-  const effortOpt = preset.selection.options?.find(o => o.id === "reasoningEffort");
   return {
     id: preset.id,
     name: preset.name,
@@ -403,7 +399,7 @@ function buildDraftFromPreset(
     projectId: preset.projectId ?? null,
     instanceId: preset.selection.instanceId,
     model: preset.selection.model,
-    effort: typeof effortOpt?.value === "string" ? effortOpt.value : "__default__",
+    options: preset.selection.options ?? [],
     skills: preset.skills ?? [],
     prompt: preset.prompt ?? "",
     refs: preset.refs ?? [],
@@ -417,6 +413,7 @@ export function PresetEditorView({
   projects,
   activeProjectId,
   defaultSelection,
+  skillCwd,
   availableSkills,
   availableFiles,
   initialPresetId,
@@ -466,11 +463,14 @@ export function PresetEditorView({
   const activeProvider = providers.find(item => item.instanceId === draft.instanceId);
   const activeModels = activeProvider?.models ?? [];
   const activeModelObj = activeModels.find(item => item.slug === draft.model);
-  const reasoningDesc = activeModelObj?.capabilities?.optionDescriptors?.find(
-    opt => opt.type === "select" && opt.role === "reasoning",
-  );
+  const reasoningDesc = findReasoningDescriptor(activeModelObj);
+  const effort = draft.options.find(option => option.id === reasoningDesc?.id)?.value;
   const selectedSummary = draft.id ? presetSummaries.find(s => s.id === draft.id) : undefined;
   const activeProject = projects.find(p => p.id === activeProjectId);
+
+  const cwd = skillCwd ?? activeProject?.workspaceRoot ?? "";
+  const skillChoices = availableSkills.map(skill => presetSkillRef(skill, cwd));
+  const selectedSkills = draft.skills.map(skill => presetSkillRef(skill, cwd));
 
   const duplicateOptions: SelectOption[] = [
     { value: "__none__", label: t("presetDuplicateNone") },
@@ -545,15 +545,11 @@ export function PresetEditorView({
     }
   }
 
-  function toggleSkill(skill: ComposerSkillCandidate) {
+  function toggleSkill(skill: PresetSkillRef) {
     setDraft(prev => {
-      const exists = prev.skills.some(item => item.name === skill.name);
-      return {
-        ...prev,
-        skills: exists
-          ? prev.skills.filter(item => item.name !== skill.name)
-          : [...prev.skills, { name: skill.name, scope: skill.scope, ...(skill.path && { path: skill.path }) }],
-      };
+      const skills = prev.skills.map(item => presetSkillRef(item, cwd));
+      const exists = skills.some(item => sameSkill(item, skill));
+      return { ...prev, skills: exists ? skills.filter(item => !sameSkill(item, skill)) : [...skills, skill] };
     });
   }
 
@@ -566,8 +562,6 @@ export function PresetEditorView({
 
   async function handleSave() {
     setLocalError(undefined);
-    const options: SaveAgentPresetBody["selection"]["options"] =
-      draft.effort !== "__default__" ? [{ id: "reasoningEffort", value: draft.effort }] : undefined;
     const candidate: SaveAgentPresetBody = {
       ...(draft.id ? { id: draft.id } : {}),
       name: draft.name.trim(),
@@ -575,9 +569,9 @@ export function PresetEditorView({
       selection: {
         instanceId: draft.instanceId,
         model: draft.model,
-        ...(options ? { options } : {}),
+        ...(draft.options.length ? { options: [...draft.options] } : {}),
       },
-      ...(draft.skills.length > 0 ? { skills: [...draft.skills] } : {}),
+      ...(selectedSkills.length > 0 ? { skills: selectedSkills } : {}),
       ...(draft.prompt.trim() ? { prompt: draft.prompt.trim() } : {}),
       ...(draft.refs.length > 0 ? { refs: [...draft.refs] } : {}),
       projectId: draft.projectId,
@@ -668,7 +662,7 @@ export function PresetEditorView({
                   ...prev,
                   instanceId: nextId,
                   model: prov?.models[0]?.slug ?? prev.model,
-                  effort: "__default__",
+                  options: [],
                 }));
               }}
               options={instanceOptions}
@@ -679,7 +673,7 @@ export function PresetEditorView({
             <Select
               aria-label={t("presetFieldModel")}
               value={draft.model}
-              onValueChange={nextModel => setDraft(prev => ({ ...prev, model: nextModel }))}
+              onValueChange={nextModel => setDraft(prev => ({ ...prev, model: nextModel, options: [] }))}
               options={modelOptions}
             />
           </label>
@@ -687,8 +681,15 @@ export function PresetEditorView({
             {t("presetFieldEffort")}
             <Select
               aria-label={t("presetFieldEffort")}
-              value={draft.effort}
-              onValueChange={nextEffort => setDraft(prev => ({ ...prev, effort: nextEffort }))}
+              value={typeof effort === "string" ? effort : "__default__"}
+              onValueChange={nextEffort => {
+                if (!reasoningDesc) return;
+                setDraft(prev => {
+                  const options = prev.options.filter(item => item.id !== reasoningDesc.id && !isReasoningOptionId(item.id));
+                  if (nextEffort !== "__default__") options.push({ id: reasoningDesc.id, value: nextEffort });
+                  return { ...prev, options };
+                });
+              }}
               options={effortOptions}
             />
           </label>
@@ -715,11 +716,12 @@ export function PresetEditorView({
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-secondary">{t("presetFieldSkills")}</span>
               <div className="flex flex-wrap gap-1.5">
-                {availableSkills.map(skill => {
-                  const checked = draft.skills.some(item => item.name === skill.name);
+                {skillChoices.map(skill => {
+                  const checked = selectedSkills.some(item => sameSkill(item, skill));
                   return (
                     <Button
-                      key={skill.name}
+                      key={JSON.stringify(skill)}
+                      title={skill.path}
                       size="xs"
                       variant={checked ? "secondary" : "outline"}
                       aria-pressed={checked}
@@ -730,17 +732,17 @@ export function PresetEditorView({
                     </Button>
                   );
                 })}
-                {draft.skills
-                  .filter(ref => !availableSkills.some(s => s.name === ref.name))
+                {selectedSkills
+                  .filter(ref => !skillChoices.some(s => sameSkill(s, ref)))
                   .map(missing => (
-                    <Badge key={missing.name} tone="amber">
+                    <Badge key={JSON.stringify(missing)} tone="amber">
                       <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
                         ${missing.name} · {t("executionMentionMissing")}
                         <button
                           type="button"
                           aria-label={t("executionMentionRemove", { label: missing.name })}
                           onClick={() =>
-                            setDraft(prev => ({ ...prev, skills: prev.skills.filter(s => s.name !== missing.name) }))
+                            setDraft(prev => ({ ...prev, skills: prev.skills.filter(s => !sameSkill(presetSkillRef(s, cwd), missing)) }))
                           }
                           className="cursor-pointer hover:text-primary"
                         >

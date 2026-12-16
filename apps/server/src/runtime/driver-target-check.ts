@@ -143,6 +143,7 @@ export function buildRequestedSkills(
   explicitSkills: readonly PresetSkillRef[] | undefined,
   presetSkills: readonly PresetSkillRef[] | undefined,
   prompts: readonly (string | undefined)[],
+  sourceCwd?: string,
 ): RequestedSkillItem[] {
   const items: RequestedSkillItem[] = [];
   const seenNames = new Set<string>();
@@ -151,14 +152,18 @@ export function buildRequestedSkills(
     : (presetSkills ?? []).map(skill => ({ ...skill, source: "preset" as const }));
 
   for (const skill of primary) {
-    const key = `${skill.name}\0${skill.scope ?? ""}\0${skill.path ?? ""}`;
+    // Older editor versions stored absolute paths. Rebase only a known source checkout.
+    const path = skill.scope === "project" && skill.path && sourceCwd &&
+        isAbsolute(skill.path) && isInsideRoot(sourceCwd, skill.path)
+      ? relative(sourceCwd, skill.path) : skill.path;
+    const key = `${skill.name}\0${skill.scope ?? ""}\0${path ?? ""}`;
     if (seenNames.has(key)) continue;
     seenNames.add(key);
     items.push({
       name: skill.name,
       source: skill.source,
       ...(skill.scope !== undefined && { scope: skill.scope }),
-      ...(skill.path !== undefined && { path: skill.path }),
+      ...(path !== undefined && { path }),
     });
   }
 
@@ -767,17 +772,6 @@ async function checkFileEntryReadability(
   }
 }
 
-async function skillMatchesPath(canonicalCwd: string, expectedPath: string, discoveredPath: string): Promise<boolean> {
-  if (expectedPath === discoveredPath) return true;
-  const resolvedExpected = isAbsolute(expectedPath) ? expectedPath : resolve(canonicalCwd, expectedPath);
-  if (resolvedExpected === discoveredPath) return true;
-  const [realExpected, realDiscovered] = await Promise.all([
-    realpath(resolvedExpected).catch(() => null),
-    realpath(discoveredPath).catch(() => null),
-  ]);
-  return Boolean(realExpected && realDiscovered && realExpected === realDiscovered);
-}
-
 function matchesScope(canonicalCwd: string, requestedScope: string, discovered: ServerProvider["skills"][number]): boolean {
   if (discovered.scope !== undefined) return discovered.scope === requestedScope;
   if (requestedScope === "project") return isInsideRoot(canonicalCwd, discovered.path);
@@ -844,7 +838,11 @@ export async function verifyDriverSkills(input: {
     const matchingEntries: ServerProvider["skills"][number][] = [];
     for (const entry of byName) {
       if (req.scope !== undefined && !matchesScope(canonicalCwd, req.scope, entry)) continue;
-      if (req.path !== undefined && !(await skillMatchesPath(canonicalCwd, req.path, entry.path))) continue;
+      const discoveredPath = resolve(canonicalCwd, entry.path);
+      if (entry.scope === "project" || req.scope === "project") {
+        if (!isInsideRoot(canonicalCwd, discoveredPath)) continue;
+      }
+      if (req.path !== undefined && resolve(canonicalCwd, req.path) !== discoveredPath) continue;
       matchingEntries.push(entry);
     }
 
@@ -930,7 +928,10 @@ export async function verifyDriverSkills(input: {
     }
 
     if (match.path) {
-      const pathCheck = await checkSkillPathReadability(canonicalCwd, match.path, false);
+      const project = match.scope === "project" || req.scope === "project";
+      const pathCheck = project
+        ? await checkFileEntryReadability(resolve(canonicalCwd, match.path), true, canonicalCwd)
+        : await checkSkillPathReadability(canonicalCwd, match.path, false);
       if (!pathCheck.ok) {
         const displayPath = !isAbsolute(match.path) || isInsideRoot(canonicalCwd, match.path) ? match.path : undefined;
         verifications.push({

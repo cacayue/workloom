@@ -820,6 +820,7 @@ export function createDelegationStore(db: SqliteDb) {
       errorCode: string,
       errorMessage: string | undefined,
       at: string,
+      request?: { requestKey: string; presetId?: string },
     ) {
       withWriteTx(db, tx => {
         if (!tx.select({ id: threads.id }).from(threads).where(eq(threads.id, parentThreadId)).get()) return;
@@ -828,6 +829,7 @@ export function createDelegationStore(db: SqliteDb) {
           marker: {
             markerKind: "delegation_rejected",
             parentRunId,
+            ...request,
             target,
             errorCode,
             ...(errorMessage ? { errorMessage } : {}),

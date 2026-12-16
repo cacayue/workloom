@@ -1,3 +1,4 @@
+import { optionEffort } from "./preset-selection";
 import type {
   AgentPreset,
   AgentPresetSummary,
@@ -25,34 +26,6 @@ import { extractExecutionMentionRefs, findBrokenExecutionChips } from "@/feature
 import { memberReuseStatusMessage, representativeTaskForMember } from "@/features/thread/member-projection";
 import { type DelegationRequests, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import type { JSONContent } from "@tiptap/core";
-
-export function describeSelectionOverride(
-  baseline: ModelSelection | undefined,
-  current: ModelSelection | undefined,
-  baselineMode: RuntimeMode,
-  currentMode: RuntimeMode,
-  t: ReturnType<typeof useTranslation<"workbench">>["t"],
-): string | null {
-  if (!baseline || !current) return null;
-  const parts: string[] = [];
-  if (baseline.model !== current.model || baseline.instanceId !== current.instanceId) {
-    const fromLabel = baseline.instanceId !== current.instanceId ? `${baseline.instanceId}/${baseline.model}` : baseline.model;
-    const toLabel = baseline.instanceId !== current.instanceId ? `${current.instanceId}/${current.model}` : current.model;
-    parts.push(t("presetOverrideModel", { from: fromLabel, to: toLabel }));
-  } else {
-    const baseEffort = typeof baseline.options?.find(o => o.id === "reasoningEffort")?.value === "string"
-      ? String(baseline.options?.find(o => o.id === "reasoningEffort")?.value) : t("optionDefault");
-    const curEffort = typeof current.options?.find(o => o.id === "reasoningEffort")?.value === "string"
-      ? String(current.options?.find(o => o.id === "reasoningEffort")?.value) : t("optionDefault");
-    if (baseEffort !== curEffort) {
-      parts.push(t("presetOverrideEffort", { from: baseEffort, to: curEffort }));
-    }
-  }
-  if (baselineMode !== currentMode) {
-    parts.push(t("presetOverrideMode", { from: baselineMode, to: currentMode }));
-  }
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
 
 export function useExecutionPresetsCatalog({
   scopeProjectId,
@@ -157,7 +130,7 @@ export function useExecutionPresetsCatalog({
   const presetMentions = useMemo<ComposerPresetMentionCandidate[]>(() => presets.map(preset => {
     const summary = presetSummaries.find(item => item.id === preset.id);
     const prov = providers.find(item => item.instanceId === preset.selection.instanceId);
-    const effort = preset.selection.options?.find(opt => opt.id === "reasoningEffort")?.value;
+    const effort = optionEffort(preset.selection, providers);
     const forbidden = !!(preset.projectId && preset.projectId !== scopeProjectId);
     const available = !forbidden && (summary?.available ?? true);
     return {

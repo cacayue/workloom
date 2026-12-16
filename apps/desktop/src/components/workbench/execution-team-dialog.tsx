@@ -46,6 +46,7 @@ export interface ExecutionTeamDialogProps {
   readonly activeProjectId: string | null;
   readonly activeMainPresetId: string | null;
   readonly currentSelection?: ModelSelection | undefined;
+  readonly skillCwd?: string | undefined;
   readonly availableSkills: readonly ComposerSkillCandidate[];
   readonly availableFiles: readonly ComposerFileCandidate[];
   readonly crewMix: CrewMixSelection;
@@ -110,6 +111,7 @@ function ExecutionTeamDialogBody({
   activeProjectId,
   activeMainPresetId,
   currentSelection,
+  skillCwd,
   availableSkills,
   availableFiles,
   crewMix,
@@ -347,6 +349,7 @@ function ExecutionTeamDialogBody({
           projects={projects}
           activeProjectId={activeProjectId}
           defaultSelection={currentSelection}
+          skillCwd={skillCwd}
           availableSkills={availableSkills}
           availableFiles={availableFiles}
           initialPresetId={editorTarget.presetId}

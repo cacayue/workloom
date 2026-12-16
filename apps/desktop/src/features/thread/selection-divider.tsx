@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { formatOptionValue } from "./composer-options";
+import { findReasoningDescriptor, formatOptionValue } from "./composer-options";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
@@ -37,12 +37,6 @@ type SelectionTransition =
     readonly primaryLabel: string;
     readonly extraChanges: readonly OptionDiff[];
   };
-
-function findReasoningDescriptor(model: ServerProviderModel | undefined) {
-  return model?.capabilities?.optionDescriptors?.find(
-    descriptor => descriptor.type === "select" && (descriptor.role === "reasoning" || isReasoningOptionId(descriptor.id)),
-  );
-}
 
 function resolveReasoning(selection: ModelSelection, model: ServerProviderModel | undefined, t: Translate) {
   const descriptor = findReasoningDescriptor(model);

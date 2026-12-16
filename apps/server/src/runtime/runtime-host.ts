@@ -102,7 +102,7 @@ function executionContextBlocks(
       key: "execution_mentions",
       kind: "workspace_context",
       text: `<execution_mentions>${JSON.stringify({
-        note: "User-selected @ mentions for this message only. Never match plain text names or expand a preset subset into a full crew. Use agent_presets to inspect preset/crew details, agent_spawn for preset/crew members, and agent_follow_up for child_thread.",
+        note: "User-selected @ mentions for this message only. Spawn only listed preset IDs. Never substitute a target or expand a subset; ask the user to correct unavailable selections. Use agent_presets to inspect preset/crew details, agent_spawn for preset/crew members, and agent_follow_up for child_thread.",
         mentions: latestMentions,
       })}</execution_mentions>`,
     });
@@ -274,7 +274,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (crew.members.some(member => member.status === "missing")) {
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
           }
-          resolved.push({ kind: "crew", crewId: crew.id, label: crew.name });
+          resolved.push({ kind: "crew", crewId: crew.id, label: crew.name, presetIds: [...crew.presetIds] });
         } else {
           if (!parentThreadId) {
             throw new ExecutionPresetError("bad_request", "Runtime:PolicyNotAllowed", "新建主线程不能引用已有子成员。");
