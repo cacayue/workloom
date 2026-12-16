@@ -119,7 +119,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }).map(enrich) });
+                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
                 unsubscribe = () => bus.index.delete(upsert);
               }
               if (res.destroyed) { unsubscribe(); return; }

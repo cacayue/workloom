@@ -22,6 +22,12 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [threads](api.ts) 调用共享 oRPC 契约。[useThreadStream](use-thread-stream.ts) 将增量与热流写入线程缓存，并在终帧后交接原生历史。工作台在上层组合页面。
 
+## 归档后如何找回原线程
+
+[线程索引](thread-index.ts)保留 Host 索引流中的归档摘要，供顶栏按 ID 显示项目和标题。默认选中、常规列表和分支查询只使用非归档项。[侧栏](../../components/workbench/thread-sidebar.tsx)在搜索或「已归档对话」筛选下单列匹配结果，打开不修改归档状态。归档前预取的快照与归档索引同时间戳时按只读显示。
+
+[只读栏](Threads.tsx)只为索引中的归档主线程提供恢复操作。项目已归档时先提示恢复项目。恢复按线程 ID 防重，原线程流或命令回执确认后才能续发；失败可在原处重试。立即撤回仍走同一恢复命令。
+
 ## 切回线程时如何恢复阅读位置
 
 [TranscriptReader](transcript-reader.tsx) 按线程重挂载。即使视图缓存已淘汰，也要等末页到达后再选择锚点所在页；占位页不写回位置。[阅读视口](viewport-scroll-store.ts) 在内存中保存实际页起点、首个相交 Run 及它相对阅读区顶部的像素偏移。翻页会重叠一轮，按固定页长取整可能把锚点挤到页尾。长输入先测量再折叠，因此在尺寸通知时定位，而不是用首次渲染的高度滚动。跨页点目录也要等新页完成折叠再量目标。

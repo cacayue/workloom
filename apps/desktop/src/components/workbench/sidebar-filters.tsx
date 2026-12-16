@@ -9,10 +9,12 @@ import { Tooltip } from "../ui/tooltip";
 const menuPopupStyle = popoverSurfaceClass("max-h-[var(--available-height)] min-w-[164px] overflow-auto p-1");
 const menuItemStyle = "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-primary data-highlighted:bg-hover";
 
-export function SidebarFilters({ search, setSearch, groupByProject, setGroupByProject, onlyRunning, setOnlyRunning, openNew }: {
+export type ThreadFilter = "all" | "running" | "archived";
+
+export function SidebarFilters({ search, setSearch, groupByProject, setGroupByProject, scope, setScope, openNew }: {
   search: string; setSearch: (value: string) => void;
   groupByProject: boolean; setGroupByProject: (value: boolean) => void;
-  onlyRunning: boolean; setOnlyRunning: (value: boolean) => void;
+  scope: ThreadFilter; setScope: (value: ThreadFilter) => void;
   openNew: (withProject: boolean) => void;
 }) {
   const { t } = useTranslation("workbench");
@@ -43,13 +45,13 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
         render={
           <Button
             size="iconSm"
-            data-active={onlyRunning || !groupByProject || undefined}
+            data-active={scope !== "all" || !groupByProject || undefined}
             className="relative data-active:bg-active data-active:text-primary"
           />
         }
       >
         <ListFilter aria-hidden="true" />
-        {onlyRunning && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-blue" aria-hidden="true" />}
+        {scope !== "all" && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-blue" aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-30">
@@ -63,12 +65,15 @@ export function SidebarFilters({ search, setSearch, groupByProject, setGroupByPr
               </Menu.RadioItem>
             </Menu.RadioGroup>
             <Menu.Separator className="my-1 border-t border-hairline" />
-            <Menu.RadioGroup aria-label={t("filter")} value={onlyRunning} onValueChange={setOnlyRunning}>
-              <Menu.RadioItem className={menuItemStyle} value={false}>
+            <Menu.RadioGroup aria-label={t("filter")} value={scope} onValueChange={setScope}>
+              <Menu.RadioItem closeOnClick className={menuItemStyle} value="all">
                 {t("all")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
               </Menu.RadioItem>
-              <Menu.RadioItem className={menuItemStyle} value={true}>
+              <Menu.RadioItem closeOnClick className={menuItemStyle} value="running">
                 {t("runningOnly")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
+              </Menu.RadioItem>
+              <Menu.RadioItem closeOnClick className={menuItemStyle} value="archived">
+                {t("archivedThreads")}<Menu.RadioItemIndicator><Check className="size-3.5" aria-hidden="true" /></Menu.RadioItemIndicator>
               </Menu.RadioItem>
             </Menu.RadioGroup>
           </Menu.Popup>

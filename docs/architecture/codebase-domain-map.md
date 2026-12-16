@@ -41,7 +41,9 @@ Workloom 当前由「一个桌面端（Web SPA + 可选 Electron 壳）+ 一个�
 
 ### 归档与删除
 
-[runtime-host.ts](../../apps/server/src/runtime/runtime-host.ts) 中，线程归档设置 `archivedAt`、取消关联委派并关闭空闲会话；恢复线程仅清除归档标记，不重启已取消委派。项目归档与线程归档各自独立；引用回看只读，不能推定常规侧栏列表具备撤回窗口（通常 6 秒）消失后的长期自助恢复入口。
+[runtime-host.ts](../../apps/server/src/runtime/runtime-host.ts) 中，线程归档设置 `archivedAt`、取消关联委派并关闭空闲会话；恢复线程仅清除归档标记，不重启已取消委派。项目归档与线程归档各自独立。
+
+[索引 SSE](../../apps/server/src/transport/http/http-server.ts) 首帧与增量均包含本机可写主线程的归档摘要，普通列表 API 仍排除归档和成员线程。[桌面索引](../../apps/desktop/src/features/thread/thread-index.ts)只从非归档项选择默认对话。撤回提示消失后可[搜索或筛选](../../apps/desktop/src/components/workbench/thread-sidebar.tsx)，与旧引用一样先只读回看。明确恢复时按原 ID 提交，不按标题匹配。
 
 Host 另有独立的物理删除路径：[workspace-store.ts](../../apps/server/src/persistence/runtime/workspace-store.ts) 先封锁目标及直属子线程，Host 取消委派、关闭会话并回收执行资源，再事务删除记录（仍在清退时返回 `Workspace:Busy`）。该物理删除接口与[软归档目标](02-runtime-and-providers.md#项目选择与执行绑定)存在差异，不把接口直接当作产品入口。
 

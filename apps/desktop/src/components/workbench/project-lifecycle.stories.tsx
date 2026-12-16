@@ -88,6 +88,14 @@ export const CopySubmenu: Story = { play: async () => {
 export const RenameThread: Story = { play: async () => { await threadCommand(i18n.t("renameThreadAction")); await ui().findByLabelText(i18n.t("threadTitle")); } };
 export const UndoSettle: Story = { play: async () => { await threadCommand(i18n.t("settle")); await ui().findByRole("button", { name: i18n.t("undoThread") }); } };
 export const UndoArchive: Story = { play: async () => { await threadCommand(i18n.t("archiveThread")); await ui().findByRole("button", { name: i18n.t("undoThread") }); } };
+export const ArchivedConversation: Story = { play: async () => {
+  await threadCommand(i18n.t("archiveThread"));
+  const sidebar = await showThreadSidebar();
+  await userEvent.click(await sidebar.findByRole("button", { name: i18n.t("menu") }));
+  await userEvent.click(await ui().findByRole("menuitemradio", { name: i18n.t("archivedThreads") }));
+  await userEvent.click(await sidebar.findByRole("button", { name: nameStartingWith(titles.idle) }));
+  await ui().findByRole("button", { name: nameStartingWith(i18n.t("restoreThread")) });
+} };
 export const RegisterProject: Story = { play: async () => {
   const sidebar = await showThreadSidebar();
   await userEvent.click(await sidebar.findByRole("button", { name: i18n.t("addProject") }));

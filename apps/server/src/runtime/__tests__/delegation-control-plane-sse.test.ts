@@ -406,6 +406,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
         }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/settle`, { method: "POST" }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/archive`, { method: "POST" }),
+        httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/restore`, { method: "POST" }),
         httpJson<{ error: { code: string } }>(url, `/api/threads/${childThreadId}/runs/${childTurn.runId}/fork`, {
           method: "POST",
           body: JSON.stringify({ targetThreadId: "11111111-1111-4111-8111-111111111111" }),
@@ -495,11 +496,16 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       // 6) Verify index SSE stream never leaked childThreadId on subsequent thread.upserted events.
       await provider.completeTurn(parentTurn);
       indexAbort.abort();
+      // Reopening the desktop needs archived roots, but not children or a change to the regular list.
+      await waitFor(() => httpJson<{ thread: { activeRun: unknown } }>(url, "/api/threads/parent-sse"),
+        res => res.body.thread.activeRun === null);
+      expect((await httpJson(url, "/api/threads/parent-sse/archive", { method: "POST" })).status).toBe(200);
+      expect((await httpJson(url, "/api/threads")).body).toEqual([]);
       const freshIndexAbort = new AbortController();
       try {
         const freshNext = await readFrames(url + "/api/threads/stream", freshIndexAbort.signal);
         const freshSnap = await freshNext() as Extract<ThreadIndexStreamEvent, { type: "threads.snapshot" }>;
-        expect(freshSnap.threads.map(t => t.id)).toEqual(["parent-sse"]);
+        expect(freshSnap.threads).toMatchObject([{ id: "parent-sse", archivedAt: expect.any(String) }]);
       } finally {
         freshIndexAbort.abort();
       }

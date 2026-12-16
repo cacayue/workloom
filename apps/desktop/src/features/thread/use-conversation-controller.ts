@@ -44,6 +44,7 @@ export function useConversationController({ model, actions, stream }: {
     onThreadChange: (thread: ThreadSummary) => void;
     onSettle: (id: string) => Promise<ThreadSummary | undefined>;
     onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
+    onRestore: (id: string) => Promise<ThreadSummary | undefined>;
     onForked?: (thread: ThreadSummary) => void;
     onPromoted: (draftId: string, thread: ThreadSummary) => void;
     renderReconnectError?: (error: unknown) => ReactNode;
@@ -77,7 +78,9 @@ export function useConversationController({ model, actions, stream }: {
   const setFailure = (failure: ThreadFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
 
-  const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt)
+  // A pre-archive hover snapshot can have the same timestamp as the index update.
+  const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt ||
+    initialThread.archivedAt && initialThread.updatedAt === snapshot.thread.updatedAt)
     ? initialThread : snapshot?.thread;
   const binding = localDraft?.binding ?? thread;
   const activeRun = thread?.activeRun;
@@ -422,6 +425,12 @@ export function useConversationController({ model, actions, stream }: {
   const settleBlocked = !!(activeRun || runState);
   async function changeLifecycle() {
     if (!id) return;
+    if (thread?.archivedAt) {
+      const restored = await actions.onRestore(id);
+      // The thread stream usually applies restoration before the command returns.
+      if (restored && getView(id)?.snapshot.thread.archivedAt) refresh(true);
+      return;
+    }
     await (isSettled ? onUnsettle(id) : onSettle(id));
     refresh(true);
   }
