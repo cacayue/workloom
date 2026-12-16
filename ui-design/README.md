@@ -34,6 +34,8 @@
 
 ## 成员协作
 
+[预设与 Crew](../apps/desktop/src/components/workbench/execution-presets.stories.tsx)从附件旁打开，右侧名单不是第二个配置入口（[F2-B.4 签字范围](../docs/work/m1.8-f2-b-execution-presets.md)）。[工作底稿](../apps/desktop/src/components/workbench/working-board.stories.tsx)在宽屏成员列表上方、窄屏顶栏进入，关闭后还焦原入口；[接线记录](../docs/work/m1.8-f5-b-working-board.md)。下方旧图只解释对应场景，不代表当前工具清单。
+
 [打开前：两项待办](views/requests.png) → [答完文件名问题，时区审批仍在](views/remaining.png)。这两张来自同一次 PendingDecisions 操作。右上角计数从 2 变成 1；第一位成员继续，第二位仍需用户决定。图中「计入上限」摘要由 Story 添加；实页另走[主对话渲染](../apps/desktop/src/features/thread/Threads.tsx)，不能保证出现相同摘要。请核对剩余请求和对应成员的运行结果。
 
 ![ActiveMember 宽屏，左边保留主任务和草稿，右边对照成员收到的要求、过程和独立输入](views/member.png)

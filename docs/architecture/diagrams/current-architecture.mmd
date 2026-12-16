@@ -1,5 +1,5 @@
 ---
-title: Workloom 当前实现架构（As-Is · M1.7 底座）
+title: Workloom 当前实现架构（As-Is · 含 M1.8 已接线能力）
 config:
   theme: base
   themeVariables:
@@ -17,7 +17,7 @@ config:
 flowchart TB
   subgraph CLIENT["桌面端 · apps/desktop（React 19 + Vite + TanStack Router）"]
     UI["工作台壳 / 对话流 / 成员工作台<br/>右侧文件与 Diff 检查器 / 设置与用量"]
-    CACHE["前端局部态<br/>threadViews（QueryClient）<br/>localStorage（草稿/偏好/右栏标签）"]
+    CACHE["前端局部态<br/>threadViews（QueryClient）<br/>localStorage（草稿/待确认重试/偏好）"]
     ELEC["可选 Electron 壳（apps/desktop/electron）<br/>菜单快捷键 · 通知 · Host 托管"]
     UI --- CACHE
     ELEC -.-> UI
@@ -26,7 +26,7 @@ flowchart TB
   subgraph HOST["本机 Host · apps/server（Node 24 + Effect Layer · host-program.ts）"]
     HTTP["127.0.0.1 HTTP / oRPC + WriteGuard<br/>双路 SSE（/api/threads/stream 与 :threadId/stream）<br/>附件与工作区文件守卫"]
     RT["RuntimeHost 单车道内核<br/>commandId 判重 · 队列/插话 · Run/Attempt · 重启收口"]
-    ORCH["OrchestrationFacade / DelegationKernel<br/>本地 MCP（8 工具）· 单层委派 · 写互斥 · CAS 取消"]
+    ORCH["OrchestrationFacade / DelegationKernel<br/>按原请求键查账 · 单层委派 · 写互斥 · CAS 取消"]
     SET["SettingsService 与 WorkspaceGit<br/>配置热读/诊断 · Worktree 与 Diff"]
     HTTP --> RT
     HTTP --> ORCH
@@ -35,7 +35,7 @@ flowchart TB
   end
 
   subgraph DATA["持久化与外部执行边界"]
-    DB[("Host 状态目录（stateDir）<br/>host-state.db（node:sqlite WAL · 委派/审计）<br/>stateDir/attachments（两阶段附件）")]
+    DB[("Host 状态目录（stateDir）<br/>host-state.db（node:sqlite WAL · 委派/底稿/审计）<br/>stateDir/attachments（两阶段附件）")]
     PROV["ProviderRegistry 三驱动<br/>Codex app-server · Pi RPC · Antigravity ACP<br/>原生会话持有对话正文"]
     WS["项目工作区与 Git Worktree<br/>源码 · 文档 · 隔离检出"]
   end
@@ -45,7 +45,7 @@ flowchart TB
   RT --> DB
   ORCH --> DB
   RT --> PROV
-  ORCH -.->|"8 工具回环 MCP"| PROV
+  ORCH -.->|"回环 MCP：底稿读写；协作父级另有委派与预设"| PROV
   PROV <--> WS
   SET <--> WS
 

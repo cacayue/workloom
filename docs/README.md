@@ -5,8 +5,8 @@ Workloom 让个人和小团队在同一工作台派发任务、对照成果并�
 ## 按任务查找
 
 - **开始使用**：[安装、迁入与退出](product/README.md#安装与迁入) · [接入项目、切分支和清理工作树](product/README.md#项目与工作树)
-- **使用对话**：[新建、收尾与归档](product/README.md#对话与归档) · [附件、命令与 Skill](product/README.md#准备消息) · [发送、排队和审批](product/README.md#发送与恢复) · [查找、分叉与引用](product/README.md#阅读与引用)
-- **成员协作**：[派发、处理待办、取消和取回成果](product/README.md#成员协作)
+- **使用对话**：[新建、收尾与归档](product/README.md#对话与归档) · [预设、附件、命令与 Skill](product/README.md#准备消息) · [发送、排队和审批](product/README.md#发送与恢复) · [阅读位置、查找、分叉与引用](product/README.md#阅读与引用)
+- **成员协作**：[派发查账、底稿、待办、取消和取回成果](product/README.md#成员协作)
 - **检查工作**：[命令输出、文件与逐轮 Diff](product/README.md#检查工作)
 - **配置工作台**：[偏好与项目默认值](product/README.md#设置与偏好) · [登录、模型与用量](product/README.md#登录与用量)
 - **解决问题**：[设置文件损坏](product/settings-and-recovery.md) · [发出后断线](product/README.md#发送与恢复) · [两处在线状态不一致](product/settings-and-recovery.md#在线状态不一致) · [找不到归档对话](product/README.md#对话与归档)
