@@ -145,19 +145,10 @@ export function CrewModalView({
     setAdjusting(true);
   }
 
-  function selectWholeCrew(crew: CrewSummary) {
-    const crewDetail = crewDetails[crew.id];
-    const validIds = crewDetail
-      ? crewDetail.members.filter(m => m.status === "available").map(m => m.presetId)
-      : [];
-    const nextMix: CrewMixSelection = { baseCrewId: crew.id, selectedPresetIds: validIds };
+  function selectWholeCrew(crew: CrewSummary, crewDetail: CrewDetail) {
+    const nextMix = { baseCrewId: crew.id, selectedPresetIds: crewDetail.presetIds };
     onChange(nextMix);
-    if (!crew.invalidPresetIds?.length && validIds.length > 0) {
-      onApplyToMessage({ kind: "crew", crew }, nextMix);
-    } else {
-      const chosenPresets = presets.filter(p => validIds.includes(p.id));
-      onApplyToMessage({ kind: "presets", presets: chosenPresets }, nextMix);
-    }
+    onApplyToMessage({ kind: "crew", crew }, nextMix);
   }
 
   function togglePreset(presetId: string) {
@@ -279,8 +270,8 @@ export function CrewModalView({
                         <Button
                           size="xs"
                           variant="ink"
-                          disabled={validCount === 0}
-                          onClick={() => selectWholeCrew(crew)}
+                          disabled={!crewDetail || validCount === 0}
+                          onClick={() => crewDetail && selectWholeCrew(crew, crewDetail)}
                         >
                           {t("crewUseWholeButton")}
                         </Button>

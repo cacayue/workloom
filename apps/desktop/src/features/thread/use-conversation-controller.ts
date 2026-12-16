@@ -451,7 +451,9 @@ export function useConversationController({ model, actions, stream }: {
     else if (draft.pendingCommand && !edit) clearDraftFailure();
     if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
     else if (localDraft) {
-      const nextCrewMix = localDraft.crewMix ? syncCrewMixWithDoc(chipDoc, localDraft.crewMix) : undefined;
+      // The team dialog commits the selection before replacing the chips in the same event.
+      const currentMix = useDraftStore.getState().drafts[localDraft.id]?.crewMix;
+      const nextCrewMix = currentMix ? syncCrewMixWithDoc(chipDoc, currentMix) : undefined;
       editDraft(localDraft.id, { prompt, chipDoc, ...(nextCrewMix && { crewMix: nextCrewMix }) });
     } else if (id) {
       updateThreadInput(id, input => ({
