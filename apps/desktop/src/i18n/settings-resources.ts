@@ -185,8 +185,8 @@ export const settingsResources = {
     "storageAttachmentsDesc": "对话上传的图片与文件附件缓存",
     "storageScratchDesc": "临时输出与工作台草稿暂存目录",
     "storageWorktreesDesc": "默认隔离 Git Worktree 托管根目录",
-    "diagnosticCorruptTitle": "配置文件解析异常，已安全回退默认值",
-    "diagnosticCorruptDesc": "当前仅使用内存默认值运行，未静默覆写原文件，请修正后重新读取或覆盖重置。",
+    "diagnosticCorruptTitle": "配置文件有误，原文件已保留",
+    "diagnosticCorruptDesc": "无法读取的设置使用默认值。请修正文件后重新读取，或覆盖重置全部设置。",
     "diagnosticReload": "重新读取",
     "diagnosticResetOverwrite": "覆盖重置",
     "diagnosticConfirmReset": "确认覆盖重置"
@@ -377,8 +377,8 @@ export const settingsResources = {
     "storageAttachmentsDesc": "Uploaded images and file attachments",
     "storageScratchDesc": "Temporary outputs and workbench scratch files",
     "storageWorktreesDesc": "Default managed Git worktree root",
-    "diagnosticCorruptTitle": "Configuration file is invalid; defaults are active",
-    "diagnosticCorruptDesc": "Running with built-in defaults without overwriting your file. Fix and reload, or overwrite to reset.",
+    "diagnosticCorruptTitle": "Invalid configuration. Original file preserved.",
+    "diagnosticCorruptDesc": "Unreadable settings use defaults. Fix the file and reload, or overwrite it to reset all settings.",
     "diagnosticReload": "Reload",
     "diagnosticResetOverwrite": "Overwrite reset",
     "diagnosticConfirmReset": "Confirm overwrite"
