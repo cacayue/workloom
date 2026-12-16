@@ -62,7 +62,7 @@ it("rejects an unreachable parent and an explicitly read-only Antigravity child 
       } }),
     },
     kernel: {
-      admit: unexpected, getByHandle: unexpected, listByParent: unexpected,
+      admit: unexpected, getByHandle: unexpected, getByRequestKey: unexpected, listByParent: unexpected,
       readDelegationResult: unexpected, cancel: unexpected, cancelForThread: unexpected, recover: unexpected,
     },
     providers: {

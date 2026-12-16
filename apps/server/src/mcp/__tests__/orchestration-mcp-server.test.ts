@@ -34,7 +34,11 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
     properties: { expectedRunId: { type: "string" } }, required: ["childThreadId", "commandId", "prompt"],
   });
-  expect(mount.instructionFingerprint).toBe("ab1cb97fbf76f311fb2ca151ea9c4e0dfcd34b09155e2f3f95b84098774bd955");
+  expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
+  expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
+    properties: { requestKey: { type: "string" } }, required: [],
+  });
+  expect(mount.instructionFingerprint).toBe("9c65b5e421e989e439ad02fc664bc132f53e1a96a1ff18b9341598c51271d74e");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -219,7 +223,11 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   }
   expect(yield* spawn({ parentThreadId: "other" })).toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
   expect(yield* spawn({ writeScope: "read-only" })).toMatchObject({ code: "invalid_arguments", field: "writeScope" });
-  const child = yield* spawn({ target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
+  const lookup = { requestKey: "review-A" };
+  expect(yield* tool(a.token, "agent_ps", { requestKey: "" })).toMatchObject({ code: "invalid_arguments", field: "requestKey" });
+  expect(yield* tool(b.token, "agent_ps", { ...lookup, parentThreadId: "parent" }))
+    .toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
+  const child = yield* spawn({ ...lookup, target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
   expect(child).toMatchObject({ status: "queued", requestedTarget: target });
   const handle = { handle: child.handle };
   expect(child.readResult).toEqual({ name: "agent_read_result", arguments: handle });
@@ -270,6 +278,15 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(a.token, "board_write", { ...decision, sources: [notification] })).toEqual({ code: "invalid_arguments" });
   expect(yield* tool(a.token, "board_write", decision)).toMatchObject({ status: "written", revision: 1 });
   const list = yield* tool(a.token, "agent_ps");
+  expect(list[0]).not.toHaveProperty("requestKey");
+  const writes = () => db.$client.prepare("SELECT total_changes() AS writes").get();
+  const before = writes();
+  expect(yield* tool(a.token, "agent_ps", lookup)).toEqual([{ ...list[0], ...lookup }]);
+  expect(yield* tool(a.token, "agent_ps", { ...lookup, includeTerminal: false })).toEqual([]);
+  expect(yield* tool(a.token, "agent_ps", { ...lookup, handle: "other" })).toEqual([]);
+  expect(yield* tool(a.token, "agent_ps", { requestKey: "review-a" })).toEqual([]);
+  expect(yield* tool(b.token, "agent_ps", lookup)).toEqual([]);
+  expect(writes()).toEqual(before);
   expect(list[0]).toMatchObject({ ...handle, role: "auditor", title: "Review notes", status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
   expect(list[0]).toMatchObject({ delegationId: child.delegationId, boundRunId: claim.runId,
@@ -319,7 +336,14 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(readFileSync(join(childRoot, "same"), "utf8")).toBe("baseline");
   expect(readFileSync(join(root, "same"), "utf8")).toBe("parent only");
   expect(yield* tool(gitToken, "agent_spawn", { ...request, isolation: "shared" })).toEqual({ code: "request_key_conflict" });
+  expect(yield* tool(gitToken, "agent_ps", { requestKey: "once" })).toMatchObject([{
+    delegationId: first.delegationId, childThreadId: first.childThreadId,
+  }]);
+  expect(creations).toBe(1);
   sessions.revoke(a.token);
   expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
   expect(yield* tool(b.token, "agent_ps")).toEqual([]);
+  const separate = yield* tool(b.token, "agent_spawn", { ...lookup, prompt: "other parent" });
+  expect(separate.delegationId).not.toBe(child.delegationId);
+  expect(yield* tool(b.token, "agent_ps", lookup)).toMatchObject([{ delegationId: separate.delegationId }]);
 })));

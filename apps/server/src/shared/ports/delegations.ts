@@ -91,6 +91,7 @@ export interface DelegationStore {
   admit(input: AdmitDelegationInput): AdmitDelegationResult;
   getById(id: string): DelegationRecord | null;
   getByHandle(parent: string, handle: string): DelegationRecord | null;
+  getByRequestKey(parent: string, requestKey: string): DelegationRecord | null;
   listByParent(parent: string): DelegationRecord[];
   hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;

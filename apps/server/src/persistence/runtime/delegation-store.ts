@@ -113,6 +113,12 @@ function enrichDelegationRecord(db: SqliteDb, row: Row): DelegationRecord {
   return enrichDelegationRecords(db, [row])[0]!;
 }
 
+function findRequest(db: SqliteDb, parentThreadId: string, requestKey: string) {
+  return db.select().from(delegations)
+    .where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.requestKey, requestKey)))
+    .get();
+}
+
 export function publishDelegationEvent(tx: WriteTxDb, row: Row, at: string) {
   const parentRuns = tx.select().from(runs).where(eq(runs.threadId, row.parentThreadId)).all().map(r => ({
     id: r.id,
@@ -604,9 +610,7 @@ export function createDelegationStore(db: SqliteDb) {
             input.firstContext.worktreeId !== parentRun.context.worktreeId)))
           throw new DelegationAdmissionError("scope_not_enforceable");
 
-        const existing = tx.select().from(delegations)
-          .where(and(eq(delegations.parentThreadId, input.parentThreadId), eq(delegations.requestKey, input.requestKey)))
-          .get();
+        const existing = findRequest(tx, input.parentThreadId, input.requestKey);
         if (existing) {
           if (existing.payloadHash !== input.payloadHash) {
             throw new DelegationAdmissionError("request_key_conflict", "Request key reused with different payload");
@@ -762,6 +766,13 @@ export function createDelegationStore(db: SqliteDb) {
         const row = db.select().from(delegations)
           .where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.shortHandle, shortHandle)))
           .get();
+        return row ? enrichDelegationRecord(db, row) : null;
+      });
+    },
+
+    getByRequestKey(parentThreadId: string, requestKey: string): DelegationRecord | null {
+      return withReadTx(db.$client, () => {
+        const row = findRequest(db, parentThreadId, requestKey);
         return row ? enrichDelegationRecord(db, row) : null;
       });
     },

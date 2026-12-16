@@ -34,7 +34,9 @@ export const orchestrationTools = [
     runtimeMode: { type: "string", enum: RUNTIME_MODES },
     interactionMode: { type: "string", enum: ["default", "plan"] },
   }, ["prompt"]) },
-  { name: "agent_ps", description: "List child tasks and status.", inputSchema: object({ handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" } }) },
+  { name: "agent_ps", description: "List child tasks. Match the original spawn requestKey in this parent, including finished tasks.", inputSchema: object({
+    requestKey: string, handle: string, delegationId: string, boundRunId: string, includeTerminal: { type: "boolean" },
+  }) },
   { name: "agent_read_result", description: "Read with handle from spawn, e.g. {\"handle\":\"d1\"}, not delegationId.", inputSchema: object({ handle: string, boundRunId: string }, ["handle"]) },
   { name: "agent_follow_up", description: "Queue or steer a message to a child.", inputSchema: object({
     childThreadId: string, commandId: string, prompt: string, deliveryMode: string, expectedRunId: string,

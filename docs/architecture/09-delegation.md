@@ -11,22 +11,22 @@
 
 普通对话按 [INV-02](09-orchestrator.md) 不挂载委派工具。MCP 可用时，普通线程和直属子线程只挂载[底稿读写](09-collaboration.md#共享工作底稿)。启用协作的父线程按[工具清单](../../apps/server/src/mcp/orchestration-tools.ts)挂载下表八项、`agent_presets` 和两个底稿工具。上图记录 M1.7 委派底座。
 
-### 八个协作 MCP 工具契约（M1.7 已实现）
+### 八个协作 MCP 工具契约（当前实现）
 
 | 工具名 | 必填与核心参数 | 职责与权限边界 |
 | --- | --- | --- |
 | `agent_targets` | `{ instanceId?, model?, offset? }` | 按父 Run 权限上限实时发现可用实例、分页模型列表（空参返回各实例与前 3 模型；传 `instanceId` 每页 20 个并返回 `nextOffset`）与单模型选项（`{ instanceId, model }`） |
 | `agent_spawn` | `prompt`；可选 `presetId`、嵌套 `target: { instanceId, model, options? }`、`isolation`（`shared`\|`worktree`）、`runtimeMode`、`interactionMode`（`default`\|`plan`）、`refs`、`requestKey`、`role`、`title` | 异步派发托管子线程（支持 `presetId` 并按 `explicit > preset > inherited` 解析，先按原请求身份查重，冻结请求/预设版本快照与实际 Run/Attempt 及逐项 Skill 回执，省略 `target` 与 `presetId` 时继承调用方配置）；立即返回短句柄及 `readResult` 调用示例，不阻塞等待 |
-| `agent_ps` | `{ handle?, delegationId?, boundRunId?, includeTerminal? }` | 轻量查询任务列表与状态：短句柄、请求/实际目标、有效 `runtimeMode`、`canFollowUp`/`readOnly`、`checkout`、过滤后的非敏感 `pendingRequests`、`consumptionState`、`resultReady`、`elapsedMs`（不返回正文） |
+| `agent_ps` | `{ requestKey?, handle?, delegationId?, boundRunId?, includeTerminal? }` | 丢回执后用原 `requestKey` 在当前父线程精确[查账](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取)，跨 Run 有效，默认含终态，其他条件取交集。无键仍查询任务列表与状态：短句柄、请求/实际目标、有效 `runtimeMode`、`canFollowUp`/`readOnly`、`checkout`、过滤后的非敏感 `pendingRequests`、`consumptionState`、`resultReady`、`elapsedMs`（不返回正文） |
 | `agent_read_result` | `handle`；可选 `boundRunId` | 按短句柄（可选限定原运行）读取该次委派正文、引用或失败原因；MCP 读取写入 `readAt`/`readByRunId`，不阻塞等待 |
 | `agent_follow_up` | `childThreadId`、`commandId`、`prompt`；可选 `deliveryMode`，插话可用 `expectedRunId` 指定目标运行 | 向托管子线程追加指令或返工，每次追加建立新任务与运行关联，不覆盖旧成果；复用 L0 排队/插话与 `commandId` 幂等 |
 | `agent_read_thread` | `threadId`；默认按 `offset`、`limit` 查 Run；`view: rounds` 用 `beforeInputId`、`limit`；`view: input` 指定 `inputId` | 只读当前线程或授权直属子线程。按轮列出未投递输入和送达顺序，按需展开本地指令与对应原生消息；返回前重验权限，缺失标明缺口 |
 | `agent_answer` | `handle`、`boundRunId`、`attemptId`、`requestId`、`answers: [{ id, values }]` | 仅回答 `agent_ps` 中暴露的非敏感 `user_input` 普通提问；拒绝原生审批与 `isSecret` 敏感问题，拒绝重复问题 `id` |
 | `agent_kill` | `handle`；可选 `reason` | 显式取消指定托管委派，与桌面用户取消走同一 Host CAS 路径；停止父生成不触发此操作 |
 
-### 真实参数纠错、静态前缀与鉴权（M1.7 已实现）
+### 真实参数纠错、静态前缀与鉴权（当前实现）
 
-- **严格校验与纠错提示**：`agent_targets`、`agent_spawn`、`agent_read_result` 启用多余字段拒绝（`onExcessProperty: "error"`）；参数非法（如传入已废弃 `writeScope` 或自定义目录参数、把 `instanceId`/`model` 平铺到顶层、用 `delegationId` 替代 `handle`、或 `agent_targets` 混传 `model` 与 `offset`）直接返回 `invalid_arguments`、首错字段路径 `field` 及调用提示 `hint`，绝不把非法字段静默转换或按默认权限执行。`agent_follow_up` 与 `agent_read_thread` 经共享 Zod Schema 校验。
+- **严格校验与纠错提示**：`agent_targets`、`agent_spawn`、`agent_ps`、`agent_read_result` 启用多余字段拒绝（`onExcessProperty: "error"`）；参数非法（如传入已废弃 `writeScope` 或自定义目录参数、把 `instanceId`/`model` 平铺到顶层、用 `delegationId` 替代 `handle`、或 `agent_targets` 混传 `model` 与 `offset`）直接返回 `invalid_arguments`、首错字段路径 `field` 及调用提示 `hint`，绝不把非法字段静默转换或按默认权限执行。`agent_follow_up` 与 `agent_read_thread` 经共享 Zod Schema 校验。
 - **静态前缀与 Schema 校验**：工具顺序与定义在会话内保持稳定。[assertOrchestrationToolSchemas](../../apps/server/src/mcp/orchestration-tools.ts) 在启动时校验输入根节点为对象、数组显式声明 `items` 等结构要求，不按单工具或总表的字节数拒绝启动。工具变更后，在目标驱动上验证工具可见且可调用。会话间不共享可变全局工具表或通知路由。
 - **动态调用鉴权**：每次委派调用经会话令牌在服务端核验当前活跃 `(parentThreadId, parentRunId, providerSessionId, instanceId)` 及根会话协作开关，不信任模型自报身份；短句柄仅在所属父线程内有效；后续消费 Run 以自身身份验权。
 

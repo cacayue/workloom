@@ -29,7 +29,7 @@ import {
   type TargetResolutionOverride,
 } from "@workloom/contracts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
-import { projectDelegations } from "../shared/delegation-projection.ts";
+import { projectDelegations, toDelegationSummary } from "../shared/delegation-projection.ts";
 import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
@@ -577,7 +577,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       try {
         if (previous) await previous;
         recheck?.();
-        const prior = requestKey && kernel.listByParent(parentThreadId).find(row => row.requestKey === requestKey);
+        const prior = requestKey && kernel.getByRequestKey(parentThreadId, requestKey);
         if (prior) {
           if (prior.payloadHash !== payloadHash) throw failSpawn("request_key_conflict");
           return describe(prior);
@@ -738,10 +738,16 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       }
     },
 
-    list(parentThreadId: string, options?: { includeTerminal?: boolean; handle?: string; delegationId?: string; boundRunId?: string }): DelegationListResponse {
+    list(parentThreadId: string, options?: { includeTerminal?: boolean; requestKey?: string; handle?: string; delegationId?: string; boundRunId?: string }): DelegationListResponse {
       const snapshot = readStore ? readStore.snapshot(parentThreadId) : null;
       if (readStore && !snapshot) throw new RuntimeError("Thread:NotFound");
-      const list = snapshot?.delegations ?? projectDelegations(kernel.listByParent(parentThreadId), snapshot, now());
+      let list: DelegationListResponse;
+      if (options?.requestKey !== undefined) {
+        const match = kernel.getByRequestKey(parentThreadId, options.requestKey);
+        list = { items: match ? [toDelegationSummary(match, snapshot, now())] : [], notDispatched: [] };
+      } else {
+        list = snapshot?.delegations ?? projectDelegations(kernel.listByParent(parentThreadId), snapshot, now());
+      }
       const reuseByChild = new Map<string, boolean>();
       const canFollowUpChild = (childThreadId: string) => {
         const cached = reuseByChild.get(childThreadId);

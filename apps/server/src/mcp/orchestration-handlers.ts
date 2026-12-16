@@ -25,6 +25,7 @@ const targetQuery = Schema.Struct({
 const strict = { onExcessProperty: "error" } as const;
 const argumentHints: Record<string, string> = {
   agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
+  agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
   agent_read_result: 'Use {"handle":"d1"} with the handle returned by agent_spawn or agent_ps, not delegationId.',
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
@@ -51,6 +52,7 @@ const answerArgs = Schema.Struct({
 const readArgs = Schema.Struct({ handle: text, boundRunId: Schema.optionalKey(text) });
 const killArgs = Schema.Struct({ handle: text, reason: Schema.optionalKey(Schema.String) });
 const psArgs = Schema.Struct({
+  requestKey: Schema.optionalKey(text),
   handle: Schema.optionalKey(text), delegationId: Schema.optionalKey(text), boundRunId: Schema.optionalKey(text),
   includeTerminal: Schema.optionalKey(Schema.Boolean) });
 
@@ -190,9 +192,10 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return segment;
       }
       if (name === "agent_ps") {
-        const query = Schema.decodeUnknownSync(psArgs)(args);
+        const query = Schema.decodeUnknownSync(psArgs, strict)(args);
         const { items } = facade.list(parentThreadId, query);
         const directory = await facade.listMembers(parent, {
+          ...(query.requestKey !== undefined && items[0] && { childThreadId: items[0].childThreadId }),
           ...(query.includeTerminal !== undefined && { includeTerminal: query.includeTerminal }),
         });
         const membersByChild = new Map(directory.members.map(member => [member.childThreadId, member]));
@@ -200,6 +203,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
           const member = membersByChild.get(row.childThreadId);
           const canFollowUp = member ? row.canFollowUp !== false && member.reuse.canFollowUp : row.canFollowUp;
           return {
+            ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
             delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
             handle: row.handle, role: row.role, title: row.title,
             status: row.status,
