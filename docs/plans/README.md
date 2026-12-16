@@ -4,6 +4,10 @@
 
 ## 当前计划
 
+- [Workloom 对话全链路监控（A 默认本地记录、C 按需录制；评审稿，未授权开发）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html)
+
+- [Workloom · GPT-6.3 环境下的 Agent 可靠性改进计划（评审稿，未授权实施）](2026-12-16-astra-reliability/PLAN.md)
+
 - [M1.8 F1–F6 开发计划：从可查证的委派到自主交付](2026-12-15-m1.8-orchestration/PLAN.md)
 
 - [Workloom 产品知识与 Agent 协作：完整场景与指引减半（设计评审稿，未实施）](2026-12-15-scenario-driven-knowledge/PLAN.md) · [减半口径与验收](2026-12-15-scenario-driven-knowledge/04-reduction.md) · [图文评审页](2026-12-15-scenario-driven-knowledge/review.html)
