@@ -1,4 +1,4 @@
-import type { Attempt, HistoryRound, ThreadInput } from "@workloom/contracts";
+import { runExecutionResultSchema, toExecutionMentionRef, validatePromptFragmentsConsistency, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type PromptFragment, type ThreadChange, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { ThreadHistory } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
@@ -21,7 +21,7 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
 
 function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand") {
   if (!ids.length) return [];
-  const runRows = db.select({ id: runs.id, inputId: runs.inputId, status: runs.status }).from(runs)
+  const runRows = db.select({ id: runs.id, inputId: runs.inputId, status: runs.status, resultJson: runs.resultJson }).from(runs)
     .where(and(eq(runs.threadId, threadId), inArray(runs.inputId, ids))).all();
   const runIds = runRows.map(run => run.id);
   const prompt = view === "page" ? sql<string>`substr(${inputs.prompt}, 1, 160)` : inputs.prompt;
@@ -47,6 +47,18 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     .where(and(eq(events.threadId, threadId), eq(events.eventType, "attemptUpdated"), inArray(events.runId, runIds)))
     .groupBy(events.attemptId).all();
   const dispatchSeq = new Map(dispatched.map(row => [row.id, row.seq]));
+  const mentionsByInput = new Map<string, ExecutionMentionRef[]>();
+  const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
+  for (const row of db.select({ payloadJson: events.payloadJson }).from(events)
+    .where(and(eq(events.threadId, threadId), eq(events.eventType, "systemMarkerRecorded")))
+    .orderBy(events.seq).all()) {
+    const parsed = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>;
+    if (parsed.marker.markerKind === "execution_mentions_attached" && byId.has(parsed.marker.inputId)) {
+      mentionsByInput.set(parsed.marker.inputId, parsed.marker.mentions.map(toExecutionMentionRef));
+    } else if (parsed.marker.markerKind === "prompt_fragments_recorded" && byId.has(parsed.marker.inputId)) {
+      fragmentsByInput.set(parsed.marker.inputId, parsed.marker.fragments);
+    }
+  }
   return ids.map(id => {
     const run = runRows.find(row => row.inputId === id);
     const history = run ? attemptRows.filter(a => a.runId === run.id) : [];
@@ -59,9 +71,24 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
       const first = input.id === id;
       const delivery = outcome(input, first, active);
       const seq = anchor.get(input.id);
+      const mentions = mentionsByInput.get(input.id);
+      const rawFragments = fragmentsByInput.get(input.id);
+      const promptFragments = view === "expand" && rawFragments?.length && validatePromptFragmentsConsistency({
+        prompt: input.prompt,
+        promptFragments: rawFragments,
+        references: input.references ?? [],
+        executionMentions: mentions ?? [],
+        checkReferences: true,
+        checkExecutionMentions: true,
+      }) === null
+        ? rawFragments
+        : undefined;
       const fields = {
         inputId: input.id, task: input.prompt.match(/^.{0,160}/su)![0],
-        attachments: input.attachments, ...(input.references && { references: input.references }), acceptedSeq: seq?.accepted ?? null,
+        attachments: input.attachments, ...(input.references && { references: input.references }),
+        ...(promptFragments && { promptFragments }),
+        ...(mentions?.length && { executionMentions: mentions }),
+        acceptedSeq: seq?.accepted ?? null,
         delivery, deliverySeq: delivery !== "delivered" ? null
           : first ? dispatchSeq.get(active!.id) ?? null : seq?.steered ?? null,
       };
@@ -82,11 +109,20 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     const supplements = extra.map(entry);
     const resultAccess: HistoryRound["resultAccess"] = history.some(a => a.native.kind !== "unobserved")
       ? "native_lookup" : "unavailable";
+    let adoption: ExecutionAdoptionRecord | undefined;
+    if (run?.resultJson) {
+      try {
+        adoption = runExecutionResultSchema.safeParse(JSON.parse(run.resultJson)).data?.adoption;
+      } catch {
+        // Ignore malformed legacy resultJson.
+      }
+    }
     return {
       tasks: [...linked].flatMap(key => tasks.byId.get(key) ?? []), resultAccess,
       threadId, run: run ? { id: run.id, status: run.status } : null,
       attempts: history.map(({ id, instanceId, providerThreadId, native, dispatch }) =>
         ({ id, instanceId, providerThreadId, native, dispatch })),
+      ...(adoption && { adoption }),
       first: firstEntry, supplements, inputs: [first, ...extra],
     };
   });

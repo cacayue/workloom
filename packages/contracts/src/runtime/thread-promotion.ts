@@ -13,7 +13,10 @@ export function launchRecovery(failure: { kind: "commandConflict" } | { kind: "e
   switch (failure.code) {
     case "Project:Archived": case "Git:BranchNotFound": case "Workspace:NotGitRepository":
     case "Http:InvalidInput": case "Http:ForbiddenCrossSite": case "Runtime:PolicyNotAllowed":
-    case "Runtime:ModelUnavailable": case "Runtime:WorktreeUnavailable": return "edit";
+    case "Runtime:ModelUnavailable": case "Runtime:WorktreeUnavailable":
+    case "Preset:NotFound": case "Preset:Forbidden":
+    case "Crew:NotFound": case "Crew:Forbidden": case "Crew:InvalidMembers":
+    case "Runtime:TargetBlocked": return "edit";
     default: return "retryOriginal";
   }
 }

@@ -11,7 +11,8 @@ export const orchestrationTools = [
   { name: "agent_targets", description: "List instances. instanceId pages models; add model for options. Use nextOffset as offset.", inputSchema: object({
     instanceId: string, model: string, offset: { type: "integer" },
   }) },
-  { name: "agent_spawn", description: "Spawn; shared, inherits mode. Example: {\"prompt\":\"...\",\"target\":{\"instanceId\":\"i\",\"model\":\"m\"}}", inputSchema: object({
+  { name: "agent_spawn", description: "Spawn; shared, inherits mode. Example: {\"prompt\":\"...\",\"presetId\":\"p\"}", inputSchema: object({
+    presetId: string,
     target, prompt: string, refs: { type: "array", items: string }, requestKey: string,
     role: string, title: string,
     isolation: { type: "string", enum: ["shared", "worktree"] },

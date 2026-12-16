@@ -10,6 +10,7 @@ const popup = cva("motion-popover fixed left-1/2 top-1/2 z-30 max-h-[90vh] -tran
       default: "space-y-4 p-5",
       palette: "top-[min(14vh,120px)] flex max-h-[min(76vh,560px)] translate-y-0 flex-col overflow-hidden rounded-[12px] p-0",
       settings: "flex h-[min(86vh,720px)] max-h-[92vh] flex-col overflow-hidden rounded-[12px] p-0",
+      centered: "flex max-h-[min(88dvh,720px)] flex-col overflow-hidden rounded-[12px] p-0",
     },
   },
   defaultVariants: { size: "sm", chrome: "default" },
@@ -54,7 +55,7 @@ export function Dialog({
           finalFocus
           className={popup({ size, chrome })}
         >
-          {chrome === "palette" || chrome === "settings" ? (
+          {chrome === "palette" || chrome === "settings" || chrome === "centered" ? (
             <>
               <Base.Title className="sr-only">{title}</Base.Title>
               {description ? <Base.Description className="sr-only">{description}</Base.Description> : null}

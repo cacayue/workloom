@@ -9,10 +9,10 @@ import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { fakeProvider } from "./fake-provider.testkit.ts";
 
-export function withHost<T>(use: (host: { url: string; repo: string; provider: ReturnType<typeof fakeProvider> }) => Promise<T>, supportsSteer = false) {
+export function withHost<T>(use: (host: { url: string; repo: string; provider: ReturnType<typeof fakeProvider> }) => Promise<T>, supportsSteer = false, supportsMcp = false) {
   const root = mkdtempSync(join(tmpdir(), "workloom-host-"));
   const repo = join(root, "repo");
-  const provider = fakeProvider(supportsSteer);
+  const provider = fakeProvider(supportsSteer, supportsMcp);
   return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     mkdirSync(repo);
     execFileSync("git", ["init", "-q", "-b", "main", repo]);

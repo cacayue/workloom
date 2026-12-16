@@ -6,27 +6,127 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { threadMarkdown } from "@workloom/contracts";
-import { Archive, CircleAlert, FileCode2, FileText, MessageSquare, Sparkles } from "lucide-react";
+import { Archive, CircleAlert, CornerDownRight, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { formatFileMentionToken } from "./composer-trigger";
 
-function ComposerChipNodeView({ node }: NodeViewProps) {
-  const kind =
-    node.attrs.kind === "pasted-text"
-      ? "pasted-text"
-      : node.attrs.kind === "skill"
-        ? "skill"
-        : node.attrs.kind === "thread"
-          ? "thread"
-          : "file";
+type ExecutionChipKind = "preset" | "crew" | "child_thread";
+const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread"]);
+
+function isExecutionChipKind(kind: unknown): kind is ExecutionChipKind {
+  return typeof kind === "string" && EXECUTION_CHIP_KINDS.has(kind);
+}
+
+function ExecutionMentionChip({
+  kind,
+  label,
+  value,
+  meta,
+  status,
+  reason,
+  onDelete,
+}: {
+  kind: ExecutionChipKind;
+  label: string;
+  value: string;
+  meta: string | undefined;
+  status: string;
+  reason: string | undefined;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation("workbench");
+  const invalid = status !== "active";
+  const tag =
+    status === "missing"
+      ? t("executionMentionMissing")
+      : status === "forbidden"
+        ? t("executionMentionForbidden")
+        : status === "unavailable"
+          ? t("executionMentionUnavailable")
+          : kind === "preset"
+            ? t("presetTagLabel")
+            : kind === "crew"
+              ? t("crewTagLabel")
+              : t("memberTagLabel");
+  const Icon = invalid
+    ? CircleAlert
+    : kind === "preset"
+      ? SlidersHorizontal
+      : kind === "crew"
+        ? Users
+        : CornerDownRight;
+
+  return (
+    <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
+      <m.span
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={MOTION_FAST}
+        title={reason ? `${label} (${value}) · ${reason}` : meta ? `${label} · ${meta}` : label}
+        className={cn(
+          "inline-flex max-w-[260px] items-center gap-1 rounded border px-1.5 py-px text-[12px]/5 font-medium select-none",
+          invalid
+            ? "border-danger/35 bg-danger-soft text-danger"
+            : "border-hairline bg-elevated text-primary",
+        )}
+      >
+        <Icon className={cn("size-3 shrink-0", invalid ? "text-danger" : "text-secondary")} aria-hidden="true" />
+        <span className={cn("truncate", status === "missing" && "line-through")}>@{label}</span>
+        <span className={cn("shrink-0 text-[10px] font-normal", invalid ? "text-danger" : "text-secondary")}>
+          {tag}
+        </span>
+        <button
+          type="button"
+          aria-label={t("executionMentionRemove", { label })}
+          onMouseDown={event => event.preventDefault()}
+          onClick={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            onDelete();
+          }}
+          className="inline-grid size-4 shrink-0 cursor-pointer place-items-center rounded-sm text-secondary hover:bg-hover hover:text-primary"
+        >
+          <X className="size-2.5" aria-hidden="true" />
+        </button>
+      </m.span>
+    </NodeViewWrapper>
+  );
+}
+
+function ComposerChipNodeView({ node, deleteNode }: NodeViewProps) {
+  const { threadKey } = useContext(MarkdownLinks);
+  const rawKind = node.attrs.kind;
   const label = String(node.attrs.label ?? "");
   const value = String(node.attrs.value ?? "");
   const meta = node.attrs.meta ? String(node.attrs.meta) : undefined;
   const status = node.attrs.status ? String(node.attrs.status) : "active";
+  const reason = node.attrs.reason ? String(node.attrs.reason) : undefined;
 
-  const { threadKey } = useContext(MarkdownLinks);
+  if (isExecutionChipKind(rawKind)) {
+    return (
+      <ExecutionMentionChip
+        kind={rawKind}
+        label={label}
+        value={value}
+        meta={meta}
+        status={status}
+        reason={reason}
+        onDelete={deleteNode}
+      />
+    );
+  }
+
+  const kind =
+    rawKind === "pasted-text"
+      ? "pasted-text"
+      : rawKind === "skill"
+        ? "skill"
+        : rawKind === "thread"
+          ? "thread"
+          : "file";
+
   if (kind === "thread") {
     const props = { label, value, meta, status };
     return threadKey === "__draft__" || status === "unavailable"
@@ -103,6 +203,7 @@ const ComposerChipExtension = Node.create({
       meta: { default: null },
       skillPath: { default: null },
       status: { default: "active" },
+      reason: { default: null },
     };
   },
 
@@ -125,6 +226,9 @@ const ComposerChipExtension = Node.create({
     }
     if (node.attrs.kind === "thread" && value) {
       return threadMarkdown({ threadId: value, title: label || value });
+    }
+    if (isExecutionChipKind(node.attrs.kind) && (label || value)) {
+      return `@${label || value}`;
     }
     return `[${label || "attachment"}]`;
   },

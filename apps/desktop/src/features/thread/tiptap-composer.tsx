@@ -10,16 +10,22 @@ import { Button } from "@/components/ui/button";
 import { AnimatedHeight } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { COMPOSER_EDITOR_EXTENSIONS } from "./composer-chip-extension";
-import { insertComposerChip, handleComposerKeyDown, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
+import { extractPromptFragments, insertComposerChip, handleComposerKeyDown, promptFragmentsEqual, setEditorPlainContent, useComposerEditableSync, useComposerPromptHistory, useComposerShellFocus, type ComposerKeydownBridge } from "./composer-ergonomics";
 import {
   defaultSlashCommands,
   detectComposerTrigger,
   filterComposerAgents,
   filterComposerSkills,
+  filterCrewMentions,
+  filterMemberMentions,
+  filterPresetMentions,
   filterSlashCommands,
   type ComposerAgentCandidate,
+  type ComposerCrewMentionCandidate,
   type ComposerFileCandidate,
   type ComposerFileSearchState,
+  type ComposerMemberMentionCandidate,
+  type ComposerPresetMentionCandidate,
   type ComposerSkillCandidate,
   type ComposerSlashCommand,
   type ComposerTriggerMatch,
@@ -37,6 +43,10 @@ export interface TiptapComposerProps {
   placeholder?: string;
   projectName?: string | undefined;
   fileState: ComposerFileSearchState;
+  presetMentions?: readonly ComposerPresetMentionCandidate[];
+  crewMentions?: readonly ComposerCrewMentionCandidate[];
+  memberMentions?: readonly ComposerMemberMentionCandidate[];
+  invalidExecutionRefs?: Readonly<Record<string, { status: "active" | "missing" | "forbidden" | "unavailable"; reason?: string }>>;
   agents?: readonly ComposerAgentCandidate[];
   commands?: readonly ComposerSlashCommand[];
   skills?: readonly ComposerSkillCandidate[];
@@ -45,6 +55,7 @@ export interface TiptapComposerProps {
   delegationBanner?: ReactNode;
   attachmentTray?: ReactNode;
   queueTray?: ReactNode;
+  footerLeft?: ReactNode;
   footerRight?: ReactNode;
   onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
   onQueryFiles?: (query: string) => void;
@@ -66,6 +77,10 @@ export function TiptapComposer({
   placeholder,
   projectName,
   fileState,
+  presetMentions = [],
+  crewMentions = [],
+  memberMentions = [],
+  invalidExecutionRefs,
   agents = [],
   commands,
   skills = [],
@@ -74,6 +89,7 @@ export function TiptapComposer({
   delegationBanner,
   attachmentTray,
   queueTray,
+  footerLeft,
   footerRight,
   onChange,
   onQueryFiles,
@@ -105,11 +121,26 @@ export function TiptapComposer({
     [skills, trigger],
   );
 
+  const filteredPresets = useMemo(
+    () => (trigger?.kind === "file" ? filterPresetMentions(trigger.query, presetMentions) : []),
+    [presetMentions, trigger],
+  );
+  const filteredCrews = useMemo(
+    () => (trigger?.kind === "file" ? filterCrewMentions(trigger.query, crewMentions) : []),
+    [crewMentions, trigger],
+  );
+  const filteredMembers = useMemo(
+    () => (trigger?.kind === "file" ? filterMemberMentions(trigger.query, memberMentions) : []),
+    [memberMentions, trigger],
+  );
   const filteredAgents = useMemo(
     () => (trigger?.kind === "file" ? filterComposerAgents(trigger.query, agents) : []),
     [agents, trigger],
   );
 
+  const selectablePresets = useMemo(() => filteredPresets.filter(item => item.status === "ready"), [filteredPresets]);
+  const selectableCrews = useMemo(() => filteredCrews.filter(item => item.status === "ready"), [filteredCrews]);
+  const selectableMembers = useMemo(() => filteredMembers.filter(item => item.status === "ready"), [filteredMembers]);
   const selectableAgents = useMemo(
     () => filteredAgents.filter(agent => agent.availability === "ready"),
     [filteredAgents],
@@ -121,15 +152,15 @@ export function TiptapComposer({
       : trigger?.kind === "skill"
         ? filteredSkills.length
         : trigger?.kind === "file"
-          ? selectableAgents.length + (fileState.status === "ready" ? fileState.items.length : 0)
+          ? selectablePresets.length + selectableCrews.length + selectableMembers.length + selectableAgents.length + (fileState.status === "ready" ? fileState.items.length : 0)
           : 0;
 
   const clampedIndex = optionCount > 0 ? Math.min(activeIndex, optionCount - 1) : 0;
 
   const bridgeRef = useRef<ComposerKeydownBridge>({
-    trigger: null, optionCount: 0, clampedIndex: 0, selectableAgents: [], filteredCommands: [], filteredSkills: [], fileState,
+    trigger: null, optionCount: 0, clampedIndex: 0, selectablePresets: [], selectableCrews: [], selectableMembers: [], selectableAgents: [], filteredCommands: [], filteredSkills: [], fileState,
     setSuppressedFrom: () => {}, setTrigger: () => {}, setActiveIndex: () => {},
-    selectAgent: () => {}, selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
+    selectPresetMention: () => {}, selectCrewMention: () => {}, selectMemberMention: () => {}, selectAgent: () => {}, selectFile: () => {}, selectCommand: () => {}, selectSkill: () => {}, handleHistoryKey: () => false, submit: () => {},
   });
 
   const syncTrigger = useCallback(
@@ -229,7 +260,18 @@ export function TiptapComposer({
   useComposerEditableSync(editor, disabled);
 
   useLayoutEffect(() => {
-    if (!editor || value === undefined || value === editor.getText({ blockSeparator: "\n" })) return;
+    if (!editor || value === undefined) return;
+    const currentText = editor.getText({ blockSeparator: "\n" });
+    if (value === currentText) {
+      const currentDoc = editor.getJSON();
+      if (chipDoc) {
+        if (promptFragmentsEqual(extractPromptFragments(currentDoc), extractPromptFragments(chipDoc))) return;
+        editor.commands.setContent(chipDoc, { emitUpdate: false });
+      } else if (composerChips(currentDoc).length > 0) {
+        setEditorPlainContent(editor, value, false);
+      }
+      return;
+    }
     if (chipDoc) editor.commands.setContent(chipDoc, { emitUpdate: false });
     else setEditorPlainContent(editor, value, true);
   }, [editor, value, chipDoc]);
@@ -243,6 +285,34 @@ export function TiptapComposer({
     });
     if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
   }, [editor, rejectedId]);
+
+  useLayoutEffect(() => {
+    if (!editor || !invalidExecutionRefs) return;
+    const tr = editor.state.tr;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name !== "composerChip") return;
+      const key = `${node.attrs.kind}:${node.attrs.value}`;
+      const next = invalidExecutionRefs[key];
+      if (next && (node.attrs.status !== next.status || node.attrs.reason !== (next.reason ?? null))) {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, status: next.status, reason: next.reason ?? null });
+      }
+    });
+    if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+  }, [editor, invalidExecutionRefs]);
+
+  const handleSelectExecutionMention = useCallback(
+    (item: ComposerPresetMentionCandidate | ComposerCrewMentionCandidate | ComposerMemberMentionCandidate) => {
+      if (!editor || !trigger || item.status !== "ready") return;
+      insertComposerChip(editor, trigger, {
+        kind: item.kind,
+        label: item.name,
+        value: item.id,
+        meta: item.kind === "preset" ? item.modelLabel : item.kind === "child_thread" ? item.statusLabel : undefined,
+      });
+      setTrigger(null);
+    },
+    [editor, trigger],
+  );
 
   const handleSelectAgent = useCallback(
     (agent: ComposerAgentCandidate) => {
@@ -308,14 +378,16 @@ export function TiptapComposer({
 
   useEffect(() => {
     bridgeRef.current = {
-      trigger, optionCount, clampedIndex, selectableAgents, filteredCommands, filteredSkills, fileState,
+      trigger, optionCount, clampedIndex, selectablePresets, selectableCrews, selectableMembers, selectableAgents, filteredCommands, filteredSkills, fileState,
       setSuppressedFrom, setTrigger, setActiveIndex,
+      selectPresetMention: handleSelectExecutionMention, selectCrewMention: handleSelectExecutionMention, selectMemberMention: handleSelectExecutionMention,
       selectAgent: handleSelectAgent, selectFile: handleSelectFile, selectCommand: handleSelectCommand, selectSkill: handleSelectSkill,
       handleHistoryKey, onEscape, submit: handleSubmit,
     };
-  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectAgent, handleSelectCommand, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, selectableAgents, trigger]);
+  }, [clampedIndex, fileState, filteredCommands, filteredSkills, handleHistoryKey, handleSelectAgent, handleSelectCommand, handleSelectExecutionMention, handleSelectFile, handleSelectSkill, handleSubmit, onEscape, optionCount, selectableAgents, selectableCrews, selectableMembers, selectablePresets, trigger]);
 
-  const canSend = !disabled && serialized.trim().length > 0;
+  const activeSerialized = value !== undefined ? value : serialized;
+  const canSend = !disabled && activeSerialized.trim().length > 0;
 
   return (
     <div className="mx-auto w-full max-w-[760px]">
@@ -325,11 +397,17 @@ export function TiptapComposer({
         trigger={trigger}
         activeIndex={clampedIndex}
         fileState={fileState}
+        presetMentions={filteredPresets}
+        crewMentions={filteredCrews}
+        memberMentions={filteredMembers}
         agents={filteredAgents}
         commands={filteredCommands}
         skills={filteredSkills}
         projectName={projectName}
         onHoverIndex={setActiveIndex}
+        onSelectPresetMention={handleSelectExecutionMention}
+        onSelectCrewMention={handleSelectExecutionMention}
+        onSelectMemberMention={handleSelectExecutionMention}
         onSelectAgent={handleSelectAgent}
         onSelectFile={handleSelectFile}
         onSelectCommand={handleSelectCommand}
@@ -354,7 +432,7 @@ export function TiptapComposer({
           </AnimatedHeight>
 
           <div className="relative">
-            {serialized.length === 0 && (
+            {activeSerialized.length === 0 && (
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 top-0 select-none truncate text-[14px]/relaxed text-muted"
@@ -367,9 +445,12 @@ export function TiptapComposer({
         </div>
 
         <div data-composer-footer="" className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
-          <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
-            <Paperclip className="size-[15px]" aria-hidden="true" />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
+              <Paperclip className="size-[15px]" aria-hidden="true" />
+            </Button>
+            {footerLeft}
+          </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {footerRight}

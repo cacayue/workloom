@@ -1,10 +1,11 @@
-import { type ContinuationMeta, skillReceiptSchema } from "@workloom/contracts";
+import { type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { threads } from "./api";
 import { RunRow, RunDetails, ToolTimeline, runElapsed } from "./turn-run-details";
-import { Brain, ChevronRight, GitBranch } from "lucide-react";
+import { Brain, ChevronRight, CornerDownRight, GitBranch, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { DelegationContext } from "./delegation-context";
 import { matchTask } from "./delegation-match";
 import { DelegationConversation, TaskRows } from "./delegation-inline-card";
@@ -25,8 +26,58 @@ function recordedModel(providers: readonly ServerProvider[], selection: ModelSel
   return providers.find(p => p.instanceId === selection.instanceId)?.models.find(m => m.slug === selection.model);
 }
 
-function PendingConversationMessage({ runId, text, attachments = [] }: { runId: string; text: string; attachments?: readonly AttachmentRef[] | undefined }) {
-  return renderMessage({ instance: "", messageId: runId, role: "user", text, attachments });
+function ExecutionTurnBadges({ mainPresetName, executionMentions }: {
+  mainPresetName?: string | undefined;
+  executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
+}) {
+  const { t } = useTranslation("workbench");
+  if (!mainPresetName && !executionMentions?.length) return null;
+  return (
+    <div className="ml-auto flex max-w-[85%] flex-wrap items-center justify-end gap-1.5 text-[11px] text-secondary">
+      {mainPresetName && (
+        <Badge tone="neutral">
+          <span className="inline-flex max-w-[260px] items-center gap-1 py-0.5" title={mainPresetName}>
+            <SlidersHorizontal className="size-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t("presetMainThreadLabel")}: {mainPresetName}</span>
+          </span>
+        </Badge>
+      )}
+      {executionMentions?.map(entry => {
+        const id = entry.kind === "preset" ? entry.presetId : entry.kind === "crew" ? entry.crewId : entry.childThreadId;
+        const label = entry.label || id;
+        const Icon = entry.kind === "preset" ? Sparkles : entry.kind === "crew" ? Users : CornerDownRight;
+        const roleText = entry.kind === "preset"
+          ? t("executionMentionRolePreset")
+          : entry.kind === "crew"
+            ? t("executionMentionRoleCrew")
+            : t("executionMentionRoleMember");
+        const full = `@${label} · ${roleText}`;
+        return (
+          <Badge key={`${entry.kind}:${id}`} tone="blue">
+            <span data-i18n-preserve className="inline-flex max-w-[260px] items-center gap-1 py-0.5" title={full}>
+              <Icon className="size-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{full}</span>
+            </span>
+          </Badge>
+        );
+      })}
+    </div>
+  );
+}
+
+function PendingConversationMessage({ runId, text, attachments = [], executionMentions, mainPresetName }: {
+  runId: string;
+  text: string;
+  attachments?: readonly AttachmentRef[] | undefined;
+  executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
+  mainPresetName?: string | undefined;
+}) {
+  return (
+    <div className="space-y-1.5">
+      {renderMessage({ instance: "", messageId: runId, role: "user", text, attachments })}
+      <ExecutionTurnBadges mainPresetName={mainPresetName} executionMentions={executionMentions} />
+    </div>
+  );
 }
 
 type ConversationProps = {
@@ -37,7 +88,13 @@ type ConversationProps = {
   live: ThreadLiveSnapshot | null;
   snapshot: ThreadSnapshotWithHistory | undefined;
   isStopping: (run: Run) => boolean;
-  pendingMessage: { runId: string; text: string; attachments?: readonly AttachmentRef[] } | undefined;
+  pendingMessage: {
+    runId: string;
+    text: string;
+    attachments?: readonly AttachmentRef[];
+    executionMentions?: readonly ExecutionMentionMarkerEntry[];
+    mainPresetName?: string | undefined;
+  } | undefined;
   error: unknown;
   onFork?: ((run: Run) => void) | undefined;
   hit?: FindHit | undefined;
@@ -64,15 +121,20 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const branches = new Map<string, number>();
   const targets = new Map<string, ModelSelection>();
   const sources = new Map<string, ContinuationMeta>();
+  const executionMentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
+  const mainPresetByInput = new Map<string, string>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
     if (marker.markerKind === "delegation_requested") targets.set(marker.inputId, marker.target);
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
     if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
+    if (marker.markerKind === "execution_mentions_attached") executionMentionsByInput.set(marker.inputId, marker.mentions);
+    if (marker.markerKind === "main_preset_applied") mainPresetByInput.set(marker.inputId, marker.preset.presetName);
   }
   let previousSelection: ModelSelection | undefined;
   const turns = snapshot.runs.map((run, index) => {
     const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId), target: targets.get(run.inputId),
+      executionMentions: executionMentionsByInput.get(run.inputId), mainPresetName: mainPresetByInput.get(run.inputId),
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
@@ -238,6 +300,12 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
     </Collapsible.Root>}
     {messages.slice(0, split).map(m => <div key={m.messageId} data-find-item={m.role + "_message:" + m.messageId}>{renderMessage(m, paths, undefined, hit?.item === m.role + "_message:" + m.messageId)}</div>)}
     {sourceRunId === undefined && sentText !== undefined && !messages.some(message => message.role === "user") && <div data-find-item={"input:" + run.inputId}><PendingConversationMessage runId={run.id} text={sentText} attachments={turn.input?.attachments ?? pendingMessage?.attachments} /></div>}
+    {sourceRunId === undefined && (turn.mainPresetName || turn.executionMentions?.length || pendingMessage?.mainPresetName || pendingMessage?.executionMentions?.length) && (
+      <ExecutionTurnBadges
+        mainPresetName={turn.mainPresetName ?? pendingMessage?.mainPresetName}
+        executionMentions={turn.executionMentions ?? pendingMessage?.executionMentions}
+      />
+    )}
     {receipt?.skills.map(skill => <p key={skill.name} className="break-words text-xs text-secondary">
       ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
     </p>)}

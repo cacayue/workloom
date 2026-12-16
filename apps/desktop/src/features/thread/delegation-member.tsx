@@ -2,10 +2,11 @@ import type {
   DelegationMemberSummary, DelegationResultView, DelegationSummary, FollowUpBody,
   RespondRuntimeRequestBody, ThreadSnapshotWithHistory, ThreadLiveSnapshot,
 } from "@workloom/contracts";
-import { GitBranch, X } from "lucide-react";
+import { GitBranch, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { formatDelegationTarget } from "@/lib/delegation-format";
 import { ServerConversation } from "./conversation-stream";
 import { api } from "@/api/orpc-client";
 import { useQuery } from "@tanstack/react-query";
@@ -87,6 +88,7 @@ export function DelegationMember({ task, member, view, result, onRetry }: {
   const boundRunId = task.boundRunId ?? [...(member?.tasks ?? [])].reverse().find(item => item.boundRunId !== null)?.boundRunId ?? null;
   const run = boundRunId ? snapshot.runs.find(item => item.id === boundRunId) : undefined;
   const checkout = run?.firstContext?.checkout;
+  const adoption = result?.adoption ?? task.adoption;
   const queue = snapshot.inputs?.filter(input => input.status === "queued") ?? [];
   return <>
     {checkout && <details className="text-xs text-secondary">
@@ -96,6 +98,41 @@ export function DelegationMember({ task, member, view, result, onRetry }: {
         <span data-i18n-preserve className="ml-auto shrink-0 font-mono-code">{checkout.head?.slice(0, 8)}</span>
       </summary>
       <p data-i18n-preserve className="mt-2 break-all font-mono-code">{checkout.root}</p>
+    </details>}
+    {adoption && <details className="text-xs text-secondary">
+      <summary className="flex cursor-pointer items-center gap-2">
+        <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 truncate">{t("delegationAdoptionHeading")}</span>
+        <span data-i18n-preserve className="ml-auto shrink-0 font-mono-code">
+          {adoption.presetSource ? `${adoption.presetSource.presetName} · ` : ""}
+          {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : formatDelegationTarget(adoption.requestedTarget)}
+        </span>
+      </summary>
+      <div className="mt-2 space-y-1 font-mono-code">
+        {adoption.presetSource && (
+          <p data-i18n-preserve className="break-all">
+            {t("delegationPresetLabel")}: {adoption.presetSource.presetName} ({adoption.presetSource.presetId} @ {adoption.presetSource.presetUpdatedAt})
+          </p>
+        )}
+        <p data-i18n-preserve className="break-all">
+          {t("delegationRequestedTarget")}: {formatDelegationTarget(adoption.requestedTarget)} · {adoption.requestedRuntimeMode}
+        </p>
+        <p data-i18n-preserve className="break-all">
+          {t("delegationActualTarget")}: {adoption.actualTarget ? formatDelegationTarget(adoption.actualTarget) : t("delegationActualUnknown")}
+          {adoption.actualRuntimeMode ? ` · ${adoption.actualRuntimeMode}` : ""}
+        </p>
+        {adoption.skills.length > 0 && (
+          <div className="space-y-0.5">
+            <p>{t("delegationSkillsHeading")}:</p>
+            {adoption.skills.map(skill => (
+              <p key={`${skill.source ?? "unknown"}:${skill.name}`} data-i18n-preserve className="pl-2 break-all">
+                ${skill.name} · {skill.status === "adopted" ? t("skillAdopted") : t("skillUnknown")}
+                {skill.source ? ` (${skill.source})` : ""}
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
     </details>}
     {snapshot.runs.length ?
       <ServerConversation snapshot={snapshot} providers={[]} notices={[]} live={view.live} error={null}

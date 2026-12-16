@@ -1,3 +1,4 @@
+import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type { ProviderAdapter, ProviderSessionEvent } from "@workloom/provider-core";
 import { HostStateDb } from "../../persistence/host-state-db.ts";
 import { sqliteRuntimeStoresLayer } from "../../persistence/runtime/sqlite-runtime-stores.ts";
@@ -17,7 +18,9 @@ import { createDelegationStore } from "../../persistence/runtime/delegation-stor
 import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
-import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
+import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
+import { createThreadHistory } from "../../persistence/runtime/thread-history.ts";
+import { createOrchestrationFacade } from "../orchestration-facade.ts";
 import { createDelegationKernel } from "../delegation-kernel.ts";
 
 const at = "2026-12-13T01:00:00.000Z";
@@ -438,4 +441,226 @@ it.effect("drops a redundant queued wake when the current parent already deliver
   expect(store.getById(child.id)?.consumedByRunId).toBe(parent.runId);
   expect(pointers()[0]!.status).toBe("cancelled");
   expect(exec.nextInput()).toBeNull();
+}));
+
+it.effect("keeps actualTarget null for notSent/unobserved attempts, ignores historical attempts, prevents CAS losers from writing, and settles confirmed success accurately", () => Effect.gen(function* () {
+  const { db, store, peer, exec, parent, context } = yield* fixture;
+  const readStore = createThreadReadStore(db);
+  const history = createThreadHistory(db);
+  const kernel = createDelegationKernel(store, () => later, async () => {}, () => {});
+  const facade = createOrchestrationFacade({
+    kernel,
+    store,
+    readStore,
+    authorize: async () => {},
+    providers: {
+      listSnapshots: Effect.succeed([]),
+      resolveAdapter: () => Effect.die("unused"),
+      resolveModel: async () => ({ selection: context.selection, supportedRuntimeModes: ["read-only"] }),
+    },
+    readBody: async () => "verified report",
+    now: () => later,
+  });
+
+  const presetSource = { presetId: "preset-amber", presetName: "Amber", presetUpdatedAt: at };
+  const admitWithPreset = (requestKey: string) => store.admit({
+    parentThreadId: "parent",
+    parentRunId: parent.runId,
+    requestKey,
+    payloadHash: requestKey,
+    prompt: "inspect $method-skill",
+    requestedTarget: context.selection,
+    requestedRuntimeMode: "read-only",
+    presetId: presetSource.presetId,
+    presetSource,
+    selectedSkills: [{ name: "method-skill", source: "preset" }],
+    firstContext: context,
+    at,
+    maxActiveSlots: 6,
+  }).delegation;
+
+  // 1) notSent before start (Attempt unobserved): actualTarget/actualRuntimeMode must remain absent while requested fields stay intact.
+  const notSentChild = admitWithPreset("not-sent");
+  const notSentClaim = exec.claimNext(at)!;
+  const notSentAttemptId = "attempt-notsent";
+  expect(exec.recordIntent({
+    threadId: notSentChild.childThreadId,
+    providerSessionId: "ps-1",
+    attempt: {
+      id: notSentAttemptId,
+      runId: notSentClaim.runId,
+      instanceId: context.selection.instanceId,
+      providerThreadId: "native-" + notSentChild.childThreadId,
+      dispatchedAt: at,
+      dispatch: { kind: "possiblyDelivered", loss: null },
+      native: { kind: "unobserved" },
+    },
+  })).toBe(true);
+  // While only possiblyDelivered & unobserved, actualTarget must NOT be claimed yet.
+  expect(store.getById(notSentChild.id)).toMatchObject({
+    actualTarget: null,
+    adoption: { requestedTarget: context.selection, actualTarget: null, requestedRuntimeMode: "read-only" },
+  });
+  expect(store.getById(notSentChild.id)?.adoption?.actualRuntimeMode).toBeUndefined();
+
+  exec.recordFact({
+    runId: notSentClaim.runId,
+    attemptId: notSentAttemptId,
+    at: later,
+    fact: { kind: "notSent", at: later, error: { code: "Runtime:DispatchFailed:codex.session_error", message: "before start" } },
+  });
+
+  const settledNotSent = store.getById(notSentChild.id)!;
+  expect(settledNotSent).toMatchObject({
+    status: "failed",
+    actualTarget: null,
+    errorCode: "Runtime:DispatchFailed:codex.session_error",
+    adoption: {
+      requestedTarget: context.selection,
+      actualTarget: null,
+      requestedRuntimeMode: "read-only",
+      presetSource,
+      skills: [{ name: "method-skill", selected: true, source: "preset", status: "unknown" }],
+    },
+  });
+  expect(settledNotSent.adoption?.actualRuntimeMode).toBeUndefined();
+
+  const notSentRead = yield* Effect.promise(() => facade.readResult("parent", { handle: settledNotSent.shortHandle }, "readonly_view"));
+  expect(notSentRead.adoption?.actualTarget).toBeNull();
+  expect(notSentRead.adoption?.actualRuntimeMode).toBeUndefined();
+  expect(notSentRead.adoption?.requestedTarget).toEqual(context.selection);
+  expect(notSentRead.adoption?.requestedRuntimeMode).toBe("read-only");
+
+  const parentSnap = readStore.snapshot("parent")!;
+  expect(parentSnap.delegations?.items.find(i => i.id === notSentChild.id)).toMatchObject({
+    actualTarget: null,
+    adoption: { requestedTarget: context.selection, actualTarget: null, requestedRuntimeMode: "read-only" },
+  });
+  const childSnap = readStore.snapshot(notSentChild.childThreadId)!;
+  expect(childSnap.runs[0]).toMatchObject({ status: "failed" });
+  expect(childSnap.systemMarkers?.findLast(m => m.marker.markerKind === "delegation_adoption_settled")?.marker).toMatchObject({
+    markerKind: "delegation_adoption_settled",
+    adoption: { requestedTarget: context.selection, actualTarget: null, requestedRuntimeMode: "read-only" },
+  });
+  const childRound = history.expand(notSentChild.childThreadId, childSnap.inputs![0]!.id)!;
+  expect(childRound.first.delivery).toBe("notSent");
+  expect(childRound.adoption).toBeUndefined();
+
+  // 2) Unobserved ackLost (possiblyDelivered with loss, native unobserved) must NOT claim actual adoption.
+  const ackLostChild = admitWithPreset("ack-lost");
+  const ackLostClaim = exec.claimNext(at)!;
+  const ackLostAttemptId = "attempt-acklost";
+  expect(exec.recordIntent({
+    threadId: ackLostChild.childThreadId,
+    providerSessionId: "ps-2",
+    attempt: {
+      id: ackLostAttemptId,
+      runId: ackLostClaim.runId,
+      instanceId: context.selection.instanceId,
+      providerThreadId: "native-" + ackLostChild.childThreadId,
+      dispatchedAt: at,
+      dispatch: { kind: "possiblyDelivered", loss: null },
+      native: { kind: "unobserved" },
+    },
+  })).toBe(true);
+  exec.recordFact({
+    runId: ackLostClaim.runId,
+    attemptId: ackLostAttemptId,
+    at: later,
+    fact: { kind: "possiblyDelivered", loss: { at: later, reason: "ackLost" } },
+  });
+  const settledAckLost = store.getById(ackLostChild.id)!;
+  expect(settledAckLost.actualTarget).toBeNull();
+  expect(settledAckLost.adoption?.actualTarget).toBeNull();
+  expect(settledAckLost.adoption?.actualRuntimeMode).toBeUndefined();
+
+  // 3) Multiple attempts on the same Run: an older possiblyDelivered attempt must not poison a current notSent attempt,
+  //    and an older notSent attempt must not block a confirmed completed current attempt.
+  const multiFailChild = admitWithPreset("multi-fail");
+  const multiFailClaim = exec.claimNext(at)!;
+  expect(exec.recordIntent({
+    threadId: multiFailChild.childThreadId,
+    providerSessionId: "ps-old",
+    attempt: {
+      id: "attempt-old-pd",
+      runId: multiFailClaim.runId,
+      instanceId: context.selection.instanceId,
+      providerThreadId: "native-" + multiFailChild.childThreadId,
+      dispatchedAt: "2026-12-13T00:59:00.000Z",
+      dispatch: { kind: "possiblyDelivered", loss: null },
+      native: { kind: "unobserved" },
+    },
+  })).toBe(true);
+  db.$client.prepare(`INSERT INTO attempts (id, run_id, instance_id, dispatched_at, dispatch_kind, provider_thread_id, provider_session_id)
+    VALUES (?, ?, ?, ?, 'possiblyDelivered', ?, 'ps-new')`)
+    .run("attempt-new-notsent", multiFailClaim.runId, context.selection.instanceId, at, "native-" + multiFailChild.childThreadId);
+  db.$client.prepare("UPDATE delegations SET bound_attempt_id = ? WHERE id = ?").run("attempt-new-notsent", multiFailChild.id);
+  exec.recordFact({
+    runId: multiFailClaim.runId,
+    attemptId: "attempt-new-notsent",
+    at: later,
+    fact: { kind: "notSent", at: later, error: { code: "Runtime:DispatchFailed:before_start", message: "before start" } },
+  });
+  expect(store.getById(multiFailChild.id)?.adoption?.actualTarget).toBeNull();
+  expect(store.getById(multiFailChild.id)?.adoption?.actualRuntimeMode).toBeUndefined();
+
+  const successChild = admitWithPreset("confirmed-success");
+  const successClaim = exec.claimNext(at)!;
+  db.$client.prepare(`INSERT INTO attempts (id, run_id, instance_id, dispatched_at, dispatch_kind, dispatch_decided_at, dispatch_error_code, dispatch_error_message, provider_thread_id, provider_session_id)
+    VALUES (?, ?, ?, ?, 'notSent', ?, 'Runtime:DispatchFailed', 'old fail', ?, 'ps-old')`)
+    .run("attempt-old-ns", successClaim.runId, context.selection.instanceId, "2026-12-13T00:59:00.000Z", "2026-12-13T00:59:01.000Z", "native-" + successChild.childThreadId);
+  db.$client.prepare(`INSERT INTO attempts (id, run_id, instance_id, dispatched_at, dispatch_kind, provider_thread_id, provider_session_id)
+    VALUES (?, ?, ?, ?, 'possiblyDelivered', ?, 'ps-ok')`)
+    .run("attempt-ok", successClaim.runId, context.selection.instanceId, at, "native-" + successChild.childThreadId);
+  db.$client.prepare("UPDATE delegations SET status = 'starting', bound_attempt_id = ? WHERE id = ?").run("attempt-ok", successChild.id);
+  exec.recordFact({ runId: successClaim.runId, attemptId: "attempt-ok", at, fact: { kind: "identified", turnId: "turn-ok", startedAt: at } });
+  expect(store.getById(successChild.id)?.actualTarget).toEqual(context.selection);
+  exec.recordFact({
+    runId: successClaim.runId,
+    attemptId: "attempt-ok",
+    at: later,
+    fact: { kind: "terminal", turnId: "turn-ok", startedAt: at, observedAt: later, endedAt: later, outcome: "completed", adoptedSkills: ["method-skill"] },
+  });
+  const settledSuccess = store.getById(successChild.id)!;
+  expect(settledSuccess.adoption).toMatchObject({
+    requestedTarget: context.selection,
+    actualTarget: context.selection,
+    requestedRuntimeMode: "read-only",
+    actualRuntimeMode: "read-only",
+    skills: [{ name: "method-skill", selected: true, source: "preset", status: "adopted" }],
+  });
+  const successRead = yield* Effect.promise(() => facade.readResult("parent", { handle: settledSuccess.shortHandle }, "readonly_view"));
+  expect(successRead.adoption).toEqual(settledSuccess.adoption);
+
+  // 4) CAS loser writes NOTHING (no attempt row update, no run update, no delegation_adoption_settled, no actualTargetJson overwrite).
+  const casLoserChild = admitWithPreset("cas-loser");
+  const casLoserClaim = exec.claimNext(at)!;
+  const casLoserAttemptId = "attempt-cas-loser";
+  expect(exec.recordIntent({
+    threadId: casLoserChild.childThreadId,
+    providerSessionId: "ps-cas",
+    attempt: {
+      id: casLoserAttemptId,
+      runId: casLoserClaim.runId,
+      instanceId: context.selection.instanceId,
+      providerThreadId: "native-" + casLoserChild.childThreadId,
+      dispatchedAt: at,
+      dispatch: { kind: "possiblyDelivered", loss: null },
+      native: { kind: "unobserved" },
+    },
+  })).toBe(true);
+  expect(peer.cancelDelegationCas(casLoserChild.id, at)?.status).toBe("cancelled");
+  const beforeLoserMarkers = db.$client.prepare("SELECT count(*) AS c FROM thread_events WHERE thread_id = ?").get(casLoserChild.childThreadId)?.c;
+  exec.recordFact({
+    runId: casLoserClaim.runId,
+    attemptId: casLoserAttemptId,
+    at: later,
+    fact: { kind: "terminal", turnId: "turn-late", startedAt: at, observedAt: later, endedAt: later, outcome: "completed", adoptedSkills: ["method-skill"] },
+  });
+  expect(db.$client.prepare("SELECT count(*) AS c FROM thread_events WHERE thread_id = ?").get(casLoserChild.childThreadId)?.c).toBe(beforeLoserMarkers);
+  expect(db.$client.prepare("SELECT dispatch_kind, provider_turn_id FROM attempts WHERE id = ?").get(casLoserAttemptId)).toEqual({
+    dispatch_kind: "possiblyDelivered",
+    provider_turn_id: null,
+  });
+  expect(store.getById(casLoserChild.id)).toMatchObject({ status: "cancelled", actualTarget: null });
 }));

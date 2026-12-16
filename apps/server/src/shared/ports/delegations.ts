@@ -4,7 +4,9 @@ import {
   type DelegationResultMeta,
   type DelegationStatus,
   type DelegationTarget,
+  type ExecutionAdoptionRecord,
   type FirstExecutionContext,
+  type PresetSourceVersion,
 } from "@workloom/contracts";
 
 export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES };
@@ -24,6 +26,9 @@ export interface DelegationRecord {
   readonly depth: number;
   readonly requestedTarget: DelegationTarget;
   readonly actualTarget: DelegationTarget | null;
+  readonly presetId?: string;
+  readonly presetSource?: PresetSourceVersion;
+  readonly adoption?: ExecutionAdoptionRecord;
   readonly childThreadId: string;
   readonly followUpInputId: string | null;
   readonly boundRunId: string | null;
@@ -56,6 +61,18 @@ export interface AdmitDelegationInput {
   readonly title?: string;
   readonly requestedTarget: DelegationTarget;
   readonly firstContext: FirstExecutionContext;
+  readonly presetId?: string;
+  readonly presetSource?: PresetSourceVersion;
+  readonly presetPrompt?: string;
+  readonly requestedRuntimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
+  readonly selectedSkills?: readonly {
+    readonly name: string;
+    readonly source: "explicit" | "preset" | "prompt";
+    readonly scope?: string;
+    readonly path?: string;
+  }[];
+  readonly refs?: readonly string[];
+  readonly reselectionReason?: string;
   readonly maxActiveSlots?: number;
   readonly at: string;
 }

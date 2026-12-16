@@ -22,6 +22,7 @@ import { UnifiedComposer } from "@/features/thread/composer";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
+import { SelectedCrewCard, type SelectedCrewCardProps } from "./crew-popover";
 
 interface Props extends MemberActions {
   title: string;
@@ -45,6 +46,7 @@ interface Props extends MemberActions {
   requests: DelegationRequests;
   initialText?: string | undefined;
   initialAgent?: ComposerAgentCandidate | undefined;
+  selectedCrew?: SelectedCrewCardProps | undefined;
 }
 
 export function DelegationWorkbench(props: Props) {
@@ -89,7 +91,8 @@ export function DelegationWorkbench(props: Props) {
     inbox.current?.scrollTo({ top: 0 });
     inbox.current?.focus({ preventScroll: true });
   }}>{t("delegationPending", { count: pending.length })}</Button>;
-  const floating = !narrow && !selected && list.length > 0;
+  const hasConfirmedCrew = Boolean(props.selectedCrew && props.selectedCrew.value.selectedPresetIds.length > 0);
+  const floating = !narrow && !selected && (list.length > 0 || hasConfirmedCrew);
 
   function switchTo(id?: string) {
     setExpanded(false);
@@ -149,10 +152,14 @@ export function DelegationWorkbench(props: Props) {
       </header>}
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
         {!selected && props.actionError}
+        {narrow && !selected && hasConfirmedCrew && props.selectedCrew && (
+          <SelectedCrewCard compact {...props.selectedCrew} />
+        )}
         {props.renderParent ? props.renderParent((!selected || !narrow) && dock, switchTo) :
           <ConversationPane {...props} onInspect={switchTo} dock={(!selected || !narrow) && dock} />}
         {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
-          {membersCard}
+          {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
+          {list.length > 0 && membersCard}
         </aside>}
       </div>
     </section>

@@ -7,14 +7,14 @@ import { getView } from "./thread-store";
 import { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type PromptFragment, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
-import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend } from "./draft-store";
+import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { chipReferences, queuedDocument } from "./reference-clipboard";
-import { extractSessionPromptHistory } from "./composer-ergonomics";
+import { extractExecutionMentionRefs, extractPromptFragments, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
@@ -110,14 +110,18 @@ export function useConversationController({ model, actions }: {
   const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
   const inherited = origin?.markerKind === "branchOrigin" ? origin : undefined;
   const settings = useThreadSettings();
-  const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.pendingCommand?.selection ?? draft.selection
-    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? selectDefaultModel(providers, settings, binding?.projectId);
-  const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
+  const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
+  const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
+  const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.pendingCommand?.selection ?? draft.selection
+    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
+  const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
   const frozen = localDraft?.pending ?? draft.pendingCommand;
-  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && draft.runtimeMode) || (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode : undefined) || rememberedMode;
+  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && draft.runtimeMode) || (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || defaultBaseMode : undefined) || rememberedMode;
+  const baselineSelection = localDraft ? defaultBaseSelection : (lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection);
+  const baselineMode = localDraft ? defaultBaseMode : (lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode ?? defaultBaseMode);
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && resolveOptions(rawSelection, currentModel);
@@ -163,6 +167,31 @@ export function useConversationController({ model, actions }: {
     if (localDraft) editDraft(localDraft.id, { delegationTarget: target });
     else if (id && !edit) updateThreadInput(id, input => ({ ...withoutCommand(input), delegationTarget: target }));
   }
+  const mainPresetId = localDraft ? (localDraft.mainPresetId ?? null) : null;
+  function setMainPresetId(presetId: string | null, presetSelection?: ModelSelection) {
+    if (!localDraft) return;
+    editDraft(localDraft.id, {
+      mainPresetId: presetId,
+      selection: presetSelection ?? defaultBaseSelection,
+      runtimeMode: defaultBaseMode,
+    });
+  }
+  const emptyCrewMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
+  const crewMix = edit ? emptyCrewMix : ((localDraft ?? draft).crewMix ?? emptyCrewMix);
+  function setCrewMix(next: CrewMixSelection) {
+    if (localDraft) editDraft(localDraft.id, { crewMix: next });
+    else if (id && !edit) updateThreadInput(id, input => ({ ...withoutCommand(input), crewMix: next }));
+  }
+  function undoOverride(presetSelection?: ModelSelection) {
+    if (localDraft) {
+      editDraft(localDraft.id, {
+        selection: presetSelection ?? defaultBaseSelection,
+        runtimeMode: defaultBaseMode,
+      });
+    } else if (id) {
+      updateThreadInput(id, input => ({ ...withoutCommand(input), selection: undefined, runtimeMode: undefined }));
+    }
+  }
   const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
   const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
@@ -186,7 +215,7 @@ export function useConversationController({ model, actions }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !delegationTarget && !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
+      steerCompatible: !delegationTarget && !chipDoc && !extractExecutionMentionRefs(chipDoc).length && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -199,7 +228,23 @@ export function useConversationController({ model, actions }: {
 
   function editQueued(key: string) {
     const item = queued.find(i => i.id === key);
-    if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, chipDoc: queuedDocument(item.prompt, item.references), attachments: [...item.attachments], originalAttachmentIds: item.attachments.map(ref => ref.id), originalPrompt: item.prompt }); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }
+    if (id && item && !edit) {
+      let itemMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
+      let itemFragments: readonly PromptFragment[] | undefined = item.promptFragments;
+      for (const { marker } of snapshot?.systemMarkers ?? []) {
+        if (marker.markerKind === "execution_mentions_attached" && marker.inputId === item.id) itemMentions = marker.mentions;
+        if (marker.markerKind === "prompt_fragments_recorded" && marker.inputId === item.id) itemFragments = marker.fragments;
+      }
+      setQueueEdit(id, {
+        inputId: key,
+        prompt: item.prompt,
+        chipDoc: queuedDocument(item.prompt, item.references, itemMentions, itemFragments),
+        attachments: [...item.attachments],
+        originalAttachmentIds: item.attachments.map(ref => ref.id),
+        originalPrompt: item.prompt,
+      });
+      requestAnimationFrame(() => document.getElementById("message-input")?.focus());
+    }
   }
 
   async function mutate(inputId?: string, change?: QueueAction) {
@@ -265,7 +310,17 @@ export function useConversationController({ model, actions }: {
     const operation = action(invert, text).mode;
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text, attachments, references: chipReferences(chipDoc) });
+    if (operation === "edit_save" && edit) {
+      const editFragments = chipDoc ? extractPromptFragments(chipDoc) : [];
+      return mutate(edit.inputId, {
+        kind: "edit",
+        prompt: text,
+        promptFragments: editFragments,
+        attachments,
+        references: chipReferences(chipDoc),
+        executionMentions: extractExecutionMentionRefs(chipDoc),
+      });
+    }
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
@@ -273,15 +328,35 @@ export function useConversationController({ model, actions }: {
       return;
     }
     if (!thread || !id) return;
+    const executionMentions = extractExecutionMentionRefs(chipDoc);
+    const promptFragments = chipDoc ? extractPromptFragments(chipDoc) : undefined;
+    const chipLabels = new Map(
+      (chipDoc?.content ?? [])
+        .flatMap(b => b.content ?? [])
+        .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
+        .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
+    );
+    const optimisticMentions = executionMentions.map(ref => {
+      if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
+      if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
+      return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
+    });
     const command = draft.pendingCommand ?? (selection && {
       commandId: draft.commandId ?? crypto.randomUUID(), prompt: text, selection, policy: { runtimeMode: mode },
       ...(delegationTarget && { delegationTarget }),
-      ...(deliveryMode && { deliveryMode }), attachments, ...(chipDoc && { references: chipReferences(chipDoc) }),
+      ...(deliveryMode && { deliveryMode }), attachments,
+      ...(chipDoc && { references: chipReferences(chipDoc) }),
+      ...(executionMentions.length > 0 && { executionMentions }),
+      ...(promptFragments?.length && { promptFragments }),
     });
     if (!command) return;
     setPending("send");
     setFailure(null);
-    const message = { ...optimisticMessage(command.commandId, command.prompt), attachments: command.attachments };
+    const message = {
+      ...optimisticMessage(command.commandId, command.prompt),
+      attachments: command.attachments,
+      ...(optimisticMentions.length > 0 && { executionMentions: optimisticMentions }),
+    };
     updateThreadInput(id, input => ({ ...withoutCommand(input), selection: command.selection, pendingCommand: command,
       ...(!command.deliveryMode && { pendingMessage: message }) }));
     try {
@@ -291,7 +366,7 @@ export function useConversationController({ model, actions }: {
         const { runId } = result.receipt;
         const latest = getView(id);
         commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
-          runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId });
+          runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions });
       } else {
         updateThreadInput(id, withoutCommand);
         setFailure({ kind: "sendCommandConflict" });
@@ -346,20 +421,29 @@ export function useConversationController({ model, actions }: {
     if (draft.pendingCommand && !edit && prompt === draft.prompt) return;
     if ((draft.pendingCommand && !edit) || failure?.params?.referenceId) setFailure(null);
     if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
-    else if (localDraft) editDraft(localDraft.id, { prompt, chipDoc });
-    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), prompt, chipDoc }));
+    else if (localDraft) {
+      const nextCrewMix = localDraft.crewMix ? syncCrewMixWithDoc(chipDoc, localDraft.crewMix) : undefined;
+      editDraft(localDraft.id, { prompt, chipDoc, ...(nextCrewMix && { crewMix: nextCrewMix }) });
+    } else if (id) {
+      updateThreadInput(id, input => ({
+        ...withoutCommand(input),
+        prompt,
+        chipDoc,
+        ...(input.crewMix && { crewMix: syncCrewMixWithDoc(chipDoc, input.crewMix) }),
+      }));
+    }
   }
   function setMode(value: typeof mode) {
     if (localDraft) editDraft(localDraft.id, { runtimeMode: value });
     else {
       if (id && draft.pendingCommand) setFailure(null);
       if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), runtimeMode: value }));
-      setLastRuntimeMode(value);
+      if (!draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
   function setSelection(selection: ModelSelection) {
     if (draft.pendingCommand) setFailure(null);
-    rememberModelOptions(selection);
+    if (!localDraft?.mainPresetId) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), selection }));
   }
@@ -378,7 +462,7 @@ export function useConversationController({ model, actions }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { chipDoc, delegationTarget, setDelegationTarget, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, delegationTarget, setDelegationTarget, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

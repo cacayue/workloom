@@ -1,16 +1,22 @@
 import type { JSONContent } from "@tiptap/core";
+import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import { chipReferences } from "./reference-clipboard";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
+export interface CrewMixSelection {
+  readonly baseCrewId: string | null;
+  readonly selectedPresetIds: readonly string[];
+}
+
 export interface DraftSession {
   id: string;
   reservedThreadId: string;
-  runtimeMode?: RuntimeMode;
+  runtimeMode?: RuntimeMode | undefined;
   isolateInWorktree: boolean;
   environmentInitialized?: boolean;
   isolateBaseBranch: string | null;
@@ -18,8 +24,10 @@ export interface DraftSession {
   attachments?: AttachmentRef[];
   prompt: string;
   delegationTarget?: ModelSelection | undefined;
+  mainPresetId?: string | null | undefined;
+  crewMix?: CrewMixSelection | undefined;
   chipDoc?: JSONContent | undefined;
-  selection?: ModelSelection;
+  selection?: ModelSelection | undefined;
   phase: "editing" | "promoting";
   pending?: LaunchThreadBody;
   error?: string;
@@ -30,13 +38,21 @@ export interface ThreadInput {
   attachments?: AttachmentRef[];
   prompt: string;
   delegationTarget?: ModelSelection | undefined;
+  crewMix?: CrewMixSelection | undefined;
   chipDoc?: JSONContent | undefined;
-  selection?: ModelSelection;
-  runtimeMode?: RuntimeMode;
+  selection?: ModelSelection | undefined;
+  runtimeMode?: RuntimeMode | undefined;
   commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
   pendingCommand?: FollowUpCommand;
   acceptedRun?: string;
-  pendingMessage?: { runId: string; text: string; chipDoc?: JSONContent | undefined; attachments?: AttachmentRef[] };
+  pendingMessage?: {
+    runId: string;
+    text: string;
+    chipDoc?: JSONContent | undefined;
+    attachments?: AttachmentRef[];
+    executionMentions?: readonly ExecutionMentionMarkerEntry[];
+    mainPresetName?: string | undefined;
+  };
 }
 
 interface DraftState {
@@ -92,7 +108,8 @@ export function rememberModelOptions(selection: ModelSelection) {
 
 export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ lastRuntimeMode });
 
-export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt) || !!draft.attachments?.length;
+export const draftHasUserContent = (draft: DraftSession) =>
+  /\S/.test(draft.prompt) || !!draft.attachments?.length || extractExecutionMentionRefs(draft.chipDoc).length > 0;
 export function draftTitle(draft: DraftSession | undefined) {
   return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
 }
@@ -102,7 +119,7 @@ function editable(draft: DraftSession) {
 }
 
 function reusableDraft(draft: DraftSession) {
-  return editable(draft) && !draft.delegationTarget && !draftHasUserContent(draft);
+  return editable(draft) && !draft.delegationTarget && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length && !draftHasUserContent(draft);
 }
 
 function removeDraft(drafts: DraftState["drafts"], id: string) {
@@ -128,7 +145,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "mainPresetId" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -225,14 +242,28 @@ export function commitAcceptedSend(id: string, receipt: {
   readonly runId: string | null;
   readonly snapshot?: ThreadSnapshotWithHistory | undefined;
   readonly terminalRunId?: string | undefined;
+  readonly executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
 }) {
   setState(state => {
     const input = state.threadInputs[id];
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
-    const next: ThreadInput = { ...withoutCommand(input), prompt: "", delegationTarget: undefined, chipDoc: undefined, attachments: [] };
+    const next: ThreadInput = {
+      ...withoutCommand(input),
+      prompt: "",
+      delegationTarget: undefined,
+      crewMix: undefined,
+      chipDoc: undefined,
+      attachments: [],
+    };
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
-      next.pendingMessage = { runId: receipt.runId, text: command.prompt, chipDoc: input.chipDoc, attachments: command.attachments };
+      next.pendingMessage = {
+        runId: receipt.runId,
+        text: command.prompt,
+        chipDoc: input.chipDoc,
+        attachments: command.attachments,
+        ...(receipt.executionMentions?.length && { executionMentions: receipt.executionMentions }),
+      };
       next.acceptedRun = receipt.runId;
     }
     return { threadInputs: { ...state.threadInputs, [id]: receipt.snapshot
@@ -251,6 +282,8 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
   const { drafts } = getState();
   const draft = drafts[id];
   if (!draft || draft.phase !== "editing" || !draftHasUserContent(draft)) return;
+  const executionMentions = extractExecutionMentionRefs(draft.chipDoc);
+  const promptFragments = draft.chipDoc ? extractPromptFragments(draft.chipDoc) : undefined;
   const pending = draft.pending ?? {
     commandId: crypto.randomUUID(),
     threadId: draft.reservedThreadId,
@@ -258,7 +291,10 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
       ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
     prompt: draft.prompt,
     ...(draft.delegationTarget && { delegationTarget: draft.delegationTarget }),
+    ...(draft.mainPresetId && { mainPresetId: draft.mainPresetId }),
     ...(draft.chipDoc && { references: chipReferences(draft.chipDoc) }),
+    ...(executionMentions.length > 0 && { executionMentions }),
+    ...(promptFragments?.length && { promptFragments }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),
@@ -295,10 +331,30 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
   setState(({ drafts, threadInputs }) => {
     const input = threadInputs[thread.id] ?? emptyThreadInput;
     const selection = input.selection ?? pending.selection;
+    const promotedDraft = drafts[id];
+    const chipLabels = new Map(
+      (promotedDraft?.chipDoc?.content ?? [])
+        .flatMap(b => b.content ?? [])
+        .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
+        .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
+    );
+    const optimisticMentions: ExecutionMentionMarkerEntry[] | undefined = pending.executionMentions?.map(ref => {
+      if (ref.kind === "preset") return { kind: "preset", presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
+      if (ref.kind === "crew") return { kind: "crew", crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
+      return { kind: "child_thread", childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
+    });
     const next = {
       ...input,
       ...(selection && { selection }),
-      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, chipDoc: drafts[id]?.chipDoc, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
+      ...(receipt.runId && {
+        pendingMessage: {
+          runId: receipt.runId,
+          chipDoc: promotedDraft?.chipDoc,
+          attachments: [...(pending.attachments ?? [])],
+          text: pending.prompt,
+          ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),
+        },
+      }),
     };
     return { drafts: removeDraft(drafts, id),
       threadInputs: { ...threadInputs, [thread.id]: snapshot ? settleThreadInput(next, snapshot) : next } };

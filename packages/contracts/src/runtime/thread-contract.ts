@@ -13,6 +13,9 @@ import {
   type MemberDirectoryResponse,
 } from "./member-projection.ts";
 import { RUNTIME_MODES } from "../provider/provider-policy.ts";
+import { executionMentionsSchema } from "./execution-presets.ts";
+import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./prompt-fragments.ts";
+import { targetResolutionInputSchema, targetResolutionResultSchema, type TargetResolutionResult } from "./target-resolution.ts";
 import { threadReferencesSchema, threadReferenceResultSchema } from "./thread-reference.ts";
 import { diffQuerySchema, diffSummaryResultSchema, diffPatchResponseSchema } from "../workspace/git-diff.ts";
 import { hasMessageContent, attachmentListSchema } from "./thread-input.ts";
@@ -76,13 +79,26 @@ const launchThreadBodySchema = z.object({
     z.object({ projectId: z.null(), worktreeId: z.null(), isolateWorktree: z.never().exactOptional() }),
   ]),
   prompt: z.string(),
+  promptFragments: promptFragmentsSchema.exactOptional(),
   references: threadReferencesSchema.exactOptional(),
+  executionMentions: executionMentionsSchema.exactOptional(),
+  mainPresetId: nonBlank.exactOptional(),
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
   delegationTarget: modelSelectionSchema.exactOptional(),
-}).refine(hasMessageContent);
+}).refine(hasMessageContent).superRefine((body, ctx) => {
+  const issue = validatePromptFragmentsConsistency({
+    prompt: body.prompt,
+    promptFragments: body.promptFragments,
+    references: body.references,
+    executionMentions: body.executionMentions,
+    checkReferences: true,
+    checkExecutionMentions: true,
+  });
+  if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
+});
 const launchInput = z.object({ body: launchThreadBodySchema });
 const launchResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("accepted"), receipt: commandReceiptSchema, thread: threadSummarySchema }),
@@ -127,15 +143,28 @@ export const queueActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("edit"),
     // Omitted fields retain their queued values; an empty attachments list clears attachments.
     prompt: sendCommandBodySchema.shape.prompt.exactOptional(),
+    promptFragments: sendCommandBodySchema.shape.promptFragments,
     selection: sendCommandBodySchema.shape.selection,
     policy: sendCommandBodySchema.shape.policy,
     attachments: sendCommandBodySchema.shape.attachments,
     references: sendCommandBodySchema.shape.references,
+    executionMentions: sendCommandBodySchema.shape.executionMentions,
   }),
   z.object({ kind: z.literal("reorder"), position: z.number().int().nonnegative() }),
   z.object({ kind: z.literal("cancel") }),
   z.object({ kind: z.literal("promote_to_steer") }),
-]);
+]).superRefine((action, ctx) => {
+  if (action.kind !== "edit" || action.promptFragments === undefined) return;
+  const issue = validatePromptFragmentsConsistency({
+    prompt: action.prompt,
+    promptFragments: action.promptFragments,
+    references: action.references,
+    executionMentions: action.executionMentions,
+    checkReferences: action.references !== undefined,
+    checkExecutionMentions: action.executionMentions !== undefined,
+  });
+  if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
+});
 export type QueueAction = DeepReadonly<z.infer<typeof queueActionSchema>>;
 const resumeInput = z.object({ params, body: z.object({ commandId: nonBlank }) });
 export const resumeResultSchema = z.discriminatedUnion("kind", [
@@ -173,6 +202,11 @@ const listMembersInput = z.object({
   }).exactOptional(),
 });
 const readMemberDetailInput = z.object({ params: params.extend({ childThreadId: nonBlank }) });
+const resolveTargetInput = z.object({
+  body: targetResolutionInputSchema.extend({
+    projectId: nonBlank.nullable().exactOptional(),
+  }),
+});
 const delegationParams = params.extend({ delegationId: nonBlank });
 const readDelegationResultInput = z.object({ params: delegationParams, query: z.object({ boundRunId: nonBlank.exactOptional() }).exactOptional() });
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
@@ -210,6 +244,7 @@ export const threadsContract: {
   readonly readMemberDetail: ThreadProcedure<z.infer<typeof readMemberDetailInput>, MemberDetailResponse>;
   readonly readDelegationResult: ThreadProcedure<z.infer<typeof readDelegationResultInput>, DelegationResultView>;
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
+  readonly resolveTarget: ThreadProcedure<z.infer<typeof resolveTargetInput>, TargetResolutionResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
   gitDiffPatch: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/patch" }).input(diffInput).output(diffPatchResponseSchema),
@@ -240,4 +275,5 @@ export const threadsContract: {
   readMemberDetail: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/members/{childThreadId}" }).input(readMemberDetailInput).output(memberDetailResponseSchema),
   readDelegationResult: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations/{delegationId}/result" }).input(readDelegationResultInput).output(delegationResultViewSchema),
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
+  resolveTarget: conflictProcedure.route({ method: "POST", path: "/api/presets/resolve-target" }).input(resolveTargetInput).output(targetResolutionResultSchema),
 };

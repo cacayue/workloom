@@ -1,5 +1,7 @@
 import { threadReferencesSchema } from "./thread-reference.ts";
 import { attachmentListSchema, hasMessageContent, deliveryModeSchema } from "./thread-input.ts";
+import { executionMentionsSchema } from "./execution-presets.ts";
+import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./prompt-fragments.ts";
 import { z } from "zod";
 import { modelSelectionSchema } from "../provider/model-selection.ts";
 import type { DeepReadonly } from "../shared/primitives.ts";
@@ -20,17 +22,29 @@ export const sendCommandBodySchema = z.object({
   commandId: nonBlank,
   // The receipt fingerprints the original prompt, including whitespace.
   prompt: z.string(),
+  promptFragments: promptFragmentsSchema.exactOptional(),
   deliveryMode: deliveryModeSchema.exactOptional(),
   references: threadReferencesSchema.exactOptional(),
+  executionMentions: executionMentionsSchema.exactOptional(),
   attachments: attachmentListSchema.exactOptional(),
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
   delegationTarget: modelSelectionSchema.exactOptional(),
-}).refine(hasMessageContent);
+}).refine(hasMessageContent).superRefine((body, ctx) => {
+  const issue = validatePromptFragmentsConsistency({
+    prompt: body.prompt,
+    promptFragments: body.promptFragments,
+    references: body.references,
+    executionMentions: body.executionMentions,
+    checkReferences: true,
+    checkExecutionMentions: true,
+  });
+  if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
+});
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "delegationTarget" | "collaborationEnabled"> & { threadId: string }>;
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "delegationTarget" | "collaborationEnabled"> & { threadId: string }>;
 
 export interface SendCommandInput extends SendCommandPayload {
   /** Authorization scope; the Host must check it before receipt lookup. */

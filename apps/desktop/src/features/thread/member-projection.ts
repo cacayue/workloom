@@ -30,6 +30,9 @@ function toMemberTaskEntry(task: DelegationSummary): MemberTaskEntry {
     requestedTarget: task.requestedTarget,
     actualTarget: task.actualTarget,
     runtimeMode: task.runtimeMode ?? "read-only",
+    ...(task.presetId !== undefined && { presetId: task.presetId }),
+    ...(task.presetSource !== undefined && { presetSource: task.presetSource }),
+    ...(task.adoption !== undefined && { adoption: task.adoption }),
     resultReady: task.resultReady,
     consumptionState: task.consumptionState,
     createdAt: task.createdAt,
@@ -114,6 +117,8 @@ export function projectDelegationMembers(
     const threadTitle = view?.status === "ready" ? view.snapshot.thread.title.trim() : undefined;
     const displayName = title || role || threadTitle || latest.handle;
     const actualTarget = latest.actualTarget ?? [...group].reverse().find(item => item.actualTarget !== null)?.actualTarget ?? null;
+    const presetSource = [...group].reverse().find(item => item.presetSource !== undefined)?.presetSource;
+    const presetId = presetSource?.presetId ?? [...group].reverse().find(item => item.presetId !== undefined)?.presetId;
     const corrections = deriveCorrections(group, view);
 
     members.push({
@@ -126,6 +131,8 @@ export function projectDelegationMembers(
       runtimeMode: latest.runtimeMode ?? "read-only",
       requestedTarget: latest.requestedTarget,
       actualTarget,
+      ...(presetId !== undefined && { presetId }),
+      ...(presetSource !== undefined && { presetSource }),
       reuse: computeMemberReuse(group, view),
       taskCount: entries.length,
       latestTaskAt: latest.createdAt,
