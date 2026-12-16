@@ -1,19 +1,20 @@
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
-import { expect } from "vitest";
+import { Deferred, Effect, Fiber } from "effect";
+import { expect, vi } from "vitest";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FirstExecutionContext, PendingRequest, ServerProvider } from "@workloom/contracts";
+import type { FirstExecutionContext, ModelSelection, PendingRequest, ServerProvider } from "@workloom/contracts";
 import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
 import { createBoardStore } from "../../persistence/runtime/board-store.ts";
 import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
 import { createWorkspace } from "../../runtime/workspace.ts";
 import { git } from "../../runtime/workspace-git.ts";
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
+import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
 import { RunExecutorError } from "../../shared/runtime-errors.ts";
@@ -34,7 +35,11 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
     properties: { expectedRunId: { type: "string" } }, required: ["childThreadId", "commandId", "prompt"],
   });
-  expect(mount.instructionFingerprint).toBe("ab1cb97fbf76f311fb2ca151ea9c4e0dfcd34b09155e2f3f95b84098774bd955");
+  expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
+  expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
+    properties: { requestKey: { type: "string" } }, required: [],
+  });
+  expect(mount.instructionFingerprint).toBe("9c65b5e421e989e439ad02fc664bc132f53e1a96a1ff18b9341598c51271d74e");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -66,6 +71,10 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
       slug: "extra-" + i, name: "Extra", isCustom: false, capabilities: null,
     }))],
   };
+  const entered = yield* Deferred.make<void>();
+  const release = yield* Deferred.make<void>();
+  let blockModel = false;
+  const evaluated: string[] = [];
   const providers = {
     listSnapshots: Effect.succeed([snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
       { ...snapshot, instanceId: "missing", installed: false, enabled: false, unavailableReason: "missing binary" }]),
@@ -76,14 +85,24 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
           supportsFork: false, supportsModelSelection: false, supportsUnload: false, supportsEventSubscription: true,
           supportedRuntimeModes: ["read-only" as const], supportsMcpConfig: true, mcpToolsReachable: reachable, canEnforceReadOnly: enforced,
         }) }),
-    resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only" as const] }),
+    resolveModel: async (selection: ModelSelection = target) => {
+      if (blockModel) {
+        evaluated.push(selection.model);
+        if (selection.model === "extra-0" && await Effect.runPromise(Deferred.succeed(entered, undefined))) {
+          await Effect.runPromise(Deferred.await(release));
+        }
+      }
+      return { selection: selection.model === "extra-0" ? selection : target, supportedRuntimeModes: ["read-only" as const] };
+    },
   };
   const slots = createWorkspaceStore(db);
   const workspace = createWorkspace(slots, undefined, cwd);
   let creations = 0;
   let pending: PendingRequest[] = [];
   const responses: unknown[] = [];
+  const readStore = createThreadReadStore(db);
   const facade = createOrchestrationFacade({
+    store, readStore,
     decisions: {
       listPendingRequests: () => pending,
       respondToRuntimeRequest: async (threadId, requestId, body) => {
@@ -219,7 +238,11 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   }
   expect(yield* spawn({ parentThreadId: "other" })).toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
   expect(yield* spawn({ writeScope: "read-only" })).toMatchObject({ code: "invalid_arguments", field: "writeScope" });
-  const child = yield* spawn({ target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
+  const lookup = { requestKey: "review-A" };
+  expect(yield* tool(a.token, "agent_ps", { requestKey: "" })).toMatchObject({ code: "invalid_arguments", field: "requestKey" });
+  expect(yield* tool(b.token, "agent_ps", { ...lookup, parentThreadId: "parent" }))
+    .toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
+  const child = yield* spawn({ ...lookup, target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
   expect(child).toMatchObject({ status: "queued", requestedTarget: target });
   const handle = { handle: child.handle };
   expect(child.readResult).toEqual({ name: "agent_read_result", arguments: handle });
@@ -270,6 +293,15 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(a.token, "board_write", { ...decision, sources: [notification] })).toEqual({ code: "invalid_arguments" });
   expect(yield* tool(a.token, "board_write", decision)).toMatchObject({ status: "written", revision: 1 });
   const list = yield* tool(a.token, "agent_ps");
+  expect(list[0]).not.toHaveProperty("requestKey");
+  const writes = () => db.$client.prepare("SELECT total_changes() AS writes").get();
+  const before = writes();
+  expect(yield* tool(a.token, "agent_ps", lookup)).toEqual([{ ...list[0], ...lookup }]);
+  expect(yield* tool(a.token, "agent_ps", { ...lookup, includeTerminal: false })).toEqual([]);
+  expect(yield* tool(a.token, "agent_ps", { ...lookup, handle: "other" })).toEqual([]);
+  expect(yield* tool(a.token, "agent_ps", { requestKey: "review-a" })).toEqual([]);
+  expect(yield* tool(b.token, "agent_ps", lookup)).toEqual([]);
+  expect(writes()).toEqual(before);
   expect(list[0]).toMatchObject({ ...handle, role: "auditor", title: "Review notes", status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
   expect(list[0]).toMatchObject({ delegationId: child.delegationId, boundRunId: claim.runId,
@@ -286,7 +318,41 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     body: "report:" + claim.runId, refs: [{ boundRunId: claim.runId }],
   });
   expect(yield* tool(a.token, "agent_kill", handle)).toMatchObject({ status: "completed" });
-  const next = yield* spawn();
+  const slow = { requestKey: "slow" };
+  const next = yield* spawn({ ...slow, target: { instanceId: "test", model: "extra-0" } });
+  expect(next.status).toBe("queued");
+  const slowToken = credential("parent", "replacement");
+  const baseline = writes();
+  const snapshotReads = vi.spyOn(readStore, "snapshot");
+  const parentLists = vi.spyOn(kernel, "listByParent");
+  const missToken = credential("parent", "replacement");
+  const missing = call(missToken, "agent_ps", { requestKey: "unknown" });
+  sessions.revoke(missToken);
+  yield* Effect.promise(() => expect(missing).rejects.toMatchObject({ code: "caller_not_authorized" }));
+  blockModel = true;
+  const blocked = yield* Effect.forkChild(tool(slowToken, "agent_ps", slow));
+  try {
+    yield* Deferred.await(entered).pipe(Effect.timeout("2 seconds"));
+    expect(yield* tool(a.token, "agent_ps", { requestKey: "unknown" })).toEqual([]);
+    expect(yield* tool(a.token, "agent_ps", { ...slow, handle: child.handle })).toEqual([]);
+    expect(yield* tool(a.token, "agent_ps", { ...lookup, includeTerminal: false })).toEqual([]);
+    expect(yield* tool(b.token, "agent_ps", slow)).toEqual([]);
+    expect(evaluated).toEqual(["extra-0"]);
+    expect(yield* tool(a.token, "agent_ps", lookup)).toMatchObject([{
+      delegationId: child.delegationId, consumptionState: "processing", reuse: { canFollowUp: true },
+    }]);
+    expect(evaluated).toEqual(["extra-0", "m"]);
+    sessions.revoke(slowToken);
+  } finally {
+    blockModel = false;
+    yield* Deferred.succeed(release, undefined);
+  }
+  expect(yield* Fiber.join(blocked)).toEqual({ code: "caller_not_authorized" });
+  expect(writes()).toEqual(baseline);
+  expect(snapshotReads).not.toHaveBeenCalled();
+  expect(parentLists).not.toHaveBeenCalled();
+  snapshotReads.mockRestore();
+  parentLists.mockRestore();
   expect(yield* tool(a.token, "agent_kill", { handle: next.handle })).toMatchObject({ status: "cancelled" });
   expect(cleaned).toEqual([next.delegationId]);
   expect(yield* spawn({ isolation: "worktree" })).toEqual({ code: "scope_not_enforceable" });
@@ -319,7 +385,14 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(readFileSync(join(childRoot, "same"), "utf8")).toBe("baseline");
   expect(readFileSync(join(root, "same"), "utf8")).toBe("parent only");
   expect(yield* tool(gitToken, "agent_spawn", { ...request, isolation: "shared" })).toEqual({ code: "request_key_conflict" });
+  expect(yield* tool(gitToken, "agent_ps", { requestKey: "once" })).toMatchObject([{
+    delegationId: first.delegationId, childThreadId: first.childThreadId, checkout: { root: childRoot, head: checkout?.head },
+  }]);
+  expect(creations).toBe(1);
   sessions.revoke(a.token);
   expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
   expect(yield* tool(b.token, "agent_ps")).toEqual([]);
+  const separate = yield* tool(b.token, "agent_spawn", { ...lookup, prompt: "other parent" });
+  expect(separate.delegationId).not.toBe(child.delegationId);
+  expect(yield* tool(b.token, "agent_ps", lookup)).toMatchObject([{ delegationId: separate.delegationId }]);
 })));

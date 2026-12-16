@@ -230,10 +230,13 @@ function queryMemberDirectory(db: SqliteDb, query: MemberDirectoryQuery): Member
     };
   }
 
+  const parentRunIds = childThreadId
+    ? [...new Set(rows.flatMap(row => row.readByRunId ? [row.parentRunId, row.readByRunId] : [row.parentRunId]))]
+    : undefined;
   const parentRunRows = db
     .select({ id: runs.id, status: runs.status, firstContextJson: runs.firstContextJson })
     .from(runs)
-    .where(eq(runs.threadId, parentThreadId))
+    .where(and(eq(runs.threadId, parentThreadId), parentRunIds && inArray(runs.id, parentRunIds)))
     .all();
   const parentRunStatuses = new Map(parentRunRows.map(run => [run.id, run.status]));
   const parentRunContexts = new Map(parentRunRows.map(run => [run.id, run.firstContextJson]));

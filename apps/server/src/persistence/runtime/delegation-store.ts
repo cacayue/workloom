@@ -1,5 +1,5 @@
-import { DELEGATION_ACTIVE_STATUSES, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
-import { toDelegationSummary } from "../../shared/delegation-projection.ts";
+import { DELEGATION_ACTIVE_STATUSES, type DelegationFilters, type DelegationRecord, type AdmitDelegationInput, type AdmitDelegationResult } from "../../shared/ports/delegations.ts";
+import { matchesDelegation, toDelegationSummary } from "../../shared/delegation-projection.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, or, isNotNull, isNull, max, sql } from "drizzle-orm";
@@ -31,7 +31,7 @@ import {
 } from "./schema.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { appendThreadEvent } from "./thread-events.ts";
-import { toRun, threadSummary } from "./thread-read-store.ts";
+import { readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
 import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
 
 const DEFAULT_DELEGATION_MAX_ACTIVE_SLOTS = 3;
@@ -113,16 +113,14 @@ function enrichDelegationRecord(db: SqliteDb, row: Row): DelegationRecord {
   return enrichDelegationRecords(db, [row])[0]!;
 }
 
+function findRequest(db: SqliteDb, parentThreadId: string, requestKey: string) {
+  return db.select().from(delegations)
+    .where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.requestKey, requestKey)))
+    .get();
+}
+
 export function publishDelegationEvent(tx: WriteTxDb, row: Row, at: string) {
-  const parentRuns = tx.select().from(runs).where(eq(runs.threadId, row.parentThreadId)).all().map(r => ({
-    id: r.id,
-    inputId: r.inputId,
-    threadId: r.threadId,
-    status: r.status,
-    firstContext: r.firstContextJson,
-    createdAt: r.createdAt,
-  })) as unknown as Parameters<typeof toDelegationSummary>[1] extends infer S ? (S extends { runs: infer R } ? R : never) : never;
-  const summary = toDelegationSummary(enrichDelegationRecord(tx, row), { runs: parentRuns }, at);
+  const summary = toDelegationSummary(enrichDelegationRecord(tx, row), readActiveRun(tx, row.parentThreadId)?.runId, at);
   const delegation = {
     ...summary,
     canFollowUp: readMemberCanFollowUpTx(tx, row.parentThreadId, row.childThreadId).canFollowUp,
@@ -604,9 +602,7 @@ export function createDelegationStore(db: SqliteDb) {
             input.firstContext.worktreeId !== parentRun.context.worktreeId)))
           throw new DelegationAdmissionError("scope_not_enforceable");
 
-        const existing = tx.select().from(delegations)
-          .where(and(eq(delegations.parentThreadId, input.parentThreadId), eq(delegations.requestKey, input.requestKey)))
-          .get();
+        const existing = findRequest(tx, input.parentThreadId, input.requestKey);
         if (existing) {
           if (existing.payloadHash !== input.payloadHash) {
             throw new DelegationAdmissionError("request_key_conflict", "Request key reused with different payload");
@@ -766,12 +762,26 @@ export function createDelegationStore(db: SqliteDb) {
       });
     },
 
-    listByParent(parentThreadId: string): DelegationRecord[] {
+    getByRequestKey(parentThreadId: string, requestKey: string, filters?: DelegationFilters): DelegationRecord | null {
+      return withReadTx(db.$client, () => {
+        const row = findRequest(db, parentThreadId, requestKey);
+        if (!row || (filters && !matchesDelegation({ ...row, handle: row.shortHandle }, filters))) return null;
+        return enrichDelegationRecord(db, row);
+      });
+    },
+
+    ownsChild(parentThreadId: string, childThreadId: string): boolean {
+      return !!db.select({ id: delegations.id }).from(delegations)
+        .where(and(eq(delegations.parentThreadId, parentThreadId), eq(delegations.childThreadId, childThreadId))).get();
+    },
+
+    listByParent(parentThreadId: string, childThreadId?: string): DelegationRecord[] {
       return withReadTx(db.$client, () =>
         enrichDelegationRecords(
           db,
           db.select().from(delegations)
-            .where(eq(delegations.parentThreadId, parentThreadId))
+            .where(and(eq(delegations.parentThreadId, parentThreadId),
+              childThreadId === undefined ? undefined : eq(delegations.childThreadId, childThreadId)))
             .orderBy(desc(delegations.createdAt), desc(delegations.id))
             .all(),
         ),
