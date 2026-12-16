@@ -15,11 +15,12 @@ import {
 } from "@workloom/contracts";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
 import { MotionMenuHighlight } from "@/components/ui/motion";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Users } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type RefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import { useComposerCommands } from "./composer-command-dispatch";
 import { useComposerTarget } from "./composer-target-validation";
@@ -380,15 +381,60 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, attach
   );
 }
 
-export function UnifiedComposer({ editor, picker, primary, context, delivery }: {
-  editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight">;
+export interface UnifiedComposerTeamTrigger {
+  readonly onOpen: () => void;
+  readonly open?: boolean | undefined;
+  readonly active?: boolean | undefined;
+  readonly badgeCount?: number | undefined;
+  readonly label?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly buttonId?: string | undefined;
+}
+
+export function UnifiedComposer({ editor, picker, primary, context, delivery, team }: {
+  editor: Omit<TiptapComposerProps, "primaryAction" | "footerRight" | "footerLeft">;
   picker: ComponentProps<typeof ModelPicker>;
   primary: ComposerPrimaryActionProps;
   context: ComposerContextStripProps;
   delivery?: ReactNode;
+  team?: UnifiedComposerTeamTrigger | undefined;
 }) {
+  const { t } = useTranslation("workbench");
+  const teamLabel = team
+    ? (team.label ?? (team.badgeCount && team.badgeCount > 0
+      ? t("teamTriggerLabelActive", { selected: team.badgeCount })
+      : t("teamTriggerLabel")))
+    : undefined;
+  const teamButton = team && teamLabel ? (
+    <Tooltip content={teamLabel} side="top">
+      <Button
+        id={team.buttonId ?? "composer-team-trigger"}
+        size="iconSm"
+        variant="ghost"
+        aria-label={teamLabel}
+        aria-haspopup="dialog"
+        aria-expanded={team.open ?? false}
+        disabled={team.disabled}
+        onClick={team.onOpen}
+        className={cn(
+          "relative size-8 rounded-full",
+          (team.active || team.open) && "bg-active text-primary",
+        )}
+      >
+        <Users className="size-[15px]" aria-hidden="true" />
+        {(team.active || (team.badgeCount && team.badgeCount > 0)) ? (
+          <span
+            aria-hidden="true"
+            className="absolute top-1 right-1 size-1.5 rounded-full bg-sage"
+          />
+        ) : null}
+      </Button>
+    </Tooltip>
+  ) : undefined;
+
   return <>
     <TiptapComposer {...editor}
+      footerLeft={teamButton}
       footerRight={<>{delivery}<ModelPicker {...picker} /></>}
       primaryAction={<ComposerPrimaryAction {...primary} type="button" />}
     />

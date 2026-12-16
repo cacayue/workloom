@@ -55,6 +55,7 @@ export interface TiptapComposerProps {
   delegationBanner?: ReactNode;
   attachmentTray?: ReactNode;
   queueTray?: ReactNode;
+  footerLeft?: ReactNode;
   footerRight?: ReactNode;
   onChange?: (serializedText: string, chipDoc?: JSONContent) => void;
   onQueryFiles?: (query: string) => void;
@@ -88,6 +89,7 @@ export function TiptapComposer({
   delegationBanner,
   attachmentTray,
   queueTray,
+  footerLeft,
   footerRight,
   onChange,
   onQueryFiles,
@@ -432,9 +434,12 @@ export function TiptapComposer({
         </div>
 
         <div data-composer-footer="" className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 pb-2">
-          <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
-            <Paperclip className="size-[15px]" aria-hidden="true" />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button size="iconSm" className="size-8 rounded-full" title={t("attAdd")} aria-label={t("attAdd")} disabled={disabled || !onAddAttachment} onClick={onAddAttachment}>
+              <Paperclip className="size-[15px]" aria-hidden="true" />
+            </Button>
+            {footerLeft}
+          </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {footerRight}

@@ -237,7 +237,7 @@
 统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“L2 仪器外壳 + 透明底栏 + L3 强交互浮层”：
 - **极简外壳与悬浮磨砂**：`16px` 圆角（`rounded-composer`）、`1px --border-hairline` + 顶部 `1px --border-specular` 微光边，采用克制半透明磨砂底色（`bg-surface/85 backdrop-blur-md backdrop-saturate-[1.12]`），配贴地 `--shadow-composer`。已有会话态以 `absolute inset-x-0 bottom-0 z-20` 悬浮于消息流之上（消息流底部预留充足留白）；聚焦时仅做外层 `--border-strong` 过渡，编辑器内部显式 `outline-none focus:outline-none focus-visible:outline-none`。双层内边距（Body `px-4 pt-3.5 sm:pt-4 pb-2` + Footer `px-2 pb-2`），默认 2 行起步高度，支持点击空白区自动落光标与空输入框方向键翻阅本会话发送历史。
   - **顶部胶囊区（按需出现）**：展示已附加文件、文档双链、`@Node` 画布选区或 `@Component` 组件胶囊。
-  - **框内底栏左侧**：仅保留附件回形针 `📎`（透明无框，hover 浮现 `--bg-hover`）。
+  - **框内底栏左侧**：保留附件回形针 `📎`（透明无框，hover 浮现 `--bg-hover`）；在支持预设与 Crew 的主线程（F2-B 候选中，尚未接入实页）紧右侧并列团队图标按钮（`Users`，同尺寸 `size-8 rounded-full`），点击打开视口水平垂直居中、随内容自适应高度并限高内滚的统一预设/Crew 轻量选择弹窗（预设行单主动作 + 更多菜单）；确认选择后右侧与窄屏仅保留组合名、已选人数与成员名称作纯只读展示（零模型/徽章/交互、空时不占位，不在右侧或顶栏放置选择器或重复入口）。
   - **框内底栏右侧**：透明 `ComposerControl` 触发器，模型选择器呈 `[ProviderGlyph] [模型名 text-primary] [推理档位 text-secondary]` 纯文本形态；最右为 6 态圆形主钮（`size-8 rounded-full`，空闲有内容时为 `bg-ink` 发送 `↑`，运行中切为停止 `■` 或加载态，通过 Tooltip 与 `⌘/Ctrl` 实时预览动作；不做语音输入图标）。
   - **输入框下方单行透明上下文条（`ComposerContextStrip`）**：无外框单行透明条（零原生 `<select>`），左侧提供 **项目切换 Menu** 与 **工作目录 / Worktree 切换 Menu**（2 行紧凑排版展示分支/槽位与路径及只读或失效态，按项目独立记忆 `lastWorktreeByProject`），右侧提供 **运行权限 Popover**（5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。
   - **连续物理落位（Draft → Docked Morph）**：新建空态通过 `LiveWorkspaceBrief` 垂直居中定位，发出首条消息时保持同一 `UnifiedComposer` 实例平滑停靠底部，问候区柔和淡退，无布局硬跳。

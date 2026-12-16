@@ -13,6 +13,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatDelegationTarget } from "@/lib/delegation-format";
 import type { CrewMixSelection } from "./crew-popover";
 import type { PresetWorkbenchEvent } from "./execution-preset-bars";
+import type { TeamModalSubview, TeamModalTab } from "./execution-team-dialog";
 import {
   BROKEN_MENTIONS_DOC,
   createStoryMemberData,
@@ -39,8 +40,11 @@ interface StoryArgs {
   readonly initialText?: string;
   readonly initialChipDoc?: typeof MENTIONS_SAMPLE_DOC;
   readonly initialCrewMix?: CrewMixSelection;
-  readonly initialCrewOpen?: boolean;
-  readonly initialEditorOpen?: boolean;
+  readonly initialTeamModalOpen?: boolean;
+  readonly initialTeamModalTab?: TeamModalTab;
+  readonly initialTeamModalSubview?: TeamModalSubview;
+  readonly initialCrewAdjusting?: boolean;
+  readonly initialMoreMenuPresetId?: string;
   readonly initialEditorPresetId?: string;
   readonly initialEditorCreate?: boolean;
   readonly initialRepairContext?: PresetRepairPath;
@@ -190,8 +194,11 @@ function ExecutionPresetsStory(args: StoryArgs) {
           initialText={args.initialText}
           initialChipDoc={args.initialChipDoc}
           initialCrewMix={args.initialCrewMix}
-          initialCrewOpen={args.initialCrewOpen}
-          initialEditorOpen={args.initialEditorOpen}
+          initialTeamModalOpen={args.initialTeamModalOpen}
+          initialTeamModalTab={args.initialTeamModalTab}
+          initialTeamModalSubview={args.initialTeamModalSubview}
+          initialCrewAdjusting={args.initialCrewAdjusting}
+          initialMoreMenuPresetId={args.initialMoreMenuPresetId}
           initialEditorPresetId={args.initialEditorPresetId}
           initialEditorCreate={args.initialEditorCreate}
           initialRepairContext={args.initialRepairContext}
@@ -227,18 +234,88 @@ export const MainThreadPresetLaunch: Story = {
   },
 };
 
+export const PresetsModalOpen: Story = {
+  args: {
+    initialDraft: true,
+    initialMainPresetId: "preset-arch-review",
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "presets",
+    initialTeamModalSubview: "list",
+  },
+};
+
+export const PresetsMoreMenuOpen: Story = {
+  args: {
+    initialDraft: true,
+    initialMainPresetId: "preset-arch-review",
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "presets",
+    initialTeamModalSubview: "list",
+    initialMoreMenuPresetId: "preset-root-cause",
+  },
+};
+
+export const PresetCreateFlow: Story = {
+  args: {
+    initialDraft: true,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "presets",
+    initialTeamModalSubview: "preset-editor",
+    initialEditorCreate: true,
+  },
+};
+
 export const PresetManagerAndEditor: Story = {
   args: {
     initialDraft: true,
-    initialEditorOpen: true,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "presets",
+    initialTeamModalSubview: "preset-editor",
     initialEditorPresetId: "preset-arch-review",
+  },
+};
+
+export const CrewListModalOpen: Story = {
+  args: {
+    initialDraft: false,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "list",
+    initialCrewAdjusting: false,
   },
 };
 
 export const CrewMixAndSaveAs: Story = {
   args: {
     initialDraft: false,
-    initialCrewOpen: true,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "list",
+    initialCrewAdjusting: true,
+    initialCrewMix: {
+      baseCrewId: "crew-release-check",
+      selectedPresetIds: ["preset-arch-review", "preset-ui-audit"],
+    },
+  },
+};
+
+export const CrewSaveAsModal: Story = {
+  args: {
+    initialDraft: false,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "crew-save-as",
+    initialCrewMix: {
+      baseCrewId: "crew-release-check",
+      selectedPresetIds: ["preset-arch-review", "preset-ui-audit"],
+    },
+  },
+};
+
+export const ConfirmedCrewDisplay: Story = {
+  args: {
+    initialDraft: false,
+    initialTeamModalOpen: false,
     initialCrewMix: {
       baseCrewId: "crew-release-check",
       selectedPresetIds: ["preset-arch-review", "preset-ui-audit"],
@@ -270,7 +347,8 @@ export const BrokenRefsAndRepair: Story = {
 export const LoadingEmptyAndRetry: Story = {
   args: {
     initialDraft: false,
-    initialCrewOpen: true,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
     catalogStatus: "error",
     emptyData: true,
   },

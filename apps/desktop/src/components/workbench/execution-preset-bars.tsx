@@ -1,6 +1,5 @@
 import type {
   AgentPreset,
-  AgentPresetSummary,
   DelegationMemberSummary,
   DelegationResultView,
   DelegationSummary,
@@ -26,7 +25,6 @@ import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
-import { Select, type SelectOption } from "@/components/ui/select";
 import type { BrokenExecutionChipInfo } from "@/features/thread/composer-ergonomics";
 import { DelegationConversation, type DelegationEvent, type TaskControls } from "@/features/thread/delegation-inline-card";
 import { renderMessage } from "@/features/thread/message-markdown";
@@ -75,48 +73,27 @@ export function TemporaryOverrideBanner({
 }
 
 export function MainThreadPresetBar({
-  presets,
-  presetSummaries,
   providers,
-  selectedPresetId,
   selectedPreset,
   overrideSummary,
   resolution,
-  onSelectPreset,
+  onClearPreset,
   onUndoOverride,
-  onManagePresets,
   onEditPreset,
   onRepair,
 }: {
-  presets: readonly AgentPreset[];
-  presetSummaries: readonly AgentPresetSummary[];
   providers: readonly ServerProvider[];
-  selectedPresetId: string | null;
   selectedPreset: AgentPreset | undefined;
   overrideSummary: string | null;
   resolution?: TargetResolutionResult | undefined;
-  onSelectPreset: (presetId: string | null) => void;
+  onClearPreset: () => void;
   onUndoOverride: () => void;
-  onManagePresets: () => void;
   onEditPreset: (presetId: string) => void;
   onRepair: (repair: PresetRepairPath) => void;
 }) {
   const { t } = useTranslation("workbench");
-  const options: SelectOption[] = [
-    { value: "__none__", label: t("presetNoneOption") },
-    ...presets.map(preset => {
-      const summary = presetSummaries.find(item => item.id === preset.id);
-      const prov = providers.find(p => p.instanceId === preset.selection.instanceId);
-      const effort = optionEffort(preset.selection);
-      return {
-        value: preset.id,
-        label: preset.name,
-        description: `${preset.selection.model}${effort ? ` · ${effort}` : ""}${summary && !summary.available ? ` · ${summary.unavailableReason ?? t("executionMentionUnavailable")}` : ""}`,
-        icon: <ProviderGlyph driver={prov?.driver} className="size-3.5" aria-hidden="true" />,
-        preserveI18n: true,
-      };
-    }),
-  ];
+  const hasBlocked = !!(resolution && resolution.status === "blocked" && resolution.issues.length > 0);
+  if (!selectedPreset && !overrideSummary && !hasBlocked) return null;
 
   const driver = selectedPreset
     ? providers.find(p => p.instanceId === selectedPreset.selection.instanceId)?.driver
@@ -125,61 +102,48 @@ export function MainThreadPresetBar({
 
   return (
     <div className="mb-2.5 space-y-2">
-      <div className="space-y-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="shrink-0 font-medium text-secondary">{t("presetMainThreadLabel")}</span>
-          <div className="min-w-[160px] flex-1" title={selectedPreset?.name}>
-            <Select
-              size="sm"
-              aria-label={t("presetMainThreadLabel")}
-              value={selectedPresetId ?? "__none__"}
-              onValueChange={value => onSelectPreset(value === "__none__" ? null : value)}
-              options={options}
-            />
-          </div>
-          <Button size="xs" variant="outline" className="shrink-0" onClick={onManagePresets}>
-            <SlidersHorizontal className="size-3" aria-hidden="true" />
-            {t("presetManageButton")}
-          </Button>
-        </div>
-        {selectedPreset && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {selectedPreset && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-primary" title={selectedPreset.name}>
+              <SlidersHorizontal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+              <span className="shrink-0 text-secondary">{t("presetMainThreadLabel")}:</span>
+              <span data-i18n-preserve className="max-w-[200px] truncate">{selectedPreset.name}</span>
+            </span>
+            <Badge tone="neutral">
+              <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
+                <ProviderGlyph driver={driver} className="size-3" aria-hidden="true" />
+                {selectedPreset.selection.model}
+                {effort ? ` · ${effort}` : ""}
+              </span>
+            </Badge>
+            {selectedPreset.skills?.length ? (
               <Badge tone="neutral">
-                <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
-                  <ProviderGlyph driver={driver} className="size-3" aria-hidden="true" />
-                  {selectedPreset.selection.model}
-                  {effort ? ` · ${effort}` : ""}
-                </span>
+                {t("presetSkillsCount", { count: selectedPreset.skills.length })}
               </Badge>
-              {selectedPreset.skills?.length ? (
-                <Badge tone="neutral">
-                  {t("presetSkillsCount", { count: selectedPreset.skills.length })}
-                </Badge>
-              ) : null}
-              {selectedPreset.refs?.length ? (
-                <Badge tone="neutral">
-                  {t("presetRefsCount", { count: selectedPreset.refs.length })}
-                </Badge>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button size="xs" variant="ghost" onClick={() => onEditPreset(selectedPreset.id)}>
-                <Pencil className="size-3" aria-hidden="true" />
-                {t("presetEditButton")}
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => onSelectPreset(null)}>
-                <X className="size-3" aria-hidden="true" />
-                {t("presetClearButton")}
-              </Button>
-            </div>
+            ) : null}
+            {selectedPreset.refs?.length ? (
+              <Badge tone="neutral">
+                {t("presetRefsCount", { count: selectedPreset.refs.length })}
+              </Badge>
+            ) : null}
           </div>
-        )}
-      </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button size="xs" variant="ghost" onClick={() => onEditPreset(selectedPreset.id)}>
+              <Pencil className="size-3" aria-hidden="true" />
+              {t("presetEditButton")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={onClearPreset}>
+              <X className="size-3" aria-hidden="true" />
+              {t("presetClearButton")}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <TemporaryOverrideBanner overrideSummary={overrideSummary} onUndoOverride={onUndoOverride} />
 
-      {resolution && resolution.status === "blocked" && resolution.issues.length > 0 && (
+      {hasBlocked && (
         <Banner tone="amber" role="alert">
           <div className="space-y-1.5 text-xs">
             {resolution.issues.map(issue => (

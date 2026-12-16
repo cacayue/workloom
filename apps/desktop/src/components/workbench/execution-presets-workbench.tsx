@@ -23,7 +23,7 @@ import {
   type TargetResolutionInput,
   type TargetResolutionResult,
 } from "@workloom/contracts";
-import { ArrowLeft, ChevronRight, SlidersHorizontal, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Users, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StatusDot } from "@/components/ui/badge";
@@ -55,9 +55,9 @@ import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedM
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
-import { CrewFloatingSection, type CrewMixSelection } from "./crew-popover";
+import { SelectedCrewCard, type CrewMixSelection } from "./crew-popover";
 import { BrokenMentionRepairBar, MainThreadPresetBar, PresetsConversationStream, TemporaryOverrideBanner, type PresetWorkbenchEvent } from "./execution-preset-bars";
-import { ExecutionPresetEditorDialog } from "./execution-preset-editor";
+import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "./execution-team-dialog";
 
 export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly title: string;
@@ -105,8 +105,11 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly initialText?: string | undefined;
   readonly initialChipDoc?: JSONContent | undefined;
   readonly initialCrewMix?: CrewMixSelection | undefined;
-  readonly initialCrewOpen?: boolean | undefined;
-  readonly initialEditorOpen?: boolean | undefined;
+  readonly initialTeamModalOpen?: boolean | undefined;
+  readonly initialTeamModalTab?: TeamModalTab | undefined;
+  readonly initialTeamModalSubview?: TeamModalSubview | undefined;
+  readonly initialCrewAdjusting?: boolean | undefined;
+  readonly initialMoreMenuPresetId?: string | undefined;
   readonly initialEditorPresetId?: string | undefined;
   readonly initialEditorCreate?: boolean | undefined;
   readonly initialRepairContext?: PresetRepairPath | undefined;
@@ -156,10 +159,18 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   const [isDraft, setIsDraft] = useState(props.initialDraft ?? props.events.length === 0);
   const [selectedMemberId, setSelectedMemberId] = useState<string | undefined>(props.initialSelectedMemberId);
   const [membersPopoverOpen, setMembersPopoverOpen] = useState(false);
-  const [crewOpen, setCrewOpen] = useState(props.initialCrewOpen ?? false);
   const [crewMix, setCrewMix] = useState<CrewMixSelection>(props.initialCrewMix ?? { baseCrewId: null, selectedPresetIds: [] });
-  const [editorState, setEditorState] = useState<{ open: boolean; presetId?: string | undefined; create?: boolean | undefined; repair?: PresetRepairPath | undefined }>({
-    open: props.initialEditorOpen ?? false,
+  const [teamModal, setTeamModal] = useState<{
+    open: boolean;
+    tab: TeamModalTab;
+    subview: TeamModalSubview;
+    presetId?: string | undefined;
+    create?: boolean | undefined;
+    repair?: PresetRepairPath | undefined;
+  }>({
+    open: props.initialTeamModalOpen ?? false,
+    tab: props.initialTeamModalTab ?? ((props.initialDraft ?? props.events.length === 0) ? "presets" : "crew"),
+    subview: props.initialTeamModalSubview ?? "list",
     presetId: props.initialEditorPresetId,
     create: props.initialEditorCreate,
     repair: props.initialRepairContext,
@@ -179,6 +190,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     },
   }));
   const [answers, setAnswers] = useState(() => new Map<string, AnswerDrafts>());
+  const [attachments, setAttachments] = useState<string[]>([]);
 
   const selectedMember = resolveSelectedMember(props.members, selectedMemberId);
   const selectedTask = selectedMember ? representativeTaskForMember(selectedMember, props.tasks) : undefined;
@@ -186,7 +198,8 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   const draft = drafts[threadKey] ?? { text: "" };
   const activeMembers = props.members.filter(m => isDelegationActive(m.latestStatus));
   const historyMembers = props.members.filter(m => !isDelegationActive(m.latestStatus));
-  const floating = !narrow && !selectedTask;
+  const hasConfirmedCrew = crewMix.selectedPresetIds.length > 0;
+  const floating = !narrow && !selectedTask && (props.members.length > 0 || hasConfirmedCrew);
 
   const presetBaseline = activeMainPreset?.selection ?? props.defaultSelection;
   const overrideSummary = describeSelectionOverride(presetBaseline, selection, baseMode, runtimeMode, t);
@@ -302,14 +315,20 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
   function handleRepairBroken(chip: BrokenExecutionChipInfo) {
     if (chip.kind === "preset") {
       const exists = props.presets.some(p => p.id === chip.id);
-      setEditorState({
+      setTeamModal({
         open: true,
+        tab: "presets",
+        subview: "preset-editor",
         presetId: exists ? chip.id : undefined,
         create: !exists,
         repair: { kind: "open_settings_presets", presetId: chip.id, reason: chip.reason ?? t("executionMentionMissing") },
       });
     } else if (chip.kind === "crew") {
-      setCrewOpen(true);
+      setTeamModal({
+        open: true,
+        tab: "crew",
+        subview: "list",
+      });
     } else {
       const updated = removeExecutionMentionChip(draft.doc, chip.kind, chip.id);
       setDrafts(prev => ({ ...prev, root: { text: updated.text, doc: updated.doc } }));
@@ -377,14 +396,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     </nav>
   );
 
-  const crewProps = {
-    open: crewOpen, onOpenChange: setCrewOpen, crews: props.crews, crewDetails: props.crewDetails,
-    presets: props.presetSummaries, catalogStatus: props.catalogStatus, catalogError: props.catalogError,
-    onRetryCatalog: props.onRetryCatalog, value: crewMix, onChange: setCrewMix,
-    onSaveCrew: props.onSaveCrew, onApplyToMessage: applyCrewToDraft,
-    onOpenPresetEditor: (repair?: PresetRepairPath) => setEditorState({ open: true, presetId: repair?.presetId, repair }),
-  };
-
   const dock = props.requests.length > 0 && (
     <RuntimeRequestDock>
       {props.requests.map(({ task, request }) => {
@@ -405,7 +416,6 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
       <section aria-label={props.title} className={selectedTask && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
         <header className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface px-3 py-1">
           <h1 data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{props.title}</h1>
-          {narrow && !selectedTask && <CrewFloatingSection {...crewProps} compactTrigger />}
           {!floating && props.members.length > 0 && (
             <Popover.Root open={membersPopoverOpen} onOpenChange={setMembersPopoverOpen}>
               <Popover.Trigger render={<Button size="sm" />}>
@@ -420,19 +430,19 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               </Popover.Portal>
             </Popover.Root>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={t("presetManageButton")}
-            title={t("presetManageButton")}
-            onClick={() => setEditorState({ open: true })}
-          >
-            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{t("presetManageButton")}</span>
-          </Button>
         </header>
 
         <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
+          {narrow && !selectedTask && hasConfirmedCrew && (
+            <SelectedCrewCard
+              compact
+              value={crewMix}
+              crews={props.crews}
+              crewDetails={props.crewDetails}
+              presets={props.presets}
+              presetSummaries={props.presetSummaries}
+            />
+          )}
           <DraftHeroLayout
             active={isDraft}
             continuityId="presets-main"
@@ -470,14 +480,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
               <div>
                 {isDraft && (
                   <MainThreadPresetBar
-                    presets={props.presets} presetSummaries={props.presetSummaries} providers={props.providers}
-                    selectedPresetId={mainPresetId} selectedPreset={activeMainPreset}
-                    overrideSummary={overrideSummary} resolution={presetResolution}
-                    onSelectPreset={selectMainPreset}
+                    providers={props.providers}
+                    selectedPreset={activeMainPreset}
+                    overrideSummary={overrideSummary}
+                    resolution={presetResolution}
+                    onClearPreset={() => selectMainPreset(null)}
                     onUndoOverride={() => { setSelection(activeMainPreset?.selection ?? props.defaultSelection); setRuntimeMode(baseMode); }}
-                    onManagePresets={() => setEditorState({ open: true })}
-                    onEditPreset={id => setEditorState({ open: true, presetId: id })}
-                    onRepair={repair => setEditorState({ open: true, presetId: repair.presetId, repair })}
+                    onEditPreset={id => setTeamModal({ open: true, tab: "presets", subview: "preset-editor", presetId: id })}
+                    onRepair={repair => setTeamModal({ open: true, tab: "presets", subview: "preset-editor", presetId: repair.presetId, repair })}
                   />
                 )}
                 {isDraft && <BrokenMentionRepairBar brokenChips={brokenChips} onRepair={handleRepairBroken}
@@ -486,6 +496,17 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                     setDrafts(prev => ({ ...prev, root: { text: updated.text, doc: updated.doc } }));
                   }} />}
                 <UnifiedComposer
+                  team={{
+                    open: teamModal.open,
+                    active: !!mainPresetId || crewMix.selectedPresetIds.length > 0,
+                    badgeCount: crewMix.selectedPresetIds.length > 0 ? crewMix.selectedPresetIds.length : undefined,
+                    onOpen: () =>
+                      setTeamModal({
+                        open: true,
+                        tab: isDraft ? "presets" : "crew",
+                        subview: "list",
+                      }),
+                  }}
                   editor={{
                     inputId: "message-input",
                     value: draft.text, initialText: draft.text, chipDoc: draft.doc,
@@ -493,6 +514,27 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
                     presetMentions, crewMentions, memberMentions, invalidExecutionRefs,
                     agents: props.agents, skills: props.availableSkills,
                     onSelectAgent: setAgent,
+                    onAddAttachment: () => setAttachments(prev => [...prev, `spec-${prev.length + 1}.md`]),
+                    attachmentTray: attachments.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {attachments.map(file => (
+                          <span
+                            key={file}
+                            className="inline-flex items-center gap-1 rounded border border-hairline bg-subtle px-2 py-0.5 font-mono-code text-[11px] text-primary"
+                          >
+                            <span>{file}</span>
+                            <button
+                              type="button"
+                              aria-label={t("executionMentionRemove", { label: file })}
+                              onClick={() => setAttachments(prev => prev.filter(item => item !== file))}
+                              className="inline-grid size-4 place-items-center rounded text-muted hover:text-primary"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : undefined,
                     onChange: (text, doc) => setDrafts(prev => ({ ...prev, root: { text, doc } })),
                     onSubmit: (text, invert) => handleSubmit(!!invert, text),
                     delegationBanner: agent && (
@@ -520,8 +562,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
           />
           {floating && (
             <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
-              <CrewFloatingSection {...crewProps} />
-              {membersNav}
+              <SelectedCrewCard
+                value={crewMix}
+                crews={props.crews}
+                crewDetails={props.crewDetails}
+                presets={props.presets}
+                presetSummaries={props.presetSummaries}
+              />
+              {props.members.length > 0 && membersNav}
             </aside>
           )}
         </div>
@@ -569,15 +617,37 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         </section>
       )}
 
-      <ExecutionPresetEditorDialog
-        open={editorState.open}
-        onOpenChange={open => setEditorState(prev => ({ ...prev, open }))}
-        presets={props.presets} presetSummaries={props.presetSummaries}
-        providers={props.providers} projects={props.projects} activeProjectId={props.project?.id ?? null}
-        availableSkills={props.availableSkills} availableFiles={props.availableFiles}
-        initialPresetId={editorState.presetId} initialCreate={editorState.create} repairContext={editorState.repair}
-        onSavePreset={props.onSavePreset} onDeletePreset={props.onDeletePreset}
-        onApplyToMainThread={isDraft ? preset => selectMainPreset(preset.id) : undefined}
+      <ExecutionTeamDialog
+        open={teamModal.open}
+        onOpenChange={open => setTeamModal(prev => ({ ...prev, open }))}
+        initialTab={teamModal.tab}
+        initialSubview={teamModal.subview}
+        initialCrewAdjusting={props.initialCrewAdjusting}
+        initialMoreMenuPresetId={props.initialMoreMenuPresetId}
+        initialPresetId={teamModal.presetId}
+        initialCreate={teamModal.create}
+        repairContext={teamModal.repair}
+        presets={props.presets}
+        presetSummaries={props.presetSummaries}
+        crews={props.crews}
+        crewDetails={props.crewDetails}
+        catalogStatus={props.catalogStatus}
+        catalogError={props.catalogError}
+        onRetryCatalog={props.onRetryCatalog}
+        providers={props.providers}
+        projects={props.projects}
+        activeProjectId={props.project?.id ?? null}
+        activeMainPresetId={mainPresetId}
+        currentSelection={selection}
+        availableSkills={props.availableSkills}
+        availableFiles={props.availableFiles}
+        crewMix={crewMix}
+        onCrewMixChange={setCrewMix}
+        onSavePreset={props.onSavePreset}
+        onDeletePreset={props.onDeletePreset}
+        onSaveCrew={props.onSaveCrew}
+        onApplyToMainThread={isDraft ? selectMainPreset : undefined}
+        onApplyToMessage={applyCrewToDraft}
       />
     </div>
   );
