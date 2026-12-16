@@ -18,7 +18,7 @@ import {
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
-import { UnifiedComposer } from "@/features/thread/composer";
+import { UnifiedComposer, type UnifiedComposerTeamTrigger } from "@/features/thread/composer";
 import { DraftHeroLayout } from "@/features/thread/draft-hero-layout";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
@@ -46,6 +46,8 @@ interface Props extends MemberActions {
   requests: DelegationRequests;
   initialText?: string | undefined;
   initialAgent?: ComposerAgentCandidate | undefined;
+  team?: UnifiedComposerTeamTrigger;
+  board?: { entry: (compact: boolean) => React.ReactNode; panel: React.ReactNode; close: () => void };
   selectedCrew?: SelectedCrewCardProps | undefined;
 }
 
@@ -92,9 +94,12 @@ export function DelegationWorkbench(props: Props) {
     inbox.current?.focus({ preventScroll: true });
   }}>{t("delegationPending", { count: pending.length })}</Button>;
   const hasConfirmedCrew = Boolean(props.selectedCrew && props.selectedCrew.value.selectedPresetIds.length > 0);
-  const floating = !narrow && !selected && (list.length > 0 || hasConfirmedCrew);
+  const board = !selected && props.board;
+  const reading = board && board.panel;
+  const floating = !narrow && !selected && !reading && (list.length > 0 || hasConfirmedCrew || !!board);
 
   function switchTo(id?: string) {
+    props.board?.close();
     setExpanded(false);
     setSelectedId(id);
     props.onMemberChange?.(id);
@@ -144,10 +149,11 @@ export function DelegationWorkbench(props: Props) {
   </Popover.Root>;
 
   return <div ref={container} className={`relative flex min-w-0 overflow-hidden bg-surface text-primary ${props.renderParent ? "h-full" : "h-dvh"}`}>
-    <section aria-label={title} className={selected && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-      {(!props.renderParent || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
+    <section aria-label={title} className={(selected || reading) && narrow ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+      {(!props.renderParent || (board && narrow) || list.length > 0 && (narrow || !!selected || !!pending.length)) && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
         <h1 ref={!selected ? heading : null} tabIndex={-1} data-i18n-preserve className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{title}</h1>
         {(!selected || !narrow) && pendingButton}
+        {narrow && board && board.entry(true)}
         {!selected && !floating && picker}
       </header>}
       <div className={floating ? "relative flex min-h-0 flex-1 flex-col pr-[304px]" : "flex min-h-0 flex-1 flex-col"}>
@@ -159,10 +165,12 @@ export function DelegationWorkbench(props: Props) {
           <ConversationPane {...props} onInspect={switchTo} dock={(!selected || !narrow) && dock} />}
         {floating && <aside className="absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[280px] overflow-y-auto rounded-2xl border border-hairline bg-surface">
           {hasConfirmedCrew && props.selectedCrew && <SelectedCrewCard {...props.selectedCrew} />}
+          {board && board.entry(false)}
           {list.length > 0 && membersCard}
         </aside>}
       </div>
     </section>
+    {reading && <div className={narrow ? "min-w-0 flex-1" : "w-[42%] max-w-[620px] shrink-0 border-l border-hairline"}>{reading}</div>}
     <section hidden={!selected} aria-label={selectedMember?.displayName ?? t("delegationListHeading")}
       className={!selected ? "hidden" : narrow ? "flex min-w-0 flex-1 flex-col" : "flex w-[42%] max-w-[680px] flex-none flex-col border-l border-hairline"}>
       {selected && <header className="flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-canvas px-3 py-1">
@@ -183,7 +191,7 @@ export function DelegationWorkbench(props: Props) {
 function ConversationPane({
   project, providers, model, tasks, events, agents, fileState, results, conversations, cancellingIds,
   onCancel, onFollowUp, onRetry, onSend, initialAgent, selected, selectedMember, onInspect, member, dock,
-  requests, initialText = "",
+  requests, team, initialText = "",
 }: Props & {
   selected?: DelegationSummary | undefined;
   selectedMember?: DelegationMemberSummary | undefined;
@@ -262,7 +270,7 @@ function ConversationPane({
         <p className="text-center text-sm text-muted">
           {selectedMember ? memberReuseStatusMessage(selectedMember.reuse, t) : t("delegationObserve")}
         </p> :
-        <UnifiedComposer key={thread}
+        <UnifiedComposer key={thread} team={member ? undefined : team}
           editor={{
             inputId: member ? "member-message-input" : "message-input",
             value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project?.name,
