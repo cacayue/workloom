@@ -12,12 +12,14 @@ import type {
   ProviderSessionEvent,
   ProviderTurnInput,
 } from "@workloom/provider-core";
+import { ProviderSessionError } from "@workloom/provider-core";
 import { createHostProgram } from "../../host-program.ts";
 import { runtimePaths } from "../../shared/runtime-paths.ts";
 import { readFrames } from "./host-harness.testkit.ts";
 
 function makeDelegationProvider() {
   const steers: string[] = [];
+  const steerFailures: ProviderSessionError[] = [];
   const opens: ProviderOpenSessionInput[] = [];
   const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
   const eventsByThread = new Map<string, Queue.Queue<ProviderSessionEvent>>();
@@ -69,7 +71,11 @@ function makeDelegationProvider() {
           eventsByThread.set(req.threadId, q);
           sessionByThread.set(req.threadId, sessionId);
         }),
-        steerTurn: req => Effect.sync(() => { steers.push(req.prompt); }),
+        steerTurn: req => Effect.suspend(() => {
+          steers.push(req.prompt);
+          const failure = steerFailures.shift();
+          return failure ? Effect.fail(failure) : Effect.void;
+        }),
         startTurn: req => Queue.offer(started, req).pipe(Effect.as("turn-" + req.runId)),
         interruptTurn: req => Queue.offer(queueFor(req.threadId), {
           ...req,
@@ -149,7 +155,7 @@ function makeDelegationProvider() {
     }));
   }
 
-  return { driver, opens, started, completeTurn, steers };
+  return { driver, opens, started, completeTurn, steers, steerFailures };
 }
 
 function withHost<T>(use: (ctx: { url: string; repo: string; provider: ReturnType<typeof makeDelegationProvider> }) => Promise<T>) {
@@ -208,6 +214,82 @@ async function collectUntilReady(url: string, path: string) {
     abort.abort();
   }
 }
+
+it("pins member steers across Runs and preserves uncertain delivery after parking is cancelled", () =>
+  withHost(async ({ url, repo, provider }) => {
+    const post = (path: string, body: object) => httpJson(url, "/api/threads/" + path,
+      { method: "POST", body: JSON.stringify(body) });
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    const target = { instanceId: "codex", model: "test" };
+    const take = () => Effect.runPromise(Queue.take(provider.started));
+    expect((await post("launch", { threadId: "parent", commandId: "launch", prompt: "Delegate",
+      binding: { projectId: project.id, worktreeId: null }, selection: target, delegationTarget: target,
+      policy: { runtimeMode: "auto" } })).status).toBe(200);
+    await take();
+    const mount = provider.opens[0]!.orchestrationMcp!;
+    const call = (name: string, args: object) => mcpCall(mount.endpointUrl, mount.bearerToken, name, { ...args });
+    await waitFor(() => call("agent_spawn", { prompt: "First", requestKey: "spawn", target, runtimeMode: "read-only" }), r => !r.isError);
+    const a = await take();
+    const childThreadId = a.threadId;
+    const path = "/api/threads/" + childThreadId;
+    const snapshot = () => httpJson<{ throughSeq: number; inputs: { id: string; prompt: string }[] }>(url, path);
+    const send = (body: object) => post("parent/follow-up", { childThreadId, ...body });
+    expect((await send({ commandId: "next", prompt: "Second" })).status).toBe(200);
+    await provider.completeTurn(a);
+    const b = await take();
+    expect(b.threadId).toBe(childThreadId);
+    expect(b.runId).not.toBe(a.runId);
+    await waitFor(() => call("agent_ps", { boundRunId: b.runId }), r => r.data[0]?.status === "running");
+    const steer = { commandId: "correction", prompt: "Focus", deliveryMode: "steer", expectedRunId: a.runId };
+    const before = (await snapshot()).body.inputs;
+    expect(await send(steer)).toMatchObject({ status: 409, body: { error: { code: "Runtime:SteerUnavailable" } } });
+    expect((await call("agent_follow_up", { ...steer, childThreadId })).data.code).toBe("Runtime:SteerUnavailable");
+    expect((await send({ ...steer, deliveryMode: "queue" })).status).toBe(400);
+    expect((await snapshot()).body.inputs).toEqual(before);
+    expect(provider.steers).toEqual([]);
+
+    const current = { ...steer, expectedRunId: b.runId };
+    const receipt = await send(current);
+    expect(receipt.body).toMatchObject({ kind: "accepted", receipt: { runId: b.runId } });
+    expect(await send(current)).toEqual(receipt);
+    expect((await send(steer)).body).toEqual({ kind: "commandConflict" });
+    expect(provider.steers).toEqual(["Focus"]);
+
+    provider.steerFailures.push(new ProviderSessionError({ code: "rejected", message: "Rejected", dispatchDecision: "rejected" }),
+      new ProviderSessionError({ code: "lost", message: "Acknowledgement lost" }));
+    expect((await send({ ...current, commandId: "rejected", prompt: "Rejected" })).body)
+      .toMatchObject({ error: { code: "Runtime:SteerUnavailable" } });
+    const uncertain = { ...current, commandId: "unknown", prompt: "Uncertain" };
+    expect((await send(uncertain)).body).toMatchObject({ error: { code: "Runtime:OutcomeUnknown" } });
+    const parked = (await snapshot()).body;
+    const inputId = parked.inputs.find(input => input.prompt === uncertain.prompt)!.id;
+    expect(parked).toMatchObject({ thread: { queueState: "paused" } });
+    expect((await post(childThreadId + "/inputs/" + inputId, { kind: "cancel" })).status).toBe(200);
+    const frames = await collectUntilReady(url, path + "/stream?afterSeq=" + parked.throughSeq);
+    const cancelled = { id: inputId, status: "cancelled", targetRunId: b.runId, lastPreflightError: { code: "Runtime:OutcomeUnknown" } };
+    const replayedInputs = frames.flatMap(frame => frame.type === "sync.event" && frame.entry.change.kind === "inputUpdated"
+      ? [frame.entry.change.input] : []);
+    expect(replayedInputs.find(input => input.id === inputId)).toMatchObject(cancelled);
+    expect(frames.at(-1)?.type).toBe("sync.ready");
+    expect((await snapshot()).body.inputs.find(input => input.id === inputId)).toMatchObject(cancelled);
+    expect((await send(uncertain)).body).toMatchObject({ error: { code: "Runtime:OutcomeUnknown" } });
+    expect(provider.steers).toEqual(["Focus", "Rejected", "Uncertain"]);
+    const read = (query: object) => call("agent_read_thread", { threadId: childThreadId, ...query });
+    const round = (await read({ view: "input", inputId })).data;
+    expect(round.supplements).toMatchObject([
+      { task: "Focus", delivery: "delivered" }, { task: "Rejected", delivery: "rejected" },
+      { inputId, delivery: "unknown", deliverySeq: null },
+    ]);
+    expect((await read({ view: "rounds" })).data.rounds[0].supplements).toEqual(round.supplements);
+    expect((await read({})).data.member.corrections).toContainEqual(expect.objectContaining({
+      inputId, status: "cancelled", deliveryUnknown: true,
+    }));
+    const legacy = await send({ commandId: "unpinned", prompt: "Current", deliveryMode: "steer" });
+    expect(legacy.body).toMatchObject({ kind: "accepted", receipt: { runId: b.runId } });
+    expect(provider.steers).toEqual(["Focus", "Rejected", "Uncertain", "Current"]);
+  }));
 
 describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq SSE", () => {
   it("hides readonly child from sidebar list/index SSE, blocks lifecycle changes with Thread:ReadOnly, and catches up parent/child streams independently", async () => {
@@ -388,6 +470,8 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       const spare = await call("agent_follow_up", { childThreadId, commandId: "withdraw", prompt: "withdraw me" });
       const spareId = spare.data.receipt.inputId;
       expect((await post(childThreadId + "/inputs/" + spareId, { kind: "cancel" })).status).toBe(200);
+      const withdrawn = await call("agent_read_thread", { threadId: childThreadId, view: "input", inputId: spareId });
+      expect(withdrawn.data).toMatchObject({ first: { delivery: "withdrawn" }, tasks: [{ resultAccess: "unavailable" }] });
       const segment = await call("agent_read_thread", { threadId: childThreadId, offset: 0, limit: 1 });
       expect(segment.data).toMatchObject({ nextOffset: 1, runs: [{ runId: childTurn.runId,
         activities: [{ kind: "assistant_message" }],
@@ -402,7 +486,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
       const tasks = await waitFor(() => call("agent_ps", {}), res =>
         res.data.filter((task: { status: string }) => task.status === "completed").length === 4);
       expect(tasks.data).toHaveLength(5);
-      expect(tasks.data).toContainEqual(expect.objectContaining({ followUpInputId: spareId, status: "cancelled", boundRunId: null }));
+      expect(tasks.data).toContainEqual(expect.objectContaining({ followUpInputId: spareId, status: "cancelled", boundRunId: null, consumptionState: null }));
       const bound = tasks.data.map((item: { boundRunId: string | null }) => item.boundRunId).filter(Boolean);
       expect(new Set(bound).size).toBe(4);
       expect(tasks.data).toContainEqual(expect.objectContaining({ handle: spawned.data.handle, boundRunId: childTurn.runId }));
@@ -436,7 +520,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     });
     expect(launch.status).toBe(200);
     const take = () => Effect.runPromise(Queue.take(provider.started));
-    const send = (prompt: string, collaborationEnabled: boolean) => httpJson(url, path + "/send", {
+    const send = (prompt: string, collaborationEnabled: boolean) => httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
       method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, collaborationEnabled }),
     });
     const connect = async () => {
@@ -640,6 +724,26 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       sources: [approved], checkedThrough: [approved] })).toMatchObject({ status: "written", revision: 3 });
     expect(await parent.write({ ...initial, markdown: "A denied", requestKey: "revive-denial",
       sources: decision.sources, checkedThrough: [approved] })).toEqual(stale);
+    const citation = { ...note, requestKey: "cite", sources: [approved, child.directory.currentInput],
+      checkedThrough: [child.directory.currentInput], visibility: "members", memberThreadIds: [childTurn.threadId] };
+    const saved = await parent.write(citation);
+    const full = async () => (await httpJson<BoardView>(url, path + "/board")).body;
+    const enabled = await full();
+    const catchUp = async (from: BoardView) => {
+      const delta: BoardView = (await parent.call("board_read", { after: from.cursor })).data;
+      const merged = new Map(from.blocks.map(block => [block.blockId, block]));
+      for (const id of delta.removedBlockIds) merged.delete(id);
+      for (const block of delta.blocks) merged.set(block.blockId, block);
+      const now = await full();
+      expect(merged).toEqual(new Map(now.blocks.map(block => [block.blockId, block])));
+      expect(delta.checkedThrough).toEqual(now.checkedThrough);
+      expect(delta.cursor).toBe(now.cursor);
+      expect((await parent.call("board_read", { after: delta.cursor })).data).toMatchObject({
+        cursor: delta.cursor, blocks: [], removedBlockIds: [],
+      });
+      return now;
+    };
+    const offlineSeq = (await httpJson<{ throughSeq: number }>(url, path)).body.throughSeq;
     expect((await send("Disable collaboration", false)).status).toBe(200);
     expect((await child.call("board_read")).data).toEqual({ code: "caller_not_authorized" });
     expect(await child.write(edit)).toEqual({ code: "caller_not_authorized" });
@@ -649,5 +753,50 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const revoked = (await httpJson<BoardView>(url, path + "/board")).body.blocks.find(block => block.blockId === theirs.blockId);
     expect(revoked).toMatchObject({ authorHidden: true, sources: [] });
     expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources).toEqual([]);
+    const disabled = await catchUp(enabled);
+    expect(disabled.cursor).toBe(enabled.cursor + 1);
+    expect(disabled.blocks.find(b => b.blockId === saved.blockId)).toMatchObject({
+      revision: 1, sources: [approved], memberThreadIds: [],
+    });
+    expect(disabled.checkedThrough).toMatchObject([approved]);
+    expect(await parent.write({ ...citation, requestKey: "reuse" })).toEqual({ code: "caller_not_authorized" });
+    expect(await parent.write(citation)).toEqual(saved);
+    expect((await send("Keep disabled", false)).status).toBe(200);
+    expect(await full()).toEqual(disabled);
+    expect((await send("Restore", true)).status).toBe(200);
+    const restored = await catchUp(disabled);
+    expect(restored).toEqual({ ...enabled, cursor: disabled.cursor + 1 });
+    expect((await quote(query)).status).toBe(200);
+    const queued = await send("Disable again", false);
+    const replacement = await parent.write({ ...note, requestKey: "replace", supersedes: {
+      blockId: mine.blockId, revision: 3,
+    } });
+    expect(replacement.cursor).toBe(restored.cursor + 2);
+    const offline = await catchUp(enabled);
+    expect(offline.blocks.find(b => b.blockId === mine.blockId)?.superseded).toBe(true);
+    expect((await quote(query)).status).toBe(404);
+
+    const expectInvalidations = async (afterSeq: number, count: number) => {
+      const replay = await collectUntilReady(url, path + "/stream?afterSeq=" + afterSeq);
+      expect(replay.at(-1)?.type).toBe("sync.ready");
+      expect(replay.flatMap(f => f.type === "sync.event" && f.entry.change.kind === "boardChanged" ? [f.entry.change] : []))
+        .toEqual(Array(count).fill({ kind: "boardChanged" }));
+    };
+    await expectInvalidations(offlineSeq, 4);
+    const editSeq = (await httpJson<{ throughSeq: number }>(url, path)).body.throughSeq;
+    // Editing a queued input can restore collaboration without sending a new command.
+    const preset = await httpJson<{ id: string }>(url, "/api/presets", { method: "PUT", body: JSON.stringify({
+      name: "Review", description: "Review", selection: defaults.selection, projectId: project.id,
+    }) });
+    const edited = await httpJson(url, path + "/inputs/" + queued.body.receipt.inputId, {
+      method: "POST", body: JSON.stringify({ kind: "edit", prompt: "@Review",
+        promptFragments: [{ kind: "preset", presetId: preset.body.id, label: "Review" }],
+        executionMentions: [{ kind: "preset", presetId: preset.body.id }] }),
+    });
+    expect(edited.status).toBe(200);
+    expect((await catchUp(offline)).cursor).toBe(replacement.cursor + 1);
+    expect((await quote(query)).status).toBe(200);
+    await expectInvalidations(editSeq, 1);
+    expect(provider.opens).toHaveLength(3);
   });
 });

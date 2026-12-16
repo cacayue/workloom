@@ -204,7 +204,7 @@ function deriveFallbackConsumptionState(
   row: DelegationRecord,
   parentRuns: readonly { id: string; status: string }[],
 ): DelegationConsumptionState | null {
-  if (!row.settledAt) return null;
+  if (!row.settledAt || !row.boundRunId) return null;
   if (row.consumedAt) return "consumed";
   if (!row.readAt) return "awaiting_read";
   const reader = parentRuns.find(run => run.id === row.readByRunId);
@@ -280,8 +280,7 @@ export function buildFallbackMemberDirectory(
 
     const childRuns = childSnapshot?.runs ?? [];
     const childInputs = childSnapshot?.inputs ?? [];
-    const initialRunId = group.find(row => row.followUpInputId === null)?.boundRunId;
-    const initialInputId = (initialRunId ? childRuns.find(r => r.id === initialRunId)?.inputId : undefined) ?? childRuns[0]?.inputId;
+    const initialInputId = childRuns[0]?.inputId;
     const followUpIds = new Set(group.flatMap(row => (row.followUpInputId ? [row.followUpInputId] : [])));
     const corrections: MemberUserCorrection[] = childInputs
       .filter(input => input.sourceKind === "user" && input.id !== initialInputId && !followUpIds.has(input.id))
@@ -290,6 +289,7 @@ export function buildFallbackMemberDirectory(
         runId: childRuns.find(run => run.inputId === input.id)?.id ?? input.targetRunId ?? null,
         promptSummary: summarizePrompt(input.prompt),
         status: input.status,
+        ...(input.lastPreflightError?.code === "Runtime:OutcomeUnknown" && { deliveryUnknown: true as const }),
         createdAt: input.createdAt,
       }));
 

@@ -97,8 +97,9 @@ function respondToRuntimeRequest(
   });
 }
 
-export function steerTarget(state: ExecutorState, threadId: ThreadId, instanceId?: string) {
+export function steerTarget(state: ExecutorState, threadId: ThreadId, instanceId?: string, expectedRunId?: RunId) {
   return [...state.activeAttempts.values()].find(a => a.threadId === threadId &&
+      (expectedRunId === undefined || a.runId === expectedRunId) &&
       (!instanceId || a.providerId === instanceId) && a.status === "running" && !a.cancelRequested && a.supportsSteer)?.runId;
 }
 
@@ -109,7 +110,9 @@ export async function steer(state: ExecutorState, runId: RunId, prompt: string, 
     throw new RuntimeError("Runtime:SteerUnavailable");
   }
   const control = await Effect.runPromiseExit(state.sessionManager.getActiveForControl(active.threadId, active.attemptId, active));
-  if (Exit.isFailure(control) || !control.value.steerTurn || signal?.aborted || active.status !== "running" || active.cancelRequested || active.requests.size)
+  if (Exit.isFailure(control) || !control.value.steerTurn || signal?.aborted ||
+      state.activeAttempts.get(active.attemptId) !== active || active.providerTurnId !== turn ||
+      active.status !== "running" || active.cancelRequested || active.requests.size)
     throw new RuntimeError("Runtime:SteerUnavailable");
   const exit = await Effect.runPromiseExit(
     control.value.steerTurn({ threadId: active.threadId, providerThreadId: active.providerThreadId,

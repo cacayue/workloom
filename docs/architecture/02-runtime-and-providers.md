@@ -40,7 +40,7 @@ Host 在固定 `local` 作用域内按 `commandId` 查 `command_receipts`：
 ### 2. 排队、插话与取消（当前实现）
 
 - **单车道受理**：Host 先在事务外核对绑定、模型、权限与待确认请求（有未决 `PendingRequest` 时阻止新发送，已排队项保留），再在 `BEGIN IMMEDIATE` 写事务内复核并写入 `thread_inputs` 与回执。线程空闲且无积压时同时创建 `queued` Run；忙或有积压时，普通排队返回 `inputId` 且 `runId: null`，轮到队首再预检并创建 Run。
-- **插话（Steer）与送达未知**：支持插话且策略匹配时，可将新输入投向当前活跃 Run（不建新 Run）。显式 `steer` 无可用目标时拒绝（`Runtime:SteerUnavailable`），不静默转排队；`auto` 无插话目标时退回普通排队。明确未送达时直接插话标取消、队列提拔项解除目标绑定保持排队；**超时、断连或重启时发现送达未知，Host 保留 `targetRunId`、标 `Runtime:OutcomeUnknown` 并暂停队列**，原 Run 结束不会自动重发，须由用户核对后取消该项或显式恢复队列。
+- **插话（Steer）与送达未知**：支持插话且策略匹配时，可将新输入投向当前活跃 Run（不建新 Run）。显式 `steer` 无可用目标时拒绝（`Runtime:SteerUnavailable`），不静默转排队；`auto` 无插话目标时退回普通排队。明确未送达时直接插话标取消、队列提拔项解除目标绑定保持排队；**超时、断连或重启时发现送达未知，Host 保留 `targetRunId`、标 `Runtime:OutcomeUnknown` 并暂停队列**，原 Run 结束不会自动重发，须由用户核对后取消暂存，或在允许恢复的普通线程显式恢复队列。取消暂存不撤销可能已发生的投递；历史仍记 `unknown`，不记 `withdrawn`。
 - **成员通知队列边界**：父线程队列中的 `delegation_result` 禁止按普通消息编辑或提拔为插话（返回 409 `Runtime:QueueConflict`）。
 - **取消投递 ≠ 原生终态**：取消投递 ACK 只代表中断请求已发出，不等于执行器已停下；Host 仍等待原生终态或超时/重启收口。
 

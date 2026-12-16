@@ -131,6 +131,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
     if (marker.markerKind === "main_preset_applied") mainPresetByInput.set(marker.inputId, marker.preset.presetName);
   }
   let previousSelection: ModelSelection | undefined;
+  const visibleRuns = new Set(snapshot.runs.map(run => run.id));
   const turns = snapshot.runs.map((run, index) => {
     const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId), target: targets.get(run.inputId),
@@ -141,6 +142,11 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
       steers: steers.get(run.id), branchCount: branches.get(run.id) ?? 0, continuation: sources.get(run.inputId) };
     previousSelection = run.firstContext?.selection ?? previousSelection;
     return value;
+  }).filter(({ run, input }) => {
+    // A settled member steer has a result Run but shares the original native turn.
+    // Keep its own row only when the target is outside this history window.
+    return input?.deliveryMode !== "steer" || !input.targetRunId ||
+      input.targetRunId === run.id || !visibleRuns.has(input.targetRunId);
   });
   return { turns, withoutRun: groups.withoutRun };
 }

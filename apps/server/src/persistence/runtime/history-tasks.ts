@@ -7,18 +7,21 @@ type Task = HistoryRound["tasks"][number];
 
 // A recovery can rebind the task to a different Run. Its original instruction
 // remains the first Run of the child; follow-ups have their own input IDs.
+export const runInsertionOrder = sql`${runs}.rowid`;
+
 export function historyTasks(db: SqliteDb, threadId: string, inputs: ThreadInput[], runIds: string[]) {
   const inputIds = inputs.map(input => input.id);
   const notifications = inputs.flatMap(input => input.sourceKind === "delegation_result"
     ? input.delegationResults.map(result => result.delegationId) : []);
   const first = db.select({ id: runs.inputId }).from(runs).where(eq(runs.threadId, threadId))
-    .orderBy(sql`rowid`).limit(1).get();
+    .orderBy(runInsertionOrder).limit(1).get();
   const rows = db.select({
     delegationId: tasks.id, handle: tasks.shortHandle, parentRunId: tasks.parentRunId,
     childThreadId: tasks.childThreadId, boundRunId: tasks.boundRunId, boundAttemptId: tasks.boundAttemptId,
     followUpInputId: tasks.followUpInputId,
     resultAccess: sql<Task["resultAccess"]>`case
-      when ${tasks.settledAt} is null or ${tasks.boundRunId} is null then 'pending'
+      when ${tasks.settledAt} is null then 'pending'
+      when ${tasks.boundRunId} is null then 'unavailable'
       when length(trim(${tasks.resultBody})) > 0 then 'available'
       when ${tasks.resultRefJson} is not null then 'native_lookup'
       else 'unavailable' end`,

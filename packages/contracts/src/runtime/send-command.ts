@@ -44,7 +44,11 @@ export const sendCommandBodySchema = z.object({
 });
 
 /** Only these user-controlled fields contribute to the payload fingerprint. */
-export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "delegationTarget" | "collaborationEnabled"> & { threadId: string }>;
+export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBodySchema>, "prompt" | "promptFragments" | "selection" | "policy" | "deliveryMode" | "attachments" | "references" | "executionMentions" | "delegationTarget" | "collaborationEnabled"> & {
+  threadId: string;
+  /** Only the managed follow-up route accepts a pinned steer target. */
+  expectedRunId?: string;
+}>;
 
 export interface SendCommandInput extends SendCommandPayload {
   /** Authorization scope; the Host must check it before receipt lookup. */

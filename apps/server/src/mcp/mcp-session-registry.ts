@@ -5,6 +5,7 @@ import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
 
 const boardInstructions = [
   "Proactively use board_read({}) then board_write for lasting goals, changes, vetoes, key findings and handoffs, not every turn. Keep it brief; no secrets or private history.",
+  "For board_read({after: cursor}), drop removedBlockIds, replace returned blocks even at the same revision, and replace checkedThrough. Advance the cursor only after merging.",
   "Cite sources and mark checkedThrough per reviewed thread with {threadId,inputId} (see currentInput). Only the main agent records decisions: cite one explicit user input, supersede a rejected decision with supersedes:{blockId,revision} and why. Late evidence is a counterexample, not approval.",
   "On recovery check newer inputs per thread; ask if evidence is missing. Send actionable findings directly via a follow-up or task result; the board wakes nobody.",
 ].join("\n");

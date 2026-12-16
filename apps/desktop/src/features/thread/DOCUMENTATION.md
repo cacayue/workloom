@@ -32,6 +32,8 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [流处理](use-thread-stream.ts)断线后按该线程缓存的 throughSeq 作为 afterSeq 重连。忽略其他线程和已应用的增量；序号缺口、解码失败或 sync.resync_required 触发重读。快照重建后从新游标继续。成员阻塞或待办数量变化时刷新委派投影；旧通知不能代替 Host 的有效性检查。
 
+[成员面板](../../components/workbench/delegation-workbench.tsx)按子线程保存草稿和选中插话的 Run。切换运行后旧选择失效，明确改选排队或重新选择插话再发送。提交时携带 expectedRunId，失败不清草稿；重试仅在正文、模式、目标一致时复用命令。未知送达的暂存取消后仍提示可能已送达。已确认的插话在原运行下显示一次；结算生成的结果 Run 与原运行同时可见时不另绘重复消息。
+
 [成员页](delegation-member.tsx)读取失败后的重试只恢复视图。若是发送失败，先[区分重新执行与确认回执](../../../../../docs/product/glossary.md#重试重放与重连)。[双流实页记录](../../../../../docs/work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)只证明当时版本。
 
 ## 刷新前后还能重放同一命令吗

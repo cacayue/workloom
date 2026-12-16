@@ -31,7 +31,10 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   const { mount } = new McpSessionRegistry().issue("parent", "test");
   expect(mount.staticInstructions).toContain("per authorized thread");
   expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
-  expect(mount.instructionFingerprint).toBe("a832e2aeca35f5958279e7f7ffd6aa8def415af2d26b7cfd33fded6679cc4273");
+  expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
+    properties: { expectedRunId: { type: "string" } }, required: ["childThreadId", "commandId", "prompt"],
+  });
+  expect(mount.instructionFingerprint).toBe("ab1cb97fbf76f311fb2ca151ea9c4e0dfcd34b09155e2f3f95b84098774bd955");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {

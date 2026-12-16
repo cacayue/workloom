@@ -6,6 +6,7 @@ import { BoardError, type WorkingBoardStore } from "../../shared/ports/working-b
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { authorizeBoard, boardScope, latestUserInput, locate, mayReadSource, visible, type BoardScope } from "./board-access.ts";
 import { boardRevisions as ledger } from "./schema.ts";
+import { boardCursor } from "./board-cursor.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 
 // Read only the latest body of each block, including for the caller's previous cursor.
@@ -13,7 +14,7 @@ function heads(db: SqliteDb, rootId: string, through?: number) {
   const latest = db.select({ cursor: max(ledger.cursor).as("latest_cursor") }).from(ledger)
     .where(and(eq(ledger.rootId, rootId), through === undefined ? undefined : lte(ledger.cursor, through)))
     .groupBy(ledger.blockId).as("latest");
-  const rows = db.select({ cursor: ledger.cursor, block: ledger.block }).from(ledger)
+  const rows = db.select({ block: ledger.block }).from(ledger)
     .innerJoin(latest, eq(latest.cursor, ledger.cursor)).where(eq(ledger.rootId, rootId)).orderBy(ledger.cursor).all();
   const map = new Map(rows.map(row => [row.block.blockId, row]));
   for (const { block } of rows) {
@@ -48,13 +49,14 @@ function checkpoints(db: SqliteDb, scope: BoardScope) {
 }
 
 function view(db: SqliteDb, scope: BoardScope, query: BoardRead): BoardView {
+  const { cursor, access } = boardCursor(db, scope.rootId);
+  if (query.after !== undefined && query.after > cursor) throw new BoardError("invalid_arguments");
+  const refreshMembers = scope.viewer === scope.rootId && query.after !== undefined && query.after < access;
   const all = heads(db, scope.rootId);
   const before = query.after ? heads(db, scope.rootId, query.after) : undefined;
   const blocks: BoardBlock[] = [];
   const removedBlockIds: string[] = [];
-  let cursor = 0;
-  for (const { block, cursor: revisionCursor } of all.values()) {
-    cursor = Math.max(revisionCursor, cursor);
+  for (const { block } of all.values()) {
     if (query.blockId && query.blockId !== block.blockId) continue;
     const old = before?.get(block.blockId)?.block;
     const wasVisible = old && visible(scope, old);
@@ -64,11 +66,13 @@ function view(db: SqliteDb, scope: BoardScope, query: BoardRead): BoardView {
     }
     // Either end of a supersession can change the other end's projection without a new revision.
     const projected = project(scope, block, all);
-    if (before && wasVisible && isDeepStrictEqual(projected, project(scope, old, before))) continue;
+    // Today's scope cannot reconstruct the parent's cached attribution, audience or citations.
+    const refresh = refreshMembers && (block.authorThreadId !== scope.rootId || block.memberThreadIds !== undefined ||
+      block.sources.some(source => source.threadId !== scope.rootId));
+    if (!refresh && before && wasVisible && isDeepStrictEqual(projected, project(scope, old, before))) continue;
     blocks.push(projected);
   }
   if (query.blockId && !blocks.length) throw new BoardError("not_found");
-  if (query.after !== undefined && query.after > cursor) throw new BoardError("invalid_arguments");
   return { blocks, cursor, removedBlockIds, checkedThrough: checkpoints(db, scope) };
 }
 
@@ -180,7 +184,7 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
         if (previous?.superseded) return { status: "conflict", current: project(scope, previous, all) };
         checkDecision(tx, block, checkedThrough, previous, target);
       }
-      const cursor = (tx.select({ cursor: max(ledger.cursor) }).from(ledger).where(eq(ledger.rootId, rootId)).get()?.cursor ?? 0) + 1;
+      const cursor = boardCursor(tx, rootId).cursor + 1;
       const { blockId, revision } = block;
       tx.insert(ledger).values({ rootId, cursor, blockId, revision, authorThreadId: viewer,
         requestKey: input.requestKey, request: input, block, checkedThrough }).run();

@@ -16,12 +16,13 @@ function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["exe
   }
 }
 
-function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, attachments, references, executionMentions, delegationTarget, collaborationEnabled }: SendCommandPayload): string {
+function computeSendPayloadFingerprint({ threadId, prompt, promptFragments, selection, policy, deliveryMode, expectedRunId, attachments, references, executionMentions, delegationTarget, collaborationEnabled }: SendCommandPayload): string {
   return fingerprintCommand([
     threadId,
     prompt,
     normalizeDeliveryMode(deliveryMode),
     attachments ?? [],
+    ...(expectedRunId !== undefined ? [["expectedRunId", expectedRunId]] : []),
     ...(promptFragments?.length ? [["promptFragments", promptFragments]] : []),
   ], selection, policy, references, delegationTarget, collaborationEnabled, executionMentions);
 }
