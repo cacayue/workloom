@@ -1,18 +1,33 @@
-import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, type BoardBlock, type BoardView } from "@workloom/contracts";
+import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, threadStreamEventSchema, type BoardBlock, type BoardView } from "@workloom/contracts";
 import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { projectDelegationMembers } from "@/features/thread/member-projection";
 import { createStoryMemberData } from "./execution-presets-fixtures";
 
-export type BoardScene = "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
+export type BoardScene = "same-chat" | "missing-time" | "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
 const parent = "thread-main";
 const child = "child-timezone";
 const filename = "child-filename";
-const extension = { threadId: filename, inputId: "keep-extension", acceptedSeq: 3 };
 const old = { threadId: parent, inputId: "use-utc", acceptedSeq: 1 };
 const current = { threadId: parent, inputId: "store-day", acceptedSeq: 8 };
 const late = { threadId: child, inputId: "input-task-timezone", acceptedSeq: 1 };
 
+// Only the identity and creation time of inputs already received by the reader reach the board.
+function inputTime({ threadId, inputId, acceptedSeq }: BoardBlock["sources"][number], prompt: string, createdAt: string) {
+  const event = threadStreamEventSchema.parse({
+    type: "sync.event", entry: { threadId, seq: acceptedSeq, at: createdAt, change: { kind: "inputUpdated", input: {
+      threadId, id: inputId, createdAt, updatedAt: createdAt, prompt, sourceKind: "user", continuation: null,
+      status: "queued", position: 0, deliveryMode: "auto", targetRunId: null, attachments: [],
+      selection: null, policy: null, lastPreflightError: null,
+    } } },
+  });
+  if (event.type !== "sync.event" || event.entry.change.kind !== "inputUpdated") throw new Error("Expected a complete input");
+  const input = event.entry.change.input;
+  return { threadId: input.threadId, id: input.id, createdAt: input.createdAt };
+}
+
 export function boardFixture(en: boolean, scene: BoardScene) {
+  // MissingTime has a matching ID in the wrong conversation and a different ID in the right one.
+  const extension = { threadId: filename, inputId: scene === "missing-time" ? current.inputId : "keep-extension", acceptedSeq: 3 };
   const first = en ? "Use UTC for the date in exported order filenames. Keep the store name and the .csv extension."
     : "订单导出的文件名先按 UTC 日期命名，保留门店名和 .csv 扩展名。";
   const correction = en ? "No UTC dates in filenames. Stores reconcile by local day. Use the store’s time zone, but leave the timestamps in the file alone."
@@ -22,6 +37,14 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   const filenameTask = en ? "Check filenames when store names are too long." : "请检查门店名过长时生成的文件名。";
   const supplement = en ? "Shorten the store name if needed, but keep the full date and .csv so I can still open the file."
     : "门店名太长可以截短，日期和 .csv 要留全，不然文件打不开。";
+  const times = [
+    inputTime(old, first, "2026-12-15T15:52:18Z"),
+    inputTime(extension, supplement, "2026-12-16T07:50:41Z"),
+    ...(scene === "missing-time" ? [] : [
+      inputTime(current, correction, "2026-12-16T07:42:09Z"),
+      inputTime(late, evidence, "2026-12-16T07:47:35Z"),
+    ]),
+  ];
   const messages = [
     first,
     en ? "For an order at 00:30 in Shanghai on Dec 16, that would put Dec 15 in the filename. Is that what the store expects?"
@@ -50,7 +73,7 @@ export function boardFixture(en: boolean, scene: BoardScene) {
       title: en ? "Use UTC dates for all stores" : "所有门店统一用 UTC 日期",
       markdown: en ? "The user rejected this rule. Early orders could appear under the previous day, unlike the store ledger."
         : "用户已否决。凌晨的订单可能落到前一天，和门店日账对不上。" },
-    { ...shared, blockId: "local", kind: "decision", sources: [current], updatedAt: "2026-12-16T07:45:00Z",
+    { ...shared, blockId: "local", kind: "decision", sources: scene === "same-chat" ? [current, old] : [current], updatedAt: "2026-12-16T07:45:00Z",
       supersedes: { blockId: "utc", revision: 1 },
       title: en ? "Name exports by the store’s local date" : "文件名按门店当地日期生成",
       markdown: en ? "For example, `Shanghai_2026-12-16.csv`. Leave timestamps inside the file **unchanged**."
@@ -132,6 +155,11 @@ export function boardFixture(en: boolean, scene: BoardScene) {
     turn.messages.map(message => ({ kind: "message" as const, message: { ...message, threadId: parent, instance: "codex-main" } }))));
   return {
     events, parentThreadId: parent, conversations: team.conversations, results: team.results,
+    inputTimes(view: BoardView | "loading" | "error") {
+      if (typeof view === "string") return [];
+      return times.filter(input => view.blocks.some(block => block.sources.some(source =>
+        source.threadId === input.threadId && source.inputId === input.id)));
+    },
     participants(view: BoardView | "loading" | "error") {
       const restricted = typeof view !== "string" && view.blocks.some(block => block.blockId === "midnight" && !block.sources.length);
       const visible = ({ childThreadId }: { childThreadId: string }) =>

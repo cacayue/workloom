@@ -1,4 +1,4 @@
-import type { BoardBlock, BoardView, DelegationMemberSummary, HistoryRound, ThreadSegment } from "@workloom/contracts";
+import type { BoardBlock, BoardView, DelegationMemberSummary, ThreadInput, ThreadSegment } from "@workloom/contracts";
 import { BookOpen, Bot, ChevronDown, ChevronRight, X } from "lucide-react";
 import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,11 +9,14 @@ import { cn } from "@/lib/cn";
 import { DelegationWorkbench } from "./delegation-workbench";
 
 type Source = BoardBlock["sources"][number];
-type BoardProps = {
+type SourceProps = {
+  inputTimes: readonly Pick<ThreadInput, "threadId" | "id" | "createdAt">[];
+  readSource: (source: Source) => Promise<ThreadSegment>;
+};
+type BoardProps = SourceProps & {
   parentThreadId: string;
   view: BoardView | "loading" | "error";
   retry: () => void;
-  readSource: (source: Source) => Promise<ThreadSegment>;
 };
 
 export function WorkingBoardWorkbench({ board, ...workbench }: Omit<ComponentProps<typeof DelegationWorkbench>, "board"> & {
@@ -80,7 +83,7 @@ function useBoardNames({ parentThreadId, members }: Directory) {
   };
 }
 
-function BoardDocument({ view, readSource, ...directory }: Directory & Pick<BoardProps, "readSource"> & { view: BoardView }) {
+function BoardDocument({ view, readSource, inputTimes, ...directory }: Directory & SourceProps & { view: BoardView }) {
   const { t } = useTranslation("workbench");
   const names = useBoardNames(directory);
   const current = (block: BoardBlock) => block.kind === "decision" && !block.superseded;
@@ -102,7 +105,7 @@ function BoardDocument({ view, readSource, ...directory }: Directory & Pick<Boar
             a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>, input: ({ checked }) => checked ? "☑" : "☐",
           }}>{block.markdown}</Markdown>
         </div>
-        <References block={block} names={names} readSource={readSource} />
+        <References block={block} names={names} inputTimes={inputTimes} readSource={readSource} />
       </>;
       if (block.superseded) return <details key={block.blockId} className="group/old text-secondary">
         <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm hover:text-primary">
@@ -126,7 +129,7 @@ function sourceKey({ threadId, inputId, acceptedSeq }: Source) {
   return JSON.stringify([threadId, inputId, acceptedSeq]);
 }
 
-function References({ block, readSource, names }: Pick<BoardProps, "readSource"> & {
+function References({ block, readSource, inputTimes, names }: SourceProps & {
   block: BoardBlock; names: ReturnType<typeof useBoardNames>;
 }) {
   const { t } = useTranslation("workbench");
@@ -148,11 +151,12 @@ function References({ block, readSource, names }: Pick<BoardProps, "readSource">
     {block.sources.map((source, index) => {
       const key = sourceKey(source);
       const open = expanded.includes(key);
-      const label = t("boardSource") + names.chat(source.threadId);
-      const position = t("boardPosition", { seq: source.acceptedSeq });
+      const chat = t("boardSource") + names.chat(source.threadId);
       const sameChat = block.sources.some(other => other !== source && other.threadId === source.threadId);
+      const label = sameChat ? t("boardQuote", { chat, number: index + 1 }) : chat;
+      const time = open ? inputTimes.find(input => input.threadId === source.threadId && input.id === source.inputId) : undefined;
       return <Reference key={key} block={block} source={source} readSource={readSource}
-        byline={index === 0 && byline} label={label} position={position} sameChat={sameChat}
+        byline={index === 0 && byline} label={label} createdAt={time?.createdAt}
         open={open} toggle={() => {
           setChanged(false);
           setExpanded(open ? expanded.filter(item => item !== key) : [...expanded, key]);
@@ -163,11 +167,11 @@ function References({ block, readSource, names }: Pick<BoardProps, "readSource">
 }
 
 type ReferenceProps = Pick<BoardProps, "readSource"> & {
-  block: BoardBlock; source: Source; byline: React.ReactNode; label: string; position: string;
-  sameChat: boolean; open: boolean; toggle: () => void;
+  block: BoardBlock; source: Source; byline: React.ReactNode; label: string; createdAt: string | undefined;
+  open: boolean; toggle: () => void;
 };
 
-function Reference({ block, source, byline, label, position, sameChat, open, toggle, readSource }: ReferenceProps) {
+function Reference({ block, source, byline, label, createdAt, open, toggle, readSource }: ReferenceProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -209,13 +213,13 @@ function Reference({ block, source, byline, label, position, sameChat, open, tog
       <button type="button" ref={button} data-board-source={block.blockId}
         className="-ml-1 inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-md px-1 text-left text-[13px] text-sage hover:bg-hover hover:underline aria-expanded:text-primary"
         aria-expanded={open} aria-controls={id} onClick={toggle}
-        aria-label={label + " · " + position + " · " + block.title}>
-        <span data-i18n-preserve>{label}{sameChat && " · " + position}</span>
+        aria-label={label + " · " + block.title}>
+        <span data-i18n-preserve>{label}</span>
         {open ? <ChevronDown className="size-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
       </button>
     </div>
     <div id={id} hidden={!open} aria-live="polite">
-      {open && <Original source={source} readSource={readSource} onRetry={() => button.current?.focus({ preventScroll: true })} />}
+      {open && <Original source={source} createdAt={createdAt} readSource={readSource} onRetry={() => button.current?.focus({ preventScroll: true })} />}
     </div>
   </div>;
 }
@@ -225,10 +229,13 @@ const inputKinds = {
   continuation: "boardContinuation", delegation_result: "boardResult",
 } as const;
 
-function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"> & { source: Source; onRetry: () => void }) {
-  const { t } = useTranslation("workbench");
+type OriginalProps = Pick<ReferenceProps, "source" | "createdAt" | "readSource"> & { onRetry: () => void };
+
+function Original({ source, createdAt, readSource, onRetry }: OriginalProps) {
+  const { t, i18n } = useTranslation("workbench");
   const [attempt, setAttempt] = useState(0);
-  const [original, setOriginal] = useState<{ prompt: string; kind: HistoryRound["first"]["sourceKind"] } | "failed" | "unavailable">();
+  type Kind = typeof inputKinds[keyof typeof inputKinds] | "boardSupplement";
+  const [original, setOriginal] = useState<{ prompt: string; kind: Kind } | "failed" | "unavailable">();
   const { threadId, inputId, acceptedSeq } = source;
   useEffect(() => {
     let active = true;
@@ -237,7 +244,9 @@ function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"
       if (!("view" in page) || page.view !== "input" || page.threadId !== threadId) return setOriginal("unavailable");
       const input = [page.first, ...page.supplements].find(item => item.inputId === inputId && item.acceptedSeq === acceptedSeq);
       const prompt = page.inputs.find(item => item.inputId === input?.inputId)?.prompt;
-      setOriginal(input && prompt ? { prompt, kind: input.sourceKind } : "unavailable");
+      if (!input || !prompt) return setOriginal("unavailable");
+      const kind = input.sourceKind === "user" && input !== page.first ? "boardSupplement" : inputKinds[input.sourceKind];
+      setOriginal({ prompt, kind });
     }, () => { if (active) setOriginal("failed"); });
     return () => { active = false; };
   }, [threadId, inputId, acceptedSeq, readSource, attempt]);
@@ -254,12 +263,18 @@ function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"
     {t(original ? "boardUnavailable" : "boardReading")}
   </p>;
   return <blockquote className="mt-1 border-l-2 border-strong pl-3">
-    <p className="mb-1 text-xs text-secondary"><span>{t(inputKinds[original.kind])}</span> · {t("boardPosition", { seq: acceptedSeq })}</p>
+    <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[13px] text-secondary">
+      <span>{t(original.kind)}</span>
+      {createdAt && <time dateTime={createdAt} className="font-mono-code tabular-nums"
+        title={new Date(createdAt).toLocaleString(i18n.language, { dateStyle: "long", timeStyle: "long" })}>
+        {new Date(createdAt).toLocaleString(i18n.language, { dateStyle: i18n.language === "en" ? "medium" : "long", timeStyle: "short" })}
+      </time>}
+    </p>
     <p data-i18n-preserve className="whitespace-pre-wrap text-sm leading-6">{original.prompt}</p>
   </blockquote>;
 }
 
-function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
+function BoardReader({ view, retry, readSource, inputTimes, onClose, ...directory }: BoardProps & Directory & { onClose: () => void }) {
   const { t } = useTranslation("workbench");
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -285,7 +300,7 @@ function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardPr
         : view === "error" ? <div className="space-y-3 text-sm">
           <p role="alert">{t("boardFailed")}</p>
           <Button id="board-retry" variant="secondary" onClick={() => { close.current?.focus(); retry(); }}>{t("delegationResultRetry")}</Button>
-        </div> : <BoardDocument {...directory} view={view} readSource={readSource} />}
+        </div> : <BoardDocument {...directory} inputTimes={inputTimes} view={view} readSource={readSource} />}
     </section>
   </aside>;
 }
