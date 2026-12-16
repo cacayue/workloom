@@ -286,3 +286,9 @@ export const boardRevisions = sqliteTable("board_revisions", {
   uniqueIndex("board_request").on(t.rootId, t.authorThreadId, t.requestKey),
   check("board_version_positive", sql`cursor > 0 AND revision > 0`),
 ]);
+
+// A membership change advances the Board cursor without writing a block revision.
+export const boardAccessCursors = sqliteTable("board_access_cursors", {
+  rootId: text("root_id").notNull().primaryKey().references(() => threads.id, { onDelete: "cascade" }),
+  cursor: integer("cursor").notNull(),
+}, () => [check("board_access_cursor_positive", sql`cursor > 0`)]);

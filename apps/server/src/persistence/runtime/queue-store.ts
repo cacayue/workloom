@@ -12,7 +12,7 @@ import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { agentPresets, attempts, commandReceipts, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
-import { appendThreadEvent } from "./thread-events.ts";
+import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
 // The input transition to dispatched reserves the checkout before provider startup.
@@ -183,7 +183,8 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
     mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => withWriteTx(db, db => {
-      const targetThread = db.select({ readOnly: threads.readOnly }).from(threads).where(eq(threads.id, threadId)).get();
+      const targetThread = db.select({ readOnly: threads.readOnly, collaborationEnabled: threads.collaborationEnabled })
+        .from(threads).where(eq(threads.id, threadId)).get();
       const managed = targetThread?.readOnly && managedChild(db, threadId);
       if (targetThread?.readOnly && !managed) throw new RuntimeError("Thread:ReadOnly");
       const rows = inbox(threadId);
@@ -243,6 +244,10 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         if (action.executionMentions !== undefined) {
           if (nextMentionEntries.length > 0) {
             db.update(threads).set({ collaborationEnabled: true, updatedAt: at }).where(eq(threads.id, threadId)).run();
+            if (!targetThread?.collaborationEnabled) {
+              invalidateBoard(db, threadId, at);
+              publishThreadState(db, threadId, at);
+            }
           }
           appendThreadEvent(db, threadId, {
             kind: "systemMarkerRecorded",

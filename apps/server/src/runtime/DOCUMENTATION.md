@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/runtime
 last_verified_at: 2026-12-16
-recheck_when: board-source.ts、mcp-session-registry.ts、orchestration-tools.ts、board-access.ts、board-store.ts、runtime-store.ts、queue-store.ts、execution-store.ts、runtime-host.ts、run-executor.ts、policy-resolver.ts、orchestration-handlers.ts、orchestration-mcp-server.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
+recheck_when: board-source.ts、mcp-session-registry.ts、orchestration-tools.ts、board-access.ts、board-cursor.ts、board-store.ts、thread-events.ts、runtime-store.ts、queue-store.ts、execution-store.ts、runtime-host.ts、run-executor.ts、policy-resolver.ts、orchestration-handlers.ts、orchestration-mcp-server.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
 ---
 
 ## 职责与非职责
@@ -32,12 +32,14 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 有可达 MCP 的普通线程和直属子线程仅挂载 `board_read`、`board_write`。启用协作的主线程在原九个工具后追加这两个工具。挂载范围改变时重开 Provider 会话并轮换凭据；[工具发现](../mcp/orchestration-mcp-server.ts)和 Pi 扩展按实际范围枚举。无 MCP 的普通线程仍可运行。
 
 - **何时维护**：[会话指引](../mcp/mcp-session-registry.ts)提示在长期目标变化、否决、关键发现和交接时按需整理，非逐轮必写。无压缩前钩子依赖，不注入正文。协作主线程按每个已授权来源各自的 `checkedThrough` 倒查 F1 的 `rounds`（含补充），再以 `input` 核对关键原话。普通及子线程只用已有上下文与可见定位，缺原话时求证，不借底稿扩大历史权限。需立即处理的发现走定向追问或任务结果。
-- **读取**：`board_read({})` 取授权目录、当前运行输入定位 `currentInput` 和逐来源核对位置。主线程另见最近已派发的用户输入定位 `latestUserInput`，插话后它可能不同于本轮首条输入。`{blockId}` 取正文，`{after: cursor}` 取增量与 `removedBlockIds`。初次全文用 `{after: 0}`。合并增量时先移除列出的 ID，再按 ID **整块替换**，不能只合并字段或忽略同修订块。比如 B 替代 A，A 转私有时子级同时移除 A、收到不带 `supersedes` 的 B；恢复共享后同时补回 A 和 B 的链接。Board 的 `cursor` 与线程事件的 `throughSeq` 不通用。
+- **读取**：`board_read({})` 取授权目录、当前运行输入定位 `currentInput` 和逐来源核对位置。主线程另见最近已派发的用户输入定位 `latestUserInput`，插话后它可能不同于本轮首条输入。`{blockId}` 取正文，`{after: cursor}` 取增量与 `removedBlockIds`。初次全文用 `{after: 0}`。
+- **合并增量**：先删除 `removedBlockIds` 指定的块，再按 ID **整块替换**返回的块（包括同修订块），用本次 `checkedThrough` 完整替换旧核对位置，最后保存本次读取游标。写回执只确认该次提交，不能代替已合并的读取游标。比如 B 替代 A，A 转私有时子级同时移除 A、收到不带 `supersedes` 的 B；恢复共享后同时补回 A 和 B 的链接。Board 的 `cursor` 与线程事件的 `throughSeq` 不通用。
 - **写入**：`board_write({requestKey, title, markdown, kind})` 新建；更新还须带 `blockId` 与 `baseRevision`。父级默认仅主线程可见；`visibility: "members"` 搭配 `memberThreadIds` 指定直属成员，`"shared"` 给本次协作共用。子级默认只分享给父级和自己，可新建共用贡献，不能更改父级记录、决定或他人贡献。
 - **决定依据**：`sources` 与 `checkedThrough` 是 `{threadId,inputId}` 数组。[来源核验](../persistence/runtime/board-access.ts)限定在授权线程已派发的输入，按 F1 首次受理事件定位，不复制原话。`decision` 的 `sources` 只放一条作出决定的主线程用户输入。多条混引无法判定依据，返回 `stale_decision`。排队、撤回、自动续接或委派结果不推进用户位置。派发不等于已送达或采纳。
 - **补记和更正**：引用最新用户输入即可；若声明主线程核对位置，须唯一且与最新一致。引用更早依据须在**本次** `checkedThrough` 中明确核对至最新用户输入，允许补记未入板的独立决定，或按原块修订仍有效的决定。已经用过的旧依据不能换块复活，原块不能倒退。用 `supersedes: {blockId,revision}` 替代决定时，依据须严格更新，被替代块标记 `superseded`。仅变更可见范围不会恢复旧决定。
 - **判断边界**：Host 校验定位、核对声明和替代关系，不从 Markdown 或原话猜测赞成、否决或主题。用户新发一条消息不会自动废除已有决定。父 Agent 须回查更正、明确替代对象；不确定时用 `question`，迟到反例用 `counterexample` 并列。把否决原话谎报为赞成，单靠输入 ID 无法识别。
-- **事务**：[SQLite 仓储](../persistence/runtime/board-store.ts)在同一写事务内核验活跃 Run、Attempt 和直接绑定，按主线程、作者线程、请求键去重。同键同参返回原回执，异参拒绝。版本冲突返回 `{status:"conflict",current}`，重读合并后换键提交。迁移 v13 新增 `board_revisions`，空板不写行，删除主线程时随其清除。
+- **事务**：[SQLite 仓储](../persistence/runtime/board-store.ts)在同一写事务内核验活跃 Run、Attempt 和直接绑定，按主线程、作者线程、请求键去重。同键同参返回原回执，异参拒绝。版本冲突返回 `{status:"conflict",current}`，重读合并后换键提交。迁移 v13 新增 `board_revisions`。v14 用 `board_access_cursors` 每板只记最近一次权限变化的游标，升级时对非空旧板从末次写入再推进一步。空板不写行，删除主线程时两表随其清除。
+- **协作切换**：已有成员和底稿时，关闭、恢复协作（含编辑排队输入添加成员）与失效通知在同一事务推进 [Board 游标](../persistence/runtime/board-cursor.ts)，不改块修订。父级跨过权限变化时，所有含成员署名、指定成员或成员来源的块按当前权限重发，即使离线期间还写过其他块。撤权时清除受限来源和成员，隐藏署名；恢复后仍按当前关系授权。
 - **用户只读**：`GET /api/threads/:threadId/board` 仅取当前授权投影。成员不再可读时移除其来源并用 `authorHidden` 阻止旧目录还原署名。展开时 `POST /api/threads/:threadId/board/source` 以当前读者投影复核 `blockId`、`threadId`、`inputId`、`acceptedSeq`，从 [F1 本地输入](board-source.ts) 只返回匹配的一条原文、类型、是否补充及创建时间。定位不符或撤权返回 404；两条路由均不缓存。提交后线程 SSE 只发送无正文的 `boardChanged`；撤权时旧读者收到失效通知，后续私有更新不向其分发。重连重新取授权视图，不写输入队列或唤醒模型。
 
 ## MCP 目标发现与结果读取
