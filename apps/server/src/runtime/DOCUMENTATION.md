@@ -74,7 +74,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 多个成员结果可能共用一个父输入。[委派仓储](../persistence/runtime/delegation-store.ts)先记录读取者；只有对应父 Run 成功且读取归属匹配才记消费。读后失败仍未消费，已消费也不等于采纳或业务验收。[普通队列编辑与插话](../persistence/runtime/queue-store.ts)不能用于成员通知。见[父级读后中断记录](../../../../docs/work/m1.7-runtime-policy-recovery.md)。
 
-[显示端](../../../desktop/src/features/thread/queue-tray.tsx)可能仍提供普通消息操作。对父队列中的 `delegation_result` 编辑或提为插话时，Host 拒绝并返回 409 `Runtime:QueueConflict`。[控制器](../../../desktop/src/features/thread/use-conversation-controller.ts)映射到[通用冲突提示](../../../desktop/src/i18n/thread-controls.ts) `queueChanged`，不能从提示推断执行或消费。BD-TW-02 验证的是审批期间发送和保留队列，不覆盖通知编辑。
+[父队列](../../../desktop/src/features/thread/queue-tray.tsx)按 `sourceKind` 标记只读结果通知，保留排序和取消排队。直接对 `delegation_result` 提交编辑或提为插话，Host 仍拒绝并返回 409 `Runtime:QueueConflict`。该错误也可能来自普通消息的片段冲突，不能据此推断执行或消费。见[复验入口](../../../../docs/work/m1.8-result-notification.md)。
 
 ## 共享工作区委派
 

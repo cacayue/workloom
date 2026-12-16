@@ -22,7 +22,7 @@
 | 通道 | 作用对象与机制 | 严格禁令 |
 | --- | --- | --- |
 | **状态事件（SSE / 投影刷新）** | 经 `thread_events`（如 `delegationUpdated`）实时更新桌面任务行、成员列表与待办计数 | **不触发父模型回合**，不消耗模型 Token；旧通知不替代 Host 有效性复核，收到变化后应以快照为准 |
-| **父级队列唤醒（`thread_inputs`）** | 成员终态结果（`delegation_result`）或普通提问写入父线程可恢复输入队列，待父车道空闲时启动/唤醒父 Run（多任务完成可合并唤醒并保留各自身份） | **严禁用 `steer` 强插活跃或待审批的父 Turn**；父队列中的 `delegation_result` 禁止按普通消息编辑或提拔插话（Host 返回 409 `Runtime:QueueConflict`） |
+| **父级队列唤醒（`thread_inputs`）** | 成员终态结果（`delegation_result`）或普通提问写入父线程可恢复输入队列，待父车道空闲时启动/唤醒父 Run（多任务完成可合并唤醒并保留各自身份） | **严禁用 `steer` 强插活跃或待审批的父 Turn**；[父队列](../../apps/desktop/src/features/thread/queue-tray.tsx)将 `delegation_result` 标为只读，不提供编辑或提拔插话入口；直接提交这两种操作时 [Host](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取) 返回 409 `Runtime:QueueConflict` |
 
 ## 5. 产物、插话与人工决定
 
@@ -64,7 +64,6 @@
 | 事项 | 目标设计 / 契约要求 | 当前实页现状（As-Is） | 归属与依据 |
 | --- | --- | --- | --- |
 | **目标差异提示** | `requestedTarget ≠ actualTarget` 时在界面明确提示差异，未知不猜测 | 成员详情选择器展示 `actualTarget`（缺失标未知），未派发条展示 `requestedTarget`，尚未在任务行或成员头并列高亮两者差异 | [delegation-inline-card.tsx](../../apps/desktop/src/features/thread/delegation-inline-card.tsx) · [delegation-workbench.tsx](../../apps/desktop/src/components/workbench/delegation-workbench.tsx) |
-| **父队列成员通知按钮** | 父队列中的 `delegation_result` 不提供普通消息的编辑或提拔插话入口 | [queue-tray.tsx](../../apps/desktop/src/features/thread/queue-tray.tsx) 仍可能渲染普通队列操作；点击后由 Host 返回 409 `Runtime:QueueConflict` 并映射通用提示 `queueChanged` | [runtime/DOCUMENTATION.md](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取) |
 | **宽屏浮卡收起与分栏调宽** | 降低协作噪音且不遮挡待办入口 | 宽屏关闭成员详情回成员浮卡，当前不能整体收起浮卡；成员详情分栏固定比例（`42%` / `max-w-[680px]`），不支持像右侧文件检查器那样拖拽调宽 | [ui-design/README.md#成员协作](../../ui-design/README.md#成员协作) |
 | **消费状态与 Story 摘要** | 消费核销以 Host 账本为准，桌面不臆测采纳 | 桌面任务行不直接展示消费状态；Story 截图中的「计入上限」等辅助摘要并非实页必现字段 | [m1.8-scenario-knowledge.md](../work/m1.8-scenario-knowledge.md) |
 

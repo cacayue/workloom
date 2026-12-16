@@ -66,6 +66,10 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 启动结果未知时保留冻结的请求，重试沿用 commandId。只有受理回执与原请求匹配才移除草稿。续发结果未知时也保留完整请求，重试不按当前模型、权限或队列状态重新组装；编辑输入会解除原请求。收到受理回执后清除待确认请求，包括尚未分配 Run 的排队输入，并按最新线程快照核对已分配的 Run。已有 Run 的正文与下一条未发输入分开保存。
 
+[队列操作](queue-actions.ts)按输入来源和目标判断是否可编辑或提为插话。成员结果通知只读，可调整顺序或取消排队；已指定目标、送达未知的插话只能取消暂存。拉回、恢复旧编辑和提交共用同一判断。旧编辑失去资格时，修改转入空闲草稿；原草稿已有内容时提示先复制修改，按 Esc 返回。保存失败保留修改。若保存按钮禁用后焦点落空，等输入框恢复可编辑再还焦，可直接按 Esc 返回原稿；已移焦或切换线程时不抢焦。取消编辑或保存成功后撤下该次失败提示。
+
+继续时若回包丢失，[控制器](use-conversation-controller.ts)按操作前的线程游标和暂存输入 ID 核对 `steer_released`，从实时流或快照看到匹配的新记录才撤下未确认提示。旧记录、其他线程和仅有运行状态变化都不算确认。草稿清理另按原命令判断。见[同队列复验](../../../../../docs/work/m1.8-result-notification.md)。
+
 队列重开编辑（[queuedDocument](reference-clipboard.ts)、[控制器](use-conversation-controller.ts)与[事件归并](thread-reducer.ts)）优先使用与当前正文及已受理 `references` / `executionMentions` 一致的持久化 `promptFragments` 原位重建芯片与普通文本（含多行 Unicode、`file`/`skill` 与混合线程引用）；无结构化片段的旧记录降级仅在非重名、非重叠且带词边界（`findMentionTokenMatches` 不误切 `@AmberReview` / `user@Amber`）下精确出现 1 次时行内绑定，遇多处或 0 处匹配时保持普通文本原样并前置芯片交由用户确认保存，绝不做首次名称猜测；保存时同步提交 `promptFragments`、`references` 与 `executionMentions`。
 
 取消请求不等于执行已结束，最终状态以 Host 读回为准，见 [ADR 0014](../../../../../docs/decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)。
