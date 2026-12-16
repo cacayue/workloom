@@ -3,15 +3,27 @@ import { normalizeDeliveryMode, type AttachmentRef } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
-import type { SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
+import type { SendCommandStore, WorkspaceBinding, ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 
-function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references, delegationTarget, collaborationEnabled }: SendCommandPayload): string {
-  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references, delegationTarget, collaborationEnabled);
+function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["executionMentions"]>[number]): string {
+  switch (ref.kind) {
+    case "preset":
+      return `preset:${ref.presetId}`;
+    case "crew":
+      return `crew:${ref.crewId}`;
+    case "child_thread":
+      return `child_thread:${ref.childThreadId}`;
+  }
 }
 
-export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], delegationTarget?: SendCommandPayload["delegationTarget"], collaborationEnabled?: boolean): string {
+function computeSendPayloadFingerprint({ threadId, prompt, selection, policy, deliveryMode, attachments, references, executionMentions, delegationTarget, collaborationEnabled }: SendCommandPayload): string {
+  return fingerprintCommand([threadId, prompt, normalizeDeliveryMode(deliveryMode), attachments ?? []], selection, policy, references, delegationTarget, collaborationEnabled, executionMentions);
+}
+
+export function fingerprintCommand(payload: readonly unknown[], selection: ModelSelection | undefined, policy?: SendCommandPayload["policy"], references?: SendCommandPayload["references"], delegationTarget?: SendCommandPayload["delegationTarget"], collaborationEnabled?: boolean, executionMentions?: SendCommandPayload["executionMentions"]): string {
   if (collaborationEnabled !== undefined) payload = [...payload, ["collaborationEnabled", collaborationEnabled]];
   if (references?.length) payload = [...payload, ["references", ...references.map(ref => ref.threadId)]];
+  if (executionMentions?.length) payload = [...payload, ["executionMentions", ...executionMentions.map(executionMentionFingerprintKey)]];
   if (policy) payload = [...payload, ["policy", policy.runtimeMode, policy.interactionMode]];
   if (delegationTarget) {
     const targetOptions = delegationTarget.options?.map(({ id, value }) => [id, value]) ?? [];
@@ -27,7 +39,7 @@ export function createSendMessageUseCase(deps: {
   hasPendingRequests?: (id: ThreadId) => boolean;
   claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
+  prepare: (command: SendCommandInput) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
   store: Pick<SendCommandStore, "lookup" | "accept">;
   now: () => IsoDateTime;
 }) {

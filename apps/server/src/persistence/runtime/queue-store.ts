@@ -7,11 +7,11 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
 import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
-import type { Run, ThreadInput } from "@workloom/contracts";
+import type { ExecutionMentionMarkerEntry, Run, ThreadChange, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { delegations, commandReceipts, attempts, runs, threads, threadInputs as inputs } from "./schema.ts";
+import { delegations, commandReceipts, attempts, runs, threads, threadEvents, threadInputs as inputs } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
@@ -41,6 +41,19 @@ export function pauseUnknownSteer(db: WriteTxDb, id: string, threadId: string, a
   } }).where(eq(inputs.id, id)).run();
   db.update(threads).set({ queueState: "paused", queuePauseReason: "preflight_failed", updatedAt: at }).where(eq(threads.id, threadId)).run();
   publishThreadState(db, threadId, at);
+}
+
+function hasAttachedExecutionMentions(db: WriteTxDb, threadId: string, inputId: string): boolean {
+  let latest: readonly ExecutionMentionMarkerEntry[] = [];
+  for (const row of db.select({ payloadJson: threadEvents.payloadJson }).from(threadEvents)
+    .where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
+    .orderBy(threadEvents.seq).all()) {
+    const parsed = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>;
+    if (parsed.marker.markerKind === "execution_mentions_attached" && parsed.marker.inputId === inputId) {
+      latest = parsed.marker.mentions;
+    }
+  }
+  return latest.length > 0;
 }
 
 export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextInput" | "finishPreflight" | "mutateInput" | "finishSteer"> {
@@ -111,7 +124,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       db.update(inputs).set({ status: "dispatched", targetRunId: run.id, lastPreflightErrorJson: null, updatedAt: at }).where(eq(inputs.id, head.id)).run();
       return { runId: run.id, inputId: head.id, references: head.references, threadId, prompt, attachmentRefs: head.attachments, firstContext: run.firstContext };
     }),
-    mutateInput: (threadId, id, action, steerRunId, at) => withWriteTx(db, db => {
+    mutateInput: (threadId, id, action, steerRunId, at, resolvedMentions) => withWriteTx(db, db => {
       const targetThread = db.select({ readOnly: threads.readOnly }).from(threads).where(eq(threads.id, threadId)).get();
       const managed = targetThread?.readOnly && managedChild(db, threadId);
       if (targetThread?.readOnly && !managed) throw new RuntimeError("Thread:ReadOnly");
@@ -120,7 +133,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       const row = rows[index];
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
       if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
-      if (managed && action.kind === "edit" && (action.policy || action.selection || action.references))
+      if (managed && action.kind === "edit" && (action.policy || action.selection || action.references || action.executionMentions))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       if (row.sourceKind === "delegation_result" && (action.kind === "promote_to_steer" || action.kind === "edit"))
         throw new RuntimeError("Runtime:QueueConflict");
@@ -133,13 +146,23 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         db.update(inputs).set({ referencesJson: action.references, prompt: action.prompt, attachmentsJson: action.attachments,
           ...(action.selection !== undefined && { selectionJson: action.selection }),
           ...(action.policy !== undefined && { policyJson: action.policy }), expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
+        if (action.executionMentions !== undefined) {
+          const mentions: readonly ExecutionMentionMarkerEntry[] = resolvedMentions ?? action.executionMentions;
+          if (mentions.length > 0) {
+            db.update(threads).set({ collaborationEnabled: true, updatedAt: at }).where(eq(threads.id, threadId)).run();
+          }
+          appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded",
+            marker: { markerKind: "execution_mentions_attached", inputId: id, mentions },
+          }, at);
+        }
       } else if (action.kind === "promote_to_steer") {
         const target = steerRunId && db.select({ context: runs.firstContextJson }).from(runs)
           .innerJoin(threads, eq(threads.id, runs.threadId))
           .where(and(eq(runs.id, steerRunId), eq(runs.threadId, threadId), eq(runs.status, "running"),
             eq(threads.queueState, "active"), notExists(db.select().from(attempts)
               .where(and(eq(attempts.runId, runs.id), isNotNull(attempts.cancelRequestedAt)))))).get();
-        if (!target || row.referencesJson?.length || !canSteerPrompt(row.prompt) ||
+        if (!target || row.referencesJson?.length || hasAttachedExecutionMentions(db, threadId, id) || !canSteerPrompt(row.prompt) ||
           (row.selectionJson && row.selectionJson.instanceId !== target.context.selection.instanceId) ||
           (row.policyJson?.runtimeMode && row.policyJson.runtimeMode !== target.context.policy.runtimeMode) ||
           (row.policyJson?.interactionMode && row.policyJson.interactionMode !== target.context.policy.interactionMode))

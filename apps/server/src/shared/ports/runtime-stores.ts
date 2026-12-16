@@ -7,6 +7,9 @@ import type {
   AttemptDispatch,
   AttemptId,
   AttemptUsage,
+  ExecutionMentionMarkerEntry,
+  PresetSkillRef,
+  PresetSourceVersion,
   Project,
   ProjectId,
   ProviderThreadId,
@@ -40,6 +43,16 @@ import type {
 export type LaunchCommand = LaunchThreadBody & { readonly scope: string };
 type LaunchKey = Pick<LaunchCommand, "scope" | "commandId" | "threadId">;
 
+export interface ResolvedExecutionMetadata {
+  readonly executionMentions?: readonly ExecutionMentionMarkerEntry[];
+  readonly mainPreset?: {
+    readonly preset: PresetSourceVersion;
+    readonly skills?: readonly PresetSkillRef[];
+    readonly refs?: readonly string[];
+    readonly prompt?: string;
+  };
+}
+
 type AcceptSendStoreResult =
   | Exclude<AcceptSendResult, { kind: "accepted" }>
   | (Extract<AcceptSendResult, { kind: "accepted" }> & {
@@ -54,6 +67,7 @@ export interface SendCommandStore {
     readonly payloadFingerprint: string;
     readonly firstContext: FirstExecutionContext;
     readonly checkedBinding: WorkspaceBinding;
+    readonly resolvedExecution?: ResolvedExecutionMetadata;
     readonly at: IsoDateTime;
   }) => LaunchThreadResult;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
@@ -71,6 +85,7 @@ export interface SendCommandStore {
     readonly payloadFingerprint: string;
     readonly firstContext: FirstExecutionContext;
     readonly checkedBinding?: WorkspaceBinding;
+    readonly resolvedExecution?: ResolvedExecutionMetadata;
     readonly at: IsoDateTime;
   }) => AcceptSendStoreResult;
 }
@@ -179,7 +194,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
     pending?: boolean,
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
-  readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
+  readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string, resolvedMentions?: readonly ExecutionMentionMarkerEntry[]) => string;
   /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
   readonly finishSteer: (id: string, ok: boolean | "unknown" | "unavailable", at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];

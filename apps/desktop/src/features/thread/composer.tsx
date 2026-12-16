@@ -25,7 +25,14 @@ import { cn } from "@/lib/cn";
 import { useComposerCommands } from "./composer-command-dispatch";
 import { useComposerTarget } from "./composer-target-validation";
 import { DelegationTargetChip } from "./delegation-target-chip";
-import type { ComposerAgentCandidate } from "./composer-trigger";
+import type {
+  ComposerAgentCandidate,
+  ComposerCrewMentionCandidate,
+  ComposerFileCandidate,
+  ComposerMemberMentionCandidate,
+  ComposerPresetMentionCandidate,
+  ComposerSkillCandidate,
+} from "./composer-trigger";
 import { threads, filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl } from "./composer-control";
@@ -233,10 +240,26 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   );
 }
 
-export function ConnectedComposer({ delegationTarget, onDelegationTarget, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
+export interface ConnectedComposerExecution {
+  readonly team?: UnifiedComposerTeamTrigger | undefined;
+  readonly presetMentions?: readonly ComposerPresetMentionCandidate[] | undefined;
+  readonly crewMentions?: readonly ComposerCrewMentionCandidate[] | undefined;
+  readonly memberMentions?: readonly ComposerMemberMentionCandidate[] | undefined;
+  readonly invalidExecutionRefs?: TiptapComposerProps["invalidExecutionRefs"] | undefined;
+  readonly headerLead?: ReactNode;
+  readonly blocked?: boolean | undefined;
+  readonly forceFileQuery?: boolean | undefined;
+  readonly renderPortal?: ((caps: {
+    readonly skills: readonly ComposerSkillCandidate[];
+    readonly files: readonly ComposerFileCandidate[];
+  }) => ReactNode) | undefined;
+}
+
+export function ConnectedComposer({ delegationTarget, onDelegationTarget, execution, attachments, changeAttachments, thread, projectsRead, projects, project, slots, slotsLoading, branchControl, onProject, onSlot, providers, providersLoading, retryProviders, selection, onSelection,
   prompt, chipDoc, rejectedId, onPrompt, action, motionSuppressed, tray, contextDisabled, sending, inputLocked, onEscape, onSubmit, message, worktreeIssue, mode, supported, allowed, onMode, historyKey, promptHistory, olderPrompts }: {
   delegationTarget: ModelSelection | undefined;
   onDelegationTarget: ((target: ModelSelection | undefined) => void) | undefined;
+  execution?: ConnectedComposerExecution | undefined;
   attachments: AttachmentRef[];
   changeAttachments: (fn: (refs: AttachmentRef[]) => AttachmentRef[]) => void;
   thread: ThreadBinding | undefined;
@@ -280,7 +303,10 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, attach
   const composerAnchor = useRef<HTMLDivElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null);
-  const files = useQuery({ ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""), enabled: !!project && query !== null });
+  const files = useQuery({
+    ...filesQuery(project?.id ?? "", thread?.worktreeId ?? null, query ?? ""),
+    enabled: !!project && (query !== null || !!execution?.forceFileQuery),
+  });
   const catalog = useQuery({
     queryKey: ["delegation-targets", mode], queryFn: ({ signal }) => threads.targets(mode, signal),
     enabled: !!onDelegationTarget && query !== null, staleTime: 30_000, retry: false,
@@ -312,7 +338,7 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, attach
     onPrompt("");
     upload.clear();
   }, () => setModelOpen(true));
-  const blocked = upload.busy || commands.pending || target.reasons.length > 0;
+  const blocked = upload.busy || commands.pending || target.reasons.length > 0 || !!execution?.blocked;
   function submit(inverted: boolean) {
     if (action(inverted).mode === "stop") return onSubmit(inverted);
     if (blocked || sending || inputLocked) return;
@@ -348,9 +374,15 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, attach
       {!providersLoading && selection && providers.some(p => p.instanceId === selection.instanceId && p.status === "ready") && !allowed.includes(mode) && (
         <output className="mb-2 block text-xs text-amber">{chosen?.readonly ? t("readOnlyUnsupported") : t("permissionUnavailable")}</output>
       )}
+      {execution?.headerLead}
       <UnifiedComposer
+        team={execution?.team}
         editor={{
           ...(agents && onDelegationTarget && { agents, onSelectAgent: agent => onDelegationTarget(agent.selection) }),
+          ...(execution?.presetMentions && { presetMentions: execution.presetMentions }),
+          ...(execution?.crewMentions && { crewMentions: execution.crewMentions }),
+          ...(execution?.memberMentions && { memberMentions: execution.memberMentions }),
+          ...(execution?.invalidExecutionRefs && { invalidExecutionRefs: execution.invalidExecutionRefs }),
           delegationBanner: delegationTarget && onDelegationTarget && <DelegationTargetChip target={delegationTarget}
             driver={providers.find(item => item.instanceId === delegationTarget.instanceId)?.driver}
             disabled={sending || inputLocked} onClear={() => onDelegationTarget(undefined)} />,
@@ -377,6 +409,10 @@ export function ConnectedComposer({ delegationTarget, onDelegationTarget, attach
           describedBy: worktreeIssue ? issueId : undefined, mode, supported, allowed, onProject, onSlot, onMode,
         }}
       />
+      {execution?.renderPortal?.({
+        skills: target.skills,
+        files: files.data?.items ?? [],
+      })}
     </div>
   );
 }

@@ -28,12 +28,10 @@ import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
+import type { CrewMixSelection } from "@/features/thread/draft-store";
 import { cn } from "@/lib/cn";
 
-export interface CrewMixSelection {
-  readonly baseCrewId: string | null;
-  readonly selectedPresetIds: readonly string[];
-}
+export type { CrewMixSelection };
 
 export interface CrewModalViewProps {
   readonly crews: readonly CrewSummary[];
@@ -494,6 +492,7 @@ export function CrewModalView({
 export interface CrewSaveAsViewProps {
   readonly presets: readonly AgentPresetSummary[];
   readonly selectedPresetIds: readonly string[];
+  readonly activeProjectId?: string | null | undefined;
   readonly onSaveCrew: (body: SaveCrewBody) => Promise<Crew>;
   readonly onSaved: (created: Crew) => void;
   readonly onCancel: () => void;
@@ -502,6 +501,7 @@ export interface CrewSaveAsViewProps {
 export function CrewSaveAsView({
   presets,
   selectedPresetIds,
+  activeProjectId = null,
   onSaveCrew,
   onSaved,
   onCancel,
@@ -524,10 +524,12 @@ export function CrewSaveAsView({
 
   async function submitSaveAs() {
     setSaveError(undefined);
+    const scopedProjectId = selectedPresets.find(p => p.projectId != null)?.projectId ?? null;
     const body: SaveCrewBody = {
       name: newName.trim(),
       description: newDesc.trim(),
       presetIds: [...selectedPresetIds],
+      projectId: scopedProjectId ?? (activeProjectId && selectedPresets.some(p => p.projectId === activeProjectId) ? activeProjectId : null),
     };
     const parsed = saveCrewBodySchema.safeParse(body);
     if (!parsed.success) {

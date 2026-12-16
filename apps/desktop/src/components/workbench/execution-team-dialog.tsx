@@ -58,6 +58,7 @@ export interface ExecutionTeamDialogProps {
     payload:
       | { kind: "crew"; crew: CrewSummary }
       | { kind: "presets"; presets: readonly AgentPresetSummary[] },
+    meta?: { readonly fromCrew?: boolean; readonly previousMix?: CrewMixSelection },
   ) => void;
 }
 
@@ -317,8 +318,9 @@ function ExecutionTeamDialogBody({
             setFocusReturnHint("none");
           }}
           onApplyToMessage={(payload, committedMix) => {
+            const previousMix = crewMix;
             onCrewMixChange(committedMix);
-            onApplyToMessage(payload);
+            onApplyToMessage(payload, { fromCrew: true, previousMix });
             onOpenChange(false);
           }}
           onConfirmClear={() => {
@@ -363,6 +365,7 @@ function ExecutionTeamDialogBody({
         <CrewSaveAsView
           presets={presetSummaries}
           selectedPresetIds={localMix.selectedPresetIds}
+          activeProjectId={activeProjectId}
           onSaveCrew={onSaveCrew}
           onSaved={created => {
             const nextMix: CrewMixSelection = {

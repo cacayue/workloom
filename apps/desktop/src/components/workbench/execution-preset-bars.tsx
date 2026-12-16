@@ -104,17 +104,19 @@ export function MainThreadPresetBar({
     <div className="mb-2.5 space-y-2">
       {selectedPreset && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-primary" title={selectedPreset.name}>
+          <div className="flex min-w-[200px] flex-1 flex-wrap items-center gap-1.5">
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-primary" title={selectedPreset.name}>
               <SlidersHorizontal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
               <span className="shrink-0 text-secondary">{t("presetMainThreadLabel")}:</span>
               <span data-i18n-preserve className="max-w-[200px] truncate">{selectedPreset.name}</span>
             </span>
             <Badge tone="neutral">
-              <span className="inline-flex items-center gap-1 py-0.5 font-mono-code">
-                <ProviderGlyph driver={driver} className="size-3" aria-hidden="true" />
-                {selectedPreset.selection.model}
-                {effort ? ` · ${effort}` : ""}
+              <span className="inline-flex max-w-[240px] items-center gap-1 py-0.5 font-mono-code" title={`${selectedPreset.selection.model}${effort ? ` · ${effort}` : ""}`}>
+                <ProviderGlyph driver={driver} className="size-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {selectedPreset.selection.model}
+                  {effort ? ` · ${effort}` : ""}
+                </span>
               </span>
             </Badge>
             {selectedPreset.skills?.length ? (
@@ -128,7 +130,7 @@ export function MainThreadPresetBar({
               </Badge>
             ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             <Button size="xs" variant="ghost" onClick={() => onEditPreset(selectedPreset.id)}>
               <Pencil className="size-3" aria-hidden="true" />
               {t("presetEditButton")}
@@ -152,12 +154,20 @@ export function MainThreadPresetBar({
                   <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="break-words">{issue.message} · {issue.repairAction}</span>
                 </span>
-                {issue.repairPath && (
-                  <Button size="xs" variant="outline" onClick={() => onRepair(issue.repairPath!)}>
-                    <Wrench className="size-3" aria-hidden="true" />
-                    {t("executionMentionRepairAction")}
-                  </Button>
-                )}
+                <div className="flex shrink-0 items-center gap-1">
+                  {issue.repairPath && (
+                    <Button size="xs" variant="outline" onClick={() => onRepair(issue.repairPath!)}>
+                      <Wrench className="size-3" aria-hidden="true" />
+                      {t("executionMentionRepairAction")}
+                    </Button>
+                  )}
+                  {!selectedPreset && (
+                    <Button size="xs" variant="ghost" onClick={onClearPreset}>
+                      <X className="size-3" aria-hidden="true" />
+                      {t("presetClearButton")}
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

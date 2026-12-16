@@ -16,7 +16,7 @@
 | **设置中心、提供方实例登录/探测、用量弹窗、存储诊断** | **实页已接线**（M1.5–M1.6.1） | [workbench-settings.tsx](../../apps/desktop/src/components/workbench/workbench-settings.tsx) · [usage-dialog.tsx](../../apps/desktop/src/features/usage/usage-dialog.tsx) |
 | **同构组件/工作台 Story** | **离线评审样稿**（复用产品组件） | `apps/desktop/src/{components,features,stories/workbench}/**/*.stories.tsx`；用于签字与 `pnpm ui:inspect` |
 | **PM 看板、知识库、PR 视图、设计画布、终端/工具抽屉** | **Design-Only 样稿 / Later 规划**（未接真实路由） | `apps/desktop/src/stories/design-only/*`；见 [Later-Workbench](../milestones/Later-Workbench.md) · [Later-Knowledge](../milestones/Later-Knowledge.md) · [Later-Canvas-Collab](../milestones/Later-Canvas-Collab.md) |
-| **执行预设、Crew、工作底稿、从原线程派发开发** | **M1.8 规划**（尚未接线） | [M1.8](../milestones/M1.8.md) · [09 委派与执行](09-delegation.md#执行预设与计划派发) |
+| **执行预设、Crew 与输入区点名（F2-A/F2-B）** | **实页已接线（M1.8 F2-B）；F3-B 派发采用与 F5/F6 待完成** | [managed-conversation.tsx](../../apps/desktop/src/components/workbench/managed-conversation.tsx) · [m1.8-f2-b-execution-presets.md](../work/m1.8-f2-b-execution-presets.md) · [M1.8](../milestones/M1.8.md) |
 
 ## 从入口到返回：现行用户任务闭环
 
@@ -66,7 +66,7 @@
 
 ### 从原线程派发开发
 
-*（M1.8 目标 · F2/F4/F5；F6 复用原线程验收）*
+*（M1.8 推进中 · F2-B 预设/Crew/点名界面已实页接线；F3-B `agent_spawn(presetId)`、F4-B/F5/F6 仍在规划或实施中）*
 
 - **右侧悬浮窗**：在已有子代理列表上方放[共享 Board](09-collaboration.md#共享工作底稿)只读入口（展开阅读全部有权查看的内容并在对话中提出更正），以及**已选 Crew 纯只读展示区**——仅在用户确认选择 Crew 或临时混搭后出现，只保留组合名、已选人数、成员名称（及异常文本标记），删除模型、状态徽章与重复说明，无任何按钮、`×`、编辑、展开、跳转或悬浮/点击动作；未选择时不占位，窄屏一致且原有成员业务入口独立保留。
 - **输入区预设与 Crew 统一居中弹窗**：在 `UnifiedComposer` 左下角附件回形针紧右侧提供团队按钮（主线程起步与对话均可用，原附件功能不变），点击打开视口水平垂直居中、随内容自适应高度并限高内滚的统一模态，默认呈现自动聚焦搜索的预设与 Crew 轻量选择列表：预设每行突出当前语境主动作（起步态用于主线程、对话态插入引用），编辑/复制新建及次要动作收于更多菜单；Crew 支持整组一键选用回草稿，仅在点击调整成员或混搭时展开子集勾选与另存；新建预设沿用当前可用模型、支持复制已有配置并按需展开 Skill/提示词/资料；所有子视图与确认均在同一居中弹窗内切换，取消编辑保留原选择，不在右侧或顶部放置选择器或重复入口。

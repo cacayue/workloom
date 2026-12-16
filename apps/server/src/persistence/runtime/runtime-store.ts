@@ -4,12 +4,12 @@ import { pendingQueuedInput } from "./queue-store.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { deriveThreadTitle, normalizeDeliveryMode, type CommandReceipt, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
+import { deriveThreadTitle, normalizeDeliveryMode, type CommandReceipt, type ExecutionMentionMarkerEntry, type FirstExecutionContext, type Run, type SendCommandInput } from "@workloom/contracts";
 import { and, eq, isNotNull, notExists, max } from "drizzle-orm";
-import type { SendCommandStore } from "../../shared/ports/runtime-stores.ts";
+import type { ResolvedExecutionMetadata, SendCommandStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { matchReceipt } from "../../shared/send-receipt.ts";
-import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
+import { type SqliteDb, type WriteTxDb, withReadTx, withWriteTx } from "../sqlite.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 import { publishThreadState, readActiveRun, threadSummary } from "./thread-read-store.ts";
 import { attempts, commandReceipts, threadInputs, runs, threads } from "./schema.ts";
@@ -26,6 +26,30 @@ function queueRun(db: SqliteDb, command: Pick<SendCommandInput, "scope" | "comma
   db.insert(runs).values({ inputId, id: run.id, status: run.status, threadId, firstContextJson: firstContext, createdAt: at }).run();
   db.insert(commandReceipts).values({ scope, commandId, threadId, inputId, runId: run.id, payloadHash, createdAt: at }).run();
   return { run, receipt };
+}
+
+function recordExecutionMarkers(
+  db: WriteTxDb,
+  threadId: string,
+  inputId: string,
+  command: Pick<SendCommandInput, "executionMentions">,
+  resolvedExecution: ResolvedExecutionMetadata | undefined,
+  at: string,
+) {
+  const mentions: readonly ExecutionMentionMarkerEntry[] =
+    resolvedExecution?.executionMentions ?? command.executionMentions ?? [];
+  if (mentions.length > 0) {
+    appendThreadEvent(db, threadId, {
+      kind: "systemMarkerRecorded",
+      marker: { markerKind: "execution_mentions_attached", inputId, mentions },
+    }, at);
+  }
+  if (resolvedExecution?.mainPreset) {
+    appendThreadEvent(db, threadId, {
+      kind: "systemMarkerRecorded",
+      marker: { markerKind: "main_preset_applied", inputId, ...resolvedExecution.mainPreset },
+    }, at);
+  }
 }
 
 export function createSendCommandStore(db: SqliteDb): SendCommandStore {
@@ -50,7 +74,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
   return {
     lookup,
     replayLaunch: (key, fingerprint) => withReadTx(db.$client, () => readLaunch(key, fingerprint)),
-    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
+    acceptLaunch: ({ command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => withWriteTx(db, db => {
       const existing = readLaunch(command, payloadFingerprint);
       if (existing) return existing;
       const { threadId, binding, prompt } = command;
@@ -59,7 +83,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
 
       checkReferences(db, command, binding);
       const row = { queueState: "active" as const, queuePauseReason: null, id: threadId, ...binding, parentThreadId: null, readOnly: false,
-        collaborationEnabled: command.collaborationEnabled ?? !!command.delegationTarget, title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
+        collaborationEnabled: command.collaborationEnabled ?? (!!command.delegationTarget || !!command.executionMentions?.length), title: deriveThreadTitle(prompt), settledAt: null, archivedAt: null, createdAt: at, updatedAt: at };
       db.insert(threads).values(row).run();
       const { run, receipt } = queueRun(db, command, firstContext, payloadFingerprint, at);
       const thread = threadSummary(db, row);
@@ -68,9 +92,10 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (command.delegationTarget) {
         appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
       }
+      recordExecutionMarkers(db, threadId, receipt.inputId, command, resolvedExecution, at);
       return { kind: "accepted", receipt, thread } as const;
     }),
-    accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, at }) => withWriteTx(db, db => {
+    accept: ({ followUp, steerRunId, command, payloadFingerprint, firstContext, checkedBinding, resolvedExecution, at }) => withWriteTx(db, db => {
       const { threadId } = command;
       const stored = lookup(command);
       if (stored) return matchReceipt(stored, threadId, payloadFingerprint);
@@ -94,7 +119,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       }
 
       checkReferences(db, command, normalizeThreadBinding(thread));
-      const collaborationEnabled = command.collaborationEnabled ?? (command.delegationTarget ? true : undefined);
+      const collaborationEnabled = command.collaborationEnabled ?? (command.delegationTarget || command.executionMentions?.length ? true : undefined);
       const changed = collaborationEnabled !== undefined && collaborationEnabled !== thread.collaborationEnabled;
       const tail = db.select({ position: max(threadInputs.position) }).from(threadInputs)
         .where(and(eq(threadInputs.threadId, threadId), pendingQueuedInput(db))).get()?.position;
@@ -116,6 +141,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
         if (command.delegationTarget) {
           appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId, target: command.delegationTarget } }, at);
         }
+        recordExecutionMarkers(db, threadId, inputId, command, resolvedExecution, at);
         bind(inputId, null);
         return target ? { kind: "accepted", receipt, steerRunId: target } as const : { kind: "accepted", receipt } as const;
       }
@@ -126,6 +152,7 @@ export function createSendCommandStore(db: SqliteDb): SendCommandStore {
       if (command.delegationTarget) {
         appendThreadEvent(db, threadId, { kind: "systemMarkerRecorded", marker: { markerKind: "delegation_requested", inputId: receipt.inputId, target: command.delegationTarget } }, at);
       }
+      recordExecutionMarkers(db, threadId, receipt.inputId, command, resolvedExecution, at);
       const updated = db.update(threads).set({ collaborationEnabled, settledAt: null, updatedAt: at }).where(eq(threads.id, threadId)).returning().get()!;
       if (changed || thread.settledAt !== null) appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, updated) }, at);
       return { kind: "accepted", receipt } as const;

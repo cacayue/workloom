@@ -450,8 +450,10 @@ export function PresetEditorView({
   });
   const [newRefInput, setNewRefInput] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | undefined>();
   const formStartRef = useRef<HTMLDivElement>(null);
+  const busy = pending || saving;
 
   useEffect(() => {
     if (autoFocusName) {
@@ -585,9 +587,16 @@ export function PresetEditorView({
       setLocalError(parsed.error.issues[0]?.message ?? t("presetFieldName"));
       return;
     }
-    const saved = await onSavePreset(parsed.data);
-    if (saved) {
-      onSaved?.(saved);
+    setSaving(true);
+    try {
+      const saved = await onSavePreset(parsed.data);
+      if (saved) {
+        onSaved?.(saved);
+      }
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : t("presetFieldName"));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -816,21 +825,29 @@ export function PresetEditorView({
                 <Button
                   size="sm"
                   variant="danger"
-                  disabled={pending}
+                  disabled={busy}
                   onClick={async () => {
-                    await onDeletePreset(editingPreset.id);
-                    setConfirmDelete(false);
-                    onBack();
+                    setLocalError(undefined);
+                    setSaving(true);
+                    try {
+                      await onDeletePreset(editingPreset.id);
+                      setConfirmDelete(false);
+                      onBack();
+                    } catch (error) {
+                      setLocalError(error instanceof Error ? error.message : t("presetDeleteButton"));
+                    } finally {
+                      setSaving(false);
+                    }
                   }}
                 >
                   {t("presetDeleteConfirm")}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>
                   {t("presetDeleteCancel")}
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="danger" disabled={pending} onClick={() => setConfirmDelete(true)}>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 {t("presetDeleteButton")}
               </Button>
@@ -838,10 +855,10 @@ export function PresetEditorView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={onBack}>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={onBack}>
             {t("teamModalCancel")}
           </Button>
-          <Button size="sm" variant="ink" disabled={pending || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
+          <Button size="sm" variant="ink" disabled={busy || !draft.name.trim() || !draft.description.trim()} onClick={() => void handleSave()}>
             {editingPreset ? t("presetSaveButton") : t("presetSaveCreateButton")}
           </Button>
         </div>

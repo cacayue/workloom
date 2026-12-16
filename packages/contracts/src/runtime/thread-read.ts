@@ -9,6 +9,8 @@ import type { DeepReadonly } from "../shared/primitives.ts";
 import { attemptSchema } from "./attempt.ts";
 import { ACTIVE_RUN_STATUSES, RUN_STATUSES, runSchema } from "./run.ts";
 import { requestedPolicySchema } from "./send-command.ts";
+import { executionMentionMarkerEntrySchema, executionMentionsSchema, presetSkillRefSchema } from "./execution-presets.ts";
+import { presetSourceVersionSchema } from "./target-resolution.ts";
 import { threadSchema } from "./thread.ts";
 
 const timestamp = z.iso.datetime({ offset: true });
@@ -75,6 +77,7 @@ const historyTask = z.object({
 const historyFields = z.object({
   inputId: segmentId, task: z.string(),
   attachments: z.array(attachmentRefSchema), references: threadReferencesSchema.exactOptional(),
+  executionMentions: executionMentionsSchema.exactOptional(),
   acceptedSeq: sequence.nullable(), deliverySeq: sequence.nullable(),
   delivery: z.enum(["queued", "withdrawn", "rejected", "notSent", "unknown", "delivered"]),
 });
@@ -143,6 +146,15 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
   z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
+  z.object({ markerKind: z.literal("execution_mentions_attached"), inputId: z.string(), mentions: z.array(executionMentionMarkerEntrySchema) }),
+  z.object({
+    markerKind: z.literal("main_preset_applied"),
+    inputId: z.string(),
+    preset: presetSourceVersionSchema,
+    skills: z.array(presetSkillRefSchema).exactOptional(),
+    refs: z.array(z.string().regex(/\S/)).exactOptional(),
+    prompt: z.string().exactOptional(),
+  }),
 ]);
 const threadSnapshotSchema = z.object({
   pendingRequests: z.array(pendingRequestSchema),

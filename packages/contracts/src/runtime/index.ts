@@ -68,6 +68,8 @@ export {
   presetCatalogQuerySchema,
   presetCatalogResponseSchema,
   executionMentionRefSchema,
+  executionMentionsSchema,
+  executionMentionMarkerEntrySchema,
   presetsContract,
   type PresetSkillRef,
   type PresetRepairPath,
@@ -82,6 +84,7 @@ export {
   type PresetCatalogQuery,
   type PresetCatalogResponse,
   type ExecutionMentionRef,
+  type ExecutionMentionMarkerEntry,
 } from "./execution-presets.ts";
 export {
   TARGET_RESOLUTION_ISSUE_CODES,

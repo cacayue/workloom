@@ -130,6 +130,26 @@ function collectChipAttrs(doc?: JSONContent) {
     .map(node => node.attrs!);
 }
 
+export function syncCrewMixWithDoc<T extends { readonly baseCrewId: string | null; readonly selectedPresetIds: readonly string[] }>(
+  doc: JSONContent | undefined,
+  crewMix: T,
+): T {
+  if (crewMix.selectedPresetIds.length === 0) return crewMix;
+  const refs = extractExecutionMentionRefs(doc);
+  if (crewMix.baseCrewId && refs.some(ref => ref.kind === "crew" && ref.crewId === crewMix.baseCrewId)) {
+    return crewMix;
+  }
+  const presentPresetIds = new Set(
+    refs.filter((ref): ref is Extract<ExecutionMentionRef, { kind: "preset" }> => ref.kind === "preset").map(ref => ref.presetId),
+  );
+  const remaining = crewMix.selectedPresetIds.filter(id => presentPresetIds.has(id));
+  if (remaining.length === crewMix.selectedPresetIds.length) return crewMix;
+  if (remaining.length === 0) {
+    return { ...crewMix, baseCrewId: null, selectedPresetIds: [] };
+  }
+  return { ...crewMix, selectedPresetIds: remaining };
+}
+
 export function extractExecutionMentionRefs(doc?: JSONContent): ExecutionMentionRef[] {
   const refs: ExecutionMentionRef[] = [];
   const seen = new Set<string>();
@@ -157,16 +177,20 @@ export function extractExecutionMentionRefs(doc?: JSONContent): ExecutionMention
   return refs;
 }
 
-export function findBrokenExecutionChips(doc?: JSONContent): BrokenExecutionChipInfo[] {
+export function findBrokenExecutionChips(
+  doc?: JSONContent,
+  statusOverrides?: Readonly<Record<string, { status: "active" | "missing" | "forbidden" | "unavailable"; reason?: string }>>,
+): BrokenExecutionChipInfo[] {
   const broken: BrokenExecutionChipInfo[] = [];
   const seen = new Set<string>();
   for (const attrs of collectChipAttrs(doc)) {
     if (typeof attrs.kind !== "string" || !EXECUTION_CHIP_KINDS.has(attrs.kind)) continue;
-    const status = attrs.status;
-    if (status !== "missing" && status !== "forbidden" && status !== "unavailable") continue;
     const id = typeof attrs.value === "string" ? attrs.value : "";
     if (!id) continue;
     const key = `${attrs.kind}:${id}`;
+    const override = statusOverrides?.[key];
+    const status = override ? override.status : attrs.status;
+    if (status !== "missing" && status !== "forbidden" && status !== "unavailable") continue;
     if (seen.has(key)) continue;
     seen.add(key);
     broken.push({
@@ -174,10 +198,52 @@ export function findBrokenExecutionChips(doc?: JSONContent): BrokenExecutionChip
       id,
       label: typeof attrs.label === "string" && attrs.label ? attrs.label : id,
       status,
-      reason: typeof attrs.reason === "string" && attrs.reason ? attrs.reason : undefined,
+      reason: override?.reason ?? (typeof attrs.reason === "string" && attrs.reason ? attrs.reason : undefined),
     });
   }
   return broken;
+}
+
+export function replaceCrewExecutionChips(
+  doc: JSONContent | undefined,
+  text: string,
+  removeKeys: ReadonlySet<string>,
+  chips: readonly {
+    kind: "preset" | "crew" | "child_thread";
+    label: string;
+    value: string;
+    meta?: string | undefined;
+    status?: "active" | "missing" | "forbidden" | "unavailable" | undefined;
+    reason?: string | undefined;
+  }[],
+): { text: string; doc: JSONContent | undefined } {
+  let currentDoc = doc;
+  let currentText = text;
+  if (removeKeys.size > 0 && currentDoc?.content?.length) {
+    const nextBlocks = currentDoc.content.map(block => {
+      const content = block.content ?? [];
+      const filtered: JSONContent[] = [];
+      for (let i = 0; i < content.length; i++) {
+        const node = content[i]!;
+        if (
+          node.type === "composerChip" &&
+          typeof node.attrs?.kind === "string" &&
+          typeof node.attrs?.value === "string" &&
+          removeKeys.has(`${node.attrs.kind}:${node.attrs.value}`)
+        ) {
+          if (content[i + 1]?.type === "text" && content[i + 1]?.text === " ") i++;
+          continue;
+        }
+        filtered.push(node);
+      }
+      return { ...block, content: filtered };
+    });
+    const hasChips = nextBlocks.some(b => b.content?.some(n => n.type === "composerChip"));
+    const prunedDoc: JSONContent = { type: "doc", content: nextBlocks };
+    currentText = serializeComposerDocText(prunedDoc);
+    currentDoc = hasChips ? prunedDoc : undefined;
+  }
+  return appendExecutionMentionChips(currentDoc, currentText, chips);
 }
 
 export function removeExecutionMentionChip(

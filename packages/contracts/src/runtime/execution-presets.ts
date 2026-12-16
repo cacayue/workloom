@@ -154,6 +154,14 @@ export const executionMentionRefSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("child_thread"), childThreadId: nonBlank }),
 ]);
 export type ExecutionMentionRef = DeepReadonly<z.infer<typeof executionMentionRefSchema>>;
+export const executionMentionsSchema = z.array(executionMentionRefSchema).max(64);
+
+export const executionMentionMarkerEntrySchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("preset"), presetId: nonBlank, label: z.string().exactOptional() }),
+  z.strictObject({ kind: z.literal("crew"), crewId: nonBlank, label: z.string().exactOptional() }),
+  z.strictObject({ kind: z.literal("child_thread"), childThreadId: nonBlank, label: z.string().exactOptional() }),
+]);
+export type ExecutionMentionMarkerEntry = DeepReadonly<z.infer<typeof executionMentionMarkerEntrySchema>>;
 
 const procedure = oc.errors({
   BAD_REQUEST: { data: errorEnvelopeSchema },

@@ -278,6 +278,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
             throw error;
           }
         })),
+      resolveTarget: threads.resolveTarget.handler(({ input: { body } }) =>
+        presetResponse(() => host.resolvePresetTarget(body))),
     },
   };
 }
