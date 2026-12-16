@@ -90,10 +90,15 @@ async function openBoard() {
 
 export const Collapsed: Story = {};
 export const Expanded: Story = { play: openBoard };
-async function sourceButton(block: string) {
-  return within(document.body).findByText(text => text.startsWith(i18n.t("boardSource").trim()), {
-    selector: `[data-board-source="${block}"] > span`,
+function sourceButtons(block: string) {
+  return within(document.body).findAllByRole("button", {
+    name: (name, element) => element.getAttribute("data-board-source") === block && name.startsWith(i18n.t("boardSource")),
   });
+}
+
+async function sourceButton(block: string) {
+  const [button] = await sourceButtons(block);
+  return button!;
 }
 
 async function openSource() {
@@ -123,18 +128,14 @@ export const MemberInput: Story = { play: async () => {
 } };
 async function openQuotes(block: string) {
   await openBoard();
-  const ui = within(document.body);
-  const buttons = await ui.findAllByText(text => text.startsWith(i18n.t("boardSource").trim()), {
-    selector: `[data-board-source="${block}"] > span`,
-  });
-  for (const button of buttons) {
-    await userEvent.click(button);
-    const row = button.closest("button")!;
+  for (const row of await sourceButtons(block)) {
+    await userEvent.click(row);
     await within(document.getElementById(row.getAttribute("aria-controls")!)!).findByRole("blockquote");
   }
 }
 export const Edited: Story = { args: { scene: "edited" }, play: () => openQuotes("extension") };
 export const SameChat: Story = { args: { scene: "same-chat" }, play: () => openQuotes("local") };
+export const LongName: Story = { args: { scene: "long-name" }, play: () => openQuotes("midnight") };
 export const Namesakes: Story = { args: { scene: "namesakes" }, play: openBoard };
 export const Unknown: Story = { args: { scene: "unknown" }, play: openBoard };
 export const SourceFailure: Story = { args: { scene: "source-failure" }, play: async () => {

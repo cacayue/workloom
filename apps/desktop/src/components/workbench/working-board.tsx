@@ -1,5 +1,5 @@
 import type { BoardBlock, BoardView, DelegationMemberSummary, ThreadInput, ThreadSegment } from "@workloom/contracts";
-import { BookOpen, Bot, ChevronDown, ChevronRight, X } from "lucide-react";
+import { BookOpen, ChevronRight, X } from "lucide-react";
 import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
@@ -83,6 +83,15 @@ function useBoardNames({ parentThreadId, members }: Directory) {
   };
 }
 
+const disclosure = cn(
+  "group/disclosure flex min-h-8 w-fit max-w-full cursor-pointer items-start gap-2 py-1.5 text-left text-[13px] leading-5 text-secondary",
+  "hover:[&>span]:text-primary/85 focus-visible:outline-transparent focus-visible:[&>span]:text-primary",
+);
+const arrow = cn(
+  "mt-1 size-3 shrink-0 rounded-full group-aria-expanded/disclosure:rotate-90",
+  "group-focus-visible/disclosure:outline-2 group-focus-visible/disclosure:outline-offset-2 group-focus-visible/disclosure:outline-sage",
+);
+
 function BoardDocument({ view, readSource, inputTimes, ...directory }: Directory & SourceProps & { view: BoardView }) {
   const { t } = useTranslation("workbench");
   const names = useBoardNames(directory);
@@ -108,11 +117,11 @@ function BoardDocument({ view, readSource, inputTimes, ...directory }: Directory
         <References block={block} names={names} inputTimes={inputTimes} readSource={readSource} />
       </>;
       if (block.superseded) return <details key={block.blockId} className="group/old text-secondary">
-        <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm hover:text-primary">
-          <ChevronRight className="size-4 shrink-0 group-open/old:rotate-90" aria-hidden="true" />
+        <summary className={cn(disclosure, "list-none")}>
+          <ChevronRight className={cn(arrow, "group-open/old:rotate-90")} aria-hidden="true" />
           <span>{t("boardPrevious")} · <span data-i18n-preserve>{block.title}</span></span>
         </summary>
-        <div className="pt-2 pl-5">{content}</div>
+        <div className="pt-1 pl-5">{content}</div>
       </details>;
       return <section key={block.blockId}>
         <p className={cn("mb-1 text-[13px] font-medium", current(block) ? "text-sage" : "text-secondary")}>
@@ -142,36 +151,35 @@ function References({ block, readSource, inputTimes, names }: SourceProps & {
     setChanged(true);
   }
 
-  const byline = <span className="inline-flex items-center gap-1.5 text-[13px] text-secondary">
-    <Bot className="size-4 shrink-0" aria-hidden="true" />
-    <span data-i18n-preserve>{names.byline(block.authorThreadId)}</span>
-  </span>;
-  return <div tabIndex={-1} className="mt-1.5 space-y-1">
-    {!block.sources.length && byline}
-    {block.sources.map((source, index) => {
-      const key = sourceKey(source);
-      const open = expanded.includes(key);
-      const chat = t("boardSource") + names.chat(source.threadId);
-      const sameChat = block.sources.some(other => other !== source && other.threadId === source.threadId);
-      const label = sameChat ? t("boardQuote", { chat, number: index + 1 }) : chat;
-      const time = open ? inputTimes.find(input => input.threadId === source.threadId && input.id === source.inputId) : undefined;
-      return <Reference key={key} block={block} source={source} readSource={readSource}
-        byline={index === 0 && byline} label={label} createdAt={time?.createdAt}
-        open={open} toggle={() => {
-          setChanged(false);
-          setExpanded(open ? expanded.filter(item => item !== key) : [...expanded, key]);
-        }} />;
-    })}
-    {changed && <output className="block text-sm text-secondary">{t("boardChanged")}</output>}
+  return <div className="mt-1.5 flex flex-wrap items-start gap-x-3">
+    <span data-i18n-preserve className="max-w-full py-1.5 text-[13px] leading-5 text-secondary">{names.byline(block.authorThreadId)}</span>
+    <div tabIndex={-1} className="min-w-[min(100%,13rem)] max-w-full grow basis-max">
+      {block.sources.map((source, index) => {
+        const key = sourceKey(source);
+        const open = expanded.includes(key);
+        const chat = names.chat(source.threadId);
+        const sameChat = block.sources.some(other => other !== source && other.threadId === source.threadId);
+        const label = sameChat ? t("boardQuote", { chat, number: index + 1 }) : chat;
+        const time = open ? inputTimes.find(input => input.threadId === source.threadId && input.id === source.inputId) : undefined;
+        return <Reference key={key} block={block} source={source} readSource={readSource}
+          label={label} createdAt={time?.createdAt}
+          open={open} toggle={() => {
+            setChanged(false);
+            setExpanded(open ? expanded.filter(item => item !== key) : [...expanded, key]);
+          }} />;
+      })}
+      {changed && <output className="block text-sm text-secondary">{t("boardChanged")}</output>}
+    </div>
   </div>;
 }
 
 type ReferenceProps = Pick<BoardProps, "readSource"> & {
-  block: BoardBlock; source: Source; byline: React.ReactNode; label: string; createdAt: string | undefined;
+  block: BoardBlock; source: Source; label: string; createdAt: string | undefined;
   open: boolean; toggle: () => void;
 };
 
-function Reference({ block, source, byline, label, createdAt, open, toggle, readSource }: ReferenceProps) {
+function Reference({ block, source, label, createdAt, open, toggle, readSource }: ReferenceProps) {
+  const { t } = useTranslation("workbench");
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -208,17 +216,12 @@ function Reference({ block, source, byline, label, createdAt, open, toggle, read
   }, [open]);
 
   return <div ref={container}>
-    <div className="flex flex-wrap items-center gap-x-4">
-      {byline}
-      <button type="button" ref={button} data-board-source={block.blockId}
-        className="-ml-1 inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1 rounded-md px-1 text-left text-[13px] text-sage hover:bg-hover hover:underline aria-expanded:text-primary"
-        aria-expanded={open} aria-controls={id} onClick={toggle}
-        aria-label={label + " · " + block.title}>
-        <span data-i18n-preserve>{label}</span>
-        {open ? <ChevronDown className="size-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
-      </button>
-    </div>
-    <div id={id} hidden={!open} aria-live="polite">
+    <button type="button" ref={button} data-board-source={block.blockId} className={disclosure}
+      aria-expanded={open} aria-controls={id} onClick={toggle} aria-label={t("boardSource") + label + " · " + block.title}>
+      <ChevronRight className={arrow} aria-hidden="true" />
+      <span data-i18n-preserve className="break-all text-balance">{label}</span>
+    </button>
+    <div id={id} hidden={!open} aria-live="polite" className="ml-[5px] border-l-2 border-hairline pl-[13px] [contain:inline-size]">
       {open && <Original source={source} createdAt={createdAt} readSource={readSource} onRetry={() => button.current?.focus({ preventScroll: true })} />}
     </div>
   </div>;
@@ -262,7 +265,7 @@ function Original({ source, createdAt, readSource, onRetry }: OriginalProps) {
   if (!original || original === "unavailable") return <p className="text-sm text-secondary">
     {t(original ? "boardUnavailable" : "boardReading")}
   </p>;
-  return <blockquote className="mt-1 border-l-2 border-strong pl-3">
+  return <blockquote>
     <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[13px] text-secondary">
       <span>{t(original.kind)}</span>
       {createdAt && <time dateTime={createdAt} className="font-mono-code tabular-nums"

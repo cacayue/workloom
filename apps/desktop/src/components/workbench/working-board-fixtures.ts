@@ -3,7 +3,7 @@ import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { projectDelegationMembers } from "@/features/thread/member-projection";
 import { createStoryMemberData } from "./execution-presets-fixtures";
 
-export type BoardScene = "same-chat" | "missing-time" | "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
+export type BoardScene = "long-name" | "same-chat" | "missing-time" | "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
 const parent = "thread-main";
 const child = "child-timezone";
 const filename = "child-filename";
@@ -57,7 +57,9 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   const team = createStoryMemberData();
   const tasks = team.tasks.filter(task => task.childThreadId === child || task.childThreadId === filename).map(task => {
     const timezone = task.childThreadId === child;
-    const title = timezone || scene === "namesakes" ? (en ? "Lin Chen" : "林澈") : (en ? "Zhou Ning" : "周宁");
+    const title = timezone && scene === "long-name"
+      ? (en ? "CrossRegionReconciliationAndBusinessDayVerification" : "跨地区门店结算与营业日边界核对专员林澈")
+      : timezone || scene === "namesakes" ? (en ? "Lin Chen" : "林澈") : (en ? "Zhou Ning" : "周宁");
     const role = timezone ? (en ? "Time zones" : "时区核对") : (en ? "Filenames" : "文件命名");
     return delegationSummarySchema.parse({ ...task, title, role });
   });
