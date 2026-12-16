@@ -272,7 +272,7 @@ function SettingsView({
             <Button
               size="xs"
               variant="outline"
-              disabled={!hasGeneralChanges}
+              disabled={pending || !hasGeneralChanges}
               aria-label={t("restoreGeneralDefaults")}
               onClick={callbacks.onRestoreGeneralDefaults}
             >
