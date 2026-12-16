@@ -1,6 +1,6 @@
 # 02 运行核心、可选研发流程与 Agent Provider
 
-本专题按**身份 → 受理幂等 → 排队/插话/取消 → Run/Attempt → 动态驱动能力 → 重连与中断恢复 → 工作区绑定 → 历史回查与执行者切换 → 可选研发流程**分期组织，明确区分现行已接线底座（M1.1–M1.7）与后续目标（M1.8 实施中、M1.9 草案、Later Workbench）。
+本专题按**身份 → 受理幂等 → 排队/插话/取消 → Run/Attempt → 动态驱动能力 → 重连与中断恢复 → 工作区绑定 → 历史回查与执行者切换 → 可选研发流程**分期组织，明确区分当前实现（含 M1.8 已接线部分）与后续目标（M1.9 草案、Later Workbench）。
 [返回总览](README.md) · [现行运行代码入口](codebase-domain-map.md#运行与恢复) · [运行时模块说明](../../apps/server/src/runtime/DOCUMENTATION.md)。
 
 ## 默认直接执行，工作台按需启用
@@ -13,16 +13,17 @@
 
 ## 领域对象与身份
 
-先分清**当前已落地对象（M1.1–M1.7）**与**后续目标对象（M1.8 / M1.9 / Later）**：
+先分清**当前已落地对象**与**后续目标对象**：
 
 | 阶段 | 对象 | 身份与职责边界 |
 | --- | --- | --- |
 | **当前实现（As-Is）** | `Project` / `WorktreeSlot` | 登记的本地项目范围与检出目录槽位；通用对话（`project = null`）运行于独立非 Git 目录 `<stateDir>/scratch`（[ADR 0014](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)） |
 | **当前实现（As-Is）** | `Thread` / `ThreadInput` | 持续对话单元（首发受理后晋升为线程）与持久化输入（用户输入、续跑指令或成员结果通知 `delegation_result`）；事件流以单线程 `thread_events.seq` 为唯一游标（[ADR 0018](../decisions/0018-inbox-continuation-and-causal-timeline-kernel.md)） |
-| **当前实现（As-Is）** | `Run` / `Attempt` | `Run` 记录 Host 编排执行（同线程至多 1 个活跃 Run）；`Attempt` 记录该 Run 的一次具体派发及可空的原生回合引用。**显式重试提交新输入与新 Run，绝不向旧 Run 追加 Attempt** |
+| **当前实现（As-Is）** | `Run` / `Attempt` | `Run` 记录 Host 编排执行（同线程至多 1 个活跃 Run）；`Attempt` 记录该 Run 的一次具体派发及可空的原生回合引用。**显式重试提交新输入，排队时可暂时没有 Run；不向旧 Run 追加 Attempt** |
 | **当前实现（As-Is）** | `ProviderInstance` / `ThreadProviderBinding` | 驱动实例与按 `(threadId, instanceId)` 独立登记的原生会话引用（`providerThreadId`）；对话正文归执行器原生会话（[ADR 0007](../decisions/0007-knowledge-and-native-session-ownership.md)） |
 | **当前实现（As-Is）** | `PendingRequest` / `Delegation` | 执行器等待人/父级处理的 `approval` 或 `user_input` 请求；M1.7 托管父子委派账本（详见 [09 编排底座](09-orchestrator.md)） |
-| **目标扩展（M1.8 / M1.9 / Later）** | `WorkingBoard` / `AgentPreset` / `Crew` / `Environment` / `WorkItem` / `DevelopmentFlow` / `DocumentRef` / `CandidateRef` / `CheckExecution` / `EvidenceRef` / `Decision` | 讨论底稿、执行预设与历史索引归 M1.8；多执行机 `Environment` 归 Later 协作；阶段流、候选证据与结构化决定归 Later Workbench/Knowledge。当前回环 Host 的 `local` 作用域不是成员或 `Environment` 认证主体 |
+| **当前实现（M1.8）** | `WorkingBoard` / `AgentPreset` / `Crew` | [底稿](09-collaboration.md#共享工作底稿)按主线程和可见范围读取；[预设与组合](09-delegation.md#执行预设与计划派发)按稳定 ID 引用，不授予执行权限 |
+| **目标扩展（Later）** | `Environment` / `WorkItem` / `DevelopmentFlow` / `DocumentRef` / `CandidateRef` / `CheckExecution` / `EvidenceRef` / `Decision` | 多执行机 `Environment` 归 Later 协作；阶段流、候选证据与结构化决定归 Later Workbench/Knowledge。当前回环 Host 的 `local` 作用域不是成员或 `Environment` 认证主体 |
 
 ## 发送、原生回合与中断恢复
 
@@ -33,14 +34,14 @@
 ### 1. 命令受理与幂等判重（当前实现）
 
 Host 在固定 `local` 作用域内按 `commandId` 查 `command_receipts`：
-- **载荷指纹**：续发覆盖 `threadId`、原始 `prompt`（含空白）、归一化 `deliveryMode`（默认 `auto`）、有序 `attachments`、显式 `policy`（`runtimeMode`、`interactionMode`）、显式 `selection`（`instanceId`、`model`、有序 `options`）、显式 `collaborationEnabled`、有序 `references[].threadId` 与 `delegationTarget`；首发以 `launch` 标记及原始 `binding`（`projectId`、`worktreeId`、`isolateWorktree`）替代 `deliveryMode`。均不把 Host 解析后的默认模型、有效策略或实际 checkout 写入指纹。
+- **载荷指纹**：[续发](../../apps/server/src/runtime/send-message.ts)覆盖 `threadId`、原始 `prompt`（含空白）、归一化 `deliveryMode`（默认 `auto`）、有序 `attachments`、显式 `policy`（`runtimeMode`、`interactionMode`）、显式 `selection`（`instanceId`、`model`、有序 `options`）、显式 `collaborationEnabled`、有序 `references[].threadId` 与 `delegationTarget`，指定插话目标时还包含 `expectedRunId`。[首发](../../apps/server/src/runtime/launch-thread.ts)若选主预设还包含 `mainPresetId`，以 `launch` 标记及原始 `binding`（`projectId`、`worktreeId`、`isolateWorktree`）替代 `deliveryMode`。两者都计入非空 `promptFragments` 与有序 `executionMentions`（含整组重试的 `expectedPresetIds`）。同文不同点名不是同一载荷。均不把 Host 解析后的默认模型、有效策略或实际 checkout 写入指纹。
 - **重放与冲突**：回执未知时，必须以原 `commandId` 与冻结载荷重放：已受理返回原回执或已记录的插话错误，不重复派发；同键异载荷报 `commandConflict`。
 - **显式重试不是重放**：用户明确要求对已失败回合“再执行一次”时，提交的是**新的意图、新 `commandId` 与新 `ThreadInput`**，由 Host 调度新 Run；Attempt 只记录某次 Run 的派发事实，不得向旧 Run 追加 Attempt 冒充重试。整组 Crew 重试需要原名单，缺失时只允许核对已受理命令的回执。客户端保存边界见 [thread/DOCUMENTATION.md](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)。
 
 ### 2. 排队、插话与取消（当前实现）
 
 - **单车道受理**：Host 先在事务外核对绑定、模型、权限与待确认请求（有未决 `PendingRequest` 时阻止新发送，已排队项保留），再在 `BEGIN IMMEDIATE` 写事务内复核并写入 `thread_inputs` 与回执。线程空闲且无积压时同时创建 `queued` Run；忙或有积压时，普通排队返回 `inputId` 且 `runId: null`，轮到队首再预检并创建 Run。
-- **插话（Steer）与送达未知**：支持插话且策略匹配时，可将新输入投向当前活跃 Run（不建新 Run）。显式 `steer` 无可用目标时拒绝（`Runtime:SteerUnavailable`），不静默转排队；`auto` 无插话目标时退回普通排队。明确未送达时直接插话标取消、队列提拔项解除目标绑定保持排队；**超时、断连或重启时发现送达未知，Host 保留 `targetRunId`、标 `Runtime:OutcomeUnknown` 并暂停队列**，原 Run 结束不会自动重发，须由用户核对后取消暂存，或在允许恢复的普通线程显式恢复队列。取消暂存不撤销可能已发生的投递；历史仍记 `unknown`，不记 `withdrawn`。
+- **插话（Steer）与送达未知**：支持插话且策略匹配时，可将新输入投向当前活跃 Run（不建新 Run）。显式 `steer` 无可用目标时拒绝（`Runtime:SteerUnavailable`），不静默转排队；`auto` 无插话目标时退回普通排队。明确未送达时直接插话标取消、队列提拔项解除目标绑定保持排队；**超时、断连或重启时发现送达未知，Host 保留 `targetRunId`、标 `Runtime:OutcomeUnknown` 并暂停队列**，原 Run 结束不会自动重发，须由用户核对后取消暂存，或在允许恢复的普通线程显式恢复队列，解除原目标绑定后按队首重新调度。取消暂存不撤销可能已发生的投递；历史仍记 `unknown`，不记 `withdrawn`。
 - **成员通知队列边界**：父线程队列中的 `delegation_result` 禁止按普通消息编辑或提拔为插话（返回 409 `Runtime:QueueConflict`）。
 - **取消投递 ≠ 原生终态**：取消投递 ACK 只代表中断请求已发出，不等于执行器已停下；Host 仍等待原生终态或超时/重启收口。
 

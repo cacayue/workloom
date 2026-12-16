@@ -19,11 +19,11 @@ flowchart TB
     RAW["Provider 原生会话<br/>+ thread_inputs / Attempt 轻引用<br/>仅证明当时说过什么"]
   end
 
-  subgraph L_BOARD["2. 工作底稿（M1.8 规划）"]
-    BOARD["Working Board<br/>本次主线程共识、被否方案与待答问题<br/>不派工 · 不授权 · 不替代正式知识"]
+  subgraph L_BOARD["2. 工作底稿（M1.8 已接线）"]
+    BOARD["按可见范围读取 · 用户在对话中更正<br/>本次主线程共识、被否方案与待答问题<br/>不派工 · 不授权 · 不替代正式知识"]
   end
 
-  subgraph L_KNOW["3. 正式知识（INV-03 唯一可写正文）"]
+  subgraph L_KNOW["3. 正式知识（正文归 Git · 对账为目标）"]
     MD["项目 Git 仓库 Markdown<br/>唯一现行领域正文 · 术语表 · 冻结 ADR<br/>+ 轻量工作笔记（非 AGENTS.md）"]
     STATE[("host-state.db 协调真源<br/>人类决定与同步记录 · Flag · SHA-256 凭据")]
   end
@@ -32,7 +32,7 @@ flowchart TB
     IDX[("knowledge-index.db<br/>按 repo+checkout 隔离<br/>FTS5/CJK · 显式别名 · 出链/反链 · T0 只读快照")]
   end
 
-  subgraph L_RET["5. 失效与退役（三级安全退役）"]
+  subgraph L_RET["5. 失效与退役（Later 目标）"]
     RET["① 摘除过期工作笔记<br/>② 冻结历史件标替代去向退出默认召回<br/>③ 物理删档须基线核验 + 人工一次确认<br/>严禁按低命中自动删停强制规范"]
   end
 

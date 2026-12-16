@@ -14,21 +14,21 @@ subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构�
 | --- | --- | --- |
 | 00 | [架构总览](../README.md) · [现行代码领域地图](../codebase-domain-map.md) | 场景导航、不变量与现行组合根 |
 | 01 | [技术栈与构建边界](../01-technology-stack.md) | 选型理由、现行栈与未来路径 |
-| 02 | [运行核心与 Provider](../02-runtime-and-providers.md) | M1.6/M1.7 现行 + M1.8/M1.9/Later |
+| 02 | [运行核心与 Provider](../02-runtime-and-providers.md) | 已接线能力与 M1.9/Later 目标 |
 | 03 | [工作台、插件与工具呈现](../03-workbench-and-tools.md) | 实页、样稿、规划与快捷键边界 |
 | 04 | [协作、写入并发与审计](../04-collaboration.md) | 现行写互斥 vs 未来受控通道 |
 | 05 | [项目管理与本地迭代](../05-project-management.md) | 仓内 `pnpm pm:gh`、M1.8 派发与 Later PM |
 | 06 | [代码图谱与影响分析](../06-code-intelligence.md) | 开发期 CodeGraph 与 Later 产品能力分开 |
 | 07 | [知识库与记忆](../07-knowledge-memory.md) | 五类上下文边界与 Later Knowledge |
 | 08 | [参考采纳索引](../08-references.md) | 上游方法原件与本地选择分开 |
-| 09 | [编排总览](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [子代理验收矩阵](../09-subagent-matrix.md) | M1.7 已交付 + M1.8 规划 + M1.9 草案 |
+| 09 | [编排总览](../09-orchestrator.md) · [委派与执行](../09-delegation.md) · [协作与成果](../09-collaboration.md) · [子代理验收矩阵](../09-subagent-matrix.md) | M1.7 已交付 + M1.8 实施中 + M1.9 草案 |
 | 10 | [UI 设计画布与设计交接](../10-ui-design-canvas.md) | Later Canvas-Collab、冻结交接与人工签字 |
 
 ## B 图 1 · 当前实现与目标架构
 
-### 当前实现架构（As-Is · M1.7 底座）
+### 当前实现架构（As-Is · 含 M1.8 已接线能力）
 
-![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 8 工具 MCP、stateDir（host-state.db 与 attachments）及三驱动](current-architecture.png)
+![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 按会话授权的 MCP、stateDir（host-state.db 与 attachments）及三驱动](current-architecture.png)
 
 [放大 SVG](current-architecture.svg) · [PNG](current-architecture.png) · [Mermaid 源](current-architecture.mmd) · [代码领域地图](../codebase-domain-map.md)
 
@@ -44,9 +44,9 @@ subtitle: 文档 00–10 · 六组同步核心图（当前实现与目标架构�
 
 [放大 SVG](runtime-execution-recovery.svg) · [PNG](runtime-execution-recovery.png) · [Mermaid 源](runtime-execution-recovery.mmd) · [运行正文](../02-runtime-and-providers.md#发送原生回合与中断恢复)
 
-## D 图 3 · 成员委派与 8 工具协作闭环
+## D 图 3 · 成员委派与回执核对
 
-![成员委派时序：动态目标、8 工具 MCP、普通提问与审批分流、单库 CAS 取消与同父 Run 消费](member-delegation.png)
+![成员委派时序：动态目标、原键查账、普通提问与审批分流、单库 CAS 取消与同父 Run 消费](member-delegation.png)
 
 [放大 SVG](member-delegation.svg) · [PNG](member-delegation.png) · [Mermaid 源](member-delegation.mmd) · [委派正文](../09-delegation.md) · [协作正文](../09-collaboration.md)
 

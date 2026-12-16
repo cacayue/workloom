@@ -6,14 +6,14 @@
 
 ## 现行核心图示清单（默认入口）
 
-图 1A 与图 3 的八项工具指 M1.7 委派底座。M1.8 的[三层目标图](../09-orchestrator.md)另列底稿修订；[当前工具范围](../09-delegation.md)区分普通、父级和直属子级会话。
+图 1A 和图 3 包含预设、底稿授权与派发查账。[当前工具范围](../09-delegation.md)区分普通、父级和直属子级会话。
 
 | 组别 | 图示 | 状态口径 | 可编辑源 | 查看与导出 | 所属正文 |
 | --- | --- | --- | --- | --- | --- |
-| 图 1A | 当前实现系统图 | **当前实现（As-Is · M1.7 底座）** | [current-architecture.mmd](current-architecture.mmd) | [SVG](current-architecture.svg) · [PNG](current-architecture.png) | [00 总览](../README.md) · [代码地图](../codebase-domain-map.md) |
+| 图 1A | 当前实现系统图 | **当前实现（As-Is · 含 M1.8 已接线能力）** | [current-architecture.mmd](current-architecture.mmd) | [SVG](current-architecture.svg) · [PNG](current-architecture.png) | [00 总览](../README.md) · [代码地图](../codebase-domain-map.md) |
 | 图 1B | 目标架构堆叠图 | **目标架构（含已交付与 Later 标注）** | [stack-draft.html](stack-draft.html) + [图标清单](icons/manifest.json) | [HTML](stack.html) · [浅色 PNG](stack.png) · [深色 PNG](stack-dark.png) | [00 总览](../README.md) · [01 技术栈](../01-technology-stack.md) |
-| 图 2 | 输入受理、执行与恢复 | **当前实现 + M1.9 切换边界** | [runtime-execution-recovery.mmd](runtime-execution-recovery.mmd) | [SVG](runtime-execution-recovery.svg) · [PNG](runtime-execution-recovery.png) | [02 运行核心](../02-runtime-and-providers.md#发送原生回合与中断恢复) |
-| 图 3 | 成员委派与 8 工具协作 | **当前实现（M1.7 已交付）** | [member-delegation.mmd](member-delegation.mmd) | [SVG](member-delegation.svg) · [PNG](member-delegation.png) | [09 委派](../09-delegation.md) · [09 协作](../09-collaboration.md) |
+| 图 2 | 输入受理、执行与恢复 | **当前实现（含插话未知）** | [runtime-execution-recovery.mmd](runtime-execution-recovery.mmd) | [SVG](runtime-execution-recovery.svg) · [PNG](runtime-execution-recovery.png) | [02 运行核心](../02-runtime-and-providers.md#发送原生回合与中断恢复) |
+| 图 3 | 成员委派与回执核对 | **当前实现（含原键查账）** | [member-delegation.mmd](member-delegation.mmd) | [SVG](member-delegation.svg) · [PNG](member-delegation.png) | [09 委派](../09-delegation.md) · [09 协作](../09-collaboration.md) |
 | 图 4 | 工作区并发与写入隔离 | **当前写互斥 vs 未来受控通道** | [workspace-concurrency.mmd](workspace-concurrency.mmd) | [SVG](workspace-concurrency.svg) · [PNG](workspace-concurrency.png) | [04 协作与并发](../04-collaboration.md) |
 | 图 5 | 上下文与知识五类关系 | **底座 + M1.8 底稿 + Later 索引** | [context-and-knowledge.mmd](context-and-knowledge.mmd) | [SVG](context-and-knowledge.svg) · [PNG](context-and-knowledge.png) | [07 知识与记忆](../07-knowledge-memory.md) |
 | 图 6 | 设计交接三段式管道 | **目标架构（Later Canvas-Collab）** | [design-handoff-pipeline.mmd](design-handoff-pipeline.mmd) | [SVG](design-handoff-pipeline.svg) · [PNG](design-handoff-pipeline.png) | [10 UI 设计画布](../10-ui-design-canvas.md#三段式管道) |

@@ -23,20 +23,20 @@
 | 你要做什么 | 先看哪里 | 关键边界与读回点 |
 | --- | --- | --- |
 | **修改成员协作界面或降噪** | [界面地图 · 成员协作](../../ui-design/README.md#成员协作) → [09 协作与成果](09-collaboration.md) → [03 工作台与工具](03-workbench-and-tools.md#一个-thread两种布局) | 区分实页、Story 与目标差距；改变折叠/待办入口须经同构 Story 人工签字，不迁就实现 |
-| **排查发送、断线重试或插话未知** | [术语 · 重试重放与重连](../product/glossary.md#重试重放与重连) → [代码地图 · 运行与恢复](codebase-domain-map.md#运行与恢复) → [02 发送与恢复](02-runtime-and-providers.md#发送原生回合与中断恢复) | 显式重试是新输入，不向旧 Run 追加 Attempt；空快照不等于未受理；重连不重发 |
+| **排查发送、断线重试或插话未知** | [术语 · 重试重放与重连](../product/glossary.md#重试重放与重连) → [代码地图 · 运行与恢复](codebase-domain-map.md#运行与恢复) → [02 发送与恢复](02-runtime-and-providers.md#发送原生回合与中断恢复) | 明确要求再执行才建新输入，不向旧 Run 追加 Attempt；空快照不等于未受理；重连不重发 |
 | **在线程内换模型、实例或驱动** | [02 能力协商](02-runtime-and-providers.md#能力协商) → [02 任务恢复与上下文选择](02-runtime-and-providers.md#任务恢复与上下文选择) → [Provider 模块说明](../../apps/server/src/providers/DOCUMENTATION.md) | 现行 `(threadId, instanceId)` 分开绑定，换驱动不保证自动上下文交接；M1.9 才规划原地切换与续接 |
 | **排查成员委派、权限或工作区冲突** | [09 委派与执行](09-delegation.md) → [04 协作与并发](04-collaboration.md) → [运行时模块说明](../../apps/server/src/runtime/DOCUMENTATION.md#共享工作区委派) | 委派工具与底稿授权分开；同检出单活跃写 Run 互斥，并行写用独立 Worktree；消费需同一父 Run 读取并成功 |
 | **排查设置损坏、重载或存储状态** | [设置恢复说明](../product/settings-and-recovery.md) → [代码地图 · 设置与诊断](codebase-domain-map.md#设置与诊断) → [前端总览](../../apps/desktop/src/DOCUMENTATION.md#设置与连接) | 区分 `settings.get` 与 `settings.reload`；`resetWorkbench` 与续跑开关无共同回滚 |
 | **核对归档、恢复与物理删除** | [产品 · 对话与归档](../product/README.md#对话与归档) → [代码地图 · 归档与删除](codebase-domain-map.md#归档与删除) → [02 项目选择与执行绑定](02-runtime-and-providers.md#项目选择与执行绑定) | 软归档撤回提示约 6 秒；现行 Host 另有物理删除路径，与软归档目标存在差距 |
-| **规划预设、底稿、知识库或画布** | [09 委派](09-delegation.md#执行预设与计划派发) · [09 协作](09-collaboration.md#共享工作底稿) · [07 知识与记忆](07-knowledge-memory.md) · [10 UI 设计画布](10-ui-design-canvas.md) | 底稿读写及只读界面已接线；其余主题按对应架构篇和里程碑核对 |
+| **区分预设、底稿与后续知识库或画布** | [09 委派](09-delegation.md#执行预设与计划派发) · [09 协作](09-collaboration.md#共享工作底稿) · [07 知识与记忆](07-knowledge-memory.md) · [10 UI 设计画布](10-ui-design-canvas.md) | 预设与底稿已接线；正式知识索引和画布仍属 Later |
 
 ## 当前系统图与目标架构图
 
 图示目录见 [架构图示总览](diagrams/index.html) 与 [图示维护说明](diagrams/README.md)。历史旧图（原图 01/02/04–06）已退出默认入口，保留于 `diagrams/` 供证据追溯。
 
-### 当前实现系统图（As-Is · M1.7 已交付底座）
+### 当前实现系统图（As-Is · 含 M1.8 已接线能力）
 
-![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 8 工具协作 MCP、node:sqlite 与三驱动原生会话](diagrams/current-architecture.png)
+![当前实现系统图：Desktop/Electron、oRPC HTTP + 双 SSE、Host 运行内核与 按会话授权的 MCP、node:sqlite 与三驱动原生会话](diagrams/current-architecture.png)
 
 [放大 SVG](diagrams/current-architecture.svg) · [Mermaid 源](diagrams/current-architecture.mmd) · [核心图示总览](diagrams/index.html)
 
@@ -57,7 +57,7 @@
 | --- | --- | --- |
 | 双布局前端 | 对话与右侧检查器（已实现）；工作台、知识库、设计画布回嵌（Later 目标） | 不持有 Provider 密钥，不直接执行 Shell；未上线入口保持隐藏 |
 | Host 接入 | 回环 HTTP/oRPC、两条 SSE、文件与附件守卫（已实现）；终端 WS 与局域网多成员认证（Later 目标） | 当前仅 `127.0.0.1` + `local` 作用域，不认证成员身份 |
-| 运行核心与可选流程 | 线程、队列、Run/Attempt、恢复、单层委派（已实现）；预设/底稿/历史索引（M1.8）、切换接管（M1.9 草案）、研发阶段插件（Later） | 普通对话不强迫进入研发流程或挂载协作工具 |
+| 运行核心与可选流程 | 线程、队列、Run/Attempt、恢复、单层委派（已实现）；预设/底稿/历史索引（M1.8）、切换接管（M1.9 草案）、研发阶段插件（Later） | 普通对话无需研发流程，不挂载委派工具 |
 | 能力端口 | Codex / Pi RPC / Antigravity ACP 与本机 Git/FS（已实现）；CodeGraph 产品检索、浏览器、终端 PTY、PM 适配器（Later） | 外部执行器直连各自模型服务，Workloom 不建模型网关 |
 | 持久化 | `host-state.db` 与 `stateDir/attachments`（已实现）、工作区 Markdown + Git、Provider 原生会话；派生索引库 `knowledge-index.db`（Later Knowledge） | 索引与缓存可清空重建，不取代正文或主库事实；**评论、原始证据、审计与个人记忆不是缓存** |
 
@@ -79,14 +79,14 @@
 | --- | --- | --- | --- |
 | — | [代码库领域地图](codebase-domain-map.md) | 现行组合根、Electron、契约、事件、恢复与数据写入入口 | 当前实现（As-Is） |
 | 01 | [技术栈与构建边界](01-technology-stack.md) | 选型理由、现行栈（`threadViews`、`localStorage`、`host-program`、`node:sqlite`）与未来路径 | 现行底座 + 未来选型边界 |
-| 02 | [运行核心与 Provider](02-runtime-and-providers.md) | 身份、幂等受理、队列/插话/取消、Run/Attempt、动态能力、重连恢复、工作区、历史与切换 | M1.6/M1.7 现行 + M1.8/M1.9/Later 目标 |
-| 03 | [工作台、插件与工具呈现](03-workbench-and-tools.md) | 用户任务入口到返回、实页/样稿/规划区分、快捷键、Composer、插件与 Bootstrap | M1.5–M1.7 实页 + M1.8/Later 目标 |
+| 02 | [运行核心与 Provider](02-runtime-and-providers.md) | 身份、幂等受理、队列/插话/取消、Run/Attempt、动态能力、重连恢复、工作区、历史与切换 | 现行运行与回查 + M1.9/Later 目标 |
+| 03 | [工作台、插件与工具呈现](03-workbench-and-tools.md) | 用户任务入口到返回、实页/样稿/规划区分、快捷键、Composer、插件与 Bootstrap | 实页与 Later 目标 |
 | 04 | [协作、并发与审计](04-collaboration.md) | 现行写 Run 互斥与独立 Worktree、未来受控通道、评论锚点、资源归属与局域网演进 | M1.7 写互斥 + Later 多人协作 |
-| 05 | [项目管理与本地迭代](05-project-management.md) | 本仓 `pnpm pm:gh`、M1.8 自主交付验收、Later PM 插件、依赖就绪与 Feature 验收 | 本仓工具 + M1.8 规划 + Later Workbench |
+| 05 | [项目管理与本地迭代](05-project-management.md) | 本仓 `pnpm pm:gh`、M1.8 自主交付验收、Later PM 插件、依赖就绪与 Feature 验收 | 本仓工具 + M1.8 实施中 + Later Workbench |
 | 06 | [代码图谱与影响分析](06-code-intelligence.md) | 开发期 CodeGraph MCP 与产品侧 0-Token 代码图谱/偏差视图的分界 | 仓内开发工具 + Later Knowledge |
 | 07 | [知识库与记忆](07-knowledge-memory.md) | 原话、底稿、正式知识、派生索引与失效退役的边界、四级查漏斗与 Controlled Dream | Later Knowledge（不阻断 M1） |
 | 08 | [参考采纳索引](08-references.md) | 上游方法/参考项目与 Workloom 本地边界选择（含 `diagnosing-bugs` 等溯源） | 按需查阅，非实施阶段 |
-| 09 | [多 Agent 协作编排底座](09-orchestrator.md) | 跨线程不变量、三层架构与分期；细则分载 [委派](09-delegation.md)、[协作](09-collaboration.md) 与 [矩阵](09-subagent-matrix.md) | M1.7 已交付 + M1.8 规划 + M1.9 草案 |
+| 09 | [多 Agent 协作编排底座](09-orchestrator.md) | 跨线程不变量、三层架构与分期；细则分载 [委派](09-delegation.md)、[协作](09-collaboration.md) 与 [矩阵](09-subagent-matrix.md) | M1.7 已交付 + M1.8 实施中 + M1.9 草案 |
 | 10 | [UI 设计画布与设计交接](10-ui-design-canvas.md) | `design-studio`、`design-handoff` 冻结交接包、`html-to-layers` 与人工 UI 签字边界 | Later Canvas-Collab（尚未实现） |
 
 UI 视觉规范、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）与令牌契约唯一维护于 [DESIGN.md](../../ui-design/DESIGN.md)，画面与组件在 [Storybook 离线评审包](../../ui-design/README.md) 核验。
@@ -98,7 +98,7 @@ UI 视觉规范、双主题（Loom Atelier：`Loom Obsidian` / `Loom Vellum`）�
 | 阶段 | 当前定位 | 权威里程碑入口 | 关键边界 |
 | --- | --- | --- | --- |
 | **M1.1–M1.7** | 已交付底座 | [M1.6](../milestones/M1.6.md) · [M1.6.1](../milestones/M1.6.1.md) · [M1.7](../milestones/M1.7.md) | 本机单 Host 对话、三驱动独立执行、Linux 桌面安装与单层异步星型托管委派已交付 |
-| **M1.8（Now）** | 活跃里程碑 | [M1.8](../milestones/M1.8.md) | F1–F6（历史回查、预设/Crew、目标重验、子线程续问、共享 Board、自主编排实机验收）按各工作项跟踪实施与验收；F7（长期内存）待拆解；F8（场景知识与导航）推进中 |
+| **M1.8（Now）** | 活跃里程碑 | [M1.8](../milestones/M1.8.md) | F1–F6（历史回查、预设/Crew、目标重验、子线程续问、共享 Board、自主编排实机验收）按各工作项跟踪实施与验收；[切回阅读位置](../work/m1.8-f7-reading-restore.md)与[长期内存](../work/m1.8-f7-a-desktop-memory.md)分别验收；[场景知识与导航](../work/m1.8-scenario-knowledge.md)按题核查 |
 | **M1.9（Next）** | 草案待校准 | [M1.9](../milestones/M1.9.md) | 主/子线程执行者切换、上下文恢复与明确责任接管；待 M1.8 复盘后校准 |
 | **A2（Later）** | 人工终审 | [A2](../milestones/A2.md) | 满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后，由人在真实项目中完成讨论与研发两条路径终审 |
 | **Later 主题** | 远期方向 | [Knowledge](../milestones/Later-Knowledge.md) · [Workbench](../milestones/Later-Workbench.md) · [Canvas-Collab](../milestones/Later-Canvas-Collab.md) | 知识库与代码图谱、插件装配与 PM 工作台、UI 设计画布回嵌与局域网多人协作；均按后续实证立项 |

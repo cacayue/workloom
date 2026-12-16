@@ -1,15 +1,15 @@
 # 09 委派与执行
 
-本篇维护协作委派的 **8 个 MCP 工具能力、真实参数纠错、动态目标协商、两步权限与工作区隔离、文件可读性与模型理解边界、取消回收与生命周期通知**（M1.7 已交付核心底座），以及 **执行预设与成员复用**（M1.8 规划）。
+本篇维护协作委派的 **委派工具、真实参数纠错、动态目标协商、两步权限与工作区隔离、文件可读性与模型理解边界、取消回收与生命周期通知**（M1.7 已交付核心底座），以及 **执行预设与成员复用**（M1.8 已接线）。
 [编排器总览](09-orchestrator.md) · [协作与成果](09-collaboration.md) · [验收矩阵](09-subagent-matrix.md) · [MCP 源码入口](../../apps/server/src/mcp/orchestration-handlers.ts)。
 
-![成员委派完整流程：8 工具 MCP 发现与派发、权限与工作区隔离、异步结算通知、按原运行读取与单库 CAS 取消](diagrams/member-delegation.png)
+![成员委派完整流程：预设发现、派发与按键查账、权限与工作区隔离、异步结算通知、按原运行读取与单库 CAS 取消](diagrams/member-delegation.png)
 
 [放大 SVG](diagrams/member-delegation.svg) · [Mermaid 源](diagrams/member-delegation.mmd) · [核心图示总览](diagrams/index.html)
 
 ## 1. 进程与资源原语：去角色白名单、可配深度与诚实错误码
 
-普通对话按 [INV-02](09-orchestrator.md) 不挂载委派工具。MCP 可用时，普通线程和直属子线程只挂载[底稿读写](09-collaboration.md#共享工作底稿)。启用协作的父线程按[工具清单](../../apps/server/src/mcp/orchestration-tools.ts)挂载下表八项、`agent_presets` 和两个底稿工具。上图记录 M1.7 委派底座。
+普通对话按 [INV-02](09-orchestrator.md) 不挂载委派工具。MCP 可用时，普通线程和直属子线程只挂载[底稿读写](09-collaboration.md#共享工作底稿)。启用协作的父线程按[工具清单](../../apps/server/src/mcp/orchestration-tools.ts)挂载下表八项、`agent_presets` 和两个底稿工具。见[会话范围](../../apps/server/src/mcp/mcp-session-registry.ts)及[底稿授权变化](../work/m1.8-f5-c-working-board.md)。
 
 ### 八个协作 MCP 工具契约（当前实现）
 
@@ -19,7 +19,7 @@
 | `agent_spawn` | `prompt`；可选 `presetId`、嵌套 `target: { instanceId, model, options? }`、`isolation`（`shared`\|`worktree`）、`runtimeMode`、`interactionMode`（`default`\|`plan`）、`refs`、`requestKey`、`role`、`title` | 异步派发托管子线程（支持 `presetId` 并按 `explicit > preset > inherited` 解析，先按原请求身份查重，冻结请求/预设版本快照与实际 Run/Attempt 及逐项 Skill 回执，省略 `target` 与 `presetId` 时继承调用方配置）；立即返回短句柄及 `readResult` 调用示例，不阻塞等待 |
 | `agent_ps` | `{ requestKey?, handle?, delegationId?, boundRunId?, includeTerminal? }` | 丢回执后用原 `requestKey` 在当前父线程精确[查账](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取)，跨 Run 有效，默认含终态，其他条件取交集。按键未命中时只复核父级权限，命中时仅检查该成员的归属和续问资格。无键仍查询任务列表与状态：短句柄、请求/实际目标、有效 `runtimeMode`、`canFollowUp`/`readOnly`、`checkout`、过滤后的非敏感 `pendingRequests`、`consumptionState`、`resultReady`、`elapsedMs`（不返回正文） |
 | `agent_read_result` | `handle`；可选 `boundRunId` | 按短句柄（可选限定原运行）读取该次委派正文、引用或失败原因；MCP 读取写入 `readAt`/`readByRunId`，不阻塞等待 |
-| `agent_follow_up` | `childThreadId`、`commandId`、`prompt`；可选 `deliveryMode`，插话可用 `expectedRunId` 指定目标运行 | 向托管子线程追加指令或返工，每次追加建立新任务与运行关联，不覆盖旧成果；复用 L0 排队/插话与 `commandId` 幂等 |
+| `agent_follow_up` | `childThreadId`、`commandId`、`prompt`；可选 `deliveryMode`，插话可用 `expectedRunId` 指定目标运行 | 向托管子线程追加指令或返工，排队可暂时无 Run，插话投给活跃 Run，不覆盖旧成果；复用 L0 排队/插话与 `commandId` 幂等 |
 | `agent_read_thread` | `threadId`；默认按 `offset`、`limit` 查 Run；`view: rounds` 用 `beforeInputId`、`limit`；`view: input` 指定 `inputId` | 只读当前线程或授权直属子线程。按轮列出未投递输入和送达顺序，按需展开本地指令与对应原生消息；返回前重验权限，缺失标明缺口 |
 | `agent_answer` | `handle`、`boundRunId`、`attemptId`、`requestId`、`answers: [{ id, values }]` | 仅回答 `agent_ps` 中暴露的非敏感 `user_input` 普通提问；拒绝原生审批与 `isSecret` 敏感问题，拒绝重复问题 `id` |
 | `agent_kill` | `handle`；可选 `reason` | 显式取消指定托管委派，与桌面用户取消走同一 Host CAS 路径；停止父生成不触发此操作 |
@@ -69,7 +69,7 @@
 - **工作区写入隔离与异步写互斥时机**：
   - **受理与写互斥分离**：`agent_spawn` 受理阶段仅做参数/权限/`resolveCandidate`/隔离检出/`verifyBeforeLaunch`（`verifyDriverSkills` 与 `verifyWorkspaceRefs`）/槽位与深度校验并在数据库单事务内写入 `queued` 子 Run；提交后 `kernel.admit`（[delegation-kernel.ts:71–75](../../apps/server/src/runtime/delegation-kernel.ts)）立即 `wake()` 唤醒后台调度，与返回 MCP 短句柄并发推进（不承诺回执必然先于异步认领），而**单活跃写 Run 互斥**在后台调度器异步认领（`claimNext` / `canClaimCheckout`，见 [execution-store.ts](../../apps/server/src/persistence/runtime/execution-store.ts)）时执行，不在受理期同步阻塞。
   - **共享检出（默认）**：子成员可见父目录当前未提交修改；同一规范化目录内由异步认领时的**单活跃写 Run 互斥**保证至多 1 个活跃写 Run，竞争失败保持 `queued`，不报权限错、不暂停队列；只读任务与其他目录并行。不对外部 CLI 承诺物理代次拒写（见 [04 协作与并发](04-collaboration.md)）。
-  - **独立工作树（`isolation: "worktree"`）**：在 `agent_spawn` 校验 `refs` 前即在事务外从父目录当前 `HEAD` 创建锁定态独立检出（忽略普通新工作树的远端起点偏好，不夹带父未提交/未跟踪编辑），再于数据库受理事务内同批登记工作树槽位、子线程与首次执行上下文。数据库事务外的 Git 解锁与回滚独立于受理事务（[orchestration-facade.ts:306–312](../../apps/server/src/runtime/orchestration-facade.ts)、[workspace-git.ts:105–116](../../apps/server/src/runtime/workspace-git.ts)）：受理成功时 `unlock` 失败可仅记录警告而不撤销数据库受理；前置失败或幂等重放触发回滚时，仅在工作树仍处于原 `HEAD`/分支且干净时删除检出与分支，若工作树已被修改则仅解锁并**保留现场**，不保证无条件回滚。经 `agent_ps` 的 `checkout` 字段定位 `root`/`branch`/`head`。差异审阅、合并与冲突裁决归交付责任人，Host 不自动合并或删除。
+  - **独立工作树（`isolation: "worktree"`）**：在 `agent_spawn` 校验 `refs` 前即在事务外从父目录当前 `HEAD` 创建锁定态独立检出（忽略普通新工作树的远端起点偏好，不夹带父未提交/未跟踪编辑），再于数据库受理事务内同批登记工作树槽位、子线程与首次执行上下文。数据库事务外的 Git 解锁与回滚独立于受理事务（[orchestration-facade.ts](../../apps/server/src/runtime/orchestration-facade.ts)、[workspace-git.ts:105–116](../../apps/server/src/runtime/workspace-git.ts)）：受理成功时 `unlock` 失败可仅记录警告而不撤销数据库受理；前置失败或幂等重放触发回滚时，仅在工作树仍处于原 `HEAD`/分支且干净时删除检出与分支，若工作树已被修改则仅解锁并**保留现场**，不保证无条件回滚。经 `agent_ps` 的 `checkout` 字段定位 `root`/`branch`/`head`。差异审阅、合并与冲突裁决归交付责任人，Host 不自动合并或删除。
 - **受托资源归属**：结束、失败或取消仅释放本次登记的托管资源，不关闭用户自有服务。
 
 ## 4. 生命周期信号与父级通知
@@ -89,12 +89,12 @@ M1.7 只读复核路径作为上述通用委派的特例完整保留：主输入
 
 ## 执行预设与计划派发
 
-*（M1.8 实施中 · F2-A/F2-B/F3-A/F3-B/F4-A 预设/Crew 目录、目标重验、输入区点名、`agent_spawn(presetId)` 与逐项采用回执已接线；F5/F6 仍待完成）*
+*（M1.8 实施中 · [预设与重试](../work/m1.8-f2-c-execution-presets.md)、[点名与重验](../work/m1.8-f3-c-target-resolution.md)和[请求键查账](../work/m1.8-f6-b-request-key.md)已有实现；[自主交付](../work/m1.8-f6-plan-dispatch.md)另验）*
 
 | 对象 | 维护与生效边界 |
 | --- | --- |
 | **Agent Preset（执行预设）** | Host 按稳定 ID 保存名称、职责描述、实例、模型、档位及选项，可附 Skill 引用、补充提示词与资料引用。描述供选人，提示词供执行。既可开主线程，也可用于一次委派；不保存会话、授权、租约或凭据 |
-| **Crew（常用组合）** | 稳定 ID、名称、用途描述和预设 ID 列表。不复制职责、不关联子线程、不定义顺序、调度或权限。可选子集或临时混搭，引用失效时提示修复，不按同名补绑 |
+| **Crew（常用组合）** | 稳定 ID、名称、用途描述和预设 ID 列表。不复制职责、不关联子线程、不规定执行顺序、调度或权限。可选子集或临时混搭，引用失效时提示修复，不按同名补绑 |
 | **执行事实** | Host 按任务绑定 Run/Attempt，保留发起选择、实际目标与[方法采用记录](02-runtime-and-providers.md#本次任务采用记录)；修改或删除预设不影响在途与历史任务 |
 
 **管理与发现。** 只有用户能创建、修改或删除配置。父 Agent 按需通过只读工具先列出可见项的 ID、名称和描述，再展开 Crew 引用，最后读取所需预设。缺失或失效时给出可跳转的配置入口和操作说明，不代用户保存。Host 按当前访问范围过滤，引用不扩大私有资料的可见性。
@@ -109,6 +109,6 @@ M1.7 只读复核路径作为上述通用委派的特例完整保留：主输入
 
 ## 成员索引与复用
 
-*（M1.8 规划 · F4，尚未实现）*
+*（M1.8 · [成员目录](../../apps/server/src/persistence/runtime/member-projection.ts)与[实页接线](../../apps/desktop/src/components/workbench/managed-conversation.tsx)已实现；[换回合与投递证据](../work/m1.8-f4-b-member-reuse.md)）*
 
 子 Agent 为本次任务启动，不建跨父线程成员池。任务结束后可在原子线程发起新任务和新 Run，不复用旧任务身份。仅在当前父线程有权访问的委派账本上按 `childThreadId` 归并目录，再按任务、绑定 Run 与 Attempt 展开历史，回答“找谁”与“哪次查了什么”（不按预设名、模型或角色猜身份，不建第二套成员状态）。同一问题延伸或返工优先续问原成员（受理前重验权限、目录与目标，不可续用说明原因）；独立复核另开干净上下文；用户直接进入子线程纠正只影响该线程，父线程按权查看更新，全局取舍回主线程决定。

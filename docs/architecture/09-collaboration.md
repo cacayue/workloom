@@ -30,15 +30,15 @@
 
 - 首屏优先展示待用户决定的事项与可判断产物（差异、文件、结论入口）；展开成员后按该成员 `childThreadId` 独立订阅其 SSE 与历史，避免无关过程刷屏主对话。
 - **区分「可追问（`canFollowUp`）」与「此刻可插话（`canSteer`）」**：
-  - 托管子线程默认允许追问（`canFollowUp = true`），观察型或不可续写线程禁止输入；存在该成员未决待办或子线程视图快照未就绪（`view?.status !== "ready"`）时，前端锁定输入（`locked = true`，[delegation-workbench.tsx:198,213](../../apps/desktop/src/components/workbench/delegation-workbench.tsx)）并**直接拦截提交、不发往 Host**；Host 侧亦以 `Runtime:PendingRequestBlocksAction` 拒收新发送。
-  - [成员面板](../../apps/desktop/src/components/workbench/delegation-workbench.tsx)只在子任务运行中、快照已就绪、活跃 Run 与任务绑定一致且执行实例支持插话时提供插话。选择插话时记录该 Run；提交前目标变化，保留草稿并显示失效，须重新选择，不自动排队。用快捷键临时插话时取提交当刻的目标。
+  - 先看[成员目录](../../apps/server/src/persistence/runtime/member-projection.ts)的续问资格（`canFollowUp`）。归属不符、已归档、成员取消或检出不可用等情况不能续问；仅有观察权时禁止输入；存在该成员未决待办或子线程视图快照未就绪（`view?.status !== "ready"`）时，前端锁定输入（`locked = true`，[delegation-workbench.tsx](../../apps/desktop/src/components/workbench/delegation-workbench.tsx)）并**直接拦截提交、不发往 Host**；Host 侧亦以 `Runtime:PendingRequestBlocksAction` 拒收新发送。
+  - [成员面板](../../apps/desktop/src/components/workbench/delegation-workbench.tsx)只在子任务运行中、快照已就绪、活跃 Run 与任务绑定一致且执行实例支持插话时提供插话。选择插话时记录该 Run；提交前目标变化，保留草稿并显示失效，须重新选择，不自动排队。用快捷键临时插话时取提交当刻的目标。草稿和失败尝试由面板保留，刷新后应查 Host 投递记录，不能按输入框是否为空判断。
   - [追问请求](../../packages/contracts/src/runtime/thread-contract.ts)省略模式即排队，不支持 `auto`。桌面插话携带 `expectedRunId`；未指定的既有调用仍针对当前可用 Run。[Host](../../apps/server/src/runtime/runtime-host.ts)按子线程、实例和指定 Run 查找目标，[受理事务](../../apps/server/src/persistence/runtime/runtime-store.ts)复核活跃 Run、策略、队列和取消状态，[派发前](../../apps/server/src/runtime/attempt-control.ts)再核 Attempt、原生回合及待办。目标已换或明确拒收返回 `Runtime:SteerUnavailable`，不投向新 Run。
   - 原请求重试须保持正文、模式与目标一致。工作台在同一成员的失败尝试仍保留时复用 `commandId`，换目标或改排队按新命令提交；Host 对同键换目标报 `commandConflict`。
-  - 驱动回执超时、断连或无法确认时，[队列](../../apps/server/src/persistence/runtime/queue-store.ts)保留 `targetRunId`、记录 `Runtime:OutcomeUnknown` 并暂停。用户应先核对原对话；取消暂存只阻止重送，不撤回可能已送达的插话。重连后仍可查原目标和未知结果。托管子线程不开放普通线程的 `resumeThread`。
+  - 驱动回执超时、断连或无法确认时，[队列](../../apps/server/src/persistence/runtime/queue-store.ts)保留 `targetRunId`、记录 `Runtime:OutcomeUnknown` 并暂停。用户应先核对原对话；取消暂存只阻止重送，不撤回可能已送达的插话。重连后仍可查原目标和未知结果。[成员详情](../../apps/desktop/src/features/thread/delegation-member.tsx)只展示暂存与取消后的提示，不能把任务行的「取消任务」当作单独取消暂存。托管子线程不开放普通线程的 `resumeThread`。
 
 ### 历史与多轮追问
 
-- 解除单子线程单委派限制：用户或父 Agent（经 `agent_follow_up`）可在同一托管子线程连续追问或返工，每次追加建立新的任务与运行关联，**不覆盖旧任务与旧成果**。
+- 解除单子线程单委派限制：用户或父 Agent（经 `agent_follow_up`）可在同一托管子线程连续追问或返工，排队受理时可尚无 Run，插话送到当前 Run，**不覆盖旧任务与旧成果**。
 - [成员目录](../../apps/server/src/persistence/runtime/member-projection.ts)与[历史](../../apps/server/src/persistence/runtime/history-tasks.ts)按子线程首个 Run 的输入识别首发。自动续跑换绑不改变首发身份；父 Agent 的追问按审计记录排除，用户更正独立保留。无 Run 就取消的追问没有可读结果，也不等待消费。
 - 成员列表按子线程展示最新任务状态；追溯同成员更早的任务与结果须从主对话原任务行进入。
 - 用户手动修改工作区文件后，须重新核对实际差异与基线再决定续做或复验，不因此新增审批状态机。
