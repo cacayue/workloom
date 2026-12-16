@@ -31,3 +31,27 @@
 | 切过许多会话后渲染进程不回落 | 检查仍被引用的视图、详情和预取，进入第三阶段 |
 | 输出越长，绘制或事件处理越慢 | 对齐 Host 发帧与前端绘制时间，定位重复处理 |
 | 只有外部任务或文件缓存增长 | 记录归属与生命周期，不以降低客户端功能解决外部成本 |
+
+## F7-A：复测入口
+
+在仓库根运行。需要 Linux cgroup v2、用户 systemd、可读取受测 PID 的 procfs，以及本仓 Node.js、依赖和打包环境。下列两条是**诊断**；不要把源码 Host 和安装版桌面相加。先读[当次结果与缺口](../../work/m1.8-f7-a-desktop-memory.md)。
+
+```sh
+export TMPDIR="$(mktemp -d /var/tmp/f7a.XXXXXXXX)"
+P=docs/plans/2026-12-15-desktop-memory
+pnpm desktop:unpacked
+xvfb-run -a -s '-screen 0 1440x900x24' node "$P/desktop.mjs" .local/desktop/1.6.2/linux-unpacked/workloom
+node "$P/replay.mjs"
+```
+
+- [打包桌面](desktop.mjs)：必须能正常启动 Chromium 沙箱。若本机只允许已安装的包，另用已获准的安装路径（本次为 `/opt/Workloom/workloom`）单测，注明其 build。先测空白，再退出、填充独立库、重开；启动间不连续。桌面默认 GPU、Xvfb、英文，CDP 做 4A 观察；不用于正式计分。
+- [源码回放](replay.mjs)：使用同一提交构建的 Desktop、Vite 预览代理、独立沙箱 Chrome 和[源码 Host](replay-host.mjs)，只计 Host scope。真实回环接口启动 A/B/C，两个项目分开；仅 Provider 由仓内驱动回放，每路每 500 ms 更新一次，最长 48 次；C 提出一次审批。核对审批前后、停止 A、B 继续和任务终态。采样包含进程内驱动开销，不含独立浏览器与代理。
+- 两者都将新目录打印在首行，保留原始 JSONL、截图及隔离库；只在本轮目录核对 SQLite，不提交数据库。共用[诊断数据](history.mjs)：Alpha、Beta 各 500 条，Alpha-000 有 1,000 条输入及对应完成记录，其他各 1 条；Markdown 含 diff 围栏，没有原生回答、工具、图片或真实变更。写草稿后上滚 1,700 px，经 Beta-000 和 Alpha-001～012 切回，比较 before、return 画面。切换次数不能证明发生了淘汰。
+
+### 同负载短对照（另需隔离实例和真实调用授权）
+
+三组各建一份清单：记录版本、提交、build、系统/显示器、GPU 模式、窗口/缩放、Provider/模型、工作树、历史分布、计划与实际输出量、动作时刻和失败项。按[正式负载](04-acceptance.md#工作负载与时长)经原生入口准备等量资料。在同机逐组执行，不开 CDP 或 DevTools，使用同一显示环境和独立空配置。只对本轮专用 `f7a-*.scope` 取数，勿指向正在使用的桌面。可用 `systemd-run --user --scope --unit=f7a-base.scope --` 作已隔离启动命令的前缀；这本身**不隔离用户数据**。
+
+1. 在采集端准备本地 JSON，如 `{"scope":"f7a-base.scope","desktop":"/opt/Workloom/workloom","external":[]}`。desktop 是实际可执行文件。Workloom 内置 Host 用 `--desktop-host` 识别；其他宿主在 `host` 填能唯一识别其后台的完整 argv 项。按职责在 `external` 列本 scope 内专属外部可执行文件绝对路径；不能把共用的 Node 整体列为外部。额外专用外部 scope 可用 `externalScopes` 数组列出。必须核对实测 PID、角色与进程清单，特别是移到其他 slice 的 Provider/MCP；不能完整纳入时记缺口。不要把有私密参数的清单入库。
+2. 在另一终端运行 `node "$P/capture.mjs" "$TMPDIR/base.json" blank > "$TMPDIR/base.jsonl"`。从空白稳定开始，依次输入阶段名并回车；`transition` 标准备或处理，`history` 做上面的 13 次跨线程切换，`active` 只从 A/B 确认并发输出且 C 待处理开始，处理 C 前切回 transition，停止 A 确认 B 继续，全部终态后输入 `rest`，末尾 `end`。短测各观察段至少 30 秒、切换间隔 2 秒；切换及终态前后输入 `peak` 加采。未完成的段不填数。空白和已预置资料若需分次启动，分别保存文件，不拼接全程。
+3. [采集器](capture.mjs)输出每行一个 JSON。start 给出时基，ms 是相对起点，duration 是采样耗时。每个 PID 的 start 为启动 tick；pss、swap 是 KiB，cpuTicks 与 readBytes 为累计值，按同一 PID + start 取差，CPU 秒数除以 ticksPerSecond。app 是同一时刻应用 PSS 之和，total 包含外部，差值即外部账。summary 中 n 只计有效 grid，P95 用最近秩；mark 只参与 peakWithMarks，缺失分组为 null。errors、gap、重启和无法归类的进程需逐条复核，残余有效样本仅作诊断。5 秒间隙内的短命进程和移出 scope 的进程不能靠该采样推断；用动作日志和进程归属补核。
