@@ -58,6 +58,7 @@ export const memberUserCorrectionSchema = z.object({
   inputId: nonBlank,
   runId: nonBlank.nullable(),
   promptSummary: z.string(),
+  deliveryUnknown: z.literal(true).exactOptional(),
   status: z.enum(["queued", "dispatched", "cancelled"]),
   createdAt: timestamp,
 });

@@ -202,23 +202,29 @@ function ConversationPane({
   const { t } = useTranslation("workbench");
   const [agent, setAgent] = useState(initialAgent);
   const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>({ root: { text: initialText } });
-  const [mode, setMode] = useState<"queue" | "steer">("queue");
+  const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
   const view = selected && conversations[selected.childThreadId];
   const thread = selected?.childThreadId ?? "root";
   const draft = drafts[thread] ?? { text: "" };
   const visible = selected ? requests.filter(({ task }) => task.childThreadId === thread) : requests;
-  const canSteer = selected?.status === "running" && view?.status === "ready" &&
+  const steerRunId = selected?.status === "running" && view?.status === "ready" &&
     view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
-    providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer);
+    providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer)
+      ? selected.boundRunId : null;
+  const pinned = steerTargets[thread];
+  const mode = pinned ? "steer" : "queue";
+  const stale = !!pinned && pinned !== steerRunId;
+  function setMode(value: "queue" | "steer") {
+    setSteerTargets(previous => ({ ...previous, [thread]: value === "steer" ? steerRunId ?? undefined : undefined }));
+  }
   const [selection, setSelection] = useState(model);
   const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const attempts = useRef(new Map<string, { prompt: string; deliveryMode: string; commandId: string }>());
+  const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; commandId: string }>());
   const locked = sending || !!selected && (view?.status !== "ready" || visible.length > 0);
   const permission = selected ? delegationPermissions(selected).runtimeMode : "approval-required";
-  const delivery = (invert: boolean) => canSteer && (mode === "steer") !== invert ? "steer" : "queue";
 
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -233,14 +239,21 @@ function ConversationPane({
   async function submit(invert: boolean, prompt = draft.text) {
     if (!prompt.trim() || locked) return;
     if (selected) {
+      if (stale || (invert && !steerRunId)) return;
+      const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
       setSending(true);
       try {
-        const deliveryMode = delivery(invert);
         const last = attempts.current.get(thread);
-        const commandId = last?.prompt === prompt && last.deliveryMode === deliveryMode ? last.commandId : crypto.randomUUID();
-        attempts.current.set(thread, { prompt, deliveryMode, commandId });
-        if (await onFollowUp({ commandId, childThreadId: thread, prompt, deliveryMode }) === false) return;
+        const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId ? last.commandId : crypto.randomUUID();
+        attempts.current.set(thread, { prompt, expectedRunId, commandId });
+        const accepted = await onFollowUp({ commandId, childThreadId: thread, prompt,
+          ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }) });
+        if (accepted === false) {
+          if (invert && expectedRunId) setMode("steer");
+          return;
+        }
         attempts.current.delete(thread);
+        setMode("queue");
       } finally {
         setSending(false);
       }
@@ -285,10 +298,11 @@ function ConversationPane({
             open: modelOpen, setOpen: setModelOpen, onChange: setSelection, disabled: !!selected, loading: false,
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}
-          delivery={canSteer && <SegmentedControl aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
-            options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", label: t("delegationSteer") }]} />}
-          primary={{ mode: locked || !draft.text.trim() ? "blocked" : selected ? delivery(false) : "send",
-            canSteer, onAction: submit }}
+          delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}
+            options={[{ value: "queue", label: t("delegationQueue") }, { value: "steer", disabled: stale,
+              label: stale ? t("delegationSteerExpired") : t("delegationSteer") }]} />}
+          primary={{ mode: locked || stale || !draft.text.trim() ? "blocked" : selected ? mode : "send",
+            ...(stale && { blockedReason: t("delegationSteerExpired") }), canSteer: !!steerRunId, onAction: submit }}
           context={{
             project, projects: project ? [project] : [], projectsRead: true, selectedProjectId: project?.id ?? null,
             slots: [], slotsLoading: false, selectedSlotId: null, contextDisabled: true, sending: false,

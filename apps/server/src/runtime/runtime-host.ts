@@ -406,7 +406,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         requireOpen();
         const { command } = input;
         const target = !command.delegationTarget && !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
-          ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
+          ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId, command.expectedRunId) : undefined;
         followUp?.recheck?.();
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
       },

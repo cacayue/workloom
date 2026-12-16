@@ -335,6 +335,23 @@ it.effect("a late result withdraws an unclaimed restart but cannot settle a rebo
   const claim = exec.finishPreflight(continuation, { firstContext: context, binding: checkedBinding }, later)!;
   complete(b);
   expect(store.getById(second.id)).toMatchObject({ status: "recovering", boundRunId: claim.runId, boundAttemptId: null });
+  const childThreadId = second.childThreadId;
+  const detail = store.projectMemberDetail("parent", childThreadId)!.detail;
+  expect(detail.member.corrections).toEqual([]);
+  const initial = detail.runs.find(run => run.runId === b.runId)!;
+  const history = createThreadHistory(db);
+  expect(history.expand(childThreadId, initial.inputId)?.first).toMatchObject({
+    sourceKind: "delegation", delegationId: second.id,
+  });
+  expect(history.expand(childThreadId, continuation.id)?.first.sourceKind).toBe("continuation");
+  const correction = createSendCommandStore(db).accept({
+    command: { scope: "local", commandId: "fix", threadId: childThreadId, prompt: "change scope", deliveryMode: "queue" },
+    followUp: { parentThreadId: "parent", parentRunId: second.parentRunId },
+    payloadFingerprint: "fix", firstContext: context, at: later,
+  });
+  expect(correction.kind).toBe("accepted");
+  expect(store.projectMembers({ parentThreadId: "parent", childThreadId })?.directory.members[0]?.corrections)
+    .toMatchObject([{ promptSummary: "change scope" }]);
   expect(pointers()).toHaveLength(1);
 }));
 

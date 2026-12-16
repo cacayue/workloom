@@ -11,6 +11,8 @@ import { attempts, runs, threadEvents as events, threadInputs as inputs, threads
 type HistoryEntry = HistoryRound["first"];
 
 function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): HistoryEntry["delivery"] {
+  // Cancelling the parked input stops retries, not a possibly delivered steer.
+  if (input.lastPreflightError?.code === "Runtime:OutcomeUnknown") return "unknown";
   if (input.status === "cancelled") return input.deliveryMode === "steer" ? "rejected" : "withdrawn";
   if (input.status === "queued") return input.targetRunId ? "unknown" : "queued";
   if (!first) return input.deliveryMode === "steer" ? "delivered" : "unknown";

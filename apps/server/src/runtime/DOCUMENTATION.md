@@ -21,7 +21,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 从[首发](launch-thread.ts)或[续发](send-message.ts)追到[受理事务](../persistence/runtime/runtime-store.ts)。先以 scope 和 commandId 找回执，原载荷一致才算重放；同键异载荷冲突。新请求校验模型、权限、绑定与待办，通过后写输入和回执。空闲可同时建 Run；积压时先入队，插话可指向现有 Run。提交后才派发。
 
 - **明确再执行一次**：用户提交的是新意图，需要独立输入与回执。Attempt 记录某次 Run 的派发事实，不能给旧 Run 追加尝试来冒充新请求。[桌面重试](../../../desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)能否复用命令取决于保存位置。
-- **受理已知，插话送达未知**：[队列仓储](../persistence/runtime/queue-store.ts)保留目标、标记 Runtime:OutcomeUnknown 并暂停。原运行结束不会重送。用户核对后可取消，或[显式恢复](../persistence/runtime/execution-store.ts)解除不确定输入的目标绑定。没有待排输入时，手动续跑另建延续输入。
+- **受理已知，插话送达未知**：[队列仓储](../persistence/runtime/queue-store.ts)保留目标、标记 Runtime:OutcomeUnknown 并暂停。原运行结束不会重送。取消暂存后原目标和未知错误仍可从快照、SSE 和历史读回，不能断言已撤回。普通线程还可在核对后[显式恢复](../persistence/runtime/execution-store.ts)解除不确定输入的目标绑定。没有待排输入时，手动续跑另建延续输入。
 - **结构化片段一致性与部分编辑降级**：`send` / `launch` / `queueAction(edit)` 传入 `promptFragments` 时须与正文、`references`、`executionMentions` 严格一致。`queueAction(edit)` 省略 `promptFragments` 时按合并后的 `(prompt, references, executionMentions)` 与既有有效片段经 [reconcilePromptFragmentsForPartialEdit](../../../../packages/contracts/src/runtime/prompt-fragments.ts) 协调：仅改附件/模型/策略或无文本与引用变更时保留原片段；同文本同名 1 对 1 换 ID 时在原位置替换对应芯片；清空 `executionMentions` 或 `references` 时仅将撤销项转为普通文本并保留未撤销芯片与 `file`/`skill` 片段（无非文本芯片时清空为 `[]`）；仅当新正文对所有保留引用/点名及既有 `file`/`skill` 均满足单次无歧义边界匹配时重建片段；遇同名多处且无原位置、改名换 ID 未同步正文、同文本新增会误绑普通 `@标签` 或缺可定位链接等无法安全映射场景，直接拒绝 409 `Runtime:QueueConflict`（不静默改写正文、不丢 ID、不靠首次名称匹配或清空片段后前置芯片）。无 `prompt_fragments_recorded` 的旧记录在仅改元数据或清空全部引用/点名时保持无片段降级，仅在唯一边界匹配时升级，歧义部分编辑同样拒绝 409。[快照读库](../persistence/runtime/thread-read-store.ts)、[增量水合](../persistence/runtime/thread-event-source.ts)与[历史展开](../persistence/runtime/thread-history.ts)均校验片段与当前正文、`references`、`execution_mentions_attached` 一致后才返回 `promptFragments`。
 - **恢复显示**：索引流提示列表变化，单线程流按自己的游标补读。序号缺口、重同步要求或载荷无法还原时，[桌面分别重取父子快照](../../../desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。Host 重启另按[续跑条件](../../../../docs/decisions/0017-optional-restart-continuation.md)判断，不从断线事件发命令。
 
@@ -52,7 +52,7 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 
 轮次中的 `first` 和 `supplements` 用 `sourceKind` 区分用户、委派首发（delegation）、委派追问（delegation_follow_up）、系统续跑（continuation）和委派通知（delegation_result）。追问不推断操作者。用 `delegationId` 查 `tasks` 的当前绑定；通知的 `delegationResults` 保留整批原始绑定，续跑用 `continuation.sourceRunId` 回溯。任务摘要不作为关联键。
 
-`resultAccess` 在轮次页为 native_lookup（可定位，未核实正文）或 unavailable。任务项另区分 pending 和本地已有结果的 available。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
+`resultAccess` 在轮次页为 native_lookup（可定位，未核实正文）或 unavailable。任务项只有尚未结算才是 pending；本地已有结果为 available，取消且没有 Run 则是 unavailable、无消费状态。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
 
 不传 `view` 仍按 `offset`、`limit` 读取 Run 页。两种入口都只允许当前线程和获授权的直属子线程。读取前和异步返回前复核权限，重连后使用当前会话凭据。
 
@@ -87,6 +87,8 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。
 
 [历史查询](../persistence/runtime/thread-history.ts)通过 ThreadReadStore.history.page 从最新受理的轮次向前翻页，使用同线程的 nextBeforeInputId。未建 Run 的输入也独立占一轮。用 expand(threadId, inputId) 从首条或插话读回整轮输入的当前持久化正文，不还原队列编辑前的版本。跨线程或找不到定位项时返回 null。
+
+[成员追问](orchestration-facade.ts)的显式插话可传 expectedRunId。目标参与命令判重，不能用旧命令改发新 Run。首发身份按子线程 Run 写入顺序确定，自动续跑的当前绑定不改写原始指令。
 
 acceptedSeq 是输入事件序号。deliverySeq 只给确认送达的输入：首条指令以原生回合确认为依据，位置取该 Attempt 的派发事件；插话取送达回执事件。缺少序号时保留 null，不用时间戳补排，不跨线程比较。
 

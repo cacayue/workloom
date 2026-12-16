@@ -89,7 +89,8 @@ export function DelegationMember({ task, member, view, result, onRetry }: {
   const run = boundRunId ? snapshot.runs.find(item => item.id === boundRunId) : undefined;
   const checkout = run?.firstContext?.checkout;
   const adoption = result?.adoption ?? task.adoption;
-  const queue = snapshot.inputs?.filter(input => input.status === "queued") ?? [];
+  const queue = snapshot.inputs?.filter(input => input.status === "queued" ||
+    input.lastPreflightError?.code === "Runtime:OutcomeUnknown") ?? [];
   return <>
     {checkout && <details className="text-xs text-secondary">
       <summary className="flex cursor-pointer items-center gap-2">
@@ -147,6 +148,10 @@ export function DelegationMember({ task, member, view, result, onRetry }: {
         return <p data-i18n-preserve className="break-all font-mono-code" key={label}>{label}</p>;
       })}
     </details>}
-    {queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">{t("delegationQueuedMessage", { text: input.prompt })}</p>)}
+    {queue.map(input => <p key={input.id} className="break-words text-xs text-secondary">
+      {input.lastPreflightError?.code === "Runtime:OutcomeUnknown"
+        ? t(input.status === "cancelled" ? "delegationSteerDiscarded" : "delegationSteerUnknown", { text: input.prompt })
+        : t("delegationQueuedMessage", { text: input.prompt })}
+    </p>)}
   </>;
 }
