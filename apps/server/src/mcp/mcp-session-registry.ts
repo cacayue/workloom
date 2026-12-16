@@ -14,7 +14,8 @@ const instructions = [
   "For gaps use agent_read_thread per authorized thread: page view rounds back to checkedThrough (include supplements), then view input for relevant originals. Never compare positions across threads.",
   "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
   "Use agent_presets({}) to list saved presets/crews, then view crew or preset for details; direct users to settings to repair invalid items.",
-  "agent_spawn({prompt, presetId?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
+  "agent_spawn({prompt, requestKey?, presetId?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
+  "Give each spawn a distinct stable requestKey. After a lost receipt, call agent_ps({requestKey}) in this parent thread. A match means accepted: do not respawn. If absent, retry only with the same key and payload while delivery is uncertain.",
   "Use agent_ps for progress and agent_read_thread for context. Read results with agent_read_result({handle}) using the returned handle, not delegationId.",
   "Use agent_follow_up with a fresh commandId to queue or steer; agent_kill only for explicit cancellation.",
 ].join("\n");

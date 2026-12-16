@@ -82,6 +82,13 @@ export interface AdmitDelegationResult {
   readonly delegation: DelegationRecord;
 }
 
+export interface DelegationFilters {
+  readonly includeTerminal?: boolean;
+  readonly handle?: string;
+  readonly delegationId?: string;
+  readonly boundRunId?: string;
+}
+
 export interface DelegationStore {
   managedChild(threadId: string): { parentThreadId: string; parentRunId: string; context: FirstExecutionContext } | undefined;
   rootCollaborationEnabled(threadId: string): boolean | undefined;
@@ -91,7 +98,9 @@ export interface DelegationStore {
   admit(input: AdmitDelegationInput): AdmitDelegationResult;
   getById(id: string): DelegationRecord | null;
   getByHandle(parent: string, handle: string): DelegationRecord | null;
-  listByParent(parent: string): DelegationRecord[];
+  getByRequestKey(parent: string, requestKey: string, filters?: DelegationFilters): DelegationRecord | null;
+  ownsChild(parent: string, child: string): boolean;
+  listByParent(parent: string, childThreadId?: string): DelegationRecord[];
   hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;
   cancelForThread(threadId: string, at: string, deleting: boolean): DelegationRecord[];

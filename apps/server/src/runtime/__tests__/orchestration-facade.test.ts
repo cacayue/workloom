@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
+import { request } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
@@ -267,6 +269,93 @@ it("waits for cold-start discovery before resolving a persisted model and never 
   }).pipe(Effect.provide(layer)));
 });
 
+it("recovers a lost spawn receipt by requestKey across MCP reconnect and Host restart", async () => {
+  const selection = { instanceId: "codex", model: "test" };
+  const threadId = "receipts";
+  const first = { requestKey: "part-A" };
+  const second = { requestKey: "part-B" };
+  const task = { title: "Review", prompt: "Check", runtimeMode: "read-only" };
+  let presetId: string;
+  let original: { delegationId: string; handle: string; childThreadId: string; boundRunId: string };
+  const connect = async (provider: HostContext["provider"]) => {
+    const turn = await Effect.runPromise(Queue.take(provider.started));
+    expect(turn.threadId).toBe(threadId);
+    const mount = provider.opens[0]!.orchestrationMcp!;
+    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    await waitFor(() => call("agent_targets"), r => !r.isError);
+    return { mount, call };
+  };
+  const beforeRestart = async ({ url, repo, provider }: HostContext) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+    });
+    const preset = await httpJson<{ id: string }>(url, "/api/presets", {
+      method: "PUT", body: JSON.stringify({ projectId: project.id, name: "Reviewer", description: "", selection }),
+    });
+    presetId = preset.body.id;
+    expect((await httpJson(url, "/api/threads/launch", {
+      method: "POST", body: JSON.stringify({ threadId, commandId: "start", prompt: "Review", selection,
+        collaborationEnabled: true, binding: { projectId: project.id, worktreeId: null } }),
+    })).status).toBe(200);
+    const { mount, call } = await connect(provider);
+    expect((await call("agent_spawn", { ...task, ...first, presetId: "missing" })).data.code).toBe("preset_missing");
+    expect((await call("agent_ps", first)).data).toEqual([]);
+
+    // Close the dedicated socket at response headers, without delivering the JSON receipt.
+    await new Promise<void>((resolve, reject) => {
+      const req = request(mount.endpointUrl, { method: "POST", agent: false,
+        headers: { authorization: "Bearer " + mount.bearerToken, "content-type": "application/json" },
+      }, res => {
+        res.destroy();
+        resolve();
+      });
+      req.on("error", reject);
+      req.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "agent_spawn", arguments: { ...task, ...first, presetId } } }));
+    });
+    const a = await Effect.runPromise(Queue.take(provider.started));
+    const other = await call("agent_spawn", { ...task, ...second, presetId });
+    expect(other.isError).toBe(false);
+    const b = await Effect.runPromise(Queue.take(provider.started));
+    expect(b.threadId).not.toBe(a.threadId);
+    const found = (await call("agent_ps", first)).data;
+    expect(found).toMatchObject([{ ...first, title: task.title, presetId, childThreadId: a.threadId, boundRunId: a.runId }]);
+    const { delegationId, handle, childThreadId, boundRunId } = found[0];
+    expect(delegationId).not.toBe(other.data.delegationId);
+    expect(handle).not.toBe(other.data.handle);
+    original = { delegationId, handle, childThreadId, boundRunId };
+    expect((await call("agent_ps", second)).data).toMatchObject([{ ...second, title: task.title, presetId,
+      delegationId: other.data.delegationId, childThreadId: b.threadId, boundRunId: b.runId }]);
+    expect((await call("agent_ps", { ...first, boundRunId: b.runId })).data).toEqual([]);
+    await provider.completeTurn(a, "First");
+    await provider.completeTurn(b, "Second");
+    await waitFor(() => call("agent_ps"), r => r.data.length === 2 && r.data.every((item: { resultReady: boolean }) => item.resultReady));
+  };
+  await withDelegationHost(async ({ url, provider, repo }) => {
+    expect((await httpJson(url, "/api/threads/" + threadId + "/send", {
+      method: "POST", body: JSON.stringify({ selection, commandId: "recover", prompt: "Recover" }),
+    })).status).toBe(200);
+    const { call } = await connect(provider);
+    const paths = runtimePaths({ WORKLOOM_HOME: join(repo, "..") }, repo);
+    const db = new DatabaseSync(paths.dbPath, { readOnly: true });
+    try {
+      const version = () => db.prepare("PRAGMA data_version").get();
+      const before = version();
+      expect((await call("agent_ps", first)).data).toMatchObject([{ ...original, ...first, status: "completed",
+        resultReady: true, consumptionState: "awaiting_read" }]);
+      expect((await call("agent_ps", { ...first, includeTerminal: false })).data).toEqual([]);
+      expect((await call("agent_ps", { requestKey: "part" })).data).toEqual([]);
+      expect(version()).toEqual(before);
+      expect((await call("agent_spawn", { ...task, ...first, presetId })).data.delegationId).toBe(original.delegationId);
+      expect((await call("agent_spawn", { ...task, ...first, presetId, prompt: "Changed" })).data.code).toBe("request_key_conflict");
+      expect(db.prepare("SELECT count(*) AS n FROM attempts WHERE run_id = ?").get(original.boundRunId)).toEqual({ n: 1 });
+      expect((await call("agent_ps")).data).toHaveLength(2);
+    } finally {
+      db.close();
+    }
+  }, beforeRestart);
+});
+
 it("restores opt-in after Host restart and dispatches without a named target", async () => {
   const threadId = "autonomous";
   const path = "/api/threads/" + threadId;
@@ -305,6 +394,7 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     expect(list.body.items).toMatchObject([{ role: "builder", title: "Fix", runtimeMode: "auto" }]);
     expect((await send("Solo", false)).status).toBe(200);
     expect((await call("agent_targets")).data.code).toBe("caller_not_authorized");
+    expect((await call("agent_ps", { requestKey: task.requestKey })).data.code).toBe("caller_not_authorized");
     expect((await httpJson(url, path)).body).toMatchObject({ thread: { collaborationEnabled: false } });
     await provider.completeTurn(turn);
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
