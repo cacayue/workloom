@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import {
+  findMentionTokenMatches,
   parseThreadPaste,
   serializePromptFragments,
   THREAD_CONTEXT_MIME,
@@ -62,18 +63,6 @@ function mentionKeyAndMeta(entry: ExecutionMentionMarkerEntry) {
     value,
     label: entry.label || value,
   };
-}
-
-function countOccurrences(haystack: string, needle: string): number {
-  if (!needle) return 0;
-  let count = 0;
-  let offset = 0;
-  while (true) {
-    const idx = haystack.indexOf(needle, offset);
-    if (idx === -1) return count;
-    count += 1;
-    offset = idx + needle.length;
-  }
 }
 
 function pushTextLines(paragraphs: JSONContent[][], text: string) {
@@ -175,8 +164,9 @@ export function queuedDocument(
   }
 
   // Legacy data fallback (no structured fragments): never guess when a label or link is ambiguous.
+  const parsedPromptFragments = parseThreadPaste(undefined, prompt);
   const threadCounts = new Map<string, number>();
-  for (const fragment of parseThreadPaste(undefined, prompt)) {
+  for (const fragment of parsedPromptFragments) {
     if (fragment.kind === "thread" && acceptedThreadIds.has(fragment.threadId)) {
       threadCounts.set(fragment.threadId, (threadCounts.get(fragment.threadId) ?? 0) + 1);
     }
@@ -198,7 +188,10 @@ export function queuedDocument(
       const otherToken = `@${other.label}`;
       return otherToken.includes(token) || token.includes(otherToken);
     });
-    if (!hasDuplicateLabel && !hasOverlappingLabel && countOccurrences(prompt, token) === 1) {
+    const plainTextHits = parsedPromptFragments.reduce((sum, fragment) => (
+      fragment.kind === "text" ? sum + findMentionTokenMatches(fragment.text, token, "mention").length : sum
+    ), 0);
+    if (!hasDuplicateLabel && !hasOverlappingLabel && plainTextHits === 1) {
       unambiguousMentions.push(m);
     } else {
       ambiguousMentions.push(m);
@@ -218,7 +211,7 @@ export function queuedDocument(
           for (let i = 0; i < remainingInlineMentions.length; i++) {
             const m = remainingInlineMentions[i]!;
             const token = `@${m.label}`;
-            const idx = rest.indexOf(token);
+            const idx = findMentionTokenMatches(rest, token, "mention")[0] ?? -1;
             if (idx >= 0 && (earliestIdx === -1 || idx < earliestIdx)) {
               earliestIdx = idx;
               matchedToken = token;

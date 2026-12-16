@@ -38,7 +38,17 @@ export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
 export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./thread-contract.ts";
-export * from "./thread-reference.ts";
+export {
+  THREAD_CONTEXT_MIME,
+  threadReferencesSchema,
+  threadClipboardSchema,
+  threadReferenceResultSchema,
+  type ThreadReferenceResult,
+  encodeThreadLink,
+  decodeThreadLink,
+  threadMarkdown,
+  parseThreadPaste,
+} from "./thread-reference.ts";
 export {
   formatFileMentionToken,
   promptFragmentSchema,
@@ -46,8 +56,13 @@ export {
   serializePromptFragments,
   extractThreadRefsFromFragments,
   extractExecutionRefsFromFragments,
+  toExecutionMentionRef,
+  findMentionTokenMatches,
+  reconcilePromptFragmentsForPartialEdit,
   validatePromptFragmentsConsistency,
   type PromptFragment,
+  type ReconcilePartialEditInput,
+  type ReconcilePartialEditResult,
 } from "./prompt-fragments.ts";
 export {
   attemptUsageSchema,

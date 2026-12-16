@@ -5,7 +5,12 @@ import type { LaunchThreadResult } from "../thread-contract.ts";
 import { threadChangesPageSchema } from "../thread-read.ts";
 import { queueActionSchema, resumeResultSchema } from "../thread-contract.ts";
 import { sendCommandBodySchema } from "../send-command.ts";
-import { serializePromptFragments } from "../prompt-fragments.ts";
+import {
+  findMentionTokenMatches,
+  reconcilePromptFragmentsForPartialEdit,
+  serializePromptFragments,
+} from "../prompt-fragments.ts";
+import { threadMarkdown } from "../thread-reference.ts";
 import { normalizeDeliveryMode } from "../send-eligibility.ts";
 import { attachmentRefSchema, MAX_IMAGE_BYTES } from "../thread-input.ts";
 
@@ -84,8 +89,133 @@ it("accepts editable input fields and only nonnegative integral queue positions"
     references: [],
   }).success).toBe(true);
   expect(queueActionSchema.safeParse({ kind: "edit", promptFragments: fragments }).success).toBe(false);
+  expect(queueActionSchema.safeParse({ kind: "edit", executionMentions: [{ kind: "preset", presetId: "preset-2" }] }).success).toBe(true);
+  expect(queueActionSchema.safeParse({ kind: "edit", promptFragments: [], executionMentions: [{ kind: "preset", presetId: "preset-2" }] }).success).toBe(false);
   for (const position of [-1, 0.5]) expect(queueActionSchema.safeParse({ kind: "reorder", position }).success).toBe(false);
   for (const kind of ["cancel", "promote_to_steer"]) expect(queueActionSchema.parse({ kind })).toEqual({ kind });
+});
+
+it("reconciles partial queue edits consistently and rejects ambiguous mappings", () => {
+  const boundarySample = "请看 @AmberReview 和 user@Amber 与请看@Amber！";
+  expect(findMentionTokenMatches(boundarySample, "@Amber")).toEqual([boundarySample.lastIndexOf("@Amber")]);
+
+  const baseFragments = [
+    { kind: "text" as const, text: "普通 @Amber；真正 " },
+    { kind: "preset" as const, presetId: "preset-a", label: "Amber" },
+  ];
+  const basePrompt = "普通 @Amber；真正 @Amber";
+  const mentionA = [{ kind: "preset" as const, presetId: "preset-a", label: "Amber" }];
+  const mentionB = [{ kind: "preset" as const, presetId: "preset-b", label: "Amber" }];
+
+  // 1. Same-name ID swap retains the second chip slot and leaves plain-text @Amber untouched.
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: basePrompt,
+    oldReferences: [],
+    oldMentions: mentionA,
+    oldFragments: baseFragments,
+    nextPrompt: basePrompt,
+    nextReferences: [],
+    nextMentions: mentionB,
+  })).toEqual({
+    kind: "update",
+    fragments: [
+      { kind: "text", text: "普通 @Amber；真正 " },
+      { kind: "preset", presetId: "preset-b", label: "Amber" },
+    ],
+  });
+
+  // 2. Different-name replacement or adding a second same-name mention without promptFragments must conflict.
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: basePrompt,
+    oldReferences: [],
+    oldMentions: mentionA,
+    oldFragments: baseFragments,
+    nextPrompt: basePrompt,
+    nextReferences: [],
+    nextMentions: [{ kind: "preset", presetId: "preset-c", label: "Bob" }],
+  }).kind).toBe("conflict");
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: basePrompt,
+    oldReferences: [],
+    oldMentions: mentionA,
+    oldFragments: baseFragments,
+    nextPrompt: basePrompt,
+    nextReferences: [],
+    nextMentions: [...mentionA, ...mentionB],
+  }).kind).toBe("conflict");
+
+  // 3. Clearing executionMentions keeps file/thread chips intact while demoting the cleared mention to text.
+  const refMd = threadMarkdown({ threadId: "t-ref", title: "Ref" });
+  const mixedFragments = [
+    { kind: "text" as const, text: "看 " },
+    { kind: "file" as const, path: "src/demo.ts", label: "demo.ts" },
+    { kind: "text" as const, text: " 和 " },
+    { kind: "thread" as const, threadId: "t-ref", label: "Ref" },
+    { kind: "text" as const, text: " 并 " },
+    { kind: "preset" as const, presetId: "preset-a", label: "Amber" },
+  ];
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: serializePromptFragments(mixedFragments),
+    oldReferences: [{ kind: "thread", threadId: "t-ref" }],
+    oldMentions: mentionA,
+    oldFragments: mixedFragments,
+    nextPrompt: serializePromptFragments(mixedFragments),
+    nextReferences: [{ kind: "thread", threadId: "t-ref" }],
+    nextMentions: [],
+  })).toEqual({
+    kind: "update",
+    fragments: [
+      { kind: "text", text: "看 " },
+      { kind: "file", path: "src/demo.ts", label: "demo.ts" },
+      { kind: "text", text: " 和 " },
+      { kind: "thread", threadId: "t-ref", label: "Ref" },
+      { kind: "text", text: " 并 @Amber" },
+    ],
+  });
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: `看 ${refMd}`,
+    oldReferences: [{ kind: "thread", threadId: "t-ref" }],
+    oldMentions: [],
+    oldFragments: [{ kind: "text", text: "看 " }, { kind: "thread", threadId: "t-ref", label: "Ref" }],
+    nextPrompt: `看 ${refMd}`,
+    nextReferences: [],
+    nextMentions: [],
+  })).toEqual({ kind: "update", fragments: [] });
+
+  // 4. Legacy records (no oldFragments): metadata-only keeps undefined; ambiguous same-name swap conflicts; unambiguous upgrades.
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: basePrompt,
+    oldReferences: [],
+    oldMentions: mentionA,
+    oldFragments: undefined,
+    nextPrompt: basePrompt,
+    nextReferences: [],
+    nextMentions: mentionA,
+  })).toEqual({ kind: "keep", fragments: undefined });
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: basePrompt,
+    oldReferences: [],
+    oldMentions: mentionA,
+    oldFragments: undefined,
+    nextPrompt: basePrompt,
+    nextReferences: [],
+    nextMentions: mentionB,
+  }).kind).toBe("conflict");
+  expect(reconcilePromptFragmentsForPartialEdit({
+    oldPrompt: "请看 @Amber",
+    oldReferences: [],
+    oldMentions: mentionA,
+    oldFragments: undefined,
+    nextPrompt: "请看 @Amber",
+    nextReferences: [],
+    nextMentions: mentionB,
+  })).toEqual({
+    kind: "update",
+    fragments: [
+      { kind: "text", text: "请看 " },
+      { kind: "preset", presetId: "preset-b", label: "Amber" },
+    ],
+  });
 });
 
 it("distinguishes released input, new continuation, refusal, and command conflict", () => {

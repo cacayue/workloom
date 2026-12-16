@@ -1,7 +1,7 @@
 ---
 owner: apps/desktop/src/features/thread
 last_verified_at: 2026-12-16
-recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、delegation-member.tsx、managed-conversation.tsx 或 ADR 0014 变更
+recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、thread-reducer.ts、delegation-member.tsx、managed-conversation.tsx 或 ADR 0014 变更
 ---
 
 ## 职责与非职责
@@ -33,5 +33,7 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 ## 不能破坏的约束
 
 启动结果未知时保留冻结的请求，重试沿用 commandId。只有受理回执与原请求匹配才移除草稿。续发结果未知时也保留完整请求，重试不按当前模型、权限或队列状态重新组装；编辑输入会解除原请求。收到受理回执后清除待确认请求，包括尚未分配 Run 的排队输入，并按最新线程快照核对已分配的 Run。已有 Run 的正文与下一条未发输入分开保存。
+
+队列重开编辑（[queuedDocument](reference-clipboard.ts)、[控制器](use-conversation-controller.ts)与[事件归并](thread-reducer.ts)）优先使用与当前正文及已受理 `references` / `executionMentions` 一致的持久化 `promptFragments` 原位重建芯片与普通文本（含多行 Unicode、`file`/`skill` 与混合线程引用）；无结构化片段的旧记录降级仅在非重名、非重叠且带词边界（`findMentionTokenMatches` 不误切 `@AmberReview` / `user@Amber`）下精确出现 1 次时行内绑定，遇多处或 0 处匹配时保持普通文本原样并前置芯片交由用户确认保存，绝不做首次名称猜测；保存时同步提交 `promptFragments`、`references` 与 `executionMentions`。
 
 取消请求不等于执行已结束，最终状态以 Host 读回为准，见 [ADR 0014](../../../../../docs/decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md)。

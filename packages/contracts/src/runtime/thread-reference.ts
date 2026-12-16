@@ -41,6 +41,31 @@ export function threadMarkdown({ title, threadId }: { title: string; threadId: s
 
 type Fragment = { kind: "text"; text: string } | { kind: "thread"; title: string; threadId: string };
 
+export interface ThreadLinkMatch {
+  readonly start: number;
+  readonly end: number;
+  readonly raw: string;
+  readonly threadId: string;
+  readonly title: string;
+}
+
+export function scanThreadLinks(text: string): ThreadLinkMatch[] {
+  const links = /\[((?:\\.|[^[\]\\\r\n])*)\]\((workloom-thread:\/\/v1\/[^\s)]*)\)|(?<![\w:/])(workloom-thread:\/\/v1\/[^\s]+)/gu;
+  const matches: ThreadLinkMatch[] = [];
+  for (const match of text.matchAll(links)) {
+    const threadId = decodeThreadLink(match[2] ?? match[3]!);
+    if (!threadId) continue;
+    matches.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      raw: match[0],
+      threadId,
+      title: match[1]?.replace(/\\(.)/g, "$1") ?? threadId,
+    });
+  }
+  return matches;
+}
+
 export function parseThreadPaste(mime: string | undefined, text: string): Fragment[] {
   if (mime) {
     try {
@@ -49,14 +74,11 @@ export function parseThreadPaste(mime: string | undefined, text: string): Fragme
     } catch { /* Fall through to the portable clipboard representation. */ }
   }
   const fragments: Fragment[] = [];
-  const links = /\[((?:\\.|[^[\]\\\r\n])*)\]\((workloom-thread:\/\/v1\/[^\s)]*)\)|(?<![\w:/])(workloom-thread:\/\/v1\/[^\s]+)/gu;
   let offset = 0;
-  for (const match of text.matchAll(links)) {
-    const threadId = decodeThreadLink(match[2] ?? match[3]!);
-    if (!threadId) continue;
-    if (match.index > offset) fragments.push({ kind: "text", text: text.slice(offset, match.index) });
-    fragments.push({ kind: "thread", threadId, title: match[1]?.replace(/\\(.)/g, "$1") ?? threadId });
-    offset = match.index + match[0].length;
+  for (const match of scanThreadLinks(text)) {
+    if (match.start > offset) fragments.push({ kind: "text", text: text.slice(offset, match.start) });
+    fragments.push({ kind: "thread", threadId: match.threadId, title: match.title });
+    offset = match.end;
   }
   if (offset < text.length) fragments.push({ kind: "text", text: text.slice(offset) });
   return fragments;

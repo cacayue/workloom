@@ -7,7 +7,8 @@ import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  delegationPermissions, serializePromptFragments, threadChangeSchema,
+  delegationPermissions, threadChangeSchema, toExecutionMentionRef, validatePromptFragmentsConsistency,
+  type ExecutionMentionMarkerEntry,
   type PromptFragment,
   type Run,
   type RunUsageItem,
@@ -161,9 +162,12 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }));
+      const mentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
       const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
       for (const { marker } of systemMarkers) {
-        if (marker.markerKind === "prompt_fragments_recorded") {
+        if (marker.markerKind === "execution_mentions_attached") {
+          mentionsByInput.set(marker.inputId, marker.mentions);
+        } else if (marker.markerKind === "prompt_fragments_recorded") {
           fragmentsByInput.set(marker.inputId, marker.fragments);
         }
       }
@@ -171,7 +175,15 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
         .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(item => {
           const base = toThreadInput(item);
           const fragments = fragmentsByInput.get(base.id);
-          return fragments?.length && serializePromptFragments(fragments) === base.prompt
+          const mentions = mentionsByInput.get(base.id) ?? [];
+          return fragments?.length && validatePromptFragmentsConsistency({
+            prompt: base.prompt,
+            promptFragments: fragments,
+            references: base.references ?? [],
+            executionMentions: mentions.map(toExecutionMentionRef),
+            checkReferences: true,
+            checkExecutionMentions: true,
+          }) === null
             ? { ...base, promptFragments: fragments }
             : base;
         });

@@ -1,4 +1,4 @@
-import { runExecutionResultSchema, serializePromptFragments, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type PromptFragment, type ThreadChange, type ThreadInput } from "@workloom/contracts";
+import { runExecutionResultSchema, toExecutionMentionRef, validatePromptFragmentsConsistency, type Attempt, type ExecutionAdoptionRecord, type ExecutionMentionRef, type HistoryRound, type PromptFragment, type ThreadChange, type ThreadInput } from "@workloom/contracts";
 import { and, desc, eq, getColumns, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { ThreadHistory } from "../../shared/ports/thread-history.ts";
 import { withReadTx, type SqliteDb } from "../sqlite.ts";
@@ -54,13 +54,7 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     .orderBy(events.seq).all()) {
     const parsed = JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>;
     if (parsed.marker.markerKind === "execution_mentions_attached" && byId.has(parsed.marker.inputId)) {
-      mentionsByInput.set(parsed.marker.inputId, parsed.marker.mentions.map(entry => (
-        entry.kind === "preset"
-          ? { kind: "preset", presetId: entry.presetId }
-          : entry.kind === "crew"
-            ? { kind: "crew", crewId: entry.crewId }
-            : { kind: "child_thread", childThreadId: entry.childThreadId }
-      )));
+      mentionsByInput.set(parsed.marker.inputId, parsed.marker.mentions.map(toExecutionMentionRef));
     } else if (parsed.marker.markerKind === "prompt_fragments_recorded" && byId.has(parsed.marker.inputId)) {
       fragmentsByInput.set(parsed.marker.inputId, parsed.marker.fragments);
     }
@@ -79,7 +73,14 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
       const seq = anchor.get(input.id);
       const mentions = mentionsByInput.get(input.id);
       const rawFragments = fragmentsByInput.get(input.id);
-      const promptFragments = view === "expand" && rawFragments?.length && serializePromptFragments(rawFragments) === input.prompt
+      const promptFragments = view === "expand" && rawFragments?.length && validatePromptFragmentsConsistency({
+        prompt: input.prompt,
+        promptFragments: rawFragments,
+        references: input.references ?? [],
+        executionMentions: mentions ?? [],
+        checkReferences: true,
+        checkExecutionMentions: true,
+      }) === null
         ? rawFragments
         : undefined;
       const fields = {

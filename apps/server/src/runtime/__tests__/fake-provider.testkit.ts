@@ -2,7 +2,7 @@ import { Deferred, Effect, Queue, Stream } from "effect";
 import type { ProviderAdapter, ProviderDriver, ProviderSessionEvent, ProviderTurnInput } from "@workloom/provider-core";
 import type { ServerProvider } from "@workloom/contracts";
 
-export function fakeProvider(supportsSteer = false) {
+export function fakeProvider(supportsSteer = false, supportsMcp = false) {
   const started = Effect.runSync(Queue.unbounded<ProviderTurnInput>());
   const events = Effect.runSync(Queue.unbounded<ProviderSessionEvent>());
   const steered: string[] = [];
@@ -13,6 +13,7 @@ export function fakeProvider(supportsSteer = false) {
       supportsResume: true, supportsInterrupt: true, supportsSteer, supportsRollback: false,
       supportsFork: true, supportsModelSelection: false, supportsUnload: false,
       supportsEventSubscription: true, supportedRuntimeModes: ["read-only", "auto"],
+      ...(supportsMcp && { supportsMcpConfig: true, mcpToolsReachable: true }),
     }),
     openSession: () => Effect.succeed({
       instanceId: "codex", driverKind: "codex", providerSessionId: "session",

@@ -2,16 +2,16 @@ import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, 
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
-import { ACTIVE_RUN_STATUSES, canSteerPrompt, validatePromptFragmentsConsistency } from "@workloom/contracts";
+import { ACTIVE_RUN_STATUSES, canSteerPrompt, reconcilePromptFragmentsForPartialEdit, toExecutionMentionRef, validatePromptFragmentsConsistency } from "@workloom/contracts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { alias } from "drizzle-orm/sqlite-core";
 import { or, sql, and, eq, inArray, isNotNull, isNull, ne, notExists } from "drizzle-orm";
-import type { ExecutionMentionMarkerEntry, ExecutionMentionRef, PromptFragment, Run, ThreadChange, ThreadInput } from "@workloom/contracts";
+import type { ExecutionMentionMarkerEntry, PromptFragment, Run, ThreadChange, ThreadInput } from "@workloom/contracts";
 import type { HostExecutionStore } from "../../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
-import { delegations, commandReceipts, attempts, runs, threads, threadEvents, threadInputs as inputs } from "./schema.ts";
+import { agentPresets, attempts, commandReceipts, crews, delegations, runs, threadEvents, threadInputs as inputs, threads } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 import { managedChild, normalizeThreadBinding, readWorkspaceBinding } from "./workspace-store.ts";
 
@@ -66,12 +66,52 @@ function hasAttachedExecutionMentions(db: WriteTxDb, threadId: string, inputId: 
   return readLatestInputMarkers(db, threadId, inputId).mentions.length > 0;
 }
 
-function toExecutionMentionRef(entry: ExecutionMentionMarkerEntry): ExecutionMentionRef {
+function mentionEntryKey(entry: ExecutionMentionMarkerEntry): string {
   return entry.kind === "preset"
-    ? { kind: "preset", presetId: entry.presetId }
+    ? `preset:${entry.presetId}`
     : entry.kind === "crew"
-      ? { kind: "crew", crewId: entry.crewId }
-      : { kind: "child_thread", childThreadId: entry.childThreadId };
+      ? `crew:${entry.crewId}`
+      : `child_thread:${entry.childThreadId}`;
+}
+
+function resolveMentionEntries(
+  db: WriteTxDb,
+  rawMentions: readonly ExecutionMentionMarkerEntry[],
+  fallbackMentions: readonly ExecutionMentionMarkerEntry[],
+  fallbackFragments: readonly PromptFragment[] | undefined,
+): ExecutionMentionMarkerEntry[] {
+  const knownLabels = new Map<string, string>();
+  for (const frag of fallbackFragments ?? []) {
+    if (frag.kind === "preset" && frag.label) knownLabels.set(`preset:${frag.presetId}`, frag.label);
+    else if (frag.kind === "crew" && frag.label) knownLabels.set(`crew:${frag.crewId}`, frag.label);
+    else if (frag.kind === "child_thread" && frag.label) knownLabels.set(`child_thread:${frag.childThreadId}`, frag.label);
+  }
+  for (const entry of fallbackMentions) {
+    if (entry.label) knownLabels.set(mentionEntryKey(entry), entry.label);
+  }
+  const seen = new Set<string>();
+  const resolved: ExecutionMentionMarkerEntry[] = [];
+  for (const entry of rawMentions) {
+    const key = mentionEntryKey(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (entry.label) {
+      resolved.push(entry);
+      continue;
+    }
+    let label = knownLabels.get(key);
+    if (!label) {
+      if (entry.kind === "preset") {
+        label = db.select({ name: agentPresets.name }).from(agentPresets).where(eq(agentPresets.id, entry.presetId)).get()?.name;
+      } else if (entry.kind === "crew") {
+        label = db.select({ name: crews.name }).from(crews).where(eq(crews.id, entry.crewId)).get()?.name;
+      } else {
+        label = db.select({ title: threads.title }).from(threads).where(eq(threads.id, entry.childThreadId)).get()?.title;
+      }
+    }
+    resolved.push(label ? { ...entry, label } : entry);
+  }
+  return resolved;
 }
 
 export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextInput" | "finishPreflight" | "mutateInput" | "finishSteer"> {
@@ -162,8 +202,14 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
         const nextPrompt = action.prompt ?? row.prompt;
         if (!nextPrompt.trim() && !(action.attachments ?? row.attachmentsJson).length) throw new RuntimeError("Runtime:QueueConflict");
         const existingMarkers = readLatestInputMarkers(db, threadId, id);
-        const nextReferences = action.references ?? row.referencesJson ?? [];
-        const nextMentions = action.executionMentions ?? existingMarkers.mentions.map(toExecutionMentionRef);
+        const oldReferences = row.referencesJson ?? [];
+        const nextReferences = action.references ?? oldReferences;
+        const oldMentions = resolveMentionEntries(db, existingMarkers.mentions, [], existingMarkers.fragments);
+        const nextMentionEntries = action.executionMentions !== undefined
+          ? resolveMentionEntries(db, resolvedMentions ?? action.executionMentions, oldMentions, existingMarkers.fragments)
+          : oldMentions;
+        const nextMentions = nextMentionEntries.map(toExecutionMentionRef);
+        let reconciledFragments: readonly PromptFragment[] | undefined;
         if (action.promptFragments !== undefined) {
           const issue = validatePromptFragmentsConsistency({
             prompt: nextPrompt,
@@ -174,6 +220,18 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
             checkExecutionMentions: true,
           });
           if (issue) throw new RuntimeError("Runtime:QueueConflict");
+        } else {
+          const reconciled = reconcilePromptFragmentsForPartialEdit({
+            oldPrompt: row.prompt,
+            oldReferences,
+            oldMentions,
+            oldFragments: existingMarkers.fragments,
+            nextPrompt,
+            nextReferences,
+            nextMentions: nextMentionEntries,
+          });
+          if (reconciled.kind === "conflict") throw new RuntimeError("Runtime:QueueConflict");
+          if (reconciled.kind === "update") reconciledFragments = reconciled.fragments;
         }
         const thread = db.select({ projectId: threads.projectId, worktreeId: threads.worktreeId })
           .from(threads).where(eq(threads.id, threadId)).get();
@@ -183,13 +241,12 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
           ...(action.selection !== undefined && { selectionJson: action.selection }),
           ...(action.policy !== undefined && { policyJson: action.policy }), expectedBindingJson, updatedAt: at }).where(eq(inputs.id, id)).run();
         if (action.executionMentions !== undefined) {
-          const mentions: readonly ExecutionMentionMarkerEntry[] = resolvedMentions ?? action.executionMentions;
-          if (mentions.length > 0) {
+          if (nextMentionEntries.length > 0) {
             db.update(threads).set({ collaborationEnabled: true, updatedAt: at }).where(eq(threads.id, threadId)).run();
           }
           appendThreadEvent(db, threadId, {
             kind: "systemMarkerRecorded",
-            marker: { markerKind: "execution_mentions_attached", inputId: id, mentions },
+            marker: { markerKind: "execution_mentions_attached", inputId: id, mentions: nextMentionEntries },
           }, at);
         }
         if (action.promptFragments !== undefined) {
@@ -197,10 +254,14 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
             kind: "systemMarkerRecorded",
             marker: { markerKind: "prompt_fragments_recorded", inputId: id, fragments: action.promptFragments },
           }, at);
-        } else if (action.prompt !== undefined && action.prompt !== row.prompt && existingMarkers.fragments?.length) {
+        } else if (
+          reconciledFragments !== undefined &&
+          (reconciledFragments.length > 0 || !!existingMarkers.fragments?.length) &&
+          !isDeepStrictEqual(reconciledFragments, existingMarkers.fragments ?? [])
+        ) {
           appendThreadEvent(db, threadId, {
             kind: "systemMarkerRecorded",
-            marker: { markerKind: "prompt_fragments_recorded", inputId: id, fragments: [] },
+            marker: { markerKind: "prompt_fragments_recorded", inputId: id, fragments: reconciledFragments },
           }, at);
         }
       } else if (action.kind === "promote_to_steer") {

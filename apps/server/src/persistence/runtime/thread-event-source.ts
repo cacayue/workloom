@@ -1,6 +1,6 @@
 import { toThreadInput } from "./input-row.ts";
-import { serializePromptFragments, type PromptFragment, type ThreadChange, type ThreadChangeEntry } from "@workloom/contracts";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { toExecutionMentionRef, validatePromptFragmentsConsistency, type ExecutionMentionMarkerEntry, type PromptFragment, type ThreadChange, type ThreadChangeEntry } from "@workloom/contracts";
+import { and, eq, sql } from "drizzle-orm";
 import { onWriteCommit, type SqliteDb } from "../sqlite.ts";
 import type { ThreadEventSource } from "../../shared/ports/thread-event-source.ts";
 import { threadEvents, threadInputs, threads } from "./schema.ts";
@@ -32,20 +32,30 @@ export function createThreadEventSource(db: SqliteDb): ThreadEventSource {
         AND json_extract(${threadEvents.payloadJson}, '$.input.id') = ${input.id}`).limit(1).get();
       if (!row || newer) return undefined;
       const base = toThreadInput(row);
-      const markerRow = db.select({ payloadJson: threadEvents.payloadJson }).from(threadEvents).where(and(
+      let latestFragments: readonly PromptFragment[] | undefined;
+      let latestMentions: readonly ExecutionMentionMarkerEntry[] = [];
+      for (const markerRow of db.select({ payloadJson: threadEvents.payloadJson }).from(threadEvents).where(and(
         eq(threadEvents.threadId, threadId),
         eq(threadEvents.eventType, "systemMarkerRecorded"),
-        sql`json_extract(${threadEvents.payloadJson}, '$.marker.markerKind') = 'prompt_fragments_recorded'`,
         sql`json_extract(${threadEvents.payloadJson}, '$.marker.inputId') = ${input.id}`,
-      )).orderBy(desc(threadEvents.seq)).limit(1).get();
-      let promptFragments: readonly PromptFragment[] | undefined;
-      if (markerRow) {
+      )).orderBy(threadEvents.seq).all()) {
         const parsed = JSON.parse(markerRow.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>;
-        if (parsed.marker.markerKind === "prompt_fragments_recorded" && parsed.marker.fragments.length &&
-          serializePromptFragments(parsed.marker.fragments) === base.prompt) {
-          promptFragments = parsed.marker.fragments;
+        if (parsed.marker.markerKind === "prompt_fragments_recorded") {
+          latestFragments = parsed.marker.fragments;
+        } else if (parsed.marker.markerKind === "execution_mentions_attached") {
+          latestMentions = parsed.marker.mentions;
         }
       }
+      const promptFragments = latestFragments?.length && validatePromptFragmentsConsistency({
+        prompt: base.prompt,
+        promptFragments: latestFragments,
+        references: base.references ?? [],
+        executionMentions: latestMentions.map(toExecutionMentionRef),
+        checkReferences: true,
+        checkExecutionMentions: true,
+      }) === null
+        ? latestFragments
+        : undefined;
       return { ...base, ...input, ...(promptFragments && { promptFragments }) };
     },
   };
