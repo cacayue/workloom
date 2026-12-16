@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Queue, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import type { ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
+import type { BoardView, ServerProvider, ThreadIndexStreamEvent, ThreadStreamEvent } from "@workloom/contracts";
 import type {
   ProviderAdapter,
   ProviderDriver,
@@ -474,17 +474,30 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(parent.directory.blocks[0]).not.toHaveProperty("markdown");
     expect(parent.directory.checkedThrough[0]).toMatchObject(first.directory.currentInput);
     expect(await parent.write(initial)).toEqual(original);
+    const stale = { code: "stale_decision" };
+    expect(await parent.write({ ...initial, requestKey: "before-denial" })).toEqual(stale);
+    expect(await parent.write({ ...initial, requestKey: "unchecked", checkedThrough: [] })).toEqual(stale);
+    const mixed = { ...initial, sources: [first.directory.currentInput, parent.directory.currentInput],
+      checkedThrough: [parent.directory.currentInput] };
+    expect(await parent.write({ ...mixed, requestKey: "mixed" })).toEqual(stale);
     const decision = { ...initial, requestKey: "deny", markdown: "A denied", visibility: "shared",
       sources: [parent.directory.currentInput], checkedThrough: [parent.directory.currentInput],
       supersedes: { blockId: original.blockId, revision: 1 } };
     const current = await parent.write(decision);
     expect(current).toMatchObject({ status: "written", cursor: 2 });
-    expect(await parent.write({ ...initial, requestKey: "late" })).toEqual({ code: "stale_decision" });
+    expect(await parent.write({ ...initial, requestKey: "late" })).toEqual(stale);
+    expect(await parent.write({ ...initial, requestKey: "relabel", checkedThrough: decision.checkedThrough })).toEqual(stale);
+    expect(await parent.write({ ...mixed, requestKey: "mixed-late", sources: mixed.sources.toReversed() })).toEqual(stale);
+    expect(await parent.write(initial)).toEqual(original);
+    expect((await parent.call("board_read", { after: 0 })).data.blocks).toMatchObject([
+      { blockId: original.blockId, superseded: true }, { blockId: current.blockId, superseded: false },
+    ]);
     expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
     expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
     const childTurn = await take();
     const childPath = "/api/threads/" + childTurn.threadId;
     const child = await boardOnly();
+    expect(child.directory).not.toHaveProperty("latestUserInput");
     expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
     expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");
     expect((await child.call("board_read", { blockId: original.blockId })).data.code).toBe("not_found");
@@ -544,10 +557,62 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(race.map(r => r.status).sort()).toEqual(["conflict", "written"]);
     const winner = race.findIndex(r => r.status === "written");
     expect(race[1 - winner].current).toMatchObject({ revision: 3, markdown: ["left", "right"][winner] });
-    const archived = await parent.write({ ...initial, requestKey: "archive", blockId: original.blockId,
-      baseRevision: 1, visibility: "parent" });
-    expect(archived).toMatchObject({ status: "written", revision: 2 });
+    // Only the target changes revision. Its replacement must lose and regain the link in the same delta.
+    const before = (await httpJson<BoardView>(url, childPath + "/board")).body;
+    const cache = new Map(before.blocks.map(block => [block.blockId, block]));
+    const linkSeq = (await httpJson<{ throughSeq: number }>(url, childPath)).body.throughSeq;
+    let cursor = before.cursor;
+    for (const [index, visibility] of ["shared", "parent", "shared"].entries()) {
+      const change = await parent.write({ ...initial, requestKey: "access-" + index,
+        blockId: original.blockId, baseRevision: index + 1, visibility });
+      expect(change).toMatchObject({ status: "written", revision: index + 2 });
+      const delta: BoardView = (await child.call("board_read", { after: cursor })).data;
+      expect(delta.cursor).toBe(change.cursor);
+      expect(delta.removedBlockIds).toEqual(visibility === "parent" ? [original.blockId] : []);
+      for (const id of delta.removedBlockIds) cache.delete(id);
+      for (const block of delta.blocks) cache.set(block.blockId, block);
+      const full = (await httpJson<BoardView>(url, childPath + "/board")).body;
+      expect(cache).toEqual(new Map(full.blocks.map(block => [block.blockId, block])));
+      const replacement = cache.get(current.blockId);
+      expect(replacement?.revision).toBe(1);
+      expect(replacement?.supersedes).toEqual(visibility === "parent" ? undefined : decision.supersedes);
+      expect(cache.get(original.blockId)?.superseded).toBe(visibility === "parent" ? undefined : true);
+      cursor = delta.cursor;
+    }
+    const changes = await collectUntilReady(url, childPath + "/stream?afterSeq=" + linkSeq);
+    expect(changes.flatMap(f => f.type === "sync.event" ? [f.entry.change] : []))
+      .toEqual(Array(3).fill({ kind: "boardChanged" }));
     expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
+    // A delivered steer changes the input frontier without changing the active Run or its first input.
+    const steer = async (prompt: string) => {
+      const response = await httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
+        method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, deliveryMode: "steer" }),
+      });
+      expect(response.status).toBe(200);
+      const input = { threadId: "board-root", inputId: response.body.receipt.inputId };
+      expect((await parent.call("board_read")).data).toMatchObject({
+        currentInput: parent.directory.currentInput, latestUserInput: input,
+      });
+      return input;
+    };
+    const format = await steer("Export PDF");
+    const color = await steer("Use blue");
+    const amend = { ...initial, blockId: current.blockId, baseRevision: 1, markdown: "A denied for cost",
+      sources: decision.sources, checkedThrough: decision.checkedThrough, requestKey: "amend" };
+    expect(await parent.write(amend)).toEqual(stale);
+    expect(await parent.write({ ...initial, requestKey: "color", title: "Color", markdown: "Blue",
+      sources: [color], checkedThrough: [color] })).toMatchObject({ status: "written" });
+    const independent = { ...initial, requestKey: "format", title: "Export", markdown: "PDF", sources: [format] };
+    expect(await parent.write({ ...independent, checkedThrough: [] })).toEqual(stale);
+    expect(await parent.write({ ...independent, checkedThrough: [color] })).toMatchObject({ status: "written" });
+    expect(await parent.write({ ...amend, checkedThrough: [color] })).toMatchObject({ status: "written", revision: 2 });
+    expect(await parent.write({ ...initial, requestKey: "reverse", checkedThrough: [color],
+      supersedes: { blockId: current.blockId, revision: 2 } })).toEqual(stale);
+    const approved = await steer("The discount is enough. Use A after all.");
+    expect(await parent.write({ ...initial, blockId: current.blockId, baseRevision: 2, requestKey: "approved",
+      sources: [approved], checkedThrough: [approved] })).toMatchObject({ status: "written", revision: 3 });
+    expect(await parent.write({ ...initial, markdown: "A denied", requestKey: "revive-denial",
+      sources: decision.sources, checkedThrough: [approved] })).toEqual(stale);
     expect((await send("Disable collaboration", false)).status).toBe(200);
     expect((await child.call("board_read")).data).toEqual({ code: "caller_not_authorized" });
     expect(await child.write(edit)).toEqual({ code: "caller_not_authorized" });

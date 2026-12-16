@@ -19,6 +19,7 @@ export interface WorkingBoardStore {
   view(threadId: string): BoardView | null;
   read(caller: BoardCaller, query: BoardRead): Omit<BoardView, "blocks"> & {
     currentInput: { threadId: string; inputId: string };
+    latestUserInput?: { threadId: string; inputId: string };
     blocks: readonly Omit<BoardBlock, "markdown">[];
   };
   write(caller: BoardCaller, input: BoardWrite, at: string): BoardReceipt | BoardConflict;

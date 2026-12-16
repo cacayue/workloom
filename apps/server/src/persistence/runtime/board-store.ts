@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, lte, max } from "drizzle-orm";
+import { and, eq, lte, max, sql } from "drizzle-orm";
 import type { BoardBlock, BoardRead, BoardView, BoardWrite } from "@workloom/contracts";
 import { BoardError, type WorkingBoardStore } from "../../shared/ports/working-board.ts";
 import { type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { authorizeBoard, boardScope, locate, mayReadSource, visible, type BoardScope } from "./board-access.ts";
+import { authorizeBoard, boardScope, latestUserInput, locate, mayReadSource, visible, type BoardScope } from "./board-access.ts";
 import { boardRevisions as ledger } from "./schema.ts";
 import { appendThreadEvent } from "./thread-events.ts";
 
@@ -16,12 +16,9 @@ function heads(db: SqliteDb, rootId: string, through?: number) {
   const rows = db.select({ cursor: ledger.cursor, block: ledger.block }).from(ledger)
     .innerJoin(latest, eq(latest.cursor, ledger.cursor)).where(eq(ledger.rootId, rootId)).orderBy(ledger.cursor).all();
   const map = new Map(rows.map(row => [row.block.blockId, row]));
-  for (const { block, cursor } of rows) {
+  for (const { block } of rows) {
     const older = block.supersedes && map.get(block.supersedes.blockId);
-    if (older) {
-      older.block = { ...older.block, superseded: true };
-      older.cursor = Math.max(older.cursor, cursor);
-    }
+    if (older) older.block = { ...older.block, superseded: true };
   }
   return map;
 }
@@ -51,21 +48,26 @@ function checkpoints(db: SqliteDb, scope: BoardScope) {
 
 function view(db: SqliteDb, scope: BoardScope, query: BoardRead): BoardView {
   const all = heads(db, scope.rootId);
+  const before = query.after ? heads(db, scope.rootId, query.after) : undefined;
   const blocks: BoardBlock[] = [];
   const removedBlockIds: string[] = [];
   let cursor = 0;
-  for (const row of all.values()) {
-    cursor = Math.max(row.cursor, cursor);
-    if (!visible(scope, row.block) || row.cursor <= (query.after ?? 0)) continue;
-    if (!query.blockId || query.blockId === row.block.blockId) blocks.push(project(scope, row.block, all));
+  for (const { block, cursor: revisionCursor } of all.values()) {
+    cursor = Math.max(revisionCursor, cursor);
+    if (query.blockId && query.blockId !== block.blockId) continue;
+    const old = before?.get(block.blockId)?.block;
+    const wasVisible = old && visible(scope, old);
+    if (!visible(scope, block)) {
+      if (wasVisible) removedBlockIds.push(block.blockId);
+      continue;
+    }
+    // Either end of a supersession can change the other end's projection without a new revision.
+    const projected = project(scope, block, all);
+    if (before && wasVisible && isDeepStrictEqual(projected, project(scope, old, before))) continue;
+    blocks.push(projected);
   }
   if (query.blockId && !blocks.length) throw new BoardError("not_found");
-  if (query.after) {
-    if (query.after > cursor) throw new BoardError("invalid_arguments");
-    for (const [id, old] of heads(db, scope.rootId, query.after)) {
-      if (visible(scope, old.block) && !visible(scope, all.get(id)!.block)) removedBlockIds.push(id);
-    }
-  }
+  if (query.after !== undefined && query.after > cursor) throw new BoardError("invalid_arguments");
   return { blocks, cursor, removedBlockIds, checkedThrough: checkpoints(db, scope) };
 }
 
@@ -89,18 +91,39 @@ function audience(scope: BoardScope, input: BoardWrite, previous?: BoardBlock) {
   return { visibility, memberThreadIds: members };
 }
 
-function decisionSeq(block: Pick<BoardBlock, "kind" | "sources">) {
-  return block.kind === "decision" ? Math.max(...block.sources.map(s => s.acceptedSeq)) : 0;
+// Look through revisions too: an in-place correction no longer cites the displaced basis at its head.
+function recordedDecision(db: SqliteDb, basis: BoardBlock["sources"][number]) {
+  return db.select({ id: ledger.blockId }).from(ledger).where(and(
+    eq(ledger.rootId, basis.threadId), sql`json_extract(${ledger.block}, '$.kind') = 'decision'`,
+    sql`exists (select 1 from json_each(${ledger.block}, '$.sources') where json_extract(value, '$.inputId') = ${basis.inputId})`,
+  )).limit(1).get();
 }
 
-function checkDecision(all: Heads, block: BoardBlock, previous?: BoardBlock, target?: BoardBlock) {
-  if ((previous?.kind === "decision" || target?.kind === "decision") && block.kind !== "decision")
+function checkDecision(db: SqliteDb, block: BoardBlock, checked: BoardBlock["sources"],
+  previous?: BoardBlock, target?: BoardBlock) {
+  if (block.kind !== "decision") {
+    if (previous?.kind === "decision" || target?.kind === "decision") throw new BoardError("stale_decision");
+    return;
+  }
+  // A checkpoint attests review, not assent. Multiple sources cannot identify which one decided the issue.
+  const [basis] = block.sources;
+  if (!basis || block.sources.length !== 1) throw new BoardError("stale_decision");
+  const latest = latestUserInput(db, basis.threadId);
+  const review = checked.filter(source => source.threadId === basis.threadId);
+  if (!latest || review.length > 1 || (review[0] && review[0].inputId !== latest.inputId))
     throw new BoardError("stale_decision");
-  if (block.kind !== "decision") return;
-  const seq = decisionSeq(block);
-  // Receipt order is not decision order. A late finding can still be recorded as a counterexample.
-  for (const row of all.values()) if (decisionSeq(row.block) > seq) throw new BoardError("stale_decision");
-  if (target?.kind === "decision" && decisionSeq(target) >= seq) throw new BoardError("stale_decision");
+
+  if (previous?.kind === "decision" && previous.sources.some(s => s.acceptedSeq > basis.acceptedSeq))
+    throw new BoardError("stale_decision");
+  if (target?.kind === "decision" && target.sources.some(s => s.acceptedSeq >= basis.acceptedSeq))
+    throw new BoardError("stale_decision");
+  if (basis.inputId === latest.inputId) return;
+
+  // After another user input, review must be explicit on this request. An already recorded
+  // basis belongs to its original block; a new key cannot fork or revive it.
+  if (!review.length) throw new BoardError("stale_decision");
+  if (previous?.kind === "decision" && previous.sources.some(s => s.inputId === basis.inputId)) return;
+  if (recordedDecision(db, basis)) throw new BoardError("stale_decision");
 }
 
 export function createBoardStore(db: SqliteDb): WorkingBoardStore {
@@ -111,7 +134,9 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
     }),
     read: (caller, query) => withReadTx(db.$client, () => {
       const scope = authorizeBoard(db, caller);
-      const result = { ...view(db, scope, query), currentInput: { threadId: scope.viewer, inputId: scope.inputId } };
+      const latest = scope.viewer === scope.rootId && latestUserInput(db, scope.rootId);
+      const result = { ...view(db, scope, query), currentInput: { threadId: scope.viewer, inputId: scope.inputId },
+        ...(latest && { latestUserInput: latest }) };
       if (query.blockId || query.after !== undefined) return result;
       return { ...result, blocks: result.blocks.map(({ markdown: _body, ...entry }) => entry) };
     }),
@@ -152,7 +177,7 @@ export function createBoardStore(db: SqliteDb): WorkingBoardStore {
         isDeepStrictEqual(previous.sources, sources);
       if (!accessOnly) {
         if (previous?.superseded) return { status: "conflict", current: project(scope, previous, all) };
-        checkDecision(all, block, previous, target);
+        checkDecision(tx, block, checkedThrough, previous, target);
       }
       const cursor = (tx.select({ cursor: max(ledger.cursor) }).from(ledger).where(eq(ledger.rootId, rootId)).get()?.cursor ?? 0) + 1;
       const { blockId, revision } = block;

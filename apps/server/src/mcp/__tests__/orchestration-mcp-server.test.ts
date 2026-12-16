@@ -29,7 +29,7 @@ it("keeps the eager tool definitions ordered with concise descriptions and a fix
   expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill", "agent_presets", "board_read", "board_write"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("f076c20c06b723136b6e5a064b792612522276b9447c0f0853c44d86d526b1ac");
+  expect(mount.instructionFingerprint).toBe("9c01fe6988ce73b987f0641a9ef8735086d0458cc6512a4f697e374056d960b8");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -260,6 +260,10 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   start(exec.finishPreflight(exec.nextInput()!, { firstContext: replacement, binding: checkedBinding }, at)!, "replacement");
   expect(yield* tool(a.token, "agent_read_result", handle)).toEqual({ code: "caller_not_authorized" });
   a.token = credential("parent", "replacement");
+  const notification = (yield* tool(a.token, "board_read")).currentInput;
+  const decision = { ...note, kind: "decision", requestKey: "decision", sources: [anchor] };
+  expect(yield* tool(a.token, "board_write", { ...decision, sources: [notification] })).toEqual({ code: "invalid_arguments" });
+  expect(yield* tool(a.token, "board_write", decision)).toMatchObject({ status: "written", revision: 1 });
   const list = yield* tool(a.token, "agent_ps");
   expect(list[0]).toMatchObject({ ...handle, role: "auditor", title: "Review notes", status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");

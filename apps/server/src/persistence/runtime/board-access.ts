@@ -1,5 +1,5 @@
 import type { BoardBlock, BoardWrite } from "@workloom/contracts";
-import { and, eq, inArray, isNull, min, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, min, sql } from "drizzle-orm";
 import { BoardError, type BoardCaller } from "../../shared/ports/working-board.ts";
 import { DELEGATION_ACTIVE_STATUSES } from "../../shared/ports/delegations.ts";
 import type { SqliteDb } from "../sqlite.ts";
@@ -57,6 +57,17 @@ export function mayReadSource(scope: BoardScope, id: string) {
 }
 
 // F1 acceptance anchors come from the input ledger, never from caller-provided event numbers.
+const eventInputId = sql<string>`json_extract(${threadEvents.payloadJson}, '$.input.id')`;
+
+// A steer can advance the user's instructions without changing the Run's first input.
+export function latestUserInput(db: SqliteDb, threadId: string) {
+  return db.select({ threadId: threadInputs.threadId, inputId: threadInputs.id }).from(threadInputs)
+    .innerJoin(threadEvents, and(eq(threadEvents.threadId, threadInputs.threadId),
+      eq(threadEvents.eventType, "inputUpdated"), eq(eventInputId, threadInputs.id)))
+    .where(and(eq(threadInputs.threadId, threadId), eq(threadInputs.sourceKind, "user"), eq(threadInputs.status, "dispatched")))
+    .groupBy(threadInputs.id).orderBy(desc(min(threadEvents.seq))).limit(1).get();
+}
+
 export function locate(db: SqliteDb, scope: BoardScope, positions: BoardWrite["sources"], decision = false) {
   return (positions ?? []).map(({ threadId, inputId }) => {
     if (!mayReadSource(scope, threadId)) throw new BoardError("caller_not_authorized");
@@ -66,7 +77,7 @@ export function locate(db: SqliteDb, scope: BoardScope, positions: BoardWrite["s
       throw new BoardError("invalid_arguments");
     const acceptedSeq = db.select({ seq: min(threadEvents.seq) }).from(threadEvents).where(and(
       eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "inputUpdated"),
-      sql`json_extract(${threadEvents.payloadJson}, '$.input.id') = ${inputId}`,
+      eq(eventInputId, inputId),
     )).get()?.seq;
     if (!acceptedSeq) throw new BoardError("invalid_arguments");
     return { threadId, inputId, acceptedSeq };
