@@ -1,6 +1,6 @@
 import type { BoardBlock, BoardView, ThreadSegment } from "@workloom/contracts";
-import { ArrowLeft, BookOpen, ChevronRight, MessageSquareQuote, X } from "lucide-react";
-import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BookOpen, ChevronDown, ChevronRight, X } from "lucide-react";
+import { type ComponentProps, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -9,7 +9,6 @@ import { cn } from "@/lib/cn";
 import { DelegationWorkbench } from "./delegation-workbench";
 
 type Source = BoardBlock["sources"][number];
-type Lookup = { blockId: string; source: Source };
 type BoardProps = {
   view: BoardView | "loading" | "error";
   retry: () => void;
@@ -49,7 +48,7 @@ const labels = {
   question: "boardQuestion", note: "boardNote",
 } as const;
 
-function BoardDocument({ view, inspect }: { view: BoardView; inspect: (target: Lookup, button: HTMLButtonElement) => void }) {
+function BoardDocument({ view, readSource }: Pick<BoardProps, "readSource"> & { view: BoardView }) {
   const { t } = useTranslation("workbench");
   const current = (block: BoardBlock) => block.kind === "decision" && !block.superseded;
   const blocks = [...view.blocks].sort((a, b) => Number(current(b)) - Number(current(a)));
@@ -73,107 +72,156 @@ function BoardDocument({ view, inspect }: { view: BoardView; inspect: (target: L
           a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>, input: ({ checked }) => checked ? "☑" : "☐",
         }}>{block.markdown}</Markdown>
       </div>
-      {block.sources.length > 0 && <div className="-ml-2 mt-1.5 flex flex-wrap gap-1">
-        {block.sources.map((source, index) => <Button size="sm" key={JSON.stringify(source)} data-board-source={block.blockId}
-          aria-label={t("boardSource") + " · " + block.title + " · " + t("boardPosition", { seq: source.acceptedSeq })}
-          onClick={event => inspect({ blockId: block.blockId, source }, event.currentTarget)}>
-          <MessageSquareQuote className="size-3.5" aria-hidden="true" />{t("boardSource")}{block.sources.length > 1 && " " + (index + 1)}
-        </Button>)}
-      </div>}
+      <References block={block} readSource={readSource} />
     </section>)}
   </article>;
 }
 
-function Original({ source, readSource }: Pick<BoardProps, "readSource"> & { source: Source }) {
+function sourceKey({ threadId, inputId, acceptedSeq }: Source) {
+  return JSON.stringify([threadId, inputId, acceptedSeq]);
+}
+
+function References({ block, readSource }: Pick<BoardProps, "readSource"> & { block: BoardBlock }) {
   const { t } = useTranslation("workbench");
-  const [original, setOriginal] = useState<{ prompt: string; user: boolean } | null>();
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [changed, setChanged] = useState(false);
+  // A projection may revoke a single input without changing the block revision.
+  const allowed = expanded.filter(key => block.sources.some(source => sourceKey(source) === key));
+  if (allowed.length !== expanded.length) {
+    setExpanded(allowed);
+    setChanged(true);
+  }
+
+  if (!block.sources.length && !changed) return null;
+  return <div tabIndex={-1} className="mt-1.5 space-y-1">
+    {block.sources.map((source, index) => {
+      const key = sourceKey(source);
+      const open = expanded.includes(key);
+      return <Reference key={key} block={block} source={source} readSource={readSource}
+        label={block.sources.length > 1 ? t("boardSource") + " " + (index + 1) : t("boardSource")}
+        open={open} toggle={() => {
+          setChanged(false);
+          setExpanded(open ? expanded.filter(item => item !== key) : [...expanded, key]);
+        }} />;
+    })}
+    {changed && <output className="text-sm text-secondary">{t("boardChanged")}</output>}
+  </div>;
+}
+
+type ReferenceProps = Pick<BoardProps, "readSource"> & {
+  block: BoardBlock; source: Source; label: string; open: boolean; toggle: () => void;
+};
+
+function Reference({ block, source, label, open, toggle, readSource }: ReferenceProps) {
+  const { t } = useTranslation("workbench");
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const reveal = useRef<{ before: number; after: number }>(undefined);
+  useLayoutEffect(() => {
+    const row = container.current;
+    return () => {
+      if (row?.contains(document.activeElement)) row.parentElement?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const row = container.current;
+    const scroller = row?.closest<HTMLElement>("[data-board-document]");
+    if (!open || !row || !scroller) return;
+    // Only reveal the quote while the reader is still at its trigger. Leave room for the paragraph.
+    const observer = new ResizeObserver(() => {
+      if (document.activeElement !== button.current) return;
+      const bounds = row.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      if (bounds.top < viewport.top || bounds.top >= viewport.bottom) return;
+      const bottom = Math.min(bounds.bottom + 16, bounds.top + viewport.height / 2);
+      if (bottom <= viewport.bottom) return;
+      const before = reveal.current?.after === scroller.scrollTop ? reveal.current.before : scroller.scrollTop;
+      scroller.scrollTop += bottom - viewport.bottom;
+      reveal.current = { before, after: scroller.scrollTop };
+    });
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      if (scroller.scrollTop === reveal.current?.after) scroller.scrollTop = reveal.current.before;
+      reveal.current = undefined;
+    };
+  }, [open]);
+
+  return <div ref={container}>
+    <Button size="sm" ref={button} data-board-source={block.blockId} className="-ml-2 h-8 text-[13px]"
+      aria-expanded={open} aria-controls={id} onClick={toggle}
+      aria-label={label + " · " + block.title + " · " + t("boardPosition", { seq: source.acceptedSeq })}>
+      {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}{label}
+    </Button>
+    <div id={id} hidden={!open} aria-live="polite">
+      {open && <Original source={source} readSource={readSource} onRetry={() => button.current?.focus({ preventScroll: true })} />}
+    </div>
+  </div>;
+}
+
+function Original({ source, readSource, onRetry }: Pick<BoardProps, "readSource"> & { source: Source; onRetry: () => void }) {
+  const { t } = useTranslation("workbench");
+  const [attempt, setAttempt] = useState(0);
+  const [original, setOriginal] = useState<{ prompt: string; user: boolean } | "failed" | "unavailable">();
+  const { threadId, inputId, acceptedSeq } = source;
   useEffect(() => {
     let active = true;
-    void readSource(source).then(page => {
+    void readSource({ threadId, inputId, acceptedSeq }).then(page => {
       if (!active) return;
-      if (!("view" in page) || page.view !== "input" || page.threadId !== source.threadId) return setOriginal(null);
-      const input = [page.first, ...page.supplements].find(item => item.inputId === source.inputId && item.acceptedSeq === source.acceptedSeq);
+      if (!("view" in page) || page.view !== "input" || page.threadId !== threadId) return setOriginal("unavailable");
+      const input = [page.first, ...page.supplements].find(item => item.inputId === inputId && item.acceptedSeq === acceptedSeq);
       const prompt = page.inputs.find(item => item.inputId === input?.inputId)?.prompt;
-      setOriginal(input && prompt ? { prompt, user: input.sourceKind === "user" } : null);
-    }, () => { if (active) setOriginal(null); });
+      setOriginal(input && prompt ? { prompt, user: input.sourceKind === "user" } : "unavailable");
+    }, () => { if (active) setOriginal("failed"); });
     return () => { active = false; };
-  }, [source, readSource]);
-  if (!original) return <output className="text-sm text-secondary">
-    {t(original === undefined ? "boardReading" : "boardUnavailable")}
-  </output>;
-  return <article className="space-y-4 [overflow-wrap:anywhere]">
-    <h3 className="text-base font-semibold">{t(original.user ? "boardUser" : "boardInput")}</h3>
-    <blockquote data-i18n-preserve className="whitespace-pre-wrap border-l-2 border-strong pl-4 text-base leading-7">{original.prompt}</blockquote>
-    <p className="text-xs text-secondary">{t("boardPosition", { seq: source.acceptedSeq })}</p>
-  </article>;
+  }, [threadId, inputId, acceptedSeq, readSource, attempt]);
+
+  if (original === "failed") return <div className="flex flex-wrap items-center gap-2 text-sm text-secondary">
+    {t("boardSourceFailed")}
+    <Button size="sm" variant="secondary" onClick={() => {
+      onRetry();
+      setOriginal(undefined);
+      setAttempt(value => value + 1);
+    }}>{t("delegationResultRetry")}</Button>
+  </div>;
+  if (!original || original === "unavailable") return <p className="text-sm text-secondary">
+    {t(original ? "boardUnavailable" : "boardReading")}
+  </p>;
+  return <blockquote className="mt-1 border-l-2 border-strong pl-3">
+    <p className="mb-1 text-xs text-secondary">{t(original.user ? "boardUser" : "boardInput")}</p>
+    <p data-i18n-preserve className="whitespace-pre-wrap text-sm leading-6">{original.prompt}</p>
+  </blockquote>;
 }
 
 function BoardReader({ view, retry, readSource, onClose }: BoardProps & { onClose: () => void }) {
   const { t } = useTranslation("workbench");
-  const [target, setTarget] = useState<Lookup>();
-  const [changed, setChanged] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const anchor = useRef<HTMLButtonElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const inspecting = typeof view !== "string" ? target : undefined;
-  const block = target && typeof view !== "string" && view.blocks.find(item => item.blockId === target.blockId);
-  // A new projection can remove the source even when the block revision did not change.
-  if (inspecting && !(block && block.sources.some(item => item.threadId === inspecting.source.threadId &&
-    item.inputId === inspecting.source.inputId && item.acceptedSeq === inspecting.source.acceptedSeq))) {
-    setTarget(undefined);
-    setChanged(true);
-  }
-  useLayoutEffect(() => {
-    if (inspecting) back.current?.focus();
-    else {
-      const button = anchor.current;
-      if (button?.isConnected) button.focus({ preventScroll: true });
-      else close.current?.focus();
-      anchor.current = null;
-    }
-  }, [inspecting]);
-
+  useLayoutEffect(() => { close.current?.focus(); }, []);
   useLayoutEffect(() => {
     const node = panel.current;
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.stopPropagation();
-      if (inspecting) setTarget(undefined);
-      else onClose();
+      onClose();
     }
     node?.addEventListener("keydown", onKey);
     return () => node?.removeEventListener("keydown", onKey);
-  }, [inspecting, onClose]);
+  }, [onClose]);
 
   return <aside ref={panel} aria-label={t("boardTitle")} className="flex h-full min-w-0 flex-col bg-canvas">
-    <header className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-4">
-      {inspecting && <Button ref={back} id="board-back" size="sm" onClick={() => setTarget(undefined)}>
-        <ArrowLeft aria-hidden="true" />{t("boardBack")}
-      </Button>}
-      <h2 className={cn("flex items-center gap-2 text-sm font-semibold", inspecting && "sr-only")}>
-        <BookOpen aria-hidden="true" className="size-4" />{t(inspecting ? "boardOriginal" : "boardTitle")}
-      </h2>
-      <span className="ml-auto text-xs text-secondary">{!inspecting && t("boardReadOnly")}</span>
+    <header className="flex min-h-10 shrink-0 items-center justify-between border-b border-hairline px-4">
+      <h2 className="text-sm font-semibold">{t("boardTitle")}</h2>
       <Button ref={close} size="icon" id="board-close" aria-label={t("boardClose")} onClick={onClose}><X aria-hidden="true" /></Button>
     </header>
-    {changed && typeof view !== "string" && <output className="bg-subtle px-5 py-3 text-sm text-secondary">{t("boardChanged")}</output>}
-    <section hidden={!!inspecting} aria-label={t("boardTitle")}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-8 sm:px-9">
+    <section data-board-document aria-label={t("boardTitle")} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-8 sm:px-9">
       {view === "loading" ? <output className="text-sm text-secondary">{t("boardLoading")}</output>
         : view === "error" ? <div className="space-y-3 text-sm">
           <p role="alert">{t("boardFailed")}</p>
           <Button id="board-retry" variant="secondary" onClick={() => { close.current?.focus(); retry(); }}>{t("delegationResultRetry")}</Button>
-        </div> : <BoardDocument view={view} inspect={(next, button) => {
-          anchor.current = button;
-          setChanged(false);
-          setTarget(next);
-        }} />}
+        </div> : <BoardDocument view={view} readSource={readSource} />}
     </section>
-    {target && block && <section aria-label={t("boardOriginal")}
-      className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-8 sm:px-9">
-      <p data-i18n-preserve className="text-sm text-secondary [overflow-wrap:anywhere]">{block.title}</p>
-      <Original source={target.source} readSource={readSource} />
-    </section>}
   </aside>;
 }

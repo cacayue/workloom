@@ -1,7 +1,7 @@
 import { errorEnvelopeSchema, threadChangeSchema, threadsContract, type BoardBlock, type BoardView } from "@workloom/contracts";
 import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
 
-export type BoardScene = "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "long";
+export type BoardScene = "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
 const parent = "thread-main";
 const child = "child-timezone";
 const old = { threadId: parent, inputId: "use-utc", acceptedSeq: 1 };
@@ -97,13 +97,23 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   const events: DelegationEvent[] = [old, current].flatMap(source => segment(source).turns.flatMap(turn =>
     turn.messages.map(message => ({ kind: "message" as const, message: { ...message, threadId: parent, instance: "codex-main" } }))));
   return {
-    events, segment,
+    events,
+    async readSource(source: BoardBlock["sources"][number], attempt: number) {
+      const page = segment(source);
+      if (scene === "source-failure" && !attempt && source.inputId === current.inputId) {
+        throw errorEnvelopeSchema.parse({ error: { message: "Input request timed out" } });
+      }
+      if (scene === "pending-revocation" && source.threadId === child) {
+        await new Promise(resolve => window.setTimeout(resolve, 1400));
+      }
+      return page;
+    },
     async read(attempt: number) {
       if (scene === "loading") return new Promise<BoardView>(() => {});
       if (scene === "failure" && !attempt) {
         throw errorEnvelopeSchema.parse({ error: { message: "Board request timed out" } });
       }
-      return projection(scene === "revoked" && attempt > 0);
+      return projection((scene === "revoked" || scene === "pending-revocation") && attempt > 0);
     },
     change: threadChangeSchema.parse({ kind: "boardChanged" }),
   };

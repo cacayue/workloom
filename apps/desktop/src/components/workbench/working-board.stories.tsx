@@ -28,7 +28,7 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState<BoardView | "loading" | "error">("loading");
   const refresh = useCallback(() => {
-    setView("loading");
+    setView(previous => previous === "error" ? "loading" : previous);
     setAttempt(previous => previous + 1);
   }, []);
   useEffect(() => {
@@ -38,15 +38,19 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
     }, () => { if (active) setView("error"); });
     return () => { active = false; };
   }, [fixture, attempt]);
+  const sourceAttempts = useRef(new Map<string, number>());
   const timer = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const readSource = useCallback(async (source: BoardBlock["sources"][number]) => {
-    if (scene === "revoked" && source.threadId === "child-timezone") {
+    if ((scene === "revoked" || scene === "pending-revocation") && source.threadId === "child-timezone") {
+      window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
         if (fixture.change.kind === "boardChanged") refresh();
-      }, 600);
+      }, 900);
     }
-    return fixture.segment(source);
+    const attempt = sourceAttempts.current.get(source.inputId) ?? 0;
+    sourceAttempts.current.set(source.inputId, attempt + 1);
+    return fixture.readSource(source, attempt);
   }, [fixture, refresh, scene]);
 
   return <QueryClientProvider client={client}><TooltipProvider>
@@ -86,21 +90,41 @@ async function openBoard() {
 
 export const Collapsed: Story = {};
 export const Expanded: Story = { play: openBoard };
-export const Source: Story = { play: async () => {
+async function openSource() {
   await openBoard();
   const ui = within(document.body);
-  await userEvent.click(ui.getAllByRole("button", { name: name => name.startsWith(i18n.t("boardSource")) })[0]!);
+  const sources = await ui.findAllByRole("button", { name: name => name.startsWith(i18n.t("boardSource")) });
+  await userEvent.click(sources[0]!);
+  return { ui, sources };
+}
+
+export const Source: Story = { play: async () => {
+  const { ui } = await openSource();
   await ui.findByText(i18n.t("boardUser"));
+} };
+export const Compare: Story = { play: async () => {
+  const { ui, sources } = await openSource();
+  await userEvent.click(sources[1]!);
+  await userEvent.click(sources[2]!);
+  await ui.findByText(i18n.t("boardInput"));
+} };
+export const SourceFailure: Story = { args: { scene: "source-failure" }, play: async () => {
+  const { ui } = await openSource();
+  await ui.findByText(i18n.t("boardSourceFailed"));
 } };
 export const Empty: Story = { args: { scene: "empty" }, play: openBoard };
 export const Loading: Story = { args: { scene: "loading" }, play: openBoard };
 export const Failure: Story = { args: { scene: "failure" }, play: openBoard };
 export const Conflict: Story = { args: { scene: "conflict" }, play: openBoard };
 export const LongDocument: Story = { args: { scene: "long" }, play: openBoard };
-export const Revoked: Story = { args: { scene: "revoked" }, play: async () => {
-  await openBoard();
-  const ui = within(document.body);
-  await userEvent.click(ui.getAllByRole("button", { name: name => name.startsWith(i18n.t("boardSource")) })[2]!);
-  await ui.findByText(i18n.t("boardInput"));
+
+async function revoke(pending: boolean) {
+  const { ui, sources } = await openSource();
+  await ui.findByText(i18n.t("boardUser"));
+  await userEvent.click(sources[2]!);
+  await ui.findByText(i18n.t(pending ? "boardReading" : "boardInput"));
   await ui.findByText(i18n.t("boardChanged"), {}, { timeout: 3000 });
-} };
+}
+
+export const Revoked: Story = { args: { scene: "revoked" }, play: () => revoke(false) };
+export const PendingRevocation: Story = { args: { scene: "pending-revocation" }, play: () => revoke(true) };
