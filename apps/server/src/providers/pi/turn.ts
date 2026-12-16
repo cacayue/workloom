@@ -67,7 +67,6 @@ export function startEvents(
   done: (outcome: ProviderTurnTerminalOutcome) => void,
 ) {
   const pending = new Map<string, PendingRequest>();
-  const adoptedSkills = new Set<string>();
   let cancelling = false;
   let settled = false;
   let index = 0;
@@ -108,7 +107,6 @@ export function startEvents(
       ...envelope(),
       type: "turn.terminal",
       ...result,
-      adoptedSkills: [...adoptedSkills],
       ...(usage && { usage }),
     });
   }
@@ -152,12 +150,7 @@ export function startEvents(
         frame.type === "message_end"
           ? record(frame.message)
           : { role: "assistant", content: streamed, stopReason: undefined };
-      if (message.role === "user") {
-        const match = /^<skill name="([^"]+)" location="/u.exec(
-          textContent(message),
-        );
-        if (match?.[1]) adoptedSkills.add(match[1]);
-      }
+      // Pi echoes user-controlled text, including skill XML, without an adoption receipt.
       if (message.role !== "assistant") return;
       const text = textContent(message);
       if (text) {

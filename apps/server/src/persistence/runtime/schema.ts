@@ -2,7 +2,7 @@ import {
   RUNTIME_MODES, DELIVERY_MODES, INPUT_SOURCE_KINDS, INPUT_STATUSES, QUEUE_STATES, QUEUE_PAUSE_REASONS,
   ACTIVE_RUN_STATUSES, RUN_STATUSES, ATTEMPT_DISPATCH_KINDS, DISPATCH_LOSS_REASONS, NATIVE_TERMINAL_OUTCOMES, CANCEL_DELIVERIES,
 } from "@workloom/contracts";
-import type { AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
+import type { BoardWrite, BoardBlock, AgentPreset, AttemptUsage, DelegationResultMeta, ThreadBinding, ThreadInput, FirstExecutionContext } from "@workloom/contracts";
 import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
@@ -233,3 +233,62 @@ export const delegationAuditEvents = sqliteTable("delegation_audit_events", {
 }, (t) => [
   index("delegation_audit_by_delegation").on(t.delegationId, t.createdAt, t.id),
 ]);
+
+export const agentPresets = sqliteTable("agent_presets", {
+  id: text("id").notNull().primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  instanceId: text("instance_id").notNull(),
+  model: text("model").notNull(),
+  optionsJson: text("options_json", { mode: "json" }).$type<AgentPreset["selection"]["options"]>(),
+  skillsJson: text("skills_json", { mode: "json" }).$type<AgentPreset["skills"]>(),
+  prompt: text("prompt"),
+  refsJson: text("refs_json", { mode: "json" }).$type<AgentPreset["refs"]>(),
+  projectId: text("project_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (t) => [
+  check("agent_presets_key_present", sql`id IS NOT NULL AND length(id) > 0`),
+  check("agent_presets_name_nonblank", sql`length(trim(name, ' ' || char(9) || char(10) || char(13))) > 0`),
+  check("agent_presets_instance_nonblank", sql`length(trim(instance_id, ' ' || char(9) || char(10) || char(13))) > 0`),
+  check("agent_presets_model_nonblank", sql`length(trim(model, ' ' || char(9) || char(10) || char(13))) > 0`),
+  index("agent_presets_project_name").on(t.projectId, t.name, t.id),
+]);
+
+export const crews = sqliteTable("crews", {
+  id: text("id").notNull().primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  presetIdsJson: text("preset_ids_json", { mode: "json" }).$type<string[]>().notNull(),
+  projectId: text("project_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (t) => [
+  check("crews_key_present", sql`id IS NOT NULL AND length(id) > 0`),
+  check("crews_name_nonblank", sql`length(trim(name, ' ' || char(9) || char(10) || char(13))) > 0`),
+  index("crews_project_name").on(t.projectId, t.name, t.id),
+]);
+
+// One append-only ledger per root. The unique request and block keys fence replays and stale writes.
+export const boardRevisions = sqliteTable("board_revisions", {
+  rootId: text("root_id").notNull().references(() => threads.id, { onDelete: "cascade" }),
+  cursor: integer("cursor").notNull(),
+  blockId: text("block_id").notNull(),
+  revision: integer("revision").notNull(),
+  authorThreadId: text("author_thread_id").notNull(),
+  requestKey: text("request_key").notNull(),
+  request: text("request", { mode: "json" }).$type<BoardWrite>().notNull(),
+  block: text("block", { mode: "json" }).$type<BoardBlock>().notNull(),
+  checkedThrough: text("checked_through", { mode: "json" }).$type<BoardBlock["sources"]>().notNull(),
+}, t => [
+  primaryKey({ columns: [t.rootId, t.cursor] }),
+  uniqueIndex("board_revision").on(t.rootId, t.blockId, t.revision),
+  uniqueIndex("board_request").on(t.rootId, t.authorThreadId, t.requestKey),
+  check("board_version_positive", sql`cursor > 0 AND revision > 0`),
+]);
+
+// A membership change advances the Board cursor without writing a block revision.
+export const boardAccessCursors = sqliteTable("board_access_cursors", {
+  rootId: text("root_id").notNull().primaryKey().references(() => threads.id, { onDelete: "cascade" }),
+  cursor: integer("cursor").notNull(),
+}, () => [check("board_access_cursor_positive", sql`cursor > 0`)]);

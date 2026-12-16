@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MotionMenuHighlight, anchorToDocumentClock } from "@/components/ui/motion";
 import type { useThreadIntentPrefetch } from "@/features/thread/use-thread-intent-prefetch";
 import { cn } from "@/lib/cn";
-import { SettledRow, SidebarTime } from "./sidebar-items";
+import { CompactThreadRow, SidebarTime } from "./sidebar-items";
 import { ProjectBadge } from "./project-badge";
 import { ThreadContextMenu, type ThreadAction } from "./sidebar-context-menus";
 import type { SidebarThread, HoverPayload } from "./thread-hover-card";
@@ -33,7 +33,7 @@ export function SidebarThreadItem({ row, project, hover, active, pinned, showPro
   };
   return <ThreadContextMenu pinned={pinned} busy={!!thread.activeRun} completed={row.completed}
     path={row.path} branch={row.branch} settled={!!thread.settledAt} filtered={filtered} hasProject={project?.status === "active"} pending={pending} onAction={onAction}>
-    {thread.settledAt && !thread.activeRun ? <SettledRow thread={thread} project={project?.name} active={active} settling={pending}
+    {thread.settledAt && !thread.activeRun ? <CompactThreadRow thread={thread} project={project?.name} active={active} settling={pending}
       onOpen={() => onOpen(thread.id)} onUnsettle={() => onAction("settle")}
       renderButton={button => <PreviewCard.Trigger {...trigger} render={button} />} /> : <div className="group relative">
       <PreviewCard.Trigger {...trigger} render={<button type="button" aria-current={active || undefined}

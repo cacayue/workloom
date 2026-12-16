@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/providers
-last_verified_at: 2026-12-12
-recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts、pi/driver.ts 或 ADR 0010 变更
+last_verified_at: 2026-12-16
+recheck_when: host-program.ts、antigravity/auth.ts、antigravity/driver.ts、provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts、pi/driver.ts 或 ADR 0010 变更
 ---
 
 ## 职责与非职责
@@ -20,13 +20,27 @@ recheck_when: provider-registry.ts、driver-registry.ts、codex/codex-adapter.ts
 
 显式请求不可用模型或非法选项时抛 Runtime:ModelUnavailable，不用其他模型顶替。找不到启用的适配器时报 Runtime:ProviderNotFound。不能把协议不支持的操作报告为成功。
 
+## 登录、检测与可发送性
+
+[默认 Host](../host-program.ts)装配 Codex App Server、Pi RPC、Antigravity ACP。按实例查驱动、认证、能力快照和运行模式，再单独核对[委派边界](../../../../docs/architecture/09-subagent-matrix.md)。只查 Codex 会漏掉另外两条协议路径。
+
+[实例控件](../../../desktop/src/components/workbench/provider-instance-controls.tsx)按驱动展示 CLI 指引或 Antigravity 登录入口。[登录流程](antigravity/auth.ts)在继续、取消和查询时核对 owner 与 flow；[桌面](../../../desktop/src/features/providers/api/login.ts)按当前实例发起请求并丢弃过期响应。切换后不要把旧窗口的成功反馈当作新实例已就绪。实例间共享 CLI 登录也不共享检测结果。
+
+[路由](../transport/http/routers.ts)分别提供快照、全量检测与单实例检测。按实例读回可用状态、模型和选项；用量汇总来自[历史读仓](../persistence/runtime/thread-read-store.ts)，不是当前账号限额。见[登录探测与发送限制](../../../../docs/work/m1.6.1-agy-probe.md)。
+
+## Codex 原生计划
+
+[适配器](codex/codex-adapter.ts)每轮在 `turn/start` 显式发送 `collaborationMode`（`plan` 或 `default`）。省略它可能让恢复的原生线程沿用计划模式。模式设置优先于顶层选型，因此其中的模型和推理档位取自本轮选择；沙箱和审批仍按有效权限下发。确认方案本身不构成执行授权。
+
+[通知](codex/_internal/notifications.ts)按原生条目 ID 累积 `item/plan/delta`，完成时用 `plan.text` 替换草稿，不能假定拼接结果等于终稿。[历史](codex/_internal/transcript.ts)从 `thread/read` 按同一 ID 读回一条助手消息。提案正文与 `turn/plan/updated` 的执行进度分开。
+
 ## Pi RPC
 
 在设置中添加 Pi 实例，选择 CLI 和可选的 Pi 用户目录；在对应的 Pi 环境运行 `/login` 后重新检测。模型来自各后端的配置快照，不能据此断言整个实例已认证。探测失败时保留上次目录，但禁止向失效实例发送。项目 Skill 只展示 Pi 已信任并经原生协议返回的条目；单轮可调用一个原生 Skill。
 
 [驱动](pi/driver.ts)为每个活动线程启动独立的 [RPC 进程](pi/rpc.ts)，关闭扩展自动发现并显式加载[审批扩展](pi/policy.ts)。只读工具白名单和单次审批是客户端策略，不是系统沙箱。审批超过五分钟默认拒绝。完整访问仍受 Host 上限约束。
 
-[会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。
+[会话](pi/session.ts)按实例与线程隔离，在 Host 状态目录的 pi-sessions 下保存原生文件。读取历史不变更模型；恢复前检查文件头、工作目录和原生 ID，失败时不自动新建。[执行事件](pi/turn.ts)在 agent_settled 后结算同会话用量差值。Pi 的 message_end 可原样回显用户输入，包括形似 Skill 展开的 XML。当前没有独立的原生采用回执，已选 Skill 记为 unknown；命令可见、已请求和正文回显均不能确认采用。
 
 ## Antigravity ACP
 

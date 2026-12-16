@@ -18,7 +18,7 @@ import { useUiStore } from "@/stores/ui-store";
 import { ManagedConversation as Conversation } from "./managed-conversation";
 import { discardDraft, editDraft, draftHasUserContent, generalBinding, openOrReuseDraft, draftTitle, useDraftStore } from "@/features/thread/draft-store";
 import { useThreadIndex } from "@/features/thread/thread-index";
-import { healthQueryOptions } from "@/features/host/api";
+import { useHostStatus } from "@/features/host/api";
 import { providersQueryOptions } from "@/features/providers/api/queries";
 import { providerSignal } from "@/features/providers/provider-format";
 import { StatusDot } from "../ui/badge";
@@ -36,11 +36,10 @@ import { WorkbenchTopBar } from "./workbench-top-bar";
 
 function useProviderSignal() {
   const { t } = useTranslation("workbench");
-  const health = useQuery(healthQueryOptions());
-  const hostOk = !health.error && health.data?.status === "ok";
-  const providers = useQuery({ ...providersQueryOptions(), enabled: hostOk });
-  if (health.isPending) return { tone: "muted", label: t("checking") } as const;
-  if (!hostOk) return { tone: "danger", label: t("offline") } as const;
+  const hostStatus = useHostStatus();
+  const providers = useQuery({ ...providersQueryOptions(), enabled: hostStatus === "online" });
+  if (hostStatus === "checking") return { tone: "muted", label: t("checking") } as const;
+  if (hostStatus === "offline") return { tone: "danger", label: t("offline") } as const;
   if (providers.error) return { tone: "muted", label: t("providerUnknown") } as const;
   if (providers.data) {
     const signal = providerSignal(providers.data.providers);
@@ -382,6 +381,14 @@ export function WorkbenchShell() {
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
                 ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
               actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
+                onRestore: async id => {
+                  const updated = await index.restore(id);
+                  if (updated && latestTabs.current.activeId === `thread:${id}`) focusActiveComposer();
+                  if (updated && notice?.action === "archive" && notice.threadId === id) {
+                    setNotice(current => current === notice ? null : current);
+                  }
+                  return updated;
+                },
                 onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}

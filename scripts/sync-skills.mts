@@ -17,7 +17,7 @@ const rootSkills = new Set(['plan', 'build', 'verify', 'evolve', 'debug'])
 const themes = new Set(['workloom', 'tools'])
 const preservedNonSkillDirs = new Map([['delivery-operations','pi-agent-cli']])
 const rootFiles = ['AGENTS.md', 'README.md', 'SKILLS_INDEX.md', 'CATALOG.md', 'sources.json']
-const legacy = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness|Orca Dark|T3 Light/i
+const blockedTerms = /66cafe|docs2\/|\.gos\/|CONSTITUTION\.md|openspec|rd-harness/i
 import { entries, exists as existsSync, read, writeFileAtomic } from './lib/inputs.mts'
 
 function files(path: string): string[] {
@@ -144,7 +144,7 @@ export function checkSkills(directory = skillRoot, writeCatalog = false) {
   for (const file of [...all, archive]) {
     if (/\.(?:png|webp|jpe?g|gif|ico|woff2?|ttf|zip|pdf|gz|wasm)$/i.test(file)) continue
     const content = file === catalogPath && writeCatalog ? expected : read(file)
-    if (file !== archive && basename(file) !== 'LICENSE' && legacy.test(content)) errors.push(`Legacy term: ${file}`)
+    if (file !== archive && basename(file) !== 'LICENSE' && blockedTerms.test(content)) errors.push(`Legacy term: ${file}`)
     if (!file.endsWith('.md')) continue
     const logical = file === archive ? file : join(skillRoot, relative(directory, file))
     const relSkill = file === archive ? '' : relative(directory, file).split(sep).join('/')
@@ -158,7 +158,7 @@ export function checkSkills(directory = skillRoot, writeCatalog = false) {
   if (errors.length) throw new Error(errors.join('\n'))
   if (writeCatalog) writeFileAtomic(catalogPath, expected)
   const mappings = sources.reduce((total, source) => total + source.mappings.length, 0)
-  report('log', `${paths.length} SKILL.md = ${paths.length} catalog rows; ${rootSkills.size} verbs; ${themes.size} themes; 0 unexpected top-level single skills; 0 zombie directories; 0 broken links; 0 legacy terms; ${mappings} mappings valid`)
+  report('log', `${paths.length} SKILL.md = ${paths.length} catalog rows; ${rootSkills.size} verbs; ${themes.size} themes; 0 unexpected top-level single skills; 0 zombie directories; 0 broken links; 0 blocked project, tooling or path terms; ${mappings} mappings valid`)
 }
 
 async function sync(allSources: Source[], sources: Source[], { latest, dryRun, signal }: { latest: boolean | undefined; dryRun: boolean | undefined; signal?: AbortSignal }) {

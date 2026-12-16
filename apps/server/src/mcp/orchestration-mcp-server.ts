@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { DelegationScopeError } from "../runtime/policy-resolver.ts";
 import { ToolError, type createOrchestrationHandler } from "./orchestration-handlers.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
-import { orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
 
 const rpc = Schema.Struct({
   jsonrpc: Schema.Literal("2.0"), method: Schema.String,
@@ -42,7 +42,10 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
     if (method === "initialize") return send({ result: {
       protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "workloom", version: "1" },
     } });
-    if (method === "tools/list") return send({ result: { tools: orchestrationTools } });
+    if (method === "tools/list") {
+      const tools = sessions.lookup(token)?.scope === "parent" ? orchestrationTools : boardTools;
+      return send({ result: { tools } });
+    }
     if (method !== "tools/call") return error(-32601, "Method not found");
     if (typeof params?.name !== "string") return error(-32602, "Invalid params");
     try {
@@ -52,7 +55,23 @@ export function createMcpServer(sessions: McpSessionRegistry, call: ReturnType<t
       if (Schema.isSchemaError(cause)) return error(-32602, "Invalid params");
       const code = cause instanceof ToolError ? cause.code : cause instanceof DelegationScopeError ? cause.code : undefined;
       if (!code) return error(-32603, "Internal error");
-      send({ result: { isError: true, content: [{ type: "text", text: JSON.stringify(cause instanceof ToolError ? { code, field: cause.field, hint: cause.hint } : { code }) }] } });
+      const primary = cause instanceof ToolError
+        ? {
+          code,
+          ...(cause.field !== undefined && { field: cause.field }),
+          ...(cause.diagnostics === undefined && cause.hint !== undefined && { hint: cause.hint }),
+        }
+        : { code };
+      const content: { type: "text"; text: string }[] = [{ type: "text", text: JSON.stringify(primary) }];
+      if (cause instanceof ToolError && cause.diagnostics !== undefined) {
+        const detail = {
+          code,
+          ...(cause.hint !== undefined && { hint: cause.hint }),
+          diagnostics: cause.diagnostics,
+        };
+        content.push({ type: "text", text: JSON.stringify(detail, null, 2) });
+      }
+      send({ result: { isError: true, content } });
     }
   };
 }

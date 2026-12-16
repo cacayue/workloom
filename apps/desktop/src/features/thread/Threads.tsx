@@ -1,4 +1,6 @@
 import { useContext } from "react";
+import type { JSONContent } from "@tiptap/core";
+import type { ModelSelection, Project, RuntimeMode, ServerProvider } from "@workloom/contracts";
 import { DelegationContext } from "./delegation-context";
 import { createPortal } from "react-dom";
 import { Banner } from "@/components/ui/banner";
@@ -8,21 +10,67 @@ import { DraftHeroLayout } from "./draft-hero-layout";
 import { PendingInstanceSwitchDivider } from "./selection-divider";
 import { RuntimeRequestCard, RuntimeRequestDock } from "./runtime-request-card";
 import { QueueTray } from "./queue-tray";
-import { ConnectedComposer } from "./composer";
+import { ConnectedComposer, type ConnectedComposerExecution } from "./composer";
+import type { CrewMixSelection } from "./draft-store";
 import { slotLabel, usableSlot, toQueueTrayItems } from "./composer-options";
 import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
-export function Conversation(props: Parameters<typeof useConversationController>[0]) {
+export interface ConversationExecutionContext {
+  readonly isDraft: boolean;
+  readonly project: Project | undefined;
+  readonly projects: readonly Project[];
+  readonly providers: readonly ServerProvider[];
+  readonly targetCwd: string;
+  readonly selection: ModelSelection | undefined;
+  readonly baselineSelection: ModelSelection | undefined;
+  readonly mode: RuntimeMode;
+  readonly baselineMode: RuntimeMode;
+  readonly mainPresetId: string | null;
+  readonly crewMix: CrewMixSelection;
+  readonly prompt: string;
+  readonly chipDoc: JSONContent | undefined;
+  readonly setMainPresetId: (presetId: string | null, presetSelection?: ModelSelection) => void;
+  readonly setCrewMix: (next: CrewMixSelection) => void;
+  readonly setPrompt: (text: string, doc?: JSONContent) => void;
+  readonly undoOverride: (presetSelection?: ModelSelection) => void;
+}
+
+export function Conversation(props: Parameters<typeof useConversationController>[0] & {
+  renderExecution?: ((ctx: ConversationExecutionContext) => ConnectedComposerExecution | undefined) | undefined;
+}) {
   const delegation = useContext(DelegationContext);
   const { layout, transcript, composer, queue } = useConversationController(props);
   const { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject } = layout;
   const { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun } = transcript;
-  const { selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
+  const { mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed } = composer;
   const { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued } = queue;
   const activeSlots = localDraft && project && slotsRead.isSuccess ? slots.filter(slot => !slot.readonly && usableSlot(slot, project)) : [];
   const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
+  const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
+  const isRootThread = !thread?.parentThreadId && !thread?.readOnly;
+  const execution = !edit && isRootThread && !thread?.archivedAt
+    ? props.renderExecution?.({
+      isDraft: Boolean(localDraft),
+      project,
+      projects,
+      providers,
+      targetCwd,
+      selection,
+      baselineSelection,
+      mode,
+      baselineMode,
+      mainPresetId,
+      crewMix,
+      prompt,
+      chipDoc: composer.chipDoc,
+      setMainPresetId,
+      setCrewMix,
+      setPrompt,
+      undoOverride,
+    })
+    : undefined;
   const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.status === "unavailable"));
@@ -88,14 +136,27 @@ export function Conversation(props: Parameters<typeof useConversationController>
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }
-        composer={thread?.archivedAt ? <p className="text-center text-sm text-secondary">{t("referenceArchived")} · {t("referenceReadonly")}</p> :
+        composer={thread?.archivedAt ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 text-center text-sm text-secondary">
+            <span>{t("referenceArchived")} · {t("referenceReadonly")}</span>
+            {isRootThread && props.model.initialThread?.archivedAt && (
+              project?.status === "archived" ? <span>{t("restoreProjectFirst")}</span> :
+              <Button size="sm" variant="outline" aria-label={t("namedAction", { action: t("restoreThread"), title: thread.title })}
+                disabled={settling || !!error || !snapshot || (!!thread.projectId && !project)}
+                onClick={() => void changeLifecycle()}>
+                {t("restoreThread")}
+              </Button>
+            )}
+          </div>
+        ) :
           <ConnectedComposer delegationTarget={composer.delegationTarget}
             onDelegationTarget={edit || thread?.parentThreadId ? undefined : composer.setDelegationTarget}
+            execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}
             providers={providers} providersLoading={providersLoading} retryProviders={props.model.retryProviders} selection={selection}
             onSelection={setSelection} inputLocked={!!localDraft?.pending}
-            prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt}
+            prompt={prompt} chipDoc={composer.chipDoc} rejectedId={typeof rejectedId === "string" ? rejectedId : undefined} onPrompt={setPrompt} onNativeEdit={composer.onNativeEdit}
             historyKey={id ?? localDraft?.reservedThreadId ?? localDraft?.id} promptHistory={promptHistory} olderPrompts={olderPrompts}
             action={action} motionSuppressed={motionSuppressed} tray={thread && <QueueTray items={toQueueTrayItems(queued, ctx, t("queueSteerUnavailable"))} queueState={thread.queueState} queuePauseReason={thread.queuePauseReason} canSteer={steerReady}
               busy={!!pending || stopping || cooldown || !!requests.length} editingInputId={edit?.inputId}

@@ -129,7 +129,7 @@
 - **`44px` 常驻全局图标轨（`L0 Floor` · `bg-canvas`，`border-r`）**：不受 `⌘B` 折叠影响，随时一键切换一级空间：
   - **顶部品牌徽标**：克制几何织机徽标，点击返回最近活跃对话。
   - **上半区（4 个一级空间图标，未上线空间按里程碑隐藏）**：`对话与执行`（有运行中线程时右上角带铜绿呼吸点）、`项目与待办`（待处理数 > 0 时带极简朱砂/琥珀数字角标）、`领域知识库`、`Pull requests`。
-  - **下半区（系统控件）**：`Provider 诊断`（带 Host / Provider 健康状态点，点击打开右侧运行概览）、`Usage`（额度遥测上线后展示）、`主题切换`（`Loom Obsidian` / `Loom Vellum`）、`设置`（设置弹窗）。
+  - **下半区（系统控件）**：`Provider 诊断`（带 Host / Provider 健康状态点，当前打开设置「系统与存储」，见[诊断与实例](README.md#诊断与实例)）、`Usage`（用量统计）、`主题切换`（`Loom Obsidian` / `Loom Vellum`）、`设置`（设置弹窗）。
 - **`228px` 可折叠上下文面板（`L1 Workplane` · `bg-surface`，`border-r`，受 `⌘B` 控制）**：按当前激活空间动态切换两套内容，消除双侧边栏嵌套：
   - **窄屏（`< 768px`）全高抽屉零穿帮契约（L4）**：窄屏展开时必须全高覆盖视口（`inset-y-0`），下方附 `--overlay` 遮罩层并锁定主区域 `inert`，点击遮罩或按 `Esc` 关闭并还焦；**抽屉打开后自动聚焦首个控件时严禁自动弹出 Tooltip**（见 §7）。
   - **模式 1（对话 / 待办 / PR 空间）**：
@@ -146,7 +146,9 @@
   - **模式 2（领域知识库空间）**：直接挂载知识库目录（`项目知识 | 全局经验库`、FTS5 检索、`领域树 | 文件目录`、三级 DDD 树与底部 `断链` 诊断条），消灭知识库双侧边栏。
 
 ### 4.3 右侧统一工具面（Surface，默认宽 `400px`，支持 `320px–680px` 拖拽及收起，`border-l`）
-- 当前基线直接呈现 **「运行概览 / Provider 详情」**（Host 状态、Provider 列表与单实例诊断详情，详情返回时准确恢复原触发卡焦点）。
+
+[成员协作：场景、组件与签字范围](README.md#成员协作)
+- **当前接线**：[右侧检查器](README.md#界面地图)查看文件和 Diff。[诊断按钮](../apps/desktop/src/components/workbench/workbench-shell.tsx)已改到设置，实例管理在「提供方」。旧「运行概览 / Provider 详情」返回原卡片的焦点要求保留为历史设计依据，不代表现有入口或新签字。
 - 随工具面能力扩展，在 `对话` 布局未打开具体工具时呈现 **「Open a surface」快捷键启动器**，支持单键瞬切：
   - `B` **UI/UX 预览**：关联视图与设计基线预览；
   - `D` **代码与规则 Diff**：审查变更与单文件回滚；
@@ -195,6 +197,8 @@
 - **右栏（关系与溯源）**：出链、反链与关联 Thread / Issue（均可点击直达）。
 
 ### 5.3 统一对话工作台（Unified Thread Workbench）
+
+[成员协作：场景、组件与签字范围](README.md#成员协作)
 彻底消除「普通对话 / 研发流程 / UI/UX」三个互斥执行视图，所有对话共享同一 `ThreadStore`、消息流与输入草稿：
 - **上下文与视图切换**：常规对话上下文直接收敛在 `40px` 顶栏面包屑（`项目名 / 线程标题` 或 `无项目 / 线程标题`），不另叠二级说明横条；启用可选 UI/UX 工作台插件时，支持画布的线程可于顶栏切换 `[ 对话 | 画布 ]`，原地切入「上方 58% 画布 + 下方 42% 原对话」分屏，**切换时不丢聊天记录与草稿**；`对话` 布局下可通过顶栏 `⌘\` 展开右侧 Surface。
 - **活态首屏（Live Workspace Brief · Draft Hero 升维）**：
@@ -207,7 +211,7 @@
   - **精密游标大纲轨（`ProgressiveOutlineRail`）**：长对话一侧挂载极细刻度大纲轨，悬停展开回合微标题气泡，点击带阻尼平滑滚动至对应回合，当前阅读回合以朱砂铜（`--accent-signal`）微亮标识。
   - **运行时间线「织机节拍」与成果摘要胶囊**：每轮运行头展示状态点、中文阶段/结果与实时/总耗时（如 `已完成 · 耗时 48 秒`）及可折叠 `运行详情 >`（Run/Attempt ID、Provider、分支与路径）；执行中呈现极克制的微光脉冲轨，连续多步过程自动合并为可折叠「`查看 N 步过程 >`」（运行中默认展开，完成后默认折叠），回合结束后收敛为紧凑**成果摘要胶囊**（总耗时 + `+N -M` 变更条 + 一键打开右侧 Diff Surface）。
   - **Turn 级配置热切与交接提示**：相邻回合变更模型、推理强度或服务档位时，于时间线插入最小差量分割线（如 `推理强度：中 → 高`）；切换 Provider 实例时于输入框上方提示 `Context handoff · A → B`。
-  - **内联运行时请求与研发流卡片**：操作审批卡（§6.3 阻塞级三级权重）、结构化问答（`1–9` 快捷选择、多选与自定义输入）、派发待核对（Reconciliation）卡片、可折叠「采用上下文」元信息行，以及决策卡 / 验收证据卡（§6.3）按需内联呈现并与「项目与待办」双向同步。
+  - **内联运行时请求与研发流卡片**：操作审批卡（§6.3 阻塞级三级权重）、结构化问答（`1–9` 快捷选择、多选与自定义输入）、可折叠「采用上下文」元信息行，以及决策卡 / 验收证据卡（§6.3）按需内联呈现并与「项目与待办」双向同步。
 - **画布布局（Canvas Split — 对齐 ADR 0022）**：
   遵循 [ADR 0022](../docs/decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md) 与 [10 UI 设计画布与设计交接管道](../docs/architecture/10-ui-design-canvas.md)，彻底废除旧版「`[ 原型 | 画廊 | 实页 ]` 三源切换 + 画布内 `@shadcn/lint` 门禁 + 右侧 248px AST 生产源码直写」耦合模型：
   - **独立内核与单缝回嵌**：画布由独立工具 `design-studio`（`@xyflow/react` 无限画板内核）经单一接口 `WorkloomThreadStudioAdapter` 回嵌至 `[ 对话 | 画布 ]` 布局；未启用 UI/UX 工作台插件时不出现入口。
@@ -233,7 +237,7 @@
 统一对话工作台在 `对话` 与 `画布` 布局下**复用同一套 Composer 实例**，遵循“L2 仪器外壳 + 透明底栏 + L3 强交互浮层”：
 - **极简外壳与悬浮磨砂**：`16px` 圆角（`rounded-composer`）、`1px --border-hairline` + 顶部 `1px --border-specular` 微光边，采用克制半透明磨砂底色（`bg-surface/85 backdrop-blur-md backdrop-saturate-[1.12]`），配贴地 `--shadow-composer`。已有会话态以 `absolute inset-x-0 bottom-0 z-20` 悬浮于消息流之上（消息流底部预留充足留白）；聚焦时仅做外层 `--border-strong` 过渡，编辑器内部显式 `outline-none focus:outline-none focus-visible:outline-none`。双层内边距（Body `px-4 pt-3.5 sm:pt-4 pb-2` + Footer `px-2 pb-2`），默认 2 行起步高度，支持点击空白区自动落光标与空输入框方向键翻阅本会话发送历史。
   - **顶部胶囊区（按需出现）**：展示已附加文件、文档双链、`@Node` 画布选区或 `@Component` 组件胶囊。
-  - **框内底栏左侧**：仅保留附件回形针 `📎`（透明无框，hover 浮现 `--bg-hover`）。
+  - **框内底栏左侧**：保留附件回形针 `📎`（透明无框，hover 浮现 `--bg-hover`）；在支持预设与 Crew 的主线程（F2-B 候选中，尚未接入实页）紧右侧并列团队图标按钮（`Users`，同尺寸 `size-8 rounded-full`），点击打开视口水平垂直居中、随内容自适应高度并限高内滚的统一预设/Crew 轻量选择弹窗（预设行单主动作 + 更多菜单）；确认选择后右侧与窄屏仅保留组合名、已选人数与成员名称作纯只读展示（零模型/徽章/交互、空时不占位，不在右侧或顶栏放置选择器或重复入口）。
   - **框内底栏右侧**：透明 `ComposerControl` 触发器，模型选择器呈 `[ProviderGlyph] [模型名 text-primary] [推理档位 text-secondary]` 纯文本形态；最右为 6 态圆形主钮（`size-8 rounded-full`，空闲有内容时为 `bg-ink` 发送 `↑`，运行中切为停止 `■` 或加载态，通过 Tooltip 与 `⌘/Ctrl` 实时预览动作；不做语音输入图标）。
   - **输入框下方单行透明上下文条（`ComposerContextStrip`）**：无外框单行透明条（零原生 `<select>`），左侧提供 **项目切换 Menu** 与 **工作目录 / Worktree 切换 Menu**（2 行紧凑排版展示分支/槽位与路径及只读或失效态，按项目独立记忆 `lastWorktreeByProject`），右侧提供 **运行权限 Popover**（5 档策略：`只读` / `每次询问` / `自动编辑` / `自动` / `完全访问`，只读槽位自动锁定为 `只读`）。
   - **连续物理落位（Draft → Docked Morph）**：新建空态通过 `LiveWorkspaceBrief` 垂直居中定位，发出首条消息时保持同一 `UnifiedComposer` 实例平滑停靠底部，问候区柔和淡退，无布局硬跳。
@@ -243,8 +247,11 @@
 - **触发符实时补全浮层（`↑ / ↓` 选择、`Enter` 确认、`Esc` 关闭）**：`@` 代码文件、`$` 技能（`Repo Skill` / `Global Skill`）、`/` 快捷命令（`/model`、`/side`、`/compact`、`/clear`、`/goal`）、`[[` DDD 领域知识文档。
 
 ### 6.3 阻塞级审批卡、决策卡与验收证据卡（30 秒拍板协议）
+
+[成员协作：场景、组件与签字范围](README.md#成员协作)
 - **阻塞级审批卡（Approval Card · 高危闸门）**：
   - **视觉锚点**：L2 Instrument 卡片（`1px --border-hairline` + 顶部 `--border-specular`），标题行或左侧置**朱砂铜（`--accent-signal`）或古铜赭石（`--accent-amber`）脉冲锚点**，清晰列出操作类型、目标资源与影响范围，与普通对话工具卡形成明确一眼区分。
+  - **托管成员例外**：按[原请求允许的操作](../apps/server/src/runtime/attempt-events.ts)展示，不提供会话级或永久授权；父 Agent 不得代批。
   - **三级操作权重与快捷键**：底部动作区强制分层，禁止三颗等权灰钮并排——**主操作**「`允许本次`」（`variant="ink"` + `<Kbd>Y</Kbd>`）、**次操作**「`本会话允许`」（`variant="outline"` + `<Kbd>A</Kbd>`，按策略需要附「`始终允许`」）、**拒绝/中断**「`拒绝`」（`variant="danger"` + `<Kbd>N</Kbd>`）。
 - **结构化决策卡（Decision Card）**：
   - **视觉特征**：`1px --border-hairline` + `--bg-elevated` / `--bg-surface` + 顶部 `--border-specular` + 标题前朱砂铜（`--accent-signal`）状态锚点（**严禁使用粗重的 `3px` 彩色左边框**）。
@@ -289,7 +296,7 @@
 
 [Button](../apps/desktop/src/components/ui/button.tsx) 仅用于单行操作按钮；多行卡片或双行列表项使用原生 `<button type="button">` 或独立子组件，禁止写 `[&_svg]:size-auto` 对抗默认图标尺寸（`check:conventions` C13 强制拦截）。同一元数据行避免并排两个同类线框图标；轻量内联卡片（如未发送草稿卡）优先以低饱和底色差区分层级，默认态避免硬描边与发虚投影。工作台复合组件超过约 250–300 行时，按职责拆出同目录子组件，不向过载文件堆叠新分支。
 
-以 [Banner](../apps/desktop/src/components/ui/banner.tsx) 为例，`tone` 决定文字、背景与边框颜色，`role` 决定辅助技术如何感知消息。普通说明沿用默认的 `role="note"`；[Provider 页](../apps/desktop/src/features/providers/providers-view.tsx)在请求失败时显式传入 `tone="danger"` 和 `role="alert"`。
+以 [Banner](../apps/desktop/src/components/ui/banner.tsx) 为例，`tone` 决定文字、背景与边框颜色，`role` 决定辅助技术如何感知消息。普通说明沿用默认的 `role="note"`；[对话工作台](../apps/desktop/src/components/workbench/managed-conversation.tsx)在操作失败时显式传入 `tone="amber"` 和 `role="alert"`。
 
 检查改动时，从实际页面或 Storybook 触发受影响的状态，在 **Loom Obsidian** 与 **Loom Vellum** 双主题及宽/窄屏下核对图标实际像素尺寸、文字、背景、边框、默认/hover/active 三态以及多条数据堆叠效果；涉及交互的控件同时检查键盘操作与焦点，状态提示应有可读文案。未实际查看画面时，须在交付说明中显式标注「未做视觉核对」。
 

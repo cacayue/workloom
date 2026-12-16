@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12",
+  "updatedAt": "2026-12-15",
   "groups": [
     {
       "dir": "agent-runtimes",
@@ -100,6 +100,14 @@
       "description": "融合文档、白板与数据库的本地优先协作工作区",
       "repo": "toeverything/AFFiNE",
       "url": "https://github.com/toeverything/AFFiNE"
+    },
+    {
+      "group": "agent-runtimes",
+      "name": "agentscope-java",
+      "description": "AgentScope Java 的持久执行、工具回执与子任务恢复",
+      "repo": "agentscope-ai/agentscope-java",
+      "url": "https://github.com/agentscope-ai/agentscope-java",
+      "agentsMd": true
     },
     {
       "group": "agent-runtimes",

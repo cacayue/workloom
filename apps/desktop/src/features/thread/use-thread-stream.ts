@@ -1,6 +1,7 @@
+import { ApiClientError } from "@/api/orpc-client";
 import { decodeSseFrame } from "@/api/decode-sse-frame";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { THREAD_STREAM_PATH, threadStreamEventSchema, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
+import { THREAD_STREAM_PATH, threadStreamEventSchema, type BoardView, type ThreadLiveSnapshot, type ThreadSnapshotWithHistory } from "@workloom/contracts";
 import { claimThreadPrefetch } from "./use-thread-intent-prefetch";
 import { threads } from "./api";
 import { settleThreadInputFromSnapshot } from "./draft-store";
@@ -25,20 +26,54 @@ export async function refreshDelegations(id: string, signal: AbortSignal) {
 export function useThreadStream(id: string | undefined, active: boolean) {
   const view = useThreadView(id);
   const [liveThread, setLiveThread] = useState<string>();
-  const [error, setError] = useState<{ cause: unknown } | null>(null);
+  const streamScope = active && id ? id : null;
+  const [sessionState, setSessionState] = useState(() => ({ scope: streamScope, session: 1 }));
+  if (sessionState.scope !== streamScope) {
+    setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
+  }
+  const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
+  const [board, setBoard] = useState<{ session: number; value: BoardView | "refreshing" | "error" }>();
+  const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
+  const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
+    ? { cause: errorState.cause }
+    : null;
+  const retryBoard = useRef<() => void>(() => {});
   const refreshRef = useRef<(threadId: string | undefined, force: boolean) => void>(() => {});
   useEffect(() => {
     if (!active || !id) return;
+    const setError = (value: { cause: unknown } | null) => {
+      setErrorState(value ? { scope: id, session: activeSession, cause: value.cause } : null);
+    };
     const controller = new AbortController();
     const signal = controller.signal;
     const current = () => getView(id);
-    const session: { generation: number; source?: EventSource; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
+    // Board bodies never enter the reusable thread cache or the durable event stream.
+    const session: { generation: number; source?: EventSource; boardRequest?: AbortController; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
+    function clearBoard(keepPosition = false) {
+      retryBoard.current = () => {};
+      session.boardRequest?.abort();
+      setBoard(keepPosition ? { session: activeSession, value: "refreshing" } : undefined);
+    }
+    function refreshBoard() {
+      if (current()?.snapshot.thread.archivedAt) return;
+      session.boardRequest?.abort();
+      retryBoard.current = () => { clearBoard(); refreshBoard(); };
+      const request = new AbortController();
+      session.boardRequest = request;
+      void threads.board(id!, request.signal).then(value => {
+        if (!request.signal.aborted) setBoard({ session: activeSession, value });
+      }, () => {
+        if (!request.signal.aborted) setBoard({ session: activeSession, value: "error" });
+      });
+    }
     function retry(work: () => void) { clearTimeout(session.timer); session.timer = setTimeout(work, 1000); }
     function accept(snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
       settleThreadInputFromSnapshot(id!, snapshot, terminalRunId);
     }
     async function read(force = false) {
       clearTimeout(session.timer);
+      // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
+      clearBoard(!!current()?.settling);
       const request = ++session.generation;
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
@@ -68,7 +103,13 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         accept(value);
         setError(null);
         connect();
-      } catch (cause) { if (!signal.aborted && request === session.generation) { setError({ cause }); if (!isThreadNotFound(cause)) retry(read); } }
+      } catch (cause) {
+        if (!signal.aborted && request === session.generation) {
+          clearBoard();
+          setError({ cause });
+          if (!isThreadNotFound(cause) && !(cause instanceof ApiClientError && cause.status === 403)) retry(read);
+        }
+      }
     }
     function connect() {
       const cached = current();
@@ -77,6 +118,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       session.source = stream;
       stream.onerror = () => {
         if (signal.aborted || session.source !== stream) return;
+        clearBoard();
         stream.close(); delete session.source;
         setLiveThread(undefined);
         setError({ cause: new Error("Thread stream disconnected") });
@@ -109,6 +151,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
         if (event.type === "sync.resync_required") { void read(); return; }
         if (event.type === "sync.ready") {
           ready = true; setError(null);
+          refreshBoard();
           if (missedTerminal) { putView({ ...previous, settling: missedTerminal }); void read(); }
           return;
         }
@@ -116,6 +159,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           if (event.entry.threadId !== id || event.entry.seq <= previous.snapshot.throughSeq) return;
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
+          if (ready && change.kind === "boardChanged") {
+            clearBoard(true);
+            refreshBoard();
+          }
           if (!ready && change.kind === "attemptUpdated") {
             const { id: attemptId, runId, native, dispatch } = change.attempt;
             // A Host restart settles the attempt without a native terminal event.
@@ -130,6 +177,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
             if (restored) {
               buffered = null;
               setLiveThread(id);
+            }
+            if (ready && change.kind === "threadUpdated" && previous.snapshot.thread.archivedAt !== snapshot.thread.archivedAt) {
+              clearBoard();
+              if (!snapshot.thread.archivedAt) refreshBoard();
             }
             accept(snapshot);
             if (change.kind === "delegationUpdated" && change.delegation.status === "blocked" ||
@@ -154,15 +205,19 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     if (!cached || cached.seeded || cached.settling) void read();
     else { putView(cached); accept(cached.snapshot); connect(); }
     return () => {
+      retryBoard.current = () => {};
       refreshRef.current = () => {};
+      session.boardRequest?.abort();
       controller.abort();
       session.source?.close();
       delete session.source;
       clearTimeout(session.timer);
       setLiveThread(undefined);
     };
-  }, [id, active]);
+  }, [id, active, activeSession]);
   return {
+    board: active && board?.session === activeSession ? board.value : "loading" as const,
+    retryBoard: useCallback(() => retryBoard.current(), []),
     snapshot: view?.snapshot, live: view?.live, notices: view?.notices ?? [], error,
     requestsReady: active && !!view?.live && liveThread === id && !error,
     refresh: useCallback((force = false) => refreshRef.current(id, force), [id]),

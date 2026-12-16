@@ -1,8 +1,14 @@
 # 10 UI 设计画布与设计交接管道
 
-**目标架构，尚未实现。** 本专题没有对应源码、依赖或运行入口；下文的目录、接口、字段与命令均为实施时的目标契约，版本与 Schema 在实施 Issue 中锁定。
-决定依据：[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)（部分取代并修订 [ADR 0005](../decisions/0005-code-as-canvas.md) 的设计编辑器形态，保留 [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md) 与 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)）。预研背景见[本地 UI 设计工作台预研专题](../refs/2026-12-09-local-ui-design-workbench/README.md)，正式规则以本文为准。
-[返回总览](README.md)。
+**目标架构（Later · [Canvas-Collab](../milestones/Later-Canvas-Collab.md) · 尚未实现）。** 当前仓库没有 `tools/design-studio/` 目录、对应依赖或运行入口；下文的目录、接口、字段与命令均为远期目标契约，版本、许可与 Schema 在实际立项 Issue 中锁定。
+
+**三条硬边界**：
+1. **归属 Later，不阻塞当前里程碑**：M1.7–M1.9 的 UI 设计与交付继续使用现行 [ADR 0015](../decisions/0015-ui-engineering-contract-and-isomorphic-storybook.md)（`DESIGN.md` + 同构 Story 人工签字）与 [ADR 0012](../decisions/0012-desktop-verification-without-test-suite.md)（4A 实页验收），不等待画布落地。
+2. **单次冻结交接**：画布签字导出的 `design-handoff/<feature>/` 是单向冻结设计输入，开发落地后以生产源码与同构 Story 为准，不做双向同步，不复活已退役单体 HTML。
+3. **人工 UI 签字不可替代**：画布导出签字 ≠ 开发验收通过；PNG 对比与 `review-diff.md` 仅辅助最后 10% 收敛，不自动放行，不得替代同构 Story 人工签字与 4A 实页验收。
+
+决定依据：[ADR 0022](../decisions/0022-unix-ui-design-canvas-and-handoff-boundary.md)（部分取代并修订 [ADR 0005](../decisions/0005-code-as-canvas.md) 的设计编辑器形态，保留 ADR 0015 与 ADR 0012）。预研背景见[本地 UI 设计工作台预研专题](../refs/2026-12-09-local-ui-design-workbench/README.md)，正式规则以本文为准。
+[返回总览](README.md) · [Later Canvas-Collab](../milestones/Later-Canvas-Collab.md)。
 
 ## 设计目标与边界
 
@@ -16,9 +22,13 @@
 
 ## 三段式管道
 
+![设计交接三段式管道：纯设计画布 design-studio、单次冻结 design-handoff 交接包、开发侧按栈转换与人工签字/4A 验收](diagrams/design-handoff-pipeline.png)
+
+[放大 SVG](diagrams/design-handoff-pipeline.svg) · [Mermaid 源](diagrams/design-handoff-pipeline.mmd) · [核心图示总览](diagrams/index.html)
+
 ```mermaid
 flowchart LR
-  subgraph T1["工具 1 · design-studio（纯设计画布）"]
+  subgraph T1["工具 1 · design-studio（纯设计画布 · Later）"]
     direction TB
     DM["只读注入<br/>DESIGN.md · tokens.css · 组件角色清单"]
     HB["HTML + CSS 沙盒画板<br/>0→1 / 1→N"]
@@ -27,26 +37,26 @@ flowchart LR
     DM --> HB
     HB <--> AG
   end
-  subgraph P["管道 · design-handoff/&lt;feature&gt;/"]
+  subgraph P["管道 · design-handoff/&lt;feature&gt;/（单次冻结）"]
     direction TB
-    S["spec.md"]
+    S["spec.md（含签字元信息）"]
     TK["tokens.json"]
     SC["screens/*.html"]
-    LY["screens/*.layers.json<br/>（html-to-layers 确定性蒸馏）"]
+    LY["screens/*.layers.json<br/>（html-to-layers 0-Token 蒸馏）"]
     PV["previews/*.png"]
     RD["review-diff.md（可选）"]
   end
-  subgraph T2["工具 2 · 开发侧转换中间件与参考层"]
+  subgraph T2["工具 2 · 开发侧转换中间件与人工签字/验收"]
     direction TB
     TT["确定性 Token 转换脚本"]
     SK["按栈 Skill 与组件参考映射"]
-    ACC["目标栈验收<br/>Workloom：同构 Story + 4A"]
+    ACC["Workloom：同构 Story 人工签字 → 接线 → 4A 验收"]
     TT --> SK --> ACC
   end
-  HB -- "签字导出（单次冻结）" --> P
+  HB -- "设计签字导出（单次冻结）" --> P
   PB -- "框选偏差" --> RD
   P --> T2
-  ACC -. "目标栈自行产出截图" .-> PB
+  ACC -. "目标栈自行产出截图（仅辅助收敛）" .-> PB
 ```
 
 | 段 | 输入 | 输出 | 唯一职责 | 明确不做 |

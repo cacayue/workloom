@@ -4,9 +4,24 @@
 
 ## 当前计划
 
+- [Workloom 对话全链路监控（A 默认本地记录、C 按需录制；评审稿，未授权开发）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html)
+
+- [Workloom · GPT-6.3 环境下的 Agent 可靠性改进计划（评审稿，未授权实施）](2026-12-16-astra-reliability/PLAN.md)
+
+- [M1.8 F1–F6 开发计划：从可查证的委派到自主交付](2026-12-15-m1.8-orchestration/PLAN.md)
+
+- [Workloom 产品知识与 Agent 协作：完整场景与指引减半（设计评审稿，未实施）](2026-12-15-scenario-driven-knowledge/PLAN.md) · [减半口径与验收](2026-12-15-scenario-driven-knowledge/04-reduction.md) · [图文评审页](2026-12-15-scenario-driven-knowledge/review.html)
+- [架构正文整理：编排器、委派与协作（M1.8 F8，#390）](2026-12-15-architecture-edit/PLAN.md)
+
+- [Workloom 非 UI Skill 优化：职责边界、自然交接与按需验证（M1.8 foundation，工作包 A · #385）](2026-12-15-non-ui-skill-composition/PLAN.md)
+- [Workloom UI Skill 重构：设计判断、反 AI Slop 与送审前自主返工（M1.8 foundation，#383）](2026-12-15-ui-skill-refactor/PLAN.md)
+- [Workloom F8 扩展计划：从用户动作查到产品规则、界面、实现与证据（M1.8）](2026-12-15-f8-agent-guidance-extension/PLAN.md) · [扩展工作项](../work/m1.8-f8-guidance-extension.md)
+- [Workloom 文档治理调整方案：统一术语、界面导航与后端状态说明（M1.8 F8，#381）](2026-12-15-agent-guidance/PLAN.md)
+- [Workloom 长期运行内存优化：同负载下不超过 T3 的 1/5，保持交互体验（M1.8 F7）](2026-12-15-desktop-memory/PLAN.md)
 - [M1.7 Wave 2 并行开发与子级提问、审批](2026-12-14-m1.7-wave2-parallel-and-decisions/PLAN.md)
 
-- [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（M1.8 启动时优先评审）](2026-12-14-unix-astra/PLAN.md)
+- [Workloom 研发 Harness Unix 化与 GPT-6.3 Astra 适配（M1.8 · #377）](2026-12-14-unix-astra/PLAN.md)
+  - [治理清理执行顺序：基线 → Skill → 历史规则 → 工具与指标（阶段 02 按修订预算执行）](2026-12-14-unix-astra/cleanup/PLAN.md)
 - [M1.7 工程脚本完整重构](2026-12-14-m1.7-unix-scripts/PLAN.md)
 
 - [M1.6.1 Linux 主力桌面应用与本地安装交付](2026-12-13-m1.6.1-desktop/PLAN.md)

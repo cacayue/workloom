@@ -1,20 +1,20 @@
 import type { AttachmentRef } from "@workloom/contracts";
 import type { FirstExecutionContext, IsoDateTime, LaunchThreadResult, ThreadId } from "@workloom/contracts";
-import type { LaunchCommand, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
+import type { LaunchCommand, ResolvedExecutionMetadata, SendCommandStore, WorkspaceBinding } from "../shared/ports/runtime-stores.ts";
 import { fingerprintCommand } from "./send-message.ts";
 
 export function createLaunchThreadUseCase(deps: {
   isolate?: (projectId: string, base: string) => Promise<{ slot: { id: string; projectId: string }; unlock: () => Promise<string>; rollback: () => Promise<void> }>;
   claim?: (id: string, refs: readonly AttachmentRef[]) => Promise<AttachmentRef[]>;
   authorizeThreadAccess: (scope: string, threadId: ThreadId) => void | Promise<void>;
-  prepare: (command: LaunchCommand) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext }>;
+  prepare: (command: LaunchCommand) => Promise<{ checkedBinding: WorkspaceBinding; firstContext: FirstExecutionContext; resolvedExecution?: ResolvedExecutionMetadata }>;
   store: Pick<SendCommandStore, "replayLaunch" | "acceptLaunch">;
   now: () => IsoDateTime;
 }) {
   return async (command: LaunchCommand): Promise<LaunchThreadResult> => {
     await deps.authorizeThreadAccess(command.scope, command.threadId);
     const { binding, threadId, prompt, selection } = command;
-    const payloadFingerprint = fingerprintCommand(["launch", threadId, binding.projectId, binding.worktreeId, ...(binding.isolateWorktree ? [binding.isolateWorktree] : []), prompt, ...(command.attachments?.length ? [command.attachments] : [])], selection, command.policy, command.references, command.delegationTarget, command.collaborationEnabled);
+    const payloadFingerprint = fingerprintCommand(["launch", threadId, binding.projectId, binding.worktreeId, ...(binding.isolateWorktree ? [binding.isolateWorktree] : []), ...(command.mainPresetId ? [["mainPresetId", command.mainPresetId]] : []), prompt, ...(command.promptFragments?.length ? [["promptFragments", command.promptFragments]] : []), ...(command.attachments?.length ? [command.attachments] : [])], selection, command.policy, command.references, command.delegationTarget, command.collaborationEnabled, command.executionMentions);
     const replay = () => deps.store.replayLaunch(command, payloadFingerprint);
     const existing = replay();
     if (existing) return existing;

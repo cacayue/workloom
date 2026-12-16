@@ -1,4 +1,5 @@
-import type { DelegationTarget } from "@workloom/contracts";
+import { formatFileMentionToken, type DelegationTarget } from "@workloom/contracts";
+export { formatFileMentionToken };
 import type { TFunction } from "i18next";
 
 type ComposerTriggerKind = "file" | "command" | "skill";
@@ -8,6 +9,42 @@ export type ComposerAgentUnavailableReason =
   | "scope_not_enforceable"
   | "mcp_unavailable"
   | "provider_unready";
+
+export type ComposerExecutionMentionStatus = "ready" | "missing" | "forbidden" | "unavailable";
+
+export interface ComposerPresetMentionCandidate {
+  readonly kind: "preset";
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly driver?: string | undefined;
+  readonly modelLabel?: string | undefined;
+  readonly optionLabel?: string | undefined;
+  readonly status: ComposerExecutionMentionStatus;
+  readonly reason?: string | undefined;
+}
+
+export interface ComposerCrewMentionCandidate {
+  readonly kind: "crew";
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly presetCount: number;
+  readonly invalidCount?: number | undefined;
+  readonly status: ComposerExecutionMentionStatus;
+  readonly reason?: string | undefined;
+}
+
+export interface ComposerMemberMentionCandidate {
+  readonly kind: "child_thread";
+  readonly id: string;
+  readonly name: string;
+  readonly statusLabel: string;
+  readonly driver?: string | undefined;
+  readonly modelLabel?: string | undefined;
+  readonly status: ComposerExecutionMentionStatus;
+  readonly reason?: string | undefined;
+}
 
 export interface ComposerAgentCandidate {
   readonly id: string;
@@ -110,9 +147,7 @@ export function detectComposerTrigger(
   return null;
 }
 
-export function formatFileMentionToken(filePath: string): string {
-  return /\s/.test(filePath) ? `@"${filePath}"` : `@${filePath}`;
-}
+/* formatFileMentionToken re-exported from @workloom/contracts */
 
 export function filterSlashCommands(
   query: string,
@@ -153,5 +188,46 @@ export function filterComposerAgents(
       agent.selection.instanceId.toLowerCase().includes(normalized) ||
       agent.selection.model.toLowerCase().includes(normalized) ||
       agent.driver.toLowerCase().includes(normalized),
+  );
+}
+
+export function filterPresetMentions(
+  query: string,
+  presets: readonly ComposerPresetMentionCandidate[],
+): readonly ComposerPresetMentionCandidate[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return presets;
+  return presets.filter(
+    item =>
+      item.name.toLowerCase().includes(normalized) ||
+      item.description.toLowerCase().includes(normalized) ||
+      (item.modelLabel?.toLowerCase().includes(normalized) ?? false),
+  );
+}
+
+export function filterCrewMentions(
+  query: string,
+  crews: readonly ComposerCrewMentionCandidate[],
+): readonly ComposerCrewMentionCandidate[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return crews;
+  return crews.filter(
+    item =>
+      item.name.toLowerCase().includes(normalized) ||
+      item.description.toLowerCase().includes(normalized),
+  );
+}
+
+export function filterMemberMentions(
+  query: string,
+  members: readonly ComposerMemberMentionCandidate[],
+): readonly ComposerMemberMentionCandidate[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return members;
+  return members.filter(
+    item =>
+      item.name.toLowerCase().includes(normalized) ||
+      item.statusLabel.toLowerCase().includes(normalized) ||
+      (item.modelLabel?.toLowerCase().includes(normalized) ?? false),
   );
 }

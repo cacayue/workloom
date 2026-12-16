@@ -78,6 +78,8 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
             }
             guardWrite(req);
             guardLocalFilesystemRead(req);
+            if (/^\/api\/threads\/[^/]+\/board(?:\/source)?(?:\?|$)/.test(req.url ?? ""))
+              res.setHeader("cache-control", "private, no-store");
             if (await serveWorkspaceFile(req, res, id => runtimeResponse(() => host.workspaceImageRoot(id)), session !== undefined)) return;
             if (await serveAttachment(req, res, host.attachments, id => runtimeResponse(() => host.workspaceImageRoot(id)))) return;
             const stream = req.method === "GET" && threadStreamRoute.exec((req.url ?? "").split("?")[0] ?? "");
@@ -117,7 +119,7 @@ export const createHttpTransportServer = ({ drivers, bus, reads, threadCursor, h
               } else {
                 const upsert = (thread: ThreadSummary) => send({ type: "thread.upserted", thread: enrich(thread) });
                 bus.index.add(upsert);
-                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER }).map(enrich) });
+                send({ type: "threads.snapshot", threads: reads.list({ limit: Number.MAX_SAFE_INTEGER, includeArchived: true }).map(enrich) });
                 unsubscribe = () => bus.index.delete(upsert);
               }
               if (res.destroyed) { unsubscribe(); return; }

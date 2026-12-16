@@ -10,6 +10,7 @@ import { openSqliteDatabaseScoped, type SqliteDb } from "../sqlite.ts";
 import { createRuntimeExecutionStore } from "../runtime/execution-store.ts";
 import { createSendCommandStore } from "../runtime/runtime-store.ts";
 import { threadInputs, runs, threads } from "../runtime/schema.ts";
+import { createThreadEventSource } from "../runtime/thread-event-source.ts";
 import { createThreadReadStore } from "../runtime/thread-read-store.ts";
 
 import { createSendMessageUseCase } from "../../runtime/send-message.ts";
@@ -260,4 +261,132 @@ it("rejects invalid writes and awards one active head to only one connection", a
     try { expect(() => left.claimNext(at)).toThrow(/locked/); }
     finally { b.$client.exec("ROLLBACK"); }
   }));
+});
+
+it("persists, updates, hydrates, and invalidates queued promptFragments across edits", async () => {
+  await withTempDb(createTempDbPath(), db => {
+    const commands = createSendCommandStore(db);
+    const store = createRuntimeExecutionStore(db);
+    const readStore = createThreadReadStore(db);
+    const eventSource = createThreadEventSource(db);
+    const at = "2026-12-16T01:00:00.000Z";
+    const fragments = [
+      { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
+      { kind: "preset" as const, presetId: "preset-amber", label: "Amber" },
+    ];
+    const prompt = "普通文本 @Amber；真正点名 @Amber";
+
+    commands.acceptLaunch({
+      command: { scope: "local", commandId: "launch-1", threadId: "t", binding: generalBinding, prompt: "active" },
+      payloadFingerprint: "launch-1",
+      firstContext,
+      checkedBinding: checkedGeneral,
+      at,
+    });
+    const queued = commands.accept({
+      command: {
+        scope: "local",
+        commandId: "q-1",
+        threadId: "t",
+        prompt,
+        promptFragments: fragments,
+        executionMentions: [{ kind: "preset", presetId: "preset-amber" }],
+      },
+      payloadFingerprint: "q-1",
+      firstContext,
+      checkedBinding: checkedGeneral,
+      at,
+    });
+    if (queued.kind !== "accepted") throw new Error("Expected accepted");
+    const inputId = queued.receipt.inputId;
+
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(fragments);
+    const hydratedBefore = eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    });
+    expect(hydratedBefore?.promptFragments).toEqual(fragments);
+
+    // Mismatched fragments on edit must fail with Runtime:QueueConflict.
+    expect(() => store.mutateInput("t", inputId, {
+      kind: "edit",
+      prompt: "changed",
+      promptFragments: fragments,
+    }, undefined, at)).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+
+    // Metadata-only edit preserves promptFragments.
+    store.mutateInput("t", inputId, { kind: "edit", selection: firstContext.selection, policy: { runtimeMode: "read-only" } }, undefined, at);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(fragments);
+
+    // Partial edit swapping same-name preset ID without promptFragments preserves the exact bound slot.
+    store.mutateInput("t", inputId, {
+      kind: "edit",
+      executionMentions: [{ kind: "preset", presetId: "preset-amber-b" }],
+    }, undefined, at, [{ kind: "preset", presetId: "preset-amber-b", label: "Amber" }]);
+    const swappedFragments = [
+      { kind: "text" as const, text: "普通文本 @Amber；真正点名 " },
+      { kind: "preset" as const, presetId: "preset-amber-b", label: "Amber" },
+    ];
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual(swappedFragments);
+    expect(eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    })?.promptFragments).toEqual(swappedFragments);
+    expect(readStore.history.expand("t", inputId)?.first.promptFragments).toEqual(swappedFragments);
+
+    // Unsafe partial edits (different label, adding same-name mention, or ambiguous prompt rewrite) must reject.
+    expect(() => store.mutateInput("t", inputId, {
+      kind: "edit",
+      executionMentions: [{ kind: "preset", presetId: "preset-bob" }],
+    }, undefined, at, [{ kind: "preset", presetId: "preset-bob", label: "Bob" }])).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+    expect(() => store.mutateInput("t", inputId, {
+      kind: "edit",
+      executionMentions: [{ kind: "preset", presetId: "preset-amber-b" }, { kind: "preset", presetId: "preset-amber-c" }],
+    }, undefined, at, [
+      { kind: "preset", presetId: "preset-amber-b", label: "Amber" },
+      { kind: "preset", presetId: "preset-amber-c", label: "Amber" },
+    ])).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+    expect(() => store.mutateInput("t", inputId, {
+      kind: "edit",
+      prompt: "普通文本 @Amber；真正点名 @Amber!",
+    }, undefined, at)).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+
+    // Unambiguous prompt rewrite while retaining executionMentions reconciles fragments consistently.
+    store.mutateInput("t", inputId, { kind: "edit", prompt: "rewritten plain text @Amber" }, undefined, at);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toEqual([
+      { kind: "text", text: "rewritten plain text " },
+      { kind: "preset", presetId: "preset-amber-b", label: "Amber" },
+    ]);
+
+    // Clearing executionMentions without rewriting prompt clears fragments cleanly without mutating prompt.
+    store.mutateInput("t", inputId, { kind: "edit", executionMentions: [] }, undefined, at, []);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.prompt).toBe("rewritten plain text @Amber");
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === inputId)?.promptFragments).toBeUndefined();
+    expect(eventSource.hydrate("t", 999, {
+      id: inputId, status: "queued", position: 0, deliveryMode: "queue", targetRunId: null, updatedAt: at,
+    })?.promptFragments).toBeUndefined();
+
+    // Legacy queued row (no prompt_fragments_recorded): metadata edit and clear succeed, ambiguous swap conflicts.
+    const legacyQueued = commands.accept({
+      command: {
+        scope: "local",
+        commandId: "q-legacy",
+        threadId: "t",
+        prompt: "普通 @Amber；真正 @Amber",
+        executionMentions: [{ kind: "preset", presetId: "preset-legacy-a" }],
+      },
+      payloadFingerprint: "q-legacy",
+      firstContext,
+      checkedBinding: checkedGeneral,
+      at,
+    });
+    if (legacyQueued.kind !== "accepted") throw new Error("Expected legacy accepted");
+    const legacyId = legacyQueued.receipt.inputId;
+    store.mutateInput("t", legacyId, { kind: "edit", policy: { runtimeMode: "read-only" } }, undefined, at);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === legacyId)?.promptFragments).toBeUndefined();
+    expect(() => store.mutateInput("t", legacyId, {
+      kind: "edit",
+      executionMentions: [{ kind: "preset", presetId: "preset-legacy-b" }],
+    }, undefined, at, [{ kind: "preset", presetId: "preset-legacy-b", label: "Amber" }])).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
+    store.mutateInput("t", legacyId, { kind: "edit", executionMentions: [] }, undefined, at, []);
+    expect(readStore.snapshot("t")?.inputs?.find(i => i.id === legacyId)?.promptFragments).toBeUndefined();
+  });
 });

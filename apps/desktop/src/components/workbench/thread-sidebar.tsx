@@ -3,7 +3,7 @@ import { useSettings } from "@/features/settings/use-settings";
 import { DiagnosticError } from "./diagnostic-error";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { SidebarFilters } from "./sidebar-filters";
+import { SidebarFilters, type ThreadFilter } from "./sidebar-filters";
 import { ArrowLeft, ArrowRight, PanelLeft, FolderPlus, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
 import { PreviewCard } from "@base-ui/react/preview-card";
@@ -27,7 +27,7 @@ import { Tooltip } from "../ui/tooltip";
 import { SidebarProjectGroup } from "./sidebar-project-group";
 import { ProjectDialogs } from "./project-dialogs";
 import type { ProjectAction, ThreadAction } from "./sidebar-context-menus";
-import { DraftCard } from "./sidebar-items";
+import { CompactThreadRow, DraftCard } from "./sidebar-items";
 import type { WorkbenchTabId } from "./use-thread-tabs";
 
 export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, openNew, openForProject, onDiscard, expanded, toggleSidebar, canGoBack, canGoForward, travel, onFinish, openSameBranch, notice, onExpire, onUndo }: {
@@ -53,7 +53,9 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const workbench = useSettings().snapshot.data?.settings.workbench;
   const [search, setSearch] = useState("");
   const [groupByProject, setGroupByProject] = useState(true);
-  const [onlyRunning, setOnlyRunning] = useState(false);
+  const [scope, setScope] = useState<ThreadFilter>("all");
+  const onlyRunning = scope === "running";
+  const onlyArchived = scope === "archived";
   const collapsedProjects = useUiStore(state => state.collapsedProjectIds);
   const pinnedProjects = useUiStore(state => state.pinnedProjectIds);
   const setCollapsed = useUiStore(state => state.setProjectCollapsed);
@@ -81,7 +83,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   const working: ThreadSummary[] = [];
   const latest = new Map<string, string>();
   const settled: ThreadSummary[] = [];
-  for (const row of index.rows) {
+  const archived = onlyArchived || (scope === "all" && query) ? index.archivedRows.filter(row => {
+    if (filter !== undefined && row.projectId !== filter) return false;
+    const name = row.projectId ? index.projectsById.get(row.projectId)?.name : t("noProject");
+    return [row.title, name, row.sidebarMeta?.branch, row.latestProvider].some(value => value?.toLowerCase().includes(query));
+  }) : [];
+  for (const row of onlyArchived ? [] : index.rows) {
     if (row.parentThreadId) continue;
     if (filter !== undefined && row.projectId !== filter) continue;
     if (groupByProject && row.projectId && index.projectsById.get(row.projectId)?.status === "archived") continue;
@@ -131,7 +138,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
   }
 
   const groups = new Map<string, ThreadSummary[]>();
-  if (groupByProject) {
+  if (groupByProject && !onlyArchived) {
     const activeProjects = (index.projectList.data ?? []).filter(project => project.status === "active" && (filter === undefined || project.id === filter));
     for (const project of activeProjects) {
       if (!onlyRunning && project.name.toLowerCase().includes(query)) groups.set(project.id, []);
@@ -150,8 +157,8 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     || (sort === "name" ? 0 : (latest.get(b) ?? "").localeCompare(latest.get(a) ?? ""))
     || name(a).localeCompare(name(b)));
 
-  const visibleDrafts = Object.values(drafts).flatMap(draft => {
-    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.delegationTarget)) return [];
+  const visibleDrafts = onlyArchived ? [] : Object.values(drafts).flatMap(draft => {
+    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.delegationTarget && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
     const title = draftTitle(draft);
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];
@@ -161,16 +168,13 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       : [];
   });
 
-  const noMatches = !!query && !groups.size && visibleDrafts.length + activeCount + settled.length === 0;
+  const noResults = !groups.size && visibleDrafts.length + activeCount + settled.length + archived.length === 0;
   const empty = index.loading || (groupByProject && index.projectList.isPending)
     ? t("loading")
-    : noMatches
-      ? t("noMatches")
-      : onlyRunning && activeCount === 0
-        ? t("noRunning")
-        : !groups.size && !activeCount && !settled.length && visibleDrafts.length === 0
-          ? t("noThreads")
-          : null;
+    : noResults && query ? t("noMatches")
+    : onlyRunning && activeCount === 0 ? t("noRunning")
+    : noResults ? t(onlyArchived ? "noArchivedThreads" : "noThreads")
+    : null;
 
   function projectAction(project: Project, action: ProjectAction) {
     setCopyError(false);
@@ -218,7 +222,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         </Tooltip>
       </div>}
       <SidebarFilters search={search} setSearch={setSearch} groupByProject={groupByProject} setGroupByProject={setGroupByProject}
-        onlyRunning={onlyRunning} setOnlyRunning={setOnlyRunning} openNew={openNew} />
+        scope={scope} setScope={setScope} openNew={openNew} />
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {filter !== undefined && <Button size="xs" onClick={() => setFilter(undefined)}><X className="size-3" />{t("allProjects")} · {index.projectsById.get(filter ?? "")?.name ?? t("noProject")}</Button>}
@@ -227,6 +231,14 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
 
         {groupByProject && index.projectList.isError && <div role="alert" className="px-2 text-xs text-danger">{t("projectsReadFailed")} <Button size="xs" onClick={() => void index.projectList.refetch()}>{t("attRetry")}</Button></div>}
         {copyError && <p role="alert" className="px-2 text-xs text-danger">{t("attCopyFailed")}</p>}
+        {(onlyArchived || archived.length > 0) && (
+          <section className="space-y-0.5" aria-label={t("archivedThreads")}>
+            <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("archivedThreads")}</h3>
+            {archived.map(thread => <CompactThreadRow key={thread.id} thread={thread}
+              project={thread.projectId ? index.projectsById.get(thread.projectId)?.name ?? t("projectMissing") : t("noProject")}
+              active={activeId === `thread:${thread.id}`} onOpen={() => open(`thread:${thread.id}`)} />)}
+          </section>
+        )}
         {working.length > 0 && (
           <section className={cn("space-y-0.5", (visibleDrafts.length > 0 || pinnedRows.length > 0 || unpinnedRows.length > 0) && "border-b border-hairline pb-2")}>
             <h3 className="px-2 pb-0.5 text-micro font-medium text-muted">{t("workingThreads")}</h3>
@@ -286,7 +298,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
         {!index.error && empty && <p className="px-2 py-2 text-[12px] text-secondary">{empty}</p>}
       </div>
 
-      <Collapsible.Root defaultOpen={false} className="shrink-0">
+      {(!onlyArchived || notice) && <Collapsible.Root defaultOpen={false} className="shrink-0">
         <SidebarUndoNotice notice={notice} pending={!!notice && index.settlingIds.has(notice.threadId)} onExpire={onExpire} onUndo={onUndo}>
         <Collapsible.Trigger className="group flex h-9 w-full items-center gap-1.5 px-3 text-[12px] font-medium text-secondary hover:bg-hover">
           <span>{t("settled")}</span>
@@ -296,12 +308,12 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
           </span>
         </Collapsible.Trigger>
         </SidebarUndoNotice>
-        <CollapsiblePanel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
+        {!onlyArchived && <CollapsiblePanel className="max-h-[26dvh] space-y-0.5 overflow-y-auto px-2 pb-2">
           {settled.length > 0
             ? settled.map(thread => renderThreadRow(thread, true))
             : <p className="px-2 py-1.5 text-[11.5px] text-muted">{t("noSettled")}</p>}
-        </CollapsiblePanel>
-      </Collapsible.Root>
+        </CollapsiblePanel>}
+      </Collapsible.Root>}
       <ThreadHoverCard handle={hover} />
       {rename && <RenameThreadDialog key={rename.id} title={rename.title} pending={mutation.isPending}
         error={mutation.error ? formatApiFailure(mutation.error, errors) : ""} onClose={() => setRename(null)}
@@ -309,7 +321,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
       {dialog && <ProjectDialogs
         projects={index.projectList.data ?? []} onSettings={projectId => { setDialog(false); useUiStore.getState().openSettings({ section: "workspace", projectId }); }}
         onClose={() => setDialog(false)} onAdded={id => {
-          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setOnlyRunning(false); setFilter(undefined); setDialog(false);
+          setCollapsed(id, false); setGroupByProject(true); setSearch(""); setScope("all"); setFilter(undefined); setDialog(false);
         }} />}
     </aside>
   );

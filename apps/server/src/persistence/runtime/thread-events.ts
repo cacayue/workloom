@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { timelineItemKey, type RunTimelineEntry, type IsoDateTime, type ThreadChange, type ThreadId } from "@workloom/contracts";
 import { and, desc, ne, eq, sql } from "drizzle-orm";
 import type { SqliteDb, WriteTxDb } from "../sqlite.ts";
-import { runs, threadEvents } from "./schema.ts";
+import { boardCursor } from "./board-cursor.ts";
+import { boardAccessCursors, delegations, runs, threadEvents } from "./schema.ts";
 
 /** Append inside the caller's BEGIN IMMEDIATE transaction. Payloads are complete ThreadChange values. */
 export function appendThreadEvent(db: WriteTxDb, threadId: ThreadId, change: ThreadChange, at: IsoDateTime) {
@@ -32,4 +33,19 @@ export function timelineProjection(db: SqliteDb, threadId: string, runId?: strin
     (byRun[row.runId!] ??= new Map()).set(timelineItemKey(item), item);
   }
   return byRun;
+}
+
+// Membership changes invalidate both sides, even when the new scope has no visible blocks.
+export function invalidateBoard(tx: WriteTxDb, rootId: string, at: string) {
+  const { cursor } = boardCursor(tx, rootId);
+  if (!cursor) return;
+  const children = tx.selectDistinct({ id: delegations.childThreadId }).from(delegations)
+    .where(eq(delegations.parentThreadId, rootId)).all();
+  // Before the first delegation there are no member projections to invalidate.
+  if (children.length) {
+    tx.insert(boardAccessCursors).values({ rootId, cursor: cursor + 1 })
+      .onConflictDoUpdate({ target: boardAccessCursors.rootId, set: { cursor: cursor + 1 } }).run();
+  }
+  appendThreadEvent(tx, rootId, { kind: "boardChanged" }, at);
+  for (const child of children) appendThreadEvent(tx, child.id, { kind: "boardChanged" }, at);
 }

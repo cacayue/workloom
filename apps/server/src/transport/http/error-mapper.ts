@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { ExecutionPresetError } from "../../runtime/execution-presets.ts";
 import { isRunExecutorBaseCode, RunExecutorError, RuntimeError } from "../../shared/runtime-errors.ts";
 import { errorEnvelopeSchema, type ErrorEnvelope } from "@workloom/contracts";
 
@@ -24,6 +25,13 @@ export function mapHttpError(error: unknown) {
     return new ORPCError("INTERNAL_SERVER_ERROR", {
       cause: error, data: { error: { code: "Runtime:ExecutionFailed", message: "运行失败", params: { reasonCode: baseCode } } },
     });
+  }
+  if (error instanceof ExecutionPresetError) {
+    const status = error.status === "not_found" ? "NOT_FOUND"
+      : error.status === "forbidden" ? "FORBIDDEN"
+      : error.status === "bad_request" ? "BAD_REQUEST"
+      : "CONFLICT";
+    return new ORPCError(status, { data: { error: { code: error.errorCode, message: error.message } } });
   }
   if (!(error instanceof RuntimeError)) return new ORPCError("INTERNAL_SERVER_ERROR");
   return new ORPCError(error.status === 400 ? "BAD_REQUEST" : error.status === 404 ? "NOT_FOUND" : "CONFLICT", {

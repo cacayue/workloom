@@ -1,5 +1,9 @@
 import type { ThreadSnapshotWithHistory } from "@workloom/contracts";
 
+export function nativeTurnKey(binding: { instanceId: string; providerThreadId: string }, turnId: string) {
+  return JSON.stringify([binding.instanceId, binding.providerThreadId, turnId]);
+}
+
 export type HistoryWindow = { limit: number; offset?: number; details?: boolean };
 
 export function windowTranscript(snapshot: ThreadSnapshotWithHistory, window: HistoryWindow): ThreadSnapshotWithHistory {
@@ -9,7 +13,7 @@ export function windowTranscript(snapshot: ThreadSnapshotWithHistory, window: Hi
   const visible = new Set(runs.map(r => r.id));
   const visibleInputs = new Set(runs.map(r => r.inputId));
   const byTurn = new Map(snapshot.attempts.flatMap(a => a.native.kind === "unobserved" ? [] :
-    [[JSON.stringify([a.instanceId, a.providerThreadId, a.native.turnId]), a.runId] as const]));
+    [[nativeTurnKey(a, a.native.turnId), a.runId] as const]));
   const inputs = new Map(snapshot.inputs?.map(i => [i.id, i]));
   const summaries = new Map(snapshot.runs.map(run => [run.id, {
     runId: run.id, createdAt: run.createdAt, status: "finishedAt" in run ? "completed" as const : "running" as const,
@@ -21,7 +25,7 @@ export function windowTranscript(snapshot: ThreadSnapshotWithHistory, window: Hi
   const history = snapshot.history?.map(entry => {
     if (entry.status !== "available") return entry;
     const { binding, value } = entry;
-    const idOf = (item: { providerTurnId: string }) => byTurn.get(JSON.stringify([binding.instanceId, binding.providerThreadId, item.providerTurnId]));
+    const idOf = (item: { providerTurnId: string }) => byTurn.get(nativeTurnKey(binding, item.providerTurnId));
     const keep = (id: string | undefined) => id ? visible.has(id) : !branched && runsOffset === 0;
     const defer = (id: string | undefined) => {
       if (!id || window.details || summaries.get(id)?.status !== "completed") return false;

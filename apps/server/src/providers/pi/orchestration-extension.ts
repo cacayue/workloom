@@ -17,7 +17,7 @@ export default function register(pi) {
   const token = process.env.WORKLOOM_MCP_TOKEN;
   delete process.env.WORKLOOM_MCP_TOKEN;
   if (!token) throw new Error("Missing Workloom credential");
-  for (const { name, description, inputSchema } of ${JSON.stringify(orchestrationTools)}) {
+  for (const { name, description, inputSchema } of ${JSON.stringify(orchestrationTools.filter(tool => mount.tools.includes(tool.name)))}) {
     pi.registerTool({
       name, label: name, description, parameters: inputSchema,
       async execute(id, args, signal) {

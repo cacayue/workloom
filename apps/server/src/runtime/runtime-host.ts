@@ -1,20 +1,25 @@
+import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
+import { readBoardSource } from "./board-source.ts";
+import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
 import { appendOrchestrationInput, McpSessionRegistry, type OrchestrationInput } from "../mcp/mcp-session-registry.ts";
 import { createOrchestrationHandler } from "../mcp/orchestration-handlers.ts";
 import { createDelegationKernel } from "./delegation-kernel.ts";
+import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
-import type { ProviderDriverKind, ServerSettings } from "@workloom/contracts";
+import type { HostInstructionBlock } from "@workloom/provider-core";
+import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, TargetResolutionInput, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
 import { DELEGATION_ACTIVE_STATUSES, LOCAL_COMMAND_SCOPE } from "@workloom/contracts";
 import { canSteerPrompt } from "@workloom/contracts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
-import type { QueueAction, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ThreadBinding, ThreadId } from "@workloom/contracts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
+import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
 import { ProviderRegistry } from "../providers/provider-registry.ts";
@@ -27,10 +32,69 @@ import { createThreadRead } from "./thread-read.ts";
 
 function withCollaboration<T extends SendCommandInput>(command: T, collaboration?: OrchestrationInput): T {
   const input = collaboration ?? (command.delegationTarget ? { target: command.delegationTarget } : undefined);
+  if (command.executionMentions?.length && command.collaborationEnabled === false) {
+    throw new RuntimeError("Runtime:PolicyNotAllowed");
+  }
   if (!input) return command;
   if (command.collaborationEnabled === false) throw new RuntimeError("Runtime:PolicyNotAllowed");
   return { ...command, ...(!command.delegationTarget && { collaborationEnabled: true }),
     prompt: appendOrchestrationInput(command.prompt, input) };
+}
+
+function executionContextBlocks(
+  snapshot: Pick<ThreadSnapshot, "runs" | "systemMarkers"> | null,
+  inputId: string,
+  runId: string,
+): HostInstructionBlock[] {
+  const blocks: HostInstructionBlock[] = [];
+  const { mentions, requested } = runSelection(snapshot, runId);
+  const markers = snapshot?.systemMarkers ?? [];
+  const mainPresetMarker = markers.findLast(({ marker }) =>
+    marker.markerKind === "main_preset_applied" && marker.inputId === inputId)?.marker;
+  const delegationAdoptionMarker = markers.findLast(({ marker }) =>
+    marker.markerKind === "delegation_adoption" && marker.inputId === inputId)?.marker;
+  if (mainPresetMarker?.markerKind === "main_preset_applied") {
+    blocks.push({
+      key: "main_thread_preset",
+      kind: "workspace_context",
+      text: `<main_thread_preset>${JSON.stringify({
+        presetId: mainPresetMarker.preset.presetId,
+        presetName: mainPresetMarker.preset.presetName,
+        presetUpdatedAt: mainPresetMarker.preset.presetUpdatedAt,
+        ...(mainPresetMarker.skills?.length && { skills: mainPresetMarker.skills }),
+        ...(mainPresetMarker.refs?.length && { refs: mainPresetMarker.refs }),
+        ...(mainPresetMarker.prompt && { prompt: mainPresetMarker.prompt }),
+      })}</main_thread_preset>`,
+    });
+  }
+  if (delegationAdoptionMarker?.markerKind === "delegation_adoption" && (delegationAdoptionMarker.presetSource || delegationAdoptionMarker.skills?.length || delegationAdoptionMarker.refs?.length || delegationAdoptionMarker.presetPrompt)) {
+    blocks.push({
+      key: "delegation_preset",
+      kind: "workspace_context",
+      text: `<delegation_preset>${JSON.stringify({
+        ...(delegationAdoptionMarker.presetSource && {
+          presetId: delegationAdoptionMarker.presetSource.presetId,
+          presetName: delegationAdoptionMarker.presetSource.presetName,
+          presetUpdatedAt: delegationAdoptionMarker.presetSource.presetUpdatedAt,
+        }),
+        ...(delegationAdoptionMarker.skills?.length && { skills: delegationAdoptionMarker.skills }),
+        ...(delegationAdoptionMarker.refs?.length && { refs: delegationAdoptionMarker.refs }),
+        ...(delegationAdoptionMarker.presetPrompt && { prompt: delegationAdoptionMarker.presetPrompt }),
+      })}</delegation_preset>`,
+    });
+  }
+  if (mentions.length || requested) {
+    blocks.push({
+      key: "execution_mentions",
+      kind: "workspace_context",
+      text: `<execution_mentions>${JSON.stringify({
+        note: "For this request, spawn listed presets or Crew members by presetId. Spawn a separate target without presetId. Follow up named child_thread IDs exactly. Never substitute or expand a selection; ask the user to fix unavailable choices.",
+        mentions,
+        ...(requested && { target: requested }),
+      })}</execution_mentions>`,
+    });
+  }
+  return blocks;
 }
 
 const MAX_CONTINUATION_CHAIN = 3;
@@ -52,8 +116,8 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
 
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
-    const { delegations, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
-    const { resolveAdapter, resolveModel, readHistory, listSnapshots } = yield* ProviderRegistry;
+    const { board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
     const workspace = createWorkspace(workspaceStore, settings, paths.baseDir);
@@ -65,6 +129,26 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       try { return await action(); } finally { Effect.runSync(checkoutGate.release(permits)); }
     }
     const now = () => new Date().toISOString();
+    const presets = createExecutionPresetsService({ store: presetsStore, workspaceStore, listSnapshots, now });
+    const targetResolutionDeps = {
+      providers: { resolveAdapter, resolveModel, listSnapshots, composer },
+      resolvePreset(presetId: string, scopeProjectId?: string | null) {
+        try {
+          return { status: "available" as const, preset: presets.getPreset(presetId, scopeProjectId) };
+        } catch (error) {
+          if (error instanceof ExecutionPresetError) {
+            return {
+              status: error.status === "forbidden" ? "forbidden" as const : "missing" as const,
+              reason: error.message,
+            };
+          }
+          if (error instanceof RuntimeError && error.code === "Project:NotFound") {
+            return { status: "forbidden" as const, reason: error.message };
+          }
+          throw error;
+        }
+      },
+    };
     const at = now();
     const candidates = yield* Effect.try(() => store.recoverPreviousProcess(at));
     const wake = yield* Queue.dropping<void>(1);
@@ -124,7 +208,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         await Effect.runPromise(executor.reclaimThread(threadId));
         Queue.offerUnsafe(idle, child.parentThreadId);
       }
-    }, () => Queue.offerUnsafe(wake, undefined));
+    }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
     yield* Effect.tryPromise(() => delegationKernel.recover(blockedWorkspaces));
     const activeStatuses = new Set<string>(DELEGATION_ACTIVE_STATUSES);
     const threadCounts = (id: ThreadId) => {
@@ -138,7 +222,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       return { pendingRequestCount, activeDelegationCount: active.size };
     };
-    const threadRead = createThreadRead(readStore, async (binding, threadId, signal, matchedCwd) => {
+    const loadHistory: LoadHistory = async (binding, threadId, signal, matchedCwd) => {
       const live = await Effect.runPromise(executor.readLiveHistory(threadId, binding).pipe(Effect.timeout("15 seconds")), { signal });
       if (live != null || signal?.aborted) return live;
       let cwd = await accessibleDirectory(matchedCwd, signal);
@@ -147,15 +231,80 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         cwd = await accessibleDirectory(slot?.checkoutPath ?? project?.workspaceRoot, signal);
       }
       return signal?.aborted ? null : readHistory(binding, threadId, signal, cwd);
-    }, executor.listPendingRequests, threadCounts);
+    };
+    const threadRead = createThreadRead(readStore, loadHistory, executor.listPendingRequests, threadCounts);
     const readReference = createReferenceReader(authorizeThreadAccess, readStore, workspaceStore, workspace.prepare, threadRead);
     const requireOpen = () => {
       if (!accepting) throw new Error("Runtime host is closed");
     };
-    async function prepare(command: SendCommandInput, checkedBinding: WorkspaceBinding) {
+    const composerTarget = checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess, targetResolutionDeps);
+    async function validateExecutionMentions(
+      mentions: readonly ExecutionMentionRef[] | undefined,
+      projectId: string | null,
+      parentThreadId?: string,
+    ): Promise<ExecutionMentionMarkerEntry[]> {
+      if (!mentions?.length) return [];
+      const seen = new Set<string>();
+      const resolved: ExecutionMentionMarkerEntry[] = [];
+      for (const ref of mentions) {
+        if (ref.kind === "preset") {
+          const key = `preset:${ref.presetId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const preset = presets.getPreset(ref.presetId, projectId);
+          resolved.push({ kind: "preset", presetId: preset.id, label: preset.name });
+        } else if (ref.kind === "crew") {
+          const key = `crew:${ref.crewId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const crew = await presets.getCrew(ref.crewId, projectId);
+          const expected = ref.expectedPresetIds;
+          if (expected && (expected.length !== crew.presetIds.length || expected.some((id, i) => id !== crew.presetIds[i]))) {
+            throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”的成员已变化，请重新选择后发送。`);
+          }
+          if (crew.members.some(member => member.status === "missing")) {
+            throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
+          }
+          resolved.push({ kind: "crew", crewId: crew.id, label: crew.name, presetIds: [...crew.presetIds] });
+        } else {
+          if (!parentThreadId) {
+            throw new ExecutionPresetError("bad_request", "Runtime:PolicyNotAllowed", "新建主线程不能引用已有子成员。");
+          }
+          const key = `child_thread:${ref.childThreadId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const directory = await orchestrationFacade.listMembers(parentThreadId, {
+            childThreadId: ref.childThreadId,
+            includeTerminal: true,
+          });
+          const member = directory.members.find(item => item.childThreadId === ref.childThreadId);
+          if (!member || !member.reuse.canFollowUp) {
+            throw new ExecutionPresetError(
+              "conflict",
+              "Runtime:PolicyNotAllowed",
+              member?.reuse.reasonMessage ?? "所选子成员当前不可续问。",
+            );
+          }
+          resolved.push({ kind: "child_thread", childThreadId: member.childThreadId, label: member.displayName });
+        }
+      }
+      return resolved;
+    }
+    async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, isLaunch = false) {
+      // Receipt lookup precedes prepare: an unpinned legacy retry can only replay an accepted command.
+      if (command.intent === "retry" && command.executionMentions?.some(ref => ref.kind === "crew" && !ref.expectedPresetIds?.length)) {
+        throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", "无法确认原 Crew 成员，请重新选择后发送。");
+      }
       if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
-      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(command.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined, command.policy?.interactionMode);
       const managed = delegations.managedChild(command.threadId);
+      if (command.mainPresetId && (!isLaunch || managed)) throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const mainPresetRecord = command.mainPresetId
+        ? presets.getPreset(command.mainPresetId, checkedBinding.binding.projectId)
+        : undefined;
+      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(
+        command.selection ?? mainPresetRecord?.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined,
+        command.policy?.interactionMode,
+      );
       const policy = resolveExecutionPolicy({
         requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
         ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
@@ -163,12 +312,76 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       });
       const { binding } = checkedBinding;
       const checkout = await workspace.prepare(checkedBinding, policy.runtimeMode);
-      if (binding.projectId === null) {
-        const cwd = await resolveScratchDirectory(policy.runtimeMode);
-        return { checkedBinding, firstContext: { ...binding, selection, checkout: null, policy: { ...policy, cwd } } };
+      const cwd = binding.projectId === null
+        ? await resolveScratchDirectory(policy.runtimeMode)
+        : checkout?.root;
+      if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+      const resolvedMentions = await validateExecutionMentions(
+        command.executionMentions,
+        binding.projectId,
+        isLaunch ? undefined : command.threadId,
+      );
+      let mainPreset: ResolvedExecutionMetadata["mainPreset"];
+      if (mainPresetRecord) {
+        const preset = mainPresetRecord;
+        const resolution = await composerTarget.resolveTarget({
+          presetId: preset.id,
+          preset: {
+            id: preset.id,
+            name: preset.name,
+            updatedAt: preset.updatedAt,
+            selection: preset.selection,
+            ...(preset.skills && { skills: preset.skills }),
+            ...(preset.refs && { refs: preset.refs }),
+            ...(preset.prompt && { prompt: preset.prompt }),
+          },
+          explicit: {
+            ...(command.selection && { selection }),
+            runtimeMode: policy.runtimeMode,
+            interactionMode: policy.interactionMode,
+          },
+          inherited: {
+            selection: preset.selection,
+            runtimeMode: policy.runtimeMode,
+            interactionMode: policy.interactionMode,
+            maxRuntimeMode: policy.runtimeMode,
+          },
+          targetCwd: cwd,
+          callerKind: "user_mention",
+        }, {
+          allowUnboundCwd: binding.projectId === null,
+          projectId: binding.projectId,
+          slotReadonly: checkedBinding.slot?.readonly === true,
+        });
+        if (resolution.status === "blocked") {
+          throw new ExecutionPresetError(
+            "conflict",
+            "Runtime:TargetBlocked",
+            resolution.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
+          );
+        }
+        mainPreset = {
+          preset: { presetId: preset.id, presetName: preset.name, presetUpdatedAt: preset.updatedAt },
+          ...(preset.skills?.length && { skills: preset.skills }),
+          ...(preset.refs?.length && { refs: preset.refs }),
+          ...(preset.prompt && { prompt: preset.prompt }),
+        };
       }
-      if (!checkout) throw new RuntimeError("Runtime:WorktreeUnavailable");
-      return { checkedBinding, firstContext: { ...binding, selection, checkout, policy: { ...policy, cwd: checkout.root } } };
+      const resolvedExecution: ResolvedExecutionMetadata | undefined =
+        resolvedMentions.length > 0 || mainPreset
+          ? {
+            ...(resolvedMentions.length > 0 && { executionMentions: resolvedMentions }),
+            ...(mainPreset && { mainPreset }),
+          }
+          : undefined;
+      const firstContext: FirstExecutionContext = binding.projectId === null
+        ? { ...binding, selection, checkout: null, policy: { ...policy, cwd } }
+        : { ...binding, selection, checkout: checkout!, policy: { ...policy, cwd } };
+      return {
+        checkedBinding,
+        firstContext,
+        ...(resolvedExecution && { resolvedExecution }),
+      };
     }
     async function deliverSteer(id: string, runId: string, prompt: string, signal?: AbortSignal, refs?: SendCommandInput["attachments"]) {
       try { await executor.steer(runId, prompt, signal, resolveRefs(refs)); }
@@ -179,22 +392,26 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       }
       await Effect.runPromise(storeOperation(() => store.finishSteer(id, true, now())));
     }
-    type FollowUp = { parentThreadId: string; parentRunId: string; recheck?: () => void };
-    const makeSend = (followUp?: FollowUp) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
+    type FollowUp = { parentThreadId: string; parentRunId: string; agentFollowUp?: boolean; recheck?: () => void };
+    const makeSend = (followUp?: FollowUp, checkAdmission?: () => Promise<void>) => createSendMessageUseCase({ claim: attachments.claim.bind(attachments), hasPendingRequests: id => executor.listPendingRequests(id).length > 0, now, authorizeThreadAccess,
       deliverSteer,
-      prepare: command => prepare(command, workspaceStore.readBinding(command.threadId, "send")), store: {
+      prepare: async command => {
+        // Receipt replay precedes prepare, so only new follow-ups need a live target.
+        if (checkAdmission) await checkAdmission();
+        return prepare(command, workspaceStore.readBinding(command.threadId, "send"));
+      }, store: {
       lookup: key => { requireOpen(); return commands.lookup(key); },
       accept: input => {
         requireOpen();
         const { command } = input;
-        const target = !command.delegationTarget && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
-          ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId) : undefined;
+        const target = !command.delegationTarget && !command.executionMentions?.length && command.collaborationEnabled === undefined && !command.references?.length && canSteerPrompt(command.prompt, command.deliveryMode)
+          ? executor.steerTarget(command.threadId, input.firstContext.selection.instanceId, command.expectedRunId) : undefined;
         followUp?.recheck?.();
         return commands.accept({ ...input, ...(target && { steerRunId: target }), ...(followUp && { followUp }) });
       },
     } });
     const launch = createLaunchThreadUseCase({ isolate: workspace.isolate, claim: attachments.claim.bind(attachments), now, authorizeThreadAccess, prepare: command =>
-      prepare(command, workspaceStore.resolveBinding(command.binding)), store: {
+      prepare(command, workspaceStore.resolveBinding(command.binding), true), store: {
       replayLaunch: (key, fingerprint) => { requireOpen(); return commands.replayLaunch(key, fingerprint); },
       acceptLaunch: input => {
         requireOpen();
@@ -233,10 +450,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (context.projectId === null) yield* Effect.promise(() => resolveScratchDirectory(context.policy.runtimeMode, context.policy.cwd));
           else yield* Effect.promise(() => workspace.recheck(context));
         }
-        const providerThreadId = yield* storeOperation(() => readStore.snapshot(claim.threadId)?.bindings.find(
+        const threadSnapshot = yield* storeOperation(() => readStore.snapshot(claim.threadId));
+        const providerThreadId = threadSnapshot?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
-        )?.providerThreadId);
-        const blocks = Effect.promise(signal => referenceBlocks(claim, readReference, signal));
+        )?.providerThreadId;
+        const blocks = Effect.promise(async signal => [
+          ...(await referenceBlocks(claim, readReference, signal)),
+          ...executionContextBlocks(threadSnapshot, claim.inputId, claim.runId),
+        ]);
         yield* executor.dispatchClaimed({ ...claim, blocks }, providerThreadId, resolveRefs(claim.attachmentRefs));
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {
         if (Cause.hasInterruptsOnly(cause)) return yield* Effect.failCause(cause);
@@ -303,11 +524,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
     }
     async function sendManaged(command: SendCommandInput, signal?: AbortSignal,
-      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }) {
+      caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }, checkAdmission?: () => Promise<void>) {
       await authorizeThreadAccess(command.scope, command.threadId);
       const child = delegations.managedChild(command.threadId);
       if (!child || (caller && child.parentThreadId !== caller.parentThreadId)) throw new RuntimeError("Thread:ReadOnly");
-      if (command.collaborationEnabled !== undefined || command.delegationTarget || command.references?.length ||
+      if (command.collaborationEnabled !== undefined || command.delegationTarget || command.references?.length || command.executionMentions?.length ||
+          command.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread") ||
           (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
           (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode) ||
           (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
@@ -315,8 +537,8 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         throw new RuntimeError("Runtime:PolicyNotAllowed");
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
-        ...(caller && { recheck: caller.recheck }),
-      });
+        ...(caller && { agentFollowUp: true, recheck: caller.recheck }),
+      }, checkAdmission);
       const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
         policy: { runtimeMode: child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
@@ -329,30 +551,11 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       store: delegations,
       kernel: delegationKernel,
       authorize: authorizeMutation,
-      send: ({ childThreadId, ...body }, caller) =>
-        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller),
-      async segment({ threadId, offset = 0, limit = 10 }) {
-        const page = await threadRead.snapshot(threadId, true, undefined, { offset, limit });
-        if (!page) throw new RuntimeError("Thread:NotFound");
-        const next = offset + page.runs.length;
-        return { threadId, nextOffset: next < (page.totalRuns ?? 0) ? next : null,
-          runs: page.runs.map(run => {
-            const messages = (page.inputs ?? []).filter(i => i.id === run.inputId)
-              .map(i => ({ role: "user" as const, text: i.prompt }));
-            const replies = page.attempts.filter(a => a.runId === run.id).flatMap(a => {
-              if (a.native.kind === "unobserved") return [];
-              const turn = a.native.turnId;
-              const history = page.history?.find(h => h.binding.instanceId === a.instanceId &&
-                h.binding.providerThreadId === a.providerThreadId);
-              return history?.status === "available" ? history.value.messages
-                .filter(m => m.providerTurnId === turn && m.role === "assistant")
-                .map(m => ({ role: m.role, text: m.text })) : [];
-            });
-            return { runId: run.id, status: run.status, messages: [...messages, ...replies],
-              activities: page.timelineByRun?.[run.id] ?? [] };
-          }) };
-      },
+      send: ({ childThreadId, ...body }, caller, checkAdmission) =>
+        sendManaged({ ...body, threadId: childThreadId, scope: LOCAL_COMMAND_SCOPE }, undefined, caller, checkAdmission),
+      segment: createSegmentReader(readStore.history, threadRead, loadHistory),
       readStore,
+      resolvePreset: targetResolutionDeps.resolvePreset,
       providers: { resolveModel, resolveAdapter, listSnapshots },
       now,
       async readBody(row) {
@@ -372,16 +575,37 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
+      presets,
+      readBoardSource(threadId: string, query: BoardSourceQuery) {
+        requireOpen();
+        return readBoardSource(board, readStore.history, threadId, query);
+      },
+      readBoard(threadId: string) {
+        requireOpen();
+        const result = board.view(threadId);
+        if (!result) throw new RuntimeError("Thread:NotFound");
+        return result;
+      },
       orchestration: {
         sessions,
         facade: orchestrationFacade,
         call: createOrchestrationHandler({
-          sessions, store: delegations, facade: orchestrationFacade,
+          sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
         }),
       },
       attachments,
       readReference,
-      checkComposerTarget: checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess),
+      checkComposerTarget: composerTarget,
+      async resolvePresetTarget(input: TargetResolutionInput & { readonly projectId?: string | null }) {
+        requireOpen();
+        const projectId = input.projectId ?? null;
+        if (projectId == null && !input.targetCwd) {
+          const mode = input.explicit?.runtimeMode ?? input.inherited.runtimeMode;
+          const scratch = await resolveScratchDirectory(mode);
+          return composerTarget.resolveTarget({ ...input, targetCwd: scratch }, { allowUnboundCwd: true, projectId: null });
+        }
+        return composerTarget.resolveTarget(input, { projectId, allowUnboundCwd: projectId === null });
+      },
       async workspaceImageRoot(id: string) {
         await authorizeMutation(id);
         return (await workspace.prepare(workspaceStore.readBinding(id), "read-only"))?.root;
@@ -472,12 +696,18 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       async queueAction(threadId: string, inputId: string, action: QueueAction, signal?: AbortSignal) {
         await authorizeMutation(threadId);
         const thread = readStore.snapshot(threadId)?.thread;
+        if (thread?.archivedAt) throw new RuntimeError("Thread:Archived");
         if (thread?.readOnly && !thread.canFollowUp) throw new RuntimeError("Thread:ReadOnly");
         if (action.kind === "promote_to_steer" && executor.listPendingRequests(threadId).length) throw new RuntimeError("Runtime:PendingRequestBlocksAction");
         const target = executor.steerTarget(threadId);
         if (action.kind === "edit" && action.references?.length) await authorizeReferences({ scope: LOCAL_COMMAND_SCOPE, references: action.references }, authorizeThreadAccess);
+        let resolvedMentions: ExecutionMentionMarkerEntry[] | undefined;
+        if (action.kind === "edit" && action.executionMentions !== undefined) {
+          const snap = readStore.snapshot(threadId);
+          resolvedMentions = await validateExecutionMentions(action.executionMentions, snap?.thread.projectId ?? null, threadId);
+        }
         if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };
-        const prompt = store.mutateInput(threadId, inputId, action, target, now());
+        const prompt = store.mutateInput(threadId, inputId, action, target, now(), resolvedMentions);
         try {
           if (action.kind === "promote_to_steer" && target) await deliverSteer(inputId, target, prompt, signal, readStore.snapshot(threadId)?.inputs?.find(row => row.id === inputId)?.attachments);
         } finally { Queue.offerUnsafe(wake, undefined); }

@@ -1,0 +1,42 @@
+---
+title: 工作区并发与写入隔离：现行实现 vs 未来受控通道
+config:
+  theme: base
+  themeVariables:
+    primaryColor: '#eff6ff'
+    primaryBorderColor: '#2563eb'
+    primaryTextColor: '#172033'
+    lineColor: '#64748b'
+    fontSize: 16px
+  flowchart:
+    curve: linear
+    nodeSpacing: 24
+    rankSpacing: 28
+    wrappingWidth: 290
+---
+flowchart TB
+  subgraph NOW["现行实现（As-Is · M1.7 已交付 · 单机回环 local）"]
+    direction TB
+    Req["并发任务进入同一项目"] --> Mode{"只读还是写入？"}
+    Mode -->|"只读任务（read-only）"| RO["驱动强制禁写<br/>免写互斥并发执行<br/>（不支持禁写即拒派）"]
+    Mode -->|"写入任务（共享目录）"| Mutex["同规范化目录单活跃写 Run 互斥<br/>写事务认领：至多 1 个活跃写 Run<br/>竞争失败保持 queued（不暂停队列）"]
+    Mode -->|"并行写开发（isolation: worktree）"| WT["从父当前 HEAD 新建独立 Git Worktree<br/>不夹带父未提交/未跟踪修改<br/>主线程核对差异并集成（不自动合并）"]
+    CLI["诚实边界：Codex / Pi / Antigravity 直接写磁盘<br/>不承诺外部 CLI 物理代次拒写（fencing token）<br/>仅登记 PID 并在重启时阻断未退出目录自动续跑"]
+    Mutex -.-> CLI
+  end
+
+  subgraph FUTURE["未来受控通道与多人演进（Target / Later）"]
+    direction TB
+    Ctrl["Host 受控写入接口<br/>受控文档写前基线 · 画板 baseRevision<br/>SQLite 事务条件更新"]
+    Multi["局域网多人与多执行机（Later）<br/>认证 actorId · Yjs 13 房间鉴权<br/>Hub / Runner Environment 身份"]
+    Ctrl --> Multi
+  end
+
+  NOW -.->|"仅在 Host 受控通道引入基线/版本拒写"| FUTURE
+
+  classDef now fill:#eff6ff,stroke:#2563eb,color:#172033;
+  classDef warn fill:#fffbeb,stroke:#d97706,color:#78350f;
+  classDef later fill:#f5f3ff,stroke:#7c3aed,color:#3b0764;
+  class RO,Mutex,WT now;
+  class CLI warn;
+  class Ctrl,Multi later;

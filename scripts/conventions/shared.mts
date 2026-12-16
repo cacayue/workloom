@@ -14,7 +14,7 @@ const guides = {
   'desktop-ui-primitives-and-overrides': ['C13'],
   'desktop-accessibility': ['C14'],
   'desktop-design-tokens-and-stories': ['C15', 'C16', 'C17', 'C18', 'C19'],
-  'branch-and-fast-verify': ['C21', 'PLAN'],
+  'branch-and-fast-verify': ['C21'],
   'truth-sync-and-adr-hygiene': ['DOC-ADR', 'DOC-LINK', 'DOC-STALE-ARCH'],
 }
 const guidance = Object.fromEntries(Object.entries(guides).flatMap(([guide,codes]) => codes.map(code => [code,guide])))

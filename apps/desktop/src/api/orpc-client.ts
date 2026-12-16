@@ -2,7 +2,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { createORPCClient } from "@orpc/client";
 import { OpenAPILink } from "@orpc/openapi-client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { settingsContract, filesystemContract, healthContract, projectsContract, providersContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
+import { settingsContract, filesystemContract, healthContract, presetsContract, projectsContract, providersContract, usageContract, threadsContract, errorEnvelopeSchema, type ErrorInfo } from "@workloom/contracts";
 
 export class ApiClientError extends Error {
   readonly errorInfo: ErrorInfo;
@@ -21,8 +21,9 @@ function isAbort(error: unknown) {
 }
 
 
-const contract = { usage: usageContract, settings: settingsContract, health: healthContract, filesystem: filesystemContract, providers: providersContract, projects: projectsContract, threads: threadsContract };
+const contract = { usage: usageContract, settings: settingsContract, health: healthContract, filesystem: filesystemContract, presets: presetsContract, providers: providersContract, projects: projectsContract, threads: threadsContract };
 type Procedure = (typeof settingsContract)[keyof typeof settingsContract] | typeof healthContract | (typeof filesystemContract)[keyof typeof filesystemContract]
+  | (typeof presetsContract)[keyof typeof presetsContract]
   | (typeof providersContract)[keyof typeof providersContract]
   | (typeof usageContract)[keyof typeof usageContract]
   | (typeof projectsContract)[keyof typeof projectsContract] | (typeof threadsContract)[keyof typeof threadsContract];
@@ -30,6 +31,7 @@ const procedures = new Map<string, Procedure>([
   ["health", healthContract] as const,
   ...Object.entries(settingsContract).map(([key, value]) => [`settings.${key}`, value] as const),
   ...Object.entries(filesystemContract).map(([key, value]) => [`filesystem.${key}`, value] as const),
+  ...Object.entries(presetsContract).map(([key, value]) => [`presets.${key}`, value] as const),
   ...Object.entries(providersContract).map(([key, value]) => [`providers.${key}`, value] as const),
   ...Object.entries(usageContract).map(([key, value]) => [`usage.${key}`, value] as const),
   ...Object.entries(projectsContract).map(([key, value]) => [`projects.${key}`, value] as const),

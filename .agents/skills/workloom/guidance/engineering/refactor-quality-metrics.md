@@ -8,48 +8,6 @@ enforced_by: metrics:crap metrics:dry metrics:mutate review
 
 # 重构量化质量门禁
 
-核心原则：快工具（`crapper` / `dryer`）放重构前与重构中，慢工具（`mutator`）放收尾；只扫本次改动文件，不扫全仓。
-
-## 日常修改前过载拦截
-
-改动触及超过 400 行的非测试源码文件或 CC ≥ 20 的函数时，先区分接线、抽离、不增分支的局部修复和新增职责。前三类只做所需改动；新增职责另找归属，不塞回热点。不要靠拼行或删注释凑数。把分支原样搬到另一个函数也没有减少判断，复查时要看调用双方。
-
-如何区分已实证与待证问题见[测试编写边界](../../../../../docs/handbook/standards/engineering-and-writing.md#测试编写边界)。
-
-## 三阶段用法
-
-| 阶段 | 命令 | 过关标准 |
-| --- | --- | --- |
-| 1. 重构前（摸底定靶） | `pnpm metrics:crap <files>` 与 `pnpm metrics:dry <files>` | 列出 `CRAP >= 10`（或高 `CC`）热点函数，以及 `dryer --threshold 0.8` 报出的重复候选 |
-| 2. 重构中（小步复查） | `pnpm test` + `pnpm metrics:crap <files>` / `pnpm metrics:dry <files>` | 受影响测试全绿；热点函数 `CC` / `CRAP` 下降、目标重复消除 |
-| 3. 重构后（收尾防假绿） | `pnpm metrics:mutate <file> -- <vitest命令>` 与 `pnpm check` | 核对 `sites / killed / survived / uncovered`，消灭关键分支存活变异与死代码，最后通过 `pnpm check` |
-
-示例：
-
-```sh
-pnpm metrics:crap apps/server/src/runtime/run-executor.ts
-pnpm metrics:dry apps/server/src/runtime/run-executor.ts apps/server/src/runtime/session-manager.ts
-pnpm metrics:mutate apps/server/src/runtime/run-executor.ts -- pnpm exec vitest run apps/server/src/runtime/__tests__/bdd-thread-workbench.test.ts
-```
-
-## LCOV 覆盖率与默认参数
-
-- 封装脚本位于 [check-refactor-metrics.mts](../../../../../scripts/check-refactor-metrics.mts)，自动定位 `.local/ub-tools/.venv/bin/`（兼容 `.worktrees/` 主仓路径），并将 `.metrics/` 与 `mutator` 隔离副本重定向至临时目录，结束后自动清理。
-- 默认阈值：`metrics:crap` 默认 `--threshold 10`，`metrics:dry` 默认 `--threshold 0.8`。
-- 若仓库存在 `coverage/lcov.info`，脚本自动传 `--use-existing-coverage` 计算真实 CRAP 并按覆盖行筛变异点；未生成覆盖率时自动退回 `--no-coverage`（此时 `crapper` 仅评 `CC`）。
-- 需生成 LCOV 覆盖率时（前提已安装 `@vitest/coverage-v8`），运行 `pnpm exec vitest run --coverage --coverage.reporter=lcov <test-file>` 或传 `--coverage-command "<cmd>"`。
-
-## N/A 与 BLOCKED 判定边界
-
-- **标 `N/A`（不运行）**：纯文档、配置、`.d.ts` 类型声明、图片/样式调整、简单重命名；重构开始前或代码未稳定前不运行 `metrics:mutate`。
-- **标 `BLOCKED`（严禁口头宣称通过）**：本机未安装 `.local/ub-tools/.venv/bin/` 工具或目标语法不支持时，保留报错并如实标注原因。
-
-## 交付证据模板
-
-重构类 Issue 验收清单固定包含：
-
-```markdown
-- [ ] 重构前后指标证据（crapper / dryer / mutator 或 N/A 说明）
-```
-
-规范入口见 [工程与写作规范](../../../../../docs/handbook/standards/engineering-and-writing.md)。
+重构 Issue 留前后指标。只查变更文件：非测试 >400 行或 CC≥20 不加职责，接线、抽离、局部无新增分支修复看双方，不拼行。
+前及中跑 pnpm metrics:crap、pnpm metrics:dry 加文件，查 CRAP≥10、重复度 0.8；中途 pnpm test，确认热点下降、重复消除。无 LCOV 仅 CC。稳定后 pnpm metrics:mutate <file> -- <vitest命令> 核对 sites/killed/survived/uncovered，清关键存活和死码，pnpm run check。
+[工具](../../../../../scripts/check-refactor-metrics.mts)缺失或语法不支持记 BLOCKED 与错误。文档、配置、声明、图片样式 N/A；纯移动改名须证差量、显隐消费者、glob、资源、解析、导出、初始化及原入口不变才免，动态加载、公开契约变化或逻辑改动不免。

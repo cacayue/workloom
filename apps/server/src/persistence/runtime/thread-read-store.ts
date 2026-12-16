@@ -1,12 +1,15 @@
+import { createThreadHistory } from "./thread-history.ts";
 import { referenceSource, hasReference } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
 import { projectDelegations } from "../../shared/delegation-projection.ts";
-import { toDelegationRecord } from "./delegation-store.ts";
+import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  delegationPermissions, threadChangeSchema,
+  delegationPermissions, threadChangeSchema, toExecutionMentionRef, validatePromptFragmentsConsistency,
+  type ExecutionMentionMarkerEntry,
+  type PromptFragment,
   type Run,
   type RunUsageItem,
   type ThreadChange,
@@ -135,13 +138,19 @@ export function publishThreadState(db: WriteTxDb, threadId: string, at: string) 
 
 export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
   return {
+    history: createThreadHistory(db),
+    activeRun: threadId => withReadTx(db.$client, () =>
+      db.select({ id: threads.id }).from(threads).where(eq(threads.id, threadId)).get()
+        ? readActiveRun(db, threadId) : undefined),
+    runCheckout: (threadId, runId) => db.select({ context: runs.firstContextJson }).from(runs)
+      .where(and(eq(runs.threadId, threadId), eq(runs.id, runId))).get()?.context.checkout,
     referenceSource: (id, target) => referenceSource(db, id, target),
     hasReference: (...args) => hasReference(db, ...args),
     threadIds: () => db.select({ id: threads.id }).from(threads).all().map(row => row.id),
-    list: ({ settled, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
+    list: ({ settled, includeArchived, limit, after }) => limit <= 0 ? [] : withReadTx(db.$client, () => {
       const page = db.select().from(threads)
         .where(and(
-          isNull(threads.archivedAt),
+          includeArchived ? undefined : isNull(threads.archivedAt),
           isNull(threads.parentThreadId),
           eq(threads.readOnly, false),
           settled === undefined ? undefined : settled ? isNotNull(threads.settledAt) : isNull(threads.settledAt),
@@ -156,15 +165,42 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       if (!row) return null;
       const evidence = readAttempts(db, threadId);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
-      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId)).orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
         .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }));
+      const mentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
+      const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
+      for (const { marker } of systemMarkers) {
+        if (marker.markerKind === "execution_mentions_attached") {
+          mentionsByInput.set(marker.inputId, marker.mentions);
+        } else if (marker.markerKind === "prompt_fragments_recorded") {
+          fragmentsByInput.set(marker.inputId, marker.fragments);
+        }
+      }
+      const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
+        .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(item => {
+          const base = toThreadInput(item);
+          const fragments = fragmentsByInput.get(base.id);
+          const mentions = mentionsByInput.get(base.id) ?? [];
+          return fragments?.length && validatePromptFragmentsConsistency({
+            prompt: base.prompt,
+            promptFragments: fragments,
+            references: base.references ?? [],
+            executionMentions: mentions.map(toExecutionMentionRef),
+            checkReferences: true,
+            checkExecutionMentions: true,
+          }) === null
+            ? { ...base, promptFragments: fragments }
+            : base;
+        });
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
       const delegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(
-          db.select({ ...getColumns(delegations), resultBody: sql<null>`NULL` }).from(delegations)
-            .where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id))
-            .all().map(toDelegationRecord),
+          enrichDelegationRecords(
+            db,
+            db.select({ ...getColumns(delegations), resultBody: sql<null>`NULL` }).from(delegations)
+              .where(eq(delegations.parentThreadId, threadId)).orderBy(desc(delegations.createdAt), desc(delegations.id))
+              .all(),
+          ),
           { runs: threadRuns, inputs, systemMarkers },
           new Date().toISOString(),
           true,

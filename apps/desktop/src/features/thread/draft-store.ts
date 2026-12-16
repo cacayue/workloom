@@ -1,16 +1,28 @@
 import type { JSONContent } from "@tiptap/core";
+import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-ergonomics";
 import { chipReferences } from "./reference-clipboard";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
-import { threads, type FollowUpCommand } from "./api";
+import { presetsApi, threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
+export interface CrewMixSelection {
+  readonly baseCrewId: string | null;
+  readonly selectedPresetIds: readonly string[];
+}
+
+interface PresetBaseline {
+  selection: ModelSelection;
+  runtimeMode?: RuntimeMode;
+}
+
 export interface DraftSession {
+  presetBaseline?: PresetBaseline | undefined;
   id: string;
   reservedThreadId: string;
-  runtimeMode?: RuntimeMode;
+  runtimeMode?: RuntimeMode | undefined;
   isolateInWorktree: boolean;
   environmentInitialized?: boolean;
   isolateBaseBranch: string | null;
@@ -18,8 +30,10 @@ export interface DraftSession {
   attachments?: AttachmentRef[];
   prompt: string;
   delegationTarget?: ModelSelection | undefined;
+  mainPresetId?: string | null | undefined;
+  crewMix?: CrewMixSelection | undefined;
   chipDoc?: JSONContent | undefined;
-  selection?: ModelSelection;
+  selection?: ModelSelection | undefined;
   phase: "editing" | "promoting";
   pending?: LaunchThreadBody;
   error?: string;
@@ -27,16 +41,27 @@ export interface DraftSession {
 }
 
 export interface ThreadInput {
+  // null: a legacy launch was accepted, but its preset version could not be verified.
+  presetBaseline?: PresetBaseline | null | undefined;
+  pendingRetries?: Record<string, FollowUpCommand>;
   attachments?: AttachmentRef[];
   prompt: string;
   delegationTarget?: ModelSelection | undefined;
+  crewMix?: CrewMixSelection | undefined;
   chipDoc?: JSONContent | undefined;
-  selection?: ModelSelection;
-  runtimeMode?: RuntimeMode;
+  selection?: ModelSelection | undefined;
+  runtimeMode?: RuntimeMode | undefined;
   commandId?: string; // Legacy inputs retain their original id until acknowledged or edited.
   pendingCommand?: FollowUpCommand;
   acceptedRun?: string;
-  pendingMessage?: { runId: string; text: string; chipDoc?: JSONContent | undefined; attachments?: AttachmentRef[] };
+  pendingMessage?: {
+    runId: string;
+    text: string;
+    chipDoc?: JSONContent | undefined;
+    attachments?: AttachmentRef[];
+    executionMentions?: readonly ExecutionMentionMarkerEntry[];
+    mainPresetName?: string | undefined;
+  };
 }
 
 interface DraftState {
@@ -92,7 +117,8 @@ export function rememberModelOptions(selection: ModelSelection) {
 
 export const setLastRuntimeMode = (lastRuntimeMode: RuntimeMode) => setState({ lastRuntimeMode });
 
-export const draftHasUserContent = (draft: DraftSession) => /\S/.test(draft.prompt) || !!draft.attachments?.length;
+export const draftHasUserContent = (draft: DraftSession) =>
+  /\S/.test(draft.prompt) || !!draft.attachments?.length || extractExecutionMentionRefs(draft.chipDoc).length > 0;
 export function draftTitle(draft: DraftSession | undefined) {
   return draft ? deriveThreadTitle(draft.prompt) : DEFAULT_THREAD_TITLE;
 }
@@ -102,7 +128,7 @@ function editable(draft: DraftSession) {
 }
 
 function reusableDraft(draft: DraftSession) {
-  return editable(draft) && !draft.delegationTarget && !draftHasUserContent(draft);
+  return editable(draft) && !draft.delegationTarget && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length && !draftHasUserContent(draft);
 }
 
 function removeDraft(drafts: DraftState["drafts"], id: string) {
@@ -128,7 +154,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -210,11 +236,27 @@ export function withoutCommand(input: ThreadInput) {
   return next;
 }
 
+function clearAcceptedDraft(input: ThreadInput): ThreadInput {
+  return {
+    ...withoutCommand(input),
+    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
+    prompt: "",
+    delegationTarget: undefined,
+    crewMix: undefined,
+    chipDoc: undefined,
+    attachments: [],
+  };
+}
+
 export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
   setState(state => {
     const input = state.threadInputs[id];
-    if (!input) return state;
-    const next = settleThreadInput(input, snapshot, terminalRunId);
+    if (!input || snapshot.thread.id !== id) return state;
+    // Edits detach pendingCommand, including a replacement with identical text.
+    const command = input.pendingCommand;
+    const released = command && snapshot.systemMarkers?.some(({ marker }) =>
+      marker.markerKind === "steer_released" && marker.commandId === command.commandId);
+    const next = settleThreadInput(released ? clearAcceptedDraft(input) : input, snapshot, terminalRunId);
     return next === input ? state : { threadInputs: { ...state.threadInputs, [id]: next } };
   });
 }
@@ -225,14 +267,21 @@ export function commitAcceptedSend(id: string, receipt: {
   readonly runId: string | null;
   readonly snapshot?: ThreadSnapshotWithHistory | undefined;
   readonly terminalRunId?: string | undefined;
+  readonly executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
 }) {
   setState(state => {
     const input = state.threadInputs[id];
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
-    const next: ThreadInput = { ...withoutCommand(input), prompt: "", delegationTarget: undefined, chipDoc: undefined, attachments: [] };
+    const next = clearAcceptedDraft(input);
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
-      next.pendingMessage = { runId: receipt.runId, text: command.prompt, chipDoc: input.chipDoc, attachments: command.attachments };
+      next.pendingMessage = {
+        runId: receipt.runId,
+        text: command.prompt,
+        chipDoc: input.chipDoc,
+        attachments: command.attachments,
+        ...(receipt.executionMentions?.length && { executionMentions: receipt.executionMentions }),
+      };
       next.acceptedRun = receipt.runId;
     }
     return { threadInputs: { ...state.threadInputs, [id]: receipt.snapshot
@@ -251,6 +300,8 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
   const { drafts } = getState();
   const draft = drafts[id];
   if (!draft || draft.phase !== "editing" || !draftHasUserContent(draft)) return;
+  const executionMentions = extractExecutionMentionRefs(draft.chipDoc);
+  const promptFragments = draft.chipDoc ? extractPromptFragments(draft.chipDoc) : undefined;
   const pending = draft.pending ?? {
     commandId: crypto.randomUUID(),
     threadId: draft.reservedThreadId,
@@ -258,7 +309,10 @@ function beginPromotion(id: string, selection?: ModelSelection, runtimeMode = ge
       ? { projectId: draft.binding.projectId, worktreeId: null, isolateWorktree: { baseBranch: draft.isolateBaseBranch } } : draft.binding,
     prompt: draft.prompt,
     ...(draft.delegationTarget && { delegationTarget: draft.delegationTarget }),
+    ...(draft.mainPresetId && { mainPresetId: draft.mainPresetId }),
     ...(draft.chipDoc && { references: chipReferences(draft.chipDoc) }),
+    ...(executionMentions.length > 0 && { executionMentions }),
+    ...(promptFragments?.length && { promptFragments }),
     attachments: draft.attachments ?? [],
     policy: { runtimeMode },
     ...(selection && { selection }),
@@ -284,21 +338,68 @@ function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure
 type ReadSnapshot = (threadId: string) => ThreadSnapshotWithHistory | undefined;
 type OnPromoted = (draftId: string, thread: ThreadSummary) => void;
 
-function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extract<LaunchThreadResult, { kind: "accepted" }>, onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
-  if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
+async function recoverPresetBaseline(presetId: string, projectId: string | null, receipt: CommandReceipt): Promise<PresetBaseline | null> {
+  // Only the accepted input identifies the preset version. The Run includes temporary overrides.
+  const signal = AbortSignal.timeout(10_000);
+  try {
+    const [snapshot, detail] = await Promise.all([
+      threads.snapshot(receipt.threadId, signal, false),
+      presetsApi.getPreset(presetId, projectId, signal),
+    ]);
+    const marker = snapshot.systemMarkers?.find(({ marker }) =>
+      marker.markerKind === "main_preset_applied" && marker.inputId === receipt.inputId)?.marker;
+    if (marker?.markerKind === "main_preset_applied" && marker.preset.presetId === presetId &&
+        detail.view === "preset" && detail.status === "available" && detail.preset.id === presetId &&
+        detail.preset.updatedAt === marker.preset.presetUpdatedAt) {
+      return { selection: detail.preset.selection };
+    }
+  } catch (error) {
+    if (!(error instanceof ApiClientError) && !signal.aborted) throw error;
+  }
+  return null;
+}
+
+async function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extract<LaunchThreadResult, { kind: "accepted" }>, onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
+  const promotedDraft = getState().drafts[id];
+  if (promotedDraft?.pending?.commandId !== pending.commandId) return;
   const { receipt, thread } = result;
   if (!matchesLaunchReceipt(pending, result)) {
     rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, "retryOriginal");
     return;
   }
+  const baseline = promotedDraft.presetBaseline ?? (pending.mainPresetId
+    ? await recoverPresetBaseline(pending.mainPresetId, pending.binding.projectId, receipt) : undefined);
+  if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
   const snapshot = readSnapshot?.(thread.id);
   setState(({ drafts, threadInputs }) => {
     const input = threadInputs[thread.id] ?? emptyThreadInput;
-    const selection = input.selection ?? pending.selection;
+    // A delayed receipt must not replace the user's next selection.
+    const presetBaseline = input.presetBaseline ?? baseline;
+    const selection = input.selection ?? (pending.mainPresetId ? undefined : pending.selection);
+    const chipLabels = new Map(
+      (promotedDraft.chipDoc?.content ?? [])
+        .flatMap(b => b.content ?? [])
+        .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
+        .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
+    );
+    const optimisticMentions: ExecutionMentionMarkerEntry[] | undefined = pending.executionMentions?.map(ref => {
+      if (ref.kind === "preset") return { kind: "preset", presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
+      if (ref.kind === "crew") return { kind: "crew", crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
+      return { kind: "child_thread", childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
+    });
     const next = {
       ...input,
+      ...(presetBaseline !== undefined && { presetBaseline }),
       ...(selection && { selection }),
-      ...(receipt.runId && { pendingMessage: { runId: receipt.runId, chipDoc: drafts[id]?.chipDoc, attachments: [...(pending.attachments ?? [])], text: pending.prompt } }),
+      ...(receipt.runId && {
+        pendingMessage: {
+          runId: receipt.runId,
+          chipDoc: promotedDraft.chipDoc,
+          attachments: [...(pending.attachments ?? [])],
+          text: pending.prompt,
+          ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),
+        },
+      }),
     };
     return { drafts: removeDraft(drafts, id),
       threadInputs: { ...threadInputs, [thread.id]: snapshot ? settleThreadInput(next, snapshot) : next } };
@@ -322,7 +423,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, launchRecovery(result));
     return;
   }
-  finalizePromotion(id, payload, result, onPromoted, readSnapshot);
+  await finalizePromotion(id, payload, result, onPromoted, readSnapshot);
 }
 
 export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {

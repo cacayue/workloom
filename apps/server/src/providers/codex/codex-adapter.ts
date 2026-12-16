@@ -203,11 +203,11 @@ const makeSessionRuntime = (options: {
               approvalsReviewer: options.policy.approvalsReviewer,
               approvalPolicy: options.policy.approvalPolicy,
               sandboxPolicy: options.policy.sandboxPolicy,
-              ...(planning && {
-                collaborationMode: { mode: "plan" as const, settings: {
-                  model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null,
-                } },
-              }),
+              // Omitting the mode retains the previous turn's mode on a resumed native thread.
+              collaborationMode: {
+                mode: planning ? "plan" : "default",
+                settings: { model: activeSelection.model, reasoning_effort: effort ?? null, developer_instructions: null },
+              },
               ...(typeof tier === "string"
                 ? { serviceTier: tier === "default" ? null : tier }
                 : typeof fast === "boolean"
@@ -248,6 +248,8 @@ const makeSessionRuntime = (options: {
             includeTurns: true,
           })
           .pipe(Effect.mapError((error) => toProviderSessionError(error)));
+        if (res.thread.id !== input.providerThreadId)
+          return yield* Effect.fail(codexSessionError("codex.history_mismatch", { message: "Unexpected history thread" }));
         const pendingRequests = yield* runtimeRequests.listForThread(
           input.providerThreadId,
         );

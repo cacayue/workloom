@@ -4,28 +4,30 @@ import { releaseAttachment } from "./attachment-client";
 import type { AttachmentRef } from "@workloom/contracts";
 import { optimisticMessage } from "./thread-reducer";
 import { getView } from "./thread-store";
-import { useThreadStream } from "./use-thread-stream";
+import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type PromptFragment, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
-import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend } from "./draft-store";
+import { setLastRuntimeMode, setQueueEdit, rememberModelOptions, editDraft, emptyThreadInput, generalBinding, promoteDraft, rememberWorktree, updateThreadInput, useDraftStore, withoutCommand, commitAcceptedSend, type CrewMixSelection } from "./draft-store";
 import type { JSONContent } from "@tiptap/core";
 import { chipReferences, queuedDocument } from "./reference-clipboard";
-import { extractSessionPromptHistory } from "./composer-ergonomics";
+import { extractExecutionMentionRefs, extractPromptFragments, extractSessionPromptHistory, syncCrewMixWithDoc } from "./composer-ergonomics";
 import { useTurnRetry } from "./use-turn-retry";
 import type { ComposerPrimaryActionProps } from "./composer-primary-action";
 import { composerAction } from "./composer-action";
 import { useWorkspaceBranches } from "./use-workspace-branches";
 import { resolveOptions, unsupportedOptions, readyModels, selectDefaultModel, usableSlot } from "./composer-options";
-import { isSendRejected, isThreadNotFound, toThreadFailure, type ThreadFailure } from "./thread-failure";
+import { isSendRejected, isThreadNotFound, toThreadFailure } from "./thread-failure";
+import { canReviseQueued, queueFailure, useQueueEditFocus, visibleActionFailure, type ActionFailure } from "./queue-actions";
 import { useOutlineGutter } from "./progressive-outline-rail";
 
 const slotErrorCode = "Runtime:WorktreeUnavailable";
 
-export function useConversationController({ model, actions }: {
+export function useConversationController({ model, actions, stream }: {
+  stream: ReturnType<typeof useThreadStream>;
   model: {
     lifecycleTarget: HTMLDivElement | null;
     threadId: string | undefined;
@@ -43,6 +45,7 @@ export function useConversationController({ model, actions }: {
     onThreadChange: (thread: ThreadSummary) => void;
     onSettle: (id: string) => Promise<ThreadSummary | undefined>;
     onUnsettle: (id: string) => Promise<ThreadSummary | undefined>;
+    onRestore: (id: string) => Promise<ThreadSummary | undefined>;
     onForked?: (thread: ThreadSummary) => void;
     onPromoted: (draftId: string, thread: ThreadSummary) => void;
     renderReconnectError?: (error: unknown) => ReactNode;
@@ -53,7 +56,7 @@ export function useConversationController({ model, actions }: {
   const { t } = useTranslation("workbench");
   const { t: tErr } = useTranslation("errors");
   const client = useQueryClient();
-  const { snapshot, error, refresh, live, notices, requestsReady } = useThreadStream(id, active);
+  const { snapshot, error, refresh, live, notices, requestsReady } = stream;
   const missing = isThreadNotFound(error?.cause);
   const localDraft = useDraftStore(state => draftId ? state.drafts[draftId] : undefined);
   const draft = useDraftStore(state => id ? state.threadInputs[id] ?? emptyThreadInput : emptyThreadInput);
@@ -69,14 +72,16 @@ export function useConversationController({ model, actions }: {
   }
   const [stoppingRun, setStoppingRun] = useState<string>();
   const [requestedStop, setRequestedStop] = useState<string>();
-  const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ThreadFailure } | null>(null);
+  const [actionFailure, setActionFailure] = useState<{ target: string | undefined; failure: ActionFailure } | null>(null);
   const [blockedSlot, setBlockedSlot] = useState<Pick<ThreadSummary, "id" | "projectId" | "worktreeId">>();
   const { paneRef, sideGutter } = useOutlineGutter();
   const currentTarget = id ?? draftId;
-  const setFailure = (failure: ThreadFailure | null) =>
+  const setFailure = (failure: ActionFailure | null) =>
     setActionFailure(failure ? { target: currentTarget, failure } : null);
 
-  const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt)
+  // A pre-archive hover snapshot can have the same timestamp as the index update.
+  const thread = initialThread && (!snapshot || initialThread.updatedAt > snapshot.thread.updatedAt ||
+    initialThread.archivedAt && initialThread.updatedAt === snapshot.thread.updatedAt)
     ? initialThread : snapshot?.thread;
   const binding = localDraft?.binding ?? thread;
   const activeRun = thread?.activeRun;
@@ -110,14 +115,23 @@ export function useConversationController({ model, actions }: {
   const origin = snapshot?.systemMarkers?.find(({ marker }) => marker.markerKind === "branchOrigin")?.marker;
   const inherited = origin?.markerKind === "branchOrigin" ? origin : undefined;
   const settings = useThreadSettings();
-  const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.pendingCommand?.selection ?? draft.selection
-    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? selectDefaultModel(providers, settings, binding?.projectId);
-  const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
+  const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
+  const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
+  const presetBaseline = (localDraft ?? draft).presetBaseline;
+  const baselineSelection = presetBaseline !== undefined ? presetBaseline?.selection
+    : localDraft ? defaultBaseSelection : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
+  const previousMode = lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode;
+  const baselineMode = localDraft || presetBaseline !== undefined ? presetBaseline?.runtimeMode ?? defaultBaseMode
+    : previousMode ?? defaultBaseMode;
+  const frozen = localDraft?.pending ?? draft.pendingCommand;
+  const rawSelection = frozen?.selection ?? (localDraft ?? draft).selection ?? baselineSelection;
+  const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
-  const frozen = localDraft?.pending ?? draft.pendingCommand;
-  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && draft.runtimeMode) || (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode : undefined) || rememberedMode;
+  const threadMode = draft.runtimeMode ?? (presetBaseline !== undefined ? baselineMode : previousMode ?? rememberedMode);
+  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only"
+    : localDraft ? localDraft.runtimeMode ?? defaultBaseMode : threadMode;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && resolveOptions(rawSelection, currentModel);
@@ -145,30 +159,61 @@ export function useConversationController({ model, actions }: {
   }, [id, runId]);
   const inputs = snapshot?.inputs;
   const queued = (inputs ?? []).filter(item => item.status === "queued").sort((a,b) => a.position - b.position);
-  const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId);
+  const staleEdit = !!edit && !!snapshot && !queued.some(item => item.id === edit.inputId && canReviseQueued(item));
+  const failedEdit = !!edit && actionFailure?.target === id && actionFailure?.failure.editInputId === edit.inputId;
+  useQueueEditFocus(id, edit?.inputId, !pending && (staleEdit || failedEdit));
   useLayoutEffect(() => {
     if (!id || !edit || !staleEdit || pending) return;
     if (edit.prompt !== edit.originalPrompt || (edit.attachments ?? []).map(ref => ref.id).join(",") !== (edit.originalAttachmentIds ?? []).join(",")) {
       if (draft.prompt || draft.attachments?.length) return;
-      updateThreadInput(id, input => ({ ...input, prompt: edit.prompt, chipDoc: edit.chipDoc, attachments: edit.attachments ?? [] }));
+      updateThreadInput(id, input => ({ ...withoutCommand(input), prompt: edit.prompt, chipDoc: edit.chipDoc, attachments: edit.attachments ?? [] }));
       queueMicrotask(() => setNotice({ id, text: t("editRecovered") }));
     }
     setQueueEdit(id);
   }, [id, edit, staleEdit, pending, draft.prompt, draft.attachments, t]);
   const ctx = running?.firstContext;
   const steerProvider = providers.find(p => p.instanceId === ctx?.selection.instanceId);
-  const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running";
+  const steerReady = !!ctx && !!steerProvider?.supportsSteer && runState === "running" && thread?.queueState !== "paused";
   const delegationTarget = edit ? undefined : (localDraft ?? draft).delegationTarget;
   function setDelegationTarget(target: ModelSelection | undefined) {
     if (localDraft) editDraft(localDraft.id, { delegationTarget: target });
     else if (id && !edit) updateThreadInput(id, input => ({ ...withoutCommand(input), delegationTarget: target }));
   }
+  const mainPresetId = localDraft ? (localDraft.mainPresetId ?? null) : null;
+  function setMainPresetId(presetId: string | null, presetSelection?: ModelSelection) {
+    if (!localDraft) return;
+    editDraft(localDraft.id, {
+      mainPresetId: presetId,
+      presetBaseline: presetId && presetSelection ? { selection: presetSelection, runtimeMode: defaultBaseMode } : undefined,
+      selection: presetSelection ?? defaultBaseSelection,
+      runtimeMode: defaultBaseMode,
+    });
+  }
+  const emptyCrewMix: CrewMixSelection = { baseCrewId: null, selectedPresetIds: [] };
+  const crewMix = edit ? emptyCrewMix : ((localDraft ?? draft).crewMix ?? emptyCrewMix);
+  function setCrewMix(next: CrewMixSelection) {
+    if (localDraft) editDraft(localDraft.id, { crewMix: next });
+    else if (id && !edit) updateThreadInput(id, input => ({ ...withoutCommand(input), crewMix: next }));
+  }
+  function undoOverride(presetSelection?: ModelSelection) {
+    if (localDraft) {
+      editDraft(localDraft.id, {
+        selection: presetSelection ?? defaultBaseSelection,
+        runtimeMode: defaultBaseMode,
+      });
+    } else if (id) {
+      updateThreadInput(id, input => ({ ...withoutCommand(input), selection: undefined, runtimeMode: undefined }));
+    }
+  }
   const chipDoc = (edit ?? localDraft ?? draft).chipDoc;
   const prompt = edit?.prompt ?? localDraft?.prompt ?? draft.prompt;
   const attachments = (edit ? edit.attachments : localDraft ? localDraft.attachments : draft.attachments) ?? [];
+  function clearDraftFailure() {
+    if (failure?.kind === "sendRejected" || failure?.kind === "sendUnconfirmed") setFailure(null);
+  }
   function changeAttachments(change: (items: AttachmentRef[]) => AttachmentRef[]) {
     const state = useDraftStore.getState();
-    if (draft.pendingCommand && !edit) setFailure(null);
+    if (draft.pendingCommand && !edit) clearDraftFailure();
     if (id && edit) { const current = state.edits[id]; if (current?.inputId === edit.inputId) setQueueEdit(id, { ...current, attachments: change(current.attachments ?? []) }); }
     else if (localDraft) editDraft(localDraft.id, { attachments: change(state.drafts[localDraft.id]?.attachments ?? []) });
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), attachments: change(input.attachments ?? []) }));
@@ -186,7 +231,7 @@ export function useConversationController({ model, actions }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !delegationTarget && !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default" && thread?.queueState !== "paused",
+      steerCompatible: !delegationTarget && !chipDoc && !extractExecutionMentionRefs(chipDoc).length && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
@@ -199,11 +244,30 @@ export function useConversationController({ model, actions }: {
 
   function editQueued(key: string) {
     const item = queued.find(i => i.id === key);
-    if (id && item && !edit) { setQueueEdit(id, { inputId: key, prompt: item.prompt, chipDoc: queuedDocument(item.prompt, item.references), attachments: [...item.attachments], originalAttachmentIds: item.attachments.map(ref => ref.id), originalPrompt: item.prompt }); requestAnimationFrame(() => document.getElementById("message-input")?.focus()); }
+    if (id && item && canReviseQueued(item) && !edit) {
+      if (actionFailure?.target === id && actionFailure.failure.editInputId) setFailure(null);
+      setNotice(undefined);
+      let itemMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
+      let itemFragments: readonly PromptFragment[] | undefined = item.promptFragments;
+      for (const { marker } of snapshot?.systemMarkers ?? []) {
+        if (marker.markerKind === "execution_mentions_attached" && marker.inputId === item.id) itemMentions = marker.mentions;
+        if (marker.markerKind === "prompt_fragments_recorded" && marker.inputId === item.id) itemFragments = marker.fragments;
+      }
+      setQueueEdit(id, {
+        inputId: key,
+        prompt: item.prompt,
+        chipDoc: queuedDocument(item.prompt, item.references, itemMentions, itemFragments),
+        attachments: [...item.attachments],
+        originalAttachmentIds: item.attachments.map(ref => ref.id),
+        originalPrompt: item.prompt,
+      });
+    }
   }
 
   async function mutate(inputId?: string, change?: QueueAction) {
-    if (!id || pending) return;
+    if (!id || !snapshot || pending) return;
+    if ((change?.kind === "edit" || change?.kind === "promote_to_steer") &&
+      !queued.some(item => item.id === inputId && canReviseQueued(item))) return;
     setPending("send");
     setFailure(null);
     setNotice(undefined);
@@ -215,12 +279,10 @@ export function useConversationController({ model, actions }: {
         const result = await threads.resumeThread(id, crypto.randomUUID());
         if (result.kind === "blocked" || result.kind === "commandConflict") setNotice({ id, text: t("resumeUnavailable") });
       }
-      refresh(true);
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 409 && error.errorInfo.code === "Runtime:QueueConflict")
-        setNotice({ id, text: t("queueChanged") });
-      else setFailure(toThreadFailure("sendRejected", error));
+      setFailure(queueFailure(error, snapshot, queued, inputId, change));
     } finally {
+      refresh(true);
       setPending(undefined);
     }
   }
@@ -265,7 +327,17 @@ export function useConversationController({ model, actions }: {
     const operation = action(invert, text).mode;
     if (operation === "stop") return stop();
     if (operation === "resume") return mutate();
-    if (operation === "edit_save" && edit) return mutate(edit.inputId, { kind: "edit", prompt: text, attachments, references: chipReferences(chipDoc) });
+    if (operation === "edit_save" && edit) {
+      const editFragments = chipDoc ? extractPromptFragments(chipDoc) : [];
+      return mutate(edit.inputId, {
+        kind: "edit",
+        prompt: text,
+        promptFragments: editFragments,
+        attachments,
+        references: chipReferences(chipDoc),
+        executionMentions: extractExecutionMentionRefs(chipDoc),
+      });
+    }
     if (operation !== "send" && operation !== "steer" && operation !== "queue") return;
     const deliveryMode = operation === "send" ? undefined : operation;
     if (localDraft) {
@@ -273,25 +345,46 @@ export function useConversationController({ model, actions }: {
       return;
     }
     if (!thread || !id) return;
+    const executionMentions = extractExecutionMentionRefs(chipDoc);
+    const promptFragments = chipDoc ? extractPromptFragments(chipDoc) : undefined;
+    const chipLabels = new Map(
+      (chipDoc?.content ?? [])
+        .flatMap(b => b.content ?? [])
+        .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
+        .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
+    );
+    const optimisticMentions = executionMentions.map(ref => {
+      if (ref.kind === "preset") return { kind: "preset" as const, presetId: ref.presetId, label: chipLabels.get(`preset:${ref.presetId}`) ?? ref.presetId };
+      if (ref.kind === "crew") return { kind: "crew" as const, crewId: ref.crewId, label: chipLabels.get(`crew:${ref.crewId}`) ?? ref.crewId };
+      return { kind: "child_thread" as const, childThreadId: ref.childThreadId, label: chipLabels.get(`child_thread:${ref.childThreadId}`) ?? ref.childThreadId };
+    });
     const command = draft.pendingCommand ?? (selection && {
       commandId: draft.commandId ?? crypto.randomUUID(), prompt: text, selection, policy: { runtimeMode: mode },
       ...(delegationTarget && { delegationTarget }),
-      ...(deliveryMode && { deliveryMode }), attachments, ...(chipDoc && { references: chipReferences(chipDoc) }),
+      ...(deliveryMode && { deliveryMode }), attachments,
+      ...(chipDoc && { references: chipReferences(chipDoc) }),
+      ...(executionMentions.length > 0 && { executionMentions }),
+      ...(promptFragments?.length && { promptFragments }),
     });
     if (!command) return;
     setPending("send");
     setFailure(null);
-    const message = { ...optimisticMessage(command.commandId, command.prompt), attachments: command.attachments };
+    const message = {
+      ...optimisticMessage(command.commandId, command.prompt),
+      attachments: command.attachments,
+      ...(optimisticMentions.length > 0 && { executionMentions: optimisticMentions }),
+    };
     updateThreadInput(id, input => ({ ...withoutCommand(input), selection: command.selection, pendingCommand: command,
       ...(!command.deliveryMode && { pendingMessage: message }) }));
     try {
       const result = await threads.send(id, command);
       if (useDraftStore.getState().threadInputs[id]?.pendingCommand?.commandId !== command.commandId) return;
       if (result.kind === "accepted") {
+        setNotice(undefined);
         const { runId } = result.receipt;
         const latest = getView(id);
         commitAcceptedSend(id, { commandId: command.commandId, deliveryMode: command.deliveryMode,
-          runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId });
+          runId, snapshot: latest?.snapshot, terminalRunId: latest?.settling?.runId, executionMentions: optimisticMentions });
       } else {
         updateThreadInput(id, withoutCommand);
         setFailure({ kind: "sendCommandConflict" });
@@ -337,35 +430,60 @@ export function useConversationController({ model, actions }: {
   const settleBlocked = !!(activeRun || runState);
   async function changeLifecycle() {
     if (!id) return;
+    if (thread?.archivedAt) {
+      const restored = await actions.onRestore(id);
+      // The thread stream usually applies restoration before the command returns.
+      if (restored && getView(id)?.snapshot.thread.archivedAt) refresh(true);
+      return;
+    }
     await (isSettled ? onUnsettle(id) : onSettle(id));
     refresh(true);
   }
 
   const contextDisabled = localDraft ? !!localDraft.pending : !!requests.length || !thread || !!error || !!runState || !!pending || settling;
+  const onNativeEdit = id && draft.pendingCommand && !edit ? () => {
+    if (useDraftStore.getState().threadInputs[id]?.pendingCommand !== draft.pendingCommand) return;
+    updateThreadInput(id, withoutCommand);
+    clearDraftFailure();
+  } : undefined;
   function setPrompt(prompt: string, chipDoc?: JSONContent) {
-    if (draft.pendingCommand && !edit && prompt === draft.prompt) return;
-    if ((draft.pendingCommand && !edit) || failure?.params?.referenceId) setFailure(null);
+    if (failure?.params?.referenceId) setFailure(null);
+    else if (draft.pendingCommand && !edit) clearDraftFailure();
     if (id && edit) setQueueEdit(id, { ...edit, prompt, chipDoc });
-    else if (localDraft) editDraft(localDraft.id, { prompt, chipDoc });
-    else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), prompt, chipDoc }));
+    else if (localDraft) {
+      // The team dialog commits the selection before replacing the chips in the same event.
+      const currentMix = useDraftStore.getState().drafts[localDraft.id]?.crewMix;
+      const nextCrewMix = currentMix ? syncCrewMixWithDoc(chipDoc, currentMix) : undefined;
+      editDraft(localDraft.id, { prompt, chipDoc, ...(nextCrewMix && { crewMix: nextCrewMix }) });
+    } else if (id) {
+      updateThreadInput(id, input => ({
+        ...withoutCommand(input),
+        prompt,
+        chipDoc,
+        ...(input.crewMix && { crewMix: syncCrewMixWithDoc(chipDoc, input.crewMix) }),
+      }));
+    }
   }
   function setMode(value: typeof mode) {
     if (localDraft) editDraft(localDraft.id, { runtimeMode: value });
     else {
-      if (id && draft.pendingCommand) setFailure(null);
+      if (id && draft.pendingCommand) clearDraftFailure();
       if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), runtimeMode: value }));
-      setLastRuntimeMode(value);
+      if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
   function setSelection(selection: ModelSelection) {
-    if (draft.pendingCommand) setFailure(null);
-    rememberModelOptions(selection);
+    if (draft.pendingCommand) clearDraftFailure();
+    if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), selection }));
   }
   const pendingMessage = draft.pendingMessage;
-  const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
-  const composerHint = staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
+  const failure = localDraft ? localDraft.failure : visibleActionFailure(
+    actionFailure?.target === currentTarget ? actionFailure?.failure : undefined, snapshot, staleEdit ? undefined : edit?.inputId,
+  );
+  const composerHint = presetBaseline === null && !selection ? t("presetBaselineUnknown")
+    : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
   const motionSuppressed = usePanelNavigationSuppression(navigationKey);
   const promptHistory = useMemo(() => extractSessionPromptHistory(snapshot), [snapshot]);
@@ -378,7 +496,7 @@ export function useConversationController({ model, actions }: {
   return {
     layout: { missing, t, tErr, error, projectsFailed, renderReconnectError, paneRef, motionSuppressed, localDraft, thread, lifecycleTarget, isSettled, settling, pending, settleBlocked, changeLifecycle, project, fallbackProject, contextDisabled, selectProject },
     transcript: { id, sideGutter, onForked, prompt, retryTurn, providers, notices, live: live ?? null, snapshot, isStopping, pendingMessage, requests, requestsReady, refresh, lastContextRun },
-    composer: { chipDoc, delegationTarget, setDelegationTarget, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
+    composer: { chipDoc, delegationTarget, setDelegationTarget, mainPresetId, setMainPresetId, crewMix, setCrewMix, baselineSelection, baselineMode, undoOverride, selection, branchControl, slotInvalid, edit, attachments, changeAttachments, projectsRead, binding, projects, slots, slotsRead, bind, providersLoading, setMode, setSelection, setPrompt, onNativeEdit, promptHistory, olderPrompts, action, cancelEdit, sending, send, failure, composerHint, staleEdit, draft, notice, worktreeIssue, mode, supported, allowed },
     queue: { queued, ctx, steerReady, stopping, cooldown, activeRun, mutate, editQueued },
   };
 }

@@ -4,7 +4,9 @@ import {
   type DelegationResultMeta,
   type DelegationStatus,
   type DelegationTarget,
+  type ExecutionAdoptionRecord,
   type FirstExecutionContext,
+  type PresetSourceVersion,
 } from "@workloom/contracts";
 
 export { DELEGATION_ACTIVE_STATUSES, DELEGATION_STATUSES };
@@ -24,6 +26,9 @@ export interface DelegationRecord {
   readonly depth: number;
   readonly requestedTarget: DelegationTarget;
   readonly actualTarget: DelegationTarget | null;
+  readonly presetId?: string;
+  readonly presetSource?: PresetSourceVersion;
+  readonly adoption?: ExecutionAdoptionRecord;
   readonly childThreadId: string;
   readonly followUpInputId: string | null;
   readonly boundRunId: string | null;
@@ -56,6 +61,18 @@ export interface AdmitDelegationInput {
   readonly title?: string;
   readonly requestedTarget: DelegationTarget;
   readonly firstContext: FirstExecutionContext;
+  readonly presetId?: string;
+  readonly presetSource?: PresetSourceVersion;
+  readonly presetPrompt?: string;
+  readonly requestedRuntimeMode?: FirstExecutionContext["policy"]["runtimeMode"];
+  readonly selectedSkills?: readonly {
+    readonly name: string;
+    readonly source: "explicit" | "preset" | "prompt";
+    readonly scope?: string;
+    readonly path?: string;
+  }[];
+  readonly refs?: readonly string[];
+  readonly reselectionReason?: string;
   readonly maxActiveSlots?: number;
   readonly at: string;
 }
@@ -63,6 +80,13 @@ export interface AdmitDelegationInput {
 export interface AdmitDelegationResult {
   readonly kind: "admitted" | "replayed";
   readonly delegation: DelegationRecord;
+}
+
+export interface DelegationFilters {
+  readonly includeTerminal?: boolean;
+  readonly handle?: string;
+  readonly delegationId?: string;
+  readonly boundRunId?: string;
 }
 
 export interface DelegationStore {
@@ -74,7 +98,9 @@ export interface DelegationStore {
   admit(input: AdmitDelegationInput): AdmitDelegationResult;
   getById(id: string): DelegationRecord | null;
   getByHandle(parent: string, handle: string): DelegationRecord | null;
-  listByParent(parent: string): DelegationRecord[];
+  getByRequestKey(parent: string, requestKey: string, filters?: DelegationFilters): DelegationRecord | null;
+  ownsChild(parent: string, child: string): boolean;
+  listByParent(parent: string, childThreadId?: string): DelegationRecord[];
   hasPendingWork(threadId: string): boolean;
   hasActiveDelegations(parent: string): boolean;
   cancelForThread(threadId: string, at: string, deleting: boolean): DelegationRecord[];
@@ -85,5 +111,5 @@ export interface DelegationStore {
   readDelegationResult(key: DelegationResultMeta, at: string, runId: string): DelegationRecord | null;
   markDelegationConsumed(key: DelegationResultMeta, runId: string, at: string): boolean;
   activePolicyForRun(runId: string): { parentRuntimeMode: FirstExecutionContext["policy"]["runtimeMode"] } | undefined;
-  recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string): void;
+  recordRejection(parentThreadId: string, parentRunId: string, target: DelegationTarget, errorCode: string, errorMessage: string | undefined, at: string, request?: { requestKey: string; presetId?: string }): void;
 }

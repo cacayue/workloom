@@ -1,10 +1,16 @@
+import type { WorkingBoardStore } from "./working-board.ts";
+import type { ThreadHistory } from "./thread-history.ts";
 import type { DelegationStore } from "./delegations.ts";
+import type { ExecutionPresetsStore } from "./execution-presets.ts";
 import { Context } from "effect";
 import type {
   AcceptSendResult, ResumeResult, QueueAction, ThreadInput,
   AttemptDispatch,
   AttemptId,
   AttemptUsage,
+  ExecutionMentionMarkerEntry,
+  PresetSkillRef,
+  PresetSourceVersion,
   Project,
   ProjectId,
   ProviderThreadId,
@@ -38,6 +44,16 @@ import type {
 export type LaunchCommand = LaunchThreadBody & { readonly scope: string };
 type LaunchKey = Pick<LaunchCommand, "scope" | "commandId" | "threadId">;
 
+export interface ResolvedExecutionMetadata {
+  readonly executionMentions?: readonly ExecutionMentionMarkerEntry[];
+  readonly mainPreset?: {
+    readonly preset: PresetSourceVersion;
+    readonly skills?: readonly PresetSkillRef[];
+    readonly refs?: readonly string[];
+    readonly prompt?: string;
+  };
+}
+
 type AcceptSendStoreResult =
   | Exclude<AcceptSendResult, { kind: "accepted" }>
   | (Extract<AcceptSendResult, { kind: "accepted" }> & {
@@ -52,6 +68,7 @@ export interface SendCommandStore {
     readonly payloadFingerprint: string;
     readonly firstContext: FirstExecutionContext;
     readonly checkedBinding: WorkspaceBinding;
+    readonly resolvedExecution?: ResolvedExecutionMetadata;
     readonly at: IsoDateTime;
   }) => LaunchThreadResult;
   readonly lookup: (key: Pick<SendCommandInput, "scope" | "commandId">) => {
@@ -69,17 +86,23 @@ export interface SendCommandStore {
     readonly payloadFingerprint: string;
     readonly firstContext: FirstExecutionContext;
     readonly checkedBinding?: WorkspaceBinding;
+    readonly resolvedExecution?: ResolvedExecutionMetadata;
     readonly at: IsoDateTime;
   }) => AcceptSendStoreResult;
 }
 
 export interface ThreadReadStore {
+  readonly history: ThreadHistory;
   readonly referenceSource: (sourceId: string, target: ThreadBinding) => Pick<ThreadSummary, "title" | "archivedAt" | "settledAt"> | null;
   readonly hasReference: (targetId: string, inputId: string, sourceId: string, target: ThreadBinding) => boolean;
   readonly threadIds: () => readonly string[];
-  /** Order by updatedAt DESC, id DESC. Omit settled to include all non-archived threads. */
+  /** Undefined for a missing thread, null when the thread is idle. */
+  readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;
+  readonly runCheckout: (threadId: ThreadId, runId: RunId) => FirstExecutionContext["checkout"] | undefined;
+  /** Order by updatedAt DESC, id DESC. The sidebar index also needs archived roots on reconnect. */
   readonly list: (input: {
     readonly settled?: boolean;
+    readonly includeArchived?: boolean;
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];
@@ -176,7 +199,7 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
     pending?: boolean,
   ) => ReturnType<RuntimeExecutionStore["claimNext"]>;
   /** Mutate a queued inbox input (edit/reorder/cancel/promote_to_steer); `steerRunId` is used only for `promote_to_steer`. */
-  readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string) => string;
+  readonly mutateInput: (threadId: string, inputId: string, action: QueueAction, steerRunId: string | undefined, at: string, resolvedMentions?: readonly ExecutionMentionMarkerEntry[]) => string;
   /** ACK dispatches, explicit rejection releases/cancels, and unknown delivery reserves the input until the user reconciles it. */
   readonly finishSteer: (id: string, ok: boolean | "unknown" | "unavailable", at: string) => void;
   readonly recoverPreviousProcess: (at: IsoDateTime) => RestartCandidate[];
@@ -190,7 +213,9 @@ export interface HostExecutionStore extends RuntimeExecutionStore {
 }
 
 export interface RuntimeStores {
+  board: WorkingBoardStore;
   delegations: DelegationStore;
+  presets: ExecutionPresetsStore;
   commands: SendCommandStore;
   execution: HostExecutionStore;
   threads: ThreadReadStore;

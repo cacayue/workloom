@@ -1,7 +1,7 @@
 ---
 owner: apps/server/src/runtime
-last_verified_at: 2026-12-02
-recheck_when: runtime-host.ts、run-executor.ts、policy-resolver.ts 或 ADR 0013 变更
+last_verified_at: 2026-12-17
+recheck_when: board-source.ts、mcp-session-registry.ts、orchestration-tools.ts、board-access.ts、board-cursor.ts、board-store.ts、thread-events.ts、runtime-store.ts、queue-store.ts、execution-store.ts、runtime-host.ts、run-executor.ts、policy-resolver.ts、orchestration-handlers.ts、orchestration-mcp-server.ts、orchestration-facade.ts、attempt-control.ts、attempt-events.ts、child-decisions.ts、delegation-kernel.ts、delegation-store.ts 或 ADR 0013 变更
 ---
 
 ## 职责与非职责
@@ -16,13 +16,73 @@ Run/Attempt 的状态变更通过 [RuntimeStores](../shared/ports/runtime-stores
 
 launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../providers/provider-registry.ts) 取得模型与支持的模式，再调用 [resolveExecutionPolicy](policy-resolver.ts) 把请求与槽位上限、适配器能力对照。不支持的模式在准备工作目录与受理命令前拒绝。项目路径由 createWorkspace 检查，通用对话用 [resolveScratchDirectory](scratch-directory.ts) 检查独立非 Git 目录。
 
+## 命令受理与恢复
+
+从[首发](launch-thread.ts)或[续发](send-message.ts)追到[受理事务](../persistence/runtime/runtime-store.ts)。先以 scope 和 commandId 找回执，原载荷一致才算重放；同键异载荷冲突。新请求校验模型、权限、绑定与待办，通过后写输入和回执。空闲可同时建 Run；积压时先入队，插话可指向现有 Run。提交后才派发。
+
+- **明确再执行一次**：用户提交的是新意图，需要独立输入与回执。Attempt 记录某次 Run 的派发事实，不能给旧 Run 追加尝试来冒充新请求。[桌面重试](../../../desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)带回原引用；新命令按当前绑定检查线程引用、预设可见性、成员续问资格和 Crew 有效性。桌面通过 `send?intent=retry` 标明回合重试。整组重试还核对原成员 ID 列表和顺序，缺失或变动则拒绝；普通新消息仍可只指定 Crew ID。已经受理的同命令重放先匹配回执，不重新选人。
+- **受理已知，插话送达未知**：[队列仓储](../persistence/runtime/queue-store.ts)保留目标、标记 Runtime:OutcomeUnknown 并暂停。原运行结束不会重送。取消暂存后原目标和未知错误仍可从快照、SSE 和历史读回，不能断言已撤回。普通线程还可在核对后[显式恢复](../persistence/runtime/execution-store.ts)解除不确定输入的目标绑定。没有待排输入时，手动续跑另建延续输入。
+- **恢复整条队列**：`resumed_queue.inputId` 只指队首。在解除未知插话绑定的同一事务里，Host 按本线程实际解除的输入 ID 查原本地发送回执，逐条写入 `steer_released`（原 commandId、inputId）。[线程快照与 SSE](../../../../packages/contracts/src/runtime/thread-read.ts)都带这份记录，[桌面](../../../desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)据此核对草稿。它只证明交回队列，不证明驱动已开始或早先插话送达。已取消项、被拒绝的继续和原回执重放不新增记录。
+- **结构化片段一致性与部分编辑降级**：`send` / `launch` / `queueAction(edit)` 传入 `promptFragments` 时须与正文、`references`、`executionMentions` 严格一致。`queueAction(edit)` 省略 `promptFragments` 时按合并后的 `(prompt, references, executionMentions)` 与既有有效片段经 [reconcilePromptFragmentsForPartialEdit](../../../../packages/contracts/src/runtime/prompt-fragments.ts) 协调：仅改附件/模型/策略或无文本与引用变更时保留原片段；同文本同名 1 对 1 换 ID 时在原位置替换对应芯片；清空 `executionMentions` 或 `references` 时仅将撤销项转为普通文本并保留未撤销芯片与 `file`/`skill` 片段（无非文本芯片时清空为 `[]`）；仅当新正文对所有保留引用/点名及既有 `file`/`skill` 均满足单次无歧义边界匹配时重建片段；遇同名多处且无原位置、改名换 ID 未同步正文、同文本新增会误绑普通 `@标签` 或缺可定位链接等无法安全映射场景，直接拒绝 409 `Runtime:QueueConflict`（不静默改写正文、不丢 ID、不靠首次名称匹配或清空片段后前置芯片）。无 `prompt_fragments_recorded` 的旧记录在仅改元数据或清空全部引用/点名时保持无片段降级，仅在唯一边界匹配时升级，歧义部分编辑同样拒绝 409。[快照读库](../persistence/runtime/thread-read-store.ts)、[增量水合](../persistence/runtime/thread-event-source.ts)与[历史展开](../persistence/runtime/thread-history.ts)均校验片段与当前正文、`references`、`execution_mentions_attached` 一致后才返回 `promptFragments`。
+- **恢复显示**：索引流提示列表变化，单线程流按自己的游标补读。序号缺口、重同步要求或载荷无法还原时，[桌面分别重取父子快照](../../../desktop/src/features/thread/DOCUMENTATION.md#父子线程如何恢复)。Host 重启另按[续跑条件](../../../../docs/decisions/0017-optional-restart-continuation.md)判断，不从断线事件发命令。
+
+[附件](attachment-store.ts)上传临时文件完成后进入 pending，claim 时校验归属并生成线程副本。清扫按修改时间处理超过一小时的残片或孤儿副本、超过一天的待绑定文件；存活线程的副本不按此期限删除。上传成功不是输入已受理。
+
+## Working Board 读写与恢复
+
+有可达 MCP 的普通线程和直属子线程仅挂载 `board_read`、`board_write`。启用协作的主线程在原九个工具后追加这两个工具。挂载范围改变时重开 Provider 会话并轮换凭据；[工具发现](../mcp/orchestration-mcp-server.ts)和 Pi 扩展按实际范围枚举。无 MCP 的普通线程仍可运行。
+
+- **何时维护**：[会话指引](../mcp/mcp-session-registry.ts)提示在长期目标变化、否决、关键发现和交接时按需整理，非逐轮必写。无压缩前钩子依赖，不注入正文。协作主线程按每个已授权来源各自的 `checkedThrough` 倒查 F1 的 `rounds`（含补充），再以 `input` 核对关键原话。普通及子线程只用已有上下文与可见定位，缺原话时求证，不借底稿扩大历史权限。需立即处理的发现走定向追问或任务结果。
+- **读取**：`board_read({})` 取授权目录、当前运行输入定位 `currentInput` 和逐来源核对位置。主线程另见最近已派发的用户输入定位 `latestUserInput`，插话后它可能不同于本轮首条输入。`{blockId}` 取正文，`{after: cursor}` 取增量与 `removedBlockIds`。初次全文用 `{after: 0}`。
+- **合并增量**：先删除 `removedBlockIds` 指定的块，再按 ID **整块替换**返回的块（包括同修订块），用本次 `checkedThrough` 完整替换旧核对位置，最后保存本次读取游标。写回执只确认该次提交，不能代替已合并的读取游标。比如 B 替代 A，A 转私有时子级同时移除 A、收到不带 `supersedes` 的 B；恢复共享后同时补回 A 和 B 的链接。Board 的 `cursor` 与线程事件的 `throughSeq` 不通用。
+- **写入**：`board_write({requestKey, title, markdown, kind})` 新建；更新还须带 `blockId` 与 `baseRevision`。父级默认仅主线程可见；`visibility: "members"` 搭配 `memberThreadIds` 指定直属成员，`"shared"` 给本次协作共用。子级默认只分享给父级和自己，可新建共用贡献，不能更改父级记录、决定或他人贡献。
+- **决定依据**：`sources` 与 `checkedThrough` 是 `{threadId,inputId}` 数组。[来源核验](../persistence/runtime/board-access.ts)限定在授权线程已派发的输入，按 F1 首次受理事件定位，不复制原话。`decision` 的 `sources` 只放一条作出决定的主线程用户输入。多条混引无法判定依据，返回 `stale_decision`。排队、撤回、自动续接或委派结果不推进用户位置。派发不等于已送达或采纳。
+- **补记和更正**：引用最新用户输入即可；若声明主线程核对位置，须唯一且与最新一致。引用更早依据须在**本次** `checkedThrough` 中明确核对至最新用户输入，允许补记未入板的独立决定，或按原块修订仍有效的决定。已经用过的旧依据不能换块复活，原块不能倒退。用 `supersedes: {blockId,revision}` 替代决定时，依据须严格更新，被替代块标记 `superseded`。仅变更可见范围不会恢复旧决定。
+- **判断边界**：Host 校验定位、核对声明和替代关系，不从 Markdown 或原话猜测赞成、否决或主题。用户新发一条消息不会自动废除已有决定。父 Agent 须回查更正、明确替代对象；不确定时用 `question`，迟到反例用 `counterexample` 并列。把否决原话谎报为赞成，单靠输入 ID 无法识别。
+- **事务**：[SQLite 仓储](../persistence/runtime/board-store.ts)在同一写事务内核验活跃 Run、Attempt 和直接绑定，按主线程、作者线程、请求键去重。同键同参返回原回执，异参拒绝。版本冲突返回 `{status:"conflict",current}`，重读合并后换键提交。迁移 v13 新增 `board_revisions`。v14 用 `board_access_cursors` 每板只记最近一次权限变化的游标，升级时对非空旧板从末次写入再推进一步。空板不写行，删除主线程时两表随其清除。
+- **协作切换**：已有成员和底稿时，关闭、恢复协作（含编辑排队输入添加成员）与失效通知在同一事务推进 [Board 游标](../persistence/runtime/board-cursor.ts)，不改块修订。父级跨过权限变化时，所有含成员署名、指定成员或成员来源的块按当前权限重发，即使离线期间还写过其他块。撤权时清除受限来源和成员，隐藏署名；恢复后仍按当前关系授权。
+- **用户只读**：`GET /api/threads/:threadId/board` 仅取当前授权投影。成员不再可读时移除其来源并用 `authorHidden` 阻止旧目录还原署名。展开时 `POST /api/threads/:threadId/board/source` 以当前读者投影复核 `blockId`、`threadId`、`inputId`、`acceptedSeq`，从 [F1 本地输入](board-source.ts) 只返回匹配的一条原文、类型、是否补充及创建时间。定位不符或撤权返回 404；两条路由均不缓存。提交后线程 SSE 只发送无正文的 `boardChanged`；撤权时旧读者收到失效通知，后续私有更新不向其分发。重连重新取授权视图，不写输入队列或唤醒模型。
+
 ## MCP 目标发现与结果读取
 
 `agent_targets({})` 先看实例摘要，按 `instanceId` 分页查模型，再用 `{instanceId, model}` 查看具体选项。模型清单的分页只适用于 MCP，桌面仍使用完整目标列表。派发时把实例、模型和选项放进 `target`，不要把它们平铺到顶层。
 
-`agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度，不重复创建任务。
+`agent_presets` 提供只读配置目录发现：空参或 `{"view":"catalog"}` 按当前线程 `projectId` 可见范围列出预设与 Crew 摘要；`{"view":"crew","crewId":"..."}` 展开成员状态；`{"view":"preset","presetId":"..."}` 读取预设详情。不可用、缺失或越界项目引用返回对应状态与 `open_settings_presets` 修复路径，不提供 Agent 写入口。用户管理与发现通过 [执行预设服务](execution-presets.ts) 与 [SQLite 仓储](../persistence/runtime/execution-presets-store.ts) 持久化；`savePreset` / `saveCrew` 缺省 `id` 创建新实体，传入 `id` 仅在写事务内更新现存实体，已删或缺失实体明确返回 `404`（不 upsert 复活）。
+
+用 `agent_read_thread({"threadId":"T","view":"rounds","limit":10})` 查受理记录，将返回的 `nextBeforeInputId` 作为下一页的 `beforeInputId`。用 `{"threadId":"T","view":"input","inputId":"I"}` 展开首条或补充所在的整轮。`inputs` 是本地指令，`turns` 按 Attempt 返回原生消息，只有同一线程内的 `deliverySeq` 可比较送达顺序。未识别回合、原生历史不可用、找不到回合或消息不全时看 `gap`。无 Attempt 时 `turns` 为空，先看输入状态。直属子线程不传 `view` 时额外附带权威 `member`（标识、续问资格与授权更正）和 `memberRuns`，并在返回前复核授权。
+
+轮次中的 `first` 和 `supplements` 用 `sourceKind` 区分用户、委派首发（delegation）、委派追问（delegation_follow_up）、系统续跑（continuation）和委派通知（delegation_result）。追问不推断操作者。用 `delegationId` 查 `tasks` 的当前绑定；通知的 `delegationResults` 保留整批原始绑定，续跑用 `continuation.sourceRunId` 回溯。任务摘要不作为关联键。
+
+`resultAccess` 在轮次页为 native_lookup（可定位，未核实正文）或 unavailable。任务项只有尚未结算才是 pending；本地已有结果为 available，取消且没有 Run 则是 unavailable、无消费状态。展开后，若同一 Run 的助手消息锚点缺失、回答为空或消息不全，返回 partial_history；有可读回答且未发现缺口才标 available。缺少完整回合时查看各 Attempt 的 gap。
+
+不传 `view` 仍按 `offset`、`limit` 读取 Run 页。两种入口都只允许当前线程和获授权的直属子线程。读取前和异步返回前复核权限，重连后使用当前会话凭据。
+
+[派发与续问](spawn-selection.ts)和发给父 Agent 的指令块共用当前 Run 的选择。按输入 ID 读取最后一组点名；队列编辑整组替换，空列表清除。手动或重启续跑沿 `continuation_notice.sourceRunId` 回溯原请求，普通新消息不继承上轮点名。
+
+- `agent_spawn`：整组 Crew 使用受理时冻结的预设 ID，子集不回查整组。若同时点名预设 A 和独立目标 B，分别传 `{presetId: A}` 或 `{target: B}`，不能借 B 改写 A 的模型或档位。只点名原成员不能新建替代线程。
+- `agent_follow_up`：点名已有成员时，新追问只能发给列出的 `childThreadId`。只选新建目标时可追问本次请求实际派出的成员，不能借用其他历史线程。无点名时可自主续问。原命令先按原载荷重放；[新命令受理前](orchestration-facade.ts)重验父 Run 与点名，越界返回 `scope_not_enforceable`，不写入子输入或任务。用户直接追问仍按线程权限与可续问状态判断。
+
+目标不可用或越界时，点名派发返回 `canAgentReselect: false`。无点名时可在权限上限内重选未受理项；同一父 Run 重用同一 `requestKey` 时，拒绝标记记录原目标和预设，变更后的采用记录用 `reselectionReason` 关联原选择及拒绝码。无请求键时独立记录各次请求，不按相似文字推断关联。
+
+每个派发意图在 `agent_spawn` 明确给一个稳定的 `requestKey`。丢回执时，父线程重连后只传原键，例如 `agent_ps({"requestKey":"part-A"})`。按[受理时的唯一键](../persistence/runtime/schema.ts)（当前父线程、原键）精确查账，不按标题、预设、父 Run 或历史分页定位。命中一项即已受理，核对返回的键、`delegationId`、`handle`、`childThreadId` 和 `boundRunId`，不要再派发。查询不读结果正文、不记消费。无键调用保留原列表，不列出内部键。
+
+按键查询不构建父子线程完整快照。未命中或组合条件落空时，复核父线程访问权、会话和当前 Run 后返回空数组，不检查成员。命中时只对目标成员检查归属、访问权和续问资格；异步检查后再次复核，其他成员的 Provider 响应不会阻塞查账。消费状态按父线程当前活跃 Run 判断，检出信息取自目标子线程的绑定 Run。
+
+默认包含终态。其他过滤条件取交集；`includeTerminal: false` 会隐藏已结算项。只传键返回 `[]` 表示此刻本父线程没有匹配的受理记录，不排除请求在途。投递未明时只用原键和原载荷重试；已受理后换载荷会得到 `request_key_conflict`。只有明确拒绝的请求才按上面的授权范围修正。
+
+`agent_spawn` 的回执提供 `readResult.name` 与 `readResult.arguments`。例如 `agent_read_result({"handle":"d1"})`。尚未就绪时用 `agent_ps` 查进度（同时附带权威成员标识、`reuse` 续问资格、授权 `corrections` 与 `presetSource`/`adoption` 采用对照），不重复创建任务。`agent_spawn` 支持可选 `presetId`：先按原请求参数（`presetId`/`target`/`prompt`/`refs`/`role`/`title`/权限/隔离）计算载荷指纹并对同 `requestKey` 幂等重放或冲突拒绝，已受理重放不重新读取可变预设或目录；新请求按当前线程 `projectId` 可见范围读取预设并按 `explicit > preset > inherited` 合并选型，在隔离工作树前先经 [目标解析](target-resolution.ts) `resolveCandidate` 核对实例、模型、选项、MCP 与权限上限；工作树就绪后、入库 `admit` 前在真实目录运行 `verifyBeforeLaunch`（`verifyDriverSkills` 与 `verifyWorkspaceRefs`）重验 Skill 与参考文件，阻断时记录拒绝原因并在事务外尝试[回滚临时工作树](workspace-git.ts)（检出已改动则只解锁、保留现场），同时保留兼容错误码与有效选择并把安全诊断（具体缺项、实际目录、修复动作与 `repairPath`）透传至最终 MCP，不静默降级或破坏同 `requestKey` 重放。受理后在 `delegation_audit_events` 与 `delegation_adoption` 标记内固化请求目标、解析策略、预设版本快照（`presetSource`）、补充提示词及已选 Skill/资料，派发时以 `<delegation_preset>` 只读指令块送达子运行（不把 Skill 名称拼入提示词冒充调用），并在 [执行仓储](../persistence/runtime/execution-store.ts) 结算时复用 [skill-receipt.ts](../persistence/runtime/skill-receipt.ts) 只承认匹配的原生 `adoptedSkills` 回执、缺回执标 `"unknown"`，随 `Run.result`、`agent_ps`、`agent_read_result` 与成员目录读回真实对照记录。[MCP 服务](../mcp/orchestration-mcp-server.ts) 保持 `isError: true`，在 `content[0].text` 保留严格兼容对象（旧派发错误为 `{ code }`，`invalid_arguments` 保留 `field` 与 `hint`），并将目标复核新增的 `hint` 与完整 `diagnostics`（含 `sourceCode` 原码与脱敏字段）写入第二段可读 JSON `content[1].text`。`agent_follow_up` 与成员读写在异步目录/驱动/正文检查后复核父级与目标子线程授权；由父 Agent 经 MCP 发起续问时在 [委派仓储](../persistence/runtime/delegation-store.ts) `recordFollowUp` 同一写事务内原子写入 `agent_follow_up` 审计事件，与用户直发更正严格区分。
+
+多个成员结果可能共用一个父输入。[委派仓储](../persistence/runtime/delegation-store.ts)先记录读取者；只有对应父 Run 成功且读取归属匹配才记消费。读后失败仍未消费，已消费也不等于采纳或业务验收。[普通队列编辑与插话](../persistence/runtime/queue-store.ts)不能用于成员通知。见[父级读后中断记录](../../../../docs/work/m1.7-runtime-policy-recovery.md)。
+
+[父队列](../../../desktop/src/features/thread/queue-tray.tsx)按 `sourceKind` 标记只读结果通知，保留排序和取消排队。直接对 `delegation_result` 提交编辑或提为插话，Host 仍拒绝并返回 409 `Runtime:QueueConflict`。该错误也可能来自普通消息的片段冲突，不能据此推断执行或消费。见[复验入口](../../../../docs/work/m1.8-result-notification.md)。
 
 ## 共享工作区委派
+
+从 [MCP 调用](../mcp/orchestration-handlers.ts)进入[编排接口](orchestration-facade.ts)。[委派内核](delegation-kernel.ts)协调子级运行，[委派仓储](../persistence/runtime/delegation-store.ts)记录任务关系、结果消费与审计。子级阻塞只代表等待决策。答复后由原运行继续，不能据此判定任务结束；父级读取结果时另查消费记录。
+
+[待办投影](child-decisions.ts)筛选绑定尝试、隐藏敏感问题并标记 requiresUser，不负责裁决。父 Agent 答题时，[MCP 入口](../mcp/orchestration-handlers.ts)核验当前调用者，[编排接口](orchestration-facade.ts)核对所属任务、运行绑定与答题权限，[执行控制](attempt-control.ts)在锁内复核请求和会话，确保只裁决一次。[托管审批](attempt-events.ts)移除整会话及永久授权选项。
+
+两个成员可以同时持有原生请求 0；单凭请求号不能路由。错配 Attempt、重复裁决或已取消的旧请求不能产生新动作。拒绝审批只拒绝该动作，运行结果以驱动回报为准。见[同号竞答与重连记录](../../../../docs/work/m1.7-f3d-child-decisions.md)。
 
 [resolveDelegationPolicy](policy-resolver.ts) 在受理和派发时核对父 Run 权限、适配器能力与交互模式。缺省继承，必要时收窄；显式指定的 `runtimeMode` 不支持或越权时返回 `scope_not_enforceable`。只读审查明确传 `read-only`，要求驱动能禁写。追问沿用原模式。线程的 `readOnly` 单独限制直接发送。
 
@@ -39,6 +99,12 @@ launch 和 send 共用 [prepare](runtime-host.ts)。它从 [resolveModel](../pro
 ## 不能破坏的约束
 
 取消投递 ACK 不是原生终态。ACK 后活跃 Run 仍显示 requested；重启清场另记 hostRestart。恢复使用原生历史，不把 SSE 正文写进 SQLite，见 [ADR 0013](../../../../docs/decisions/0013-t3-restart-recovery-and-process-cleanup.md)。
+
+[历史查询](../persistence/runtime/thread-history.ts)通过 ThreadReadStore.history.page 从最新受理的轮次向前翻页，使用同线程的 nextBeforeInputId。未建 Run 的输入也独立占一轮。用 expand(threadId, inputId) 从首条或插话读回整轮输入的当前持久化正文，不还原队列编辑前的版本。跨线程或找不到定位项时返回 null。
+
+[成员追问](orchestration-facade.ts)的显式插话可传 expectedRunId。目标参与命令判重，不能用旧命令改发新 Run。首发身份按子线程 Run 写入顺序确定，自动续跑的当前绑定不改写原始指令。
+
+acceptedSeq 是输入事件序号。deliverySeq 只给确认送达的输入：首条指令以原生回合确认为依据，位置取该 Attempt 的派发事件；插话取送达回执事件。缺少序号时保留 null，不用时间戳补排，不跨线程比较。
 
 每个 Thread 以 thread_events.seq 为唯一增量游标。输入行变更由同事务 SQLite 触发器记录状态；其余因果事实经 appendThreadEvent 写入。Run 内节点仅记录首现和终结的引用及时间，正文从原生会话读取。快照在同一读事务内投影节点、系统标记及 throughSeq；下一页使用 afterSeq = throughSeq。
 

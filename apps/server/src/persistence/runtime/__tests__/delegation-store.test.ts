@@ -10,8 +10,9 @@ import { openSqliteDatabaseScoped, type SqliteDb } from "../../sqlite.ts";
 import { createDelegationStore, DelegationAdmissionError } from "../delegation-store.ts";
 import { createRuntimeExecutionStore } from "../execution-store.ts";
 import { createSendCommandStore } from "../runtime-store.ts";
+import { createBoardStore } from "../board-store.ts";
 import { eq } from "drizzle-orm";
-import { delegations, runs, threadInputs, threads } from "../schema.ts";
+import { boardRevisions, delegations, runs, threadInputs, threads } from "../schema.ts";
 import { createWorkspaceStore } from "../workspace-store.ts";
 
 const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
@@ -84,14 +85,45 @@ describe("delegation-store and result notification schema", () => {
     })));
   });
 
-  it("applies v11 migration cleanly with triggers and delegation_result constraints", async () => {
+  it("invalidates cached v13 Board projections once without rewriting the ledger on upgrade or restart", async () => {
+    const root = createTempDir("board-v13-");
+    const dbPath = join(root, "host.sqlite");
+    const old = join(root, "old");
+    for (const dir of readdirSync(migrationsFolder).filter(name => name <= "20261216043355_working_board"))
+      cpSync(join(migrationsFolder, dir), join(old, dir), { recursive: true });
+    const at = "2026-12-16T01:00:00.000Z";
+    const row = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: old });
+      const { parentThreadId: rootId, parentRunId: authorRunId } = seedParentThreadAndRun(db, at);
+      const request = { requestKey: "save", kind: "note", title: "Review", markdown: "Pending" } as const;
+      const block = { blockId: "first", revision: 1, kind: request.kind, title: request.title, markdown: request.markdown,
+        visibility: "parent", ownerThreadId: rootId, authorThreadId: rootId, authorRunId, updatedAt: at,
+        sources: [], superseded: false } as const;
+      return db.insert(boardRevisions).values({ rootId, cursor: 1, blockId: block.blockId, revision: block.revision,
+        authorThreadId: rootId, requestKey: request.requestKey, request, block, checkedThrough: [] }).returning().get()!;
+    })));
+    for (let boot = 0; boot < 2; boot++) {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder });
+        expect(createBoardStore(db).view(row.rootId)).toMatchObject({ cursor: 2, blocks: [row.block] });
+        expect(db.select().from(boardRevisions).all()).toEqual([row]);
+      })));
+    }
+  });
+
+  it("applies v14 migration cleanly with triggers and delegation_result constraints", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const db = yield* openSqliteDatabaseScoped({ dbPath: ":memory:", migrationsFolder });
           const version = db.$client.prepare("PRAGMA user_version").get()?.user_version;
           expect(version).toBe(HOST_STATE_BASELINE_USER_VERSION);
-          expect(version).toBe(11);
+          expect(version).toBe(14);
+          expect(db.$client.prepare("SELECT count(*) AS n FROM board_revisions").get()?.n).toBe(0);
+          expect(db.$client.prepare("PRAGMA index_list(board_revisions)").all()).toEqual(expect.arrayContaining([
+            expect.objectContaining({ name: "board_request", unique: 1 }),
+            expect.objectContaining({ name: "board_revision", unique: 1 }),
+          ]));
 
           const triggers = db.$client
             .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")

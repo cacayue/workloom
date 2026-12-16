@@ -43,7 +43,7 @@ export function createThreadRead(
           const attempt = snapshot.attempts.findLast(a => a.instanceId === binding.instanceId && a.providerThreadId === binding.providerThreadId);
           const matchedCwd = attempt && runById.get(attempt.runId)?.firstContext?.policy.cwd;
           const value = await readHistory(binding, threadId, signal, matchedCwd);
-          if (value != null) {
+          if (value?.threadId === threadId && value.providerThreadId === binding.providerThreadId) {
             const inputs = snapshot.inputs ?? [];
             const byMessage = new Map<string, typeof inputs[number]>();
             const turns = groupBy(value.messages.filter(m => m.role === "user"), m => m.providerTurnId);

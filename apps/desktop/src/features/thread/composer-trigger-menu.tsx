@@ -4,11 +4,15 @@ import { Button } from "@/components/ui/button";
 import { MotionMenuHighlight, MotionPopup } from "@/components/ui/motion";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import { ProviderGlyph } from "@/components/ui/provider-glyph";
+import { ComposerExecutionMenuSections } from "./composer-execution-menu";
 import type {
   ComposerAgentCandidate,
   ComposerAgentUnavailableReason,
+  ComposerCrewMentionCandidate,
   ComposerFileCandidate,
   ComposerFileSearchState,
+  ComposerMemberMentionCandidate,
+  ComposerPresetMentionCandidate,
   ComposerSkillCandidate,
   ComposerSlashCommand,
   ComposerTriggerMatch,
@@ -29,11 +33,17 @@ export function ComposerTriggerMenu({
   trigger,
   activeIndex,
   fileState,
+  presetMentions = [],
+  crewMentions = [],
+  memberMentions = [],
   agents = [],
   commands,
   skills,
   projectName,
   onHoverIndex,
+  onSelectPresetMention,
+  onSelectCrewMention,
+  onSelectMemberMention,
   onSelectAgent,
   onSelectFile,
   onSelectCommand,
@@ -43,11 +53,17 @@ export function ComposerTriggerMenu({
   trigger: ComposerTriggerMatch | null;
   activeIndex: number;
   fileState: ComposerFileSearchState;
+  presetMentions?: readonly ComposerPresetMentionCandidate[] | undefined;
+  crewMentions?: readonly ComposerCrewMentionCandidate[] | undefined;
+  memberMentions?: readonly ComposerMemberMentionCandidate[] | undefined;
   agents?: readonly ComposerAgentCandidate[] | undefined;
   commands: readonly ComposerSlashCommand[];
   skills: readonly ComposerSkillCandidate[];
   projectName?: string | undefined;
   onHoverIndex: (index: number) => void;
+  onSelectPresetMention?: ((item: ComposerPresetMentionCandidate) => void) | undefined;
+  onSelectCrewMention?: ((item: ComposerCrewMentionCandidate) => void) | undefined;
+  onSelectMemberMention?: ((item: ComposerMemberMentionCandidate) => void) | undefined;
   onSelectAgent?: ((agent: ComposerAgentCandidate) => void) | undefined;
   onSelectFile: (file: ComposerFileCandidate) => void;
   onSelectCommand: (command: ComposerSlashCommand) => void;
@@ -59,8 +75,13 @@ export function ComposerTriggerMenu({
   const isCommand = trigger?.kind === "command";
   const isSkillOnly = trigger?.kind === "skill";
   const skillOffset = isCommand ? commands.length : 0;
+  const readyPresetsCount = presetMentions.filter(item => item.status === "ready").length;
+  const readyCrewsCount = crewMentions.filter(item => item.status === "ready").length;
+  const readyMembersCount = memberMentions.filter(item => item.status === "ready").length;
+  const agentOffset = readyPresetsCount + readyCrewsCount + readyMembersCount;
   const selectableAgents = agents.filter(agent => agent.availability === "ready");
-  const fileOffset = selectableAgents.length;
+  const fileOffset = agentOffset + selectableAgents.length;
+  const hasExecutionMentions = presetMentions.length > 0 || crewMentions.length > 0 || memberMentions.length > 0;
 
   return (
     <MotionPopup
@@ -81,16 +102,17 @@ export function ComposerTriggerMenu({
                         id={`composer-option-${index}`}
                         type="button"
                         aria-pressed={selected}
+                        title={`${command.name} · ${command.description}`}
                         onMouseDown={event => event.preventDefault()}
                         onMouseEnter={() => onHoverIndex(index)}
                         onClick={() => onSelectCommand(command)}
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <Terminal className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                          <span className="shrink-0 font-mono-code font-medium text-primary">{command.name}</span>
-                          <span className="min-w-0 truncate text-secondary">{command.description}</span>
+                          <span className="min-w-0 truncate font-mono-code font-medium text-primary">{command.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-secondary">{command.description}</span>
                         </span>
                         <span className="relative z-10 shrink-0 rounded border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] text-secondary">
                           {command.routing === "local" ? t("commandLocal") : t("commandSession")}
@@ -116,17 +138,17 @@ export function ComposerTriggerMenu({
                         id={`composer-option-${index}`}
                         type="button"
                         aria-pressed={selected}
-                        title={skill.path ?? skill.name}
+                        title={`${skill.name}${skill.description ? ` · ${skill.description}` : ""}${skill.path ? ` (${skill.path})` : ""}`}
                         onMouseDown={event => event.preventDefault()}
                         onMouseEnter={() => onHoverIndex(index)}
                         onClick={() => onSelectSkill(skill)}
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <Sparkles className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                          <span className="shrink-0 font-mono-code font-medium text-primary">{skill.name}</span>
-                          <span className="min-w-0 truncate text-secondary">{skill.description}</span>
+                          <span className="min-w-0 truncate font-mono-code font-medium text-primary">{skill.name}</span>
+                          <span className="min-w-0 flex-1 truncate text-secondary">{skill.description}</span>
                         </span>
                         <span className="relative z-10 shrink-0 rounded border border-hairline bg-subtle px-1.5 py-0.5 text-[10px] text-secondary">
                           {skill.scope === "project" ? t("skillProject") : t("skillGlobal")}
@@ -146,14 +168,31 @@ export function ComposerTriggerMenu({
           )}
         </section>
       ) : (
-        <section aria-label={t("workspaceFiles")} className="max-h-64 space-y-1 overflow-y-auto">
+        <section aria-label={t("workspaceFiles")} className="max-h-80 space-y-1 overflow-y-auto">
+          {hasExecutionMentions && (
+            <ComposerExecutionMenuSections
+              presetMentions={presetMentions}
+              crewMentions={crewMentions}
+              memberMentions={memberMentions}
+              activeIndex={activeIndex}
+              onHoverIndex={onHoverIndex}
+              onSelectPreset={onSelectPresetMention}
+              onSelectCrew={onSelectCrewMention}
+              onSelectMember={onSelectMemberMention}
+            />
+          )}
+
           {agents.length > 0 && (
-            <section aria-label={t("delegationAgentsHeading")}>
+            <section
+              aria-label={t("delegationAgentsHeading")}
+              className={hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
+            >
               <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationAgentsHeading")}</p>
               <ul className="space-y-0.5">
                 {agents.map(agent => {
                   const ready = agent.availability === "ready";
-                  const readyIdx = ready ? selectableAgents.findIndex(item => item.id === agent.id) : -1;
+                  const localIdx = ready ? selectableAgents.findIndex(item => item.id === agent.id) : -1;
+                  const readyIdx = localIdx >= 0 ? agentOffset + localIdx : -1;
                   const selected = ready && readyIdx >= 0 && activeIndex === readyIdx;
                   const reasonText = ready
                     ? t("delegationAgentReady")
@@ -172,14 +211,14 @@ export function ComposerTriggerMenu({
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] disabled:cursor-not-allowed disabled:bg-subtle"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <ProviderGlyph driver={agent.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                          <span data-i18n-preserve className="shrink-0 font-medium text-primary">{agent.instanceLabel}</span>
-                          <span data-i18n-preserve className="min-w-0 truncate font-mono-code text-[11px] text-secondary">
+                          <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary">{agent.instanceLabel}</span>
+                          <span data-i18n-preserve className="min-w-0 flex-1 truncate font-mono-code text-[11px] text-secondary">
                             {agent.modelLabel}{agent.optionLabel ? ` · ${agent.optionLabel}` : ""}
                           </span>
                         </span>
-                        {!ready && <span className="relative z-10 shrink-0 text-xs text-secondary">{reasonText}</span>}
+                        {!ready && <span className="relative z-10 max-w-[50%] shrink-0 truncate text-right text-xs text-secondary">{reasonText}</span>}
                       </button>
                     </li>
                   );
@@ -190,9 +229,9 @@ export function ComposerTriggerMenu({
 
           <section
             aria-label={t("delegationFilesHeading")}
-            className={agents.length > 0 ? "border-t border-hairline pt-1" : undefined}
+            className={agents.length > 0 || hasExecutionMentions ? "border-t border-hairline pt-1" : undefined}
           >
-            {agents.length > 0 && (
+            {(agents.length > 0 || hasExecutionMentions) && (
               <p className="px-2.5 py-1 text-[11px] text-muted">{t("delegationFilesHeading")}</p>
             )}
             {fileState.status === "unbound" && (
@@ -251,10 +290,10 @@ export function ComposerTriggerMenu({
                         className="relative flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px]"
                       >
                         {selected && <MotionMenuHighlight layoutId="composer-trigger-active" />}
-                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                        <span className="relative z-10 flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                           <FileCode2 className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
                           <span className="min-w-0 truncate font-mono-code text-primary">{fileName}</span>
-                          {dir && <span className="hidden min-w-0 truncate font-mono-code text-[11px] text-muted sm:inline">{dir}</span>}
+                          {dir && <span className="hidden min-w-0 flex-1 truncate font-mono-code text-[11px] text-muted sm:block">{dir}</span>}
                         </span>
                       </button>
                     </li>

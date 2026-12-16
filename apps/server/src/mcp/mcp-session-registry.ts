@@ -1,20 +1,37 @@
 import type { DelegationResultMeta, ModelSelection } from "@workloom/contracts";
 import { createHash, randomBytes } from "node:crypto";
 import type { ProviderOrchestrationMcpMount } from "@workloom/provider-core";
-import { orchestrationTools } from "./orchestration-tools.ts";
+import { boardTools, orchestrationTools } from "./orchestration-tools.ts";
 
+const boardInstructions = [
+  "Proactively use board_read({}) then board_write for lasting goals, changes, vetoes, key findings and handoffs, not every turn. Keep it brief; no secrets or private history.",
+  "For board_read({after: cursor}), drop removedBlockIds, replace returned blocks even at the same revision, and replace checkedThrough. Advance the cursor only after merging.",
+  "Cite sources and mark checkedThrough per reviewed thread with {threadId,inputId} (see currentInput). Only the main agent records decisions: cite one explicit user input, supersede a rejected decision with supersedes:{blockId,revision} and why. Late evidence is a counterexample, not approval.",
+  "On recovery check newer inputs per thread; ask if evidence is missing. Send actionable findings directly via a follow-up or task result; the board wakes nobody.",
+].join("\n");
 const instructions = [
+  boardInstructions,
+  "For gaps use agent_read_thread per authorized thread: page view rounds back to checkedThrough (include supplements), then view input for relevant originals. Never compare positions across threads.",
   "Delegate independent tasks as needed. Use agent_targets({}) for instances; pass instanceId for models, then instanceId and model for options.",
-  "agent_spawn({prompt, target:{instanceId, model, options:[{id,value}]}}): omit target to inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
+  "Use agent_presets({}) to list saved presets/crews, then view crew or preset for details; direct users to settings to repair invalid items.",
+  "agent_spawn({prompt, requestKey?, presetId?, target?:{instanceId, model, options:[{id,value}]}}): explicit target/options override preset, else inherit. Default shared; use isolation worktree for parallel writes from HEAD. Permissions inherit or narrow; request runtimeMode read-only for reviews.",
+  "Give each spawn a distinct stable requestKey. After a lost receipt, call agent_ps({requestKey}) in this parent thread. A match means accepted: do not respawn. If absent, retry only with the same key and payload while delivery is uncertain.",
   "Use agent_ps for progress and agent_read_thread for context. Read results with agent_read_result({handle}) using the returned handle, not delegationId.",
   "Use agent_follow_up with a fresh commandId to queue or steer; agent_kill only for explicit cancellation.",
 ].join("\n");
-const fingerprint = createHash("sha256").update(JSON.stringify([instructions, orchestrationTools])).digest("hex");
-const tools = Object.freeze(orchestrationTools.map(tool => tool.name));
+function profile(prefix: string, definitions: typeof orchestrationTools | typeof boardTools) {
+  return {
+    instructions: prefix,
+    fingerprint: createHash("sha256").update(JSON.stringify([prefix, definitions])).digest("hex"),
+    tools: Object.freeze(definitions.map(tool => tool.name)),
+  };
+}
+const profiles = { board: profile(boardInstructions, boardTools), parent: profile(instructions, orchestrationTools) };
 export const MCP_PATH = "/mcp/orchestration";
 
 export interface McpIdentity {
-  readonly parentThreadId: string;
+  readonly threadId: string;
+  readonly scope: keyof typeof profiles;
   readonly instanceId: string;
   readonly providerSessionId?: string;
   readonly createdAt: number;
@@ -29,15 +46,16 @@ export class McpSessionRegistry {
   lookup(token: string) { return this.sessions.get(token); }
   revoke(token: string) { this.sessions.delete(token); }
 
-  issue(parentThreadId: string, instanceId: string, resumeId?: string) {
-    const key = (id: string) => JSON.stringify([parentThreadId, instanceId, id]);
+  issue(threadId: string, instanceId: string, resumeId?: string, scope: keyof typeof profiles = "parent") {
+    const { fingerprint, tools, instructions: prefix } = profiles[scope];
+    const key = (id: string) => JSON.stringify([threadId, instanceId, id]);
     const bearerToken = randomBytes(32).toString("base64url");
-    const identity = { parentThreadId, instanceId, createdAt: Date.now() };
+    const identity = { threadId, scope, instanceId, createdAt: Date.now() };
     this.sessions.set(bearerToken, identity);
     const mount: ProviderOrchestrationMcpMount = {
       serverName: "workloom_orchestration", endpointUrl: this.endpointUrl, bearerToken, tools,
       instructionFingerprint: fingerprint,
-      staticInstructions: resumeId && this.prefixes.get(key(resumeId)) === fingerprint ? "" : instructions,
+      staticInstructions: resumeId && this.prefixes.get(key(resumeId)) === fingerprint ? "" : prefix,
     };
     return {
       mount,

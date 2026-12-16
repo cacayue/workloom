@@ -1,18 +1,20 @@
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
-import { expect } from "vitest";
+import { Deferred, Effect, Fiber } from "effect";
+import { expect, vi } from "vitest";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FirstExecutionContext, PendingRequest, ServerProvider } from "@workloom/contracts";
+import type { FirstExecutionContext, ModelSelection, PendingRequest, ServerProvider } from "@workloom/contracts";
 import { openSqliteDatabaseScoped } from "../../persistence/sqlite.ts";
+import { createBoardStore } from "../../persistence/runtime/board-store.ts";
 import { createWorkspaceStore } from "../../persistence/runtime/workspace-store.ts";
 import { createWorkspace } from "../../runtime/workspace.ts";
 import { git } from "../../runtime/workspace-git.ts";
 import { createDelegationStore } from "../../persistence/runtime/delegation-store.ts";
+import { createThreadReadStore } from "../../persistence/runtime/thread-read-store.ts";
 import { createRuntimeExecutionStore } from "../../persistence/runtime/execution-store.ts";
 import { createSendCommandStore } from "../../persistence/runtime/runtime-store.ts";
 import { RunExecutorError } from "../../shared/runtime-errors.ts";
@@ -25,10 +27,19 @@ import { assertOrchestrationToolSchemas, orchestrationTools } from "../orchestra
 
 it("keeps the eager tool definitions ordered with concise descriptions and a fixed prefix", () => {
   assertOrchestrationToolSchemas();
-  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill"]);
+  expect(orchestrationTools.map(t => t.name)).toEqual(["agent_targets", "agent_spawn", "agent_ps", "agent_read_result", "agent_follow_up", "agent_read_thread", "agent_answer", "agent_kill", "agent_presets", "board_read", "board_write"]);
   for (const tool of orchestrationTools) expect(tool.description.length).toBeLessThan(100);
   const { mount } = new McpSessionRegistry().issue("parent", "test");
-  expect(mount.instructionFingerprint).toBe("4498595faefb61aec748dd882af15554d83c9cd52663459117d3da99e67a395e");
+  expect(mount.staticInstructions).toContain("per authorized thread");
+  expect(mount.staticInstructions).toContain("checkedThrough (include supplements)");
+  expect(orchestrationTools.find(tool => tool.name === "agent_follow_up")?.inputSchema).toMatchObject({
+    properties: { expectedRunId: { type: "string" } }, required: ["childThreadId", "commandId", "prompt"],
+  });
+  expect(mount.staticInstructions).toContain("agent_ps({requestKey})");
+  expect(orchestrationTools.find(tool => tool.name === "agent_ps")?.inputSchema).toMatchObject({
+    properties: { requestKey: { type: "string" } }, required: [],
+  });
+  expect(mount.instructionFingerprint).toBe("9c65b5e421e989e439ad02fc664bc132f53e1a96a1ff18b9341598c51271d74e");
 });
 
 it.live("loopback RPC authenticates each live consumer, scopes handles and delegates via SQLite CAS", () => Effect.scoped(Effect.gen(function* () {
@@ -60,6 +71,10 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
       slug: "extra-" + i, name: "Extra", isCustom: false, capabilities: null,
     }))],
   };
+  const entered = yield* Deferred.make<void>();
+  const release = yield* Deferred.make<void>();
+  let blockModel = false;
+  const evaluated: string[] = [];
   const providers = {
     listSnapshots: Effect.succeed([snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
       { ...snapshot, instanceId: "missing", installed: false, enabled: false, unavailableReason: "missing binary" }]),
@@ -70,14 +85,24 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
           supportsFork: false, supportsModelSelection: false, supportsUnload: false, supportsEventSubscription: true,
           supportedRuntimeModes: ["read-only" as const], supportsMcpConfig: true, mcpToolsReachable: reachable, canEnforceReadOnly: enforced,
         }) }),
-    resolveModel: async () => ({ selection: target, supportedRuntimeModes: ["read-only" as const] }),
+    resolveModel: async (selection: ModelSelection = target) => {
+      if (blockModel) {
+        evaluated.push(selection.model);
+        if (selection.model === "extra-0" && await Effect.runPromise(Deferred.succeed(entered, undefined))) {
+          await Effect.runPromise(Deferred.await(release));
+        }
+      }
+      return { selection: selection.model === "extra-0" ? selection : target, supportedRuntimeModes: ["read-only" as const] };
+    },
   };
   const slots = createWorkspaceStore(db);
   const workspace = createWorkspace(slots, undefined, cwd);
   let creations = 0;
   let pending: PendingRequest[] = [];
   const responses: unknown[] = [];
+  const readStore = createThreadReadStore(db);
   const facade = createOrchestrationFacade({
+    store, readStore,
     decisions: {
       listPendingRequests: () => pending,
       respondToRuntimeRequest: async (threadId, requestId, body) => {
@@ -92,7 +117,7 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     kernel, now: () => at, readBody: async row => "report:" + row.boundRunId, providers,
     segment: async ({ threadId }) => ({ threadId, offset: 0, limit: 10, totalRuns: 1, nextOffset: null, runs: [] }),
   });
-  const call = createOrchestrationHandler({ sessions, store, facade });
+  const call = createOrchestrationHandler({ sessions, store, facade, board: createBoardStore(db), now: () => at });
   const server = createServer(createMcpServer(sessions, call));
   yield* Effect.addFinalizer(() => Effect.promise(() => new Promise<void>(resolve => {
     server.close(() => resolve());
@@ -137,12 +162,21 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const opening = sessions.issue("parent", "test");
   expect((yield* Effect.promise(() => post(opening.mount.bearerToken, "tools/list"))).status).toBe(200);
   expect(yield* tool(opening.mount.bearerToken, "agent_ps")).toEqual({ code: "caller_not_authorized" });
+  expect(yield* tool(opening.mount.bearerToken, "board_read")).toEqual({ code: "caller_not_authorized" });
   opening.revoke();
   expect(a.token).not.toBe(b.token);
   expect((yield* Effect.promise(() => post("bad", "initialize"))).status).toBe(401);
   expect(yield* Effect.promise(async () => (await post(a.token, "initialize")).json())).toMatchObject({ id: 1, result: { capabilities: { tools: {} } } });
   expect((yield* Effect.promise(() => post(a.token, "notifications/initialized"))).status).toBe(202);
   expect(yield* Effect.promise(async () => (await post(a.token, "tools/list")).json())).toMatchObject({ result: { tools: orchestrationTools } });
+  const note = { requestKey: "same", kind: "note", title: "Private", markdown: "A only" };
+  const anchor = (yield* tool(a.token, "board_read")).currentInput;
+  const saved = yield* tool(a.token, "board_write", { ...note, sources: [anchor] });
+  expect(saved).toMatchObject({ status: "written", revision: 1 });
+  expect(yield* tool(b.token, "board_read", { blockId: saved.blockId })).toEqual({ code: "not_found" });
+  expect(yield* tool(b.token, "board_read", { threadId: "parent" })).toEqual({ code: "invalid_arguments" });
+  expect(yield* tool(b.token, "board_write", { ...note, sources: [anchor] })).toEqual({ code: "caller_not_authorized" });
+  expect(yield* tool(b.token, "board_read")).toMatchObject({ cursor: 0, blocks: [] });
   const targets = yield* tool(a.token, "agent_targets");
   expect(targets).toMatchObject([
     { instanceId: "test", available: true, canEnforceReadOnly: true, supportedRuntimeModes: ["read-only"],
@@ -170,21 +204,45 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(a.token, "agent_read_result", { delegationId: "wrong" }))
     .toMatchObject({ code: "invalid_arguments", hint: expect.stringContaining('"handle"') });
   const spawn = (args = {}) => tool(a.token, "agent_spawn", { target, prompt: "review", ...args });
-  expect(yield* spawn({ target: { ...target, instanceId: "missing" } })).toEqual({ code: "driver_not_registered" });
-  expect(yield* spawn({ target: { ...target, model: "other" } })).toEqual({ code: "model_unavailable" });
-  expect(yield* spawn({ runtimeMode: "auto" })).toEqual({ code: "scope_not_enforceable" });
-  expect(yield* spawn({ interactionMode: "plan" })).toEqual({ code: "scope_not_enforceable" });
-  expect(yield* spawn({ target: { ...target, options: [{ id: "effort", value: "low" }] } })).toEqual({ code: "model_unavailable" });
+  const expectRejected = (args: object, code: string, item: string, repairAction: string, sourceCode = code) => Effect.promise(async () => {
+    const response = await post(a.token, "tools/call", { name: "agent_spawn", arguments: { target, prompt: "review", ...args } });
+    const { result } = await response.json() as { result: { isError: boolean; content: { type: string; text: string }[] } };
+    expect(result.isError).toBe(true);
+    expect(result.content.map(part => part.type)).toEqual(["text", "text"]);
+    const detail = JSON.parse(result.content[1]!.text);
+    expect(JSON.parse(result.content[0]!.text)).toEqual({ code });
+    expect(detail).toMatchObject({
+      code,
+      hint: expect.stringContaining(`[item=${item}, cwd=${cwd}; repair: ${repairAction}]`),
+      diagnostics: { cwd, issues: [{ code, sourceCode, item, cwd, repairAction }] },
+    });
+  });
+  const policyRepair = "Adjust runtimeMode, interactionMode, or options to comply with driver capabilities and ceiling 'read-only'";
+  yield* expectRejected({ target: { ...target, instanceId: "missing" } }, "driver_not_registered", "missing",
+    "Select an active registered provider instance instead of 'missing'");
+  yield* expectRejected({ target: { ...target, model: "other" } }, "model_unavailable", "other",
+    "Select an available model without silent fallback");
+  yield* expectRejected({ runtimeMode: "auto" }, "scope_not_enforceable", "auto", "Choose a runtimeMode within 'read-only'");
+  yield* expectRejected({ interactionMode: "plan" }, "scope_not_enforceable", "plan", policyRepair);
+  yield* expectRejected({ target: { ...target, options: [{ id: "effort", value: "low" }] } },
+    "model_unavailable", "effort", "Use a supported option value for 'effort' on model 'm'", "option_unavailable");
   reachable = false;
-  expect(yield* spawn()).toEqual({ code: "mcp_unavailable" });
+  yield* expectRejected({}, "mcp_unavailable", "test", "Enable MCP delegation support on 'test' before spawning subagents");
   reachable = true;
   enforced = false;
-  expect(yield* spawn()).toEqual({ code: "scope_not_enforceable" });
+  yield* expectRejected({}, "scope_not_enforceable", "default", policyRepair);
   enforced = true;
-  for (const ref of ["missing", "outside"]) expect(yield* spawn({ refs: [ref] })).toEqual({ code: "artifact_unreadable" });
+  for (const ref of ["missing", "outside"]) {
+    yield* expectRejected({ refs: [ref] }, "artifact_unreadable", ref,
+      `Ensure '${ref}' exists and is readable inside '${cwd}', or remove the stale reference`, "ref_unreadable");
+  }
   expect(yield* spawn({ parentThreadId: "other" })).toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
   expect(yield* spawn({ writeScope: "read-only" })).toMatchObject({ code: "invalid_arguments", field: "writeScope" });
-  const child = yield* spawn({ target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
+  const lookup = { requestKey: "review-A" };
+  expect(yield* tool(a.token, "agent_ps", { requestKey: "" })).toMatchObject({ code: "invalid_arguments", field: "requestKey" });
+  expect(yield* tool(b.token, "agent_ps", { ...lookup, parentThreadId: "parent" }))
+    .toMatchObject({ code: "invalid_arguments", field: "parentThreadId" });
+  const child = yield* spawn({ ...lookup, target: undefined, role: "auditor", title: "Review notes", refs: ["notes"] });
   expect(child).toMatchObject({ status: "queued", requestedTarget: target });
   const handle = { handle: child.handle };
   expect(child.readResult).toEqual({ name: "agent_read_result", arguments: handle });
@@ -224,12 +282,26 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(yield* tool(credential(claim.threadId), "agent_spawn", { target, prompt: "nested" })).toEqual({ code: "slot_or_depth_limit" });
   finish();
   a.finish();
+  expect(yield* tool(a.token, "board_read")).toEqual({ code: "caller_not_authorized" });
   expect(yield* tool(a.token, "agent_ps", { parentRunId: "spoof" })).toEqual({ code: "caller_not_authorized" });
   const replacement = { ...context, selection: { ...target, instanceId: "replacement" } };
   start(exec.finishPreflight(exec.nextInput()!, { firstContext: replacement, binding: checkedBinding }, at)!, "replacement");
   expect(yield* tool(a.token, "agent_read_result", handle)).toEqual({ code: "caller_not_authorized" });
   a.token = credential("parent", "replacement");
+  const notification = (yield* tool(a.token, "board_read")).currentInput;
+  const decision = { ...note, kind: "decision", requestKey: "decision", sources: [anchor] };
+  expect(yield* tool(a.token, "board_write", { ...decision, sources: [notification] })).toEqual({ code: "invalid_arguments" });
+  expect(yield* tool(a.token, "board_write", decision)).toMatchObject({ status: "written", revision: 1 });
   const list = yield* tool(a.token, "agent_ps");
+  expect(list[0]).not.toHaveProperty("requestKey");
+  const writes = () => db.$client.prepare("SELECT total_changes() AS writes").get();
+  const before = writes();
+  expect(yield* tool(a.token, "agent_ps", lookup)).toEqual([{ ...list[0], ...lookup }]);
+  expect(yield* tool(a.token, "agent_ps", { ...lookup, includeTerminal: false })).toEqual([]);
+  expect(yield* tool(a.token, "agent_ps", { ...lookup, handle: "other" })).toEqual([]);
+  expect(yield* tool(a.token, "agent_ps", { requestKey: "review-a" })).toEqual([]);
+  expect(yield* tool(b.token, "agent_ps", lookup)).toEqual([]);
+  expect(writes()).toEqual(before);
   expect(list[0]).toMatchObject({ ...handle, role: "auditor", title: "Review notes", status: "completed", resultReady: true });
   expect(list[0]).not.toHaveProperty("body");
   expect(list[0]).toMatchObject({ delegationId: child.delegationId, boundRunId: claim.runId,
@@ -246,7 +318,41 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     body: "report:" + claim.runId, refs: [{ boundRunId: claim.runId }],
   });
   expect(yield* tool(a.token, "agent_kill", handle)).toMatchObject({ status: "completed" });
-  const next = yield* spawn();
+  const slow = { requestKey: "slow" };
+  const next = yield* spawn({ ...slow, target: { instanceId: "test", model: "extra-0" } });
+  expect(next.status).toBe("queued");
+  const slowToken = credential("parent", "replacement");
+  const baseline = writes();
+  const snapshotReads = vi.spyOn(readStore, "snapshot");
+  const parentLists = vi.spyOn(kernel, "listByParent");
+  const missToken = credential("parent", "replacement");
+  const missing = call(missToken, "agent_ps", { requestKey: "unknown" });
+  sessions.revoke(missToken);
+  yield* Effect.promise(() => expect(missing).rejects.toMatchObject({ code: "caller_not_authorized" }));
+  blockModel = true;
+  const blocked = yield* Effect.forkChild(tool(slowToken, "agent_ps", slow));
+  try {
+    yield* Deferred.await(entered).pipe(Effect.timeout("2 seconds"));
+    expect(yield* tool(a.token, "agent_ps", { requestKey: "unknown" })).toEqual([]);
+    expect(yield* tool(a.token, "agent_ps", { ...slow, handle: child.handle })).toEqual([]);
+    expect(yield* tool(a.token, "agent_ps", { ...lookup, includeTerminal: false })).toEqual([]);
+    expect(yield* tool(b.token, "agent_ps", slow)).toEqual([]);
+    expect(evaluated).toEqual(["extra-0"]);
+    expect(yield* tool(a.token, "agent_ps", lookup)).toMatchObject([{
+      delegationId: child.delegationId, consumptionState: "processing", reuse: { canFollowUp: true },
+    }]);
+    expect(evaluated).toEqual(["extra-0", "m"]);
+    sessions.revoke(slowToken);
+  } finally {
+    blockModel = false;
+    yield* Deferred.succeed(release, undefined);
+  }
+  expect(yield* Fiber.join(blocked)).toEqual({ code: "caller_not_authorized" });
+  expect(writes()).toEqual(baseline);
+  expect(snapshotReads).not.toHaveBeenCalled();
+  expect(parentLists).not.toHaveBeenCalled();
+  snapshotReads.mockRestore();
+  parentLists.mockRestore();
   expect(yield* tool(a.token, "agent_kill", { handle: next.handle })).toMatchObject({ status: "cancelled" });
   expect(cleaned).toEqual([next.delegationId]);
   expect(yield* spawn({ isolation: "worktree" })).toEqual({ code: "scope_not_enforceable" });
@@ -279,7 +385,14 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   expect(readFileSync(join(childRoot, "same"), "utf8")).toBe("baseline");
   expect(readFileSync(join(root, "same"), "utf8")).toBe("parent only");
   expect(yield* tool(gitToken, "agent_spawn", { ...request, isolation: "shared" })).toEqual({ code: "request_key_conflict" });
+  expect(yield* tool(gitToken, "agent_ps", { requestKey: "once" })).toMatchObject([{
+    delegationId: first.delegationId, childThreadId: first.childThreadId, checkout: { root: childRoot, head: checkout?.head },
+  }]);
+  expect(creations).toBe(1);
   sessions.revoke(a.token);
   expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
   expect(yield* tool(b.token, "agent_ps")).toEqual([]);
+  const separate = yield* tool(b.token, "agent_spawn", { ...lookup, prompt: "other parent" });
+  expect(separate.delegationId).not.toBe(child.delegationId);
+  expect(yield* tool(b.token, "agent_ps", lookup)).toMatchObject([{ delegationId: separate.delegationId }]);
 })));
