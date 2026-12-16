@@ -18,11 +18,16 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
 }) {
   const { t } = useTranslation("workbench");
   const view = useRef<HTMLDivElement>(null);
-  const [saved] = useState(() => savedReading(threadId));
-  const [offset, setOffset] = useState<number | undefined>(() => {
-    const index = saved && !saved.pinnedToBottom ? tail?.outline?.findIndex(turn => turn.runId === saved.anchorRunId) ?? -1 : -1;
-    return index >= 0 && index < (tail?.runsOffset ?? 0) ? index - index % HISTORY_PAGE : undefined;
-  });
+  // Wait for an evicted thread's tail. Adjacent pages overlap by one Run, so rounding
+  // the anchor's index to a page boundary can strand it at the end of a different page.
+  const [requested, setOffset] = useState<number | undefined | "restore">("restore");
+  if (requested === "restore" && tail) {
+    const saved = savedReading(threadId);
+    const older = saved && !saved.pinnedToBottom && saved.pageOffset < (tail.runsOffset ?? 0)
+      && !tail.runs.some(run => run.id === saved.anchorRunId);
+    setOffset(older ? saved.pageOffset : undefined);
+  }
+  const offset = requested === "restore" ? undefined : requested;
   const [hit, setHit] = useState<FindHit>();
   const [quote, setQuote] = useState("");
   const [forking, setForking] = useState(false);
@@ -51,13 +56,13 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
   const snapshot = offset === undefined ? tail : page.data ?? tail;
   const live = offset === undefined ? props.live : null;
   const turns = useTurnSummaries(tail, props.live);
-  const { reading, record, select, toBottom } = useReadingViewport(view, threadId, !!tail, snapshot, live, props.pendingMessage?.runId, offset === undefined);
+  const ready = !!tail && (offset === undefined || snapshot?.runsOffset === offset);
+  const { reading, record, select, toBottom } = useReadingViewport(view, threadId, ready, snapshot, live, props.pendingMessage?.runId, offset === undefined);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const target = useRef<string | null>(null);
   const [initialRun] = useState(() => new URLSearchParams(window.location.search).get("runId"));
   const followedLink = useRef(false);
   const bottom = useRef(false);
-  const restoring = useRef(offset !== undefined);
   const currentOffset = snapshot?.runsOffset ?? 0;
   const latestOffset = tail?.runsOffset ?? 0;
   const locatePage = useCallback((id: string) => {
@@ -92,22 +97,23 @@ export function TranscriptReader({ threadId, sideGutter, banners, snapshot: tail
     setOffset(start >= latestOffset ? undefined : start);
   }
   useLayoutEffect(() => {
-    if (!view.current || !snapshot || (offset !== undefined && snapshot.runsOffset !== offset)) return;
-    if (restoring.current && saved?.anchorRunId) {
-      const node = view.current.querySelector('[data-run-id="' + CSS.escape(saved.anchorRunId) + '"]');
-      if (node) view.current.scrollBy(0, node.getBoundingClientRect().top - view.current.getBoundingClientRect().top - saved.offsetTop);
-      restoring.current = false;
-      record();
-    }
-    if (target.current) {
-      if (snapshot.runs.some(run => run.id === target.current)) { select(target.current); target.current = null; }
-    }
-    else if (anchor.current) {
+    if (!view.current || !ready || !snapshot) return;
+    const runId = target.current;
+    if (runId) {
+      if (!snapshot.runs.some(run => run.id === runId)) return;
+      // Measure the destination after the new page's prompt bubbles have folded.
+      const frame = requestAnimationFrame(() => {
+        if (target.current !== runId) return;
+        target.current = null;
+        select(runId);
+      });
+      return () => cancelAnimationFrame(frame);
+    } else if (anchor.current) {
       const el = view.current.querySelector('[data-run-id="' + CSS.escape(anchor.current.id) + '"]');
       if (el) view.current.scrollBy(0, el.getBoundingClientRect().top - anchor.current.top);
       anchor.current = null; record();
     } else if (bottom.current) { bottom.current = false; toBottom(); }
-  }, [snapshot, offset, select, record, toBottom, saved]);
+  }, [snapshot, ready, select, record, toBottom]);
   useFindHighlight(view, hit, snapshot);
   useEffect(() => {
     const selection = () => {

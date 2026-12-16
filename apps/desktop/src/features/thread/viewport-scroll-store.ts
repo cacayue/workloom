@@ -3,6 +3,7 @@ import type { ThreadLiveSnapshot, ThreadSnapshotWithHistory } from "@workloom/co
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
 type Reading = {
+  pageOffset: number;
   anchorRunId: string | null;
   activeRunId: string | null;
   offsetTop: number;
@@ -11,6 +12,7 @@ type Reading = {
 };
 
 const initial: Reading = {
+  pageOffset: 0,
   anchorRunId: null,
   activeRunId: null,
   offsetTop: 0,
@@ -49,6 +51,7 @@ export function useReadingViewport(
     return [messages.length, messages.at(-1)?.text.length, toolCalls.length, reasonings?.length].join(":");
   }).join("|"), [snapshot?.history]);
   const runCount = snapshot?.runs.length;
+  const pageOffset = snapshot?.runsOffset ?? 0;
   const lastStatus = snapshot?.runs.at(-1)?.status;
   const revision = useMemo(() => ({ history, runCount, lastStatus, live, pending }), [history, runCount, lastStatus, live, pending]);
   const reading = useReadings(states => (id ? states.get(id) ?? initial : initial));
@@ -56,10 +59,12 @@ export function useReadingViewport(
   const selectedRef = useRef<{ threadId: string; runId: string; scrollTop: number; scrolling: boolean } | null>(null);
 
   const released = useRef(false);
+  const recordedTop = useRef(0);
   const touchY = useRef(0);
   const record = useCallback(() => {
     const view = scroll.current;
     if (!view || !id || !ready) return;
+    recordedTop.current = view.scrollTop;
     const top = view.getBoundingClientRect().top;
     const allRuns = runs(view);
     const anchor = allRuns.find(run => run.getBoundingClientRect().bottom > top + 1);
@@ -80,6 +85,7 @@ export function useReadingViewport(
     }
 
     const state: Reading = {
+      pageOffset,
       anchorRunId: anchor?.dataset.runId ?? null,
       activeRunId,
       offsetTop: anchor ? anchor.getBoundingClientRect().top - top : view.scrollTop,
@@ -87,7 +93,7 @@ export function useReadingViewport(
       hasUnreadBelow: !pinnedToBottom && !!useReadings.getState().get(id)?.hasUnreadBelow,
     };
     useReadings.setState(states => new Map(states).set(id, state), true);
-  }, [id, ready, scroll, tail]);
+  }, [id, pageOffset, ready, scroll, tail]);
 
   useLayoutEffect(() => {
     const view = scroll.current;
@@ -98,18 +104,17 @@ export function useReadingViewport(
     const saved = useReadings.getState().get(id) ?? initial;
     if (tail && saved.pinnedToBottom) {
       view.scrollTo(0, view.scrollHeight);
+      record();
     } else if (previous.current?.id !== id) {
-      const anchor = runs(view).find(run => run.dataset.runId === saved.anchorRunId);
-      if (anchor) {
-        view.scrollBy(0, anchor.getBoundingClientRect().top - view.getBoundingClientRect().top - saved.offsetTop);
-      } else if (!saved.anchorRunId) {
-        view.scrollTo(0, saved.offsetTop);
-      }
+      // Long prompts collapse after their first measurement. Scrolling now would queue a
+      // scroll event that records the wrong Run before ResizeObserver sees the final layout.
+      recordedTop.current = view.scrollTop;
+      released.current = !saved.pinnedToBottom;
+      if (!saved.anchorRunId) view.scrollTo(0, saved.offsetTop);
     } else if (previous.current.revision !== revision) {
       useReadings.setState(states => new Map(states).set(id, { ...saved, hasUnreadBelow: true }), true);
     }
     previous.current = { id, revision };
-    record();
   }, [id, ready, revision, record, scroll, tail]);
 
   useLayoutEffect(() => {
@@ -128,7 +133,23 @@ export function useReadingViewport(
       if (fold.anchor?.isConnected) {
         const delta = fold.anchor.getBoundingClientRect().top - fold.top;
         if (Math.abs(delta) > 0.5) view.scrollBy(0, delta);
-      } else if (tail && useReadings.getState().get(id)?.pinnedToBottom) view.scrollTo(0, view.scrollHeight);
+        return;
+      }
+      const saved = savedReading(id);
+      if (tail && saved?.pinnedToBottom) {
+        view.scrollTo(0, view.scrollHeight);
+        return;
+      }
+      // The first notification restores a remount; later ones preserve the same anchor
+      // across reflow. Never undo an in-flight navigation or a scroll not yet recorded.
+      if (selectedRef.current?.scrolling || view.scrollTop !== recordedTop.current) return;
+      const anchor = runs(view).find(run => run.dataset.runId === saved?.anchorRunId);
+      if (anchor && saved) {
+        const delta = anchor.getBoundingClientRect().top - view.getBoundingClientRect().top - saved.offsetTop;
+        if (Math.abs(delta) <= 0.5) return;
+        view.scrollBy(0, delta);
+      }
+      record();
     });
     const finishScroll = () => {
       const picked = selectedRef.current;
@@ -166,25 +187,26 @@ export function useReadingViewport(
     if (!view || !id) return;
     const anchor = runs(view).find(run => run.dataset.runId === runId);
     if (!anchor) return;
-    const delta = anchor.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    const anchorTop = view.scrollTop + anchor.getBoundingClientRect().top - view.getBoundingClientRect().top;
     const maxScroll = Math.max(0, view.scrollHeight - view.clientHeight);
-    const targetTop = Math.min(maxScroll, Math.max(0, view.scrollTop + delta));
+    const targetTop = Math.min(maxScroll, Math.max(0, anchorTop));
     view.scrollTo({ top: targetTop, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     selectedRef.current = { threadId: id, runId, scrollTop: targetTop, scrolling: view.scrollTop !== targetTop };
-    const pinnedToBottom = maxScroll - targetTop < 50;
+    const pinnedToBottom = tail && maxScroll - targetTop < 50;
     const prev = useReadings.getState().get(id) ?? initial;
     useReadings.setState(
       states => new Map(states).set(id, {
         ...prev,
+        pageOffset,
         anchorRunId: runId,
         activeRunId: runId,
-        offsetTop: view.scrollTop + delta - targetTop,
+        offsetTop: anchorTop - targetTop,
         pinnedToBottom,
         hasUnreadBelow: !pinnedToBottom && prev.hasUnreadBelow,
       }),
       true,
     );
-  }, [id, scroll]);
+  }, [id, pageOffset, scroll, tail]);
 
   const toBottom = useCallback(() => {
     const view = scroll.current;
