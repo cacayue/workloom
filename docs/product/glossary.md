@@ -11,7 +11,7 @@
 | 执行（Run） | Host 为线程输入创建的一次执行记录；同一线程至多有一个活跃 Run。 | [Run 契约](../../packages/contracts/src/runtime/run.ts) · [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
 | 派发尝试（Attempt） | Host 对一个 Run 的一次具体派发，记录可观察到的原生回合事实。界面显式重试以新命令提交新输入，不向旧 Run 追加 Attempt。 | [Attempt 契约](../../packages/contracts/src/runtime/attempt.ts) · [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
 | 已收尾（Settled） | 没有活跃 Run 时可标记 `settledAt`，线程进入侧栏的已收尾分组，Host 尝试释放空闲会话。取消收尾或受理新消息即可恢复活跃，历史保留。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
-| 归档（Archived） | 项目或线程的停用状态。[撤回与长期恢复](README.md#对话与归档)的入口不同，不能承诺随时自助恢复。项目以 `status: "archived"` 标记，线程以 `archivedAt` 标记；归档线程从常规列表隐藏，须显式恢复才能发送，历史与项目目录不删除。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
+| 归档（Archived） | 项目或线程的停用状态。[撤回提示消失后仍可从侧栏找回](README.md#对话与归档)。项目以 `status: "archived"` 标记，线程以 `archivedAt` 标记；归档线程从常规列表隐藏，须显式恢复才能发送，历史与项目目录不删除。 | [项目选择与执行绑定](../architecture/02-runtime-and-providers.md#项目选择与执行绑定) |
 | 宿主（Host） | 协调线程执行、持久化运行状态并管理执行器生命周期的服务。 | [执行与恢复契约](../architecture/02-runtime-and-providers.md#执行与恢复契约) |
 | Provider 驱动（ProviderDriver） | 对接一种 Agent 执行器原生协议的适配器；选择驱动不等于切换模型服务商。 | [Agent 接入采用 T3 Code 的多驱动路线](../architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线) |
 | Provider 实例（ProviderInstance） | 同一驱动下可独立配置和选择的执行器实例。 | [Agent 接入采用 T3 Code 的多驱动路线](../architecture/02-runtime-and-providers.md#agent-接入采用-t3-code-的多驱动路线) |

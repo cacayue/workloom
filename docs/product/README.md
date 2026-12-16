@@ -18,11 +18,13 @@ Linux x64 优先用 deb。首次从 Web 迁入，先导出草稿和侧栏偏好�
 
 ## 对话与归档
 
-新对话首条消息被受理后才成为线程。想暂时收起对话，等执行结束再选收尾；发新消息即可重新激活。**归档后不能靠发消息唤醒。** 侧栏的撤回提示通常只保留 6 秒，想找回就立即撤回。通过旧引用打开已归档线程只能阅读。
+新对话首条消息被受理后才成为线程。想暂时收起对话，等执行结束再选收尾；发新消息即可重新激活。**归档后不能靠发消息唤醒。** 侧栏的「撤回」提示通常保留 6 秒。
 
-提示消失后，尚未确认桌面上可长期自助恢复的入口。恢复项目不等于恢复线程；即使线程恢复，也不会重新启动已取消的委派。不要把归档当成删除文件或可随时恢复的备份。
+提示消失或重开桌面后，在侧栏搜索标题，或点「筛选与分组 → 已归档对话」浏览。打开结果或旧引用只会进入只读视图。核对顶栏项目、标题和原文，点「恢复线程」后即可在原对话继续发送。若请求失败，先看输入框是否已恢复，仍只读时可重试。
 
-[侧栏入口](../../apps/desktop/src/components/workbench/sidebar-undo-notice.tsx) · [线程筛选](../../apps/desktop/src/features/thread/thread-index.ts) · [历史引用验收](../work/m1.5-thread-reference-chips.md) · [恢复与删除的差异](../architecture/codebase-domain-map.md#归档与删除)
+项目也已归档时，先在「设置 → 工作区 → 已归档」恢复项目，再单独恢复线程。恢复不会重启已取消的委派，也不能找回已物理删除的记录。
+
+[即时撤回](../../apps/desktop/src/components/workbench/sidebar-undo-notice.tsx) · [侧栏查找](../../apps/desktop/src/components/workbench/thread-sidebar.tsx) · [恢复验收](../work/m1.8-archive-recovery.md) · [历史引用验收](../work/m1.5-thread-reference-chips.md) · [恢复与删除的差异](../architecture/codebase-domain-map.md#归档与删除)
 
 ## 准备消息
 

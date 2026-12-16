@@ -499,7 +499,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       <Conversation {...props} stream={stream} renderExecution={renderExecution} />
     </DelegationContext.Provider>,
   };
-  if (isChildThread || parent?.thread.archivedAt) return <DelegationWorkbench {...workbench} />;
+  if (isChildThread || parent?.thread.archivedAt || props.model.initialThread?.archivedAt) return <DelegationWorkbench {...workbench} />;
   return <WorkingBoardWorkbench {...workbench} board={{
     parentThreadId: threadId, view: stream.board, retry: stream.retryBoard, readSource,
   }} />;

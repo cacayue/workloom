@@ -381,6 +381,14 @@ export function WorkbenchShell() {
                 providers: providerList.data?.providers ?? [], providersLoading: providerList.isPending,
                 ...(providerList.isError && { retryProviders: () => void providerList.refetch() }) }}
               actions={{ onThreadChange: thread => index.mergeCommandThread(thread, "binding"),
+                onRestore: async id => {
+                  const updated = await index.restore(id);
+                  if (updated && latestTabs.current.activeId === `thread:${id}`) focusActiveComposer();
+                  if (updated && notice?.action === "archive" && notice.threadId === id) {
+                    setNotice(current => current === notice ? null : current);
+                  }
+                  return updated;
+                },
                 onSettle: id => finishThread(id, "settle"), onUnsettle: index.unsettle, onPromoted: index.recordPromotion,
                 onForked: thread => { index.seedThreadIfAbsent(thread); openTab(`thread:${thread.id}`); },
                 renderReconnectError: error => <DiagnosticError error={error} action="reconnect" /> }} /></ThreadSettings.Provider>}

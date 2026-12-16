@@ -55,6 +55,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
       setBoard(keepPosition ? { session: activeSession, value: "refreshing" } : undefined);
     }
     function refreshBoard() {
+      if (current()?.snapshot.thread.archivedAt) return;
       session.boardRequest?.abort();
       retryBoard.current = () => { clearBoard(); refreshBoard(); };
       const request = new AbortController();
@@ -176,6 +177,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
             if (restored) {
               buffered = null;
               setLiveThread(id);
+            }
+            if (ready && change.kind === "threadUpdated" && previous.snapshot.thread.archivedAt !== snapshot.thread.archivedAt) {
+              clearBoard();
+              if (!snapshot.thread.archivedAt) refreshBoard();
             }
             accept(snapshot);
             if (change.kind === "delegationUpdated" && change.delegation.status === "blocked" ||

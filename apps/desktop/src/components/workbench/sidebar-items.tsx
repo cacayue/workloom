@@ -76,28 +76,30 @@ export function DraftCard({ draft, title, project, projectId, active, onOpen, on
   );
 }
 
-export function SettledRow({ thread, project, active, settling, onOpen, onUnsettle, renderButton }: {
+export function CompactThreadRow({ thread, project, active, settling, onOpen, onUnsettle, renderButton }: {
   thread: ThreadSummary;
   project: string | undefined;
   active: boolean;
-  settling: boolean;
+  settling?: boolean;
   onOpen: () => void;
-  onUnsettle: () => void;
+  onUnsettle?: () => void;
   renderButton?: (button: ReactElement) => ReactElement;
 }) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   const title = thread.title;
   const button = <button
     type="button"
     aria-current={active ? "true" : undefined}
-    title={title}
+    title={thread.archivedAt ? [title, project, new Date(thread.archivedAt).toLocaleString(i18n.language)].join(" · ") : title}
     onClick={onOpen}
-    className="motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 pr-7 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary"
+    className={cn("motion-interactive flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2 text-left text-xs text-secondary hover:bg-hover hover:text-primary aria-[current=true]:border-hairline aria-[current=true]:bg-active aria-[current=true]:text-primary",
+      onUnsettle && "pr-7")}
   >
     <span data-i18n-preserve className="min-w-0 flex-1 truncate text-[12px] text-primary">{title}</span>
     {project && <span title={project} className="max-w-[28%] truncate text-[11px] text-muted">{project}</span>}
-    <SidebarTime value={thread.updatedAt} />
+    <SidebarTime value={thread.archivedAt ?? thread.updatedAt} />
   </button>;
+  if (!onUnsettle) return button;
   return (
     <div className="group relative">
       {renderButton ? renderButton(button) : button}

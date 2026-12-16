@@ -106,7 +106,7 @@ Composer 与委派派发均动态读取实例快照与适配器 `getCapabilities
   - `project = null` 可直接发起通用对话（`<stateDir>/scratch`）；接入已有目录、新建本地目录（可选 `git init`）、改名、绑定与改绑 WorktreeSlot 均已实现。
   - 槽位当前分支取自 `WorktreeSlotView.git.branch`（非 Git 或分离 HEAD 时可为空）；首发可从选定基准分支创建隔离 Worktree；主目录切换分支拒绝被其他槽位占用的分支；同步分支仅更新本地登记，不执行 `git fetch`；设置页按单槽位定向清理，活跃 Run 期间禁止清理或归档。
   - 线程改绑后，前端先取消在途 `turn-diff` / `inspector-diff` 再失效刷新，防止旧响应覆盖新目录视图。
-- **软归档目标 vs 现行删除差异**：目标约束采用软归档（项目 `status = 'archived'`、线程 `archived_at`）以保留历史引用；但现行 Host 另有[独立物理删除路径](codebase-domain-map.md#归档与删除)，且撤回窗口（约 6 秒）过后桌面尚未证实长期自助恢复入口，此差异保留待产品与架构裁决。
+- **软归档与物理删除**：项目 `status = 'archived'` 与线程 `archived_at` 独立，保留历史引用。撤回窗口过后仍可[从侧栏恢复原线程](../product/README.md#对话与归档)。Host 另有[独立物理删除路径](codebase-domain-map.md#归档与删除)，与软归档目标的差异仍待产品与架构裁决。
 
 ## 执行与恢复契约
 

@@ -34,6 +34,7 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   const mergeCommandThread = useCallback((thread: ThreadSummary, kind: "binding" | "lifecycle") => {
     setThreads(rows => rows && mergeThreads(rows.map(row => {
       if (row.id !== thread.id) return row;
+      if (kind === "lifecycle" && row.updatedAt > thread.updatedAt) return row;
       if (kind === "binding") return { ...row, ...(thread.projectId === null ? { projectId: null, worktreeId: null }
         : { projectId: thread.projectId, worktreeId: thread.worktreeId }), updatedAt: thread.updatedAt };
       return { ...row, title: thread.title, settledAt: thread.settledAt, ...(thread.archivedAt !== undefined && { archivedAt: thread.archivedAt }), updatedAt: thread.updatedAt };
@@ -119,7 +120,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
     }
   }
 
-  const rows = (listedThreads ?? []).filter(row => !row.archivedAt);
+  const allRows = listedThreads ?? [];
+  const rows = allRows.filter(row => !row.archivedAt);
   const projectsById = new Map(projects.map(project => [project.id, project]));
   const projectIds = [...new Set(rows.flatMap(row => row.projectId && row.worktreeId ? [row.projectId] : []))];
   const slotReads = useQueries({ queries: projectIds.map(slotsQuery) });
@@ -142,7 +144,8 @@ export function useThreadIndex(onPromoted: (draftId: string, thread: ThreadSumma
   }));
   return {
     rows,
-    byId: new Map(rows.map(row => [row.id, row])),
+    archivedRows: allRows.filter(row => row.archivedAt),
+    byId: new Map(allRows.map(row => [row.id, row])),
     contexts,
     projectList, projectsById,
     recordPromotion,

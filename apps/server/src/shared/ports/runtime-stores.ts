@@ -99,9 +99,10 @@ export interface ThreadReadStore {
   /** Undefined for a missing thread, null when the thread is idle. */
   readonly activeRun: (threadId: ThreadId) => ThreadSummary["activeRun"] | undefined;
   readonly runCheckout: (threadId: ThreadId, runId: RunId) => FirstExecutionContext["checkout"] | undefined;
-  /** Order by updatedAt DESC, id DESC. Omit settled to include all non-archived threads. */
+  /** Order by updatedAt DESC, id DESC. The sidebar index also needs archived roots on reconnect. */
   readonly list: (input: {
     readonly settled?: boolean;
+    readonly includeArchived?: boolean;
     readonly limit: number;
     readonly after?: { readonly updatedAt: IsoDateTime; readonly threadId: ThreadId };
   }) => readonly ThreadSummary[];

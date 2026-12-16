@@ -136,7 +136,19 @@ export function Conversation(props: Parameters<typeof useConversationController>
             <PendingInstanceSwitchDivider providers={providers} from={lastContextRun?.firstContext?.selection} to={selection} />
           </>
         }
-        composer={thread?.archivedAt ? <p className="text-center text-sm text-secondary">{t("referenceArchived")} · {t("referenceReadonly")}</p> :
+        composer={thread?.archivedAt ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 text-center text-sm text-secondary">
+            <span>{t("referenceArchived")} · {t("referenceReadonly")}</span>
+            {isRootThread && props.model.initialThread?.archivedAt && (
+              project?.status === "archived" ? <span>{t("restoreProjectFirst")}</span> :
+              <Button size="sm" variant="outline" aria-label={t("namedAction", { action: t("restoreThread"), title: thread.title })}
+                disabled={settling || !!error || !snapshot || (!!thread.projectId && !project)}
+                onClick={() => void changeLifecycle()}>
+                {t("restoreThread")}
+              </Button>
+            )}
+          </div>
+        ) :
           <ConnectedComposer delegationTarget={composer.delegationTarget}
             onDelegationTarget={edit || thread?.parentThreadId ? undefined : composer.setDelegationTarget}
             execution={execution}
