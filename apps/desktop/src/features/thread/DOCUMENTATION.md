@@ -1,6 +1,6 @@
 ---
 owner: apps/desktop/src/features/thread
-last_verified_at: 2026-12-16
+last_verified_at: 2026-12-17
 recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.ts、use-thread-stream.ts、api.ts、reference-clipboard.ts、tiptap-composer.tsx、thread-reducer.ts、delegation-member.tsx、working-board.tsx、managed-conversation.tsx 或 ADR 0014 变更
 ---
 
@@ -51,6 +51,10 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 [回合重试](use-turn-retry.ts)用当前模型和权限新建命令。[对话流](conversation-stream.tsx)按原输入 ID 取最后一版点名及片段，连同线程引用、附件和显式委派目标重发。普通同名文本不参与解析；Crew 子集保留逐个预设 ID，整组带上原成员列表供 Host 核对。旧输入无片段则不猜位置。旧整组标记缺少成员列表时不新建重试命令，提示重新选择。若已有冻结命令，按原正文和命令 ID 交给 Host 查回执。
 
 [编辑器续发](use-conversation-controller.ts)的 pendingCommand 与回合重试的 pendingRetries 分开保存。后者按线程和原输入 ID 冻结完整请求。回执未知时，刷新或更改编辑器也不重组命令；再点原回合只重放原请求，受理或明确拒绝后解除。先读回原输入、回执和运行；没有原命令时不能按同文重建并声称是重放。见[Host 受理边界](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)。
+
+普通线程收到 `Runtime:OutcomeUnknown` 时，冻结命令留在原线程。原 Run 结束、继续失败、取消暂存都不清原稿。[草稿仓储](draft-store.ts)从快照或实时流读到 [Host 的恢复记录](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)后，仅当本线程的 `pendingCommand.commandId` 仍与记录一致，才按发送已受理清理原稿。恢复记录可能指向非队首输入，不能按队首、正文、运行状态或 HTTP 回包顺序判断。
+
+[编辑器](tiptap-composer.tsx)区分受控内容回填和用户编辑。原生输入、粘贴、历史召回、修改附件和点名都会解除旧命令归属，包括全选后替换成同文。空框回车不会代点「停止运行」。[实机复验](../../../../../docs/work/m1.8-queue-draft.md)覆盖刷新、回包丢失和另写草稿。
 
 ## 不能破坏的约束
 

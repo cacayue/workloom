@@ -1,9 +1,11 @@
+import { ProviderSessionError } from "@workloom/provider-core";
+import type { ThreadSnapshot } from "@workloom/contracts";
 import { makeProviderSessionManager } from "../session-manager.ts";
 import { resolveExecutionPolicy } from "../policy-resolver.ts";
 import { fakeProvider } from "./fake-provider.testkit.ts";
 import { Deferred, Effect, Fiber, Queue } from "effect";
 import { expect, it } from "vitest";
-import { post, projectThread, readFrames, withHost } from "./host-harness.testkit.ts";
+import { finishTurn, post, projectThread, readFrames, withHost } from "./host-harness.testkit.ts";
 
 it("creates the isolated slot only on launch and replays the receipt without a second run", () => withHost(async ({ url, repo, provider }) => {
   const project = await post(url, "/api/projects", { name: "Demo", workspaceRoot: repo });
@@ -152,3 +154,74 @@ it.each(["cancel", "fail", "fork"])("accepts independent follow-up work after %s
     if (action === "fork") expect((await snapshot()).runs).toEqual(before.runs);
   } finally { abort.abort(); }
 }));
+
+async function pauseSteer(url: string, repo: string, provider: ReturnType<typeof fakeProvider>, signal: AbortSignal) {
+  await projectThread(url, repo);
+  const turn = await Effect.runPromise(Queue.take(provider.started));
+  const path = "/api/threads/t";
+  const snapshot = (): Promise<ThreadSnapshot> => fetch(url + path).then(res => res.json());
+  const next = await readFrames(url + path + "/stream?afterSeq=" + (await snapshot()).throughSeq, signal);
+  await Effect.runPromise(Deferred.succeed(provider.gate, undefined));
+  await Effect.runPromise(Queue.offer(provider.events, { ...turn, type: "turn.started", providerSessionId: "session",
+    providerTurnId: "turn-" + turn.runId, at: new Date().toISOString() }));
+  let frame;
+  do { frame = await next(); } while (frame.type !== "live.phase" && frame.snapshot?.phase !== "thinking");
+  const common = { prompt: "same", policy: { runtimeMode: "auto" } };
+  const head = await post(url, path + "/send", { ...common, commandId: "head", deliveryMode: "queue" });
+  const steer = { ...common, commandId: "steer", deliveryMode: "steer" };
+  provider.steerFailures.push(new ProviderSessionError({ code: "lost", message: "Acknowledgement lost" }));
+  await expect(post(url, path + "/send", steer)).rejects.toThrow("Runtime:OutcomeUnknown");
+  const resume = () => post(url, path + "/resume", { commandId: "resume" });
+  expect(await resume()).toEqual({ kind: "blocked", reason: "busy" });
+  await finishTurn(provider, turn);
+  while ((await next()).type !== "live.terminal") { /* wait for the original Run */ }
+  const paused = await snapshot();
+  const item = paused.inputs!.find(row => row.lastPreflightError?.code === "Runtime:OutcomeUnknown")!;
+  expect(item).toMatchObject({ status: "queued", targetRunId: turn.runId });
+  expect(paused.thread.queueState).toBe("paused");
+  expect(paused.runs).toHaveLength(1);
+  const marker = { markerKind: "steer_released", inputId: item.id, commandId: steer.commandId };
+  expect(paused.systemMarkers?.map(entry => entry.marker)).not.toContainEqual(marker);
+  async function resumeQueue() {
+    const result = await resume();
+    expect(result).toEqual({ kind: "resumed_queue", inputId: head.receipt.inputId });
+    expect(await resume()).toEqual(result);
+    const first = await Effect.runPromise(Queue.take(provider.started));
+    const resumed = await snapshot();
+    expect(resumed.runs.find(run => run.id === first.runId)?.inputId).toBe(head.receipt.inputId);
+    return { first, resumed };
+  }
+  return { path, snapshot, turn, steer, item, marker, resumeQueue, next };
+}
+
+it("identifies the released steer behind an identical queue head in the snapshot and stream", () => withHost(async ({ url, repo, provider }) => {
+  const abort = new AbortController();
+  try {
+    const { path, snapshot, turn, steer, item, marker, resumeQueue, next } = await pauseSteer(url, repo, provider, abort.signal);
+    const { first, resumed } = await resumeQueue();
+    expect(resumed.systemMarkers?.map(entry => entry.marker).filter(m => m.markerKind === "steer_released")).toEqual([marker]);
+    let frame;
+    do { frame = await next(); } while (frame.entry?.change?.marker?.markerKind !== "steer_released");
+    expect(frame.entry.change.marker).toEqual(marker);
+    expect(await post(url, path + "/send", steer)).toMatchObject({ kind: "accepted", receipt: { inputId: item.id, runId: turn.runId } });
+    await finishTurn(provider, first);
+    const second = await Effect.runPromise(Queue.take(provider.started));
+    const after = await snapshot();
+    expect(after.runs.find(run => run.id === second.runId)?.inputId).toBe(item.id);
+    expect(after.inputs).toHaveLength(3);
+    expect(provider.steered).toEqual(["same"]);
+  } finally { abort.abort(); }
+}, true));
+
+it("does not release a cancelled uncertain steer when resuming the other inputs", () => withHost(async ({ url, repo, provider }) => {
+  const abort = new AbortController();
+  try {
+    const { path, item, steer, resumeQueue } = await pauseSteer(url, repo, provider, abort.signal);
+    await post(url, path + "/inputs/" + item.id, { kind: "cancel" });
+    const { resumed } = await resumeQueue();
+    expect(resumed.systemMarkers?.some(entry => entry.marker.markerKind === "steer_released")).toBe(false);
+    expect(resumed.inputs?.find(row => row.id === item.id)?.status).toBe("cancelled");
+    await expect(post(url, path + "/send", steer)).rejects.toThrow("Runtime:OutcomeUnknown");
+    expect(provider.steered).toEqual(["same"]);
+  } finally { abort.abort(); }
+}, true));

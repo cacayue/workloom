@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { ApiClientError } from "@/api/orpc-client";
 
 export type ThreadFailureKind =
+  | "resumeUnconfirmed"
   | "respondUnconfirmed"
   | "bindContext"
   | "retryCrewUnknown"

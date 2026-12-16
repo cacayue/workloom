@@ -236,11 +236,27 @@ export function withoutCommand(input: ThreadInput) {
   return next;
 }
 
+function clearAcceptedDraft(input: ThreadInput): ThreadInput {
+  return {
+    ...withoutCommand(input),
+    ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
+    prompt: "",
+    delegationTarget: undefined,
+    crewMix: undefined,
+    chipDoc: undefined,
+    attachments: [],
+  };
+}
+
 export function settleThreadInputFromSnapshot(id: string, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string) {
   setState(state => {
     const input = state.threadInputs[id];
-    if (!input) return state;
-    const next = settleThreadInput(input, snapshot, terminalRunId);
+    if (!input || snapshot.thread.id !== id) return state;
+    // Edits detach pendingCommand, including a replacement with identical text.
+    const command = input.pendingCommand;
+    const released = command && snapshot.systemMarkers?.some(({ marker }) =>
+      marker.markerKind === "steer_released" && marker.commandId === command.commandId);
+    const next = settleThreadInput(released ? clearAcceptedDraft(input) : input, snapshot, terminalRunId);
     return next === input ? state : { threadInputs: { ...state.threadInputs, [id]: next } };
   });
 }
@@ -257,15 +273,7 @@ export function commitAcceptedSend(id: string, receipt: {
     const input = state.threadInputs[id];
     const command = input?.pendingCommand;
     if (!command || command.commandId !== receipt.commandId) return state;
-    const next: ThreadInput = {
-      ...withoutCommand(input),
-      ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
-      prompt: "",
-      delegationTarget: undefined,
-      crewMix: undefined,
-      chipDoc: undefined,
-      attachments: [],
-    };
+    const next = clearAcceptedDraft(input);
     if (normalizeDeliveryMode(receipt.deliveryMode) === "auto" && receipt.runId !== null) {
       next.pendingMessage = {
         runId: receipt.runId,
