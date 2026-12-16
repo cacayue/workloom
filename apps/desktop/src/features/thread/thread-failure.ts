@@ -5,6 +5,7 @@ import { ApiClientError } from "@/api/orpc-client";
 export type ThreadFailureKind =
   | "respondUnconfirmed"
   | "bindContext"
+  | "retryCrewUnknown"
   | "sendCommandConflict"
   | "sendRejected"
   | "sendUnconfirmed"

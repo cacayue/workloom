@@ -12,6 +12,10 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 [useDraftStore](draft-store.ts) 用 localStorage 保存草稿、输入和模型偏好。编辑走 editDraft；首发走 promoteDraft。同项目可复用空草稿；切换工作树时更新绑定并清除旧隔离设置。有内容或待确认的草稿不参与复用。预留的 threadId 不是 Host 已建线程的证据。
 
+选用主线程预设时，[控制器](use-conversation-controller.ts)把模型、完整选项和默认权限记为本地输入基准。调整只改本轮选择。首发被拒保留草稿，回执未知保留冻结请求；匹配受理后把基准交给线程输入，不把临时选择记作模型偏好。刷新、撤销覆盖和下一轮发送均优先使用这份基准，不从已执行的 Run 反推。后续输入不携带主预设 ID。
+
+升级前的旧草稿可能只有主预设 ID 和本轮选择。匹配首发回执后，[草稿交接](draft-store.ts)按回执输入 ID 查 `main_preset_applied`，仅在项目可见的预设 ID 与更新时间均匹配时恢复模型及完整选项。旧记录没有保存默认权限，按当前项目和设置取默认值。无法确认版本时记录 `presetBaseline: null`，不从首轮推断模型，提示重新选择。延迟回执不替换另写的正文和选择。
+
 [草稿迁移](draft-transfer.ts) 只在用户确认后合并编辑态内容和侧栏偏好。先按 Host 的项目、工作树、对话和附件核对目标；新草稿重新分配预留 ID。待确认命令、审批、模型权限和原生会话不随文件迁入。冲突另存，不调用发送入口。
 
 ## 依赖方向与外部契约
@@ -44,7 +48,9 @@ recheck_when: use-turn-retry.ts、use-conversation-controller.ts、draft-store.t
 
 ## 刷新前后还能重放同一命令吗
 
-先区分[编辑器续发](use-conversation-controller.ts)和[回合重试](use-turn-retry.ts)。续发的 pendingCommand 随草稿保存；显式重试第一次点击生成新命令，回执未知时仅在组件的 unconfirmed 引用中按输入 ID 保存。重新挂载后再点可能生成新 ID。先读回原输入、回执和运行；没有原命令时不能按同文重建并声称是重放。见[Host 受理边界](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)。
+[回合重试](use-turn-retry.ts)用当前模型和权限新建命令。[对话流](conversation-stream.tsx)按原输入 ID 取最后一版点名及片段，连同线程引用、附件和显式委派目标重发。普通同名文本不参与解析；Crew 子集保留逐个预设 ID，整组带上原成员列表供 Host 核对。旧输入无片段则不猜位置。旧整组标记缺少成员列表时不新建重试命令，提示重新选择。若已有冻结命令，按原正文和命令 ID 交给 Host 查回执。
+
+[编辑器续发](use-conversation-controller.ts)的 pendingCommand 与回合重试的 pendingRetries 分开保存。后者按线程和原输入 ID 冻结完整请求。回执未知时，刷新或更改编辑器也不重组命令；再点原回合只重放原请求，受理或明确拒绝后解除。先读回原输入、回执和运行；没有原命令时不能按同文重建并声称是重放。见[Host 受理边界](../../../../server/src/runtime/DOCUMENTATION.md#命令受理与恢复)。
 
 ## 不能破坏的约束
 

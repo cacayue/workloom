@@ -258,6 +258,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (seen.has(key)) continue;
           seen.add(key);
           const crew = await presets.getCrew(ref.crewId, projectId);
+          const expected = ref.expectedPresetIds;
+          if (expected && (expected.length !== crew.presetIds.length || expected.some((id, i) => id !== crew.presetIds[i]))) {
+            throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”的成员已变化，请重新选择后发送。`);
+          }
           if (crew.members.some(member => member.status === "missing")) {
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
           }
@@ -287,6 +291,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return resolved;
     }
     async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, isLaunch = false) {
+      // Receipt lookup precedes prepare: an unpinned legacy retry can only replay an accepted command.
+      if (command.intent === "retry" && command.executionMentions?.some(ref => ref.kind === "crew" && !ref.expectedPresetIds?.length)) {
+        throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", "无法确认原 Crew 成员，请重新选择后发送。");
+      }
       if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
       const managed = delegations.managedChild(command.threadId);
       if (command.mainPresetId && (!isLaunch || managed)) throw new RuntimeError("Runtime:PolicyNotAllowed");

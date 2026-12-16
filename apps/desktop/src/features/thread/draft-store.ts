@@ -3,9 +3,9 @@ import { extractExecutionMentionRefs, extractPromptFragments } from "./composer-
 import { chipReferences } from "./reference-clipboard";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { DEFAULT_DRAFT_RUNTIME_MODE, DEFAULT_THREAD_TITLE, deriveThreadTitle, normalizeDeliveryMode, launchRecovery, matchesLaunchReceipt, type DeliveryMode, type ExecutionMentionMarkerEntry, type ThreadSnapshotWithHistory, type AttachmentRef, type ProviderOptionSelections, type RuntimeMode, type CommandReceipt, type LaunchThreadBody, type LaunchThreadResult, type ModelSelection, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
-import { threads, type FollowUpCommand } from "./api";
+import { presetsApi, threads, type FollowUpCommand } from "./api";
 import { toThreadFailure, type ThreadFailure } from "./thread-failure";
 
 export interface CrewMixSelection {
@@ -13,7 +13,13 @@ export interface CrewMixSelection {
   readonly selectedPresetIds: readonly string[];
 }
 
+interface PresetBaseline {
+  selection: ModelSelection;
+  runtimeMode?: RuntimeMode;
+}
+
 export interface DraftSession {
+  presetBaseline?: PresetBaseline | undefined;
   id: string;
   reservedThreadId: string;
   runtimeMode?: RuntimeMode | undefined;
@@ -35,6 +41,9 @@ export interface DraftSession {
 }
 
 export interface ThreadInput {
+  // null: a legacy launch was accepted, but its preset version could not be verified.
+  presetBaseline?: PresetBaseline | null | undefined;
+  pendingRetries?: Record<string, FollowUpCommand>;
   attachments?: AttachmentRef[];
   prompt: string;
   delegationTarget?: ModelSelection | undefined;
@@ -145,7 +154,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "mainPresetId" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -250,6 +259,7 @@ export function commitAcceptedSend(id: string, receipt: {
     if (!command || command.commandId !== receipt.commandId) return state;
     const next: ThreadInput = {
       ...withoutCommand(input),
+      ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
       prompt: "",
       delegationTarget: undefined,
       crewMix: undefined,
@@ -320,20 +330,46 @@ function rollbackPromotion(id: string, commandId: string, failure: ThreadFailure
 type ReadSnapshot = (threadId: string) => ThreadSnapshotWithHistory | undefined;
 type OnPromoted = (draftId: string, thread: ThreadSummary) => void;
 
-function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extract<LaunchThreadResult, { kind: "accepted" }>, onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
-  if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
+async function recoverPresetBaseline(presetId: string, projectId: string | null, receipt: CommandReceipt): Promise<PresetBaseline | null> {
+  // Only the accepted input identifies the preset version. The Run includes temporary overrides.
+  const signal = AbortSignal.timeout(10_000);
+  try {
+    const [snapshot, detail] = await Promise.all([
+      threads.snapshot(receipt.threadId, signal, false),
+      presetsApi.getPreset(presetId, projectId, signal),
+    ]);
+    const marker = snapshot.systemMarkers?.find(({ marker }) =>
+      marker.markerKind === "main_preset_applied" && marker.inputId === receipt.inputId)?.marker;
+    if (marker?.markerKind === "main_preset_applied" && marker.preset.presetId === presetId &&
+        detail.view === "preset" && detail.status === "available" && detail.preset.id === presetId &&
+        detail.preset.updatedAt === marker.preset.presetUpdatedAt) {
+      return { selection: detail.preset.selection };
+    }
+  } catch (error) {
+    if (!(error instanceof ApiClientError) && !signal.aborted) throw error;
+  }
+  return null;
+}
+
+async function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extract<LaunchThreadResult, { kind: "accepted" }>, onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
+  const promotedDraft = getState().drafts[id];
+  if (promotedDraft?.pending?.commandId !== pending.commandId) return;
   const { receipt, thread } = result;
   if (!matchesLaunchReceipt(pending, result)) {
     rollbackPromotion(id, pending.commandId, { kind: "promoteReceiptMismatch" }, "retryOriginal");
     return;
   }
+  const baseline = promotedDraft.presetBaseline ?? (pending.mainPresetId
+    ? await recoverPresetBaseline(pending.mainPresetId, pending.binding.projectId, receipt) : undefined);
+  if (getState().drafts[id]?.pending?.commandId !== pending.commandId) return;
   const snapshot = readSnapshot?.(thread.id);
   setState(({ drafts, threadInputs }) => {
     const input = threadInputs[thread.id] ?? emptyThreadInput;
-    const selection = input.selection ?? pending.selection;
-    const promotedDraft = drafts[id];
+    // A delayed receipt must not replace the user's next selection.
+    const presetBaseline = input.presetBaseline ?? baseline;
+    const selection = input.selection ?? (pending.mainPresetId ? undefined : pending.selection);
     const chipLabels = new Map(
-      (promotedDraft?.chipDoc?.content ?? [])
+      (promotedDraft.chipDoc?.content ?? [])
         .flatMap(b => b.content ?? [])
         .filter(n => n.type === "composerChip" && n.attrs?.kind && n.attrs?.value)
         .map(n => [`${n.attrs!.kind}:${n.attrs!.value}`, String(n.attrs!.label ?? "")]),
@@ -345,11 +381,12 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
     });
     const next = {
       ...input,
+      ...(presetBaseline !== undefined && { presetBaseline }),
       ...(selection && { selection }),
       ...(receipt.runId && {
         pendingMessage: {
           runId: receipt.runId,
-          chipDoc: promotedDraft?.chipDoc,
+          chipDoc: promotedDraft.chipDoc,
           attachments: [...(pending.attachments ?? [])],
           text: pending.prompt,
           ...(optimisticMentions?.length && { executionMentions: optimisticMentions }),
@@ -378,7 +415,7 @@ export async function promoteDraft(id: string, onPromoted: OnPromoted, selection
     rollbackPromotion(id, payload.commandId, { kind: "promoteCommandConflict" }, launchRecovery(result));
     return;
   }
-  finalizePromotion(id, payload, result, onPromoted, readSnapshot);
+  await finalizePromotion(id, payload, result, onPromoted, readSnapshot);
 }
 
 export function reconcilePromotedDrafts(rows: readonly ThreadSummary[], onPromoted: OnPromoted, readSnapshot?: ReadSnapshot) {
