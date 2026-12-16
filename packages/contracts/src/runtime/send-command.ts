@@ -51,6 +51,7 @@ export type SendCommandPayload = DeepReadonly<Pick<z.infer<typeof sendCommandBod
 }>;
 
 export interface SendCommandInput extends SendCommandPayload {
+  readonly intent?: "retry";
   /** Authorization scope; the Host must check it before receipt lookup. */
   readonly scope: string;
   readonly commandId: string;

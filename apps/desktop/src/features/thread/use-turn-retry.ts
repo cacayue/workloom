@@ -33,6 +33,10 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
   return async (input: RetryInput) => {
     // Keep a lost receipt independent of the editable composer, even across remounts.
     const frozen = useDraftStore.getState().threadInputs[input.threadId]?.pendingRetries?.[input.id];
+    if (!frozen && input.executionMentions?.some(entry => entry.kind === "crew" && !entry.presetIds?.length)) {
+      setFailure({ kind: "retryCrewUnknown" });
+      return;
+    }
     const command = frozen ?? newRetry(input, selection, runtimeMode);
     if (!frozen) updateThreadInput(input.threadId, draft => ({
       ...draft, pendingRetries: { ...draft.pendingRetries, [input.id]: command },
@@ -48,7 +52,7 @@ export function useTurnRetry(selection: ModelSelection | undefined, runtimeMode:
     setBusy(true);
     setFailure(null);
     try {
-      const result = await threads.send(input.threadId, command);
+      const result = await threads.send(input.threadId, command, "retry");
       forget();
       if (result.kind !== "accepted") setFailure({ kind: "sendCommandConflict" });
     } catch (error) {

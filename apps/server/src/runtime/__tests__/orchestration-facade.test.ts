@@ -882,17 +882,21 @@ it("rechecks named recipients on a new input but replays an accepted retry after
       { kind: "text", text: "普通 @Reviewer\n" }, { ...member, label: "Reviewer" },
       { kind: "text", text: " → " }, { ...named, label: "Reviewer" }, { ...team, label: "Team" },
     ];
-    const send = (commandId: string, expectedPresetIds?: string[]) => httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
+    const send = (commandId: string, expectedPresetIds?: string[], retry = true) => httpJson<{ receipt: { inputId: string } }>(url, path + (retry ? "/send?intent=retry" : "/send"), {
       method: "POST", body: JSON.stringify({ commandId, selection, deliveryMode: "queue",
         prompt: "普通 @Reviewer\n@Reviewer → @Reviewer@Team", promptFragments,
         executionMentions: [member, named, { ...team, expectedPresetIds }] }),
     });
-    const original = await send("original");
+    const original = await send("original", undefined, false);
     const retry = await send("retry", [a]);
     expect(original.status).toBe(200);
     expect(retry.status).toBe(200);
     expect(retry.body.receipt.inputId).not.toBe(original.body.receipt.inputId);
     await create("crews", { ...crew, id: crewId, presetIds: [b] });
+    // A frozen legacy retry has the same body as a normal Crew send. Only a receipt makes it safe.
+    expect(await send("original")).toEqual(original);
+    expect(await send("legacy")).toMatchObject({ status: 409, body: { error: { code: "Crew:InvalidMembers" } } });
+    expect(await send("empty", [])).toMatchObject({ status: 409, body: { error: { code: "Crew:InvalidMembers" } } });
     expect(await send("retry", [a])).toEqual(retry);
     expect((await send("retry", [b])).body).toEqual({ kind: "commandConflict" });
     expect(await send("changed", [a])).toMatchObject({ status: 409, body: { error: { code: "Crew:InvalidMembers" } } });

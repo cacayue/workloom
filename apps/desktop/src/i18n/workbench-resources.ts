@@ -195,6 +195,7 @@ export const workbenchResources = {
     "worktreeVerifyFailed": "无法核对 Worktree。请重选，或等待 Host 重新连接。",
     "settleBlocked": "运行结束或停止后可收尾。",
     "settledAutoReopen": "该会话已收尾，发送新消息将自动恢复活跃",
+    "presetBaselineUnknown": "首条消息已受理，但无法确认原预设版本。请重新选择模型和档位。",
     "draftRetryHint": "上次发送未确认，按 Enter 重试原消息。"
   },
   "en": {
@@ -398,6 +399,7 @@ export const workbenchResources = {
     "worktreeVerifyFailed": "Could not verify the worktree. Select another, or wait for the Host to reconnect.",
     "settleBlocked": "You can settle after the run finishes or stops.",
     "settledAutoReopen": "This conversation is settled. Sending a new message will reopen it.",
+    "presetBaselineUnknown": "First message accepted. The original preset version could not be verified. Choose a model and effort level.",
     "draftRetryHint": "Last send was not confirmed. Press Enter to retry the original message."
   }
 } as const;

@@ -35,7 +35,7 @@
 Host 在固定 `local` 作用域内按 `commandId` 查 `command_receipts`：
 - **载荷指纹**：续发覆盖 `threadId`、原始 `prompt`（含空白）、归一化 `deliveryMode`（默认 `auto`）、有序 `attachments`、显式 `policy`（`runtimeMode`、`interactionMode`）、显式 `selection`（`instanceId`、`model`、有序 `options`）、显式 `collaborationEnabled`、有序 `references[].threadId` 与 `delegationTarget`；首发以 `launch` 标记及原始 `binding`（`projectId`、`worktreeId`、`isolateWorktree`）替代 `deliveryMode`。均不把 Host 解析后的默认模型、有效策略或实际 checkout 写入指纹。
 - **重放与冲突**：回执未知时，必须以原 `commandId` 与冻结载荷重放：已受理返回原回执或已记录的插话错误，不重复派发；同键异载荷报 `commandConflict`。
-- **显式重试不是重放**：用户明确要求对已失败回合“再执行一次”时，提交的是**新的意图、新 `commandId` 与新 `ThreadInput`**，由 Host 调度新 Run；Attempt 只记录某次 Run 的派发事实，不得向旧 Run 追加 Attempt 冒充重试。客户端保存边界见 [thread/DOCUMENTATION.md](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)。
+- **显式重试不是重放**：用户明确要求对已失败回合“再执行一次”时，提交的是**新的意图、新 `commandId` 与新 `ThreadInput`**，由 Host 调度新 Run；Attempt 只记录某次 Run 的派发事实，不得向旧 Run 追加 Attempt 冒充重试。整组 Crew 重试需要原名单，缺失时只允许核对已受理命令的回执。客户端保存边界见 [thread/DOCUMENTATION.md](../../apps/desktop/src/features/thread/DOCUMENTATION.md#刷新前后还能重放同一命令吗)。
 
 ### 2. 排队、插话与取消（当前实现）
 

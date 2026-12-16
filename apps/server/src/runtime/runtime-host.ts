@@ -291,6 +291,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       return resolved;
     }
     async function prepare(command: SendCommandInput & { readonly mainPresetId?: string }, checkedBinding: WorkspaceBinding, isLaunch = false) {
+      // Receipt lookup precedes prepare: an unpinned legacy retry can only replay an accepted command.
+      if (command.intent === "retry" && command.executionMentions?.some(ref => ref.kind === "crew" && !ref.expectedPresetIds?.length)) {
+        throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", "无法确认原 Crew 成员，请重新选择后发送。");
+      }
       if (command.references?.length) await authorizeReferences(command, authorizeThreadAccess);
       const managed = delegations.managedChild(command.threadId);
       if (command.mainPresetId && (!isLaunch || managed)) throw new RuntimeError("Runtime:PolicyNotAllowed");

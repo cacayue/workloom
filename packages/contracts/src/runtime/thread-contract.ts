@@ -127,7 +127,12 @@ const forkResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("blocked"), reason: z.enum(["unsupported", "no_terminal_turn"]) }),
 ]);
 const referenceInput = z.object({ params, query: z.object({ sourceId: threadId, inputId: nonBlank.exactOptional() }) });
-const sendInput = z.object({ params, body: sendCommandBodySchema });
+const sendInput = z.object({
+  params,
+  // Admission intent is not part of the frozen command or its receipt fingerprint.
+  query: z.object({ intent: z.literal("retry").exactOptional() }).exactOptional(),
+  body: sendCommandBodySchema,
+});
 
 const respondInput = z.object({ params: params.extend({ requestId: nonBlank }), body: respondRuntimeRequestBodySchema });
 const respondResult = z.object({ status: z.literal("resolved") });

@@ -54,8 +54,8 @@ export const threads = {
     api.threads.snapshot({ params: { threadId: id }, query: { includeHistory: includeHistory ? "true" : "false",
       ...(includeHistory && page && { runsLimit: String(page.limit), ...(page.offset !== undefined && { runsOffset: String(page.offset) }), ...(page.details && { details: "true" as const }) }) } }, { signal }),
   fork: (threadId: string, runId: string, targetThreadId: string) => api.threads.forkFromRun({ params: { threadId, runId }, body: { targetThreadId } }),
-  send: (threadId: string, { selection, delegationTarget, executionMentions, promptFragments, ...body }: FollowUpCommand) =>
-    api.threads.send({ params: { threadId }, body: { ...body, ...(promptFragments?.length && { promptFragments: [...promptFragments] }), ...(executionMentions?.length && { executionMentions: [...executionMentions] }), ...(delegationTarget && { delegationTarget: wireSelection(delegationTarget) }), selection: wireSelection(selection) } }),
+  send: (threadId: string, { selection, delegationTarget, executionMentions, promptFragments, ...body }: FollowUpCommand, intent?: "retry") =>
+    api.threads.send({ params: { threadId }, ...(intent && { query: { intent } }), body: { ...body, ...(promptFragments?.length && { promptFragments: [...promptFragments] }), ...(executionMentions?.length && { executionMentions: [...executionMentions] }), ...(delegationTarget && { delegationTarget: wireSelection(delegationTarget) }), selection: wireSelection(selection) } }),
   queueAction: (threadId: string, inputId: string, action: QueueAction) => api.threads.queueAction({ params: { threadId, inputId }, body: action }),
   resumeThread: (threadId: string, commandId: string) => api.threads.resumeThread({ params: { threadId }, body: { commandId } }),
   respondRequest: (threadId: string, requestId: string, body: RespondRuntimeRequestBody) => api.threads.respondRequest({ params: { threadId, requestId }, body }),
@@ -74,6 +74,8 @@ export const threads = {
 export const presetsApi = {
   listPresets: (projectId: string | null, signal?: AbortSignal) =>
     api.presets.listPresets({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
+  getPreset: (presetId: string, projectId: string | null, signal: AbortSignal) =>
+    api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "preset", presetId } }, { signal }),
   discoverCatalog: (projectId: string | null, signal?: AbortSignal) =>
     api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "catalog" } }, signal ? { signal } : undefined),
   getCrew: (crewId: string, projectId: string | null, signal?: AbortSignal) =>

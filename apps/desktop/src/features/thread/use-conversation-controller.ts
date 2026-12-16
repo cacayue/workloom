@@ -115,17 +115,17 @@ export function useConversationController({ model, actions, stream }: {
   const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
   const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
   const presetBaseline = (localDraft ?? draft).presetBaseline;
-  const baselineSelection = presetBaseline?.selection ?? (localDraft ? defaultBaseSelection
-    : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection);
-  const baselineMode = presetBaseline?.runtimeMode ?? (localDraft ? defaultBaseMode
-    : lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode ?? defaultBaseMode);
+  const baselineSelection = presetBaseline !== undefined ? presetBaseline?.selection
+    : localDraft ? defaultBaseSelection : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
+  const previousMode = lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode;
+  const baselineMode = localDraft || presetBaseline !== undefined ? presetBaseline?.runtimeMode ?? defaultBaseMode
+    : previousMode ?? defaultBaseMode;
   const frozen = localDraft?.pending ?? draft.pendingCommand;
   const rawSelection = frozen?.selection ?? (localDraft ?? draft).selection ?? baselineSelection;
   const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
-  const threadMode = draft.runtimeMode ?? presetBaseline?.runtimeMode ?? lastContextRun?.firstContext?.policy.runtimeMode
-    ?? inherited?.policy.runtimeMode ?? rememberedMode;
+  const threadMode = draft.runtimeMode ?? (presetBaseline !== undefined ? baselineMode : previousMode ?? rememberedMode);
   const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only"
     : localDraft ? localDraft.runtimeMode ?? defaultBaseMode : threadMode;
   const modeAllowed = allowed.includes(mode);
@@ -456,7 +456,8 @@ export function useConversationController({ model, actions, stream }: {
   }
   const pendingMessage = draft.pendingMessage;
   const failure = localDraft ? localDraft.failure : actionFailure?.target === currentTarget ? actionFailure?.failure : undefined;
-  const composerHint = staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
+  const composerHint = presetBaseline === null && !selection ? t("presetBaselineUnknown")
+    : staleOptions ? t("pickerFix") : localDraft?.error || (localDraft?.pending && !sending ? t("draftRetryHint") : "");
   const navigationKey = localDraft ? `draft:${localDraft.id}` : snapshot ? `hydrated:${snapshot.thread.id}` : `pending:${id ?? "none"}`;
   const motionSuppressed = usePanelNavigationSuppression(navigationKey);
   const promptHistory = useMemo(() => extractSessionPromptHistory(snapshot), [snapshot]);

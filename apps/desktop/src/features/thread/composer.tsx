@@ -75,6 +75,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const available = providers.filter(provider => readyModels(provider).length);
+  const showPickerLabel = !selection && !loading && !emptyLabel && available.length > 0;
   const selectedProvider = available.find(provider => provider.instanceId === selection?.instanceId);
   const selectedModel = selectedProvider && readyModels(selectedProvider).find(model => model.slug === selection?.model);
   const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
@@ -123,11 +124,12 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
       setOpen(value);
     }}>
       <Popover.Trigger disabled={disabled} render={<ComposerControl size="sm" className="max-w-full gap-1.5" />}>
-        <span className="sr-only">{t("modelPicker")}</span>
+        {!showPickerLabel && <span className="sr-only">{t("modelPicker")}</span>}
         <ProviderGlyph driver={selectedProvider?.driver} className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
         <span className="truncate font-medium text-primary">
           {selectedModel && selectedProvider
             ? modelDisplay(selectedModel)
+            : showPickerLabel ? t("modelPicker")
             : loading ? t("modelsLoading") : selection ? t("modelUnavailable") : emptyLabel ?? t("noReadyModel")}
         </span>
         {descriptor && (
