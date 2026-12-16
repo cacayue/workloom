@@ -114,15 +114,20 @@ export function useConversationController({ model, actions, stream }: {
   const rememberedMode = useDraftStore(state => state.lastRuntimeMode);
   const defaultBaseSelection = selectDefaultModel(providers, settings, binding?.projectId);
   const defaultBaseMode = (binding?.projectId && settings?.projectOverrides[binding.projectId]?.defaultRuntimeMode) || settings?.defaultRuntimeMode || rememberedMode;
-  const rawSelection = localDraft?.pending?.selection ?? localDraft?.selection ?? draft.pendingCommand?.selection ?? draft.selection
-    ?? lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection;
+  const presetBaseline = (localDraft ?? draft).presetBaseline;
+  const baselineSelection = presetBaseline?.selection ?? (localDraft ? defaultBaseSelection
+    : lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection);
+  const baselineMode = presetBaseline?.runtimeMode ?? (localDraft ? defaultBaseMode
+    : lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode ?? defaultBaseMode);
+  const frozen = localDraft?.pending ?? draft.pendingCommand;
+  const rawSelection = frozen?.selection ?? (localDraft ?? draft).selection ?? baselineSelection;
   const currentProvider = providers.find(provider => provider.instanceId === rawSelection?.instanceId);
   const supported = currentProvider?.supportedRuntimeModes ?? [];
   const allowed = allowedRuntimeModes(supported, slot?.readonly ? "read-only" : undefined);
-  const frozen = localDraft?.pending ?? draft.pendingCommand;
-  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only" : (!localDraft && draft.runtimeMode) || (!localDraft && lastContextRun?.firstContext?.policy.runtimeMode) || inherited?.policy.runtimeMode || (localDraft ? localDraft.runtimeMode || defaultBaseMode : undefined) || rememberedMode;
-  const baselineSelection = localDraft ? defaultBaseSelection : (lastRun?.firstContext?.selection ?? inherited?.selection ?? defaultBaseSelection);
-  const baselineMode = localDraft ? defaultBaseMode : (lastContextRun?.firstContext?.policy.runtimeMode ?? inherited?.policy.runtimeMode ?? defaultBaseMode);
+  const threadMode = draft.runtimeMode ?? presetBaseline?.runtimeMode ?? lastContextRun?.firstContext?.policy.runtimeMode
+    ?? inherited?.policy.runtimeMode ?? rememberedMode;
+  const mode = frozen ? frozen.policy?.runtimeMode ?? THREAD_RUNTIME_MODE : slot?.readonly ? "read-only"
+    : localDraft ? localDraft.runtimeMode ?? defaultBaseMode : threadMode;
   const modeAllowed = allowed.includes(mode);
   const currentModel = currentProvider && readyModels(currentProvider).find(model => model.slug === rawSelection?.model);
   const selection = rawSelection && resolveOptions(rawSelection, currentModel);
@@ -173,6 +178,7 @@ export function useConversationController({ model, actions, stream }: {
     if (!localDraft) return;
     editDraft(localDraft.id, {
       mainPresetId: presetId,
+      presetBaseline: presetId && presetSelection ? { selection: presetSelection, runtimeMode: defaultBaseMode } : undefined,
       selection: presetSelection ?? defaultBaseSelection,
       runtimeMode: defaultBaseMode,
     });
@@ -439,12 +445,12 @@ export function useConversationController({ model, actions, stream }: {
     else {
       if (id && draft.pendingCommand) setFailure(null);
       if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), runtimeMode: value }));
-      if (!draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
+      if (!presetBaseline && !draft.selection && !draft.runtimeMode) setLastRuntimeMode(value);
     }
   }
   function setSelection(selection: ModelSelection) {
     if (draft.pendingCommand) setFailure(null);
-    if (!localDraft?.mainPresetId) rememberModelOptions(selection);
+    if (!localDraft?.mainPresetId && !presetBaseline) rememberModelOptions(selection);
     if (localDraft) editDraft(localDraft.id, { selection });
     else if (id) updateThreadInput(id, input => ({ ...withoutCommand(input), selection }));
   }

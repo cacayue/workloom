@@ -150,7 +150,11 @@ export type PresetCatalogResponse = DeepReadonly<z.infer<typeof presetCatalogRes
 
 export const executionMentionRefSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("preset"), presetId: nonBlank }),
-  z.strictObject({ kind: z.literal("crew"), crewId: nonBlank }),
+  z.strictObject({
+    kind: z.literal("crew"), crewId: nonBlank,
+    // Retries may pin the originally resolved roster. The Host still resolves and authorizes the Crew.
+    expectedPresetIds: z.array(nonBlank).exactOptional(),
+  }),
   z.strictObject({ kind: z.literal("child_thread"), childThreadId: nonBlank }),
 ]);
 export type ExecutionMentionRef = DeepReadonly<z.infer<typeof executionMentionRefSchema>>;

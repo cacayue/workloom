@@ -5,12 +5,12 @@ import { createHash } from "node:crypto";
 import type { AcceptSendResult, ModelSelection, FirstExecutionContext, IsoDateTime, SendCommandInput, SendCommandPayload, ThreadId } from "@workloom/contracts";
 import type { SendCommandStore, WorkspaceBinding, ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 
-function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["executionMentions"]>[number]): string {
+function executionMentionFingerprintKey(ref: NonNullable<SendCommandPayload["executionMentions"]>[number]) {
   switch (ref.kind) {
     case "preset":
       return `preset:${ref.presetId}`;
     case "crew":
-      return `crew:${ref.crewId}`;
+      return ref.expectedPresetIds ? ["crew", ref.crewId, ref.expectedPresetIds] : `crew:${ref.crewId}`;
     case "child_thread":
       return `child_thread:${ref.childThreadId}`;
   }

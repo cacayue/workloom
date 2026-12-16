@@ -1,4 +1,5 @@
-import { type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
+import type { RetryInput } from "./use-turn-retry";
+import { type PromptFragment, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
@@ -82,7 +83,7 @@ function PendingConversationMessage({ runId, text, attachments = [], executionMe
 
 type ConversationProps = {
   onOpenDiff?: ((runId: string, path?: string) => void) | undefined;
-  onRetry?: ((input: ThreadInput) => void) | undefined;
+  onRetry?: ((input: RetryInput) => void) | undefined;
   providers: readonly ServerProvider[];
   notices: readonly SessionNotice[];
   live: ThreadLiveSnapshot | null;
@@ -122,12 +123,14 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const targets = new Map<string, ModelSelection>();
   const sources = new Map<string, ContinuationMeta>();
   const executionMentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
+  const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
   const mainPresetByInput = new Map<string, string>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
     if (marker.markerKind === "delegation_requested") targets.set(marker.inputId, marker.target);
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
     if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
     if (marker.markerKind === "execution_mentions_attached") executionMentionsByInput.set(marker.inputId, marker.mentions);
+    if (marker.markerKind === "prompt_fragments_recorded") fragmentsByInput.set(marker.inputId, marker.fragments);
     if (marker.markerKind === "main_preset_applied") mainPresetByInput.set(marker.inputId, marker.preset.presetName);
   }
   let previousSelection: ModelSelection | undefined;
@@ -135,6 +138,7 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const turns = snapshot.runs.map((run, index) => {
     const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
       previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId), target: targets.get(run.inputId),
+      fragments: fragmentsByInput.get(run.inputId),
       executionMentions: executionMentionsByInput.get(run.inputId), mainPresetName: mainPresetByInput.get(run.inputId),
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
@@ -276,7 +280,10 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         onFork={onFork && "finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" && providers.some(p => p.instanceId === attemptGroup.at(-1)?.instanceId && p.supportsFork && p.enabled && p.installed) ? () => onFork(run) : undefined}
         forkReason={"finishedAt" in run && attemptGroup.at(-1)?.native.kind === "terminal" ? t("forkUnavailable") : t("forkIncomplete")}
         details={<RunDetails run={run} attempts={attemptGroup} />}
-        onRetry={input && onRetry && "finishedAt" in run ? () => onRetry(input) : undefined} />}
+        onRetry={input && onRetry && "finishedAt" in run ? () => onRetry({
+          ...input, prompt: visiblePrompt(input.prompt), delegationTarget: turn.target,
+          executionMentions: turn.executionMentions, ...(turn.fragments && { promptFragments: turn.fragments }),
+        }) : undefined} />}
     </Fragment>];
   });
   const created = new Date(run.createdAt);

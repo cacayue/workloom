@@ -849,3 +849,62 @@ it("requires the exact project Skill in the actual worktree, including legacy ed
     }
   });
 });
+
+it("rechecks named recipients on a new input but replays an accepted retry after a Crew change", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const create = async (path: string, data: object, method = "PUT") => {
+      const result = await httpJson<{ id: string }>(url, "/api/" + path, { method, body: JSON.stringify(data) });
+      expect(result.status).toBe(200);
+      return result.body.id;
+    };
+    const projectId = await create("projects", { name: "Retry", workspaceRoot: repo }, "POST");
+    const selection = { instanceId: "codex", model: "test" };
+    const preset = { projectId, name: "Reviewer", description: "", selection };
+    const a = await create("presets", preset);
+    const b = await create("presets", { ...preset, name: "Builder" });
+    const crew = { projectId, name: "Team", description: "", presetIds: [a] };
+    const crewId = await create("crews", crew);
+    const threadId = "retry";
+    const path = "/api/threads/" + threadId;
+    await create("threads/launch", { commandId: "launch", threadId, selection, prompt: "Start",
+      binding: { projectId, worktreeId: null }, collaborationEnabled: true }, "POST");
+    await Effect.runPromise(Queue.take(provider.started));
+    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+    await waitFor(() => call("agent_targets"), res => !res.isError);
+    const spawned = await call("agent_spawn", { prompt: "Review", title: "Reviewer", runtimeMode: "read-only" });
+    expect(spawned.isError).toBe(false);
+    const child = await Effect.runPromise(Queue.take(provider.started));
+    const member = { kind: "child_thread", childThreadId: child.threadId };
+    const named = { kind: "preset", presetId: a };
+    const team = { kind: "crew", crewId };
+    const promptFragments = [
+      { kind: "text", text: "普通 @Reviewer\n" }, { ...member, label: "Reviewer" },
+      { kind: "text", text: " → " }, { ...named, label: "Reviewer" }, { ...team, label: "Team" },
+    ];
+    const send = (commandId: string, expectedPresetIds?: string[]) => httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
+      method: "POST", body: JSON.stringify({ commandId, selection, deliveryMode: "queue",
+        prompt: "普通 @Reviewer\n@Reviewer → @Reviewer@Team", promptFragments,
+        executionMentions: [member, named, { ...team, expectedPresetIds }] }),
+    });
+    const original = await send("original");
+    const retry = await send("retry", [a]);
+    expect(original.status).toBe(200);
+    expect(retry.status).toBe(200);
+    expect(retry.body.receipt.inputId).not.toBe(original.body.receipt.inputId);
+    await create("crews", { ...crew, id: crewId, presetIds: [b] });
+    expect(await send("retry", [a])).toEqual(retry);
+    expect((await send("retry", [b])).body).toEqual({ kind: "commandConflict" });
+    expect(await send("changed", [a])).toMatchObject({ status: 409, body: { error: { code: "Crew:InvalidMembers" } } });
+    await httpJson(url, "/api/presets/" + a, { method: "DELETE" });
+    expect(await create("presets", preset)).not.toBe(a);
+    expect(await send("replaced", [b])).toMatchObject({ status: 404, body: { error: { code: "Preset:NotFound" } } });
+    const { body } = await httpJson<{ inputs: unknown[]; systemMarkers: unknown[] }>(url, path);
+    expect(body.inputs).toHaveLength(3);
+    expect(body.inputs).toContainEqual(expect.objectContaining({ id: retry.body.receipt.inputId, promptFragments }));
+    expect(body.systemMarkers).toContainEqual(expect.objectContaining({
+      marker: { markerKind: "execution_mentions_attached", inputId: retry.body.receipt.inputId,
+        mentions: [{ ...member, label: expect.any(String) }, { ...named, label: "Reviewer" }, { ...team, label: "Team", presetIds: [a] }] },
+    }));
+  });
+});

@@ -268,3 +268,17 @@ it("allows only scoped Board queries, complete CAS keys and attributed decisions
     { sources: [{ threadId: "one", inputId: "i", acceptedSeq: 4 }] }, { markdown: " " }])
     expect(boardWriteSchema.safeParse({ ...create, ...invalid }).success).toBe(false);
 });
+
+it("preserves ordered Crew expectations only on Crew refs, separate from display fragments", () => {
+  const crew = { kind: "crew", crewId: "team" };
+  const body = {
+    commandId: "retry", prompt: "@Team @Team",
+    promptFragments: [{ kind: "text", text: "@Team " }, { ...crew, label: "Team" }],
+    executionMentions: [{ ...crew, expectedPresetIds: ["b", "a"] }],
+  };
+  expect(sendCommandBodySchema.parse(body)).toEqual(body);
+  expect(sendCommandBodySchema.parse({ ...body, executionMentions: [crew] }).executionMentions).toEqual([crew]);
+  expect(sendCommandBodySchema.safeParse({ ...body, executionMentions: [{ ...crew, expectedPresetIds: [" "] }] }).success).toBe(false);
+  expect(sendCommandBodySchema.safeParse({ commandId: "new", prompt: "@A",
+    executionMentions: [{ kind: "preset", presetId: "a", expectedPresetIds: ["b"] }] }).success).toBe(false);
+});

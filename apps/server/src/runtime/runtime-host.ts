@@ -258,6 +258,10 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (seen.has(key)) continue;
           seen.add(key);
           const crew = await presets.getCrew(ref.crewId, projectId);
+          const expected = ref.expectedPresetIds;
+          if (expected && (expected.length !== crew.presetIds.length || expected.some((id, i) => id !== crew.presetIds[i]))) {
+            throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”的成员已变化，请重新选择后发送。`);
+          }
           if (crew.members.some(member => member.status === "missing")) {
             throw new ExecutionPresetError("conflict", "Crew:InvalidMembers", `Crew“${crew.name}”包含已失效的预设引用，请先修复或改选有效预设。`);
           }

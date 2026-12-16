@@ -13,7 +13,13 @@ export interface CrewMixSelection {
   readonly selectedPresetIds: readonly string[];
 }
 
+interface PresetBaseline {
+  selection: ModelSelection;
+  runtimeMode: RuntimeMode;
+}
+
 export interface DraftSession {
+  presetBaseline?: PresetBaseline | undefined;
   id: string;
   reservedThreadId: string;
   runtimeMode?: RuntimeMode | undefined;
@@ -35,6 +41,8 @@ export interface DraftSession {
 }
 
 export interface ThreadInput {
+  presetBaseline?: PresetBaseline | undefined;
+  pendingRetries?: Record<string, FollowUpCommand>;
   attachments?: AttachmentRef[];
   prompt: string;
   delegationTarget?: ModelSelection | undefined;
@@ -145,7 +153,7 @@ export function openOrReuseDraft(binding: ThreadBinding, replacing?: string) {
   return { id, removed };
 }
 
-export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "mainPresetId" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
+export function editDraft(id: string, patch: Partial<Pick<DraftSession, "delegationTarget" | "mainPresetId" | "presetBaseline" | "crewMix" | "environmentInitialized" | "runtimeMode" | "attachments" | "chipDoc" | "prompt" | "binding" | "selection" | "isolateInWorktree" | "isolateBaseBranch">>) {
   const { drafts } = getState();
   const current = drafts[id];
   if (!current || !editable(current)) return;
@@ -250,6 +258,7 @@ export function commitAcceptedSend(id: string, receipt: {
     if (!command || command.commandId !== receipt.commandId) return state;
     const next: ThreadInput = {
       ...withoutCommand(input),
+      ...(input.presetBaseline && { selection: undefined, runtimeMode: undefined }),
       prompt: "",
       delegationTarget: undefined,
       crewMix: undefined,
@@ -330,8 +339,10 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
   const snapshot = readSnapshot?.(thread.id);
   setState(({ drafts, threadInputs }) => {
     const input = threadInputs[thread.id] ?? emptyThreadInput;
-    const selection = input.selection ?? pending.selection;
     const promotedDraft = drafts[id];
+    // The launch command belongs to the first Run, not the next composer.
+    const presetBaseline = promotedDraft?.presetBaseline;
+    const selection = input.selection ?? (presetBaseline ? undefined : pending.selection);
     const chipLabels = new Map(
       (promotedDraft?.chipDoc?.content ?? [])
         .flatMap(b => b.content ?? [])
@@ -345,6 +356,7 @@ function finalizePromotion(id: string, pending: LaunchThreadBody, result: Extrac
     });
     const next = {
       ...input,
+      ...(presetBaseline && { presetBaseline }),
       ...(selection && { selection }),
       ...(receipt.runId && {
         pendingMessage: {
