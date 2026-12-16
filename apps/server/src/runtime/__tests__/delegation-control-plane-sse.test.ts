@@ -436,7 +436,7 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     });
     expect(launch.status).toBe(200);
     const take = () => Effect.runPromise(Queue.take(provider.started));
-    const send = (prompt: string, collaborationEnabled: boolean) => httpJson(url, path + "/send", {
+    const send = (prompt: string, collaborationEnabled: boolean) => httpJson<{ receipt: { inputId: string } }>(url, path + "/send", {
       method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, collaborationEnabled }),
     });
     const connect = async () => {
@@ -640,6 +640,26 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
       sources: [approved], checkedThrough: [approved] })).toMatchObject({ status: "written", revision: 3 });
     expect(await parent.write({ ...initial, markdown: "A denied", requestKey: "revive-denial",
       sources: decision.sources, checkedThrough: [approved] })).toEqual(stale);
+    const citation = { ...note, requestKey: "cite", sources: [approved, child.directory.currentInput],
+      checkedThrough: [child.directory.currentInput], visibility: "members", memberThreadIds: [childTurn.threadId] };
+    const saved = await parent.write(citation);
+    const full = async () => (await httpJson<BoardView>(url, path + "/board")).body;
+    const enabled = await full();
+    const catchUp = async (from: BoardView) => {
+      const delta: BoardView = (await parent.call("board_read", { after: from.cursor })).data;
+      const merged = new Map(from.blocks.map(block => [block.blockId, block]));
+      for (const id of delta.removedBlockIds) merged.delete(id);
+      for (const block of delta.blocks) merged.set(block.blockId, block);
+      const now = await full();
+      expect(merged).toEqual(new Map(now.blocks.map(block => [block.blockId, block])));
+      expect(delta.checkedThrough).toEqual(now.checkedThrough);
+      expect(delta.cursor).toBe(now.cursor);
+      expect((await parent.call("board_read", { after: delta.cursor })).data).toMatchObject({
+        cursor: delta.cursor, blocks: [], removedBlockIds: [],
+      });
+      return now;
+    };
+    const offlineSeq = (await httpJson<{ throughSeq: number }>(url, path)).body.throughSeq;
     expect((await send("Disable collaboration", false)).status).toBe(200);
     expect((await child.call("board_read")).data).toEqual({ code: "caller_not_authorized" });
     expect(await child.write(edit)).toEqual({ code: "caller_not_authorized" });
@@ -649,5 +669,50 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     const revoked = (await httpJson<BoardView>(url, path + "/board")).body.blocks.find(block => block.blockId === theirs.blockId);
     expect(revoked).toMatchObject({ authorHidden: true, sources: [] });
     expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources).toEqual([]);
+    const disabled = await catchUp(enabled);
+    expect(disabled.cursor).toBe(enabled.cursor + 1);
+    expect(disabled.blocks.find(b => b.blockId === saved.blockId)).toMatchObject({
+      revision: 1, sources: [approved], memberThreadIds: [],
+    });
+    expect(disabled.checkedThrough).toMatchObject([approved]);
+    expect(await parent.write({ ...citation, requestKey: "reuse" })).toEqual({ code: "caller_not_authorized" });
+    expect(await parent.write(citation)).toEqual(saved);
+    expect((await send("Keep disabled", false)).status).toBe(200);
+    expect(await full()).toEqual(disabled);
+    expect((await send("Restore", true)).status).toBe(200);
+    const restored = await catchUp(disabled);
+    expect(restored).toEqual({ ...enabled, cursor: disabled.cursor + 1 });
+    expect((await quote(query)).status).toBe(200);
+    const queued = await send("Disable again", false);
+    const replacement = await parent.write({ ...note, requestKey: "replace", supersedes: {
+      blockId: mine.blockId, revision: 3,
+    } });
+    expect(replacement.cursor).toBe(restored.cursor + 2);
+    const offline = await catchUp(enabled);
+    expect(offline.blocks.find(b => b.blockId === mine.blockId)?.superseded).toBe(true);
+    expect((await quote(query)).status).toBe(404);
+
+    const expectInvalidations = async (afterSeq: number, count: number) => {
+      const replay = await collectUntilReady(url, path + "/stream?afterSeq=" + afterSeq);
+      expect(replay.at(-1)?.type).toBe("sync.ready");
+      expect(replay.flatMap(f => f.type === "sync.event" && f.entry.change.kind === "boardChanged" ? [f.entry.change] : []))
+        .toEqual(Array(count).fill({ kind: "boardChanged" }));
+    };
+    await expectInvalidations(offlineSeq, 4);
+    const editSeq = (await httpJson<{ throughSeq: number }>(url, path)).body.throughSeq;
+    // Editing a queued input can restore collaboration without sending a new command.
+    const preset = await httpJson<{ id: string }>(url, "/api/presets", { method: "PUT", body: JSON.stringify({
+      name: "Review", description: "Review", selection: defaults.selection, projectId: project.id,
+    }) });
+    const edited = await httpJson(url, path + "/inputs/" + queued.body.receipt.inputId, {
+      method: "POST", body: JSON.stringify({ kind: "edit", prompt: "@Review",
+        promptFragments: [{ kind: "preset", presetId: preset.body.id, label: "Review" }],
+        executionMentions: [{ kind: "preset", presetId: preset.body.id }] }),
+    });
+    expect(edited.status).toBe(200);
+    expect((await catchUp(offline)).cursor).toBe(replacement.cursor + 1);
+    expect((await quote(query)).status).toBe(200);
+    await expectInvalidations(editSeq, 1);
+    expect(provider.opens).toHaveLength(3);
   });
 });
