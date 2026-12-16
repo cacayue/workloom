@@ -7,6 +7,21 @@ const target = object({
   options: { type: "array", items: object({ id: string, value: { type: ["string", "boolean"] } }, ["id", "value"]) },
 }, ["instanceId", "model"]);
 
+const position = object({ threadId: string, inputId: string }, ["threadId", "inputId"]);
+export const boardTools = [
+  { name: "board_read", description: "Read directory ({}), one block (blockId), or changes (after cursor). No history access.", inputSchema: object({
+    blockId: string, after: { type: "integer" },
+  }) },
+  { name: "board_write", description: "Create, or edit with blockId + baseRevision. Cite user decisions. No secrets or private history.", inputSchema: object({
+    requestKey: string, blockId: string, baseRevision: { type: "integer" }, title: string, markdown: string,
+    kind: { type: "string", enum: ["proposal", "decision", "counterexample", "question", "note"] },
+    visibility: { type: "string", enum: ["parent", "members", "shared"] },
+    memberThreadIds: { type: "array", items: string },
+    sources: { type: "array", items: position }, checkedThrough: { type: "array", items: position },
+    supersedes: object({ blockId: string, revision: { type: "integer" } }, ["blockId", "revision"]),
+  }, ["requestKey", "title", "markdown", "kind"]) },
+] as const;
+
 export const orchestrationTools = [
   { name: "agent_targets", description: "List instances. instanceId pages models; add model for options. Use nextOffset as offset.", inputSchema: object({
     instanceId: string, model: string, offset: { type: "integer" },
@@ -36,6 +51,7 @@ export const orchestrationTools = [
   { name: "agent_presets", description: "Read-only presets and crews: omit view for catalog, crew + crewId, or preset + presetId.", inputSchema: object({
     view: { type: "string", enum: ["catalog", "crew", "preset"] }, crewId: string, presetId: string,
   }) },
+  ...boardTools,
 ] as const;
 
 function check(schema: unknown) {

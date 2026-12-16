@@ -284,24 +284,24 @@ it("restores opt-in after Host restart and dispatches without a named target", a
     const childTurn = await Effect.runPromise(Queue.take(provider.started));
     const opened = provider.opens.at(-1);
     expect(opened?.policy).toMatchObject({ runtimeMode: "auto", interactionMode: "plan" });
-    expect(opened?.orchestrationMcp).toBeUndefined();
+    expect(opened?.orchestrationMcp?.tools).toEqual(["board_read", "board_write"]);
     await provider.completeTurn(childTurn);
     const solo = await Effect.runPromise(Queue.take(provider.started));
     expect(solo.prompt).toBe("Solo");
-    expect(provider.opens.at(-1)?.orchestrationMcp).toBeUndefined();
+    expect(provider.opens.at(-1)?.orchestrationMcp?.tools).toEqual(["board_read", "board_write"]);
     await provider.completeTurn(solo);
   }, launch);
 });
 
 describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
-  it("keeps plain-text @Agent zero-mounted and marks explicit @Agent without spawn or with rejection as not_dispatched", async () => {
+  it("keeps plain-text @Agent free of delegation tools and marks explicit @Agent without spawn or with rejection as not_dispatched", async () => {
     await withDelegationHost(async ({ url, repo, provider }) => {
       const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
         method: "POST",
         body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
       });
 
-      // 1) Plain-text @Agent must NOT mount MCP or record delegation_requested.
+      // 1) Plain-text @Agent must NOT mount delegation tools or record delegation_requested.
       const launched = await httpJson<{ kind: string }>(url, "/api/threads/launch", {
         method: "POST",
         body: JSON.stringify({
@@ -315,7 +315,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       });
       expect(launched.status).toBe(200);
       const plainTurn = await Effect.runPromise(Queue.take(provider.started));
-      expect(provider.opens[0]?.orchestrationMcp).toBeUndefined();
+      expect(provider.opens[0]?.orchestrationMcp?.tools).toEqual(["board_read", "board_write"]);
       await provider.completeTurn(plainTurn);
 
       const plainList = await waitFor(

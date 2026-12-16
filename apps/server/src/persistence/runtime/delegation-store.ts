@@ -445,6 +445,15 @@ function cancelTask(tx: WriteTxDb, id: string, at: string) {
   return enrichDelegationRecord(tx, row);
 }
 
+export function activeCaller(db: SqliteDb, threadId: string, sessionId: string, instanceId: string) {
+  return db.select({ attemptId: attempts.id, inputId: runs.inputId, runId: runs.id, context: runs.firstContextJson }).from(runs)
+    .innerJoin(attempts, eq(attempts.runId, runs.id))
+    .where(and(eq(runs.threadId, threadId), eq(runs.status, "running"),
+      eq(attempts.providerSessionId, sessionId), eq(attempts.instanceId, instanceId),
+      eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.lostAt),
+      isNull(attempts.cancelRequestedAt), isNull(attempts.nativeOutcome))).get();
+}
+
 export function createDelegationStore(db: SqliteDb) {
   return {
     managedChild: (id: string) => managedChild(db, id),
@@ -452,14 +461,7 @@ export function createDelegationStore(db: SqliteDb) {
       return db.select({ enabled: threads.collaborationEnabled }).from(threads).where(and(eq(threads.id, threadId),
         isNull(threads.parentThreadId), eq(threads.readOnly, false), isNull(threads.archivedAt))).get()?.enabled;
     },
-    activeCaller(threadId: string, sessionId: string, instanceId: string) {
-      return db.select({ runId: runs.id, context: runs.firstContextJson }).from(runs)
-        .innerJoin(attempts, eq(attempts.runId, runs.id))
-        .where(and(eq(runs.threadId, threadId), eq(runs.status, "running"),
-          eq(attempts.providerSessionId, sessionId), eq(attempts.instanceId, instanceId),
-          eq(attempts.dispatchKind, "possiblyDelivered"), isNull(attempts.lostAt),
-          isNull(attempts.cancelRequestedAt), isNull(attempts.nativeOutcome))).get();
-    },
+    activeCaller: (threadId: string, sessionId: string, instanceId: string) => activeCaller(db, threadId, sessionId, instanceId),
     markBlocked: (runId: string, at: string) => withWriteTx(db, tx => setDelegationBlocked(tx, runId, true, at)),
     clearBlocked: (runId: string, at: string) => withWriteTx(db, tx => setDelegationBlocked(tx, runId, false, at)),
     settleDelegationCas: (key: DelegationResultMeta, result: Settlement, at: string) =>

@@ -1,7 +1,8 @@
 import { agentRequests } from "../runtime/child-decisions.ts";
 import { Schema, SchemaIssue } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
+import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
+import { boardReadSchema, boardWriteSchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import type { ProviderRegistry } from "../providers/provider-registry.ts";
 import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
@@ -53,7 +54,7 @@ const psArgs = Schema.Struct({
   handle: Schema.optionalKey(text), delegationId: Schema.optionalKey(text), boundRunId: Schema.optionalKey(text),
   includeTerminal: Schema.optionalKey(Schema.Boolean) });
 
-type Dependencies =
+type Dependencies = { board: WorkingBoardStore; now: () => string } & (
   | {
     sessions: McpSessionRegistry;
     store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
@@ -66,9 +67,8 @@ type Dependencies =
     kernel: ReturnType<typeof createDelegationKernel>;
     providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
     readBody: (row: DelegationRecord) => Promise<string | undefined>;
-    now: () => string;
     presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
-  };
+  });
 
 export const reachable = isMcpReachable;
 
@@ -115,7 +115,25 @@ export function createOrchestrationHandler(deps: Dependencies) {
     });
   return async (token: string, name: string, args: unknown) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
-    const { parentThreadId, providerSessionId, instanceId } = session;
+    const { threadId: parentThreadId, providerSessionId, instanceId } = session;
+    if (name === "board_read" || name === "board_write") {
+      if (providerSessionId === undefined) reject("caller_not_authorized");
+      const caller = { threadId: parentThreadId, instanceId, providerSessionId };
+      try {
+        if (name === "board_read") {
+          const query = boardReadSchema.safeParse(args);
+          if (!query.success) reject("invalid_arguments");
+          return deps.board.read(caller, query.data);
+        }
+        const input = boardWriteSchema.safeParse(args);
+        if (!input.success) reject("invalid_arguments");
+        return deps.board.write(caller, input.data, deps.now());
+      } catch (error) {
+        if (error instanceof BoardError) throw new ToolError(error.code);
+        throw error;
+      }
+    }
+    if (session.scope !== "parent") reject("caller_not_authorized");
     function authorize() {
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
       const enabled = store.rootCollaborationEnabled(parentThreadId);

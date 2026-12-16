@@ -12,6 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 
 export type AcquireInput = Omit<ProviderOpenSessionInput, "orchestrationMcp"> & {
   readonly sessions?: McpSessionRegistry;
+  readonly mcpScope?: "board" | "parent";
   readonly adapter: ProviderAdapter;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -148,7 +149,7 @@ function openEntry(
     Effect.gen(function*() {
       const scope = yield* Scope.make();
 
-      const credential = input.sessions?.issue(input.threadId, input.selection.instanceId, resumeId);
+      const credential = input.sessions?.issue(input.threadId, input.selection.instanceId, resumeId, input.mcpScope);
       const setup = Effect.gen(function*() {
         const runtime = yield* input.adapter.openSession({
           ...(credential && { orchestrationMcp: credential.mount }),
@@ -265,7 +266,7 @@ export function prepareEntry(
       return yield* fail(SESSION_ERROR_CODES.ThreadMismatch, "请求恢复的原生对话与当前连接不一");
     }
 
-    const sameMount = input.sessions ? current.mcpToken && input.sessions.lookup(current.mcpToken) : !current.mcpToken;
+    const sameMount = input.sessions ? current.mcpToken && input.sessions.lookup(current.mcpToken)?.scope === (input.mcpScope ?? "parent") : !current.mcpToken;
     if (sameMount && !current.runtime.singleAttempt && current.adapter === adapter && isDeepStrictEqual(current.policy, policy)) {
       if (isDeepStrictEqual(current.selection, selection)) return current;
       const entry = yield* transitionSelection(input, current);

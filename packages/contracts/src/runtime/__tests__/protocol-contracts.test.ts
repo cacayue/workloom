@@ -1,3 +1,4 @@
+import { boardReadSchema, boardWriteSchema } from "../working-board.ts";
 import { expect, it } from "vitest";
 import { deriveThreadTitle } from "../thread.ts";
 import { launchRecovery, matchesLaunchReceipt } from "../thread-promotion.ts";
@@ -248,4 +249,18 @@ it("requires a MIME type and enforces the image-specific size bound", () => {
   expect(attachmentRefSchema.safeParse(image).success).toBe(true);
   expect(attachmentRefSchema.safeParse({ ...image, mimeType: "" }).success).toBe(false);
   expect(attachmentRefSchema.safeParse({ ...image, sizeBytes: MAX_IMAGE_BYTES + 1 }).success).toBe(false);
+});
+
+it("allows only scoped Board queries, complete CAS keys and attributed decisions", () => {
+  for (const query of [{}, { blockId: "one" }, { after: 0 }]) expect(boardReadSchema.parse(query)).toEqual(query);
+  for (const query of [{ after: -1 }, { blockId: "one", after: 3 }, { rootId: "other" }])
+    expect(boardReadSchema.safeParse(query).success).toBe(false);
+  const create = { requestKey: "a", title: "Plan", markdown: "A", kind: "proposal" };
+  expect(boardWriteSchema.parse(create)).toEqual(create);
+  const update = { ...create, blockId: "one", baseRevision: 2, visibility: "members", memberThreadIds: ["child"] };
+  expect(boardWriteSchema.parse(update)).toEqual(update);
+  for (const invalid of [{ blockId: "one" }, { baseRevision: 1 }, { blockId: "one", baseRevision: 0 },
+    { authorThreadId: "parent" }, { visibility: "members" }, { memberThreadIds: ["other"] }, { kind: "decision" },
+    { sources: [{ threadId: "one", inputId: "i", acceptedSeq: 4 }] }, { markdown: " " }])
+    expect(boardWriteSchema.safeParse({ ...create, ...invalid }).success).toBe(false);
 });

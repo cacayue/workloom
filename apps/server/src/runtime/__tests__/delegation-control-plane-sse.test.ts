@@ -422,3 +422,136 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
     });
   });
 });
+
+it("keeps one Board across solo and delegated runs, fences stale decisions and revokes replay safely", async () => {
+  await withHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "Board", workspaceRoot: repo }),
+    });
+    const path = "/api/threads/board-root";
+    const defaults = { selection: { instanceId: "codex", model: "test" }, policy: { runtimeMode: "auto" } };
+    const launch = await httpJson(url, "/api/threads/launch", {
+      method: "POST", body: JSON.stringify({ ...defaults, threadId: "board-root", commandId: "first",
+        prompt: "Use A", binding: { projectId: project.id, worktreeId: null } }),
+    });
+    expect(launch.status).toBe(200);
+    const take = () => Effect.runPromise(Queue.take(provider.started));
+    const send = (prompt: string, collaborationEnabled: boolean) => httpJson(url, path + "/send", {
+      method: "POST", body: JSON.stringify({ ...defaults, commandId: prompt, prompt, collaborationEnabled }),
+    });
+    const connect = async () => {
+      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      const tools = await httpJson<{ result: { tools: { name: string }[] } }>(mount.endpointUrl, "", {
+        method: "POST", headers: { authorization: "Bearer " + mount.bearerToken },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      expect(tools.body.result.tools.map(tool => tool.name)).toEqual(mount.tools);
+      const call = (name: string, args = {}) => mcpCall(mount.endpointUrl, mount.bearerToken, name, args);
+      const directory = await waitFor(() => call("board_read"), r => !r.isError);
+      return { call, directory: directory.data, write: async (args: object) => (await call("board_write", args)).data };
+    };
+    const boardOnly = async () => {
+      const client = await connect();
+      const mount = provider.opens.at(-1)!.orchestrationMcp!;
+      expect(mount.tools).toEqual(["board_read", "board_write"]);
+      expect(mount.staticInstructions).not.toContain("agent_spawn");
+      expect((await client.call("agent_spawn", { prompt: "forbidden" })).data.code).toBe("caller_not_authorized");
+      return client;
+    };
+    const solo = await take();
+    const first = await boardOnly();
+    expect(first.directory).toMatchObject({ cursor: 0, blocks: [] });
+    const initial = { kind: "decision", title: "Plan", markdown: "Use A", requestKey: "old",
+      sources: [first.directory.currentInput], checkedThrough: [first.directory.currentInput] };
+    const original = await first.write(initial);
+    expect(original).toMatchObject({ status: "written", revision: 1, cursor: 1 });
+    expect((await httpJson(url, path + "/board", { method: "POST", body: JSON.stringify(initial) })).status).not.toBe(200);
+    await provider.completeTurn(solo);
+    await waitFor(() => httpJson<{ runs: { status: string }[] }>(url, path), r => r.body.runs[0]?.status === "succeeded");
+    expect((await send("Reject A because of cost", true)).status).toBe(200);
+    await take();
+    const parent = await connect();
+    expect(parent.directory.blocks[0]).not.toHaveProperty("markdown");
+    expect(parent.directory.checkedThrough[0]).toMatchObject(first.directory.currentInput);
+    expect(await parent.write(initial)).toEqual(original);
+    const decision = { ...initial, requestKey: "deny", markdown: "A denied", visibility: "shared",
+      sources: [parent.directory.currentInput], checkedThrough: [parent.directory.currentInput],
+      supersedes: { blockId: original.blockId, revision: 1 } };
+    const current = await parent.write(decision);
+    expect(current).toMatchObject({ status: "written", cursor: 2 });
+    expect(await parent.write({ ...initial, requestKey: "late" })).toEqual({ code: "stale_decision" });
+    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
+    expect((await parent.call("agent_spawn", { prompt: "Review", runtimeMode: "read-only" })).isError).toBe(false);
+    const childTurn = await take();
+    const childPath = "/api/threads/" + childTurn.threadId;
+    const child = await boardOnly();
+    expect(child.directory.blocks).toMatchObject([{ blockId: current.blockId, sources: [] }]);
+    expect(child.directory.blocks[0]).not.toHaveProperty("supersedes");
+    expect((await child.call("board_read", { blockId: original.blockId })).data.code).toBe("not_found");
+    const note = { title: "Finding", kind: "counterexample", markdown: "Late A report" };
+    expect(await child.write({ ...note, requestKey: "forge", blockId: current.blockId, baseRevision: 1 }))
+      .toEqual({ code: "caller_not_authorized" });
+    expect(await child.write({ ...initial, requestKey: "decide" })).toEqual({ code: "caller_not_authorized" });
+    expect(await child.write({ ...note, requestKey: "source", sources: decision.sources })).toEqual({ code: "caller_not_authorized" });
+    expect(await parent.write({ ...note, requestKey: "bad", visibility: "members", memberThreadIds: ["foreign"] }))
+      .toEqual({ code: "caller_not_authorized" });
+
+    const [mine, theirs] = await Promise.all([
+      parent.write({ ...note, requestKey: "shared-key", visibility: "members", memberThreadIds: [childTurn.threadId] }),
+      child.write({ ...note, requestKey: "shared-key", sources: [child.directory.currentInput] }),
+    ]);
+    expect([mine.status, theirs.status]).toEqual(["written", "written"]);
+    const increment = (await parent.call("board_read", { after: current.cursor })).data;
+    expect(increment.blocks.map((b: { blockId: string }) => b.blockId).sort()).toEqual([mine.blockId, theirs.blockId].sort());
+    const edit = { ...note, requestKey: "edit", blockId: theirs.blockId, baseRevision: 1, markdown: "Amended" };
+    const [a, b] = await Promise.all([child.write(edit), child.write(edit)]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ status: "written", revision: 2, cursor: 5 });
+    expect(await child.write({ ...edit, markdown: "different" })).toEqual({ code: "request_key_conflict" });
+    expect(await child.write({ ...edit, requestKey: "stale" })).toMatchObject({
+      status: "conflict", current: { revision: 2, markdown: "Amended" },
+    });
+    const seq = (await httpJson<{ throughSeq: number }>(url, childPath)).body.throughSeq;
+    const stream = childPath + "/stream?afterSeq=" + seq;
+    const abort = new AbortController();
+    try {
+      const next = await readFrames(url + stream, abort.signal);
+      while ((await next()).type !== "sync.ready") { /* catch up */ }
+      const restrict = { ...note, requestKey: "restrict", blockId: mine.blockId, baseRevision: 1,
+        visibility: "parent", markdown: "restricted" };
+      expect(await parent.write(restrict)).toMatchObject({ status: "written", cursor: 6 });
+      let frame;
+      do { frame = await next(); } while (frame.type !== "sync.event");
+      expect(frame.entry.change).toEqual({ kind: "boardChanged" });
+      expect((await child.call("board_read", { after: a.cursor })).data).toMatchObject({ removedBlockIds: [mine.blockId], blocks: [] });
+      expect((await child.call("board_read", { blockId: mine.blockId })).data).toEqual({ code: "not_found" });
+      expect(await parent.write({ ...restrict, requestKey: "hidden", baseRevision: 2 })).toMatchObject({ cursor: 7 });
+    } finally {
+      abort.abort();
+    }
+    const frames = await collectUntilReady(url, stream);
+    expect(frames.filter(f => f.type === "sync.event" && f.entry.change.kind === "boardChanged")).toHaveLength(1);
+    expect(JSON.stringify(frames)).not.toContain("restricted");
+    const memberView = await httpJson<{ blocks: { blockId: string }[] }>(url, childPath + "/board");
+    expect(memberView.body.blocks.map(block => block.blockId)).toEqual([current.blockId, theirs.blockId]);
+    expect((await httpJson(url, path + "/board")).body).toMatchObject({ cursor: 7, checkedThrough: [parent.directory.currentInput] });
+    expect((await httpJson(url, path)).body).toMatchObject({ inputs: [{ prompt: "Use A" }, { prompt: "Reject A because of cost" }] });
+    expect(provider.opens).toHaveLength(3);
+    expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources)
+      .toMatchObject([child.directory.currentInput]);
+    const race = await Promise.all(["left", "right"].map(markdown =>
+      child.write({ ...edit, baseRevision: 2, requestKey: markdown, markdown })));
+    expect(race.map(r => r.status).sort()).toEqual(["conflict", "written"]);
+    const winner = race.findIndex(r => r.status === "written");
+    expect(race[1 - winner].current).toMatchObject({ revision: 3, markdown: ["left", "right"][winner] });
+    const archived = await parent.write({ ...initial, requestKey: "archive", blockId: original.blockId,
+      baseRevision: 1, visibility: "parent" });
+    expect(archived).toMatchObject({ status: "written", revision: 2 });
+    expect((await parent.call("board_read", { blockId: original.blockId })).data.blocks[0].superseded).toBe(true);
+    expect((await send("Disable collaboration", false)).status).toBe(200);
+    expect((await child.call("board_read")).data).toEqual({ code: "caller_not_authorized" });
+    expect(await child.write(edit)).toEqual({ code: "caller_not_authorized" });
+    expect((await httpJson(url, childPath + "/board")).status).toBe(404);
+    expect((await parent.call("board_read", { blockId: theirs.blockId })).data.blocks[0].sources).toEqual([]);
+  });
+});

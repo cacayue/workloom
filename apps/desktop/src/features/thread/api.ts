@@ -24,6 +24,7 @@ export interface FollowUpCommand {
 
 export const HISTORY_PAGE = 24;
 export const threads = {
+  board: (threadId: string, signal: AbortSignal) => api.threads.board({ params: { threadId } }, { signal }),
   targets: (parentMode: RuntimeMode, signal: AbortSignal) => api.threads.listDelegationTargets({ query: { parentMode } }, { signal }),
   delegations: (threadId: string, signal: AbortSignal) =>
     api.threads.listDelegations({ params: { threadId }, query: { includeTerminal: "true" } }, { signal }),

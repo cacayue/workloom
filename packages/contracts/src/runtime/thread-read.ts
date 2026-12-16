@@ -264,6 +264,7 @@ export const threadSnapshotWithHistorySchema = threadSnapshotSchema.extend({
 });
 
 const sharedChanges = [
+  z.object({ kind: z.literal("boardChanged") }),
   z.object({ kind: z.literal("threadUpdated"), thread: threadSummarySchema }),
   z.object({ kind: z.literal("timelineItemRecorded"), runId: z.string(), item: runTimelineEntrySchema }),
   z.object({ kind: z.literal("systemMarkerRecorded"), marker }),

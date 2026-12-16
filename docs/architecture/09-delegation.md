@@ -9,7 +9,7 @@
 
 ## 1. 进程与资源原语：去角色白名单、可配深度与诚实错误码
 
-普通单人对话按 [INV-02](README.md#全局架构公理architectural-invariants) 零挂载协作 MCP。显式启用协作后，Host 本地 MCP Server（[orchestration-tools.ts](../../apps/server/src/mcp/orchestration-tools.ts)）在准备期以固定顺序直挂 **8 个极简正交工具**（不套单一 `call_tool` 代理壳）：
+普通对话按 [INV-02](09-orchestrator.md) 不挂载委派工具。MCP 可用时，普通线程和直属子线程只挂载[底稿读写](09-collaboration.md#共享工作底稿)。启用协作的父线程按[工具清单](../../apps/server/src/mcp/orchestration-tools.ts)挂载下表八项、`agent_presets` 和两个底稿工具。上图记录 M1.7 委派底座。
 
 ### 八个协作 MCP 工具契约（M1.7 已实现）
 
@@ -28,7 +28,7 @@
 
 - **严格校验与纠错提示**：`agent_targets`、`agent_spawn`、`agent_read_result` 启用多余字段拒绝（`onExcessProperty: "error"`）；参数非法（如传入已废弃 `writeScope` 或自定义目录参数、把 `instanceId`/`model` 平铺到顶层、用 `delegationId` 替代 `handle`、或 `agent_targets` 混传 `model` 与 `offset`）直接返回 `invalid_arguments`、首错字段路径 `field` 及调用提示 `hint`，绝不把非法字段静默转换或按默认权限执行。`agent_follow_up` 与 `agent_read_thread` 经共享 Zod Schema 校验。
 - **静态前缀与 Schema 校验**：工具顺序与定义在会话内保持稳定。[assertOrchestrationToolSchemas](../../apps/server/src/mcp/orchestration-tools.ts) 在启动时校验输入根节点为对象、数组显式声明 `items` 等结构要求，不按单工具或总表的字节数拒绝启动。工具变更后，在目标驱动上验证工具可见且可调用。会话间不共享可变全局工具表或通知路由。
-- **动态调用鉴权**：每次调用经会话令牌在服务端核验当前活跃 `(parentThreadId, parentRunId, providerSessionId, instanceId)` 及根会话协作开关，不信任模型自报身份；短句柄仅在所属父线程内有效；后续消费 Run 以自身身份验权。
+- **动态调用鉴权**：每次委派调用经会话令牌在服务端核验当前活跃 `(parentThreadId, parentRunId, providerSessionId, instanceId)` 及根会话协作开关，不信任模型自报身份；短句柄仅在所属父线程内有效；后续消费 Run 以自身身份验权。
 
 ### 动态目标协商与诚实错误码
 

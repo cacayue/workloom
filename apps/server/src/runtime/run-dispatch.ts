@@ -76,7 +76,7 @@ function prepareAttempt(
     const lease = yield* state.sessionManager
       .acquireForAttempt({
         adapter,
-        ...(enabled && { sessions }),
+        ...(sessions?.endpointUrl && reachable(capabilities) && { sessions, mcpScope: enabled ? "parent" : "board" }),
         threadId: input.threadId,
         runId: input.runId,
         attemptId,

@@ -6,6 +6,8 @@
 
 ## 现行核心图示清单（默认入口）
 
+图 1A 与图 3 的八项工具指 M1.7 委派底座。M1.8 的[三层目标图](../09-orchestrator.md)另列底稿修订；[当前工具范围](../09-delegation.md)区分普通、父级和直属子级会话。
+
 | 组别 | 图示 | 状态口径 | 可编辑源 | 查看与导出 | 所属正文 |
 | --- | --- | --- | --- | --- | --- |
 | 图 1A | 当前实现系统图 | **当前实现（As-Is · M1.7 底座）** | [current-architecture.mmd](current-architecture.mmd) | [SVG](current-architecture.svg) · [PNG](current-architecture.png) | [00 总览](../README.md) · [代码地图](../codebase-domain-map.md) |
