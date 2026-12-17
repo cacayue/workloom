@@ -1,4 +1,4 @@
-import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type Project, type ServerProvider } from "@workloom/contracts";
+import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -231,14 +231,19 @@ function MemberFollowUpPane({
 }) {
   const { t } = useTranslation("workbench");
   const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>({});
+  const [selectionDrafts, setSelectionDrafts] = useState<Record<string, ModelSelection | undefined>>({});
   const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
   const scroll = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<string, number>());
   const thread = selected.childThreadId;
   const view = conversations[thread];
   const draft = drafts[thread] ?? { text: "" };
+  const baseSelection = selected.actualTarget ?? selectedMember?.actualTarget ?? selected.requestedTarget;
+  const currentSelection = selectionDrafts[thread] ?? baseSelection;
   const visible = requests.filter(({ task }) => task.childThreadId === thread);
+  const sameSteerInstance = !currentSelection || currentSelection.instanceId === selected.actualTarget?.instanceId;
   const steerRunId = selected.status === "running" && view?.status === "ready" &&
+    sameSteerInstance &&
     view.snapshot.thread.activeRun?.runId === selected.boundRunId &&
     providers.some(provider => provider.instanceId === selected.actualTarget?.instanceId && provider.supportsSteer)
       ? selected.boundRunId : null;
@@ -250,9 +255,16 @@ function MemberFollowUpPane({
   }
   const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; commandId: string }>());
+  const attempts = useRef(new Map<string, { prompt: string; expectedRunId: string | undefined; selectionKey: string; commandId: string }>());
   const locked = sending || view?.status !== "ready" || visible.length > 0;
   const permission = delegationPermissions(selected).runtimeMode;
+  const memberProviders = providers.filter(provider => {
+    const modes = provider.supportedRuntimeModes;
+    if (modes && !modes.includes(permission)) return false;
+    if (permission === "read-only" && provider.canEnforceReadOnly === false) return false;
+    return true;
+  });
+  const effectiveProviders = memberProviders.length > 0 ? memberProviders : providers;
 
   useLayoutEffect(() => {
     const node = scroll.current;
@@ -270,15 +282,18 @@ function MemberFollowUpPane({
     if (!prompt.trim() || locked || !onFollowUp) return;
     if (stale || (invert && !steerRunId)) return;
     const expectedRunId = invert ? (pinned ? undefined : steerRunId ?? undefined) : pinned;
+    const switchedSelection = selectionDrafts[thread];
+    const selectionKey = switchedSelection ? JSON.stringify(switchedSelection) : "";
     setSending(true);
     try {
       const last = attempts.current.get(thread);
-      const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId ? last.commandId : crypto.randomUUID();
-      attempts.current.set(thread, { prompt, expectedRunId, commandId });
+      const commandId = last?.prompt === prompt && last.expectedRunId === expectedRunId && last.selectionKey === selectionKey ? last.commandId : crypto.randomUUID();
+      attempts.current.set(thread, { prompt, expectedRunId, selectionKey, commandId });
       const accepted = await onFollowUp({
         commandId,
         childThreadId: thread,
         prompt,
+        ...(switchedSelection && { selection: switchedSelection }),
         ...(expectedRunId ? { deliveryMode: "steer", expectedRunId } : { deliveryMode: "queue" }),
       });
       if (accepted === false) {
@@ -315,9 +330,16 @@ function MemberFollowUpPane({
             disabled: locked, fileState: { status: "unbound" }, onChange: updateDraft, onSubmit: (_, invert) => submit(!!invert),
           }}
           picker={{
-            providers, emptyLabel: t("delegationActualUnknown"),
-            selection: selected.actualTarget ?? selectedMember?.actualTarget ?? undefined,
-            open: modelOpen, setOpen: setModelOpen, onChange: () => {}, disabled: true, loading: false,
+            providers: effectiveProviders, emptyLabel: t("delegationActualUnknown"),
+            selection: currentSelection ?? undefined,
+            open: modelOpen, setOpen: setModelOpen,
+            onChange: next => {
+              setSelectionDrafts(previous => ({ ...previous, [thread]: next }));
+              if (next.instanceId !== selected.actualTarget?.instanceId) {
+                setMode("queue");
+              }
+            },
+            disabled: locked, loading: false,
             capabilities: { preference: mode, changePreference: setMode, restore: value => value },
           }}
           delivery={(steerRunId || stale) && <SegmentedControl disabled={sending} aria-label={t("delegationSendMode")} size="sm" value={mode} onValueChange={setMode}

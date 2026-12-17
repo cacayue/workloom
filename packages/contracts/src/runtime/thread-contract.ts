@@ -189,10 +189,11 @@ export const followUpBodySchema = z.object({
   childThreadId: nonBlank, commandId: nonBlank, prompt: nonBlank,
   deliveryMode: z.enum(["queue", "steer"]).exactOptional(),
   expectedRunId: nonBlank.exactOptional(),
+  selection: modelSelectionSchema.exactOptional(),
 }).refine(body => body.expectedRunId === undefined || body.deliveryMode === "steer", {
   path: ["expectedRunId"], message: "Only steer can target a specific Run",
 });
-export type FollowUpBody = z.infer<typeof followUpBodySchema>;
+export type FollowUpBody = DeepReadonly<z.infer<typeof followUpBodySchema>>;
 const followUpInput = z.object({ params, body: followUpBodySchema });
 const segmentInput = z.object({ params, body: threadSegmentQuerySchema });
 const listDelegationsInput = z.object({ params, query: z.object({ includeTerminal: z.enum(["true", "false"]).exactOptional() }).exactOptional() });

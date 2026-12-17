@@ -479,7 +479,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         if (!member) throw new RuntimeError("Thread:NotFound");
         const { reuse } = await evaluateMemberReuse(member, source.factsByChild.get(body.childThreadId), { authorize, providers });
         await authorizeTarget(parent, body.childThreadId, false);
-        if (!reuse.canFollowUp) throwBlockedFollowUp(parent, reuse);
+        if (!reuse.canFollowUp && !(body.selection && reuse.reasonCode === "target_unavailable")) throwBlockedFollowUp(parent, reuse);
       };
       try {
         if (typeof parent === "string") return await send(body, undefined, checkAdmission);

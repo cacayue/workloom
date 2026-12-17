@@ -36,7 +36,7 @@ import { ProviderRegistry } from "../providers/provider-registry.ts";
 import { makeRunExecutor } from "./run-executor.ts";
 import { createLaunchThreadUseCase } from "./launch-thread.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
-import { resolveExecutionPolicy } from "./policy-resolver.ts";
+import { DelegationScopeError, resolveDelegationPolicy, resolveExecutionPolicy } from "./policy-resolver.ts";
 import { createTargetResolver } from "./target-resolution.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
@@ -610,6 +610,31 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       requireOpen();
       return { kind: "created", thread: workspaceStore.recordFork(threadId, runId, source.runs.indexOf(run) + 1, targetThreadId, nativeId, context, now()) } as const;
     }
+    async function validateManagedSelection(
+      child: NonNullable<ReturnType<typeof delegations.managedChild>>,
+      selection: NonNullable<SendCommandInput["selection"]>,
+    ) {
+      const resolved = await resolveModel(selection, child.context.policy.interactionMode);
+      const adapter = await Effect.runPromise(resolveAdapter(resolved.selection.instanceId));
+      const capabilities = await Effect.runPromise(adapter.getCapabilities());
+      try {
+        resolveDelegationPolicy({
+          parentRuntimeMode: child.context.policy.runtimeMode,
+          parentInteractionMode: child.context.policy.interactionMode,
+          requestedMode: child.context.policy.runtimeMode,
+          requestedInteraction: child.context.policy.interactionMode,
+          cwd: child.context.policy.cwd,
+          capabilities,
+          selectedOptions: resolved.selection.options,
+        });
+      } catch (error) {
+        if (error instanceof DelegationScopeError) {
+          throw new RuntimeError("Runtime:PolicyNotAllowed", "目标驱动无法维持成员既有运行权限边界，已保留草稿。");
+        }
+        throw error;
+      }
+      return resolved.selection;
+    }
     async function sendManaged(command: SendCommandInput, signal?: AbortSignal,
       caller?: { parentThreadId: string; parentRunId: string; recheck: () => void }, checkAdmission?: () => Promise<void>) {
       await authorizeThreadAccess(command.scope, command.threadId);
@@ -618,15 +643,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (command.collaborationEnabled !== undefined || command.references?.length || command.executionMentions?.length ||
           command.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target") ||
           (command.policy?.runtimeMode && command.policy.runtimeMode !== child.context.policy.runtimeMode) ||
-          (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode) ||
-          (command.selection && (command.selection.instanceId !== child.context.selection.instanceId ||
-            command.selection.model !== child.context.selection.model || command.selection.options?.length)))
+          (command.policy?.interactionMode && command.policy.interactionMode !== child.context.policy.interactionMode))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
+      const effectiveSelection = command.selection
+        ? await validateManagedSelection(child, command.selection)
+        : child.context.selection;
       const submit = makeSend({
         parentThreadId: child.parentThreadId, parentRunId: caller?.parentRunId ?? child.parentRunId,
         ...(caller && { agentFollowUp: true, recheck: caller.recheck }),
       }, checkAdmission);
-      const result = await guarded(1, () => submit({ ...command, selection: child.context.selection,
+      const result = await guarded(1, () => submit({ ...command, selection: effectiveSelection,
         deliveryMode: command.deliveryMode === "steer" ? "steer" : "queue",
         policy: { runtimeMode: child.context.policy.runtimeMode, interactionMode: child.context.policy.interactionMode } }, signal));
       if (accepting && result.kind === "accepted") Queue.offerUnsafe(wake, undefined);
@@ -804,6 +830,13 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           if (effectiveMentions !== undefined) {
             const snap = readStore.snapshot(threadId);
             resolvedMentions = await validateExecutionMentions(effectiveMentions, snap?.thread.projectId ?? null, threadId);
+          }
+        }
+        if (action.kind === "edit" && action.selection) {
+          const managed = delegations.managedChild(threadId);
+          if (managed) {
+            const validated = await validateManagedSelection(managed, action.selection);
+            action = { ...action, selection: validated };
           }
         }
         if (action.kind === "edit" && action.attachments?.length) action = { ...action, attachments: await attachments.claim(threadId, action.attachments) };

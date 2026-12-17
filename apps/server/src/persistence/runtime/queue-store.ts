@@ -180,7 +180,7 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (!row || (row.targetRunId !== null && !(action.kind === "cancel" && row.lastPreflightErrorJson?.code === "Runtime:OutcomeUnknown"))) throw new RuntimeError("Runtime:QueueConflict");
       if (managed && row.sourceKind !== "user") throw new RuntimeError("Thread:ReadOnly");
       if (managed && action.kind === "edit" && (
-        action.policy || action.selection || action.references || action.executionMentions ||
+        action.policy || action.references || action.executionMentions ||
         action.promptFragments?.some(f => f.kind === "thread" || f.kind === "preset" || f.kind === "crew" || f.kind === "child_thread" || f.kind === "target")
       ))
         throw new RuntimeError("Runtime:PolicyNotAllowed");
