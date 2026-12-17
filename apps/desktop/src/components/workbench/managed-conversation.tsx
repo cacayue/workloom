@@ -81,7 +81,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
     return () => controller.abort();
   }, [active, count, revision, threadId, t]);
   const memberDirectory = useQuery<MemberDirectoryResponse>({
-    queryKey: ["delegation-members", threadId, revision, parent?.throughSeq, rows.length],
+    queryKey: ["delegation-members", threadId, revision, stream.delegationSeq, rows.length],
     enabled: !!(active && threadId && rows.length > 0),
     placeholderData: previous => (previous && previous.parentThreadId === threadId ? previous : undefined),
     queryFn: ({ signal }) => threads.members(threadId!, signal),
@@ -103,7 +103,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
       member,
       sessionNonce,
       revision,
-      parent?.throughSeq,
+      stream.delegationSeq,
       cachedChild?.thread.activeRun?.status ?? null,
       cachedChild?.inputs?.length ?? 0,
     ],

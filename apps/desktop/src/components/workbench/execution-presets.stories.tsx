@@ -12,7 +12,7 @@ import { useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatDelegationTarget } from "@/lib/delegation-format";
 import type { CrewMixSelection } from "./crew-popover";
-import type { PresetWorkbenchEvent } from "./execution-preset-bars";
+import type { PresetWorkbenchEvent } from "@/stories/workbench/presets-conversation-stream";
 import type { TeamModalSubview, TeamModalTab } from "./execution-team-dialog";
 import {
   BROKEN_MENTIONS_DOC,
@@ -30,7 +30,7 @@ import {
   validateSaveCrew,
   validateSavePreset,
 } from "./execution-presets-fixtures";
-import { ExecutionPresetsWorkbench } from "./execution-presets-workbench";
+import { ExecutionPresetsWorkbench } from "@/stories/workbench/execution-presets-workbench";
 
 interface StoryArgs {
   readonly title?: string;

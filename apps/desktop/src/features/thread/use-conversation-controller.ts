@@ -231,7 +231,7 @@ export function useConversationController({ model, actions, stream }: {
     return composerAction({
       runState, stopping, cooldown, prompt: text, hasAttachments: !!attachments.length, preference, editing: !!edit,
       blocked: sendBlocked,
-      steerCompatible: !delegationTarget && !chipDoc && !extractExecutionMentionRefs(chipDoc).length && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
+      steerCompatible: !delegationTarget && !chipDoc && steerReady && ctx?.selection.instanceId === selection?.instanceId && ctx?.policy.runtimeMode === mode && ctx.policy.interactionMode === "default",
       pausedQueue: thread?.queueState === "paused" && queued.length > 0,
       interrupted: lastRun?.status === "cancelled" || lastRun?.status === "failed", settled: !!thread?.settledAt,
     }, invert);
