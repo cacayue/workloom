@@ -3,7 +3,7 @@ import { agentRequests } from "../runtime/child-decisions.ts";
 import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
-import { boardReadSchema, boardWriteSchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
+import { boardReadSchema, boardWriteSchema, handoffReadQuerySchema, handoffTransferBodySchema, recordDelegationDispositionBodySchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema, type HandoffReadQuery, type HandoffReadResponse, type HandoffTransferBody, type HandoffTransferResult } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
 import {
   isMcpReachable,
@@ -98,6 +98,10 @@ type Dependencies = {
   store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
   facade: OrchestrationFacade;
   presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
+  handoff?: {
+    readonly read: (threadId: string, query: HandoffReadQuery) => Promise<HandoffReadResponse>;
+    readonly transfer: (threadId: string, body: HandoffTransferBody) => Promise<HandoffTransferResult>;
+  };
 };
 
 export const reachable = isMcpReachable;
@@ -152,6 +156,29 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return deps.board.write(caller, input.data, deps.now());
       } catch (error) {
         if (error instanceof BoardError) throw new ToolError(error.code);
+        throw error;
+      }
+    }
+    if ((name === "handoff_read" || name === "handoff_transfer") && (session.scope === "board" || session.scope === "parent")) {
+      if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
+      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+      if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
+      if (!deps.handoff) reject("not_found");
+      try {
+        if (name === "handoff_read") {
+          const parsed = handoffReadQuerySchema.safeParse(args ?? {});
+          if (!parsed.success) reject("invalid_arguments");
+          const result = await deps.handoff.read(parentThreadId, parsed.data);
+          if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          return result;
+        }
+        const parsed = handoffTransferBodySchema.safeParse(args);
+        if (!parsed.success) reject("invalid_arguments");
+        const result = await deps.handoff.transfer(parentThreadId, parsed.data);
+        if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+        return result;
+      } catch (error) {
+        if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
         throw error;
       }
     }

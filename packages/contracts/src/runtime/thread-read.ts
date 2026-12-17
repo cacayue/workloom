@@ -207,6 +207,16 @@ const marker = z.discriminatedUnion("markerKind", [
   }),
   z.object({ markerKind: z.literal("delegation_requested"), inputId: z.string(), target: modelSelectionSchema }),
   z.object({ markerKind: z.literal("delegation_rejected"), parentRunId: z.string(), requestKey: z.string().exactOptional(), presetId: z.string().exactOptional(), target: modelSelectionSchema, errorCode: z.string(), errorMessage: z.string().exactOptional() }),
+  z.object({
+    markerKind: z.literal("responsibility_handoff"),
+    deliverableRef: z.string(),
+    version: z.int().positive(),
+    action: z.enum(["transfer", "complete", "terminate"]),
+    fromThreadId: z.string().nullable(),
+    toThreadId: z.string(),
+    operator: z.string(),
+    authorizationBasis: z.string(),
+  }),
   // Legacy v14 markers retained solely for read-decoding historical thread_events; never written in v15+.
   z.object({ markerKind: z.literal("execution_mentions_attached"), inputId: z.string(), mentions: z.array(executionMentionMarkerEntrySchema) }),
   z.object({ markerKind: z.literal("prompt_fragments_recorded"), inputId: z.string(), fragments: promptFragmentsSchema }),

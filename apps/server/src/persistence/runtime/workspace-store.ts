@@ -4,7 +4,7 @@ import { RuntimeError } from "../../shared/runtime-errors.ts";
 import { ACTIVE_RUN_STATUSES, type ThreadBinding } from "@workloom/contracts";
 import type { WorkspaceStore } from "../../shared/ports/runtime-stores.ts";
 import { type WriteTxDb, type SqliteDb, withReadTx, withWriteTx } from "../sqlite.ts";
-import { attempts, commandReceipts, delegationAuditEvents, delegations, projects, runs, threadEvents,
+import { attempts, commandReceipts, delegationAuditEvents, delegations, deliverableResponsibilities, projects, runs, threadEvents,
   threadInputs, threads, threadProviderBindings, worktreeSlots } from "./schema.ts";
 import { appendThreadEvent, invalidateBoard } from "./thread-events.ts";
 import { readActiveRun, threadSummary } from "./thread-read-store.ts";
@@ -145,6 +145,15 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
     prepareDelete: (id, at) => withWriteTx(db, tx => {
       const row = getThread(id);
       if (row.readOnly && !managedChild(tx, id)) throw new RuntimeError("Thread:ReadOnly");
+      const treeIds = tx.select({ id: threads.id }).from(threads)
+        .where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all().map(t => t.id);
+      const activeDeliverable = tx.select({ deliverableRef: deliverableResponsibilities.deliverableRef })
+        .from(deliverableResponsibilities)
+        .where(and(inArray(deliverableResponsibilities.ownerThreadId, treeIds), eq(deliverableResponsibilities.status, "active")))
+        .get();
+      if (activeDeliverable) {
+        throw new RuntimeError("Workspace:Busy", `当前线程仍持有未处置的交付责任（${activeDeliverable.deliverableRef}），请先正式移交或确认终止后再删除。`);
+      }
       invalidateBoard(tx, row.parentThreadId ?? id, at);
       // Fence admission while the Host releases Provider scopes outside the transaction.
       return tx.update(threads).set({ archivedAt: at, updatedAt: at })
@@ -154,6 +163,13 @@ export function createWorkspaceStore(db: SqliteDb): WorkspaceStore {
       const tree = tx.select().from(threads).where(or(eq(threads.id, id), eq(threads.parentThreadId, id))).all();
       if (!tree.some(t => t.id === id)) throw new RuntimeError("Thread:NotFound");
       const ids = tree.map(t => t.id);
+      const activeDeliverable = tx.select({ deliverableRef: deliverableResponsibilities.deliverableRef })
+        .from(deliverableResponsibilities)
+        .where(and(inArray(deliverableResponsibilities.ownerThreadId, ids), eq(deliverableResponsibilities.status, "active")))
+        .get();
+      if (activeDeliverable) {
+        throw new RuntimeError("Workspace:Busy", `当前线程仍持有未处置的交付责任（${activeDeliverable.deliverableRef}），请先正式移交或确认终止后再删除。`);
+      }
       const owned = or(inArray(delegations.parentThreadId, ids), inArray(delegations.childThreadId, ids));
       if (tree.some(t => !t.archivedAt) || tx.select().from(delegations)
         .where(and(owned, or(sql`${delegations.settledAt} IS NULL`, eq(delegations.cleanupState, "pending")))).get())

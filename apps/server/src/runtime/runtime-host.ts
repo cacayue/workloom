@@ -10,10 +10,12 @@ import { runSelection } from "./spawn-selection.ts";
 import { createOrchestrationFacade } from "./orchestration-facade.ts";
 import { checkComposerTarget } from "./composer-target.ts";
 import { referenceBlocks, authorizeReferences, createReferenceReader } from "./thread-reference.ts";
+import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
+import { promisify } from "node:util";
 import type { HostInstructionBlock } from "@workloom/provider-core";
-import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, ProviderDriverKind, QueueAction, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
+import type { BoardSourceQuery, ExecutionMentionMarkerEntry, ExecutionMentionRef, FirstExecutionContext, HandoffReadQuery, HandoffTransferBody, ProviderDriverKind, QueueAction, ResolveTargetBody, RespondRuntimeRequestBody, RunId, RuntimeMode, SendCommandInput, ServerSettings, ThreadBinding, ThreadId, ThreadSnapshot } from "@workloom/contracts";
 import { storeOperation } from "./retry-store.ts";
 import { AttachmentStore } from "./attachment-store.ts";
 import { runtimePaths } from "../shared/runtime-paths.ts";
@@ -116,9 +118,20 @@ async function accessibleDirectory(dir: string | undefined, signal?: AbortSignal
   } catch { return undefined; }
 }
 
+const execFileAsync = promisify(execFile);
+
+async function readGitHead(checkoutPath: string): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync("git", ["-C", checkoutPath, "rev-parse", "HEAD"], { timeout: 5000 });
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveScratchDirectory: ResolveScratchDirectory, continueThreadsAfterRestart = false, settings?: () => ServerSettings, blockedWorkspaces: ReadonlySet<string | undefined> = new Set(), resolveDriverDisplayName?: (driverKind: ProviderDriverKind) => string, paths = runtimePaths()) {
   return Effect.gen(function* () {
-    const { board, delegations, presets: presetsStore, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
+    const { board, delegations, presets: presetsStore, responsibilities, execution: store, commands, threads: readStore, workspace: workspaceStore, cancellation } = yield* RuntimeStores;
     const { resolveAdapter, resolveModel, readHistory, listSnapshots, composer } = yield* ProviderRegistry;
     const attachments = new AttachmentStore(paths.attachmentsDir, readStore.threadIds);
     const resolveRefs = (refs: SendCommandInput["attachments"]) => refs?.map(ref => ({ ...ref, absPath: attachments.content(ref.id).absPath }));
@@ -717,10 +730,57 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         return history.value.messages.findLast(m => m.role === "assistant" && m.providerTurnId === turnId)?.text;
       },
     });
+    const readHandoff = async (threadId: string, query: HandoffReadQuery) => {
+      await authorizeMutation(threadId);
+      if (!responsibilities) return { responsibilities: [], handoffs: [] };
+      return responsibilities.read(query);
+    };
+    const transferHandoff = async (callerThreadId: string, body: HandoffTransferBody) => {
+      await authorizeMutation(callerThreadId);
+      if (!responsibilities) throw new RuntimeError("Runtime:PolicyNotAllowed", "交付责任台账未启用。");
+      if (delegations.managedChild(callerThreadId)) throw new RuntimeError("Thread:ReadOnly");
+      const current = responsibilities.get(body.deliverableRef);
+      const fromThreadId = body.fromThreadId ?? current?.ownerThreadId ?? null;
+      let writerUnknown = false;
+      let writerUnknownReason: string | undefined;
+      if (fromThreadId) {
+        const fromSnap = readStore.snapshot(fromThreadId);
+        const latestAttempt = fromSnap?.attempts.at(-1);
+        const latestRun = fromSnap?.runs.at(-1);
+        const latestCwd = latestRun?.firstContext?.policy.cwd ?? body.candidateBaseline?.checkoutPath;
+        if (latestAttempt?.cancellation && (latestAttempt.cancellation.delivery === "unconfirmed" || latestAttempt.cancellation.delivery === "pending")) {
+          writerUnknown = true;
+          writerUnknownReason = "原责任线程中断确认状态未知，需先确认写者已退出后再正式接管。";
+        } else if (latestCwd && isWriterBlockedForCwd(latestCwd)) {
+          writerUnknown = true;
+          writerUnknownReason = `候选目录 ${latestCwd} 仍有未确认退出的写者进程，已阻止接管。`;
+        }
+      } else if (body.candidateBaseline?.checkoutPath && isWriterBlockedForCwd(body.candidateBaseline.checkoutPath)) {
+        writerUnknown = true;
+        writerUnknownReason = `候选目录 ${body.candidateBaseline.checkoutPath} 仍有未确认退出的写者进程，已阻止接管。`;
+      }
+      let candidateChanged = false;
+      let candidateChangedReason: string | undefined;
+      if (!writerUnknown && body.candidateBaseline?.checkoutPath && body.candidateBaseline.headCommit) {
+        const currentHead = await readGitHead(body.candidateBaseline.checkoutPath);
+        if (!currentHead || currentHead !== body.candidateBaseline.headCommit) {
+          candidateChanged = true;
+          candidateChangedReason = `候选 HEAD 已漂移（期望 ${body.candidateBaseline.headCommit}，实际 ${currentHead ?? "不可读"}），请核对最新候选后再移交。`;
+        }
+      }
+      return responsibilities.transfer(body, now(), {
+        writerUnknown,
+        ...(writerUnknownReason && { writerUnknownReason }),
+        candidateChanged,
+        ...(candidateChangedReason && { candidateChangedReason }),
+      });
+    };
     const forks = new Map<string, { threadId: string; runId: string; result: ReturnType<typeof createFork> }>();
     return {
       delegationKernel,
       presets,
+      readHandoff,
+      transferHandoff,
       readBoardSource(threadId: string, query: BoardSourceQuery) {
         requireOpen();
         return readBoardSource(board, readStore.history, threadId, query);
@@ -736,6 +796,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         facade: orchestrationFacade,
         call: createOrchestrationHandler({
           sessions, board, now, store: delegations, facade: orchestrationFacade, presets,
+          handoff: { read: readHandoff, transfer: transferHandoff },
         }),
       },
       attachments,

@@ -1,3 +1,27 @@
+export {
+  DELIVERABLE_RESPONSIBILITY_STATUSES,
+  RESPONSIBILITY_TRANSFER_ACTIONS,
+  RESPONSIBILITY_BLOCK_REASONS,
+  deliverableCandidateBaselineSchema,
+  deliverableResponsibilitySchema,
+  responsibilityHandoffReceiptSchema,
+  lateDelegationEvidenceSchema,
+  handoffReadQuerySchema,
+  handoffReadResponseSchema,
+  handoffTransferBodySchema,
+  handoffTransferResultSchema,
+  type DeliverableResponsibilityStatus,
+  type ResponsibilityTransferAction,
+  type ResponsibilityBlockReason,
+  type DeliverableCandidateBaseline,
+  type DeliverableResponsibility,
+  type ResponsibilityHandoffReceipt,
+  type LateDelegationEvidence,
+  type HandoffReadQuery,
+  type HandoffReadResponse,
+  type HandoffTransferBody,
+  type HandoffTransferResult,
+} from "./responsibility.ts";
 export { boardReadSchema, boardWriteSchema, type BoardRead, type BoardWrite, type BoardBlock, type BoardView, type BoardSourceQuery, type BoardQuote } from "./working-board.ts";
 export { canSteerPrompt, isMaintenanceCommand, normalizeDeliveryMode } from "./send-eligibility.ts";
 export {

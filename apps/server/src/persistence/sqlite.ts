@@ -100,6 +100,59 @@ function openSqliteDatabase({ dbPath, migrationsFolder, busyTimeoutMs = 5000 }: 
     });
     const database = drizzle({ client: db });
     migrate(database, { migrationsFolder });
+    if (Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0) >= 15) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS deliverable_responsibilities (
+          deliverable_ref text PRIMARY KEY NOT NULL,
+          project_id text,
+          title text,
+          scope_boundary text,
+          owner_thread_id text NOT NULL,
+          version integer NOT NULL,
+          status text DEFAULT 'active' NOT NULL,
+          candidate_baseline_json text,
+          evidence_refs_json text NOT NULL,
+          created_at text NOT NULL,
+          updated_at text NOT NULL,
+          closed_at text,
+          CONSTRAINT deliverable_version_positive CHECK (version > 0),
+          CONSTRAINT deliverable_status_valid CHECK (status IN ('active', 'completed', 'terminated')),
+          CONSTRAINT deliverable_closed_at CHECK ((status = 'active' AND closed_at IS NULL) OR (status IN ('completed', 'terminated') AND closed_at IS NOT NULL))
+        );
+        CREATE INDEX IF NOT EXISTS deliverable_responsibilities_owner ON deliverable_responsibilities (owner_thread_id, status);
+        CREATE INDEX IF NOT EXISTS deliverable_responsibilities_project ON deliverable_responsibilities (project_id, status);
+        CREATE TABLE IF NOT EXISTS responsibility_handoffs (
+          id text PRIMARY KEY NOT NULL,
+          deliverable_ref text NOT NULL REFERENCES deliverable_responsibilities(deliverable_ref),
+          version integer NOT NULL,
+          action text NOT NULL,
+          from_thread_id text,
+          to_thread_id text NOT NULL,
+          authorization_basis text NOT NULL,
+          operator text NOT NULL,
+          candidate_baseline_json text,
+          evidence_refs_json text NOT NULL,
+          request_key text NOT NULL,
+          payload_hash text NOT NULL,
+          created_at text NOT NULL,
+          CONSTRAINT responsibility_handoff_version_positive CHECK (version > 0),
+          CONSTRAINT responsibility_handoff_action_valid CHECK (action IN ('transfer', 'complete', 'terminate'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS responsibility_handoff_request ON responsibility_handoffs (deliverable_ref, request_key);
+        CREATE UNIQUE INDEX IF NOT EXISTS responsibility_handoff_version ON responsibility_handoffs (deliverable_ref, version);
+        CREATE TABLE IF NOT EXISTS deliverable_associations (
+          entity_kind text NOT NULL,
+          entity_id text NOT NULL,
+          deliverable_ref text NOT NULL,
+          deliverable_version integer NOT NULL,
+          created_at text NOT NULL,
+          PRIMARY KEY (entity_kind, entity_id),
+          CONSTRAINT deliverable_assoc_kind CHECK (entity_kind IN ('input', 'delegation')),
+          CONSTRAINT deliverable_assoc_version CHECK (deliverable_version > 0)
+        );
+        CREATE INDEX IF NOT EXISTS deliverable_associations_ref ON deliverable_associations (deliverable_ref, entity_kind);
+      `);
+    }
     db.exec("PRAGMA foreign_keys = ON");
     if (db.prepare("PRAGMA foreign_keys").get()?.foreign_keys !== 1) {
       throw new Error("SQLite connection settings unavailable");

@@ -1,5 +1,13 @@
 import { boardQuoteSchema, boardSourceQuerySchema, type BoardQuote, boardViewSchema, type BoardView } from "./working-board.ts";
 import {
+  handoffReadQuerySchema,
+  handoffReadResponseSchema,
+  handoffTransferBodySchema,
+  handoffTransferResultSchema,
+  type HandoffReadResponse,
+  type HandoffTransferResult,
+} from "./responsibility.ts";
+import {
   cancelDelegationResultSchema,
   delegationListResponseSchema,
   delegationResultDispositionRecordSchema,
@@ -223,6 +231,8 @@ const readDelegationResultInput = z.object({ params: delegationParams, query: z.
 const cancelDelegationInput = z.object({ params: delegationParams, body: z.undefined().exactOptional() });
 const interruptDelegationInput = z.object({ params: delegationParams, body: interruptDelegationBodySchema });
 const recordDelegationDispositionInput = z.object({ params: delegationParams, body: recordDelegationDispositionBodySchema });
+const readHandoffInput = z.object({ params, body: handoffReadQuerySchema });
+const transferHandoffInput = z.object({ params, body: handoffTransferBodySchema });
 
 const threadProcedure = oc.errors(errors).route({ inputStructure: "detailed" });
 
@@ -260,6 +270,8 @@ export const threadsContract: {
   readonly cancelDelegation: ThreadProcedure<z.infer<typeof cancelDelegationInput>, CancelDelegationResult, ConflictErrors>;
   readonly interruptDelegation: ThreadProcedure<z.infer<typeof interruptDelegationInput>, InterruptDelegationResult, ConflictErrors>;
   readonly recordDelegationDisposition: ThreadProcedure<z.infer<typeof recordDelegationDispositionInput>, DelegationResultDispositionRecord, ConflictErrors>;
+  readonly readHandoff: ThreadProcedure<z.infer<typeof readHandoffInput>, HandoffReadResponse>;
+  readonly transferHandoff: ThreadProcedure<z.infer<typeof transferHandoffInput>, HandoffTransferResult, ConflictErrors>;
   readonly resolveTarget: ThreadProcedure<z.infer<typeof resolveTargetInput>, TargetResolutionResult, ConflictErrors>;
 } = {
   gitDiffSummary: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/diff/summary" }).input(diffInput).output(diffSummaryResultSchema),
@@ -294,5 +306,7 @@ export const threadsContract: {
   cancelDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/cancel" }).input(cancelDelegationInput).output(cancelDelegationResultSchema),
   interruptDelegation: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/interrupt" }).input(interruptDelegationInput).output(interruptDelegationResultSchema),
   recordDelegationDisposition: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/delegations/{delegationId}/disposition" }).input(recordDelegationDispositionInput).output(delegationResultDispositionRecordSchema),
+  readHandoff: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/handoff/read" }).input(readHandoffInput).output(handoffReadResponseSchema),
+  transferHandoff: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/handoff/transfer" }).input(transferHandoffInput).output(handoffTransferResultSchema),
   resolveTarget: conflictProcedure.route({ method: "POST", path: "/api/presets/resolve-target" }).input(resolveTargetInput).output(targetResolutionResultSchema),
 };
