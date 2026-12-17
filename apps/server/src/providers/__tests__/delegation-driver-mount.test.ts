@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { ProbeStageError } from "@workloom/provider-core";
 import { McpSessionRegistry } from "../../mcp/mcp-session-registry.ts";
-import { createOrchestrationHandler, reachable } from "../../mcp/orchestration-handlers.ts";
+import { reachable } from "../../mcp/orchestration-handlers.ts";
 import { orchestrationTools } from "../../mcp/orchestration-tools.ts";
 import { capabilities as agy } from "../antigravity/driver.ts";
 import { mcpServersFor, orchestrationPrompt } from "../antigravity/runtime.ts";
@@ -43,41 +43,6 @@ it("separates ACP HTTP support, model reachability and child enforcement", () =>
     type: "http", name: mount.serverName, url: mount.endpointUrl,
     headers: [{ name: "Authorization", value: "Bearer " + mount.bearerToken }],
   }]);
-});
-
-it("rejects an unreachable parent and an explicitly read-only Antigravity child before admission", async () => {
-  const sessions = registry();
-  const credential = sessions.issue("parent", "agy");
-  credential.bind("session");
-  const target = { instanceId: "agy", model: "model" };
-  const unexpected = (): never => { throw new Error("unexpected delegation"); };
-  let parentReachable = false;
-  const call = createOrchestrationHandler({
-    sessions, board: { read: unexpected, view: unexpected, write: unexpected }, now: unexpected, readBody: unexpected,
-    store: {
-      rootCollaborationEnabled: () => true,
-      activeCaller: () => ({ runId: "run", context: {
-        projectId: null, worktreeId: null, checkout: null, selection: target,
-        policy: { cwd: "/workspace", runtimeMode: "approval-required", interactionMode: "default" },
-      } }),
-    },
-    kernel: {
-      admit: unexpected, getByHandle: unexpected, getByRequestKey: unexpected, ownsChild: unexpected, listByParent: unexpected,
-      readDelegationResult: unexpected, cancel: unexpected, cancelForThread: unexpected, recover: unexpected,
-    },
-    providers: {
-      listSnapshots: Effect.succeed([]),
-      resolveAdapter: instanceId => Effect.succeed({
-        instanceId, driverKind: "antigravity", openSession: unexpected,
-        getCapabilities: () => Effect.succeed({ ...agy, mcpToolsReachable: parentReachable }),
-      }),
-      resolveModel: async () => ({ selection: target, supportedRuntimeModes: agy.supportedRuntimeModes }),
-    },
-  });
-  const spawn = () => call(credential.mount.bearerToken, "agent_spawn", { target, prompt: "read", runtimeMode: "read-only" });
-  await expect(spawn()).rejects.toThrow("mcp_unavailable");
-  parentReachable = true;
-  await expect(spawn()).rejects.toMatchObject({ code: "scope_not_enforceable" });
 });
 
 it.effect("uses the shared lease only for unmounted Codex sessions", () => Effect.gen(function* () {

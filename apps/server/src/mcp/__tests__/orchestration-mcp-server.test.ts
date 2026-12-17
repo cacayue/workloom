@@ -59,7 +59,6 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     policy: { cwd, interactionMode: "default", runtimeMode: "read-only" } };
   const sessions = new McpSessionRegistry();
   const cleaned: string[] = [];
-  const kernel = createDelegationKernel(store, () => at, async row => { cleaned.push(row.id); }, () => {});
   let reachable = true;
   let enforced = true;
   const snapshot: ServerProvider = {
@@ -75,9 +74,14 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
   const release = yield* Deferred.make<void>();
   let blockModel = false;
   const evaluated: string[] = [];
+  let listSnapshotCalls = 0;
+  const scannedSkillCwds: string[] = [];
   const providers = {
-    listSnapshots: Effect.succeed([snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
-      { ...snapshot, instanceId: "missing", installed: false, enabled: false, unavailableReason: "missing binary" }]),
+    listSnapshots: Effect.sync(() => {
+      listSnapshotCalls++;
+      return [snapshot, { ...snapshot, instanceId: "off", enabled: false, status: "disabled" as const },
+        { ...snapshot, instanceId: "missing", installed: false, enabled: false, unavailableReason: "missing binary" }];
+    }),
     resolveAdapter: (id: string) => id !== "test" && id !== "replacement" ? Effect.fail(new RunExecutorError({ code: "Runtime:ProviderNotFound", message: id }))
       : Effect.succeed({ instanceId: id, driverKind: "codex" as const, openSession: () => Effect.die("unexpected open"),
         getCapabilities: () => Effect.succeed({
@@ -95,6 +99,15 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
       return { selection: selection.model === "extra-0" ? selection : target, supportedRuntimeModes: ["read-only" as const] };
     },
   };
+  const kernel = createDelegationKernel(store, () => at, async row => { cleaned.push(row.id); }, () => {}, {
+    targetResolution: {
+      providers,
+      scanSkills: async (_instanceId, skillCwd) => {
+        scannedSkillCwds.push(skillCwd);
+        return [];
+      },
+    },
+  });
   const slots = createWorkspaceStore(db);
   const workspace = createWorkspace(slots, undefined, cwd);
   let creations = 0;
@@ -389,6 +402,20 @@ it.live("loopback RPC authenticates each live consumer, scopes handles and deleg
     delegationId: first.delegationId, childThreadId: first.childThreadId, checkout: { root: childRoot, head: checkout?.head },
   }]);
   expect(creations).toBe(1);
+  // Orthogonal 2-stage resolution: worktree spawn with missing Skill runs Stage 1 listSnapshots ONCE and Stage 2 scans the new worktree.
+  const snapshotsBeforeRollback = listSnapshotCalls;
+  const worktreesBeforeRollback = yield* run("worktree", "list", "--porcelain");
+  const missingSkillResult = yield* tool(gitToken, "agent_spawn", {
+    prompt: "inspect $missing-worktree-skill",
+    isolation: "worktree",
+    requestKey: "missing-skill-rollback",
+  });
+  expect(missingSkillResult).toMatchObject({ code: "skill_missing" });
+  expect(listSnapshotCalls - snapshotsBeforeRollback).toBe(1);
+  expect(scannedSkillCwds.at(-1)).toBeDefined();
+  expect(scannedSkillCwds.at(-1)).not.toBe(root);
+  expect(yield* run("worktree", "list", "--porcelain")).toBe(worktreesBeforeRollback);
+  expect(yield* tool(gitToken, "board_write", { action: "invalid" })).toEqual({ code: "invalid_arguments" });
   sessions.revoke(a.token);
   expect((yield* Effect.promise(() => post(a.token, "tools/list"))).status).toBe(401);
   expect(yield* tool(b.token, "agent_ps")).toEqual([]);

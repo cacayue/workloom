@@ -1,8 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import {
-  ACTIVE_RUN_STATUSES,
   DELEGATION_ACTIVE_STATUSES,
-  type DelegationConsumptionState,
   type DelegationMemberSummary,
   type DelegationTarget,
   type FirstExecutionContext,
@@ -14,6 +12,7 @@ import {
   type MemberTaskEntry,
   type MemberUserCorrection,
 } from "@workloom/contracts";
+import { deriveConsumptionState } from "../../shared/delegation-projection.ts";
 import { type SqliteDb, withReadTx } from "../sqlite.ts";
 import { readDelegationAdoptions, type ProjectedDelegationAdoption } from "./adoption-record.ts";
 import { runInsertionOrder } from "./history-tasks.ts";
@@ -29,7 +28,6 @@ import {
   worktreeSlots,
 } from "./schema.ts";
 
-const activeRunStatusSet = new Set<string>(ACTIVE_RUN_STATUSES);
 const activeDelegationStatusSet = new Set<string>(DELEGATION_ACTIVE_STATUSES);
 
 type DelegationRow = typeof delegations.$inferSelect;
@@ -68,17 +66,6 @@ export function isMemberCancelled(rows: readonly Pick<DelegationRow, "status" | 
     rows.some(row => row.status === "cancelled" && (row.cancelRequestedAt !== null || row.followUpInputId === null)) ||
     rows.every(row => row.status === "cancelled")
   );
-}
-
-function deriveConsumptionState(
-  row: Pick<DelegationRow, "boundRunId" | "settledAt" | "consumedAt" | "readAt" | "readByRunId">,
-  parentRunStatuses: ReadonlyMap<string, string>,
-): DelegationConsumptionState | null {
-  if (!row.settledAt || !row.boundRunId) return null;
-  if (row.consumedAt) return "consumed";
-  if (!row.readAt) return "awaiting_read";
-  const status = row.readByRunId ? parentRunStatuses.get(row.readByRunId) : undefined;
-  return status && activeRunStatusSet.has(status) ? "processing" : "interrupted_rereadable";
 }
 
 function toMemberTaskEntry(

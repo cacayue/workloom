@@ -1,28 +1,26 @@
+import { z } from "zod";
 import { agentRequests } from "../runtime/child-decisions.ts";
-import { Schema, SchemaIssue } from "effect";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
 import { boardReadSchema, boardWriteSchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
 import type { ExecutionPresetsService } from "../runtime/execution-presets.ts";
-import type { ProviderRegistry } from "../providers/provider-registry.ts";
-import type { createDelegationKernel } from "../runtime/delegation-kernel.ts";
 import {
-  createOrchestrationFacade,
   isMcpReachable,
   OrchestrationFacadeError,
   type OrchestrationFacade,
   type OrchestrationFacadeDiagnostics,
   type OrchestrationFacadeErrorCode,
 } from "../runtime/orchestration-facade.ts";
-import type { DelegationRecord, DelegationStore } from "../shared/ports/delegations.ts";
+import type { DelegationStore } from "../shared/ports/delegations.ts";
 import type { McpSessionRegistry } from "./mcp-session-registry.ts";
 
-const text = Schema.NonEmptyString;
-const targetQuery = Schema.Struct({
-  instanceId: Schema.optionalKey(text), model: Schema.optionalKey(text),
-  offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+const text = z.string().min(1);
+const nonBlankText = z.string().regex(/\S/);
+const targetQuerySchema = z.strictObject({
+  instanceId: text.exactOptional(),
+  model: text.exactOptional(),
+  offset: z.number().int().min(0).exactOptional(),
 });
-const strict = { onExcessProperty: "error" } as const;
 const argumentHints: Record<string, string> = {
   agent_spawn: 'Use {"prompt":"...","presetId":"...","target":{"instanceId":"...","model":"...","options":[{"id":"...","value":"..."}]}}. Omit presetId/target to inherit.',
   agent_ps: 'Use {} to list tasks or {"requestKey":"..."} for an exact lookup in this parent thread.',
@@ -30,47 +28,67 @@ const argumentHints: Record<string, string> = {
   agent_targets: 'Use {} for instances, {instanceId,offset?} for models or {instanceId,model} for options.',
   agent_presets: 'Use {} or {"view":"catalog"} to list, {"view":"crew","crewId":"..."} for crew, or {"view":"preset","presetId":"..."} for preset.',
 };
-const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
-const spawnArgs = Schema.Struct({
-  presetId: Schema.optionalKey(text),
-  target: Schema.optionalKey(Schema.Struct({
-    instanceId: text, model: text,
-    options: Schema.optionalKey(Schema.Array(Schema.Struct({ id: text, value: Schema.Union([Schema.String, Schema.Boolean]) }))),
-  })),
-  role: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/))),
-  title: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/))),
-  isolation: Schema.optionalKey(Schema.Literals(["shared", "worktree"])),
-  runtimeMode: Schema.optionalKey(Schema.Literals(RUNTIME_MODES)),
-  interactionMode: Schema.optionalKey(Schema.Literals(["default", "plan"])),
-  prompt: text, refs: Schema.optionalKey(Schema.Array(text)), requestKey: Schema.optionalKey(text),
-});
-const answerArgs = Schema.Struct({
-  handle: text, boundRunId: text, attemptId: text, requestId: text,
-  answers: Schema.Array(Schema.Struct({ id: text, values: Schema.Array(text) })),
-});
-const readArgs = Schema.Struct({ handle: text, boundRunId: Schema.optionalKey(text) });
-const killArgs = Schema.Struct({ handle: text, reason: Schema.optionalKey(Schema.String) });
-const psArgs = Schema.Struct({
-  requestKey: Schema.optionalKey(text),
-  handle: Schema.optionalKey(text), delegationId: Schema.optionalKey(text), boundRunId: Schema.optionalKey(text),
-  includeTerminal: Schema.optionalKey(Schema.Boolean) });
-
-type Dependencies = { board: WorkingBoardStore; now: () => string } & (
-  | {
-    sessions: McpSessionRegistry;
-    store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
-    facade: OrchestrationFacade;
-    presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
+function zodIssueField(error: z.ZodError): string | undefined {
+  const issue = error.issues[0];
+  if (!issue) return undefined;
+  if (issue.code === "unrecognized_keys") {
+    const firstKey = issue.keys[0];
+    return [...issue.path.map(String), ...(firstKey ? [firstKey] : [])].join(".") || undefined;
   }
-  | {
-    sessions: McpSessionRegistry;
-    store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
-    kernel: ReturnType<typeof createDelegationKernel>;
-    providers: Pick<typeof ProviderRegistry.Service, "resolveAdapter" | "resolveModel" | "listSnapshots">;
-    readBody: (row: DelegationRecord) => Promise<string | undefined>;
-    presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
-  });
+  return issue.path.map(String).join(".") || undefined;
+}
+
+const spawnArgsSchema = z.strictObject({
+  presetId: text.exactOptional(),
+  target: z.strictObject({
+    instanceId: text,
+    model: text,
+    options: z.array(z.strictObject({
+      id: text,
+      value: z.union([z.string(), z.boolean()]),
+    })).exactOptional(),
+  }).exactOptional(),
+  role: nonBlankText.exactOptional(),
+  title: nonBlankText.exactOptional(),
+  isolation: z.enum(["shared", "worktree"]).exactOptional(),
+  runtimeMode: z.enum(RUNTIME_MODES).exactOptional(),
+  interactionMode: z.enum(["default", "plan"]).exactOptional(),
+  prompt: text,
+  refs: z.array(text).exactOptional(),
+  requestKey: text.exactOptional(),
+});
+const answerArgsSchema = z.object({
+  handle: text,
+  boundRunId: text,
+  attemptId: text,
+  requestId: text,
+  answers: z.array(z.object({ id: text, values: z.array(text) })),
+});
+const readArgsSchema = z.strictObject({
+  handle: text,
+  boundRunId: text.exactOptional(),
+});
+const killArgsSchema = z.object({
+  handle: text,
+  reason: z.string().exactOptional(),
+});
+const psArgsSchema = z.strictObject({
+  requestKey: text.exactOptional(),
+  handle: text.exactOptional(),
+  delegationId: text.exactOptional(),
+  boundRunId: text.exactOptional(),
+  includeTerminal: z.boolean().exactOptional(),
+});
+
+type Dependencies = {
+  board: WorkingBoardStore;
+  now: () => string;
+  sessions: McpSessionRegistry;
+  store: Pick<DelegationStore, "activeCaller" | "rootCollaborationEnabled">;
+  facade: OrchestrationFacade;
+  presets?: Pick<ExecutionPresetsService, "discoverCatalog">;
+};
 
 export const reachable = isMcpReachable;
 
@@ -106,15 +124,7 @@ export class ToolError extends Error {
 }
 
 export function createOrchestrationHandler(deps: Dependencies) {
-  const { sessions, store } = deps;
-  const facade = "facade" in deps
-    ? deps.facade
-    : createOrchestrationFacade({
-      kernel: deps.kernel,
-      providers: deps.providers,
-      readBody: deps.readBody,
-      now: deps.now,
-    });
+  const { sessions, store, facade } = deps;
   return async (token: string, name: string, args: unknown) => {
     const session = sessions.lookup(token) ?? reject("caller_not_authorized");
     const { threadId: parentThreadId, providerSessionId, instanceId } = session;
@@ -151,7 +161,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
     }
     try {
       if (name === "agent_targets") {
-        const { instanceId: filter, model, offset } = Schema.decodeUnknownSync(targetQuery, strict)(args);
+        const { instanceId: filter, model, offset } = targetQuerySchema.parse(args);
         if ((!filter && (model || offset !== undefined)) || (model && offset !== undefined))
           throw new ToolError("invalid_arguments", argumentHints.agent_targets, filter ? "offset" : "instanceId");
         const targets = await facade.listTargets(false, context.policy.runtimeMode);
@@ -167,7 +177,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         }));
       }
       if (name === "agent_spawn") {
-        const input = Schema.decodeUnknownSync(spawnArgs, strict)(args);
+        const input = spawnArgsSchema.parse(args);
         const receipt = await facade.spawn(
           { parentThreadId, parentRunId, instanceId, context, recheck },
           input,
@@ -192,7 +202,7 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return segment;
       }
       if (name === "agent_ps") {
-        const query = Schema.decodeUnknownSync(psArgs, strict)(args);
+        const query = psArgsSchema.parse(args);
         const { items } = facade.list(parentThreadId, query);
         const match = query.requestKey !== undefined ? items[0] : undefined;
         if (query.requestKey !== undefined && !match) {
@@ -234,19 +244,18 @@ export function createOrchestrationHandler(deps: Dependencies) {
         });
       }
       if (name === "agent_answer") {
-        const { answers, ...key } = Schema.decodeUnknownSync(answerArgs)(args);
+        const { answers, ...key } = answerArgsSchema.parse(args);
         if (new Set(answers.map(item => item.id)).size !== answers.length) reject("invalid_arguments");
         return await facade.answer(parent, { ...key, answers: Object.fromEntries(answers.map(item => [item.id, item.values])) });
       }
       if (name === "agent_kill") {
-        const { handle } = Schema.decodeUnknownSync(killArgs)(args);
+        const { handle } = killArgsSchema.parse(args);
         return await facade.cancel(parentThreadId, { handle });
       }
       if (name === "agent_presets") {
         const parsed = presetCatalogQuerySchema.safeParse(args);
         if (!parsed.success) {
-          const field = parsed.error.issues[0]?.path.join(".") || undefined;
-          throw new ToolError("invalid_arguments", argumentHints.agent_presets, field);
+          throw new ToolError("invalid_arguments", argumentHints.agent_presets, zodIssueField(parsed.error));
         }
         if (!deps.presets) reject("not_found");
         const catalog = await deps.presets.discoverCatalog(parsed.data, context.projectId);
@@ -254,16 +263,15 @@ export function createOrchestrationHandler(deps: Dependencies) {
         return catalog;
       }
       if (name !== "agent_read_result") reject("invalid_arguments");
-      const { handle, boundRunId } = Schema.decodeUnknownSync(readArgs, strict)(args);
+      const { handle, boundRunId } = readArgsSchema.parse(args);
       return await facade.readResult(
         parentThreadId,
         { handle, ...(boundRunId !== undefined && { boundRunId }) },
         { parentRunId, recheck },
       );
     } catch (error) {
-      if (Schema.isSchemaError(error) && Object.hasOwn(argumentHints, name)) {
-        const field = formatIssues(error.issue).issues[0]?.path?.join(".");
-        throw new ToolError("invalid_arguments", argumentHints[name], field || undefined);
+      if (error instanceof z.ZodError && Object.hasOwn(argumentHints, name)) {
+        throw new ToolError("invalid_arguments", argumentHints[name], zodIssueField(error));
       }
       if (error instanceof RuntimeError) throw new ToolError(error.code === "Thread:NotFound" ? "not_found" : error.code);
       if (error instanceof OrchestrationFacadeError) {

@@ -1,3 +1,4 @@
+import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
@@ -18,6 +19,7 @@ import { runtimePaths } from "../shared/runtime-paths.ts";
 import {
   DELEGATION_ACTIVE_STATUSES,
   LOCAL_COMMAND_SCOPE,
+  THREAD_RUNTIME_MODE,
   canSteerPrompt,
   executionTargetKey,
   extractExecutionRefsFromFragments,
@@ -34,6 +36,7 @@ import { makeRunExecutor } from "./run-executor.ts";
 import { createLaunchThreadUseCase } from "./launch-thread.ts";
 import { createSendMessageUseCase } from "./send-message.ts";
 import { resolveExecutionPolicy } from "./policy-resolver.ts";
+import { createTargetResolver } from "./target-resolution.ts";
 import { createWorkspace } from "./workspace.ts";
 import { createThreadRead } from "./thread-read.ts";
 
@@ -64,45 +67,33 @@ function executionContextBlocks(
   const { mentions, requested } = runSelection(snapshot, runId);
   const mainPreset = snapshot?.inputs?.find(input => input.id === inputId)?.mainPreset;
   if (mainPreset) {
-    blocks.push({
-      key: "main_thread_preset",
-      kind: "workspace_context",
-      text: `<main_thread_preset>${JSON.stringify({
-        presetId: mainPreset.preset.presetId,
-        presetName: mainPreset.preset.presetName,
-        presetUpdatedAt: mainPreset.preset.presetUpdatedAt,
-        ...(mainPreset.skills?.length && { skills: mainPreset.skills }),
-        ...(mainPreset.refs?.length && { refs: mainPreset.refs }),
-        ...(mainPreset.prompt && { prompt: mainPreset.prompt }),
-      })}</main_thread_preset>`,
-    });
+    blocks.push(formatHostContextBlock("main_thread_preset", {
+      presetId: mainPreset.preset.presetId,
+      presetName: mainPreset.preset.presetName,
+      presetUpdatedAt: mainPreset.preset.presetUpdatedAt,
+      ...(mainPreset.skills?.length && { skills: mainPreset.skills }),
+      ...(mainPreset.refs?.length && { refs: mainPreset.refs }),
+      ...(mainPreset.prompt && { prompt: mainPreset.prompt }),
+    }));
   }
   if (delegationSnapshot && (delegationSnapshot.presetSource || delegationSnapshot.selectedSkills?.length || delegationSnapshot.refs?.length || delegationSnapshot.presetPrompt)) {
-    blocks.push({
-      key: "delegation_preset",
-      kind: "workspace_context",
-      text: `<delegation_preset>${JSON.stringify({
-        ...(delegationSnapshot.presetSource && {
-          presetId: delegationSnapshot.presetSource.presetId,
-          presetName: delegationSnapshot.presetSource.presetName,
-          presetUpdatedAt: delegationSnapshot.presetSource.presetUpdatedAt,
-        }),
-        ...(delegationSnapshot.selectedSkills?.length && { skills: delegationSnapshot.selectedSkills }),
-        ...(delegationSnapshot.refs?.length && { refs: delegationSnapshot.refs }),
-        ...(delegationSnapshot.presetPrompt && { prompt: delegationSnapshot.presetPrompt }),
-      })}</delegation_preset>`,
-    });
+    blocks.push(formatHostContextBlock("delegation_preset", {
+      ...(delegationSnapshot.presetSource && {
+        presetId: delegationSnapshot.presetSource.presetId,
+        presetName: delegationSnapshot.presetSource.presetName,
+        presetUpdatedAt: delegationSnapshot.presetSource.presetUpdatedAt,
+      }),
+      ...(delegationSnapshot.selectedSkills?.length && { skills: delegationSnapshot.selectedSkills }),
+      ...(delegationSnapshot.refs?.length && { refs: delegationSnapshot.refs }),
+      ...(delegationSnapshot.presetPrompt && { prompt: delegationSnapshot.presetPrompt }),
+    }));
   }
   if (mentions.length || requested) {
-    blocks.push({
-      key: "execution_mentions",
-      kind: "workspace_context",
-      text: `<execution_mentions>${JSON.stringify({
-        note: "For this request, spawn listed presets or Crew members by presetId. Spawn a separate target without presetId. Follow up named child_thread IDs exactly. Never substitute or expand a selection; ask the user to fix unavailable choices.",
-        mentions,
-        ...(requested && { target: requested }),
-      })}</execution_mentions>`,
-    });
+    blocks.push(formatHostContextBlock("execution_mentions", {
+      note: "For this request, spawn listed presets or Crew members by presetId. Spawn a separate target without presetId. Follow up named child_thread IDs exactly. Never substitute or expand a selection; ask the user to fix unavailable choices.",
+      mentions,
+      ...(requested && { target: requested }),
+    }));
   }
   return blocks;
 }
@@ -248,6 +239,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (!accepting) throw new Error("Runtime host is closed");
     };
     const composerTarget = checkComposerTarget(workspaceStore, workspace.prepare, readStore, authorizeThreadAccess, targetResolutionDeps);
+    const mainTargetResolver = createTargetResolver(targetResolutionDeps);
     async function validateExecutionMentions(
       mentions: readonly ExecutionMentionRef[] | undefined,
       projectId: string | null,
@@ -319,30 +311,16 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const mainPresetRecord = command.mainPresetId
         ? presets.getPreset(command.mainPresetId, checkedBinding.binding.projectId)
         : undefined;
-      const { selection, supportedRuntimeModes: supportedModes } = await resolveModel(
-        command.selection ?? mainPresetRecord?.selection ?? (checkedBinding.binding.projectId ? settings?.().projectOverrides?.[checkedBinding.binding.projectId]?.defaultModelSelection : null) ?? undefined,
-        command.policy?.interactionMode,
-      );
-      const policy = resolveExecutionPolicy({
-        requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
-        ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
-        supportedModes, slotReadonly: checkedBinding.slot?.readonly === true,
-      });
       const { binding } = checkedBinding;
-      const checkout = await workspace.prepare(checkedBinding, policy.runtimeMode);
-      const cwd = binding.projectId === null
-        ? await resolveScratchDirectory(policy.runtimeMode)
-        : checkout?.root;
-      if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
-      const resolvedMentions = await validateExecutionMentions(
-        command.executionMentions,
-        binding.projectId,
-        isLaunch ? undefined : command.threadId,
-      );
+      let selection: FirstExecutionContext["selection"];
+      let policy: Omit<FirstExecutionContext["policy"], "cwd">;
+      let checkout: Awaited<ReturnType<typeof workspace.prepare>>;
+      let cwd: string | undefined;
       let mainPreset: ResolvedExecutionMetadata["mainPreset"];
+
       if (mainPresetRecord) {
         const preset = mainPresetRecord;
-        const resolution = await composerTarget.resolveTarget({
+        const spec = await mainTargetResolver.resolveExecutionSpec({
           presetId: preset.id,
           preset: {
             id: preset.id,
@@ -354,37 +332,74 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             ...(preset.prompt && { prompt: preset.prompt }),
           },
           explicit: {
-            ...(command.selection && { selection }),
-            runtimeMode: policy.runtimeMode,
-            interactionMode: policy.interactionMode,
+            ...(command.selection && { selection: command.selection }),
+            ...(command.policy?.runtimeMode && { runtimeMode: command.policy.runtimeMode }),
+            ...(command.policy?.interactionMode && { interactionMode: command.policy.interactionMode }),
           },
           inherited: {
             selection: preset.selection,
-            runtimeMode: policy.runtimeMode,
-            interactionMode: policy.interactionMode,
-            maxRuntimeMode: policy.runtimeMode,
+            runtimeMode: command.policy?.runtimeMode ?? THREAD_RUNTIME_MODE,
+            interactionMode: command.policy?.interactionMode ?? "default",
           },
-          targetCwd: cwd,
           callerKind: "user_mention",
         }, {
-          allowUnboundCwd: binding.projectId === null,
+          mode: "thread",
           projectId: binding.projectId,
           slotReadonly: checkedBinding.slot?.readonly === true,
         });
-        if (resolution.status === "blocked") {
+        if (spec.status === "blocked" || !spec.resolvedSelection || !spec.resolvedPolicy) {
           throw new ExecutionPresetError(
             "conflict",
             "Runtime:TargetBlocked",
-            resolution.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
+            spec.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
           );
         }
+        checkout = await workspace.prepare(checkedBinding, spec.resolvedPolicy.runtimeMode);
+        cwd = binding.projectId === null
+          ? await resolveScratchDirectory(spec.resolvedPolicy.runtimeMode)
+          : checkout?.root;
+        if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
+        const verified = await mainTargetResolver.verifyWorkspaceContext(spec, cwd);
+        if (verified.status === "blocked" || !verified.resolvedSelection || !verified.resolvedPolicy) {
+          throw new ExecutionPresetError(
+            "conflict",
+            "Runtime:TargetBlocked",
+            verified.issues.map(issue => issue.message).join("; ") || "主线程预设在当前工作区不可用。",
+          );
+        }
+        selection = verified.resolvedSelection;
+        const { cwd: verifiedCwd, ...resolvedPolicy } = verified.resolvedPolicy;
+        policy = resolvedPolicy;
+        cwd = verifiedCwd;
         mainPreset = {
-          preset: { presetId: preset.id, presetName: preset.name, presetUpdatedAt: preset.updatedAt },
+          preset: verified.presetSource ?? { presetId: preset.id, presetName: preset.name, presetUpdatedAt: preset.updatedAt },
           ...(preset.skills?.length && { skills: preset.skills }),
           ...(preset.refs?.length && { refs: preset.refs }),
           ...(preset.prompt && { prompt: preset.prompt }),
         };
+      } else {
+        const resolvedModel = await resolveModel(
+          command.selection ?? (binding.projectId ? settings?.().projectOverrides?.[binding.projectId]?.defaultModelSelection : null) ?? undefined,
+          command.policy?.interactionMode,
+        );
+        selection = resolvedModel.selection;
+        policy = resolveExecutionPolicy({
+          requestedMode: command.policy?.runtimeMode, requestedInteraction: command.policy?.interactionMode,
+          ...(managed && { hostCeiling: managed.context.policy.runtimeMode }),
+          supportedModes: resolvedModel.supportedRuntimeModes, slotReadonly: checkedBinding.slot?.readonly === true,
+        });
+        checkout = await workspace.prepare(checkedBinding, policy.runtimeMode);
+        cwd = binding.projectId === null
+          ? await resolveScratchDirectory(policy.runtimeMode)
+          : checkout?.root;
+        if (!cwd) throw new RuntimeError("Runtime:WorktreeUnavailable");
       }
+
+      const resolvedMentions = await validateExecutionMentions(
+        command.executionMentions,
+        binding.projectId,
+        isLaunch ? undefined : command.threadId,
+      );
       const resolvedExecution: ResolvedExecutionMetadata | undefined =
         resolvedMentions.length > 0 || mainPreset
           ? {

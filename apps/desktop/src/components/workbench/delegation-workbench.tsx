@@ -14,7 +14,6 @@ import { DelegationMember, type MemberActions, type MemberView } from "@/feature
 import { extractPromptFragments } from "@/features/thread/composer-ergonomics";
 import {
   memberReuseStatusMessage,
-  projectDelegationMembers,
   representativeTaskForMember,
   resolveSelectedMember,
 } from "@/features/thread/member-projection";
@@ -66,7 +65,7 @@ export function DelegationWorkbench(props: Props) {
   const inbox = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { tasks, requests, title } = props;
-  const list = props.members ?? projectDelegationMembers(tasks[0]?.parentThreadId ?? "", tasks, props.conversations);
+  const list = props.members ?? [];
   const selectedMember = resolveSelectedMember(list, selectedId);
   const selected = selectedMember ? representativeTaskForMember(selectedMember, tasks) : undefined;
   const active = list.filter(member => isDelegationActive(member.latestStatus));
