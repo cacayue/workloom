@@ -2,7 +2,7 @@
 
 本专题严格区分三层不同形态，避免把本仓研发脚本误当成已上线的桌面产品功能：
 1. **本仓现行研发治理工具（已落地 `scripts/pm/`）**：服务 Workloom 仓库自身开发的命令行流水线（`pnpm pm:scan/check/status/roadmap/new/gh`），基于 [ADR 0021](../decisions/0021-arch-driven-local-pm.md) 与 [ADR 0030](../decisions/0030-retire-pm-timestamp-drift.md)。
-2. **M1.8 · 自主编排实机验收**：从原线程给出目标即可，不依赖 PM 插件（见 [M1.8 F6](../milestones/M1.8.md#f6-plan-dispatch--自主编排与协作交付实机验收)）。
+2. **M1.8 · 自主编排交付**：从原线程给出目标即可，不依赖 PM 插件（M1.8 主体能力已交付，长路径实机终审承接至 [A2](../milestones/A2.md)，见 [M1.8 F6](../milestones/M1.8.md#f6-plan-dispatch--自主编排与协作交付实机验收)）。
 3. **Later Workbench 目标 · 产品化 PM 插件与工作台**：面向被接入项目的可选插件、目标清单与待我处理（Blocked/Review）、PR 只读视图与外部适配器（见 [Later-Workbench](../milestones/Later-Workbench.md)，尚未实现）。
 
 [返回总览](README.md) · [ADR 0021 本地项目管理](../decisions/0021-arch-driven-local-pm.md)。
@@ -12,7 +12,7 @@
 | 层级 | 现行状态 | 消费者与入口 | 唯一真相与非目标 |
 | --- | --- | --- | --- |
 | **1. 本仓研发工具（`scripts/pm/`）** | **已落地（仅仓内研发 CLI）** | 开发者与研发 Agent：`pnpm pm:scan`、`pnpm pm:check --scan`、`pnpm pm:status`、`pnpm pm:roadmap`、`pnpm pm:new`、`pnpm pm:gh` | 本地 `docs/milestones/` + `docs/work/` 为唯一真源；`ROADMAP.md` 为确定性快照（切片不手改）；`pnpm pm:gh` 仅单向镜像 GitHub，不双向同步 |
-| **2. M1.8 自主编排** | **待实机验收** | [原线程](03-workbench-and-tools.md#从原线程派发开发)用户与父 Agent | 可直接交付或引用计划、文件、工作项；不要求先开 PM 插件或建外部 Issue |
+| **2. M1.8 自主编排** | **M1.8 主体已交付（长路径人工终审承接 A2）** | [原线程](03-workbench-and-tools.md#从原线程派发开发)用户与父 Agent | 可直接交付或引用计划、文件、工作项；不要求先开 PM 插件或建外部 Issue |
 | **3. Later PM 插件与工作台** | **Later Workbench 目标（尚未实现）** | 启用项目管理插件后的 Workloom 桌面工作台与 Host | 按 [ADR 0004](../decisions/0004-optional-plugin-composition.md) 可选装配；Host 订阅 `pm-scan --watch` JSONL 流渲染面板，不另建第二套任务主库 |
 
 ## 本仓现行工具：`scripts/pm/` 与 `pnpm pm:gh`
