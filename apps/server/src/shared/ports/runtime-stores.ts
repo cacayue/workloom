@@ -10,6 +10,7 @@ import type {
   AttemptUsage,
   CompactionEventPhase,
   CompactionObservationCapability,
+  ContinuityMaterialMode,
   ExecutionMentionMarkerEntry,
   PresetSkillRef,
   PresetSourceVersion,
@@ -180,6 +181,15 @@ export interface RuntimeExecutionStore {
     readonly attempt: DispatchIntent;
     readonly providerSessionId: ProviderSessionId;
     readonly correlationKey?: string;
+    readonly continuity?: {
+      readonly previousRunId?: RunId;
+      readonly previousInstanceId?: string;
+      readonly previousProviderThreadId?: ProviderThreadId;
+      readonly materialMode: ContinuityMaterialMode;
+      readonly sessionReused: boolean;
+      readonly coveredThroughInputId?: string | null;
+      readonly gapSummary?: string;
+    };
   }) => boolean;
   readonly recordFact: (input: {
     readonly runId: RunId;

@@ -23,7 +23,13 @@ function outcome(input: ThreadInput, first: boolean, attempt?: Attempt): History
 
 function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" | "expand") {
   if (!ids.length) return [];
-  const runRows = db.select({ id: runs.id, inputId: runs.inputId, status: runs.status, resultJson: runs.resultJson }).from(runs)
+  const runRows = db.select({
+    id: runs.id,
+    inputId: runs.inputId,
+    status: runs.status,
+    resultJson: runs.resultJson,
+    firstContextJson: runs.firstContextJson,
+  }).from(runs)
     .where(and(eq(runs.threadId, threadId), inArray(runs.inputId, ids))).all();
   const runIds = runRows.map(run => run.id);
   const prompt = view === "page" ? sql<string>`substr(${inputs.prompt}, 1, 160)` : inputs.prompt;
@@ -49,6 +55,34 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
     .where(and(eq(events.threadId, threadId), eq(events.eventType, "attemptUpdated"), inArray(events.runId, runIds)))
     .groupBy(events.attemptId).all();
   const dispatchSeq = new Map(dispatched.map(row => [row.id, row.seq]));
+  const continuityByRun = new Map<string, NonNullable<HistoryRound["continuity"]>>();
+  if (runIds.length) {
+    const handoffRows = db.select({ payloadJson: events.payloadJson }).from(events)
+      .where(and(
+        eq(events.threadId, threadId),
+        eq(events.eventType, "systemMarkerRecorded"),
+        sql`json_extract(${events.payloadJson}, '$.marker.markerKind') = 'context_handoff'`,
+        inArray(sql<string>`json_extract(${events.payloadJson}, '$.marker.runId')`, runIds),
+      )).orderBy(events.seq).all();
+    for (const row of handoffRows) {
+      try {
+        const marker = JSON.parse(row.payloadJson)?.marker;
+        if (marker?.markerKind === "context_handoff" && typeof marker.runId === "string" && marker.materialMode && typeof marker.sessionReused === "boolean") {
+          continuityByRun.set(marker.runId, {
+            materialMode: marker.materialMode,
+            sessionReused: marker.sessionReused,
+            ...(marker.previousRunId && { previousRunId: marker.previousRunId }),
+            ...(marker.previousInstanceId && { previousInstanceId: marker.previousInstanceId }),
+            ...(marker.previousProviderThreadId && { previousProviderThreadId: marker.previousProviderThreadId }),
+            ...(marker.coveredThroughInputId !== undefined && { coveredThroughInputId: marker.coveredThroughInputId }),
+            ...(marker.gapSummary && { gapSummary: marker.gapSummary }),
+          });
+        }
+      } catch {
+        // Ignore malformed legacy handoff markers.
+      }
+    }
+  }
   return ids.map(id => {
     const run = runRows.find(row => row.inputId === id);
     const history = run ? attemptRows.filter(a => a.runId === run.id) : [];
@@ -101,12 +135,22 @@ function readRounds(db: SqliteDb, threadId: string, ids: string[], view: "page" 
         // Ignore malformed legacy resultJson.
       }
     }
+    const continuity = run ? continuityByRun.get(run.id) : undefined;
     return {
       tasks: [...linked].flatMap(key => tasks.byId.get(key) ?? []), resultAccess,
-      threadId, run: run ? { id: run.id, status: run.status } : null,
+      threadId, run: run ? {
+        id: run.id,
+        status: run.status,
+        selection: run.firstContextJson.selection,
+        policy: {
+          runtimeMode: run.firstContextJson.policy.runtimeMode,
+          interactionMode: run.firstContextJson.policy.interactionMode,
+        },
+      } : null,
       attempts: history.map(({ id, instanceId, providerThreadId, native, dispatch }) =>
         ({ id, instanceId, providerThreadId, native, dispatch })),
       ...(adoption && { adoption }),
+      ...(continuity && { continuity }),
       first: firstEntry, supplements, inputs: [first, ...extra],
     };
   });

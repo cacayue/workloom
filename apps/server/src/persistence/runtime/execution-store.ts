@@ -233,7 +233,7 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       updateRun(db, run, "failed", at, error, undefined, undefined, built);
       touch(run.threadId, at);
     }),
-    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey }) => withWriteTx(db, db => {
+    recordIntent: ({ threadId, attempt, providerSessionId, correlationKey, continuity }) => withWriteTx(db, db => {
       const run = getRun(attempt.runId);
       if (run?.status !== "queued" || run.threadId !== threadId) return false;
       if (db.select().from(threads).where(eq(threads.id, threadId)).get()?.archivedAt) return false;
@@ -251,6 +251,25 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
         const bound = db.update(delegations).set({ boundAttemptId: attempt.id, updatedAt: at })
           .where(eq(delegations.id, child.id)).returning().get();
         if (bound) publishDelegationEvent(db, bound, at);
+      }
+      if (continuity) {
+        appendThreadEvent(db, threadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "context_handoff",
+            runId: attempt.runId,
+            attemptId: attempt.id,
+            instanceId: attempt.instanceId,
+            providerThreadId: attempt.providerThreadId,
+            materialMode: continuity.materialMode,
+            sessionReused: continuity.sessionReused,
+            ...(continuity.previousRunId && { previousRunId: continuity.previousRunId }),
+            ...(continuity.previousInstanceId && { previousInstanceId: continuity.previousInstanceId }),
+            ...(continuity.previousProviderThreadId && { previousProviderThreadId: continuity.previousProviderThreadId }),
+            ...(continuity.coveredThroughInputId !== undefined && { coveredThroughInputId: continuity.coveredThroughInputId }),
+            ...(continuity.gapSummary && { gapSummary: continuity.gapSummary }),
+          },
+        }, at);
       }
       appendThreadEvent(db, threadId, { kind: "bindingUpdated", binding }, at);
       appendThreadEvent(db, threadId, { kind: "attemptUpdated", attempt }, at);

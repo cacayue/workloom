@@ -91,13 +91,32 @@ const historyInput = z.discriminatedUnion("sourceKind", [
   historyFields.extend({ sourceKind: z.literal("continuation"), continuation: continuationMetaSchema }),
   historyFields.extend({ sourceKind: z.literal("delegation_result"), delegationResults: z.array(delegationResultMetaSchema).min(1) }),
 ]);
+export const CONTINUITY_MATERIAL_MODES = ["continue", "delta", "rebuild"] as const;
+export type ContinuityMaterialMode = (typeof CONTINUITY_MATERIAL_MODES)[number];
+
+const runContinuitySummarySchema = z.object({
+  materialMode: z.enum(CONTINUITY_MATERIAL_MODES),
+  sessionReused: z.boolean(),
+  previousRunId: segmentId.exactOptional(),
+  previousInstanceId: segmentId.exactOptional(),
+  previousProviderThreadId: segmentId.exactOptional(),
+  coveredThroughInputId: segmentId.nullable().exactOptional(),
+  gapSummary: z.string().exactOptional(),
+});
+
 const historyRound = z.object({
   tasks: z.array(historyTask),
   resultAccess: z.enum(["native_lookup", "unavailable", "available", "partial_history"]),
-  threadId: segmentId, run: z.object({ id: segmentId, status: z.enum(RUN_STATUSES) }).nullable(),
+  threadId: segmentId, run: z.object({
+    id: segmentId,
+    status: z.enum(RUN_STATUSES),
+    selection: modelSelectionSchema.exactOptional(),
+    policy: requestedPolicySchema.exactOptional(),
+  }).nullable(),
   first: historyInput, supplements: z.array(historyInput),
   attempts: z.array(attemptSchema.pick({ id: true, instanceId: true, providerThreadId: true, native: true, dispatch: true })),
   adoption: executionAdoptionRecordSchema.exactOptional(),
+  continuity: runContinuitySummarySchema.exactOptional(),
 });
 export type HistoryRound = DeepReadonly<z.infer<typeof historyRound>>;
 
@@ -160,7 +179,20 @@ const marker = z.discriminatedUnion("markerKind", [
   z.object({ markerKind: z.literal("selection_changed"), runId: z.string(), previousRunId: z.string() }),
   z.object({ markerKind: z.literal("continuation_notice"), inputId: z.string(), continuation: continuationMetaSchema }),
   z.object({ markerKind: z.literal("steer_released"), inputId: z.string(), commandId: z.string() }),
-  z.object({ markerKind: z.literal("context_handoff"), runId: z.string() }),
+  z.object({
+    markerKind: z.literal("context_handoff"),
+    runId: z.string(),
+    attemptId: z.string().exactOptional(),
+    previousRunId: z.string().exactOptional(),
+    previousInstanceId: z.string().exactOptional(),
+    previousProviderThreadId: z.string().exactOptional(),
+    instanceId: z.string().exactOptional(),
+    providerThreadId: z.string().exactOptional(),
+    materialMode: z.enum(CONTINUITY_MATERIAL_MODES).exactOptional(),
+    sessionReused: z.boolean().exactOptional(),
+    coveredThroughInputId: z.string().nullable().exactOptional(),
+    gapSummary: z.string().exactOptional(),
+  }),
   z.object({
     markerKind: z.literal("context_compaction"),
     instanceId: z.string(),
