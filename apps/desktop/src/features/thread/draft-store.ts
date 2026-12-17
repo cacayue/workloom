@@ -186,6 +186,38 @@ export function updateThreadInput(id: string, update: (input: ThreadInput) => Th
   setState(state => ({ threadInputs: { ...state.threadInputs, [id]: update(state.threadInputs[id] ?? emptyThreadInput) } }));
 }
 
+// Clear selected Crew cards referencing a deleted Crew without stripping @Crew chips from the composer,
+// so broken @Crew mentions turn red and block sending until manually removed or reselected.
+export function clearDeletedCrewMix(crewId: string) {
+  setState(state => {
+    let draftsChanged = false;
+    const nextDrafts: Record<string, DraftSession> = {};
+    for (const [id, draft] of Object.entries(state.drafts)) {
+      if (draft.crewMix?.baseCrewId === crewId) {
+        draftsChanged = true;
+        nextDrafts[id] = { ...draft, crewMix: undefined };
+      } else {
+        nextDrafts[id] = draft;
+      }
+    }
+    let inputsChanged = false;
+    const nextInputs: Record<string, ThreadInput> = {};
+    for (const [id, input] of Object.entries(state.threadInputs)) {
+      if (input.crewMix?.baseCrewId === crewId) {
+        inputsChanged = true;
+        nextInputs[id] = { ...input, crewMix: undefined };
+      } else {
+        nextInputs[id] = input;
+      }
+    }
+    if (!draftsChanged && !inputsChanged) return state;
+    return {
+      ...(draftsChanged && { drafts: nextDrafts }),
+      ...(inputsChanged && { threadInputs: nextInputs }),
+    };
+  });
+}
+
 function settleThreadInput(draft: ThreadInput, snapshot: ThreadSnapshotWithHistory, terminalRunId?: string): ThreadInput {
   const message = draft.pendingMessage;
   const runId = message?.runId ?? draft.acceptedRun;

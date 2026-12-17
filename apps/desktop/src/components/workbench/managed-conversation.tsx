@@ -1,5 +1,5 @@
 import { describeSelectionOverride } from "./preset-selection";
-import type { MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
+import type { ExecutionMentionRef, MemberDetailResponse, MemberDirectoryResponse, PresetRepairPath } from "@workloom/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { Conversation, type ConversationExecutionContext } from "@/features/thre
 import { threads } from "@/features/thread/api";
 import {
   appendExecutionMentionChips,
+  extractExecutionMentionRefs,
   findBrokenExecutionChips,
   removeExecutionMentionChip,
   replaceCrewExecutionChips,
@@ -333,6 +334,9 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           initialSubview={teamModal.subview}
           initialPresetId={teamModal.presetId}
           initialCreate={teamModal.create}
+          referencedCrewIds={extractExecutionMentionRefs(ctx.chipDoc)
+            .filter((ref): ref is Extract<ExecutionMentionRef, { kind: "crew" }> => ref.kind === "crew")
+            .map(ref => ref.crewId)}
           repairContext={teamModal.repair}
           presets={catalog.presets}
           presetSummaries={catalog.presetSummaries}
@@ -361,6 +365,7 @@ export function ManagedConversation(props: Omit<ComponentProps<typeof Conversati
           onSavePreset={catalog.savePreset}
           onDeletePreset={catalog.deletePreset}
           onSaveCrew={catalog.saveCrew}
+          onDeleteCrew={catalog.deleteCrew}
           onApplyToMainThread={ctx.isDraft ? (presetId => {
             const preset = presetId ? catalog.presets.find(p => p.id === presetId) : undefined;
             ctx.setMainPresetId(presetId, preset?.selection);

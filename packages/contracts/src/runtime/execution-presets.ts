@@ -71,7 +71,7 @@ export const saveCrewBodySchema = z.object({
   id: nonBlank.exactOptional(),
   name: nonBlank,
   description: z.string(),
-  presetIds: z.array(nonBlank),
+  presetIds: z.array(nonBlank).min(1),
   projectId: nonBlank.nullable().exactOptional(),
 });
 export type SaveCrewBody = DeepReadonly<z.infer<typeof saveCrewBodySchema>>;
