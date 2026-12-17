@@ -366,18 +366,24 @@ export function validateSavePreset(body: SaveAgentPresetBody, existing: readonly
   });
 }
 
-export function validateSaveCrew(body: SaveCrewBody): Crew {
+export function validateSaveCrew(body: SaveCrewBody, existing: readonly Crew[] = []): Crew {
   const parsedBody = presetsContract.saveCrew["~orpc"].inputSchema!.parse({ body }).body;
   const now = new Date().toISOString();
+  const prev = parsedBody.id ? existing.find(c => c.id === parsedBody.id) : undefined;
   return presetsContract.saveCrew["~orpc"].outputSchema!.parse({
-    id: parsedBody.id ?? `crew-${crypto.randomUUID().slice(0, 8)}`,
+    id: prev ? prev.id : (parsedBody.id ?? `crew-${crypto.randomUUID().slice(0, 8)}`),
     name: parsedBody.name,
     description: parsedBody.description,
     presetIds: parsedBody.presetIds,
     projectId: parsedBody.projectId ?? null,
-    createdAt: now,
+    createdAt: prev ? prev.createdAt : now,
     updatedAt: now,
   });
+}
+
+export function validateDeleteCrew(crewId: string): { crewId: string } {
+  const parsedParams = presetsContract.deleteCrew["~orpc"].inputSchema!.parse({ params: { crewId } }).params;
+  return presetsContract.deleteCrew["~orpc"].outputSchema!.parse({ crewId: parsedParams.crewId });
 }
 
 export function resolveStoryTarget(input: TargetResolutionInput, presets: readonly AgentPreset[], providers: readonly ServerProvider[], activeProjectId: string | null): TargetResolutionResult {
@@ -720,6 +726,19 @@ export const MENTIONS_SAMPLE_DOC: JSONContent = {
         { type: "text", text: " " },
         { type: "composerChip", attrs: { kind: "child_thread", label: "核对文件名扩展", value: "child-filename", meta: "空闲", status: "active" } },
         { type: "text", text: " 请先对照边界条件再给结论" },
+      ],
+    },
+  ],
+};
+
+export const CREW_MENTION_DRAFT_DOC: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "composerChip", attrs: { kind: "crew", label: "发布检查", value: "crew-release-check", status: "active" } },
+        { type: "text", text: " 请按发布清单复核本次改动" },
       ],
     },
   ],

@@ -1,12 +1,11 @@
 import { Input } from "@base-ui/react/input";
-import {
-  saveCrewBodySchema,
-  type AgentPresetSummary,
-  type Crew,
-  type CrewDetail,
-  type CrewSummary,
-  type PresetRepairPath,
-  type SaveCrewBody,
+import { Menu } from "@base-ui/react/menu";
+import type {
+  AgentPresetSummary,
+  CrewDetail,
+  CrewSummary,
+  PresetRepairPath,
+  Project,
 } from "@workloom/contracts";
 import {
   AlertCircle,
@@ -14,11 +13,14 @@ import {
   BookmarkPlus,
   Check,
   Loader2,
+  MoreHorizontal,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Wrench,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,23 +28,30 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { FormField } from "@/components/ui/form-field";
+import { popoverSurfaceClass } from "@/components/ui/popover-surface";
 import type { CrewMixSelection } from "@/features/thread/draft-store";
 import { cn } from "@/lib/cn";
+
+const menuItemClass =
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-primary outline-none data-highlighted:bg-hover data-disabled:cursor-not-allowed data-disabled:opacity-45";
 
 export interface CrewModalViewProps {
   readonly crews: readonly CrewSummary[];
   readonly crewDetails: Readonly<Record<string, CrewDetail>>;
   readonly onLoadCrew?: ((crewId: string) => Promise<CrewDetail | undefined>) | undefined;
   readonly presets: readonly AgentPresetSummary[];
+  readonly projects?: readonly Project[] | undefined;
   readonly catalogStatus?: "ready" | "loading" | "error" | undefined;
   readonly catalogError?: string | undefined;
   readonly onRetryCatalog?: (() => void) | undefined;
   readonly value: CrewMixSelection;
   readonly hasCommittedSelection?: boolean | undefined;
   readonly initialAdjusting?: boolean | undefined;
+  readonly initialOpenMenuCrewId?: string | undefined;
   readonly onChange: (next: CrewMixSelection) => void;
   readonly onOpenSaveAs: () => void;
+  readonly onEditCrew?: ((crewId: string) => void) | undefined;
+  readonly onDeleteCrewRequest?: ((crewId: string) => void) | undefined;
   readonly onApplyToMessage: (
     payload: { kind: "crew"; crew: CrewSummary } | { kind: "presets"; presets: readonly AgentPresetSummary[] },
     committedMix: CrewMixSelection,
@@ -58,14 +67,18 @@ export function CrewModalView({
   crewDetails,
   onLoadCrew,
   presets,
+  projects = [],
   catalogStatus = "ready",
   catalogError,
   onRetryCatalog,
   value,
   hasCommittedSelection = false,
   initialAdjusting = false,
+  initialOpenMenuCrewId,
   onChange,
   onOpenSaveAs,
+  onEditCrew,
+  onDeleteCrewRequest,
   onApplyToMessage,
   onConfirmClear,
   onRepairPreset,
@@ -75,6 +88,7 @@ export function CrewModalView({
   const { t } = useTranslation("workbench");
   const [adjusting, setAdjusting] = useState(initialAdjusting);
   const [query, setQuery] = useState("");
+  const [openMenuId, setOpenMenuId] = useState<string | null>(initialOpenMenuCrewId ?? null);
   const [pendingCrewId, setPendingCrewId] = useState<string | null>(null);
   const [crewLoadError, setCrewLoadError] = useState<string>();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -88,6 +102,7 @@ export function CrewModalView({
   }, []);
 
   useEffect(() => {
+    if (initialOpenMenuCrewId) return;
     if (focusTarget === "save-as") {
       saveAsBtnRef.current?.focus({ preventScroll: true });
       return;
@@ -101,7 +116,7 @@ export function CrewModalView({
       const id = requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
       return () => cancelAnimationFrame(id);
     }
-  }, [adjusting, focusTarget]);
+  }, [adjusting, focusTarget, initialOpenMenuCrewId]);
 
   const activeCrew = value.baseCrewId ? crews.find(c => c.id === value.baseCrewId) : undefined;
   const detail = activeCrew ? crewDetails[activeCrew.id] : undefined;
@@ -225,6 +240,8 @@ export function CrewModalView({
     onChange({ baseCrewId: value.baseCrewId, selectedPresetIds: next });
   }
 
+  const showRowMenu = Boolean(onEditCrew || onDeleteCrewRequest);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-xs">
@@ -284,7 +301,11 @@ export function CrewModalView({
                   size="sm"
                   variant="secondary"
                   className="shrink-0"
-                  onClick={() => setAdjusting(true)}
+                  onClick={() => {
+                    selectSeqRef.current += 1;
+                    setPendingCrewId(null);
+                    setAdjusting(true);
+                  }}
                 >
                   <SlidersHorizontal className="size-3.5" aria-hidden="true" />
                   {t("crewContinueAdjustButton", { selected: value.selectedPresetIds.length })}
@@ -296,6 +317,8 @@ export function CrewModalView({
                 variant="outline"
                 className="shrink-0"
                 onClick={() => {
+                  selectSeqRef.current += 1;
+                  setPendingCrewId(null);
                   awaitingInitCrewRef.current = null;
                   onChange({ baseCrewId: null, selectedPresetIds: [] });
                   setAdjusting(true);
@@ -319,6 +342,7 @@ export function CrewModalView({
                     : Math.max(0, crew.presetCount - (crew.invalidPresetIds?.length ?? 0));
                   const isCurrent = activeCrew?.id === crew.id && value.selectedPresetIds.length > 0;
                   const loadingThis = pendingCrewId === crew.id;
+                  const scopeProject = crew.projectId ? projects.find(p => p.id === crew.projectId)?.name : null;
                   return (
                     <li
                       key={crew.id}
@@ -336,13 +360,14 @@ export function CrewModalView({
                           {crew.invalidPresetIds?.length ? (
                             <Badge tone="amber">{t("crewInvalidMembers", { count: crew.invalidPresetIds.length })}</Badge>
                           ) : null}
+                          {scopeProject && <Badge tone="neutral">{scopeProject}</Badge>}
                         </div>
                         {crew.description && (
                           <p className="truncate text-xs text-secondary" title={crew.description}>{crew.description}</p>
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1">
                         <Button
                           size="xs"
                           variant="ghost"
@@ -359,6 +384,56 @@ export function CrewModalView({
                           {loadingThis && <Loader2 className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
                           {t("crewUseWholeButton")}
                         </Button>
+                        {showRowMenu && (
+                          <Menu.Root
+                            open={openMenuId === crew.id}
+                            onOpenChange={nextOpen => setOpenMenuId(nextOpen ? crew.id : null)}
+                          >
+                            <Menu.Trigger
+                              aria-label={t("crewMoreActions", { name: crew.name })}
+                              render={<Button size="iconSm" variant="ghost" />}
+                            >
+                              <MoreHorizontal className="size-4" aria-hidden="true" />
+                            </Menu.Trigger>
+                            <Menu.Portal>
+                              <Menu.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-40">
+                                <Menu.Popup
+                                  aria-label={t("crewMoreActions", { name: crew.name })}
+                                  className={popoverSurfaceClass("min-w-[168px] p-1")}
+                                >
+                                  {onEditCrew && (
+                                    <Menu.Item
+                                      className={menuItemClass}
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        selectSeqRef.current += 1;
+                                        setPendingCrewId(null);
+                                        onEditCrew(crew.id);
+                                      }}
+                                    >
+                                      <Pencil className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
+                                      <span>{t("crewEditAction")}</span>
+                                    </Menu.Item>
+                                  )}
+                                  {onDeleteCrewRequest && (
+                                    <Menu.Item
+                                      className={cn(menuItemClass, "text-danger")}
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        selectSeqRef.current += 1;
+                                        setPendingCrewId(null);
+                                        onDeleteCrewRequest(crew.id);
+                                      }}
+                                    >
+                                      <Trash2 className="size-3.5 shrink-0" aria-hidden="true" />
+                                      <span>{t("crewDeleteAction")}</span>
+                                    </Menu.Item>
+                                  )}
+                                </Menu.Popup>
+                              </Menu.Positioner>
+                            </Menu.Portal>
+                          </Menu.Root>
+                        )}
                       </div>
                     </li>
                   );
@@ -573,117 +648,6 @@ export function CrewModalView({
           </Button>
         </footer>
       )}
-    </div>
-  );
-}
-
-export interface CrewSaveAsViewProps {
-  readonly presets: readonly AgentPresetSummary[];
-  readonly selectedPresetIds: readonly string[];
-  readonly onSaveCrew: (body: SaveCrewBody) => Promise<Crew>;
-  readonly onSaved: (created: Crew) => void;
-  readonly onCancel: () => void;
-}
-
-export function CrewSaveAsView({
-  presets,
-  selectedPresetIds,
-  onSaveCrew,
-  onSaved,
-  onCancel,
-}: CrewSaveAsViewProps) {
-  const { t } = useTranslation("workbench");
-  const [newName, setNewName] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [saveError, setSaveError] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const bodyRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const input = bodyRef.current?.querySelector<HTMLElement>("input");
-    input?.focus({ preventScroll: true });
-  }, []);
-
-  const selectedPresets = selectedPresetIds
-    .map(id => presets.find(p => p.id === id))
-    .filter((p): p is AgentPresetSummary => Boolean(p));
-
-  async function submitSaveAs() {
-    if (selectedPresets.length === 0) return;
-    setSaveError(undefined);
-    const scopedProjectId = selectedPresets.find(p => p.projectId != null)?.projectId ?? null;
-    const body: SaveCrewBody = {
-      name: newName.trim(),
-      description: newDesc.trim(),
-      presetIds: selectedPresets.map(p => p.id),
-      projectId: scopedProjectId,
-    };
-    const parsed = saveCrewBodySchema.safeParse(body);
-    if (!parsed.success) {
-      setSaveError(parsed.error.issues[0]?.message ?? t("crewSaveAsName"));
-      return;
-    }
-    setSaving(true);
-    try {
-      const created = await onSaveCrew(parsed.data);
-      onSaved(created);
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : t("crewSaveAsName"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={bodyRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs">
-        <div className="space-y-1.5">
-          <span className="block text-[11px] font-medium text-muted">{t("crewSubsetHeading")}</span>
-          <div className="flex flex-wrap gap-1.5">
-            {selectedPresets.map(preset => (
-              <Badge key={preset.id} tone="neutral">
-                <span data-i18n-preserve className="inline-flex max-w-[240px] items-center gap-1 py-0.5" title={preset.name}>
-                  <Sparkles className="size-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{preset.name}</span>
-                </span>
-              </Badge>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-3 rounded-lg border border-hairline bg-canvas p-3.5">
-          <FormField
-            id="crew-save-as-name"
-            label={t("crewSaveAsName")}
-            placeholder={t("crewSaveAsNamePlaceholder")}
-            value={newName}
-            onValueChange={setNewName}
-          />
-          <FormField
-            id="crew-save-as-desc"
-            label={t("crewSaveAsDesc")}
-            placeholder={t("crewSaveAsDescPlaceholder")}
-            value={newDesc}
-            onValueChange={setNewDesc}
-          />
-          {saveError && <p role="alert" className="text-xs text-danger">{saveError}</p>}
-        </div>
-      </div>
-
-      <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          {t("teamModalCancel")}
-        </Button>
-        <Button
-          id="crew-save-as-submit-btn"
-          size="sm"
-          variant="ink"
-          disabled={saving || !newName.trim() || selectedPresets.length === 0}
-          onClick={() => void submitSaveAs()}
-        >
-          {t("crewSaveAsSubmit")}
-        </Button>
-      </footer>
     </div>
   );
 }
