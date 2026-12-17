@@ -38,7 +38,7 @@ export { DEFAULT_THREAD_TITLE, deriveThreadTitle } from "./thread.ts";
 export type * from "./thread.ts";
 export { threadChangeSchema, timelineItemKey } from "./thread-read.ts";
 export { threadSegmentQuerySchema } from "./thread-read.ts";
-export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult } from "./thread-contract.ts";
+export { followUpBodySchema, type FollowUpBody, type ResumeResult, type QueueAction, threadsContract, type CancelRunResult, type ThreadBinding, type LaunchThreadBody, type LaunchThreadResult, type ResolveTargetBody } from "./thread-contract.ts";
 export {
   THREAD_CONTEXT_MIME,
   threadReferencesSchema,
@@ -91,6 +91,7 @@ export {
   crewDetailSchema,
   presetCatalogQuerySchema,
   presetCatalogResponseSchema,
+  presetCatalogSnapshotSchema,
   executionTargetKey,
   executionMentionRefSchema,
   executionMentionsSchema,
@@ -108,6 +109,7 @@ export {
   type CrewDetail,
   type PresetCatalogQuery,
   type PresetCatalogResponse,
+  type PresetCatalogSnapshot,
   type ExecutionMentionRef,
   type ExecutionMentionMarkerEntry,
 } from "./execution-presets.ts";

@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatDelegationTarget } from "@/lib/delegation-format";
-import type { CrewMixSelection } from "./crew-popover";
+import type { CrewMixSelection } from "@/features/thread/draft-store";
 import type { PresetWorkbenchEvent } from "@/stories/workbench/presets-conversation-stream";
 import type { TeamModalSubview, TeamModalTab } from "./execution-team-dialog";
 import {

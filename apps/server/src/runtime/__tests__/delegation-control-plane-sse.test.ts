@@ -807,3 +807,124 @@ it("keeps one Board across solo and delegated runs, fences stale decisions and r
     expect(provider.opens).toHaveLength(3);
   });
 });
+
+it("serves unified preset catalog and resolves preset targets from Host DB with readonly slot enforcement", () =>
+  withHost(async ({ url, repo }) => {
+      const otherRepo = mkdtempSync(join(tmpdir(), "workloom-other-"));
+      const roBase = mkdtempSync(join(tmpdir(), "workloom-ro-slot-"));
+      const roWorktree = join(roBase, "ro");
+      try {
+        const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+          method: "POST", body: JSON.stringify({ name: "Demo", workspaceRoot: repo }),
+        });
+        const { body: other } = await httpJson<{ id: string }>(url, "/api/projects", {
+          method: "POST", body: JSON.stringify({ name: "Other", workspaceRoot: otherRepo }),
+        });
+        execFileSync("git", ["-C", repo, "worktree", "add", "-b", "ro-slot", roWorktree], { stdio: "ignore" });
+        const slotRes = await httpJson<{ id: string; checkoutPath: string; readonly: boolean }>(
+          url, `/api/projects/${project.id}/worktree-slots`,
+          { method: "POST", body: JSON.stringify({ checkoutPath: roWorktree, readonly: true }) },
+        );
+        expect(slotRes.status).toBe(200);
+        expect(slotRes.body.readonly).toBe(true);
+
+        const globalPreset = await httpJson<{ id: string; updatedAt: string }>(url, "/api/presets", {
+          method: "PUT",
+          body: JSON.stringify({
+            name: "Reviewer",
+            description: "Global reviewer",
+            selection: { instanceId: "codex", model: "test" },
+            projectId: null,
+          }),
+        });
+        expect(globalPreset.status).toBe(200);
+        const privatePreset = await httpJson<{ id: string }>(url, "/api/presets", {
+          method: "PUT",
+          body: JSON.stringify({
+            name: "OtherPrivate",
+            description: "Other project only",
+            selection: { instanceId: "codex", model: "test" },
+            projectId: other.id,
+          }),
+        });
+        expect(privatePreset.status).toBe(200);
+        const crew = await httpJson<{ id: string }>(url, "/api/crews", {
+          method: "PUT",
+          body: JSON.stringify({
+            name: "Release",
+            description: "Release check",
+            presetIds: [globalPreset.body.id],
+            projectId: project.id,
+          }),
+        });
+        expect(crew.status).toBe(200);
+
+        const catalog = await httpJson<{
+          presets: { id: string }[];
+          presetSummaries: { id: string; available: boolean }[];
+          crews: { id: string; presetCount: number }[];
+        }>(url, `/api/presets/catalog?projectId=${encodeURIComponent(project.id)}`);
+        expect(catalog.status).toBe(200);
+        expect(catalog.body.presets.map(p => p.id)).toEqual([globalPreset.body.id]);
+        expect(catalog.body.presetSummaries).toEqual([expect.objectContaining({ id: globalPreset.body.id, available: true })]);
+        expect(catalog.body.crews).toEqual([expect.objectContaining({ id: crew.body.id, presetCount: 1 })]);
+
+        // Update preset name in DB, then send a stale client-side `preset` payload (which must be stripped by contract).
+        const renamed = await httpJson<{ id: string; name: string; updatedAt: string }>(url, "/api/presets", {
+          method: "PUT",
+          body: JSON.stringify({
+            id: globalPreset.body.id,
+            name: "Reviewer v2",
+            description: "Updated in DB",
+            selection: { instanceId: "codex", model: "test" },
+            projectId: null,
+          }),
+        });
+        expect(renamed.status).toBe(200);
+
+        // Readonly worktree slot: requesting read-only succeeds with resolvedPolicy.runtimeMode === "read-only" and fresh DB preset name.
+        const roReady = await httpJson<{
+          status: string;
+          presetSource?: { presetName: string };
+          resolvedPolicy?: { runtimeMode: string };
+        }>(url, "/api/presets/resolve-target", {
+          method: "POST",
+          body: JSON.stringify({
+            presetId: globalPreset.body.id,
+            preset: {
+              id: globalPreset.body.id,
+              name: "Stale Client Snapshot",
+              updatedAt: globalPreset.body.updatedAt,
+              selection: { instanceId: "codex", model: "nonexistent-model" },
+            },
+            explicit: { runtimeMode: "read-only" },
+            inherited: { selection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default" },
+            targetCwd: slotRes.body.checkoutPath,
+            projectId: project.id,
+            callerKind: "user_mention",
+          }),
+        });
+        expect(roReady.status).toBe(200);
+        expect(roReady.body.status).toBe("ready");
+        expect(roReady.body.presetSource?.presetName).toBe("Reviewer v2");
+        expect(roReady.body.resolvedPolicy?.runtimeMode).toBe("read-only");
+
+        // Readonly worktree slot: requesting non-read-only mode is blocked with scope_not_enforceable.
+        const roBlocked = await httpJson<{ status: string; issues: { code: string }[] }>(url, "/api/presets/resolve-target", {
+          method: "POST",
+          body: JSON.stringify({
+            presetId: globalPreset.body.id,
+            inherited: { selection: { instanceId: "codex", model: "test" }, runtimeMode: "auto", interactionMode: "default" },
+            targetCwd: slotRes.body.checkoutPath,
+            projectId: project.id,
+            callerKind: "user_mention",
+          }),
+        });
+        expect(roBlocked.status).toBe(200);
+        expect(roBlocked.body.status).toBe("blocked");
+        expect(roBlocked.body.issues.map(i => i.code)).toContain("scope_not_enforceable");
+      } finally {
+        rmSync(otherRepo, { recursive: true, force: true });
+        rmSync(roBase, { recursive: true, force: true });
+      }
+    }));

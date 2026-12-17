@@ -48,7 +48,6 @@ export interface PresetListViewProps {
   readonly presetSummaries: readonly AgentPresetSummary[];
   readonly providers: readonly ServerProvider[];
   readonly projects: readonly Project[];
-  readonly activeProjectId: string | null;
   readonly activeMainPresetId: string | null;
   readonly catalogStatus?: "ready" | "loading" | "error" | undefined;
   readonly catalogError?: string | undefined;
@@ -70,7 +69,6 @@ export function PresetListView({
   presetSummaries,
   providers,
   projects,
-  activeProjectId,
   activeMainPresetId,
   catalogStatus = "ready",
   catalogError,
@@ -165,11 +163,12 @@ export function PresetListView({
               const summary = presetSummaries.find(item => item.id === preset.id);
               const provider = providers.find(item => item.instanceId === preset.selection.instanceId);
               const effort = optionEffort(preset.selection, providers);
-              const forbidden = !!(preset.projectId && preset.projectId !== activeProjectId);
-              const available = !forbidden && (summary?.available ?? true);
+              const available = summary?.available ?? true;
               const isMainActive = activeMainPresetId === preset.id;
               const scopeProject = preset.projectId ? projects.find(p => p.id === preset.projectId)?.name : null;
-              const unavailableReason = forbidden ? t("executionMentionForbidden") : summary?.unavailableReason;
+              const unavailableReason = summary?.unavailableReason === "preset_forbidden"
+                ? t("executionMentionForbidden")
+                : summary?.unavailableReason;
 
               return (
                 <li

@@ -166,7 +166,7 @@ export function boardFixture(en: boolean, scene: BoardScene) {
     turn.messages.map(message => ({ kind: "message" as const, message: { ...message, threadId: parent, instance: "codex-main" } }))));
   return {
     events, parentThreadId: parent, conversations: team.conversations, results: team.results,
-    participants(view: BoardView | "loading" | "refreshing" | "error") {
+    participants(view: BoardView | "loading" | "error") {
       const restricted = typeof view !== "string" && view.blocks.some(block => block.blockId === "midnight" && !block.sources.length);
       const visible = ({ childThreadId }: { childThreadId: string }) =>
         scene !== "empty" && (childThreadId !== child || (!restricted && scene !== "unknown"));

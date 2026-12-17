@@ -15,7 +15,7 @@ type SourceProps = {
 };
 type BoardProps = SourceProps & {
   parentThreadId: string;
-  view: BoardView | "loading" | "refreshing" | "error";
+  view: BoardView | "loading" | "error";
   retry: () => void;
 };
 
@@ -92,7 +92,7 @@ const arrow = cn(
   "group-focus-visible/disclosure:outline-2 group-focus-visible/disclosure:outline-offset-2 group-focus-visible/disclosure:outline-sage",
 );
 
-function BoardDocument({ view, readSource, reading: { article, ...reading }, ...directory }: Directory & SourceProps & {
+function BoardDocument({ view, readSource, reading, ...directory }: Directory & SourceProps & {
   view: BoardView; reading: BoardReading;
 }) {
   const { t } = useTranslation("workbench");
@@ -104,7 +104,7 @@ function BoardDocument({ view, readSource, reading: { article, ...reading }, ...
     <p className="text-sm text-secondary">{t("boardEmptyHint")}</p>
   </div>;
 
-  return <article ref={article} className="space-y-5 [overflow-wrap:anywhere]">
+  return <article className="space-y-5 [overflow-wrap:anywhere]">
     {blocks.map(block => {
       const content = <>
         <div data-i18n-preserve className={cn("space-y-2 text-[15px] leading-7 [&_blockquote]:border-l-2 [&_blockquote]:border-hairline [&_blockquote]:pl-3",
@@ -118,13 +118,22 @@ function BoardDocument({ view, readSource, reading: { article, ...reading }, ...
         </div>
         <References reading={reading} block={block} names={names} readSource={readSource} />
       </>;
-      if (block.superseded) return <details key={block.blockId} data-previous={block.blockId} className="group/old text-secondary">
-        <summary className={cn(disclosure, "list-none")}>
-          <ChevronRight className={cn(arrow, "group-open/old:rotate-90")} aria-hidden="true" />
-          <span>{t("boardPrevious")} · <span data-i18n-preserve>{block.title}</span></span>
-        </summary>
-        <div className="pt-1 pl-5">{content}</div>
-      </details>;
+      if (block.superseded) {
+        const isOpen = reading.openPrevious.has(block.blockId);
+        return <details key={block.blockId} open={isOpen} data-previous={block.blockId} className="group/old text-secondary">
+          <summary
+            className={cn(disclosure, "list-none")}
+            onClick={event => {
+              event.preventDefault();
+              reading.togglePrevious(block.blockId);
+            }}
+          >
+            <ChevronRight className={cn(arrow, "group-open/old:rotate-90")} aria-hidden="true" />
+            <span>{t("boardPrevious")} · <span data-i18n-preserve>{block.title}</span></span>
+          </summary>
+          <div className="pt-1 pl-5">{content}</div>
+        </details>;
+      }
       return <section key={block.blockId}>
         <p className={cn("mb-1 text-[13px] font-medium", current(block) ? "text-sage" : "text-secondary")}>
           {t(labels[block.kind])}
@@ -285,7 +294,7 @@ function BoardReader({ view, retry, readSource, onClose, ...directory }: BoardPr
       <Button ref={close} size="icon" id="board-close" aria-label={t("boardClose")} onClick={onClose}><X aria-hidden="true" /></Button>
     </header>
     <section data-board-document tabIndex={-1} aria-label={t("boardTitle")} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-8 sm:px-9">
-      {view === "loading" || view === "refreshing" ? <output className="text-sm text-secondary">{t("boardLoading")}</output>
+      {view === "loading" ? <output className="text-sm text-secondary">{t("boardLoading")}</output>
         : view === "error" ? <div className="space-y-3 text-sm">
           <p role="alert">{t("boardFailed")}</p>
           <Button id="board-retry" variant="secondary" onClick={() => { close.current?.focus(); retry(); }}>{t("delegationResultRetry")}</Button>

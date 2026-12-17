@@ -18,7 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ComposerFileCandidate, ComposerSkillCandidate } from "@/features/thread/composer-trigger";
-import { CrewModalView, CrewSaveAsView, type CrewMixSelection } from "./crew-popover";
+import type { CrewMixSelection } from "@/features/thread/draft-store";
+import { CrewModalView, CrewSaveAsView } from "./crew-modal";
 import { PresetEditorView, PresetListView } from "./execution-preset-editor";
 
 export type TeamModalTab = "presets" | "crew";
@@ -38,6 +39,7 @@ export interface ExecutionTeamDialogProps {
   readonly presetSummaries: readonly AgentPresetSummary[];
   readonly crews: readonly CrewSummary[];
   readonly crewDetails: Readonly<Record<string, CrewDetail>>;
+  readonly onLoadCrew?: ((crewId: string) => Promise<CrewDetail | undefined>) | undefined;
   readonly catalogStatus?: "ready" | "loading" | "error" | undefined;
   readonly catalogError?: string | undefined;
   readonly onRetryCatalog?: (() => void) | undefined;
@@ -103,6 +105,7 @@ function ExecutionTeamDialogBody({
   presetSummaries,
   crews,
   crewDetails,
+  onLoadCrew,
   catalogStatus = "ready",
   catalogError,
   onRetryCatalog,
@@ -267,7 +270,6 @@ function ExecutionTeamDialogBody({
           presetSummaries={presetSummaries}
           providers={providers}
           projects={projects}
-          activeProjectId={activeProjectId}
           activeMainPresetId={activeMainPresetId}
           catalogStatus={catalogStatus}
           catalogError={catalogError}
@@ -307,6 +309,7 @@ function ExecutionTeamDialogBody({
         <CrewModalView
           crews={crews}
           crewDetails={crewDetails}
+          onLoadCrew={onLoadCrew}
           presets={presetSummaries}
           catalogStatus={catalogStatus}
           catalogError={catalogError}

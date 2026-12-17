@@ -56,7 +56,8 @@ import { memberReuseStatusMessage, representativeTaskForMember, resolveSelectedM
 import { type AnswerDrafts, RuntimeRequestDock, RuntimeRequestView } from "@/features/thread/runtime-request-card";
 import type { TiptapComposerProps } from "@/features/thread/tiptap-composer";
 import { type DelegationRequests, isDelegationActive, resolveDelegationDisplayState } from "@/lib/delegation-format";
-import { SelectedCrewCard, type CrewMixSelection } from "@/components/workbench/crew-popover";
+import type { CrewMixSelection } from "@/features/thread/draft-store";
+import { SelectedCrewCard } from "@/components/workbench/selected-crew-card";
 import { BrokenMentionRepairBar, MainThreadPresetBar, TemporaryOverrideBanner } from "@/components/workbench/execution-preset-bars";
 import { ExecutionTeamDialog, type TeamModalSubview, type TeamModalTab } from "@/components/workbench/execution-team-dialog";
 import { PresetsConversationStream, type PresetWorkbenchEvent } from "./presets-conversation-stream";
@@ -202,8 +203,8 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     const summary = props.presetSummaries.find(s => s.id === preset.id);
     const prov = props.providers.find(p => p.instanceId === preset.selection.instanceId);
     const effort = optionEffort(preset.selection, props.providers);
-    const forbidden = !!(preset.projectId && preset.projectId !== props.project?.id);
-    const available = !forbidden && (summary?.available ?? true);
+    const available = summary?.available ?? true;
+    const forbidden = summary?.unavailableReason === "preset_forbidden";
     return {
       kind: "preset", id: preset.id, name: preset.name, description: preset.description,
       driver: prov?.driver, modelLabel: preset.selection.model,
@@ -211,7 +212,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
       status: forbidden ? "forbidden" : available ? "ready" : "unavailable",
       reason: forbidden ? t("executionMentionForbidden") : summary?.unavailableReason,
     };
-  }), [props.presetSummaries, props.presets, props.project?.id, props.providers, t]);
+  }), [props.presetSummaries, props.presets, props.providers, t]);
 
   const crewMentions = useMemo<ComposerCrewMentionCandidate[]>(() => props.crews.map(crew => ({
     kind: "crew", id: crew.id, name: crew.name, description: crew.description,

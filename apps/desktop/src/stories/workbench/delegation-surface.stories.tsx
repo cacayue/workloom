@@ -7,6 +7,7 @@ import { DelegationWorkbench } from "@/components/workbench/delegation-workbench
 import type { MemberView } from "@/features/thread/delegation-member";
 import { provider } from "./story-data";
 import { delegationScenario, parentMessage, STORY_AGENTS, STORY_FILES, type DelegationScene } from "./delegation-story-fixtures";
+import { StoryDelegationParent } from "./story-delegation-parent";
 
 const providers = STORY_AGENTS.filter(agent => agent.availability === "ready").map(agent => ({
   ...provider, driver: agent.driver, instanceId: agent.selection.instanceId, displayName: agent.instanceLabel,
@@ -52,24 +53,62 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
     }));
   }
 
+  const project = { id: "orders", name: "Orders", workspaceRoot: "/workspace/exports", status: "active" as const, repositoryIdentity: null };
+  const requests = tasks.flatMap(task => snapshots[task.childThreadId]!.pendingRequests
+    .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
+    .map(request => ({ task, request })));
+  function cancelTask(id: string) {
+    const task = tasks.find(item => item.id === id);
+    if (!task || busy.has(id)) return;
+    setBusy(previous => new Set(previous).add(id));
+    window.setTimeout(() => {
+      const settledAt = new Date().toISOString();
+      const result = threadsContract.cancelDelegation["~orpc"].outputSchema!.parse({
+        delegationId: id, handle: task.handle, status: "cancelled", alreadyTerminal: false,
+        requestedTarget: task.requestedTarget, actualTarget: task.actualTarget,
+      });
+      setTasks(previous => previous.map(row => row.id === id
+        ? delegationSummarySchema.parse({ ...row, status: result.status, blockedReason: null, settledAt, updatedAt: settledAt, elapsedMs: Date.parse(settledAt) - Date.parse(row.createdAt) }) : row));
+      updateSnapshot(task.childThreadId, snapshot => ({
+        ...snapshot, thread: { ...snapshot.thread, activeRun: null }, pendingRequests: [],
+        runs: snapshot.runs.map(run => run.id === task.boundRunId ? { ...run, status: "cancelled", finishedAt: settledAt } : run),
+      }));
+      setBusy(previous => new Set([...previous].filter(value => value !== id)));
+    }, 320);
+  }
+
   return <QueryClientProvider client={client}>
     <TooltipProvider>
-      <DelegationWorkbench title="订单导出 · 文件命名" providers={providers} model={STORY_AGENTS[1]!.selection}
-        project={{ id: "orders", name: "Orders", workspaceRoot: "/workspace/exports", status: "active", repositoryIdentity: null }}
-        agents={STORY_AGENTS} fileState={{ status: "ready", items: STORY_FILES }}
-        initialText={initialText}
-        requests={tasks.flatMap(task => snapshots[task.childThreadId]!.pendingRequests
-          .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
-          .map(request => ({ task, request })))}
+      <DelegationWorkbench title="订单导出 · 文件命名" providers={providers} project={project}
+        showHeader fullViewport
+        requests={requests}
         initialTask={selected}
-        events={events} tasks={tasks} members={scenario.members} conversations={conversations} results={scenario.results} cancellingIds={busy}
+        tasks={tasks} members={scenario.members} conversations={conversations} results={scenario.results} cancellingIds={busy}
         onRetry={() => setFailure(undefined)}
-        onSend={(prompt, promptFragments, selection) => {
-          const { body } = threadsContract.send["~orpc"].inputSchema!.parse({
-            params: { threadId: "export" }, body: { commandId: crypto.randomUUID(), prompt, selection, ...(promptFragments?.length && { promptFragments }) },
-          });
-          setEvents(previous => [...previous, parentMessage("user", body.prompt)]);
-        }}
+        renderParent={(dock, onInspect) => (
+          <StoryDelegationParent
+            project={project}
+            providers={providers}
+            model={STORY_AGENTS[1]!.selection}
+            tasks={tasks}
+            events={events}
+            results={scenario.results}
+            cancellingIds={busy}
+            requests={requests}
+            agents={STORY_AGENTS}
+            fileState={{ status: "ready", items: STORY_FILES }}
+            initialText={initialText}
+            dock={dock}
+            onInspect={onInspect}
+            onCancel={cancelTask}
+            onSend={(prompt, promptFragments, selection) => {
+              const { body } = threadsContract.send["~orpc"].inputSchema!.parse({
+                params: { threadId: "export" }, body: { commandId: crypto.randomUUID(), prompt, selection, ...(promptFragments?.length && { promptFragments }) },
+              });
+              setEvents(previous => [...previous, parentMessage("user", body.prompt)]);
+            }}
+          />
+        )}
         onFollowUp={command => {
           const { body } = threadsContract.sendFollowUp["~orpc"].inputSchema!.parse({ params: { threadId: "export" }, body: command });
           const at = new Date().toISOString();
@@ -82,25 +121,6 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
               attachments: [], selection: null, policy: null, lastPreflightError: null, createdAt: at, updatedAt: at,
             }],
           }));
-        }}
-        onCancel={id => {
-          const task = tasks.find(item => item.id === id);
-          if (!task || busy.has(id)) return;
-          setBusy(previous => new Set(previous).add(id));
-          window.setTimeout(() => {
-            const settledAt = new Date().toISOString();
-            const result = threadsContract.cancelDelegation["~orpc"].outputSchema!.parse({
-              delegationId: id, handle: task.handle, status: "cancelled", alreadyTerminal: false,
-              requestedTarget: task.requestedTarget, actualTarget: task.actualTarget,
-            });
-            setTasks(previous => previous.map(row => row.id === id
-              ? delegationSummarySchema.parse({ ...row, status: result.status, blockedReason: null, settledAt, updatedAt: settledAt, elapsedMs: Date.parse(settledAt) - Date.parse(row.createdAt) }) : row));
-            updateSnapshot(task.childThreadId, snapshot => ({
-              ...snapshot, thread: { ...snapshot.thread, activeRun: null }, pendingRequests: [],
-              runs: snapshot.runs.map(run => run.id === task.boundRunId ? { ...run, status: "cancelled", finishedAt: settledAt } : run),
-            }));
-            setBusy(previous => new Set([...previous].filter(value => value !== id)));
-          }, 320);
         }}
         onRespond={async (threadId, requestId, body) => {
           threadsContract.respondRequest["~orpc"].inputSchema!.parse({ params: { threadId, requestId }, body });

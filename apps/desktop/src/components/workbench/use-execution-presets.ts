@@ -8,16 +8,17 @@ import {
   type DelegationMemberSummary,
   type DelegationSummary,
   type ModelSelection,
+  type ResolveTargetBody,
   type RuntimeMode,
   type SaveAgentPresetBody,
   type SaveCrewBody,
   type ServerProvider,
-  type TargetResolutionInput,
 } from "@workloom/contracts";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { presetsApi, threads, wireSelection } from "@/features/thread/api";
+import { readyModels, resolveOptions } from "@/features/thread/composer-options";
 import type {
   ComposerCrewMentionCandidate,
   ComposerMemberMentionCandidate,
@@ -28,6 +29,14 @@ import { memberReuseStatusMessage, representativeTaskForMember } from "@/feature
 import { type DelegationRequests, resolveDelegationDisplayState } from "@/lib/delegation-format";
 import type { JSONContent } from "@tiptap/core";
 
+const EMPTY_CREW_IDS: readonly string[] = [];
+
+function normalizeSelectionForCompare(selection: ModelSelection, providers: readonly ServerProvider[]): ModelSelection {
+  const provider = providers.find(item => item.instanceId === selection.instanceId);
+  const model = provider && readyModels(provider).find(item => item.slug === selection.model);
+  return resolveOptions(selection, model);
+}
+
 export function useExecutionPresetsCatalog({
   scopeProjectId,
   providers,
@@ -35,6 +44,7 @@ export function useExecutionPresetsCatalog({
   tasks,
   requests,
   cancellingIds,
+  activeCrewIds = EMPTY_CREW_IDS,
   enabled = true,
 }: {
   readonly scopeProjectId: string | null;
@@ -43,6 +53,7 @@ export function useExecutionPresetsCatalog({
   readonly tasks: readonly DelegationSummary[];
   readonly requests: DelegationRequests;
   readonly cancellingIds: ReadonlySet<string>;
+  readonly activeCrewIds?: readonly string[] | undefined;
   readonly enabled?: boolean | undefined;
 }) {
   const { t } = useTranslation("workbench");
@@ -50,36 +61,45 @@ export function useExecutionPresetsCatalog({
 
   const catalogQuery = useQuery({
     queryKey: ["execution-presets", "catalog", scopeProjectId],
-    queryFn: ({ signal }) => presetsApi.discoverCatalog(scopeProjectId, signal),
+    queryFn: ({ signal }) => presetsApi.getCatalog(scopeProjectId, signal),
     enabled,
     staleTime: 10_000,
   });
 
-  const presetsQuery = useQuery({
-    queryKey: ["execution-presets", "list", scopeProjectId],
-    queryFn: ({ signal }) => presetsApi.listPresets(scopeProjectId, signal),
-    enabled,
-    staleTime: 10_000,
-  });
-
-  const catalogData = catalogQuery.data?.view === "catalog" ? catalogQuery.data : undefined;
+  const presets: readonly AgentPreset[] = useMemo(
+    () => catalogQuery.data?.presets ?? [],
+    [catalogQuery.data],
+  );
   const presetSummaries: readonly AgentPresetSummary[] = useMemo(
-    () => catalogData?.presets ?? [],
-    [catalogData],
+    () => catalogQuery.data?.presetSummaries ?? [],
+    [catalogQuery.data],
   );
   const crews: readonly CrewSummary[] = useMemo(
-    () => catalogData?.crews ?? [],
-    [catalogData],
-  );
-  const presets: readonly AgentPreset[] = useMemo(
-    () => presetsQuery.data ?? [],
-    [presetsQuery.data],
+    () => catalogQuery.data?.crews ?? [],
+    [catalogQuery.data],
   );
 
+  const [requestedState, setRequestedState] = useState<{ scope: string | null; ids: readonly string[] }>(
+    () => ({ scope: scopeProjectId, ids: [] }),
+  );
+  const scopedRequestedIds = requestedState.scope === scopeProjectId ? requestedState.ids : EMPTY_CREW_IDS;
+
+  const visibleCrewIds = useMemo(() => new Set(crews.map(c => c.id)), [crews]);
+  const subscribedCrewIds = useMemo(() => {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    for (const id of [...activeCrewIds, ...scopedRequestedIds]) {
+      if (!id || seen.has(id) || !visibleCrewIds.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+    return ids;
+  }, [activeCrewIds, scopedRequestedIds, visibleCrewIds]);
+
   const crewDetailQueries = useQueries({
-    queries: crews.map(crew => ({
-      queryKey: ["execution-presets", "crew", scopeProjectId, crew.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) => presetsApi.getCrew(crew.id, scopeProjectId, signal),
+    queries: subscribedCrewIds.map(crewId => ({
+      queryKey: ["execution-presets", "crew", scopeProjectId, crewId],
+      queryFn: ({ signal }: { signal: AbortSignal }) => presetsApi.getCrew(crewId, scopeProjectId, signal),
       enabled,
       staleTime: 10_000,
     })),
@@ -88,29 +108,39 @@ export function useExecutionPresetsCatalog({
   const crewDetails = useMemo(() => {
     const record: Record<string, CrewDetail> = {};
     crewDetailQueries.forEach((query, index) => {
-      const crew = crews[index];
-      if (crew && query.data) record[crew.id] = query.data;
+      const crewId = subscribedCrewIds[index];
+      if (crewId && query.data) record[crewId] = query.data;
     });
     return record;
-  }, [crewDetailQueries, crews]);
+  }, [crewDetailQueries, subscribedCrewIds]);
 
-  const anyDetailError = crewDetailQueries.find(q => q.isError)?.error;
+  const loadCrewDetail = useCallback(async (crewId: string): Promise<CrewDetail> => {
+    setRequestedState(prev => {
+      const ids = prev.scope === scopeProjectId ? prev.ids : [];
+      if (ids.includes(crewId)) return prev.scope === scopeProjectId ? prev : { scope: scopeProjectId, ids };
+      return { scope: scopeProjectId, ids: [...ids, crewId] };
+    });
+    return queryClient.fetchQuery({
+      queryKey: ["execution-presets", "crew", scopeProjectId, crewId],
+      queryFn: ({ signal }) => presetsApi.getCrew(crewId, scopeProjectId, signal),
+      staleTime: 10_000,
+    });
+  }, [queryClient, scopeProjectId]);
+
   const catalogStatus: "ready" | "loading" | "error" =
-    catalogQuery.isError || presetsQuery.isError || !!anyDetailError
+    catalogQuery.isError
       ? "error"
-      : catalogQuery.isPending || presetsQuery.isPending || crewDetailQueries.some(q => q.isPending)
+      : catalogQuery.isPending
         ? "loading"
         : "ready";
 
-  const catalogError =
-    (catalogQuery.error instanceof Error ? catalogQuery.error.message : undefined)
-    ?? (presetsQuery.error instanceof Error ? presetsQuery.error.message : undefined)
-    ?? (anyDetailError instanceof Error ? anyDetailError.message : undefined);
+  const catalogError = catalogQuery.error instanceof Error ? catalogQuery.error.message : undefined;
 
   function retryCatalog() {
     void catalogQuery.refetch();
-    void presetsQuery.refetch();
-    for (const q of crewDetailQueries) void q.refetch();
+    for (const q of crewDetailQueries) {
+      if (q.isError) void q.refetch();
+    }
   }
 
   const savePresetMutation = useMutation({
@@ -132,8 +162,8 @@ export function useExecutionPresetsCatalog({
     const summary = presetSummaries.find(item => item.id === preset.id);
     const prov = providers.find(item => item.instanceId === preset.selection.instanceId);
     const effort = optionEffort(preset.selection, providers);
-    const forbidden = !!(preset.projectId && preset.projectId !== scopeProjectId);
-    const available = !forbidden && (summary?.available ?? true);
+    const available = summary?.available ?? true;
+    const forbidden = summary?.unavailableReason === "preset_forbidden";
     return {
       kind: "preset",
       id: preset.id,
@@ -145,7 +175,7 @@ export function useExecutionPresetsCatalog({
       status: forbidden ? "forbidden" : available ? "ready" : "unavailable",
       reason: forbidden ? t("executionMentionForbidden") : summary?.unavailableReason,
     };
-  }), [presetSummaries, presets, providers, scopeProjectId, t]);
+  }), [presetSummaries, presets, providers, t]);
 
   const crewMentions = useMemo<ComposerCrewMentionCandidate[]>(() => crews.map(crew => ({
     kind: "crew",
@@ -225,6 +255,7 @@ export function useExecutionPresetsCatalog({
     presetSummaries,
     crews,
     crewDetails,
+    loadCrewDetail,
     catalogStatus,
     catalogError,
     retryCatalog,
@@ -240,59 +271,49 @@ export function useExecutionPresetsCatalog({
 
 export function useMainPresetResolution({
   mainPresetId,
-  activeMainPreset,
   selection,
   baselineSelection,
   mode,
   baselineMode,
-  overrideSummary,
+  providers,
   targetCwd,
   projectId,
   enabled,
 }: {
   readonly mainPresetId: string | null;
-  readonly activeMainPreset: AgentPreset | undefined;
   readonly selection: ModelSelection | undefined;
   readonly baselineSelection: ModelSelection | undefined;
   readonly mode: RuntimeMode;
   readonly baselineMode: RuntimeMode;
-  readonly overrideSummary: string | null;
+  readonly providers: readonly ServerProvider[];
   readonly targetCwd: string;
   readonly projectId: string | null;
   readonly enabled: boolean;
 }) {
-  const input: (TargetResolutionInput & { projectId?: string | null }) | undefined = useMemo(() => {
+  const input: ResolveTargetBody | undefined = useMemo(() => {
     if (!enabled || !mainPresetId || !baselineSelection || !selection) return undefined;
+    const normalizedSelection = normalizeSelectionForCompare(selection, providers);
+    const normalizedBaseline = normalizeSelectionForCompare(baselineSelection, providers);
+    const selectionOverridden = executionTargetKey(normalizedSelection) !== executionTargetKey(normalizedBaseline);
+    const modeOverridden = mode !== baselineMode;
     return {
       presetId: mainPresetId,
-      ...(activeMainPreset && {
-        preset: {
-          id: activeMainPreset.id,
-          name: activeMainPreset.name,
-          updatedAt: activeMainPreset.updatedAt,
-          selection: wireSelection(activeMainPreset.selection),
-          ...(activeMainPreset.skills && { skills: [...activeMainPreset.skills] }),
-          ...(activeMainPreset.refs && { refs: [...activeMainPreset.refs] }),
-          ...(activeMainPreset.prompt && { prompt: activeMainPreset.prompt }),
-        },
-      }),
-      ...(overrideSummary && {
+      ...((selectionOverridden || modeOverridden) && {
         explicit: {
-          selection: wireSelection(selection),
-          runtimeMode: mode,
+          ...(selectionOverridden && { selection: wireSelection(selection) }),
+          ...(modeOverridden && { runtimeMode: mode }),
         },
       }),
       inherited: {
-        selection: wireSelection(activeMainPreset?.selection ?? baselineSelection),
+        selection: wireSelection(baselineSelection),
         runtimeMode: baselineMode,
         interactionMode: "default",
-        maxRuntimeMode: baselineMode,
       },
       targetCwd,
       projectId,
       callerKind: "user_mention",
     };
-  }, [activeMainPreset, baselineMode, baselineSelection, enabled, mainPresetId, mode, overrideSummary, projectId, selection, targetCwd]);
+  }, [baselineMode, baselineSelection, enabled, mainPresetId, mode, projectId, providers, selection, targetCwd]);
 
   return useQuery({
     queryKey: ["execution-presets", "resolve-target", input],

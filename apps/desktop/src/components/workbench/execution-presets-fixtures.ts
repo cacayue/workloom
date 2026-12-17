@@ -254,7 +254,22 @@ export const INITIAL_CREWS: readonly Crew[] = [
   }),
 ];
 
-function buildPresetSummary(preset: AgentPreset, providers: readonly ServerProvider[]): AgentPresetSummary {
+function buildPresetSummary(
+  preset: AgentPreset,
+  providers: readonly ServerProvider[],
+  scopeProjectId: string | null = "orders",
+): AgentPresetSummary {
+  if (preset.projectId && scopeProjectId && preset.projectId !== scopeProjectId) {
+    return agentPresetSummarySchema.parse({
+      id: preset.id,
+      name: preset.name,
+      description: preset.description,
+      projectId: preset.projectId,
+      available: false,
+      unavailableReason: "preset_forbidden",
+      repairPath: { kind: "open_settings_presets" as const, presetId: preset.id, reason: "预设不在当前项目可见范围" },
+    });
+  }
   const prov = providers.find(p => p.instanceId === preset.selection.instanceId);
   const available = !!prov && prov.status === "ready" && prov.models.some(m => m.slug === preset.selection.model);
   return agentPresetSummarySchema.parse({
@@ -317,8 +332,9 @@ export function validateCatalogSnapshot(
   presets: readonly AgentPreset[],
   crews: readonly Crew[],
   providers: readonly ServerProvider[],
+  scopeProjectId: string | null = "orders",
 ) {
-  const presetSummaries = presets.map(p => buildPresetSummary(p, providers));
+  const presetSummaries = presets.map(p => buildPresetSummary(p, providers, scopeProjectId));
   const crewPairs = crews.map(c => buildCrewSummaryAndDetail(c, presets, providers));
   presetCatalogResponseSchema.parse({
     view: "catalog",

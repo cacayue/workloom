@@ -1,7 +1,7 @@
 import type {
   BoardSourceQuery, FollowUpBody, AttachmentRef, DeliveryMode, QueueAction, RequestedPolicy,
   LaunchThreadBody, RespondRuntimeRequestBody, ModelSelection, ThreadBinding,
-  ExecutionMentionRef, PromptFragment, SaveAgentPresetBody, SaveCrewBody, TargetResolutionInput,
+  ExecutionMentionRef, PromptFragment, ResolveTargetBody, SaveAgentPresetBody, SaveCrewBody,
 } from "@workloom/contracts";
 import { api, apiQuery, ApiClientError } from "@/api/orpc-client.ts";
 
@@ -65,17 +65,15 @@ export const threads = {
   archive: (id: string) => api.threads.archive({ params: { threadId: id } }),
   restore: (id: string) => api.threads.restore({ params: { threadId: id } }),
   cancel: (id: string, runId: string) => api.threads.cancelRun({ params: { threadId: id, runId } }),
-  resolveTarget: (body: TargetResolutionInput & { projectId?: string | null }, signal?: AbortSignal) =>
+  resolveTarget: (body: ResolveTargetBody, signal?: AbortSignal) =>
     api.threads.resolveTarget({ body }, signal ? { signal } : undefined),
 };
 
 export const presetsApi = {
-  listPresets: (projectId: string | null, signal?: AbortSignal) =>
-    api.presets.listPresets({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
+  getCatalog: (projectId: string | null, signal?: AbortSignal) =>
+    api.presets.getCatalog({ query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   getPreset: (presetId: string, projectId: string | null, signal: AbortSignal) =>
     api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "preset", presetId } }, { signal }),
-  discoverCatalog: (projectId: string | null, signal?: AbortSignal) =>
-    api.presets.discoverCatalog({ query: projectId ? { projectId } : {}, body: { view: "catalog" } }, signal ? { signal } : undefined),
   getCrew: (crewId: string, projectId: string | null, signal?: AbortSignal) =>
     api.presets.getCrew({ params: { crewId }, query: projectId ? { projectId } : {} }, signal ? { signal } : undefined),
   savePreset: (body: SaveAgentPresetBody) => api.presets.savePreset({
