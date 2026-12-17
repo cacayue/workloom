@@ -148,6 +148,13 @@ export const presetCatalogResponseSchema = z.union([
 ]);
 export type PresetCatalogResponse = DeepReadonly<z.infer<typeof presetCatalogResponseSchema>>;
 
+export const presetCatalogSnapshotSchema = z.object({
+  presets: z.array(agentPresetSchema),
+  presetSummaries: z.array(agentPresetSummarySchema),
+  crews: z.array(crewSummarySchema),
+});
+export type PresetCatalogSnapshot = DeepReadonly<z.infer<typeof presetCatalogSnapshotSchema>>;
+
 export function executionTargetKey(target: ModelSelection): string {
   const options = target.options?.length
     ? [...target.options]
@@ -192,6 +199,8 @@ const presetParams = z.object({ presetId: nonBlank });
 const crewParams = z.object({ crewId: nonBlank });
 
 export const presetsContract = {
+  getCatalog: procedure.route({ method: "GET", path: "/api/presets/catalog" })
+    .input(z.object({ query: scopeQuery })).output(presetCatalogSnapshotSchema),
   listPresets: procedure.route({ method: "GET", path: "/api/presets" })
     .input(z.object({ query: scopeQuery })).output(z.array(agentPresetSchema)),
   getPreset: procedure.route({ method: "GET", path: "/api/presets/{presetId}" })

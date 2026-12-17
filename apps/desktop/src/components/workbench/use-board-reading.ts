@@ -1,42 +1,60 @@
 import type { BoardBlock, BoardView } from "@workloom/contracts";
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useState } from "react";
 
 export function sourceKey({ threadId, inputId, acceptedSeq }: BoardBlock["sources"][number]) {
   return JSON.stringify([threadId, inputId, acceptedSeq]);
 }
 
 type Disclosure = { keys: string[]; changed: boolean };
-type Position = { previous: Set<string>; scrollTop: number; focus?: { block: string; source: string } };
-type Projection = BoardView | "refreshing" | "loading" | "error";
+type Projection = BoardView | "loading" | "error";
 
-// Retain only disclosure keys during online invalidation. Never carry a quote or name into a new projection.
+// Retain only disclosure keys and superseded fold state across atomic online replacements.
+// Clear all reading state immediately on loading/error (e.g. collaboration revocation or archive).
 export function useBoardReading(view: Projection, close: RefObject<HTMLButtonElement | null>) {
-  const position = useRef<Position>({ previous: new Set(), scrollTop: 0 });
   const [rows, setRows] = useState(() => new Map<string, Disclosure>());
-  if (rows.size && view !== "refreshing") {
-    const next = new Map(rows);
-    let dirty = false;
-    for (const [id, row] of rows) {
-      const block = typeof view !== "string" && view.blocks.find(item => item.blockId === id);
-      if (!block) {
-        next.delete(id);
-        dirty = true;
-        continue;
+  const [openPrevious, setOpenPrevious] = useState<ReadonlySet<string>>(() => new Set());
+
+  if (typeof view === "string") {
+    if (rows.size) setRows(new Map());
+    if (openPrevious.size) setOpenPrevious(new Set());
+  } else {
+    if (rows.size) {
+      const next = new Map(rows);
+      let dirty = false;
+      for (const [id, row] of rows) {
+        const block = view.blocks.find(item => item.blockId === id);
+        if (!block) {
+          next.delete(id);
+          dirty = true;
+          continue;
+        }
+        // Membership can change without a new block revision.
+        const keys = row.keys.filter(key => block.sources.some(source => sourceKey(source) === key));
+        if (keys.length !== row.keys.length) {
+          next.set(id, { keys, changed: true });
+          dirty = true;
+        }
       }
-      // Membership can change without a new block revision.
-      const keys = row.keys.filter(key => block.sources.some(source => sourceKey(source) === key));
-      if (keys.length !== row.keys.length) {
-        next.set(id, { keys, changed: true });
-        dirty = true;
-      }
+      if (dirty) setRows(next);
     }
-    if (dirty) setRows(next);
+    if (openPrevious.size) {
+      const validIds = new Set(view.blocks.filter(block => block.superseded).map(block => block.blockId));
+      let dirty = false;
+      const next = new Set<string>();
+      for (const id of openPrevious) {
+        if (validIds.has(id)) next.add(id);
+        else dirty = true;
+      }
+      if (dirty) setOpenPrevious(next);
+    }
   }
+
   useLayoutEffect(() => {
-    if (view !== "loading" && view !== "error") return;
-    if (position.current.focus && document.activeElement === document.body) close.current?.focus();
-    position.current = { previous: new Set(), scrollTop: 0 };
+    if ((view === "loading" || view === "error") && document.activeElement === document.body) {
+      close.current?.focus();
+    }
   }, [view, close]);
+
   function toggle(id: string, key: string) {
     setRows(current => {
       const next = new Map(current);
@@ -47,33 +65,17 @@ export function useBoardReading(view: Projection, close: RefObject<HTMLButtonEle
       return next;
     });
   }
-  const article = useCallback((node: HTMLElement | null) => {
-    const scroller = node?.parentElement;
-    if (!node || !scroller) return;
-    const saved = position.current;
-    for (const item of node.querySelectorAll<HTMLDetailsElement>("details[data-previous]")) {
-      item.open = saved.previous.has(item.dataset.previous!);
-    }
-    scroller.scrollTop = saved.scrollTop;
-    const target = saved.focus;
-    if (target && document.activeElement === document.body) {
-      const row = [...node.querySelectorAll<HTMLElement>("[data-board-references]")]
-        .find(item => item.dataset.boardReferences === target.block);
-      const button = row && [...row.querySelectorAll<HTMLElement>("[data-board-key]")]
-        .find(item => item.dataset.boardKey === target.source);
-      (button ?? (row?.textContent ? row : scroller)).focus({ preventScroll: true });
-    }
-    return () => {
-      const previous = new Set([...node.querySelectorAll<HTMLDetailsElement>("details[data-previous][open]")]
-        .map(item => item.dataset.previous!));
-      const active = document.activeElement?.closest<HTMLElement>("[data-board-key], [data-board-references]");
-      const focus = active && node.contains(active)
-        ? { block: active.dataset.boardSource ?? active.dataset.boardReferences!, source: active.dataset.boardKey ?? "" }
-        : undefined;
-      position.current = { previous, scrollTop: scroller.scrollTop, ...(focus && { focus }) };
-    };
-  }, []);
-  return { rows, toggle, article };
+
+  function togglePrevious(blockId: string) {
+    setOpenPrevious(current => {
+      const next = new Set(current);
+      if (next.has(blockId)) next.delete(blockId);
+      else next.add(blockId);
+      return next;
+    });
+  }
+
+  return { rows, toggle, openPrevious, togglePrevious };
 }
 
 export type BoardReading = ReturnType<typeof useBoardReading>;

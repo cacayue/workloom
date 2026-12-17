@@ -204,10 +204,12 @@ const listMembersInput = z.object({
   }).exactOptional(),
 });
 const readMemberDetailInput = z.object({ params: params.extend({ childThreadId: nonBlank }) });
+const resolveTargetBodySchema = targetResolutionInputSchema.omit({ preset: true }).extend({
+  projectId: nonBlank.nullable().exactOptional(),
+});
+export type ResolveTargetBody = DeepReadonly<z.infer<typeof resolveTargetBodySchema>>;
 const resolveTargetInput = z.object({
-  body: targetResolutionInputSchema.extend({
-    projectId: nonBlank.nullable().exactOptional(),
-  }),
+  body: resolveTargetBodySchema,
 });
 const delegationParams = params.extend({ delegationId: nonBlank });
 const readDelegationResultInput = z.object({ params: delegationParams, query: z.object({ boundRunId: nonBlank.exactOptional() }).exactOptional() });

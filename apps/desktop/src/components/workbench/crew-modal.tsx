@@ -1,7 +1,6 @@
 import { Input } from "@base-ui/react/input";
 import {
   saveCrewBodySchema,
-  type AgentPreset,
   type AgentPresetSummary,
   type Crew,
   type CrewDetail,
@@ -31,11 +30,10 @@ import { FormField } from "@/components/ui/form-field";
 import type { CrewMixSelection } from "@/features/thread/draft-store";
 import { cn } from "@/lib/cn";
 
-export type { CrewMixSelection };
-
 export interface CrewModalViewProps {
   readonly crews: readonly CrewSummary[];
   readonly crewDetails: Readonly<Record<string, CrewDetail>>;
+  readonly onLoadCrew?: ((crewId: string) => Promise<CrewDetail | undefined>) | undefined;
   readonly presets: readonly AgentPresetSummary[];
   readonly catalogStatus?: "ready" | "loading" | "error" | undefined;
   readonly catalogError?: string | undefined;
@@ -58,6 +56,7 @@ export interface CrewModalViewProps {
 export function CrewModalView({
   crews,
   crewDetails,
+  onLoadCrew,
   presets,
   catalogStatus = "ready",
   catalogError,
@@ -76,9 +75,17 @@ export function CrewModalView({
   const { t } = useTranslation("workbench");
   const [adjusting, setAdjusting] = useState(initialAdjusting);
   const [query, setQuery] = useState("");
+  const [pendingCrewId, setPendingCrewId] = useState<string | null>(null);
+  const [crewLoadError, setCrewLoadError] = useState<string>();
   const searchRef = useRef<HTMLInputElement>(null);
   const saveAsBtnRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const awaitingInitCrewRef = useRef<string | null>(null);
+  const selectSeqRef = useRef(0);
+
+  useEffect(() => () => {
+    selectSeqRef.current += 1;
+  }, []);
 
   useEffect(() => {
     if (focusTarget === "save-as") {
@@ -98,6 +105,28 @@ export function CrewModalView({
 
   const activeCrew = value.baseCrewId ? crews.find(c => c.id === value.baseCrewId) : undefined;
   const detail = activeCrew ? crewDetails[activeCrew.id] : undefined;
+  const activeCrewId = activeCrew?.id;
+  const loadingActiveDetail = adjusting && !!activeCrewId && !detail && !crewLoadError && Boolean(onLoadCrew);
+
+  useEffect(() => {
+    if (!adjusting || !activeCrewId || detail || crewLoadError || !onLoadCrew) return;
+    const controller = new AbortController();
+    void onLoadCrew(activeCrewId)
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setCrewLoadError(error instanceof Error ? error.message : t("crewCatalogError", { message: "" }));
+      });
+    return () => controller.abort();
+  }, [activeCrewId, adjusting, crewLoadError, detail, onLoadCrew, t]);
+
+  useEffect(() => {
+    if (!adjusting || !activeCrewId || !detail) return;
+    if (awaitingInitCrewRef.current !== activeCrewId) return;
+    awaitingInitCrewRef.current = null;
+    const validIds = detail.members.filter(m => m.status === "available").map(m => m.presetId);
+    onChange({ baseCrewId: activeCrewId, selectedPresetIds: validIds });
+  }, [activeCrewId, adjusting, detail, onChange]);
+
   const validCrewPresetIds = detail
     ? detail.members.filter(m => m.status === "available").map(m => m.presetId)
     : [];
@@ -135,12 +164,19 @@ export function CrewModalView({
           : t("crewApplyToMessage");
 
   function openCrewAdjust(crew: CrewSummary) {
+    selectSeqRef.current += 1;
+    setPendingCrewId(null);
+    setCrewLoadError(undefined);
     if (value.baseCrewId !== crew.id) {
       const crewDetail = crewDetails[crew.id];
-      const validIds = crewDetail
-        ? crewDetail.members.filter(m => m.status === "available").map(m => m.presetId)
-        : [];
-      onChange({ baseCrewId: crew.id, selectedPresetIds: validIds });
+      if (crewDetail) {
+        awaitingInitCrewRef.current = null;
+        const validIds = crewDetail.members.filter(m => m.status === "available").map(m => m.presetId);
+        onChange({ baseCrewId: crew.id, selectedPresetIds: validIds });
+      } else {
+        awaitingInitCrewRef.current = crew.id;
+        onChange({ baseCrewId: crew.id, selectedPresetIds: [] });
+      }
     }
     setAdjusting(true);
   }
@@ -151,7 +187,38 @@ export function CrewModalView({
     onApplyToMessage({ kind: "crew", crew }, nextMix);
   }
 
+  async function handleSelectWholeCrew(crew: CrewSummary) {
+    const seq = ++selectSeqRef.current;
+    setCrewLoadError(undefined);
+    const existing = crewDetails[crew.id];
+    if (existing) {
+      selectWholeCrew(crew, existing);
+      return;
+    }
+    if (!onLoadCrew) return;
+    setPendingCrewId(crew.id);
+    try {
+      const loaded = await onLoadCrew(crew.id);
+      if (selectSeqRef.current !== seq) return;
+      if (loaded) selectWholeCrew(crew, loaded);
+    } catch (error) {
+      if (selectSeqRef.current !== seq) return;
+      setCrewLoadError(error instanceof Error ? error.message : t("crewCatalogError", { message: "" }));
+    } finally {
+      if (selectSeqRef.current === seq) {
+        setPendingCrewId(current => (current === crew.id ? null : current));
+      }
+    }
+  }
+
+  function handleCancel() {
+    selectSeqRef.current += 1;
+    setPendingCrewId(null);
+    onCancel();
+  }
+
   function togglePreset(presetId: string) {
+    awaitingInitCrewRef.current = null;
     const next = selectedSet.has(presetId)
       ? value.selectedPresetIds.filter(id => id !== presetId)
       : [...value.selectedPresetIds, presetId];
@@ -174,6 +241,20 @@ export function CrewModalView({
               <span className="min-w-0 flex-1 break-words">{t("crewCatalogError", { message: catalogError ?? "" })}</span>
               {onRetryCatalog && (
                 <Button size="xs" variant="outline" className="shrink-0" onClick={onRetryCatalog}>
+                  <RefreshCw className="size-3" aria-hidden="true" />
+                  {t("crewCatalogRetry")}
+                </Button>
+              )}
+            </div>
+          </Banner>
+        )}
+
+        {crewLoadError && (
+          <Banner tone="danger" role="alert">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="min-w-0 flex-1 break-words">{t("crewCatalogError", { message: crewLoadError })}</span>
+              {adjusting && activeCrew && onLoadCrew && (
+                <Button size="xs" variant="outline" className="shrink-0" onClick={() => setCrewLoadError(undefined)}>
                   <RefreshCw className="size-3" aria-hidden="true" />
                   {t("crewCatalogRetry")}
                 </Button>
@@ -215,6 +296,7 @@ export function CrewModalView({
                 variant="outline"
                 className="shrink-0"
                 onClick={() => {
+                  awaitingInitCrewRef.current = null;
                   onChange({ baseCrewId: null, selectedPresetIds: [] });
                   setAdjusting(true);
                 }}
@@ -234,8 +316,9 @@ export function CrewModalView({
                   const crewDetail = crewDetails[crew.id];
                   const validCount = crewDetail
                     ? crewDetail.members.filter(m => m.status === "available").length
-                    : crew.presetCount;
+                    : Math.max(0, crew.presetCount - (crew.invalidPresetIds?.length ?? 0));
                   const isCurrent = activeCrew?.id === crew.id && value.selectedPresetIds.length > 0;
+                  const loadingThis = pendingCrewId === crew.id;
                   return (
                     <li
                       key={crew.id}
@@ -270,9 +353,10 @@ export function CrewModalView({
                         <Button
                           size="xs"
                           variant="ink"
-                          disabled={!crewDetail || validCount === 0}
-                          onClick={() => crewDetail && selectWholeCrew(crew, crewDetail)}
+                          disabled={validCount === 0 || pendingCrewId !== null || (!crewDetail && !onLoadCrew)}
+                          onClick={() => void handleSelectWholeCrew(crew)}
                         >
+                          {loadingThis && <Loader2 className="size-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
                           {t("crewUseWholeButton")}
                         </Button>
                       </div>
@@ -297,11 +381,21 @@ export function CrewModalView({
                 </span>
               </div>
               {(activeCrew || value.selectedPresetIds.length > 0) && (
-                <Button size="xs" variant="ghost" onClick={() => onChange({ baseCrewId: null, selectedPresetIds: [] })}>
+                <Button size="xs" variant="ghost" onClick={() => {
+                  awaitingInitCrewRef.current = null;
+                  onChange({ baseCrewId: null, selectedPresetIds: [] });
+                }}>
                   {t("crewClearSelection")}
                 </Button>
               )}
             </div>
+
+            {loadingActiveDetail && (
+              <output className="flex items-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-3 text-secondary">
+                <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                <span>{t("crewCatalogLoading")}</span>
+              </output>
+            )}
 
             {detail && (
               <section aria-label={t("crewSubsetHeading")} className="space-y-2 rounded-lg border border-hairline bg-canvas p-3">
@@ -444,7 +538,7 @@ export function CrewModalView({
           </Button>
 
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={onCancel}>
+            <Button size="sm" variant="ghost" onClick={handleCancel}>
               {t("teamModalCancel")}
             </Button>
             <Button
@@ -474,7 +568,7 @@ export function CrewModalView({
         </footer>
       ) : (
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3">
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button size="sm" variant="ghost" onClick={handleCancel}>
             {t("teamModalCancel")}
           </Button>
         </footer>
@@ -591,114 +685,5 @@ export function CrewSaveAsView({
         </Button>
       </footer>
     </div>
-  );
-}
-
-export interface SelectedCrewCardProps {
-  readonly value: CrewMixSelection;
-  readonly crews: readonly CrewSummary[];
-  readonly crewDetails: Readonly<Record<string, CrewDetail>>;
-  readonly presets: readonly AgentPreset[];
-  readonly presetSummaries: readonly AgentPresetSummary[];
-  readonly compact?: boolean | undefined;
-}
-
-export function SelectedCrewCard({
-  value,
-  crews,
-  crewDetails,
-  presets,
-  presetSummaries,
-  compact = false,
-}: SelectedCrewCardProps) {
-  const { t } = useTranslation("workbench");
-  if (value.selectedPresetIds.length === 0) return null;
-
-  const activeCrew = value.baseCrewId ? crews.find(c => c.id === value.baseCrewId) : undefined;
-  const detail = activeCrew ? crewDetails[activeCrew.id] : undefined;
-  const isSubsetOnly =
-    !!activeCrew &&
-    !!detail &&
-    value.selectedPresetIds.every(id => detail.members.some(m => m.presetId === id));
-
-  const crewTitle = activeCrew ? activeCrew.name : t("crewConfirmedPureMixName");
-  const countLabel =
-    isSubsetOnly && activeCrew
-      ? `${value.selectedPresetIds.length}/${activeCrew.presetCount}`
-      : t("crewCountPeople", { selected: value.selectedPresetIds.length });
-
-  const selectedEntries = value.selectedPresetIds.map(id => {
-    const preset = presets.find(p => p.id === id);
-    const summary = presetSummaries.find(s => s.id === id);
-    const unavailable = !preset || (summary ? !summary.available : false);
-    return {
-      id,
-      name: preset?.name ?? id,
-      unavailable,
-      missing: !preset,
-    };
-  });
-
-  if (compact) {
-    return (
-      <section
-        aria-label={t("crewConfirmedHeading")}
-        data-testid="selected-crew-card"
-        className="shrink-0 border-b border-hairline bg-surface/95 px-3 py-2 text-xs"
-      >
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="shrink-0 text-[11px] text-muted">{t("crewConfirmedHeading")}</span>
-            <span data-i18n-preserve className="min-w-0 truncate font-medium text-primary" title={crewTitle}>
-              {crewTitle}
-            </span>
-          </span>
-          <span className="shrink-0 text-[11px] text-secondary">{countLabel}</span>
-        </div>
-        <ul className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-secondary">
-          {selectedEntries.map(entry => (
-            <li key={entry.id} data-i18n-preserve className={cn("max-w-full truncate", entry.unavailable && "text-amber")} title={entry.name}>
-              {entry.name}
-              {entry.unavailable && ` (${entry.missing ? t("executionMentionMissing") : t("crewConfirmedUnavailableBadge")})`}
-            </li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
-
-  return (
-    <section
-      aria-label={t("crewConfirmedHeading")}
-      data-testid="selected-crew-card"
-      className="space-y-1.5 border-b border-hairline p-3 text-xs"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] font-medium text-muted">{t("crewConfirmedHeading")}</span>
-        <span className="shrink-0 text-[11px] text-secondary">{countLabel}</span>
-      </div>
-
-      <div data-i18n-preserve className="truncate text-[13px] font-semibold text-primary" title={crewTitle}>
-        {crewTitle}
-      </div>
-
-      <ul className="space-y-0.5 text-xs text-primary">
-        {selectedEntries.map(entry => (
-          <li
-            key={entry.id}
-            data-i18n-preserve
-            title={entry.name}
-            className={cn("truncate", entry.unavailable && "text-amber")}
-          >
-            {entry.name}
-            {entry.unavailable && (
-              <span className="ml-1 text-[11px]">
-                ({entry.missing ? t("executionMentionMissing") : t("crewConfirmedUnavailableBadge")})
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

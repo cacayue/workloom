@@ -36,7 +36,7 @@ import type {
 import { filesQuery } from "./api";
 import { ComposerContextStrip, type ComposerContextStripProps } from "./composer-context-strip";
 import { ComposerControl } from "./composer-control";
-import { resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
+import { findReasoningDescriptor, resolveOptions, unsupportedOptions, formatOptionValue, readyModels } from "./composer-options";
 import { ComposerPrimaryAction, type ComposerPrimaryActionProps } from "./composer-primary-action";
 import { restoreModelOptions, toggleFollowUp, useDraftStore } from "./draft-store";
 import { TiptapComposer, type TiptapComposerProps } from "./tiptap-composer";
@@ -46,10 +46,6 @@ const popupStyle = popoverSurfaceClass("max-h-[var(--available-height)] overflow
 
 function modelDisplay(model: ServerProviderModel) {
   return model.shortName ?? model.name;
-}
-
-function reasoningFor(model: ServerProviderModel | undefined) {
-  return model?.capabilities?.optionDescriptors?.filter(option => option.type === "select").find(option => option.role === "reasoning");
 }
 
 export function ModelPicker({ capabilities, anchor, open, setOpen, providers, selection, onChange, disabled, loading, emptyLabel }: {
@@ -79,7 +75,7 @@ export function ModelPicker({ capabilities, anchor, open, setOpen, providers, se
   const selectedProvider = available.find(provider => provider.instanceId === selection?.instanceId);
   const selectedModel = selectedProvider && readyModels(selectedProvider).find(model => model.slug === selection?.model);
   const viewed = available.find(provider => provider.instanceId === providerId) ?? selectedProvider ?? available[0];
-  const descriptor = reasoningFor(selectedModel);
+  const descriptor = findReasoningDescriptor(selectedModel);
   const unsupported = unsupportedOptions(selection, selectedModel);
   const steerDisabled = selectedProvider?.supportsSteer === false;
   const effort = selection?.options?.find(option => option.id === descriptor?.id)?.value;

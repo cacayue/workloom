@@ -2,9 +2,12 @@ import type { TFunction } from "i18next";
 import { isMaintenanceCommand, isReasoningOptionId, normalizeModelSelection, type SettingsSnapshot, type FirstExecutionContext, type ModelSelection, type ProviderOptionSelectionValue, type ProviderOptionDescriptor, type Project, type ServerProvider, type ServerProviderModel, type ThreadInput, type WorktreeSlotView } from "@workloom/contracts";
 import { restoreModelOptions } from "./draft-store";
 
-export function findReasoningDescriptor(model: ServerProviderModel | undefined) {
+export function findReasoningDescriptor(
+  model: ServerProviderModel | undefined,
+): Extract<ProviderOptionDescriptor, { type: "select" }> | undefined {
   return model?.capabilities?.optionDescriptors?.find(
-    descriptor => descriptor.type === "select" && (descriptor.role === "reasoning" || isReasoningOptionId(descriptor.id)),
+    (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> =>
+      descriptor.type === "select" && (descriptor.role === "reasoning" || isReasoningOptionId(descriptor.id)),
   );
 }
 

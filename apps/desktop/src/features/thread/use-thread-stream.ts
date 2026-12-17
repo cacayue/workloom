@@ -53,7 +53,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     setSessionState(prev => ({ scope: streamScope, session: prev.session + 1 }));
   }
   const activeSession = sessionState.scope === streamScope ? sessionState.session : sessionState.session + 1;
-  const [board, setBoard] = useState<{ session: number; value: BoardView | "refreshing" | "error" }>();
+  const [board, setBoard] = useState<{ session: number; value: BoardView | "error" }>();
   const [errorState, setErrorState] = useState<{ scope: string; session: number; cause: unknown } | null>(null);
   const error = streamScope && errorState?.scope === streamScope && errorState.session === activeSession
     ? { cause: errorState.cause }
@@ -70,10 +70,10 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     const current = () => getView(id);
     // Board bodies never enter the reusable thread cache or the durable event stream.
     const session: { generation: number; source?: EventSource; boardRequest?: AbortController; timer?: ReturnType<typeof setTimeout>; settlingRetries: number } = { generation: 0, settlingRetries: 0 };
-    function clearBoard(keepPosition = false) {
+    function clearBoard() {
       retryBoard.current = () => {};
       session.boardRequest?.abort();
-      setBoard(keepPosition ? { session: activeSession, value: "refreshing" } : undefined);
+      setBoard(undefined);
     }
     function refreshBoard() {
       if (current()?.snapshot.thread.archivedAt) return;
@@ -94,7 +94,7 @@ export function useThreadStream(id: string | undefined, active: boolean) {
     async function read(force = false) {
       clearTimeout(session.timer);
       // A terminal handoff refreshes history in the same reader. A disconnect invalidates the reader.
-      clearBoard(!!current()?.settling);
+      if (!current()?.settling) clearBoard();
       const request = ++session.generation;
       session.source?.close(); delete session.source;
       setLiveThread(undefined);
@@ -120,6 +120,9 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           }
         }
         session.settlingRetries = 0;
+        if (previous?.snapshot.thread.collaborationEnabled && !value.thread.collaborationEnabled) {
+          clearBoard();
+        }
         putView({
           snapshot: value,
           delegationSeq: (previous?.delegationSeq ?? 0) + 1,
@@ -185,7 +188,6 @@ export function useThreadStream(id: string | undefined, active: boolean) {
           if ((event.fromSeq ?? event.entry.seq) > previous.snapshot.throughSeq + 1) { void read(); return; }
           const change = event.entry.change;
           if (ready && change.kind === "boardChanged") {
-            clearBoard(true);
             refreshBoard();
           }
           if (!ready && change.kind === "attemptUpdated") {
@@ -206,9 +208,16 @@ export function useThreadStream(id: string | undefined, active: boolean) {
               buffered = null;
               setLiveThread(id);
             }
-            if (ready && change.kind === "threadUpdated" && previous.snapshot.thread.archivedAt !== snapshot.thread.archivedAt) {
-              clearBoard();
-              if (!snapshot.thread.archivedAt) refreshBoard();
+            if (ready && change.kind === "threadUpdated") {
+              const archivedChanged = previous.snapshot.thread.archivedAt !== snapshot.thread.archivedAt;
+              const collaborationRevoked = previous.snapshot.thread.collaborationEnabled && !snapshot.thread.collaborationEnabled;
+              const collaborationRestored = !previous.snapshot.thread.collaborationEnabled && snapshot.thread.collaborationEnabled;
+              if (archivedChanged || collaborationRevoked) {
+                clearBoard();
+                if (!snapshot.thread.archivedAt) refreshBoard();
+              } else if (collaborationRestored) {
+                refreshBoard();
+              }
             }
             accept(snapshot);
             if (change.kind === "delegationUpdated" && change.delegation.status === "blocked" ||

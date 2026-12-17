@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { userEvent, within } from "storybook/test";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { i18n } from "@/i18n/start";
-import type { CrewMixSelection } from "./crew-popover";
+import type { CrewMixSelection } from "@/features/thread/draft-store";
+import { StoryDelegationParent } from "@/stories/workbench/story-delegation-parent";
 import {
   INITIAL_CREWS, INITIAL_PRESETS, STORY_AGENTS, STORY_FILES, STORY_PROJECTS, STORY_PROVIDERS,
   STORY_SKILLS, validateCatalogSnapshot, validateSaveCrew, validateSavePreset,
@@ -25,9 +26,9 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
   const team = { crews: catalog.crewSummaries, crewDetails: catalog.crewDetails, presets: INITIAL_PRESETS, presetSummaries: catalog.presetSummaries };
   const fixture = useMemo(() => boardFixture(en, scene), [en, scene]);
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useState<BoardView | "loading" | "refreshing" | "error">("loading");
+  const [view, setView] = useState<BoardView | "loading" | "error">("loading");
   const refresh = useCallback(() => {
-    setView(previous => previous === "error" ? "loading" : "refreshing");
+    setView(previous => (previous === "error" ? "loading" : previous));
     setAttempt(previous => previous + 1);
   }, []);
   useEffect(() => {
@@ -53,16 +54,35 @@ function StoryTransport({ scene = "ready", en }: { scene?: BoardScene; en: boole
     return fixture.readSource(source, attempt);
   }, [fixture, refresh, scene]);
 
+  const participants = fixture.participants(view);
+
   return <QueryClientProvider client={client}><TooltipProvider>
     <WorkingBoardWorkbench title={en ? "Orders · Export filenames" : "订单导出 · 文件命名"}
+      showHeader fullViewport
       board={{ parentThreadId: fixture.parentThreadId, view, readSource, retry: refresh }}
-      team={{ open: teamOpen, onOpen: () => setTeamOpen(true), badgeCount: mix.selectedPresetIds.length }}
       selectedCrew={{ ...team, value: mix }}
-      project={STORY_PROJECTS[0]} providers={STORY_PROVIDERS} model={STORY_AGENTS[0]!.selection}
-      agents={STORY_AGENTS} fileState={{ status: "ready", items: STORY_FILES }}
-      events={fixture.events} {...fixture.participants(view)}
+      project={STORY_PROJECTS[0]} providers={STORY_PROVIDERS}
+      {...participants}
       conversations={fixture.conversations} results={fixture.results} requests={[]} cancellingIds={new Set()}
-      onCancel={() => {}} onFollowUp={async () => false} onRespond={async () => {}} onRetry={() => {}} />
+      onFollowUp={async () => false} onRespond={async () => {}} onRetry={() => {}}
+      renderParent={(dock, onInspect) => (
+        <StoryDelegationParent
+          project={STORY_PROJECTS[0]}
+          providers={STORY_PROVIDERS}
+          model={STORY_AGENTS[0]!.selection}
+          tasks={participants.tasks}
+          events={fixture.events}
+          results={fixture.results}
+          cancellingIds={new Set()}
+          requests={[]}
+          agents={STORY_AGENTS}
+          fileState={{ status: "ready", items: STORY_FILES }}
+          team={{ open: teamOpen, onOpen: () => setTeamOpen(true), badgeCount: mix.selectedPresetIds.length }}
+          dock={dock}
+          onInspect={onInspect}
+          onCancel={() => {}}
+        />
+      )} />
     <ExecutionTeamDialog {...team} open={teamOpen} onOpenChange={setTeamOpen} initialTab="crew"
       providers={STORY_PROVIDERS} projects={STORY_PROJECTS} activeProjectId={STORY_PROJECTS[0]!.id} activeMainPresetId={null}
       availableSkills={STORY_SKILLS} availableFiles={STORY_FILES} crewMix={mix} onCrewMixChange={setMix}

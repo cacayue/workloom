@@ -148,6 +148,8 @@ export function createRouter(drivers: ProviderDriverRegistry, host: typeof Runti
         runtimeResponse(() => host.projects.registerSlot(params.projectId, body))),
     },
     presets: {
+      getCatalog: presets.getCatalog.handler(({ input }) =>
+        runtimeResponse(() => host.presets.getCatalog(input.query?.projectId))),
       listPresets: presets.listPresets.handler(({ input }) =>
         runtimeResponse(() => host.presets.listPresets(input.query?.projectId))),
       getPreset: presets.getPreset.handler(({ input: { params, query } }) =>

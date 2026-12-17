@@ -17,7 +17,10 @@ import { ThreadFailureMessage } from "./thread-failure-message";
 import { useConversationController } from "./use-conversation-controller";
 
 export interface ConversationExecutionContext {
+  readonly active: boolean;
   readonly isDraft: boolean;
+  readonly isPending: boolean;
+  readonly targetCwdReady: boolean;
   readonly project: Project | undefined;
   readonly projects: readonly Project[];
   readonly providers: readonly ServerProvider[];
@@ -37,7 +40,7 @@ export interface ConversationExecutionContext {
 }
 
 export function Conversation(props: Parameters<typeof useConversationController>[0] & {
-  renderExecution?: ((ctx: ConversationExecutionContext) => ConnectedComposerExecution | undefined) | undefined;
+  useExecution?: ((ctx: ConversationExecutionContext | null) => ConnectedComposerExecution | undefined) | undefined;
 }) {
   const delegation = useContext(DelegationContext);
   const { layout, transcript, composer, queue } = useConversationController(props);
@@ -49,10 +52,14 @@ export function Conversation(props: Parameters<typeof useConversationController>
   const dirtySlots = activeSlots.filter(slot => slot.dirty).length;
   const chosenSlot = slots.find(slot => slot.id === binding?.worktreeId);
   const targetCwd = binding?.worktreeId ? (chosenSlot?.checkoutPath ?? "") : binding?.projectId ? (project?.workspaceRoot ?? "") : "";
+  const targetCwdReady = !binding?.projectId || !!targetCwd;
   const isRootThread = !thread?.parentThreadId && !thread?.readOnly;
-  const execution = !edit && isRootThread && !thread?.archivedAt
-    ? props.renderExecution?.({
+  const executionContext: ConversationExecutionContext | null = !edit && isRootThread && !thread?.archivedAt
+    ? {
+      active: props.model.active,
       isDraft: Boolean(localDraft),
+      isPending: Boolean(localDraft?.pending),
+      targetCwdReady,
       project,
       projects,
       providers,
@@ -69,8 +76,9 @@ export function Conversation(props: Parameters<typeof useConversationController>
       setCrewMix,
       setPrompt,
       undoOverride,
-    })
-    : undefined;
+    }
+    : null;
+  const execution = props.useExecution?.(executionContext);
   const currentBranch = chosenSlot ? slotLabel(chosenSlot, t) : !binding?.worktreeId && branchControl.projectGit.branch;
   const rejectedId = failure?.params?.referenceId;
   const unavailable = composer.chipDoc?.content?.some(block => block.content?.some(node => node.attrs?.kind === "thread" && node.attrs?.status === "unavailable"));

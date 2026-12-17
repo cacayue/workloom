@@ -10,6 +10,7 @@ import {
   type CrewSummary,
   type PresetCatalogQuery,
   type PresetCatalogResponse,
+  type PresetCatalogSnapshot,
   type PresetRepairPath,
   type SaveAgentPresetBody,
   type SaveCrewBody,
@@ -163,7 +164,25 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
     if (project.status === "archived") throw new RuntimeError("Project:Archived");
   }
 
+  function buildCatalogParts(scopeProjectId: string | null | undefined, snapshots: readonly ServerProvider[]) {
+    const presets = store.listVisiblePresets(scopeProjectId);
+    const crews = store.listVisibleCrews(scopeProjectId);
+    const referencedIds = crews.flatMap(crew => crew.presetIds);
+    const presetsById = store.getPresetsByIds(referencedIds);
+    return {
+      presets,
+      presetSummaries: presets.map(preset => summarizePreset(preset, snapshots)),
+      crews: crews.map(crew => summarizeCrew(crew, scopeProjectId, presetsById, snapshots)),
+    };
+  }
+
   return {
+    async getCatalog(scopeProjectId?: string | null): Promise<Mutable<PresetCatalogSnapshot>> {
+      assertScopeProjectReadable(scopeProjectId);
+      const snapshots = await Effect.runPromise(listSnapshots);
+      return buildCatalogParts(scopeProjectId, snapshots);
+    },
+
     listPresets(scopeProjectId?: string | null): Mutable<AgentPreset>[] {
       assertScopeProjectReadable(scopeProjectId);
       return store.listVisiblePresets(scopeProjectId);
@@ -290,14 +309,11 @@ export function createExecutionPresetsService({ store, workspaceStore, listSnaps
         };
       }
 
-      const presets = store.listVisiblePresets(scopeProjectId);
-      const crews = store.listVisibleCrews(scopeProjectId);
-      const referencedIds = crews.flatMap(crew => crew.presetIds);
-      const presetsById = store.getPresetsByIds(referencedIds);
+      const { presetSummaries, crews } = buildCatalogParts(scopeProjectId, snapshots);
       return {
         view: "catalog",
-        presets: presets.map(preset => summarizePreset(preset, snapshots)),
-        crews: crews.map(crew => summarizeCrew(crew, scopeProjectId, presetsById, snapshots)),
+        presets: presetSummaries,
+        crews,
       };
     },
   };
