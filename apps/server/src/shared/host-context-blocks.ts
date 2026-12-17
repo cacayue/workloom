@@ -1,6 +1,6 @@
 import type { HostInstructionBlock } from "@workloom/provider-core";
 
-export type HostContextBlockTag = "main_thread_preset" | "delegation_preset" | "execution_mentions";
+export type HostContextBlockTag = "main_thread_preset" | "delegation_preset" | "execution_mentions" | "context_continuity";
 
 const HOST_CONTEXT_BLOCK_PREFIXES: readonly RegExp[] = [
   /^<runtime_info>[^\n]*<\/runtime_info>\n\n/u,
@@ -8,6 +8,7 @@ const HOST_CONTEXT_BLOCK_PREFIXES: readonly RegExp[] = [
   /^<main_thread_preset>[^\n]*<\/main_thread_preset>\n\n/u,
   /^<delegation_preset>[^\n]*<\/delegation_preset>\n\n/u,
   /^<execution_mentions>[^\n]*<\/execution_mentions>\n\n/u,
+  /^<context_continuity>[^\n]*<\/context_continuity>\n\n/u,
 ];
 
 export function formatHostContextBlock(tag: HostContextBlockTag, payload: unknown): HostInstructionBlock {

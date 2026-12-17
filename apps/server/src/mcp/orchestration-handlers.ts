@@ -145,6 +145,24 @@ export function createOrchestrationHandler(deps: Dependencies) {
         throw error;
       }
     }
+    if (name === "agent_read_thread" && session.scope === "board") {
+      if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");
+      const caller = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+      if (!caller || caller.context.selection.instanceId !== instanceId) reject("caller_not_authorized");
+      const parsed = threadSegmentQuerySchema.safeParse(args);
+      if (!parsed.success) reject("invalid_arguments");
+      if (parsed.data.threadId !== parentThreadId) reject("caller_not_authorized");
+      const selfCaller = {
+        parentThreadId,
+        parentRunId: caller.runId,
+        recheck() {
+          if (sessions.lookup(token) !== session) reject("caller_not_authorized");
+          const current = store.activeCaller(parentThreadId, providerSessionId, instanceId);
+          if (!current || current.runId !== caller.runId) reject("caller_not_authorized");
+        },
+      };
+      return await facade.readThreadSegment(selfCaller, parsed.data);
+    }
     if (session.scope !== "parent") reject("caller_not_authorized");
     function authorize() {
       if (providerSessionId === undefined || sessions.lookup(token) !== session) reject("caller_not_authorized");

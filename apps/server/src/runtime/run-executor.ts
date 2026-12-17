@@ -24,6 +24,7 @@ import type {
 import { RunExecutorError } from "../shared/runtime-errors.ts";
 import type { RuntimeExecutionStore, CancellationStore } from "../shared/ports/runtime-stores.ts";
 import { makeProviderSessionManager, type ProviderSessionManagerShape } from "./session-manager.ts";
+import type { ContinuityIntentMeta } from "./context-continuity.ts";
 import { type DispatchRunResult, dispatchRun } from "./run-dispatch.ts";
 import { type ExecutorState, mapSessionError } from "./attempt-state.ts";
 import { randomUUID } from "node:crypto";
@@ -60,7 +61,7 @@ export interface RunExecutorShape {
   readonly listPendingRequests: (threadId: ThreadId) => readonly PendingRequest[];
   readonly respondToRuntimeRequest: (threadId: ThreadId, requestId: string, body: RuntimeRequestAnswer & { readonly attemptId?: AttemptId }, signal?: AbortSignal, validateAgent?: () => void) => Promise<void>;
   readonly readLiveHistory: ProviderSessionManagerShape["readLiveHistory"];
-  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & { blocks: Effect.Effect<readonly HostInstructionBlock[]> }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
+  readonly dispatchClaimed: (claim: NonNullable<ReturnType<RuntimeExecutionStore["claimNext"]>> & { blocks: Effect.Effect<readonly HostInstructionBlock[]>; continuity?: ContinuityIntentMeta }, providerThreadId?: ProviderThreadId, attachments?: readonly ResolvedProviderAttachment[]) => Effect.Effect<DispatchRunResult, RunExecutorError>;
   readonly cancelRun: (store: CancellationStore, threadId: ThreadId, runId: RunId) => Promise<CancelRunResult>;
   readonly readThreadSnapshot: (input: {
     readonly threadId: ThreadId;

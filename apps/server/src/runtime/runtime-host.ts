@@ -1,4 +1,5 @@
 import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
+import { buildContinuityPlan } from "./context-continuity.ts";
 import { createExecutionPresetsService, ExecutionPresetError } from "./execution-presets.ts";
 import { readBoardSource } from "./board-source.ts";
 import { createSegmentReader, type LoadHistory } from "./thread-segment.ts";
@@ -525,11 +526,26 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         const providerThreadId = threadSnapshot?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId;
+        const boardView = yield* storeOperation(() => board.view(claim.threadId));
+        const continuityPlan = buildContinuityPlan({
+          snapshot: threadSnapshot,
+          currentRunId: claim.runId,
+          currentInputId: claim.inputId,
+          context,
+          ...(providerThreadId !== undefined && { targetProviderThreadId: providerThreadId }),
+          board: boardView,
+          pendingRequests: executor.listPendingRequests(claim.threadId),
+        });
         const blocks = Effect.promise(async signal => [
           ...(await referenceBlocks(claim, readReference, signal)),
+          ...(continuityPlan?.block ? [continuityPlan.block] : []),
           ...executionContextBlocks(threadSnapshot, delegationSnapshot, claim.inputId, claim.runId),
         ]);
-        yield* executor.dispatchClaimed({ ...claim, blocks }, providerThreadId, resolveRefs(claim.attachmentRefs));
+        yield* executor.dispatchClaimed(
+          { ...claim, blocks, ...(continuityPlan && { continuity: continuityPlan.continuity }) },
+          providerThreadId,
+          resolveRefs(claim.attachmentRefs),
+        );
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {
         if (Cause.hasInterruptsOnly(cause)) return yield* Effect.failCause(cause);
         const error = Cause.squash(cause);
