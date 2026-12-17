@@ -159,7 +159,25 @@ function members(tx: WriteTxDb, input: typeof threadInputs.$inferSelect, exclude
   return keys.map(key => byId.get(key.delegationId)!);
 }
 
+function resolveEffectiveParentContext(tx: WriteTxDb, parentThreadId: string, fallbackRunId: string) {
+  const latestUserRun = tx.select({ firstContextJson: runs.firstContextJson })
+    .from(runs)
+    .innerJoin(threadInputs, eq(threadInputs.id, runs.inputId))
+    .where(and(eq(runs.threadId, parentThreadId), eq(threadInputs.sourceKind, "user")))
+    .orderBy(desc(runs.createdAt), sql`${runs}.rowid DESC`)
+    .get();
+  if (latestUserRun) return latestUserRun.firstContextJson;
+  const latestRun = tx.select({ firstContextJson: runs.firstContextJson })
+    .from(runs)
+    .where(eq(runs.threadId, parentThreadId))
+    .orderBy(desc(runs.createdAt), sql`${runs}.rowid DESC`)
+    .get();
+  return latestRun?.firstContextJson
+    ?? tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.id, fallbackRunId)).get()!.firstContextJson;
+}
+
 function notify(tx: WriteTxDb, row: Row, at: string) {
+  const effective = resolveEffectiveParentContext(tx, row.parentThreadId, row.parentRunId);
   const input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
     eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "queued")))
     .orderBy(threadInputs.position, threadInputs.id).get();
@@ -168,7 +186,11 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
     const rows = members(tx, input, row.id);
     // A member awaiting an answer can own the same checkout's write slot.
     const question = row.status === "blocked";
-    tx.update(threadInputs).set({ ...batchFields([...rows, row]), updatedAt: at,
+    tx.update(threadInputs).set({
+      ...batchFields([...rows, row]),
+      selectionJson: effective.selection,
+      expectedBindingJson: normalizeThreadBinding(effective),
+      updatedAt: at,
       ...(question && { policyJson: { ...input.policyJson, runtimeMode: "read-only" as const } }),
     }).where(eq(threadInputs.id, id)).run();
     if (question) {
@@ -182,14 +204,13 @@ function notify(tx: WriteTxDb, row: Row, at: string) {
       }
     }
   } else {
-    const parent = tx.select().from(runs).where(eq(runs.id, row.parentRunId)).get()!.firstContextJson;
     const tail = tx.select({ position: max(threadInputs.position) }).from(threadInputs)
       .where(and(eq(threadInputs.threadId, row.parentThreadId), eq(threadInputs.status, "queued"))).get();
     tx.insert(threadInputs).values({
       id, threadId: row.parentThreadId, ...batchFields([row]),
       sourceKind: "delegation_result", deliveryMode: "queue", status: "queued", position: (tail?.position ?? -1) + 1,
-      attachmentsJson: [], selectionJson: parent.selection, expectedBindingJson: normalizeThreadBinding(parent),
-      policyJson: { runtimeMode: row.status === "blocked" ? "read-only" : parent.policy.runtimeMode, interactionMode: parent.policy.interactionMode },
+      attachmentsJson: [], selectionJson: effective.selection, expectedBindingJson: normalizeThreadBinding(effective),
+      policyJson: { runtimeMode: row.status === "blocked" ? "read-only" : effective.policy.runtimeMode, interactionMode: effective.policy.interactionMode },
       createdAt: at, updatedAt: at,
     }).run();
   }

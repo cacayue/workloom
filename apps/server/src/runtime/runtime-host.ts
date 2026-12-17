@@ -164,6 +164,31 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       if (result === "limited") yield* Effect.logWarning("Restart continuation limit reached", { threadId: source.threadId, runId: source.runId });
     }
     const pendingListeners = new Set<(id: ThreadId) => void>();
+    const unconfirmedWriteCwds = new Map<string, Set<string>>();
+    const clearUnconfirmedWriter = (threadId: ThreadId) => {
+      for (const [cwd, owners] of unconfirmedWriteCwds) {
+        owners.delete(threadId);
+        if (owners.size === 0) unconfirmedWriteCwds.delete(cwd);
+      }
+    };
+    const markUnconfirmedWriter = (threadId: ThreadId, cwd: string | undefined) => {
+      if (!cwd) return;
+      let owners = unconfirmedWriteCwds.get(cwd);
+      if (!owners) {
+        owners = new Set();
+        unconfirmedWriteCwds.set(cwd, owners);
+      }
+      owners.add(threadId);
+    };
+    const isWriterBlockedForCwd = (cwd: string) =>
+      blockedWorkspaces.has(undefined) || blockedWorkspaces.has(cwd) || (unconfirmedWriteCwds.get(cwd)?.size ?? 0) > 0;
+    const resolveEffectiveThreadSelection = (threadId: ThreadId, fallback: SendCommandInput["selection"]) => {
+      const snap = readStore.snapshot(threadId);
+      if (!snap) return fallback;
+      const inputsById = new Map((snap.inputs ?? []).map(item => [item.id, item]));
+      const latestUserRun = snap.runs.findLast(run => inputsById.get(run.inputId)?.sourceKind === "user");
+      return latestUserRun?.firstContext?.selection ?? snap.runs.at(-1)?.firstContext?.selection ?? fallback;
+    };
     const liveHub = new LiveStreamHub();
     yield* Effect.addFinalizer(() => Effect.sync(() => liveHub.closeAll()));
     if (!continueThreadsAfterRestart) yield* Effect.addFinalizer(() => Effect.sync(() => store.shutdownActiveRuns(now())));
@@ -184,6 +209,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
         },
         ...(resolveDriverDisplayName && { resolveDriverDisplayName }), isHostClosing: () => !accepting,
         onSettled: threadId => {
+          clearUnconfirmedWriter(threadId);
           Queue.offerUnsafe(idle, threadId);
           Queue.offerUnsafe(wake, undefined);
         },
@@ -207,6 +233,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       } finally {
         // Closing the owning scope releases the Provider process even without a native ACK.
         await Effect.runPromise(executor.reclaimThread(threadId));
+        clearUnconfirmedWriter(threadId);
         Queue.offerUnsafe(idle, child.parentThreadId);
       }
     }, () => Queue.offerUnsafe(wake, undefined), { targetResolution: targetResolutionDeps });
@@ -460,8 +487,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       const claim = yield* checkoutGate.withPermit(Effect.gen(function* () {
         const prepared = yield* Effect.exit(Effect.gen(function* () {
           const binding = yield* storeOperation(() => workspaceStore.readBinding(head.threadId));
-          return yield* Effect.promise(() => prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
-            ...(head.selection && { selection: head.selection }), ...(head.policy && { policy: head.policy }) }, binding));
+          // Keep user-queued inputs pinned to their requested target, while letting delegation callbacks
+          // wake the thread's current effective executor rather than rolling back to an older dispatcher.
+          const effectiveSelection = head.sourceKind === "delegation_result"
+            ? resolveEffectiveThreadSelection(head.threadId, head.selection ?? undefined)
+            : (head.selection ?? undefined);
+          const preflight = yield* Effect.promise(() => prepare({ scope: LOCAL_COMMAND_SCOPE, commandId: head.id, threadId: head.threadId, prompt: head.prompt,
+            ...(effectiveSelection && { selection: effectiveSelection }), ...(head.policy && { policy: head.policy }) }, binding));
+          if (preflight.firstContext.policy.runtimeMode !== "read-only" && isWriterBlockedForCwd(preflight.firstContext.policy.cwd)) {
+            throw new RuntimeError("Workspace:Busy", "原写者退出状态未确认，已暂停队列以防止并发写入。");
+          }
+          return preflight;
         }));
         if (prepared._tag === "Failure" && Cause.hasInterruptsOnly(prepared.cause)) return yield* Effect.failCause(prepared.cause);
         const cause = prepared._tag === "Failure" ? Cause.squash(prepared.cause) : null;
@@ -695,6 +731,7 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
             if (id !== threadId) await Effect.runPromise(executor.closeSession(id));
           }
           await Effect.runPromise(executor.reclaimThread(threadId));
+          clearUnconfirmedWriter(threadId);
           workspaceStore.deleteThread(threadId);
           Queue.offerUnsafe(wake, undefined);
           return { threadId };
@@ -724,6 +761,12 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async resumeThread(threadId: string, commandId: string) {
         await authorizeMutation(threadId);
+        const snap = readStore.snapshot(threadId);
+        const latestRun = snap?.runs.at(-1);
+        if (latestRun?.firstContext && latestRun.firstContext.policy.runtimeMode !== "read-only" &&
+            isWriterBlockedForCwd(latestRun.firstContext.policy.cwd)) {
+          return { kind: "blocked" as const, reason: "busy" as const };
+        }
         const result = store.resumeThread(threadId, commandId, CONTINUE_PROMPT, now(), executor.listPendingRequests(threadId).length > 0);
         if (result.kind !== "blocked") Queue.offerUnsafe(wake, undefined);
         return result;
@@ -756,7 +799,17 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
       },
       async cancelRun(threadId: ThreadId, runId: RunId) {
         await authorizeMutation(threadId);
-        return executor.cancelRun(cancellation, threadId, runId);
+        try {
+          return await executor.cancelRun(cancellation, threadId, runId);
+        } catch (error) {
+          if (error instanceof RuntimeError && error.code === "Runtime:CancelUnconfirmed") {
+            const run = readStore.snapshot(threadId)?.runs.find(item => item.id === runId);
+            if (run?.firstContext && run.firstContext.policy.runtimeMode !== "read-only") {
+              markUnconfirmedWriter(threadId, run.firstContext.policy.cwd);
+            }
+          }
+          throw error;
+        }
       },
       threadCounts,
       subscribePendingRequestChanges(listener: (id: ThreadId) => void) {

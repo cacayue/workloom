@@ -1,6 +1,6 @@
 # M1.9 工作连续性
 
-2026-12-17 · 方案与职责划分已确认，未授权开发。源码基线 milestone/m1.9 @ 5c14fd8b。[本地文档工作项](../../work/m1.9-continuity-plan.md) · [里程碑草案](../../milestones/M1.9.md) · [三轮技术调研与源码定位](research/README.md)
+2026-12-18 · 已获授权启动 M1.9 实施与建单（基线 `milestone/m1.9 @ 79e13166`，`M1.9` 已锁定 `active`：F1/F2/F3 与 F4/V1；独立评审与最终 V1 实机验收另派，测试写入、治理变更与新复杂 UI 人工签字仍单独核权）。[本地文档工作项](../../work/m1.9-continuity-plan.md) · [里程碑定义](../../milestones/M1.9.md) · [三轮技术调研与源码定位](research/README.md)
 
 用户与主、子 Agent 讨论两天，推翻过方案，几次压缩后更换驱动，只说“继续”。新执行者应接着最新问题讨论，知道哪些工作仍在进行、哪些决定已经失效。只有用户明确指定另一线程接手某项交付时，才改变该范围的责任归属。
 
@@ -68,4 +68,4 @@
 
 复用轮次账本、原生历史、Board、Follow-up、任务结果和目标重验。先用反例证明缺口，再增加最小记录。暂不建向量库、图谱、永久 Bot、专用调度器、全员广播、记忆工作台或额外摘要回合。跨环境、嵌套派发、原生代理分流与网状通信不排期。独立复核默认隔离，继承完整讨论的 Fork 只作备选。
 
-本包编号用于规划，未锁定表结构、接口、UI 或开发工作项。实施前另核授权及当前基线；新页面、面板、复杂弹窗和布局重构先做同构 Story，人工签字后才接路由与 Host。测试写入另核权。依据：[ADR 0031](../../decisions/0031-thread-work-context-and-continuity.md)、[ADR 0032](../../decisions/0032-agent-led-orchestration.md)。
+2026-12-18 已按授权在 `milestone/m1.9 @ 79e13166` 锁定 13 项开发与验收工作项（F1-A/B/C/D/E、F2-A/B、F2-C、F2-D、F3-A、F3-B/C、F3-D、V1-A、V1-B）并按依赖顺序推进实施；新页面、面板、复杂弹窗和布局重构仍须先做同构 Story 获人工签字后才接路由与 Host，测试写入、治理与合并发布仍单独核权。依据：[ADR 0031](../../decisions/0031-thread-work-context-and-continuity.md)、[ADR 0032](../../decisions/0032-agent-led-orchestration.md)。

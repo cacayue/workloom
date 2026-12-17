@@ -152,6 +152,12 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
+        const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
+          .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
+        if (latestAttempt && latestAttempt.nativeOutcome === null &&
+            (latestAttempt.cancelDelivery === "pending" || latestAttempt.cancelDelivery === "unconfirmed")) {
+          return { kind: "blocked", reason: "busy" };
+        }
         inputId = continuation(db, latest, "manual_resume", prompt, at);
       }
       db.update(threads).set({ queueState: "active", queuePauseReason: null, updatedAt: at }).where(eq(threads.id, threadId)).run();
