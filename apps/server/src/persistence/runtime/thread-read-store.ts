@@ -7,9 +7,7 @@ import { enrichDelegationRecords } from "./delegation-store.ts";
 import {
   groupUsageEntries, aggregateAttemptUsages,
   ACTIVE_RUN_STATUSES,
-  delegationPermissions, threadChangeSchema, toExecutionMentionRef, validatePromptFragmentsConsistency,
-  type ExecutionMentionMarkerEntry,
-  type PromptFragment,
+  delegationPermissions, threadChangeSchema,
   type Run,
   type RunUsageItem,
   type ThreadChange,
@@ -131,6 +129,14 @@ function summary(row: typeof threads.$inferSelect, latestProvider: string | null
   };
 }
 
+const RETIRED_MARKER_KINDS = new Set([
+  "execution_mentions_attached",
+  "prompt_fragments_recorded",
+  "main_preset_applied",
+  "delegation_adoption",
+  "delegation_adoption_settled",
+]);
+
 export function publishThreadState(db: WriteTxDb, threadId: string, at: string) {
   const row = db.select().from(threads).where(eq(threads.id, threadId)).get()!;
   appendThreadEvent(db, threadId, { kind: "threadUpdated", thread: threadSummary(db, row) }, at);
@@ -166,32 +172,11 @@ export function createThreadReadStore(db: SqliteDb): ThreadReadStore {
       const evidence = readAttempts(db, threadId);
       const timelineByRun = Object.fromEntries(Object.entries(timelineProjection(db, threadId)).map(([id, items]) => [id, [...items.values()]]));
       const systemMarkers = db.select().from(threadEvents).where(and(eq(threadEvents.threadId, threadId), eq(threadEvents.eventType, "systemMarkerRecorded")))
-        .orderBy(threadEvents.seq).all().map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }));
-      const mentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
-      const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
-      for (const { marker } of systemMarkers) {
-        if (marker.markerKind === "execution_mentions_attached") {
-          mentionsByInput.set(marker.inputId, marker.mentions);
-        } else if (marker.markerKind === "prompt_fragments_recorded") {
-          fragmentsByInput.set(marker.inputId, marker.fragments);
-        }
-      }
+        .orderBy(threadEvents.seq).all()
+        .map(row => ({ seq: row.seq, marker: (JSON.parse(row.payloadJson) as Extract<ThreadChange, { kind: "systemMarkerRecorded" }>).marker }))
+        .filter(({ marker }) => !RETIRED_MARKER_KINDS.has(marker.markerKind));
       const inputs = db.select().from(threadInputs).where(eq(threadInputs.threadId, threadId))
-        .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(item => {
-          const base = toThreadInput(item);
-          const fragments = fragmentsByInput.get(base.id);
-          const mentions = mentionsByInput.get(base.id) ?? [];
-          return fragments?.length && validatePromptFragmentsConsistency({
-            prompt: base.prompt,
-            promptFragments: fragments,
-            references: base.references ?? [],
-            executionMentions: mentions.map(toExecutionMentionRef),
-            checkReferences: true,
-            checkExecutionMentions: true,
-          }) === null
-            ? { ...base, promptFragments: fragments }
-            : base;
-        });
+        .orderBy(threadInputs.position, threadInputs.createdAt, threadInputs.id).all().map(toThreadInput);
       const threadRuns = db.select().from(runs).where(eq(runs.threadId, threadId)).orderBy(runs.createdAt, runs.id).all().map(toRun);
       const delegationSummary = !row.readOnly && row.parentThreadId === null
         ? projectDelegations(

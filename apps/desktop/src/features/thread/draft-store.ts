@@ -346,11 +346,10 @@ async function recoverPresetBaseline(presetId: string, projectId: string | null,
       threads.snapshot(receipt.threadId, signal, false),
       presetsApi.getPreset(presetId, projectId, signal),
     ]);
-    const marker = snapshot.systemMarkers?.find(({ marker }) =>
-      marker.markerKind === "main_preset_applied" && marker.inputId === receipt.inputId)?.marker;
-    if (marker?.markerKind === "main_preset_applied" && marker.preset.presetId === presetId &&
+    const applied = snapshot.inputs?.find(input => input.id === receipt.inputId)?.mainPreset?.preset;
+    if (applied && applied.presetId === presetId &&
         detail.view === "preset" && detail.status === "available" && detail.preset.id === presetId &&
-        detail.preset.updatedAt === marker.preset.presetUpdatedAt) {
+        detail.preset.updatedAt === applied.presetUpdatedAt) {
       return { selection: detail.preset.selection };
     }
   } catch (error) {

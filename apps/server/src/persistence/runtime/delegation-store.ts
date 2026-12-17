@@ -10,8 +10,7 @@ import {
   buildRunAdoptionAndReceipt,
   isAttemptRowConfirmed,
   readDelegationAdoptions,
-  writeDelegationAdoptionSettled,
-  writeDelegationAdoptionSnapshot,
+  readDelegationAdoptionSnapshot,
 } from "./adoption-record.ts";
 import { extractSkillMentions } from "./skill-receipt.ts";
 import {
@@ -244,6 +243,7 @@ export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, re
   const { turnId, adoption, actualTargetJson, ...fields } = result;
   const row = tx.update(delegations).set({ ...fields,
     ...(actualTargetJson !== undefined && { actualTargetJson }),
+    ...(adoption && { adoptionSettledJson: adoption, ...(adoption.presetSource && { presetSourceJson: adoption.presetSource }) }),
     settledAt: at, updatedAt: at,
     resultRefJson: turnId ? JSON.stringify({ ...key, turnId }) : null })
     .where(and(matches(key), active)).returning().get();
@@ -251,16 +251,6 @@ export function settleDelegationCas(tx: WriteTxDb, key: DelegationResultMeta, re
     if (tx.select().from(delegations).where(eq(delegations.id, key.delegationId)).get())
       audit(tx, key, "late_settlement", at, { ...result, resultBody: undefined });
     return false;
-  }
-  if (adoption) {
-    writeDelegationAdoptionSettled(tx, {
-      delegationId: row.id,
-      childThreadId: row.childThreadId,
-      runId: key.boundRunId,
-      attemptId: key.boundAttemptId,
-      adoption,
-      at,
-    });
   }
   // A late terminal fact may beat a queued restart before its new Run is bound.
   withdrawRestart(tx, row.childThreadId, key.boundRunId, at);
@@ -347,33 +337,26 @@ export function recordFollowUp(tx: WriteTxDb, input: {
     throw new RuntimeError("Thread:ReadOnly");
   if (isRuntimeModeAbove(input.runtimeMode, source.firstContextJson.policy.runtimeMode))
     throw new DelegationAdmissionError("scope_not_enforceable");
-  const row = tx.insert(delegations).values({
-    runtimeMode: input.runtimeMode,
-    id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
-    requestKey: "follow-up:" + inputId, payloadHash: input.payloadHash,
-    followUpInputId: inputId, boundRunId: input.runId, shortHandle: allocateShortHandle(tx, parentThreadId),
-    status: "queued", requestedTargetJson: JSON.stringify(input.selection),
-    createdAt: at, updatedAt: at,
-  }).returning().get()!;
   const inputRow = tx.select({ prompt: threadInputs.prompt }).from(threadInputs).where(eq(threadInputs.id, inputId)).get();
   const childCwd = input.runId
     ? tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.id, input.runId)).get()?.firstContextJson.policy.cwd
     : tx.select({ firstContextJson: runs.firstContextJson }).from(runs).where(eq(runs.threadId, childThreadId)).orderBy(desc(runs.createdAt)).get()?.firstContextJson.policy.cwd;
   const followUpCwd = childCwd ?? "";
   const followUpSkills = extractSkillMentions(inputRow?.prompt ?? "").map(name => ({ name, source: "prompt" as const }));
-  writeDelegationAdoptionSnapshot(tx, {
-    delegationId: row.id,
-    childThreadId,
-    inputId,
-    runId: row.boundRunId,
-    snapshot: {
+  const row = tx.insert(delegations).values({
+    runtimeMode: input.runtimeMode,
+    id: randomUUID(), parentThreadId, parentRunId, childThreadId, depth: 1,
+    requestKey: "follow-up:" + inputId, payloadHash: input.payloadHash,
+    followUpInputId: inputId, boundRunId: input.runId, shortHandle: allocateShortHandle(tx, parentThreadId),
+    status: "queued", requestedTargetJson: JSON.stringify(input.selection),
+    adoptionSnapshotJson: {
       requestedTarget: input.selection,
       requestedRuntimeMode: input.runtimeMode,
       ...(followUpSkills.length && { selectedSkills: followUpSkills }),
       cwd: followUpCwd,
     },
-    at,
-  });
+    createdAt: at, updatedAt: at,
+  }).returning().get()!;
   if (input.agentFollowUp) {
     audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
   }
@@ -423,19 +406,20 @@ function cancelTask(tx: WriteTxDb, id: string, at: string) {
         : undefined;
       const confirmed = attemptRow !== undefined && isAttemptRowConfirmed(attemptRow);
       const nextActualTargetJson = confirmed ? JSON.stringify(run.firstContextJson.selection) : null;
-      if (row.actualTargetJson !== nextActualTargetJson) {
-        tx.update(delegations).set({ actualTargetJson: nextActualTargetJson }).where(eq(delegations.id, id)).run();
+      const presetSource = built.adoption?.presetSource ?? row.presetSourceJson;
+      if (row.actualTargetJson !== nextActualTargetJson || built.adoption) {
+        tx.update(delegations).set({
+          actualTargetJson: nextActualTargetJson,
+          ...(built.adoption && {
+            adoptionSettledJson: built.adoption,
+            ...(presetSource && { presetSourceJson: presetSource }),
+          }),
+        }).where(eq(delegations.id, id)).run();
         row.actualTargetJson = nextActualTargetJson;
-      }
-      if (built.adoption) {
-        writeDelegationAdoptionSettled(tx, {
-          delegationId: row.id,
-          childThreadId: row.childThreadId,
-          runId: row.boundRunId,
-          attemptId: row.boundAttemptId,
-          adoption: built.adoption,
-          at,
-        });
+        if (built.adoption) {
+          row.adoptionSettledJson = built.adoption;
+          if (presetSource) row.presetSourceJson = presetSource;
+        }
       }
     }
   }
@@ -556,6 +540,10 @@ export function createDelegationStore(db: SqliteDb) {
         .innerJoin(parent, eq(parent.id, delegations.parentRunId))
         .where(and(eq(delegations.boundRunId, runId), active)).get();
       return row && { parentRuntimeMode: row.parent.policy.runtimeMode };
+    },
+
+    getAdoptionSnapshot(runId: string, inputId: string) {
+      return withReadTx(db.$client, () => readDelegationAdoptionSnapshot(db, runId, inputId));
     },
 
     readDelegationResult: (key: DelegationResultMeta, at: string, runId: string) => withWriteTx(db, tx => {
@@ -687,6 +675,20 @@ export function createDelegationStore(db: SqliteDb) {
           createdAt: run.createdAt,
         }).run();
 
+        const requestedRuntimeMode = input.requestedRuntimeMode ?? runtimeMode;
+        const selectedSkills = input.selectedSkills?.map(skill => ({ ...skill }));
+        const refs = input.refs?.length ? [...input.refs] : undefined;
+        const adoptionSnapshot = {
+          requestedTarget: input.requestedTarget,
+          requestedRuntimeMode,
+          ...(input.presetSource && { presetSource: input.presetSource }),
+          ...(input.presetPrompt !== undefined && { presetPrompt: input.presetPrompt }),
+          ...(selectedSkills?.length && { selectedSkills }),
+          ...(refs && { refs }),
+          cwd: input.firstContext.policy.cwd,
+          ...(input.reselectionReason && { reselectionReason: input.reselectionReason }),
+        };
+
         const inserted = tx.insert(delegations).values({
           id: delegationId, runtimeMode,
           parentThreadId: input.parentThreadId,
@@ -698,6 +700,9 @@ export function createDelegationStore(db: SqliteDb) {
           role: input.role, title: input.title,
           requestedTargetJson: JSON.stringify(input.requestedTarget),
           actualTargetJson: null,
+          presetSourceJson: input.presetSource ?? null,
+          adoptionSnapshotJson: adoptionSnapshot,
+          adoptionSettledJson: null,
           childThreadId,
           boundRunId,
           boundAttemptId: null,
@@ -717,29 +722,8 @@ export function createDelegationStore(db: SqliteDb) {
           settledAt: null,
         }).returning().get()!;
 
-        const requestedRuntimeMode = input.requestedRuntimeMode ?? runtimeMode;
-        const selectedSkills = input.selectedSkills?.map(skill => ({ ...skill }));
-        const refs = input.refs?.length ? [...input.refs] : undefined;
-
         appendThreadEvent(tx, childThreadId, { kind: "threadUpdated", thread: threadSummary(tx, childThreadRow) }, input.at);
         appendThreadEvent(tx, childThreadId, { kind: "runUpdated", run }, input.at);
-        writeDelegationAdoptionSnapshot(tx, {
-          delegationId,
-          childThreadId,
-          inputId,
-          runId: boundRunId,
-          snapshot: {
-            requestedTarget: input.requestedTarget,
-            requestedRuntimeMode,
-            ...(input.presetSource && { presetSource: input.presetSource }),
-            ...(input.presetPrompt !== undefined && { presetPrompt: input.presetPrompt }),
-            ...(selectedSkills?.length && { selectedSkills }),
-            ...(refs && { refs }),
-            cwd: input.firstContext.policy.cwd,
-            ...(input.reselectionReason && { reselectionReason: input.reselectionReason }),
-          },
-          at: input.at,
-        });
         publishDelegationEvent(tx, inserted, input.at);
 
         return { kind: "admitted", delegation: enrichDelegationRecord(tx, inserted) } as const;

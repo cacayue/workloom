@@ -1,12 +1,13 @@
 import { createCancellationStore } from "../runtime/cancellation-store.ts";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FirstExecutionContext } from "@workloom/contracts";
+import { validatePromptFragmentsConsistency, toExecutionMentionRef, type FirstExecutionContext } from "@workloom/contracts";
 import * as Effect from "effect/Effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { openSqliteDatabaseScoped, type SqliteDb } from "../sqlite.ts";
+import { createDelegationStore } from "../runtime/delegation-store.ts";
 import { createRuntimeExecutionStore } from "../runtime/execution-store.ts";
 import { createSendCommandStore } from "../runtime/runtime-store.ts";
 import { threadInputs, runs, threads } from "../runtime/schema.ts";
@@ -388,5 +389,275 @@ it("persists, updates, hydrates, and invalidates queued promptFragments across e
     }, undefined, at, [{ kind: "preset", presetId: "preset-legacy-b", label: "Amber" }])).toThrow(expect.objectContaining({ code: "Runtime:QueueConflict" }));
     store.mutateInput("t", legacyId, { kind: "edit", executionMentions: [] }, undefined, at, []);
     expect(readStore.snapshot("t")?.inputs?.find(i => i.id === legacyId)?.promptFragments).toBeUndefined();
+  });
+});
+
+describe("SQLite v14 to v15 structured column backfill", () => {
+  it("backfills v14 systemMarkerRecorded input/adoption states into v15 columns on upgrade without spurious inputUpdated events", async () => {
+    const dir = createTempDir("workloom-v14-v15-");
+    const v14Migrations = join(dir, "v14-migrations");
+    mkdirSync(v14Migrations, { recursive: true });
+    const migrationDirs = readdirSync(migrationsFolder, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
+      .sort();
+    const v15Dir = migrationDirs.at(-1)!;
+    for (const name of migrationDirs) {
+      if (name === v15Dir) continue;
+      cpSync(join(migrationsFolder, name), join(v14Migrations, name), { recursive: true });
+    }
+
+    const dbPath = join(dir, "v14.sqlite");
+    const at = "2026-12-17T00:00:00.000Z";
+    const selection = { instanceId: "codex-default", model: "gpt-5.4" };
+    const policy = { cwd: "/tmp/workloom-v14", runtimeMode: "read-only" as const, interactionMode: "default" as const };
+    const firstContext = { projectId: null, worktreeId: null, checkout: null, selection, policy };
+
+    // 1. Seed a real v14 database with historical systemMarkerRecorded events:
+    //    - multi-edited queued input (latest prompt_fragments_recorded & execution_mentions_attached win)
+    //    - cleared-fragments queued input (latest empty fragments => NULL)
+    //    - main preset applied input
+    //    - cancelled preset delegation (delegation_adoption + delegation_adoption_settled)
+    //    - unsettled active delegation (delegation_adoption with skills -> selectedSkills)
+    let v14SeqCount = 0;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const db = yield* openSqliteDatabaseScoped({ dbPath, migrationsFolder: v14Migrations });
+        const raw = db.$client;
+        expect(raw.prepare("PRAGMA user_version").get()?.user_version).toBe(14);
+
+        raw.prepare(`INSERT INTO threads (id, title, collaboration_enabled, read_only, queue_state, created_at, updated_at)
+          VALUES ('p', 'Parent', 1, 0, 'active', ?, ?), ('c1', 'Child 1', 0, 1, 'active', ?, ?), ('c2', 'Child 2', 0, 1, 'active', ?, ?)`)
+          .run(at, at, at, at, at, at);
+        raw.prepare(`UPDATE threads SET parent_thread_id = 'p' WHERE id IN ('c1', 'c2')`).run();
+
+        raw.prepare(`INSERT INTO thread_inputs (id, thread_id, source_kind, delivery_mode, status, created_at, updated_at, position, prompt, attachments_json)
+          VALUES
+            ('i-main', 'p', 'user', 'auto', 'dispatched', ?, ?, 0, 'Run main preset', '[]'),
+            ('i-edit', 'p', 'user', 'queue', 'queued', ?, ?, 1, 'Final @B', '[]'),
+            ('i-clear', 'p', 'user', 'queue', 'queued', ?, ?, 2, 'Plain after clear', '[]'),
+            ('i-stale-text', 'p', 'user', 'queue', 'queued', ?, ?, 3, 'Plain edited text', '[]'),
+            ('i-stale-mentions', 'p', 'user', 'queue', 'queued', ?, ?, 4, 'Check @Amber', '[]'),
+            ('i-c1', 'c1', 'user', 'auto', 'dispatched', ?, ?, 0, 'Child 1 task', '[]'),
+            ('i-c2', 'c2', 'user', 'auto', 'dispatched', ?, ?, 0, 'Child 2 task', '[]')`)
+          .run(at, at, at, at, at, at, at, at, at, at, at, at, at, at);
+
+        raw.prepare(`INSERT INTO runs (id, input_id, thread_id, status, first_context_json, created_at, started_at, finished_at)
+          VALUES
+            ('r-main', 'i-main', 'p', 'running', ?, ?, ?, NULL),
+            ('r-c1', 'i-c1', 'c1', 'cancelled', ?, ?, ?, ?),
+            ('r-c2', 'i-c2', 'c2', 'running', ?, ?, ?, NULL)`)
+          .run(JSON.stringify(firstContext), at, at, JSON.stringify(firstContext), at, at, at, JSON.stringify(firstContext), at, at);
+
+        raw.prepare(`INSERT INTO delegations (id, parent_thread_id, parent_run_id, short_handle, request_key, payload_hash, depth, runtime_mode, requested_target_json, child_thread_id, bound_run_id, status, cleanup_state, created_at, updated_at, settled_at)
+          VALUES
+            ('d1', 'p', 'r-main', 'd1', 'rk-1', 'h1', 1, 'read-only', ?, 'c1', 'r-c1', 'cancelled', 'done', ?, ?, ?),
+            ('d2', 'p', 'r-main', 'd2', 'rk-2', 'h2', 1, 'read-only', ?, 'c2', 'r-c2', 'running', 'none', ?, ?, NULL)`)
+          .run(JSON.stringify(selection), at, at, at, JSON.stringify(selection), at, at);
+
+        const pushMarker = (threadId: string, marker: unknown) => {
+          const nextSeq = Number((raw.prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS s FROM thread_events WHERE thread_id = ?").get(threadId) as { s: number }).s);
+          raw.prepare("INSERT INTO thread_events (thread_id, seq, event_type, payload_json, created_at) VALUES (?, ?, 'systemMarkerRecorded', ?, ?)")
+            .run(threadId, nextSeq, JSON.stringify({ kind: "systemMarkerRecorded", marker }), at);
+        };
+
+        pushMarker("p", {
+          markerKind: "main_preset_applied",
+          inputId: "i-main",
+          preset: { presetId: "preset-main", presetName: "Architect", presetUpdatedAt: at },
+          skills: [{ name: "plan-skill" }],
+          refs: ["README.md"],
+          prompt: "Stay concise",
+        });
+        // Multi-edit history on i-edit: earlier marker then later marker.
+        pushMarker("p", {
+          markerKind: "execution_mentions_attached",
+          inputId: "i-edit",
+          mentions: [{ kind: "preset", presetId: "preset-a", label: "A" }],
+        });
+        pushMarker("p", {
+          markerKind: "prompt_fragments_recorded",
+          inputId: "i-edit",
+          fragments: [{ kind: "text", text: "Old " }, { kind: "preset", presetId: "preset-a", label: "A" }],
+        });
+        pushMarker("p", {
+          markerKind: "execution_mentions_attached",
+          inputId: "i-edit",
+          mentions: [{ kind: "preset", presetId: "preset-b", label: "B" }],
+        });
+        pushMarker("p", {
+          markerKind: "prompt_fragments_recorded",
+          inputId: "i-edit",
+          fragments: [{ kind: "text", text: "Final " }, { kind: "preset", presetId: "preset-b", label: "B" }],
+        });
+        // Cleared fragments on i-clear: earlier non-empty then later empty array.
+        pushMarker("p", {
+          markerKind: "prompt_fragments_recorded",
+          inputId: "i-clear",
+          fragments: [{ kind: "text", text: "Old" }],
+        });
+        pushMarker("p", {
+          markerKind: "prompt_fragments_recorded",
+          inputId: "i-clear",
+          fragments: [],
+        });
+        // Stale v14 fragments whose serialized text does not match current edited prompt.
+        pushMarker("p", {
+          markerKind: "prompt_fragments_recorded",
+          inputId: "i-stale-text",
+          fragments: [{ kind: "text", text: "Check " }, { kind: "preset", presetId: "p1", label: "Amber" }],
+        });
+        // Stale v14 fragments whose mentions do not match cleared execution_mentions_attached.
+        pushMarker("p", {
+          markerKind: "prompt_fragments_recorded",
+          inputId: "i-stale-mentions",
+          fragments: [{ kind: "text", text: "Check " }, { kind: "preset", presetId: "p1", label: "Amber" }],
+        });
+        pushMarker("p", {
+          markerKind: "execution_mentions_attached",
+          inputId: "i-stale-mentions",
+          mentions: [],
+        });
+
+        pushMarker("c1", {
+          markerKind: "delegation_adoption",
+          delegationId: "d1",
+          inputId: "i-c1",
+          runId: "r-c1",
+          presetSource: { presetId: "preset-1", presetName: "Reviewer", presetUpdatedAt: at },
+          skills: [{ name: "review-skill", source: "preset" }],
+          requestedTarget: selection,
+          requestedRuntimeMode: "read-only",
+          cwd: policy.cwd,
+        });
+        pushMarker("c1", {
+          markerKind: "delegation_adoption_settled",
+          delegationId: "d1",
+          runId: "r-c1",
+          attemptId: null,
+          adoption: {
+            requestedTarget: selection,
+            actualTarget: null,
+            requestedRuntimeMode: "read-only",
+            presetSource: { presetId: "preset-1", presetName: "Reviewer", presetUpdatedAt: at },
+            skills: [{ name: "review-skill", selected: true, source: "preset", status: "unknown" }],
+            cwd: policy.cwd,
+          },
+        });
+        pushMarker("c2", {
+          markerKind: "delegation_adoption",
+          delegationId: "d2",
+          inputId: "i-c2",
+          runId: "r-c2",
+          presetSource: { presetId: "preset-2", presetName: "Builder", presetUpdatedAt: at },
+          presetPrompt: "Build cleanly",
+          skills: [{ name: "build-skill", source: "preset" }],
+          refs: ["package.json"],
+          requestedTarget: selection,
+          requestedRuntimeMode: "read-only",
+          cwd: policy.cwd,
+        });
+
+        v14SeqCount = Number((raw.prepare("SELECT count(*) AS n FROM thread_events").get() as { n: number }).n);
+      }).pipe(Effect.scoped),
+    );
+
+    // 2. Upgrade the v14 DB to v15 and reopen once more to verify idempotent restart.
+    for (let boot = 0; boot < 2; boot++) {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const db = yield* HostStateDb;
+          expect(db.$client.prepare("PRAGMA user_version").get()?.user_version).toBe(15);
+          expect(Number((db.$client.prepare("SELECT count(*) AS n FROM thread_events").get() as { n: number }).n)).toBe(v14SeqCount);
+
+          const readStore = createThreadReadStore(db);
+          const delegationStore = createDelegationStore(db);
+
+          const parentSnap = readStore.snapshot("p")!;
+          expect(parentSnap.systemMarkers?.some(m => [
+            "execution_mentions_attached",
+            "prompt_fragments_recorded",
+            "main_preset_applied",
+            "delegation_adoption",
+            "delegation_adoption_settled",
+          ].includes(m.marker.markerKind))).toBe(false);
+
+          const mainInput = parentSnap.inputs?.find(i => i.id === "i-main");
+          expect(mainInput?.mainPreset).toEqual({
+            preset: { presetId: "preset-main", presetName: "Architect", presetUpdatedAt: at },
+            skills: [{ name: "plan-skill" }],
+            refs: ["README.md"],
+            prompt: "Stay concise",
+          });
+
+          const editInput = parentSnap.inputs?.find(i => i.id === "i-edit");
+          expect(editInput?.executionMentions).toEqual([{ kind: "preset", presetId: "preset-b", label: "B" }]);
+          expect(editInput?.promptFragments).toEqual([
+            { kind: "text", text: "Final " },
+            { kind: "preset", presetId: "preset-b", label: "B" },
+          ]);
+
+          const clearInput = parentSnap.inputs?.find(i => i.id === "i-clear");
+          expect(clearInput?.promptFragments).toBeUndefined();
+
+          // Stale v14 fragments (text mismatch or cleared mentions mismatch) must be scrubbed to NULL so Retry never 400s.
+          for (const staleId of ["i-stale-text", "i-stale-mentions"]) {
+            const staleInput = parentSnap.inputs?.find(i => i.id === staleId);
+            expect(staleInput).toBeDefined();
+            if (!staleInput) continue;
+            expect(staleInput.promptFragments).toBeUndefined();
+            expect(readStore.history.expand("p", staleId)?.first.promptFragments).toBeUndefined();
+            expect(validatePromptFragmentsConsistency({
+              prompt: staleInput.prompt,
+              promptFragments: staleInput.promptFragments,
+              references: staleInput.references ?? [],
+              executionMentions: (staleInput.executionMentions ?? []).map(toExecutionMentionRef),
+              checkReferences: true,
+              checkExecutionMentions: true,
+            })).toBeNull();
+          }
+
+          const expanded = readStore.history.expand("p", "i-edit")!;
+          expect(expanded.first.executionMentions).toEqual([{ kind: "preset", presetId: "preset-b" }]);
+          expect(expanded.first.promptFragments).toEqual([
+            { kind: "text", text: "Final " },
+            { kind: "preset", presetId: "preset-b", label: "B" },
+          ]);
+
+          const d1 = delegationStore.getById("d1")!;
+          expect(d1.presetId).toBe("preset-1");
+          expect(d1.adoption).toMatchObject({
+            actualTarget: null,
+            skills: [{ name: "review-skill", selected: true, source: "preset", status: "unknown" }],
+          });
+
+          const d2 = delegationStore.getById("d2")!;
+          expect(d2.presetId).toBe("preset-2");
+          expect(d2.adoption).toMatchObject({
+            requestedTarget: selection,
+            skills: [{ name: "build-skill", selected: true, source: "preset", status: "unknown" }],
+            refs: ["package.json"],
+          });
+          expect(delegationStore.getAdoptionSnapshot("r-c2", "i-c2")).toEqual({
+            requestedTarget: selection,
+            requestedRuntimeMode: "read-only",
+            presetSource: { presetId: "preset-2", presetName: "Builder", presetUpdatedAt: at },
+            presetPrompt: "Build cleanly",
+            selectedSkills: [{ name: "build-skill", source: "preset" }],
+            refs: ["package.json"],
+            cwd: policy.cwd,
+          });
+
+          // Member directory projection reads backfilled adoption records cleanly without event scans.
+          const projected = delegationStore.projectMembers({ parentThreadId: "p", includeTerminal: true }, "r-main");
+          expect(projected?.directory.members.map(m => ({ id: m.childThreadId, presetId: m.presetId }))).toEqual(
+            expect.arrayContaining([
+              { id: "c1", presetId: "preset-1" },
+              { id: "c2", presetId: "preset-2" },
+            ]),
+          );
+        }).pipe(Effect.provide(makeHostStateDbLayer(dbPath, migrationsFolder))),
+      );
+    }
   });
 });

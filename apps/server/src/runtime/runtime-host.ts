@@ -19,6 +19,7 @@ import { DELEGATION_ACTIVE_STATUSES, LOCAL_COMMAND_SCOPE } from "@workloom/contr
 import { canSteerPrompt } from "@workloom/contracts";
 import { LiveStreamHub } from "./live-stream-hub.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
+import type { FrozenDelegationAdoptionSnapshot } from "../shared/ports/delegations.ts";
 import type { ResolvedExecutionMetadata } from "../shared/ports/runtime-stores.ts";
 import { type WorkspaceBinding, RuntimeStores } from "../shared/ports/runtime-stores.ts";
 import { Cause, Context, Layer, Effect, Queue, Semaphore } from "effect";
@@ -42,44 +43,41 @@ function withCollaboration<T extends SendCommandInput>(command: T, collaboration
 }
 
 function executionContextBlocks(
-  snapshot: Pick<ThreadSnapshot, "runs" | "systemMarkers"> | null,
+  snapshot: Pick<ThreadSnapshot, "inputs" | "runs" | "systemMarkers" | "delegations"> | null,
+  delegationSnapshot: FrozenDelegationAdoptionSnapshot | null,
   inputId: string,
   runId: string,
 ): HostInstructionBlock[] {
   const blocks: HostInstructionBlock[] = [];
   const { mentions, requested } = runSelection(snapshot, runId);
-  const markers = snapshot?.systemMarkers ?? [];
-  const mainPresetMarker = markers.findLast(({ marker }) =>
-    marker.markerKind === "main_preset_applied" && marker.inputId === inputId)?.marker;
-  const delegationAdoptionMarker = markers.findLast(({ marker }) =>
-    marker.markerKind === "delegation_adoption" && marker.inputId === inputId)?.marker;
-  if (mainPresetMarker?.markerKind === "main_preset_applied") {
+  const mainPreset = snapshot?.inputs?.find(input => input.id === inputId)?.mainPreset;
+  if (mainPreset) {
     blocks.push({
       key: "main_thread_preset",
       kind: "workspace_context",
       text: `<main_thread_preset>${JSON.stringify({
-        presetId: mainPresetMarker.preset.presetId,
-        presetName: mainPresetMarker.preset.presetName,
-        presetUpdatedAt: mainPresetMarker.preset.presetUpdatedAt,
-        ...(mainPresetMarker.skills?.length && { skills: mainPresetMarker.skills }),
-        ...(mainPresetMarker.refs?.length && { refs: mainPresetMarker.refs }),
-        ...(mainPresetMarker.prompt && { prompt: mainPresetMarker.prompt }),
+        presetId: mainPreset.preset.presetId,
+        presetName: mainPreset.preset.presetName,
+        presetUpdatedAt: mainPreset.preset.presetUpdatedAt,
+        ...(mainPreset.skills?.length && { skills: mainPreset.skills }),
+        ...(mainPreset.refs?.length && { refs: mainPreset.refs }),
+        ...(mainPreset.prompt && { prompt: mainPreset.prompt }),
       })}</main_thread_preset>`,
     });
   }
-  if (delegationAdoptionMarker?.markerKind === "delegation_adoption" && (delegationAdoptionMarker.presetSource || delegationAdoptionMarker.skills?.length || delegationAdoptionMarker.refs?.length || delegationAdoptionMarker.presetPrompt)) {
+  if (delegationSnapshot && (delegationSnapshot.presetSource || delegationSnapshot.selectedSkills?.length || delegationSnapshot.refs?.length || delegationSnapshot.presetPrompt)) {
     blocks.push({
       key: "delegation_preset",
       kind: "workspace_context",
       text: `<delegation_preset>${JSON.stringify({
-        ...(delegationAdoptionMarker.presetSource && {
-          presetId: delegationAdoptionMarker.presetSource.presetId,
-          presetName: delegationAdoptionMarker.presetSource.presetName,
-          presetUpdatedAt: delegationAdoptionMarker.presetSource.presetUpdatedAt,
+        ...(delegationSnapshot.presetSource && {
+          presetId: delegationSnapshot.presetSource.presetId,
+          presetName: delegationSnapshot.presetSource.presetName,
+          presetUpdatedAt: delegationSnapshot.presetSource.presetUpdatedAt,
         }),
-        ...(delegationAdoptionMarker.skills?.length && { skills: delegationAdoptionMarker.skills }),
-        ...(delegationAdoptionMarker.refs?.length && { refs: delegationAdoptionMarker.refs }),
-        ...(delegationAdoptionMarker.presetPrompt && { prompt: delegationAdoptionMarker.presetPrompt }),
+        ...(delegationSnapshot.selectedSkills?.length && { skills: delegationSnapshot.selectedSkills }),
+        ...(delegationSnapshot.refs?.length && { refs: delegationSnapshot.refs }),
+        ...(delegationSnapshot.presetPrompt && { prompt: delegationSnapshot.presetPrompt }),
       })}</delegation_preset>`,
     });
   }
@@ -451,12 +449,14 @@ function startRuntimeHost(authorizeThreadAccess: AuthorizeThreadAccess, resolveS
           else yield* Effect.promise(() => workspace.recheck(context));
         }
         const threadSnapshot = yield* storeOperation(() => readStore.snapshot(claim.threadId));
+        const delegationSnapshot = yield* storeOperation(() =>
+          delegations.getAdoptionSnapshot?.(claim.runId, claim.inputId) ?? null);
         const providerThreadId = threadSnapshot?.bindings.find(
           binding => binding.instanceId === context.selection.instanceId,
         )?.providerThreadId;
         const blocks = Effect.promise(async signal => [
           ...(await referenceBlocks(claim, readReference, signal)),
-          ...executionContextBlocks(threadSnapshot, claim.inputId, claim.runId),
+          ...executionContextBlocks(threadSnapshot, delegationSnapshot, claim.inputId, claim.runId),
         ]);
         yield* executor.dispatchClaimed({ ...claim, blocks }, providerThreadId, resolveRefs(claim.attachmentRefs));
       }).pipe(Effect.catchCause(cause => Effect.gen(function* () {

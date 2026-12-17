@@ -1,5 +1,5 @@
 import type { RetryInput } from "./use-turn-retry";
-import { type PromptFragment, type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
+import { type ContinuationMeta, type ExecutionMentionMarkerEntry, skillReceiptSchema } from "@workloom/contracts";
 import { groupRuns, mergeTurn } from "./stream-merge";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
@@ -122,24 +122,19 @@ function groupTurns(snapshot: ThreadSnapshotWithHistory) {
   const branches = new Map<string, number>();
   const targets = new Map<string, ModelSelection>();
   const sources = new Map<string, ContinuationMeta>();
-  const executionMentionsByInput = new Map<string, readonly ExecutionMentionMarkerEntry[]>();
-  const fragmentsByInput = new Map<string, readonly PromptFragment[]>();
-  const mainPresetByInput = new Map<string, string>();
   for (const { marker } of snapshot.systemMarkers ?? []) {
     if (marker.markerKind === "delegation_requested") targets.set(marker.inputId, marker.target);
     if (marker.markerKind === "branchCreated") branches.set(marker.runId, (branches.get(marker.runId) ?? 0) + 1);
     if (marker.markerKind === "continuation_notice") sources.set(marker.inputId, marker.continuation);
-    if (marker.markerKind === "execution_mentions_attached") executionMentionsByInput.set(marker.inputId, marker.mentions);
-    if (marker.markerKind === "prompt_fragments_recorded") fragmentsByInput.set(marker.inputId, marker.fragments);
-    if (marker.markerKind === "main_preset_applied") mainPresetByInput.set(marker.inputId, marker.preset.presetName);
   }
   let previousSelection: ModelSelection | undefined;
   const visibleRuns = new Set(snapshot.runs.map(run => run.id));
   const turns = snapshot.runs.map((run, index) => {
+    const input = inputs.get(run.inputId);
     const value = { run, threadId: snapshot.thread.id, offset: (snapshot.runsOffset ?? 0) + index, index,
-      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input: inputs.get(run.inputId), target: targets.get(run.inputId),
-      fragments: fragmentsByInput.get(run.inputId),
-      executionMentions: executionMentionsByInput.get(run.inputId), mainPresetName: mainPresetByInput.get(run.inputId),
+      previousTime: snapshot.runs[index - 1]?.createdAt, previousSelection, multiple, input, target: targets.get(run.inputId),
+      fragments: input?.promptFragments,
+      executionMentions: input?.executionMentions, mainPresetName: input?.mainPreset?.preset.presetName,
       messages: groups.messagesByRun.get(run.id) ?? [], tools: [...groups.toolsByRun.get(run.id)?.values() ?? []],
       reasons: [...groups.reasoningsByRun.get(run.id)?.values() ?? []], attemptGroup: groups.attemptsByRun.get(run.id) ?? [],
       deferred: snapshot.deferredProcess?.includes(run.id), timeline: snapshot.timelineByRun?.[run.id],
@@ -282,7 +277,7 @@ const ConversationTurn = memo(function ConversationTurn({ turn, current, stoppin
         details={<RunDetails run={run} attempts={attemptGroup} />}
         onRetry={input && onRetry && "finishedAt" in run ? () => onRetry({
           ...input, prompt: visiblePrompt(input.prompt), delegationTarget: turn.target,
-          executionMentions: turn.executionMentions, ...(turn.fragments && { promptFragments: turn.fragments }),
+          ...(turn.executionMentions && { executionMentions: turn.executionMentions }), ...(turn.fragments && { promptFragments: turn.fragments }),
         }) : undefined} />}
     </Fragment>];
   });

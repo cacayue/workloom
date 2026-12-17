@@ -6,6 +6,9 @@ export function toThreadInput(row: typeof threadInputs.$inferSelect): ThreadInpu
     id: row.id, threadId: row.threadId, deliveryMode: row.deliveryMode, status: row.status,
     position: row.position, prompt: row.prompt, selection: row.selectionJson, policy: row.policyJson,
     ...(row.referencesJson && { references: row.referencesJson }),
+    ...(row.promptFragmentsJson?.length && { promptFragments: row.promptFragmentsJson }),
+    ...(row.executionMentionsJson?.length && { executionMentions: row.executionMentionsJson }),
+    ...(row.mainPresetJson && { mainPreset: row.mainPresetJson }),
     attachments: row.attachmentsJson, createdAt: row.createdAt, updatedAt: row.updatedAt,
     targetRunId: row.targetRunId, lastPreflightError: row.lastPreflightErrorJson,
     // SQLite's input_source constraint pairs the discriminator with its metadata.

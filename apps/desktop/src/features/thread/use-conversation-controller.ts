@@ -7,7 +7,7 @@ import { getView } from "./thread-store";
 import type { useThreadStream } from "./use-thread-stream";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { THREAD_RUNTIME_MODE, type ExecutionMentionMarkerEntry, type PromptFragment, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
+import { THREAD_RUNTIME_MODE, type QueueAction, allowedRuntimeModes, type Project, type ModelSelection, type Run, type ServerProvider, type ThreadBinding, type ThreadSummary } from "@workloom/contracts";
 import { ApiClientError } from "@/api/orpc-client";
 import { usePanelNavigationSuppression } from "@/components/ui/motion";
 import { slotsQuery, threads } from "./api";
@@ -247,16 +247,10 @@ export function useConversationController({ model, actions, stream }: {
     if (id && item && canReviseQueued(item) && !edit) {
       if (actionFailure?.target === id && actionFailure.failure.editInputId) setFailure(null);
       setNotice(undefined);
-      let itemMentions: readonly ExecutionMentionMarkerEntry[] | undefined;
-      let itemFragments: readonly PromptFragment[] | undefined = item.promptFragments;
-      for (const { marker } of snapshot?.systemMarkers ?? []) {
-        if (marker.markerKind === "execution_mentions_attached" && marker.inputId === item.id) itemMentions = marker.mentions;
-        if (marker.markerKind === "prompt_fragments_recorded" && marker.inputId === item.id) itemFragments = marker.fragments;
-      }
       setQueueEdit(id, {
         inputId: key,
         prompt: item.prompt,
-        chipDoc: queuedDocument(item.prompt, item.references, itemMentions, itemFragments),
+        chipDoc: queuedDocument(item.prompt, item.references, item.executionMentions, item.promptFragments),
         attachments: [...item.attachments],
         originalAttachmentIds: item.attachments.map(ref => ref.id),
         originalPrompt: item.prompt,
