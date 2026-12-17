@@ -1,4 +1,5 @@
 import { cancelPendingFollowUp, settleSteeredFollowUps, publishDelegationEvent, settleDelegationCas } from "./delegation-store.ts";
+import { checkEntityResponsibilityStale } from "./responsibility-store.ts";
 import { checkReferences } from "./thread-reference.ts";
 import { toThreadInput } from "./input-row.ts";
 import { publishThreadState } from "./thread-read-store.ts";
@@ -147,6 +148,35 @@ export function createQueueStore(db: SqliteDb): Pick<HostExecutionStore, "nextIn
       if (child && restart && "error" in result) {
         settleDelegationCas(db, { delegationId: child.id, boundRunId: child.boundRunId!, boundAttemptId: child.boundAttemptId },
           { status: "interrupted", errorCode: "restartPreflightFailed", errorMessage: result.error.message }, at);
+        return null;
+      }
+      // Guard queued writes against stale/transferred deliverable responsibility without pausing unrelated work on this thread.
+      let stale = checkEntityResponsibilityStale(db, "input", head.id, threadId);
+      if (!stale.stale && head.continuation?.sourceRunId) {
+        const sourceRun = db.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, head.continuation.sourceRunId)).get();
+        if (sourceRun) stale = checkEntityResponsibilityStale(db, "input", sourceRun.inputId, threadId);
+      }
+      if (stale.stale) {
+        db.update(inputs).set({
+          status: "cancelled",
+          lastPreflightErrorJson: {
+            code: "Runtime:PolicyNotAllowed",
+            message: `交付物 ${stale.deliverableRef} 责任已移交或结案，已拒绝旧责任写入，未冻结本线程其余工作。`,
+          },
+          updatedAt: at,
+        }).where(eq(inputs.id, head.id)).run();
+        appendThreadEvent(db, threadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "stale_responsibility_blocked",
+            deliverableRef: stale.deliverableRef,
+            expectedVersion: stale.expectedVersion,
+            currentOwnerThreadId: stale.currentOwnerThreadId,
+            currentVersion: stale.currentVersion,
+            source: "queue_preflight",
+            inputId: head.id,
+          },
+        }, at);
         return null;
       }
       if ("error" in result) {

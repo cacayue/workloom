@@ -13,6 +13,7 @@ import { type WriteTxDb, type SqliteDb, withWriteTx } from "../sqlite.ts";
 import { rowToAttempt, attemptToRow } from "./attempt-row.ts";
 import { recoverPendingCancellations } from "./cancellation-store.ts";
 import { appendThreadEvent, timelineProjection } from "./thread-events.ts";
+import { checkEntityResponsibilityStale } from "./responsibility-store.ts";
 import { normalizeThreadBinding } from "./workspace-store.ts";
 import { delegations, commandReceipts, attempts, threadInputs, runs, threadProviderBindings as bindings, threads } from "./schema.ts";
 
@@ -146,12 +147,53 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
           }, at);
         }
         inputId = head.id;
-        const currentBinding = normalizeThreadBinding(thread);
-        db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
-          .where(eq(threadInputs.id, inputId)).run();
+        const staleHead = checkEntityResponsibilityStale(db, "input", head.id, threadId);
+        if (staleHead.stale) {
+          db.update(threadInputs).set({
+            status: "cancelled",
+            lastPreflightErrorJson: {
+              code: "Runtime:PolicyNotAllowed",
+              message: `交付物 ${staleHead.deliverableRef} 责任已移交或结案，已拒绝旧责任恢复。`,
+            },
+            updatedAt: at,
+          }).where(eq(threadInputs.id, head.id)).run();
+          appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded",
+            marker: {
+              markerKind: "stale_responsibility_blocked",
+              deliverableRef: staleHead.deliverableRef,
+              expectedVersion: staleHead.expectedVersion,
+              currentOwnerThreadId: staleHead.currentOwnerThreadId,
+              currentVersion: staleHead.currentVersion,
+              source: "manual_resume",
+              inputId: head.id,
+            },
+          }, at);
+        } else {
+          const currentBinding = normalizeThreadBinding(thread);
+          db.update(threadInputs).set({ lastPreflightErrorJson: null, expectedBindingJson: currentBinding, updatedAt: at })
+            .where(eq(threadInputs.id, inputId)).run();
+        }
       } else {
         const latest = latestRun(threadId);
         if (!latest || (latest.status !== "failed" && latest.status !== "cancelled")) return { kind: "blocked", reason: "no_interrupted_run" };
+        const staleLatest = checkEntityResponsibilityStale(db, "input", latest.inputId, threadId);
+        if (staleLatest.stale) {
+          appendThreadEvent(db, threadId, {
+            kind: "systemMarkerRecorded",
+            marker: {
+              markerKind: "stale_responsibility_blocked",
+              deliverableRef: staleLatest.deliverableRef,
+              expectedVersion: staleLatest.expectedVersion,
+              currentOwnerThreadId: staleLatest.currentOwnerThreadId,
+              currentVersion: staleLatest.currentVersion,
+              source: "manual_resume",
+              inputId: latest.inputId,
+              runId: latest.id,
+            },
+          }, at);
+          throw new RuntimeError("Runtime:PolicyNotAllowed", `交付物 ${staleLatest.deliverableRef} 责任已移交或结案，原线程不能恢复写入权限。`);
+        }
         const latestAttempt = db.select().from(attempts).where(eq(attempts.runId, latest.id))
           .orderBy(desc(attempts.dispatchedAt), desc(attempts.id)).get();
         if (latestAttempt && latestAttempt.nativeOutcome === null &&
@@ -353,6 +395,23 @@ export function createRuntimeExecutionStore(db: SqliteDb): HostExecutionStore {
       if (source.awaitingRequest || (!thread.readOnly && blocked(threadId, false)) || latest?.id !== runId || latest.status !== "cancelled" || attempt?.cancelRequestedAt !== null) return "skipped";
       const input = db.select().from(threadInputs).where(eq(threadInputs.id, latest.inputId)).get()!;
       if (isMaintenanceCommand(input.prompt)) return "skipped";
+      const staleRestart = checkEntityResponsibilityStale(db, "input", latest.inputId, threadId);
+      if (staleRestart.stale) {
+        appendThreadEvent(db, threadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "stale_responsibility_blocked",
+            deliverableRef: staleRestart.deliverableRef,
+            expectedVersion: staleRestart.expectedVersion,
+            currentOwnerThreadId: staleRestart.currentOwnerThreadId,
+            currentVersion: staleRestart.currentVersion,
+            source: "restart_auto",
+            inputId: latest.inputId,
+            runId: latest.id,
+          },
+        }, at);
+        return "skipped";
+      }
       let ancestor = latest;
       for (let count = 1; ancestor.createdAt >= cutoff; count++) {
         const source = db.select().from(threadInputs).where(eq(threadInputs.id, ancestor.inputId)).get()?.continuationJson;

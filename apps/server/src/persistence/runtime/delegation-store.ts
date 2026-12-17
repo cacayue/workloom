@@ -30,6 +30,7 @@ import {
 } from "./schema.ts";
 import { rowToAttempt } from "./attempt-row.ts";
 import { appendThreadEvent } from "./thread-events.ts";
+import { bindDeliverableAssociation, checkEntityResponsibilityStale, readEntityAssociation } from "./responsibility-store.ts";
 import { readActiveRun, toRun, threadSummary } from "./thread-read-store.ts";
 import { managedChild, normalizeThreadBinding } from "./workspace-store.ts";
 
@@ -206,6 +207,43 @@ function resolveEffectiveParentContext(tx: WriteTxDb, parentThreadId: string, fa
 }
 
 function notify(tx: WriteTxDb, row: Row, at: string) {
+  let stale = checkEntityResponsibilityStale(tx, "delegation", row.id, row.parentThreadId);
+  if (!stale.stale) {
+    const parentRun = tx.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, row.parentRunId)).get();
+    if (parentRun) stale = checkEntityResponsibilityStale(tx, "input", parentRun.inputId, row.parentThreadId);
+  }
+  if (stale.stale) {
+    // Responsibility for this deliverable has moved or closed:
+    // keep delegation ownership intact, remove only this delegation from any queued parent batch,
+    // never wake old owner with write authority, and record read-only late notice for current owner.
+    withdraw(tx, row, at);
+    audit(tx, binding(row), "late_transferred_result", at, {
+      deliverableRef: stale.deliverableRef,
+      expectedVersion: stale.expectedVersion,
+      currentOwnerThreadId: stale.currentOwnerThreadId,
+      currentVersion: stale.currentVersion,
+      currentStatus: stale.currentStatus,
+      status: row.status,
+    });
+    if (stale.currentOwnerThreadId && stale.currentOwnerThreadId !== row.parentThreadId) {
+      const ownerExists = tx.select({ id: threads.id }).from(threads).where(eq(threads.id, stale.currentOwnerThreadId)).get();
+      if (ownerExists) {
+        appendThreadEvent(tx, stale.currentOwnerThreadId, {
+          kind: "systemMarkerRecorded",
+          marker: {
+            markerKind: "late_delegation_notice",
+            deliverableRef: stale.deliverableRef,
+            version: stale.currentVersion ?? stale.expectedVersion,
+            delegationId: row.id,
+            handle: row.shortHandle,
+            originalParentThreadId: row.parentThreadId,
+            status: row.status,
+          },
+        }, at);
+      }
+    }
+    return;
+  }
   const effective = resolveEffectiveParentContext(tx, row.parentThreadId, row.parentRunId);
   const input = tx.select().from(threadInputs).where(and(eq(threadInputs.threadId, row.parentThreadId),
     eq(threadInputs.sourceKind, "delegation_result"), eq(threadInputs.status, "queued")))
@@ -409,6 +447,10 @@ export function recordFollowUp(tx: WriteTxDb, input: {
   }).returning().get()!;
   if (input.agentFollowUp) {
     audit(tx, { delegationId: row.id, boundRunId: row.boundRunId!, boundAttemptId: row.boundAttemptId }, "agent_follow_up", at, { inputId });
+  }
+  const inheritedAssoc = readEntityAssociation(tx, "input", source.inputId);
+  if (inheritedAssoc) {
+    bindDeliverableAssociation(tx, "delegation", row.id, inheritedAssoc.deliverableRef, parentThreadId, at, inheritedAssoc.deliverableVersion);
   }
   publishDelegationEvent(tx, row, at);
 }
@@ -771,6 +813,16 @@ export function createDelegationStore(db: SqliteDb) {
           updatedAt: input.at,
           settledAt: null,
         }).returning().get()!;
+
+        if (input.deliverableRef) {
+          bindDeliverableAssociation(tx, "delegation", delegationId, input.deliverableRef, input.parentThreadId, input.at);
+        } else {
+          const parentRunRow = tx.select({ inputId: runs.inputId }).from(runs).where(eq(runs.id, input.parentRunId)).get();
+          const inherited = parentRunRow ? readEntityAssociation(tx, "input", parentRunRow.inputId) : null;
+          if (inherited) {
+            bindDeliverableAssociation(tx, "delegation", delegationId, inherited.deliverableRef, input.parentThreadId, input.at, inherited.deliverableVersion);
+          }
+        }
 
         appendThreadEvent(tx, childThreadId, { kind: "threadUpdated", thread: threadSummary(tx, childThreadRow) }, input.at);
         appendThreadEvent(tx, childThreadId, { kind: "runUpdated", run }, input.at);

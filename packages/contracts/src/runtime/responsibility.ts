@@ -112,6 +112,8 @@ export const handoffTransferBodySchema = z.object({
   scopeBoundary: z.string().exactOptional(),
   candidateBaseline: deliverableCandidateBaselineSchema.exactOptional(),
   evidenceRefs: z.array(nonEmpty).exactOptional(),
+  associatedDelegationIds: z.array(nonEmpty).exactOptional(),
+  associatedInputIds: z.array(nonEmpty).exactOptional(),
 });
 export type HandoffTransferBody = DeepReadonly<z.infer<typeof handoffTransferBodySchema>>;
 

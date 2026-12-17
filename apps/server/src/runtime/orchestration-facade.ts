@@ -199,6 +199,7 @@ export interface SpawnDelegationInput {
   readonly title?: string;
   readonly prompt: string;
   readonly refs?: readonly string[];
+  readonly deliverableRef?: string;
   readonly requestKey?: string;
 }
 
@@ -543,7 +544,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
 
     async spawn(caller: SpawnDelegationCaller, input: SpawnDelegationInput) {
       const { parentThreadId, parentRunId, instanceId, context, recheck } = caller;
-      const { target, prompt, refs = [], requestKey, role, title, presetId, runtimeMode, interactionMode } = input;
+      const { target, prompt, refs = [], deliverableRef, requestKey, role, title, presetId, runtimeMode, interactionMode } = input;
       let rejectionTarget = target ?? context.selection;
       const failSpawn = (
         code: OrchestrationFacadeErrorCode,
@@ -735,6 +736,7 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, isAut
             ...(presetSnapshot?.prompt !== undefined && { presetPrompt: presetSnapshot.prompt }),
             ...(selectedSkills.length > 0 && { selectedSkills }),
             ...(effectiveRefs.length > 0 && { refs: effectiveRefs }),
+            ...(deliverableRef !== undefined && { deliverableRef }),
             ...(role && { role }), ...(title && { title }),
             prompt: effectiveRefs.length ? prompt + "\n\nWorkspace refs: " + JSON.stringify(effectiveRefs) : prompt,
             at: now(),

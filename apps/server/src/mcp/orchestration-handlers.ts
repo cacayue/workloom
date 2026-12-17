@@ -57,6 +57,7 @@ const spawnArgsSchema = z.strictObject({
   interactionMode: z.enum(["default", "plan"]).exactOptional(),
   prompt: text,
   refs: z.array(text).exactOptional(),
+  deliverableRef: text.exactOptional(),
   requestKey: text.exactOptional(),
 });
 const answerArgsSchema = z.object({

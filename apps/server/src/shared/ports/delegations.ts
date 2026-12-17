@@ -96,6 +96,7 @@ export interface AdmitDelegationInput {
     readonly path?: string;
   }[];
   readonly refs?: readonly string[];
+  readonly deliverableRef?: string;
   readonly reselectionReason?: string;
   readonly maxActiveSlots?: number;
   readonly at: string;
