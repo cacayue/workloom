@@ -62,7 +62,7 @@ function DelegationStory({ scene, selected, initialText, load }: Props) {
           .filter(request => request.attemptId && request.attemptId === task.boundAttemptId)
           .map(request => ({ task, request })))}
         initialTask={selected}
-        events={events} tasks={tasks} conversations={conversations} results={scenario.results} cancellingIds={busy}
+        events={events} tasks={tasks} members={scenario.members} conversations={conversations} results={scenario.results} cancellingIds={busy}
         onRetry={() => setFailure(undefined)}
         onSend={(prompt, promptFragments, selection) => {
           const { body } = threadsContract.send["~orpc"].inputSchema!.parse({

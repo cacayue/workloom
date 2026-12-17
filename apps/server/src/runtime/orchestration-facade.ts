@@ -23,7 +23,6 @@ import {
   type ProviderCapabilities,
   type RefVerification,
   type SkillVerification,
-  type TargetResolutionInput,
   type TargetResolutionIssue,
   type TargetResolutionIssueCode,
   type TargetResolutionOverride,
@@ -34,12 +33,9 @@ import type { DelegationFilters, DelegationRecord, DelegationStore } from "../sh
 import type { ThreadReadStore } from "../shared/ports/runtime-stores.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import type { createDelegationKernel } from "./delegation-kernel.ts";
-import { createTargetResolver, type TargetResolutionContext, type TargetResolutionDeps } from "./target-resolution.ts";
+import type { TargetResolutionDeps } from "./target-resolution.ts";
 import {
-  buildFallbackMemberDetail,
-  buildFallbackMemberDirectory,
   evaluateMemberReuse,
-  isChildThreadAuthorized,
   unauthorizedReuseEligibility,
   withoutRestrictedCorrections,
   type MemberDetailSourceResult,
@@ -47,6 +43,7 @@ import {
 } from "./member-reuse.ts";
 import { runSelection } from "./spawn-selection.ts";
 import { delegationModes } from "./policy-resolver.ts";
+import { getProviderSnapshotUnavailableReason } from "./provider-availability.ts";
 
 export type OrchestrationFacadeErrorCode =
   | OrchestrationErrorCode
@@ -240,23 +237,6 @@ interface OrchestrationFacadeDeps {
 
 export function createOrchestrationFacade({ decisions, isolate, authorize, send, segment, store, kernel, readStore, resolvePreset, providers, readBody, now }: OrchestrationFacadeDeps) {
   const admissions = new Map<string, Promise<void>>();
-  const fallbackResolver = kernel.resolveCandidate && kernel.verifyBeforeLaunch
-    ? undefined
-    : createTargetResolver({ providers });
-  const resolveCandidate = kernel.resolveCandidate
-    ?? ((input: Omit<TargetResolutionInput, "targetCwd"> & { targetCwd?: string }, context: Omit<TargetResolutionContext, "mode"> = {}) =>
-      fallbackResolver!.resolveCandidate(input, {
-        ...context,
-        mode: "delegation",
-        ...(context.parentInstanceId !== undefined && context.requireMcp === undefined && { requireMcp: true }),
-      }));
-  const verifyBeforeLaunch = kernel.verifyBeforeLaunch
-    ?? ((input: TargetResolutionInput, context: Omit<TargetResolutionContext, "mode"> = {}) =>
-      fallbackResolver!.resolve(input, {
-        ...context,
-        mode: "delegation",
-        ...(context.parentInstanceId !== undefined && context.requireMcp === undefined && { requireMcp: true }),
-      }));
   function callerSelection({ parentThreadId, parentRunId }: Pick<ParentCaller, "parentThreadId" | "parentRunId">, requestKey?: string) {
     const snapshot = readStore?.snapshot(parentThreadId);
     if (readStore && !snapshot?.runs.some(run => run.id === parentRunId)) reject("caller_not_authorized");
@@ -334,12 +314,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
 
   function loadMemberSource(parent: string | ParentCaller, query: MemberDirectoryQuery): MemberDirectorySourceResult {
     const currentParentRunId = typeof parent === "string" ? undefined : parent.parentRunId;
-    if (store?.projectMembers) {
-      const projected = store.projectMembers(query, currentParentRunId);
-      if (!projected) throw new RuntimeError("Thread:NotFound");
-      return projected;
-    }
-    return buildFallbackMemberDirectory(query, kernel.listByParent(query.parentThreadId, query.childThreadId), readStore, currentParentRunId);
+    if (!store?.projectMembers) throw new RuntimeError("Thread:NotFound");
+    const projected = store.projectMembers(query, currentParentRunId);
+    if (!projected) throw new RuntimeError("Thread:NotFound");
+    return projected;
   }
 
   return {
@@ -365,10 +343,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
     async listTargets(includeParentCapability = false, ceiling?: FirstExecutionContext["policy"]["runtimeMode"]) {
       const snapshots = await Effect.runPromise(providers.listSnapshots);
       return Promise.all(snapshots.map(async snapshot => {
-        const { instanceId, driver, displayName, enabled, status, installed, models } = snapshot;
-        const reason = snapshot.unavailableReason ?? (!enabled ? "disabled" : !installed ? "not_installed"
-          : snapshot.availability === "unavailable" ? "unavailable" : status !== "ready" ? status
-          : !models.length ? "no_models" : undefined);
+        const { instanceId, driver, displayName, enabled, status, models } = snapshot;
+        const reason = getProviderSnapshotUnavailableReason(snapshot, { requireModels: true });
         const capabilities = reason === undefined
           ? await Effect.runPromise(providers.resolveAdapter(instanceId).pipe(
             Effect.flatMap(adapter => adapter.getCapabilities()),
@@ -436,22 +412,14 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       await authorizeThread(parentThreadId, httpCaller);
       if (typeof parent !== "string") parent.recheck();
       const stillOwned = owned();
-      const rechecked = await Promise.all(
-        evaluated
-          .filter(entry => stillOwned.has(entry.member.childThreadId))
-          .map(async entry => {
-            const childAuthorized = entry.authorized && (await isChildThreadAuthorized(authorize, entry.member.childThreadId));
-            return childAuthorized
-              ? { ...entry.member, reuse: entry.reuse }
-              : withoutRestrictedCorrections(entry.member, unauthorizedReuseEligibility());
-          }),
-      );
-      await authorizeThread(parentThreadId, httpCaller);
-      if (typeof parent !== "string") parent.recheck();
-      const finalOwned = owned();
       return memberDirectoryResponseSchema.parse({
         parentThreadId,
-        members: rechecked.filter(member => finalOwned.has(member.childThreadId)),
+        members: evaluated
+          .filter(entry => stillOwned.has(entry.member.childThreadId))
+          .map(entry =>
+            entry.authorized
+              ? { ...entry.member, reuse: entry.reuse }
+              : withoutRestrictedCorrections(entry.member, unauthorizedReuseEligibility())),
       });
     },
 
@@ -466,18 +434,16 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
       if (typeof parent !== "string") parent.recheck();
 
       const currentParentRunId = typeof parent === "string" ? undefined : parent.parentRunId;
-      const source = store?.projectMemberDetail
-        ? store.projectMemberDetail(parentThreadId, childThreadId, currentParentRunId)
-        : buildFallbackMemberDetail(parentThreadId, childThreadId, kernel.listByParent(parentThreadId), readStore, currentParentRunId);
+      if (!store?.projectMemberDetail) throw new RuntimeError("Thread:NotFound");
+      const source = store.projectMemberDetail(parentThreadId, childThreadId, currentParentRunId);
       if (!source) throw new RuntimeError("Thread:NotFound");
 
       const { reuse, authorized } = await evaluateMemberReuse(source.detail.member, source.fact, { authorize, providers });
       await authorizeThread(parentThreadId, httpCaller);
       if (!owns()) throw new RuntimeError("Thread:NotFound");
       if (typeof parent !== "string") parent.recheck();
-      const childAuthorized = authorized && (await isChildThreadAuthorized(authorize, childThreadId));
 
-      if (!childAuthorized) {
+      if (!authorized) {
         return memberDetailResponseSchema.parse({
           member: withoutRestrictedCorrections(source.detail.member, unauthorizedReuseEligibility()),
           runs: [],
@@ -629,13 +595,16 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           callerKind: selection.callerKind,
         };
 
-        const candidate = await resolveCandidate(
+        if (!kernel.resolveExecutionSpec || !kernel.verifyWorkspaceContext) {
+          throw new Error("Delegation kernel target resolution is not configured");
+        }
+        const spec = await kernel.resolveExecutionSpec(
           { ...resolutionInput, targetCwd: context.policy.cwd },
           { parentInstanceId: instanceId, requireMcp: true, projectId: context.projectId },
         );
-        if (candidate.resolvedSelection) rejectionTarget = candidate.resolvedSelection;
-        if (candidate.status !== "ready" || !candidate.resolvedSelection || !candidate.resolvedPolicy) {
-          const diagnostics = buildTargetDiagnostics(candidate, context.policy.cwd);
+        if (spec.resolvedSelection) rejectionTarget = spec.resolvedSelection;
+        if (spec.status !== "ready" || !spec.resolvedSelection || !spec.resolvedPolicy) {
+          const diagnostics = buildTargetDiagnostics(spec, context.policy.cwd);
           throw failSpawn(
             diagnostics.issues[0]?.code ?? "scope_not_enforceable",
             formatTargetDiagnosticMessage(diagnostics),
@@ -648,8 +617,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           if (!isolate || !context.projectId) {
             const diagnostics = buildTargetDiagnostics({
               cwd: context.policy.cwd,
-              resolvedSelection: candidate.resolvedSelection,
-              resolvedPolicy: candidate.resolvedPolicy,
+              resolvedSelection: spec.resolvedSelection,
+              resolvedPolicy: spec.resolvedPolicy,
               canAgentReselect: false,
               issues: [{
                 code: "scope_not_enforceable",
@@ -664,8 +633,8 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
           return isolate(context.projectId, context.policy.cwd).catch(() => {
             const diagnostics = buildTargetDiagnostics({
               cwd: context.policy.cwd,
-              resolvedSelection: candidate.resolvedSelection,
-              resolvedPolicy: candidate.resolvedPolicy,
+              resolvedSelection: spec.resolvedSelection,
+              resolvedPolicy: spec.resolvedPolicy,
               canAgentReselect: false,
               issues: [{
                 code: "scope_not_enforceable",
@@ -682,9 +651,10 @@ export function createOrchestrationFacade({ decisions, isolate, authorize, send,
         let pendingCleanup = created;
         try {
           const targetCwd = created ? created.path : context.policy.cwd;
-          const verified = await verifyBeforeLaunch(
-            { ...resolutionInput, targetCwd },
-            { parentInstanceId: instanceId, requireMcp: true, prompt, projectId: context.projectId, sourceCwd: context.policy.cwd },
+          const verified = await kernel.verifyWorkspaceContext(
+            spec,
+            targetCwd,
+            { prompt, sourceCwd: context.policy.cwd },
           );
           if (verified.resolvedSelection) rejectionTarget = verified.resolvedSelection;
           if (verified.status !== "ready" || !verified.resolvedSelection || !verified.resolvedPolicy) {

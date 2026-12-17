@@ -1,6 +1,5 @@
 import { delegationSummarySchema, errorEnvelopeSchema, threadChangeSchema, threadsContract, threadStreamEventSchema, type BoardBlock, type BoardSourceQuery, type BoardView } from "@workloom/contracts";
 import type { DelegationEvent } from "@/features/thread/delegation-inline-card";
-import { projectDelegationMembers } from "@/features/thread/member-projection";
 import { createStoryMemberData } from "./execution-presets-fixtures";
 
 export type BoardScene = "long-name" | "same-chat" | "missing-time" | "namesakes" | "unknown" | "edited" | "ready" | "empty" | "loading" | "failure" | "conflict" | "revoked" | "pending-revocation" | "source-failure" | "long";
@@ -65,7 +64,17 @@ export function boardFixture(en: boolean, scene: BoardScene) {
   });
   const directory = threadsContract.listMembers["~orpc"];
   directory.inputSchema!.parse({ params: { threadId: parent }, query: { includeTerminal: "true" } });
-  const members = projectDelegationMembers(parent, tasks);
+  const taskByChild = new Map(tasks.map(task => [task.childThreadId, task]));
+  const members = team.members
+    .filter(member => taskByChild.has(member.childThreadId))
+    .map(member => {
+      const task = taskByChild.get(member.childThreadId)!;
+      return {
+        ...member,
+        displayName: task.title ?? member.displayName,
+        tasks: member.tasks.map(entry => ({ ...entry, ...(task.title && { title: task.title }), ...(task.role && { role: task.role }) })),
+      };
+    });
   const shared = {
     revision: 1, ownerThreadId: parent, authorThreadId: parent, authorRunId: "run-parent-1",
     visibility: "shared", superseded: false,

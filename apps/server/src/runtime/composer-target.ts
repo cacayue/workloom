@@ -7,7 +7,7 @@ import {
 import type { ThreadReadStore, WorkspaceStore } from "../shared/ports/runtime-stores.ts";
 import type { createWorkspace } from "./workspace.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
-import { verifyWorkspaceFiles } from "./driver-target-check.ts";
+import { verifyWorkspaceFiles } from "./workspace-skills-refs.ts";
 import {
   createTargetResolver,
   type TargetResolutionContext,

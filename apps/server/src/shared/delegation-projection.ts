@@ -22,14 +22,26 @@ export function matchesDelegation(
     (filters.boundRunId === undefined || row.boundRunId === filters.boundRunId);
 }
 
-function deriveConsumptionState(
-  row: DelegationRecord,
-  activeRunId: string | undefined,
+export function deriveConsumptionState(
+  row: {
+    readonly boundRunId: string | null;
+    readonly settledAt: string | null;
+    readonly consumedAt: string | null;
+    readonly readAt: string | null;
+    readonly readByRunId: string | null;
+  },
+  activeReader: string | undefined | ReadonlyMap<string, string>,
 ): DelegationConsumptionState | null {
   if (!row.settledAt || !row.boundRunId) return null;
   if (row.consumedAt) return "consumed";
   if (!row.readAt) return "awaiting_read";
-  return row.readByRunId === activeRunId ? "processing" : "interrupted_rereadable";
+  if (!row.readByRunId) return "interrupted_rereadable";
+  const active = typeof activeReader === "string"
+    ? row.readByRunId === activeReader
+    : activeReader instanceof Map
+      ? activeRunStatusSet.has(activeReader.get(row.readByRunId) ?? "")
+      : false;
+  return active ? "processing" : "interrupted_rereadable";
 }
 
 export function toDelegationSummary(
