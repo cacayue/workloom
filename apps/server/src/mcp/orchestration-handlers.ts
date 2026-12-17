@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agentRequests } from "../runtime/child-decisions.ts";
+import { classifyDelegationRecoveryPhase } from "../runtime/context-continuity.ts";
 import { RuntimeError } from "../shared/runtime-errors.ts";
 import { BoardError, type WorkingBoardStore } from "../shared/ports/working-board.ts";
 import { boardReadSchema, boardWriteSchema, RUNTIME_MODES, followUpBodySchema, presetCatalogQuerySchema, threadSegmentQuerySchema } from "@workloom/contracts";
@@ -239,6 +240,9 @@ export function createOrchestrationHandler(deps: Dependencies) {
           return {
             ...(query.requestKey !== undefined && { requestKey: query.requestKey }),
             delegationId: row.id, consumptionState: row.consumptionState, errorCode: row.errorCode,
+            recoveryPhase: classifyDelegationRecoveryPhase(row),
+            readAt: row.readAt,
+            consumedAt: row.consumedAt,
             handle: row.handle, role: row.role, title: row.title,
             status: row.status,
             requestedTarget: row.requestedTarget,

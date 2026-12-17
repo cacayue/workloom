@@ -1,15 +1,108 @@
-import type {
-  BoardView,
-  ContinuityMaterialMode,
-  FirstExecutionContext,
-  PendingRequest,
-  ProviderThreadId,
-  RunId,
-  ThreadInput,
-  ThreadSnapshot,
+import {
+  DELEGATION_ACTIVE_STATUSES,
+  type BoardView,
+  type ContinuityMaterialMode,
+  type FirstExecutionContext,
+  type PendingRequest,
+  type ProviderThreadId,
+  type RunId,
+  type ThreadInput,
+  type ThreadSnapshot,
 } from "@workloom/contracts";
 import type { HostInstructionBlock } from "@workloom/provider-core";
+import type { DelegationRecord } from "../shared/ports/delegations.ts";
+import { deriveConsumptionState } from "../shared/delegation-projection.ts";
 import { formatHostContextBlock } from "../shared/host-context-blocks.ts";
+
+const ACTIVE_DELEGATION_SET = new Set<string>(DELEGATION_ACTIVE_STATUSES);
+
+export function classifyDelegationRecoveryPhase(input: {
+  readonly status: string;
+  readonly settledAt: string | null;
+  readonly boundRunId: string | null;
+  readonly consumedAt: string | null;
+}): "in_flight" | "awaiting_answer" | "completed_unread" | "technically_consumed" | "terminal_other" {
+  if (input.status === "blocked") return "awaiting_answer";
+  if (ACTIVE_DELEGATION_SET.has(input.status)) return "in_flight";
+  if (input.settledAt && input.boundRunId && input.status === "completed") {
+    return input.consumedAt ? "technically_consumed" : "completed_unread";
+  }
+  return "terminal_other";
+}
+
+export function buildCollaborationRecoverySummary(
+  records: readonly DelegationRecord[],
+  listPendingRequests: (threadId: string) => readonly PendingRequest[],
+  activeParentRunId?: string,
+) {
+  if (!records.length) return undefined;
+  const inFlight: unknown[] = [];
+  const awaitingAnswer: unknown[] = [];
+  const completedUnread: unknown[] = [];
+  const consumed: unknown[] = [];
+  const terminalOther: unknown[] = [];
+
+  for (const row of records.slice(0, 32)) {
+    const phase = classifyDelegationRecoveryPhase(row);
+    const consumptionState = deriveConsumptionState(row, activeParentRunId);
+    const base = {
+      handle: row.shortHandle,
+      delegationId: row.id,
+      requestKey: row.requestKey,
+      childThreadId: row.childThreadId,
+      boundRunId: row.boundRunId,
+      status: row.status,
+      runtimeMode: row.runtimeMode,
+      ...(row.role && { role: row.role }),
+      ...(row.title && { title: row.title }),
+      actualTarget: row.actualTarget,
+      requestedTarget: row.requestedTarget,
+    };
+    if (phase === "awaiting_answer") {
+      const requests = listPendingRequests(row.childThreadId)
+        .filter(req => !row.boundAttemptId || req.attemptId === row.boundAttemptId)
+        .map(req => ({
+          id: req.id,
+          kind: req.kind,
+          attemptId: req.attemptId,
+          answerableByParent: req.kind === "user_input" && !req.questions.some(q => q.isSecret),
+        }));
+      awaitingAnswer.push({ ...base, pendingRequests: requests });
+    } else if (phase === "in_flight") {
+      inFlight.push(base);
+    } else if (phase === "completed_unread") {
+      completedUnread.push({
+        ...base,
+        consumptionState,
+        readAt: row.readAt,
+        hint: "Unread/unsettled result available via agent_read_result({handle}); do not respawn.",
+      });
+    } else if (phase === "technically_consumed") {
+      consumed.push({
+        ...base,
+        readAt: row.readAt,
+        consumedAt: row.consumedAt,
+        consumedByRunId: row.consumedByRunId,
+        technicalConsumptionOnly: true,
+      });
+    } else {
+      terminalOther.push({
+        ...base,
+        ...(row.errorCode && { errorCode: row.errorCode }),
+      });
+    }
+  }
+
+  return {
+    note: "Do not respawn in-flight or completed_unread delegations. consumedAt proves technical read only, not business adoption; verify actual candidate and decisions.",
+    totalDelegations: records.length,
+    ...(inFlight.length && { inFlight }),
+    ...(awaitingAnswer.length && { awaitingAnswer }),
+    ...(completedUnread.length && { completedUnread }),
+    ...(consumed.length && { consumed }),
+    ...(terminalOther.length && { terminalOther }),
+  };
+}
 
 export interface ContinuityIntentMeta {
   readonly previousRunId?: RunId;
