@@ -18,6 +18,9 @@
 | 原生会话（Native Session） | 执行器维护的对话历史与恢复上下文，与 Host 的线程分别标识。 | [领域对象与身份](../architecture/02-runtime-and-providers.md#领域对象与身份) |
 | 原生回合（Native Turn） | 执行器在原生会话中处理的一轮交互，回合结束不等于 Host 的 Run 结束，也不标识一次 Attempt。 | [发送、原生回合与中断恢复](../architecture/02-runtime-and-providers.md#发送原生回合与中断恢复) |
 | 委派（Delegation） | 父线程交给成员的任务关系。子线程承载成员对话，具体执行要看委派绑定的 Run。执行结束不等于父级已消费结果，也不等于线程已收尾。 | [协作生命周期](../architecture/09-orchestrator.md#协作生命周期与消息游标流转) · [结果读取](../../apps/server/src/runtime/DOCUMENTATION.md#mcp-目标发现与结果读取) |
+| 共享工作底稿（WorkingBoard） | 每个主线程默认可用的分块结构化共同依据，由父子 Agent 按权限和修订号增量维护，用户在右侧悬浮窗只读查看并通过对话纠偏；写入不触发唤醒，也不替代原话或计划。 | [共享工作底稿](../architecture/09-collaboration.md#共享工作底稿) · [ADR 0032](../decisions/0032-agent-led-orchestration.md) |
+| 执行预设（AgentPreset） | 由用户在 Host 保存的稳定 ID 可复用执行配置，包含名称、职责描述、目标实例/模型/档位选项以及可选 Skill、补充提示词与资料引用；不持有会话、授权、租约或凭据，修改/删除不影响在途与历史任务。 | [执行预设与计划派发](../architecture/09-delegation.md#执行预设与计划派发) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) |
+| 常用组合（Crew） | 由用户维护的稳定 ID 预设分组（名称、用途描述与至少一个预设 ID 列表），用于快速选用整组或按本次消息临时混搭；不复制职责、不绑定子线程或调度顺序，失效成员须显式替换或移除，不按同名补绑。 | [执行预设与计划派发](../architecture/09-delegation.md#执行预设与计划派发) · [从原线程派发开发](../architecture/03-workbench-and-tools.md#从原线程派发开发) |
 | 待处理请求（PendingRequest） | 界面也称“待确认请求”。执行器等待用户审批（`approval`）或补充输入（`user_input`）的请求。 | [能力协商](../architecture/02-runtime-and-providers.md#能力协商) |
 | 草稿（Draft） | 首发前留在客户端的对话状态，首发成功受理后才原位晋升为原子创建的线程。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |
 | 通用对话（General） | 界面称“无项目”或“无项目自由对话”。未绑定项目，在独立的非 Git 目录 `<stateDir>/scratch` 中执行。 | [线程生命周期](../decisions/0014-lazy-thread-launch-draft-reuse-and-settle.md) |

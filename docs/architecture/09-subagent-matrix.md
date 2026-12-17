@@ -1,11 +1,11 @@
 # 子代理能力验收矩阵：M1.7 历史对标（A–G）、M1.8（H/I）与 M1.9（J）
 
-[M1.7（已交付）](../milestones/M1.7.md#交付记录) · [M1.8（实施中）](../milestones/M1.8.md) · [M1.9（草案）](../milestones/M1.9.md) · [编排总览](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)
+[M1.7（已交付）](../milestones/M1.7.md#交付记录) · [M1.8（已交付）](../milestones/M1.8.md) · [M1.9（草案）](../milestones/M1.9.md) · [编排总览](09-orchestrator.md) · [ADR 0024](../decisions/0024-general-subagent-delegation.md) · [ADR 0025](../decisions/0025-agent-presets-and-plan-dispatch.md) · [ADR 0031](../decisions/0031-thread-work-context-and-continuity.md)
 
 ## 分期与口径声明
 
 - **A–G（44 项对标基线 → M1.7 锁定 35 项已交付 / 8 项延后 / 1 项淘汰 `D3`）**：下表保留 2026-12-14 立项对标时的**历史基线判定**（对照 [T3 Code](https://github.com/pingdotgg/t3code/tree/66cc44d75b95b76933443b6864054a5354d52c27) `66cc44d75b` 与当时 Workloom `11a7d360` + F4-A 独立稿：已有 5 / 部分 16 / 缺失 9 / 稿件 5 / 延后 8 / 淘汰 1），**不代表今天仍处于缺失状态**。M1.7 锁定的 35 项本机托管星型能力已于 2026-12-15 随产品候选 `9620271b` 独立验真交付，实测证据见 [M1.7 交付记录](../milestones/M1.7.md#交付记录)、[运行策略与恢复实测](../work/m1.7-runtime-policy-recovery.md#独立验真通过)、[共享目录只读复核](../work/m1.7-remove-review-fingerprint.md) 与 [成员界面接线 4A 证据](../work/m1.7-f4b-delegation-ui-wiring-and-4a-verify.md)。表内 `A1`/`A2` 为能力编号，不是人工验收里程碑。
-- **H 域（H1–H10）与 I 域（I1–I5）**：归属 [M1.8](../milestones/M1.8.md)，不纳入 A–G 统计。I1 历史回查本地候选已通过独立验真，见 [F1-A](../work/m1.8-f1-a-history-lookup.md) 和 [F1-B](../work/m1.8-f1-b-history-lookup.md)；其余场景按各自工作项验收。
+- **H 域（H1–H10）与 I 域（I1–I5）**：归属 [M1.8](../milestones/M1.8.md)（`shipped`），不纳入 A–G 统计。F1–F6 主体实现与单切片独立验真均已交付（含 [F1-A](../work/m1.8-f1-a-history-lookup.md) 与 [F1-B](../work/m1.8-f1-b-history-lookup.md) 历史回查，以及 M1.9 R1–R6 前置地基重构补齐的 Crew CRUD 与结构化存储），6 项长路径/实机人工体验终审承接至 [A2](../milestones/A2.md)，3 项治理议题转入 [Governance](../milestones/Governance.md)。
 - **J 域（J1–J4）**：归属 [M1.9](../milestones/M1.9.md) 草案待校准场景，待 M1.8 复盘后校准，**尚未实现**。
 - **跨阶段人工终审**：满足[编排器完成条件](09-orchestrator.md#编排器完成条件)后进入 [A2](../milestones/A2.md) 真实研发人工终审。
 
@@ -110,12 +110,12 @@
 
 ## I 从讨论到派发
 
-[M1.8](../milestones/M1.8.md) 的五组设计场景。I1 已通过，I2 与 I3 可并行，再验证 I4、I5。这个顺序说明建设依赖，不要求先有底稿再委派。H1–H10 继续覆盖预设与派发细节。
+[M1.8](../milestones/M1.8.md) 的五组设计场景（主体实现与切片验真已交付，长路径/实机体验终审承接至 [A2](../milestones/A2.md)）。I1–I5 的编排顺序说明建设依赖，不要求先有底稿再委派。H1–H10 继续覆盖预设与派发细节。
 
 | 编号 | 操作 | 需要观察的结果 |
 | --- | --- | --- |
 | I1 历史回查 | 同轮发起、插话、撤回，重连后从一句结论回查 | 按线程和轮次定位原输入与已送达补充，能区分未投递、拒绝和实际送达顺序；两段会话中同名消息不混读。历史缺失时说明缺口 |
-| I2 预设起步 | 预设开主线程，点名低成本模型查资料，或只授权主 Agent 在选定范围分配 | 分别 @ 预设、Crew 和已有子线程，核对新建、候选和续问，不延续到下一条消息。不点名也能自主分工，无需 Plan 或 Crew。对照实际模型、档位与方法，见 H1–H4、H8–H10 |
+| I2 预设起步 | 预设开主线程，点名低成本模型查资料，或只授权主 Agent 在选定范围分配 | 分别 @ 预设、Crew、已有子线程和裸模型目标（`target`），核对新建、候选和续问，不延续到下一条消息。不点名也能自主分工，无需 Plan 或 Crew。对照实际模型、档位与方法，见 H1–H4、H8–H10 |
 | I3 找回成员 | 两个同名成员分别查实现和论文，用户直接纠正前者，主线程次日再追问 | 按实际子线程各列一条记录，能展开历次任务、原结果及有权读取的更正；续问只增加对应任务和运行。取消或无权续用时说明原因，不按名字另开，不跨父线程复用 |
 | I4 底稿纠偏 | 单人起步，父子并发写不同块，再以旧版本写同块。用户在对话否决旧方案后，旧答复迟到 | 右侧只读展开同一份 Board；不同块都保留，同块冲突重读，重复请求不重复写。子线程不能改父级决定。无压缩前钩子仍可定位原话、反例和否决理由；撤权后不再读受限来源。旧答复不覆盖决定，私有材料不外泄，无群发或额外回合；不用底稿也能交付 |
 | I5 授权后实施 | 实机先验证无 Plan 直接交付。另一个真实研发任务先仅确认计划，再授权实施，先落共享契约，再从指定基线分派两个独立切片 | 仅确认计划不启动写入；各工作树能读取同一契约版本和必要材料。缺 Skill 或断线仅处理受影响项，见 H5–H7。返工回原成员，独立复核用新上下文。父 Agent 给出集成结果与验证证据，不以子任务完成代替交付 |
