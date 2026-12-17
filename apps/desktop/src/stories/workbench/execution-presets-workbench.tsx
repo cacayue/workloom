@@ -92,6 +92,7 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly onSavePreset: (body: SaveAgentPresetBody) => Promise<AgentPreset>;
   readonly onDeletePreset: (presetId: string) => Promise<void>;
   readonly onSaveCrew: (body: SaveCrewBody) => Promise<Crew>;
+  readonly onDeleteCrew?: ((crewId: string) => Promise<void>) | undefined;
   readonly onSendMessage: (payload: {
     prompt: string;
     selection: ModelSelection;
@@ -113,7 +114,10 @@ export interface ExecutionPresetsWorkbenchProps extends MemberActions {
   readonly initialTeamModalSubview?: TeamModalSubview | undefined;
   readonly initialCrewAdjusting?: boolean | undefined;
   readonly initialMoreMenuPresetId?: string | undefined;
+  readonly initialMoreMenuCrewId?: string | undefined;
   readonly initialEditorPresetId?: string | undefined;
+  readonly initialEditorCrewId?: string | undefined;
+  readonly initialCrewConfirmDelete?: boolean | undefined;
   readonly initialEditorCreate?: boolean | undefined;
   readonly initialRepairContext?: PresetRepairPath | undefined;
   readonly initialSelectedMemberId?: string | undefined;
@@ -251,6 +255,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         ? { status: "active" }
         : { status: "unavailable", reason: memberReuseStatusMessage(member.reuse, t) };
     }
+    for (const ref of extractExecutionMentionRefs(draft.doc)) {
+      if (ref.kind === "target") continue;
+      const id = ref.kind === "preset" ? ref.presetId : ref.kind === "crew" ? ref.crewId : ref.childThreadId;
+      const key = `${ref.kind}:${id}`;
+      if (!map[key]) {
+        map[key] = { status: "missing", reason: t("executionMentionMissing") };
+      }
+    }
     for (const chip of findBrokenExecutionChips(draft.doc)) {
       const key = `${chip.kind}:${chip.id}`;
       if (!map[key]) map[key] = { status: "missing", reason: chip.reason ?? t("executionMentionMissing") };
@@ -258,7 +270,7 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
     return map;
   }, [draft.doc, presetMentions, props.crews, props.members, props.presets, t]);
 
-  const brokenChips = !selectedTask ? findBrokenExecutionChips(draft.doc) : [];
+  const brokenChips = !selectedTask ? findBrokenExecutionChips(draft.doc, invalidExecutionRefs) : [];
   const canSendMain = !brokenChips.length && presetResolution?.status !== "blocked" && draft.text.trim().length > 0;
   const currentProvider = props.providers.find(p => p.instanceId === selection.instanceId);
   const supportedModes = currentProvider?.supportedRuntimeModes ?? ["read-only", "approval-required", "auto"];
@@ -593,7 +605,13 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         initialSubview={teamModal.subview}
         initialCrewAdjusting={props.initialCrewAdjusting}
         initialMoreMenuPresetId={props.initialMoreMenuPresetId}
+        initialMoreMenuCrewId={props.initialMoreMenuCrewId}
         initialPresetId={teamModal.presetId}
+        initialCrewId={props.initialEditorCrewId}
+        initialCrewConfirmDelete={props.initialCrewConfirmDelete}
+        referencedCrewIds={extractExecutionMentionRefs(draft.doc)
+          .filter((ref): ref is Extract<ExecutionMentionRef, { kind: "crew" }> => ref.kind === "crew")
+          .map(ref => ref.crewId)}
         initialCreate={teamModal.create}
         repairContext={teamModal.repair}
         presets={props.presets}
@@ -615,6 +633,14 @@ export function ExecutionPresetsWorkbench(props: ExecutionPresetsWorkbenchProps)
         onSavePreset={props.onSavePreset}
         onDeletePreset={props.onDeletePreset}
         onSaveCrew={props.onSaveCrew}
+        onDeleteCrew={
+          props.onDeleteCrew
+            ? async crewId => {
+                await props.onDeleteCrew!(crewId);
+                setCrewMix(prev => (prev.baseCrewId === crewId ? { baseCrewId: null, selectedPresetIds: [] } : prev));
+              }
+            : undefined
+        }
         onApplyToMainThread={isDraft ? selectMainPreset : undefined}
         onApplyToMessage={applyCrewToDraft}
       />

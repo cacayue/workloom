@@ -10,13 +10,16 @@ import {
   type PresetRepairPath,
 } from "@workloom/contracts";
 import { useState } from "react";
+import { userEvent, within } from "storybook/test";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { i18n } from "@/i18n/start";
 import { formatDelegationTarget } from "@/lib/delegation-format";
 import type { CrewMixSelection } from "@/features/thread/draft-store";
 import type { PresetWorkbenchEvent } from "@/stories/workbench/presets-conversation-stream";
 import type { TeamModalSubview, TeamModalTab } from "./execution-team-dialog";
 import {
   BROKEN_MENTIONS_DOC,
+  CREW_MENTION_DRAFT_DOC,
   createStoryMemberData,
   INITIAL_CREWS,
   INITIAL_PRESETS,
@@ -28,6 +31,7 @@ import {
   STORY_PROVIDERS,
   STORY_SKILLS,
   validateCatalogSnapshot,
+  validateDeleteCrew,
   validateSaveCrew,
   validateSavePreset,
 } from "./execution-presets-fixtures";
@@ -46,7 +50,10 @@ interface StoryArgs {
   readonly initialTeamModalSubview?: TeamModalSubview;
   readonly initialCrewAdjusting?: boolean;
   readonly initialMoreMenuPresetId?: string;
+  readonly initialMoreMenuCrewId?: string;
   readonly initialEditorPresetId?: string;
+  readonly initialEditorCrewId?: string;
+  readonly initialCrewConfirmDelete?: boolean;
   readonly initialEditorCreate?: boolean;
   readonly initialRepairContext?: PresetRepairPath;
   readonly catalogStatus?: "ready" | "loading" | "error";
@@ -112,9 +119,16 @@ function ExecutionPresetsStory(args: StoryArgs) {
             setPresets(prev => prev.filter(item => item.id !== presetId));
           }}
           onSaveCrew={async body => {
-            const saved = validateSaveCrew(body);
-            setCrews(prev => [saved, ...prev]);
+            const saved = validateSaveCrew(body, crews);
+            setCrews(prev => {
+              const exists = prev.some(item => item.id === saved.id);
+              return exists ? prev.map(item => (item.id === saved.id ? saved : item)) : [saved, ...prev];
+            });
             return saved;
+          }}
+          onDeleteCrew={async crewId => {
+            validateDeleteCrew(crewId);
+            setCrews(prev => prev.filter(item => item.id !== crewId));
           }}
           onSendMessage={payload => {
             const body = {
@@ -202,7 +216,10 @@ function ExecutionPresetsStory(args: StoryArgs) {
           initialTeamModalSubview={args.initialTeamModalSubview}
           initialCrewAdjusting={args.initialCrewAdjusting}
           initialMoreMenuPresetId={args.initialMoreMenuPresetId}
+          initialMoreMenuCrewId={args.initialMoreMenuCrewId}
           initialEditorPresetId={args.initialEditorPresetId}
+          initialEditorCrewId={args.initialEditorCrewId}
+          initialCrewConfirmDelete={args.initialCrewConfirmDelete}
           initialEditorCreate={args.initialEditorCreate}
           initialRepairContext={args.initialRepairContext}
         />
@@ -312,6 +329,81 @@ export const CrewSaveAsModal: Story = {
       baseCrewId: "crew-release-check",
       selectedPresetIds: ["preset-arch-review", "preset-ui-audit"],
     },
+  },
+};
+
+export const CrewMoreMenuOpen: Story = {
+  args: {
+    initialDraft: false,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "list",
+    initialMoreMenuCrewId: "crew-release-check",
+  },
+};
+
+export const CrewEditRepairAndDeleteConfirm: Story = {
+  args: {
+    initialDraft: false,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "crew-editor",
+    initialEditorCrewId: "crew-with-missing",
+  },
+  play: async () => {
+    const ui = within(document.body);
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("crewEditorReplaceAction") }));
+    await ui.findByText(i18n.t("crewEditorReplaceHeading"));
+  },
+};
+
+export const CrewDeleteConfirmFocused: Story = {
+  args: {
+    initialDraft: false,
+    initialChipDoc: CREW_MENTION_DRAFT_DOC,
+    initialCrewMix: {
+      baseCrewId: "crew-release-check",
+      selectedPresetIds: ["preset-arch-review", "preset-root-cause", "preset-ui-audit"],
+    },
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "crew-editor",
+    initialEditorCrewId: "crew-release-check",
+    initialCrewConfirmDelete: true,
+  },
+};
+
+export const CrewDeletedDraftInvalidation: Story = {
+  args: {
+    initialDraft: false,
+    initialChipDoc: CREW_MENTION_DRAFT_DOC,
+    initialCrewMix: {
+      baseCrewId: "crew-release-check",
+      selectedPresetIds: ["preset-arch-review", "preset-root-cause", "preset-ui-audit"],
+    },
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "crew-editor",
+    initialEditorCrewId: "crew-release-check",
+    initialCrewConfirmDelete: true,
+  },
+  play: async () => {
+    const ui = within(document.body);
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("crewEditorDeleteConfirm") }));
+    await ui.findByRole("button", { name: i18n.t("crewCustomMixButton") });
+    await userEvent.click(await ui.findByRole("button", { name: i18n.t("closePanel") }));
+    await ui.findByText(i18n.t("executionMentionBrokenBanner"));
+  },
+};
+
+export const CrewEditorNarrowPanel: Story = {
+  globals: { viewport: { value: "panel" } },
+  args: {
+    initialDraft: false,
+    initialTeamModalOpen: true,
+    initialTeamModalTab: "crew",
+    initialTeamModalSubview: "crew-editor",
+    initialEditorCrewId: "crew-with-missing",
   },
 };
 
