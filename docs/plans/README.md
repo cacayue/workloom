@@ -4,6 +4,8 @@
 
 ## 当前计划
 
+- [M1.9 工作连续性：执行、协作、责任与集成验收（方案已确认，仅规划）](2026-12-17-m1.9-continuity/PLAN.md) · [三轮技术调研](2026-12-17-m1.9-continuity/research/README.md)
+
 - [Workloom 对话全链路监控（A 默认本地记录、C 按需录制；评审稿，未授权开发）](2026-12-17-conversation-observability/PLAN.md) · [源码与链路](2026-12-17-conversation-observability/01-source-and-flow.md) · [图文评审页](2026-12-17-conversation-observability/review.html)
 
 - [Workloom · GPT-6.3 环境下的 Agent 可靠性改进计划（评审稿，未授权实施）](2026-12-16-astra-reliability/PLAN.md)
