@@ -1,4 +1,4 @@
-import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type DelegationTarget, type ModelSelection, type Project, type ServerProvider } from "@workloom/contracts";
+import { delegationPermissions, type DelegationMemberSummary, type DelegationResultView, type DelegationSummary, type ModelSelection, type Project, type PromptFragment, type ServerProvider } from "@workloom/contracts";
 import { Popover } from "@base-ui/react/popover";
 import { StatusDot } from "@/components/ui/badge";
 import { popoverSurfaceClass } from "@/components/ui/popover-surface";
@@ -11,7 +11,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ComposerAgentCandidate, ComposerFileSearchState } from "@/features/thread/composer-trigger";
 import { DelegationConversation, type DelegationEvent } from "@/features/thread/delegation-inline-card";
 import { DelegationMember, type MemberActions, type MemberView } from "@/features/thread/delegation-member";
-import { DelegationTargetChip } from "@/features/thread/delegation-target-chip";
+import { extractPromptFragments } from "@/features/thread/composer-ergonomics";
 import {
   memberReuseStatusMessage,
   projectDelegationMembers,
@@ -39,13 +39,12 @@ interface Props extends MemberActions {
   actionError?: React.ReactNode;
   renderParent?: (dock: React.ReactNode, inspect: (id: string) => void) => React.ReactNode;
   onMemberChange?: (id: string | undefined) => void;
-  onSend?: (text: string, target: DelegationTarget | undefined, selection: ModelSelection) => void;
+  onSend?: (text: string, promptFragments: readonly PromptFragment[] | undefined, selection: ModelSelection) => void;
   agents: readonly ComposerAgentCandidate[];
   fileState: ComposerFileSearchState;
   initialTask?: string | undefined;
   requests: DelegationRequests;
   initialText?: string | undefined;
-  initialAgent?: ComposerAgentCandidate | undefined;
   team?: UnifiedComposerTeamTrigger;
   board?: { entry: (compact: boolean) => React.ReactNode; panel: React.ReactNode; close: () => void };
   selectedCrew?: SelectedCrewCardProps | undefined;
@@ -190,7 +189,7 @@ export function DelegationWorkbench(props: Props) {
 
 function ConversationPane({
   project, providers, model, tasks, events, agents, fileState, results, conversations, cancellingIds,
-  onCancel, onFollowUp, onRetry, onSend, initialAgent, selected, selectedMember, onInspect, member, dock,
+  onCancel, onFollowUp, onRetry, onSend, selected, selectedMember, onInspect, member, dock,
   requests, team, initialText = "",
 }: Props & {
   selected?: DelegationSummary | undefined;
@@ -200,7 +199,6 @@ function ConversationPane({
   onInspect: (id: string) => void;
 }) {
   const { t } = useTranslation("workbench");
-  const [agent, setAgent] = useState(initialAgent);
   const [drafts, setDrafts] = useState<Record<string, { text: string; doc?: TiptapComposerProps["chipDoc"] }>>({ root: { text: initialText } });
   const [steerTargets, setSteerTargets] = useState<Record<string, string | undefined>>({});
   const scroll = useRef<HTMLDivElement>(null);
@@ -259,8 +257,8 @@ function ConversationPane({
       }
     } else {
       if (!selection || !onSend) return;
-      onSend(prompt, agent?.selection, selection);
-      setAgent(undefined);
+      const promptFragments = draft.doc ? extractPromptFragments(draft.doc) : undefined;
+      onSend(prompt, promptFragments, selection);
     }
     updateDraft("");
   }
@@ -287,11 +285,8 @@ function ConversationPane({
           editor={{
             inputId: member ? "member-message-input" : "message-input",
             value: draft.text, initialText: draft.text, chipDoc: draft.doc, projectName: project?.name,
-            disabled: locked, fileState, onChange: updateDraft, onSubmit: (text, invert) => submit(!!invert, text),
-            ...(!selected && { agents, onSelectAgent: setAgent }),
-            delegationBanner: !selected && agent && <DelegationTargetChip target={agent.selection} driver={agent.driver}
-              displayLabel={[agent.instanceLabel, agent.modelLabel, agent.optionLabel].filter(Boolean).join(" · ")}
-              onClear={() => setAgent(undefined)} />,
+            disabled: locked, fileState, onChange: updateDraft, onSubmit: (_, invert) => submit(!!invert),
+            ...(!selected && { agents }),
           }}
           picker={{
             providers, emptyLabel: selected ? t("delegationActualUnknown") : undefined, selection: selected ? selected.actualTarget ?? selectedMember?.actualTarget ?? undefined : selection,

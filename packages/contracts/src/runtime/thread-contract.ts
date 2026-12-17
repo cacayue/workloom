@@ -13,7 +13,6 @@ import {
   type MemberDetailResponse,
   type MemberDirectoryResponse,
 } from "./member-projection.ts";
-import { RUNTIME_MODES } from "../provider/provider-policy.ts";
 import { executionMentionsSchema } from "./execution-presets.ts";
 import { promptFragmentsSchema, validatePromptFragmentsConsistency } from "./prompt-fragments.ts";
 import { targetResolutionInputSchema, targetResolutionResultSchema, type TargetResolutionResult } from "./target-resolution.ts";
@@ -90,15 +89,14 @@ const launchThreadBodySchema = z.object({
   policy: requestedPolicySchema.exactOptional(),
   selection: modelSelectionSchema.exactOptional(),
   collaborationEnabled: z.boolean().exactOptional(),
-  delegationTarget: modelSelectionSchema.exactOptional(),
 }).refine(hasMessageContent).superRefine((body, ctx) => {
   const issue = validatePromptFragmentsConsistency({
     prompt: body.prompt,
     promptFragments: body.promptFragments,
     references: body.references,
     executionMentions: body.executionMentions,
-    checkReferences: true,
-    checkExecutionMentions: true,
+    checkReferences: body.references !== undefined,
+    checkExecutionMentions: body.executionMentions !== undefined,
   });
   if (issue) ctx.addIssue({ code: "custom", path: ["promptFragments"], message: issue });
 });
@@ -197,13 +195,6 @@ export const followUpBodySchema = z.object({
 export type FollowUpBody = z.infer<typeof followUpBodySchema>;
 const followUpInput = z.object({ params, body: followUpBodySchema });
 const segmentInput = z.object({ params, body: threadSegmentQuerySchema });
-const targetListInput = z.object({ query: z.object({ parentMode: z.enum(RUNTIME_MODES).exactOptional() }).exactOptional() });
-const targetList = z.array(z.object({
-  instanceId: nonBlank, driver: nonBlank, displayName: z.string(), available: z.boolean(),
-  supportedRuntimeModes: z.array(z.enum(RUNTIME_MODES)),
-  canEnforceReadOnly: z.boolean(), mcpReachable: z.boolean(), unavailableReason: z.string().exactOptional(),
-  models: z.array(z.object({ slug: nonBlank })),
-}));
 const listDelegationsInput = z.object({ params, query: z.object({ includeTerminal: z.enum(["true", "false"]).exactOptional() }).exactOptional() });
 const listMembersInput = z.object({
   params,
@@ -249,7 +240,6 @@ export const threadsContract: {
   readonly cancelRun: ThreadProcedure<z.infer<typeof cancelInput>, CancelRunResult, ConflictErrors>;
   readonly sendFollowUp: ThreadProcedure<z.infer<typeof followUpInput>, AcceptSendResult, ConflictErrors>;
   readonly readThreadSegment: ThreadProcedure<z.infer<typeof segmentInput>, ThreadSegment>;
-  readonly listDelegationTargets: ThreadProcedure<z.infer<typeof targetListInput>, z.infer<typeof targetList>>;
   readonly boardSource: ThreadProcedure<z.infer<typeof boardSourceInput>, BoardQuote>;
   readonly board: ThreadProcedure<z.infer<typeof boardInput>, BoardView>;
   readonly listDelegations: ThreadProcedure<z.infer<typeof listDelegationsInput>, DelegationListResponse>;
@@ -282,7 +272,6 @@ export const threadsContract: {
   cancelRun: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/runs/{runId}/cancel" }).input(cancelInput).output(cancelResult),
   sendFollowUp: conflictProcedure.route({ method: "POST", path: "/api/threads/{threadId}/follow-up" }).input(followUpInput).output(acceptSendResultSchema),
   readThreadSegment: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/segment" }).input(segmentInput).output(threadSegmentSchema),
-  listDelegationTargets: threadProcedure.route({ method: "GET", path: "/api/delegation-targets" }).input(targetListInput).output(targetList),
   boardSource: threadProcedure.route({ method: "POST", path: "/api/threads/{threadId}/board/source" }).input(boardSourceInput).output(boardQuoteSchema),
   board: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/board" }).input(boardInput).output(boardViewSchema),
   listDelegations: threadProcedure.route({ method: "GET", path: "/api/threads/{threadId}/delegations" }).input(listDelegationsInput).output(delegationListResponseSchema),

@@ -149,8 +149,7 @@ export function Conversation(props: Parameters<typeof useConversationController>
             )}
           </div>
         ) :
-          <ConnectedComposer delegationTarget={composer.delegationTarget}
-            onDelegationTarget={edit || thread?.parentThreadId ? undefined : composer.setDelegationTarget}
+          <ConnectedComposer allowTargetMentions={isRootThread}
             execution={execution}
             branchControl={{ ...branchControl, locked: !!thread && !localDraft && !slotInvalid }} key={edit?.inputId ?? id ?? localDraft?.reservedThreadId ?? localDraft?.id} attachments={attachments} changeAttachments={changeAttachments} projectsRead={projectsRead} thread={binding} projects={projects} project={project} slots={slots} slotsLoading={slotsRead.isPending}
             onProject={projectId => void selectProject(projectId)} onSlot={worktreeId => { if (project) void bind({ projectId: project.id, worktreeId }); }}

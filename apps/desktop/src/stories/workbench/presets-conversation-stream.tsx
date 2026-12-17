@@ -4,7 +4,7 @@ import type {
   DelegationSummary,
   ExecutionMentionRef,
 } from "@workloom/contracts";
-import { CornerDownRight, SlidersHorizontal, Sparkles, Users } from "lucide-react";
+import { CornerDownRight, Cpu, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { DelegationConversation, type DelegationEvent, type TaskControls } from "@/features/thread/delegation-inline-card";
@@ -17,7 +17,6 @@ interface PresetSentMessageMeta {
   readonly mentionLabels: readonly { kind: ExecutionMentionRef["kind"]; id: string; label: string }[];
   readonly mainPresetName?: string | undefined;
   readonly overrideSummary?: string | undefined;
-  readonly delegationTargetLabel?: string | undefined;
   readonly selectionLabel: string;
   readonly instance: string;
 }
@@ -69,8 +68,7 @@ export function PresetsConversationStream({
     const hasMeta =
       meta.mentionLabels.length > 0 ||
       !!meta.mainPresetName ||
-      !!meta.overrideSummary ||
-      !!meta.delegationTargetLabel;
+      !!meta.overrideSummary;
     rendered.push(
       <div key={meta.id} className="space-y-1.5">
         {renderMessage({ role: "user", text: meta.prompt, messageId: meta.id, threadId: "root", instance: meta.instance })}
@@ -84,13 +82,15 @@ export function PresetsConversationStream({
             </Badge>
           )}
           {meta.mentionLabels.map(ref => {
-            const Icon = ref.kind === "preset" ? Sparkles : ref.kind === "crew" ? Users : CornerDownRight;
+            const Icon = ref.kind === "preset" ? Sparkles : ref.kind === "crew" ? Users : ref.kind === "target" ? Cpu : CornerDownRight;
             const roleText =
               ref.kind === "preset"
                 ? t("executionMentionRolePreset")
                 : ref.kind === "crew"
                   ? t("executionMentionRoleCrew")
-                  : t("executionMentionRoleMember");
+                  : ref.kind === "target"
+                    ? t("executionMentionRoleTarget")
+                    : t("executionMentionRoleMember");
             const memberExists = ref.kind !== "child_thread" || members.some(m => m.childThreadId === ref.id);
             const fullBadgeText = `@${ref.label} · ${roleText}`;
             return (
@@ -102,9 +102,6 @@ export function PresetsConversationStream({
               </Badge>
             );
           })}
-          {meta.delegationTargetLabel && (
-            <Badge tone="blue">@{meta.delegationTargetLabel} · {t("delegationChipHint")}</Badge>
-          )}
           {meta.overrideSummary && <Badge tone="amber">{meta.overrideSummary}</Badge>}
           <span className="font-mono-code text-muted">{meta.selectionLabel}</span>
           <span>· {hasMeta ? t("sentNoAutoDispatchNote") : t("sentPlainTextNote")}</span>

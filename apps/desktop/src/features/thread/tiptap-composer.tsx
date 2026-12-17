@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { executionTargetKey } from "@workloom/contracts";
 import { composerChips } from "./composer-target-validation";
 import { pastedContent } from "./reference-clipboard";
 import { useTranslation } from "react-i18next";
@@ -52,7 +53,6 @@ export interface TiptapComposerProps {
   skills?: readonly ComposerSkillCandidate[];
   disabled?: boolean;
   onAddAttachment?: () => void;
-  delegationBanner?: ReactNode;
   attachmentTray?: ReactNode;
   queueTray?: ReactNode;
   footerLeft?: ReactNode;
@@ -62,7 +62,6 @@ export interface TiptapComposerProps {
   onQueryFiles?: (query: string) => void;
   onRetryFiles?: (() => void) | undefined;
   onSubmit?: (serializedText: string, invert?: boolean) => void;
-  onSelectAgent?: (agent: ComposerAgentCandidate) => void;
   onSlashCommand?: (command: ComposerSlashCommand) => void;
   onSelectSkill?: (skill: ComposerSkillCandidate) => void;
   onPasteFiles?: (files: readonly File[]) => void;
@@ -87,7 +86,6 @@ export function TiptapComposer({
   skills = [],
   disabled = false,
   onAddAttachment,
-  delegationBanner,
   attachmentTray,
   queueTray,
   footerLeft,
@@ -97,7 +95,6 @@ export function TiptapComposer({
   onQueryFiles,
   onRetryFiles,
   onSubmit,
-  onSelectAgent,
   onSlashCommand,
   onSelectSkill,
   onPasteFiles,
@@ -323,11 +320,16 @@ export function TiptapComposer({
   const handleSelectAgent = useCallback(
     (agent: ComposerAgentCandidate) => {
       if (!editor || !trigger || agent.availability !== "ready") return;
-      editor.chain().focus().deleteRange({ from: trigger.from, to: trigger.to }).run();
+      insertComposerChip(editor, trigger, {
+        kind: "target",
+        label: `${agent.instanceLabel} / ${agent.modelLabel}`,
+        value: executionTargetKey(agent.selection),
+        target: JSON.stringify(agent.selection),
+        meta: agent.optionLabel,
+      });
       setTrigger(null);
-      onSelectAgent?.(agent);
     },
-    [editor, onSelectAgent, trigger],
+    [editor, trigger],
   );
 
   const handleSelectFile = useCallback(
@@ -429,10 +431,6 @@ export function TiptapComposer({
         )}
       >
         <div className="px-4 pt-3.5 pb-2 sm:pt-4">
-          <AnimatedHeight open={Boolean(delegationBanner)}>
-            <div data-composer-tray="" className="mb-2.5">{delegationBanner}</div>
-          </AnimatedHeight>
-
           <AnimatedHeight open={Boolean(attachmentTray)}>
             <div data-composer-tray="" className="mb-2.5">{attachmentTray}</div>
           </AnimatedHeight>

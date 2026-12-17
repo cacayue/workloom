@@ -6,14 +6,14 @@ import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { threadMarkdown } from "@workloom/contracts";
-import { Archive, CircleAlert, CornerDownRight, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
+import { Archive, CircleAlert, CornerDownRight, Cpu, FileCode2, FileText, MessageSquare, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import { m } from "motion/react";
 import { MOTION_FAST } from "@/components/ui/motion";
 import { cn } from "@/lib/cn";
 import { formatFileMentionToken } from "./composer-trigger";
 
-type ExecutionChipKind = "preset" | "crew" | "child_thread";
-const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread"]);
+type ExecutionChipKind = "preset" | "crew" | "child_thread" | "target";
+const EXECUTION_CHIP_KINDS = new Set<string>(["preset", "crew", "child_thread", "target"]);
 
 function isExecutionChipKind(kind: unknown): kind is ExecutionChipKind {
   return typeof kind === "string" && EXECUTION_CHIP_KINDS.has(kind);
@@ -49,14 +49,18 @@ function ExecutionMentionChip({
             ? t("presetTagLabel")
             : kind === "crew"
               ? t("crewTagLabel")
-              : t("memberTagLabel");
+              : kind === "target"
+                ? t("targetTagLabel")
+                : t("memberTagLabel");
   const Icon = invalid
     ? CircleAlert
     : kind === "preset"
       ? SlidersHorizontal
       : kind === "crew"
         ? Users
-        : CornerDownRight;
+        : kind === "target"
+          ? Cpu
+          : CornerDownRight;
 
   return (
     <NodeViewWrapper as="span" className="mx-0.5 inline-flex align-baseline">
@@ -200,6 +204,7 @@ const ComposerChipExtension = Node.create({
       kind: { default: "file" },
       label: { default: "" },
       value: { default: "" },
+      target: { default: null },
       meta: { default: null },
       skillPath: { default: null },
       status: { default: "active" },

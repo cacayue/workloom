@@ -158,7 +158,7 @@ export function ThreadSidebar({ modal, blocked, index, activeId, open, drafts, o
     || name(a).localeCompare(name(b)));
 
   const visibleDrafts = onlyArchived ? [] : Object.values(drafts).flatMap(draft => {
-    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.delegationTarget && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
+    if (draft.phase !== "editing" || (!draftHasUserContent(draft) && !draft.mainPresetId && !draft.crewMix?.selectedPresetIds.length)) return [];
     const title = draftTitle(draft);
     const { projectId } = draft.binding;
     if (filter !== undefined && projectId !== filter) return [];

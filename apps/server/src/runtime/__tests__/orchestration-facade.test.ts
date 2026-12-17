@@ -149,6 +149,23 @@ function makeDelegationProvider(firstProbe?: Promise<void>) {
     models: [
       { slug: "test", name: "Test", isCustom: false, capabilities: null },
       { slug: "other", name: "Other", isCustom: false, capabilities: null },
+      {
+        slug: "reasoned",
+        name: "Reasoned",
+        isCustom: false,
+        capabilities: {
+          optionDescriptors: [{
+            id: "reasoningEffort",
+            label: "Effort",
+            type: "select",
+            role: "reasoning",
+            options: [
+              { id: "medium", label: "Medium", isDefault: true },
+              { id: "high", label: "High" },
+            ],
+          }],
+        },
+      },
     ],
     skills: [],
     slashCommands: [],
@@ -440,16 +457,19 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       );
       expect(plainList.body).toEqual({ items: [], notDispatched: [] });
 
-      // 2) Explicit delegationTarget: agent finishes without calling agent_spawn -> not_dispatched (agent_did_not_spawn).
+      // 2) Explicit target chip via single-truth promptFragments: no prompt suffix pollution, and finishing without spawn -> not_dispatched (agent_did_not_spawn).
       const explicitLaunch = await httpJson<{ kind: string }>(url, "/api/threads/launch", {
         method: "POST",
         body: JSON.stringify({
           threadId: "parent-explicit",
           commandId: "cmd-exp-1",
           binding: { projectId: project.id, worktreeId: null },
-          prompt: "Review this module",
+          prompt: "Review this module @Codex / test",
+          promptFragments: [
+            { kind: "text", text: "Review this module " },
+            { kind: "target", target: { instanceId: "codex", model: "test" }, label: "Codex / test" },
+          ],
           selection: { instanceId: "codex", model: "test" },
-          delegationTarget: { instanceId: "codex", model: "test" },
           policy: { runtimeMode: "auto" },
         }),
       });
@@ -457,7 +477,9 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
       const turn1 = await Effect.runPromise(Queue.take(provider.started));
       const mcpMount = provider.opens.at(-1)?.orchestrationMcp;
       expect(mcpMount).toBeDefined();
-      expect(turn1.prompt).toContain("@Agent ");
+      expect(turn1.prompt).toBe("Review this module @Codex / test");
+      expect(turn1.prompt).not.toContain("\n\n@Agent ");
+      expect(turn1.hostInstructions?.find(block => block.key === "execution_mentions")?.text).toContain('"kind":"target"');
       await provider.completeTurn(turn1);
 
       const afterNoSpawn = await waitFor(
@@ -470,14 +492,29 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         requestedTarget: { instanceId: "codex", model: "test" },
       });
 
-      // 3) Explicit delegationTarget + rejected spawn -> not_dispatched records exact rejection code.
+      // 3a) Submitting an unregistered target chip upfront is rejected before dispatch.
+      const invalidTargetSend = await httpJson<{ error: { code: string } }>(url, "/api/threads/parent-explicit/send", {
+        method: "POST",
+        body: JSON.stringify({
+          commandId: "cmd-exp-invalid-target",
+          prompt: "Delegate to @missing-driver / unknown",
+          promptFragments: [
+            { kind: "text", text: "Delegate to " },
+            { kind: "target", target: { instanceId: "missing-driver", model: "unknown" }, label: "missing-driver / unknown" },
+          ],
+          selection: { instanceId: "codex", model: "test" },
+          policy: { runtimeMode: "auto" },
+        }),
+      });
+      expect(invalidTargetSend.status).toBeGreaterThanOrEqual(400);
+
+      // 3b) Collaboration turn + rejected spawn -> not_dispatched records exact rejection code.
       const sendRejected = await httpJson<{ kind: string }>(url, "/api/threads/parent-explicit/send", {
         method: "POST",
         body: JSON.stringify({
           commandId: "cmd-exp-2",
           prompt: "Delegate to unknown driver",
           selection: { instanceId: "codex", model: "test" },
-          delegationTarget: { instanceId: "missing-driver", model: "unknown" },
           policy: { runtimeMode: "auto" },
         }),
       });
@@ -499,7 +536,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
         code: "driver_not_registered",
         hint: expect.stringContaining(`[item=missing-driver, cwd=${repo}; repair: ${repairAction}]`),
         diagnostics: {
-          canAgentReselect: false,
+          canAgentReselect: true,
           cwd: repo,
           issues: [{ code: "driver_not_registered", sourceCode: "driver_not_registered", item: "missing-driver", cwd: repo, repairAction }],
         },
@@ -532,7 +569,7 @@ describe("M1.7 F3-A OrchestrationFacade & cross-end contracts", () => {
           binding: { projectId: project.id, worktreeId: null },
           prompt: "Delegate two reviews",
           selection: { instanceId: "codex", model: "test" },
-          delegationTarget: { instanceId: "codex", model: "test" },
+          executionMentions: [{ kind: "target", target: { instanceId: "codex", model: "test" } }],
           policy: { runtimeMode: "auto" },
         }),
       });
@@ -769,8 +806,8 @@ it("admits a named preset and a separate target independently, never as a cross-
     });
     const launch = await httpJson(url, "/api/threads/launch", {
       method: "POST", body: JSON.stringify({ threadId: "mixed", commandId: "launch", prompt: "Review", selection,
-        binding: { projectId: project.id, worktreeId: null }, delegationTarget: target,
-        executionMentions: [{ kind: "preset", presetId }] }),
+        binding: { projectId: project.id, worktreeId: null },
+        executionMentions: [{ kind: "preset", presetId }, { kind: "target", target }] }),
     });
     expect(launch.status).toBe(200);
     const turn = await Effect.runPromise(Queue.take(provider.started));
@@ -869,8 +906,8 @@ it("fences MCP follow-ups by the active input across queue edits and continuatio
     expect((await follow(a, "resumed")).data.kind).toBe("accepted");
     expect(await post(parent + "/follow-up", { childThreadId: b, commandId: "human", prompt: "Correction" }))
       .toMatchObject({ kind: "accepted" });
-    await post(parent + "/send", { commandId: "mix", selection, prompt: "Mix", delegationTarget: selection,
-      executionMentions: [named(a)] });
+    await post(parent + "/send", { commandId: "mix", selection, prompt: "Mix",
+      executionMentions: [named(a), { kind: "target", target: selection }] });
     await provider.completeTurn(resumed);
     const mixed = await activeParent();
     expect((await follow(b, "wrong")).data.code).toBe("scope_not_enforceable");
@@ -1001,5 +1038,93 @@ it("rechecks named recipients on a new input but replays an accepted retry after
       executionMentions: [{ ...member, label: expect.any(String) }, { ...named, label: "Reviewer" }, { ...team, label: "Team", presetIds: [a] }],
     }));
     expect(body.systemMarkers.some(entry => entry.marker.markerKind === "execution_mentions_attached")).toBe(false);
+  });
+});
+
+it("preserves bare target chips on models with default optionDescriptors across spawn, partial not_dispatched, and retry", async () => {
+  await withDelegationHost(async ({ url, repo, provider }) => {
+    const { body: project } = await httpJson<{ id: string }>(url, "/api/projects", {
+      method: "POST", body: JSON.stringify({ name: "DefaultOpts", workspaceRoot: repo }),
+    });
+    const selection = { instanceId: "codex", model: "test" };
+    const bareReasoned = { instanceId: "codex", model: "reasoned" };
+    const bareOther = { instanceId: "codex", model: "other" };
+    const fragments = [
+      { kind: "text" as const, text: "Compare " },
+      { kind: "target" as const, target: bareReasoned, label: "Codex Test / reasoned" },
+      { kind: "text" as const, text: " and " },
+      { kind: "target" as const, target: bareOther, label: "Codex Test / other" },
+    ];
+    const prompt = "Compare @Codex Test / reasoned and @Codex Test / other";
+
+    const launched = await httpJson<{ kind: string; receipt: { inputId: string } }>(url, "/api/threads/launch", {
+      method: "POST",
+      body: JSON.stringify({
+        threadId: "multi-target",
+        commandId: "cmd-multi-1",
+        binding: { projectId: project.id, worktreeId: null },
+        prompt,
+        promptFragments: fragments,
+        selection,
+        policy: { runtimeMode: "auto" },
+      }),
+    });
+    expect(launched.status).toBe(200);
+    const parentTurn = await Effect.runPromise(Queue.take(provider.started));
+
+    const snap = await httpJson<{ inputs: Array<{ id: string; executionMentions?: unknown[]; promptFragments?: unknown[] }> }>(
+      url, "/api/threads/multi-target",
+    );
+    const inputRow = snap.body.inputs.find(i => i.id === launched.body.receipt.inputId)!;
+    expect(inputRow.promptFragments).toEqual(fragments);
+    expect(inputRow.executionMentions).toEqual([
+      { kind: "target", target: bareReasoned, label: "codex / reasoned" },
+      { kind: "target", target: bareOther, label: "codex / other" },
+    ]);
+
+    const mount = provider.opens.at(-1)!.orchestrationMcp!;
+    const spawned = await waitFor(
+      () => mcpCall(mount.endpointUrl, mount.bearerToken, "agent_spawn", {
+        target: bareReasoned,
+        prompt: "Review with reasoned",
+        runtimeMode: "read-only",
+        requestKey: "rk-reasoned",
+      }),
+      res => !res.isError || res.data.code !== "caller_not_authorized",
+    );
+    expect(spawned.isError).toBe(false);
+    const childTurn = await Effect.runPromise(Queue.take(provider.started));
+    await provider.completeTurn(childTurn, "Done");
+    await provider.completeTurn(parentTurn);
+
+    const afterFinish = await waitFor(
+      () => httpJson<{ items: unknown[]; notDispatched: Array<{ reasonCode: string; requestedTarget: unknown }> }>(
+        url, "/api/threads/multi-target/delegations",
+      ),
+      res => res.body.notDispatched.length === 1,
+    );
+    expect(afterFinish.body.notDispatched).toEqual([
+      expect.objectContaining({
+        reasonCode: "agent_did_not_spawn",
+        requestedTarget: bareOther,
+      }),
+    ]);
+
+    const retryRes = await httpJson<{ kind: string }>(url, "/api/threads/multi-target/send?intent=retry", {
+      method: "POST",
+      body: JSON.stringify({
+        commandId: "cmd-multi-retry",
+        prompt,
+        promptFragments: inputRow.promptFragments,
+        executionMentions: [
+          { kind: "target", target: bareReasoned },
+          { kind: "target", target: bareOther },
+        ],
+        selection,
+        policy: { runtimeMode: "auto" },
+      }),
+    });
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.kind).toBe("accepted");
   });
 });

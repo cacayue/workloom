@@ -225,7 +225,8 @@ it("pins member steers across Runs and preserves uncertain delivery after parkin
     const target = { instanceId: "codex", model: "test" };
     const take = () => Effect.runPromise(Queue.take(provider.started));
     expect((await post("launch", { threadId: "parent", commandId: "launch", prompt: "Delegate",
-      binding: { projectId: project.id, worktreeId: null }, selection: target, delegationTarget: target,
+      binding: { projectId: project.id, worktreeId: null }, selection: target,
+      executionMentions: [{ kind: "target", target }],
       policy: { runtimeMode: "auto" } })).status).toBe(200);
     await take();
     const mount = provider.opens[0]!.orchestrationMcp!;
@@ -313,7 +314,7 @@ describe("M1.7 F3-B parent snapshot, readonly child isolation & dual throughSeq 
           binding: { projectId: project.id, worktreeId: null },
           prompt: "Delegate review",
           selection: { instanceId: "codex", model: "test" },
-          delegationTarget: { instanceId: "codex", model: "test" },
+          executionMentions: [{ kind: "target", target: { instanceId: "codex", model: "test" } }],
           policy: { runtimeMode: "auto" },
         }),
       });

@@ -5,7 +5,6 @@ import { isSendRejected, toThreadFailure, type ThreadFailure } from "./thread-fa
 
 export type RetryInput = ThreadInput & {
   executionMentions?: readonly ExecutionMentionMarkerEntry[] | undefined;
-  delegationTarget?: ModelSelection | undefined;
 };
 
 function newRetry(input: RetryInput, selection: ModelSelection, runtimeMode: RuntimeMode): FollowUpCommand {
@@ -19,7 +18,6 @@ function newRetry(input: RetryInput, selection: ModelSelection, runtimeMode: Run
     ...(input.promptFragments?.length && { promptFragments: input.promptFragments }),
     ...(input.references && { references: [...input.references] }),
     ...(executionMentions?.length && { executionMentions }),
-    ...(input.delegationTarget && { delegationTarget: input.delegationTarget }),
     selection, policy: { runtimeMode }, attachments: [...input.attachments],
   };
 }

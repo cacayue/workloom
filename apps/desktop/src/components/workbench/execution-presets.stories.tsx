@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   CODEX_REASONING_OPTION_ID,
+  executionTargetKey,
   threadsContract,
   type AgentPreset,
   type Crew,
@@ -121,7 +122,7 @@ function ExecutionPresetsStory(args: StoryArgs) {
               prompt: payload.prompt,
               selection: payload.selection,
               policy: { runtimeMode: payload.runtimeMode, interactionMode: "default" as const },
-              ...(payload.delegationTarget && { delegationTarget: payload.delegationTarget }),
+              ...(payload.promptFragments?.length && { promptFragments: payload.promptFragments }),
             };
             if (events.length === 0) {
               threadsContract.launch["~orpc"].inputSchema!.parse({
@@ -140,6 +141,9 @@ function ExecutionPresetsStory(args: StoryArgs) {
               if (ref.kind === "crew") {
                 return { kind: ref.kind, id: ref.crewId, label: crews.find(c => c.id === ref.crewId)?.name ?? ref.crewId };
               }
+              if (ref.kind === "target") {
+                return { kind: ref.kind, id: executionTargetKey(ref.target), label: formatDelegationTarget(ref.target) };
+              }
               return { kind: ref.kind, id: ref.childThreadId, label: memberState.members.find(m => m.childThreadId === ref.childThreadId)?.displayName ?? ref.childThreadId };
             });
             setEvents(prev => [
@@ -153,7 +157,6 @@ function ExecutionPresetsStory(args: StoryArgs) {
                   mentionLabels,
                   mainPresetName: payload.mainPresetId ? presets.find(p => p.id === payload.mainPresetId)?.name : undefined,
                   overrideSummary: payload.overrideSummary,
-                  delegationTargetLabel: payload.delegationTarget ? formatDelegationTarget(payload.delegationTarget) : undefined,
                   selectionLabel: formatDelegationTarget(payload.selection),
                   instance: payload.selection.instanceId,
                 },

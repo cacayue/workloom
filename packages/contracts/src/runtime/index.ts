@@ -58,12 +58,10 @@ export {
   extractThreadRefsFromFragments,
   extractExecutionRefsFromFragments,
   toExecutionMentionRef,
+  executionMentionKey,
   findMentionTokenMatches,
-  reconcilePromptFragmentsForPartialEdit,
   validatePromptFragmentsConsistency,
   type PromptFragment,
-  type ReconcilePartialEditInput,
-  type ReconcilePartialEditResult,
 } from "./prompt-fragments.ts";
 export {
   attemptUsageSchema,
@@ -93,6 +91,7 @@ export {
   crewDetailSchema,
   presetCatalogQuerySchema,
   presetCatalogResponseSchema,
+  executionTargetKey,
   executionMentionRefSchema,
   executionMentionsSchema,
   executionMentionMarkerEntrySchema,
